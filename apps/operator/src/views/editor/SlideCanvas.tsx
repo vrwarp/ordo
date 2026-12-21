@@ -1211,6 +1211,26 @@ export function SlideCanvas(props: {
   // The burst settled (no change for CACHE_SETTLE_MS): the layer drawn whole again, without a React render of the
   // canvas (its scheduler task was the settle's extra cost: 2-10 ms measured; the edited node re-caches itself,
   // ObjectNode). The tracker reads the burst as over at the next render.
+  // While no burst is on: the snapshots the selection's first burst will use, drawn when the editor is idle (so that
+  // burst's first frame copies them instead of drawing every other object), with the ids whose drawing does not make
+  // them stale (the selection's run). Asked again after a selection change, a burst, or another object drawn anew.
+  const latest = useRef({ ids: objectIds, objects: drawn.objects });
+  latest.current = { ids: objectIds, objects: drawn.objects };
+  const prebuiltIds = useRef<ReadonlySet<string>>(new Set());
+  const prebuildAsked = useRef(false);
+  const askPrebuild = useCallback(() => {
+    if (prebuildAsked.current) return;
+    prebuildAsked.current = true;
+    whenIdle(() => {
+      prebuildAsked.current = false;
+      const s = split.current;
+      if (!s || splitIds.current.size > 0) return;
+      const { ids, objects } = latest.current;
+      const run = new Set(splitEditLayer(objects, new Set(ids), ids).edit.map((o) => o.id));
+      prebuiltIds.current = run;
+      s.prebuild(run, new Set(objects.map((o) => o.id)), (id) => nodes.current.get(id));
+    });
+  }, []);
   const endBurst = useCallback(() => {
     const s = split.current;
     if (!s || splitIds.current.size === 0) return;
@@ -1221,7 +1241,8 @@ export function SlideCanvas(props: {
     whenIdle(() => {
       if (split.current === s) s.prepare();
     });
-  }, []);
+    askPrebuild();
+  }, [askPrebuild]);
   const settleAt = bursts.current?.settleAt();
   useEffect(() => {
     if (settleAt === undefined) return;
@@ -1238,13 +1259,18 @@ export function SlideCanvas(props: {
     split.current = s;
     // The snapshot canvases made while the editor is idle, not in a burst's first frame.
     const idle = whenIdle(() => s.prepare());
+    askPrebuild();
     return () => {
       idle();
       s.dispose();
       if (split.current === s) split.current = null;
       layer.batchDraw();
     };
-  }, [editLayerOn, measured]);
+  }, [editLayerOn, measured, askPrebuild]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new selection asks for its snapshots
+  useEffect(() => {
+    if (split.current) askPrebuild();
+  }, [objectIds, askPrebuild]);
   // After each commit (the nodes are mounted): the burst run, every object, their nodes; none (a burst over before
   // its settle timer, a selection change): as at the settle.
   useLayoutEffect(() => {
@@ -1257,10 +1283,17 @@ export function SlideCanvas(props: {
     splitIds.current = new Set(editIds);
     s.setBurst(splitIds.current, new Set(drawn.objects.map((o) => o.id)), (id) => nodes.current.get(id));
   });
-  // An object outside the burst run drawn anew (ObjectNode `onDrawn`): the snapshots are stale.
-  const onDrawn = useCallback((id: string) => {
-    if (!splitIds.current.has(id)) split.current?.invalidate();
-  }, []);
+  // An object outside the burst run (or, between bursts, outside the selection's run) drawn anew (ObjectNode
+  // `onDrawn`): the snapshots are stale; between bursts they are drawn again when idle.
+  const onDrawn = useCallback(
+    (id: string) => {
+      const inBurst = splitIds.current.size > 0;
+      if ((inBurst ? splitIds.current : prebuiltIds.current).has(id)) return;
+      split.current?.invalidate();
+      if (!inBurst) askPrebuild();
+    },
+    [askPrebuild],
+  );
   const renderNode = (o: SlideObject) => {
     const isInline = inlineEditingId === o.id;
     const isPrimarySelected = selectedId === o.id && selectedCount === 1;

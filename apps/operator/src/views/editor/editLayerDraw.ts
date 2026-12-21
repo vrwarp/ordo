@@ -51,6 +51,8 @@ export interface SplitDeps {
   makeCanvas(kind: 'scene' | 'hit', like: SplitCanvas): SplitCanvas;
   /** Copy `snap` onto `target` 1:1 in device pixels (no transform, opacity 1, source-over). */
   blit(target: SplitCanvas, snap: SplitCanvas): void;
+  /** Make the browser rasterize what was drawn on `snap` now (one pixel of it read onto a scratch canvas). */
+  touch(snap: SplitCanvas): void;
   /** False while the split must not be used (a Konva drag or transform is on). */
   live(): boolean;
 }
@@ -208,27 +210,43 @@ export class SplitDraw {
     rest: unknown[],
   ): Snapshot | undefined {
     const s = this.canvases(method, target);
-    const w = target._canvas.width;
-    const h = target._canvas.height;
-    const pr = target.pixelRatio;
-    const f = s.from;
-    const same =
-      f &&
-      f.gen === this.gen &&
-      f.lo === runs.lo &&
-      f.hi === runs.hi &&
-      f.top === runs.top &&
-      f.w === w &&
-      f.h === h &&
-      f.pr === pr &&
-      f.kids.length === all.length &&
-      f.kids.every((k, i) => k === all[i]);
-    if (same) return s;
+    if (this.fresh(s, target, all, runs)) return s;
     if (this.rebuilds[method] >= MAX_SNAPSHOTS_PER_BURST) {
       this.gaveUp = true;
       return undefined;
     }
     this.rebuilds[method]++;
+    this.build(layer, method, s, target, all, runs, rest);
+    return s;
+  }
+
+  /** Whether `s` shows what the runs of `all` would draw now. */
+  private fresh(s: Snapshot, target: SplitCanvas, all: unknown[], runs: SplitRuns): boolean {
+    const f = s.from;
+    return (
+      !!f &&
+      f.gen === this.gen &&
+      f.lo === runs.lo &&
+      f.hi === runs.hi &&
+      f.top === runs.top &&
+      f.w === target._canvas.width &&
+      f.h === target._canvas.height &&
+      f.pr === target.pixelRatio &&
+      f.kids.length === all.length &&
+      f.kids.every((k, i) => k === all[i])
+    );
+  }
+
+  /** Draw the children below and above the burst run into `s`. */
+  private build(
+    layer: SplitLayer,
+    method: DrawMethod,
+    s: Snapshot,
+    target: SplitCanvas,
+    all: unknown[],
+    runs: SplitRuns,
+    rest: unknown[],
+  ) {
     layer.attrs.editSnapshots =
       ((layer.attrs.editSnapshots as number) ?? 0) + (method === 'drawScene' ? 1 : 0);
     try {
@@ -241,8 +259,39 @@ export class SplitDraw {
     } finally {
       layer.children = all;
     }
-    s.from = { gen: this.gen, lo: runs.lo, hi: runs.hi, top: runs.top, kids: [...all], w, h, pr };
-    return s;
+    const { width: w, height: h } = target._canvas;
+    s.from = {
+      gen: this.gen,
+      lo: runs.lo,
+      hi: runs.hi,
+      top: runs.top,
+      kids: [...all],
+      w,
+      h,
+      pr: target.pixelRatio,
+    };
+  }
+
+  /**
+   * While idle and no burst is on: draw the snapshots a burst on `ids` (the selection) would use, and rasterize them
+   * (`touch`), so its first frame copies them instead of drawing every other object (a full layer draw in the
+   * frame the burst starts). They stay in use while nothing outside the run changes (`invalidate`, the child list).
+   */
+  prebuild(ids: ReadonlySet<string>, objects: ReadonlySet<string>, nodeOf: (id: string) => unknown) {
+    if (this.burst || ids.size === 0) return;
+    const layer = this.layer;
+    const target = layer.getCanvas() as SplitCanvas | undefined;
+    if (!target?._canvas?.width || !target._canvas.height) return;
+    this.objects = objects;
+    this.nodeOf = nodeOf;
+    const all = layer.children;
+    const runs = splitRuns(all, this.nodes(ids), this.nodes(objects));
+    if (!runs) return;
+    const s = this.canvases('drawScene', target);
+    if (this.fresh(s, target, all, runs)) return;
+    this.build(layer, 'drawScene', s, target, all, runs, []);
+    this.deps.touch(s.below);
+    this.deps.touch(s.above);
   }
 
   /** The snapshot canvases for `method`, made (again) when there are none of `target`'s size and ratio. */
@@ -282,6 +331,8 @@ export class SplitDraw {
   }
 }
 
+let scratch: HTMLCanvasElement | undefined;
+
 /** The Konva side: snapshot canvases like the layer's, a 1:1 device-pixel copy, no split under a drag or transform. */
 export function splitDeps(transformer: () => { isTransforming(): boolean } | null): SplitDeps {
   return {
@@ -302,6 +353,13 @@ export function splitDeps(transformer: () => { isTransforming(): boolean } | nul
       ctx.globalCompositeOperation = 'source-over';
       ctx.drawImage(snap._canvas as unknown as CanvasImageSource, 0, 0);
       ctx.restore();
+    },
+    touch(snap) {
+      scratch ??= document.createElement('canvas');
+      scratch.width = scratch.height = 1;
+      scratch
+        .getContext('2d')
+        ?.drawImage(snap._canvas as unknown as CanvasImageSource, 0, 0, 1, 1, 0, 0, 1, 1);
     },
     live: () => !Konva.isDragging() && !transformer()?.isTransforming(),
   };

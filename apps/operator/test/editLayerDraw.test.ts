@@ -42,9 +42,15 @@ function setup(childNames: string[]) {
   const split = new SplitDraw(layer, {
     makeCanvas: (kind, like) => canvas(`${kind}${made++}`, like.width, like.height, like.pixelRatio),
     blit: (target, snap) => log.push(`blit:${(snap as FakeCanvas).name}@${(target as FakeCanvas).name}`),
+    touch: (snap) => log.push(`touch:${(snap as FakeCanvas).name}`),
     live: () => live,
   });
   const nodeOf = (id: string) => byName.get(id);
+  const prebuildLog = (ids: ReadonlySet<string>) => {
+    log.length = 0;
+    split.prebuild(ids, OBJ_IDS, nodeOf);
+    return [...log];
+  };
   const draw = (method: 'drawScene' | 'drawHit' = 'drawScene', c?: FakeCanvas, top?: unknown) => {
     log.length = 0;
     layer._drawChildren(method, c ?? (method === 'drawScene' ? scene : hit), top);
@@ -55,6 +61,7 @@ function setup(childNames: string[]) {
     orig,
     split,
     nodeOf,
+    prebuildLog,
     draw,
     setLive: (v: boolean) => {
       live = v;
@@ -63,6 +70,7 @@ function setup(childNames: string[]) {
   };
 }
 
+const OBJ_IDS = new Set(['a', 'b', 'c', 'd', 'e']);
 // bg (the backdrop Rect), objects a..e, then the handles (tr, guide).
 const KIDS = ['bg', 'a', 'b', 'c', 'd', 'e', 'tr', 'guide'];
 const OBJ = new Set(['a', 'b', 'c', 'd', 'e']);
@@ -222,5 +230,54 @@ describe('SplitDraw.prepare: the snapshot canvases made before a burst', () => {
     t.draw();
     t.draw('drawHit');
     expect(t.made()).toBe(2);
+  });
+});
+
+describe('SplitDraw.prebuild: the snapshots of the selection drawn while idle, before its first burst', () => {
+  it('draws the selection’s below and above once (and rasterizes them: touch), the layer untouched', () => {
+    const t = setup(KIDS);
+    t.draw();
+    const log = t.prebuildLog(new Set(['c']));
+    expect(log).toEqual([
+      's:bg@scene0',
+      's:a@scene0',
+      's:b@scene0',
+      's:d@scene1',
+      's:e@scene1',
+      'touch:scene0',
+      'touch:scene1',
+    ]);
+    expect(t.layer.attrs.editSnapshots).toBe(1);
+    expect(t.layer.attrs.editSplit).toBe(false);
+  });
+  it('a burst on the selection then draws from them: no snapshot drawn in its first frame', () => {
+    const t = setup(KIDS);
+    t.prebuildLog(new Set(['c']));
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    expect(t.draw()).toEqual([
+      'blit:scene0@scene',
+      's:c@scene',
+      'blit:scene1@scene',
+      's:tr@scene',
+      's:guide@scene',
+    ]);
+    expect(t.layer.attrs.editSnapshots).toBe(1);
+  });
+  it('a burst on another object, or an object outside drawn anew since: drawn again in the burst', () => {
+    const t = setup(KIDS);
+    t.prebuildLog(new Set(['c']));
+    t.split.setBurst(new Set(['b']), OBJ, t.nodeOf);
+    expect(t.draw()).toContain('s:c@scene1');
+    const u = setup(KIDS);
+    u.prebuildLog(new Set(['c']));
+    u.split.invalidate();
+    u.split.setBurst(new Set(['c']), OBJ, u.nodeOf);
+    expect(u.draw()).toContain('s:d@scene1');
+  });
+  it('nothing selected, or a burst on: no prebuild', () => {
+    const t = setup(KIDS);
+    expect(t.prebuildLog(new Set())).toEqual([]);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    expect(t.prebuildLog(new Set(['b']))).toEqual([]);
   });
 });

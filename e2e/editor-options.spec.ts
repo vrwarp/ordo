@@ -778,7 +778,9 @@ test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', as
     });
   await expect.poll(async () => (await ids()).cached, { timeout: 10_000 }).toBe(true);
   const before = (await ids()).ids;
-  expect((await ids()).snapshots).toBe(0);
+  // At most one snapshot drawn so far: the selection's, drawn while idle before its first burst.
+  let drawnBefore = (await ids()).snapshots;
+  expect(drawnBefore).toBeLessThanOrEqual(1);
   expect(before).toHaveLength(3);
   await opacity.focus();
   for (let round = 0; round < 2; round++) {
@@ -789,9 +791,12 @@ test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', as
     await frames(page);
     const during = await ids();
     expect(during.ids).toEqual(before);
-    // Drawn split around the burst, from snapshots drawn once for it (not once a frame).
+    // Drawn split around the burst, from snapshots drawn at most once for it (not once a frame of its 8 changes):
+    // none when the idle ones were still fresh.
     expect(during.split).toBe(true);
-    expect(during.snapshots).toBe(round + 1);
+    expect(during.snapshots).toBeGreaterThanOrEqual(1);
+    expect(during.snapshots - drawnBefore).toBeLessThanOrEqual(1);
+    drawnBefore = during.snapshots;
     // Settled: every node cached again (the burst's node after CACHE_SETTLE_MS), still the same nodes.
     await expect.poll(async () => (await ids()).cached, { timeout: 5_000 }).toBe(true);
     const after = await ids();
