@@ -93,7 +93,7 @@ describe('the reduced glow blur (GLOW_REDUCED_BLUR_ON)', () => {
       [1, 0],
       [0.37, 12.5],
       [-1234.25, 77.75],
-    ])
+    ] as const)
       expect(glowLayoutKey(t(2, 2, e, f), 20, 2), `${e} ${f}`).toBe(k0);
     expect(glowLayoutKey(t(2.5, 2, 0, 0), 20, 2)).not.toBe(k0);
     expect(glowLayoutKey({ a: 2, b: 0.1, c: 0, d: 2, e: 0, f: 0 }, 20, 2)).not.toBe(k0);
