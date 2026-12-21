@@ -2,12 +2,12 @@ import { canRefit, type TextStyle } from '@ordo/domain';
 import { type ReactNode, useContext } from 'react';
 import { AlignIcon, VAlignIcon } from './AlignIcons.tsx';
 import { ColorField } from './ColorField.tsx';
+import { heldAtStoredFit } from './fitHeld.ts';
 import { Check, Field, NumberField, Select } from './fields.tsx';
 import { FontPicker } from './FontPicker.tsx';
 import { fontFamilies } from '../services/fonts.ts';
 import { DeckSwatchesSource } from './deckSwatches.ts';
 import { useLibrary } from '../state/library.ts';
-import { heldAtStoredFit } from '../views/editor/textFit.ts';
 
 /** The four sides of a text box's insets. */
 export type InsetSide = 'l' | 't' | 'r' | 'b';

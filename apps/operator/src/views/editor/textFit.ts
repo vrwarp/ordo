@@ -1,6 +1,5 @@
-import type { SlideObject, TextObject, TextStyle } from '@ordo/domain';
+import type { SlideObject, TextObject } from '@ordo/domain';
 import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
-import { fitSwitches } from '@ordo/renderer/text/fitSwitches.ts';
 import {
   type Ctx2D,
   clampBox,
@@ -13,8 +12,8 @@ import {
   layoutText,
   type Measurer,
   measurerFor,
-  storedFitHolds,
 } from '@ordo/renderer';
+import { heldAtStoredFit } from '../../components/fitHeld.ts';
 
 /*
  * The overflow test of the editor (M4 item C; design/27 §11 item 4): whether a text box's text does not fit
@@ -101,23 +100,6 @@ export function overflowingText(objects: readonly SlideObject[], probe?: FitProb
   for (const o of objects) if (o.type === 'text' && textOverflows(o, probe)) out.push(o);
   return out;
 }
-
-/**
- * Whether a shrink-to-fit box with `style` is drawn at the fit PowerPoint stored (its stored scale, else full size)
- * on this screen, as the drawers draw it: an unedited imported box (`fitHold`, 0.16.0 N4 on) whose mark holds with
- * the faces of `env` (rich.ts `storedFitHolds`). With `FIT_HOLD_SUBSTITUTES_ON` off (0.16.0, owner answer "Turn it
- * off") the mark holds only on the box's own face or a metric clone; on a stand-in the engine fits the box again from
- * full size, as an unmarked one.
- */
-export function heldAtStoredFit(style: TextStyle, env: FontEnv = currentFontEnv()): boolean {
-  if (style.autofit !== 'shrink' || style.fitHold !== true || !fitSwitches().fitHold) return false;
-  // Only the style counts (family, fallbacks, mark, scale); clamped as the drawers clamp it.
-  return storedFitHolds(
-    clampTextObject({ id: '', type: 'text', text: '', box: STYLE_BOX, style, opacity: 1 }),
-    env,
-  );
-}
-const STYLE_BOX = { x: 0, y: 0, w: 1, h: 1, rotation: 0 };
 
 /**
  * The Object panel's note for a text box whose text does not fit (design/27 §11 item 4), or undefined

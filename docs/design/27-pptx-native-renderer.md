@@ -1676,8 +1676,8 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
   no scale (drawn at full size, overflowing or not) is offered 'Re-fit text' too, which drops the mark
   (`REFIT_HELD_ON`, `@ordo/domain` `canRefit`; off, the button is offered only for a stored scale and such a box can
   only be re-fitted by an edit). The panel says such a box is drawn at full size as PowerPoint draws the file, and its
-  overflow note names 'Re-fit text', only while the mark holds with the editor's faces (operator `textFit.ts`
-  `heldAtStoredFit`: its own face or a metric clone while `FIT_HOLD_SUBSTITUTES_ON` is off); on a stand-in the engine
+  overflow note names 'Re-fit text', only while the mark holds with the editor's faces (operator
+  `components/fitHeld.ts` `heldAtStoredFit`: its own face or a metric clone while `FIT_HOLD_SUBSTITUTES_ON` is off); on a stand-in the engine
   fits the box, so the panel says it is shrunk as far as the text needs and the note is the shrunk box's. The button
   stays offered there: dropping the mark makes the box fit on every screen, one with the real face included.
 - **Substituted faces (owner answer "Keep stored scale"; ships off in 0.16.0, owner answer "Turn it off").**
