@@ -7,6 +7,7 @@ import { FontPicker } from './FontPicker.tsx';
 import { fontFamilies } from '../services/fonts.ts';
 import { DeckSwatchesSource } from './deckSwatches.ts';
 import { useLibrary } from '../state/library.ts';
+import { heldAtStoredFit } from '../views/editor/textFit.ts';
 
 /** The four sides of a text box's insets. */
 export type InsetSide = 'l' | 't' | 'r' | 'b';
@@ -574,7 +575,7 @@ export function TextStyleEditor(props: {
                   <span className="muted small">
                     {s.fitScale
                       ? `Shrunk to ${Math.round(s.fitScale.font * 100)} %, kept while the text fits. Re-fit sizes it again from full size.`
-                      : canRefit(s)
+                      : canRefit(s) && heldAtStoredFit(s)
                         ? 'Drawn at full size, as PowerPoint draws the file. Re-fit sizes it to the box.'
                         : 'Shrunk as far as the text needs.'}
                   </span>

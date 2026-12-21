@@ -61,7 +61,7 @@ describe('the key row and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
         fitHold?: false;
         insetAnchor?: false;
         fitFloor?: false;
-        fitHoldSubstitutes?: boolean;
+        fitHoldSubstitutes?: true;
       }) =>
         prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
       const key = (sw: {
@@ -71,18 +71,19 @@ describe('the key row and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
         fitHoldSubstitutes: boolean;
       }) => prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], ...sw }));
       const on = { fitHold: true, insetAnchor: true, fitFloor: true, fitHoldSubstitutes: true };
-      expect(run({ fitHoldSubstitutes: true } as never)).toMatchObject({ key: key(on) });
+      expect(run({ fitHoldSubstitutes: true })).toMatchObject({ key: key(on) });
       expect(run({})).toMatchObject({ key: key({ ...on, fitHoldSubstitutes: false }) });
-      expect(run(OFF)).toMatchObject({ key: key(OFF) });
+      const { fitHoldSubstitutes: _s, ...offTask } = OFF;
+      expect(run(offTask)).toMatchObject({ key: key(OFF) });
       expect(key(on)).not.toBe(key(OFF));
     }
     // owner answer "Keep stored scale": only this switch keys a held slide otherwise; owner answer "Turn it off": the
     // task keys it off unless it is given on.
-    const run = (o: { fitHoldSubstitutes?: boolean }) =>
+    const run = (o: { fitHoldSubstitutes?: true }) =>
       prerenderKeysTask({
         slides: [{ slideId: held.id, standIn: held, media: {} }],
         fonts: [],
-        ...(o as object),
+        ...o,
       }).keys[0];
     const key = (fitHoldSubstitutes: boolean) =>
       prerenderKey(pictureSource(held, [], { mediaFile: () => undefined, fonts: [], fitHoldSubstitutes }));

@@ -142,7 +142,8 @@ export type KeysOptions = {
    * 0.16.0 N4, N8 and the fit floor (defaults `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, on): in the
    * sig while off, as glowOutline; a slide with a text they draw otherwise carries the `fitHold`, `insetAnchor` or
    * `fitFloor` mark. Injected by tests only. `fitHoldSubstitutes` (owner answer "Keep stored scale", default
-   * `FIT_HOLD_SUBSTITUTES_ON`, on) likewise: a slide with a `fitHold` text carries the `fitHoldFace` mark while it and
+   * `FIT_HOLD_SUBSTITUTES_ON`, off in 0.16.0 by owner answer "Turn it off"): in the sig while on, as tableVert, so a
+   * build with it off keeps 0bd4be3b's sigs; a slide with a `fitHold` text carries the `fitHoldFace` mark while it and
    * `fitHold` are on.
    */
   fitHold?: boolean;
@@ -443,7 +444,7 @@ export class PrerenderKeys {
       progressLook: off.progressLook ?? true,
       tableVert: off.tableVert === true,
       fitHold: off.fitHold ?? true,
-      fitHoldSubstitutes: off.fitHoldSubstitutes ?? true,
+      fitHoldSubstitutes: off.fitHoldSubstitutes === true,
       insetAnchor: off.insetAnchor ?? true,
       fitFloor: off.fitFloor ?? true,
       chartLook: off.chartLook ?? true,
@@ -489,7 +490,7 @@ export class PrerenderKeys {
     progressLook?: false;
     tableVert?: true;
     fitHold?: false;
-    fitHoldSubstitutes?: false;
+    fitHoldSubstitutes?: true;
     insetAnchor?: false;
     fitFloor?: false;
     chartLook?: false;
@@ -509,8 +510,8 @@ export class PrerenderKeys {
       ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
       ...((this.opts.fitHold ?? STORED_FIT_HOLD_ON) ? {} : { fitHold: false as const }),
       ...((this.opts.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON)
-        ? {}
-        : { fitHoldSubstitutes: false as const }),
+        ? { fitHoldSubstitutes: true as const }
+        : {}),
       ...((this.opts.insetAnchor ?? INSET_ANCHOR_ON) ? {} : { insetAnchor: false as const }),
       ...((this.opts.fitFloor ?? FIT_LINE_FLOOR_ON) ? {} : { fitFloor: false as const }),
       ...((this.opts.chartLook ?? CHART_LOOK_ON) ? {} : { chartLook: false as const }),

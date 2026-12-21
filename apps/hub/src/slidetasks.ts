@@ -187,8 +187,11 @@ export type PrerenderKeysTaskInput = {
    * `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON` off). Absent: the build's.
    */
   fitHold?: false;
-  /** Owner answer "Keep stored scale": false keys a held box re-fitted on a substituted face. Absent: the build's. */
-  fitHoldSubstitutes?: false;
+  /**
+   * Owner answer "Keep stored scale": true keys a held box at its stored scale on a substituted face too
+   * (`FIT_HOLD_SUBSTITUTES_ON` on; off in 0.16.0, owner answer "Turn it off"). Absent: the build's.
+   */
+  fitHoldSubstitutes?: true;
   insetAnchor?: false;
   fitFloor?: false;
   /** N7: false keys a chart laid out as before PowerPoint's look (`CHART_LOOK_ON` off). Absent: the build's. */
@@ -245,7 +248,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.progressLook === false ? { progressLook: false } : {}),
         ...(input.tableVert === true ? { tableVert: true } : {}),
         ...(input.fitHold === false ? { fitHold: false } : {}),
-        ...(input.fitHoldSubstitutes === false ? { fitHoldSubstitutes: false } : {}),
+        ...(input.fitHoldSubstitutes === true ? { fitHoldSubstitutes: true } : {}),
         ...(input.insetAnchor === false ? { insetAnchor: false } : {}),
         ...(input.fitFloor === false ? { fitFloor: false } : {}),
         ...(input.chartLook === false ? { chartLook: false } : {}),

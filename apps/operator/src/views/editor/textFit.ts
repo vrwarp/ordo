@@ -1,5 +1,6 @@
-import type { SlideObject, TextObject } from '@ordo/domain';
+import type { SlideObject, TextObject, TextStyle } from '@ordo/domain';
 import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
+import { fitSwitches } from '@ordo/renderer/text/fitSwitches.ts';
 import {
   type Ctx2D,
   clampBox,
@@ -12,6 +13,7 @@ import {
   layoutText,
   type Measurer,
   measurerFor,
+  storedFitHolds,
 } from '@ordo/renderer';
 
 /*
@@ -101,14 +103,32 @@ export function overflowingText(objects: readonly SlideObject[], probe?: FitProb
 }
 
 /**
+ * Whether a shrink-to-fit box with `style` is drawn at the fit PowerPoint stored (its stored scale, else full size)
+ * on this screen, as the drawers draw it: an unedited imported box (`fitHold`, 0.16.0 N4 on) whose mark holds with
+ * the faces of `env` (rich.ts `storedFitHolds`). With `FIT_HOLD_SUBSTITUTES_ON` off (0.16.0, owner answer "Turn it
+ * off") the mark holds only on the box's own face or a metric clone; on a stand-in the engine fits the box again from
+ * full size, as an unmarked one.
+ */
+export function heldAtStoredFit(style: TextStyle, env: FontEnv = currentFontEnv()): boolean {
+  if (style.autofit !== 'shrink' || style.fitHold !== true || !fitSwitches().fitHold) return false;
+  // Only the style counts (family, fallbacks, mark, scale); clamped as the drawers clamp it.
+  return storedFitHolds(
+    clampTextObject({ id: '', type: 'text', text: '', box: STYLE_BOX, style, opacity: 1 }),
+    env,
+  );
+}
+const STYLE_BOX = { x: 0, y: 0, w: 1, h: 1, rotation: 0 };
+
+/**
  * The Object panel's note for a text box whose text does not fit (design/27 §11 item 4), or undefined
  * when it fits. A shrink-to-fit box that still overflows has shrunk as far as the engine shrinks, but an
- * unedited imported box (`fitHold`) is drawn at the size PowerPoint stored: with `REFIT_HELD_ON` the note
- * offers 'Re-fit text' for it (`canRefit`).
+ * unedited imported box drawn at the size PowerPoint stored (`heldAtStoredFit`) was not shrunk by ordo: with
+ * `REFIT_HELD_ON` the note offers 'Re-fit text' for it (`canRefit`). A marked box the engine fitted again (its face
+ * a stand-in while `FIT_HOLD_SUBSTITUTES_ON` is off) has the shrunk box's note.
  */
 export function fitMessage(o: TextObject, probe?: FitProbe, refitHeld = REFIT_HELD_ON): string | undefined {
   if (!textOverflows(o, probe)) return undefined;
-  if (refitHeld && o.style.autofit === 'shrink' && o.style.fitHold === true)
+  if (refitHeld && heldAtStoredFit(o.style, probe?.env ?? currentFontEnv()))
     return 'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.';
   return o.style.autofit === 'shrink'
     ? 'Text does not fit, even shrunk: enlarge the box or shorten the text.'
