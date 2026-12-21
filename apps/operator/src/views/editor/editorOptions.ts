@@ -7,7 +7,7 @@ import { createContext, useContext } from 'react';
  * by the characterisation digests in `test/ObjectPanel.test.ts`, `test/objectBars.test.ts`,
  * `test/insertSurfaceOff.test.ts`). 0.16.0 ships `OPTIONS_PANEL_ON` and `THEME_RESET_ON` on (owner 2026-12-21,
  * after the six Look cuts) and EO-1, EO-3 and EO-5..EO-9 on (owner 2026-12-21T08:40Z, the track's recommendation);
- * `EDIT_LAYER_ON` (EP-1/2) and `EDITOR_CSS_LAZY_ON` (EP-3) stay off. `?edopts=-name` is a window's off path.
+ * `EDIT_LAYER_ON` (EP-1), `GRID_BATCH_ON` (EP-2) and `EDITOR_CSS_LAZY_ON` (EP-3) stay off. `?edopts=-name` is a window's off path.
  *
  * | switch                 | item    | off (0.15.0)                                                              |
  * |------------------------|---------|---------------------------------------------------------------------------|
@@ -20,7 +20,8 @@ import { createContext, useContext } from 'react';
  * | `EDITOR_FIXES_ON`      | EO-7    | clipped alpha field, cut tile label, no per-selection letter spacing/lang |
  * | `TEXT_EFFECTS_MENU_ON` | EO-8    | separate Bend and contrast menus; WordArt in Insert                       |
  * | `PAINT_TABS_ON`        | EO-9    | paint pills as 0.15.0                                                     |
- * | `EDIT_LAYER_ON`        | EP-1/2  | every edit redraws the whole objects layer                                |
+ * | `EDIT_LAYER_ON`        | EP-1    | every edit redraws the whole objects layer                                |
+ * | `GRID_BATCH_ON`        | EP-2    | the chart grid writes the store once a keystroke                          |
  * | `EDITOR_CSS_LAZY_ON`   | EP-3    | editor-tools CSS in the entry CSS                                         |
  *
  * `RELEASE_CANVASES_ON` (EP-4) lives in the renderer (`packages/renderer/src/canvas-release.ts`).
@@ -40,6 +41,10 @@ export const PAINT_TABS_ON = true;
 // keystroke a frame costs the same per frame either way (its earlier gain was the React commit moving out of the
 // rAF callback into a microtask).
 export const EDIT_LAYER_ON = false;
+// close-016 ed2-rebuild: EP-2 (the chart grid's store writes batched to one a frame) was read from EDIT_LAYER_ON; it is
+// its own switch now, off: at one keystroke a frame there is nothing to batch, and moving the write (and React's
+// commit) into the frame's rAF put it in the same frame as the draw (grid frames over 16 ms 3.7 % off, 6.9 % on).
+export const GRID_BATCH_ON = false;
 export { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
 import { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
 
@@ -55,6 +60,7 @@ export interface EditorOptions {
   readonly textEffectsMenu: boolean;
   readonly paintTabs: boolean;
   readonly editLayer: boolean;
+  readonly gridBatch: boolean;
   readonly cssLazy: boolean;
 }
 
@@ -104,6 +110,7 @@ export function optionsOf(injected?: Partial<EditorOptions>): EditorOptions {
     textEffectsMenu: injected?.textEffectsMenu ?? w.textEffectsMenu ?? TEXT_EFFECTS_MENU_ON,
     paintTabs: injected?.paintTabs ?? w.paintTabs ?? PAINT_TABS_ON,
     editLayer: injected?.editLayer ?? w.editLayer ?? EDIT_LAYER_ON,
+    gridBatch: injected?.gridBatch ?? w.gridBatch ?? GRID_BATCH_ON,
     cssLazy: injected?.cssLazy ?? EDITOR_CSS_LAZY_ON,
   };
 }
@@ -120,6 +127,7 @@ export const ALL_OPTIONS_OFF: EditorOptions = {
   textEffectsMenu: false,
   paintTabs: false,
   editLayer: false,
+  gridBatch: false,
   cssLazy: false,
 };
 
@@ -135,6 +143,7 @@ export const ALL_OPTIONS_ON: EditorOptions = {
   textEffectsMenu: true,
   paintTabs: true,
   editLayer: true,
+  gridBatch: true,
   cssLazy: true,
 };
 

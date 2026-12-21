@@ -850,7 +850,8 @@ it. `EDITOR_CSS_LAZY_ON` is a build switch (vite.config.ts; `ORDO_EDITOR_CSS_LAZ
 | `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts`   | EO-7   | on      | clipped alpha field, cut tile label, no per-selection spacing/lang  |
 | `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`   | EO-8   | on      | separate Bend and contrast menus; WordArt in Insert                 |
 | `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | on      | paint pills as 0.15.0                                               |
-| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1/2 | **off** | every edit redraws the whole objects layer                          |
+| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1   | **off** | every edit redraws the whole objects layer                          |
+| `GRID_BATCH_ON`        | operator `views/editor/editorOptions.ts`   | EP-2   | **off** | the chart grid writes the store once a keystroke                    |
 | `EDITOR_CSS_LAZY_ON`   | operator `views/editor/editorCssSwitch.ts` | EP-3   | **off** | editor-tools CSS in the entry CSS (right after styles.css)          |
 | `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | on      | scratch canvases dropped without `width = 0`                        |
 

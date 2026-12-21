@@ -44,7 +44,12 @@ describe('editor options switches (ed1)', () => {
     expect(t.options?.sliders).toBe(O.SLIDER_FIELDS_ON);
     // The build's (0.16.0): every switch on but the edit layer and the CSS build switch.
     expect(toolsOf().options).toEqual(O.optionsOf());
-    expect(toolsOf().options).toEqual({ ...O.ALL_OPTIONS_ON, editLayer: false, cssLazy: false });
+    expect(toolsOf().options).toEqual({
+      ...O.ALL_OPTIONS_ON,
+      editLayer: false,
+      gridBatch: false,
+      cssLazy: false,
+    });
     // Every switch off, injected: each reader's `options?.x` is false, as 0.15.0 (ObjectPanel/objectBars digests).
     expect(toolsOf({ options: O.ALL_OPTIONS_OFF }).options).toEqual(O.ALL_OPTIONS_OFF);
     expect(Object.values(O.optionsOf(O.ALL_OPTIONS_OFF)).some(Boolean)).toBe(false);
@@ -73,5 +78,13 @@ describe('editor options switches (ed1)', () => {
     const allBut = O.windowOptions('?edopts=all,-editLayer');
     expect(allBut.editLayer).toBe(false);
     expect(allBut.panel).toBe(true);
+  });
+
+  it('ed2-rebuild: the chart grid’s batched writes (EP-2) are their own switch, not the edit layer’s (off)', () => {
+    expect(O.GRID_BATCH_ON).toBe(false);
+    expect(O.optionsOf({ editLayer: true }).gridBatch).toBe(false);
+    expect(O.windowOptions('?edopts=editLayer')).toEqual({ editLayer: true });
+    expect(O.windowOptions('?edopts=gridBatch')).toEqual({ gridBatch: true });
+    expect(O.optionsOf({ gridBatch: true }).editLayer).toBe(O.EDIT_LAYER_ON);
   });
 });

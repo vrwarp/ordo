@@ -131,7 +131,7 @@ describe('the chart data grid is per editor session (ux-5)', () => {
   });
 });
 
-describe('ed1 EP-2 (EDIT_LAYER_ON): grid typing batched to one store write per frame', () => {
+describe('ed1 EP-2 (GRID_BATCH_ON): grid typing batched to one store write per frame', () => {
   it('N keystrokes in one frame: one write, the last value wins, two cells both land', async () => {
     const { createGridBatch } = await import('../src/views/editor/gridBatch.ts');
     const queue: (() => void)[] = [];
