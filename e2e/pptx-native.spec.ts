@@ -10,6 +10,7 @@ import {
   at,
   cacheReady,
   capture,
+  captureFile,
   diffShare,
   importPptx,
   liteHub,
@@ -274,7 +275,7 @@ test('an imported PowerPoint deck draws like the harness, shows its text everywh
         await expect
           .poll(
             async () => {
-              await capture(w, file);
+              await captureFile(w, file);
               s = ssim(file, harnessPng(shown));
               return s;
             },
@@ -316,7 +317,7 @@ test('an imported PowerPoint deck draws like the harness, shows its text everywh
       ] as const) {
         await settledOn(w, cue);
         const file = join(OUT, `${name}-cue${cue}.png`);
-        await capture(w, file);
+        await captureFile(w, file);
         bands[name]![cue] = file;
       }
     }
