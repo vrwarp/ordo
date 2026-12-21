@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { emitSlides, type ParseOptions, parseDeck } from './index.ts';
+import { convertDeck, emitSlides, type ParseOptions, parseDeck } from './index.ts';
 import type { PictureElement } from './ir.ts';
 import { buildDeck, type DeckSpec, imageRel, PNG_1X1, xfrm } from './test-util.ts';
 
@@ -84,6 +84,20 @@ describe('N6 switched off (svgBlip: false)', () => {
 
   it("stores exactly 0.15.0's output", () => {
     expect(hash(stored(both, { svgBlip: false }))).toEqual(BEFORE);
+  });
+
+  // A blip whose own `r:embed` names the `.svg` part (no svgBlip extension; some generators write that) was baked
+  // before N6 like any raster. Off, the emitter must bake it again: the switch it reads is the injected one.
+  const directSvg = (id: number) =>
+    svgPic(id, ' r:embed="rId4"', 'rId4', '<a:grayscl/>').replace(/<a:ext uri="\{96DAC541[^]*?<\/a:ext>/, '');
+  const baked = (r: { media: Map<string, { bake?: unknown }> }) => [...r.media.values()].some((m) => m.bake);
+
+  it('bakes a picture whose r:embed names an SVG, as 0.15.0 (parse and emit told the switch is off)', () => {
+    const spec = deck(directSvg(7));
+    expect(baked(emitSlides(parseDeck(buildDeck(spec), { svgBlip: false }), { svgBlip: false }))).toBe(true);
+    expect(baked(convertDeck(buildDeck(spec), { svgBlip: false }))).toBe(true);
+    // On, it is drawn as it is (never decoded where bakes are made).
+    expect(baked(convertDeck(buildDeck(spec), {}))).toBe(false);
   });
 
   it('on (the default), the stored output differs', () => {
