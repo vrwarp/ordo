@@ -14,10 +14,12 @@
  *   `convertDeck` does not read.
  */
 import type { ConvertResult, SlideRef } from '@ordo/pptx-scene';
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { readNotes } from '@ordo/pptx-scene/notes.ts';
 import { MAX_XML_PART_BYTES, type Package, relType } from '@ordo/pptx-scene/opc.ts';
-import { extensionOf, METAFILE_EXTENSIONS } from '@ordo/pptx-scene/picture.ts';
+import { extensionOf, METAFILE_EXTENSIONS, svgBlipId } from '@ordo/pptx-scene/picture.ts';
 import { readSlideTransition, showLoops } from '@ordo/pptx-scene/transition.ts';
+import type { XNode } from '@ordo/pptx-scene/xml.ts';
 
 const MiB = 1024 * 1024;
 
@@ -56,7 +58,8 @@ export const MAX_METAFILES_PER_SLIDE = 50;
 /** What the first `pptx-scene` call (or the client parse) reads for the whole deck (`scanDeck`). */
 export type SceneScan = {
   /**
-   * Picture parts (image relationships, metafiles and SVG left out) of the listed slides, their layouts,
+   * Picture parts (image relationships, metafiles and SVG left out, but the SVG of a blip without a raster, 0.16.0
+   * N6) of the listed slides, their layouts,
    * masters and themes: what the job spills and prepares. Stored part names, at most
    * `PPTX_IMPORT_LIMITS.pictures`.
    */
@@ -131,7 +134,34 @@ export function clipParts(
 /** The image relationships of a deck's parts by kind, read once per part (layouts and masters are shared). */
 type ImageIndex = (part: string, drawings?: boolean) => Images;
 
-function imageIndex(pkg: Package): ImageIndex {
+/**
+ * 0.16.0 N6 (`SVG_BLIP_ON`): the relationship ids of the SVG parts a part draws, those of its blips that name no raster
+ * (only an `asvg:svgBlip`, as `picture.ts` `readBlipFill` reads them). Read only for a part relating an SVG.
+ */
+function svgOnlyIds(pkg: Package, part: string): Set<string> {
+  const out = new Set<string>();
+  let root: XNode | undefined;
+  try {
+    root = pkg.xml(part);
+  } catch {
+    return out; // the parse says what is wrong with the part
+  }
+  const stack: XNode[] = root ? [root] : [];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if (n.name === 'a:blip') {
+      if (n.attrs['r:embed'] === undefined && n.attrs['r:link'] === undefined) {
+        const id = svgBlipId(n);
+        if (id) out.add(id);
+      }
+      continue;
+    }
+    for (const c of n.children) stack.push(c);
+  }
+  return out;
+}
+
+function imageIndex(pkg: Package, svgBlip: boolean = SVG_BLIP_ON): ImageIndex {
   const images = new Map<string, Images>();
   /**
    * The image relationships of one part, by kind (cached: layouts and masters are shared), with those of the
@@ -141,6 +171,7 @@ function imageIndex(pkg: Package): ImageIndex {
     let v = images.get(part);
     if (v) return v;
     v = { pictures: [], metafiles: [] };
+    let svgOnly: Set<string> | undefined;
     for (const r of pkg.rels(part)) {
       if (drawings && !r.external && relType(r.type) === 'diagramDrawing' && pkg.has(r.target)) {
         const d = imagesOf(pkg.find(r.target) ?? r.target, false);
@@ -152,8 +183,10 @@ function imageIndex(pkg: Package): ImageIndex {
       const stored = pkg.find(r.target) ?? r.target;
       const ext = extensionOf(stored);
       if (METAFILE_EXTENSIONS.has(ext)) v.metafiles.push(stored);
-      // Raw SVG is never used: the blip's PNG fallback is its own relationship (design/27 §4).
+      // Raw SVG is used only by a blip without a raster (0.16.0 N6): else the blip's PNG fallback is its own
+      // relationship (design/27 §4).
       else if (ext !== 'svg') v.pictures.push(stored);
+      else if (svgBlip && (svgOnly ??= svgOnlyIds(pkg, part)).has(r.id)) v.pictures.push(stored);
     }
     images.set(part, v);
     return v;
@@ -211,8 +244,9 @@ export function scanDeck(
   pkg: Package,
   listed: readonly SlideRef[],
   limits: { pictures?: number; clips?: number } = {},
+  opts: { svgBlip?: boolean } = {},
 ): SceneScan {
-  const imagesOf = imageIndex(pkg);
+  const imagesOf = imageIndex(pkg, opts.svgBlip ?? SVG_BLIP_ON);
   const pics = listedPictures(pkg, listed, limits.pictures ?? PPTX_IMPORT_LIMITS.pictures, imagesOf);
   const metafiles: [number, string[]][] = [];
   const notes: [number, string][] = [];

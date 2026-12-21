@@ -42,6 +42,13 @@ import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SVG_BLIP_ON,
+  SYMBOL_RUNS_ON,
+} from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
 export type { BlipReader, ColorCtx } from './color.ts';
@@ -188,6 +195,32 @@ export interface ParseOptions {
    * False: residual (LibreOffice's art), as 0.15.0. Tests inject it.
    */
   tableVert?: boolean;
+  /**
+   * 0.16.0 N1: whether an element's own `p:style` is read before the inherited (layout, master) `p:spPr` for its fill,
+   * outline and effects (default `OWN_STYLE_FIRST_ON`). False: 0.15.0's order. Tests inject it.
+   */
+  ownStyleFirst?: boolean;
+  /**
+   * 0.16.0 N3: whether a placeholder's paragraph chain leaves out the presentation's defaultTextStyle (default
+   * `PLACEHOLDER_NO_DEFAULT_TEXT_ON`). False: 0.15.0, placeholders read it after the master's style. Tests inject it.
+   */
+  placeholderNoDefaultText?: boolean;
+  /**
+   * 0.16.0 N2: whether a `useBgFill` shape over a gradient or picture background is filled with it, as a window onto
+   * it (default `BG_FILL_WINDOW_ON`). False: 0.15.0, such a shape draws no fill. Tests inject it.
+   */
+  bgFillWindow?: boolean;
+  /**
+   * 0.16.0 N5: whether a run's U+F020-U+F0FF characters in a symbol face (its `a:sym`, else its Latin one) are
+   * mapped to Unicode, and Symbol's double arrows too (default `SYMBOL_RUNS_ON`). False: 0.15.0, they stay as they
+   * are. Tests inject it.
+   */
+  symbolRuns?: boolean;
+  /**
+   * 0.16.0 N6: whether a picture whose blip names no raster draws its `asvg:svgBlip` part (default `SVG_BLIP_ON`).
+   * False: 0.15.0, such a picture is missing. Tests inject it.
+   */
+  svgBlip?: boolean;
   /**
    * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
    * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
@@ -406,6 +439,11 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
           ? { charts: true }
           : {}),
         ...((opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true } : {}),
+        ownStyleFirst: opts.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
+        placeholderNoDefaultText: opts.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: opts.bgFillWindow ?? BG_FILL_WINDOW_ON,
+        symbolRuns: opts.symbolRuns ?? SYMBOL_RUNS_ON,
+        svgBlip: opts.svgBlip ?? SVG_BLIP_ON,
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

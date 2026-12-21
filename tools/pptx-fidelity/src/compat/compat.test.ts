@@ -16,6 +16,7 @@ import {
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { STORED_FIT_HOLD_ON } from '@ordo/domain/pptxWeb016.ts';
 import { describe, expect, it } from 'vitest';
 import { COMPAT_REGISTRY, COMPAT_RULE_TEXT, COMPAT_RULES, compatRules, drawingKey } from './index.ts';
 
@@ -101,7 +102,7 @@ describe('compatRules', () => {
         '<a:bodyPr><a:normAutofit fontScale="80000" lnSpcReduction="10000"/></a:bodyPr>',
       ),
     }),
-    // 6: an own normAutofit without a stored scale changes nothing
+    // 6: an own normAutofit without a stored scale: nothing before 0.16.0 N4, `refit` with it (ordo holds full size)
     sp({
       id: 2,
       ...box,
@@ -136,6 +137,8 @@ describe('compatRules', () => {
       [0, ['runShadow']],
       [1, ['textOutline']],
       [5, ['refit']],
+      // 0.16.0 N4: ordo draws an own normAutofit without a stored scale at full size, LibreOffice fits it again.
+      ...(STORED_FIT_HOLD_ON ? [[6, ['refit']]] : []),
       [7, ['inheritedFit']],
       [8, ['textOutline']],
       [9, ['escZero']],

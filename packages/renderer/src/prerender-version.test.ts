@@ -486,7 +486,16 @@ const RECORDED = {
   // and `evenContours`, `pictured` of an evenly outlined affine run, the sliced 'glowOutline' stroke colour) and
   // text/paint.ts (`outline.glow`); gochk-3 changed no digested source. The merges into d/integrate (main's goldens
   // corpus, d/fx) add no other. Recorded on d/integrate.
-  digest: '51936b4b80ce061727e0de38c21d1d7f32378a4edf0d946f4af6970a0ef51554',
+  // 0.16.0 pptweb N4, N8 and the fit floor (pixels change, PRERENDER_VERSION unchanged: key, not version): text/office.ts
+  // `autofit` draws a box marked `fitHold` (an imported shrink-to-fit box nobody has edited) at its stored scale even
+  // when it overflows, and `officeLine` keeps ordo's spacing scale from taking a proportionally spaced line below
+  // min(single, its own spacing); text/lines.ts anchors with the inner height as it is (a box shorter than its insets);
+  // text/rich.ts `storedFitHolds` leaves the mark out with the scale for a substituted face; clamp.ts keeps `fitHold`;
+  // the switches live in text/fitSwitches.ts (`STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, on; off: the
+  // calls of before, pinned by text/fit-hold.test.ts). Only texts carrying `fitHold: 1`, `insetAnchor: 1` or `fitFloor: 1`
+  // in their drawn part while the switch is on draw otherwise (`@ordo/domain` `drawnPart`, hub `sigMarks`). Recorded on
+  // d/imp.
+  digest: 'e560270fdd01f0c885f9207ed359387d529720a1297f4a8aafdb7286591cfcb0',
 };
 
 /** The source without comments and layout. */

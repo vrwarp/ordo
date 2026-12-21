@@ -3,6 +3,7 @@ import type { Box, TextObject, TextPara, TextStyle } from '@ordo/domain';
 import { CLAMP, clampObject, num } from '../clamp.ts';
 import type { Ctx2D } from '../ctx.ts';
 import { paraBullets } from './bullets.ts';
+import { fitSwitches } from './fitSwitches.ts';
 import { currentFontEnv } from './fonts.ts';
 import { itemize } from './itemize.ts';
 import { layoutBox } from './lines.ts';
@@ -119,21 +120,28 @@ const layouts = new WeakMap<
  * Whether the stored autofit scale of `o` (`style.fitScale`, PowerPoint's) holds in `env` (design/27 §6
  * step 10): PowerPoint computed it with the box family's own widths, so it holds only while that family is
  * drawn with its own face or a metric-compatible one (`FontEnv.metricMatch`; an environment without it
- * keeps the scale). True when there is no stored scale.
+ * keeps the scale). True when there is no stored scale. An imported box nobody has edited (`fitHold`, 0.16.0 N4)
+ * holds its stored fit, full size when it stores no scale, under the same rule: drawn with another face it is fitted
+ * from full size as before N4, mark and scale left out.
  */
 export function storedFitHolds(o: TextObject, env: FontEnv): boolean {
   const s = o.style;
-  if (s.autofit !== 'shrink' || !s.fitScale || !env.metricMatch) return true;
+  if (s.autofit !== 'shrink' || !env.metricMatch) return true;
+  const held = s.fitHold === true && fitSwitches().fitHold;
+  if (!s.fitScale && !held) return true;
   return env.metricMatch(s.fontFamily, s.fallbackFonts ?? []);
 }
 
 const refits = new WeakMap<TextObject, TextObject>();
 
-/** `o` without its stored autofit scale, memoised by identity: the engine fits it again from full size. */
+/**
+ * `o` without its stored autofit scale and its import mark (`fitHold`), memoised by identity: the engine fits it again
+ * from full size.
+ */
 function withoutFitScale(o: TextObject): TextObject {
   let c = refits.get(o);
   if (!c) {
-    const { fitScale: _, ...style } = o.style;
+    const { fitScale: _, fitHold: _h, ...style } = o.style;
     c = { ...o, style };
     refits.set(o, c);
   }

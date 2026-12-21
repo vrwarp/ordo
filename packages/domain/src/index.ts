@@ -13,6 +13,7 @@ export * from './goLive.ts';
 export * from './bullets.ts';
 export * from './readable.ts';
 export * from './textEdit.ts';
+export * from './fitHold.ts';
 export * from './pathdata.ts';
 export * from './chart.ts';
 export * from './three-names.ts';

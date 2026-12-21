@@ -1,0 +1,82 @@
+/**
+ * 0.16.0 PowerPoint-for-the-web findings (the fidelity harness's `--reference pptweb` run): the converter's fixes, one
+ * switch per finding. Each is a compile-time constant like `TABLE_VERT_ON`; `@ordo/pptx-scene` takes it as an injected
+ * default (`ParseOptions`), is tested both ways, and gives it a bit of `converterVersion`, so a slide stored before the
+ * fix is rebuilt by a Re-import. They are bug fixes and default on; off gives 0.15.0's import exactly.
+ */
+
+/**
+ * N1: a shape whose own element carries a `p:style` reads its fill, outline and effects from its own `p:spPr`, then
+ * that style (`a:fillRef`, `a:lnRef`, `a:effectRef`), then the inherited (layout, master) `p:spPr`. A slide title with
+ * only a `p:style` draws its style's box over a master title whose `spPr` says `a:noFill` (edge-cases#95). A style
+ * only on the layout or master keeps 0.15.0's place after every `p:spPr`. Off: 0.15.0, every inherited `spPr` before
+ * the nearest style.
+ */
+export const OWN_STYLE_FIRST_ON = true;
+
+/**
+ * N3: the presentation's `p:defaultTextStyle` is the list style of text that is not in a placeholder. A placeholder's
+ * paragraph chain stops at the master's titleStyle, bodyStyle or otherStyle, then the theme's defaults (18 pt, the
+ * major or minor font, tx1), as PowerPoint draws it (general#98: italics on every defaultTextStyle level, upright in
+ * PowerPoint). Text boxes and table cells keep it. Off: 0.15.0, placeholders read it after the master's style too.
+ */
+export const PLACEHOLDER_NO_DEFAULT_TEXT_ON = true;
+
+/**
+ * N2: a shape with `useBgFill="1"` over a gradient or picture slide background is filled with that background as a
+ * window onto it (`@ordo/pptx-scene` `bgwindow.ts`): a full-slide shape takes it as it is, a smaller one the part
+ * under it, as PowerPoint draws church#17 and church#18 (a Designer full-slide rectangle hiding the layout's
+ * decorations behind the slide's gradient). Off: 0.15.0, such a shape draws no fill.
+ */
+export const BG_FILL_WINDOW_ON = true;
+
+/**
+ * N5: a run whose symbol face (its `a:sym` typeface, else its Latin one) is a symbol font (Symbol, Wingdings,
+ * Webdings, ...) has its private-use characters U+F020-U+F0FF mapped to Unicode through the symbol table, as bullets
+ * are (`bullets.ts` `symbolFontCode`), and drawn in a text face: general#97 shows `U+F0DE` with `a:sym` Symbol, a
+ * double arrow in PowerPoint and a box before. A code the table does not know stays as it is. The Symbol table gains
+ * its double arrows 0xDB-0xDF (`SYMBOL_ARROWS`), for bullets too. Off: 0.15.0, the characters stay as they are.
+ */
+export const SYMBOL_RUNS_ON = true;
+
+/**
+ * N6: a picture whose `a:blip` names no raster (`r:embed`/`r:link`) but an `asvg:svgBlip` part draws that SVG
+ * (church#24: art with no PNG fallback, drawn by PowerPoint and LibreOffice, dropped before). The SVG is carried as
+ * `image/svg+xml` and follows the SVG rules of design/14 "Pictures" (`svg.ts`): never decoded by the hub (an SVG
+ * media item without a still, kept as it is), drawn by an output's window through an `<img>` (no script, no
+ * fetches), one past `SVG_SCREEN_MAX_BYTES` not imported. Nothing is baked into it. A blip with a raster keeps it.
+ * Off: 0.15.0, such a picture is missing.
+ */
+export const SVG_BLIP_ON = true;
+
+/**
+ * N4 (owner decision "Match PowerPoint fully"): an imported shrink-to-fit box that nobody has edited is drawn at the
+ * file's stored `normAutofit` scale (`TextStyle.fitScale`, else full size) even when its text overflows there, as
+ * PowerPoint draws a file it opens (church#31/9, edge-cases#95/34). The converter marks such a box
+ * `TextStyle.fitHold` (`@ordo/pptx-scene` `richtext.ts`, a converter version bit); the renderer draws it at the stored
+ * scale without its fit check (`@ordo/renderer` `text/office.ts` `autofit`), and the editor drops the mark as soon as
+ * the box's text, size or face is edited (`fitHold.ts` `releaseFitHolds`), so an edited box is fitted again as
+ * before. The picture key (`prerender.ts` `drawnPart`) adds `fitHold: 1` to a marked text while on. Off: 0.16.0's
+ * fit before N4 (the stored scale only while the text fits at it), and the converter writes no mark.
+ */
+export const STORED_FIT_HOLD_ON = true;
+
+/**
+ * N8: text taller than its box less the insets (a box narrower than its insets, as a `spAutoFit` box stored with
+ * `cy="0"` and one-inch insets: edge-cases#96/1) overflows from the box's own anchor, as PowerPoint draws it: the
+ * anchor is placed with the inner height as it is, negative included (`@ordo/renderer` `text/lines.ts`), so a
+ * centred text is centred on the box and part of it may go above the slide. The picture key adds `insetAnchor: 1` to
+ * such a text (inner height below zero, not top-anchored) while on. Off: 0.16.0, the inner height is taken as at
+ * least 1 px, which moved such a text down by about half its insets.
+ */
+export const INSET_ANCHOR_ON = true;
+
+/**
+ * N4 verification note (church#14/6): when ordo's own fit runs (an edited box, or one without the mark), its spacing
+ * scale never takes a proportionally spaced line below the smaller of single spacing and the paragraph's own spacing
+ * (`@ordo/renderer` `text/office.ts` `officeLine`): an 80 % paragraph stays at 80 %, a 150 % one comes down to 100 %
+ * at most. LibreOffice's k multiplied every proportional spacing (80 % × 80 % = 64 %), and the lines ran into each
+ * other. PowerPoint's own stored reduction is drawn as before. The picture key adds `fitFloor: 1` to a shrink-to-fit
+ * text drawn by ordo's fit while on. Off: LibreOffice's k on every proportional spacing.
+ */
+export const FIT_LINE_FLOOR_ON = true;

@@ -180,6 +180,13 @@ export type PrerenderKeysTaskInput = {
   progressLook?: false;
   /** 0.16.0 HD-2: true keys turned table cells (`TABLE_VERT_ON` on). Absent: the build's. */
   tableVert?: true;
+  /**
+   * 0.16.0 N4, N8 and the fit floor: false keys a text as 0.16.0 drew it before them (`STORED_FIT_HOLD_ON`,
+   * `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON` off). Absent: the build's.
+   */
+  fitHold?: false;
+  insetAnchor?: false;
+  fitFloor?: false;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -230,6 +237,9 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.evenOutline === false ? { evenOutline: false } : {}),
         ...(input.progressLook === false ? { progressLook: false } : {}),
         ...(input.tableVert === true ? { tableVert: true } : {}),
+        ...(input.fitHold === false ? { fitHold: false } : {}),
+        ...(input.insetAnchor === false ? { insetAnchor: false } : {}),
+        ...(input.fitFloor === false ? { fitFloor: false } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

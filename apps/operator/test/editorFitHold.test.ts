@@ -1,0 +1,72 @@
+/**
+ * 0.16.0 N4 (design/27 §11 "Unedited imported boxes"): the editor's every change goes through `releaseFitHolds`, so
+ * an imported shrink-to-fit box loses its mark (`TextStyle.fitHold`: drawn at PowerPoint's stored scale even when it
+ * overflows) once its text, size or face is edited, and the engine fits it again; a recolour or a move keeps it, and
+ * undo brings it back with the text. The stored scale itself stays (the engine fits from it as before N4).
+ */
+import { DEFAULT_THEME, type Presentation, type TextObject } from '@ordo/domain';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { change, openPresentation, undo, useEditor } from '../src/views/editor/editorStore.ts';
+import { updateObject } from '../src/views/editor/ops.ts';
+import { editText, formatRange, refitText } from '../src/views/editor/ops/text.ts';
+
+const held: TextObject = {
+  id: 't1',
+  type: 'text',
+  box: { x: 100, y: 100, w: 800, h: 300, rotation: 0 },
+  text: 'Grace and peace to you from God our Father',
+  style: {
+    ...DEFAULT_THEME.textBoxDefaults,
+    lineModel: 'office',
+    autofit: 'shrink',
+    fitScale: { font: 0.8, spacing: 0.9 },
+    fitHold: true,
+  },
+  opacity: 1,
+};
+const deck = (): Presentation => ({
+  id: 'p1',
+  rev: 4,
+  title: 'Sunday',
+  kind: 'slides',
+  meta: { tags: [] },
+  sections: [{ id: 'sec', label: 'Main', short: 'M', slides: [{ id: 's1', objects: [held] }] }],
+  arrangements: [{ id: 'a', name: 'Default', sectionIds: ['sec'] }],
+  archived: false,
+});
+const box = () => useEditor.getState().draft!.sections[0]!.slides[0]!.objects[0] as TextObject;
+const edit = (fn: (o: TextObject) => TextObject) =>
+  change((p) => updateObject(p, 's1', 't1', (o) => fn(o as TextObject)));
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
+  openPresentation(deck());
+});
+
+describe('the editor and an imported box nobody has edited (N4)', () => {
+  it('typing drops the mark (the box is fitted again) and keeps the stored scale; undo brings it back', () => {
+    expect(box().style.fitHold).toBe(true);
+    edit((o) => editText(o, `${o.text} and the Lord`));
+    expect(box().style.fitHold).toBeUndefined();
+    expect(box().style.fitScale).toEqual({ font: 0.8, spacing: 0.9 });
+    undo();
+    expect(box().style.fitHold).toBe(true);
+  });
+
+  it('a larger run, a resize and Re-fit text drop it', () => {
+    edit((o) => formatRange(o, 0, 5, { sizeScale: 1.5 }));
+    expect(box().style.fitHold).toBeUndefined();
+    openPresentation(deck());
+    edit((o) => ({ ...o, box: { ...o.box, h: 200 } }));
+    expect(box().style.fitHold).toBeUndefined();
+    openPresentation(deck());
+    edit(refitText);
+    expect(box().style.fitHold).toBeUndefined();
+  });
+
+  it('a recolour or a move keeps it', () => {
+    edit((o) => formatRange(o, 0, 5, { color: { r: 200, g: 0, b: 0, a: 1 } }));
+    edit((o) => ({ ...o, box: { ...o.box, x: 300 } }));
+    expect(box().style.fitHold).toBe(true);
+  });
+});

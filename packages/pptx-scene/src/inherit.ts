@@ -13,6 +13,7 @@
  *
  * Owned by work item C (inherit-emit).
  */
+import { PLACEHOLDER_NO_DEFAULT_TEXT_ON } from '@ordo/domain/pptxWeb016.ts';
 import type { SlideCtx, Source } from './context.ts';
 import { child, firstChild, path, type XNode } from './xml.ts';
 
@@ -257,7 +258,8 @@ export function listLevel(lst: XNode | undefined, level: number): XNode[] {
  * `p:style/a:fontRef` applies: `local` holds the shape's lstStyle and its layout and master placeholders'
  * (nearer than the font reference), `styles` the master's txStyles entry (titleStyle for titles,
  * bodyStyle for other placeholders, otherStyle for dt/ftr/sldNum/hdr and for a table cell's text,
- * `Chain.cell`; nothing for other non-placeholders) and the presentation's defaultTextStyle.
+ * `Chain.cell`; nothing for other non-placeholders) and the presentation's defaultTextStyle (0.16.0 N3: not for a
+ * placeholder, `SlideCtx.placeholderNoDefaultText`).
  */
 export function paraChainParts(ctx: SlideCtx, c: Chain, level: number): { local: XNode[]; styles: XNode[] } {
   const local: XNode[] = [];
@@ -268,7 +270,10 @@ export function paraChainParts(ctx: SlideCtx, c: Chain, level: number): { local:
     const style = cls === 'title' ? 'p:titleStyle' : cls === 'body' ? 'p:bodyStyle' : 'p:otherStyle';
     styles.push(...listLevel(path(ctx.master, 'p:txStyles', style), level));
   } else if (c.cell) styles.push(...listLevel(path(ctx.master, 'p:txStyles', 'p:otherStyle'), level));
-  styles.push(...listLevel(ctx.deck.defaultTextStyle, level));
+  // 0.16.0 N3: defaultTextStyle is the list style of text that is not in a placeholder; PowerPoint stops a
+  // placeholder's chain at the master's text styles (general#98). Off: 0.15.0, placeholders read it too.
+  if (!c.ph || !(ctx.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON))
+    styles.push(...listLevel(ctx.deck.defaultTextStyle, level));
   return { local, styles };
 }
 
@@ -276,7 +281,8 @@ export function paraChainParts(ctx: SlideCtx, c: Chain, level: number): { local:
  * The paragraph-property chain of a paragraph at `level`, after its own `a:pPr`, nearest first:
  * the shape's lstStyle, the layout placeholder's, the master placeholder's, the master's txStyles entry
  * (titleStyle for titles, bodyStyle for other placeholders, otherStyle for dt/ftr/sldNum/hdr; nothing for
- * non-placeholders, design/27 §4), then the presentation's defaultTextStyle.
+ * non-placeholders, design/27 §4), then the presentation's defaultTextStyle (0.16.0 N3: text that is not in a
+ * placeholder only).
  */
 export function paraChain(ctx: SlideCtx, c: Chain, level: number): XNode[] {
   const { local, styles } = paraChainParts(ctx, c, level);

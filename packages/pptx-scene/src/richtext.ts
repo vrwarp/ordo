@@ -76,6 +76,11 @@ export interface RichOptions {
    */
   lo?: boolean;
   /**
+   * 0.16.0 N4 (`EmitOptions.fitHold`): a shrink-to-fit box is marked `TextStyle.fitHold`, so it is drawn at the stored
+   * scale (else full size) until it is edited, as PowerPoint draws the file. Never with `lo`.
+   */
+  fitHold?: boolean;
+  /**
    * The text and its box style only, without runs and paragraph styles: what `emit.ts` writes once a slide
    * has passed its JSON budget (design/27 §3.4; the slide is classed picture).
    */
@@ -176,6 +181,7 @@ export function richText(body: TextBody, opts: RichOptions): RichText | undefine
     const font = bound(body.autofit.fontScale, 0.01, 1);
     const spacing = bound(1 - body.autofit.lnSpcReduction, 0, 1);
     if ((font < 1 || spacing < 1) && !lo) style.fitScale = { font, spacing };
+    if (opts.fitHold === true && !lo) style.fitHold = true;
   }
   style.direction = rtl ? 'rtl' : 'ltr';
   const lang = cleanLang(st.lang);

@@ -8,6 +8,14 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  STORED_FIT_HOLD_ON,
+  SVG_BLIP_ON,
+  SYMBOL_RUNS_ON,
+} from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { describe, expect, it } from 'vitest';
@@ -19,7 +27,13 @@ import {
   M9_HELD_BACK,
   M9_WRITES,
   PPTX_SHEETS,
+  VERSION_BIT_BG_FILL_WINDOW,
+  VERSION_BIT_FIT_HOLD,
+  VERSION_BIT_OWN_STYLE_FIRST,
+  VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
   VERSION_BIT_SHEETS,
+  VERSION_BIT_SVG_BLIP,
+  VERSION_BIT_SYMBOL_RUNS,
   VERSION_BIT_TABLE_VERT,
 } from './version.ts';
 
@@ -75,6 +89,14 @@ describe('converterVersion', () => {
         pictureFx: PICTURE_FX_ON,
         pictureShadow: PICTURE_SHADOW_ON,
         charts: CHART_ON,
+        tableVert: TABLE_VERT_ON,
+        sheets: PPTX_SHEETS,
+        ownStyleFirst: OWN_STYLE_FIRST_ON,
+        placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: BG_FILL_WINDOW_ON,
+        symbolRuns: SYMBOL_RUNS_ON,
+        svgBlip: SVG_BLIP_ON,
+        fitHold: STORED_FIT_HOLD_ON,
       }),
     );
   });
@@ -168,7 +190,220 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         charts: CHART_ON,
         tableVert: TABLE_VERT_ON,
         sheets: PPTX_SHEETS,
+        ownStyleFirst: OWN_STYLE_FIRST_ON,
+        placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: BG_FILL_WINDOW_ON,
+        symbolRuns: SYMBOL_RUNS_ON,
+        svgBlip: SVG_BLIP_ON,
+        fitHold: STORED_FIT_HOLD_ON,
       }),
     );
+  });
+});
+
+describe('0.16.0 pptweb converter bits (N1 ownStyleFirst, N3 placeholderNoDefaultText)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, ownStyleFirst: false, placeholderNoDefaultText: false })).toBe(
+      converterVersion(off),
+    );
+  });
+  it("each bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, ownStyleFirst: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_OWN_STYLE_FIRST,
+    );
+    expect(converterVersion({ ...off, placeholderNoDefaultText: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+    );
+    const bits = [1, 2, 4, 8, 16, VERSION_BIT_TABLE_VERT, VERSION_BIT_SHEETS];
+    expect(bits).not.toContain(VERSION_BIT_OWN_STYLE_FIRST);
+    expect(bits).not.toContain(VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT);
+    expect(VERSION_BIT_OWN_STYLE_FIRST).not.toBe(VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT);
+  });
+  it('both switches are on (bug fixes)', () => {
+    expect(OWN_STYLE_FIRST_ON).toBe(true);
+    expect(PLACEHOLDER_NO_DEFAULT_TEXT_ON).toBe(true);
+  });
+});
+
+describe('0.16.0 pptweb converter bit N2 (bgFillWindow)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+    ownStyleFirst: true,
+    placeholderNoDefaultText: true,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, bgFillWindow: false })).toBe(converterVersion(off));
+  });
+  it("its bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, bgFillWindow: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_BG_FILL_WINDOW,
+    );
+    const bits = [
+      1,
+      2,
+      4,
+      8,
+      16,
+      VERSION_BIT_TABLE_VERT,
+      VERSION_BIT_SHEETS,
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+    ];
+    expect(bits).not.toContain(VERSION_BIT_BG_FILL_WINDOW);
+    expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_BG_FILL_WINDOW).toBe(0);
+  });
+  it('is on (a bug fix)', () => {
+    expect(BG_FILL_WINDOW_ON).toBe(true);
+  });
+});
+
+describe('0.16.0 pptweb converter bit N5 (symbolRuns)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+    ownStyleFirst: true,
+    placeholderNoDefaultText: true,
+    bgFillWindow: true,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, symbolRuns: false })).toBe(converterVersion(off));
+  });
+  it("its bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, symbolRuns: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_SYMBOL_RUNS,
+    );
+    const bits = [
+      1,
+      2,
+      4,
+      8,
+      16,
+      VERSION_BIT_TABLE_VERT,
+      VERSION_BIT_SHEETS,
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+      VERSION_BIT_BG_FILL_WINDOW,
+    ];
+    expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_SYMBOL_RUNS).toBe(0);
+  });
+  it('is on (a bug fix), and CONVERTER_VERSION carries it', () => {
+    expect(SYMBOL_RUNS_ON).toBe(true);
+    expect(CONVERTER_VERSION & VERSION_BIT_SYMBOL_RUNS).toBe(VERSION_BIT_SYMBOL_RUNS);
+  });
+});
+
+describe('0.16.0 pptweb converter bit N6 (svgBlip)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+    ownStyleFirst: true,
+    placeholderNoDefaultText: true,
+    bgFillWindow: true,
+    symbolRuns: true,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, svgBlip: false })).toBe(converterVersion(off));
+  });
+  it("its bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, svgBlip: true }) - converterVersion(off)).toBe(VERSION_BIT_SVG_BLIP);
+    const bits = [
+      1,
+      2,
+      4,
+      8,
+      16,
+      VERSION_BIT_TABLE_VERT,
+      VERSION_BIT_SHEETS,
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+      VERSION_BIT_BG_FILL_WINDOW,
+      VERSION_BIT_SYMBOL_RUNS,
+    ];
+    expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_SVG_BLIP).toBe(0);
+  });
+  it('is on (a bug fix), and CONVERTER_VERSION carries it', () => {
+    expect(SVG_BLIP_ON).toBe(true);
+    expect(CONVERTER_VERSION & VERSION_BIT_SVG_BLIP).toBe(VERSION_BIT_SVG_BLIP);
+  });
+});
+
+describe('0.16.0 pptweb converter bit N4 (fitHold)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+    ownStyleFirst: true,
+    placeholderNoDefaultText: true,
+    bgFillWindow: true,
+    symbolRuns: true,
+    svgBlip: true,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, fitHold: false })).toBe(converterVersion(off));
+  });
+  it("its bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, fitHold: true }) - converterVersion(off)).toBe(VERSION_BIT_FIT_HOLD);
+    const bits = [
+      1,
+      2,
+      4,
+      8,
+      16,
+      VERSION_BIT_TABLE_VERT,
+      VERSION_BIT_SHEETS,
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+      VERSION_BIT_BG_FILL_WINDOW,
+      VERSION_BIT_SYMBOL_RUNS,
+      VERSION_BIT_SVG_BLIP,
+    ];
+    expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_FIT_HOLD).toBe(0);
+  });
+  it("shares no bit with the chart track's switches (d/fx), so the tracks merge with one version per converter", () => {
+    // The chart track's bits as its version.ts assigns them (CHART_LINE_STYLE_ON 4096, CHART_AXIS_READ_ON 8192).
+    // They are not exported on this branch, so the numbers are written here; the merge brings the names.
+    const chartTrack = 4096 | 8192;
+    for (const bit of [
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+      VERSION_BIT_BG_FILL_WINDOW,
+      VERSION_BIT_SYMBOL_RUNS,
+      VERSION_BIT_SVG_BLIP,
+      VERSION_BIT_FIT_HOLD,
+    ])
+      expect(bit & chartTrack, `bit ${bit}`).toBe(0);
+  });
+  it('is on (owner decision), and CONVERTER_VERSION carries it', () => {
+    expect(STORED_FIT_HOLD_ON).toBe(true);
+    expect(CONVERTER_VERSION & VERSION_BIT_FIT_HOLD).toBe(VERSION_BIT_FIT_HOLD);
   });
 });

@@ -18,6 +18,7 @@ import {
   prevShownCue,
   sectionsOfItem,
   songTitleSlide,
+  withoutFitHold,
 } from '@ordo/domain';
 
 const MAX_MESSAGES = 10;
@@ -467,7 +468,8 @@ function applySlideEditText(
       const objects = sl.objects.map((o, idx) => {
         if (idx !== objIdx || o.type !== 'text') return o;
         const { paras: _p, ...rest } = o;
-        return { ...rest, text };
+        // 0.16.0 N4: an edited box loses its import mark (`fitHold`) and is fitted again (design/27 §11).
+        return withoutFitHold({ ...rest, text });
       });
       return { ...sl, objects };
     });
