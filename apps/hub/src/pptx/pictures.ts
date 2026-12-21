@@ -588,14 +588,15 @@ export function findPrepared(
 /**
  * The media item for the picture part at `src` (left in place) shown at a need of `needPx`: an item already
  * prepared from the same source that fits, else the picture prepared and stored (deduplicated by its bytes).
+ * `sniffed` is `src`'s header when the caller has read it already (`storePictures`), so it is not read again.
  */
 export async function pictureFor(
   deps: PptxDeps,
   src: string,
   needPx: number,
-  opts: PrepareOptions & { name: string; tags: string[] },
+  opts: PrepareOptions & { name: string; tags: string[]; sniffed?: { header: PictureHeader | undefined } },
 ): Promise<{ media: Media; reused: boolean; notes: string[] }> {
-  const h = await readPictureHeader(src);
+  const h = opts.sniffed ? opts.sniffed.header : await readPictureHeader(src);
   checkSource(h);
   const { hash } = await hashFile(src);
   const found = findPrepared(deps, hash, { width: h.width, height: h.height }, needPx);
@@ -728,21 +729,29 @@ export async function storePictures(
       // The hub's log: a tool's or the file system's message, which can name a scratch path.
       const hubLog = (err: string, msg: string) => deps.log.warn({ part: item.part, err }, msg);
       try {
-        const svg =
-          (opts.svg ?? SVG_BLIP_ON) &&
-          (await readPictureHeader(item.file).catch(() => undefined))?.format === 'svg';
-        const got = svg
-          ? {
-              ...(await svgPictureFor(deps, item.file, { name: opts.name(item.part), tags: opts.tags })),
-              notes: [],
-            }
-          : await pictureFor(deps, item.file, item.need, {
-              ...opts,
-              budget,
-              name: opts.name(item.part),
-              tags: opts.tags,
-              detail: (err) => hubLog(err, 'pptx picture kept unscaled'),
-            });
+        // 0.16.0 N6: the header tells an SVG from a raster; read once, handed to `pictureFor` (check F7). A read
+        // that fails is left to `pictureFor`, which fails it as before.
+        const sniffed =
+          (opts.svg ?? SVG_BLIP_ON)
+            ? await readPictureHeader(item.file).then(
+                (header) => ({ header }),
+                () => undefined,
+              )
+            : undefined;
+        const got =
+          sniffed?.header?.format === 'svg'
+            ? {
+                ...(await svgPictureFor(deps, item.file, { name: opts.name(item.part), tags: opts.tags })),
+                notes: [],
+              }
+            : await pictureFor(deps, item.file, item.need, {
+                ...opts,
+                budget,
+                name: opts.name(item.part),
+                tags: opts.tags,
+                detail: (err) => hubLog(err, 'pptx picture kept unscaled'),
+                ...(sniffed ? { sniffed } : {}),
+              });
         res.media.set(item.part, got.media.id);
         opts.done.push([item.part, got.media.id]);
         unsaved = true;
