@@ -2,6 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { shapeHandles } from '../apps/operator/src/views/editor/shapeHandles.ts';
+import { CHART_LOOK_ON } from '../packages/domain/src/fx016.ts';
+import { layoutChart } from '../packages/renderer/src/chart/layout.ts';
 import {
   canvasPoint,
   editorHub,
@@ -226,6 +228,22 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   expect(
     `$${raisedS!.values[0]!.toLocaleString('en-US')}${raisedS!.labels!.sep}${progress.chart!.categories![0]}`,
   ).toBe('$40,000 of $100,000');
+  // As drawn (the renderer's chart layout of the saved data at the object's box, with the shipped CHART_LOOK_ON):
+  // the track and the fill at 40 % of it, the track outlined (owner 2026-12-19 evening: "outlined track"), and the
+  // label's words, as the 0.15.0 shape bar's track / fill / label were checked.
+  const drawn = progress.chart as unknown as Parameters<typeof layoutChart>[0];
+  const marks = layoutChart(drawn, progress.box.w, progress.box.h, (t) => t.length * 20, {
+    look: CHART_LOOK_ON,
+  })!;
+  const [trackM, fillM] = marks.filter((m) => m.k === 'rect' && m.role === 'data') as Extract<
+    (typeof marks)[number],
+    { k: 'rect' }
+  >[];
+  expect(fillM!.w / trackM!.w).toBeCloseTo(0.4, 2);
+  expect(fillM!.y).toBeCloseTo(trackM!.y, 6);
+  expect(trackM!.line).toBeDefined();
+  expect(drawn.lines[trackM!.line!]!.width).toBeGreaterThan(0);
+  expect(marks.flatMap((m) => (m.k === 'text' ? [m.text] : []))).toContain('$40,000 of $100,000');
   // One undo step takes it away.
   await page
     .locator('.canvasbox')
