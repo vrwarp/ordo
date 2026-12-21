@@ -1690,7 +1690,7 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
   half its insets. This holds for every box, edited or not, because no box grows.
 - **Switches and keys.** `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON` and `FIT_LINE_FLOOR_ON` (`@ordo/domain`
   `pptxWeb016.ts`, all on) are injected in the renderer (`text/fitSwitches.ts`). Off, each gives 0.16.0's drawing
-  before it. The converter writes the mark under converter version bit 4096 (`VERSION_BIT_FIT_HOLD`), so a Re-import
+  before it. The converter writes the mark under converter version bit 16384 (`VERSION_BIT_FIT_HOLD`), so a Re-import
   rebuilds stored slides with it. A slide without the mark (imported before) keeps the earlier fit until then. The
   picture key adds `fitHold: 1`, `insetAnchor: 1` and `fitFloor: 1` to the texts these switches draw otherwise
   (`drawnPart`, hub `sigMarks`), so no picture drawn before is reused for them. `PRERENDER_VERSION` is unchanged.
