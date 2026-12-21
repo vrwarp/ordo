@@ -23,7 +23,11 @@ const FONT = '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf';
  * How far the reduced glow may differ from the full-resolution one (0-255 a channel, composited on a dark and a white
  * background): measured 0.9 to 2.4 mean, 6 to 12 p99, 7 to 16 p999, 9 to 21 at most, alpha within 1.3 %, no shift at
  * a quarter px, for the cases here (headless Chromium); a blur reduced to below 10 px (1/2) or 16 px (1/4) measured
- * 12 to 21 p99 in the bench (scratchpad), past it.
+ * 12 to 21 p99 in the bench (scratchpad), past it. The p99 and p999 bounds are the worst cases measured, with no
+ * headroom: measured on Playwright 1.63.0's Chromium 158.0.8127.36 (with the layout placed per translation: mean
+ * 0.46-1.96, p99 3-12, p999 3-15, max 5-20; the p99 of 12 is 'flat r10 d2 o4 device px'). A browser update that
+ * moves a case past them is a change of the blur to look at (Skia's blur, the enlargement's filter), not a bound to
+ * raise.
  */
 const TOLERANCE = { mean: 2.5, p99: 12, p999: 16, max: 24, alpha: 0.02, shift: 0.5 } as const;
 
