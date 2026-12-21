@@ -790,6 +790,14 @@ describe('TextStyleEditor: the text box options', () => {
     );
     expect(/<button[^>]*>Re-fit text<\/button>/.exec(free)![0]).toContain('disabled');
   });
+
+  it('\'Re-fit text\' for an imported box drawn at full size (owner answer "Keep stored scale")', () => {
+    const held = { ...base, autofit: 'shrink' as const, fitHold: true };
+    const h = html(createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }));
+    expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
+    expect(plain(h)).toContain('Drawn at full size, as PowerPoint draws the file.');
+    expect(plain(h)).not.toContain('Shrunk as far as the text needs.');
+  });
 });
 
 // ---- the Object panel with the stores ------------------------------------------------------------------

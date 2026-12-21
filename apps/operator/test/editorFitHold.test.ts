@@ -8,7 +8,7 @@ import { DEFAULT_THEME, type Presentation, type TextObject } from '@ordo/domain'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { change, openPresentation, undo, useEditor } from '../src/views/editor/editorStore.ts';
 import { updateObject } from '../src/views/editor/ops.ts';
-import { editText, formatRange, refitText } from '../src/views/editor/ops/text.ts';
+import { canRefit, editText, formatRange, refitText } from '../src/views/editor/ops/text.ts';
 
 const held: TextObject = {
   id: 't1',
@@ -68,5 +68,33 @@ describe('the editor and an imported box nobody has edited (N4)', () => {
     edit((o) => formatRange(o, 0, 5, { color: { r: 200, g: 0, b: 0, a: 1 } }));
     edit((o) => ({ ...o, box: { ...o.box, x: 300 } }));
     expect(box().style.fitHold).toBe(true);
+  });
+});
+
+describe('\'Re-fit text\' on an imported box that stores no scale (owner answer "Keep stored scale")', () => {
+  // Such a box is drawn at full size whatever face draws it, overflowing or not: 'Re-fit text' is the edit that fits
+  // it again (design/27 §11: it clears the stored scale and with it the mark).
+  const { fitScale: _, ...bare } = held.style;
+  const unscaled: TextObject = { ...held, style: bare };
+
+  it('is offered and drops the mark (REFIT_HELD_ON, on)', () => {
+    expect(canRefit(unscaled.style)).toBe(true);
+    const out = refitText(unscaled);
+    expect(out.style.fitHold).toBeUndefined();
+    expect(out.style.fitScale).toBeUndefined();
+    expect(out.style.autofit).toBe('shrink');
+    // A box neither marked nor scaled has nothing to re-fit.
+    expect(canRefit(out.style)).toBe(false);
+    expect(refitText(out)).toBe(out);
+    // A stored scale is offered as before, marked or not.
+    expect(canRefit(held.style)).toBe(true);
+    expect(canRefit({ ...held.style, fitHold: undefined })).toBe(true);
+  });
+
+  it('off: as before, not offered and a no-op', () => {
+    expect(canRefit(unscaled.style, false)).toBe(false);
+    expect(refitText(unscaled, false)).toBe(unscaled);
+    expect(canRefit(held.style, false)).toBe(true);
+    expect(refitText(held, false)).toEqual({ ...held, style: bare });
   });
 });
