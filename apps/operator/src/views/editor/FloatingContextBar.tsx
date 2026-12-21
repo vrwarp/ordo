@@ -115,10 +115,14 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
     />
   );
 
+  // 0.18 ES2 (`GROUP_CMD_ON`): what the group command offers; a group of one offers nothing (off: 0.15.0's
+  // Ungroup whenever a selected object carries a group number).
+  const groupCmd = tools.groupCmd && slide ? groupCommandFor(slide.objects, objectIds) : undefined;
+  const ungroupShown = tools.groupCmd ? groupCmd === 'ungroup' || groupCmd === 'takeOut' : grouped;
   const tailActions = (
     <>
       <span className="ed-fbar-sep" />
-      {tools.groupCmd && !readOnly && slide && groupCommandFor(slide.objects, objectIds) === 'group' && (
+      {!readOnly && groupCmd === 'group' && (
         <button
           type="button"
           className="small ghost"
@@ -128,18 +132,16 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
           Group
         </button>
       )}
-      {grouped &&
-        !readOnly &&
-        !(tools.groupCmd && slide && groupCommandFor(slide.objects, objectIds) === 'group') && (
-          <button
-            type="button"
-            className="small ghost"
-            onClick={() => ungroupSelection()}
-            title={tools.groupCmd ? 'Ungroup selection (Ctrl+Shift+G)' : 'Ungroup selection'}
-          >
-            {tools.groupCmd && objectIds.length === 1 ? 'Take out of group' : 'Ungroup'}
-          </button>
-        )}
+      {ungroupShown && !readOnly && (
+        <button
+          type="button"
+          className="small ghost"
+          onClick={() => ungroupSelection()}
+          title={tools.groupCmd ? 'Ungroup selection (Ctrl+Shift+G)' : 'Ungroup selection'}
+        >
+          {tools.groupCmd && objectIds.length === 1 ? 'Take out of group' : 'Ungroup'}
+        </button>
+      )}
       {layerMenu}
       <button
         type="button"

@@ -77,6 +77,15 @@ describe('group command on the store', () => {
     expect(groupCommandFor(objs, ['a'])).toBeUndefined();
     expect(groupCommandFor(objs, [])).toBeUndefined();
   });
+  it('a group of one (an imported table, its own group): nothing to group, ungroup or take out', () => {
+    // pptx-scene walk.ts gives every top-level table its own group number; the table object is its only member.
+    const objs = [
+      ...slide(),
+      rect('t', B(0, 0, 10, 10), { origin: { src: 'pptx', shapeId: 11, role: 'table', group: 9 } }),
+    ];
+    expect(groupCommandFor(objs, ['t'])).toBeUndefined();
+    expect(groupCommandFor(objs, ['t', 'a'])).toBe('group');
+  });
   it('groupSelection: one undo step, the members stay selected; undo restores the old numbers', () => {
     openPresentation(deckOf(slide()));
     selectSlide('s1');
