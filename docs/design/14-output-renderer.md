@@ -1211,7 +1211,7 @@ it uploads in strips within its per-frame budget (the strips column). An alpha v
 on each venue GPU (external textures may not keep alpha, design/27 §7.2).
 
 The procedure needs a checkout, Node, pnpm and `pnpm install` on the presentation PC, which is heavy for a
-church's tech. The hub's bench page (above, 0.16.0, off until the owner turns it on) runs `venue.page.ts`,
+church's tech. The hub's bench page (above, 0.16.0, on by the owner's answer of 2026-12-21) runs `venue.page.ts`,
 `gpu-venue.page.ts` and the slide raster in the venue's own browser with nothing installed.
 
 | Machine                    | GPU | Slide raster p50 / p95 ms at 1080p: photo, lyric, table, scene; at 4K: the same | One full-frame copy, done p50 1080p / 4K | 4K upload in strips per frame p95, CPU / GPU | 4K compose GPU p95: 5 full-frame / sprites / replace | Live 4K: missed, late flips |

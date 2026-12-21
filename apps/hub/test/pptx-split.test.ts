@@ -4,7 +4,8 @@
  * "Deck (part k of 3)". The first job queues parts 2 and 3 once; a queued part's job queues nothing; a re-import of
  * part 2 (review live-2) rebuilds only part 2's window and queues nothing. Each part scans only its own slides'
  * pictures, within what the parts before it leave of the import's picture budget (`partShare`), and stays within the 8 MiB import
- * budget. The switch is a constant (off); this file runs the converter's and the job's modules with it on.
+ * budget. The switch is a constant (on since the 0.16.0 close); this file mocks it on, so it does not depend on the build;
+ * pptx-split-off.test.ts pins the off side.
  */
 import { rmSync } from 'node:fs';
 import { SIZE_BUDGETS } from '@ordo/domain';

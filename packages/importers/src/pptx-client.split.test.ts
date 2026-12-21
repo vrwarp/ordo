@@ -1,7 +1,7 @@
 /**
  * 0.16.0 HD-4 (`PPTX_SPLIT_ON`, design/29 B13): a deck listing more than 2,000 slides is handed to the hub (which imports
  * it in parts from the file) instead of being parsed in the browser; a deck of 2,000 or fewer parses as before. The
- * switch is a constant (off); this file runs the converter's module with it on.
+ * switch is a constant (on since the 0.16.0 close); this file mocks it on, so it does not depend on the build.
  */
 import { buildDeck } from '@ordo/pptx-scene/test-util.ts';
 import JSZip from 'jszip';
