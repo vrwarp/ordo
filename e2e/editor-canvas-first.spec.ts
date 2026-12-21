@@ -16,6 +16,7 @@ import {
   openSlide,
   opOrigin,
   slidesOf,
+  ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { uploadMedia } from './helpers.ts';
@@ -376,9 +377,8 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
   }
   const song = (await (await a.post('import/songselect', { data: { text: SONG } })).json()) as { id: string };
   await login(page, opOrigin(PORT));
-  await page.evaluate((pid) => {
-    location.hash = `#/edit/${encodeURIComponent(pid)}`;
-  }, song.id);
+  // The ed1 switches the close turned on, off for this window (the contrast menu this walk uses is EO-8's off path).
+  await page.goto(`${opOrigin(PORT)}/?edopts=${ED1_CLOSE_OFF}#/edit/${encodeURIComponent(song.id)}`);
   await expect.poll(async () => (await editorState(page).catch(() => undefined))?.id).toBe(song.id);
   type Rec = Parameters<typeof slidesOf>[0] & { themeId?: string };
   const draft = async () => (await editorState(page)).draft as unknown as Rec;

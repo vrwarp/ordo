@@ -12,6 +12,8 @@ import {
   openSlide,
   type PresentationRec,
   slidesOf,
+  ED1_CLOSE_OFF,
+  ED1_OFF,
 } from './editorhelpers.ts';
 import { uploadMedia } from './helpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -113,7 +115,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   const p = await deck('IW', [{ id: 's1', objects: [title('title', 'Welcome')] }]);
   // Wide enough for all nine entries on the island (none folded into More…; K's Chart is the ninth, last).
   await page.setViewportSize({ width: 1920, height: 1000 });
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   const isl = island(page);
 
   // ---- One word per entry, the same order on the island and in the palette.
@@ -233,7 +235,7 @@ test('a detailed slide kept whole: the insert entries are off with a visible one
   await uploadSlideFile(a, r.file);
   const p = await deck('Kept whole', [r.standIn as unknown as Record<string, unknown>]);
   await page.setViewportSize({ width: 1600, height: 900 });
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_OFF });
   const isl = island(page);
   const reason = isl.locator('[data-insert-reason]');
   await expect(reason).toBeVisible();
@@ -433,7 +435,7 @@ test('§4.10 timings: galleries, bend tiles, slider and hover frames on a 12 MP 
     })),
   ]);
   await page.setViewportSize({ width: 1600, height: 900 });
-  await openEditor(page, PORT, big.id);
+  await openEditor(page, PORT, big.id, { edopts: ED1_CLOSE_OFF });
   const out: Record<string, unknown> = { deckSlides: 240, photo: '4000x3000 JPEG covering slide 1' };
 
   // Gallery open to first tiles: WordArt looks, shapes (island), 20 each.

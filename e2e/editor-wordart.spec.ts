@@ -13,6 +13,7 @@ import {
   type PresentationRec,
   saveAndReload,
   slidesOf,
+  ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
@@ -119,7 +120,7 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   test.setTimeout(240_000);
   const p = await deck('WordArt');
   await page.setViewportSize({ width: 1600, height: 900 });
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   const isl = island(page);
 
   // One tap on a look inserts; the gallery closes; the words are selected for typing.

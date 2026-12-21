@@ -15,6 +15,7 @@ import {
   saveAndReload,
   slidesOf,
   stored as storedPresentation,
+  ED1_OFF,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -122,7 +123,7 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
   test.setTimeout(240_000);
   const p = await deck('Charts');
   await page.setViewportSize({ width: 1600, height: 900 });
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_OFF });
   const a = await hubApi(PORT);
   // The slide's picture key (the hub's own function, design/29 §1.2) as stored: before the chart, and later.
   const keyNow = async (charts?: boolean) => {

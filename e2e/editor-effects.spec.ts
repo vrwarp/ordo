@@ -13,6 +13,7 @@ import {
   type PresentationRec,
   saveAndReload,
   slidesOf,
+  ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
 import { uploadMedia } from './helpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -166,7 +167,7 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   test.setTimeout(240_000);
   const p = await deck();
   await page.setViewportSize({ width: 1600, height: 900 });
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   await frames(page);
 
   // Baselines (nothing selected): white right of the picture, black below it and beside the shape.

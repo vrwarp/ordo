@@ -18,6 +18,7 @@ import {
   selectRange,
   slidesOf,
   openPanelGroup,
+  ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -117,7 +118,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     let style = structuredClone(text.style);
     const offset = { x: text.box.x - shape.box.x, y: text.box.y - shape.box.y };
 
-    await openEditor(page, PORT, p.id);
+    await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
     await openSlide(page, PAIR + 1);
 
     // ---- A click on the text selects the pair; the panel says so and edits the group box.

@@ -13,6 +13,7 @@ import {
   type PresentationRec,
   saveAndReload,
   slidesOf,
+  ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
 import { uploadMedia } from './helpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -108,7 +109,7 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   test.setTimeout(240_000);
   const p = await deck('Shapes');
   await page.setViewportSize({ width: 1600, height: 900 });
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   const a = await hubApi(PORT);
 
   // Shape → 5-point star.
