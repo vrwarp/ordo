@@ -108,7 +108,8 @@ export type KeysOptions = {
   warpOutline?: boolean;
   /**
    * 0.16.0 BT1/BT2: letter spacing and the Boxed look on bent text (defaults `WARP_SPACING_ON`, `WARP_BOX_ON`, both
-   * off): in the sig while on, as the outline warp. Injected by tests only.
+   * on in 0.16.0): in the sig while off, as charts; a slide whose drawn part they mark carries the marks in its sig.
+   * Injected by tests only.
    */
   warpSpacing?: boolean;
   warpBox?: boolean;
@@ -436,8 +437,8 @@ export class PrerenderKeys {
       charts: off.charts ?? true,
       adjWide: off.adjWide ?? true,
       warpOutline: off.warpOutline === true,
-      warpSpacing: off.warpSpacing === true,
-      warpBox: off.warpBox === true,
+      warpSpacing: off.warpSpacing ?? true,
+      warpBox: off.warpBox ?? true,
       glowOutline: off.glowOutline ?? true,
       evenOutline: off.evenOutline ?? true,
       glowBlur: off.glowBlur ?? true,
@@ -482,8 +483,8 @@ export class PrerenderKeys {
     charts?: false;
     adjWide?: false;
     warpOutline?: true;
-    warpSpacing?: true;
-    warpBox?: true;
+    warpSpacing?: false;
+    warpBox?: false;
     glowOutline?: false;
     evenOutline?: false;
     glowBlur?: false;
@@ -501,8 +502,8 @@ export class PrerenderKeys {
       ...((this.opts.charts ?? CHART_ON) ? {} : { charts: false as const }),
       ...((this.opts.adjWide ?? ADJ_WIDE_ON) ? {} : { adjWide: false as const }),
       ...((this.opts.warpOutline ?? WARP_OUTLINE_ON) ? { warpOutline: true as const } : {}),
-      ...((this.opts.warpSpacing ?? WARP_SPACING_ON) ? { warpSpacing: true as const } : {}),
-      ...((this.opts.warpBox ?? WARP_BOX_ON) ? { warpBox: true as const } : {}),
+      ...((this.opts.warpSpacing ?? WARP_SPACING_ON) ? {} : { warpSpacing: false as const }),
+      ...((this.opts.warpBox ?? WARP_BOX_ON) ? {} : { warpBox: false as const }),
       ...((this.opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON) ? {} : { glowOutline: false as const }),
       ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
       ...((this.opts.glowBlur ?? GLOW_REDUCED_BLUR_ON) ? {} : { glowBlur: false as const }),

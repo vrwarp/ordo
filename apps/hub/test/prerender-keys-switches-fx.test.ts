@@ -1,8 +1,8 @@
 /**
- * 0.16.0 F0 (tracks BT1, BT2): WARP_SPACING_ON (`warpSpacing: 1`) and WARP_BOX_ON (`warpBox: 1`) join the key row's
- * sig and the pool's key task as WARP_OUTLINE_ON does (both default off, so each joins while on): a build that turns
- * one on computes the key `drawnPart` now gives instead of reusing the row computed with it off, and a slide whose
- * drawn part they mark carries the mark in its sig. Rows: on/off x spaced/unspaced x boxed/unboxed x warped/flat. The
+ * 0.16.0 F0 (tracks BT1, BT2): WARP_SPACING_ON (`warpSpacing: 1`) and WARP_BOX_ON (`warpBox: 1`) in the key row's
+ * sig and the pool's key task. Both ship on in 0.16.0 (owner 2026-12-21T08:40Z), so each joins as GLOW_AROUND_OUTLINE_ON
+ * does: a slide whose drawn part they mark carries the mark in its sig, and a hub with one turned off (injected) tells
+ * the pool so and computes the key of the drawing without it instead of reusing the row computed with it on. Rows: on/off x spaced/unspaced x boxed/unboxed x warped/flat. The
  * switches are injected (`KeysOptions`), never edited.
  */
 import type { Presentation, Slide } from '@ordo/domain';
@@ -71,55 +71,67 @@ const make = (o: Sw) =>
     ...o,
   });
 
-describe('the keys task and the 0.16.0 bent-text switches', () => {
-  it('computes the key of the switches it is given, changing only the slides they mark', () => {
-    const run = (s: Slide, o: { warpSpacing?: true; warpBox?: true }) =>
+describe('the keys task and the 0.16.0 bent-text switches (on in 0.16.0)', () => {
+  it('computes the key of the switches it is given, changing only the slides they mark; off is a key of its own', () => {
+    const run = (s: Slide, o: { warpSpacing?: false; warpBox?: false }) =>
       prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
-    expect(run(spaced(), { warpSpacing: true })).toMatchObject({
-      key: keyOf(spaced(), { warpSpacing: true }),
+    // The build's (WARP_SPACING_ON, WARP_BOX_ON on): the keys of the switches on.
+    expect(run(spaced(), {})).toMatchObject({ key: keyOf(spaced(), { warpSpacing: true }) });
+    expect(run(boxed(), {})).toMatchObject({ key: keyOf(boxed(), { warpBox: true }) });
+    // Off (injected): the keys of 0.15.0's drawing.
+    expect(run(spaced(), { warpSpacing: false })).toMatchObject({
+      key: keyOf(spaced(), { warpSpacing: false }),
     });
-    expect(run(boxed(), { warpBox: true })).toMatchObject({ key: keyOf(boxed(), { warpBox: true }) });
-    expect(keyOf(spaced(), { warpSpacing: true })).not.toBe(keyOf(spaced()));
-    expect(keyOf(boxed(), { warpBox: true })).not.toBe(keyOf(boxed()));
+    expect(run(boxed(), { warpBox: false })).toMatchObject({ key: keyOf(boxed(), { warpBox: false }) });
+    expect(keyOf(spaced(), { warpSpacing: true })).not.toBe(keyOf(spaced(), { warpSpacing: false }));
+    expect(keyOf(boxed(), { warpBox: true })).not.toBe(keyOf(boxed(), { warpBox: false }));
     for (const s of [flatSpaced(), flatBoxed(), bare()]) {
-      expect(keyOf(s, { warpSpacing: true, warpBox: true })).toBe(keyOf(s));
+      expect(keyOf(s, { warpSpacing: true, warpBox: true })).toBe(
+        keyOf(s, { warpSpacing: false, warpBox: false }),
+      );
     }
   });
 });
 
 describe('PrerenderKeys: letter-spaced and boxed bent text in the sig', () => {
-  it('a save after a switch is turned on does not reuse the rows computed before', async () => {
+  it('a save after a switch is turned off does not reuse the rows computed while on', async () => {
     hub = await startHub();
     const p = hub.lib.savePresentation(
       { ...presentationOf([spaced(), boxed(), flatSpaced(), bare()]), rev: 1 },
       { create: true },
     );
-    const off = await keys(make({}), p);
-    expect(off).toEqual({
-      sp: keyOf(spaced()),
-      bx: keyOf(boxed()),
-      fs: keyOf(flatSpaced()),
-      ba: keyOf(bare()),
+    const on = await keys(make({}), p);
+    expect(on).toEqual({
+      sp: keyOf(spaced(), { warpSpacing: true }),
+      bx: keyOf(boxed(), { warpBox: true }),
+      fs: keyOf(flatSpaced(), {}),
+      ba: keyOf(bare(), {}),
     });
     hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
-    expect(await keys(make({ warpSpacing: true }), p)).toEqual({
-      ...off,
-      sp: keyOf(spaced(), { warpSpacing: true }),
+    expect(await keys(make({ warpSpacing: false }), p)).toEqual({
+      ...on,
+      sp: keyOf(spaced(), { warpSpacing: false }),
     });
-    expect(await keys(make({ warpBox: true }), p)).toEqual({ ...off, bx: keyOf(boxed(), { warpBox: true }) });
+    expect(await keys(make({ warpBox: false }), p)).toEqual({
+      ...on,
+      bx: keyOf(boxed(), { warpBox: false }),
+    });
   });
 
-  it('sig marks: only while on, only for the slides drawn differently', () => {
+  it('sig marks: while on (the default), only for the slides drawn differently; none while off', () => {
     // Judge-40 D's mark (the fixtures are outlined bent text, the lyric style's outline) is off here: its own test below.
-    expect(sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false })).toEqual({});
-    expect(
-      sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false, warpSpacing: true }),
-    ).toEqual({
+    expect(sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false })).toEqual({
       drawn: ['warpSpacing'],
     });
-    expect(sigMarks(boxed(), { charts: false, adjWide: false, evenOutline: false, warpBox: true })).toEqual({
+    expect(
+      sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false, warpSpacing: false }),
+    ).toEqual({});
+    expect(sigMarks(boxed(), { charts: false, adjWide: false, evenOutline: false })).toEqual({
       drawn: ['warpBox'],
     });
+    expect(sigMarks(boxed(), { charts: false, adjWide: false, evenOutline: false, warpBox: false })).toEqual(
+      {},
+    );
     expect(
       sigMarks(flatSpaced(), {
         charts: false,

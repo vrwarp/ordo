@@ -167,14 +167,31 @@ describe('picture steps (M9 render-seams)', () => {
       return { steps, fills, px: t.w * t.h };
     };
     const full = picture({ box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 } });
-    // 1920 x 273 rows = 524,160 px a band: 4 bands, no step over 2^19 px.
-    expect(bandsOf(full, 1)).toEqual({ steps: 4, fills: 4, px: 1920 * 1080 });
-    expect(Math.floor((1 << 19) / 1920) * 1920).toBeLessThanOrEqual(1 << 19);
-    // At 4K: 3840 x 136 rows a band, 16 bands.
-    expect(bandsOf(full, 2).steps).toBe(16);
-    // A turned masked picture of 1.86 M px (under 2^21) stays one pass, as before.
-    const turned = CASES['turned in a mask']!;
-    expect(bandsOf(turned.o, turned.scale)).toMatchObject({ steps: 1 });
+    // The picture's own bands, with FX1's opaque scan off (injected; 0.16.0 ships SHADOW_SKIP_OPAQUE_ON on, below).
+    const skip = useShadowSkip(false);
+    try {
+      // 1920 x 273 rows = 524,160 px a band: 4 bands, no step over 2^19 px.
+      expect(bandsOf(full, 1)).toEqual({ steps: 4, fills: 4, px: 1920 * 1080 });
+      expect(Math.floor((1 << 19) / 1920) * 1920).toBeLessThanOrEqual(1 << 19);
+      // At 4K: 3840 x 136 rows a band, 16 bands.
+      expect(bandsOf(full, 2).steps).toBe(16);
+      // A turned masked picture of 1.86 M px (under 2^21) stays one pass, as before.
+      const turned = CASES['turned in a mask']!;
+      expect(bandsOf(turned.o, turned.scale)).toMatchObject({ steps: 1 });
+    } finally {
+      skip();
+    }
+    // The shipped value (scan on): the same bands, then the scan's steps (a band a step, up to the first band with a
+    // pixel short of opaque: here the fake canvas reads clear, so one), never more than a band each.
+    const on = useShadowSkip(true);
+    try {
+      expect(bandsOf(full, 1)).toEqual({ steps: 5, fills: 4, px: 1920 * 1080 });
+      expect(bandsOf(full, 2).steps).toBe(17);
+      const turned = CASES['turned in a mask']!;
+      expect(bandsOf(turned.o, turned.scale)).toMatchObject({ steps: 1 });
+    } finally {
+      on();
+    }
   });
 
   const vector: VectorPicture = { kind: 'vector', width: 1600, height: 1000, bytes: 4096, close() {} };
@@ -325,9 +342,16 @@ describe('picture steps (M9 render-seams)', () => {
       const t = pictureTarget(o, scale)!;
       expect(t, JSON.stringify(o.box)).toBeDefined();
       expect(INNER_SHADOW_STEP.applies(t)).toBe(true);
+      // The picture's and the shadow's steps alone: FX1's opaque scan off (injected; on, it adds its read steps
+      // after these, as the 1080 case above shows).
+      const skip = useShadowSkip(false);
       const g = preparePictureSteps(photo, t);
       let steps = 1;
-      while (!g.next().done) steps++;
+      try {
+        while (!g.next().done) steps++;
+      } finally {
+        skip();
+      }
       const rows = Math.max(1, Math.floor(cap / t.w));
       const bands = Math.ceil(t.h / rows);
       // The target's canvas, then one layer a band, each at most a step's pixels.

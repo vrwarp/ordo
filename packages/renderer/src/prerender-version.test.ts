@@ -336,13 +336,13 @@ const RECORDED = {
   // Off, every draw lays out as before. index.ts registers the warmer; warm.ts is new (no drawing of its own).
   // 0.16.0 BT1 letter spacing on bent text (same PRERENDER_VERSION, keyed by warpSpacing): text/warp-core.ts measures
   // each run's ink at that run's own letter spacing and keys a run's cuts by its spacing, and text/warp.ts passes
-  // WARP_SPACING_ON (off) to the painter. With the switch off the painter's calls are 0.15.0's (warp.calls.test.ts
-  // unchanged); with it on only a warped text with a non-zero spacing draws differently, and its picture key carries
+  // WARP_SPACING_ON (on in 0.16.0, owner 2026-12-21T08:40Z) to the painter. With the switch off the painter's calls
+  // are 0.15.0's (warp.calls.test.ts unchanged); with it on only a warped text with a non-zero spacing draws differently, and its picture key carries
   // warpSpacing: 1 (@ordo/domain drawnPart), so no stored picture is reused for it. Recorded on d/fx.
   // 0.16.0 BT2 the Boxed look on bent text (same PRERENDER_VERSION, keyed by warpBox): text/paint.ts paintRich takes the
   // fill box from the painter's optional box hook when it has one (GlyphPainter.box); the warp painter has one only
-  // while WARP_BOX_ON (off) is on (text/warp-core.ts warpedBox: the rectangle bounding the warped glyphs' ink, from a
-  // mask of the fill pass where a canvas can be made, grown by the flat box's insets). Off, no painter has the hook and
+  // while WARP_BOX_ON (on in 0.16.0) is on (text/warp-core.ts warpedBox: the rectangle bounding the warped glyphs'
+  // ink, from a mask of the fill pass where a canvas can be made, grown by the flat box's insets). Off, no painter has the hook and
   // every object draws 0.15.0's calls; on, only a warped Boxed text draws differently and its picture key carries
   // warpBox: 1. Recorded on d/fx.
   // 0.16.0 BT3 B3a-c2 experiments (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts gains rasterLineBox
@@ -354,7 +354,7 @@ const RECORDED = {
   // shape's shadow and glow layers out of EffectSource.opaque (a device rect inset by 1 px) where the shape is drawn
   // over them at full alpha, source over; picture-effects.ts sets it for a prepared bitmap marked fully opaque, drawn at
   // opacity 1 under an axis-aligned transform; picture.ts reads a prepared target's pixels once for that mark. All only
-  // while SHADOW_SKIP_OPAQUE_ON (off; useShadowSkip injects it). The skipped pixels are covered by opaque ones: frames
+  // while SHADOW_SKIP_OPAQUE_ON (on in 0.16.0; useShadowSkip injects it off). The skipped pixels are covered by opaque ones: frames
   // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
   // 0.16.0 FX3 soft edge resized reuses the cut picture (same pixels, PRERENDER_VERSION unchanged): effects.ts body
   // keeps a soft-edged isolated draw's cut body under EffectSource.bodyKey (the transform and rect added) and copies it
@@ -402,7 +402,7 @@ const RECORDED = {
   // and every branch is 0.15.0's).
   // 0.16.0 review editor-6 (BT2; same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts memoises the Boxed
   // look's box by device scale (at most four), so a draw at another scale first never sets a later draw's box. Only
-  // under WARP_BOX_ON (off: no painter has the box hook); a picture is drawn at one scale, so its pixels are those of a
+  // under WARP_BOX_ON (on in 0.16.0; off: no painter has the box hook); a picture is drawn at one scale, so its pixels are those of a
   // fresh draw at that scale either way.
   // 0.16.0 deepen (HD-2; same pixels off, PRERENDER_VERSION unchanged): table/layout.ts grows a growing row
   // (rowRule not 'fixed') to a turned cell's text laid in one line, instead of letting it overflow. Only under
@@ -421,12 +421,13 @@ const RECORDED = {
   // 0.16.0 FX1 deepen 2 (same pixels, PRERENDER_VERSION unchanged): picture.ts preparePictureSteps reads a banded
   // target's pixels for the opaque mark a band a step (each read at most PREPARE_STEP_PIXELS, a yield before each), up
   // to the first band with a pixel short of opaque, instead of one read of the whole target in the last step. Only while
-  // SHADOW_SKIP_OPAQUE_ON (off): the mark is the one-read answer, and no pixel of the bitmap is touched
+  // SHADOW_SKIP_OPAQUE_ON (on in 0.16.0): the mark is the one-read answer, and no pixel of the bitmap is touched
   // (picture.steps.test.ts). Recorded on d/fx.
   // 0.16.0 deepen 2, warp cost (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts maskBounds reads the Boxed
   // look mask through alphaBounds, which finds the first and last inked rows from either end and reads each row between
   // them only from its ends inward, instead of every pixel. The same bounds as the whole loop (warp-alpha.test.ts
-  // compares them on 400 random masks); only under WARP_BOX_ON (off: no painter has the box hook). Recorded on d/fx.
+  // compares them on 400 random masks); only under WARP_BOX_ON (on in 0.16.0; off: no painter has the box hook).
+  // Recorded on d/fx.
   // 0.16.0 judge-pilot fix 1 (same pixels off, PRERENDER_VERSION unchanged): text/pictures.ts paintedBounds bounds a
   // stroked path (`stroke`, grown as a stroked text is). Only a bent text drawn from its glyph outlines strokes a path
   // (warp-core.ts drawOutline's outline pass), which only WARP_OUTLINE_ON draws (off: no text paint calls `stroke`, so

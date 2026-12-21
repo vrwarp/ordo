@@ -150,11 +150,14 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
       prerender: { why: ['chosen'], live: [], file: { ref: 'f'.repeat(64) } },
     } as never;
     expect(sigMarks(file, {})).toEqual({ drawn: ['file'] });
-    // Every drawn-part switch off (0.16.0 N4, N8 and the fit floor are on by default too).
+    // Every drawn-part switch off (0.16.0 N4, N8 and the fit floor are on by default too, and BT1/BT2's letter spacing
+    // and Boxed look on bent text since the 0.16.0 close).
     expect(
       sigMarks(file, {
         charts: false,
         adjWide: false,
+        warpSpacing: false,
+        warpBox: false,
         glowOutline: false,
         evenOutline: false,
         fitHold: false,

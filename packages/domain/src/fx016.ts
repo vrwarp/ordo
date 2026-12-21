@@ -3,6 +3,8 @@
  * constant like `WARP_OUTLINE_ON`; readers take it as an injected default and are tested both ways; a test never edits
  * it. All off gives 0.15.0 exactly. The judge-40 fixes (`GLOW_AROUND_OUTLINE_ON`, `EVEN_BENT_OUTLINE_ON`, below) are bug fixes and default on;
  * each can be turned off at build time if a venue sees a problem, and off draws 0.16.0's pixels before the fix.
+ * 0.16.0 ships `WARP_SPACING_ON`, `WARP_BOX_ON` and `SHADOW_SKIP_OPAQUE_ON` on (owner 2026-12-21T08:40Z, the tracks'
+ * recommendation); `SOFT_EDGE_FAST_ON` stays off.
  */
 
 /**
@@ -10,21 +12,21 @@
  * spacing after a run's last letter off its ink and keys its cuts by spacing (`@ordo/renderer` `text/warp-core.ts`).
  * The picture key (`prerender.ts` `drawnPart`) adds `warpSpacing: 1` to a warped text with a non-zero spacing.
  */
-export const WARP_SPACING_ON = false;
+export const WARP_SPACING_ON = true;
 
 /**
  * BT2: the Boxed look (`TextStyle.fill`) on bent text. The box is the rectangle bounding the warped ink grown by the
  * insets (the warp painter's `box` hook, `text/paint.ts` `paintRich`), not the flat layout's ink box. The picture key
  * adds `warpBox: 1` to a warped, boxed text with non-blank text.
  */
-export const WARP_BOX_ON = false;
+export const WARP_BOX_ON = true;
 
 /**
  * FX1: a picture's outer shadow (and glow) layer is not drawn under the picture's own opaque pixels: the layer draw is
  * clipped to the layer rect minus the opaque rect (`@ordo/renderer` `effects.ts` `drawEffected`, `EffectSource.opaque`
  * set by `picture-effects.ts` only while this is on). Pixels identical by construction, so no key bit.
  */
-export const SHADOW_SKIP_OPAQUE_ON = false;
+export const SHADOW_SKIP_OPAQUE_ON = true;
 
 /**
  * FX3: a picture drawn from its source with a soft edge keeps its cut body (the picture laid out and cut to its shape,

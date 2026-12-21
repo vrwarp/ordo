@@ -169,9 +169,12 @@ export type PrerenderKeysTaskInput = {
   charts?: false;
   adjWide?: false;
   warpOutline?: true;
-  /** 0.16.0 BT1/BT2: true keys bent text's letter spacing / Boxed look (`WARP_SPACING_ON`, `WARP_BOX_ON` on). */
-  warpSpacing?: true;
-  warpBox?: true;
+  /**
+   * 0.16.0 BT1/BT2: false keys bent text drawn without its letter spacing / Boxed look (`WARP_SPACING_ON`,
+   * `WARP_BOX_ON` off; both on in 0.16.0). Absent: the build's.
+   */
+  warpSpacing?: false;
+  warpBox?: false;
   /** Judge-40 B: false keys a glow cast from the fill alone (`GLOW_AROUND_OUTLINE_ON` off). Absent: the build's. */
   glowOutline?: false;
   /** Judge-40 D: false keys bent text's outline as 0.16.0 stroked it (`EVEN_BENT_OUTLINE_ON` off). Absent: the build's. */
@@ -240,8 +243,8 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.charts === false ? { charts: false } : {}),
         ...(input.adjWide === false ? { adjWide: false } : {}),
         ...(input.warpOutline === true ? { warpOutline: true } : {}),
-        ...(input.warpSpacing === true ? { warpSpacing: true } : {}),
-        ...(input.warpBox === true ? { warpBox: true } : {}),
+        ...(input.warpSpacing === false ? { warpSpacing: false } : {}),
+        ...(input.warpBox === false ? { warpBox: false } : {}),
         ...(input.glowOutline === false ? { glowOutline: false } : {}),
         ...(input.evenOutline === false ? { evenOutline: false } : {}),
         ...(input.glowBlur === false ? { glowBlur: false } : {}),
