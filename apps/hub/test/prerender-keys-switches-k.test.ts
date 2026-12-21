@@ -148,8 +148,17 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
       prerender: { why: ['chosen'], live: [], file: { ref: 'f'.repeat(64) } },
     } as never;
     expect(sigMarks(file, {})).toEqual({ drawn: ['file'] });
-    expect(sigMarks(file, { charts: false, adjWide: false, glowOutline: false, evenOutline: false })).toEqual(
-      {},
-    );
+    // Every drawn-part switch off (0.16.0 N4, N8 and the fit floor are on by default too).
+    expect(
+      sigMarks(file, {
+        charts: false,
+        adjWide: false,
+        glowOutline: false,
+        evenOutline: false,
+        fitHold: false,
+        insetAnchor: false,
+        fitFloor: false,
+      }),
+    ).toEqual({});
   });
 });

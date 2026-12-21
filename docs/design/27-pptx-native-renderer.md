@@ -1178,6 +1178,7 @@ export function paintRich(ctx: Ctx2D, o: TextObject, l: RichLayout, scale: numbe
     - During the search, widths scale linearly from one measure at the base size. Only the final size is re-measured.
     - Points are 2 logical px (both standard deck sizes). The `'ordo'` model scales run sizes exactly and has no spacing scale.
     - Text edits keep `fitScale`; only 'Re-fit text' clears it (§11).
+    - 0.16.0: an imported box nobody has edited (`fitHold`) is drawn at `fitScale` even when it overflows, and the search keeps lines at or above single spacing (§11 "Unedited imported boxes").
 11. **Bullets.**
     - Character bullets use their own font and size. Wingdings/Symbol PUA codes are mapped to Unicode at import (0x6C→●, 0x6E→■, 0xA7→▪, 0xD8→➢, 0xFC→✓, 0x71→❑, 0x76→❖, Symbol 0xB7→•; U+F0xx offset stripped). So are the Office themes' Wingdings 2, Wingdings 3 and Webdings bullets (Wingdings 2 0x97→●, 0x96→•, 0x9A→○, 0xA0→▪; Wingdings 3 0x75→▶, 0x7D→▸; Webdings 0x34→▸), from LibreOffice's fontcvt tables where they name a standard character and as the nearest common shape where they map into OpenSymbol's private-use area. An unknown code, a code of another symbol font (Marlett, MT Extra, Monotype Sorts, Zapf Dingbats…) and any other private-use character become '•' in the text's font: no output font draws them.
     - Automatic numbers keep a counter per level, keyed by type:startAt (`annotate.ts:2122-2137`). Labels: arabic, roman, alpha and circled ①-⑳, in period, ParenR, ParenBoth and plain forms; `(17)` for verse numbers. The same counter code serves `readableText`.
@@ -1646,6 +1647,53 @@ The extensions, in priority order (M4 unless noted):
 **Themes.** `applyTheme` replaces the lyric object's box style. Unless they are overridden, it drops the runs' visual overrides (fontFamily, color, sizeScale, letterSpacing, outline, shadow, highlight). It keeps structural formatting (fontWeight, fontStyle, underline, strike, baseline, caps) and `paras`, so verse superscripts, emphasis and numbering survive a theme change.
 
 **Not built:** animation timelines, chart/SmartArt/WordArt/3D editing, master and layout editing, table row and column editing, custom path editing, gradient editors, hyperlinks and actions, PPTX export (prd/05), real-time co-editing, on-canvas rich text editing.
+
+### Unedited imported boxes (0.16.0 N4 and N8, owner decision "Match PowerPoint fully")
+
+This amends §6 step 10 and item 1 above for imported boxes nobody has edited. PowerPoint, and PowerPoint for the web,
+draw a file they open at the `normAutofit` scale stored in it (`fontScale`, `lnSpcReduction`), even when the text
+overflows there; they fit a box again only after it is edited. ordo kept the stored scale only while the text fit at
+it, and otherwise ran LibreOffice's search from full size. A one-line overflow (church#31/9: 1 % past the bottom inset)
+then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb findings N4 and N8).
+
+- **How "unedited" is represented.** The converter marks every shrink-to-fit text box it writes with
+  `TextStyle.fitHold: true` (`@ordo/pptx-scene` `richtext.ts`; not in the harness's `--lo-compat` policy, never in a
+  table cell). The renderer draws a marked box at `fitScale`, else at full size, without its fit check
+  (`text/office.ts` `autofit`). The mark is a stored field of the box style, so it survives save and load, a Re-import
+  writes it again, and it travels to the outputs with the slide on the wire like `fitScale`. An older build strips the
+  unknown field and fits the box as before (§3.2).
+- **Who clears it.** Any edit that can move the box's lines clears it: its text, a run's face, size or spacing, its
+  paragraph styles, its width or height, or a box style field that is not paint-only. The editor runs every change
+  through `@ordo/domain` `releaseFitHolds`, which compares each marked box with the state before the edit. The live
+  text fix clears it too (`live-state` `slide.editText`, and the controller when it saves the fix). The engine then
+  fits the box as an edited box is fitted (the stored scale while the text fits at it, else the search). A move, a
+  turn, a recolour, a run colour or highlight, an anchor or alignment change, or the opacity keeps the mark. The mark
+  is never given to a box: a pasted or duplicated box, or one that takes another box's style, has none. Undo brings
+  the mark back with the text. 'Re-fit text' clears the stored scale and with it the mark.
+- **Substituted faces.** A marked box drawn with a face other than the one PowerPoint fitted (no metric match, §10)
+  is fitted from full size as before: `storedFitHolds` leaves out both the scale and the mark. PowerPoint for the web
+  draws the stored scale with its own faces. Holding the scale under ordo's wider substitutes was measured on the
+  pptweb corpus and rejected: the normAutofitScaled row went 0.8560 → 0.8551 (blur), with large losses (church#8,
+  church#17/4 −0.12, church#3/7 −0.05) against some gains (church#6, church#5). Uploading the real family brings the
+  stored scale back.
+- **The search's floor.** When ordo's own fit runs (an edited box, a marked box with a substituted face, an old
+  stored box), its spacing scale k never takes a proportionally spaced line below the smaller of single spacing and
+  the paragraph's own spacing (`officeLine`). An 80 % paragraph stays at 80 %, and a 150 % one comes down to 100 % at
+  most. LibreOffice's k multiplied every proportional spacing, so 80 % became 64 % and descenders ran into the next
+  line (church#14/6). PowerPoint's own stored reduction is drawn as before (p − r, single spacing included). The
+  harness's `--lo-compat` drawing of such boxes moves away from LibreOffice by this floor.
+- **N8, boxes shorter than their insets.** ordo never grows a box (a `spAutoFit` box imports at its stored, already
+  grown extent; item 4 above). The anchor now takes the inner height as it is, negative included (`text/lines.ts`),
+  so text in a box shorter than its top and bottom insets overflows from the box's own anchor as PowerPoint draws it.
+  edge-cases#96/1 has a 29-paragraph box stored with `cy="0"`, one-inch insets and `anchor="ctr"`. It is now centred
+  on the box, partly above the slide. Before, the inner height was taken as 1 px, which moved the text down by about
+  half its insets. This holds for every box, edited or not, because no box grows.
+- **Switches and keys.** `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON` and `FIT_LINE_FLOOR_ON` (`@ordo/domain`
+  `pptxWeb016.ts`, all on) are injected in the renderer (`text/fitSwitches.ts`). Off, each gives 0.16.0's drawing
+  before it. The converter writes the mark under converter version bit 4096 (`VERSION_BIT_FIT_HOLD`), so a Re-import
+  rebuilds stored slides with it. A slide without the mark (imported before) keeps the earlier fit until then. The
+  picture key adds `fitHold: 1`, `insetAnchor: 1` and `fitFloor: 1` to the texts these switches draw otherwise
+  (`drawnPart`, hub `sigMarks`), so no picture drawn before is reused for them. `PRERENDER_VERSION` is unchanged.
 
 ### Round trip and migration
 

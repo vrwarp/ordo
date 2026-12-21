@@ -352,6 +352,12 @@ export const TextStyle = z.object({
    * still fits at it (design/27 §11).
    */
   fitScale: z.object({ font: z.number().min(0.01).max(1), spacing: z.number().min(0).max(1) }).optional(),
+  /**
+   * true on an imported shrink-to-fit box nobody has edited (0.16.0 N4, `STORED_FIT_HOLD_ON`): drawn at `fitScale`
+   * (else full size) even when the text overflows there, as PowerPoint draws the file. An edit of the box's text, size
+   * or face drops it (`fitHold.ts`), and the box is fitted again. An older build strips it and fits as before.
+   */
+  fitHold: z.boolean().optional(),
   /** Justify every paragraph of the box (`align` is never widened). */
   justify: z.boolean().optional(),
   /** Base direction of paragraphs that set none; auto takes it from the first strong character. */

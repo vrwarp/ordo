@@ -67,7 +67,11 @@ const para = (p: Partial<ParaStyle> = {}): ParaStyle => ({
 // was narrower).
 const LONG = 'aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp';
 const STORED = { font: 0.8, spacing: 0.9 };
-const shrink = (extra: Partial<TextStyle> = {}) => ({ autofit: 'shrink' as const, fitScale: STORED, ...extra });
+const shrink = (extra: Partial<TextStyle> = {}) => ({
+  autofit: 'shrink' as const,
+  fitScale: STORED,
+  ...extra,
+});
 const sizes = (l: RichLayout) => [...new Set(l.lines.flatMap((line) => line.segs.map((s) => s.sizePx)))];
 
 describe('N4: an imported box nobody has edited is drawn at the stored scale, overflowing or not', () => {
@@ -118,7 +122,9 @@ describe('N4: an imported box nobody has edited is drawn at the stored scale, ov
     expect(layoutRich(m(), bare, env).overflow).toBe(false);
     // With the switch off the mark counts for nothing.
     flip({ fitHold: false });
-    expect(storedFitHolds(obj(LONG, { autofit: 'shrink', fontFamily: 'Aptos', fitHold: true }), env)).toBe(true);
+    expect(storedFitHolds(obj(LONG, { autofit: 'shrink', fontFamily: 'Aptos', fitHold: true }), env)).toBe(
+      true,
+    );
   });
 });
 
@@ -156,9 +162,13 @@ describe('the fit floor: ordo’s spacing scale keeps a line at or above min(sin
 describe('N8: text in a box shorter than its insets overflows from the box’s own anchor', () => {
   // A zero-height box with 100 px insets above and below (a spAutoFit box stored with cy="0": edge-cases#96/1).
   const tight = (valign: TextStyle['valign']) =>
-    obj('aaaa\nbbbb\ncccc', { valign, insets: { l: 0, t: 100, r: 0, b: 100 } }, {
-      box: { x: 0, y: 300, w: 200, h: 0, rotation: 0 },
-    });
+    obj(
+      'aaaa\nbbbb\ncccc',
+      { valign, insets: { l: 0, t: 100, r: 0, b: 100 } },
+      {
+        box: { x: 0, y: 300, w: 200, h: 0, rotation: 0 },
+      },
+    );
   const span = (l: RichLayout) => {
     const first = l.lines[0]!;
     const last = l.lines[l.lines.length - 1]!;

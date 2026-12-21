@@ -21,7 +21,10 @@ const box = (fit: string, id = 2) =>
     y: IN,
     cx: 6 * IN,
     cy: 2 * IN,
-    txBody: body(para(run('Shrunk words', 'sz="4000"'))).replace('<a:bodyPr/>', `<a:bodyPr>${fit}</a:bodyPr>`),
+    txBody: body(para(run('Shrunk words', 'sz="4000"'))).replace(
+      '<a:bodyPr/>',
+      `<a:bodyPr>${fit}</a:bodyPr>`,
+    ),
   });
 
 function texts(spec: DeckSpec, opts: EmitOptions = {}): TextObject[] {
@@ -36,7 +39,11 @@ const SCALED = '<a:normAutofit fontScale="62500" lnSpcReduction="20000"/>';
 describe('N4: an imported shrink-to-fit box is marked fitHold (switch on, the default)', () => {
   it('marks a box with a stored scale, keeping the scale', () => {
     const t = one(SCALED);
-    expect(t.style).toMatchObject({ autofit: 'shrink', fitScale: { font: 0.625, spacing: 0.8 }, fitHold: true });
+    expect(t.style).toMatchObject({
+      autofit: 'shrink',
+      fitScale: { font: 0.625, spacing: 0.8 },
+      fitHold: true,
+    });
   });
 
   it('marks a box with normAutofit and no stored scale (drawn at full size until edited)', () => {

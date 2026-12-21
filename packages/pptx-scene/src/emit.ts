@@ -103,7 +103,7 @@ import type {
   TextObject,
 } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
-import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
+import { STORED_FIT_HOLD_ON, SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { drawnBounds } from '@ordo/renderer/geom/bounds.ts';
 import { geometryAt, legacyGeometry } from '@ordo/renderer/geom/built.ts';
@@ -342,6 +342,11 @@ export interface EmitOptions {
    */
   loCompat?: boolean;
   /**
+   * 0.16.0 N4: mark every shrink-to-fit text box `TextStyle.fitHold` (default `STORED_FIT_HOLD_ON`), so an output
+   * draws it at the stored `normAutofit` scale until it is edited, as PowerPoint draws the file. Not with `loCompat`.
+   */
+  fitHold?: boolean;
+  /**
    * M9: whether LibreOffice can draw what ordo does not (default true: the art of a hybrid slide and the
    * metafile pictures are planned for the follow-up, `EmittedSlide.art` and `.metafiles`). With false (a hub
    * without LibreOffice, design/27 §15 M9) neither is planned on any slide, a picture-class one's included:
@@ -560,6 +565,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       crop: opts.crop ?? true,
       rich: opts.richText ?? true,
       lo: opts.loCompat === true,
+      ...((opts.fitHold ?? STORED_FIT_HOLD_ON) && opts.loCompat !== true ? { fitHold: true } : {}),
       libreoffice: opts.libreoffice !== false,
       m9: opts.m9Writes ?? ALL_M9_FIELDS,
       media,

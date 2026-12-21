@@ -20,6 +20,7 @@ import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
 import { EVEN_BENT_OUTLINE_ON, GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
+import { FIT_LINE_FLOOR_ON, INSET_ANCHOR_ON, STORED_FIT_HOLD_ON } from './pptxWeb016.ts';
 import { TABLE_VERT_ON } from './tableVert.ts';
 import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
@@ -913,6 +914,47 @@ function glowOutlinedText(o: Record<string, unknown>): boolean {
   return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
 }
 
+/** 0.16.0 N4: a shrink-to-fit text still carrying its import's mark (`TextStyle.fitHold`). */
+function heldFit(o: Record<string, unknown>): boolean {
+  return isObj(o.style) && o.style.autofit === 'shrink' && o.style.fitHold === true;
+}
+
+/**
+ * A shrink-to-fit text in the office line model with a proportional spacing other than single (a paragraph's
+ * `lineSpacing`, else the box's `lineHeight` / 1.2): the lines the fit floor keeps (renderer `officeLine`).
+ */
+function shrinkText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  if (style.autofit !== 'shrink' || style.lineModel !== 'office') return false;
+  const single = (p: unknown) => typeof p !== 'number' || p <= 0 || Math.abs(p - 1) <= 1e-9;
+  const box = typeof style.lineHeight === 'number' ? style.lineHeight / 1.2 : 1;
+  const paras = Array.isArray(o.paras) ? o.paras : [];
+  const text = typeof o.text === 'string' ? o.text : '';
+  let count = 1;
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) count++;
+  for (let i = 0; i < count; i++) {
+    const p = paras[i];
+    const own = isObj(p) && typeof p.lineSpacing === 'number' ? p.lineSpacing : undefined;
+    if (!single(own ?? box)) return true;
+  }
+  return false;
+}
+
+/**
+ * 0.16.0 N8: a text whose box is shorter than its top and bottom insets (`insets`, else `padding` on each side) and
+ * that is not top-anchored: its anchor is placed with the inner height as it is (below 1 px).
+ */
+function insetOverflow(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  const box = isObj(o.box) ? o.box : {};
+  if (style.valign === 'top' || typeof box.h !== 'number') return false;
+  const pad = typeof style.padding === 'number' ? style.padding : 0;
+  const ins = isObj(style.insets) ? style.insets : undefined;
+  const t = ins && typeof ins.t === 'number' ? ins.t : pad;
+  const b = ins && typeof ins.b === 'number' ? ins.b : pad;
+  return box.h - t - b < 1;
+}
+
 /**
  * Judge-40 check gochk-3: whether a table's cells glow around an outline. A cell is painted with the table's base
  * style (`cellTextStyle` keeps its glow and outline; a cell style sets neither), its runs with the run styles, so the
@@ -977,6 +1019,12 @@ export function drawnPart(
     progressLook?: boolean;
     /** 0.16.0 HD-2: whether a `vert` / `vert270` table cell is drawn turned (default `TABLE_VERT_ON`). */
     tableVert?: boolean;
+    /** 0.16.0 N4: whether a `fitHold` box is drawn at its stored scale (default `STORED_FIT_HOLD_ON`). */
+    fitHold?: boolean;
+    /** 0.16.0 N8: whether text overflows from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). */
+    insetAnchor?: boolean;
+    /** 0.16.0 N4 note: whether ordo's fit keeps lines at or above single spacing (`FIT_LINE_FLOOR_ON`). */
+    fitFloor?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -994,6 +1042,9 @@ export function drawnPart(
   const evenOutline = !flatWarps && (opts.evenOutline ?? EVEN_BENT_OUTLINE_ON);
   const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = opts.tableVert ?? TABLE_VERT_ON;
+  const fitHold = opts.fitHold ?? STORED_FIT_HOLD_ON;
+  const insetAnchor = opts.insetAnchor ?? INSET_ANCHOR_ON;
+  const fitFloor = opts.fitFloor ?? FIT_LINE_FLOOR_ON;
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -1018,6 +1069,13 @@ export function drawnPart(
       out.chartShadow = 1;
     // 0.16.0 HD-2 (review tests-1): a table with a turned cell; off, its text is drawn horizontally, so the keys differ.
     if (tableVert && o.type === 'shape' && turnedTable((o as { table?: unknown }).table)) out.tableVert = 1;
+    // 0.16.0 N4, N8 and the fit floor: a text these switches draw otherwise; off, the keys are 0.16.0's before them.
+    if (o.type === 'text') {
+      const held = fitHold && heldFit(o);
+      if (held) out.fitHold = 1;
+      if (insetAnchor && insetOverflow(o)) out.insetAnchor = 1;
+      if (fitFloor && !held && shrinkText(o)) out.fitFloor = 1;
+    }
     if (
       adjWide &&
       (hasAdjWide(o.type === 'shape' ? o.geom : undefined) || hasAdjWide((o as { mask?: unknown }).mask))
@@ -1088,6 +1146,12 @@ export type PictureInputs = {
   progressLook?: boolean;
   /** 0.16.0 HD-2: whether turned table cells are drawn turned (default `TABLE_VERT_ON`; `drawnPart`). Tests only. */
   tableVert?: boolean;
+  /** 0.16.0 N4: a `fitHold` box at its stored scale (default `STORED_FIT_HOLD_ON`; `drawnPart`). Tests only. */
+  fitHold?: boolean;
+  /** 0.16.0 N8: overflow from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). Tests only. */
+  insetAnchor?: boolean;
+  /** 0.16.0 N4 note: the fit's single-spacing floor (default `FIT_LINE_FLOOR_ON`; `drawnPart`). Tests only. */
+  fitFloor?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1161,6 +1225,9 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.evenOutline === undefined ? {} : { evenOutline: inputs.evenOutline }),
     ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
     ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
+    ...(inputs.fitHold === undefined ? {} : { fitHold: inputs.fitHold }),
+    ...(inputs.insetAnchor === undefined ? {} : { insetAnchor: inputs.insetAnchor }),
+    ...(inputs.fitFloor === undefined ? {} : { fitFloor: inputs.fitFloor }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

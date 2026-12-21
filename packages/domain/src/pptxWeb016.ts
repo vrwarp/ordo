@@ -48,3 +48,35 @@ export const SYMBOL_RUNS_ON = true;
  * Off: 0.15.0, such a picture is missing.
  */
 export const SVG_BLIP_ON = true;
+
+/**
+ * N4 (owner decision "Match PowerPoint fully"): an imported shrink-to-fit box that nobody has edited is drawn at the
+ * file's stored `normAutofit` scale (`TextStyle.fitScale`, else full size) even when its text overflows there, as
+ * PowerPoint draws a file it opens (church#31/9, edge-cases#95/34). The converter marks such a box
+ * `TextStyle.fitHold` (`@ordo/pptx-scene` `richtext.ts`, a converter version bit); the renderer draws it at the stored
+ * scale without its fit check (`@ordo/renderer` `text/office.ts` `autofit`), and the editor drops the mark as soon as
+ * the box's text, size or face is edited (`fitHold.ts` `releaseFitHolds`), so an edited box is fitted again as
+ * before. The picture key (`prerender.ts` `drawnPart`) adds `fitHold: 1` to a marked text while on. Off: 0.16.0's
+ * fit before N4 (the stored scale only while the text fits at it), and the converter writes no mark.
+ */
+export const STORED_FIT_HOLD_ON = true;
+
+/**
+ * N8: text taller than its box less the insets (a box narrower than its insets, as a `spAutoFit` box stored with
+ * `cy="0"` and one-inch insets: edge-cases#96/1) overflows from the box's own anchor, as PowerPoint draws it: the
+ * anchor is placed with the inner height as it is, negative included (`@ordo/renderer` `text/lines.ts`), so a
+ * centred text is centred on the box and part of it may go above the slide. The picture key adds `insetAnchor: 1` to
+ * such a text (inner height below zero, not top-anchored) while on. Off: 0.16.0, the inner height is taken as at
+ * least 1 px, which moved such a text down by about half its insets.
+ */
+export const INSET_ANCHOR_ON = true;
+
+/**
+ * N4 verification note (church#14/6): when ordo's own fit runs (an edited box, or one without the mark), its spacing
+ * scale never takes a proportionally spaced line below the smaller of single spacing and the paragraph's own spacing
+ * (`@ordo/renderer` `text/office.ts` `officeLine`): an 80 % paragraph stays at 80 %, a 150 % one comes down to 100 %
+ * at most. LibreOffice's k multiplied every proportional spacing (80 % × 80 % = 64 %), and the lines ran into each
+ * other. PowerPoint's own stored reduction is drawn as before. The picture key adds `fitFloor: 1` to a shrink-to-fit
+ * text drawn by ordo's fit while on. Off: LibreOffice's k on every proportional spacing.
+ */
+export const FIT_LINE_FLOOR_ON = true;

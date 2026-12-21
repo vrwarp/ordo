@@ -12,6 +12,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  STORED_FIT_HOLD_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -47,6 +48,8 @@ export type ConverterSwitches = {
   symbolRuns?: boolean;
   /** 0.16.0 N6: a blip without a raster draws its svgBlip part (`SVG_BLIP_ON`). Optional; absent = off. */
   svgBlip?: boolean;
+  /** 0.16.0 N4: shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Optional; absent = off. */
+  fitHold?: boolean;
 };
 
 /**
@@ -65,6 +68,8 @@ export const VERSION_BIT_BG_FILL_WINDOW = 512;
 export const VERSION_BIT_SYMBOL_RUNS = 1024;
 /** 0.16.0 N6 (pptweb findings): a blip without a raster draws its svgBlip part (`SVG_BLIP_ON`). Provisional. */
 export const VERSION_BIT_SVG_BLIP = 2048;
+/** 0.16.0 N4 (pptweb findings): shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Provisional. */
+export const VERSION_BIT_FIT_HOLD = 4096;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -87,7 +92,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.placeholderNoDefaultText ? VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT : 0) +
     (f.bgFillWindow ? VERSION_BIT_BG_FILL_WINDOW : 0) +
     (f.symbolRuns ? VERSION_BIT_SYMBOL_RUNS : 0) +
-    (f.svgBlip ? VERSION_BIT_SVG_BLIP : 0)
+    (f.svgBlip ? VERSION_BIT_SVG_BLIP : 0) +
+    (f.fitHold ? VERSION_BIT_FIT_HOLD : 0)
   );
 }
 
@@ -122,6 +128,7 @@ export const CONVERTER_VERSION = converterVersion({
   bgFillWindow: BG_FILL_WINDOW_ON,
   symbolRuns: SYMBOL_RUNS_ON,
   svgBlip: SVG_BLIP_ON,
+  fitHold: STORED_FIT_HOLD_ON,
 });
 
 /**

@@ -75,6 +75,8 @@ export interface EmitCtx {
   crop: boolean;
   rich: boolean;
   lo: boolean;
+  /** 0.16.0 N4: shrink-to-fit text boxes are marked `fitHold` (`EmitOptions.fitHold`). Absent: off. */
+  fitHold?: boolean;
   media: Map<string, string>;
   /** The placeholder id of a baked picture (M6); undefined: nothing is baked. */
   bake?: (part: string, bake: PictureBake) => string;

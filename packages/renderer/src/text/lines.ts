@@ -2,6 +2,7 @@ import type { TextObject, TextStyle } from '@ordo/domain';
 
 import { CLAMP } from '../clamp.ts';
 import { visualOrder } from './bidi.ts';
+import { fitSwitches } from './fitSwitches.ts';
 import { graphemeBoundaries } from './breaks.ts';
 import { linearWidth, memoMeasurer, scaleWidth, spacingGaps } from './measure.ts';
 import {
@@ -99,8 +100,8 @@ import type {
  * 24.2, measured: at 90 % a 40 pt trailing line is 96 px high, not 86.4.
  *
  * Anchor and insets: `valign` places the laid-out text in the box less its insets (`style.insets`, else
- * `padding` on every side); text taller than that overflows equally (middle), downwards (top) or upwards
- * (bottom).
+ * `padding` on every side; 0.16.0 N8: a negative inner height as it is); text taller than that overflows
+ * equally (middle), downwards (top) or upwards (bottom).
  *
  * Autofit (`autofit` in office.ts): laid out once at the stored `fitScale` (else full size) with measured
  * widths; when that does not fit, LibreOffice's search lays the text out with widths scaled linearly from
@@ -295,8 +296,11 @@ export function layoutBox(
     );
   const laid = flowExact(fit);
   let y0 = box.y + ins.t;
-  if (style.valign === 'middle') y0 += (innerH - laid.height) / 2;
-  else if (style.valign === 'bottom') y0 += innerH - laid.height;
+  // 0.16.0 N8: the anchor takes the inner height as it is, so text in a box shorter than its insets overflows from the
+  // box's own anchor, as PowerPoint draws it (a centred text stays centred on the box: edge-cases#96/1).
+  const anchorH = fitSwitches().insetAnchor ? box.h - ins.t - ins.b : innerH;
+  if (style.valign === 'middle') y0 += (anchorH - laid.height) / 2;
+  else if (style.valign === 'bottom') y0 += anchorH - laid.height;
   const dx = box.x + ins.l;
   let minX = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;

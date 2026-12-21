@@ -30,9 +30,17 @@ const marks = (s: Slide, sw: Sw) => {
   return ['fitHold', 'insetAnchor', 'fitFloor'].filter((k) => o[k] !== undefined);
 };
 
-const held = text({ autofit: 'shrink', lineModel: 'office', fitScale: { font: 0.8, spacing: 0.9 }, fitHold: true });
+const held = text({
+  autofit: 'shrink',
+  lineModel: 'office',
+  fitScale: { font: 0.8, spacing: 0.9 },
+  fitHold: true,
+});
 const searched = text({ autofit: 'shrink', lineModel: 'office' }, { paras: [{ lineSpacing: 0.8 }] });
-const tight = text({ valign: 'middle', insets: { l: 10, t: 150, r: 10, b: 150 } }, { box: { x: 0, y: 72, w: 1440, h: 0, rotation: 0 } });
+const tight = text(
+  { valign: 'middle', insets: { l: 10, t: 150, r: 10, b: 150 } },
+  { box: { x: 0, y: 72, w: 1440, h: 0, rotation: 0 } },
+);
 
 describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
   it('a held box keys anew with N4 on, and carries no floor mark (its stored scale is drawn)', () => {
@@ -54,7 +62,9 @@ describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () =
     ])
       expect(key(slide(o), {})).toBe(key(slide(o), OFF));
     // A box whose mark the switch ignores (N4 off) is fitted by ordo again, so the floor keys it.
-    expect(marks(slide({ ...held, paras: [{ lineSpacing: 0.8 }] }), { fitHold: false })).toEqual(['fitFloor']);
+    expect(marks(slide({ ...held, paras: [{ lineSpacing: 0.8 }] }), { fitHold: false })).toEqual([
+      'fitFloor',
+    ]);
   });
 
   it('a box shorter than its insets and not top-anchored keys anew with N8 on', () => {
@@ -63,9 +73,9 @@ describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () =
     expect(marks(s, {})).toEqual(['insetAnchor']);
     expect(marks(slide({ ...tight, style: { ...tight.style, valign: 'top' } }), {})).toEqual([]);
     // padding on every side counts when there are no insets
-    expect(marks(slide(text({ padding: 120 }, { box: { x: 0, y: 0, w: 400, h: 200, rotation: 0 } })), {})).toEqual([
-      'insetAnchor',
-    ]);
+    expect(
+      marks(slide(text({ padding: 120 }, { box: { x: 0, y: 0, w: 400, h: 200, rotation: 0 } })), {}),
+    ).toEqual(['insetAnchor']);
     expect(marks(slide(text({ padding: 20 })), {})).toEqual([]);
   });
 

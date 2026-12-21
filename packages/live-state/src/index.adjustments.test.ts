@@ -249,7 +249,10 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
         s1: {
           ...s1,
           sections: [
-            { ...s1.sections[0]!, slides: [{ ...slide0, objects: [marked] }, ...s1.sections[0]!.slides.slice(1)] },
+            {
+              ...s1.sections[0]!,
+              slides: [{ ...slide0, objects: [marked] }, ...s1.sections[0]!.slides.slice(1)],
+            },
             ...s1.sections.slice(1),
           ],
         },
@@ -259,7 +262,13 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
       { k: 'goLive', resolved },
       { k: 'go', cueIndex: 0, at: 100 },
     ]);
-    s = reduce(s, { k: 'slide.editText', presentationId: 's1', slideId: 's1-1', objectId: 's1-1-t', text: 'Fixed' });
+    s = reduce(s, {
+      k: 'slide.editText',
+      presentationId: 's1',
+      slideId: 's1-1',
+      objectId: 's1-1-t',
+      text: 'Fixed',
+    });
     const obj = s.resolved?.presentations.s1?.sections[0]?.slides[0]?.objects[0];
     expect(obj?.type === 'text' && obj.text).toBe('Fixed');
     expect(obj?.type === 'text' && obj.style.fitHold).toBeUndefined();

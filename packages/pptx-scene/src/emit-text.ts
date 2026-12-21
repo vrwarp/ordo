@@ -232,6 +232,7 @@ function richTextObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean): T
     ...(shapeVisible || !e.shadow ? {} : { shapeShadow: e.shadow }),
     log: ctx.log,
     ...(ctx.lo ? { lo: true } : {}),
+    ...(ctx.fitHold ? { fitHold: true } : {}),
     ...(over ? { plain: true } : {}),
   });
   if (!rich) return undefined;

@@ -30,6 +30,7 @@ import {
 } from '@ordo/domain';
 import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { FIT_LINE_FLOOR_ON, INSET_ANCHOR_ON, STORED_FIT_HOLD_ON } from '@ordo/domain/pptxWeb016.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
 import {
@@ -124,6 +125,14 @@ export type KeysOptions = {
    * off): in the sig while on, as the Boxed look; a slide with such a cell carries the `tableVert` mark. Tests only.
    */
   tableVert?: boolean;
+  /**
+   * 0.16.0 N4, N8 and the fit floor (defaults `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, on): in the
+   * sig while off, as glowOutline; a slide with a text they draw otherwise carries the `fitHold`, `insetAnchor` or
+   * `fitFloor` mark. Injected by tests only.
+   */
+  fitHold?: boolean;
+  insetAnchor?: boolean;
+  fitFloor?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
@@ -138,6 +147,9 @@ type DrawSwitches = {
   evenOutline?: boolean;
   progressLook?: boolean;
   tableVert?: boolean;
+  fitHold?: boolean;
+  insetAnchor?: boolean;
+  fitFloor?: boolean;
 };
 
 /**
@@ -159,7 +171,21 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const evenOutline = wordart && (sw.evenOutline ?? EVEN_BENT_OUTLINE_ON);
   const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = sw.tableVert ?? TABLE_VERT_ON;
-  if (!charts && !adjWide && !warpOutline && !warpSpacing && !warpBox && !glowOutline && !tableVert)
+  const fitHold = sw.fitHold ?? STORED_FIT_HOLD_ON;
+  const insetAnchor = sw.insetAnchor ?? INSET_ANCHOR_ON;
+  const fitFloor = sw.fitFloor ?? FIT_LINE_FLOOR_ON;
+  if (
+    !charts &&
+    !adjWide &&
+    !warpOutline &&
+    !warpSpacing &&
+    !warpBox &&
+    !glowOutline &&
+    !tableVert &&
+    !fitHold &&
+    !insetAnchor &&
+    !fitFloor
+  )
     return {};
   const pre = slide.prerender;
   if (pre?.file) return { drawn: ['file'] };
@@ -175,13 +201,19 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     evenOutline,
     progressLook,
     tableVert,
+    fitHold,
+    insetAnchor,
+    fitFloor,
   });
   for (const o of part.objects)
     for (const k of [
       'adjDraw',
       'chartDraw',
       'chartShadow',
+      'fitFloor',
+      'fitHold',
       'glowOutline',
+      'insetAnchor',
       'tableVert',
       'warpBox',
       'warpDraw',
@@ -376,6 +408,9 @@ export class PrerenderKeys {
       evenOutline: off.evenOutline ?? true,
       progressLook: off.progressLook ?? true,
       tableVert: off.tableVert === true,
+      fitHold: off.fitHold ?? true,
+      insetAnchor: off.insetAnchor ?? true,
+      fitFloor: off.fitFloor ?? true,
     });
     const sig = createHash('sha256')
       .update(
@@ -416,6 +451,9 @@ export class PrerenderKeys {
     evenOutline?: false;
     progressLook?: false;
     tableVert?: true;
+    fitHold?: false;
+    insetAnchor?: false;
+    fitFloor?: false;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -429,6 +467,9 @@ export class PrerenderKeys {
       ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
       ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
+      ...((this.opts.fitHold ?? STORED_FIT_HOLD_ON) ? {} : { fitHold: false as const }),
+      ...((this.opts.insetAnchor ?? INSET_ANCHOR_ON) ? {} : { insetAnchor: false as const }),
+      ...((this.opts.fitFloor ?? FIT_LINE_FLOOR_ON) ? {} : { fitFloor: false as const }),
     };
   }
 

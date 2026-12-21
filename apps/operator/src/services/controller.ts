@@ -1,5 +1,6 @@
 import { api, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { LiveEvent, LiveState, Playlist, Presentation, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
+import { withoutFitHold } from '@ordo/domain';
 import { APP_VERSION, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
@@ -545,7 +546,8 @@ async function persistLiveAdjustmentsAfterEnd(snap: ResolvedPlaylist): Promise<v
           secChanged = true;
           presChanged = true;
           const { paras: _p, ...rest } = obj;
-          return { ...rest, text: t };
+          // 0.16.0 N4: the live text fix is an edit: the box loses its import mark (`fitHold`) as in the live state.
+          return withoutFitHold({ ...rest, text: t });
         });
         return slChanged ? { ...sl, objects } : sl;
       });

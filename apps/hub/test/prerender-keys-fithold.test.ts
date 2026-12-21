@@ -23,7 +23,10 @@ const text = (style: Partial<TextStyle>, extra: Partial<TextObject> = {}): TextO
 const slide = (id: string, o: TextObject): Slide => ({ id, objects: [o] }) as unknown as Slide;
 const held = slide('h', text({ autofit: 'shrink', lineModel: 'office', fitHold: true }));
 const tight = slide('i', text({ valign: 'middle', insets: { l: 0, t: 150, r: 0, b: 150 } }));
-const floored = slide('f', text({ autofit: 'shrink', lineModel: 'office' }, { paras: [{ lineSpacing: 0.8 }] }));
+const floored = slide(
+  'f',
+  text({ autofit: 'shrink', lineModel: 'office' }, { paras: [{ lineSpacing: 0.8 }] }),
+);
 const OFF = { fitHold: false, insetAnchor: false, fitFloor: false } as const;
 
 describe('the key row and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
