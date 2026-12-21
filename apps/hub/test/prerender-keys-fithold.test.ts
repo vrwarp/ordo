@@ -53,8 +53,12 @@ describe('the key row and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
         fitHoldSubstitutes?: false;
       }) =>
         prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
-      const key = (sw: { fitHold: boolean; insetAnchor: boolean; fitFloor: boolean; fitHoldSubstitutes: boolean }) =>
-        prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], ...sw }));
+      const key = (sw: {
+        fitHold: boolean;
+        insetAnchor: boolean;
+        fitFloor: boolean;
+        fitHoldSubstitutes: boolean;
+      }) => prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], ...sw }));
       const on = { fitHold: true, insetAnchor: true, fitFloor: true, fitHoldSubstitutes: true };
       expect(run({})).toMatchObject({ key: key(on) });
       expect(run(OFF)).toMatchObject({ key: key(OFF) });
@@ -62,7 +66,8 @@ describe('the key row and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
     }
     // owner answer "Keep stored scale": only this switch off keys a held slide as before it.
     const run = (o: { fitHoldSubstitutes?: false }) =>
-      prerenderKeysTask({ slides: [{ slideId: held.id, standIn: held, media: {} }], fonts: [], ...o }).keys[0];
+      prerenderKeysTask({ slides: [{ slideId: held.id, standIn: held, media: {} }], fonts: [], ...o })
+        .keys[0];
     const key = (fitHoldSubstitutes: boolean) =>
       prerenderKey(pictureSource(held, [], { mediaFile: () => undefined, fonts: [], fitHoldSubstitutes }));
     expect(run({ fitHoldSubstitutes: false })).toMatchObject({ key: key(false) });

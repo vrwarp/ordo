@@ -66,7 +66,9 @@ describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () =
       fitHold: 1,
     });
     // An unmarked shrink box (an older import) keeps its key.
-    const old = slide(text({ autofit: 'shrink', lineModel: 'office', fitScale: { font: 0.8, spacing: 0.9 } }));
+    const old = slide(
+      text({ autofit: 'shrink', lineModel: 'office', fitScale: { font: 0.8, spacing: 0.9 } }),
+    );
     expect(key(old, {})).toBe(key(old, { fitHoldSubstitutes: false }));
   });
 
@@ -105,7 +107,13 @@ describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () =
     for (const o of [held, searched, tight]) {
       const s = slide(o);
       expect(marks(s, OFF)).toEqual([]);
-      const { fitHold: _a, insetAnchor: _b, fitFloor: _c, fitHoldFace: _d, ...rest } = drawnPart(s, []).objects[0]!;
+      const {
+        fitHold: _a,
+        insetAnchor: _b,
+        fitFloor: _c,
+        fitHoldFace: _d,
+        ...rest
+      } = drawnPart(s, []).objects[0]!;
       expect(rest).toEqual(drawnPart(s, [], OFF).objects[0]);
     }
   });

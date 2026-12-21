@@ -132,7 +132,8 @@ export interface FontEnv {
    * Whether text asked for in `family`, with these `fallbackFonts`, is drawn with the family's own face or a
    * metric-compatible one (Carlito for Calibri), so its lines break where PowerPoint broke them. Only then
    * does PowerPoint's stored autofit scale (`TextStyle.fitScale`) hold; otherwise the text is fitted again
-   * from full size, as LibreOffice fits it (§6 step 10, §10). Absent: assumed true (the stored scale is
+   * from full size, as LibreOffice fits it (§6 step 10, §10), unless the box is marked `fitHold` (an unedited
+   * import keeps its stored scale on any face: `FIT_HOLD_SUBSTITUTES_ON`). Absent: assumed true (the stored scale is
    * kept). Its answer changes only together with `generation`.
    */
   metricMatch?(family: string, fallbacks: readonly string[]): boolean;

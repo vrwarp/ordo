@@ -30,7 +30,12 @@ import {
 } from '@ordo/domain';
 import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
-import { FIT_LINE_FLOOR_ON, INSET_ANCHOR_ON, STORED_FIT_HOLD_ON } from '@ordo/domain/pptxWeb016.ts';
+import {
+  FIT_HOLD_SUBSTITUTES_ON,
+  FIT_LINE_FLOOR_ON,
+  INSET_ANCHOR_ON,
+  STORED_FIT_HOLD_ON,
+} from '@ordo/domain/pptxWeb016.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
 import {
@@ -136,9 +141,12 @@ export type KeysOptions = {
   /**
    * 0.16.0 N4, N8 and the fit floor (defaults `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, on): in the
    * sig while off, as glowOutline; a slide with a text they draw otherwise carries the `fitHold`, `insetAnchor` or
-   * `fitFloor` mark. Injected by tests only.
+   * `fitFloor` mark. Injected by tests only. `fitHoldSubstitutes` (owner answer "Keep stored scale", default
+   * `FIT_HOLD_SUBSTITUTES_ON`, on) likewise: a slide with a `fitHold` text carries the `fitHoldFace` mark while it and
+   * `fitHold` are on.
    */
   fitHold?: boolean;
+  fitHoldSubstitutes?: boolean;
   insetAnchor?: boolean;
   fitFloor?: boolean;
   /**
@@ -162,6 +170,7 @@ type DrawSwitches = {
   progressLook?: boolean;
   tableVert?: boolean;
   fitHold?: boolean;
+  fitHoldSubstitutes?: boolean;
   insetAnchor?: boolean;
   fitFloor?: boolean;
   chartLook?: boolean;
@@ -188,6 +197,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = sw.tableVert ?? TABLE_VERT_ON;
   const fitHold = sw.fitHold ?? STORED_FIT_HOLD_ON;
+  const fitHoldSubstitutes = sw.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON;
   const insetAnchor = sw.insetAnchor ?? INSET_ANCHOR_ON;
   const fitFloor = sw.fitFloor ?? FIT_LINE_FLOOR_ON;
   const chartLook = charts && (sw.chartLook ?? CHART_LOOK_ON);
@@ -220,6 +230,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     progressLook,
     tableVert,
     fitHold,
+    fitHoldSubstitutes,
     insetAnchor,
     fitFloor,
     chartLook,
@@ -232,6 +243,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
       'chartShadow',
       'fitFloor',
       'fitHold',
+      'fitHoldFace',
       'glowBlur',
       'glowOutline',
       'insetAnchor',
@@ -431,6 +443,7 @@ export class PrerenderKeys {
       progressLook: off.progressLook ?? true,
       tableVert: off.tableVert === true,
       fitHold: off.fitHold ?? true,
+      fitHoldSubstitutes: off.fitHoldSubstitutes ?? true,
       insetAnchor: off.insetAnchor ?? true,
       fitFloor: off.fitFloor ?? true,
       chartLook: off.chartLook ?? true,
@@ -476,6 +489,7 @@ export class PrerenderKeys {
     progressLook?: false;
     tableVert?: true;
     fitHold?: false;
+    fitHoldSubstitutes?: false;
     insetAnchor?: false;
     fitFloor?: false;
     chartLook?: false;
@@ -494,6 +508,9 @@ export class PrerenderKeys {
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
       ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
       ...((this.opts.fitHold ?? STORED_FIT_HOLD_ON) ? {} : { fitHold: false as const }),
+      ...((this.opts.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON)
+        ? {}
+        : { fitHoldSubstitutes: false as const }),
       ...((this.opts.insetAnchor ?? INSET_ANCHOR_ON) ? {} : { insetAnchor: false as const }),
       ...((this.opts.fitFloor ?? FIT_LINE_FLOOR_ON) ? {} : { fitFloor: false as const }),
       ...((this.opts.chartLook ?? CHART_LOOK_ON) ? {} : { chartLook: false as const }),
