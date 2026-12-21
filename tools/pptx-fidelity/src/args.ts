@@ -55,7 +55,9 @@ export type Args = {
   frames: boolean;
   /**
    * `--table-vert` (0.16.0 HD-2): convert and draw with `TABLE_VERT_ON` on for this run only (`ParseOptions.tableVert`,
-   * and the page bundled with the switch on, `switchPlugins`); the product constant is untouched.
+   * and the page bundled with the switch on, `switchPlugins`); the product constant is untouched. Since the 0.16.0 close
+   * the build ships the switch on, so a plain run is the same and the flag changes nothing (kept for old command lines);
+   * the off side is reached through the API only (`convertDeckIsolated(..., { tableVert: false })`).
    */
   tableVert: boolean;
   /**
