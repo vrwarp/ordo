@@ -1200,7 +1200,9 @@ export function groupSelection(): void {
 
 /**
  * What the group command offers for a selection (0.18 ES2): 'group' for two units or more that are not exactly
- * one group, 'ungroup' for exactly one whole group, 'takeOut' for one member of a group selected alone.
+ * one group, 'ungroup' for exactly one whole group, 'takeOut' for one member of a group selected alone. A group
+ * of one (an imported table: pptx-scene numbers every top-level table's group, the table object its only
+ * member) is no group, as `groupMembers` and the group note treat it: nothing to ungroup or take out.
  */
 export function groupCommandFor(
   objects: readonly Pick<SlideObject, 'id' | 'origin'>[],
@@ -1215,7 +1217,8 @@ export function groupCommandFor(
   const g = sel[0]!.origin?.group;
   if (g === undefined) return undefined;
   const whole = objects.filter((o) => o.origin?.group === g).length;
-  if (sel.length === whole && whole > 1) return 'ungroup';
+  if (whole < 2) return undefined;
+  if (sel.length === whole) return 'ungroup';
   return sel.length === 1 ? 'takeOut' : 'ungroup';
 }
 
