@@ -492,7 +492,8 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
     const look = page.locator('[data-options-panel] [data-fold-group="look"]');
     await look.locator('.fold-head').tap();
     await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
-    for (const b of ['[data-look-style-open]', '[data-look-bend-open]']) {
+    // The swatch-only colour pills are the whole control: full touch size too.
+    for (const b of ['[data-look-style-open]', '[data-look-bend-open]', '[aria-label="Text fill"]']) {
       const h = Math.round((await look.locator(b).boundingBox())!.height);
       expect(h, b).toBeGreaterThanOrEqual(44);
     }

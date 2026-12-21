@@ -359,6 +359,11 @@
   .look-style-open,
   .look-bend-open,
   .bend-none,
+  /* ed1 EO-2b: in the options panel a colour pill is its swatch alone (hex and alpha in its popover), so the
+     swatch is the full touch target. */
+    .options-panel
+    .color-pill.swatch-only
+    .color-pill-chip,
   .contrast-hint button,
   .look-options summary,
   .look-slider input {

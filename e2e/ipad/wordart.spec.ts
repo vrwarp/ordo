@@ -56,15 +56,18 @@ test('Add → WordArt inserts in one tap; the Text look and All bends are 44 px;
     const look = page.locator('[data-text-look]');
     await expect(look).toBeVisible();
     await expect
-      .poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-ed-section="textStyle"]')))
+      // 0.16.0 OPTIONS_PANEL_ON: the Text look is section textLook, in the Look group the insert opens.
+      .poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-ed-section="textLook"]')))
       .toBe(true);
     expect(await auditTargets(page, 'text look', '[data-text-look]', except)).toEqual([]);
     await shot(page, 'wordart-text-look');
 
     // All bends: its own view, audited; a tap bends and the view stays open (a style gallery on touch).
-    await look.getByRole('button', { name: 'All bends…' }).tap();
+    // 0.16.0 OPTIONS_PANEL_ON: the Bend row is one "Bend: None ▾" button opening All bends (None first).
+    await look.locator('[data-look-bend-open]').tap();
     const all = page.locator('[data-look-view="all-bends"]');
-    await expect(all.locator('[data-bend]')).toHaveCount(40);
+    await expect(all.locator('[data-bend]:not([data-bend="none"])')).toHaveCount(40);
+    await expect(all.locator('[data-bend="none"]')).toBeVisible();
     expect(await auditTargets(page, 'all bends', '[data-look-view="all-bends"]', except)).toEqual([]);
     await all.locator('[data-bend="textWave1"]').tap();
     await expect
