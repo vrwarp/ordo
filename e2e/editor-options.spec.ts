@@ -19,8 +19,10 @@ import { apiJson } from './pptxlive.ts';
 import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defaults.ts';
 
 /**
- * ed1 (0.16.0) editor options on a laptop, with the track's switches turned on for this window only (`?edopts=all`,
- * editorOptions.ts `windowOptions`; the build ships OPTIONS_PANEL_ON and THEME_RESET_ON on, the others off): its port is e2e/ports.ts row 'editor-options'.
+ * ed1 (0.16.0) editor options on a laptop, on the shipped build: 0.16.0 ships every ed1 switch on except
+ * EDIT_LAYER_ON (owner 2026-12-21: off after the slider trace), so no `?edopts` is given and this walks the editor as
+ * it ships. EP-1 (last) turns the edit layer on for its window only (`?edopts=editLayer`, editorOptions.ts
+ * `windowOptions`). Its port is e2e/ports.ts row 'editor-options'.
  * - EO-1: the text box's Rotation slider dragged is one undo step;
  * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
@@ -93,10 +95,14 @@ async function deck(): Promise<{ id: string }> {
   });
 }
 
-/** Sign in and open the editor on `id` with the ed1 switches on for this window. */
-async function openWithOptions(page: Page, id: string): Promise<void> {
+/**
+ * Sign in and open the editor on `id` as the build ships it (no `?edopts`), or with `edopts` for this window only
+ * (EP-1: `editLayer`, a switch the build ships off).
+ */
+async function openWithOptions(page: Page, id: string, edopts?: string): Promise<void> {
   await login(page, opOrigin(PORT));
-  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(id)}`);
+  const q = edopts === undefined ? '' : `?edopts=${edopts}`;
+  await page.goto(`${opOrigin(PORT)}/${q}#/edit/${encodeURIComponent(id)}`);
   await editorReady(page, id);
 }
 
@@ -132,10 +138,10 @@ async function openPanel(page: Page): Promise<void> {
   await frames(page);
 }
 
-/** Open a song in the editor's slide canvas (a song may open in its Lyric Script) with the ed1 switches on. */
+/** Open a song in the editor's slide canvas (a song may open in its Lyric Script) as the build ships it. */
 async function openSongWithOptions(page: Page, id: string): Promise<void> {
   await login(page, opOrigin(PORT));
-  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(id)}`);
+  await page.goto(`${opOrigin(PORT)}/#/edit/${encodeURIComponent(id)}`);
   await expect.poll(async () => (await editorState(page).catch(() => undefined))?.id).toBe(id);
   const canvasBtn = page.getByRole('button', { name: /Slide Canvas/ }).first();
   await expect(async () => {
@@ -144,9 +150,7 @@ async function openSongWithOptions(page: Page, id: string): Promise<void> {
   }).toPass({ timeout: 20_000 });
 }
 
-test('the options panel, slider fields and the multi-selection panel (ed1, switches on for the window)', async ({
-  page,
-}) => {
+test('the options panel, slider fields and the multi-selection panel (ed1, as shipped)', async ({ page }) => {
   test.setTimeout(180_000);
   const p = await deck();
   await openWithOptions(page, p.id);
@@ -589,7 +593,7 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
       ],
     },
   });
-  await openWithOptions(page, p.id);
+  await openWithOptions(page, p.id, 'editLayer');
   await select(page, { id: 'mid', box: R(600, 350) });
   await openPanel(page);
   const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');

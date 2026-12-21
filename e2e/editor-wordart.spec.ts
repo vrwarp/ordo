@@ -31,7 +31,7 @@ import { apiJson, liveEvent } from './pptxlive.ts';
  * - The Angle slider (Arch up's adjust) moved by keys is one undo step; save and reload keep the warp exactly.
  * - None makes it flat again (the field removed); the live lock disables Bend and the Text look. (0.16.0 ships
  *   OPTIONS_PANEL_ON on: the panel's Text look is in its Look group, Bend one "Bend: … ▾" button opening All bends.)
- * The same walk with track ed1's switches on for the window (`?edopts=all`; the build ships the others off): WordArt
+ * The same walk on the shipped build (0.16.0 ships every ed1 switch on except EDIT_LAYER_ON; no `?edopts`): WordArt
  * is "WordArt" in the palette (no island button), the bar's one Effects ▾ holds the looks and the common bends, the
  * Angle slider sits in the options panel's Look group, and the live lock disables Effects ▾ and the Text look.
  */
@@ -220,14 +220,14 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   expect((await editorState(page)).draft).toEqual(before);
 });
 
-test('the same with the ed1 switches on: palette WordArt, Effects ▾ bends in inline edit, Look Angle, None, lock', async ({
+test('the same on the shipped build (ed1 switches on): palette WordArt, Effects ▾ bends in inline edit, Look Angle, None, lock', async ({
   page,
 }) => {
   test.setTimeout(240_000);
   const p = await deck('WordArt on');
   await page.setViewportSize({ width: 1600, height: 900 });
   await login(page, opOrigin(PORT));
-  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(p.id)}`);
+  await page.goto(`${opOrigin(PORT)}/#/edit/${encodeURIComponent(p.id)}`);
   await editorReady(page, p.id);
   const isl = island(page);
   // WordArt is out of Insert: the palette's "WordArt" finds Text.
