@@ -169,7 +169,9 @@ describe('POST /import/document', () => {
       const job = (await res.json()) as Job;
       await h.jobs.idle();
       expect(job.kind).toBe('document');
-      expect((kinds.get(job.id)?.payload as DocPayload).renderer).toBe('pptx-preview');
+      const got = kinds.get(job.id);
+      expect(got?.kind).toBe('document');
+      expect((got!.payload as DocPayload).renderer).toBe('pptx-preview');
     } finally {
       await h.cleanup();
     }
