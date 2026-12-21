@@ -1,9 +1,8 @@
 /**
  * N7 (d) (`CHART_LINE_STYLE_ON`, `@ordo/domain` fx016.ts, injected as `ParseOptions.chartLineStyle`): a line series
- * without its own line width is drawn at its chart style's width, as PowerPoint and LibreOffice draw it: the theme's
- * subtle line (`a:lnStyleLst`'s first, 0.75 pt in Office's themes) times 3 for styles 1-8 (the default style 2: the
- * 2.25 pt read before), 5 for 9-24 and 33-48, 7 for 25-32 (LibreOffice `oox` `objectformatter.cxx`
- * `spLinearSeriesLines`). PowerPoint for the web draws edge-cases#53/3 and #54/4 (style 18, no `a:ln`) about 5 px wide
+ * without its own line width is drawn at its chart style's width: 0.75 pt (fixed, whatever the theme's subtle line)
+ * times 3 for styles 1-8 (the default style 2: the 2.25 pt read before), 5 for 9-24 and 33-48, 7 for 25-32 (the
+ * factors of LibreOffice `oox` `objectformatter.cxx` `spLinearSeriesLines`). PowerPoint for the web draws edge-cases#53/3 and #54/4 (style 18, no `a:ln`) about 5 px wide
  * at 960 px a 720 pt slide: 3.75 pt. Off: 2.25 pt for every style, as before. Synthetic parts only.
  */
 import { CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';

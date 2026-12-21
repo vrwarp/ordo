@@ -84,9 +84,10 @@ export const CHART_LOOK_ON = true;
 
 /**
  * N7 (d) (a fix that defaults on): the converter reads a line series without its own line width at its chart style's
- * width, as PowerPoint and LibreOffice draw it (`@ordo/pptx-scene` `chart.ts`): the theme's subtle line (the first of
- * `a:lnStyleLst`, 0.75 pt in Office's themes) times 3 for styles 1-8 (the default style 2: 2.25 pt, as before), 5 for
- * 9-24 and 33-48, 7 for 25-32. Changes what an import stores, so the converter version gains its bit
+ * width (`@ordo/pptx-scene` `chart.ts` `chartLineWidthPt`): 0.75 pt times 3 for styles 1-8 (the default style 2:
+ * 2.25 pt, as before), 5 for 9-24 and 33-48, 7 for 25-32 (LibreOffice's factors; PowerPoint for the web draws style 18
+ * at 3.75 pt). A fixed base, whatever the theme's subtle line: no PowerPoint picture shows it following the theme.
+ * Changes what an import stores, so the converter version gains its bit
  * (`VERSION_BIT_CHART_LINE_STYLE`, `version.ts`). Off: 2.25 pt for every style, as before.
  */
 export const CHART_LINE_STYLE_ON = true;
