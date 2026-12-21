@@ -544,11 +544,14 @@ test('PowerPoint clips and sounds import, go live and play in place on WebGPU an
         times.push((await slotOf(p, trimKey))?.t ?? -1);
         await p.waitForTimeout(50);
       }
-      // What the screen shows: one pixel at the centre per screenshot (a screenshot of a playing output
-      // under SwiftShader takes over a second, so these sample the loop at drifting phases).
+      // What the screen shows: one pixel at the centre per screenshot. A screenshot of a playing output
+      // under SwiftShader takes over a second, and can take very nearly the loop's 2 s, which phase-locks
+      // every sample to one second of the loop. A growing pause before each (0, 0.25, 0.5 … 1.75 s) adds
+      // cumulative offsets of 0, 0.25, 0.75, 1.5, 2.5, 3.75, 5.25, 7 s: eight distinct eighths of the loop.
       const vp = p.viewportSize()!;
       const quarters = new Map<string, number>();
       for (let i = 0; i < 8; i++) {
+        await p.waitForTimeout(i * 250);
         const px = PNG.firstPixel(
           await p.screenshot({ clip: { x: vp.width / 2, y: vp.height / 2, width: 1, height: 1 } }),
         );
