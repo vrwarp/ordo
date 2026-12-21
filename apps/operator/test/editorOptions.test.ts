@@ -53,4 +53,17 @@ describe('editor options switches (ed1)', () => {
     expect(all.cssLazy).toBeUndefined();
     expect(Object.keys(all)).toHaveLength(Object.keys(O.ALL_OPTIONS_ON).length - 1);
   });
+
+  it('close-016: `-name` turns a switch off for the window (a shipped-on switch’s off path), never cssLazy', () => {
+    expect(O.windowOptions('?edopts=-editLayer')).toEqual({ editLayer: false });
+    expect(O.windowOptions('?edopts=panel,-editLayer,-nope,-cssLazy')).toEqual({
+      panel: true,
+      editLayer: false,
+    });
+    expect(O.optionsOf({ ...O.windowOptions('?edopts=-editLayer') }).editLayer).toBe(false);
+    // `all` then an off entry: every switch on but that one.
+    const allBut = O.windowOptions('?edopts=all,-editLayer');
+    expect(allBut.editLayer).toBe(false);
+    expect(allBut.panel).toBe(true);
+  });
 });

@@ -827,7 +827,8 @@ Each item of the editor-options and editor-speed track has its own compile-time 
 (`toolsOf(...).options`, `useEditorOptions()`) and tested both ways; a test never edits one. With every switch below
 off the editor behaves as 0.15.0 (`toolsOf()` is 0.15.0's value exactly; the characterisation digests of
 `test/ObjectPanel.test.ts` and `test/objectBars.test.ts` stay green). An end-to-end spec turns them on for its own
-window with `?edopts=all` (or a comma list of names) on the operator page (`windowOptions`); no real window passes
+window with `?edopts=all` (or a comma list of names) on the operator page (`windowOptions`); `-name` in the list turns
+that switch off for the window (the off path of a switch shipped on, e.g. `?edopts=-editLayer`); no real window passes
 it. `EDITOR_CSS_LAZY_ON` is a build switch (vite.config.ts; `ORDO_EDITOR_CSS_LAZY=1` for a measurement build).
 
 | switch                 | where                                      | item   | value   | off (0.15.0)                                                        |

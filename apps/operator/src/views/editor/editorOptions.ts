@@ -53,8 +53,9 @@ export interface EditorOptions {
 /**
  * A window's own switches for the end-to-end tests of a switch that is still off: `?edopts=all` or
  * `?edopts=panel,sliders` on the operator page turns those on for that window (as `?arm=wait` does for
- * `GO_ARM_STANDIN`). Without the parameter (every real window) nothing changes. `cssLazy` is a build switch
- * (vite.config.ts) and is not taken from here.
+ * `GO_ARM_STANDIN`); `-name` turns one off (`?edopts=-editLayer`: the off path of a switch shipped on). Without the
+ * parameter (every real window) nothing changes. `cssLazy` is a build switch (vite.config.ts) and is not taken from
+ * here.
  */
 export function windowOptions(search?: string): Partial<EditorOptions> {
   let q = search;
@@ -67,9 +68,14 @@ export function windowOptions(search?: string): Partial<EditorOptions> {
   }
   const raw = new URLSearchParams(q).get('edopts');
   if (!raw) return {};
-  const names = raw === 'all' ? Object.keys(ALL_OPTIONS_ON) : raw.split(',');
+  // `all` stands for every name; `-name` turns that switch off (the off path of a switch shipped on, close-016).
+  const names = raw.split(',').flatMap((n) => (n === 'all' ? Object.keys(ALL_OPTIONS_ON) : [n]));
   const out: Record<string, boolean> = {};
-  for (const n of names) if (n in ALL_OPTIONS_ON && n !== 'cssLazy') out[n] = true;
+  for (const n of names) {
+    const off = n.startsWith('-');
+    const k = off ? n.slice(1) : n;
+    if (k in ALL_OPTIONS_ON && k !== 'cssLazy') out[k] = !off;
+  }
   return out as Partial<EditorOptions>;
 }
 
