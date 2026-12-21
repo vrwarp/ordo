@@ -388,6 +388,20 @@ describe('0.16.0 pptweb converter bit N4 (fitHold)', () => {
     ];
     expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_FIT_HOLD).toBe(0);
   });
+  it("shares no bit with the chart track's switches (d/fx), so the tracks merge with one version per converter", () => {
+    // The chart track's bits as its version.ts assigns them (CHART_LINE_STYLE_ON 4096, CHART_AXIS_READ_ON 8192).
+    // They are not exported on this branch, so the numbers are written here; the merge brings the names.
+    const chartTrack = 4096 | 8192;
+    for (const bit of [
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+      VERSION_BIT_BG_FILL_WINDOW,
+      VERSION_BIT_SYMBOL_RUNS,
+      VERSION_BIT_SVG_BLIP,
+      VERSION_BIT_FIT_HOLD,
+    ])
+      expect(bit & chartTrack, `bit ${bit}`).toBe(0);
+  });
   it('is on (owner decision), and CONVERTER_VERSION carries it', () => {
     expect(STORED_FIT_HOLD_ON).toBe(true);
     expect(CONVERTER_VERSION & VERSION_BIT_FIT_HOLD).toBe(VERSION_BIT_FIT_HOLD);
