@@ -401,6 +401,8 @@ test('the Look cuts keep every removed control reachable by keyboard: Style ▾,
   await page.keyboard.press('Enter');
   await expect.poll(async () => !!(await objOf(page, 'text')).style?.outline).toBe(true);
   await expect(pop).toHaveCount(0);
+  // The pick closes the popover and gives the focus back to Style ▾ (not to the page).
+  await expect(look.locator('[data-look-style-open]')).toBeFocused();
 
   // Bend: None ▾ → All bends; Arch up by keyboard; Back shows "Bend: Arch up ▾"; None from All bends again.
   const bendBtn = look.locator('[data-look-bend-open]');
@@ -448,6 +450,10 @@ test('the Look cuts keep every removed control reachable by keyboard: Style ▾,
   await size.focus();
   await page.keyboard.press('ArrowRight');
   await expect.poll(async () => (await objOf(page, 'text')).style?.glow?.radius).toBe(r0 + 1);
+  // Home takes Size to its least: the glow stays on (None turns it off), so the slider stays under the focus.
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await objOf(page, 'text')).style?.glow?.radius).toBe(1);
+  await expect(size).toBeFocused();
 
   // Shadow: no direction chips in the panel; the Angle field writes any angle (135° here).
   await expect(look.locator('[aria-label="Shadow direction"]')).toHaveCount(0);

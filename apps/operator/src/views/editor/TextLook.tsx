@@ -588,7 +588,8 @@ function useBackgroundSamples(m: MediaUnder | undefined, o: TextObject): Rgba[] 
 
 /**
  * ed1 EO-2b cut 4 (`OPTIONS_PANEL_ON`): the Look group's Style row as one "Style ▾" button opening the same eight
- * tiles in a popover (keyboard: the tiles' grid keys; Escape closes and returns to the button). A pick closes it.
+ * tiles in a popover (keyboard: the tiles' grid keys; Escape closes and returns to the button). A pick closes it
+ * and gives the focus back to the button.
  */
 function StyleGalleryButton(props: {
   current: TextStyle;
@@ -627,6 +628,8 @@ function StyleGalleryButton(props: {
             onPick={(id) => {
               props.onPick(id);
               close();
+              // The tiles go with the popover: the focus goes back to the button, not to the page.
+              anchor.current?.focus();
             }}
             onPreview={props.onPreview}
           />
@@ -715,13 +718,15 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
     };
   };
 
+  // Shown only while a glow is on, so it never turns the glow off (None does): at 0 the slider would vanish under
+  // the pointer or the keyboard focus.
   const glowSize = (
     <Slider
       objectId={o.id}
       slideId={slideId}
       label="Size"
       value={s.glow?.radius ?? 0}
-      min={0}
+      min={1}
       max={80}
       unit=" px"
       disabled={readOnly}

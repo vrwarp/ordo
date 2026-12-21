@@ -205,6 +205,8 @@ describe('Look cuts (EO-2b, OPTIONS_PANEL_ON)', () => {
     const row = on.slice(on.indexOf('data-look-row="glow"'), on.indexOf('data-look-row="bend"'));
     expect(row).toMatch(/aria-label="Size"/);
     expect([...on.matchAll(/aria-label="Size"/g)]).toHaveLength(1);
+    // Size never turns the glow off (None does): at 0 the slider would vanish under the pointer or the focus.
+    expect(row).toMatch(/<input type="range" min="1"[^>]*aria-label="Size"/);
   });
 
   it('no shadow direction chips in the panel; the Angle field stays', () => {
