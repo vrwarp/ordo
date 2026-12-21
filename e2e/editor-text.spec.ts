@@ -22,7 +22,8 @@ import { VERSE_TEXT, VERSES, zipParts } from './pptxdecks.ts';
  * M4 item A, the text ops (apps/operator/src/views/editor/M4.md; design/27 §15 M4 exit), port row 'editor-text', on
  * synthetic decks:
  * - a typo fixed inside a bold coloured word of a shrink-to-fit box keeps the word's formatting and the
- *   box's text size (PowerPoint's stored fit scale);
+ *   box's text size (PowerPoint's stored fit scale); the edit drops the box's import mark `fitHold` (design/27 §11
+ *   "Who clears it": an edit of its text), so the engine fits it as an edited box: the stored scale while it fits;
  * - a theme applied to a scripture deck keeps its verse superscripts (the runs' structural formatting),
  *   while the deck's own faces and colours give way to the theme's.
  * Each ends in `saveAndReload`: after Save and a reload the presentation JSON is identical.
@@ -111,7 +112,8 @@ test('a typo fixed inside a bold coloured date of a shrink-to-fit box keeps its 
     const slides = slidesOf(p);
     const box = text(slides[0]!, SHRINK_TEXT);
     expect(box, 'the announcement is one text box').toBeDefined();
-    expect(box.style).toMatchObject({ autofit: 'shrink', fitScale: { font: 0.85, spacing: 0.9 } });
+    // N4 (`STORED_FIT_HOLD_ON`): the unedited imported box carries the import mark.
+    expect(box.style).toMatchObject({ autofit: 'shrink', fitScale: { font: 0.85, spacing: 0.9 }, fitHold: true });
     const at = SHRINK.before.length;
     const bold = box.runs?.find((r) => r.start <= at && r.end >= at + SHRINK.date.length);
     expect(bold, 'the date is one bold red run').toMatchObject({ fontWeight: 700 });
@@ -129,8 +131,13 @@ test('a typo fixed inside a bold coloured date of a shrink-to-fit box keeps its 
     expect(fixed.text).toBe(SHRINK_TEXT.replace('Sunday 12 May', 'Sunday 19 May'));
     // The date keeps its run (bold, red) and the box its style, the stored fit scale included: the text
     // is drawn at the size PowerPoint fitted it while it fits (textOps.test.ts proves the engine's side).
+    // The text edit drops the import mark and nothing else (design/27 §11 "Who clears it"; @ordo/domain
+    // fitHold.ts `releaseFitHolds`; its off path, STORED_FIT_HOLD_ON false, is pinned in fitHold.test.ts).
     expect(fixed.runs).toEqual(box.runs);
-    expect(fixed.style).toEqual(box.style);
+    const { fitHold: _mark, ...edited } = box.style!;
+    expect(fixed.style).toEqual(edited);
+    expect(Object.keys(fixed.style!)).not.toContain('fitHold');
+    expect(Object.keys(fixed.style!).sort()).toEqual(Object.keys(edited).sort());
     expect(fixed.paras).toEqual(box.paras);
     // Nothing else changed.
     const before = new Map(slides[0]!.objects.map((o) => [o.id, o]));
