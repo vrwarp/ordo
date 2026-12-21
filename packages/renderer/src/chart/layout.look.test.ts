@@ -175,3 +175,85 @@ describe('N7 (c): a line series has a line sample as its legend key', () => {
     expect(keys(on('colClustered')).every((x) => x.k === 'rect' && x.fill !== undefined)).toBe(true);
   });
 });
+
+/** The value-axis labels (numbers, with a % or not), wherever they sit. */
+const numbers = (m: Mark[]) => texts(m).filter((t) => /^-?[\d.,]+%?$/.test(t.text));
+const withAxes = (name: keyof typeof LOOK_CASES, axes: NonNullable<Parameters<typeof layoutChart>[0]['axes']>) => {
+  const [d, w, h] = LOOK_CASES[name]!;
+  return layoutChart({ ...d, axes }, w, h, lookMeasure, { look: true })!;
+};
+
+describe("N7 (b): the axis's own major unit", () => {
+  it('horizontal bars with c:majorUnit 1: 0 to 6 by 1, though the room would take 2', () => {
+    const m = withAxes('barClustered', [
+      { dim: 'x', kind: 'cat', pos: 'l' },
+      { dim: 'y', kind: 'val', pos: 'b', grid: 2, major: 1 },
+    ]);
+    expect(numbers(m).map((t) => t.text)).toEqual(['0', '1', '2', '3', '4', '5', '6']);
+  });
+
+  it('columns with c:majorUnit 2: 0 to 6 by 2', () => {
+    const m = withAxes('colClustered', [
+      { dim: 'x', kind: 'cat', pos: 'b' },
+      { dim: 'y', kind: 'val', pos: 'l', grid: 2, major: 2 },
+    ]);
+    expect(numbers(m).map((t) => t.text)).toEqual(['0', '2', '4', '6']);
+  });
+});
+
+describe('N7 (a): a reversed category axis moves the value axis to the far side, as PowerPoint does', () => {
+  it('horizontal bars, maxMin: the value labels above the plot', () => {
+    const m = on('barReversed');
+    const top = Math.min(...bars(m).map((r) => r.y));
+    const v = numbers(m);
+    expect(v.map((t) => t.text)).toEqual(['0', '2', '4', '6']);
+    for (const t of v) {
+      expect(t.y, t.text).toBeLessThan(top);
+      expect(t.base).toBe('bottom');
+    }
+  });
+
+  it('columns, maxMin: the value labels right of the plot', () => {
+    const m = on('colReversed');
+    const right = Math.max(...bars(m).map((r) => r.x + r.w));
+    const v = numbers(m);
+    expect(v.map((t) => t.text)).toEqual(['0', '1', '2', '3', '4', '5', '6']);
+    for (const t of v) {
+      expect(t.x, t.text).toBeGreaterThan(right);
+      expect(t.align).toBe('left');
+    }
+  });
+
+  it('the value axis crossing at the maximum category stays on the near side', () => {
+    const m = withAxes('barClustered', [
+      { dim: 'x', kind: 'cat', pos: 'l', reverse: true },
+      { dim: 'y', kind: 'val', pos: 'b', grid: 2, crosses: 'max' },
+    ]);
+    const bottom = Math.max(...bars(m).map((r) => r.y + r.h));
+    for (const t of numbers(m)) expect(t.y, t.text).toBeGreaterThan(bottom);
+  });
+
+  it('not reversed: the value labels where they were (below horizontal bars, left of columns)', () => {
+    const b = on('barClustered');
+    const bottom = Math.max(...bars(b).map((r) => r.y + r.h));
+    for (const t of numbers(b)) expect(t.y).toBeGreaterThan(bottom);
+    const c = on('colClustered');
+    const left = Math.min(...bars(c).map((r) => r.x));
+    for (const t of numbers(c)) expect(t.x).toBeLessThan(left);
+  });
+});
+
+describe('N7 (b): a percent-stacked group beside a line group', () => {
+  it('the axis stays 0 to 100 % when the line stays under it (no headroom past 100 %)', () => {
+    const [d, w, h] = LOOK_CASES.colClustered!;
+    const mixed = {
+      ...d,
+      groups: [
+        { kind: 'bar' as const, dir: 'col' as const, grouping: 'percent' as const, overlap: 100, series: d.groups[0]!.series },
+        { kind: 'line' as const, series: [{ name: 'Share', values: [45, 60, 30, 50], line: 0 }] },
+      ],
+    };
+    const m = layoutChart(mixed, w, h, lookMeasure, { look: true })!;
+    expect(numbers(m).map((t) => t.text)).toEqual(['0%', '20%', '40%', '60%', '80%', '100%']);
+  });
+});
