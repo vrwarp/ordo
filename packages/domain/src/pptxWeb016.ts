@@ -72,8 +72,8 @@ export const STORED_FIT_HOLD_ON = true;
  * before, keys and pixels unchanged. No effect while `STORED_FIT_HOLD_ON` is off.
  *
  * Ships OFF in 0.16.0 (owner answer "Turn it off"): re-scored against PowerPoint for the web (pptweb, native engine),
- * 71 slides moved with it on and 42 of them gained visible overflow, the stand-in faces being wider than the faces
- * PowerPoint fitted with; the kept mean went from 0.8835 to 0.8816. Off, a marked box drawn with a stand-in is fitted
+ * it moved 71 slides by more than 0.01 (48 down, 23 up), and 42 of them showed new overflow or collisions, the
+ * stand-in faces being wider than the faces PowerPoint fitted with; the kept mean (blur) went from 0.8835 to 0.8816. Off, a marked box drawn with a stand-in is fitted
  * again from full size as at 0bd4be3b, and its key, pixels and hub sig are those of 0bd4be3b (the hub sig carries the
  * switch only while on, as `TABLE_VERT_ON`). The code, the switch and its tests stay for a later release: turning it
  * on needs the boxes' real faces (fonts uploaded), so the stored scale is drawn with the widths it was computed with.

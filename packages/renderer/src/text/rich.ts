@@ -121,9 +121,10 @@ const layouts = new WeakMap<
  * step 10): PowerPoint computed it with the box family's own widths, so it holds only while that family is
  * drawn with its own face or a metric-compatible one (`FontEnv.metricMatch`; an environment without it
  * keeps the scale). True when there is no stored scale. An imported box nobody has edited (`fitHold`, 0.16.0 N4)
- * holds its stored fit, full size when it stores no scale, whatever face draws it (owner answer "Keep stored scale",
- * `FIT_HOLD_SUBSTITUTES_ON`); with that switch off it holds under the metric rule above and, drawn with another face,
- * is fitted from full size as before N4, mark and scale left out. An unmarked box keeps the metric rule.
+ * holds its stored fit, full size when it stores no scale, under the metric rule above: drawn with another face it is
+ * fitted from full size as before N4, mark and scale left out (`FIT_HOLD_SUBSTITUTES_ON` off, 0.16.0's default by
+ * owner answer "Turn it off"). With that switch on (owner answer "Keep stored scale", for a release with the real
+ * faces) it holds whatever face draws it. An unmarked box keeps the metric rule either way.
  */
 export function storedFitHolds(o: TextObject, env: FontEnv): boolean {
   const s = o.style;

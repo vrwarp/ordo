@@ -535,9 +535,12 @@ const RECORDED = {
   // text/rich.ts `storedFitHolds` holds the stored scale of a `fitHold` box whatever face draws it, a substituted one
   // included, so such a box is drawn at PowerPoint's stored scale (else full size) instead of being fitted again from
   // full size; an unmarked box keeps the metric rule. text/fitSwitches.ts injects FIT_HOLD_SUBSTITUTES_ON (`@ordo/domain`
-  // pptxWeb016.ts, on; off: the re-fit of before, pinned by text/fit-hold.test.ts). Only a text carrying `fitHold: 1`
+  // pptxWeb016.ts, on when recorded; off: the re-fit of before, pinned by text/fit-hold.test.ts). Only a text carrying `fitHold: 1`
   // draws otherwise, and its drawn part carries `fitHoldFace: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub
   // `sigMarks`), so no picture drawn before is reused for it. Recorded on d/imp.
+  // Owner answer "Turn it off": FIT_HOLD_SUBSTITUTES_ON ships off in 0.16.0 (a constant of `@ordo/domain`, outside
+  // these sources; only comments changed here), so the digest is unchanged, and with the default every text draws and
+  // keys as at 0bd4be3b: no `fitHoldFace` mark, a marked box on a substituted face fitted again from full size.
   digest: 'af41485415bbf205ca1487fc2fb4256d9b2487a1b078b44e7e6fc65bf11d50c0',
 };
 
