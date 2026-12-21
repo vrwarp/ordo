@@ -591,8 +591,11 @@ async function layersDeck(): Promise<{ id: string; R: (x: number, y: number) => 
 /**
  * EP-1 (`EDIT_LAYER_ON`): the edit layer changes no pixel. Three overlapping shapes, the middle one half
  * transparent; its Opacity is stepped down and up again by keys (a burst that ends where it began), and the stage's
- * layers are composited in the page while the middle and top shapes are off the objects layer (the burst), then
- * again once it has settled (one layer): the two pictures are the same, pixel for pixel.
+ * layers are composited in the page while the objects layer is drawn split around the middle shape (the low shape
+ * and the top one from snapshots, close-016 ed2-rebuild), and again with that layer drawn whole at the same moment:
+ * the two pictures are the same, pixel for pixel. Settled, the stage is the picture before the burst.
+ * (Before the rebuild this compared the burst with the settled stage: the remount onto the edit layer had cached the
+ * middle shape again, which a burst draws live with the switch off.)
  */
 test('the edit layer changes no pixel: a burst composited equals the settled stage (EP-1)', async ({
   page,
@@ -652,7 +655,38 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
         const c = out.getContext('2d')!;
         for (const cv of all) c.drawImage(cv, 0, 0);
         w.__shots = { ...w.__shots, [name]: c.getImageData(0, 0, out.width, out.height).data };
-        return { layers: all.length, opacity: midOpacity(), cached: allCached() };
+        // The same moment with the objects layer drawn whole (Konva's `toCanvas`, a draw onto another canvas, which
+        // the split leaves alone: editLayerDraw.ts) in place of its canvas: `${name}-whole`. Whether the objects
+        // layer's last draw was split around a burst (`editSplit`).
+        type L = {
+          attrs: { editSplit?: boolean };
+          getCanvas(): { _canvas: HTMLCanvasElement; getPixelRatio(): number };
+          toCanvas(c: object): HTMLCanvasElement;
+        };
+        const stage = (
+          window as unknown as {
+            Konva: { stages: { getLayers(): L[]; width(): number; height(): number }[] };
+          }
+        ).Konva.stages[0]!;
+        const layers = stage.getLayers();
+        c.clearRect(0, 0, out.width, out.height);
+        for (const cv of all) {
+          const l = layers.find((x) => x.getCanvas()._canvas === cv);
+          const whole =
+            l && 'editSplit' in l.attrs
+              ? l.toCanvas({
+                  x: 0,
+                  y: 0,
+                  width: stage.width(),
+                  height: stage.height(),
+                  pixelRatio: l.getCanvas().getPixelRatio(),
+                })
+              : cv;
+          c.drawImage(whole, 0, 0);
+        }
+        w.__shots = { ...w.__shots, [`${name}-whole`]: c.getImageData(0, 0, out.width, out.height).data };
+        const split = layers.some((l) => l.attrs.editSplit === true);
+        return { layers: all.length, opacity: midOpacity(), cached: allCached(), split };
       },
       { name, want: 0.6, cached },
     );
@@ -679,19 +713,25 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
     await page.keyboard.press('ArrowRight');
   }
   const burst = await composite('burst', false);
-  // The read during the burst saw the edit layers (the edit layer and the one above it): not a settled read.
+  // The read during the burst saw the objects layer drawn split around the middle shape (snapshots below and above
+  // it, close-016 ed2-rebuild): not a settled read. The edit layer adds no layer canvas (no object changes layer).
   expect(burst.opacity).toBe(0.6);
-  expect(burst.layers).toBe(before.layers + 2);
+  expect(burst.split).toBe(true);
+  expect(burst.layers).toBe(before.layers);
+  expect(before.split).toBe(false);
   await expect
     .poll(
       async () => {
         const c = await composite('settled');
-        return c.cached && c.layers;
+        return c.cached && !c.split && c.layers;
       },
       { timeout: 5_000 },
     )
     .toBe(before.layers);
-  expect(await differ('burst', 'settled')).toBe(0);
+  // The split draw is the whole draw of the same moment, pixel for pixel (the middle shape is drawn live in its burst,
+  // as with the switch off: 0.15.0 d2-UX); the whole draw read the same way equals the layer once settled.
+  expect(await differ('burst', 'burst-whole')).toBe(0);
+  expect(await differ('settled', 'settled-whole')).toBe(0);
   expect(await differ('before', 'settled')).toBe(0);
 });
 
@@ -724,10 +764,21 @@ test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', as
         }
       ).Konva;
       const s = k.stages[0]!.find('Shape').filter((n) => n.width() === 600 && n.height() === 400);
-      return { ids: s.map((n) => n._id).sort((x, y) => x - y), cached: s.length === 3 && s.every((n) => n.isCached()) };
+      const layers = (
+        k.stages[0] as unknown as {
+          getLayers(): { attrs: { editSplit?: boolean; editSnapshots?: number } }[];
+        }
+      ).getLayers();
+      return {
+        ids: s.map((n) => n._id).sort((x, y) => x - y),
+        cached: s.length === 3 && s.every((n) => n.isCached()),
+        split: layers.some((l) => l.attrs.editSplit === true),
+        snapshots: layers.reduce((a, l) => a + (l.attrs.editSnapshots ?? 0), 0),
+      };
     });
   await expect.poll(async () => (await ids()).cached, { timeout: 10_000 }).toBe(true);
   const before = (await ids()).ids;
+  expect((await ids()).snapshots).toBe(0);
   expect(before).toHaveLength(3);
   await opacity.focus();
   for (let round = 0; round < 2; round++) {
@@ -736,9 +787,15 @@ test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', as
       await page.keyboard.press('ArrowRight');
     }
     await frames(page);
-    expect((await ids()).ids).toEqual(before);
+    const during = await ids();
+    expect(during.ids).toEqual(before);
+    // Drawn split around the burst, from snapshots drawn once for it (not once a frame).
+    expect(during.split).toBe(true);
+    expect(during.snapshots).toBe(round + 1);
     // Settled: every node cached again (the burst's node after CACHE_SETTLE_MS), still the same nodes.
     await expect.poll(async () => (await ids()).cached, { timeout: 5_000 }).toBe(true);
-    expect((await ids()).ids).toEqual(before);
+    const after = await ids();
+    expect(after.ids).toEqual(before);
+    expect(after.split).toBe(false);
   }
 });

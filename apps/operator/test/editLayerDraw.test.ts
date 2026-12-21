@@ -106,7 +106,13 @@ describe('SplitDraw: the objects layer drawn in runs while a burst is on', () =>
     ]);
     // The next frame: no snapshot drawn again, no canvas made.
     const made = t.made();
-    expect(t.draw()).toEqual(['blit:scene0@scene', 's:c@scene', 'blit:scene1@scene', 's:tr@scene', 's:guide@scene']);
+    expect(t.draw()).toEqual([
+      'blit:scene0@scene',
+      's:c@scene',
+      'blit:scene1@scene',
+      's:tr@scene',
+      's:guide@scene',
+    ]);
     expect(t.made()).toBe(made);
     // The children are the layer's again after each draw.
     expect((t.layer.children as { name: string }[]).map((c) => c.name)).toEqual(KIDS);
@@ -116,14 +122,20 @@ describe('SplitDraw: the objects layer drawn in runs while a burst is on', () =>
     const t = setup(KIDS);
     t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
     const first = t.draw('drawHit');
-    expect(first.filter((l) => l.startsWith('blit') || l.includes('@hit'))).toEqual([
+    expect(first.filter((l) => l.startsWith('blit') || l.endsWith('@hit'))).toEqual([
       'blit:hit0@hit',
       'h:c@hit',
       'blit:hit1@hit',
       'h:tr@hit',
       'h:guide@hit',
     ]);
-    expect(t.draw('drawHit')).toEqual(['blit:hit0@hit', 'h:c@hit', 'blit:hit1@hit', 'h:tr@hit', 'h:guide@hit']);
+    expect(t.draw('drawHit')).toEqual([
+      'blit:hit0@hit',
+      'h:c@hit',
+      'blit:hit1@hit',
+      'h:tr@hit',
+      'h:guide@hit',
+    ]);
   });
   it('the burst ends: drawn as before again; the snapshot canvases are kept for the next burst', () => {
     const t = setup(KIDS);
@@ -149,7 +161,9 @@ describe('SplitDraw: the objects layer drawn in runs while a burst is on', () =>
     sc.width = 200;
     sc._canvas.width = 400;
     const resized = t.draw();
-    expect(resized).toContain('s:c@scene2');
+    // New snapshot canvases of the new size (scene2 below, scene3 above), c above b's run.
+    expect(resized).toContain('s:a@scene2');
+    expect(resized).toContain('s:c@scene3');
     expect(resized).toContain('blit:scene2@scene');
   });
   it('a child added or removed (a mount among the objects): the snapshots again', () => {
@@ -164,7 +178,11 @@ describe('SplitDraw: the objects layer drawn in runs while a burst is on', () =>
     const t = setup(KIDS);
     t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
     expect(t.draw('drawScene', undefined, {})).toEqual(KIDS.map((k) => `s:${k}@scene+top`));
+    t.draw();
+    expect(t.layer.attrs.editSplit).toBe(true);
     expect(t.draw('drawScene', canvas('export'))).toEqual(KIDS.map((k) => `s:${k}@export`));
+    // An export says nothing about the layer's own canvas.
+    expect(t.layer.attrs.editSplit).toBe(true);
     t.setLive(false);
     expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
   });
@@ -174,5 +192,26 @@ describe('SplitDraw: the objects layer drawn in runs while a burst is on', () =>
     t.split.dispose();
     expect(t.layer._drawChildren).toBe(t.orig);
     expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
+  });
+});
+
+describe('SplitDraw: a burst whose snapshots keep going stale', () => {
+  it('after 3 snapshot draws in one burst it draws as before until the burst ends (never much over the off path)', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    for (let i = 0; i < 3; i++) {
+      t.split.invalidate();
+      expect(t.draw()).toContain('blit:scene0@scene');
+    }
+    t.split.invalidate();
+    expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
+    expect(t.layer.attrs.editSnapshots).toBe(3);
+    // The same burst again (a new frame): still as before; a new burst splits again.
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
+    t.split.setBurst(undefined, OBJ, t.nodeOf);
+    t.draw();
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    expect(t.draw()).toContain('blit:scene0@scene');
   });
 });
