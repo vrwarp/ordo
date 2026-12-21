@@ -151,11 +151,12 @@ export function visibleControls(h: string): number {
 }
 
 /**
- * The drawer around the panel adds its own controls (close, tabs: the counts audit's chrome), so the panel alone
- * is held to the target less those. Targets: half of 0.15.0's default count (text box 82 -> 41, WordArt 84 -> 42,
- * lyric 82 -> 41), measured in the audit as panel + chrome.
+ * The drawer around the panel adds its own controls (4: close and the tabs, the counts audit's chrome, measured at
+ * 0dc5a98b where the audit's panel count equalled this markup count: 76, 78, 76), so the panel alone is held to the
+ * target less those. Targets: half of 0.15.0's default count (text box 82 -> 41, WordArt 84 -> 42, lyric 82 -> 41),
+ * measured in the audit as panel + chrome.
  */
-const CHROME = 5;
+const CHROME = 4;
 const TARGET = { text: 41, wa: 42, lyric: 41 } as const;
 
 describe('Look cuts (EO-2b, OPTIONS_PANEL_ON)', () => {
