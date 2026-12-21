@@ -102,13 +102,27 @@ const LIBRARY_API: Row[] = [
   ['GET', '/api/v1/backup/list', 'operate', 'full'],
 ];
 
+/**
+ * The venue bench page (d/svc 11, `BENCH_PAGE_ON`, on in 0.16.0), served by the single-process hub and the live
+ * process: operate sessions, full cap. A hub with it off serves none of these (bench-page.test.ts).
+ */
+const BENCH: Row[] = [
+  ['GET', '/bench/venue', 'operate', 'full'],
+  ['GET', '/bench/venue.js', 'operate', 'full'],
+  ['GET', '/bench/venue.css', 'operate', 'full'],
+  ['GET', '/bench/slides.js', 'operate', 'full'],
+  ['GET', '/bench/gpu-venue.js', 'operate', 'full'],
+  ['GET', '/bench/font/:face', 'operate', 'full'],
+];
+
 const API_NOT_FOUND: Row = ['GET,POST,PUT,PATCH,DELETE', '/api/v1/*', 'public', 'view'];
 const STATIC: Row = ['GET,HEAD', '/*', 'public', 'view'];
 
 const EXPECTED = {
-  hub: [...LIVE_API, ...LIBRARY_API, API_NOT_FOUND, STATIC],
+  hub: [...LIVE_API, ...LIBRARY_API, ...BENCH, API_NOT_FOUND, STATIC],
   live: [
     ...LIVE_API,
+    ...BENCH,
     ['GET', '/api/v1/files/:hash', 'any', 'view'],
     ['GET', '/internal/diag', 'public', 'full'],
     STATIC,
