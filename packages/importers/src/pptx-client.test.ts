@@ -18,6 +18,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  STORED_FIT_HOLD_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -92,6 +93,7 @@ describe('importPptxClient', () => {
         bgFillWindow: BG_FILL_WINDOW_ON,
         symbolRuns: SYMBOL_RUNS_ON,
         svgBlip: SVG_BLIP_ON,
+        fitHold: STORED_FIT_HOLD_ON,
       }),
     );
     expect(

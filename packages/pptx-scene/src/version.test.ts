@@ -12,6 +12,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  STORED_FIT_HOLD_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -27,6 +28,7 @@ import {
   M9_WRITES,
   PPTX_SHEETS,
   VERSION_BIT_BG_FILL_WINDOW,
+  VERSION_BIT_FIT_HOLD,
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
   VERSION_BIT_SHEETS,
@@ -94,6 +96,7 @@ describe('converterVersion', () => {
         bgFillWindow: BG_FILL_WINDOW_ON,
         symbolRuns: SYMBOL_RUNS_ON,
         svgBlip: SVG_BLIP_ON,
+        fitHold: STORED_FIT_HOLD_ON,
       }),
     );
   });
@@ -192,6 +195,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         bgFillWindow: BG_FILL_WINDOW_ON,
         symbolRuns: SYMBOL_RUNS_ON,
         svgBlip: SVG_BLIP_ON,
+        fitHold: STORED_FIT_HOLD_ON,
       }),
     );
   });
@@ -345,5 +349,47 @@ describe('0.16.0 pptweb converter bit N6 (svgBlip)', () => {
   it('is on (a bug fix), and CONVERTER_VERSION carries it', () => {
     expect(SVG_BLIP_ON).toBe(true);
     expect(CONVERTER_VERSION & VERSION_BIT_SVG_BLIP).toBe(VERSION_BIT_SVG_BLIP);
+  });
+});
+
+describe('0.16.0 pptweb converter bit N4 (fitHold)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+    ownStyleFirst: true,
+    placeholderNoDefaultText: true,
+    bgFillWindow: true,
+    symbolRuns: true,
+    svgBlip: true,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, fitHold: false })).toBe(converterVersion(off));
+  });
+  it("its bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, fitHold: true }) - converterVersion(off)).toBe(VERSION_BIT_FIT_HOLD);
+    const bits = [
+      1,
+      2,
+      4,
+      8,
+      16,
+      VERSION_BIT_TABLE_VERT,
+      VERSION_BIT_SHEETS,
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+      VERSION_BIT_BG_FILL_WINDOW,
+      VERSION_BIT_SYMBOL_RUNS,
+      VERSION_BIT_SVG_BLIP,
+    ];
+    expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_FIT_HOLD).toBe(0);
+  });
+  it('is on (owner decision), and CONVERTER_VERSION carries it', () => {
+    expect(STORED_FIT_HOLD_ON).toBe(true);
+    expect(CONVERTER_VERSION & VERSION_BIT_FIT_HOLD).toBe(VERSION_BIT_FIT_HOLD);
   });
 });

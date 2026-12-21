@@ -235,6 +235,37 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     expect(obj?.type === 'text' && obj.text).toBe('Fixed Lyric');
   });
 
+  it('0.16.0 N4: slide.editText is an edit: the box loses its import mark (fitHold) and is fitted again', () => {
+    const fx = makeFixture();
+    const s1 = fx.presentations.s1!;
+    const slide0 = s1.sections[0]!.slides[0]!;
+    const t = slide0.objects[0]!;
+    if (t.type !== 'text') throw new Error('text expected');
+    const marked = { ...t, style: { ...t.style, autofit: 'shrink' as const, fitHold: true } };
+    const resolved: ResolvedPlaylist = {
+      ...fx,
+      presentations: {
+        ...fx.presentations,
+        s1: {
+          ...s1,
+          sections: [
+            { ...s1.sections[0]!, slides: [{ ...slide0, objects: [marked] }, ...s1.sections[0]!.slides.slice(1)] },
+            ...s1.sections.slice(1),
+          ],
+        },
+      },
+    };
+    let s = reduceAll(initialState(), [
+      { k: 'goLive', resolved },
+      { k: 'go', cueIndex: 0, at: 100 },
+    ]);
+    s = reduce(s, { k: 'slide.editText', presentationId: 's1', slideId: 's1-1', objectId: 's1-1-t', text: 'Fixed' });
+    const obj = s.resolved?.presentations.s1?.sections[0]?.slides[0]?.objects[0];
+    expect(obj?.type === 'text' && obj.text).toBe('Fixed');
+    expect(obj?.type === 'text' && obj.style.fitHold).toBeUndefined();
+    expect(obj?.type === 'text' && obj.style.autofit).toBe('shrink');
+  });
+
   it('Q152: slide.editText on an off-air pictured slide is accepted and its picture rows go stale (drawn live)', () => {
     const fx = makeFixture();
     const s1 = fx.presentations.s1!;
