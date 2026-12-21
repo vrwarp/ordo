@@ -837,7 +837,7 @@ off the editor behaves as 0.15.0 (`toolsOf({ options: ALL_OPTIONS_OFF })` is 0.1
 `test/ObjectPanel.test.ts` and `test/objectBars.test.ts` stay green). An end-to-end spec turns them on for its own
 window with `?edopts=all` (or a comma list of names) on the operator page (`windowOptions`); `-name` in the list turns
 that switch off for the window (the off path of a switch shipped on, e.g. `?edopts=-editLayer`); no real window passes
-it. `EDITOR_CSS_LAZY_ON` is a build switch (vite.config.ts; `ORDO_EDITOR_CSS_LAZY=1` for a measurement build).
+it.
 
 | switch                 | where                                      | item   | value   | off (0.15.0)                                                        |
 | ---------------------- | ------------------------------------------ | ------ | ------- | ------------------------------------------------------------------- |
@@ -851,12 +851,14 @@ it. `EDITOR_CSS_LAZY_ON` is a build switch (vite.config.ts; `ORDO_EDITOR_CSS_LAZ
 | `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`   | EO-8   | on      | separate Bend and contrast menus; WordArt in Insert                 |
 | `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | on      | paint pills as 0.15.0                                               |
 | `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1/2 | **off** | every edit redraws the whole objects layer                          |
-| `EDITOR_CSS_LAZY_ON`   | operator `views/editor/editorCssSwitch.ts` | EP-3   | **off** | editor-tools CSS in the entry CSS (right after styles.css)          |
+| `EDITOR_CSS_LAZY_ON`   | (removed in 0.16.0: no measured gain)      | EP-3   | removed | editor-tools CSS in the entry CSS (right after styles.css)          |
 | `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | on      | scratch canvases dropped without `width = 0`                        |
 
 0.16.0 ships EO-1 to EO-9 on (owner 2026-12-21: `OPTIONS_PANEL_ON` and `THEME_RESET_ON` after the six Look cuts, the
 others as the track recommended); `EDIT_LAYER_ON` stays off (the close-016 slider trace: a slider's first change and
-settle are slower with it on, and grid typing gains nothing measured per frame), as does `EDITOR_CSS_LAZY_ON`; `RELEASE_CANVASES_ON`
+settle are slower with it on, and grid typing gains nothing measured per frame). `EDITOR_CSS_LAZY_ON` (the editor tools'
+CSS with the editor chunk, build env `ORDO_EDITOR_CSS_LAZY`) was removed in 0.16.0 (no measured gain: 11 kB less entry CSS,
+the same bytes fetched before the editor opens since its chunk is prefetched at idle); `RELEASE_CANVASES_ON`
 ships on (same pixels, drawing digest re-recorded at version 1). Each flipped in a commit of its own; `?edopts=-name` is a window's off path.
 
 ### Shapes, lines and the progress bar (0.15.0, track S)

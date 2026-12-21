@@ -1,8 +1,9 @@
 /*
- * The editor tools' CSS (tracks I, W, S, K of 0.15.0 and ed1's options panel), moved out of styles.css by ed1 EP-3
- * (`EDITOR_CSS_LAZY_ON`, editorCssSwitch.ts). Off: main.tsx loads it right after styles.css, where it was (the same
- * cascade order). On: the editor chunk loads it with the editor; a rule that ties with ipad.css, pro-ui.css or
- * compact.css must not depend on the order (the bend note's size, below, was the one found).
+ * The editor tools' CSS (tracks I, W, S, K of 0.15.0 and ed1's options panel), moved out of styles.css by ed1 EP-3.
+ * main.tsx loads it right after styles.css, where it was (the same cascade order). A rule that ties with ipad.css,
+ * pro-ui.css or compact.css must still not depend on the order (the bend note's size, below, was the one found;
+ * e2e/editor-css-parity.spec.ts checks it), so the file can move later. The switch that loaded it with the editor
+ * chunk (`EDITOR_CSS_LAZY_ON`) was removed in 0.16.0 (no measured gain).
  */
 
 /* ── Track I: the shared Insert surface (design-editor-tools §2, §3; design/30) ───────────────────────── */

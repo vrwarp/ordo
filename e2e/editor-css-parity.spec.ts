@@ -16,16 +16,17 @@ import { apiJson } from './pptxlive.ts';
 import { m9Table } from '../packages/domain/src/m9.test-util.ts';
 
 /**
- * ed1 EP-3 (`EDITOR_CSS_LAZY_ON`): the editor tools' CSS (views/editor/editorTools.css) may load with the editor
- * chunk, after the entry's stylesheets (ipad.css, pro-ui.css, compact.css), instead of right after styles.css. That
- * is safe only if no rule of it ties with a later sheet's rule on the same element and property (equal specificity:
- * the later one wins, so the order would change the look). Its port is e2e/ports.ts row 'editor-css-parity'.
+ * ed1 EP-3: the editor tools' CSS (views/editor/editorTools.css) loads right after styles.css; loading it later (with
+ * the editor chunk, after the entry's stylesheets ipad.css, pro-ui.css, compact.css: the `EDITOR_CSS_LAZY_ON` switch,
+ * removed in 0.16.0 for no measured gain) stays possible only if no rule of it ties with a later sheet's rule on the
+ * same element and property (equal specificity: the later one wins, so the order would change the look). Its port is
+ * e2e/ports.ts row 'editor-css-parity'.
  *
- * The check, on the shipped build (switch off, the CSS in the entry): with the editor's tools on screen (the
+ * The check, on the shipped build (the CSS in the entry): with the editor's tools on screen (the
  * options panel with every group open, the bar's Effects menu, the Insert island's shape gallery, a table, and the
  * same on a touch viewport; deepen 2 adds the Text look's All bends view, the table's Borders popover and a chart's
  * data grid, which the laptop run must reach), every element's computed style is taken; then editorTools.css is added once more at the
- * end of the document's styles (exactly where the lazy chunk's CSS lands: each of its rules now comes after every
+ * end of the document's styles (exactly where an editor chunk's CSS would land: each of its rules now comes after every
  * entry sheet), and every element's computed style must be the same. A difference names the element, the property
  * and both values: a tie to make order-free.
  */

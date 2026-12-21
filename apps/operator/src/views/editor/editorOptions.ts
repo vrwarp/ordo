@@ -7,7 +7,9 @@ import { createContext, useContext } from 'react';
  * by the characterisation digests in `test/ObjectPanel.test.ts`, `test/objectBars.test.ts`,
  * `test/insertSurfaceOff.test.ts`). 0.16.0 ships `OPTIONS_PANEL_ON` and `THEME_RESET_ON` on (owner 2026-12-21,
  * after the six Look cuts) and EO-1, EO-3 and EO-5..EO-9 on (owner 2026-12-21T08:40Z, the track's recommendation);
- * `EDIT_LAYER_ON` (EP-1/2) and `EDITOR_CSS_LAZY_ON` (EP-3) stay off. `?edopts=-name` is a window's off path.
+ * `EDIT_LAYER_ON` (EP-1/2) stays off. `EDITOR_CSS_LAZY_ON` (EP-3, the editor tools' CSS with the editor chunk) was
+ * removed in 0.16.0 (no measured gain): that CSS loads in the entry, right after styles.css. `?edopts=-name` is a
+ * window's off path.
  *
  * | switch                 | item    | off (0.15.0)                                                              |
  * |------------------------|---------|---------------------------------------------------------------------------|
@@ -21,7 +23,6 @@ import { createContext, useContext } from 'react';
  * | `TEXT_EFFECTS_MENU_ON` | EO-8    | separate Bend and contrast menus; WordArt in Insert                       |
  * | `PAINT_TABS_ON`        | EO-9    | paint pills as 0.15.0                                                     |
  * | `EDIT_LAYER_ON`        | EP-1/2  | every edit redraws the whole objects layer                                |
- * | `EDITOR_CSS_LAZY_ON`   | EP-3    | editor-tools CSS in the entry CSS                                         |
  *
  * `RELEASE_CANVASES_ON` (EP-4) lives in the renderer (`packages/renderer/src/canvas-release.ts`).
  */
@@ -40,8 +41,6 @@ export const PAINT_TABS_ON = true;
 // keystroke a frame costs the same per frame either way (its earlier gain was the React commit moving out of the
 // rAF callback into a microtask).
 export const EDIT_LAYER_ON = false;
-export { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
-import { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
 
 /** The switches as one value (camelCase, one boolean per switch). */
 export interface EditorOptions {
@@ -55,15 +54,13 @@ export interface EditorOptions {
   readonly textEffectsMenu: boolean;
   readonly paintTabs: boolean;
   readonly editLayer: boolean;
-  readonly cssLazy: boolean;
 }
 
 /**
  * A window's own switches for the end-to-end tests of a switch that is still off: `?edopts=all` or
  * `?edopts=panel,sliders` on the operator page turns those on for that window (as `?arm=wait` does for
  * `GO_ARM_STANDIN`); `-name` turns one off (`?edopts=-editLayer`: the off path of a switch shipped on). Without the
- * parameter (every real window) nothing changes. `cssLazy` is a build switch (vite.config.ts) and is not taken from
- * here.
+ * parameter (every real window) nothing changes.
  */
 export function windowOptions(search?: string): Partial<EditorOptions> {
   let q = search;
@@ -82,7 +79,7 @@ export function windowOptions(search?: string): Partial<EditorOptions> {
   for (const n of names) {
     const off = n.startsWith('-');
     const k = off ? n.slice(1) : n;
-    if (k in ALL_OPTIONS_ON && k !== 'cssLazy') out[k] = !off;
+    if (k in ALL_OPTIONS_ON) out[k] = !off;
   }
   return out as Partial<EditorOptions>;
 }
@@ -104,7 +101,6 @@ export function optionsOf(injected?: Partial<EditorOptions>): EditorOptions {
     textEffectsMenu: injected?.textEffectsMenu ?? w.textEffectsMenu ?? TEXT_EFFECTS_MENU_ON,
     paintTabs: injected?.paintTabs ?? w.paintTabs ?? PAINT_TABS_ON,
     editLayer: injected?.editLayer ?? w.editLayer ?? EDIT_LAYER_ON,
-    cssLazy: injected?.cssLazy ?? EDITOR_CSS_LAZY_ON,
   };
 }
 
@@ -120,7 +116,6 @@ export const ALL_OPTIONS_OFF: EditorOptions = {
   textEffectsMenu: false,
   paintTabs: false,
   editLayer: false,
-  cssLazy: false,
 };
 
 /** Every switch on: what the track's tests inject. */
@@ -135,7 +130,6 @@ export const ALL_OPTIONS_ON: EditorOptions = {
   textEffectsMenu: true,
   paintTabs: true,
   editLayer: true,
-  cssLazy: true,
 };
 
 /**
