@@ -505,6 +505,25 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
     await look.locator('[data-look-view="all-bends"] [data-bend="none"]').tap();
     await expect.poll(async () => 'warp' in (await objOf(page, 'text'))).toBe(false);
   });
+
+  test('a text box inserted by touch: its Look group opens and the focus is on its Text look (track I §2.5)', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const p = await deck();
+    await openWithOptions(page, p.id);
+    const count = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length;
+    await page.getByRole('button', { name: /^Add/ }).tap();
+    await page.getByRole('dialog', { name: 'Insert' }).locator('[data-insert-tile="text"]').tap();
+    await expect
+      .poll(async () => slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length)
+      .toBe(count + 1);
+    const look = page.locator('[data-options-panel] [data-fold-group="look"]');
+    await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+    await expect
+      .poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-ed-section="textLook"]')))
+      .toBe(true);
+  });
 });
 
 /**

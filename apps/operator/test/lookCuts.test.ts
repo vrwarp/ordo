@@ -21,6 +21,7 @@ import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts'
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
+import { insertFocusGroup, insertFocusSection } from '../src/views/editor/insertKinds.ts';
 import { GROUP_ORDER } from '../src/views/editor/objectSections.ts';
 import { newWordArt } from '../src/views/editor/ops/insert.ts';
 import { foldOpen, resetPanelFolds, setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
@@ -243,5 +244,27 @@ describe('Look cuts (EO-2b, OPTIONS_PANEL_ON)', () => {
     for (const name of ['Text fill', 'Outline colour', 'Shadow colour', 'Box colour', 'Glow colour'])
       expect(look, name).toContain(`aria-label="${name}"`);
     expect(group(h, 'content')).toContain('aria-label="Text color"');
+  });
+});
+
+describe('the focus after an insert on a coarse pointer, with the options panel (track I §2.5)', () => {
+  beforeAll(() => preloadEditorParts());
+  beforeEach(() => {
+    open(slidesDeck, 'sl');
+    resetPanelFolds();
+  });
+  const rect = { id: 'r', type: 'shape', shape: 'rect', box: B, opacity: 1, radius: 0 } as SlideObject;
+
+  it('names a section the panel renders, and the group to open for it', () => {
+    expect(insertFocusSection(obj('text'), true)).toBe('textLook');
+    expect(insertFocusGroup(obj('text'), true)).toBe('look');
+    expect(insertFocusSection(rect, true)).toBe('shapeContent');
+    expect(insertFocusGroup(rect, true)).toBe('content');
+    openAll('text');
+    expect(render(obj('text'))).toContain('data-ed-section="textLook"');
+    // Switch off: 0.15.0's sections, no group.
+    expect(insertFocusSection(obj('text'))).toBe('textStyle');
+    expect(insertFocusSection(rect)).toBe('shape');
+    expect(insertFocusGroup(obj('text'), false)).toBeUndefined();
   });
 });
