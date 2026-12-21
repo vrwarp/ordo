@@ -3,8 +3,10 @@ import { DEFAULT_LYRIC_STYLE, releaseFitHold, type TextObject, type TextStyle } 
 import { setFitSwitches } from './fitSwitches.ts';
 import { FontResolver, LEGACY_FONT_ENV } from './fonts.ts';
 import { officeLine } from './office.ts';
+import { caretPosition, selectionRects } from './cursor.ts';
+import { measurerFor } from './measure.ts';
 import { clampTextObject, layoutRich, storedFitHolds } from './rich.ts';
-import { testMeasurer } from './test-util.ts';
+import { recordingCtx, testMeasurer } from './test-util.ts';
 import type { ParaStyle, RichLayout } from './types.ts';
 
 /*
@@ -107,7 +109,8 @@ describe('N4: an imported box nobody has edited is drawn at the stored scale, ov
     expect(l.fontScale).toBeLessThan(0.8);
   });
 
-  it('a box drawn with another face than the one PowerPoint fitted is fitted from full size as before', () => {
+  it('off (FIT_HOLD_SUBSTITUTES_ON): a box drawn with another face than PowerPoint fitted it with is fitted from full size', () => {
+    flip({ fitHoldSubstitutes: false });
     const env = new FontResolver();
     // Aptos not loaded: ordo's default face draws it, so neither its stored scale nor the mark holds.
     const held = obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true }));
@@ -120,11 +123,89 @@ describe('N4: an imported box nobody has edited is drawn at the stored scale, ov
     const bare = obj(LONG, { autofit: 'shrink', fontFamily: 'Aptos', fitHold: true });
     expect(storedFitHolds(bare, env)).toBe(false);
     expect(layoutRich(m(), bare, env).overflow).toBe(false);
-    // With the switch off the mark counts for nothing.
-    flip({ fitHold: false });
+    // With N4 off the mark counts for nothing.
+    flip({ fitHold: false, fitHoldSubstitutes: false });
     expect(storedFitHolds(obj(LONG, { autofit: 'shrink', fontFamily: 'Aptos', fitHold: true }), env)).toBe(
       true,
     );
+  });
+});
+
+describe('owner answer "Keep stored scale": a marked box keeps its stored scale whatever face draws it', () => {
+  // Aptos not loaded (ordo's default face draws it); Corbel drawn with a stand-in registered under its name.
+  const env = () => {
+    const e = new FontResolver();
+    e.loaded({ family: 'Corbel', internal: 'o000cccc', substitute: true });
+    return e;
+  };
+
+  it('a marked box with a substituted face is drawn at the stored scale, overflowing (on, the default)', () => {
+    const e = env();
+    for (const family of ['Aptos', 'Corbel']) {
+      const held = obj(LONG, shrink({ fontFamily: family, fitHold: true }));
+      expect(storedFitHolds(held, e)).toBe(true);
+      const l = layoutRich(m(), held, e);
+      expect([l.fontScale, l.spacingScale]).toEqual([0.8, 0.9]);
+      expect(l.overflow).toBe(true);
+      expect(sizes(l)).toEqual([16]);
+      // A marked box storing no scale is drawn at full size.
+      const bare = layoutRich(m(), obj(LONG, { autofit: 'shrink', fontFamily: family, fitHold: true }), e);
+      expect([bare.fontScale, bare.spacingScale, bare.overflow]).toEqual([1, 1, true]);
+    }
+  });
+
+  it('an unmarked box with a stored scale (an older import, or an edited box) is still fitted again', () => {
+    const e = env();
+    const plain = obj(LONG, shrink({ fontFamily: 'Aptos' }));
+    expect(storedFitHolds(plain, e)).toBe(false);
+    const l = layoutRich(m(), plain, e);
+    expect(l.fontScale).toBeLessThan(0.8);
+    expect(l.overflow).toBe(false);
+    // The edit path: once the mark is dropped the box is fitted again, its face substituted or not.
+    const imported = obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true }));
+    const edited = clampTextObject(releaseFitHold(imported, { ...imported, text: `${LONG} qqqq` }));
+    expect(layoutRich(m(), edited, e).overflow).toBe(false);
+  });
+
+  it('off: the layout is the one of before, the box fitted from full size as an unmarked box', () => {
+    const e = env();
+    const before = layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos' })), e);
+    flip({ fitHoldSubstitutes: false });
+    const l = layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })), e);
+    expect(l).toEqual(before);
+    // N4 off ignores the mark whatever this switch says.
+    flip({ fitHold: false });
+    expect(layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })), e)).toEqual(before);
+  });
+
+  it('the editor caret and selection follow the drawn lines at the stored scale; off, the re-fitted ones', () => {
+    const e = env();
+    const check = (o: TextObject) => {
+      const ctx = recordingCtx();
+      const l = layoutRich(measurerFor(ctx), o, e);
+      const last = l.lines.length - 1;
+      const at = o.text.lastIndexOf(' ') + 1;
+      const caret = caretPosition(ctx, o, at, false, e);
+      expect(caret.line).toBe(last);
+      expect([caret.y, caret.height]).toEqual([l.lines[last]!.top, l.lines[last]!.height]);
+      const rects = selectionRects(ctx, o, 0, o.text.length, e);
+      expect(rects.map((r) => r.y)).toEqual(l.lines.map((line) => line.top));
+      return l;
+    };
+    const on = check(obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })));
+    expect(on.fontScale).toBe(0.8);
+    flip({ fitHoldSubstitutes: false });
+    const off = check(obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })));
+    expect(off.fontScale).toBeLessThan(0.8);
+  });
+
+  it('a metric-matched face is drawn at the stored scale either way', () => {
+    const e = env();
+    e.loaded({ family: 'Aptos', internal: 'o000aaaa' });
+    const on = layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })), e);
+    flip({ fitHoldSubstitutes: false });
+    expect(layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })), e)).toEqual(on);
+    expect(on.fontScale).toBe(0.8);
   });
 });
 
