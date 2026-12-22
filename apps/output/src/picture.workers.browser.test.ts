@@ -280,18 +280,20 @@ describe.skipIf(!executablePath)(
       expect(pr.ready, 'the render worker started (Canvas 2D, 3840x2160)').toBe(true);
       // Deltas over the two offers. The engine's snapshots are made and handed on (created and transferred alike);
       // each received 1920 bitmap is replaced by one scaled bitmap made here, and closed. close-016 leak (GPU_UPLOAD_ON,
-      // GPU_FENCE_ON): on a Canvas 2D output each received bitmap is first replaced by its GPU copy (made, the received
+      // GPU_FENCE_ON): on a Canvas 2D output a received bitmap may first be replaced by its GPU copy (made, the received
       // one closed), which the scaling then replaces (made, the copy closed); the fence's 1x1 crops are made and closed.
-      // Both are counted by the render worker (`gpu`), so the books still close exactly: one GPU copy and one scaled
-      // bitmap made per received one, and nothing else kept.
+      // Both are counted by the render worker (`gpu`), so the books still close exactly: one scaled bitmap made per
+      // received one, and nothing else kept.
       const b = pr.before!.counts;
       const c = pr.after!.counts;
       const g0 = pr.before!.gpu ?? { copies: 0, crops: 0 };
       const g1 = pr.after!.gpu ?? { copies: 0, crops: 0 };
       const copies = g1.copies - g0.copies;
       const crops = g1.crops - g0.crops;
-      // Where the browser gives no WebGL2 there is no GPU assist (0.15.0's path: no copy, no crop).
-      expect([0, 2], 'one GPU copy per received bitmap, or none without WebGL2').toContain(copies);
+      // At most one GPU copy per received bitmap: one arriving while the uploader's last copy has not yet run on the GPU
+      // is scaled from memory as it came (then nothing is left to copy); without WebGL2 there is no GPU assist at all
+      // (0.15.0's path: no copy, no crop).
+      expect(copies, 'at most one GPU copy per received bitmap').toBeLessThanOrEqual(2);
       expect(
         {
           received: c.received - b.received,

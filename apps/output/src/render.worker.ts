@@ -204,7 +204,10 @@ function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMe
     cueFlips!.refuse(layer, c, monoNow());
     return;
   }
-  cueFlips!.offer(layer, meta.what !== undefined ? prescaleContent(c, scaleOnce) : c, monoNow(), meta);
+  const offered = meta.what !== undefined ? prescaleContent(c, scaleOnce) : c;
+  // close-016 leak: a picture scaled here was drawn on this worker's scaling canvas: the frames wait for that work too.
+  if (offered !== c && offered.bitmap) e.fenceOn(offered.bitmap);
+  cueFlips!.offer(layer, offered, monoNow(), meta);
 }
 
 function attachAsset(port: MessagePort): void {

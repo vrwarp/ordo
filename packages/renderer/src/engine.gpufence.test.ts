@@ -6,15 +6,17 @@ import { LAYER_INDEX, SRC_BITMAP, type StackContent } from './stacks.ts';
 
 /**
  * close-016 leak: GPU back-pressure. A compositor that says its GPU is still running the last drawn frame
- * (`Compositor.gpuBusy`, Canvas 2D: gpu-fence.ts) gets no new frame: the canvas keeps the frame it shows, the layers do
- * not tick (a flip waits for the frame that draws it, so no frame is taken back), and the frame does not count as
- * shown. Never past the owner's floor (IDLE_REDRAW_MS, O54) and never a new compositor's first frame. Without the
- * hook (0.15.0, a compositor with no fence) every due frame is drawn: engine.idle.test.ts.
+ * (`Compositor.gpuBusy`, Canvas 2D: gpu-fence.ts) gets no new frame: the canvas keeps the frame it shows; the layers
+ * tick (a flip due is made and shows with the next drawn frame). Never past the owner's floor (IDLE_REDRAW_MS, O54) and
+ * never a new compositor's first frame. Without the hook (0.15.0, a compositor with no fence) every due frame is drawn:
+ * engine.idle.test.ts.
  */
 
 const W = 64;
 const H = 36;
 const SLIDE = LAYER_INDEX.slide;
+// The engine draws no new frame while its compositor's GPU is busy (`Compositor.gpuBusy`), polled after the layers
+// tick; the frame clock and the flip ring see the frame as on the screen (the canvas keeps the last drawn one).
 const FRAME_MS = 16;
 
 class Busy implements Compositor {
@@ -87,28 +89,26 @@ async function engine() {
 }
 
 describe('RenderEngine: no new frame while the GPU still runs the last one (close-016 leak)', () => {
-  it('holds a changed frame while the GPU is busy and draws it once the GPU has caught up', async () => {
+  it('draws no frame while the GPU is busy (the layers tick) and draws the frame once the GPU has caught up', async () => {
     const { e, frames, c, clock } = await engine();
     e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
     e.flip(SLIDE, 'A', 0, 0);
     frames(2);
     expect(e.layers[SLIDE]!.liveStack.key).toBe('A');
     const drawn = c().draws;
-    const shown = e.framesDrawn + e.framesSkipped;
+    const skipped = e.framesSkipped;
     c().busy = true;
     e.offer(SLIDE, { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B') });
     e.flip(SLIDE, 'B', clock.now, 0);
     frames(3);
-    // Nothing drawn, the flip not made (the layers did not tick), and the held frames are not on the screen.
+    // Nothing drawn; the flip is made on time (it shows with the next drawn frame); the canvas stays on the screen.
     expect(c().draws).toBe(drawn);
-    expect(e.layers[SLIDE]!.liveStack.key).toBe('A');
-    expect(e.framesGpuHeld).toBe(3);
-    expect(e.framesDrawn + e.framesSkipped).toBe(shown);
-    c().busy = false;
-    // As without a hold: the first frame uploads B (the flip waits for it), the second flips to it and draws.
-    frames(2);
-    expect(c().draws).toBe(drawn + 1);
     expect(e.layers[SLIDE]!.liveStack.key).toBe('B');
+    expect(e.framesGpuHeld).toBeGreaterThanOrEqual(2);
+    expect(e.framesSkipped - skipped).toBe(3);
+    c().busy = false;
+    frames();
+    expect(c().draws).toBe(drawn + 1);
   });
 
   it('never holds a frame past IDLE_REDRAW_MS since the last drawn one (the owner floor, O54)', async () => {

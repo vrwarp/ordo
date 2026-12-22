@@ -235,6 +235,35 @@ export class LayerStack<B> {
     this.nDeferred++;
   }
 
+  /** close-016 leak: whether one of this layer's stacks holds `b` (as its bitmap or its over). */
+  holdsBitmap(b: B): boolean {
+    for (let i = 0; i < 5; i++) {
+      const s = this.ownStacks(i);
+      if (s.bitmap === b || s.over === b) return true;
+    }
+    return false;
+  }
+
+  /**
+   * close-016 leak: put `to` in the place of `from` wherever this layer's stacks hold it (the same pixels on the GPU,
+   * gpu-upload.ts); the caller closes `from`. Never inside a frame's checkpoint. Returns the places changed.
+   */
+  swapBitmap(from: B, to: B): number {
+    let n = 0;
+    for (let i = 0; i < 5; i++) {
+      const s = this.ownStacks(i);
+      if (s.bitmap === from) {
+        s.bitmap = to;
+        n++;
+      }
+      if (s.over === from) {
+        s.over = to;
+        n++;
+      }
+    }
+    return n;
+  }
+
   private ownStacks(i: number): Stack<B> {
     /* @hot */
     return i < 2 ? this.stacks[i]! : i === 2 ? this.queued : i === 3 ? this.incoming : this.standIn;

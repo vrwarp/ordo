@@ -107,9 +107,11 @@ export function gpuAssistFor(
     upload: makeGpuUpload,
   },
 ): GpuAssist {
+  const fenced = opts.gpuFence ?? GPU_FENCE_ON;
   return {
-    fence: (opts.gpuFence ?? GPU_FENCE_ON) ? make.fence(canvas) : null,
+    fence: fenced ? make.fence(canvas) : null,
     upload: (opts.gpuUpload ?? GPU_UPLOAD_ON) ? make.upload() : null,
+    side: fenced ? make.fence(canvas) : null,
   };
 }
 
@@ -192,7 +194,7 @@ export class RenderEngine {
   framesSkipped = 0;
   /**
    * close-016 leak: frames not drawn because the GPU was still running the last drawn one (`Compositor.gpuBusy`). The
-   * canvas shows the last drawn frame and the layers did not tick: not counted as shown.
+   * canvas shows the last drawn frame; the layers ticked. Counted in `framesSkipped` too (the canvas is on the screen).
    */
   framesGpuHeld = 0;
   /** close-016 leak: `gpuAssistCounts` of compositors already replaced. */
@@ -581,6 +583,11 @@ export class RenderEngine {
     this.compositor?.adopt?.(c);
   }
 
+  /** close-016 leak: fence the GPU work that made `b` on another canvas of this thread (`Compositor.fenceOn`). */
+  fenceOn(b: ImageBitmap): void {
+    this.compositor?.fenceOn?.(b);
+  }
+
   /**
    * close-016 leak, test mode: the GPU copies and fence crops of every compositor this engine made (bitmaps made and
    * closed by the GPU assist, beside the stacks' own).
@@ -722,12 +729,9 @@ export class RenderEngine {
     // (IDLE_REDRAW_MS since the last drawn frame) and never on a new compositor's first frame. Measured (close-016 leak
     // notes): without it a Canvas 2D output on SwiftShader queued GPU work faster than it ran, 20+ s behind after 10 s,
     // and the GPU process grew with the queue (arm N 1080, 150-175 MB/min).
-    const held = this.compositor;
-    if (held && held === this.drawnBy && ts - this.drawnAt < IDLE_REDRAW_MS && held.gpuBusy?.()) {
-      this.framesGpuHeld++;
-      this.clock.tick(ts);
-      return;
-    }
+    // close-016 leak: a picture that arrived while the uploader was busy is copied to the GPU now if it is ready (one a
+    // frame, outside the frame's checkpoint).
+    this.compositor?.copyPending?.(this.inputs);
     const cp = g !== undefined && this.checkpointIfFlips();
     this.tickFrame(now, frameMs);
     const c = this.compositor;
@@ -744,6 +748,32 @@ export class RenderEngine {
       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
       c.drainUploads?.(this.inputs, true);
       if (cp) this.commitLayers();
+      this.framesSkipped++;
+      this.clock.tick(ts);
+      return;
+    }
+    // close-016 leak: the GPU still runs the last drawn frame (or a picture scaled on receipt): this frame is not drawn.
+    // The layers have ticked (a flip due now is made and shows with the next drawn frame, at most one GPU frame later,
+    // as it reached the screen behind the GPU's queue before); a GO that arrived meanwhile takes this frame's flips back
+    // as `guardFrame` would. Up to the owner's floor (IDLE_REDRAW_MS since the last drawn frame), never on a new
+    // compositor's first frame. Measured (close-016 leak notes): without it a Canvas 2D output on SwiftShader queued GPU
+    // work faster than it ran, 20+ s behind after 10 s, and the GPU process grew with the queue (arm N 1080,
+    // 150-175 MB/min).
+    if (c === this.drawnBy && ts - this.drawnAt < IDLE_REDRAW_MS && c.gpuBusy?.()) {
+      if (g) {
+        g.stamp();
+        if (g.changed()) {
+          if (cp && this.flippedSinceCheckpoint()) {
+            for (let i = 0; i < this.layers.length; i++) this.layers[i]!.restore();
+            this.markerPending = this.cpMarkerPending;
+            this.markerLive = this.cpMarkerLive;
+            this.markerFlipAt = this.cpMarkerFlipAt;
+          }
+          g.apply();
+        }
+      }
+      if (cp) this.commitLayers();
+      this.framesGpuHeld++;
       this.framesSkipped++;
       this.clock.tick(ts);
       return;

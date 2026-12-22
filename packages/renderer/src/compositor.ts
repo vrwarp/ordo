@@ -60,6 +60,10 @@ export interface Compositor {
    * bitmaps with GPU copies (gpu-upload.ts), closing the originals. None: the content is held as it came.
    */
   adopt?(c: StackContent<ImageBitmap>): void;
+  /** close-016 leak: copy one picture that arrived while the uploader was busy (Canvas 2D; once a frame). */
+  copyPending?(f: FrameInputs): void;
+  /** close-016 leak: fence the work another canvas of the thread queued to make `b` (Canvas 2D; prescale). */
+  fenceOn?(b: ImageBitmap): void;
   /** close-016 leak, test mode: the GPU copies made (`adopt`) and the fence's crops taken so far. */
   gpuCounts?(): GpuAssistCounts;
   /** Forget uploaded textures (after a rebuild everything is re-uploaded from the stacks' bitmaps). */

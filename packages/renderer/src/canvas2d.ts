@@ -36,6 +36,9 @@ import type { GpuUpload } from './gpu-upload.ts';
  */
 const MASK_CACHE = 16;
 
+/** close-016 leak: memory bitmaps kept waiting for a GPU copy (a layer holds at most a few of them). */
+const PENDING_COPIES = 8;
+
 /**
  * How far (device px) a turned video is first drawn past each edge of its visible rect. Chromium never
  * anti-aliases a VideoFrame's edges, so a turned plane's edges are cut by an anti-aliased fill instead, and
@@ -113,6 +116,8 @@ export class Canvas2DCompositor implements Compositor {
   private held: LayerStack<ImageBitmap>[] | null = null;
   /** close-016 leak: GPU back-pressure (gpu-fence.ts) and GPU copies of arriving pictures (gpu-upload.ts). */
   private readonly assist: GpuAssist;
+  /** Memory bitmaps that arrived while the uploader was busy, oldest first (`copyPending`). */
+  private readonly pending: ImageBitmap[] = [];
 
   readonly canvas: OffscreenCanvas;
   readonly width: number;
@@ -136,29 +141,74 @@ export class Canvas2DCompositor implements Compositor {
   gpuBusy(): boolean {
     /* @hot */
     const f = this.assist.fence;
-    return f?.busy() === true;
+    const side = this.assist.side;
+    // Both polled: a signalled sync is let go at once.
+    const a = f?.busy() === true;
+    const b = side?.busy() === true;
+    return a || b;
+  }
+
+  /**
+   * close-016 leak: fence the work another canvas of this thread queued to make `b` (a picture scaled on receipt,
+   * prescale.ts): new frames wait for it as for the last frame, so that canvas's queue cannot grow behind the frames.
+   */
+  fenceOn(b: ImageBitmap): void {
+    this.assist.side?.mark(b);
   }
 
   gpuCounts(): GpuAssistCounts {
-    return { copies: this.assist.upload?.made ?? 0, crops: this.assist.fence?.crops ?? 0 };
+    return {
+      copies: this.assist.upload?.made ?? 0,
+      crops: (this.assist.fence?.crops ?? 0) + (this.assist.side?.crops ?? 0),
+    };
   }
 
   adopt(c: StackContent<ImageBitmap>): void {
     const u = this.assist.upload;
     if (!u) return;
     if (c.bitmap) {
-      const g = u.copy(c.bitmap);
+      const g = u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
         c.bitmap.close();
         c.bitmap = g;
-      }
+      } else this.later(c.bitmap);
     }
     if (c.over) {
-      const g = u.copy(c.over);
+      const g = u.ready() ? u.copy(c.over) : null;
       if (g) {
         c.over.close();
         c.over = g;
-      }
+      } else this.later(c.over);
+    }
+  }
+
+  /** A memory bitmap to copy once the uploader is ready (the newest PENDING_COPIES; older ones stay as they came). */
+  private later(b: ImageBitmap): void {
+    const q = this.pending;
+    if (q.length >= PENDING_COPIES) q.shift();
+    q.push(b);
+  }
+
+  /**
+   * close-016 leak: copy one memory bitmap that arrived while the uploader was busy, if it is ready, and put the copy
+   * in its place wherever the layers hold it (the memory bitmap closed). A bitmap no layer holds any more (closed,
+   * replaced, scaled) is dropped. Called by the engine once a frame, outside the frame's checkpoint.
+   */
+  copyPending(f: FrameInputs): void {
+    const u = this.assist.upload;
+    const q = this.pending;
+    if (!u || q.length === 0 || !u.ready()) return;
+    while (q.length > 0) {
+      const b = q.shift()!;
+      if (b.width === 0) continue;
+      let held = false;
+      for (const ls of f.layers) if (ls.holdsBitmap(b)) held = true;
+      if (!held) continue;
+      const g = u.copy(b);
+      if (!g) return;
+      for (const ls of f.layers) ls.swapBitmap(b, g);
+      b.close();
+      return;
     }
   }
 
@@ -565,9 +615,14 @@ export class Canvas2DCompositor implements Compositor {
  * close-016 leak: what a Canvas 2D compositor has of the GPU beyond its context: the fence that holds new frames while
  * the GPU still runs the last one, and the uploader that makes arriving pictures GPU images. Both null: 0.15.0.
  */
-export type GpuAssist = { readonly fence: GpuFence | null; readonly upload: GpuUpload | null };
+export type GpuAssist = {
+  readonly fence: GpuFence | null;
+  readonly upload: GpuUpload | null;
+  /** The fence of the work other canvases of the thread queue for the compositor (`fenceOn`); null without. */
+  readonly side?: GpuFence | null;
+};
 
-export const NO_ASSIST: GpuAssist = { fence: null, upload: null };
+export const NO_ASSIST: GpuAssist = { fence: null, upload: null, side: null };
 
 /** Whether the 2x2 part of an affine keeps rects upright (no turn, or a quarter turn; flips allowed). */
 function upright(a: number, b: number, c: number, d: number): boolean {

@@ -7,15 +7,26 @@
  * closed, until the cache's budget pushes it out: measured in arm N at 1080, 20-25 closed pictures held, 182 MB of
  * the GPU process. An image that is already on the GPU is drawn without that cache.
  *
- * `GpuUpload.copy` makes that GPU image once, when the bitmap arrives: the bitmap is uploaded into a WebGL2 texture
- * (as the ImageBitmap holds it), drawn 1:1 with `texelFetch` (no filtering, no blending) onto a
- * WebGL2 canvas of the bitmap's size, and taken with `transferToImageBitmap`: the same pixels, held by the GPU, freed
- * when it is closed. The caller closes the memory bitmap. Without WebGL2, or on any failure, `copy` returns null and the
- * bitmap is used as it came (as 0.15.0).
+ * `GpuUpload.copy` makes that GPU image once: the bitmap is uploaded into a WebGL2 texture (as the ImageBitmap holds
+ * it), drawn 1:1 with `texelFetch` (no filtering, no blending) onto a WebGL2 canvas of the bitmap's size, and taken with
+ * `transferToImageBitmap`: the same pixels, held by the GPU, freed when it is closed. The caller closes the memory
+ * bitmap. Without WebGL2, or on any failure, `copy` returns null and the bitmap is used as it came (as 0.15.0).
+ *
+ * A copy is made only when the GPU has run all but COPIES_IN_FLIGHT - 1 of the earlier ones (`ready`: a fenceSync after
+ * each copy, polled, never blocking). The upload goes through the WebGL context's transfer buffer: one issued while an earlier one still sits in
+ * it waits on the thread until the GPU has taken that one, and under SwiftShader at 3840 with the GPU busy that wait was
+ * 0.1-2.1 s per picture on the render worker (measured, close-016 leak), past its heartbeat limit. A picture arriving
+ * while the uploader is not ready is held as it came and copied later (`Canvas2DCompositor.copyPending`).
  *
  * GPU_UPLOAD_ON: shipped on. Off (`EngineOptions.gpuUpload` false, or the switch): no copy, as 0.15.0.
  */
 export const GPU_UPLOAD_ON = true;
+
+/**
+ * Copies the GPU may still be running when another is made (a picture and its stand-in arrive together); more wait
+ * (`ready` false) and are made later.
+ */
+export const COPIES_IN_FLIGHT = 2;
 
 const VS = `#version 300 es
 void main() {
@@ -38,6 +49,8 @@ void main() {
 }`;
 
 export type GpuUpload = {
+  /** Whether a copy can be made now without waiting: the GPU has run the previous one (never blocks). */
+  ready(): boolean;
   /** A GPU copy of `b` (same size and pixels), or null when none can be made. Never closes `b`. */
   copy(b: ImageBitmap): ImageBitmap | null;
   /** Copies made so far. */
@@ -86,9 +99,22 @@ export function makeGpuUpload(): GpuUpload | null {
     gl.disable(gl.DITHER);
     let dead = false;
     let made = 0;
+    const syncs: WebGLSync[] = [];
     return {
       get made() {
         return made;
+      },
+      ready() {
+        /* @hot */
+        if (dead) return false;
+        try {
+          while (syncs.length > 0 && gl.getSyncParameter(syncs[0]!, gl.SYNC_STATUS) === gl.SIGNALED)
+            gl.deleteSync(syncs.shift()!);
+        } catch {
+          dead = true;
+          return false;
+        }
+        return syncs.length < COPIES_IN_FLIGHT;
       },
       // Once per arriving picture (render.worker.ts), not per frame.
       copy(b) {
@@ -111,6 +137,9 @@ export function makeGpuUpload(): GpuUpload | null {
           // The texture's storage is let go now: the copy is in the canvas.
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
           const out = canvas.transferToImageBitmap();
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          if (sync) syncs.push(sync);
+          gl.flush();
           made++;
           return out;
         } catch {

@@ -50,8 +50,8 @@ export type FenceGl = {
 };
 
 export type FenceDeps = {
-  /** A 1x1 crop of the canvas just drawn (`createImageBitmap(canvas, 0, 0, 1, 1)`). */
-  crop(): Promise<{ close(): void }>;
+  /** A 1x1 crop of the canvas just drawn, or of `src` (`createImageBitmap(src ?? canvas, 0, 0, 1, 1)`). */
+  crop(src?: ImageBitmap): Promise<{ close(): void }>;
   gl: FenceGl;
   now(): number;
 };
@@ -104,15 +104,18 @@ export class GpuFence {
     return true;
   }
 
-  /** After a frame is drawn: fence the GPU work queued so far. */
-  mark(): void {
+  /**
+   * After a frame is drawn: fence the GPU work queued so far for it. With `src` (a bitmap another canvas of this thread
+   * drew, e.g. a picture scaled on receipt): fence that canvas's work instead.
+   */
+  mark(src?: ImageBitmap): void {
     /* @hot */
     if (this.dead || this.cropping || this.sync !== null) return;
     this.cropping = true;
     this.since = this.d.now();
     let p: Promise<{ close(): void }>;
     try {
-      p = this.d.crop();
+      p = this.d.crop(src);
       this.crops++;
     } catch {
       this.fail();
@@ -187,7 +190,7 @@ export function makeGpuFence(
       preserveDrawingBuffer: false,
     }) as unknown as FenceGl | null;
     if (!gl) return null;
-    return new GpuFence({ gl, now, crop: () => createImageBitmap(canvas, 0, 0, 1, 1) });
+    return new GpuFence({ gl, now, crop: (src) => createImageBitmap(src ?? canvas, 0, 0, 1, 1) });
   } catch {
     return null;
   }
