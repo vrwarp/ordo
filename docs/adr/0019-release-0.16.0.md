@@ -88,6 +88,7 @@ never served by a build with it off, 0.15.0 included.
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | steady service (design/15) | `STANDIN_CPU_CANVAS_ON`, `FLIP_TIMER_ON`, `CHARTS_AHEAD_ON`, `FRAMES_OVER_NOTICE_ON` on; `JUMP_STANDIN_ON` **off**                                                                                                                                                                              | measured against 0.15.0, no regression; `JUMP_STANDIN_ON` off by owner choice (2026-12-20 "wait"), code kept                                                    |
 | robustness (design/15)     | `VENUE_POLL_BACKOFF_ON`, `LIVE_STALE_MARK_ON`, `CUES_IN_WORKER_ON`, `HELLO_PACING_ON`, `GPU_LOSS_FRESH_CANVAS_ON`, `HOLD_CPU_CANVAS_ON`, `BENCH_PAGE_ON` on                                                                                                                                     | chaos e2e and benches; `BENCH_PAGE_ON` on by owner (2026-12-21T08:24Z)                                                                                          |
+| output memory (close-016)  | `GPU_FENCE_ON`, `GPU_UPLOAD_ON` on                                                                                                                                                                                                                                                              | owner 2026-12-22T02:09Z "the leak still needs to be fixed": arm N 1080 memory, evidence below                                                                   |
 | editor 0.18 (design/15)    | `MARQUEE_ON`, `SELECT_ALL_ON`, `GROUP_CMD_ON`, `GROUP_INSIDE_ON`, `GROUP_SCALE_ON`, `TABLE_MENUS_ON`, `TABLE_HANDLES_ON`, `TABLE_TAB_ROW_ON`, `TABLE_PANEL_ON`, `CHART_DOCK_ON`, `PROGRESS_CHART_ONLY_ON`, `PROGRESS_LOOK_ON` on                                                                | owner roadmap answers 2026-12-19                                                                                                                                |
 | editor options (design/15) | `SLIDER_FIELDS_ON`, `OPTIONS_PANEL_ON`, `SHADOW_ANGLE_ON`, `THEME_RESET_ON`, `MULTI_PANEL_ON`, `KIND_RULES_ON`, `EDITOR_FIXES_ON`, `TEXT_EFFECTS_MENU_ON`, `PAINT_TABS_ON` on                                                                                                                   | owner 2026-12-21 (the six Look cuts, then the panel; the rest as the track recommended)                                                                         |
 | editor speed (design/15)   | `EDIT_LAYER_ON` on, `RELEASE_CANVASES_ON` on; `GRID_BATCH_ON` **off**                                                                                                                                                                                                                           | edit layer: the rebuild met the owner's rule (below); `GRID_BATCH_ON`: at one keystroke a frame there is nothing to batch, and it raised grid frames over 16 ms |
@@ -124,6 +125,30 @@ never served by a build with it off, 0.15.0 included.
   the whole draw exactly; it fails (255 levels) when the canvas's redraw on a changed object is disabled.
 - Off path: `ALL_OPTIONS_OFF` or `?edopts=-editLayer` installs no split and the React tree is 0.15.0's; the editor's
   characterisation digests are unchanged.
+
+### GPU_FENCE_ON and GPU_UPLOAD_ON: the arm N memory fix, and the evidence
+
+- Owner (2026-12-22T02:09Z): the arm N memory growth must be fixed in the product in 0.16.0, although 0.15.0's code
+  grows the same way on this machine; no ceiling, sampling, workload or launch flag changed.
+- Cause: a Canvas 2D output whose canvas Chromium draws on the GPU (here SwiftShader's GPU process) queued GPU work
+  faster than two CPUs ran it, and every queued draw kept its picture textures and staging buffers (GPU process
+  `skia/gpu_resources` 28 to 1892 MB in 5 minutes of arm N 1080; the renderers stayed flat). The 2D context's image
+  cache also kept each closed picture uploaded for about 30 s (20-25 pictures, 182 MB).
+- `GPU_FENCE_ON` (`gpu-fence.ts`): after a drawn frame a 1x1 crop of the canvas goes into a WebGL2 texture with a
+  `fenceSync` after it, polled and never waited on; while it is unsignalled the engine draws no new frame (the layers
+  still tick, a GO meanwhile takes the frame's flips back), never past the owner floor (O54, 250 ms) and never on a new
+  compositor's first frame. A second fence covers pictures scaled on arrival.
+- `GPU_UPLOAD_ON` (`gpu-upload.ts`): each arriving picture is copied once into a GPU image (same bytes: 0 differ at
+  1920, 3840 and 37x23, translucent pixels included), so the 2D context draws it without its image cache. The memory
+  bitmap is kept behind its copy and closed when the copy is let go: a GPU process crash takes the copies, and the
+  window then puts the memory bitmaps back and copies no more (e2e chaos-output "a GPU process crash under a Canvas 2D
+  window"; with the copies alone the window stayed black through two GOs).
+- Measured on this machine (2 pinned CPUs, standard local e2e command), arm N 1080: before 1075-1414 MB max and 73-152
+  MB/min; after, without LibreOffice 572-576 MB max (slope 1.1-10.0 MB/min, 3 runs), with LibreOffice 551-559 MB
+  (3.0-4.3 MB/min, 2 runs), all passing the 680 MB ceiling and the late-median rule. With both switches off the GPU
+  process grew 134 to 2659 MB in one arm N 1080 run, as before.
+- Off path: `EngineOptions.gpuFence` / `gpuUpload` false (or the switches) make no fence and no copy; Canvas 2D draws
+  as in 0.15.0 (unit tests pin both ways). WebGPU outputs are not affected.
 
 ## Technical: versions, keys and digests
 
@@ -201,14 +226,24 @@ timeout.
   metric). Owner target (2026-12-21): 0.90, then each 0.01 step a milestone.
 - **Still over their bounds on this box (as in 0.15.0, no regression):** a GO of two charts over four effect pictures
   at 3840 (longest task p95 about 50.5 ms against the 50 ms step); the hello storm's 5 ms loop gate (6.1 ms median p99
-  after pacing and the state-frame splice); arm N 1080 against the 680 MB ceiling, which 0.15.0's code fails the same
-  way here (SwiftShader holds every Canvas 2D in its GPU process).
+  after pacing and the state-frame splice).
+- **Arm N at 3840 fails its memory check (owner 2026-12-22T15:24Z "Ship 4K as a known limit").** The e2e prerender arm N
+  3840 test, on both hubs, keeps its 950 MB ceiling, sampling, workload and launch flags unchanged and fails on this
+  machine and in nightly. Cause: SwiftShader, a software GPU on two CPUs, cannot keep up with the 3840 workload (4K
+  crossfades, a 4K scale of each picture on arrival, 4K compositing); what still grows is the GPU staging buffers of the
+  canvas that scales pictures on arrival (287 to 1074 MB in one run), work the frame fence does not hold back. Measured
+  after the fix: max 1277-1654 MB against 950, 35-79 MB/min, 19-65 of 222 GOs late (before: 4435-4497 MB, 649-664
+  MB/min). Some runs end on the arm's flip-ring coverage check for GO 0 instead of the memory verdict. Considered and
+  rejected: decoding the pictures at window size (Q110.c / Q114.a, memory runaway before). Arm N 1080 must and does pass
+  (above).
 - **Intermittent on 2 pinned CPUs:** e2e pptx-native "draws like the harness" @w3840 (one 4K screenshot can take longer
   than the 15 s poll while SwiftShader takes about 1.6 CPUs; 0.15.0 fails it the same way here; CI with 4 vCPUs
   passes). The harness no longer decodes captures in node, which saves 0.3-0.55 s an attempt. Open owner question:
   whether it must pass reliably on 2 pinned CPUs (that needs a change to the idle redraw floor O54, fewer windows in
   the test, or more CPUs). The operator unit test textOps.fuzz "10,000 random sequences" times out at 5 s on this box
-  (5.2-6.5 s), also at 0.15.0's code; to be confirmed in CI.
+  (5.2-6.5 s), also at 0.15.0's code; to be confirmed in CI. Arm N 1080's O11 warm asset beat gap (limit 160 ms) was
+  174-177 ms in 2 of 12 runs during the leak work, one of them with both GPU switches off (0.15.0's path), and 54-123 ms
+  in the 5 runs at the final code.
 - **Left from the fix stages (minor, not fixed):** the editor's More menu still offers Ungroup on a group of one (an
   imported table is one), and a selected table's floating bar is pinned 6 px from the pane top, so a bar that wraps to
   two rows can cover a full-slide table's first row (the Take-out-of-group label that caused the wrap is fixed). The
