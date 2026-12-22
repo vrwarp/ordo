@@ -1,0 +1,265 @@
+import { describe, expect, it } from 'vitest';
+import { Canvas2DCompositor, NO_ASSIST } from './canvas2d.ts';
+import { gpuAssistFor } from './engine.ts';
+import { FENCE_GIVE_UP_MS, GPU_FENCE_ON, GpuFence, type FenceGl } from './gpu-fence.ts';
+import { GPU_UPLOAD_ON, type GpuUpload } from './gpu-upload.ts';
+import { LAYERS, LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from './stacks.ts';
+import type { FrameInputs } from './compositor.ts';
+
+/**
+ * close-016 leak, unit level: the fence's states (gpu-fence.ts) on a stand-in WebGL2, the Canvas 2D compositor's use
+ * of its fence and uploader, and the switches (both on in 0.16.0; off, the compositor is 0.15.0's). The real browser
+ * path (pixels of a GPU copy, a fence on SwiftShader) is gpu-assist.browser.test.ts.
+ */
+
+type Sync = { signalled: boolean };
+
+function fakeGl() {
+  const syncs: Sync[] = [];
+  const gl = {
+    TEXTURE_2D: 1,
+    RGBA: 2,
+    UNSIGNED_BYTE: 3,
+    SYNC_GPU_COMMANDS_COMPLETE: 4,
+    SYNC_STATUS: 5,
+    SIGNALED: 6,
+    uploads: 0,
+    deleted: 0,
+    lost: false,
+    throwOnUpload: false,
+    createTexture: () => ({}),
+    bindTexture: () => undefined,
+    texImage2D: () => {
+      if (gl.throwOnUpload) throw new Error('upload');
+      gl.uploads++;
+    },
+    fenceSync: () => {
+      const s = { signalled: false };
+      syncs.push(s);
+      return s;
+    },
+    getSyncParameter: (s: unknown) => ((s as Sync).signalled ? 6 : 7),
+    deleteSync: () => {
+      gl.deleted++;
+    },
+    flush: () => undefined,
+    isContextLost: () => gl.lost,
+  };
+  return { gl: gl as typeof gl & FenceGl, syncs };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function fence(opts: { cropFails?: boolean } = {}) {
+  const { gl, syncs } = fakeGl();
+  const clock = { now: 0 };
+  let closed = 0;
+  const f = new GpuFence({
+    gl,
+    now: () => clock.now,
+    crop: () =>
+      opts.cropFails
+        ? Promise.reject(new Error('crop'))
+        : Promise.resolve({
+            close: () => {
+              closed++;
+            },
+          }),
+  });
+  return { f, gl, syncs, clock, closed: () => closed };
+}
+
+describe('GpuFence (close-016 leak)', () => {
+  it('is not busy before a frame is marked', () => {
+    const { f } = fence();
+    expect(f.busy()).toBe(false);
+  });
+
+  it('is busy from the mark until the sync after the frame is signalled, never blocking', async () => {
+    const { f, gl, syncs, closed } = fence();
+    f.mark();
+    // The crop is on its way: busy.
+    expect(f.busy()).toBe(true);
+    await tick();
+    expect(gl.uploads).toBe(1);
+    expect(syncs.length).toBe(1);
+    expect(closed()).toBe(1);
+    expect(f.busy()).toBe(true);
+    // A second mark while one is pending adds nothing.
+    f.mark();
+    await tick();
+    expect(syncs.length).toBe(1);
+    syncs[0]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(gl.deleted).toBe(1);
+    expect(f.held).toBe(2);
+    f.mark();
+    await tick();
+    expect(syncs.length).toBe(2);
+  });
+
+  it(`gives up on a fence after FENCE_GIVE_UP_MS (${FENCE_GIVE_UP_MS} ms) and stays usable`, async () => {
+    const { f, syncs, clock } = fence();
+    f.mark();
+    await tick();
+    clock.now = FENCE_GIVE_UP_MS;
+    expect(f.busy()).toBe(true);
+    clock.now = FENCE_GIVE_UP_MS + 1;
+    expect(f.busy()).toBe(false);
+    expect(f.gaveUp).toBe(1);
+    expect(f.alive).toBe(true);
+    f.mark();
+    await tick();
+    expect(syncs.length).toBe(2);
+  });
+
+  it('ends for good on a failed crop, a failed upload or a lost context: frames are drawn as without one', async () => {
+    const a = fence({ cropFails: true });
+    a.f.mark();
+    await tick();
+    expect(a.f.busy()).toBe(false);
+    expect(a.f.alive).toBe(false);
+    const b = fence();
+    b.gl.throwOnUpload = true;
+    b.f.mark();
+    await tick();
+    expect(b.f.busy()).toBe(false);
+    expect(b.f.alive).toBe(false);
+    expect(b.closed()).toBe(1);
+    const c = fence();
+    c.gl.lost = true;
+    c.f.mark();
+    await tick();
+    expect(c.f.busy()).toBe(false);
+    expect(c.f.alive).toBe(false);
+  });
+});
+
+describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
+  const W = 64;
+  const H = 36;
+  const bm = (tag: string) => {
+    const b = { tag, width: W, height: H, closed: false, close: () => (b.closed = true) };
+    return b;
+  };
+  type Bm = ReturnType<typeof bm>;
+  const ctx = () =>
+    new Proxy({} as Record<string, unknown>, {
+      get: (t, k) => (typeof k === 'string' && k in t ? t[k] : () => undefined),
+      set: (t, k, v) => {
+        t[k as string] = v;
+        return true;
+      },
+    });
+  const canvas = { getContext: () => ctx() } as unknown as OffscreenCanvas;
+  (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas ??= class {
+    getContext() {
+      return ctx();
+    }
+  };
+  const inputs = (): FrameInputs => ({
+    layers: LAYERS.map(() => new LayerStack<ImageBitmap>()),
+    video: { frames: [null, null, null, null], version: new Int32Array(4), gen: new Int32Array(4).fill(-1) },
+    now: 0,
+    clear: new Float32Array([0, 0, 0, 1]),
+    testPixel: new Int32Array([-1, 0, 0]),
+  });
+
+  it('off (no fence, no uploader, 0.15.0): never busy, content held as it came', () => {
+    const c = new Canvas2DCompositor(canvas, W, H, NO_ASSIST);
+    const a = bm('a');
+    const content = { key: 'k', kind: SRC_BITMAP, bitmap: a as unknown as ImageBitmap };
+    c.adopt(content);
+    expect(content.bitmap).toBe(a);
+    expect(a.closed).toBe(false);
+    c.draw(inputs());
+    expect(c.gpuBusy()).toBe(false);
+  });
+
+  it('marks its fence after each frame and reports it busy', () => {
+    let marks = 0;
+    let busy = true;
+    const f = { mark: () => marks++, busy: () => busy } as unknown as GpuFence;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: f, upload: null });
+    c.draw(inputs());
+    expect(marks).toBe(1);
+    expect(c.gpuBusy()).toBe(true);
+    busy = false;
+    expect(c.gpuBusy()).toBe(false);
+  });
+
+  it('holds GPU copies of a picture and a scene base and over, the memory bitmaps closed; keeps one it cannot copy', () => {
+    const copies: string[] = [];
+    const up: GpuUpload = {
+      made: 0,
+      copy: (b) => {
+        const t = (b as unknown as Bm).tag;
+        if (t === 'nocopy') return null;
+        copies.push(t);
+        return bm(`gpu-${t}`) as unknown as ImageBitmap;
+      },
+    };
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
+    const a = bm('a');
+    const pic: StackContent<ImageBitmap> = {
+      key: 'p',
+      kind: SRC_BITMAP,
+      bitmap: a as unknown as ImageBitmap,
+    };
+    c.adopt(pic);
+    expect((pic.bitmap as unknown as Bm).tag).toBe('gpu-a');
+    expect(a.closed).toBe(true);
+    const base = bm('base');
+    const over = bm('over');
+    const scene: StackContent<ImageBitmap> = {
+      key: 's',
+      kind: SRC_SCENE,
+      bitmap: base as unknown as ImageBitmap,
+      over: over as unknown as ImageBitmap,
+    };
+    c.adopt(scene);
+    expect([(scene.bitmap as unknown as Bm).tag, (scene.over as unknown as Bm).tag]).toEqual([
+      'gpu-base',
+      'gpu-over',
+    ]);
+    expect([base.closed, over.closed]).toEqual([true, true]);
+    const n = bm('nocopy');
+    const kept: StackContent<ImageBitmap> = {
+      key: 'n',
+      kind: SRC_BITMAP,
+      bitmap: n as unknown as ImageBitmap,
+    };
+    c.adopt(kept);
+    expect(kept.bitmap).toBe(n);
+    expect(n.closed).toBe(false);
+    expect(copies).toEqual(['a', 'base', 'over']);
+  });
+});
+
+describe('the switches (close-016 leak)', () => {
+  it('ship on: GPU_FENCE_ON and GPU_UPLOAD_ON', () => {
+    expect(GPU_FENCE_ON).toBe(true);
+    expect(GPU_UPLOAD_ON).toBe(true);
+  });
+
+  it('gpuAssistFor makes a fence and an uploader by default, and neither when each is turned off', () => {
+    const made: string[] = [];
+    const make = {
+      fence: () => {
+        made.push('fence');
+        return {} as GpuFence;
+      },
+      upload: () => {
+        made.push('upload');
+        return {} as GpuUpload;
+      },
+    };
+    const cv = {} as OffscreenCanvas;
+    const on = gpuAssistFor(cv, {}, make);
+    expect(on.fence).not.toBeNull();
+    expect(on.upload).not.toBeNull();
+    const off = gpuAssistFor(cv, { gpuFence: false, gpuUpload: false }, make);
+    expect(off).toEqual({ fence: null, upload: null });
+    expect(made).toEqual(['fence', 'upload']);
+  });
+});

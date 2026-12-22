@@ -173,7 +173,14 @@ export type FromRender =
    * (render → main) B1 test mode: this worker's bitmap counters (all zero outside test mode) and
    * `held`, the bitmaps its stacks and stand-in slots hold, counted by walking them.
    */
-  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; held: number }
+  | {
+      t: 'bitmapCounts';
+      id: number;
+      counts: BitmapCountsMsg;
+      held: number;
+      /** close-016 leak: bitmaps the Canvas 2D GPU assist made and closed (GPU copies, fence crops; counted above too). */
+      gpu?: { copies: number; crops: number };
+    }
   | { t: 'lost'; reason: string }
   | { t: 'restored'; compositor: 'webgpu' | '2d' }
   | { t: 'fatal'; error: string }

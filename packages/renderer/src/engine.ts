@@ -1,7 +1,15 @@
 import type { Rgba } from '@ordo/domain';
-import { Canvas2DCompositor } from './canvas2d.ts';
-import { type Compositor, type FrameInputs, MAX_VIDEO_SLOTS, type VideoFrames } from './compositor.ts';
+import { Canvas2DCompositor, type GpuAssist } from './canvas2d.ts';
+import {
+  type Compositor,
+  type FrameInputs,
+  type GpuAssistCounts,
+  MAX_VIDEO_SLOTS,
+  type VideoFrames,
+} from './compositor.ts';
 import { FrameRing } from './frame-ring.ts';
+import { GPU_FENCE_ON, type GpuFence, makeGpuFence } from './gpu-fence.ts';
+import { GPU_UPLOAD_ON, type GpuUpload, makeGpuUpload } from './gpu-upload.ts';
 import { type GpuInit, createGpuCompositor } from './gpu.ts';
 import type { RenderTelemetry } from './health.ts';
 import type { HeldKeys } from './messages.ts';
@@ -81,7 +89,29 @@ export type EngineOptions = {
   /** WebGPU upload budget per frame (GpuInit; defaults in gpu.ts), for the venue measurements. */
   uploadBudgetBytes?: number;
   uploadBudgetMs?: number;
+  /** close-016 leak: Canvas 2D holds new frames while the GPU runs the last one (`GPU_FENCE_ON`, the default). */
+  gpuFence?: boolean;
+  /** close-016 leak: Canvas 2D holds arriving pictures as GPU copies (`GPU_UPLOAD_ON`, the default). */
+  gpuUpload?: boolean;
 };
+
+/**
+ * close-016 leak: the GPU fence and uploader a Canvas 2D compositor on `canvas` gets (each null when its switch is off,
+ * or where the browser has no WebGL2 on an OffscreenCanvas). `make` is injected by tests.
+ */
+export function gpuAssistFor(
+  canvas: OffscreenCanvas,
+  opts: { gpuFence?: boolean; gpuUpload?: boolean },
+  make: { fence(c: OffscreenCanvas): GpuFence | null; upload(): GpuUpload | null } = {
+    fence: makeGpuFence,
+    upload: makeGpuUpload,
+  },
+): GpuAssist {
+  return {
+    fence: (opts.gpuFence ?? GPU_FENCE_ON) ? make.fence(canvas) : null,
+    upload: (opts.gpuUpload ?? GPU_UPLOAD_ON) ? make.upload() : null,
+  };
+}
 
 export const GPU_RETRY_MAX_MS = 15 * 60_000;
 /**
@@ -160,6 +190,13 @@ export class RenderEngine {
    * shows that frame, so the B1 flip ring counts them as drawn.
    */
   framesSkipped = 0;
+  /**
+   * close-016 leak: frames not drawn because the GPU was still running the last drawn one (`Compositor.gpuBusy`). The
+   * canvas shows the last drawn frame and the layers did not tick: not counted as shown.
+   */
+  framesGpuHeld = 0;
+  /** close-016 leak: `gpuAssistCounts` of compositors already replaced. */
+  private readonly gpuCountsGone: GpuAssistCounts = { copies: 0, crops: 0 };
   error?: string;
   kind: 'webgpu' | '2d' | 'none' = 'none';
   // Test pixel marker: the slide cue to show when the slide layer itself draws nothing.
@@ -334,6 +371,7 @@ export class RenderEngine {
       this.prepareHeld(gpu);
       this.drawFrame(gpu);
       const old = this.compositor;
+      this.retireCounts(old);
       this.compositor = gpu;
       gpu = undefined;
       this.opts.canvas = canvas;
@@ -403,7 +441,13 @@ export class RenderEngine {
       this.opts.canvas = await this.host.requestCanvas();
       this.gpuContextUsed = false;
     }
-    this.compositor = new Canvas2DCompositor(this.opts.canvas, this.opts.width, this.opts.height);
+    this.retireCounts(this.compositor);
+    this.compositor = new Canvas2DCompositor(
+      this.opts.canvas,
+      this.opts.width,
+      this.opts.height,
+      gpuAssistFor(this.opts.canvas, this.opts),
+    );
     // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`showsDrawn`).
     this.opts.canvas.addEventListener?.('contextrestored', () => {
       this.drawnBy = null;
@@ -456,6 +500,7 @@ export class RenderEngine {
       this.gpuDisabled = `WebGPU device lost ${this.lossTimes.length} times in a minute (${reason}); using Canvas 2D`;
     this.host.onLost?.(reason);
     const old = this.compositor;
+    this.retireCounts(old);
     this.compositor = null;
     try {
       old?.destroy();
@@ -526,6 +571,30 @@ export class RenderEngine {
     this.inputs.clear[1] = (c.g / 255) * a;
     this.inputs.clear[2] = (c.b / 255) * a;
     this.inputs.clear[3] = 1;
+  }
+
+  /**
+   * close-016 leak: content from the asset worker as the compositor wants it held (`Compositor.adopt`: Canvas 2D makes
+   * its pictures GPU images, closing the memory bitmaps), before it is scaled or offered.
+   */
+  adopt(c: StackContent<ImageBitmap>): void {
+    this.compositor?.adopt?.(c);
+  }
+
+  /**
+   * close-016 leak, test mode: the GPU copies and fence crops of every compositor this engine made (bitmaps made and
+   * closed by the GPU assist, beside the stacks' own).
+   */
+  private retireCounts(c: Compositor | null): void {
+    const n = c?.gpuCounts?.();
+    if (!n) return;
+    this.gpuCountsGone.copies += n.copies;
+    this.gpuCountsGone.crops += n.crops;
+  }
+
+  gpuAssistCounts(): GpuAssistCounts {
+    const c = this.compositor?.gpuCounts?.() ?? { copies: 0, crops: 0 };
+    return { copies: this.gpuCountsGone.copies + c.copies, crops: this.gpuCountsGone.crops + c.crops };
   }
 
   offer(layer: number, c: StackContent<ImageBitmap>): void {
@@ -648,6 +717,17 @@ export class RenderEngine {
     const g = this.host.goGuard;
     // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
     if (g) g.apply();
+    // close-016 leak: the GPU still runs the last drawn frame. Nothing is ticked or drawn (the canvas keeps that frame;
+    // a flip due now is made by the next frame that draws, so no frame is taken back), up to the owner's floor
+    // (IDLE_REDRAW_MS since the last drawn frame) and never on a new compositor's first frame. Measured (close-016 leak
+    // notes): without it a Canvas 2D output on SwiftShader queued GPU work faster than it ran, 20+ s behind after 10 s,
+    // and the GPU process grew with the queue (arm N 1080, 150-175 MB/min).
+    const held = this.compositor;
+    if (held && held === this.drawnBy && ts - this.drawnAt < IDLE_REDRAW_MS && held.gpuBusy?.()) {
+      this.framesGpuHeld++;
+      this.clock.tick(ts);
+      return;
+    }
     const cp = g !== undefined && this.checkpointIfFlips();
     this.tickFrame(now, frameMs);
     const c = this.compositor;

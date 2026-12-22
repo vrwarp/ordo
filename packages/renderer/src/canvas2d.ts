@@ -1,6 +1,7 @@
 import {
   type Compositor,
   type FrameInputs,
+  type GpuAssistCounts,
   opaqueFrom,
   opaqueLive,
   sceneVideoPresent,
@@ -26,6 +27,8 @@ import {
   drawnPx,
   fitRect,
 } from './stacks.ts';
+import type { GpuFence } from './gpu-fence.ts';
+import type { GpuUpload } from './gpu-upload.ts';
 
 /**
  * Most rounded-rect mask paths kept. A layer holds at most three contents (live, armed, queued), so this
@@ -108,11 +111,13 @@ export class Canvas2DCompositor implements Compositor {
   private fwd = new Float64Array(6);
   /** The layers of the last frame: which masks are still held when the cache is full. */
   private held: LayerStack<ImageBitmap>[] | null = null;
+  /** close-016 leak: GPU back-pressure (gpu-fence.ts) and GPU copies of arriving pictures (gpu-upload.ts). */
+  private readonly assist: GpuAssist;
 
   readonly canvas: OffscreenCanvas;
   readonly width: number;
   readonly height: number;
-  constructor(canvas: OffscreenCanvas, width: number, height: number) {
+  constructor(canvas: OffscreenCanvas, width: number, height: number, assist: GpuAssist = NO_ASSIST) {
     this.canvas = canvas;
     this.width = width;
     this.height = height;
@@ -125,6 +130,36 @@ export class Canvas2DCompositor implements Compositor {
     if (!s) throw new Error('2D scratch context unavailable');
     bilinear(s);
     this.sctx = s;
+    this.assist = assist;
+  }
+
+  gpuBusy(): boolean {
+    /* @hot */
+    const f = this.assist.fence;
+    return f?.busy() === true;
+  }
+
+  gpuCounts(): GpuAssistCounts {
+    return { copies: this.assist.upload?.made ?? 0, crops: this.assist.fence?.crops ?? 0 };
+  }
+
+  adopt(c: StackContent<ImageBitmap>): void {
+    const u = this.assist.upload;
+    if (!u) return;
+    if (c.bitmap) {
+      const g = u.copy(c.bitmap);
+      if (g) {
+        c.bitmap.close();
+        c.bitmap = g;
+      }
+    }
+    if (c.over) {
+      const g = u.copy(c.over);
+      if (g) {
+        c.over.close();
+        c.over = g;
+      }
+    }
   }
 
   /**
@@ -187,6 +222,8 @@ export class Canvas2DCompositor implements Compositor {
       ctx.fillStyle = this.pixelStyle;
       ctx.fillRect(0, 0, 1, 1);
     }
+    // close-016 leak: fence the frame's GPU work (the engine draws no new frame until it has run).
+    this.assist.fence?.mark();
   }
 
   private drawLayer(ls: LayerStack<ImageBitmap>, f: FrameInputs): void {
@@ -523,6 +560,14 @@ export class Canvas2DCompositor implements Compositor {
     /* nothing to release; bitmaps belong to the stacks */
   }
 }
+
+/**
+ * close-016 leak: what a Canvas 2D compositor has of the GPU beyond its context: the fence that holds new frames while
+ * the GPU still runs the last one, and the uploader that makes arriving pictures GPU images. Both null: 0.15.0.
+ */
+export type GpuAssist = { readonly fence: GpuFence | null; readonly upload: GpuUpload | null };
+
+export const NO_ASSIST: GpuAssist = { fence: null, upload: null };
 
 /** Whether the 2x2 part of an affine keeps rects upright (no turn, or a quarter turn; flips allowed). */
 function upright(a: number, b: number, c: number, d: number): boolean {

@@ -225,6 +225,8 @@ function attachAsset(port: MessagePort): void {
     bitmaps.received(a.bitmap);
     bitmaps.received(a.over);
     const c = assetContent(a);
+    // close-016 leak: a Canvas 2D output holds the pictures as GPU images (gpu-upload.ts), made once, here.
+    engine?.adopt(c);
     // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1); content
     // with `standIn` goes to the layer's stand-in slot, never the stacks (contract D2, D3: CueFlips decides).
     const meta: OfferMeta = { what: a.what, job: a.job, cue: a.cueIndex, standIn: a.standIn, gen: a.gen };
@@ -337,7 +339,13 @@ scope.onmessage = (ev) => {
       hidden = m.hidden;
       return;
     case 'bitmapCounts':
-      postMain({ t: 'bitmapCounts', id: m.id, counts: bitmaps.counts(), held: heldBitmaps() });
+      postMain({
+        t: 'bitmapCounts',
+        id: m.id,
+        counts: bitmaps.counts(),
+        held: heldBitmaps(),
+        ...(engine ? { gpu: engine.gpuAssistCounts() } : {}),
+      });
       return;
     default:
       handle(m);

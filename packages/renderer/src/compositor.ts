@@ -27,6 +27,9 @@ export type FrameInputs = {
 };
 
 /** A compositor draws the two stacks of every layer, back to front, over the clear colour. */
+/** close-016 leak: bitmaps a Canvas 2D compositor's GPU assist made and closed itself (test-mode accounting). */
+export type GpuAssistCounts = { copies: number; crops: number };
+
 export interface Compositor {
   readonly kind: 'webgpu' | '2d';
   readonly width: number;
@@ -47,6 +50,18 @@ export interface Compositor {
    * its last rows are in. Returns true when it made any stack ready. A compositor without uploads has none.
    */
   uploadDue?(f: FrameInputs, now: number, frameMs: number): boolean;
+  /**
+   * close-016 leak: whether the GPU is still running the last drawn frame (Canvas 2D: gpu-fence.ts). The engine draws
+   * no new frame while it is (the canvas keeps the last one), never past IDLE_REDRAW_MS. None: every due frame is drawn.
+   */
+  gpuBusy?(): boolean;
+  /**
+   * close-016 leak: content from the asset worker, as this compositor wants it held: Canvas 2D replaces its memory
+   * bitmaps with GPU copies (gpu-upload.ts), closing the originals. None: the content is held as it came.
+   */
+  adopt?(c: StackContent<ImageBitmap>): void;
+  /** close-016 leak, test mode: the GPU copies made (`adopt`) and the fence's crops taken so far. */
+  gpuCounts?(): GpuAssistCounts;
   /** Forget uploaded textures (after a rebuild everything is re-uploaded from the stacks' bitmaps). */
   destroy(): void;
   /**

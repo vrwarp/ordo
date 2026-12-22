@@ -42,6 +42,8 @@ const NOT_PIXELS: Record<string, string> = {
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
   'engine.ts': 'the render engine: the frame loop that presents the live layers on a screen',
   'gpu.ts': 'the WebGPU presenter',
+  'gpu-fence.ts': 'GPU back-pressure of the Canvas 2D presenter (close-016 leak)',
+  'gpu-upload.ts': 'GPU copies of the pictures the Canvas 2D presenter holds (close-016 leak, same pixels)',
   'go-counter.ts': 'the GO counter shared by the output link and render workers (O46, presentation)',
   'frame-ring.ts': 'the output frame ring (presentation)',
   'health.ts': 'telemetry',
