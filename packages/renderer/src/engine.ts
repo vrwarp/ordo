@@ -724,11 +724,6 @@ export class RenderEngine {
     const g = this.host.goGuard;
     // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
     if (g) g.apply();
-    // close-016 leak: the GPU still runs the last drawn frame. Nothing is ticked or drawn (the canvas keeps that frame;
-    // a flip due now is made by the next frame that draws, so no frame is taken back), up to the owner's floor
-    // (IDLE_REDRAW_MS since the last drawn frame) and never on a new compositor's first frame. Measured (close-016 leak
-    // notes): without it a Canvas 2D output on SwiftShader queued GPU work faster than it ran, 20+ s behind after 10 s,
-    // and the GPU process grew with the queue (arm N 1080, 150-175 MB/min).
     // close-016 leak: a picture that arrived while the uploader was busy is copied to the GPU now if it is ready (one a
     // frame, outside the frame's checkpoint).
     this.compositor?.copyPending?.(this.inputs);
