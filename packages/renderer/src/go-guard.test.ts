@@ -154,7 +154,9 @@ describe('O46: the GO counter at the frame (arm M in-frame window)', () => {
       .filter((x) => x.kind === 'flip' && x.cue !== 6 && x.at > receipt)
       .map((x) => [x.cue, x.what]);
     expect(late, 'a flip of the replaced cue stamped after the GO receipt').toEqual([]);
-    expect(t.e.layers[SLIDE]!.liveStack.key, "the held frame's flip of the replaced cue is taken back").toBe('F5');
+    expect(t.e.layers[SLIDE]!.liveStack.key, "the held frame's flip of the replaced cue is taken back").toBe(
+      'F5',
+    );
     // the GPU catches up: the canvas already shows F5 (nothing new to draw), and P5 is never drawn
     t.r.busy = false;
     t.frame();
