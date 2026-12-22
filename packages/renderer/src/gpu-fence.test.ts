@@ -188,10 +188,11 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
     expect(c.gpuBusy()).toBe(false);
   });
 
-  it('holds GPU copies of a picture and a scene base and over, the memory bitmaps closed; keeps one it cannot copy', () => {
+  it('holds GPU copies of a picture and a scene base and over, the memory bitmaps kept behind them; keeps one it cannot copy', () => {
     const copies: string[] = [];
     const up: GpuUpload = {
       made: 0,
+      lost: () => false,
       ready: () => true,
       copy: (b) => {
         const t = (b as unknown as Bm).tag;
@@ -209,7 +210,8 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
     };
     c.adopt(pic);
     expect((pic.bitmap as unknown as Bm).tag).toBe('gpu-a');
-    expect(a.closed).toBe(true);
+    // close-016 leak check: kept until the copy is let go (a GPU loss takes the copy, never the memory bitmap).
+    expect(a.closed).toBe(false);
     const base = bm('base');
     const over = bm('over');
     const scene: StackContent<ImageBitmap> = {
@@ -223,7 +225,7 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
       'gpu-base',
       'gpu-over',
     ]);
-    expect([base.closed, over.closed]).toEqual([true, true]);
+    expect([base.closed, over.closed]).toEqual([false, false]);
     const n = bm('nocopy');
     const kept: StackContent<ImageBitmap> = {
       key: 'n',
@@ -276,9 +278,10 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     testPixel: new Int32Array([-1, 0, 0]),
   });
   function uploader() {
-    const st = { ready: false, copies: [] as string[] };
+    const st = { ready: false, lost: false, copies: [] as string[] };
     const up: GpuUpload = {
       made: 0,
+      lost: () => st.lost,
       ready: () => st.ready,
       copy: (b) => {
         const t = (b as unknown as Bm).tag;
@@ -309,7 +312,9 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     st.ready = true;
     c.copyPending(f);
     expect(st.copies).toEqual(['a']);
-    expect(a.closed).toBe(true);
+    // close-016 leak check: the memory bitmap is kept behind its copy (held by the compositor, not the layers).
+    expect(a.closed).toBe(false);
+    expect(c.keptOriginals()).toBe(1);
     expect(f.layers[1]!.holdsBitmap(a as unknown as ImageBitmap)).toBe(false);
     const held = f.layers[1]!.stacks.map((s) => (s.bitmap as unknown as Bm | null)?.tag);
     expect(held).toContain('gpu-a');
@@ -351,7 +356,100 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     };
     c.adopt(content);
     expect((content.bitmap as unknown as Bm).tag).toBe('gpu-a');
+    expect(a.closed).toBe(false);
+    expect(c.keptOriginals()).toBe(1);
+  });
+
+  // close-016 leak check: a GPU copy dies with the GPU process (Browser.crashGpuProcess under a Canvas 2D window:
+  // black through two GOs, e2e/chaos-output.spec.ts); the memory bitmap behind it does not.
+  it('closes the memory bitmap behind a GPU copy once the copy is let go, not before', () => {
+    const { st, up } = uploader();
+    st.ready = true;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
+    const f = inputs();
+    const a = bm('a');
+    const b = bm('b');
+    const pa: StackContent<ImageBitmap> = { key: 'a', kind: SRC_BITMAP, bitmap: a as unknown as ImageBitmap };
+    const pb: StackContent<ImageBitmap> = { key: 'b', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
+    c.adopt(pa);
+    c.adopt(pb);
+    f.layers[1]!.offer(pa);
+    expect(c.keptOriginals()).toBe(2);
+    (pb.bitmap as unknown as Bm).close();
+    c.copyPending(f);
+    expect([a.closed, b.closed]).toEqual([false, true]);
+    expect(c.keptOriginals()).toBe(1);
+    c.destroy();
     expect(a.closed).toBe(true);
+    expect(c.keptOriginals()).toBe(0);
+  });
+
+  it('a lost GPU puts the memory bitmaps back where the layers hold the copies, closes the copies, asks for a redraw and copies no more', () => {
+    const { st, up } = uploader();
+    st.ready = true;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
+    const f = inputs();
+    const a = bm('a');
+    const base = bm('base');
+    const over = bm('over');
+    const gone = bm('gone');
+    const pa: StackContent<ImageBitmap> = { key: 'a', kind: SRC_BITMAP, bitmap: a as unknown as ImageBitmap };
+    const scene: StackContent<ImageBitmap> = {
+      key: 's',
+      kind: SRC_SCENE,
+      bitmap: base as unknown as ImageBitmap,
+      over: over as unknown as ImageBitmap,
+    };
+    const pg: StackContent<ImageBitmap> = {
+      key: 'g',
+      kind: SRC_BITMAP,
+      bitmap: gone as unknown as ImageBitmap,
+    };
+    for (const x of [pa, scene, pg]) c.adopt(x);
+    const copies = [pa.bitmap, scene.bitmap, scene.over, pg.bitmap] as unknown as Bm[];
+    f.layers[1]!.offer(pa);
+    f.layers[2]!.offer(scene);
+    copies[3]!.close();
+    expect(c.copyPending(f)).toBe(false);
+    st.lost = true;
+    expect(c.copyPending(f)).toBe(true);
+    const tags = (i: number) =>
+      [...f.layers[i]!.stacks, f.layers[i]!.queued].flatMap((s) =>
+        [s.bitmap, s.over].filter((x) => x).map((x) => (x as unknown as Bm).tag),
+      );
+    expect(tags(1)).toContain('a');
+    expect(tags(2)).toEqual(expect.arrayContaining(['base', 'over']));
+    expect([...tags(1), ...tags(2)].some((t) => t.startsWith('gpu-'))).toBe(false);
+    expect(copies.map((x) => x.closed)).toEqual([true, true, true, true]);
+    expect([a.closed, base.closed, over.closed, gone.closed]).toEqual([false, false, false, true]);
+    expect(c.keptOriginals()).toBe(0);
+    // No more copies: content arrives and is held as it came; nothing to redraw again.
+    const n = bm('new');
+    const pn: StackContent<ImageBitmap> = { key: 'n', kind: SRC_BITMAP, bitmap: n as unknown as ImageBitmap };
+    c.adopt(pn);
+    expect(pn.bitmap).toBe(n);
+    expect(c.copyPending(f)).toBe(false);
+    expect(st.copies).toEqual(['a', 'base', 'over', 'gone']);
+  });
+
+  it('gives the memory bitmaps back before another compositor takes the layers, and goes on copying', () => {
+    const { st, up } = uploader();
+    st.ready = true;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
+    const f = inputs();
+    const a = bm('a');
+    const pa: StackContent<ImageBitmap> = { key: 'a', kind: SRC_BITMAP, bitmap: a as unknown as ImageBitmap };
+    c.adopt(pa);
+    const copy = pa.bitmap as unknown as Bm;
+    f.layers[1]!.offer(pa);
+    c.giveBack(f);
+    expect(f.layers[1]!.holdsBitmap(a as unknown as ImageBitmap)).toBe(true);
+    expect([copy.closed, a.closed]).toEqual([true, false]);
+    expect(c.keptOriginals()).toBe(0);
+    const b = bm('b');
+    const pb: StackContent<ImageBitmap> = { key: 'b', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
+    c.adopt(pb);
+    expect((pb.bitmap as unknown as Bm).tag).toBe('gpu-b');
   });
 });
 

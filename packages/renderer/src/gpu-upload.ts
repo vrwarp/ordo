@@ -55,6 +55,11 @@ export type GpuUpload = {
   copy(b: ImageBitmap): ImageBitmap | null;
   /** Copies made so far. */
   readonly made: number;
+  /**
+   * close-016 leak check: whether the uploader's WebGL context is lost (a GPU process crash): every copy it made is gone
+   * with it (the compositor puts the memory bitmaps back, `Canvas2DCompositor.restoreOriginals`). Never blocks.
+   */
+  lost(): boolean;
 };
 
 /** An uploader on its own WebGL2 canvas of this thread, or null where WebGL2 on an OffscreenCanvas is not available. */
@@ -103,6 +108,10 @@ export function makeGpuUpload(): GpuUpload | null {
     return {
       get made() {
         return made;
+      },
+      lost() {
+        /* @hot */
+        return gl.isContextLost();
       },
       ready() {
         /* @hot */

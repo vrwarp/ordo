@@ -341,15 +341,19 @@ scope.onmessage = (ev) => {
     case 'visibility':
       hidden = m.hidden;
       return;
-    case 'bitmapCounts':
+    case 'bitmapCounts': {
+      // close-016 leak check: the memory bitmaps kept behind GPU copies are held too (by the compositor); read first,
+      // as it closes those whose copies were let go since the last frame.
+      const kept = engine?.keptOriginals() ?? 0;
       postMain({
         t: 'bitmapCounts',
         id: m.id,
         counts: bitmaps.counts(),
-        held: heldBitmaps(),
+        held: heldBitmaps() + kept,
         ...(engine ? { gpu: engine.gpuAssistCounts() } : {}),
       });
       return;
+    }
     default:
       handle(m);
   }

@@ -368,6 +368,8 @@ export class RenderEngine {
       }
       // Synchronous from here to the swap: the 2D frame loop never sees the stacks gated for WebGPU, unless
       // the first draw throws (the catch gives them back to the compositor still drawing).
+      // close-016 leak check: the layers go to WebGPU holding memory bitmaps, not Canvas 2D's GPU copies.
+      this.compositor?.giveBack?.(this.inputs);
       adopted = true;
       this.adoptStacks(gpu);
       this.prepareHeld(gpu);
@@ -599,6 +601,11 @@ export class RenderEngine {
     this.gpuCountsGone.crops += n.crops;
   }
 
+  /** close-016 leak check, test mode: memory bitmaps the compositor keeps behind its GPU copies (held). */
+  keptOriginals(): number {
+    return this.compositor?.keptOriginals?.() ?? 0;
+  }
+
   gpuAssistCounts(): GpuAssistCounts {
     const c = this.compositor?.gpuCounts?.() ?? { copies: 0, crops: 0 };
     return { copies: this.gpuCountsGone.copies + c.copies, crops: this.gpuCountsGone.crops + c.crops };
@@ -726,7 +733,8 @@ export class RenderEngine {
     if (g) g.apply();
     // close-016 leak: a picture that arrived while the uploader was busy is copied to the GPU now if it is ready (one a
     // frame, outside the frame's checkpoint).
-    this.compositor?.copyPending?.(this.inputs);
+    // close-016 leak check: a lost GPU put the memory bitmaps back in place of its copies: the frame is drawn again.
+    if (this.compositor?.copyPending?.(this.inputs)) this.drawnBy = null;
     const cp = g !== undefined && this.checkpointIfFlips();
     this.tickFrame(now, frameMs);
     const c = this.compositor;

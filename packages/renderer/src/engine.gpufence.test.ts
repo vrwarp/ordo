@@ -27,6 +27,8 @@ class Busy implements Compositor {
   busy = false;
   asked = 0;
   adopted: string[] = [];
+  /** close-016 leak check: what `copyPending` answers next (true once: a lost GPU put the memory bitmaps back). */
+  restored = false;
   draw(_f: FrameInputs): void {
     this.draws++;
   }
@@ -39,6 +41,11 @@ class Busy implements Compositor {
   }
   adopt(c: StackContent<ImageBitmap>): void {
     this.adopted.push(c.key);
+  }
+  copyPending(_f: FrameInputs): boolean {
+    const r = this.restored;
+    this.restored = false;
+    return r;
   }
   destroy(): void {}
 }
@@ -126,6 +133,22 @@ describe('RenderEngine: no new frame while the GPU still runs the last one (clos
     frames();
     expect(c().draws).toBe(1);
     expect(c().asked).toBe(0);
+  });
+
+  it('draws the frame again at once when a lost GPU put the memory bitmaps back (close-016 leak check)', async () => {
+    const { e, frames, c } = await engine();
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0);
+    frames(3);
+    const drawn = c().draws;
+    // Nothing changed: the frame on the screen is not drawn again (before the owner floor).
+    frames(2);
+    expect(c().draws).toBe(drawn);
+    c().restored = true;
+    frames();
+    expect(c().draws).toBe(drawn + 1);
+    frames();
+    expect(c().draws).toBe(drawn + 1);
   });
 
   it('hands content from the asset worker to the compositor to adopt (Compositor.adopt)', async () => {

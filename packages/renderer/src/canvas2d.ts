@@ -118,6 +118,16 @@ export class Canvas2DCompositor implements Compositor {
   private readonly assist: GpuAssist;
   /** Memory bitmaps that arrived while the uploader was busy, oldest first (`copyPending`). */
   private readonly pending: ImageBitmap[] = [];
+  /**
+   * close-016 leak check: each GPU copy the layers may hold (`copies[i]`) and the memory bitmap it was made from
+   * (`originals[i]`), kept until the copy is let go (closed: width 0, `sweep`). A GPU copy dies with the GPU process
+   * (measured: after `Browser.crashGpuProcess` a Canvas 2D window holding only copies stayed black through two GOs);
+   * the memory bitmap does not, so a lost GPU puts it back (`restoreOriginals`), as 0.15.0 held it.
+   */
+  private readonly copies: ImageBitmap[] = [];
+  private readonly originals: ImageBitmap[] = [];
+  /** The GPU was lost: no more copies (the uploader's context is gone); memory bitmaps are held as they came. */
+  private gpuGone = false;
 
   readonly canvas: OffscreenCanvas;
   readonly width: number;
@@ -165,21 +175,79 @@ export class Canvas2DCompositor implements Compositor {
 
   adopt(c: StackContent<ImageBitmap>): void {
     const u = this.assist.upload;
-    if (!u) return;
+    if (!u || this.gpuGone) return;
     if (c.bitmap) {
       const g = u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
-        c.bitmap.close();
+        this.keep(g, c.bitmap);
         c.bitmap = g;
       } else this.later(c.bitmap);
     }
     if (c.over) {
       const g = u.ready() ? u.copy(c.over) : null;
       if (g) {
-        c.over.close();
+        this.keep(g, c.over);
         c.over = g;
       } else this.later(c.over);
     }
+  }
+
+  /** A GPU copy made of `original`: the memory bitmap is kept until the copy is let go (`sweep`). */
+  private keep(copy: ImageBitmap, original: ImageBitmap): void {
+    this.copies.push(copy);
+    this.originals.push(original);
+  }
+
+  /** Close the memory bitmap of every GPU copy let go since (closed: width 0). Allocation free. */
+  private sweep(): void {
+    /* @hot */
+    const cs = this.copies;
+    const os = this.originals;
+    for (let i = cs.length - 1; i >= 0; i--) {
+      if (cs[i]!.width !== 0) continue;
+      os[i]!.close();
+      const last = cs.length - 1;
+      cs[i] = cs[last]!;
+      os[i] = os[last]!;
+      cs.pop();
+      os.pop();
+    }
+  }
+
+  /**
+   * close-016 leak check: the GPU was lost (the uploader's context with it), and every GPU copy with it. Put each
+   * copy's memory bitmap back wherever the layers hold the copy, close the copies, and (`gone`) copy no more: the
+   * window then holds memory bitmaps, as 0.15.0. Returns whether anything held changed (the frame on the screen is
+   * redrawn).
+   */
+  private restoreOriginals(layers: readonly LayerStack<ImageBitmap>[], gone = true): boolean {
+    if (gone) this.gpuGone = true;
+    this.pending.length = 0;
+    const cs = this.copies;
+    const os = this.originals;
+    let changed = false;
+    for (let i = 0; i < cs.length; i++) {
+      const copy = cs[i]!;
+      const orig = os[i]!;
+      if (copy.width === 0) {
+        orig.close();
+        continue;
+      }
+      let n = 0;
+      for (const ls of layers) n += ls.swapBitmap(copy, orig);
+      copy.close();
+      if (n > 0) changed = true;
+      else orig.close();
+    }
+    cs.length = 0;
+    os.length = 0;
+    return changed;
+  }
+
+  /** close-016 leak check, test mode: memory bitmaps kept behind GPU copies still held (counted as held). */
+  keptOriginals(): number {
+    this.sweep();
+    return this.originals.length;
   }
 
   /** A memory bitmap to copy once the uploader is ready (the newest PENDING_COPIES; older ones stay as they came). */
@@ -191,13 +259,19 @@ export class Canvas2DCompositor implements Compositor {
 
   /**
    * close-016 leak: copy one memory bitmap that arrived while the uploader was busy, if it is ready, and put the copy
-   * in its place wherever the layers hold it (the memory bitmap closed). A bitmap no layer holds any more (closed,
-   * replaced, scaled) is dropped. Called by the engine once a frame, outside the frame's checkpoint.
+   * in its place wherever the layers hold it (the memory bitmap kept behind it, `keep`). A bitmap no layer holds any
+   * more (closed, replaced, scaled) is dropped. Called by the engine once a frame, outside the frame's checkpoint; it
+   * first closes the memory bitmaps of copies let go (`sweep`), and on a lost GPU puts the memory bitmaps back
+   * (`restoreOriginals`). Returns true when the frame on the screen must be drawn again (a lost GPU).
    */
-  copyPending(f: FrameInputs): void {
+  copyPending(f: FrameInputs): boolean {
+    /* @hot */
     const u = this.assist.upload;
+    if (!u || this.gpuGone) return false;
+    if (u.lost()) return this.restoreOriginals(f.layers);
+    this.sweep();
     const q = this.pending;
-    if (!u || q.length === 0 || !u.ready()) return;
+    if (q.length === 0 || !u.ready()) return false;
     while (q.length > 0) {
       const b = q.shift()!;
       if (b.width === 0) continue;
@@ -205,11 +279,20 @@ export class Canvas2DCompositor implements Compositor {
       for (const ls of f.layers) if (ls.holdsBitmap(b)) held = true;
       if (!held) continue;
       const g = u.copy(b);
-      if (!g) return;
+      if (!g) return false;
       for (const ls of f.layers) ls.swapBitmap(b, g);
-      b.close();
-      return;
+      this.keep(g, b);
+      return false;
     }
+    return false;
+  }
+
+  /**
+   * close-016 leak check: before another compositor takes the layers (Canvas 2D to WebGPU, `retryGpu`): put the memory
+   * bitmaps back where the layers hold their GPU copies (closed), so the new compositor holds what survives a GPU loss.
+   */
+  giveBack(f: FrameInputs): void {
+    if (this.copies.length > 0) this.restoreOriginals(f.layers, false);
   }
 
   /**
@@ -607,7 +690,11 @@ export class Canvas2DCompositor implements Compositor {
   }
 
   destroy(): void {
-    /* nothing to release; bitmaps belong to the stacks */
+    // Bitmaps belong to the stacks; the memory bitmaps kept behind GPU copies are this compositor's (a copy the stacks
+    // still hold stays as it is: `giveBack` runs first where the layers go on to another compositor).
+    for (const o of this.originals) o.close();
+    this.copies.length = 0;
+    this.originals.length = 0;
   }
 }
 

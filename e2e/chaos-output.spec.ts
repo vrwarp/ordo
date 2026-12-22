@@ -1002,6 +1002,70 @@ test('a GPU process crash mid-service: the cue holds, the loss is counted, the n
   }
 });
 
+/**
+ * close-016 leak check: the GPU process crashes under a Canvas 2D Audience window (`?renderer=2d`, the GL switches
+ * kept, so the 2D canvas and the GPU assist of the close-016 leak fix, gpu-upload.ts and gpu-fence.ts, are on the
+ * GPU). The pictures the window holds come back within a moment (0.15.0: one black sample, then the picture), and the
+ * next GOs flip to pictures, never black. Found by the leak check: with the GPU copies held alone, the crash took the
+ * held cue's picture and the armed one with it, and the window stayed black through two GOs.
+ */
+test('a GPU process crash under a Canvas 2D window: the pictures come back, the next GOs flip', async () => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 7);
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  const browser = await chromium.launch(webgpuLaunch());
+  try {
+    const a = await hubApi(port);
+    // The navy picture background: a black screen tells a lost picture.
+    const bg = await uploadMedia(a, fixtures().png, 'image/png', true);
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const full = await (await a.get(`presentations/${song.id}`)).json();
+    expect(
+      (await a.put(`presentations/${song.id}`, { data: { ...full, backgroundMediaId: bg.id } })).ok(),
+    ).toBe(true);
+    await oneOutput(a);
+    await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await login(page, `http://op.localhost:${port}`);
+    const [out] = await launchOutputs(page, context, 1);
+    const o = out!;
+    await o.goto(`${o.url()}&test=1&renderer=2d`);
+    await waitCacheReady(o);
+    await go(page);
+    await expectCue([o], 0);
+    const tel = () =>
+      o.evaluate(() => (window as unknown as Ordo).__ordo.telemetry() as { compositor?: string });
+    await expect.poll(async () => (await tel()).compositor, { timeout: 20_000 }).toBe('2d');
+    // The held cue and the armed one are in (the armed cue is prepared after the GO), on screen for a moment.
+    await neverBlack(o, 2000);
+    const bs = await browser.newBrowserCDPSession();
+    await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
+    const [x, y] = await centreXY(o);
+    await expect
+      .poll(
+        async () => {
+          const px = await pixel(o, x, y);
+          return px.r + px.g + px.b;
+        },
+        { timeout: 3000, intervals: [100] },
+      )
+      .toBeGreaterThan(30);
+    await neverBlack(o, 3000);
+    expect((await tel()).compositor).toBe('2d');
+    await go(page);
+    await expectCue([o], 1, 30_000);
+    await neverBlack(o, 2000);
+    await go(page);
+    await expectCue([o], 2, 30_000);
+    await neverBlack(o, 2000);
+  } finally {
+    await browser.close();
+    hub.kill();
+  }
+});
+
 /** Whether a logical box of the shown 16:9 picture (1920 x 1080 logical px) holds a bright pixel (white text). */
 async function brightIn(p: Page, box: { x: number; y: number; w: number; h: number }): Promise<boolean> {
   const r = await p.evaluate((b) => {
