@@ -44,6 +44,16 @@ class Recorder implements Compositor {
     this.during = null;
     d?.();
   }
+  /** close-016 leak: the GPU still runs the last drawn frame (gpu-fence.ts); the engine then draws no new frame. */
+  busy = false;
+  /** Runs inside the next `gpuBusy` poll (the link receiving a GO while a held frame is stepped). */
+  duringBusy: (() => void) | null = null;
+  gpuBusy(): boolean {
+    const d = this.duringBusy;
+    this.duringBusy = null;
+    d?.();
+    return this.busy;
+  }
   destroy(): void {}
 }
 
@@ -120,6 +130,38 @@ async function setup(withCounter = true) {
 }
 
 describe('O46: the GO counter at the frame (arm M in-frame window)', () => {
+  it("close-016 leak: a GO that reaches the link while a frame held for the GPU flips the replaced cue's upgrade takes that flip back", async () => {
+    const t = await setup();
+    t.offer(SLIDE, 'F5', 'fallback', 5);
+    t.cf.flipCue(t.flipCue(5, [[SLIDE, 'F5']], 1, 5));
+    t.frame();
+    expect(t.r.drawn.at(-1)).toBe('|F5');
+    // the GPU still runs that frame: the next frame is not drawn, but its layers tick (cue 5's upgrade flips) ...
+    t.r.busy = true;
+    t.offer(SLIDE, 'P5', 'picture', 5);
+    t.cf.flipCue(t.flipCue(5, [[SLIDE, 'P5']], 2, 5));
+    // ... and GO 6 reaches the link while that held frame is stepped
+    let receipt = Number.POSITIVE_INFINITY;
+    t.r.duringBusy = () => {
+      receipt = t.goAtLink(6, 6);
+    };
+    const draws = t.r.drawn.length;
+    t.frame();
+    expect(t.r.drawn.length, 'a held frame is not drawn').toBe(draws);
+    expect(t.e.framesGpuHeld).toBe(1);
+    const late = t
+      .records()
+      .filter((x) => x.kind === 'flip' && x.cue !== 6 && x.at > receipt)
+      .map((x) => [x.cue, x.what]);
+    expect(late, 'a flip of the replaced cue stamped after the GO receipt').toEqual([]);
+    expect(t.e.layers[SLIDE]!.liveStack.key, "the held frame's flip of the replaced cue is taken back").toBe('F5');
+    // the GPU catches up: the canvas already shows F5 (nothing new to draw), and P5 is never drawn
+    t.r.busy = false;
+    t.frame();
+    expect(t.r.drawn.slice(draws).every((d) => d === '|F5')).toBe(true);
+    expect(t.r.drawn).not.toContain('|P5');
+  });
+
   it("a GO that reaches the link while a frame draws the replaced cue's upgrade: the frame is drawn again without it", async () => {
     const t = await setup();
     t.offer(SLIDE, 'F5', 'fallback', 5);
