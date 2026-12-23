@@ -38,7 +38,7 @@ const PORT = portOf('pro7-import');
 const OUT = 'test-results/pro7-import';
 
 const BLUE = { red: 0.1, green: 0.2, blue: 0.55, alpha: 1 };
-/** The picture element: a rounded rectangle with a drop shadow down and to the right. */
+/** The picture element: a rounded rectangle with a drop shadow up and to the right (ProPresenter's 315 degrees). */
 const PICTURE = { x: 660, y: 120, w: 600, h: 400 };
 
 function rtf(text: string): Uint8Array {
@@ -199,7 +199,8 @@ test('a ProPresenter song from the NAS: its picture from its folder, round with 
       shadow?: unknown;
     }[];
     expect(backdrop).toMatchObject({ type: 'shape', origin: { src: 'pro7', role: 'bg' } });
-    expect(picture).toMatchObject({ type: 'image', radius: 80 });
+    // The radius is the roundness of the shorter side, as ProPresenter's exports measure: 0.4 of 400 px.
+    expect(picture).toMatchObject({ type: 'image', radius: 160 });
     expect(picture!.shadow).toBeDefined();
     await openEditor(page, PORT, id);
     const before = await canvas(page, join(OUT, 'imported.png'));
@@ -209,9 +210,13 @@ test('a ProPresenter song from the NAS: its picture from its folder, round with 
     // The round corner: outside the corner's arc the slide shows, not the picture (#20 drew it square).
     const corner = before(PICTURE.x + 6, PICTURE.y + 6);
     expect(near(corner, GREEN_PX), `${corner}`).toBe(false);
-    // The shadow, down and to the right of the picture, darkens the blue.
+    // The shadow, up and to the right of the picture, darkens the blue; below the picture there is none.
     const shade = before(PICTURE.x + PICTURE.w + 10, PICTURE.y + PICTURE.h / 2);
     expect(shade[2], `${shade}`).toBeLessThan(blue[2] - 30);
+    const above = before(PICTURE.x + PICTURE.w / 2, PICTURE.y - 10);
+    expect(above[2], `${above}`).toBeLessThan(blue[2] - 30);
+    const below = before(PICTURE.x + PICTURE.w / 2, PICTURE.y + PICTURE.h + 10);
+    expect(near(below, blue), `${below}`).toBe(true);
 
     // Replace the slide's background: the new picture shows where the imported colour was.
     await page.getByRole('button', { name: 'Slide', exact: true }).click();
