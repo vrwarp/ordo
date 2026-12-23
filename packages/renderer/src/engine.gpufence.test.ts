@@ -6,9 +6,9 @@ import { LAYER_INDEX, SRC_BITMAP, type StackContent } from './stacks.ts';
 
 /**
  * close-016 leak: GPU back-pressure. A compositor that says its GPU is still running the last drawn frame
- * (`Compositor.gpuBusy`, Canvas 2D: gpu-fence.ts) gets no new frame: the canvas keeps the frame it shows; the layers
- * tick (a flip due is made and shows with the next drawn frame). Never past the owner's floor (IDLE_REDRAW_MS, O54) and
- * never a new compositor's first frame. Without the hook (0.15.0, a compositor with no fence) every due frame is drawn:
+ * (`Compositor.gpuBusy`, Canvas 2D: gpu-fence.ts) gets no new frame that flips nothing: the canvas keeps the frame it
+ * shows; the layers tick. A frame that flips a cue is drawn at once (owner 2026-12-23T02:38Z "Draw GO frames at once").
+ * Never past the owner's floor (IDLE_REDRAW_MS, O54) and never a new compositor's first frame. Without the hook (0.15.0, a compositor with no fence) every due frame is drawn:
  * engine.idle.test.ts.
  */
 
@@ -96,26 +96,63 @@ async function engine() {
 }
 
 describe('RenderEngine: no new frame while the GPU still runs the last one (close-016 leak)', () => {
-  it('draws no frame while the GPU is busy (the layers tick) and draws the frame once the GPU has caught up', async () => {
+  // Owner 2026-12-23T02:38Z "Draw GO frames at once" (owner-answers.md): a frame that flips a cue is drawn at once even
+  // while the GPU still runs the last one (0.15.0's GO-to-screen time); the fence keeps holding the frames that flip
+  // nothing (a running crossfade's next frames, idle redraws). Replaces the leak stage's "nothing drawn ... the flip is
+  // made on time (it shows with the next drawn frame)", which the owner's answer overrules.
+  it('draws a frame that flips a cue at once while the GPU is busy, and holds the crossfade frames after it', async () => {
     const { e, frames, c, clock } = await engine();
     e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
-    e.flip(SLIDE, 'A', 0, 0);
+    e.flip(SLIDE, 'A', 0, 0, 0);
     frames(2);
     expect(e.layers[SLIDE]!.liveStack.key).toBe('A');
     const drawn = c().draws;
-    const skipped = e.framesSkipped;
+    const asked = c().asked;
     c().busy = true;
     e.offer(SLIDE, { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B') });
-    e.flip(SLIDE, 'B', clock.now, 0);
-    frames(3);
-    // Nothing drawn; the flip is made on time (it shows with the next drawn frame); the canvas stays on the screen.
+    // (the armed content uploads on a frame that shows nothing new: the test compositor marks it ready there)
+    frames();
     expect(c().draws).toBe(drawn);
+    e.flip(SLIDE, 'B', clock.now, 200, 1);
+    frames();
+    // The flip's frame: drawn at once (the fence is not even asked), the cue marker with it.
+    expect(c().draws, 'the frame that flips is drawn while the GPU is busy').toBe(drawn + 1);
     expect(e.layers[SLIDE]!.liveStack.key).toBe('B');
-    expect(e.framesGpuHeld).toBeGreaterThanOrEqual(2);
+    expect(e.telemetry().slideCue).toBe(1);
+    expect(e.framesGpuHeld).toBe(0);
+    expect(c().asked).toBe(asked);
+    // The crossfade's next frames flip nothing: they wait for the GPU as before.
+    const skipped = e.framesSkipped;
+    frames(3);
+    expect(c().draws, 'a crossfade frame after the flip waits for the GPU').toBe(drawn + 1);
+    expect(e.framesGpuHeld).toBe(3);
     expect(e.framesSkipped - skipped).toBe(3);
     c().busy = false;
     frames();
-    expect(c().draws).toBe(drawn + 1);
+    expect(c().draws).toBe(drawn + 2);
+  });
+
+  it('draws every flip at once while the GPU stays busy: no flip is ever made on a held frame', async () => {
+    const { e, frames, c, clock } = await engine();
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0, 0);
+    frames(2);
+    c().busy = true;
+    for (let k = 1; k <= 4; k++) {
+      const key = `K${k}`;
+      e.offer(SLIDE, { key, kind: SRC_BITMAP, bitmap: bitmap(key) });
+      // (the armed content uploads on a frame that shows nothing new: the test compositor marks it ready there)
+      frames();
+      const before = c().draws;
+      e.flip(SLIDE, key, clock.now, 0, k);
+      frames();
+      expect(e.layers[SLIDE]!.liveStack.key).toBe(key);
+      expect(c().draws, `flip ${k} drawn on its own frame`).toBe(before + 1);
+      // Nothing changes after it: not drawn again (the canvas shows it), not held either.
+      frames(2);
+      expect(c().draws).toBe(before + 1);
+    }
+    expect(e.framesGpuHeld).toBe(0);
   });
 
   it('never holds a frame past IDLE_REDRAW_MS since the last drawn one (the owner floor, O54)', async () => {

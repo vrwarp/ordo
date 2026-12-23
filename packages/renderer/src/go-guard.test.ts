@@ -130,38 +130,46 @@ async function setup(withCounter = true) {
 }
 
 describe('O46: the GO counter at the frame (arm M in-frame window)', () => {
-  it("close-016 leak: a GO that reaches the link while a frame held for the GPU flips the replaced cue's upgrade takes that flip back", async () => {
+  // Owner 2026-12-23T02:38Z "Draw GO frames at once" (owner-answers.md): a frame that flips is drawn at once even while
+  // the GPU still runs the last one, so the GO guard takes its flips back as on any drawn frame (guardFrame). Replaces
+  // the leak stage's held-frame case (the flip made on a frame the fence held back, taken back there).
+  it("close-016 leak: a frame that flips while the GPU is busy is drawn at once; a GO that reaches the link while it draws takes the replaced cue's upgrade back", async () => {
     const t = await setup();
     t.offer(SLIDE, 'F5', 'fallback', 5);
     t.cf.flipCue(t.flipCue(5, [[SLIDE, 'F5']], 1, 5));
     t.frame();
     expect(t.r.drawn.at(-1)).toBe('|F5');
-    // the GPU still runs that frame: the next frame is not drawn, but its layers tick (cue 5's upgrade flips) ...
+    // the GPU still runs that frame; cue 5's upgrade flips on the next one, which is drawn all the same ...
     t.r.busy = true;
     t.offer(SLIDE, 'P5', 'picture', 5);
     t.cf.flipCue(t.flipCue(5, [[SLIDE, 'P5']], 2, 5));
-    // ... and GO 6 reaches the link while that held frame is stepped
+    // ... and GO 6 reaches the link while that frame draws
     let receipt = Number.POSITIVE_INFINITY;
+    t.r.during = () => {
+      receipt = t.goAtLink(6, 6);
+    };
     t.r.duringBusy = () => {
       receipt = t.goAtLink(6, 6);
     };
     const draws = t.r.drawn.length;
     t.frame();
-    expect(t.r.drawn.length, 'a held frame is not drawn').toBe(draws);
-    expect(t.e.framesGpuHeld).toBe(1);
+    expect(t.e.framesGpuHeld, 'a frame that flips is never held for the GPU').toBe(0);
+    expect(t.r.drawn.length, 'the flip frame is drawn').toBeGreaterThan(draws);
     const late = t
       .records()
       .filter((x) => x.kind === 'flip' && x.cue !== 6 && x.at > receipt)
       .map((x) => [x.cue, x.what]);
     expect(late, 'a flip of the replaced cue stamped after the GO receipt').toEqual([]);
-    expect(t.e.layers[SLIDE]!.liveStack.key, "the held frame's flip of the replaced cue is taken back").toBe(
-      'F5',
-    );
-    // the GPU catches up: the canvas already shows F5 (nothing new to draw), and P5 is never drawn
+    // drawn with P5, taken back, drawn again with F5 (as without the fence): what is committed is what was drawn last
+    expect(t.r.drawn.slice(draws)).toEqual(['|P5', '|F5']);
+    expect(t.e.layers[SLIDE]!.liveStack.key, 'the flip of the replaced cue is taken back').toBe('F5');
+    expect(t.e.guardRedraws).toBe(1);
+    // the GPU still busy, nothing new to show: not drawn again
+    t.frame();
+    expect(t.r.drawn.slice(draws)).toEqual(['|P5', '|F5']);
     t.r.busy = false;
     t.frame();
-    expect(t.r.drawn.slice(draws).every((d) => d === '|F5')).toBe(true);
-    expect(t.r.drawn).not.toContain('|P5');
+    expect(t.r.drawn.slice(draws).every((d, i) => i === 0 || d === '|F5')).toBe(true);
   });
 
   it("a GO that reaches the link while a frame draws the replaced cue's upgrade: the frame is drawn again without it", async () => {

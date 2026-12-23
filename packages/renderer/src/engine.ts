@@ -221,6 +221,9 @@ export class RenderEngine {
   private readonly drawnVersion = new Float64Array(LAYERS.length);
   /** Whether the last drawn frame was within a fade of the layer (its end shows the content at full weight). */
   private readonly drawnFade = new Uint8Array(LAYERS.length);
+  /** Owner 2026-12-23T02:38Z: each layer's flip count (`LayerStack.flips`) and the cue marker at the last drawn frame. */
+  private readonly drawnFlips = new Float64Array(LAYERS.length);
+  private drawnMarker = -1;
   private readonly drawnVideo = new Int32Array(MAX_VIDEO_SLOTS);
   private readonly drawnGen = new Int32Array(MAX_VIDEO_SLOTS);
   private readonly drawnClear = new Float32Array(4);
@@ -755,25 +758,23 @@ export class RenderEngine {
       this.clock.tick(ts);
       return;
     }
-    // close-016 leak: the GPU still runs the last drawn frame (or a picture scaled on receipt): this frame is not drawn.
-    // The layers have ticked (a flip due now is made and shows with the next drawn frame, at most one GPU frame later,
-    // as it reached the screen behind the GPU's queue before); a GO that arrived meanwhile takes this frame's flips back
-    // as `guardFrame` would. Up to the owner's floor (IDLE_REDRAW_MS since the last drawn frame), never on a new
-    // compositor's first frame. Measured (close-016 leak notes): without it a Canvas 2D output on SwiftShader queued GPU
-    // work faster than it ran, 20+ s behind after 10 s, and the GPU process grew with the queue (arm N 1080,
-    // 150-175 MB/min).
-    if (c === this.drawnBy && ts - this.drawnAt < IDLE_REDRAW_MS && c.gpuBusy?.()) {
+    // close-016 leak: the GPU still runs the last drawn frame (or a picture scaled on receipt): a frame that flips nothing
+    // (a running crossfade's next frame, an in-place fade, a video frame, an upload) is not drawn. The layers have ticked;
+    // the frame drawn once the GPU has caught up shows them as they are then. Up to the owner's floor (IDLE_REDRAW_MS
+    // since the last drawn frame), never on a new compositor's first frame. Measured (close-016 leak notes): without it a
+    // Canvas 2D output on SwiftShader queued GPU work faster than it ran, 20+ s behind after 10 s, and the GPU process
+    // grew with the queue (arm N 1080, 150-175 MB/min).
+    // Owner 2026-12-23T02:38Z "Draw GO frames at once": a frame that flips a layer or the cue marker (`flipShown`) is
+    // drawn now whatever the GPU's state (the fence is not even asked), as 0.15.0, so what the window reports live (the
+    // layers' keys, the cue marker) is what its canvas was last drawn with: no flip is made on a held frame. One frame
+    // per GO beyond the fence's one in flight; the crossfade frames after it wait as before (drawn at the GPU's pace,
+    // each at the weight of its own time): drawing them every frame queued the whole fade behind the GPU (a 1080
+    // crossfade 6.9-9.4 s behind after 1 s unfenced, gpu-assist.browser.test.ts), so its end showed seconds late.
+    if (c === this.drawnBy && ts - this.drawnAt < IDLE_REDRAW_MS && !this.flipShown() && c.gpuBusy?.()) {
+      // Nothing flipped on this frame (else it is drawn), so a GO that arrived meanwhile has nothing to take back.
       if (g) {
         g.stamp();
-        if (g.changed()) {
-          if (cp && this.flippedSinceCheckpoint()) {
-            for (let i = 0; i < this.layers.length; i++) this.layers[i]!.restore();
-            this.markerPending = this.cpMarkerPending;
-            this.markerLive = this.cpMarkerLive;
-            this.markerFlipAt = this.cpMarkerFlipAt;
-          }
-          g.apply();
-        }
+        if (g.changed()) g.apply();
       }
       if (cp) this.commitLayers();
       this.framesGpuHeld++;
@@ -850,6 +851,18 @@ export class RenderEngine {
     return true;
   }
 
+  /**
+   * Owner 2026-12-23T02:38Z: whether this frame shows a flip the last drawn frame does not (a layer flipped, its stand-in
+   * included, or the cue marker moved): such a frame is drawn at once, never held for the GPU. A flip taken back by
+   * the GO guard restores the count (`LayerStack.restore`), so it shows none.
+   */
+  private flipShown(): boolean {
+    /* @hot */
+    for (let i = 0; i < this.layers.length; i++)
+      if (this.layers[i]!.flips !== this.drawnFlips[i]) return true;
+    return this.markerLive !== this.drawnMarker;
+  }
+
   /** GateFix9: what the frame just drawn shows (`showsDrawn`). */
   private remember(c: Compositor, ts: number): void {
     /* @hot */
@@ -860,7 +873,9 @@ export class RenderEngine {
       this.drawnLive[i] = l.live;
       this.drawnVersion[i] = l.liveStack.version;
       this.drawnFade[i] = l.fading || l.refading ? 1 : 0;
+      this.drawnFlips[i] = l.flips;
     }
+    this.drawnMarker = this.markerLive;
     this.drawnVideo.set(this.video.version);
     this.drawnGen.set(this.video.gen);
     this.drawnClear.set(this.inputs.clear);
