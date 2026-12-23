@@ -192,6 +192,59 @@ describe('GpuFence (close-016 leak)', () => {
     expect(f.lagMs).toBe(16);
   });
 
+  // close-016 r12 (owner 2026-12-23T02:38Z "Draw GO frames at once"): a frame that flips or draws a fade (new pictures,
+  // two sources mixed) runs far longer on the GPU than an idle redraw (r12 diag, SwiftShader on two CPUs: idle lag
+  // 17-56 ms, the flip frame and the fade frames after it 120-295 ms). The lead of a fade is its frames' lag.
+  it('fadeLagMs: measured only on frames marked as drawing a flip or a fade; an idle frame measures lagMs alone', async () => {
+    const { f, syncs, clock } = fence();
+    expect(f.fadeLagMs).toBe(0);
+    expect(f.fadeMeasured).toBe(false);
+    f.mark();
+    await tick();
+    clock.now = 16;
+    syncs[0]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(f.lagMs).toBe(16);
+    expect(f.measured).toBe(true);
+    expect(f.fadeMeasured, 'an idle frame says nothing of a fade frame').toBe(false);
+    expect(f.fadeLagMs).toBe(0);
+    clock.now = 100;
+    f.mark(undefined, true, true);
+    await tick();
+    clock.now = 140;
+    expect(f.busy()).toBe(true);
+    clock.now = 180;
+    expect(f.busy()).toBe(true);
+    clock.now = 220;
+    syncs[1]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(f.fadeLagMs).toBe(120);
+    expect(f.fadeMeasured).toBe(true);
+    expect(f.lagMs, 'a fade frame is a frame').toBe(120);
+    // a plain frame after it leaves the fade lag as it was
+    clock.now = 300;
+    f.mark();
+    await tick();
+    clock.now = 310;
+    syncs[2]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(f.lagMs).toBe(10);
+    expect(f.fadeLagMs).toBe(120);
+    // a fade frame that renews a plain mark still running is measured as a fade frame, from its own mark
+    clock.now = 400;
+    f.mark();
+    await tick();
+    clock.now = 410;
+    f.mark(undefined, true, true);
+    await tick();
+    clock.now = 450;
+    expect(f.busy()).toBe(true);
+    clock.now = 490;
+    syncs[4]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(f.fadeLagMs).toBe(80);
+  });
+
   // close-016 r12: `running` is `busy` for what is not a held frame (a poll on a frame not drawn, a GPU copy waiting for
   // the GPU): the same states and lag, no frame counted as held, never past FENCE_GIVE_UP_MS.
   it('running: the GPU still runs the last marked frame, polled as busy but counting no held frame', async () => {
@@ -320,6 +373,33 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
     expect(c.gpuBusy()).toBe(false);
   });
 
+  it('close-016 r12: marks a frame that flips or draws a fade as a fade frame (its lag leads the fades), an idle one not', () => {
+    const marks: [boolean, boolean][] = [];
+    const f = {
+      mark: (_src: unknown, renew = false, fade = false) => marks.push([renew, fade]),
+      busy: () => false,
+      alive: true,
+    } as unknown as GpuFence;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: f, upload: null, side: null });
+    const idle = inputs();
+    c.draw(idle);
+    const flip = inputs();
+    flip.flipFrame = true;
+    c.draw(flip);
+    const fade = inputs();
+    const ls = fade.layers[LAYER_INDEX.slide]!;
+    ls.offer({ key: 'B', kind: SRC_BITMAP, bitmap: bm('b') as unknown as ImageBitmap });
+    ls.requestFlip('B', 100, 300, 0);
+    ls.tick(100, 16);
+    fade.now = 150;
+    c.draw(fade);
+    expect(marks).toEqual([
+      [false, false],
+      [true, true],
+      [false, true],
+    ]);
+  });
+
   // close-016 r12: a frame drawn while the GPU still runs the last one reaches the screen about the fence's lag later
   // (measured, `GpuFence.lagMs`): a crossfade is drawn at the weight of that time, so on a GPU that runs a few frames a
   // second the first frames of a fade from black are not near-black frames that stay up for a GPU frame each. No fence
@@ -355,13 +435,23 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
       f.now = 110;
       return { f, ls };
     };
-    const lagged = (lagMs: number) =>
-      ({ mark: () => undefined, busy: () => false, lagMs, alive: true }) as unknown as GpuFence;
+    // The lead is the lag of frames that draw a flip or a fade (`fadeLagMs`); an idle frame's lag (`lagMs`, here 30 ms,
+    // measured) is not used: r12 diag, a flip frame drawn 33 ms ahead (the idle lag) stayed near-black on the screen.
+    const lagged = (fadeLagMs: number) =>
+      ({
+        mark: () => undefined,
+        busy: () => false,
+        lagMs: 30,
+        measured: true,
+        fadeLagMs,
+        alive: true,
+      }) as unknown as GpuFence;
     // close-016 r12: a fence that has not measured its GPU's lag yet (`measured` false: a window's first GO can come
     // before any frame's GPU time was seen; r12 diag: the first GO of a fresh Canvas 2D window drew its flip frame at
     // weight 0 and the screen stayed black 1.9 s after it) draws as far ahead as the lead goes.
-    const unmeasured = { ...lagged(0), measured: false } as unknown as GpuFence;
-    const measured0 = { ...lagged(0), measured: true } as unknown as GpuFence;
+    const unmeasured = { ...lagged(0), fadeMeasured: false } as unknown as GpuFence;
+    const measured0 = { ...lagged(0), fadeMeasured: true } as unknown as GpuFence;
+    const idleOnly = { ...lagged(0), lagMs: 30, measured: true, fadeMeasured: false } as unknown as GpuFence;
     for (const [assist, at] of [
       [NO_ASSIST, 110],
       [{ fence: lagged(0), upload: null }, 110],
@@ -369,6 +459,7 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
       [{ fence: lagged(150), upload: null }, 260],
       [{ fence: lagged(5000), upload: null }, 110 + LEAD_MAX_MS],
       [{ fence: unmeasured, upload: null }, 110 + LEAD_MAX_MS],
+      [{ fence: idleOnly, upload: null }, 110 + LEAD_MAX_MS],
     ] as const) {
       alphas.length = 0;
       const { f, ls } = fading();

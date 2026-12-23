@@ -368,12 +368,13 @@ export class Canvas2DCompositor implements Compositor {
     /* @hot */
     this.held = f.layers;
     const fence = this.assist.fence;
-    // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes.
+    // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes. The lag is
+    // that of frames that draw a flip or a fade (`GpuFence.fadeLagMs`): an idle redraw's is far shorter.
     this.lead =
       fence?.alive === true
-        ? fence.measured === false
+        ? fence.fadeMeasured === false
           ? LEAD_MAX_MS
-          : Math.min(fence.lagMs, LEAD_MAX_MS)
+          : Math.min(fence.fadeLagMs, LEAD_MAX_MS)
         : 0;
     const ctx = this.ctx;
     ctx.globalAlpha = 1;
@@ -412,8 +413,12 @@ export class Canvas2DCompositor implements Compositor {
       ctx.fillRect(0, 0, 1, 1);
     }
     // close-016 leak: fence the frame's GPU work (the engine draws no new frame until it has run). A frame that flips
-    // (drawn whatever the GPU's state, close-016 r12) is fenced in place of an older frame still running.
-    fence?.mark(undefined, f.flipFrame === true);
+    // (drawn whatever the GPU's state, close-016 r12) is fenced in place of an older frame still running; a frame that
+    // flips or draws a fade is marked as such (its GPU time leads the fades, `GpuFence.fadeLagMs`).
+    if (fence) {
+      const flip = f.flipFrame === true;
+      fence.mark(undefined, flip, flip || this.fadesRunning(f.layers));
+    }
   }
 
   private drawLayer(ls: LayerStack<ImageBitmap>, f: FrameInputs): void {

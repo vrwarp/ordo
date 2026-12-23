@@ -93,6 +93,16 @@ export class GpuFence {
    * later (the Canvas 2D compositor's lead): a window's first GO can come before any frame's GPU time was seen.
    */
   measured = false;
+  /**
+   * close-016 r12: `lagMs` and `measured` for frames marked as drawing a flip or a fade (`mark`'s `fade`), the frames a
+   * crossfade's lead is for. Such a frame runs far longer on the GPU than an idle redraw (new pictures, two sources
+   * mixed; r12 diag, SwiftShader on two CPUs: idle 17-56 ms, flip and fade frames 120-295 ms): led by the idle lag, a
+   * fade from black's flip frame was drawn near-black and stayed up for its whole GPU time after the cue was reported.
+   */
+  fadeLagMs = 0;
+  fadeMeasured = false;
+  /** close-016 r12: whether the frame fenced now (the newest mark) draws a flip or a fade. */
+  private markedFade = false;
 
   private readonly d: FenceDeps;
 
@@ -140,6 +150,10 @@ export class GpuFence {
         if (now - Math.max(this.polledAt, this.markedAt) <= LAG_POLL_MS) {
           this.lagMs = now - this.markedAt;
           this.measured = true;
+          if (this.markedFade) {
+            this.fadeLagMs = this.lagMs;
+            this.fadeMeasured = true;
+          }
         }
         return false;
       }
@@ -159,8 +173,9 @@ export class GpuFence {
    * mark adds nothing, unless `renew` (close-016 r12: a frame that flips, drawn whatever the GPU's state): the fence
    * then follows this frame in place of the older one (the GPU runs them in order), so the next frames wait for it and
    * at most one frame's work is queued ahead of the GPU, as before. FENCE_GIVE_UP_MS still counts from the oldest mark.
+   * `fade`: the frame draws a flip or a fade (its GPU time is measured as `fadeLagMs` too).
    */
-  mark(src?: ImageBitmap, renew = false): void {
+  mark(src?: ImageBitmap, renew = false, fade = false): void {
     /* @hot */
     if (this.dead) return;
     const now = this.d.now();
@@ -178,6 +193,7 @@ export class GpuFence {
     } else this.since = now;
     this.cropping = true;
     this.markedAt = now;
+    this.markedFade = fade;
     let p: Promise<{ close(): void }>;
     try {
       p = this.d.crop(src);
