@@ -41,21 +41,21 @@ describe('line-art-holes.pptx (the golden-pptx guard deck)', () => {
   });
 
   it('is in the manifest with its generator instead of a source URL', () => {
-    const manifest = JSON.parse(readFileSync(join(root, 'golden-pptx/manifest.json'), 'utf8')) as {
+    const manifest = JSON.parse(readFileSync(join(root, 'reference/golden-pptx/manifest.json'), 'utf8')) as {
       rel_path: string;
       generator?: string;
       source_url?: string;
       slide_count: number;
       file_size_bytes: number;
     }[];
-    const entry = manifest.find((e) => `golden-pptx/${e.rel_path}` === LINE_ART_HOLES_PATH);
+    const entry = manifest.find((e) => `reference/golden-pptx/${e.rel_path}` === LINE_ART_HOLES_PATH);
     expect(entry).toMatchObject({
       generator: 'tools/pptx-fidelity/src/gen/line-art-holes.ts',
       slide_count: 1,
       file_size_bytes: readFileSync(file).length,
     });
     expect(entry).not.toHaveProperty('source_url');
-    expect(readFileSync(join(root, 'golden-pptx/README.md'), 'utf8')).toContain(
+    expect(readFileSync(join(root, 'reference/golden-pptx/README.md'), 'utf8')).toContain(
       '| [`line-art-holes.pptx`](challenging-features/custom-geometry/line-art-holes.pptx) |',
     );
   });

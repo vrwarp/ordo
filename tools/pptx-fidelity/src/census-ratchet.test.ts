@@ -150,11 +150,13 @@ describe('golden-pptx census ratchet', () => {
 
   it('the committed baseline covers the whole corpus manifest', () => {
     const b = JSON.parse(readFileSync(join(here, '..', 'golden-census-baseline.json'), 'utf8')) as Baseline;
-    const manifest = JSON.parse(readFileSync(join(here, '../../../golden-pptx/manifest.json'), 'utf8')) as
-      | { rel_path?: string }[]
-      | Record<string, { rel_path?: string }>;
+    const manifest = JSON.parse(
+      readFileSync(join(here, '../../../reference/golden-pptx/manifest.json'), 'utf8'),
+    ) as { rel_path?: string }[] | Record<string, { rel_path?: string }>;
     const entries = Array.isArray(manifest) ? manifest : Object.values(manifest);
-    const decks = entries.map((e) => (e.rel_path ?? '').replace(/^golden-pptx\//, '').replaceAll('/', '__'));
+    const decks = entries.map((e) =>
+      (e.rel_path ?? '').replace(/^(?:reference\/)?golden-pptx\//, '').replaceAll('/', '__'),
+    );
     expect(decks.length).toBeGreaterThan(100);
     for (const d of decks) expect(b.decks, d).toHaveProperty([d]);
   });

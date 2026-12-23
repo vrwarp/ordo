@@ -220,7 +220,7 @@ pnpm --filter @ordo/pptx-fidelity census:ratchet            # compare; exit 1 on
 pnpm --filter @ordo/pptx-fidelity census:ratchet -- --write # record golden-census-baseline.json
 ```
 
-`src/census-ratchet.ts` runs the census over the committed public corpus (`golden-pptx/`, 113 decks, 1,072
+`src/census-ratchet.ts` runs the census over the committed public corpus (`reference/golden-pptx/`, 113 decks, 1,072
 shown slides, about 15 s here) and compares it with `golden-census-baseline.json`: per deck, each shown
 slide's number, class, class in the hub, reasons and (baseline version 2) `budgetLegacy`. A slide whose class or
 hub class got worse (native < hybrid < picture), a shown slide that is gone, a deck of the baseline that is
@@ -233,11 +233,11 @@ back. The census goes to `test-results/census-golden.jsonl` and the comparison t
 ### The guard deck (generated)
 
 ```
-pnpm --filter @ordo/pptx-fidelity gen:line-art-holes             # write golden-pptx/.../line-art-holes.pptx
+pnpm --filter @ordo/pptx-fidelity gen:line-art-holes             # write reference/golden-pptx/.../line-art-holes.pptx
 pnpm --filter @ordo/pptx-fidelity gen:line-art-holes -- --check  # exit 1 when the committed deck differs
 ```
 
-`golden-pptx/challenging-features/custom-geometry/line-art-holes.pptx` is written by `src/gen/line-art-holes.ts`
+`reference/golden-pptx/challenging-features/custom-geometry/line-art-holes.pptx` is written by `src/gen/line-art-holes.ts`
 (raw XML from `@ordo/pptx-scene` `test-util.ts`, `lineArtPath`), never downloaded: three line-art paths like the
 leaf template's (320 holes, 9,605 points, even-odd ink about 0.23 of their boxes; one turned in an unevenly
 scaled group) that pass the slide's drawing budget together, so the census ratchet sees what a drawer without a

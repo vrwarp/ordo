@@ -416,12 +416,25 @@ test("E8 a slide kept in a slide file is made from its full copy and uploaded un
       'the file-form slide is made',
       (s) => s.slides[`${p.id}/s8`]?.state === 'ready',
     );
-    console.log(`E8 file-form picture (1,357 shapes) made and listed after ${Date.now() - t0} ms`);
+    console.log(
+      `E8 file-form picture (1,357 shapes) made and listed after ${Date.now() - t0} ms; PUTs ${JSON.stringify(puts)}`,
+    );
     expect(done.slides[`${p.id}/s8`]!.key).toBe(key8);
-    expect(puts).toEqual([
+    // This page also makes what the earlier tests left unmade on the hub (E5's stopped key, E6's), in an order of
+    // its own, so a PUT of theirs can land before s8 reads ready. Judged here: s8's own PUTs, and that every PUT is
+    // under a key the hub lists (none under a key of the page's making).
+    expect(puts.filter((x) => x.key === key8)).toEqual([
       { size: 1920, key: key8 },
       { size: 640, key: key8 },
     ]);
+    const all = (await (await api.get('presentations')).json()) as { id: string }[];
+    const hubKeys = new Set(
+      (await Promise.all(all.map((x) => listing(x.id)))).flatMap((l) => l.keys.map((k) => k.key)),
+    );
+    expect(
+      puts.filter((x) => !hubKeys.has(x.key)),
+      'PUTs under a key the hub does not list',
+    ).toEqual([]);
     const row = await rowOf(p.id, key8);
     expect([...(row?.sizes ?? [])].sort((a, b) => a - b)).toEqual(SIZES);
     expect((await listing(p.id)).failures).toEqual([]);

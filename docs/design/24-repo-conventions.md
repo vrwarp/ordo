@@ -20,7 +20,8 @@ ordo/
     geom-gen/       preset geometry generator and its golden
     golden-docker.sh, golden-from-artifact.sh   renderer goldens in the pinned container (design/23)
     *.py            the golden-pptx downloader and manifest builder (refresh tools; never run in CI)
-  golden-pptx/      public decks for the census ratchet (sources and takedown notice in its README)
+  reference/
+    golden-pptx/    public decks for the census ratchet (sources and takedown notice in its README)
   e2e/              Playwright specs (tsconfig.e2e.json)
   docs/             this suite
   .github/workflows/ci.yml, docker-pr.yml, docker-publish.yml, pages.yml, audit.yml, shell-build.yml

@@ -55,12 +55,12 @@ const GOLDEN: Record<string, string> = {
 
 const ROOT = join(import.meta.dirname, '../../..');
 type Deck = { rel_path: string; features?: string[] };
-const manifest = existsSync(join(ROOT, 'golden-pptx/manifest.json'))
-  ? (JSON.parse(readFileSync(join(ROOT, 'golden-pptx/manifest.json'), 'utf8')) as Deck[])
+const manifest = existsSync(join(ROOT, 'reference/golden-pptx/manifest.json'))
+  ? (JSON.parse(readFileSync(join(ROOT, 'reference/golden-pptx/manifest.json'), 'utf8')) as Deck[])
   : [];
 export const GOLDEN_FONT_DECKS = manifest
   .filter((d) => d.features?.includes('embeddedFont') && !d.rel_path.startsWith('church-sermons/'))
-  .map((d) => join(ROOT, 'golden-pptx', d.rel_path));
+  .map((d) => join(ROOT, 'reference/golden-pptx', d.rel_path));
 const haveGolden = GOLDEN_FONT_DECKS.length > 0 && GOLDEN_FONT_DECKS.every((p) => existsSync(p));
 
 export type Decoder = typeof eotTask;

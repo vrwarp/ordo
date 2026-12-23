@@ -7,7 +7,7 @@
       "!**/node_modules",
       "!**/*.gen.ts",
       "!tools/fixtures/out",
-      "!golden-pptx",
+      "!reference",
       "!tools/corpus_manifest_input.json",
       "!reference/3p-pptx-goldens-corpus/manifest.json",
       "!reference/3p-pptx-goldens-corpus/sources/soundteaching-links.json",
