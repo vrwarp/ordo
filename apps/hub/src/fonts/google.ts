@@ -53,6 +53,18 @@ export function cssUrl(family: string, weight: number): string {
   return `https://fonts.googleapis.com/css2?family=${fam}:wght@${weight}&display=swap`;
 }
 
+/**
+ * Families whose one Google weight, served as 400, is drawn as the bold. Bebas Neue 2.000 is the old Bebas Neue Bold: the
+ * same stems (0.110 em), the widths within 0.5 %. Listed as 400, bold text would be thickened by the browser once more.
+ * The file calls itself 400, so only its name tells.
+ */
+const DRAWN_BOLD: ReadonlySet<string> = new Set(['bebas neue']);
+
+/** The weight a Google face is stored under: what it looks like, where that is not what Google calls it. */
+export function storedWeight(family: string, weight: number): number {
+  return weight === 400 && DRAWN_BOLD.has(family.trim().toLowerCase()) ? 700 : weight;
+}
+
 export type ParsedFace = {
   family: string;
   style: 'normal' | 'italic';

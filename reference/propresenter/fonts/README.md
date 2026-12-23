@@ -100,7 +100,8 @@ no fault, and `tools/pro7-fidelity --extra-faces` cannot judge them.
 
 **The three decks with `BebasNeueBook` in `font-matches.csv` do not use the Bebas Neue Book match.** The name stands only in
 the font table of their RTF. The text's own attributes say `BebasNeueBold`, family `Bebas Neue`, bold, so the import makes
-them Bebas Neue 700. That family is on Google Fonts, and the import card offers its download.
+them Bebas Neue 700. That family is on Google Fonts, and the import card offers its download. Google's one weight says 400
+but is the old Bold (the same stems, widths within 0.5 %), so the hub stores it as 700 and a browser does not thicken it.
 
 The matches change nothing for a church that never had the font and is used to Helvetica: like every match, they are added only
 when asked for.

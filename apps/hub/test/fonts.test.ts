@@ -4,9 +4,9 @@ import type { Font } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FetchLike } from '../src/config.ts';
-import { cssUrls, parseFontCss, searchGoogleFonts } from '../src/fonts/google.ts';
+import { cssUrls, parseFontCss, searchGoogleFonts, storedWeight } from '../src/fonts/google.ts';
 import { faceFromFilename, readFontFace } from '../src/fonts/sfnt.ts';
-import { type Client, EDIT_PIN, login, startHub, type TestHub } from './helpers.ts';
+import { type Client, EDIT_PIN, login, startHub, type TestHub, tempDir } from './helpers.ts';
 
 const DEJAVU = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const DEJAVU_BOLD = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
@@ -227,5 +227,72 @@ describe('fonts API', () => {
     const f2 = await ed.json<Job>(`/jobs/${j2.id}`);
     expect(f2.state).toBe('failed');
     expect(f2.error).toMatch(/no family "Nope Font"/);
+  });
+
+  it('stores Bebas Neue, whose one Google weight is drawn bold, as 700, and an earlier download too', async () => {
+    const css = (n: string, range: string) =>
+      `@font-face { font-family: 'Bebas Neue'; font-style: normal; font-weight: 400; src: url(https://fonts.gstatic.com/s/bebasneue/${n}.woff2) format('woff2'); unicode-range: ${range}; }`;
+    const body = `${css('ext', 'U+100-2BA')}\n${css('latin', 'U+0-FF')}`;
+    const fetch: FetchLike = async (url, init) => {
+      if (!url.startsWith('https://fonts.googleapis.com/css2?family=Bebas+Neue')) return fakeFetch(url, init);
+      return { ok: true, status: 200, text: async () => body, arrayBuffer: async () => new ArrayBuffer(0) };
+    };
+    const dataDir = tempDir();
+    const rows = async (h: TestHub) =>
+      (await (await login(h.url, EDIT_PIN)).json<Font[]>('/fonts')).filter((f) => f.family === 'Bebas Neue');
+    const seen = (fonts: Font[]) => fonts.map((f) => `${f.weight} ${f.unicodeRange}`).sort();
+    let h = await startHub({ fetch, dataDir });
+    try {
+      const c = await login(h.url, EDIT_PIN);
+      await c.json<Job>('/fonts/google', { method: 'POST', json: { family: 'Bebas Neue' } });
+      await h.jobs.idle();
+      const now = await rows(h);
+      expect(seen(now)).toEqual(['700 U+0-FF', '700 U+100-2BA']);
+      // As an older hub stored them, beside an upload of the same family, which keeps its weight.
+      for (const f of now) {
+        h.lib.deleteFont(f.id);
+        h.lib.upsertFont({ ...f, weight: 400 });
+      }
+      h.lib.upsertFont({
+        family: 'Bebas Neue',
+        weight: 400,
+        style: 'normal',
+        file: now[0]!.file,
+        source: 'upload',
+      });
+      const seq = h.lib.seq();
+      await h.cleanup();
+      h = await startHub({ fetch, dataDir });
+      const fixed = await rows(h);
+      const ids = (fonts: Font[]) =>
+        fonts
+          .filter((f) => f.source === 'google')
+          .map((f) => f.id)
+          .sort();
+      expect(ids(fixed)).toEqual(ids(now));
+      expect(seen(fixed)).toEqual(['400 undefined', '700 U+0-FF', '700 U+100-2BA']);
+      expect(h.lib.seq()).toBeGreaterThan(seq);
+      const c2 = await login(h.url, EDIT_PIN);
+      for (const f of fixed) expect((await c2.fetch(`/files/${f.file.hash}`)).status).toBe(200);
+      // Downloaded again: the same faces, none left over.
+      await c2.json<Job>('/fonts/google', { method: 'POST', json: { family: 'Bebas Neue' } });
+      await h.jobs.idle();
+      expect(seen(await rows(h))).toEqual(seen(fixed));
+      // An old row beside the church's own Bold (no unicode-range either) leaves the Bold alone.
+      for (const f of await rows(h)) h.lib.deleteFont(f.id);
+      const own = { family: 'Bebas Neue', style: 'normal' as const, file: now[0]!.file };
+      h.lib.upsertFont({ ...own, weight: 400, source: 'google' });
+      h.lib.upsertFont({ ...own, weight: 700, source: 'upload' });
+      await h.cleanup();
+      h = await startHub({ fetch, dataDir });
+      expect((await rows(h)).map((f) => `${f.weight} ${f.source}`).sort()).toEqual([
+        '400 google',
+        '700 upload',
+      ]);
+    } finally {
+      await h.cleanup();
+    }
+    expect(storedWeight('Lato', 400)).toBe(400);
+    expect(storedWeight('Bebas Neue Book', 400)).toBe(400);
   });
 });

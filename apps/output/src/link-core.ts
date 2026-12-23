@@ -2586,7 +2586,11 @@ export class LinkCore {
     // Fonts go to the asset worker before any text job (its queue is ordered).
     // B3: the presentations with a deck-embedded face listed: their slides are drawn in their scope (`slideFontScope`).
     this.scopedPresentations = new Set([...fonts.values()].flatMap((f) => (f.scope ? [f.scope] : [])));
-    const fsig = [...fonts.keys()].sort().join(',');
+    // The weight and style too: a face can be listed under another weight on the same file (`storedWeight`, the hub).
+    const fsig = [...fonts]
+      .map(([k, f]) => `${k}|${f.weight}|${f.style}`)
+      .sort()
+      .join(',');
     if (fsig !== this.fontsSig && this.assetPort) {
       this.fontsSig = fsig;
       const matched = new Set<string>();

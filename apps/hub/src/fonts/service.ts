@@ -11,7 +11,7 @@ import type { Change, Library } from '../library.ts';
 import { cpuPool, WorkerStartError } from '../pool.ts';
 import { extOf, readHead, sniff, type Store } from '../store.ts';
 import { type BundledResult, registerBundledFonts } from './bundled.ts';
-import { fetchFamilyCss, parseFontCss } from './google.ts';
+import { fetchFamilyCss, parseFontCss, storedWeight } from './google.ts';
 import { includedFontsDir } from './included.ts';
 import { matchFiles } from './match.ts';
 import { type FontFace, faceFromFilename, readFontFace } from './sfnt.ts';
@@ -83,6 +83,7 @@ export class FontService {
     jobs.register<{ family: string }>(FONT_MATCH_JOB, (ctx) => this.matchJob(ctx));
     this.bundled = cfg.fontsDir ? this.registerBundled(cfg.fontsDir) : Promise.resolve(undefined);
     this.orphansDropped = this.dropOrphanScoped();
+    this.relabelGoogle();
     // What the last run had still to release; a service may run with it, which is not known yet.
     this.leave(JSON.parse(lib.refs.meta(LEAVING_KEY) ?? '[]') as string[]);
     this.matchesDropped = this.dropBrokenMatches();
@@ -224,6 +225,33 @@ export class FontService {
       this.log.warn({ err: (e as Error).message }, 'files of dropped deck-embedded faces not released');
     }
     return gone.length;
+  }
+
+  /**
+   * Google faces downloaded before `storedWeight` knew their family get the weight they have now, on the same files and
+   * under the same ids (a running service's copy names them). The rows are replaced, not changed: `upsertFont` finds a
+   * face by its weight. One stays as it is where the library has that weight from elsewhere, such as an uploaded Bold.
+   */
+  private relabelGoogle(): void {
+    const rows = this.lib.libraryFonts();
+    const old = rows.filter((f) => {
+      const weight = f.source === 'google' ? storedWeight(f.family, f.weight) : f.weight;
+      return (
+        weight !== f.weight &&
+        !rows.some(
+          (r) => r.source !== 'google' && r.family === f.family && r.style === f.style && r.weight === weight,
+        )
+      );
+    });
+    if (!old.length) return;
+    this.change(() =>
+      old.map((f): Change => {
+        this.lib.deleteFont(f.id);
+        const font = this.lib.upsertFont({ ...f, weight: storedWeight(f.family, f.weight) });
+        return { kind: 'font', id: font.id, entity: font };
+      }),
+    );
+    this.log.info({ faces: old.length }, 'Google faces stored under the weight they are drawn in');
   }
 
   /** The start-up sweep of matches that cannot draw whole (`dropBrokenMatches`): how many families. */
@@ -412,7 +440,7 @@ export class FontService {
         byUrl.set(f.url, ref!);
         return this.upsert({
           family: f.family,
-          weight: f.weights[0]!,
+          weight: storedWeight(f.family, f.weights[0]!),
           style: f.style,
           file: ref!,
           source: 'google',

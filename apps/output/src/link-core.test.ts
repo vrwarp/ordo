@@ -3974,6 +3974,16 @@ describe('font matches on an output', () => {
     }
   });
 
+  it('a face listed under another weight on the same file is sent again', async () => {
+    const t = setup(net);
+    await t.core.start();
+    t.hub.emit('state', withFonts([font('Bebas Neue', 'bebas', 400)]));
+    await tick(40);
+    t.hub.emit('state', withFonts([font('Bebas Neue', 'bebas', 700)]));
+    await tick(40);
+    expect(lists(t).map(names)).toEqual([['Bebas Neue 400 bebas'], ['Bebas Neue 700 bebas']]);
+  });
+
   it('without a match the message is what it was: one row per file and family, no new field', async () => {
     const t = setup(net);
     await t.core.start();
