@@ -1,4 +1,5 @@
 import type { Slide } from '@ordo/domain';
+import type { InkScore } from './ink.ts';
 
 export type RgbaImage = {
   width: number;
@@ -29,7 +30,32 @@ export type Pro7FeatureTag =
   | 'rtfOutline'
   | 'textMargins'
   | 'textScaleToFit'
-  | 'untitledDoc';
+  | 'untitledDoc'
+  | Pro7ReferenceTag;
+
+/** Tags the reference mode adds (`reference-tags.ts`). */
+export type Pro7ReferenceTag =
+  | 'highlight'
+  | 'hollowText'
+  | 'textGradient'
+  | 'allCaps'
+  | 'letterSpacing'
+  | 'tightLines'
+  | 'underlineStrike'
+  | 'rotated'
+  | 'translucent'
+  | 'oneWordPerLine'
+  | 'singleLineText'
+  | 'scaleFontToFit'
+  | 'chords'
+  | 'linkedText'
+  | 'liveText'
+  | 'visibilityLink'
+  | 'windowsRtf'
+  | 'rtlText'
+  | 'cjkText'
+  | 'fontSubstituted'
+  | 'mediaPlaceholder';
 
 export type SlideDiagnosticSource = {
   slideNumber: number; // 1-based
@@ -38,6 +64,10 @@ export type SlideDiagnosticSource = {
   features: Pro7FeatureTag[];
   /** Sanitized raw protobuf cue/slide structure for subagent inspection. */
   pro7SlideJson: Record<string, unknown>;
+  /** The cue shows a camera or another live input behind the slide. */
+  liveInput?: boolean;
+  /** The decoded slide itself, byte fields included; never written to a report. */
+  baseSlide?: Record<string, unknown>;
 };
 
 export type BoxMae = {
@@ -61,11 +91,13 @@ export type SlideScore = {
   refPngPath: string;
   ordoPngPath: string;
   ms1920?: number;
+  /** The ink metric (reference mode). */
+  ink?: InkScore;
 };
 
 export type DeckScore = {
   name: string;
-  kind: 'sample' | 'synthetic';
+  kind: 'sample' | 'synthetic' | 'reference';
   title: string;
   slideCount: number;
   ssim: number;
@@ -80,6 +112,8 @@ export type FeatureCluster = {
   meanSsim: number;
   recoverableGain: number;
   worstSlide: { deck: string; n: number; ssim: number };
+  /** Mean ink score of its slides, when they have one (reference mode). */
+  meanInk?: number;
 };
 
 export type SummaryReport = {

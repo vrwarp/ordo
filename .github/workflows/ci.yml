@@ -298,6 +298,11 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: ProPresenter 7 synthetic visual fidelity ratchet
         run: pnpm --filter @ordo/pro7-fidelity start -- --corpus --out test-results/pro7-fidelity --baseline tools/pro7-fidelity/pro7-baseline.json --ratchet
+      # What ProPresenter itself drew: the subset of reference/propresenter (SUBSET_DECKS), a few minutes. The whole
+      # corpus is run by hand; its baseline is the same file (tools/pro7-fidelity/README.md "Baseline").
+      - name: ProPresenter 7 reference corpus ratchet (subset)
+        if: success() || failure()
+        run: pnpm --filter @ordo/pro7-fidelity start -- --reference --subset --out test-results/pro7-reference --baseline tools/pro7-fidelity/pro7-reference-baseline.json --ratchet
       # Every shown slide of the public corpus keeps its class, native and in the hub; no deck goes missing.
       - name: golden-pptx census ratchet
         if: success() || failure()
@@ -308,6 +313,7 @@ jobs:
           name: fidelity-results
           path: |
             test-results/pro7-fidelity
+            test-results/pro7-reference
             test-results/census-golden.jsonl
             test-results/census-ratchet.json
           retention-days: 7

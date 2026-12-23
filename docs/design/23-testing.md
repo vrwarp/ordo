@@ -480,6 +480,29 @@ The harness produces:
   that is the sample run's job. Local evaluation can additionally run against real exported
   `.proPlaylist` bundles via `--sample-dir <dir>`.
 
+### The reference corpus
+
+`--reference` scores the importer against ProPresenter itself: `reference/propresenter`, 104 public and hand-made
+decks (1,980 slides) with the PNG and the JPEG ProPresenter 22 exported for each slide. The tool's `README.md` has the
+protocol, the options and how to write the baseline; what matters for reading a result:
+
+- **Two scores.** Whole-slide SSIM, as above, and the ink score (`ink.ts`). Most of a lyric slide is empty, so a slide
+  with no text at all still has an SSIM above 0.9; the ink score looks only at what is drawn (block SSIM, coverage IoU,
+  colour per 32 px cell, ink box; a weighted geometric mean) and gives it 0. `ink.test.ts` holds the defects the first
+  import of the corpus had (white bands, solid for hollow text, wrong rotation) well below a 2 px shift.
+- **PNG for the content, JPEG for the backdrop.** The PNG export leaves out the slide's own colour, so ordo's backdrop
+  object (`origin.role` `bg`) is taken off before the comparison, and its colour is compared with the JPEG where nothing
+  covers it.
+- **What cannot be compared is masked or excluded for a named reason**, and the report counts every slide of the corpus:
+  the corpus has no media files, so missing pictures are given ProPresenter's own placeholder on both sides, or masked;
+  timers show arbitrary values; the export outlines every element with a data link in olive.
+- **Real faces.** Each family, weight and slope a run asks for is served by the file fontconfig has for it. A family the
+  reference Mac did not have was drawn in Helvetica there, and is drawn in Liberation Sans here; macOS faces with no equal
+  on Linux (Futura, Avenir) are reported, since their widths differ for no fault of the importer.
+- **One baseline**, `pro7-reference-baseline.json`, one line a deck, for the whole corpus. CI runs `--subset` (at most six
+  slides of each of `SUBSET_DECKS`) against it on every run; the whole corpus is run by hand before the baseline is
+  rewritten. A deck drawn with other font files than the baseline's gets three times the limits and is named in the log.
+
 ## The golden-pptx census ratchet
 
 `pnpm --filter @ordo/pptx-fidelity census:ratchet` (`tools/pptx-fidelity/src/census-ratchet.ts`) runs the

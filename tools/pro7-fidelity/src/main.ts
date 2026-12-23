@@ -13,6 +13,7 @@ import { extractDeckSlideSources } from './features.ts';
 import { decodePng, encodePng, readPng } from './png.ts';
 import { loadSampleBundle, prepareMediaPoster } from './posters.ts';
 import { compareBaseline } from './ratchet.ts';
+import { runReference } from './reference-run.ts';
 import { Pro7HeadlessRenderer } from './renderer.ts';
 import { scoreSlideImages } from './score.ts';
 import type { DeckScore, SlideScore, SummaryReport } from './types.ts';
@@ -62,6 +63,7 @@ function resolveUserPath(p: string, mustExist = false): string {
 
 async function main(): Promise<number> {
   const args = parseArgs(process.argv.slice(2));
+  if (args.reference) return runReference({ ...args, reference: args.reference }, resolveUserPath);
   const outDir = resolveUserPath(args.outDir);
   const cacheDir = join(outDir, '.cache');
   await mkdir(cacheDir, { recursive: true });
