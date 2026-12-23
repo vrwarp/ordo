@@ -130,7 +130,8 @@ export class Canvas2DCompositor implements Compositor {
   private gpuGone = false;
   /**
    * close-016 r12: how far ahead of the frame's time its crossfades are drawn: the fence's measured GPU lag (at most
-   * LEAD_MAX_MS), so a frame shows the weight of the time it reaches the screen. 0 without a fence (0.15.0).
+   * LEAD_MAX_MS; LEAD_MAX_MS until one is measured), so a frame shows the weight of the time it reaches the screen. 0
+   * without a fence (0.15.0).
    */
   private lead = 0;
 
@@ -350,7 +351,13 @@ export class Canvas2DCompositor implements Compositor {
     /* @hot */
     this.held = f.layers;
     const fence = this.assist.fence;
-    this.lead = fence?.alive === true ? Math.min(fence.lagMs, LEAD_MAX_MS) : 0;
+    // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes.
+    this.lead =
+      fence?.alive === true
+        ? fence.measured === false
+          ? LEAD_MAX_MS
+          : Math.min(fence.lagMs, LEAD_MAX_MS)
+        : 0;
     const ctx = this.ctx;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';

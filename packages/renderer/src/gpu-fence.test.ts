@@ -162,6 +162,7 @@ describe('GpuFence (close-016 leak)', () => {
   it('lagMs: a frame mark to its signal, measured only when polled frame by frame (a late first poll measures nothing)', async () => {
     const { f, syncs, clock } = fence();
     expect(f.lagMs).toBe(0);
+    expect(f.measured, 'nothing measured yet').toBe(false);
     f.mark();
     await tick();
     clock.now = 16;
@@ -172,6 +173,7 @@ describe('GpuFence (close-016 leak)', () => {
     syncs[0]!.signalled = true;
     expect(f.busy()).toBe(false);
     expect(f.lagMs).toBe(48);
+    expect(f.measured).toBe(true);
     // Idle: the next poll comes long after the frame (its GPU time is not known): nothing measured.
     clock.now = 1000;
     f.mark();
@@ -329,11 +331,18 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
     };
     const lagged = (lagMs: number) =>
       ({ mark: () => undefined, busy: () => false, lagMs, alive: true }) as unknown as GpuFence;
+    // close-016 r12: a fence that has not measured its GPU's lag yet (`measured` false: a window's first GO can come
+    // before any frame's GPU time was seen; r12 diag: the first GO of a fresh Canvas 2D window drew its flip frame at
+    // weight 0 and the screen stayed black 1.9 s after it) draws as far ahead as the lead goes.
+    const unmeasured = { ...lagged(0), measured: false } as unknown as GpuFence;
+    const measured0 = { ...lagged(0), measured: true } as unknown as GpuFence;
     for (const [assist, at] of [
       [NO_ASSIST, 110],
       [{ fence: lagged(0), upload: null }, 110],
+      [{ fence: measured0, upload: null }, 110],
       [{ fence: lagged(150), upload: null }, 260],
       [{ fence: lagged(5000), upload: null }, 110 + LEAD_MAX_MS],
+      [{ fence: unmeasured, upload: null }, 110 + LEAD_MAX_MS],
     ] as const) {
       alphas.length = 0;
       const { f, ls } = fading();

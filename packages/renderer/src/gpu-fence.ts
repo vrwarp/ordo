@@ -88,6 +88,11 @@ export class GpuFence {
    * now reaches the screen about this much later.
    */
   lagMs = 0;
+  /**
+   * close-016 r12: whether `lagMs` has been measured. Until it has, a frame is taken to reach the screen LEAD_MAX_MS
+   * later (the Canvas 2D compositor's lead): a window's first GO can come before any frame's GPU time was seen.
+   */
+  measured = false;
 
   private readonly d: FenceDeps;
 
@@ -126,7 +131,10 @@ export class GpuFence {
       if (st === gl.SIGNALED) {
         gl.deleteSync(this.sync);
         this.sync = null;
-        if (now - Math.max(this.polledAt, this.markedAt) <= LAG_POLL_MS) this.lagMs = now - this.markedAt;
+        if (now - Math.max(this.polledAt, this.markedAt) <= LAG_POLL_MS) {
+          this.lagMs = now - this.markedAt;
+          this.measured = true;
+        }
         return false;
       }
     }
