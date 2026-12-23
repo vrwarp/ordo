@@ -129,6 +129,12 @@ for, beside those the machine has, marked as another family's (`substitute`), as
 `summary.json` of two runs, one without the option. The families stay in the report's list of substituted ones, the decks'
 fingerprints change, and `--write-baseline` is refused: a baseline says what the import draws by itself.
 
+It can judge a face only where the reference Mac had the font. It lacked TeX Gyre Adventor and Yu Gothic UI and drew
+Helvetica, so the product's matches for these two would score lower than the import draws by itself: leave them out of such
+a run. The match of Bebas Neue Book would change nothing: the decks with that name in their RTF ask for Bebas Neue
+(`reference/propresenter/fonts/README.md`, "Matches without a score"). The files of the matches that come with ordo,
+Century Gothic's among them, are in `apps/hub/assets/match-fonts`.
+
 Use one static file per weight. A variable font is refused: it is drawn at the weight it is registered with, so Geom as
 Avenir 400 would be Geom 400 and not 300.
 

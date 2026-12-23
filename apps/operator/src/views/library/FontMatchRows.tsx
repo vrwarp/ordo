@@ -6,6 +6,7 @@ import {
   type FontStand,
   fontKey,
   fontStand,
+  isOwnCopy,
   type MatchEntries,
   type MatchAll,
   matchAllOf,
@@ -21,6 +22,7 @@ import {
 } from '../../services/fontMatches.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { KeepFocus } from './FollowFocus.tsx';
 
 /** What adding a match changes, said before the click: it is never only this import. */
 export const MATCH_SCOPE_LINE = 'Applies to every presentation that uses these fonts, on every screen.';
@@ -40,11 +42,13 @@ export function MissingFonts(props: {
 }) {
   if (!props.families.length) return null;
   return (
-    <div className="col" style={{ gap: 8 }} data-missing-fonts>
+    <KeepFocus className="col" style={{ gap: 8 }} data-missing-fonts>
       {props.heading && <span>{props.heading}</span>}
       <ul className="font-rows">
         {props.families.map((f) => (
-          <li key={f}>{props.row ? props.row(f) : <>Upload {f} for exact line breaks.</>}</li>
+          <li key={f} tabIndex={-1}>
+            {props.row ? props.row(f) : <>Upload {f} for exact line breaks.</>}
+          </li>
         ))}
       </ul>
       {!!props.more && (
@@ -59,12 +63,12 @@ export function MissingFonts(props: {
           Upload fonts
         </a>
       </div>
-    </div>
+    </KeepFocus>
   );
 }
 
 /** What a list of missing fonts says beside its families. */
-type MissingFontRowsProps = {
+export type MissingFontRowsProps = {
   families: readonly string[];
   heading?: string;
   /** The heading once every family is drawn with a match of its own widths, so that no line breaks elsewhere. */
@@ -194,7 +198,7 @@ const uploadFor = (family: string, names: readonly string[] = []) =>
   `Upload ${family} for ${sameLineBreaks(family, names) ? 'the exact letters' : 'exact line breaks'}`;
 const uploadText = (family: string, names?: readonly string[]) => `${uploadFor(family, names)}.`;
 
-/** What a match on its way says in its row. */
+/** What a match on its way says in its row (the font itself, when that is what comes with ordo). */
 export function addingText(stand: Extract<FontStand, { k: 'adding' }>): string {
   return stand.waiting
     ? `${stand.names[0]} is added after the service ends.`
@@ -206,11 +210,13 @@ function standText(family: string, stand: FontStand): string | undefined {
     case 'real':
       return `${family} is on the hub now.`;
     case 'matched':
+      if (isOwnCopy(family)) return `${family} is drawn with the copy that comes with ordo.`;
       return `${family} is drawn with ${stand.names[0]} now. ${uploadText(family, stand.names)}`;
     case 'offer':
-      return `${uploadFor(family, stand.names)}, or use a close match from Google Fonts.`;
+      if (isOwnCopy(family)) return `${family} comes with ordo.`;
+      return `${uploadFor(family, stand.names)}, or use a close match ${stand.included ? 'that comes with ordo' : 'from Google Fonts'}.`;
     case 'adding':
-      return `${family}: ${addingText(stand)}`;
+      return isOwnCopy(family) ? addingText(stand) : `${family}: ${addingText(stand)}`;
     case 'closest':
       return `${family} is drawn with ${stand.name}, the closest free font. ${uploadText(family)}`;
     case 'none':
@@ -219,6 +225,12 @@ function standText(family: string, stand: FontStand): string | undefined {
 }
 
 const FAILED = { offer: 'add', adding: 'cancel', matched: 'stop using' } as const;
+
+/** What a button and its failure name: 'Geom for Avenir', or the font alone when the match is the font itself. */
+function matchText(family: string, stand: { k: string; names: readonly string[] }): string {
+  if (!isOwnCopy(family)) return `${stand.names[0]} for ${family}`;
+  return stand.k === 'matched' ? `ordo's copy of ${family}` : family;
+}
 
 /** The bar of a long download, and the reason of a failed press. */
 export function MatchTrouble({ family, stand }: { family: string; stand: FontStand }) {
@@ -230,7 +242,7 @@ export function MatchTrouble({ family, stand }: { family: string; stand: FontSta
       )}
       {stand.error && (
         <div className="banner red small" role="alert">
-          Could not {FAILED[stand.k]} {stand.names[0]} for {family}: {stand.error}
+          Could not {FAILED[stand.k]} {matchText(family, stand)}: {stand.error}
         </div>
       )}
     </>
@@ -249,7 +261,8 @@ export function MatchButton(props: {
   onUndo(): void;
 }) {
   const { family, stand } = props;
-  const name = stand.names[0]!;
+  const own = isOwnCopy(family);
+  const what = matchText(family, stand);
   const changed = useRef<{ k: string; at: number }>({ k: stand.k, at: 0 });
   useLayoutEffect(() => {
     if (changed.current.k !== stand.k) changed.current = { k: stand.k, at: Date.now() };
@@ -257,14 +270,16 @@ export function MatchButton(props: {
   const busy = (stand.k === 'adding' && !!stand.cancelling) || (stand.k === 'matched' && !!stand.undoing);
   const [text, label] =
     stand.k === 'offer'
-      ? [`Use ${name}`, `Use ${name} for ${family}`]
+      ? own
+        ? ['Use it', `Use it: ${family}`]
+        : [`Use ${stand.names[0]}`, `Use ${what}`]
       : stand.k === 'adding'
         ? stand.cancelling
-          ? ['Cancelling…', `Cancelling ${name} for ${family}`]
-          : ['Cancel', `Cancel adding ${name} for ${family}`]
+          ? ['Cancelling…', `Cancelling ${what}`]
+          : ['Cancel', `Cancel adding ${what}`]
         : stand.undoing
-          ? ['Undoing…', `Undoing ${name} for ${family}`]
-          : ['Undo', `Undo: stop using ${name} for ${family}`];
+          ? ['Undoing…', `Undoing ${what}`]
+          : ['Undo', `Undo: stop using ${what}`];
   return (
     <button
       type="button"

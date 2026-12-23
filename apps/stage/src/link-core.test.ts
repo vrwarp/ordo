@@ -396,9 +396,9 @@ describe('StageLinkCore', () => {
       await t.apply([REAL, AVENIR]);
       expect(t.sent()).toEqual(['Avenir geom', 'Avenir real']);
       expect(t.dropped()).toEqual([]);
-      t.core.onFontAck('real', true);
+      t.core.onFontAck(fontRowKey(REAL), true);
       expect(t.dropped()).toEqual([fontRowKey(AVENIR)]);
-      expect(t.core.diag().fonts).toEqual(['real']);
+      expect(t.core.diag().fonts).toEqual([fontRowKey(REAL)]);
       t.core.stop();
     });
 
@@ -416,17 +416,28 @@ describe('StageLinkCore', () => {
       t.core.stop();
     });
 
-    it('an ordinary face is sent as before, and never dropped', async () => {
-      const t = await stage([font('Avenir', 'real')]);
+    it('one uploaded file under two family names reaches the host twice, each under its own id', async () => {
+      const again = font('Avenir Next', 'real');
+      const t = await stage([font('Avenir', 'real'), again]);
+      expect(t.sent()).toEqual(['Avenir real', 'Avenir Next real']);
+      const ids = t.posted.flatMap((m) => (m.t === 'font' ? [m.font.id] : []));
+      expect(new Set(ids).size).toBe(2);
+      t.core.stop();
+    });
+
+    it('an ordinary face is sent without match fields, and never dropped', async () => {
+      const real = font('Avenir', 'real');
+      const t = await stage([real]);
       const f = t.posted.find((m) => m.t === 'font');
       expect(f?.t === 'font' ? Object.keys(f.font) : []).toEqual([
         'hash',
+        'id',
         'family',
         'weight',
         'style',
         'data',
       ]);
-      t.core.onFontAck('real', true);
+      t.core.onFontAck(fontRowKey(real), true);
       await t.apply([]);
       expect(t.dropped()).toEqual([]);
       t.core.stop();

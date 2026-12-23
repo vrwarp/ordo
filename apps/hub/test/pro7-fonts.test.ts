@@ -4,10 +4,11 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Font, Presentation, TextObject } from '@ordo/domain';
-import { DEFAULT_THEME, newId } from '@ordo/domain';
+import { DEFAULT_THEME, newId, standInNames } from '@ordo/domain';
 import { importPro7, type Pro7FontUse, remapMediaIds } from '@ordo/importers';
 import type { Job } from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { GOOGLE_FONTS } from '../src/fonts/google.ts';
 import { importPro7Batched, type Pro7Result } from '../src/imports.ts';
 import { pro7FontReport } from '../src/pro7Fonts.ts';
 import { type Client, EDIT_PIN, login, song, startHub, type TestHub } from './helpers.ts';
@@ -119,6 +120,25 @@ describe('pro7FontReport', () => {
       // Gelasio has Georgia's widths
       'font not available: Georgia, 1 text box in 1 presentation; drawn with Gelasio, its match, same line breaks. Upload the font.',
       'font not available: Optima, 1 text box in 1 presentation; drawn with another font, line breaks may differ. Upload the font.',
+    ]);
+  });
+
+  it('Bebas Neue is offered from Google Fonts, not drawn with the match of Bebas Neue Book', () => {
+    const rows = [
+      { family: 'Bebas Neue Book', weight: 400, standIn: { family: 'Bebas Neue Book', weight: 400 } },
+    ];
+    const r = pro7FontReport({
+      fonts: [font('Bebas Neue', ['BebasNeueBook'], 8)],
+      presentations: [deck(box('Bebas Neue', ['Liberation Sans']))],
+      library: LIBERATION,
+      google: GOOGLE_FONTS.map((f) => f.family),
+      matched: (family) => standInNames(rows, family)[0],
+    });
+    expect(r).toMatchObject({ missingFonts: ['Bebas Neue'], googleFonts: ['Bebas Neue'] });
+    expect(r.log.map((l) => l.message)).toEqual([
+      expect.stringMatching(
+        /^font not available: Bebas Neue \(BebasNeueBook\), .* download it from Google Fonts\.$/,
+      ),
     ]);
   });
 
@@ -252,6 +272,17 @@ describe('the pro7-import job', () => {
     expect(matched.log.join('\n')).toMatch(
       /not available: Avenir .*; drawn with Geom, its match, line breaks/,
     );
+    // the font itself, from ordo's own copy: nothing to upload and no other line breaks
+    const own = pro7FontReport({
+      fonts: [{ family: 'TeX Gyre Adventor', names: [], elements: 2, presentations: 1 }],
+      presentations: [],
+      library: ['Inter'],
+      matched: () => 'TeX Gyre Adventor',
+    });
+    expect(own.missingFonts).toEqual(['TeX Gyre Adventor']);
+    expect(own.log).toEqual([
+      { level: 'info', message: 'TeX Gyre Adventor: drawn with the copy that comes with ordo' },
+    ]);
 
     add('Avenir');
     add('Jost');

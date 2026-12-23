@@ -21,7 +21,7 @@ import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { navigate } from '../../useRoute.ts';
-import { MissingFontRows } from './FontMatchRows.tsx';
+import { ImportMissingFonts } from './Pro7MissingFonts.tsx';
 
 const stateTone = (s: Job['state']) => (s === 'done' ? 'green' : s === 'failed' ? 'red' : 'amber');
 const bannerClass = (tone: 'amber' | 'green' | 'red') =>
@@ -217,7 +217,7 @@ function NativeSummary(props: {
           {lo.detail && <div className="small">{lo.detail}</div>}
         </div>
       )}
-      <MissingFontRows families={r.missingFonts} />
+      <ImportMissingFonts families={r.missingFonts} />
       {approx.slides.length > 0 && (
         <details data-approximated>
           <summary>Approximated on {plural(approx.slides.length + approx.more, 'slide')}</summary>

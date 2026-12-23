@@ -20,7 +20,7 @@ import { RASTER_REIMPORT_LINE, rasterDrawnLine, holdsRaster } from '../../lib/pp
 import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
-import { MissingFontRows } from '../library/FontMatchRows.tsx';
+import { ImportMissingFonts } from '../library/Pro7MissingFonts.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { convertToSongAction } from './songActions.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
@@ -246,10 +246,10 @@ export function PptxReportView(props: {
           what ordo rebuilt. Reset a slide from PowerPoint, or re-import, to try again.
         </div>
       )}
-      <MissingFontRows
+      <ImportMissingFonts
         families={props.missingFonts}
-        heading="Fonts this hub does not have (lines can break elsewhere than in PowerPoint):"
-        headingSame="Fonts this hub does not have:"
+        heading="Fonts not uploaded to this hub (lines can break elsewhere than in PowerPoint):"
+        headingSame="Fonts not uploaded to this hub:"
         plain={(f) => f}
       />
       {approx.slides.length > 0 && (

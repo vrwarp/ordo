@@ -570,13 +570,17 @@ drops that row at start and the deck draws with the library's faces until it is 
 restores every other row as it was.
 
 **Font matches** (design/20 "Font matches"; the table is `packages/domain/src/standins.ts`). A match is a set of `Font`
-rows under the missing family's name, on files of another Google family, each with `standIn` (the family and weight
+rows under the missing family's name, on files of another free family, each with `standIn` (the family and weight
 the file is). They live in their own table, `stand_in_fonts` (migration 18), not in the library's `fonts`.
 - _Real fonts win._ `visibleFonts` leaves out a family's match, whole, as soon as the library has a face of that family
   from an upload, Google Fonts or the image; every list that draws goes through it. The rows stay, so deleting the real
   font brings the match back. The change batch that adds or removes the real face also carries the rows this hides or shows.
 - _The client names only the missing family._ The hub looks the faces up in its own table and answers `ready` when it has
   all of them.
+- _Files from Google Fonts, or from ordo._ A face the table marks `included` is read from `match-fonts` next to the bundle
+  (`apps/hub/assets/match-fonts` in the source tree, `fonts/included.ts`): the same job and commit, without any network. Its
+  rows have `source: 'bundled'`, but are a match like any other: added only when asked for, removed by family, never touched
+  by the registration of the image's bundled fonts. A missing file fails the job in plain words and stores nothing.
 - _One weight a request._ Asked for two weights, Google Fonts may answer with one variable file, which is drawn at the
   weight of its row (Geom 400 as Avenir 400, where the match is Geom 300). The job asks for each weight by itself
   (`wght@300`), and refuses a face of another weight and any file with an `fvar` table. Files come only from `https://fonts.gstatic.com`. A failure leaves no row and releases its files.
@@ -585,11 +589,15 @@ the file is). They live in their own table, `stand_in_fonts` (migration 18), not
 - _Removing also cancels._ `DELETE /fonts/matches/:family` withdraws the family's queued or running job, which ends `done`
   with `removed: true` in its result and leaves no rows. A job that waits for a service cannot be withdrawn before its end.
 - _The files of a removed match go later._ A Go live prepared just before still names them, so the hub keeps them for a
-  minute, or until the service that then runs has ended. The list of them survives a restart.
+  minute, or until the service that then runs has ended. The list of them survives a restart, and a release that fails is
+  tried again a minute later. A Go live from the hub's saved copy of a playlist, which may be older than that, leaves out a
+  match, whole, when one of its files is no longer in the data folder. The files are looked for when the copy is prepared
+  and again when it starts: if one went in between, the copy is prepared again without the match.
 - `DELETE /fonts/:id` of a match's row answers 409: a match is removed by family. At start the hub drops a match, whole,
   when one of its files is gone.
 - Go live ships the match of a family the playlist names. The output config carries one
-  only when a look, a theme or a stored presentation names the family, so a preview on an idle output draws with it too.
+  only when a look, a theme or a stored presentation names the family, so a preview on an idle output draws with it too. The
+  save that names such a family for the first time carries a font change, which makes running outputs ask again.
 - The pictures the hub makes of heavy PowerPoint shapes at import are kept for good, so they are drawn without matches.
 - `GET /capabilities` says `fontMatches: true`; without it (an older hub, the demo) the operator offers none.
 - Rollback: an older hub never reads the table, so text in the family draws as it did before the match.

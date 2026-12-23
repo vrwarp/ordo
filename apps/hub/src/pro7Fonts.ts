@@ -3,7 +3,7 @@
  * the library lacks, one log line per family whatever the number of slides, and the lists the import card reads.
  * Shared with the demo's service-worker hub (apps/demo/src/hub.ts), so nothing here may need Node.
  */
-import type { Presentation } from '@ordo/domain';
+import { drawnWithItself, type Presentation } from '@ordo/domain';
 import type { Pro7FontUse } from '@ordo/importers';
 import { logSafe, RESULT_FONTS } from '@ordo/importers/pptx-report.ts';
 import { metricCompatible } from '@ordo/renderer/text/fonts.ts';
@@ -53,7 +53,8 @@ function fallbackLists(presentations: readonly Pick<Presentation, 'sections'>[])
  * (Liberation Serif for Times New Roman) keeps its line breaks: an info line, not missing. What draws is the first
  * fallback the library has, as in `FontResolver.metricMatch`: a box's list serves its runs too, so a Times run in a
  * Helvetica box is drawn by Helvetica's. `google`: the families a download can be offered for. `matched`: the family
- * whose faces stand in for a missing one on this hub (a font match): it still is missing, and the log says what draws it.
+ * whose faces stand in for a missing one on this hub (a font match): it still is missing, and the log says what draws it;
+ * the family itself when its own font comes with ordo.
  */
 export function pro7FontReport(input: {
   fonts: readonly Pro7FontUse[];
@@ -89,6 +90,10 @@ export function pro7FontReport(input: {
       out.missingFonts.push(family);
       if (onGoogle) out.googleFonts.push(onGoogle);
     } else out.missingFontsMore++;
+    if (match && drawnWithItself(family, [logSafe(match, 100)])) {
+      out.log.push({ level: 'info', message: `${family}: drawn with the copy that comes with ordo` });
+      continue;
+    }
     const names = f.names.map((x) => logSafe(x, 100)).filter((x) => x && x.toLowerCase() !== k);
     const more = names.length - NAMES_SHOWN;
     const named = names.length

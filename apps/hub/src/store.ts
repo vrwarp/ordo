@@ -383,7 +383,13 @@ export class Store {
     const f = this.lib.getFile(hash);
     if (!f) return;
     this.lib.deleteFileRow(hash);
-    await rm(this.abs(f.path), { force: true });
+    try {
+      await rm(this.abs(f.path), { force: true });
+    } catch (e) {
+      // Still there: its row comes back, so another release finds it.
+      this.lib.addFile(f);
+      throw e;
+    }
   }
 
   /**

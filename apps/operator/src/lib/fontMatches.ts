@@ -8,6 +8,8 @@ import {
   type Font,
   type FontMatchFace,
   matchFor,
+  matchIncluded,
+  matchIsFont,
   matchNames,
   realFonts,
   standInNames,
@@ -51,8 +53,8 @@ export type FontStand =
       cancelling?: boolean;
       error?: string;
     }
-  /** A match can be used. */
-  | { k: 'offer'; names: string[]; error?: string }
+  /** A match can be used. `included`: its files come with ordo, so nothing is downloaded. */
+  | { k: 'offer'; names: string[]; included?: boolean; error?: string }
   /** A font of the hub draws it already, as closely as any free font. */
   | { k: 'closest'; name: string }
   /** Only the font itself helps. */
@@ -93,6 +95,7 @@ export function fontStand(
     return {
       k: 'offer',
       names: own,
+      ...(matchIncluded(match) ? { included: true } : {}),
       ...(entry?.phase === 'failed' ? { error: entry.error ?? 'unknown error' } : {}),
     };
   }
@@ -101,6 +104,20 @@ export function fontStand(
     return { k: 'closest', name: closest };
   return { k: 'none' };
 }
+
+/** The families only an upload or Google Fonts can help: neither matched nor drawn as closely as can be already. */
+export const mayBeOnGoogle = (families: readonly string[]): string[] =>
+  families.filter((f) => !matchFor(f) && !closestFor(f));
+
+/** Whether a family's match is the missing font itself (`matchIsFont`), which comes with ordo: no text says 'close'. */
+export function isOwnCopy(family: string): boolean {
+  const match = matchFor(family);
+  return !!match && matchIsFont(match);
+}
+
+/** What a matched family is drawn with, after 'drawn with': 'Geom and Nunito Sans', or the copy that comes with ordo. */
+export const drawnWithText = (family: string, names: readonly string[]): string =>
+  isOwnCopy(family) ? 'the copy that comes with ordo' : namesText(names);
 
 /**
  * Whether every font of a match has the missing family's own widths (Gelasio for Georgia): its lines break where the
@@ -185,8 +202,14 @@ export function matchedFamilies(fonts: readonly Font[]): MatchedFamily[] {
     .sort((a, b) => a.family.localeCompare(b.family));
 }
 
-/** A font's file in a message about files that are not here: a match by the font it is, with whose text it draws. */
+/**
+ * A font's file in a message about files that are not here: a match by the font it is, with whose text it draws (not when
+ * it is that font itself).
+ */
 export function fontFileName(f: Pick<Font, 'family' | 'weight' | 'style' | 'standIn'>): string {
-  if (f.standIn) return `${f.standIn.family} ${f.standIn.weight} (for ${f.family})`;
+  if (f.standIn) {
+    const file = `${f.standIn.family} ${f.standIn.weight}`;
+    return isOwnCopy(f.family) ? file : `${file} (for ${f.family})`;
+  }
   return `${f.family} ${f.weight}${f.style === 'italic' ? ' italic' : ''}`;
 }

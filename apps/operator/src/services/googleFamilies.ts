@@ -1,6 +1,6 @@
 /**
- * Which missing families Google Fonts has itself, for the Fonts page's 'Missing fonts' (an import's card reads it from
- * the job). The hub answers from its bundled list, without the internet, and the list never changes while it runs: each
+ * Which missing families Google Fonts has itself, for the Fonts page's 'Missing fonts' and a PowerPoint import's card and
+ * report (a ProPresenter import's card reads it from the job). The hub answers from its bundled list, without the internet, and the list never changes while it runs: each
  * family is asked for once.
  */
 import { api } from '@ordo/client';

@@ -6,7 +6,8 @@ import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { GoogleFontsDialog } from '../../components/FontPicker.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
-import { fontKey, matchedFamilies, namesText } from '../../lib/fontMatches.ts';
+import { drawnWithText, fontKey, isOwnCopy, matchedFamilies, mayBeOnGoogle } from '../../lib/fontMatches.ts';
+import { fileIsFamily, uploadedText } from '../../lib/fontFile.ts';
 import { missingLibraryFonts } from '../../lib/missingFonts.ts';
 import {
   addMatches,
@@ -21,12 +22,7 @@ import { useLive } from '../../state/live.ts';
 import { capOf, useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { FollowFocus, familyRow } from './FollowFocus.tsx';
-import {
-  MatchedFontsSection,
-  MatchSpecimen,
-  MissingFontsSection,
-  mayBeOnGoogle,
-} from './FontMatchSections.tsx';
+import { MatchedFontsSection, MatchSpecimen, MissingFontsSection } from './FontMatchSections.tsx';
 
 /**
  * Fonts on the hub: 2-pane docked Font Library & Live Specimen Inspector (prd/05, design/30). 'Hub Fonts' lists only
@@ -43,6 +39,12 @@ export function FontsTab() {
     'Amazing grace, how sweet the sound\nThat saved a wretch like me',
   );
   const fileRef = useRef<HTMLInputElement>(null);
+  /** The family whose 'Upload' opened the file chooser, if it was one family's. */
+  const uploadFor = useRef<string>(undefined);
+  const chooseFiles = (family?: string) => {
+    uploadFor.current = family;
+    fileRef.current?.click();
+  };
 
   const families = useMemo(() => {
     const m = new Map<string, Font[]>();
@@ -62,7 +64,7 @@ export function FontsTab() {
     const drawn = new Set(matched.map((m) => fontKey(m.family)));
     return missingLibraryFonts(presentations, fonts).filter((m) => !drawn.has(fontKey(m.family)));
   }, [presentations, fonts, matched]);
-  const google = useGoogleFamilies(mayBeOnGoogle(missing), full);
+  const google = useGoogleFamilies(mayBeOnGoogle(missing.map((m) => m.family)), full);
   /** Something to do about fonts comes before the list of those that are here (hidden when there is nothing). */
   const more = missing.length + matched.length > 0;
 
@@ -73,10 +75,11 @@ export function FontsTab() {
     : (families.find(([fam]) => fam === selectedFamily) ?? families[0]);
 
   const stopMatch = async (family: string, names: readonly string[]) => {
+    const own = isOwnCopy(family);
     const opener = document.activeElement;
     const ok = await confirmDialog(
-      'Remove match',
-      `Stop drawing ${family} with ${namesText(names)}? Text in ${family} is drawn in another font until you upload ${family} or use the match again.`,
+      own ? "Remove ordo's copy" : 'Remove match',
+      `Stop drawing ${family} with ${drawnWithText(family, names)}? Text in ${family} is drawn in another font until you upload ${family} or use the ${own ? 'copy' : 'match'} again.`,
       'Remove',
       true,
     );
@@ -85,15 +88,19 @@ export function FontsTab() {
     if (ok) await removeMatch(family);
   };
 
-  const onFiles = async (files: File[]) => {
+  /** `family`: the one they were chosen for. Only a file that says it is that font is stored under its name. */
+  const onFiles = async (files: File[], family?: string) => {
     for (const f of files) {
       setBusy(0.01);
       const fd = new FormData();
       fd.append('file', f, f.name);
       try {
+        if (family && (await fileIsFamily(f, family))) fd.append('family', family);
         const res = await upload<Font[] | Font>('/fonts/upload', fd, (x) => setBusy(Math.max(0.01, x)));
-        for (const font of Array.isArray(res) ? res : [res]) upsertLocal('fonts', font);
-        toast(`Added ${f.name}.`, 'ok');
+        const added = Array.isArray(res) ? res : [res];
+        for (const font of added) upsertLocal('fonts', font);
+        const said = uploadedText(f.name, added, family);
+        toast(said.text, said.kind);
       } catch (e) {
         toast(`${f.name}: ${errorText(e)}`, 'error');
       }
@@ -165,7 +172,7 @@ export function FontsTab() {
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = '';
-          if (files.length) void onFiles(files);
+          if (files.length) void onFiles(files, uploadFor.current);
         }}
       />
 
@@ -184,7 +191,7 @@ export function FontsTab() {
                     {more ? 'Fonts' : `Hub Fonts (${families.length})`}
                   </span>
                   <div className="row" style={{ gap: 6 }}>
-                    <button type="button" className="small" onClick={() => fileRef.current?.click()}>
+                    <button type="button" className="small" onClick={() => chooseFiles()}>
                       <Icon name="upload" size={13} />
                       Upload
                     </button>
@@ -296,7 +303,7 @@ export function FontsTab() {
                 <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
                   <span className="prop-section-title" style={{ margin: 0 }}>
                     {activeMatch
-                      ? `Specimen · ${activeMatch.family}, drawn with ${namesText(activeMatch.names)}`
+                      ? `Specimen · ${activeMatch.family}, drawn with ${drawnWithText(activeMatch.family, activeMatch.names)}`
                       : activeEntry
                         ? `Specimen · ${activeEntry[0]}`
                         : 'Font Specimen Preview'}
@@ -318,7 +325,7 @@ export function FontsTab() {
                       match={activeMatch}
                       text={sampleText}
                       onText={setSampleText}
-                      onUpload={() => fileRef.current?.click()}
+                      onUpload={() => chooseFiles(activeMatch.family)}
                     />
                   ) : activeEntry ? (
                     <div className="col" style={{ gap: 20, maxWidth: 820 }}>
@@ -394,7 +401,7 @@ export function FontsTab() {
                         Drop TTF / OTF / WOFF2 files anywhere or add from Google Fonts to preview specimens.
                       </span>
                       <div className="row" style={{ gap: 8 }}>
-                        <button type="button" onClick={() => fileRef.current?.click()}>
+                        <button type="button" onClick={() => chooseFiles()}>
                           <Icon name="upload" size={14} />
                           Choose font files…
                         </button>

@@ -2,7 +2,7 @@
  * Font matches on the hub: the routes, the download job against a fake Google Fonts, the table `stand_in_fonts` beside
  * the library's own faces, and what a real face, a service and a rollback do to a match.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEFAULT_FONT,
@@ -26,9 +26,11 @@ import { body, buildDeck, para, run as textRun, sp } from '@ordo/pptx-scene/test
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HubConfig } from '../src/config.ts';
 import { cssUrl } from '../src/fonts/google.ts';
+import { includedFontsDir } from '../src/fonts/included.ts';
 import { MATCH_RELEASE_MS } from '../src/fonts/service.ts';
 import { isVariableFont } from '../src/fonts/sfnt.ts';
 import type { Change } from '../src/library.ts';
+import { Store } from '../src/store.ts';
 import { PREPARED_TTL_MS } from '../src/live.ts';
 import { cpuPool } from '../src/pool.ts';
 import type { SceneFontFile } from '../src/pptx/faces.ts';
@@ -107,9 +109,9 @@ describe('adding a match', () => {
     const batches: Change[][] = [];
     hub.lib.onChange((c) => batches.push(c));
     // trimmed and case-insensitive; the answer repeats the name as it was asked
-    const [a, unknown] = await ask(' avenir ', 'Century Gothic');
+    const [a, unknown] = await ask(' avenir ', 'Papyrus');
     expect(a).toMatchObject({ family: ' avenir ', state: 'queued', job: { kind: FONT_MATCH_JOB } });
-    expect(unknown).toEqual({ family: 'Century Gothic', state: 'unknown' });
+    expect(unknown).toEqual({ family: 'Papyrus', state: 'unknown' });
     await hub.jobs.idle();
     expect(hub.jobs.get(a!.job!.id)).toMatchObject({ state: 'done', result: { family: 'Avenir', faces: 4 } });
 
@@ -139,15 +141,16 @@ describe('adding a match', () => {
     expect(Math.abs(withMatch - off())).toBeLessThan(10);
   });
 
-  it('has a request of its own for every face of the table', async () => {
+  it('has a request of its own for every face of the table that Google has', async () => {
     await start();
     await ask(...Object.keys(FONT_MATCHES));
     await hub.jobs.idle();
-    const faces = Object.values(FONT_MATCHES).flat();
+    const all = Object.values(FONT_MATCHES).flat();
+    const faces = all.filter((f) => !f.included);
     expect(google.asked.filter((u) => u.includes('googleapis')).sort()).toEqual(
       faces.map((f) => cssUrl(f.family, f.faceWeight)).sort(),
     );
-    expect(hub.lib.standInFonts()).toHaveLength(faces.length * 2);
+    expect(hub.lib.standInFonts()).toHaveLength(faces.length * 2 + (all.length - faces.length));
   });
 
   it('is idempotent, and a second click joins the job', async () => {
@@ -203,6 +206,122 @@ describe('adding a match', () => {
     const r = await light.fetch('/fonts/matches', { method: 'POST', json: { families: ['Avenir'] } });
     expect(r.status).toBe(403);
     expect(google.asked).toEqual([]);
+  });
+});
+
+describe('a match whose files come with ordo', () => {
+  it('gives way to an upload under its family, also of a file that calls itself another one', async () => {
+    await start();
+    await add('Bebas Neue Book');
+    const [copy] = await named('Bebas Neue Book');
+    const file = readFileSync(join(includedFontsDir(), 'bebas-neue-book/BebasNeue-Book.otf'));
+    const send = async (fields: Record<string, string>) => {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+      fd.append('file', new Blob([new Uint8Array(file)]), 'BebasNeue-Book.otf');
+      return (await op.json<Font[]>('/fonts/upload', { method: 'POST', body: fd }))[0]!;
+    };
+    // by its own tables it is the family Bebas Neue: ordo's copy goes on drawing
+    const plain = await send({});
+    expect(plain).toMatchObject({ family: 'Bebas Neue', weight: 400, source: 'upload' });
+    expect((await named('Bebas Neue Book')).map((f) => f.standIn?.family)).toEqual(
+      Array(2).fill('Bebas Neue Book'),
+    );
+    // sent from the row of the match, with its family
+    const own = await send({ family: 'Bebas Neue Book' });
+    expect(own).toMatchObject({ family: 'Bebas Neue Book', weight: 400, style: 'normal', source: 'upload' });
+    expect(await named('Bebas Neue Book')).toEqual([own]);
+    // the same bytes, one file: deleting the upload brings ordo's copy back, whole
+    expect(own.file.hash).toBe(copy!.file.hash);
+    for (const f of [plain, own])
+      expect((await op.fetch(`/fonts/${f.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await named('Bebas Neue Book')).map((f) => [f.weight, f.standIn?.family])).toEqual([
+      [400, 'Bebas Neue Book'],
+      [700, 'Bebas Neue Book'],
+    ]);
+    expect(onDisk(copy!)).toBe(true);
+  });
+
+  it('is added without any network, under the missing name, one file under two labels where it has no bold', async () => {
+    await start();
+    await ask('century gothic', 'TeX Gyre Adventor', 'Yu Gothic UI', 'Bebas Neue Book');
+    await hub.jobs.idle();
+    expect(google.asked).toEqual([]);
+    const rows = await fonts();
+    expect(rows.map((f) => [f.family, f.weight, f.standIn, f.file.mime])).toEqual([
+      ['Bebas Neue Book', 400, { family: 'Bebas Neue Book', weight: 400 }, 'font/otf'],
+      ['Bebas Neue Book', 700, { family: 'Bebas Neue Book', weight: 400 }, 'font/otf'],
+      ['Century Gothic', 400, { family: 'TeX Gyre Adventor', weight: 400 }, 'font/otf'],
+      ['Century Gothic', 700, { family: 'TeX Gyre Adventor', weight: 700 }, 'font/otf'],
+      ['TeX Gyre Adventor', 400, { family: 'TeX Gyre Adventor', weight: 400 }, 'font/otf'],
+      ['TeX Gyre Adventor', 700, { family: 'TeX Gyre Adventor', weight: 700 }, 'font/otf'],
+      ['Yu Gothic UI', 400, { family: 'Selawik', weight: 400 }, 'font/ttf'],
+      ['Yu Gothic UI', 700, { family: 'Selawik', weight: 600 }, 'font/ttf'],
+    ]);
+    expect(rows.every((f) => f.source === 'bundled' && !f.unicodeRange && onDisk(f))).toBe(true);
+    expect(new Set(rows.map((f) => f.file.hash)).size).toBe(5);
+    // what a screen fetches is the file itself
+    const book = Buffer.from(await (await op.fetch(`/files/${rows[0]!.file.hash}`)).arrayBuffer());
+    expect(book.equals(readFileSync(join(includedFontsDir(), 'bebas-neue-book/BebasNeue-Book.otf')))).toBe(
+      true,
+    );
+    expect((await ask('Century Gothic'))[0]!.state).toBe('ready');
+
+    // removed like any match, whole, never as a bundled font; a file another family draws with stays
+    const one = await op.fetch(`/fonts/${rows[2]!.id}`, { method: 'DELETE' });
+    expect(await refusal(one)).toMatchObject({ code: 'font_match' });
+    expect((await drop('TeX Gyre Adventor')).status).toBe(204);
+    expect((await named('Century Gothic')).every(onDisk)).toBe(true);
+    for (const f of ['Century Gothic', 'Yu Gothic UI', 'Bebas Neue Book'])
+      expect((await drop(f)).status).toBe(204);
+    expect(hub.lib.allFiles()).toEqual([]);
+  });
+
+  it('is never added by itself, and the registration of the bundled fonts leaves it alone', async () => {
+    const dataDir = tempDir();
+    const fontsDir = tempDir();
+    await start({ dataDir, fontsDir });
+    await hub.fonts.bundled;
+    expect(await fonts()).toEqual([]);
+    await add('Yu Gothic UI');
+    const rows = await fonts();
+    await hub.cleanup();
+    await start({ dataDir, fontsDir });
+    expect(await hub.fonts.bundled).toMatchObject({ removed: 0 });
+    expect(await fonts()).toEqual(rows);
+  });
+
+  it('a file that is missing or is no fixed font ends the job in plain words and stores nothing', async () => {
+    const matchFontsDir = tempDir();
+    await start({ matchFontsDir });
+    const fails = async (message: string) => {
+      const job = await add('Yu Gothic UI');
+      expect(job).toMatchObject({ state: 'failed', error: message });
+      expect(hub.lib.standInRows()).toEqual([]);
+      expect(hub.lib.allFiles()).toEqual([]);
+    };
+    mkdirSync(join(matchFontsDir, 'selawik'));
+    writeFileSync(join(matchFontsDir, 'selawik/selawk.ttf'), woff2('regular'));
+    await fails('The font file of Selawik 600 is missing from this installation of ordo. Reinstall ordo.');
+    writeFileSync(join(matchFontsDir, 'selawik/selawksb.ttf'), '<html>');
+    await fails('This installation of ordo has a file for Selawik 600 that is not a font');
+    writeFileSync(join(matchFontsDir, 'selawik/selawksb.ttf'), woff2('v', ['name', 'fvar']));
+    await fails('This installation of ordo has a variable font for Selawik 600, not a fixed weight');
+  });
+
+  it('waits for the end of a service, and gives way to an uploaded font', async () => {
+    await start();
+    await add('Century Gothic');
+    const real = await upload('Century Gothic');
+    expect(await fonts()).toEqual([real]);
+    await goLive(await plan('Inter'));
+    const job = hub.jobs.enqueue(FONT_MATCH_JOB, { family: 'Bebas Neue Book' }, 'light');
+    await hub.jobs.idle();
+    expect(hub.jobs.get(job.id).state).toBe('queued');
+    expect(await named('Bebas Neue Book')).toEqual([]);
+    await endService();
+    await expect.poll(() => hub.jobs.get(job.id).state, { timeout: 5000 }).toBe('done');
+    expect(await named('Bebas Neue Book')).toHaveLength(2);
   });
 });
 
@@ -483,14 +602,14 @@ describe('a match removed while its job is under way', () => {
 describe('two processes: a Go live prepared before the match was removed', () => {
   const KEEP_MS = 400;
   let rows: Font[];
-  async function open(dataDir: string): Promise<void> {
+  async function open(dataDir: string, fontReleaseMs = KEEP_MS): Promise<void> {
     google = new FakeGoogle();
-    two = await twoProcesses(0, { fetch: google.fetch, dataDir }, { fontReleaseMs: KEEP_MS });
+    two = await twoProcesses(0, { fetch: google.fetch, dataDir }, { fontReleaseMs });
     op = await login(two.base, OPERATE_PIN);
   }
   /** Avenir's match, in use by a plan. */
-  async function ready(dataDir = tempDir()): Promise<Playlist> {
-    await open(dataDir);
+  async function ready(dataDir = tempDir(), fontReleaseMs?: number): Promise<Playlist> {
+    await open(dataDir, fontReleaseMs);
     await ask('Avenir');
     await two!.lib.jobs.idle();
     rows = await named('Avenir');
@@ -523,6 +642,61 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     expect(two!.lib.lib.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
   });
 
+  it('a service from the saved copy leaves out a match whose files are gone since, and keeps one that is there', async () => {
+    const pl = await ready();
+    await ask('Century Gothic');
+    await two!.lib.jobs.idle();
+    // the text names both families
+    const pid = (pl.items[0] as { presentationId: string }).presentationId;
+    const p = await op.json<Presentation>(`/presentations/${pid}`);
+    const text = p.sections[0]!.slides[0]!.objects.find((o) => o.type === 'text') as TextObject;
+    text.style.fontFamily = 'Century Gothic';
+    p.sections[0]!.slides.push({
+      ...structuredClone(p.sections[0]!.slides[0]!),
+      id: newId(),
+      objects: [{ ...structuredClone(text), id: newId(), style: { ...text.style, fontFamily: 'Avenir' } }],
+    });
+    await op.json(`/presentations/${pid}`, {
+      method: 'PUT',
+      json: p,
+      headers: { 'if-match': String(p.rev) },
+    });
+    await goLive(pl);
+    const families = () => [
+      ...new Set(two!.live.live.state.resolved!.fonts.flatMap((f) => (f.standIn ? [f.family] : []))),
+    ];
+    expect(families().sort()).toEqual(['Avenir', 'Century Gothic']);
+    await endService();
+    // the library hears of the end in its own time
+    await expect.poll(async () => (await drop('Avenir')).status).toBe(204);
+    await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
+    await op.json('/live/prepare', { method: 'POST', json: { playlistId: pl.id, saved: true } });
+    await goLive(pl);
+    expect(two!.live.live.state.resolved!.degraded?.length).toBeGreaterThan(0);
+    expect(families()).toEqual(['Century Gothic']);
+  });
+
+  it('files that go between the prepare of a saved copy and Go live: prepared again, without the match', async () => {
+    const pl = await ready(tempDir(), 2000);
+    const matches = () => two!.live.live.state.resolved!.fonts.filter((f) => f.standIn);
+    await goLive(pl);
+    expect(matches()).toEqual(rows);
+    await endService();
+    await expect.poll(async () => (await drop('Avenir')).status).toBe(204);
+    const prepared = await op.json<{ state: string }>('/live/prepare', {
+      method: 'POST',
+      json: { playlistId: pl.id, saved: true },
+    });
+    expect(prepared.state).toBe('ready');
+    // still there when it was prepared: the copy names them
+    expect(there()).toEqual(all(true));
+    await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
+    await goLive(pl);
+    expect(two!.live.live.state.mode).toBe('live');
+    expect(two!.live.live.state.resolved!.degraded?.length).toBeGreaterThan(0);
+    expect(matches()).toEqual([]);
+  });
+
   it('a match added again meanwhile keeps its files', async () => {
     await ready();
     await drop('Avenir');
@@ -531,6 +705,25 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     await sleep(KEEP_MS * 2);
     expect(there()).toEqual(all(true));
     expect(await named('Avenir')).toHaveLength(4);
+  });
+
+  it('a release that fails is tried again by itself', async () => {
+    await ready();
+    // one file cannot be deleted at first: a folder stands in its place
+    const at = rows[1]!.file.path;
+    const abs = Store.prototype.abs;
+    let failed = 0;
+    const spy = vi.spyOn(Store.prototype, 'abs').mockImplementation(function (this: Store, p) {
+      if (p !== at || failed >= 1) return abs.call(this, p);
+      failed++;
+      return two!.lib.cfg.dataDir;
+    });
+    await drop('Avenir');
+    await expect.poll(() => failed, { timeout: 5000 }).toBe(1);
+    expect(there()[1]).toBe(true);
+    await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
+    spy.mockRestore();
+    expect(two!.lib.lib.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
   });
 
   it('a restart in between leaves no file behind', async () => {
@@ -656,7 +849,7 @@ describe('during a service', () => {
   it('is refused in the library process through what the live process reports (two processes)', async () => {
     two = await twoProcesses();
     op = await login(two.base, OPERATE_PIN);
-    expect(await ask('Century Gothic')).toEqual([{ family: 'Century Gothic', state: 'unknown' }]);
+    expect(await ask('Papyrus')).toEqual([{ family: 'Papyrus', state: 'unknown' }]);
     await goLive(await plan('Avenir'));
     await expect
       .poll(async () => (await op.fetch('/fonts/matches/Avenir', { method: 'DELETE' })).status)
@@ -687,6 +880,39 @@ describe('what a match reaches', () => {
       if (look.layers.slide.mode === 'lyricOnly') look.layers.slide.style.fontFamily = 'Avenir';
     hub.lib.putSetting('looks', looks);
     expect(await families()).toEqual(['Venue Sans', 'Avenir', 'Futura']);
+  });
+
+  it('a running output hears of a match when the first stored presentation names it, and only then', async () => {
+    google = new FakeGoogle();
+    two = await twoProcesses(0, { fetch: google.fetch });
+    op = await login(two.base, OPERATE_PIN);
+    await ask('Avenir', 'Futura');
+    await two.lib.jobs.idle();
+    const out = two.lib.lib.getSetting('outputs')[0]!;
+    const families = async () => {
+      const r = await fetch(`${two!.base}/api/v1/output/config`, { headers: { 'x-ordo-token': out.token! } });
+      return [...new Set(((await r.json()) as OutputConfigRes).fonts.map((f) => f.family))];
+    };
+    // a write is answered once the live process has the library's changes up to it: its copy names no match
+    await plan('Inter');
+    const batches: Change[][] = [];
+    two.lib.lib.onChange((c) => batches.push(c));
+    const fontChanges = () => batches.map((b) => b.filter((c) => c.kind === 'font'));
+    const scans = vi.spyOn(two.lib.lib, 'namesFontFamily');
+    // a save that names neither changes nothing for the outputs and scans nothing
+    await plan('Inter');
+    expect(scans).not.toHaveBeenCalled();
+    expect(fontChanges().flat()).toEqual([]);
+    // the first that names one brings one of its rows along, which makes the outputs ask for their fonts again
+    await plan('avenir');
+    const [first] = await named('Avenir');
+    expect(fontChanges().flat()).toEqual([{ kind: 'font', id: first!.id, entity: first }]);
+    await expect.poll(families).toEqual(['Avenir']);
+    // the next ones do not
+    const asked = scans.mock.calls.length;
+    await plan('Avenir');
+    expect(fontChanges().flat()).toHaveLength(1);
+    expect(scans).toHaveBeenCalledTimes(asked);
   });
 
   it('keys: a slide without the family keeps its own, a slide with it gets one', async () => {

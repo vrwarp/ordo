@@ -60,6 +60,7 @@ RUN echo 'path-exclude=/usr/share/fonts/opentype/noto/NotoSerifCJK-*' > /etc/dpk
 WORKDIR /app
 COPY --from=build --chown=node:node /out/hub/node_modules /app/apps/hub/node_modules
 COPY --from=build --chown=node:node /src/apps/hub/package.json /app/apps/hub/package.json
+# With dist/match-fonts: the fonts that come with ordo and their licences (apps/hub/assets/match-fonts).
 COPY --from=build --chown=node:node /src/apps/hub/dist /app/apps/hub/dist
 COPY --from=build --chown=node:node /src/apps/operator/dist /app/apps/operator/dist
 COPY --from=build --chown=node:node /src/apps/output/dist /app/apps/output/dist

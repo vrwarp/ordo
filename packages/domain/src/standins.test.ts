@@ -5,10 +5,13 @@ import type { Font } from './schemas.ts';
 import {
   ALREADY_CLOSEST,
   closestFor,
+  drawnWithItself,
   FONT_MATCHES,
   fontRowKey,
   matchComplete,
   matchFor,
+  matchIncluded,
+  matchIsFont,
   matchNames,
   realFonts,
   standInNames,
@@ -44,6 +47,14 @@ describe('the table of font matches', () => {
       'Apple SD Gothic Neo 700 <- Asta Sans 700',
       'Georgia 400 <- Gelasio 400',
       'Georgia 700 <- Gelasio 700',
+      'Century Gothic 400 <- TeX Gyre Adventor 400',
+      'Century Gothic 700 <- TeX Gyre Adventor 700',
+      'TeX Gyre Adventor 400 <- TeX Gyre Adventor 400',
+      'TeX Gyre Adventor 700 <- TeX Gyre Adventor 700',
+      'Yu Gothic UI 400 <- Selawik 400',
+      'Yu Gothic UI 700 <- Selawik 600',
+      'Bebas Neue Book 400 <- Bebas Neue Book 400',
+      'Bebas Neue Book 700 <- Bebas Neue Book 400',
     ]);
     expect(ALREADY_CLOSEST).toEqual({ 'Helvetica Neue': 'Liberation Sans' });
   });
@@ -76,9 +87,31 @@ describe('the table of font matches', () => {
     expect(matchNames(matchFor('Avenir')!)).toEqual(['Geom', 'Nunito Sans']);
     expect(matchNames(matchFor('georgia')!)).toEqual(['Gelasio']);
     expect(closestFor('helvetica neue')).toBe('Liberation Sans');
-    for (const none of ['', 'Century Gothic', 'Avenir Next', 'Helvetica Neue', '__proto__', 'constructor'])
+    for (const none of ['', 'Bebas Neue', 'Avenir Next', 'Helvetica Neue', '__proto__', 'constructor'])
       expect(matchFor(none), none).toBeUndefined();
     expect(closestFor('constructor')).toBeUndefined();
+  });
+
+  it('says which matches come with ordo whole, and which of them are the font itself', () => {
+    const all = Object.keys(FONT_MATCHES).map((k) => matchFor(k)!);
+    expect(all.filter(matchIncluded).map((m) => m.missing)).toEqual([
+      'Century Gothic',
+      'TeX Gyre Adventor',
+      'Yu Gothic UI',
+      'Bebas Neue Book',
+    ]);
+    expect(all.filter(matchIsFont).map((m) => m.missing)).toEqual(['TeX Gyre Adventor', 'Bebas Neue Book']);
+    // the same rule over the names a list of rows gives
+    expect(drawnWithItself(' bebas neue BOOK ', ['Bebas Neue Book'])).toBe(true);
+    expect(drawnWithItself('Bebas Neue Book', ['Bebas Neue'])).toBe(false);
+    expect(drawnWithItself('Avenir', ['Avenir', 'Geom'])).toBe(false);
+    expect(drawnWithItself('Avenir', [])).toBe(false);
+    // no match mixes the two sources
+    for (const m of all)
+      expect(
+        m.faces.some((f) => f.included),
+        m.missing,
+      ).toBe(matchIncluded(m));
   });
 });
 
@@ -116,19 +149,21 @@ describe('the rows a list shows', () => {
     expect(matchComplete([geom, older], 'Avenir')).toBe(false);
     expect(matchComplete([row('Avenir'), row('Avenir', { weight: 900 })], 'Avenir')).toBe(false);
     expect(matchComplete([], 'Century Gothic')).toBe(false);
+    expect(matchComplete([row('Papyrus')], 'Papyrus')).toBe(false);
   });
 });
 
 describe('fontRowKey', () => {
-  it('tells two families on one file apart, and keeps every other row on the key it had', () => {
+  it('tells two families on one file apart, matches and ordinary rows alike', () => {
     const next = row('Avenir Next', { standIn: { family: 'Geom', weight: 300 } });
     const keys = [geom, next, nunito, row('Geom', { weight: 300 })].map((f) => fontRowKey(f));
     expect(keys).toEqual([
       'h1|standin|avenir|400|normal',
       'h1|standin|avenir next|400|normal',
       'h1|standin|avenir|900|normal',
-      'h1',
+      'h1|geom',
     ]);
+    expect(fontRowKey(row('Bebas Neue Book'))).not.toBe(fontRowKey(row('Bebas Neue')));
     expect(fontRowKey(row('Deck', { scope: 'p1' }), 'h1|p1')).toBe('h1|p1');
     expect(fontRowKey(geom, 'h1|p1')).toBe('h1|standin|avenir|400|normal');
   });

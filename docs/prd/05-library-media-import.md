@@ -54,10 +54,13 @@
 - Google Fonts: a search in the font picker lists families from Google Fonts; adding one
   downloads its files to the hub (the hub fetches them once, when internet is available)
   and from then on serves them locally, so services never depend on Google.
-- Font matches: for some fonts that are not free (Avenir, Futura, Comic Sans MS, Apple SD Gothic Neo, Georgia) the hub
-  can draw the text with a close free font from Google Fonts. The user starts it with one click, for one font or all
-  of them, and can undo it. It applies to every presentation and every screen, never changes a slide, gives way to the
-  real font as soon as that is on the hub, and cannot be added or removed during a service.
+- Font matches: for some fonts that are not free (Avenir, Futura, Comic Sans MS, Apple SD Gothic Neo, Georgia, Century
+  Gothic, Yu Gothic UI) the hub can draw the text with a close free font, from Google Fonts or one that comes with ordo; two
+  free fonts that Google Fonts lacks (TeX Gyre Adventor, Bebas Neue Book) come with ordo themselves. Bebas Neue, the family
+  the reference decks ask for, is another font: Google Fonts has it, so it is downloaded, not matched. The user
+  starts it with one click, for one font or all of them, and can undo it. It applies to every presentation and every
+  screen, never changes a slide, gives way to the real font as soon as that is on the hub, and cannot be added or removed
+  during a service.
   A match on its way can be cancelled; one asked for just before a service is added after it ends, and the app says so.
 - The Fonts page lists, first, the fonts the library's presentations name and the hub lacks, with the same offers and the
   download of those Google Fonts has itself.
@@ -77,8 +80,9 @@
 - Import runs on the hub from an uploaded zip or from a NAS folder path, and shows
   progress and the log in the operator app.
 - Fonts the text uses that the hub does not have are named once each on the import's card, with an upload and,
-  where Google Fonts has the family, a download that starts only when it is clicked. Where it has only a close match,
-  the card offers that.
+  where Google Fonts has the family, a download that starts only when it is clicked. Where there is only a close match,
+  or the font itself comes with ordo, the card offers that and says where it comes from. A PowerPoint import's card and
+  report offer the same.
 
 ### SongSelect
 

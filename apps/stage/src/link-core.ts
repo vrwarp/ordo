@@ -24,7 +24,7 @@ import { flipDelay, resolveStageLook, stageFontFamilies, stageLayout } from './m
 import type { FontPayload, HostStats, LinkToMain, StageView } from './protocol.ts';
 import { buildView, viewSignature } from './view.ts';
 
-/** The missing family (lower case) a font match's id (`fontRowKey`) names; undefined for a file's hash. */
+/** The missing family (lower case) a font match's id (`fontRowKey`) names; undefined for any other face. */
 function matchFamily(id: string): string | undefined {
   const parts = id.split('|');
   return parts[1] === 'standin' ? parts.slice(2, -2).join('|') : undefined;
@@ -47,7 +47,7 @@ export type CoreDeps = {
   /** Wall clock for intervals and the watchdog (tests inject a fake). */
   now?: () => number;
   testMode?: boolean;
-  /** Fonts already in the host's document.fonts (`fontRowKey`: a font match's own id, else the file's hash). */
+  /** Fonts already in the host's document.fonts (`fontRowKey`: the face's file and family). */
   loadedFonts?: string[];
 };
 
@@ -591,7 +591,7 @@ export class StageLinkCore {
         if (f.standIn && !this.fontsFor().has(id)) continue;
         const font: FontPayload = {
           hash,
-          ...(f.standIn ? { id } : {}),
+          id,
           family: f.family,
           weight: f.weight,
           style: f.style === 'italic' ? 'italic' : 'normal',

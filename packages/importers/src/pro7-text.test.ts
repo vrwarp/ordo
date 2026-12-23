@@ -1,4 +1,4 @@
-import { type TextObject, textOverflowOf, withTextOverflow } from '@ordo/domain';
+import { matchFor, type TextObject, textOverflowOf, withTextOverflow } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { importPro7 } from './index.ts';
 import { pro7Type } from './proto.ts';
@@ -393,5 +393,21 @@ describe('fonts of an import', () => {
     expect(result.fonts).toEqual([
       { family: 'Avenir', names: ['Avenir-Book', 'Avenir-Heavy'], elements: 2, presentations: 1 },
     ]);
+  });
+
+  it('BebasNeueBook in the RTF beside the stored family Bebas Neue, bold: Bebas Neue 700, which has no match', () => {
+    const font = { name: 'BebasNeueBold', family: 'Bebas Neue', bold: true, size: 80 };
+    const { result, objects } = run([
+      { text: { rtfData: cocoa(String.raw`\b\fs160 GIVING`, 'BebasNeueBook'), attributes: { font } } },
+    ]);
+    expect((objects[0] as TextObject).style).toMatchObject({ fontFamily: 'Bebas Neue', fontWeight: 700 });
+    expect(result.fonts).toEqual([
+      { family: 'Bebas Neue', names: ['BebasNeueBook'], elements: 1, presentations: 1 },
+    ]);
+    expect(matchFor(result.fonts![0]!.family)).toBeUndefined();
+    // only text without that family is Bebas Neue Book, whose match comes with ordo
+    const alone = run([{ text: { rtfData: cocoa(String.raw`\b\fs160 GIVING`, 'BebasNeueBook') } }]);
+    expect(alone.result.fonts![0]!.family).toBe('Bebas Neue Book');
+    expect(matchFor('Bebas Neue Book')).toBeDefined();
   });
 });

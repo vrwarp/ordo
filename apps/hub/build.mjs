@@ -55,3 +55,6 @@ await build({
 
 // Keep the Google Fonts list next to the bundle for reference (it is also inlined).
 cpSync(join(here, 'src/fonts/google-fonts.json'), join(here, 'dist/google-fonts.json'));
+
+// The font files that come with the hub and their licences (src/fonts/included.ts reads them next to the bundle).
+cpSync(join(here, 'assets/match-fonts'), join(here, 'dist/match-fonts'), { recursive: true });

@@ -81,6 +81,17 @@ describe('standInFields', () => {
     expect(
       Object.keys(standInFields({ family: 'georgia', standIn: { family: 'Gelasio', weight: 400 } })),
     ).toEqual(['standIn']);
+    // the font itself, from ordo's own copy: its line breaks are its own
+    const adventor = { family: 'TeX Gyre Adventor', weight: 700 };
+    expect(standInFields({ family: 'tex gyre adventor', standIn: adventor })).toEqual({ standIn: true });
+    for (const [family, name] of [
+      ['Century Gothic', 'TeX Gyre Adventor'],
+      ['Yu Gothic UI', 'Selawik'],
+    ] as const)
+      expect(standInFields({ family, standIn: { family: name, weight: 400 } })).toEqual({
+        standIn: true,
+        substitute: true,
+      });
   });
 
   it('joins a face key only when set', () => {

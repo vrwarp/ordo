@@ -5,7 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { readPro7Fonts, readPro7FontsMore } from '../src/lib/pptxImport.ts';
 import { MissingFonts } from '../src/views/library/FontMatchRows.tsx';
-import { FamilyRowView, Pro7MissingFonts } from '../src/views/library/Pro7MissingFonts.tsx';
+import {
+  FamilyRowView,
+  ImportMissingFonts,
+  Pro7MissingFonts,
+} from '../src/views/library/Pro7MissingFonts.tsx';
 
 const job = (result: unknown, kind = 'pro7-import'): Pick<Job, 'kind' | 'result'> => ({ kind, result });
 
@@ -67,6 +71,19 @@ describe('the card', () => {
     const pptx = renderToStaticMarkup(createElement(MissingFonts, { families: ['Tahoma'] }));
     expect(pptx).toContain('Upload Tahoma for exact line breaks.');
     expect(pptx).not.toContain('<button');
+  });
+
+  it('offers the download beside the PowerPoint report’s own words, where the hub says Google Fonts has it', () => {
+    const report = (google?: Record<string, string | null>) =>
+      renderToStaticMarkup(
+        createElement(ImportMissingFonts, { families: ['Oswald', 'Tahoma'], plain: (f) => f, google }),
+      );
+    const html = report({ oswald: 'Oswald', tahoma: null });
+    expect(html).toContain('aria-label="Download Oswald from Google Fonts"');
+    expect(html).toContain('<span role="status">Tahoma</span>');
+    expect(html.match(/<button/g)).toHaveLength(1);
+    // Before the hub has answered: the upload alone.
+    expect(report()).not.toContain('<button');
   });
 
   const row = (o: Partial<Parameters<typeof FamilyRowView>[0]>) =>

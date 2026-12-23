@@ -2567,12 +2567,12 @@ export class LinkCore {
       for (const f of [playableFile(m), m.poster])
         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
     // By file and scope (B3): two decks' embedded rows on one file (a duplicated deck shares its source's files, and one
-    // face decodes to one file) each keep their scope; the library's rows are one per file, as before. A font match's
-    // rows are by family and weight too (`fontRowKey`: one file can draw for two families), and only those of a family
+    // face decodes to one file) each keep their scope; the library's rows are one per file and family (one file can be
+    // uploaded under two names). A font match's rows are by weight too (`fontRowKey`), and only those of a family
     // without a real face: an upload during a service beats the matches its frozen list still names.
     const fonts = new Map<string, Font>();
     for (const f of visibleFonts([...(this.config?.fonts ?? []), ...(state.resolved?.fonts ?? [])]))
-      fonts.set(fontRowKey(f, f.scope ? `${f.file.hash}|${f.scope}` : f.file.hash), f);
+      fonts.set(fontRowKey(f, f.scope ? `${f.file.hash}|${f.scope}` : undefined), f);
     for (const f of fonts.values())
       files.set(f.file.hash, { hash: f.file.hash, bytes: f.file.bytes, mime: f.file.mime });
     const extra = [

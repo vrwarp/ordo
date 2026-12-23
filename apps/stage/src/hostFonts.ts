@@ -1,6 +1,6 @@
 /**
- * The faces of the stage page's `document.fonts` (design/25): added as the link worker sends them, each known by its
- * file's hash or, for a font match, by the payload's `id`. Only a font match is ever taken out again
+ * The faces of the stage page's `document.fonts` (design/25): added as the link worker sends them, each known by the
+ * payload's `id` (its file and family). Only a font match is ever taken out again
  * (`dropFonts`): the document finds a face by its family's name, so a match left there would go on drawing.
  */
 import type { FontPayload } from './protocol.ts';

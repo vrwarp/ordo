@@ -75,8 +75,8 @@ export type HostStats = {
 export type FontPayload = {
   hash: string;
   /**
-   * What the face is known by (`fontRowKey`) in the acknowledgement, `loadedFonts` and `dropFonts`: a font match's
-   * face only, whose file can also be another family's. Absent: `hash`.
+   * What the face is known by (`fontRowKey`) in the acknowledgement, `loadedFonts` and `dropFonts`: one file
+   * can be two families' face. Absent: `hash`.
    */
   id?: string;
   family: string;

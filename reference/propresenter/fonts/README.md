@@ -21,8 +21,8 @@ actually draw in `../renderings/`, and which freely licensed font comes closest 
    owns TeX Gyre Adventor sees TeX Gyre Adventor. An import must keep the file's own font name and use
    a stand-in only when that font is missing.
 4. **The product uses some of these matches, chosen again by drawing** ("What the product uses" below). Its table is
-   `FONT_MATCHES` in `packages/domain/src/standins.ts`, and the hub downloads the files from Google Fonts. Nothing in the
-   product reads this folder.
+   `FONT_MATCHES` in `packages/domain/src/standins.ts`. The hub downloads the files from Google Fonts, or has them itself
+   where Google Fonts lacks the font (`apps/hub/assets/match-fonts`). Nothing in the product reads this folder.
 
 ## Closest by width and shape
 
@@ -65,7 +65,7 @@ That is what a church sees, wrapping, size and stroke included, so it decided:
 | Comic Sans MS Bold | 62.6 | **Comic Relief 700: 89.7** | | 26 |
 | Apple SD Gothic Neo Bold | 46.2 | **Asta Sans 700: 65.5** | | 18 |
 | Georgia | 75.1 | **Gelasio 400: 86.7** | | 1 |
-| Century Gothic Bold | 65.1 | none | Momo Trust Sans 700 66.2, 600 65.5; four others lower | 4 |
+| Century Gothic Bold | 65.1 | **TeX Gyre Adventor Bold: 83.4**, comes with ordo | Momo Trust Sans 700 66.2, 600 65.5; four others lower | 4 |
 
 The product's column was measured again with all its matches in one run. The 11 slides with both Futura faces, left out
 above, went from 77.5 to 81.0.
@@ -77,11 +77,33 @@ Where it differs from the first table:
 - **Avenir's heavy weights are Nunito Sans 800, not Kumbh Sans 800.** One face serves Heavy and Black. Kumbh Sans is best for
   Black (1 slide) and much worse than Liberation Sans for Heavy (3 slides). Nunito Sans gains on Black and loses little on
   Heavy. Without a heavy face the browser would thicken Geom 300.
-- **Century Gothic has none.** One point is not worth another font on every screen.
-- **Not measured, taken because the family's other weight was:** Comic Relief 400, Asta Sans 400 and Gelasio 700.
+- **Century Gothic is TeX Gyre Adventor,** which Google Fonts lacks, so its files come with ordo. Each of the four slides
+  gained; Google Fonts' best gained one point in the mean.
+- **Not measured, taken because the family's other weight was:** Comic Relief 400, Asta Sans 400, Gelasio 700 and
+  TeX Gyre Adventor Regular for Century Gothic.
 - **Not used:** the Hebrew, Arabic and Helvetica Neue Light rows.
 
 Four of the nine rows rest on one to four slides.
+
+### Matches without a score
+
+Three more families have a match whose files come with ordo. **None of them has a score, and none can get one here: the Mac
+that drew the reference pictures lacked all three fonts and drew Helvetica** ("Read this first", 1). Against these pictures
+the right font would score *lower* than Liberation Sans. A lower score of a deck with such a match switched on is therefore
+no fault, and `tools/pro7-fidelity --extra-faces` cannot judge them.
+
+| Missing font | The product's match | Why |
+|---|---|---|
+| TeX Gyre Adventor | TeX Gyre Adventor Regular and Bold | it is the font itself |
+| Bebas Neue Book | Bebas Neue Book, for bold text too | it is the font itself, for text whose family really is Bebas Neue Book; no deck here asks for it (below). It has no bold, and its one face under both weights keeps a browser from thickening it |
+| Yu Gothic UI | Selawik Regular; Selawik Semibold for bold | judged by eye from pictures of the font: its Latin letters are Segoe UI's, its bold Segoe UI Semibold's, and Selawik is the free font with Segoe UI's widths. Its Japanese is not covered |
+
+**The three decks with `BebasNeueBook` in `font-matches.csv` do not use the Bebas Neue Book match.** The name stands only in
+the font table of their RTF. The text's own attributes say `BebasNeueBold`, family `Bebas Neue`, bold, so the import makes
+them Bebas Neue 700. That family is on Google Fonts, and the import card offers its download.
+
+The matches change nothing for a church that never had the font and is used to Helvetica: like every match, they are added only
+when asked for.
 
 ## Traps when using them
 
@@ -101,8 +123,8 @@ Four of the nine rows rest on one to four slides.
   Sans: 13).
 - **Futura.** Jost 500 has the truer stroke but runs 3.6 % narrow; drawn on whole slides it wins. For Futura Bold in
   capitals Jost 800 is closer than Poppins; in lowercase its letters are too small.
-- **Century Gothic:** URW Gothic Demi is far closer (0.4 %, overlap .80) but is not on Google Fonts, so it is
-  not stored here.
+- **Century Gothic:** URW Gothic Demi is far closer (0.4 %, overlap .80) than anything on Google Fonts. TeX Gyre Adventor,
+  which the product uses, is based on it; its files are in `apps/hub/assets/match-fonts`, not here.
 - **Arabic:** no Google font has the right letter shapes. Mirza gives the right widths, and 8 of 40 verses
   break differently against 33 with Noto Naskh Arabic. The full stop on the other side is not a font matter:
   it is an accepted difference (`docs/design/20-importers.md`).
@@ -122,7 +144,7 @@ Four of the nine rows rest on one to four slides.
 4. A second pass measured the lines again with separate code. Where there were enough lines it chose on half of
    the decks and tested on the other half, and it replaced three of the first picks.
 5. Ink scores: `tools/pro7-fidelity` drew the reference decks with a static file of each candidate under the missing font's
-   name (its `--extra-faces` option). The candidates were chosen and scored on the same slides.
+   name (its `--extra-faces` option; Century Gothic's with the very file the hub has). The candidates were chosen and scored on the same slides.
 
 Limits: one Mac, ProPresenter 22.0.1. Which face macOS used for the Hebrew and Arabic letters is inferred from line
 height and shape. Some Helvetica substitutions were judged by eye; the CSV notes say which.
@@ -139,7 +161,7 @@ height and shape. Some Helvetica substitutions were judged by eye; the CSV notes
 | `stand_in_*` | the same for the stand-in at the time (December 2026) |
 | `overlap`, `stand_in_overlap` | whole-word ink overlap, 1 = identical |
 | `confidence`, `note` | how far to trust the row, and why |
-| `product_match` | what the product draws the font with, once a user adds the match; `none` = tried and rejected; empty = not considered |
-| `ink_stand_in`, `ink_product_match`, `ink_slides` | ink score of whole slides with the stand-in and with that match (for `none`, with the best candidate), and how many slides |
+| `product_match` | what the product draws the font with, once a user adds the match; empty = not considered |
+| `ink_stand_in`, `ink_product_match`, `ink_slides` | ink score of whole slides with the stand-in and with that match and how many slides; empty for a match without a score (above) |
 
 An empty number means it was not measured.

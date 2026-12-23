@@ -2,10 +2,10 @@
 
 The hub image installs these faces from Debian 12 (bookworm) packages (`Dockerfile`), and `bundled.ts`
 registers them as library fonts with `source: 'bundled'` (design/27 §10). The hub serves them to every
-output, and LibreOffice draws art and picture slides with the same files. No font file is kept in this
-repository.
+output, and LibreOffice draws art and picture slides with the same files. None of these files is kept in this
+repository; the five font files that are come with the hub for font matches ("Shipped in this repository" below).
 
-Every bundled face is licensed under the SIL Open Font License, Version 1.1. The licence text is in
+Every face in this first table is licensed under the SIL Open Font License, Version 1.1. The licence text is in
 [OFL-1.1.txt](OFL-1.1.txt), and the image keeps the copyright file of every package it installs, these
 fonts' and every other package's (ffmpeg, Chromium, LibreOffice and the rest), under
 `/usr/share/doc/<package>/copyright`; the pull-request job checks the product's own packages and the font
@@ -30,8 +30,29 @@ Not bundled:
 - Gelasio and the Noto CJK families: added on demand through Google Fonts (`font-google` job), also OFL. The
   image installs Noto Sans CJK for LibreOffice and the hub's measuring only (below); it is not a library font.
 
-To add a face: install it in the `Dockerfile`, list it in `BUNDLED_FACES` (`bundled.ts`) and in the table
+To add a bundled face: install it in the `Dockerfile`, list it in `BUNDLED_FACES` (`bundled.ts`) and in the table
 above, and check that its licence allows redistribution with software (OFL or Apache-2.0).
+
+## Shipped in this repository, for font matches
+
+Some missing fonts have a free font that Google Fonts lacks. Its files are kept, unmodified, in
+`apps/hub/assets/match-fonts`, each beside its licence, with a [NOTICE](../../assets/match-fonts/NOTICE.md); the hub's build
+copies the folder to `dist/match-fonts`, so the image and the demo's VM have it (`included.ts` reads it). The hub draws with
+a file only once a user adds its match (`FONT_MATCHES` in `packages/domain/src/standins.ts`), and then serves it to every
+screen. The rows are registered under the missing family's name; the file itself is never renamed, converted or subset.
+
+| Family            | Files in `match-fonts`                                                                        | Taken from                                         | Copyright                                                                                                           | Licence                                                         | Reserved Font Names |
+| ----------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------- |
+| TeX Gyre Adventor | `tex-gyre-adventor/texgyreadventor-regular.otf`, `tex-gyre-adventor/texgyreadventor-bold.otf` | version 2.501, Debian fonts-texgyre 20180621-6     | 2007-2018 B. Jackowski, J.M. Nowacki et al. (on behalf of TeX USERS GROUPS); Vietnamese characters by Han The Thanh | GUST Font License (LPPL 1.3c or later): `GUST-FONT-LICENSE.txt` | none                |
+| Selawik           | `selawik/selawk.ttf` (Regular), `selawik/selawksb.ttf` (Semibold)                             | version 1.01, https://github.com/microsoft/Selawik | (c) 2015 Microsoft Corporation                                                                                      | SIL OFL 1.1: `Selawik-LICENSE.txt`                              | Selawik             |
+| Bebas Neue Book   | `bebas-neue-book/BebasNeue-Book.otf`                                                          | version 001.003, Debian fonts-bebas-neue 3.0-2     | (c) 2010 Ryoichi Tsunekawa                                                                                          | SIL OFL 1.1: `BebasNeue-LICENSE.txt`                            | none                |
+
+- TeX Gyre Adventor is a part of its work: two of its four OpenType faces. The LPPL asks for a notice of that and of where
+  the complete work is; the NOTICE has both, and the licence, README and MANIFEST lie beside the files. The licence also
+  asks (does not require) that a changed font gets another name: these two are not changed.
+- To add a font here: check that Google Fonts lacks it and that its licence allows redistribution with software, copy the
+  file unmodified with its licence, add it to `INCLUDED_FILES` (`included.ts`), the NOTICE and the table above.
+  `apps/hub/test/fonts-licences.test.ts` holds each file's SHA-256 and checks these records.
 
 ## Installed for LibreOffice and the hub's measuring, not served
 

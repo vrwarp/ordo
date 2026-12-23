@@ -2241,6 +2241,24 @@ button.font-match[aria-disabled="true"] {
 .studio-list-row .font-row-main:hover {
   background: transparent;
 }
+/* The font picker: in a narrow place its select gives way and its tag wraps or is cut short, never under a neighbour. */
+.font-pick {
+  min-width: 0;
+  max-width: 100%;
+}
+.font-pick > select {
+  min-width: 0;
+}
+.font-pick > .tag {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-pick:empty {
+  display: none;
+}
 .font-section-note {
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);

@@ -2,7 +2,7 @@ import { api } from '@ordo/client';
 import { type Font, realFonts, standInNames, visibleFonts } from '@ordo/domain';
 import type { GoogleFontFamily, Job } from '@ordo/protocol';
 import { useContext, useEffect, useState } from 'react';
-import { namesText } from '../lib/fontMatches.ts';
+import { drawnWithText, isOwnCopy } from '../lib/fontMatches.ts';
 import { fontFamilies } from '../services/fonts.ts';
 import { useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -28,6 +28,8 @@ export function FontPicker(props: {
   compact?: boolean;
   label?: string;
   mixed?: boolean;
+  /** The tag is shown elsewhere (`FontTagLine`): the select has a narrow place of its own. */
+  noTag?: boolean;
 }) {
   const fonts = useLibrary((s) => s.data.fonts);
   const [search, setSearch] = useState(false);
@@ -36,7 +38,7 @@ export function FontPicker(props: {
   const families = fontFamilies(fonts, deck);
   if (props.value && !families.includes(props.value)) families.unshift(props.value);
   return (
-    <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+    <span className={`row font-pick${props.compact ? '' : ' wrap'}`} style={{ gap: 4 }}>
       <select
         aria-label={fontLabel(props.label ?? 'Font', props.mixed)}
         value={props.mixed ? MIXED : props.value}
@@ -59,7 +61,9 @@ export function FontPicker(props: {
         ))}
         <option value="__google">+ Add from Google Fonts…</option>
       </select>
-      {!props.mixed && <FontTag family={props.value} fonts={fonts} deck={deck} compact={props.compact} />}
+      {!props.mixed && !props.noTag && (
+        <FontTag family={props.value} fonts={fonts} deck={deck} compact={props.compact} />
+      )}
       {search && (
         <GoogleFontsDialog
           onClose={() => setSearch(false)}
@@ -73,9 +77,21 @@ export function FontPicker(props: {
   );
 }
 
+/** The picker's tag on a line of its own, where the select shares its row with other controls (`noTag`). */
+export function FontTagLine(props: { family: string }) {
+  const fonts = useLibrary((s) => s.data.fonts);
+  const deck = useContext(DeckSwatchesSource)?.presentation?.id;
+  return (
+    <div className="font-pick">
+      <FontTag family={props.family} fonts={fonts} deck={deck} />
+    </div>
+  );
+}
+
 /**
- * Beside the select, for a family that is not on the hub: what the screens draw it with. A match is an answer
- * (neutral: 'Drawn with Geom'); without one a system font is used, which differs from screen to screen (amber).
+ * Beside or under the select, for a family that is not on the hub: what the screens draw it with. A match is an answer
+ * (neutral: 'Drawn with Geom', or 'From ordo' for the font itself); without one a system font is used, which differs from
+ * screen to screen (amber).
  */
 export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: string; compact?: boolean }) {
   const { family, fonts, deck } = props;
@@ -83,10 +99,13 @@ export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: 
     return null;
   const names = standInNames(visibleFonts(fonts), family);
   const matched = names.length > 0;
-  const text = matched ? `Drawn with ${names[0]}` : 'System font';
-  const title = matched
-    ? `${family} is not on the hub: screens draw it with ${namesText(names)}`
-    : 'Not installed: screens will use a system fallback font';
+  const own = matched && isOwnCopy(family);
+  const text = own ? 'From ordo' : matched ? `Drawn with ${names[0]}` : 'System font';
+  const title = own
+    ? `${family} is drawn with ${drawnWithText(family, names)}`
+    : matched
+      ? `${family} is not on the hub: screens draw it with ${drawnWithText(family, names)}`
+      : 'Not installed: screens will use a system fallback font';
   if (props.compact)
     return (
       <span
@@ -95,7 +114,7 @@ export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: 
         title={title}
         aria-label={title}
       >
-        {matched ? 'Match' : '!'}
+        {own ? 'ordo' : matched ? 'Match' : '!'}
       </span>
     );
   return (

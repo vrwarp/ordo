@@ -7,7 +7,7 @@ import type { Font, Slide } from '@ordo/domain';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { FontTag } from '../src/components/FontPicker.tsx';
+import { FontPicker, FontTag } from '../src/components/FontPicker.tsx';
 import { type MatchEntries, matchedFamilies } from '../src/lib/fontMatches.ts';
 import { fontFamilies } from '../src/services/fonts.ts';
 import { PptxSlideCardView } from '../src/views/editor/PptxSlideCard.tsx';
@@ -16,7 +16,6 @@ import {
   MatchedFontsSection,
   MatchSpecimen,
   MissingFontsSection,
-  mayBeOnGoogle,
 } from '../src/views/library/FontMatchSections.tsx';
 
 const noop = () => undefined;
@@ -30,7 +29,7 @@ const text = (h: string) =>
 const buttons = (h: string) =>
   [...h.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map((m) => ({
     text: text(m[2]!).trim(),
-    name: /aria-label="([^"]*)"/.exec(m[1]!)?.[1],
+    name: /aria-label="([^"]*)"/.exec(m[1]!)?.[1]?.replace(/&#x27;/g, "'"),
     off: m[1]!.includes('aria-disabled="true"'),
   }));
 
@@ -48,6 +47,10 @@ const font = (family: string, o: Partial<Font> = {}): Font =>
 const standIn = (family: string, weight: number, by: string, faceWeight: number) =>
   font(family, { weight, source: 'google', standIn: { family: by, weight: faceWeight } });
 const AVENIR = [standIn('Avenir', 400, 'Geom', 300), standIn('Avenir', 900, 'Nunito Sans', 800)];
+/** Matches whose files come with ordo: one close to the missing font, and two that are the font itself. */
+const GOTHIC = [400, 700].map((w) => standIn('Century Gothic', w, 'TeX Gyre Adventor', w));
+const ADVENTOR = [400, 700].map((w) => standIn('TeX Gyre Adventor', w, 'TeX Gyre Adventor', w));
+const BEBAS = [400, 700].map((w) => standIn('Bebas Neue Book', w, 'Bebas Neue Book', 400));
 const LIVE = 'A service is running. Fonts can be changed after it ends.';
 const SCOPE = 'Applies to every presentation that uses these fonts, on every screen.';
 
@@ -122,6 +125,54 @@ describe('the rows of an import', () => {
     expect(text(rows({ families: ['Georgia', 'Avenir'], fonts: [...GEORGIA, ...AVENIR], ...own }))).toContain(
       'lines can break elsewhere',
     );
+  });
+  it('offers a close match that comes with ordo, without a word of Google Fonts', () => {
+    const h = rows({ families: ['Century Gothic', 'Yu Gothic UI'] });
+    expect(text(h)).toContain(
+      'Upload Century Gothic for exact line breaks, or use a close match that comes with ordo. Use TeX Gyre Adventor',
+    );
+    expect(text(h)).not.toContain('Google');
+    expect(buttons(h).map((b) => b.name ?? b.text)).toEqual([
+      'Use TeX Gyre Adventor for Century Gothic',
+      'Use Selawik for Yu Gothic UI',
+      'Use all 2 matches',
+    ]);
+    const used = rows({ families: ['Century Gothic'], fonts: GOTHIC });
+    expect(text(used)).toContain(
+      'Century Gothic is drawn with TeX Gyre Adventor now. Upload Century Gothic for exact line breaks.',
+    );
+    expect(buttons(used)[0]!.name).toBe('Undo: stop using TeX Gyre Adventor for Century Gothic');
+  });
+  it('says of the font itself that it comes with ordo, never that it is close', () => {
+    const own = (o: Parameters<typeof rows>[0] = {}) => rows({ families: ['TeX Gyre Adventor'], ...o });
+    const at = (e: Partial<MatchEntries[string]>): MatchEntries => ({
+      'tex gyre adventor': { id: 1, phase: 'adding', ...e },
+    });
+    const heading = { heading: 'Missing (lines can break elsewhere):', headingSame: 'Missing:' };
+    const states = [
+      own(),
+      own({ entries: at({}) }),
+      own({ entries: at({ queued: true }), live: true }),
+      own({ entries: at({ phase: 'failed', error: 'no file.' }) }),
+      own({ fonts: ADVENTOR, ...heading }),
+      own({ fonts: ADVENTOR, entries: at({ phase: 'undo-failed', error: 'no answer' }) }),
+    ];
+    for (const h of states)
+      expect(text(h)).not.toMatch(/Google|close match|line break|lines|for TeX|its match/);
+    expect(text(states[0]!)).toContain('TeX Gyre Adventor comes with ordo. Use it');
+    expect(buttons(states[0]!)).toEqual([{ text: 'Use it', name: 'Use it: TeX Gyre Adventor', off: false }]);
+    expect(states[1]!).toContain('<span role="status">Adding TeX Gyre Adventor…</span>');
+    expect(buttons(states[1]!)[0]!.name).toBe('Cancel adding TeX Gyre Adventor');
+    expect(text(states[2]!)).toContain('TeX Gyre Adventor is added after the service ends.');
+    expect(text(states[3]!)).toContain('Could not add TeX Gyre Adventor: no file.');
+    expect(text(states[4]!)).toContain(
+      'Missing: TeX Gyre Adventor is drawn with the copy that comes with ordo. Undo',
+    );
+    expect(buttons(states[4]!)[0]).toMatchObject({
+      text: 'Undo',
+      name: "Undo: stop using ordo's copy of TeX Gyre Adventor",
+    });
+    expect(text(states[5]!)).toContain("Could not stop using ordo's copy of TeX Gyre Adventor: no answer");
   });
   it('says why it failed, with the button back', () => {
     const h = rows({ entries: entry({ phase: 'failed', error: 'The hub could not reach Google Fonts.' }) });
@@ -242,6 +293,25 @@ describe('the Fonts page', () => {
       text(matched({ entries: { avenir: { id: 1, phase: 'undo-failed', error: 'no answer' } } })),
     ).toContain('Could not stop using Geom for Avenir: no answer');
   });
+  it('names what comes with ordo: a close match by its name, the font itself as ordo’s copy', () => {
+    const h = matched({ fonts: [...GOTHIC, ...ADVENTOR] });
+    expect(text(h)).toContain('Century Gothic Drawn with TeX Gyre Adventor');
+    expect(text(h)).toContain('TeX Gyre Adventor Drawn with the copy that comes with ordo');
+    expect(buttons(h).flatMap((b) => b.name ?? [])).toEqual([
+      'Remove the match for Century Gothic',
+      "Remove ordo's copy of TeX Gyre Adventor",
+    ]);
+    const m = missing({
+      items: ['Century Gothic', 'Bebas Neue Book'].map((family) => ({ family, presentations: 1 })),
+    });
+    expect(text(m)).toContain('Named by 1 presentation. It comes with ordo.');
+    expect(text(m).match(/It comes with ordo/g)).toHaveLength(1);
+    expect(buttons(m).map((b) => b.name ?? b.text)).toEqual([
+      'Use all 2 matches',
+      'Use TeX Gyre Adventor for Century Gothic',
+      'Use it: Bebas Neue Book',
+    ]);
+  });
   it('explains a Remove that waits for the service, and has none without access', () => {
     const live = matched({ live: true });
     expect(text(live)).toContain(LIVE);
@@ -280,9 +350,6 @@ describe('the Fonts page', () => {
     expect(text(h).match(/No close match: upload it\./g)).toHaveLength(1);
     // Not known yet, or no answer: no judgement.
     expect(text(missing({ items, google: {} }))).not.toContain('upload it');
-    expect(
-      mayBeOnGoogle([...items, ...['Avenir', 'Helvetica Neue'].map((family) => ({ ...items[0]!, family }))]),
-    ).toEqual(['bebas neue', 'Tahoma']);
   });
   it('counts a Use all from its batch, though each finished family leaves the list', () => {
     const h = missing({
@@ -347,6 +414,21 @@ describe('the Fonts page', () => {
     expect(text(georgia)).toContain('Gelasio has the same line breaks as Georgia, but other letters.');
     expect(text(georgia)).not.toContain('break elsewhere');
   });
+  it('shows the font itself without calling it close, and says which face draws a weight it lacks', () => {
+    const h = html(MatchSpecimen, {
+      match: matchedFamilies(BEBAS)[0]!,
+      text: 'x',
+      onText: noop,
+      onUpload: noop,
+    });
+    expect(text(h)).toContain('Weights from ordo');
+    expect(h).toContain('>Weight 400</span>');
+    expect(h).toContain('>Weight 700, drawn with weight 400</span>');
+    expect(text(h)).toContain(
+      'This is Bebas Neue Book itself, from the copy that comes with ordo. A copy you upload is used everywhere instead.',
+    );
+    expect(text(h)).not.toMatch(/close|elsewhere|other letters/);
+  });
 });
 
 describe('the font picker', () => {
@@ -364,6 +446,16 @@ describe('the font picker', () => {
       'aria-label="Avenir is not on the hub: screens draw it with Geom and Nunito Sans"',
     );
   });
+  it('says that the font itself is from ordo', () => {
+    const own = { family: 'TeX Gyre Adventor', fonts: ADVENTOR };
+    expect(tag(own)).toBe(
+      '<span class="tag" title="TeX Gyre Adventor is drawn with the copy that comes with ordo">From ordo</span>',
+    );
+    expect(text(tag({ ...own, compact: true })).trim()).toBe('ordo');
+    expect(text(tag({ family: 'Century Gothic', fonts: GOTHIC })).trim()).toBe(
+      'Drawn with TeX Gyre Adventor',
+    );
+  });
   it('keeps today’s warning without a match, and nothing for a font of the hub', () => {
     expect(tag()).toBe(
       '<span class="tag amber" title="Not installed: screens will use a system fallback font">System font</span>',
@@ -373,6 +465,13 @@ describe('the font picker', () => {
     expect(tag({ fonts: [...AVENIR, font('Avenir', { scope: 'p' })], deck: 'p' })).toBe('');
     expect(tag({ fonts: [...AVENIR, font('Avenir', { scope: 'p' })], deck: 'q' })).toContain('Drawn with');
     expect(tag({ family: '' })).toBe('');
+  });
+  it('leaves its tag to the line below where its select has a narrow place', () => {
+    const picker = (noTag?: boolean) =>
+      html(FontPicker, { value: 'Not On Hub', onChange: noop, ...(noTag ? { noTag } : {}) });
+    expect(picker()).toContain('System font');
+    expect(picker(true)).not.toContain('System font');
+    expect(picker(true)).toContain('Not On Hub');
   });
   it('never offers a matched family as a font to pick', () => {
     expect(fontFamilies([...AVENIR, font('Lato')])).toContain('Lato');
@@ -405,6 +504,13 @@ describe('the slide’s PowerPoint card', () => {
       'Avenir is drawn with Geom, a close match, so a line can break elsewhere than in PowerPoint.',
     );
     expect(card(['Avenir'], { Avenir: ['Geom'] })).not.toContain('does not have');
+  });
+  it('has nothing to say about the font itself from ordo', () => {
+    const t = card(['TeX Gyre Adventor'], { 'TeX Gyre Adventor': ['TeX Gyre Adventor'] });
+    expect(t).not.toContain('Adventor');
+    expect(card(['Century Gothic'], { 'Century Gothic': ['TeX Gyre Adventor'] })).toContain(
+      'Century Gothic is drawn with TeX Gyre Adventor, a close match',
+    );
   });
   it('has nothing to say about a match with the font’s own widths', () => {
     expect(card(['Georgia'], { Georgia: ['Gelasio'] })).not.toContain('Georgia');

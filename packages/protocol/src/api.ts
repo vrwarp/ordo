@@ -199,7 +199,8 @@ export const FONTS_LIVE_MESSAGE = 'A service is running. Fonts can be changed af
  * Font matches (`@ordo/domain` standins.ts), only on a hub that reports `HubCapabilities.fontMatches`:
  *
  * POST /fonts/matches FontMatchesReq -> 202 FontMatchesRes. The client names the missing families only; the hub looks
- *   their matches up. One light job per family (kind `FONT_MATCH_JOB`); one already queued or running is answered again.
+ *   their matches up (files from Google Fonts, or its own: such rows have `source: 'bundled'`). One light job per family
+ *   (kind `FONT_MATCH_JOB`); one already queued or running is answered again.
  * DELETE /fonts/matches/:family -> 204, or 404 when no match is in use or being added for the family. A queued or
  *   running job of the family is withdrawn: it ends 'done' with the result { family, faces: 0, removed: true }.
  *

@@ -1,10 +1,12 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
+import pptxgen from 'pptxgenjs';
 import { pro7Type } from '../packages/importers/src/proto.ts';
 import { portOf } from './ports.ts';
 import {
+  clickObject,
   editorHub,
   editorState,
   frames,
@@ -23,6 +25,7 @@ import {
   at,
   cacheReady,
   capture,
+  importPptx,
   liveEvent,
   type OutputRec,
   roleWindow,
@@ -404,6 +407,8 @@ test('the fonts an import lacks: a match used from its card, on the Fonts page, 
     await expect(card.getByRole('button', { name: 'Adding matches: 0 of 2' })).toBeVisible();
     await page.reload();
     await expect(card).toContainText('Avenir: Adding Geom…', { timeout: 20_000 });
+    // After the reload the row turned from 'Use' to 'Cancel': a press this soon is not taken (`DOUBLE_PRESS_MS`).
+    await page.waitForTimeout(700);
     await card.getByRole('button', { name: 'Cancel adding Jost for Futura' }).click();
     const useJost = card.getByRole('button', { name: 'Use Jost for Futura' });
     await expect(useJost).toBeFocused();
@@ -492,6 +497,268 @@ test('the fonts an import lacks: a match used from its card, on the Fonts page, 
     await liveEvent(a, { k: 'endService', at: Date.now() });
     await expect(matched).toContainText('Drawn with Jost and Poppins', { timeout: 30_000 });
     await expect(missing).toHaveCount(0);
+  } finally {
+    hub.kill();
+  }
+});
+
+/** One slide whose text is in two fonts the hub lacks: one Google Fonts has itself, one whose match comes with ordo. */
+async function deckIn(file: string): Promise<string> {
+  const p = new pptxgen();
+  const s = p.addSlide();
+  s.addText('Holy, holy, holy', { x: 0.5, y: 0.5, w: 9, h: 1, fontFace: 'Oswald', fontSize: 40 });
+  s.addText('Lord God Almighty', { x: 0.5, y: 2, w: 9, h: 1, fontFace: 'Century Gothic', fontSize: 40 });
+  await p.writeFile({ fileName: file });
+  return file;
+}
+
+/**
+ * The matches whose files come with ordo: a close one (TeX Gyre Adventor for Century Gothic) and two that are the font
+ * itself. The hub's Google never answers (ORDO_E2E_GOOGLE_HOLD), so whatever is added here needed no network. Then the
+ * keyboard's place on a card when its button goes: after 'Use all', and after the download of a font Google Fonts has,
+ * which a PowerPoint import's card offers too.
+ */
+test('the fonts that come with ordo: used from the card without any network, named truthfully, and undone', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(240_000);
+  mkdirSync(OUT, { recursive: true });
+  const hold = resolve(OUT, 'google-never-answers');
+  writeFileSync(hold, '');
+  const hub = await editorHub(PORT, {
+    NODE_OPTIONS: `--import ${pathToFileURL(resolve('e2e/google-fonts-stub.mjs')).href}`,
+    ORDO_E2E_GOOGLE_FONT: '/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf',
+    ORDO_E2E_GOOGLE_HOLD: hold,
+  });
+  try {
+    const a = await hubApi(PORT);
+    const folder = resolve(hub.dataDir, 'import', 'Songs');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'Holy.pro'),
+      songIn('Holy', ['CenturyGothic', 'TeXGyreAdventor-Regular', 'BebasNeueBook']),
+    );
+    const queued = await apiJson<{ id: string }>(a, 'import/pro7', {
+      post: { path: join(folder, 'Holy.pro') },
+    });
+    type Job = {
+      state: string;
+      log: string[];
+      result?: { presentationId?: string; missingFonts?: string[] };
+    };
+    let job: Job | undefined;
+    await expect
+      .poll(async () => (job = await apiJson<Job>(a, `jobs/${queued.id}`)).state, { timeout: 60_000 })
+      .toBe('done');
+    expect(job!.result!.missingFonts).toEqual(['Bebas Neue Book', 'Century Gothic', 'TeX Gyre Adventor']);
+
+    const editor = await context.newPage();
+    await openEditor(editor, PORT, job!.result!.presentationId!);
+    const drawn = async (file: string) => {
+      await canvas(editor, join(OUT, file));
+      return readFileSync(join(OUT, file)).toString('base64');
+    };
+    const before = await drawn('included-before.png');
+
+    await login(page, opOrigin(PORT));
+    await page.evaluate(() => {
+      location.hash = '#/library/import';
+    });
+    const card = page.locator('[data-missing-fonts]');
+    await expect(card).toContainText(
+      'Upload Century Gothic for exact line breaks, or use a close match that comes with ordo.',
+    );
+    await expect(card).toContainText('TeX Gyre Adventor comes with ordo.');
+    await expect(card).not.toContainText('Google');
+
+    // One of them, then undone: the text is drawn as before.
+    const use = card.getByRole('button', { name: 'Use TeX Gyre Adventor for Century Gothic' });
+    const undo = card.getByRole('button', { name: 'Undo: stop using TeX Gyre Adventor for Century Gothic' });
+    await use.press('Enter');
+    await expect(card).toContainText('Century Gothic is drawn with TeX Gyre Adventor now.', {
+      timeout: 20_000,
+    });
+    await expect(undo).toBeFocused();
+    await expect.poll(() => drawn('included-used.png'), { timeout: 20_000 }).not.toBe(before);
+    // A press this soon after the button changed is taken for the second of a double press (`DOUBLE_PRESS_MS`).
+    await page.waitForTimeout(700);
+    await undo.press('Enter');
+    await expect(use).toBeFocused({ timeout: 20_000 });
+    await expect.poll(() => drawn('included-undone.png'), { timeout: 20_000 }).toBe(before);
+
+    // All of them: the button goes when they are in, and the keyboard stays in the list, on no other button.
+    await card.getByRole('button', { name: 'Use all 3 matches' }).press('Enter');
+    await expect(card).toContainText('TeX Gyre Adventor is drawn with the copy that comes with ordo.', {
+      timeout: 20_000,
+    });
+    await expect(card).toContainText('Bebas Neue Book is drawn with the copy that comes with ordo.');
+    await expect(undo).toBeVisible();
+    await expect(card.getByRole('button', { name: /^(Use all|Adding)/ })).toHaveCount(0);
+    await expect(card).toBeFocused();
+
+    // The Fonts page says the same.
+    await card.getByRole('link', { name: 'Upload fonts' }).click();
+    const matched = page.getByRole('region', { name: 'Matched fonts' });
+    await expect(matched).toContainText('Drawn with TeX Gyre Adventor');
+    await matched.getByRole('button', { name: "Remove ordo's copy of Bebas Neue Book" }).click();
+    const ask = page.getByRole('dialog').filter({ hasText: "Remove ordo's copy" });
+    await expect(ask).toContainText('Stop drawing Bebas Neue Book with the copy that comes with ordo?');
+    await ask.getByRole('button', { name: 'Remove', exact: true }).click();
+    const missing = page.getByRole('region', { name: 'Missing fonts' });
+    await expect(missing).toContainText('Named by 1 presentation. It comes with ordo.');
+    await expect(missing.getByRole('button', { name: 'Use it: Bebas Neue Book' })).toBeFocused();
+
+    // A PowerPoint import's card: the download of a font Google Fonts has, and the focus on its row once it is here.
+    await importPptx(a, await deckIn(join(OUT, 'Two fonts.pptx')));
+    rmSync(hold);
+    await page.evaluate(() => {
+      location.hash = '#/library/import';
+    });
+    const deck = page.locator('[data-pptx-import] [data-missing-fonts]');
+    await expect(deck).toContainText('Century Gothic is drawn with TeX Gyre Adventor now.', {
+      timeout: 20_000,
+    });
+    await deck.getByRole('button', { name: 'Download Oswald from Google Fonts' }).press('Enter');
+    await expect(deck).toContainText('Oswald is on the hub now.', { timeout: 30_000 });
+    await expect(deck.getByRole('listitem').filter({ hasText: 'Oswald' })).toBeFocused();
+  } finally {
+    rmSync(hold, { force: true });
+    hub.kill();
+  }
+});
+
+/** Whether two boxes share any area. */
+const overlap = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * The same matches on the Fonts page, where a font Google Fonts has is one press away beside them: the keyboard after
+ * 'Use all' is on no button, a file chosen for one family replaces its match only when it is that font, and the font's
+ * tag in the editor's Tune panel is beside nothing it could cover.
+ */
+test('the fonts that come with ordo on the Fonts page: Enter twice asks Google nothing, an upload is filed truthfully', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  mkdirSync(OUT, { recursive: true });
+  const asked = resolve(OUT, 'google-was-asked');
+  rmSync(asked, { force: true });
+  const hub = await editorHub(PORT, {
+    NODE_OPTIONS: `--import ${pathToFileURL(resolve('e2e/google-fonts-stub.mjs')).href}`,
+    ORDO_E2E_GOOGLE_FONT: '/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf',
+    ORDO_E2E_GOOGLE_LOG: asked,
+  });
+  try {
+    const a = await hubApi(PORT);
+    const folder = resolve(hub.dataDir, 'import', 'Songs');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'Holy.pro'),
+      songIn('Holy', ['CenturyGothic', 'BebasNeueBook', 'TeXGyreAdventor-Regular', 'Oswald-Regular']),
+    );
+    const queued = await apiJson<{ id: string }>(a, 'import/pro7', {
+      post: { path: join(folder, 'Holy.pro') },
+    });
+    type Job = { state: string; result?: { presentationId?: string } };
+    let job: Job | undefined;
+    await expect
+      .poll(async () => (job = await apiJson<Job>(a, `jobs/${queued.id}`)).state, { timeout: 60_000 })
+      .toBe('done');
+    const id = job!.result!.presentationId!;
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await login(page, opOrigin(PORT));
+    await page.evaluate(() => {
+      location.hash = '#/library/fonts';
+    });
+    const missing = page.getByRole('region', { name: 'Missing fonts' });
+    const matched = page.getByRole('region', { name: 'Matched fonts' });
+    const download = missing.getByRole('button', { name: 'Download Oswald from Google Fonts' });
+    await expect(download).toBeVisible();
+
+    // The matches are in at once, and the button goes with them: the second Enter is for no button at all.
+    await missing.getByRole('button', { name: 'Use all 3 matches' }).press('Enter');
+    await expect(matched).toContainText('Matched fonts (3)', { timeout: 20_000 });
+    await expect(page.getByRole('group', { name: 'Fonts', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+    await expect(download).toBeVisible();
+    await expect(matched).toContainText('Matched fonts (3)');
+    expect(existsSync(asked), 'Google Fonts was asked').toBe(false);
+
+    // The tag in the Tune panel, whatever its length: whole at both widths the editor has, and under nothing.
+    const slides = slidesOf(await apiJson<PresentationRec>(a, `presentations/${id}`));
+    await openEditor(page, PORT, id);
+    for (const [slide, tag] of [
+      [0, 'Drawn with TeX Gyre Adventor'],
+      [1, 'From ordo'],
+    ] as const) {
+      await page.locator('.ed-slide').nth(slide).click();
+      const text = slides[slide]!.objects.find((o) => o.type === 'text')!;
+      await clickObject(page, text);
+      const drawer = page.getByRole('complementary', { name: 'Inspector drawer' });
+      if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Tune', exact: true }).click();
+      const card = drawer.getByRole('toolbar', { name: 'Typography' });
+      const label = card.getByText(tag, { exact: true });
+      for (const width of [1440, 1024]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(label).toBeVisible();
+        const box = async (l: Locator) => (await l.boundingBox())!;
+        const [panel, select, stepper, said] = [
+          await box(card),
+          await box(card.getByRole('combobox', { name: 'Font', exact: true })),
+          await box(card.locator('.stepper-box')),
+          await box(label),
+        ];
+        expect(overlap(select, stepper), `the select and the size at ${width}`).toBe(false);
+        for (const other of [select, stepper]) expect(overlap(said, other), `${tag} at ${width}`).toBe(false);
+        expect(said.x + said.width).toBeLessThanOrEqual(panel.x + panel.width);
+        expect(stepper.x + stepper.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+        expect(await label.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+
+    // A file chosen for a family is stored under it only when it says it is that font, each of several on its own.
+    const files = resolve('apps/hub/assets/match-fonts');
+    const upload = async (family: string, names: string[]) => {
+      await matched.getByRole('button', { name: new RegExp(`^${family} Drawn`) }).click();
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: `Upload ${family}` }).click();
+      await (await chooser).setFiles(names.map((n) => join(files, n)));
+    };
+    type FontRec = { family: string; weight: number; standIn?: object };
+    const stored = async (family: string) =>
+      (await apiJson<FontRec[]>(a, 'fonts')).filter((f) => f.family === family && !f.standIn);
+    await page.evaluate(() => {
+      location.hash = '#/library/fonts';
+    });
+    await upload('Century Gothic', ['selawik/selawksb.ttf']);
+    await expect(
+      page.getByText(
+        'Added selawksb.ttf as Selawik 600, the name in the file. It is not used for Century Gothic.',
+      ),
+    ).toBeVisible();
+    await expect(matched).toContainText('Matched fonts (3)');
+    expect(await stored('Century Gothic')).toEqual([]);
+
+    await upload('Bebas Neue Book', ['bebas-neue-book/BebasNeue-Book.otf', 'selawik/selawk.ttf']);
+    await expect(page.getByText('Added BebasNeue-Book.otf as Bebas Neue Book 400.')).toBeVisible();
+    await expect(
+      page.getByText(
+        'Added selawk.ttf as Selawik 400, the name in the file. It is not used for Bebas Neue Book.',
+      ),
+    ).toBeVisible();
+    await expect(matched).toContainText('Matched fonts (2)');
+    await expect(matched).not.toContainText('Bebas');
+    await expect(page.getByRole('button', { name: /^Bebas Neue Book 1 weight/ })).toBeVisible();
+    expect(await stored('Bebas Neue Book')).toMatchObject([{ weight: 400 }]);
+    expect(await stored('Bebas Neue')).toEqual([]);
+    expect(existsSync(asked), 'Google Fonts was asked').toBe(false);
   } finally {
     hub.kill();
   }

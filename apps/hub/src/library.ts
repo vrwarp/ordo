@@ -304,7 +304,8 @@ export class Library {
   }
 
   /** Bump the library sequence and notify listeners (WebSocket broadcast). */
-  emit(changes: Change[]): number {
+  emit(batch: Change[]): number {
+    const changes = [...batch, ...this.matchesNamedBy(batch)];
     const seq = this.seq() + 1;
     this.db.transaction(() => {
       this.db.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('library_seq', ?)`).run(String(seq));
@@ -647,10 +648,48 @@ export class Library {
    */
   namesFontFamily(family: string): boolean {
     const like = `%"fontFamily":${JSON.stringify(family).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    for (const table of ['themes', 'presentations'])
-      if (this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? ESCAPE '\\' LIMIT 1`).get(like))
-        return true;
-    return false;
+    const named = ['themes', 'presentations'].some(
+      (table) =>
+        this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? ESCAPE '\\' LIMIT 1`).get(like) !==
+        undefined,
+    );
+    if (named) this.toldNamed.add(family.trim().toLowerCase());
+    else this.toldNamed.delete(family.trim().toLowerCase());
+    return named;
+  }
+
+  /** The families `namesFontFamily` last answered yes for: the outputs' font lists have them (lower case). */
+  private toldNamed = new Set<string>();
+
+  /**
+   * A running output has the match of a family only once something stored names it (`outputFonts`), and refetches its
+   * list on a font change only. So the change that stores the first presentation or theme naming a visible match's family
+   * brings one of the match's rows along. Reads nothing stored but the match's families, and the saved entity's own text
+   * only while a match is there that no output has been told of.
+   */
+  private matchesNamedBy(changes: readonly Change[]): Change[] {
+    const saved = changes.filter((c) => (c.kind === 'presentation' || c.kind === 'theme') && c.entity);
+    if (!saved.length) return [];
+    const families = (
+      this.db.prepare(`SELECT DISTINCT family FROM stand_in_fonts`).all() as { family: string }[]
+    ).filter((r) => !this.toldNamed.has(r.family.trim().toLowerCase()));
+    if (!families.length) return [];
+    const text = saved.map((c) => JSON.stringify(c.entity).toLowerCase()).join('\n');
+    const out: Change[] = [];
+    let visible: Set<string> | undefined;
+    for (const { family } of families) {
+      if (!text.includes(`"fontfamily":${JSON.stringify(family.trim()).toLowerCase()}`)) continue;
+      visible ??= this.visibleStandIns();
+      const rows = this.db.prepare(`SELECT id FROM stand_in_fonts WHERE family = ?`).all(family) as {
+        id: string;
+      }[];
+      const id = rows.find((r) => visible!.has(r.id))?.id;
+      const entity = id === undefined ? undefined : this.getFont(id);
+      if (!entity) continue;
+      this.toldNamed.add(family.trim().toLowerCase());
+      out.push({ kind: 'font', id: entity.id, entity });
+    }
+    return out;
   }
 
   // ---- files (content store index) ----

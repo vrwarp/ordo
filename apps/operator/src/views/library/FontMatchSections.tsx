@@ -1,10 +1,12 @@
-import { closestFor, type Font, matchFor } from '@ordo/domain';
+import type { Font } from '@ordo/domain';
 import { FONTS_LIVE_MESSAGE } from '@ordo/protocol';
 import { type ReactNode, useId } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import {
+  drawnWithText,
   fontKey,
   fontStand,
+  isOwnCopy,
   type MatchEntries,
   type MatchedFamily,
   matchAllOf,
@@ -67,15 +69,13 @@ export function MatchedFontsSection(
               <span className="ellipsis" style={{ fontFamily: m.family, fontSize: 16, fontWeight: 600 }}>
                 {m.family}
               </span>
-              <span className="muted small">Drawn with {namesText(m.names)}</span>
+              <span className="muted small">Drawn with {drawnWithText(m.family, m.names)}</span>
             </button>
             {may && (
               <button
                 type="button"
                 className="small font-match"
-                aria-label={
-                  removing ? `Removing the match for ${m.family}` : `Remove the match for ${m.family}`
-                }
+                aria-label={`${removing ? 'Removing' : 'Remove'} ${isOwnCopy(m.family) ? "ordo's copy of" : 'the match for'} ${m.family}`}
                 aria-disabled={off || undefined}
                 aria-describedby={live ? liveNote : undefined}
                 onClick={() => {
@@ -92,10 +92,6 @@ export function MatchedFontsSection(
     </section>
   );
 }
-
-/** The families of 'Missing fonts' to ask Google Fonts for: neither matched nor drawn as closely as can be already. */
-export const mayBeOnGoogle = (items: readonly MissingFont[]): string[] =>
-  items.map((m) => m.family).filter((f) => !matchFor(f) && !closestFor(f));
 
 /**
  * The Fonts page's 'Missing fonts': what the library's presentations name and the hub lacks (`missingLibraryFonts`),
@@ -145,6 +141,7 @@ export function MissingFontsSection(
           <div key={family} {...familyRow(fontKey(family))} className="studio-list-row font-row">
             <FamilyText family={family} presentations={presentations}>
               {stand.k === 'closest' && `. Drawn with ${stand.name}, the closest free font.`}
+              {stand.k === 'offer' && isOwnCopy(family) && '. It comes with ordo.'}
               {stand.k === 'adding' && `. ${addingText(stand)}`}
               {google === null && props.may && '. No close match: upload it.'}
             </FamilyText>
@@ -197,9 +194,11 @@ export function MatchSpecimen(props: {
   match: MatchedFamily;
   text: string;
   onText(text: string): void;
+  /** Choose a file for this family. */
   onUpload(): void;
 }) {
   const { match, text } = props;
+  const own = isOwnCopy(match.family);
   return (
     <div className="col" style={{ gap: 20, maxWidth: 820 }}>
       <div className="col" style={{ gap: 6 }}>
@@ -220,7 +219,7 @@ export function MatchSpecimen(props: {
         />
       </div>
       <div className="col" style={{ gap: 0 }}>
-        <span className="prop-section-title">Matched Weights</span>
+        <span className="prop-section-title">{own ? 'Weights from ordo' : 'Matched Weights'}</span>
         {match.faces.map((f) => (
           <div key={f.weight} className="studio-list-row font-row">
             <div className="col grow" style={{ minWidth: 0, gap: 4 }}>
@@ -231,7 +230,10 @@ export function MatchSpecimen(props: {
                 {text.split('\n')[0] || match.family}
               </span>
               <span className="muted small">
-                Weight {f.weight}, drawn with {f.family} {f.faceWeight}
+                Weight {f.weight}
+                {own && f.weight === f.faceWeight
+                  ? ''
+                  : `, drawn with ${own ? 'weight' : f.family} ${f.faceWeight}`}
               </span>
             </div>
           </div>
@@ -239,10 +241,14 @@ export function MatchSpecimen(props: {
       </div>
       <div className="col" style={{ gap: 8 }}>
         <span className="muted">
-          {sameLineBreaks(match.family, match.names)
-            ? `${namesText(match.names)} has the same line breaks as ${match.family}, but other letters.`
-            : 'A match is close, not the same: a line can break elsewhere.'}{' '}
-          Upload {match.family} and it is used everywhere instead.
+          {own
+            ? `This is ${match.family} itself, from the copy that comes with ordo.`
+            : sameLineBreaks(match.family, match.names)
+              ? `${namesText(match.names)} has the same line breaks as ${match.family}, but other letters.`
+              : 'A match is close, not the same: a line can break elsewhere.'}{' '}
+          {own
+            ? 'A copy you upload is used everywhere instead.'
+            : `Upload ${match.family} and it is used everywhere instead.`}
         </span>
         <button type="button" style={{ alignSelf: 'flex-start' }} onClick={props.onUpload}>
           <Icon name="upload" size={14} />

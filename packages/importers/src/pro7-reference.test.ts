@@ -179,4 +179,22 @@ describe('importPro7 against the reference corpus', () => {
     expect(r.log.map((l) => l.message).join('\n')).toMatch(/skipped chords above the words/);
     expect(r.fonts[0]).toMatchObject({ family: 'Century Gothic', presentations: 1 });
   });
+
+  it('the decks that name BebasNeueBook in their RTF ask for Bebas Neue 700', () => {
+    for (const [name, elements] of [
+      ['Montage (with slides)', 8],
+      ['_EXAMPLE Sermon', 2],
+      ['Montage (Grace Together)', 2],
+    ] as const) {
+      const r = read(`grace-bible/${name}.pro`);
+      const bebas = r.fonts.filter((f) => /bebas/i.test(f.family));
+      expect(bebas, name).toEqual([
+        { family: 'Bebas Neue', names: ['BebasNeueBook'], elements, presentations: 1 },
+      ]);
+      const styles = r.presentations
+        .flatMap((p) => p.sections.flatMap((s) => s.slides.flatMap((sl) => sl.objects)))
+        .flatMap((o) => (o.type === 'text' && /bebas/i.test(o.style.fontFamily) ? [o.style] : []));
+      expect(new Set(styles.map((s) => s.fontWeight)), name).toEqual(new Set([700]));
+    }
+  });
 });

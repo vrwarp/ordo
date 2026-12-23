@@ -19,8 +19,18 @@ vi.mock('@ordo/client', async (orig) => ({
 }));
 const reload = vi.fn();
 
-const { fontFileName, fontStand, matchAllOf, matchedFamilies, namesText, pressOf, sameLineBreaks } =
-  await import('../src/lib/fontMatches.ts');
+const {
+  drawnWithText,
+  fontFileName,
+  fontStand,
+  isOwnCopy,
+  matchAllOf,
+  matchedFamilies,
+  mayBeOnGoogle,
+  namesText,
+  pressOf,
+  sameLineBreaks,
+} = await import('../src/lib/fontMatches.ts');
 const { missingLibraryFonts } = await import('../src/lib/missingFonts.ts');
 const { addMatches, adoptMatchJobs, readMatchJobs, removeMatch, useFontMatches } = await import(
   '../src/services/fontMatches.ts'
@@ -51,7 +61,24 @@ describe('where a missing family stands', () => {
   it('offers the match of the table, whatever the spelling', () => {
     expect(stand('Avenir')).toEqual({ k: 'offer', names: ['Geom', 'Nunito Sans'] });
     expect(stand(' avenir ')).toEqual({ k: 'offer', names: ['Geom', 'Nunito Sans'] });
-    expect(stand('Century Gothic')).toEqual({ k: 'none' });
+    expect(stand('Tahoma')).toEqual({ k: 'none' });
+  });
+  it('knows a match whose files come with ordo, and one that is the font itself', () => {
+    expect(stand('Century Gothic')).toEqual({ k: 'offer', names: ['TeX Gyre Adventor'], included: true });
+    expect(stand('Yu Gothic UI')).toEqual({ k: 'offer', names: ['Selawik'], included: true });
+    expect(stand('bebas neue book')).toEqual({ k: 'offer', names: ['Bebas Neue Book'], included: true });
+    expect(isOwnCopy(' bebas neue book')).toBe(true);
+    expect(isOwnCopy('Century Gothic')).toBe(false);
+    expect(isOwnCopy('Avenir')).toBe(false);
+    expect(isOwnCopy('Tahoma')).toBe(false);
+    expect(drawnWithText('TeX Gyre Adventor', ['TeX Gyre Adventor'])).toBe('the copy that comes with ordo');
+    expect(drawnWithText('Avenir', ['Geom', 'Nunito Sans'])).toBe('Geom and Nunito Sans');
+  });
+  it('asks Google Fonts only for a family with neither a match nor a closest font', () => {
+    expect(mayBeOnGoogle(['bebas neue', 'Tahoma', 'Avenir', 'Helvetica Neue', 'Century Gothic'])).toEqual([
+      'bebas neue',
+      'Tahoma',
+    ]);
   });
   it('offers nothing where the hub has no matches or the session may not ask', () => {
     expect(stand('Avenir', [], { may: false })).toEqual({ k: 'none' });
@@ -227,6 +254,7 @@ describe('the Fonts page’s lists', () => {
   });
   it('names a match’s file by the font it is', () => {
     expect(fontFileName(AVENIR[0]!)).toBe('Geom 300 (for Avenir)');
+    expect(fontFileName(standIn('Bebas Neue Book', 700, 'Bebas Neue Book', 400))).toBe('Bebas Neue Book 400');
     expect(fontFileName(font('Lato', { weight: 700, style: 'italic' }))).toBe('Lato 700 italic');
     expect(fontFileName(font('Lato'))).toBe('Lato 400');
   });

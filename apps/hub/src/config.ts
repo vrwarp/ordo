@@ -138,6 +138,8 @@ export type HubConfig = {
    * library fonts at start (fonts/bundled.ts, design/27 §10). Unset: none are registered.
    */
   fontsDir?: string;
+  /** Where the font files that come with the hub are (tests only; default `includedFontsDir()`). */
+  matchFontsDir?: string;
   /**
    * How long the hub waits for its bundled fonts to be registered before it listens (ORDO_FONTS_WAIT_MS; default
    * 2,000, 0 = do not wait): until then the font list is partial (fresh data folder, or an image with new fonts).

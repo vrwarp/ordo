@@ -12,7 +12,8 @@ import { cpuPool, WorkerStartError } from '../pool.ts';
 import { extOf, readHead, sniff, type Store } from '../store.ts';
 import { type BundledResult, registerBundledFonts } from './bundled.ts';
 import { fetchFamilyCss, parseFontCss } from './google.ts';
-import { downloadMatch } from './match.ts';
+import { includedFontsDir } from './included.ts';
+import { matchFiles } from './match.ts';
 import { type FontFace, faceFromFilename, readFontFace } from './sfnt.ts';
 
 const FONT_MIME: Record<string, string> = {
@@ -115,10 +116,26 @@ export class FontService {
   private leaving = new Map<string, number>();
   private leaveTimer: NodeJS.Timeout | undefined;
 
-  /** Release a match's files as soon as no Go live can name them. Called in turn (`inTurn`). */
+  /**
+   * Release a match's files as soon as no Go live can name them. Called in turn (`inTurn`). A release that fails does not
+   * undo the change that let the files go: it is tried again later.
+   */
   private async letGo(hashes: Iterable<string>): Promise<void> {
-    if (this.releaseMs > 0) this.leave(hashes);
-    else await this.store.releaseAll(hashes);
+    if (this.releaseMs > 0) return this.leave(hashes);
+    const list = [...hashes];
+    try {
+      await this.store.releaseAll(list);
+    } catch (e) {
+      this.releaseFailed(e);
+      this.leave(list);
+    }
+  }
+
+  private releaseFailed(e: unknown): void {
+    this.log.warn(
+      { err: (e as Error).message },
+      'files of removed font matches not released; tried again later',
+    );
   }
 
   private leave(hashes: Iterable<string>): void {
@@ -128,8 +145,13 @@ export class FontService {
   }
 
   private leavingChanged(): void {
+    // The timer first: a database that cannot be written does not end the releases.
+    this.armRelease();
     const list = JSON.stringify([...this.leaving.keys()]);
     if (list !== (this.lib.refs.meta(LEAVING_KEY) ?? '[]')) this.lib.refs.setMeta(LEAVING_KEY, list);
+  }
+
+  private armRelease(): void {
     clearTimeout(this.leaveTimer);
     this.leaveTimer = undefined;
     if (!this.leaving.size || this.stopped) return;
@@ -138,13 +160,14 @@ export class FontService {
     this.leaveTimer.unref();
   }
 
-  /** Release the files whose time has come. A service may draw with them: then they wait as long again. */
+  /** Release the files whose time has come. A service may draw with them, or it fails: then they wait as long again. */
   private async releaseLeft(): Promise<void> {
+    let due: string[] = [];
     try {
       await this.inTurn(async () => {
         if (this.stopped) return;
         const now = Date.now();
-        const due = [...this.leaving].flatMap(([h, at]) => (at <= now ? [h] : []));
+        due = [...this.leaving].flatMap(([h, at]) => (at <= now ? [h] : []));
         if (this.serving()) return this.leave(due);
         // One a match names again meanwhile is kept by the release.
         await this.store.releaseAll(due);
@@ -152,7 +175,12 @@ export class FontService {
         this.leavingChanged();
       });
     } catch (e) {
-      this.log.warn({ err: (e as Error).message }, 'files of removed font matches not released');
+      if (this.stopped) return;
+      this.releaseFailed(e);
+      // Those a failure left half way are asked again too: releasing one that is gone does nothing.
+      const at = Date.now() + (this.releaseMs || MATCH_RELEASE_MS);
+      for (const h of due) this.leaving.set(h, at);
+      this.armRelease();
     }
   }
 
@@ -302,20 +330,20 @@ export class FontService {
   }
 
   async remove(id: string): Promise<Font | undefined> {
-    // Bundled faces come back at the next start and outputs rely on them (design/27 §10): not deletable.
     const row = this.lib.getFont(id);
-    if (row?.source === 'bundled')
-      throw new HttpError(409, 'bundled_font', 'This font is bundled with ordo and cannot be deleted');
-    // A deck-embedded face goes with its presentation only (B3 fonts; `dropScoped`).
-    if (row?.scope)
-      throw new HttpError(409, 'embedded_font', 'This font is embedded in a presentation and goes with it');
-    // One slice of a match says nothing: the family goes whole (`removeMatch`).
+    // One face of a match says nothing: the family goes whole (`removeMatch`), also one whose files come with ordo.
     if (row?.standIn)
       throw new HttpError(
         409,
         'font_match',
         `This font draws ${row.family} as its match. Remove the match instead`,
       );
+    // Bundled faces come back at the next start and outputs rely on them (design/27 §10): not deletable.
+    if (row?.source === 'bundled')
+      throw new HttpError(409, 'bundled_font', 'This font is bundled with ordo and cannot be deleted');
+    // A deck-embedded face goes with its presentation only (B3 fonts; `dropScoped`).
+    if (row?.scope)
+      throw new HttpError(409, 'embedded_font', 'This font is embedded in a presentation and goes with it');
     if (!row) return undefined;
     this.change(() => {
       this.lib.deleteFont(id);
@@ -465,7 +493,7 @@ export class FontService {
   }
 
   /**
-   * Add one match: download every face, then store the files and commit all rows in one transaction and one library
+   * Add one match: read or download every face, then store the files and commit all rows in one transaction and one library
    * change. Nothing is stored before the last file is here, so a failure leaves nothing. During a service it waits. A
    * real face uploaded meanwhile hides the rows (`visibleFonts`), whichever came first.
    */
@@ -476,8 +504,9 @@ export class FontService {
     const have = this.lib.standInFonts();
     if (matchComplete(have, family)) return { family, faces: have.filter((f) => f.family === family).length };
     this.waitForServiceEnd();
-    const got = await downloadMatch(match, {
+    const got = await matchFiles(match, {
       fetch: this.cfg.fetch,
+      includedDir: this.cfg.matchFontsDir ?? includedFontsDir(),
       signal: ctx.signal,
       log: ctx.log,
       progress: (f) => ctx.progress(0.95 * f),
@@ -507,7 +536,7 @@ export class FontService {
             weight: f.weight,
             style: 'normal' as const,
             file: files.get(f.buf)!,
-            source: 'google' as const,
+            source: f.source,
             standIn: f.standIn,
             ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
           })),

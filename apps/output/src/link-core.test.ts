@@ -3974,7 +3974,7 @@ describe('font matches on an output', () => {
     }
   });
 
-  it('without a match the message is what it was: one row per file, the last one, no new field', async () => {
+  it('without a match the message is what it was: one row per file and family, no new field', async () => {
     const t = setup(net);
     await t.core.start();
     t.hub.emit(
@@ -3990,7 +3990,7 @@ describe('font matches on an output', () => {
     expect(JSON.stringify(lists(t))).toBe(
       JSON.stringify([
         [
-          { family: 'Lato Again', weight: 400, style: 'normal', hash: 'lato' },
+          { family: 'Lato', weight: 400, style: 'normal', hash: 'lato' },
           {
             family: 'Noto Sans KR',
             weight: 400,
@@ -3999,6 +3999,7 @@ describe('font matches on an output', () => {
             unicodeRange: 'U+AC00-D7A3',
           },
           { family: 'Deck Face', weight: 400, style: 'normal', hash: 'lato', scope: 'p1' },
+          { family: 'Lato Again', weight: 400, style: 'normal', hash: 'lato' },
         ],
       ]),
     );

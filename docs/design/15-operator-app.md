@@ -1147,13 +1147,19 @@ families the hub lacks as the PowerPoint card does ("Upload Avenir for exact lin
 defensively from the job (`readPro7Fonts`; none from an older hub). A family Google Fonts has also gets
 'Download', for a session with full access: a click asks the hub for it (`POST /fonts/google`), the row follows
 that job and says why it failed, and nothing is ever downloaded without the click. A family on the hub now,
-however it came, says so; the slides keep the font's name, so nothing is imported again.
+however it came, says so; the slides keep the font's name, so nothing is imported again. The PowerPoint card and report
+offer the same 'Download' (`ImportMissingFonts`); their job does not say what Google Fonts has, so they ask the hub, as the
+Fonts page does.
 
 **Font matches in the operator** (design/20 "Font matches"). The two import cards and the PowerPoint report share one row.
 What it offers comes from the match table, the library's rows and the hub's `fontMatches`, not from the job's result, so
 the card of an older import offers matches too. For a session with full access:
 - _Offered:_ "Upload Avenir for exact line breaks, or use a close match from Google Fonts." with 'Use Geom'. Under an offer:
   "Applies to every presentation that uses these fonts, on every screen." With two or more offers, 'Use all N matches'.
+- _Offered, from ordo:_ when the match's files come with ordo, "…or use a close match that comes with ordo." with 'Use TeX
+  Gyre Adventor'; nothing about it names Google Fonts. When it is the missing font itself: "TeX Gyre Adventor comes with
+  ordo." with 'Use it', and then "TeX Gyre Adventor is drawn with the copy that comes with ordo." with 'Undo'. That one is
+  never called close, asks for no upload and brings no line-break warning, on the slide's PowerPoint card either.
 - _On its way:_ "Avenir: Adding Geom…" with 'Cancel', which withdraws the job. A view with these rows reads `GET /jobs` when
   it opens and follows the `font-match` jobs in it and in the library's updates, so a reload and a second device show the
   same. A match asked for just before a service says "Geom is added after the service ends."; until then the hub
@@ -1164,16 +1170,27 @@ the card of an older import offers matches too. For a session with full access:
 - A family Google Fonts has itself gets 'Download', never a match. While a service is live the buttons are disabled:
   "A service is running. Fonts can be changed after it ends." The buttons stay focusable, and a second press within
   600 ms of a change does nothing.
+- When a focused button goes ('Use all' or 'Download' once done), the focus moves to its family's row, which says how it
+  ended, or to the list, never to another button (`KeepFocus`).
 
 The Fonts page lists only real fonts under 'Hub Fonts'. Above them, each hidden when empty, are 'Missing fonts' and
 'Matched fonts', because the bundled families alone fill the page. 'Matched fonts' has each family with what draws it ("Drawn with
-Geom and Nunito Sans") and 'Remove', which asks first. 'Missing fonts' names the fonts any presentation in the library
+Geom and Nunito Sans", or "Drawn with the copy that comes with ordo") and 'Remove', which asks first. 'Missing fonts' names the fonts any presentation in the library
 uses and the hub lacks ("Named by 12 presentations"), with the same offers, for songs imported long ago; it is worked out
 only while the page is open. For a family without a match it asks the hub (`GET /fonts/google/search`, once per family)
 whether Google Fonts has it: then the row has 'Download', and only otherwise "No close match: upload it." 'Use all' counts
 from what was asked for, though each finished family leaves the list. When a row changes its section, the keyboard's
-focus goes with it (`FollowFocus`). The font pickers never list a matched family as an installed one; where a text already uses
-it, the tag reads "Drawn with Geom". Phones have none of this.
+focus goes with it (`FollowFocus`); after 'Use all' it goes to the list itself, never to another family's button.
+
+Uploads from this page keep the names and weight in the file, and the message says which ("Added BebasNeue-Book.otf as
+Bebas Neue Book 400."). 'Upload' in a matched family's specimen passes that family to the hub, but only for a file that
+names itself so: as its family, full or PostScript name (`fontFile.ts`; TTF, OTF and WOFF, each file on its own). Bebas
+Neue Book needs this, because its file's family name is Bebas Neue. Any other file is stored under its own name, and the
+message adds "It is not used for Century Gothic." A WOFF2's names cannot be read in the browser, so it always keeps them.
+
+The font pickers never list a matched family as an installed one; where a text already uses
+it, the tag reads "Drawn with Geom", or "From ordo" for the font itself; in the Tune panel it has its own line under the
+font and size. Phones have none of this.
 
 ## Service checklist
 

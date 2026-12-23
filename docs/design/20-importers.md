@@ -648,25 +648,41 @@ an API key; without a key the hub ships a bundled family list refreshed at build
 ### Font matches
 
 Avenir, Futura and other macOS fonts are not free, so a hub without them drew their text in Liberation Sans, with other
-line breaks. A **font match** is a free Google font, chosen by measurement, that draws such a family until the real one is
-uploaded. It is added only when a user asks for it, applies to the whole library and every screen, and changes no slide:
+line breaks. A **font match** is a free font, chosen by measurement where the reference pictures allow it, that draws such a
+family until the real one is uploaded. It is added only when a user asks for it, applies to the whole library and every screen, and changes no slide:
 the text keeps the font's name. In code it is a stand-in (`Font.standIn`; `packages/domain/src/standins.ts`).
 
-| Missing font        | Weight      | Drawn with         | Ink score, before -> after              | Slides |
-| ------------------- | ----------- | ------------------ | --------------------------------------- | ------ |
-| Avenir              | 400         | Geom 300           | 88.6 -> 92.7                            | 162    |
-| Avenir              | 900         | Nunito Sans 800    | Black 65.1 -> 74.6, Heavy 69.6 -> 67.4  | 1 + 3  |
-| Futura              | 500         | Jost 500           | 43.1 -> 65.0                            | 15     |
-| Futura              | 700         | Poppins 800        | 41.9 -> 52.2                            | 5      |
-| Comic Sans MS       | 400 and 700 | Comic Relief, same | bold 62.6 -> 89.7, regular not measured | 26     |
-| Apple SD Gothic Neo | 400 and 700 | Asta Sans, same    | bold 46.2 -> 65.5, regular not measured | 18     |
-| Georgia             | 400 and 700 | Gelasio, same      | regular 75.1 -> 86.7, bold not measured | 1      |
+| Missing font        | Weight      | Drawn with                               | Ink score, before -> after              | Slides |
+| ------------------- | ----------- | ---------------------------------------- | --------------------------------------- | ------ |
+| Avenir              | 400         | Geom 300                                 | 88.6 -> 92.7                            | 162    |
+| Avenir              | 900         | Nunito Sans 800                          | Black 65.1 -> 74.6, Heavy 69.6 -> 67.4  | 1 + 3  |
+| Futura              | 500         | Jost 500                                 | 43.1 -> 65.0                            | 15     |
+| Futura              | 700         | Poppins 800                              | 41.9 -> 52.2                            | 5      |
+| Comic Sans MS       | 400 and 700 | Comic Relief, same                       | bold 62.6 -> 89.7, regular not measured | 26     |
+| Apple SD Gothic Neo | 400 and 700 | Asta Sans, same                          | bold 46.2 -> 65.5, regular not measured | 18     |
+| Georgia             | 400 and 700 | Gelasio, same                            | regular 75.1 -> 86.7, bold not measured | 1      |
+| Century Gothic      | 400 and 700 | TeX Gyre Adventor, same, comes with ordo | bold 65.1 -> 83.4, regular not measured | 4      |
+| TeX Gyre Adventor   | 400 and 700 | itself, comes with ordo                  | none                                    | -      |
+| Yu Gothic UI        | 400         | Selawik 400, comes with ordo             | none, by eye                            | -      |
+| Yu Gothic UI        | 700         | Selawik 600, comes with ordo             | none, by eye                            | -      |
+| Bebas Neue Book     | 400 and 700 | itself (its one face), comes with ordo   | none                                    | -      |
 
 The scores are the ink score of `tools/pro7-fidelity` over the reference slides that use the face (2026-12-23; its
 `--extra-faces` option measures a candidate). They are not the fonts nearest by width alone:
-`reference/propresenter/fonts/README.md` has those, the other candidates and the reasons. Two families have no match:
-nothing on Google Fonts draws Helvetica Neue better than Liberation Sans, and the best candidate for Century Gothic gained
-only 1.1 points.
+`reference/propresenter/fonts/README.md` has those, the other candidates and the reasons. Helvetica Neue has no match:
+nothing on Google Fonts draws it better than Liberation Sans.
+
+Google Fonts lacks TeX Gyre Adventor, Selawik and Bebas Neue Book, so ordo ships their files (`apps/hub/assets/match-fonts`,
+licences in `apps/hub/src/fonts/LICENSES.md`); adding one needs no internet. Three of the families have no score because the
+Mac of the reference pictures lacked them and drew Helvetica: the right font would score lower there, and no reference deck
+asks for Bebas Neue Book at all (below). They stay a choice, as every match, because a church without the font has seen
+Helvetica too. A match that is the font itself keeps the font's own
+line breaks; the import log and the operator say "drawn with the copy that comes with ordo", never "a close match".
+
+Bebas Neue Book's match is for text whose family really is Bebas Neue Book, and none of the reference decks has such text.
+The three that name `BebasNeueBook` do so only in the font table of their RTF; the text's attributes say `BebasNeueBold`,
+family `Bebas Neue`, bold. The importer goes by the stored family and makes them Bebas Neue 700, which has no match: Google
+Fonts has that family, and the import card offers its download.
 
 A weight between two faces takes the nearer one by the CSS rules, as with any family. Not built: choosing a match of your
 own, and one for the Hebrew letters of Arial. The hub's side is in design/12 "Font matches", the drawing in design/27 §10,

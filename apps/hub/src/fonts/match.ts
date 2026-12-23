@@ -1,10 +1,12 @@
 /**
- * The download of a font match (`@ordo/domain` standins.ts): the faces the table names, each at exactly its weight.
+ * The files of a font match (`@ordo/domain` standins.ts): the faces the table names, each at exactly its weight, from
+ * Google Fonts or, for an included face, from the hub's own folder (`included.ts`) without any network.
  * Everything is kept in memory until all of it is here; the caller stores and commits it (`FontService.matchJob`).
  */
-import type { FontMatch, FontStandIn } from '@ordo/domain';
+import type { FontMatch, FontMatchFace, FontStandIn } from '@ordo/domain';
 import type { FetchLike } from '../config.ts';
 import { sniff } from '../store.ts';
+import { readIncluded } from './included.ts';
 import { cssUrl, DESKTOP_CHROME_UA, parseFontCss } from './google.ts';
 import { isVariableFont } from './sfnt.ts';
 
@@ -20,11 +22,12 @@ export const MATCH_LIMITS = {
   totalBytes: 48 * 1024 * 1024,
 } as const;
 
-/** One unicode-range slice of a match's face. Slices on one URL share `buf`. */
+/** A match's face, or one unicode-range slice of it from Google. Those on one file share `buf`. */
 export type MatchFile = {
   /** The weight it is registered under. */
   weight: number;
   standIn: FontStandIn;
+  source: 'google' | 'bundled';
   unicodeRange?: string;
   buf: Uint8Array;
   ext: string;
@@ -32,14 +35,35 @@ export type MatchFile = {
 
 type Deps = {
   fetch: FetchLike;
+  /** The folder of the included faces. */
+  includedDir: string;
   signal: AbortSignal;
   log(m: string): void;
   progress(f: number): void;
 };
 
-export async function downloadMatch(match: FontMatch, d: Deps): Promise<MatchFile[]> {
-  const slices: (Omit<MatchFile, 'buf' | 'ext'> & { url: string; name: string })[] = [];
+export async function matchFiles(match: FontMatch, d: Deps): Promise<MatchFile[]> {
+  const included: MatchFile[] = [];
+  const own = new Map<string, { buf: Uint8Array; ext: string }>();
   for (const face of match.faces) {
+    if (!face.included) continue;
+    const name = `${face.family} ${face.faceWeight}`;
+    let file = own.get(name);
+    if (!file) {
+      const buf = await readIncluded(face, d.includedDir);
+      own.set(name, (file = { buf, ext: fixedFont(buf, name, OWN) }));
+    }
+    const standIn = { family: face.family, weight: face.faceWeight };
+    included.push({ weight: face.weight, standIn, source: 'bundled', ...file });
+  }
+  if (own.size) d.log(`${own.size} file(s) that come with ordo`);
+  const faces = match.faces.filter((f) => !f.included);
+  return faces.length ? [...included, ...(await downloadFaces(faces, d))] : included;
+}
+
+async function downloadFaces(faces: readonly FontMatchFace[], d: Deps): Promise<MatchFile[]> {
+  const slices: (Omit<MatchFile, 'buf' | 'ext'> & { url: string; name: string })[] = [];
+  for (const face of faces) {
     const name = `${face.family} ${face.faceWeight}`;
     // One weight per request: asked for several, Google answers with one variable file for all of them.
     const css = await request(cssUrl(face.family, face.faceWeight), name, d, (r) => r.text());
@@ -55,6 +79,7 @@ export async function downloadMatch(match: FontMatch, d: Deps): Promise<MatchFil
       slices.push({
         weight: face.weight,
         standIn: { family: face.family, weight: face.faceWeight },
+        source: 'google',
         ...(p.unicodeRange ? { unicodeRange: p.unicodeRange } : {}),
         url: p.url,
         name,
@@ -79,7 +104,7 @@ export async function downloadMatch(match: FontMatch, d: Deps): Promise<MatchFil
         bytes += buf.length;
         if (buf.length > MATCH_LIMITS.fileBytes || bytes > MATCH_LIMITS.totalBytes)
           throw new Error(`The files of ${name} are too large`);
-        files.set(url, { buf, ext: fixedFont(buf, name) });
+        files.set(url, { buf, ext: fixedFont(buf, name, 'Google Fonts sent') });
         d.progress(files.size / wanted.length);
       } catch (e) {
         if (!stop.signal.aborted) failure = e;
@@ -95,20 +120,24 @@ export async function downloadMatch(match: FontMatch, d: Deps): Promise<MatchFil
   return slices.map(({ url, name: _n, ...s }) => ({ ...s, ...files.get(url)! }));
 }
 
+/** How `fixedFont`'s errors begin for an included face. */
+const OWN = 'This installation of ordo has';
+
 /**
- * The extension of a font file with one fixed weight. A variable file is refused: registered under another weight's
- * label (Geom 300 as Avenir 400) it would draw at the label's weight, not at the one that was chosen.
+ * The extension of a font file with one fixed weight; `from` begins the error that says what is wrong with it. A
+ * variable file is refused: registered under another weight's label (Geom 300 as Avenir 400) it would draw at the
+ * label's weight, not at the one that was chosen.
  */
-function fixedFont(buf: Uint8Array, name: string): string {
+function fixedFont(buf: Uint8Array, name: string, from: string): string {
   const s = sniff(buf);
-  if (s?.kind !== 'font') throw new Error(`Google Fonts sent a file for ${name} that is not a font`);
+  if (s?.kind !== 'font') throw new Error(`${from} a file for ${name} that is not a font`);
   let variable: boolean;
   try {
     variable = isVariableFont(buf);
   } catch (e) {
-    throw new Error(`Google Fonts sent a damaged file for ${name} (${(e as Error).message})`);
+    throw new Error(`${from} a damaged file for ${name} (${(e as Error).message})`);
   }
-  if (variable) throw new Error(`Google Fonts sent a variable font for ${name}, not a fixed weight`);
+  if (variable) throw new Error(`${from} a variable font for ${name}, not a fixed weight`);
   return s.ext;
 }
 
