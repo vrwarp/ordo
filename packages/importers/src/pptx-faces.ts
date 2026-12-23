@@ -10,6 +10,9 @@
  *   name next. The slant asked for if the family has it, then the weight nearest the one asked for; faces of
  *   one family, weight and slant (Google Fonts' unicode-range subsets) are tried in turn for each character,
  *   their line metrics the first face's, a pair kerned by a face that has both characters.
+ * - **A font match's slices** (`LibraryFace.unicodeRange`, set for the rows of `Font.standIn` only): a Korean match has 93
+ *   files a weight, more than a task may read. A slice is read only for a character its range covers, as a browser
+ *   loads it; one of them gives the line metrics.
  * - **A script's face** (`FaceSource.script`, M9 tables-conv): the face the outputs fall back to for a script
  *   none of a run's faces has, the first of the script's fallback families (`SCRIPT_FALLBACK_FONTS`: Noto
  *   Sans KR for Hangul ...) the library has, upright and regular; the converter spaces such a cell's lines by
@@ -31,6 +34,8 @@ export const FACE_LIMITS = {
   listed: 2_000,
   /** Files read per task (the hub's pool task, the browser's parse). */
   files: 64,
+  /** Slices of one font match read per task, beside `files`: a match never takes another family's reads. */
+  slices: 256,
   /** One font file read at most. */
   fileBytes: 32 * 1024 * 1024,
   /** Bytes read per task. */
@@ -42,8 +47,25 @@ export type LibraryFace = {
   family: string;
   weight: number;
   italic: boolean;
+  /** A font match's slice: the CSS unicode-range it is read for. Absent: read whenever its family is asked for. */
+  unicodeRange?: string;
   metrics: () => FaceMetrics | undefined;
 };
+
+/** The faces of one family, weight and slant that may have `cp`, in order; without `cp`, for the line metrics. */
+type Readable = (cp?: number) => Iterable<FaceMetrics>;
+
+/** Whether a code point is in a CSS unicode-range ('U+0-FF,U+131,U+4??'), parsed once. */
+function rangeTest(range: string): (cp: number) => boolean {
+  const spans: [number, number][] = [];
+  for (const part of range.split(',')) {
+    const m = /^U\+([0-9A-F?]{1,6})(?:-([0-9A-F]{1,6}))?$/i.exec(part.trim());
+    if (!m) continue;
+    const at = (fill: string) => Number.parseInt(m[1]!.replaceAll('?', fill), 16);
+    spans.push([at('0'), m[2] ? Number.parseInt(m[2], 16) : at('F')]);
+  }
+  return (cp) => spans.some(([lo, hi]) => cp >= lo && cp <= hi);
+}
 
 /** A `FaceSource` over library faces (see the module comment), with the scripts' faces (`script`). */
 export function faceSourceOf(faces: readonly LibraryFace[]): FaceSource {
@@ -75,32 +97,52 @@ function familyFaces(faces: readonly LibraryFace[]): FaceSource {
     const slant = list.some((f) => f.italic === italic) ? list.filter((f) => f.italic === italic) : list;
     let best = Number.POSITIVE_INFINITY;
     for (const f of slant) best = Math.min(best, Math.abs(f.weight - want));
-    const found = slant
-      .filter((f) => Math.abs(f.weight - want) === best)
-      .map((f) => f.metrics())
-      .filter((m): m is FaceMetrics => m !== undefined);
+    const near = slant.filter((f) => Math.abs(f.weight - want) === best);
+    const whole = near.filter((f) => f.unicodeRange === undefined);
+    const found = whole.map((f) => f.metrics()).filter((m): m is FaceMetrics => m !== undefined);
+    if (whole.length < near.length) return sliced(found, near);
     if (!found.length) return undefined;
     if (found.length === 1) return found[0];
     // Subsets of one face: a character from the first that has it; the line metrics are the first face's
     // (the subsets of one family share them), and a pair's kerning is that of a face that has both.
-    const first = found[0]!;
-    return {
-      advance: (cp) => {
-        for (const m of found) {
-          const a = m.advance(cp);
-          if (a !== undefined) return a;
-        }
-        return undefined;
-      },
-      ...(first.lineHeight !== undefined ? { lineHeight: first.lineHeight } : {}),
-      ...(first.ascent !== undefined ? { ascent: first.ascent } : {}),
-      ...(first.descent !== undefined ? { descent: first.descent } : {}),
-      kern: (l, r) => {
-        for (const m of found)
-          if (m.advance(l) !== undefined && m.advance(r) !== undefined) return m.kern?.(l, r) ?? 0;
-        return 0;
-      },
-    };
+    return merged(found[0]!, () => found);
+  };
+}
+
+/** A face that has a font match's slices: `whole` (a deck's own face of the family) first, then a slice as asked for. */
+function sliced(whole: readonly FaceMetrics[], near: readonly LibraryFace[]): FaceMetrics | undefined {
+  const slices = near.flatMap((f) =>
+    f.unicodeRange === undefined ? [] : [{ covers: rangeTest(f.unicodeRange), metrics: f.metrics }],
+  );
+  const from: Readable = function* (cp) {
+    yield* whole;
+    for (const s of slices) {
+      const m = cp === undefined || s.covers(cp) ? s.metrics() : undefined;
+      if (m) yield m;
+    }
+  };
+  for (const first of from()) return merged(first, from);
+  return undefined;
+}
+
+/** One face of several: `first`'s line metrics, a character of the first of `from` that has it. */
+function merged(first: FaceMetrics, from: Readable): FaceMetrics {
+  return {
+    advance: (cp) => {
+      for (const m of from(cp)) {
+        const a = m.advance(cp);
+        if (a !== undefined) return a;
+      }
+      return undefined;
+    },
+    ...(first.lineHeight !== undefined ? { lineHeight: first.lineHeight } : {}),
+    ...(first.ascent !== undefined ? { ascent: first.ascent } : {}),
+    ...(first.descent !== undefined ? { descent: first.descent } : {}),
+    kern: (l, r) => {
+      for (const m of from(l))
+        if (m.advance(l) !== undefined && m.advance(r) !== undefined) return m.kern?.(l, r) ?? 0;
+      return 0;
+    },
   };
 }
 
@@ -157,7 +199,15 @@ export function deckFaceNeeds(parts: ReadonlyMap<string, Uint8Array>): Set<strin
  * A face the parse measures with: its family, weight, slant and file URL (a library face the operator fetches), or
  * its `bytes` (C4: a deck's embedded face decoded in the browser, used without a fetch).
  */
-export type FaceFile = { family: string; weight: number; italic: boolean; url: string; bytes?: Uint8Array };
+export type FaceFile = {
+  family: string;
+  weight: number;
+  italic: boolean;
+  url: string;
+  bytes?: Uint8Array;
+  /** A font match's slice (`LibraryFace.unicodeRange`). */
+  unicodeRange?: string;
+};
 
 /**
  * The faces of `library` a deck needs (`needs`, lower-cased compare), at most `FACE_LIMITS.files`, in
@@ -210,13 +260,17 @@ export function sfntFaceMetrics(bytes: Uint8Array): FaceMetrics | undefined {
 
 /** Thrown when a deck's table needs a face the browser's parse cannot read: the hub parses that deck. */
 export class FaceUnreadable extends Error {}
+const onlyTheHub = (family: string) =>
+  `a table uses ${family.slice(0, 100)}, whose font file only the hub can measure`;
+const sameFamily = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The faces a deck needs (`deckFaceNeeds`), fetched (`get`: the operator's import worker fetches the library's
  * files from the hub) and read as the hub reads them (`sfntFaceMetrics`), within `FACE_LIMITS`: a
  * `FaceSource`, or undefined for a deck without a table. A needed face that is not TrueType or OpenType (a
  * WOFF or WOFF2 file, which the hub decompresses and a browser cannot measure from) throws `FaceUnreadable`,
- * so that deck is parsed on the hub and measured as there; a face that cannot be fetched is missing, as a
+ * so that deck is parsed on the hub and measured as there; so does a font match (its slices are WOFF2 files), before
+ * anything is fetched: a match of more slices than `FACE_LIMITS.files` would hide the families after it. A face that cannot be fetched is missing, as a
  * file the hub cannot read.
  */
 export async function loadDeckFaces(
@@ -226,6 +280,10 @@ export async function loadDeckFaces(
 ): Promise<FaceSource | undefined> {
   const needs = deckFaceNeeds(parts);
   if (!needs) return undefined;
+  const matched = library
+    .slice(0, FACE_LIMITS.listed)
+    .find((f) => f.unicodeRange !== undefined && [...needs].some((n) => sameFamily(n, f.family)));
+  if (matched) throw new FaceUnreadable(onlyTheHub(matched.family));
   const faces: LibraryFace[] = [];
   let bytes = 0;
   for (const f of facesForDeck(needs, library)) {
@@ -238,10 +296,7 @@ export async function loadDeckFaces(
       }
     if (!b || b.length > FACE_LIMITS.fileBytes || bytes + b.length > FACE_LIMITS.bytes) continue;
     bytes += b.length;
-    if (!sfntReadable(b))
-      throw new FaceUnreadable(
-        `a table uses ${f.family.slice(0, 100)}, whose font file only the hub can measure`,
-      );
+    if (!sfntReadable(b)) throw new FaceUnreadable(onlyTheHub(f.family));
     const m = sfntFaceMetrics(b);
     faces.push({ family: f.family, weight: f.weight, italic: f.italic, metrics: () => m });
   }

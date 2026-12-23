@@ -61,7 +61,14 @@ import { glyphPainterFor } from './text/paint.ts';
 import { picturesAhead } from './text/pictures.ts';
 export { collectWarpPictures, drawWithoutMakingPictures } from './text/pictures.ts';
 import { metricsInk } from './text/measure.ts';
-import { BAND_MIN_FONT_SCALE, bandObject, drawRichText, isRichText } from './text/rich.ts';
+import {
+  BAND_MIN_FONT_SCALE,
+  bandObject,
+  drawRichText,
+  isRichText,
+  type RichDrawOptions,
+} from './text/rich.ts';
+import { castOf, castShows, paintShows, setOutlineJoin, shadowAlone } from './text/stroke.ts';
 import type { Ink } from './text/types.ts';
 
 export type { Ctx2D } from './ctx.ts';
@@ -355,16 +362,24 @@ export function drawText(
       ctx.shadowBlur = style.shadow.blur * scale;
       ctx.shadowOffsetX = style.shadow.dx * scale;
       ctx.shadowOffsetY = style.shadow.dy * scale;
-      ctx.fillStyle = rgbaCss(style.outline?.color ?? style.color);
+      const colour = rgbaCss(style.outline?.color ?? style.color);
+      ctx.fillStyle = colour;
+      const cast = castOf(style.outline, style.shadow, paintShows(style.color));
+      if (cast && style.outline) {
+        setOutlineJoin(ctx, style.outline);
+        ctx.lineWidth = style.outline.width * 2 * scale;
+        ctx.strokeStyle = colour;
+        if (ctx.globalAlpha < 1 || castShows(cast, style.outline.color, style.color)) shadowAlone(ctx, scale);
+      }
       for (const l of layout.lines) {
         lineDir?.(l);
-        ctx.fillText(l.text, l.x, l.y + offsetY);
+        if (cast) ctx.strokeText(l.text, l.x, l.y + offsetY);
+        if (cast !== 'outline') ctx.fillText(l.text, l.x, l.y + offsetY);
       }
       ctx.restore();
     }
     if (style.outline && style.outline.width > 0) {
-      ctx.lineJoin = 'round';
-      ctx.miterLimit = 2;
+      setOutlineJoin(ctx, style.outline);
       ctx.lineWidth = style.outline.width * 2 * scale;
       ctx.strokeStyle = rgbaCss(style.outline.color);
       for (const l of layout.lines) {
@@ -574,10 +589,16 @@ export function drawShape(ctx: Ctx2D, o: Extract<SlideObject, { type: 'shape' }>
 
 /**
  * Draw a text object: through the rich text engine (design/27 §6) when it has runs, paragraph styles or any
- * rich style field, else through `drawText` exactly as before those fields existed.
+ * rich style field, else through `drawText` exactly as before those fields existed. `clip` false: a box that
+ * clips its text (`overflow`) shows it whole, for an editor whose caret is in it.
  */
-export function drawTextObject(ctx: Ctx2D, o: TextObject, scale: number): void {
-  if (isRichText(o) || isRichStyle(o.style)) drawRichText(ctx, o, scale);
+export function drawTextObject(
+  ctx: Ctx2D,
+  o: TextObject,
+  scale: number,
+  opts?: Pick<RichDrawOptions, 'clip'>,
+): void {
+  if (isRichText(o) || isRichStyle(o.style)) drawRichText(ctx, o, scale, undefined, opts);
   else drawText(ctx, o.text, o.style, o.box, scale, { opacity: o.opacity });
 }
 

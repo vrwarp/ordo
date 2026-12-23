@@ -1,4 +1,6 @@
 import type { Rgba } from '@ordo/domain';
+import { type FontName, fontNameOf } from './fontname.ts';
+import { genericRgb } from './generic-rgb.ts';
 
 export interface RtfSpan {
   start: number;
@@ -14,8 +16,9 @@ export interface RtfSpan {
   /** Superscript (+0.33), subscript (-0.2), or \upN / \dnN shift as fraction of font size. */
   baseline?: number;
   caps?: 'all' | 'small';
-  /** Character tracking in points (\expndtwN / 20, or \expndN / 4). */
+  /** Character tracking in points (\expndtwN / 20, or \expndN / 4); 0 only when the RTF says so. */
   letterSpacingPt?: number;
+  /** `\strokewidthN` (percent of the size x 20); 0 only when the RTF says so. */
   strokeWidth?: number;
   strokeColor?: Rgba;
 }
@@ -30,6 +33,8 @@ export interface RtfPara {
   leadingPt?: number;
   bulletChar?: string;
   isBullet?: boolean;
+  /** `\rtlpar`. */
+  rtl?: boolean;
 }
 
 /** Plain text and the first run's character style extracted from an RTF document. */
@@ -45,7 +50,9 @@ export interface RtfResult {
   bold: boolean;
   italic: boolean;
   align?: 'left' | 'center' | 'right';
-  /** Cocoa `\strokewidthN` of the first run (negative: stroke and fill). */
+  /** Tracking of the first run in points; 0 only when the RTF says so (see `RtfSpan`). */
+  letterSpacingPt?: number;
+  /** Cocoa `\strokewidthN` of the first run (negative: stroke and fill); 0 only when the RTF says so. */
   strokeWidth?: number;
   strokeColor?: Rgba;
   /** Number of distinct character styles used by non-whitespace text; > 1 means mixed runs. */
@@ -66,6 +73,15 @@ export interface RtfResult {
   spans?: RtfSpan[];
   /** Per-paragraph styles for each newline-separated line in `text`. */
   paras?: RtfPara[];
+  /** Written by Cocoa (ProPresenter on a Mac): `\cocoartfN`. */
+  cocoa?: boolean;
+  /** The text ended with a line break (dropped from `text`): Cocoa's last paragraph is closed. */
+  trailingNewline?: boolean;
+  /**
+   * Offset in `text` of an offset in the attributed string the RTF stands for, which ProPresenter's ranges
+   * count in: with the list markers (`\t•\t`) and the blank lines and line ends `text` leaves out.
+   */
+  textOffset?: (raw: number) => number;
 }
 
 type Dest = 'text' | 'fonttbl' | 'colortbl' | 'expandedcolortbl' | 'listtext' | 'skip';
@@ -146,7 +162,8 @@ function createSpan(
   if (col) span.color = col;
   if (st.cb > 0) {
     const h = colors[st.cb];
-    if (h) span.highlight = h;
+    // A clear highlight is how ProPresenter for Windows writes "none".
+    if (h && h.a > 0) span.highlight = h;
   }
   if (st.b) span.bold = true;
   if (st.i) span.italic = true;
@@ -154,8 +171,9 @@ function createSpan(
   if (st.strike) span.strike = true;
   if (st.baseline) span.baseline = st.baseline;
   if (st.caps) span.caps = st.caps;
-  if (st.expndTwips) span.letterSpacingPt = Math.round((st.expndTwips / 20) * 100) / 100;
-  if (st.strokeWidth) span.strokeWidth = st.strokeWidth;
+  if (st.expndTwips || st.expndTwipsExplicit)
+    span.letterSpacingPt = Math.round((st.expndTwips / 20) * 100) / 100;
+  if (st.strokeWidth || st.strokeSeen) span.strokeWidth = st.strokeWidth;
   if (st.strokeWidth && st.strokeColor > 0) {
     const sc = colors[st.strokeColor];
     if (sc) span.strokeColor = sc;
@@ -170,11 +188,12 @@ function snapshotPara(st: GroupState, docSlleading: number, bulletChar?: string)
   if (st.fi) p.firstLinePt = Math.round((st.fi / 20) * 100) / 100;
   if (st.sb > 0) p.spaceBeforePt = Math.round((st.sb / 20) * 100) / 100;
   if (st.sa > 0) p.spaceAfterPt = Math.round((st.sa / 20) * 100) / 100;
-  if (st.slmult && st.sl > 0) p.lineSpacing = Math.round((st.sl / 240) * 100) / 100;
+  if (st.slmult && st.sl > 0) p.lineSpacing = Math.round((st.sl / 240) * 10_000) / 10_000;
   const leading = st.slleading > 0 ? st.slleading : docSlleading;
   if (leading > 0) p.leadingPt = Math.min(500, Math.round((leading / 20) * 100) / 100);
   if (bulletChar) p.bulletChar = bulletChar;
   if (bulletChar || st.isBullet) p.isBullet = true;
+  if (st.rtl) p.rtl = true;
   return p;
 }
 
@@ -182,7 +201,7 @@ function tidyWithOffsets(
   rawText: string,
   rawSpans: RtfSpan[],
   rawParas: RtfPara[],
-): { text: string; spans: RtfSpan[]; paras: RtfPara[] } {
+): { text: string; spans: RtfSpan[]; paras: RtfPara[]; mapOffset: (pos: number) => number } {
   const lines = rawText.split('\n');
   const trimmedLens = new Int32Array(lines.length);
   const trimmedLines: string[] = new Array(lines.length);
@@ -201,7 +220,7 @@ function tidyWithOffsets(
   while (b > a && trimmedLines[b - 1] === '') b--;
 
   if (a >= b) {
-    return { text: '', spans: [], paras: [] };
+    return { text: '', spans: [], paras: [], mapOffset: () => 0 };
   }
 
   const survivingLines = trimmedLines.slice(a, b);
@@ -272,7 +291,23 @@ function tidyWithOffsets(
   const paras = rawParas.slice(a, b);
   if (paras.length > 1000) paras.length = 1000;
 
-  return { text, spans: remapped, paras };
+  return { text, spans: remapped, paras, mapOffset };
+}
+
+/** Pieces of the attributed string that reached the text, in order: `len` units from `raw` lie at `out`. */
+type RawPiece = { raw: number; out: number; len: number };
+
+/** The place in the text of attributed-string offset `raw`; one between two pieces is where the next begins. */
+function outOffset(pieces: readonly RawPiece[], raw: number, end: number): number {
+  let lo = 0;
+  let hi = pieces.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (pieces[mid]!.raw + pieces[mid]!.len > raw) hi = mid;
+    else lo = mid + 1;
+  }
+  const p = pieces[lo];
+  return p ? p.out + Math.max(0, raw - p.raw) : end;
 }
 
 /**
@@ -335,6 +370,7 @@ interface GroupState {
   alignSeen: boolean;
   uc: number;
   strokeWidth: number;
+  strokeSeen: boolean;
   strokeColor: number;
   /** Paragraph spacing (`\saN`, `\sbN`, `\slN`, `\slmultN`), in twips; reset by `\pard`. */
   sa: number;
@@ -352,6 +388,7 @@ interface GroupState {
   expndTwips: number;
   expndTwipsExplicit: boolean;
   isBullet: boolean;
+  rtl: boolean;
 }
 
 /** Destinations whose contents are not body text. */
@@ -519,6 +556,7 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
     alignSeen: false,
     uc: 1,
     strokeWidth: 0,
+    strokeSeen: false,
     strokeColor: 0,
     sa: 0,
     sb: 0,
@@ -535,10 +573,14 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
     expndTwips: 0,
     expndTwipsExplicit: false,
     isBullet: false,
+    rtl: false,
   };
   const stack: GroupState[] = [];
   let st: GroupState = { ...initial };
   let out = '';
+  /** Length of the attributed string so far, and where its pieces went in `out`. */
+  let rawLen = 0;
+  const pieces: RawPiece[] = [];
   const rawSpans: RtfSpan[] = [];
   const rawParas: RtfPara[] = [];
   let curLineIndex = 0;
@@ -589,7 +631,17 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
     if (st.dest === 'expandedcolortbl') {
       for (const ch of chars) {
         if (ch === ';') {
-          if (expComponents.length >= 3 && (expColorSpace === 'srgb' || !colors[expColorIdx])) {
+          // The colour space fixes the number of components; one more is the alpha (Cocoa and ProPresenter for
+          // Windows both write a clear colour as `\csgenericrgb\c0\c0\c0\c0`).
+          const channels = expColorSpace === 'gray' ? 1 : expColorSpace === 'cmyk' ? 4 : 3;
+          if (expAlpha === undefined && expColorSpace && expComponents.length === channels + 1) {
+            expAlpha = expComponents[channels]! / 100_000;
+            expComponents.length = channels;
+          }
+          if (expComponents.length >= 3 && expColorSpace === 'genericrgb') {
+            const [r, g, b] = expComponents.map((v) => v / 100_000);
+            colors[expColorIdx] = { ...genericRgb(r!, g!, b!), a: expAlpha ?? 1 };
+          } else if (expComponents.length >= 3 && (expColorSpace === 'srgb' || !colors[expColorIdx])) {
             colors[expColorIdx] = {
               r: Math.round((expComponents[0]! / 100_000) * 255),
               g: Math.round((expComponents[1]! / 100_000) * 255),
@@ -615,21 +667,26 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
       }
       return;
     }
-    if (st.dest === 'listtext') {
-      const m = /\S/.exec(chars);
-      if (m && !curBulletChar) {
-        curBulletChar = m[0];
-        syncCurrentPara();
-      }
-      return;
-    }
     let text = chars;
     if (skipChars > 0) {
       const n = Math.min(skipChars, text.length);
       text = text.slice(n);
       skipChars -= n;
     }
+    if (st.dest === 'listtext') {
+      rawLen += text.length;
+      const m = /\S/.exec(text);
+      if (m && !curBulletChar) {
+        curBulletChar = m[0];
+        syncCurrentPara();
+      }
+      return;
+    }
     if (!text || out.length >= RTF_TEXT_MAX) return;
+    const last = pieces[pieces.length - 1];
+    if (last && last.raw + last.len === rawLen && last.out + last.len === out.length) last.len += text.length;
+    else pieces.push({ raw: rawLen, out: out.length, len: text.length });
+    rawLen += text.length;
     if (leading) {
       if (/[^ \t\n\u00a0]/.test(text)) {
         leading = false;
@@ -638,6 +695,9 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
         const nl = out.lastIndexOf('\n');
         if (nl >= 0) {
           out = out.slice(nl + 1);
+          // Only what is left of the last line stays mapped.
+          pieces.length = 0;
+          if (out) pieces.push({ raw: rawLen - out.length, out: 0, len: out.length });
           rawParas.length = 0;
           curLineIndex = 0;
           syncCurrentPara();
@@ -877,7 +937,7 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
         if (st.dest === 'text') emit('\n');
         return;
       case 'tab':
-        if (st.dest === 'text') emit('\t');
+        if (st.dest === 'text' || st.dest === 'listtext') emit('\t');
         return;
       case 'emdash':
         return emit('—');
@@ -897,7 +957,7 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
         if (num === undefined) return;
         const code = num < 0 ? num + 65536 : num;
         emit(code === 0x2028 || code === 0x2029 ? '\n' : String.fromCharCode(code));
-        if (st.dest === 'text') skipChars = st.uc;
+        if (st.dest === 'text' || st.dest === 'listtext') skipChars = st.uc;
         return;
       }
       case 'uc':
@@ -919,6 +979,13 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
       case 'fs':
         st.fs = num !== undefined && num > 0 ? Math.min(num, 2000) : 24;
         st.fsSeen = true;
+        return;
+      case 'fsmilli':
+        // Cocoa's exact size in thousandths of a point, after an `\fs` that can only say half points.
+        if (num !== undefined && num > 0) {
+          st.fs = Math.min(num / 500, 2000);
+          st.fsSeen = true;
+        }
         return;
       case 'cf':
         st.cf = num ?? 0;
@@ -981,6 +1048,7 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
         st.expndTwipsExplicit = true;
         return;
       case 'expnd':
+        // Quarter points. `\expndtw`, the same in twips, wins in either order.
         if (!st.expndTwipsExplicit) st.expndTwips = clampInt((num ?? 0) * 5, -20_000, 20_000);
         return;
       case 'kerning':
@@ -1000,6 +1068,7 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
         st.expndTwips = 0;
         st.expndTwipsExplicit = false;
         st.strokeWidth = 0;
+        st.strokeSeen = false;
         st.strokeColor = 0;
         return;
       case 'pard':
@@ -1012,6 +1081,12 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
         st.li = 0;
         st.fi = 0;
         st.isBullet = false;
+        st.rtl = false;
+        syncCurrentPara();
+        return;
+      case 'rtlpar':
+      case 'ltrpar':
+        st.rtl = word === 'rtlpar';
         syncCurrentPara();
         return;
       case 'sa':
@@ -1072,6 +1147,7 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
         return;
       case 'strokewidth':
         st.strokeWidth = clampInt(num ?? 0, -2000, 2000);
+        st.strokeSeen = true;
         return;
       case 'strokec':
         st.strokeColor = num ?? 0;
@@ -1109,57 +1185,40 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
     res.italic = f.i;
     if (f.alignSeen) res.align = f.align === 'justify' ? 'left' : f.align;
     // `\slN\slmult1`: N/240 lines (240 twips is single spacing); an exact or at-least `\sl` is not a multiple.
-    if (f.slmult && f.sl > 0) res.lineSpacing = Math.round((f.sl / 240) * 100) / 100;
+    if (f.slmult && f.sl > 0) res.lineSpacing = Math.round((f.sl / 240) * 10_000) / 10_000;
     if (f.sa > 0) res.spaceAfterPt = f.sa / 20;
     const leading = f.slleading > 0 ? f.slleading : docSlleading;
     if (leading > 0) res.leadingPt = Math.min(500, Math.round((leading / 20) * 100) / 100);
     if (f.li) res.indentPt = Math.round((f.li / 20) * 100) / 100;
     if (f.fi) res.firstLinePt = Math.round((f.fi / 20) * 100) / 100;
-    if (f.strokeWidth) {
+    if (f.expndTwips || f.expndTwipsExplicit)
+      res.letterSpacingPt = Math.round((f.expndTwips / 20) * 100) / 100;
+    if (f.strokeWidth || f.strokeSeen) {
       res.strokeWidth = f.strokeWidth;
       const sc = colors[f.strokeColor];
       if (sc) res.strokeColor = sc;
     }
   }
   if (hasBulletList) res.hasBulletList = true;
+  if (/\\cocoartf/.test(src.slice(0, 400))) res.cocoa = true;
+  if (endsWithBreak(out)) res.trailingNewline = true;
+  const end = out.length;
+  res.textOffset = (raw) =>
+    Number.isFinite(raw) && raw > 0 ? tidied.mapOffset(outOffset(pieces, raw, end)) : 0;
   return res;
+}
+
+/** Does `text` end with a line break, blanks after it aside? (A loop: see `tidyLines`.) */
+function endsWithBreak(text: string): boolean {
+  let i = text.length - 1;
+  while (i >= 0 && (text[i] === ' ' || text[i] === '\t')) i--;
+  return text[i] === '\n';
 }
 
 /**
  * Turn a font name from an RTF font table (`HelveticaNeue-BoldItalic`, `Arial`, `Open Sans Bold`) into a CSS
- * family plus weight and style.
+ * family plus weight and style. `attrFamily`: the family ProPresenter stores beside it (`fontNameOf`).
  */
-export function splitFontName(name: string): { family: string; weight: number; italic: boolean } {
-  let base = name.trim();
-  let face = '';
-  const dash = base.lastIndexOf('-');
-  if (dash > 0 && !base.includes(' ')) {
-    face = base.slice(dash + 1);
-    base = base.slice(0, dash);
-  } else {
-    const m =
-      /\s+((?:Extra|Ultra|Semi|Demi)?\s?(?:Thin|Light|Regular|Book|Medium|Bold|Black|Heavy|Italic|Oblique)(?:\s?(?:Italic|Oblique))?)$/i.exec(
-        base,
-      );
-    if (m) {
-      face = m[1]!;
-      base = base.slice(0, m.index);
-    }
-  }
-  if (!base.includes(' '))
-    base = base
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .replace(/MT$/, '')
-      .trim();
-  const f = face.toLowerCase().replace(/\s/g, '');
-  let weight = 400;
-  if (/thin|hairline/.test(f)) weight = 100;
-  else if (/extralight|ultralight/.test(f)) weight = 200;
-  else if (/light/.test(f)) weight = 300;
-  else if (/medium/.test(f)) weight = 500;
-  else if (/semibold|demibold/.test(f)) weight = 600;
-  else if (/extrabold|ultrabold/.test(f)) weight = 800;
-  else if (/black|heavy/.test(f)) weight = 900;
-  else if (/bold/.test(f)) weight = 700;
-  return { family: base || name, weight, italic: /italic|oblique/.test(f) };
+export function splitFontName(name: string, attrFamily?: string): FontName {
+  return fontNameOf(name, attrFamily);
 }

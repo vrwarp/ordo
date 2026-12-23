@@ -103,6 +103,7 @@ export function extractDeckSlideSources(
 
     let baseSlide: Record<string, unknown> | undefined;
     let hasMediaAction = false;
+    let liveInput = false;
     let cueVideo = false;
     let clears = false;
     const mediaActions: Record<string, unknown>[] = [];
@@ -146,6 +147,7 @@ export function extractDeckSlideSources(
         const m = a.media as Record<string, unknown> | undefined;
         if (!m) continue;
         const mk = mediaElementKind(m);
+        if (mk === 'liveVideo') liveInput = true;
         if (mk === 'audio' || mk === 'liveVideo' || mk === 'webContent') {
           continue;
         }
@@ -334,6 +336,8 @@ export function extractDeckSlideSources(
       cueName: typeof cue.name === 'string' ? cue.name : undefined,
       features: [...tags],
       pro7SlideJson,
+      ...(liveInput ? { liveInput } : {}),
+      ...(baseSlide ? { baseSlide } : {}),
     });
   }
 

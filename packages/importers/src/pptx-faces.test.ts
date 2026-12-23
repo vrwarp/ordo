@@ -116,4 +116,65 @@ describe("the browser parse measures tables with the library's faces (as the hub
     expect(faces('T', true, true)?.advance(0x61)).toBe(0.45);
     expect(faces('U', false, false)).toBeUndefined();
   });
+
+  it("asks a match's slice for its metrics only when its range covers the character", () => {
+    const read: string[] = [];
+    const slice = (name: string, unicodeRange: string | undefined, glyphs: Record<string, number>) => ({
+      family: 'Matched',
+      weight: 400,
+      italic: false,
+      ...(unicodeRange ? { unicodeRange } : {}),
+      metrics: () => {
+        read.push(name);
+        return {
+          lineHeight: 1.2,
+          advance: (cp: number) => glyphs[String.fromCodePoint(cp)],
+          kern: () => (name === 'latin' ? -0.1 : 0),
+        };
+      },
+    });
+    const slices = [
+      slice('rare', 'U+D7??', { 힣: 0.9, A: 0.1 }),
+      slice('common', 'u+ac00-ac0f', { 가: 0.8 }),
+      slice('latin', 'U+0-FF, U+131', { A: 0.5, V: 0.6 }),
+    ];
+    const face = faceSourceOf(slices)('matched', false, false)!;
+    // one slice for the line, none for the other 92
+    expect(read).toEqual(['rare']);
+    expect(face.lineHeight).toBe(1.2);
+    read.length = 0;
+    expect(face.advance(0xac00)).toBe(0.8);
+    expect(face.advance(0x41)).toBe(0.5);
+    expect(face.kern!(0x41, 0x56)).toBe(-0.1);
+    expect(new Set(read)).toEqual(new Set(['common', 'latin']));
+    expect(face.advance(0xd7a3)).toBe(0.9);
+    read.length = 0;
+    expect(face.advance(0x3b1)).toBeUndefined();
+    expect(read).toEqual([]);
+    // A deck's own face of the family comes first; what it lacks comes from the slices.
+    const own = faceSourceOf([slice('own', undefined, { A: 0.7 }), ...slices])('Matched', false, false)!;
+    expect(own.advance(0x41)).toBe(0.7);
+    expect(own.advance(0x56)).toBe(0.6);
+  });
+
+  it("leaves a deck that names a matched family to the hub before it fetches anything; another deck's parse is as it was", async () => {
+    const slices: FaceFile[] = Array.from({ length: 93 }, (_, i) => ({
+      family: 'wide face',
+      weight: 400,
+      italic: false,
+      url: `f/slice-${i}`,
+      unicodeRange: `U+${(0xac00 + i).toString(16)}`,
+    }));
+    const fetched: string[] = [];
+    const get = async (url: string) => {
+      fetched.push(url);
+      return sfntFont({ W: 500 });
+    };
+    await expect(loadDeckFaces(tableDeck('Wide Face'), slices, get)).rejects.toBeInstanceOf(FaceUnreadable);
+    expect(fetched).toEqual([]);
+    const other = { family: 'Other Face', weight: 400, italic: false, url: 'f/other' };
+    const faces = await loadDeckFaces(tableDeck('Other Face'), [other, ...slices], get);
+    expect(fetched).toEqual(['f/other']);
+    expect(faces!('Other Face', false, false)!.advance(0x57)).toBe(0.5);
+  });
 });

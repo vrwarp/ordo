@@ -100,4 +100,41 @@ describe('parseArgs', () => {
     expect(args.maxDeckDrop).toBe(0.01);
     expect(args.worstCount).toBe(5);
   });
+
+  it('turns on the reference mode alone, with an optional folder', () => {
+    const a = parseArgs(['--', '--reference', '--jobs', '3', '--max-slides=5', '--subset'], {
+      ORDO_PRO7_SAMPLE_DIR: '/samples',
+    });
+    expect(a.reference).toEqual({ jobs: 3, maxSlides: 5, subset: true });
+    expect(a.corpus).toBe(false);
+    expect(a.sampleDir).toBeUndefined();
+    expect(parseArgs(['--reference', 'some/dir'], {}).reference?.dir).toBe('some/dir');
+    expect(parseArgs(['--reference=some/dir', '--max-slide-ink-drop', '0.05'], {}).reference).toEqual({
+      dir: 'some/dir',
+      subset: false,
+      maxSlideInkDrop: 0.05,
+    });
+    expect(parseArgs([], {}).reference).toBeUndefined();
+  });
+
+  it('refuses reference flags elsewhere, other modes beside it and bad numbers', () => {
+    expect(() => parseArgs(['--corpus', '--jobs', '2'], {})).toThrow(/--jobs belongs to --reference/);
+    expect(() => parseArgs(['--reference', '--corpus'], {})).toThrow(/runs alone/);
+    expect(() => parseArgs(['--extra-faces', 'f.json'], {})).toThrow(/--extra-faces belongs to --reference/);
+    expect(() => parseArgs(['--reference', '--sample-dir', 'x'], {})).toThrow(/runs alone/);
+    expect(() => parseArgs(['--reference', '--jobs', '0'], {})).toThrow(/whole number/);
+    expect(() => parseArgs(['--reference', '--max-deck-ink-drop', 'x'], {})).toThrow(/0 to 1/);
+  });
+
+  it('takes faces to try, and never writes a baseline with them', () => {
+    expect(parseArgs(['--reference', '--extra-faces', 'f.json'], {}).reference?.extraFaces).toBe('f.json');
+    expect(parseArgs(['--reference', '--extra-faces=f.json'], {}).reference?.extraFaces).toBe('f.json');
+    for (const none of [['--extra-faces'], ['--extra-faces='], ['--extra-faces', '--subset']])
+      expect(() => parseArgs(['--reference', ...none], {})).toThrow(/takes a JSON file/);
+    const write = ['--write-baseline', 'b.json'];
+    const extra = ['--extra-faces', 'f.json'];
+    expect(() => parseArgs(['--reference', ...extra, ...write], {})).toThrow(/not with --write-baseline/);
+    expect(() => parseArgs(['--reference', ...write, ...extra], {})).toThrow(/not with --write-baseline/);
+    expect(parseArgs(['--reference', ...extra, '--baseline', 'b.json'], {}).baselinePath).toBe('b.json');
+  });
 });

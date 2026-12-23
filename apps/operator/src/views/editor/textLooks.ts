@@ -155,6 +155,8 @@ export function applyLook(s: TextStyle, id: string): TextStyle {
   out = withField(out, 'glow', f.glow);
   out = withField(out, 'fill', f.fill);
   out = withField(out, 'paint', f.paint);
+  // An imported gradient's span is not the look's: its gradients cover the box.
+  out = withField(out, 'paintSpan', undefined);
   return out;
 }
 

@@ -7,6 +7,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { GeomFile, Slide } from '@ordo/domain';
 import { type Browser, chromium } from '@playwright/test';
+import { fontFile, type HostFont } from './fonts.ts';
 import type { PageFont, PageMedia, Pro7RenderPage } from './render-page.ts';
 
 declare global {
@@ -70,6 +71,23 @@ export type RenderedSlidePng = {
   missing: string[];
 };
 
+/** A page with a deck's fonts and pictures, to draw its slides one by one. */
+export type DeckPage = {
+  render(slide: Slide): Promise<RenderedSlidePng>;
+  /** Decode a picture file in the browser and take one pixel per `step`×`step` square (`Pro7RenderPage.sample`). */
+  sample(file: string, step: number): Promise<{ width: number; height: number; rgb: Uint8Array }>;
+  close(): Promise<void>;
+};
+
+export type DeckPageOptions = {
+  slides: Slide[];
+  presentationBackgroundMediaId?: string;
+  mediaFiles: Map<string, string>;
+  geoms?: { id: string; file: GeomFile }[];
+  /** The faces to register (`fonts.ts`). Absent: one regular face per family, as `fc-match` gives it. */
+  fonts?: readonly HostFont[];
+};
+
 export class Pro7HeadlessRenderer {
   private readonly browser: Browser;
   private readonly script: string;
@@ -78,6 +96,11 @@ export class Pro7HeadlessRenderer {
   private constructor(browser: Browser, script: string) {
     this.browser = browser;
     this.script = script;
+  }
+
+  /** The browser that draws, such as `153.0.8010.12`. */
+  get version(): string {
+    return this.browser.version();
   }
 
   static async open(): Promise<Pro7HeadlessRenderer> {
@@ -140,13 +163,16 @@ export class Pro7HeadlessRenderer {
     return fonts;
   }
 
-  async renderDeck(opts: {
-    slides: Slide[];
-    presentationBackgroundMediaId?: string;
-    mediaFiles: Map<string, string>;
-    geoms?: { id: string; file: GeomFile }[];
-    onlySlides?: ReadonlySet<number>;
-  }): Promise<Map<number, RenderedSlidePng>> {
+  /** The faces of `fonts.ts`, served by hash. */
+  private hostFonts(list: readonly HostFont[]): PageFont[] {
+    return list.map(({ file, ...f }) => {
+      if (!this.fontBuffers.has(f.hash)) this.fontBuffers.set(f.hash, fontFile(file).bytes);
+      return { ...f, url: `${ORIGIN}/font/${f.hash}` };
+    });
+  }
+
+  async openDeck(opts: DeckPageOptions): Promise<DeckPage> {
+    const samples = new Map<string, string>();
     const page = await this.browser.newPage({ viewport: { width: 1920, height: 1080 } });
 
     await page.route('**/*', async (route) => {
@@ -177,6 +203,11 @@ export class Pro7HeadlessRenderer {
           });
         }
         return route.abort();
+      }
+
+      if (url.pathname.startsWith('/sample/')) {
+        const file = samples.get(url.pathname.slice('/sample/'.length));
+        return file ? route.fulfill({ body: await readFile(file) }) : route.abort();
       }
 
       if (url.pathname.startsWith('/media/')) {
@@ -210,10 +241,12 @@ export class Pro7HeadlessRenderer {
     await page.goto(`${ORIGIN}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => typeof window.__pro7 !== 'undefined');
 
-    const families = collectFontFamilies(opts.slides);
-    const linuxFonts = this.resolveLinuxFonts(families);
+    const linuxFonts = opts.fonts
+      ? this.hostFonts(opts.fonts)
+      : this.resolveLinuxFonts(collectFontFamilies(opts.slides));
     if (linuxFonts.length > 0) {
-      await page.evaluate((list) => window.__pro7.fonts(list), linuxFonts);
+      const got = await page.evaluate((list) => window.__pro7.fonts(list), linuxFonts);
+      if (opts.fonts && got.failed.length) throw new Error(`fonts not loaded: ${got.failed.join(', ')}`);
     }
 
     if (opts.geoms && opts.geoms.length > 0) {
@@ -231,24 +264,39 @@ export class Pro7HeadlessRenderer {
     }
     await page.evaluate((list) => window.__pro7.media(list), mediaList);
 
+    return {
+      render: async (slide) => {
+        const res = await page.evaluate((job) => window.__pro7.render(job), {
+          slide,
+          presentationBackgroundMediaId: opts.presentationBackgroundMediaId,
+          repeats: 0,
+        });
+        return { png: Buffer.from(res.pngBase64, 'base64'), ms1920: res.ms1920, missing: res.missing };
+      },
+      sample: async (file, step) => {
+        const id = String(samples.size);
+        samples.set(id, file);
+        const got = await page.evaluate(([url, n]) => window.__pro7.sample(url, n), [
+          `${ORIGIN}/sample/${id}`,
+          step,
+        ] as const);
+        return { width: got.width, height: got.height, rgb: Buffer.from(got.rgbBase64, 'base64') };
+      },
+      close: () => page.close(),
+    };
+  }
+
+  async renderDeck(
+    opts: DeckPageOptions & { onlySlides?: ReadonlySet<number> },
+  ): Promise<Map<number, RenderedSlidePng>> {
+    const deck = await this.openDeck(opts);
     const results = new Map<number, RenderedSlidePng>();
     for (let i = 0; i < opts.slides.length; i++) {
       const n = i + 1; // 1-based slide index
       if (opts.onlySlides && !opts.onlySlides.has(n)) continue;
-      const slide = opts.slides[i]!;
-      const res = await page.evaluate((job) => window.__pro7.render(job), {
-        slide,
-        presentationBackgroundMediaId: opts.presentationBackgroundMediaId,
-        repeats: 0,
-      });
-      results.set(n, {
-        png: Buffer.from(res.pngBase64, 'base64'),
-        ms1920: res.ms1920,
-        missing: res.missing,
-      });
+      results.set(n, await deck.render(opts.slides[i]!));
     }
-
-    await page.close();
+    await deck.close();
     return results;
   }
 

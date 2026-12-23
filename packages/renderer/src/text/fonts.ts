@@ -1,7 +1,10 @@
 import { DEFAULT_FONT, SCRIPT_FALLBACK_FONTS } from '@ordo/domain';
 
+import { metricCompatible } from './metricFamilies.ts';
 import type { OutlineFace } from './sfnt/glyf.ts';
 import type { FaceRequest, FontEnv } from './types.ts';
+
+export { METRIC_FAMILIES, metricCompatible, type StandInFields, standInFields } from './metricFamilies.ts';
 
 /*
  * The font resolver (design/27 §10). Owner: fonts (E).
@@ -55,66 +58,6 @@ import type { FaceRequest, FontEnv } from './types.ts';
  * `failedFamilies`: wanted faces that are not loaded); `bake.ts` turns them into a failed picture or a list of
  * stand-in names. The live profile, the default, is byte for byte what it was (bake.pins.test.ts).
  */
-
-/**
- * Families whose faces have the same advance widths: one draws another's text without moving a line break
- * (fontconfig's 30-metric-aliases.conf, the bundled substitutes of design/27 §10). Calibri Light is not
- * Calibri's: Carlito stands in for it only as the nearest face.
- */
-export const METRIC_FAMILIES: readonly (readonly string[])[] = [
-  [
-    'Arial',
-    'Helvetica',
-    'Liberation Sans',
-    'Arimo',
-    'Albany',
-    'Albany AMT',
-    'Nimbus Sans',
-    'Nimbus Sans L',
-    'TeX Gyre Heros',
-  ],
-  ['Arial Narrow', 'Helvetica Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', 'TeX Gyre Heros Cn'],
-  [
-    'Times New Roman',
-    'Times',
-    'Liberation Serif',
-    'Tinos',
-    'Thorndale',
-    'Thorndale AMT',
-    'Nimbus Roman',
-    'Nimbus Roman No9 L',
-    'TeX Gyre Termes',
-  ],
-  [
-    'Courier New',
-    'Courier',
-    'Liberation Mono',
-    'Cousine',
-    'Cumberland',
-    'Cumberland AMT',
-    'Nimbus Mono PS',
-    'Nimbus Mono L',
-    'TeX Gyre Cursor',
-  ],
-  ['Calibri', 'Carlito'],
-  ['Cambria', 'Caladea'],
-  ['Georgia', 'Gelasio'],
-];
-
-const metricGroup = new Map<string, number>();
-METRIC_FAMILIES.forEach((g, i) => {
-  for (const f of g) metricGroup.set(f.toLowerCase(), i);
-});
-
-/** Whether a face of family `face` draws text of family `family` with the same widths (case-insensitive). */
-export function metricCompatible(family: string, face: string): boolean {
-  const a = family.trim().toLowerCase();
-  const b = face.trim().toLowerCase();
-  if (!a || !b) return false;
-  if (a === b) return true;
-  const g = metricGroup.get(a);
-  return g !== undefined && g === metricGroup.get(b);
-}
 
 /** Today's generic chain after the requested family (`fontString` in text2d.ts). */
 const LEGACY_TAIL = ['"Inter"', '"Segoe UI"', 'Arial', 'sans-serif'] as const;
@@ -182,6 +125,11 @@ export type FontFile = {
    * stand-in (Carlito for Calibri) is not a substitute in this sense.
    */
   substitute?: boolean;
+  /**
+   * A font match's face (`Font.standIn`), of the missing family's widths or not: it draws only while it is listed
+   * (`sync`). Any other face goes on drawing when its family leaves the list.
+   */
+  standIn?: boolean;
 };
 
 /** What a face needs to be once created: a FontFace, or a test double. */
@@ -242,9 +190,9 @@ export type FontSyncResult = {
   ready: string[];
 };
 
-/** The identity of a face within its family: its file, its descriptors and whether it is a stand-in. */
+/** The identity of a face within its family: its file, its descriptors and whether it is a stand-in or a match's. */
 export function faceKey(f: FontFile): string {
-  return `${f.hash}|${f.weight}|${f.style}|${f.unicodeRange ?? ''}${f.substitute === true ? '|substitute' : ''}`;
+  return `${f.hash}|${f.weight}|${f.style}|${f.unicodeRange ?? ''}${f.substitute === true ? '|substitute' : ''}${f.standIn === true ? '|standin' : ''}`;
 }
 
 /** 'o' + hash8 of the scope, the family and its sorted face keys: the base of a family's internal name. */
@@ -412,9 +360,11 @@ export class FontResolver implements FontEnv {
    * Register the drawer's faces: the whole list it should have (the output's config and service fonts, the
    * library). A listed family whose face set changed loads again under a fresh name; failed faces are tried
    * again now. Families absent from the list keep their faces (content still on screen may use them) but
-   * are no longer retried. Resolves once this round of loads has settled (each read and parse is bounded
-   * by the host's timeout); a family busy with a background retry is not waited for. Retries continue in
-   * the background and are announced through `onChange`.
+   * are no longer retried; only a family drawn wholly with a font match's faces (`FontFile.standIn`) stops
+   * drawing at once, so nothing (a warm bake worker above all) draws a match that was removed. Resolves once
+   * this round of loads has settled (each read and parse is bounded by the host's timeout); a family busy with
+   * a background retry is not waited for. Retries continue in the background and are announced through
+   * `onChange`.
    */
   async sync(files: readonly FontFile[]): Promise<FontSyncResult> {
     const groups = new Map<string, FontFile[]>();
@@ -426,15 +376,21 @@ export class FontResolver implements FontEnv {
       if (g) g.push(f);
       else groups.set(key, [f]);
     }
+    const ready = new Set<string>();
     for (const fam of this.#families.values()) {
       if (groups.has(fam.key)) continue;
       fam.cancel?.();
       fam.cancel = null;
       fam.failed.clear();
+      if (!fam.scope && fam.active?.files.length && fam.active.files.every((f) => f.standIn === true)) {
+        this.#removeFaces(fam.active);
+        fam.active = null;
+        ready.add(fam.family.toLowerCase());
+        this.#changed([fam.family.toLowerCase()], false);
+      }
       fam.want = new Map((fam.active?.files ?? []).map((f) => [faceKey(f), f]));
     }
     const now = this.#now();
-    const ready = new Set<string>();
     const rounds: Promise<void>[] = [];
     for (const [key, list] of groups) {
       let fam = this.#families.get(key);
@@ -889,6 +845,9 @@ export class FontResolver implements FontEnv {
         this.#fail(fam, r.key, r.error);
       }
       if (bad) continue;
+      // A match removed or replaced while its faces loaded never starts drawing (the sync that changed the list
+      // queued the round of what it wants now, if anything).
+      if (target.every(([k, f]) => f.standIn === true && fam.want.get(k) === undefined)) break;
       this.#activate(fam, name, results as { key: string; file: FontFile; face: FaceLike }[], ready);
       break;
     }
@@ -964,16 +923,20 @@ export class FontResolver implements FontEnv {
       substitute: loaded.length > 0 && loaded.every((r) => r.file.substitute === true),
     };
     // The old name is never used again: its faces only cost memory now.
-    for (const f of old?.faces ?? []) {
+    if (old) this.#removeFaces(old);
+    const family = fam.family.toLowerCase();
+    ready?.add(family);
+    this.#changed([family], ready === undefined);
+  }
+
+  #removeFaces(active: Active): void {
+    for (const f of active.faces) {
       try {
-        set.delete(f);
+        this.#host?.set?.delete(f);
       } catch {
         /* already gone */
       }
     }
-    const family = fam.family.toLowerCase();
-    ready?.add(family);
-    this.#changed([family], ready === undefined);
   }
 
   /** Retry the family's failed faces when the first of them is due. */

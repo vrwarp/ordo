@@ -1,5 +1,5 @@
 import { HubConnection, joinState, OutputLink } from '@ordo/client';
-import { type LiveState, type Media, expandCues, slideContent } from '@ordo/domain';
+import { type Font, type LiveState, type Media, expandCues, slideContent } from '@ordo/domain';
 import { CONTENT_CASES } from '@ordo/domain/content.test-util.ts';
 import { EMPTY_TELEMETRY, type FromAsset, findSlide, type ToAsset, type ToRender } from '@ordo/renderer';
 import { reduce } from '@ordo/live-state';
@@ -3806,6 +3806,213 @@ describe('deck-embedded faces on an output (B3 embedded fonts)', () => {
     await tick(40);
     expect(posted().at(-1)).toEqual(['third']);
     expect(c.slideFontScope(pid)).toEqual({});
+    t.close();
+  });
+});
+
+/*
+ * Font matches (`Font.standIn`): a Google font's file registered under a missing family's name. One file can draw for
+ * two families and be a library font too, and a match draws only while its family has no real face.
+ */
+describe('font matches on an output', () => {
+  const file = (hash: string) => ({ hash, bytes: 10, mime: 'font/woff2', path: `fonts/${hash}.woff2` });
+  const font = (family: string, hash: string, weight = 400, extra: Partial<Font> = {}): Font => ({
+    id: `${family}-${weight}-${hash}`,
+    family,
+    weight,
+    style: 'normal',
+    file: file(hash),
+    source: 'google',
+    ...extra,
+  });
+  const match = (family: string, hash: string, weight: number, as: string, asWeight: number): Font =>
+    font(family, hash, weight, { standIn: { family: as, weight: asWeight }, unicodeRange: 'U+0-FF' });
+  const AVENIR = [
+    match('Avenir', 'geom300', 400, 'Geom', 300),
+    match('Avenir', 'nunito800', 900, 'Nunito Sans', 800),
+  ];
+  const lists = (t: ReturnType<typeof setup>) => t.toAsset.flatMap((m) => (m.t === 'fonts' ? [m.fonts] : []));
+  const names = (l: { family: string; weight: number; hash: string }[] | undefined) =>
+    l?.map((f) => `${f.family} ${f.weight} ${f.hash}`).sort();
+  const net = { fetchNetwork: async () => new Blob([new Uint8Array(10)]) };
+  const withFonts = (fonts: Font[], cue = 0) => {
+    const s = slideLive(cue);
+    return stateMsg({ ...s, resolved: { ...s.resolved!, fonts } });
+  };
+
+  it('two families, two weights and a library font on one file all reach the asset worker', async () => {
+    const t = setup(net);
+    await t.core.start();
+    const rows = [
+      font('Geom', 'geom300', 300),
+      ...AVENIR,
+      match('Avenir Next', 'geom300', 400, 'Geom', 300),
+      match('Avenir Next', 'geom300', 500, 'Geom', 300),
+      match('Georgia', 'gelasio', 400, 'Gelasio', 400),
+    ];
+    t.hub.emit('state', withFonts(rows));
+    await tick(40);
+    const l = lists(t).at(-1);
+    expect(names(l)).toEqual([
+      'Avenir 400 geom300',
+      'Avenir 900 nunito800',
+      'Avenir Next 400 geom300',
+      'Avenir Next 500 geom300',
+      'Geom 300 geom300',
+      'Georgia 400 gelasio',
+    ]);
+    expect(l!.find((f) => f.family === 'Avenir')).toEqual({
+      family: 'Avenir',
+      weight: 400,
+      style: 'normal',
+      hash: 'geom300',
+      unicodeRange: 'U+0-FF',
+      standIn: true,
+      substitute: true,
+    });
+    // Gelasio has Georgia's widths: the stored fit of its boxes still counts.
+    expect(l!.find((f) => f.family === 'Georgia')).not.toHaveProperty('substitute');
+    // The same rows again: nothing is posted. One family fewer on the shared file: posted.
+    t.hub.emit('state', withFonts([...rows]));
+    await tick(20);
+    expect(lists(t)).toHaveLength(1);
+    t.hub.emit('state', withFonts(rows.filter((f) => f.family !== 'Avenir Next')));
+    await tick(20);
+    expect(names(lists(t).at(-1))).not.toContain('Avenir Next 400 geom300');
+    expect(lists(t)).toHaveLength(2);
+    t.close();
+  });
+
+  it('a font uploaded during the service beats the matches its frozen list names; the slide on screen stays', async () => {
+    let fonts: Font[] = [];
+    const t = setup({ ...net, fetchConfig: async () => ({ ...config(false), fonts }) });
+    await t.core.start();
+    t.hub.emit('state', withFonts(AVENIR));
+    await tick(40);
+    expect(names(lists(t).at(-1))).toEqual(['Avenir 400 geom300', 'Avenir 900 nunito800']);
+    const job = t.toAsset.find((m) => m.t === 'job' && m.job.kind === 'slide' && m.job.cueIndex === 0);
+    const key = job!.t === 'job' ? job!.job.key : '';
+    t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
+    await tick(20);
+    fonts = [font('avenir', 'real-avenir', 400, { source: 'upload' })];
+    await (t.core as unknown as { loadConfig(): Promise<void> }).loadConfig();
+    await tick(20);
+    expect(names(lists(t).at(-1))).toEqual(['avenir 400 real-avenir']);
+    t.toAsset.length = 0;
+    t.asset.port2.postMessage({ t: 'fonts', loaded: 1, failed: [], ready: ['avenir'] } satisfies FromAsset);
+    await tick(30);
+    expect(t.toAsset.some((m) => m.t === 'job' && m.job.key === key)).toBe(false);
+    t.close();
+  });
+
+  it('a removed match leaves the list, and the preview an idle screen shows is drawn again without it', async () => {
+    let fonts: Font[] = AVENIR;
+    const t = setup({ ...net, fetchConfig: async () => ({ ...config(false), fonts }) });
+    await t.core.start();
+    await (t.core as unknown as { loadConfig(): Promise<void> }).loadConfig();
+    const s = slideLive(0);
+    const p = s.resolved!.presentations[s.cues[0]!.presentationId!]!;
+    t.core.onPreview({ presentation: p, slideId: s.cues[0]!.slideId });
+    await tick(40);
+    expect(names(lists(t).at(-1))).toEqual(['Avenir 400 geom300', 'Avenir 900 nunito800']);
+    const job = t.toAsset.find((m) => m.t === 'job' && m.job.kind === 'slide');
+    const key = job!.t === 'job' ? job!.job.key : '';
+    t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
+    await tick(20);
+    fonts = [];
+    await (t.core as unknown as { loadConfig(): Promise<void> }).loadConfig();
+    await tick(20);
+    expect(lists(t).at(-1)).toEqual([]);
+    t.toAsset.length = 0;
+    t.asset.port2.postMessage({ t: 'fonts', loaded: 0, failed: [], ready: ['avenir'] } satisfies FromAsset);
+    await tick(30);
+    const again = t.toAsset.find((m) => m.t === 'job' && m.job.kind === 'slide' && m.job.key === key);
+    expect(again!.t === 'job' && again!.job.kind === 'slide' ? again!.job.refresh : undefined).toBe(true);
+    // Once: a later report of the family draws nothing again.
+    t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
+    await tick(20);
+    t.toAsset.length = 0;
+    t.asset.port2.postMessage({ t: 'fonts', loaded: 0, failed: [], ready: ['avenir'] } satisfies FromAsset);
+    await tick(30);
+    expect(t.toAsset.some((m) => m.t === 'job' && m.job.key === key)).toBe(false);
+    t.close();
+  });
+
+  it('an added match: the preview an idle screen shows is drawn again with it; an ordinary font, or a service, changes nothing', async () => {
+    for (const [fonts, live, again] of [
+      [AVENIR, false, true],
+      [[font('Avenir', 'real-avenir')], false, false],
+      [AVENIR, true, false],
+    ] as const) {
+      let listed: Font[] = [];
+      const t = setup({ ...net, fetchConfig: async () => ({ ...config(false), fonts: listed }) });
+      await t.core.start();
+      await (t.core as unknown as { loadConfig(): Promise<void> }).loadConfig();
+      const s = slideLive(0);
+      const p = s.resolved!.presentations[s.cues[0]!.presentationId!]!;
+      t.core.onPreview({ presentation: p, slideId: s.cues[0]!.slideId });
+      await tick(40);
+      const job = t.toAsset.find((m) => m.t === 'job' && m.job.kind === 'slide');
+      const key = job!.t === 'job' ? job!.job.key : '';
+      expect(key).toMatch(/^pv\|/);
+      const drawn = { t: 'done', layer: 1, key, ms: 1, fontFallbacks: ['avenir'] } satisfies FromAsset;
+      t.asset.port2.postMessage(drawn);
+      await tick(20);
+      listed = [...fonts];
+      if (live) t.hub.emit('state', withFonts(listed));
+      else await (t.core as unknown as { loadConfig(): Promise<void> }).loadConfig();
+      await tick(40);
+      expect(names(lists(t).at(-1))).toEqual(fonts.map((f) => `Avenir ${f.weight} ${f.file.hash}`));
+      t.toAsset.length = 0;
+      t.asset.port2.postMessage({ t: 'fonts', loaded: 1, failed: [], ready: ['avenir'] } satisfies FromAsset);
+      await tick(30);
+      const redrawn = t.toAsset.some(
+        (m) => m.t === 'job' && m.job.kind === 'slide' && m.job.key === key && m.job.refresh === true,
+      );
+      expect(redrawn).toBe(again);
+      t.close();
+    }
+  });
+
+  it('a face listed under another weight on the same file is sent again', async () => {
+    const t = setup(net);
+    await t.core.start();
+    t.hub.emit('state', withFonts([font('Bebas Neue', 'bebas', 400)]));
+    await tick(40);
+    t.hub.emit('state', withFonts([font('Bebas Neue', 'bebas', 700)]));
+    await tick(40);
+    expect(lists(t).map(names)).toEqual([['Bebas Neue 400 bebas'], ['Bebas Neue 700 bebas']]);
+  });
+
+  it('without a match the message is what it was: one row per file and family, no new field', async () => {
+    const t = setup(net);
+    await t.core.start();
+    t.hub.emit(
+      'state',
+      withFonts([
+        font('Lato', 'lato', 400),
+        font('Noto Sans KR', 'noto-1', 400, { unicodeRange: 'U+AC00-D7A3' }),
+        font('Deck Face', 'lato', 400, { scope: 'p1' }),
+        font('Lato Again', 'lato', 400),
+      ]),
+    );
+    await tick(40);
+    expect(JSON.stringify(lists(t))).toBe(
+      JSON.stringify([
+        [
+          { family: 'Lato', weight: 400, style: 'normal', hash: 'lato' },
+          {
+            family: 'Noto Sans KR',
+            weight: 400,
+            style: 'normal',
+            hash: 'noto-1',
+            unicodeRange: 'U+AC00-D7A3',
+          },
+          { family: 'Deck Face', weight: 400, style: 'normal', hash: 'lato', scope: 'p1' },
+          { family: 'Lato Again', weight: 400, style: 'normal', hash: 'lato' },
+        ],
+      ]),
+    );
     t.close();
   });
 });

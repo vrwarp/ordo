@@ -329,7 +329,17 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
-  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
+  // ProPresenter's text paint (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged):
+  // text/stroke.ts (new), text2d.ts, text/paint.ts, text/warp-core.ts, text/lines.ts and the bounds (sprite.ts,
+  // scene.ts) read the optional `outline.join`, `outline.cast`, `paintSpan` and `overflow`. Without them every call and
+  // bound is the one of before (text/pro7-paint.test.ts, and the older paint, text2d and warp tests unchanged); no
+  // released build stored one, and they are part of a style, so of the key (prerender.fonts.test.ts).
+  // Font matches (same pixels for every slide without one, PRERENDER_VERSION unchanged): text/metricFamilies.ts (new)
+  // holds fonts.ts's metric families as they were and `standInFields`; text/fonts.ts lets `FontFile.standIn` join the
+  // face key only when set, and stops drawing a family made only of such faces when it leaves the list. Font strings
+  // without one are pinned equal (text/fonts.standin.test.ts), and a match's files are in the key of a slide that names
+  // its family (prerender.fonts.test.ts). The integrator records the merged digest.
+  digest: 'ac0efc27d8a83f0470f8390640f2ec5b72b7b7283634aefc59acebba5d125a3d',
 };
 
 /** The source without comments and layout. */

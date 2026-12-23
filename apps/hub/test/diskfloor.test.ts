@@ -176,6 +176,10 @@ describe('the routes (FL1, FL2, FL6)', () => {
     ['POST /fonts/upload', (c) => c.fetch('/fonts/upload', { method: 'POST', body: form('a.ttf') })],
     ['POST /fonts/google', (c) => c.fetch('/fonts/google', { method: 'POST', json: { family: 'Inter' } })],
     [
+      'POST /fonts/matches',
+      (c) => c.fetch('/fonts/matches', { method: 'POST', json: { families: ['Avenir'] } }),
+    ],
+    [
       'POST /import/songselect',
       (c) => c.fetch('/import/songselect', { method: 'POST', json: { text: 'Title\n\nVerse' } }),
     ],

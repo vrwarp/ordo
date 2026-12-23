@@ -473,12 +473,46 @@ The harness produces:
   `corpus-effects.ts`; 0.9987, and 0.9198 with a prepared picture's soft edge weighed as a shape's): 12 of the
   22 feature tags. It is enforced in CI on every run. The suite is
   font-free: text is drawn in the colour of the box or strap behind it (or is one dot), and a line mask is
-  made taller than the slide, so only box and strap geometry count whatever face fontconfig picks. Its
+  made far taller than its box, which cuts it, so only box and strap geometry count whatever face fontconfig picks. Its
   references are computed from ordo's own drawing conventions (a stroke centred on the outline, a strap
   the box width plus its offsets, LibreOffice's shadow σ = blur/√6 and eroded, blurred soft edge), so it
   is a regression check of the importer and the renderer, not a measure of agreement with ProPresenter;
   that is the sample run's job. Local evaluation can additionally run against real exported
   `.proPlaylist` bundles via `--sample-dir <dir>`.
+
+### The reference corpus
+
+`--reference` scores the importer against ProPresenter itself: `reference/propresenter`, 104 public and hand-made
+decks (1,980 slides) with the PNG and the JPEG ProPresenter 22 exported for each slide. The tool's `README.md` has the
+protocol, the options and how to write the baseline; what matters for reading a result:
+
+- **Two scores.** Whole-slide SSIM, as above, and the ink score (`ink.ts`). Most of a lyric slide is empty, so a slide
+  with no text at all still has an SSIM above 0.9; the ink score looks only at what is drawn (block SSIM, coverage IoU,
+  colour per 32 px cell, ink box; a weighted geometric mean) and gives it 0. `ink.test.ts` holds the defects the first
+  import of the corpus had (white bands, solid for hollow text, wrong rotation) well below a 2 px shift.
+- **PNG for the content, JPEG for the backdrop.** The PNG export leaves out the slide's own colour, so ordo's backdrop
+  object (`origin.role` `bg`) is taken off before the comparison, and its colour is compared with the JPEG where nothing
+  covers it.
+- **What cannot be compared is masked or excluded for a named reason**, and the report counts every slide of the corpus:
+  the corpus has no media files, so missing pictures are given ProPresenter's own placeholder on both sides, or masked;
+  timers show arbitrary values; the export outlines every element with a data link in olive.
+- **Faces as on an output.** A family is registered only as itself, and only if the reference Mac had it. Everything else is left to the style's `fallbackFonts`, which the importer writes, in the order the
+  renderer goes through them; the harness does not put a face in their place. A family with no usable fallback, one
+  drawn past its metric-compatible face, or one the tool does not know, is the importer's error: the report lists it and the ratchet fails. macOS faces with no equal on
+  Linux (Futura, Avenir) are reported, since their widths differ for no fault of the importer.
+- **Accepted differences** (`accepted.ts`) are where ordo departs from ProPresenter on purpose: the base direction of Arabic
+  and Hebrew without `\rtlpar`, text ProPresenter cuts at its box, chords. They are found from the document (a cut also
+  from the pictures: the reference stops at the box's edge and ordo goes on), not from slide numbers. They are in none of
+  the means and lists, are counted and scored by themselves, and are ratcheted against their own scores: a slide does not
+  escape the ratchet by turning into one.
+- **One baseline**, `pro7-reference-baseline.json`, one line a deck, for the whole corpus. CI runs `--subset` against it on
+  every run: named slides for each class of defect the corpus showed (`SUBSET` in `reference.ts`, each with what it covers),
+  85 slides of 28 decks, under two minutes. A new class adds a slide. The subset has no Arabic, Hebrew or Korean, whose
+  fonts depend on the machine; the importer's tests hold those. The whole corpus is run by hand before the baseline is
+  rewritten.
+- **Other fonts do not make it toothless.** A deck drawn with other glyphs (a hash of the outlines and widths, not of the
+  file) or another major version of Chromium than the baseline's gets three times the limits and is named in the log, but
+  the mean of all decks keeps its own limit, and a run without the essential faces (Liberation Sans and Serif, Inter) stops.
 
 ## The golden-pptx census ratchet
 
@@ -524,7 +558,7 @@ mirror and the larger stands), the two end-to-end jobs to 90 and 60 because thei
 | End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                                                                                                                                                                                                                        | 60 min |
 | End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                                                                                                                                                                                                                            | 30 min |
 | Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                                                                                                                                                                                                                            | 20 min |
-| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet and the golden-pptx census ratchet; uploads their results on failure                                                                                                                                                                                                                                                                                                                                                                                      | 20 min |
+| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet, the reference corpus ratchet (`--subset`) and the golden-pptx census ratchet; uploads their results on failure, and the reference scores always                                                                                                                                                                                                                                                                                                          | 30 min |
 
 The two end-to-end jobs' limits count their set-up (the system packages and both Playwright browsers), which took 26
 to 34 minutes on a runner with a slow mirror: a shard's tests are about 33 minutes on a runner after sub-wave 2 (shard

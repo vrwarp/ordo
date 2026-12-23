@@ -162,8 +162,9 @@ function CellsSection({ o, readOnly }: ObjectSectionContext) {
  * Each case's markup digest on the panel before the registry, recorded then: on main's panel at 1764e05 (its
  * placement presets, align bar, inline-editing text field and the canvas-first editor's typography card,
  * folded paragraph strip and stroke line), which the sections reproduce. The text cases (lyric, note) were
- * re-recorded when the typography card's font select was named 'Font' (e2e/editor-fit.spec.ts): that aria-label is their only
- * change.
+ * re-recorded when the typography card's font select was named 'Font' (e2e/editor-fit.spec.ts), and when 'Text overflow'
+ * took the place of the 'Shrink text to fit' switch, and when the font's tag ('System font', 'Drawn with …') moved from
+ * beside the select to a line of its own: each time that was their only change.
  */
 const BEFORE: Record<string, string> = {
   clip: 'd07d1eea6ce4acad',
@@ -172,15 +173,15 @@ const BEFORE: Record<string, string> = {
   line: '1febad1893a3857f',
   'line locked': '46cb9d8f4b94310f',
   'line read-only': '91e422367cacb421',
-  lyric: '974a20108902818d',
-  'lyric locked': 'a6881c528cc28073',
-  'lyric read-only': '99de528d38023004',
+  lyric: '743cef18be812758',
+  'lyric locked': 'ba960179f8c2c5d6',
+  'lyric read-only': '520b646a89c16e42',
   masked: 'e748fd810491ebb8',
   'masked locked': '9350270c7b61c4ea',
   'masked read-only': 'e606cde4b64619b5',
-  note: '3c46cfc1b1198e8d',
-  'note locked': '82e3050fd9a99496',
-  'note read-only': 'c9529a8446bd3a3f',
+  note: '69d2a4c66c388380',
+  'note locked': 'e7e6d8aabda6d1ea',
+  'note read-only': 'd03b5f27556f01af',
   photo: 'c0060acdf3fd63c1',
   'photo locked': '28d67736d4e8dbfe',
   'photo read-only': '0d19dc03171c2dbb',

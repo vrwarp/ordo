@@ -8,7 +8,10 @@ import {
   isSvgMime,
   SVG_SCREEN_MAX_BYTES,
   stillFile,
+  visibleFonts,
 } from '@ordo/domain';
+// The light module, not the @ordo/renderer barrel (services/fonts.ts).
+import { standInFields } from '@ordo/renderer/text/metricFamilies.ts';
 import { useEffect, useState } from 'react';
 import { capabilities } from '../lib/capabilities.ts';
 import { thisIsPhone } from '../lib/layout.ts';
@@ -201,7 +204,8 @@ class Thumbs {
     return this.worker;
   }
 
-  setFonts(fonts: Font[]): void {
+  setFonts(all: Font[]): void {
+    const fonts = visibleFonts(all);
     const list = fonts.map((f) => ({
       family: f.family,
       weight: f.weight,
@@ -209,6 +213,8 @@ class Thumbs {
       hash: f.file.hash,
       url: fileUrl(f.file.hash),
       ...(f.scope ? { scope: f.scope } : {}),
+      ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+      ...standInFields(f),
     }));
     this.scoped = new Set(fonts.flatMap((f) => (f.scope ? [f.scope] : [])));
     const key = JSON.stringify(list);

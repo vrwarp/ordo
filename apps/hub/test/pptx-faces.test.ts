@@ -124,6 +124,53 @@ describe('libraryFaces', () => {
     expect(faces('Gone', false, false)).toBeUndefined();
   });
 
+  it("reads a font match's slices only for the characters they cover, and leaves the other families their reads", () => {
+    // 93 slices a weight, as Google cuts a Korean font; the last ones have the letters and the common syllables.
+    const slices = (weight: number): SceneFontFile[] =>
+      Array.from({ length: 93 }, (_, i) => {
+        const cp = i === 92 ? 0x41 : 0xac00 + i;
+        const range = i === 92 ? 'U+0-FF, U+131' : `U+${cp.toString(16)}, U+D7${(0xa3 - i).toString(16)}`;
+        const bytes = sfntFont(
+          { [String.fromCodePoint(cp)]: weight + i, B: 1 },
+          { vertical: { ascender: 900, descender: -300 } },
+        );
+        return ['Matched', weight, false, file(`m-${weight}-${i}.ttf`, bytes), range];
+      });
+    const others = Array.from({ length: FACE_LIMITS.files }, (_, i) => {
+      const bytes = sfntFont({ a: 300 + i });
+      return ['Other ' + i, 400, false, file(`o-${i}.ttf`, bytes)] as SceneFontFile;
+    });
+    const faces = libraryFaces([...others, ...slices(400), ...slices(700)]);
+    for (const bold of [false, true]) {
+      const f = faces('matched', bold, false)!;
+      expect([f.ascent, f.descent]).toEqual([0.9, 0.3]);
+      const w = bold ? 700 : 400;
+      expect(f.advance(0x41)).toBeCloseTo((w + 92) / 1000, 9);
+      for (const i of [0, 40, 70, 91]) expect(f.advance(0xac00 + i)).toBeCloseTo((w + i) / 1000, 9);
+      // In a file, but in none of the ranges it is loaded for: a screen does not draw it with the match either.
+      expect(f.advance(0x20ac)).toBeUndefined();
+    }
+    // Every ordinary family can still be read, up to the limit a task has for them.
+    for (const [i, [family]] of others.entries())
+      expect(faces(family, false, false)?.advance(0x61)).toBeCloseTo((300 + i) / 1000, 9);
+  });
+
+  it('lists the unicode-range of a match only: an ordinary subset is read as ever', () => {
+    const row = (extra: Partial<Font>) =>
+      ({
+        family: 'F',
+        weight: 400,
+        style: 'normal',
+        file: { path: 'x' },
+        unicodeRange: 'U+41',
+        ...extra,
+      }) as Font;
+    expect(sceneFontFiles([row({}), row({ standIn: { family: 'Geom', weight: 300 } })], (p) => p)).toEqual([
+      ['F', 400, false, 'x'],
+      ['F', 400, false, 'x', 'U+41'],
+    ]);
+  });
+
   it("reads pair kerning and LibreOffice's vertical metrics from TTF and WOFF faces (R1)", () => {
     const kerned = sfntFont(
       { A: 600, V: 600 },

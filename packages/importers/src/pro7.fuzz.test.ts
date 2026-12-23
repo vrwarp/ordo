@@ -278,6 +278,31 @@ const drawingMsg = fc.record(
   { requiredKeys: [] },
 );
 
+/** Offsets a range can lie about: reversed, past the end, negative, not numbers. */
+const offset = fc.oneof(fc.integer({ min: -5, max: 60 }), fc.constantFrom(-2_147_483_648, 2_147_483_647));
+const capitalization = fc.constantFrom(
+  'CAPITALIZATION_NONE',
+  'CAPITALIZATION_ALL_CAPS',
+  'CAPITALIZATION_SMALL_CAPS',
+  'CAPITALIZATION_TITLE_CASE',
+  'CAPITALIZATION_START_CASE',
+);
+const textGradientFill = fc.record({ gradient, stretchToDocumentBounds: fc.boolean() }, { requiredKeys: [] });
+const customAttributes = fc.array(
+  fc
+    .tuple(
+      fc.option(fc.record({ start: offset, end: offset }, { requiredKeys: [] }), { nil: undefined }),
+      fc.oneof(
+        fc.record({ capitalization }),
+        fc.record({ originalFontSize: dbl }),
+        fc.record({ fontScaleFactor: dbl }),
+        fc.record({ textGradientFill }),
+      ),
+    )
+    .map(([range, attribute]) => ({ ...(range ? { range } : {}), ...attribute })),
+  { maxLength: 8 },
+);
+
 const element = fc.record(
   {
     uuid,
@@ -303,6 +328,19 @@ const element = fc.record(
         ),
         margins: fc.record({ left: dbl, right: dbl, top: dbl, bottom: dbl }, { requiredKeys: [] }),
         shadow: shadowMsg,
+        scaleBehavior: fc.constantFrom(
+          'SCALE_BEHAVIOR_NONE',
+          'SCALE_BEHAVIOR_ADJUST_CONTAINER_HEIGHT',
+          'SCALE_BEHAVIOR_SCALE_FONT_DOWN',
+          'SCALE_BEHAVIOR_SCALE_FONT_UP',
+          'SCALE_BEHAVIOR_SCALE_FONT_UP_DOWN',
+        ),
+        transform: fc.constantFrom(
+          'TRANSFORM_NONE',
+          'TRANSFORM_SINGLE_LINE',
+          'TRANSFORM_ONE_WORD_PER_LINE',
+          'TRANSFORM_ONE_CHARACTER_PER_LINE',
+        ),
         attributes: fc.record(
           {
             font: fc.record(
@@ -312,10 +350,19 @@ const element = fc.record(
             strokeWidth: dbl,
             strokeColor: color,
             textSolidFill: color,
-            capitalization: fc.constantFrom(
-              'CAPITALIZATION_NONE',
-              'CAPITALIZATION_ALL_CAPS',
-              'CAPITALIZATION_SMALL_CAPS',
+            capitalization,
+            kerning: dbl,
+            textGradientFill,
+            customAttributes,
+            paragraphStyle: fc.record(
+              {
+                lineHeightMultiple: dbl,
+                lineSpacing: dbl,
+                minimumLineHeight: dbl,
+                maximumLineHeight: dbl,
+                paragraphSpacing: dbl,
+              },
+              { requiredKeys: [] },
             ),
           },
           { requiredKeys: [] },
@@ -342,6 +389,44 @@ const element = fc.record(
   },
   { requiredKeys: [] },
 );
+/** With links that may point at the element itself, at each other or at nothing. */
+const slideElement = fc.record(
+  {
+    element,
+    dataLinks: fc.array(
+      fc.record({
+        alternateText: fc.record(
+          {
+            otherElementUuid: uuid,
+            otherElementName: str,
+            textTransform: fc.constantFrom(
+              'TEXT_TRANSFORM_OPTION_NONE',
+              'TEXT_TRANSFORM_OPTION_REMOVE_LINE_RETURNS',
+              'TEXT_TRANSFORM_OPTION_ONE_WORD_PER_LINE',
+              'TEXT_TRANSFORM_OPTION_ONE_CHARACTER_PER_LINE',
+            ),
+          },
+          { requiredKeys: [] },
+        ),
+      }),
+      { maxLength: 2 },
+    ),
+    textScroller: fc.record(
+      {
+        shouldScroll: fc.boolean(),
+        scrollRate: dbl,
+        scrollingDirection: fc.constantFrom(
+          'DIRECTION_LEFT',
+          'DIRECTION_RIGHT',
+          'DIRECTION_UP',
+          'DIRECTION_DOWN',
+        ),
+      },
+      { requiredKeys: [] },
+    ),
+  },
+  { requiredKeys: ['element'] },
+);
 const action = fc.oneof(
   fc.record({
     uuid,
@@ -352,7 +437,7 @@ const action = fc.oneof(
           baseSlide: fc.record(
             {
               size: fc.record({ width: dbl, height: dbl }, { requiredKeys: [] }),
-              elements: fc.array(fc.record({ element }), { maxLength: 3 }),
+              elements: fc.array(slideElement, { maxLength: 3 }),
             },
             { requiredKeys: [] },
           ),
@@ -565,6 +650,11 @@ function checkResult(r: ReturnType<typeof importPro7>) {
         }
       }
     }
+  }
+  expect(r.fonts.length).toBeLessThanOrEqual(200);
+  for (const f of r.fonts) {
+    expect(f.family.length).toBeLessThanOrEqual(200);
+    expect(f.names.length).toBeLessThanOrEqual(20);
   }
   const mediaKeys = new Set(r.media.map((m) => m.key));
   for (const pl of r.playlists) {
@@ -1168,5 +1258,92 @@ describe('importPro7 regressions found by fuzzing', () => {
       exportCompat: true,
     });
     checkResult(rCompat);
+  });
+
+  /** One slide with these elements. */
+  const slideOf = (elements: unknown[]) => {
+    const action = {
+      type: 'ACTION_TYPE_PRESENTATION_SLIDE',
+      slide: { presentation: { baseSlide: { elements } } },
+    };
+    const doc = { name: 'p', cues: [{ uuid: { string: 'C' }, actions: [action] }] };
+    const t0 = Date.now();
+    const r = importPro7(files([['a.pro', encodeAs('rv.data.Presentation', doc)]]));
+    const ms = Date.now() - t0;
+    checkResult(r);
+    return { ms, objects: r.presentations[0]!.sections[0]!.slides[0]!.objects };
+  };
+  const bounds = { origin: { x: 0, y: 0 }, size: { width: 800, height: 400 } };
+  const words = (t: string) => enc.encode(`{\\rtf1{\\fonttbl\\f0 X;}\\f0\\fs80 ${t}}`);
+
+  it('links in circles, and many to one long text, end and stay cheap', () => {
+    const N = 1500;
+    const { ms, objects } = slideOf(
+      Array.from({ length: N }, (_, i) => ({
+        element: {
+          uuid: { string: `E${i}` },
+          opacity: 1,
+          bounds,
+          text: {
+            rtfData: words(i === 0 ? 'word '.repeat(40_000) : `w${i}`),
+            transform: 'TRANSFORM_ONE_WORD_PER_LINE',
+          },
+        },
+        dataLinks: [{ alternateText: { otherElementUuid: { string: i % 3 ? 'E0' : `E${(i + 3) % N}` } } }],
+      })),
+    );
+    expect(objects).toHaveLength(998);
+    expect(ms).toBeLessThan(budgetMs(10_000));
+  });
+
+  it('thousands of overlapping, reversed and endless ranges stay cheap', () => {
+    const { ms, objects } = slideOf([
+      {
+        element: {
+          opacity: 1,
+          bounds,
+          text: {
+            rtfData: words('ab '.repeat(5000)),
+            attributes: {
+              customAttributes: Array.from({ length: 20_000 }, (_, i) => ({
+                range: { start: i % 7 ? i : 2_147_483_647 - i, end: i % 5 ? i + 2 : -i },
+                ...(i % 2
+                  ? { capitalization: 'CAPITALIZATION_ALL_CAPS' }
+                  : { textGradientFill: { gradient: { stops: [{ color: { red: 1, alpha: 1 } }] } } }),
+              })),
+            },
+          },
+        },
+      },
+    ]);
+    expect(objects).toHaveLength(1);
+    expect(ms).toBeLessThan(budgetMs(3000));
+  });
+
+  it('sizes, multiples and ranges that are zero, negative or no numbers leave finite text', () => {
+    for (const v of [Number.NaN, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, -65, 0, 1e-300, 1e300])
+      for (const behavior of ['DOWN', 'UP', 'UP_DOWN']) {
+        const { objects } = slideOf([
+          {
+            element: {
+              opacity: 1,
+              bounds: { origin: { x: v, y: v }, size: { width: v, height: v } },
+              text: {
+                rtfData: words('a b'),
+                scaleBehavior: `SCALE_BEHAVIOR_SCALE_FONT_${behavior}`,
+                verticalAlignment: 'VERTICAL_ALIGNMENT_MIDDLE',
+                margins: { top: v, bottom: v },
+                attributes: {
+                  font: { size: v },
+                  kerning: v,
+                  paragraphStyle: { lineHeightMultiple: v, lineSpacing: v, maximumLineHeight: v },
+                  customAttributes: [{ range: { end: 3 }, originalFontSize: v }, { fontScaleFactor: v }],
+                },
+              },
+            },
+          },
+        ]);
+        expect(objects).toHaveLength(1);
+      }
   });
 });

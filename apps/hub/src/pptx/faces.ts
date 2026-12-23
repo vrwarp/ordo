@@ -12,6 +12,8 @@
  * the import core's one rule, so the browser's parse spaces a Korean cell as this task does). Faces of one
  * family, weight and slant (Google Fonts' unicode-range subsets) are tried in turn for each character; their
  * line metrics are the first face's, and a pair is kerned by a face that has both characters.
+ * A font match's slices (`Font.standIn`) are read only for the characters their unicode-range covers and counted in a
+ * limit of their own (`FACE_LIMITS.slices` a family), so a match of 186 files leaves the other families theirs.
  * `FACE_LIMITS.bytes` counts what a face keeps (its tables, decompressed) or its file, whichever is more.
  *
  * Sub-wave 1c (rule H, `systemFaces.ts`): for a script the library has no face for, `script(code)` answers this
@@ -31,15 +33,23 @@ import { mapsScript, SYSTEM_FACE_SCRIPTS, type SystemScriptFace } from './system
 // worker shares; reading the files lazily from disk is the hub's.
 export { FACE_LIMITS };
 
-/** A library face for the worker: family, weight, italic, the file's absolute path. */
-export type SceneFontFile = [family: string, weight: number, italic: boolean, file: string];
+/** A library face for the worker: family, weight, italic, the file's absolute path; a font match's unicode-range. */
+export type SceneFontFile = [
+  family: string,
+  weight: number,
+  italic: boolean,
+  file: string,
+  unicodeRange?: string,
+];
 
 /** The library's faces as the task's input (`SceneTaskInput.fonts`), at most `FACE_LIMITS.listed`. */
 export function sceneFontFiles(fonts: readonly Font[], abs: (path: string) => string): SceneFontFile[] {
   const out: SceneFontFile[] = [];
   for (const f of fonts) {
     if (out.length >= FACE_LIMITS.listed) break;
-    out.push([f.family.slice(0, 300), f.weight, f.style === 'italic', abs(f.file.path)]);
+    const face: SceneFontFile = [f.family.slice(0, 300), f.weight, f.style === 'italic', abs(f.file.path)];
+    if (f.standIn && f.unicodeRange) face.push(f.unicodeRange);
+    out.push(face);
   }
   return out;
 }
@@ -65,17 +75,21 @@ export function libraryFaces(
   const read = new Map<string, FaceMetrics | undefined>();
   let filesRead = 0;
   let bytesRead = 0;
-  const metricsOf = (file: string): FaceMetrics | undefined => {
+  /** Slices read, by family of a font match. */
+  const slicesRead = new Map<string, number>();
+  const metricsOf = (file: string, match?: string): FaceMetrics | undefined => {
     if (read.has(file)) return read.get(file);
     let v: FaceMetrics | undefined;
     try {
       const size = statSync(file).size;
+      const slices = match === undefined ? 0 : (slicesRead.get(match) ?? 0);
       if (
-        filesRead < FACE_LIMITS.files &&
+        (match === undefined ? filesRead < FACE_LIMITS.files : slices < FACE_LIMITS.slices) &&
         size <= FACE_LIMITS.fileBytes &&
         bytesRead + size <= FACE_LIMITS.bytes
       ) {
-        filesRead++;
+        if (match === undefined) filesRead++;
+        else slicesRead.set(match, slices + 1);
         const tables = metricTables(readFileSync(file));
         // What the task keeps: the tables (copies, `metricTables`), a WOFF2's decompressed ones larger than
         // its file; the file itself when that is more.
@@ -92,7 +106,13 @@ export function libraryFaces(
   };
   const faces: LibraryFace[] = files
     .slice(0, FACE_LIMITS.listed)
-    .map(([family, weight, italic, file]) => ({ family, weight, italic, metrics: () => metricsOf(file) }));
+    .map(([family, weight, italic, file, unicodeRange]) => ({
+      family,
+      weight,
+      italic,
+      ...(unicodeRange === undefined ? {} : { unicodeRange }),
+      metrics: () => metricsOf(file, unicodeRange === undefined ? undefined : family.toLowerCase()),
+    }));
   const source = faceSourceOf(faces);
   if (!system.length) return source;
   // Rule H: this computer's face for a script the library has none for, read once per worker, counted in

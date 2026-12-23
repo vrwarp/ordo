@@ -538,7 +538,7 @@ export function buildSyntheticCorpus(): SyntheticDeck[] {
     y: 290,
     w: 1000,
     h: 500,
-    roundness: 0.4,
+    roundness: 0.2,
     fill: { r: 60, g: 190, b: 130, a: 1 },
     name: 'Green Rounded Rectangle',
     uuid: 'EL-SHAPES-ROUNDED-RECT',

@@ -253,6 +253,8 @@ function clampOutline(v: Partial<NonNullable<TextStyle['outline']>>): NonNullabl
   return {
     width: num(v.width, 0, CLAMP.maxEffectPx, 0),
     color: clampColor(v.color, { r: 0, g: 0, b: 0, a: 1 }),
+    ...(v.join === 'miter' ? { join: 'miter' } : {}),
+    ...(v.cast === true ? { cast: true } : {}),
   };
 }
 
@@ -312,7 +314,11 @@ function clampRichStyle(x: Partial<TextStyle>, out: TextStyle): void {
   if (typeof x.underline === 'boolean') out.underline = x.underline;
   if (x.glow && typeof x.glow === 'object') out.glow = clampGlow(x.glow);
   const paint = clampGradient(x.paint);
-  if (paint) out.paint = paint;
+  if (paint) {
+    out.paint = paint;
+    if (x.paintSpan === 'text') out.paintSpan = 'text';
+  }
+  if (x.overflow === 'clip') out.overflow = 'clip';
   if (x.lineMask && typeof x.lineMask === 'object') {
     const lm = clampLineMask(x.lineMask);
     if (lm) out.lineMask = lm;
@@ -337,7 +343,7 @@ const RICH_STYLE_KEYS = [
 
 /** Whether a style has a field only the rich engine draws. */
 export function isRichStyle(style: TextStyle): boolean {
-  if (style.lineMask !== undefined) return true;
+  if (style.lineMask !== undefined || style.overflow === 'clip') return true;
   const s = style as Partial<Record<(typeof RICH_STYLE_KEYS)[number], unknown>>;
   for (const k of RICH_STYLE_KEYS) if (s[k] !== undefined) return true;
   return false;

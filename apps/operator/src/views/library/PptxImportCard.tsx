@@ -1,6 +1,7 @@
 import type { Presentation } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useState } from 'react';
+import { JobProgress } from '../../components/JobProgress.tsx';
 import {
   approximatedSlides,
   classCounts,
@@ -20,27 +21,11 @@ import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { navigate } from '../../useRoute.ts';
+import { ImportMissingFonts } from './Pro7MissingFonts.tsx';
 
 const stateTone = (s: Job['state']) => (s === 'done' ? 'green' : s === 'failed' ? 'red' : 'amber');
 const bannerClass = (tone: 'amber' | 'green' | 'red') =>
   tone === 'amber' ? 'banner small' : `banner ${tone} small`;
-
-/** A job's progress bar, announced to assistive technology as a progress bar. */
-export function JobProgress({ value, label }: { value: number; label: string }) {
-  const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
-  return (
-    <div
-      className="progress"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-    >
-      <i style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
 
 /**
  * The import card of a native PowerPoint import (design/27 §3.4, §5, §10; M3 item H): how many slides are
@@ -232,18 +217,7 @@ function NativeSummary(props: {
           {lo.detail && <div className="small">{lo.detail}</div>}
         </div>
       )}
-      {r.missingFonts.length > 0 && (
-        <div className="col" style={{ gap: 4 }} data-missing-fonts>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {r.missingFonts.map((f) => (
-              <li key={f}>Upload {f} for exact line breaks.</li>
-            ))}
-          </ul>
-          <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
-            Upload fonts
-          </a>
-        </div>
-      )}
+      <ImportMissingFonts families={r.missingFonts} />
       {approx.slides.length > 0 && (
         <details data-approximated>
           <summary>Approximated on {plural(approx.slides.length + approx.more, 'slide')}</summary>

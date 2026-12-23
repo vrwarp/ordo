@@ -17,6 +17,9 @@ re-exported renders, and the manifests/README reflecting the fix.
 - `renderings-jpeg/` — 1,980 JPEG slide images (background baked in).
 - `renderings-manifest.csv` — one row per presentation (104 rows) linking each
   image folder back to its `.pro` file, source, and SHA-256.
+- `fonts/` — which font the Mac actually drew for each font a file names (often
+  Helvetica), and the closest Google font, with the font files. Read
+  `fonts/README.md` before comparing text with the renderings. Added 2026-12-23.
 - `manifest-manual.csv`, `MANUAL-EXPORT-CHECKLIST.md` — the manual files'
   manifest and export checklist; `EXPORT-CHECKLIST.md` is the hunted-v7
   checklist.

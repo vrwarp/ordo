@@ -18,7 +18,8 @@ import {
 import { DEFAULT_GENERAL } from '@ordo/domain';
 import { initialState } from '@ordo/live-state';
 import { FrameStats, stageLayout } from './model.ts';
-import type { FontPayload, HostStats, LinkToMain, MainToLink, StageView } from './protocol.ts';
+import { HostFonts } from './hostFonts.ts';
+import type { HostStats, LinkToMain, MainToLink, StageView } from './protocol.ts';
 import { buildView } from './view.ts';
 
 /** Reloads requested by the worker within this window count towards the limit below. */
@@ -61,8 +62,13 @@ export class StageHost {
   private bridgeCleanup?: () => void;
   private frames = new FrameStats();
   private longTasks = 0;
-  private loadedFonts = new Set<string>();
-  private fontErrors: string[] = [];
+  private fonts = new HostFonts({
+    set: { add: (f) => document.fonts.add(f), delete: (f) => document.fonts.delete(f) },
+    face: (family, data, descriptors) => new FontFace(family, data, descriptors),
+    ack: (hash, ok, error) =>
+      this.post({ t: 'fontAck', hash, ok, ...(error !== undefined ? { error } : {}) }),
+    changed: () => this.update({ fontsVersion: this.snap.fontsVersion + 1 }),
+  });
   private lastDiag: Record<string, unknown> = {};
   private operatorOrigin: string;
   private closed = false;
@@ -185,7 +191,7 @@ export class StageHost {
       generation,
       bridge,
       reloadReason,
-      loadedFonts: [...this.loadedFonts],
+      loadedFonts: this.fonts.ids(),
     };
     w.postMessage(init, bridge ? [bridge] : []);
     if (window.opener && generation > 0) requestPort(this.operatorOrigin, this.outputId);
@@ -211,7 +217,10 @@ export class StageHost {
         return;
       }
       case 'font':
-        void this.addFont(m.font);
+        void this.fonts.add(m.font);
+        return;
+      case 'dropFonts':
+        this.fonts.drop(m.ids);
         return;
       case 'diag':
         this.lastDiag = m.diag;
@@ -222,27 +231,6 @@ export class StageHost {
       case 'close':
         this.close(m.reason);
         return;
-    }
-  }
-
-  // ---- fonts ----
-
-  private async addFont(f: FontPayload): Promise<void> {
-    if (this.loadedFonts.has(f.hash)) {
-      this.post({ t: 'fontAck', hash: f.hash, ok: true });
-      return;
-    }
-    try {
-      const face = new FontFace(f.family, f.data, { weight: String(f.weight), style: f.style });
-      await face.load();
-      document.fonts.add(face);
-      this.loadedFonts.add(f.hash);
-      this.post({ t: 'fontAck', hash: f.hash, ok: true });
-      this.update({ fontsVersion: this.snap.fontsVersion + 1 });
-    } catch (e) {
-      const error = `font ${f.family}: ${(e as Error).message}`;
-      this.fontErrors.push(error);
-      this.post({ t: 'fontAck', hash: f.hash, ok: false, error });
     }
   }
 
@@ -261,7 +249,7 @@ export class StageHost {
         lastReason: s.lastReason,
         gaveUp: s.gaveUp,
       })),
-      fontErrors: this.fontErrors.splice(0),
+      fontErrors: this.fonts.takeErrors(),
     };
     this.post({ t: 'host', stats });
   }

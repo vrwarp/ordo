@@ -19,7 +19,7 @@ function rtf(
   return enc.encode(
     `{\\rtf1\\ansi\\ansicpg1252\\cocoartf2639\n{\\fonttbl\\f0\\fnil\\fcharset0 ${opts.font ?? 'HelveticaNeue-Bold'};}\n` +
       `{\\colortbl;\\red255\\green255\\blue255;\\red${r}\\green${g}\\blue${b};}\n` +
-      `{\\*\\expandedcolortbl;;\\csgenericrgb\\c100000\\c100000\\c100000;}\n` +
+      `{\\*\\expandedcolortbl;;\\cssrgb${opts.rgb ? [r, g, b].map((v) => `\\c${Math.round((v / 255) * 100_000)}`).join('') : '\\c100000\\c100000\\c100000'};}\n` +
       `\\pard\\pardeftab1680\\qc\\partightenfactor0\n\n\\f0\\fs${opts.fs ?? 160} \\cf2 ${body}}`,
   );
 }
@@ -468,7 +468,7 @@ describe('importPro7', () => {
     expect(res.log.some((l) => /imported once/.test(l.message))).toBe(false);
   });
 
-  it('applies ALL CAPS, logs other transforms and empty text boxes, keeps plain-text line breaks (item 37)', () => {
+  it('applies ALL CAPS and text transforms, logs empty text boxes, keeps plain-text line breaks (item 37)', () => {
     const cue = textCue('T-1', 'Shout it');
     const base = (cue.actions[0] as { slide: { presentation: { baseSlide: { elements: unknown[] } } } }).slide
       .presentation.baseSlide;
@@ -477,7 +477,7 @@ describe('importPro7', () => {
       rtfData: rtf('Shout it'),
       attributes: {
         capitalization: 'CAPITALIZATION_ALL_CAPS',
-        customAttributes: [{ range: { start: 0, end: 2 }, capitalization: 'CAPITALIZATION_TITLE_CASE' }],
+        customAttributes: [{ range: { start: 0, end: 8 }, capitalization: 'CAPITALIZATION_ALL_CAPS' }],
       },
       transform: 'TRANSFORM_ONE_WORD_PER_LINE',
     };
@@ -507,16 +507,15 @@ describe('importPro7', () => {
     const slide = res.presentations[0]!.sections[0]!.slides[0]!;
     const texts = slide.objects.filter((o) => o.type === 'text').map((o) => (o as { text: string }).text);
     // ALL CAPS is carried as a style transform; the words keep their authored casing.
-    expect(texts).toEqual(['first line\nsecond line\nthird line', 'Shout it']);
+    expect(texts).toEqual(['first line\nsecond line\nthird line', 'Shout\nit']);
     const shout = slide.objects.findLast((o) => o.type === 'text') as { style: { transform: string } };
     expect(shout.style.transform).toBe('uppercase');
+    const plain = slide.objects.find((o) => o.type === 'text') as { text: string; runs?: unknown[] };
+    expect(plain.runs).toEqual([{ start: 0, end: plain.text.length, caps: 'small' }]);
     const messages = res.log.filter((l) => l.item === 'Transforms.pro').map((l) => l.message);
     expect(messages).toEqual(
       expect.arrayContaining([
-        'skipped capitalization of part of a text (1)',
-        'skipped text transform one word per line (1)',
         'skipped empty text elements (1)',
-        'skipped small caps capitalization (1)',
         'plain-text (non-RTF) elements imported with the attribute style only (1)',
       ]),
     );

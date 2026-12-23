@@ -22,7 +22,10 @@ export type DiagnosticSlidePacketInput = {
 };
 
 export function buildFeatureClusters(decks: readonly DeckScore[]): FeatureCluster[] {
-  const slidesByFeature = new Map<Pro7FeatureTag, { deck: string; n: number; ssim: number }[]>();
+  const slidesByFeature = new Map<
+    Pro7FeatureTag,
+    { deck: string; n: number; ssim: number; ink?: number }[]
+  >();
 
   for (const deck of decks) {
     for (const slide of deck.perSlide) {
@@ -32,7 +35,7 @@ export function buildFeatureClusters(decks: readonly DeckScore[]): FeatureCluste
           list = [];
           slidesByFeature.set(feat, list);
         }
-        list.push({ deck: deck.name, n: slide.n, ssim: slide.ssim });
+        list.push({ deck: deck.name, n: slide.n, ssim: slide.ssim, ink: slide.ink?.score });
       }
     }
   }
@@ -51,12 +54,16 @@ export function buildFeatureClusters(decks: readonly DeckScore[]): FeatureCluste
     }
     const meanSsim = sumSsim / slideCount;
     const recoverableGain = slideCount * (1 - meanSsim);
+    const inks = list.flatMap((l) => (l.ink === undefined ? [] : [l.ink]));
     clusters.push({
       feature: feat,
       slideCount,
       meanSsim: Math.round(meanSsim * 10000) / 10000,
       recoverableGain: Math.round(recoverableGain * 10000) / 10000,
       worstSlide: { deck: worst.deck, n: worst.n, ssim: worst.ssim },
+      ...(inks.length
+        ? { meanInk: Math.round((inks.reduce((a, b) => a + b, 0) / inks.length) * 10000) / 10000 }
+        : {}),
     });
   }
 
@@ -285,6 +292,8 @@ export async function writeDiagnosticArtifacts(opts: {
   summary: SummaryReport;
   packets: readonly DiagnosticSlidePacketInput[];
   worstCount: number;
+  /** The text of report.md, instead of `generateReportMarkdown`'s. */
+  report?: string;
 }): Promise<{ summaryPath: string; reportPath: string; worstDirs: string[] }> {
   await mkdir(opts.outDir, { recursive: true });
 
@@ -292,7 +301,7 @@ export async function writeDiagnosticArtifacts(opts: {
   await writeFile(summaryPath, JSON.stringify(opts.summary, null, 2), 'utf8');
 
   const reportPath = join(opts.outDir, 'report.md');
-  const reportMd = generateReportMarkdown(opts.summary);
+  const reportMd = opts.report ?? generateReportMarkdown(opts.summary);
   await writeFile(reportPath, reportMd, 'utf8');
 
   // Select worst slides: first pick worst representative slide for each top cluster, then fill remaining with lowest SSIM
@@ -352,6 +361,7 @@ export async function writeDiagnosticArtifacts(opts: {
       ssim: packet.score.ssim,
       ssimBlack: packet.score.ssimBlack,
       ssimWhite: packet.score.ssimWhite,
+      ...(packet.score.ink ? { ink: packet.score.ink } : {}),
       overallMae: packet.score.overallMae,
       backgroundMae: packet.score.backgroundMae,
       alphaMae: packet.score.alphaMae,

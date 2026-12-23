@@ -123,9 +123,19 @@ import { APP_VERSION } from './index.ts';
 // bump, its last commit. No shared source changed (charts use the existing ShapeObject.chart); a tab still running
 // 0.14.0 from its cache reloads on the hub's bye version rather than go on without 0.15.0's drawers, the prepare
 // worker or the key rows' new switch marks. The digest is unchanged (it leaves the APP_VERSION line out).
+// ProPresenter 7 import fidelity, recorded on its branch at the UNCHANGED version 0.15.0: schemas.ts adds the optional
+// TextStyle.outline.join and .cast (a run's outline too), TextStyle.paintSpan and TextStyle.overflow. A 0.15.0 build strips
+// them on a re-save and draws round corners, the glyphs' own shadow, a gradient over the box and unclipped text; nothing
+// else is lost. The pull request's one bump, its last commit, covers it: a tab still running 0.15.0 must reload.
+// Font matches, recorded on their branch at the UNCHANGED version 0.15.0: schemas.ts adds FontStandIn and the optional
+// Font.standIn (`.catch(undefined)`; the hub keeps such rows in a table of their own, which 0.15.0 never reads). A 0.15.0
+// tab strips it and draws the row as the family's own face. The pull request's one bump, its last commit, covers it.
+// 0.16.0 for ProPresenter import fidelity and font matches (the two entries above), that pull request's one bump, its
+// last commit. A tab still running 0.15.0 reloads on the hub's bye version. The digest is unchanged (it leaves the
+// APP_VERSION line out).
 const RECORDED = {
-  version: '0.15.0',
-  digest: '8f0f00774e03e1726252775961b28a4a4f6dd32e56d3cd6a0e44df1f79a55ec1',
+  version: '0.16.0',
+  digest: '0414f4542a5b80dc6295281fe305639944e45cc017f4465eabbd3a682e529cd5',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

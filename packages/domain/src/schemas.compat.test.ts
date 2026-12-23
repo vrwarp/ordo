@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { m9Slide } from './m9.test-util.ts';
 import { richSlide, richText } from './rich.test-util.ts';
-import { Font, ImageObject, PlaylistItem, Slide, TextObject } from './schemas.ts';
+import { Font, FontStandIn, ImageObject, PlaylistItem, Slide, TextObject } from './schemas.ts';
 import * as prevR from './schemas.prev.test-util.ts';
 import * as prev from './schemas.prev05.test-util.ts';
 
@@ -110,6 +110,37 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
   });
 });
 
+describe('ProPresenter text paint (outline.join and cast, paintSpan, overflow)', () => {
+  const o = (style: Record<string, unknown>, outline: Record<string, unknown>) => {
+    const t = richText();
+    return { ...t, style: { ...t.style, ...style, outline: { ...LINE, ...outline } }, runs: [run(outline)] };
+  };
+  const LINE = { width: 2, color: { r: 0, g: 0, b: 0, a: 1 } };
+  const run = (outline: Record<string, unknown>) => ({ start: 0, end: 2, outline: { ...LINE, ...outline } });
+  const set = o({ paintSpan: 'text', overflow: 'clip' }, { join: 'miter', cast: true });
+
+  it('keeps the fields on the box and its runs; absent stays absent', () => {
+    expect(TextObject.parse(set)).toEqual(set);
+    const plain = TextObject.parse(o({}, {}));
+    expect(plain).toEqual(o({}, {}));
+    for (const k of ['paintSpan', 'overflow']) expect(plain.style).not.toHaveProperty(k);
+  });
+
+  it('an unknown value takes the default instead of failing', () => {
+    const odd = TextObject.parse(o({ paintSpan: 'page', overflow: 'grow' }, { join: 'bevel' }));
+    expect(odd.style).toMatchObject({ paintSpan: 'box', overflow: 'visible', outline: { join: 'round' } });
+    expect(odd.runs![0]!.outline).toMatchObject({ join: 'round' });
+  });
+
+  it('earlier releases strip them and keep the outline, and what they save back parses', () => {
+    for (const S of [prev.TextObject, prevR.TextObject]) {
+      const old = S.parse(set);
+      expect(old).toEqual(o({}, {}));
+      expect(TextObject.parse(old)).toEqual(old);
+    }
+  });
+});
+
 describe('a deck-embedded face (B3 embedded fonts: Font.scope, Font.embed)', () => {
   const row = {
     id: 'f1',
@@ -136,6 +167,44 @@ describe('a deck-embedded face (B3 embedded fonts: Font.scope, Font.embed)', () 
     const old = prevR.Font.parse(scoped);
     expect(old).not.toHaveProperty('scope');
     expect(old).not.toHaveProperty('embed');
+    expect(Font.parse(old)).toEqual(row);
+  });
+});
+
+describe('a font match (Font.standIn)', () => {
+  const row = {
+    id: 'f1',
+    family: 'Avenir',
+    weight: 400,
+    style: 'normal',
+    file: { hash: 'a'.repeat(64), bytes: 1000, mime: 'font/woff2', path: `fonts/${'a'.repeat(64)}.woff2` },
+    source: 'google',
+  } as const;
+  const matched = { ...row, standIn: { family: 'Geom', weight: 300 } };
+
+  it('a row without the field still parses, unchanged', () => {
+    expect(Font.parse(row)).toEqual(row);
+    expect(Font.parse(row)).not.toHaveProperty('standIn');
+  });
+
+  it('keeps standIn; a malformed one is absent, not a failure, and FontStandIn refuses it', () => {
+    expect(Font.parse(matched)).toEqual(matched);
+    for (const bad of [
+      42,
+      'Geom',
+      {},
+      { family: 'Geom' },
+      { family: '', weight: 300 },
+      { family: 'Geom', weight: -1 },
+    ]) {
+      expect(Font.parse({ ...row, standIn: bad }), JSON.stringify(bad)).toEqual(row);
+      expect(FontStandIn.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('the previous release strips it (a hub keeps these rows in a table of their own, which it never reads)', () => {
+    const old = prevR.Font.parse(matched);
+    expect(old).not.toHaveProperty('standIn');
     expect(Font.parse(old)).toEqual(row);
   });
 });

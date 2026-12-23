@@ -1,4 +1,4 @@
-import type { ImageObject, ShapeObject, Slide, SlideObject, TextObject } from '@ordo/domain';
+import type { ImageObject, ShapeObject, Slide, SlideObject, TextObject, TextStyle } from '@ordo/domain';
 import { DEFAULT_LYRIC_STYLE, slideContent } from '@ordo/domain';
 import { drawnPart, pictureSource } from '@ordo/domain/prerender.ts';
 import {
@@ -28,6 +28,7 @@ import {
   wholeSplit,
 } from './frame.ts';
 import { picture, slideOf, square, squares, textBox } from './frame.test-util.ts';
+import { drawSlideThumbnail } from './raster.ts';
 import { BASE, gridTable, tableShape } from './table/test-util.ts';
 import { drawObject, drawSlide2D } from './text2d.ts';
 import { boxFont } from './text/blankface.ts';
@@ -1207,8 +1208,65 @@ async function prepareSlides() {
   return { objects: r.slide.objects.length, under: r.under.map((u) => u.objects.length) };
 }
 
+/**
+ * A box that clips its text (`style.overflow`), drawn as the live output, as the bake and as a thumbnail draw it: the
+ * pixels painted outside the box (`out`) and inside it, and outside it without the clip (`loose`).
+ */
+async function clipped(a: { style: Partial<TextStyle>; rotation?: number }) {
+  return withEnv({}, async (s) => {
+    const box = { x: 700, y: 400, w: 420, h: 150, rotation: a.rotation ?? 0 };
+    const text = {
+      ...textBox('t', 'Amazing grace how sweet the sound\nthat saved a wretch like me\nI once was lost'),
+      box,
+    };
+    const base = { ...text.style, fontFamily: 'Inter', fontSizePx: 90, padding: 0, ...a.style };
+    const count = (c: OffscreenCanvasRenderingContext2D, scale: number) => {
+      const { width: w, height: h } = c.canvas;
+      const px = c.getImageData(0, 0, w, h).data;
+      const t = (-box.rotation * Math.PI) / 180;
+      let inside = 0;
+      let out = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (px[i * 4 + 3]! < 8) continue;
+        const dx = ((i % w) + 0.5) / scale - box.x - box.w / 2;
+        const dy = (Math.floor(i / w) + 0.5) / scale - box.y - box.h / 2;
+        const u = Math.abs(dx * Math.cos(t) - dy * Math.sin(t)) - box.w / 2;
+        const v = Math.abs(dx * Math.sin(t) + dy * Math.cos(t)) - box.h / 2;
+        // An edge pixel is partly inside.
+        if (Math.max(u, v) * scale > 1) out++;
+        else inside++;
+      }
+      return { inside, out };
+    };
+    const live = (style: TextStyle, scale = 1) => {
+      const c = canvas(1920 * scale, 1080 * scale);
+      drawSlide2D(c as never, slideOf([{ ...text, style }], 'clip'), { scale });
+      return c;
+    };
+    const clip = { ...base, overflow: 'clip' as const };
+    const slide = slideOf([{ ...text, style: clip }], 'clip');
+    const made = await bake(s, slide, provider(), { scale: 1 });
+    if (!made.ok) throw new Error(made.detail);
+    const baked = made.canvas.getContext('2d', { willReadFrequently: true })!;
+    const thumb = canvas(320, 180);
+    drawSlideThumbnail(thumb as never, slide, undefined, () => undefined, 320, 180, undefined, {
+      clear: false,
+    });
+    const whole = live(clip);
+    return {
+      live: count(whole, 1),
+      bake: count(baked, 1),
+      thumbnail: count(thumb, 320 / 1920),
+      loose: count(live(base), 1),
+      // What the clip changes at all: nothing where the text fits (a box that shrinks as well).
+      changed: diff(whole.canvas as OffscreenCanvas, live(base).canvas as OffscreenCanvas).over2,
+    };
+  });
+}
+
 export const SCENARIOS = {
   exactness,
+  clipped,
   liveWhole,
   onlyRegistered,
   abort,

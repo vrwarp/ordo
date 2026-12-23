@@ -9,6 +9,7 @@ import {
   DEFAULT_SURFACES,
   DEFAULT_THEME,
   Font,
+  FontStandIn,
   GeneralSettings,
   KeyMap,
   Look,
@@ -22,6 +23,7 @@ import {
   SurfaceSettings,
   Theme,
   upgradeStoredSurfaces,
+  visibleFonts,
 } from '@ordo/domain';
 import type {
   Folder,
@@ -36,7 +38,7 @@ import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import { type DB, nowIso } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
-import { RefIndex } from './collect.ts';
+import { HEX64, RefIndex } from './collect.ts';
 import { PrerenderIndex } from './prerenders.ts';
 import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
 import { RevisionSummaries } from './revisions.ts';
@@ -302,7 +304,8 @@ export class Library {
   }
 
   /** Bump the library sequence and notify listeners (WebSocket broadcast). */
-  emit(changes: Change[]): number {
+  emit(batch: Change[]): number {
+    const changes = [...batch, ...this.matchesNamedBy(batch)];
     const seq = this.seq() + 1;
     this.db.transaction(() => {
       this.db.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('library_seq', ?)`).run(String(seq));
@@ -645,10 +648,48 @@ export class Library {
    */
   namesFontFamily(family: string): boolean {
     const like = `%"fontFamily":${JSON.stringify(family).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    for (const table of ['themes', 'presentations'])
-      if (this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? ESCAPE '\\' LIMIT 1`).get(like))
-        return true;
-    return false;
+    const named = ['themes', 'presentations'].some(
+      (table) =>
+        this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? ESCAPE '\\' LIMIT 1`).get(like) !==
+        undefined,
+    );
+    if (named) this.toldNamed.add(family.trim().toLowerCase());
+    else this.toldNamed.delete(family.trim().toLowerCase());
+    return named;
+  }
+
+  /** The families `namesFontFamily` last answered yes for: the outputs' font lists have them (lower case). */
+  private toldNamed = new Set<string>();
+
+  /**
+   * A running output has the match of a family only once something stored names it (`outputFonts`), and refetches its
+   * list on a font change only. So the change that stores the first presentation or theme naming a visible match's family
+   * brings one of the match's rows along. Reads nothing stored but the match's families, and the saved entity's own text
+   * only while a match is there that no output has been told of.
+   */
+  private matchesNamedBy(changes: readonly Change[]): Change[] {
+    const saved = changes.filter((c) => (c.kind === 'presentation' || c.kind === 'theme') && c.entity);
+    if (!saved.length) return [];
+    const families = (
+      this.db.prepare(`SELECT DISTINCT family FROM stand_in_fonts`).all() as { family: string }[]
+    ).filter((r) => !this.toldNamed.has(r.family.trim().toLowerCase()));
+    if (!families.length) return [];
+    const text = saved.map((c) => JSON.stringify(c.entity).toLowerCase()).join('\n');
+    const out: Change[] = [];
+    let visible: Set<string> | undefined;
+    for (const { family } of families) {
+      if (!text.includes(`"fontfamily":${JSON.stringify(family.trim()).toLowerCase()}`)) continue;
+      visible ??= this.visibleStandIns();
+      const rows = this.db.prepare(`SELECT id FROM stand_in_fonts WHERE family = ?`).all(family) as {
+        id: string;
+      }[];
+      const id = rows.find((r) => visible!.has(r.id))?.id;
+      const entity = id === undefined ? undefined : this.getFont(id);
+      if (!entity) continue;
+      this.toldNamed.add(family.trim().toLowerCase());
+      out.push({ kind: 'font', id: entity.id, entity });
+    }
+    return out;
   }
 
   // ---- files (content store index) ----
@@ -666,21 +707,28 @@ export class Library {
   allFiles(): FileRow[] {
     return this.db.prepare(`SELECT hash, bytes, mime, path FROM files ORDER BY hash`).all() as FileRow[];
   }
-  /** Hashes still referenced by any media or font row (a deck's faces included). */
-  fileReferenced(hash: string): boolean {
+  /**
+   * Hashes still referenced by any media or font row (a deck's faces and the matches included, hidden ones too).
+   * `presentations: false`: the caller has read their JSON (`Store.releaseAll`); the references index still answers for
+   * a save made since.
+   */
+  fileReferenced(hash: string, opts: { presentations?: boolean } = {}): boolean {
     const like = `%"${hash}"%`;
     const m = this.db.prepare(`SELECT 1 FROM media WHERE json LIKE ? LIMIT 1`).get(like);
     const f =
       this.db.prepare(`SELECT 1 FROM fonts WHERE json LIKE ? LIMIT 1`).get(like) ??
-      this.db.prepare(`SELECT 1 FROM deck_fonts WHERE json LIKE ? LIMIT 1`).get(like);
-    const p = this.db.prepare(`SELECT 1 FROM presentations WHERE json LIKE ? LIMIT 1`).get(like);
+      this.db.prepare(`SELECT 1 FROM deck_fonts WHERE json LIKE ? LIMIT 1`).get(like) ??
+      this.db.prepare(`SELECT 1 FROM stand_in_fonts WHERE json LIKE ? LIMIT 1`).get(like);
+    const p =
+      opts.presentations !== false &&
+      this.db.prepare(`SELECT 1 FROM presentations WHERE json LIKE ? LIMIT 1`).get(like);
     // A kept revision or a head a presentation names, a picture row: the references index.
     return !!(m || f || p) || this.refs.referenced(hash);
   }
   /** Whether anything but a picture row names this file (collection asks it of a picture it is about to drop). */
   namedBesidePictures(hash: string): boolean {
     const like = `%"${hash}"%`;
-    for (const table of ['media', 'fonts', 'deck_fonts', 'presentations'])
+    for (const table of ['media', 'fonts', 'deck_fonts', 'stand_in_fonts', 'presentations'])
       if (this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? LIMIT 1`).get(like)) return true;
     return this.refs.referenced(hash, { pictures: false });
   }
@@ -700,6 +748,20 @@ export class Library {
         `SELECT rowid AS rowid, ${col} AS text FROM ${source} WHERE rowid > ? ${where} ORDER BY rowid LIMIT ?`,
       )
       .all(after, limit) as { rowid: number; text: string }[];
+  }
+  /** Those of `hashes` no presentation names: one read of them all, a page at a time (the hub answers in between). */
+  async unnamedByPresentations(hashes: Iterable<string>): Promise<Set<string>> {
+    const left = new Set(hashes);
+    for (let after = 0; left.size; ) {
+      const page = this.sourcePage('presentations', after, 10);
+      if (!page.length) break;
+      for (const r of page) {
+        for (const m of r.text.matchAll(HEX64)) left.delete(m[1]!);
+        after = r.rowid;
+      }
+      await new Promise<void>((r) => setImmediate(r));
+    }
+    return left;
   }
   /**
    * Collection's one step on a file, in one synchronous transaction: `named` is asked a last time and a file that is
@@ -737,14 +799,26 @@ export class Library {
 
   // ---- fonts ----
   /**
-   * The faces clients see: the library's, and the deck-embedded ones (`Font.scope`) while ORDO_EMBEDDED_FONTS is on.
+   * The faces clients see: the library's, the deck-embedded ones (`Font.scope`) while ORDO_EMBEDDED_FONTS is on, then
+   * the matches (`Font.standIn`) of the families the library has no face of its own for.
    */
   listFonts(): Font[] {
-    return this.embeddedFonts ? this.allFonts() : this.libraryFonts();
+    return this.withStandIns(this.embeddedFonts ? this.allFonts() : this.libraryFonts());
   }
   /**
-   * Every font row, deck-embedded ones included whatever the switch (their lifecycle). A deck's faces live in
-   * `deck_fonts` (migration 17), out of the reach of a hub rolled back to 0.13.0.
+   * The faces library text is drawn and measured with whatever the deck: the library's own, then the visible matches.
+   * Never the answer to "has the library this font": that is `libraryFonts`.
+   */
+  drawnFonts(): Font[] {
+    return this.withStandIns(this.libraryFonts());
+  }
+  private withStandIns(rows: Font[]): Font[] {
+    const standIns = this.standInFonts();
+    return standIns.length ? visibleFonts([...rows, ...standIns]) : rows;
+  }
+  /**
+   * Every library and deck-embedded font row, the latter whatever the switch (their lifecycle); the matches are read by
+   * `standInFonts`. A deck's faces live in `deck_fonts` (migration 17), out of the reach of a hub rolled back to 0.13.0.
    */
   allFonts(): Font[] {
     return (
@@ -770,18 +844,102 @@ export class Library {
         .all(presentationId) as { json: string }[]
     ).map((r) => JSON.parse(r.json) as Font);
   }
+  /**
+   * Every row of a font match (`Font.standIn`, table `stand_in_fonts`), those hidden behind a real face too. A row whose
+   * `standIn` does not parse is left out: without it the row would read as a real face of the missing family.
+   */
+  standInFonts(): Font[] {
+    return this.standInRows().flatMap((r) => (r.font ? [r.font] : []));
+  }
+  /** The rows of `stand_in_fonts` as stored, `font` absent for a damaged one (the start-up sweep drops its family). */
+  standInRows(): { id: string; family: string; font?: Font }[] {
+    return (
+      this.db
+        .prepare(`SELECT id, family, json FROM stand_in_fonts ORDER BY family, weight, style, rowid`)
+        .all() as { id: string; family: string; json: string }[]
+    ).map(({ id, family, json }) => ({ id, family, font: standInOf(json) }));
+  }
+  /**
+   * The ids of the matches that draw: those of the families without a real library face (`visibleFonts`). Read without
+   * the rows' JSON, which holds a unicode-range per slice (a Korean match has 186 rows).
+   */
+  visibleStandIns(): Set<string> {
+    const rows = this.db.prepare(`SELECT id, family FROM stand_in_fonts`).all() as {
+      id: string;
+      family: string;
+    }[];
+    if (!rows.length) return new Set();
+    const real = this.db.prepare(`SELECT DISTINCT family FROM fonts`).all() as { family: string }[];
+    const shown = visibleFonts([...real, ...rows.map((r) => ({ ...r, standIn: { family: '', weight: 0 } }))]);
+    return new Set(shown.flatMap((r) => ('id' in r ? [r.id as string] : [])));
+  }
+  /**
+   * What clients must hear besides a change of real faces or matches: the matches it hid (deleted) or brought back
+   * (entities), `before` being `visibleStandIns()` ahead of the change. They go out in the change's own emit.
+   */
+  standInChanges(before: ReadonlySet<string>): Change[] {
+    const after = this.visibleStandIns();
+    const out: Change[] = [];
+    for (const id of before) if (!after.has(id)) out.push({ kind: 'font', id, deleted: true });
+    for (const id of after) {
+      const font = before.has(id) ? undefined : this.getFont(id);
+      if (font) out.push({ kind: 'font', id, entity: font });
+    }
+    return out;
+  }
+  /**
+   * Store a match whole: `rows` become every row of `family` (case-insensitive), in one transaction, so a family is
+   * never half there. A row of the same weight, style and unicode-range keeps its id. Returns the rows written and the
+   * file hashes only the replaced rows named (the caller releases them).
+   */
+  replaceStandIns(
+    family: string,
+    rows: readonly (Omit<Font, 'id' | 'scope'> & { standIn: FontStandIn })[],
+  ): { fonts: Font[]; dropped: string[] } {
+    return this.db.transaction(() => {
+      const slot = (f: Pick<Font, 'weight' | 'style' | 'unicodeRange'>) =>
+        `${f.weight}|${f.style}|${f.unicodeRange ?? ''}`;
+      const old = this.removeStandIns(family);
+      const ids = new Map(old.map((f) => [slot(f), f.id]));
+      const ins = this.db.prepare(
+        `INSERT INTO stand_in_fonts (id, family, weight, style, json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+      );
+      const fonts = rows.map((f) => {
+        const font = validate(Font, { ...f, family, id: ids.get(slot(f)) ?? newId() });
+        ins.run(font.id, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
+        return font;
+      });
+      const kept = new Set(fonts.map((f) => f.file.hash));
+      return { fonts, dropped: [...new Set(old.map((f) => f.file.hash))].filter((h) => !kept.has(h)) };
+    })();
+  }
+  /** Delete the match of `family` (case-insensitive), damaged rows too; the rows that were readable. */
+  removeStandIns(family: string): Font[] {
+    return this.db.transaction(() => {
+      const k = family.trim().toLowerCase();
+      const gone = this.standInRows().filter((r) => r.family.trim().toLowerCase() === k);
+      const del = this.db.prepare(`DELETE FROM stand_in_fonts WHERE id = ?`);
+      for (const r of gone) del.run(r.id);
+      return gone.flatMap((r) => (r.font ? [r.font] : []));
+    })();
+  }
   getFont(id: string): Font | undefined {
     const r = (this.db.prepare(`SELECT json FROM fonts WHERE id = ?`).get(id) ??
       this.db.prepare(`SELECT json FROM deck_fonts WHERE id = ?`).get(id)) as { json: string } | undefined;
-    return r ? (JSON.parse(r.json) as Font) : undefined;
+    if (r) return JSON.parse(r.json) as Font;
+    const s = this.db.prepare(`SELECT json FROM stand_in_fonts WHERE id = ?`).get(id) as
+      | { json: string }
+      | undefined;
+    return s && standInOf(s.json);
   }
   /**
    * Insert or replace the face with the same family/weight/style, unicode-range and scope: the subsets of one
    * Google family, weight and style are separate faces (design/27 §10), and a deck-embedded face (`scope`) never
    * replaces a library face or another deck's, nor the reverse (B3 fonts): a deck's faces are rows of `deck_fonts`,
-   * the library's of `fonts`.
+   * the library's of `fonts`. A match's rows are written whole (`replaceStandIns`), never here.
    */
   upsertFont(f: Omit<Font, 'id'> & { id?: string }): Font {
+    if (f.standIn) throw new Error('a match is stored with replaceStandIns');
     const range = f.unicodeRange ?? '';
     const existing = (
       f.scope
@@ -815,7 +973,8 @@ export class Library {
   }
   deleteFont(id: string): Font | undefined {
     const f = this.getFont(id);
-    if (f) this.db.prepare(`DELETE FROM ${f.scope ? 'deck_fonts' : 'fonts'} WHERE id = ?`).run(id);
+    const table = f?.standIn ? 'stand_in_fonts' : f?.scope ? 'deck_fonts' : 'fonts';
+    if (f) this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
     return f;
   }
 
@@ -865,6 +1024,7 @@ export class Library {
         return this.folders.get(id);
       case 'font': {
         const f = this.getFont(id);
+        if (f?.standIn && !this.visibleStandIns().has(id)) return undefined;
         return f?.scope && !this.embeddedFonts ? undefined : f;
       }
       case 'settings': {
@@ -911,6 +1071,16 @@ export class Library {
         r.n += d.n;
         r.b += d.b;
       }
+      // and the matches that draw
+      if (table === 'fonts') {
+        const size = this.db.prepare(
+          `SELECT LENGTH(CAST(json AS BLOB)) AS b FROM stand_in_fonts WHERE id = ?`,
+        );
+        for (const id of this.visibleStandIns()) {
+          r.n++;
+          r.b += (size.get(id) as { b: number }).b;
+        }
+      }
       // `,"<table>":[...]` with a comma between entities.
       bytes += r.b + Math.max(0, r.n - 1) + table.length + 6;
       if (table === 'presentations') presentations = r.n;
@@ -922,6 +1092,16 @@ export class Library {
       .get() as { n: number; b: number };
     bytes += s.b + Math.max(0, s.n - 1);
     return { snapshotBytes: bytes, presentations };
+  }
+}
+
+/** A stored row of a match, or undefined when its JSON or its `standIn` is damaged. */
+function standInOf(json: string): Font | undefined {
+  try {
+    const f = JSON.parse(json) as Font;
+    return FontStandIn.safeParse(f.standIn).success ? f : undefined;
+  } catch {
+    return undefined;
   }
 }
 

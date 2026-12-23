@@ -34,6 +34,7 @@ import {
   zipSource,
 } from '@ordo/importers';
 import { initialState } from '@ordo/live-state';
+import { pro7FontReport } from '../../hub/src/pro7Fonts.ts';
 import { clearAll, deleteFile, getDoc, getFile, putDoc, putFile } from './store.ts';
 import {
   type HubCapabilities,
@@ -286,6 +287,13 @@ async function importPro7Upload(file: File): Promise<Job> {
     for (const l of r.log) log.push(`[${l.level}] ${l.item ? `${l.item}: ` : ''}${l.message}`);
     const map = new Map<string, string>();
     let l = await library();
+    // As the hub's job reports them; no Google families, as the demo cannot add fonts.
+    const fonts = pro7FontReport({
+      fonts: r.fonts,
+      presentations: r.presentations,
+      library: (l.fonts as Font[]).filter((f) => !f.scope).map((f) => f.family),
+    });
+    for (const x of fonts.log) log.push(`[${x.level}] ${x.message}`);
     let media = l.media;
     for (const m of r.media) {
       const data = files.get(m.path);
@@ -344,6 +352,9 @@ async function importPro7Upload(file: File): Promise<Job> {
           media: map.size,
           presentationIds: ids,
           log: r.log,
+          missingFonts: fonts.missingFonts,
+          missingFontsMore: fonts.missingFontsMore,
+          googleFonts: fonts.googleFonts,
         },
         log,
       ),

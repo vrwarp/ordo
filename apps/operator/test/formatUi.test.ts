@@ -170,7 +170,9 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
 
   it('the Object panel says what to do', () => {
     const over = text({ text: long, runs: [], box: { ...box, h: 60 } });
-    expect(fitMessage(over, probe)).toBe('Text does not fit: turn on Shrink text to fit or enlarge the box.');
+    expect(fitMessage(over, probe)).toBe(
+      'Text does not fit: set Text overflow to Shrink to fit or enlarge the box.',
+    );
     const shrunk = {
       ...over,
       text: long.repeat(6),
@@ -181,6 +183,30 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
       'Text does not fit, even shrunk: enlarge the box or shorten the text.',
     );
     expect(fitMessage({ ...over, box: { ...box, h: 2000 } }, probe)).toBeUndefined();
+    // Shrinking goes by height only: a line that does not wrap may need to.
+    const line = { ...over, box: { ...box, h: 1000 }, style: style({ fontSizePx: 40, wrap: false }) };
+    expect(fitMessage(line, probe)).toBe(
+      'Text does not fit: set Text overflow to Shrink to fit, turn on Wrap lines or enlarge the box.',
+    );
+    expect(fitMessage({ ...line, style: { ...line.style, autofit: 'shrink' } }, probe)).toBe(
+      'Text does not fit, even shrunk: enlarge the box, turn on Wrap lines or shorten the text.',
+    );
+  });
+
+  it('a box set to clip its text says nothing and has no edge; one that also shrinks is judged as shrinking', () => {
+    const over = text({ text: long, runs: [], box: { ...box, h: 60 }, style: style({ overflow: 'clip' }) });
+    expect(textOverflows(over, probe)).toBe(true);
+    expect(fitMessage(over, probe)).toBeUndefined();
+    expect(overflowingText([over], probe)).toEqual([]);
+    expect(guideMarks([over], undefined, probe).overflow).toEqual([]);
+    const both = {
+      ...over,
+      text: long.repeat(6),
+      box: { ...box, h: 20 },
+      style: style({ overflow: 'clip', autofit: 'shrink' }),
+    };
+    expect(fitMessage(both, probe)).toMatch(/^Text does not fit, even shrunk/);
+    expect(overflowingText([both], probe)).toHaveLength(1);
   });
 
   it('only text objects are tested', () => {
@@ -745,15 +771,18 @@ describe('TextStyleEditor: the text box options', () => {
   it('only where they apply: themes and looks keep the editor as it was', () => {
     const h = html(createElement(TextStyleEditor, { value: base, onChange: noop }));
     expect(plain(h)).toContain('Padding');
-    expect(plain(h)).not.toContain('Shrink text to fit');
+    expect(plain(h)).not.toContain('Text overflow');
     expect(plain(h)).not.toContain('Fallback font');
   });
 
-  it('a slide text box: shrink, wrap, four insets, direction, line model, fallback font', () => {
+  it('a slide text box: text overflow, wrap, four insets, direction, line model, fallback font', () => {
     const h = html(createElement(TextStyleEditor, { value: base, onChange: noop, box: true }));
     expect(h).toContain('role="group" aria-label="Text box"');
     for (const t of [
-      'Shrink text to fit',
+      'Text overflow',
+      'Show all text',
+      'Shrink to fit',
+      'Clip to box',
       'Wrap lines',
       'Inset left',
       'Inset top',

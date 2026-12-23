@@ -159,3 +159,65 @@ describe.skipIf(!existsSync(DEJAVU))('the face file after a rollback (D2-2)', ()
     expect(hub.lib.getFont(row.id)).toBeUndefined();
   });
 });
+
+/** A match's rows on the given files (one letter each), as the job commits them. */
+const matchRows = (family: string, hashes: string[]) =>
+  hashes.map((h, i) => ({
+    ...face(family, h, { source: 'google' }),
+    weight: 400 + 100 * i,
+    standIn: { family: 'Poppins', weight: 800 },
+  }));
+
+describe('a rollback to 0.13.0 leaves the font matches alone (migration 18)', () => {
+  it('0.13.0 neither lists, replaces nor deletes a match; this build finds it as it was', () => {
+    const file = join(tempDir(), 's.db');
+    const l = new Library(openDb(file), { timeZone: 'UTC', embeddedFonts: true });
+    const { fonts } = l.replaceStandIns('Avenir', matchRows('Avenir', ['a', 'b']));
+    const db = l.db;
+    expect(
+      migrate(
+        db,
+        MIGRATIONS.filter((m) => m.version <= 16),
+      ),
+    ).toBe(MIGRATIONS.at(-1)!.version);
+    expect(v013.listFonts(db)).toEqual([]);
+    expect(v013.remove(db, fonts[0]!.id)).toBeUndefined();
+    // its upload of the real font is a row of its own, which hides the match here
+    const real = v013.upsertFont(db, face('Avenir', 'c'), 'real-1');
+    const again = new Library(db, { timeZone: 'UTC', embeddedFonts: true });
+    expect(again.standInFonts()).toEqual(fonts);
+    expect(again.listFonts()).toEqual([real]);
+    v013.remove(db, real.id);
+    expect(again.listFonts()).toEqual(fonts);
+    // re-running every migration keeps them (they are idempotent)
+    for (const m of MIGRATIONS) db.exec(m.sql);
+    expect(again.standInFonts()).toEqual(fonts);
+  });
+
+  it('a match whose shared file 0.13.0 released is dropped whole at the next start, the others stay', async () => {
+    const dataDir = tempDir();
+    hub = await startHub({ dataDir });
+    const put = (text: string) =>
+      hub!.store.putBytes(new TextEncoder().encode(text), { ext: 'woff2', mime: 'font/woff2', dir: 'fonts' });
+    const [jost, poppins, geom] = [await put('jost'), await put('poppins'), await put('geom')];
+    const real = hub.lib.upsertFont({ ...face('Poppins', 'x', { source: 'google' }), file: poppins });
+    const on = (family: string, files: Font['file'][]) =>
+      hub!.lib.replaceStandIns(
+        family,
+        matchRows(family, ['x', 'y'].slice(0, files.length)).map((r, i) => ({ ...r, file: files[i]! })),
+      ).fonts;
+    on('Futura', [jost, poppins]);
+    const avenir = on('Avenir', [geom]);
+    // 0.13.0 deletes the real Poppins: its own check finds the file unnamed and releases it; this build's does not
+    v013.remove(hub.db, real.id);
+    expect(v013.fileReferenced(hub.db, poppins.hash)).toBe(false);
+    expect(hub.lib.fileReferenced(poppins.hash)).toBe(true);
+    expect(hub.lib.namedBesidePictures(poppins.hash)).toBe(true);
+    hub.lib.deleteFileRow(poppins.hash);
+    await hub.cleanup();
+    hub = await startHub({ dataDir });
+    expect(hub.fonts.matchesDropped).toBe(1);
+    expect(hub.lib.standInRows().map((r) => r.id)).toEqual(avenir.map((f) => f.id));
+    expect(hub.lib.listFonts()).toEqual(avenir);
+  });
+});

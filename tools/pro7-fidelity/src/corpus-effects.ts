@@ -6,8 +6,8 @@ import type { RgbaImage } from './types.ts';
  * Synthetic decks for what the first corpus left out (2026-11-13 review of #20): text boxes, line masks,
  * rounded pictures and picture shadows and feathers. Font-free like the rest of the corpus: text is drawn in
  * the colour of the box or strap behind it (or is a single dot), so only the box and strap geometry count,
- * whatever face the machine's fontconfig picks; a full-width line mask is made taller than the slide (its
- * height offset), so its strap is a band whatever the line's baseline. The references restate ordo's own
+ * whatever face the machine's fontconfig picks; a full-width line mask is made much taller than its box (its
+ * height offset), which cuts it as in ProPresenter, so its strap fills the box's height whatever the line's baseline. The references restate ordo's own
  * drawing conventions (a regression check, not agreement with ProPresenter): a shape's stroke centred on
  * its outline, a line mask's strap the box width plus its width offset and moved by its horizontal offset,
  * a gradient over the object box, and LibreOffice's effect semantics that shapes and pictures share
@@ -219,8 +219,11 @@ function textAndMasks(): EffectsDeck {
   const strokeW = 16;
 
   const s1 = textElement('EL-TEXT-BOX', box, rtf('Amazing grace', CREAM, 40), fill(CREAM));
-  const s2 = textElement('EL-TEXT-BORDER', box, rtf('How sweet the sound', CREAM, 40), {
+  const words = rtf('How sweet the sound', CREAM, 40);
+  const s2 = textElement('EL-TEXT-BORDER', box, words, {
     ...fill(CREAM),
+    // ProPresenter has no padding of its own: only a margin keeps the words off the border, where they would show.
+    text: { rtfData: words, margins: { left: 40, top: 40, right: 40, bottom: 40 } },
     stroke: { enable: true, width: strokeW, color: color(RED) },
   });
   const band: Box = { x: 480, y: 440, w: 960, h: 200 };
@@ -275,16 +278,17 @@ function textAndMasks(): EffectsDeck {
     { rgb: CREAM, alpha: inBox },
     { rgb: RED, alpha: ring },
   ]);
-  // A strap from the box's x less half the width offset, moved by the horizontal offset, over every row.
+  // A strap from the box's x less half the width offset, moved by the horizontal offset, as tall as the box.
   const strapX = band.x - 80 / 2 + 20;
   // The share of pixel column [x, x + 1) the strap [x0, x0 + w) covers.
   const strap = (x0: number, w: number) => (x: number) =>
     Math.max(0, Math.min(x + 1, x0 + w) - Math.max(x, x0));
+  const rows = (y: number) => (y >= band.y && y < band.y + band.h ? 1 : 0);
   const solid = strap(strapX, band.w + 80);
-  const ref3 = compose(DARK, [{ rgb: BLUE, alpha: (x) => solid(x) }]);
+  const ref3 = compose(DARK, [{ rgb: BLUE, alpha: (x, y) => solid(x) * rows(y) }]);
   const plain = strap(band.x, band.w);
-  const ref4 = makePng(W, H, (x) => {
-    const a = plain(x);
+  const ref4 = makePng(W, H, (x, y) => {
+    const a = plain(x) * rows(y);
     // The gradient over the object box, left to right.
     const t = Math.max(0, Math.min(1, (x + 0.5 - band.x) / band.w));
     const g: Rgb = [220 + (60 - 220) * t, 60, 60 + (220 - 60) * t];
@@ -315,14 +319,15 @@ function pictureEffects(): EffectsDeck {
   const LIGHT: Rgb = [205, 210, 220];
   const ORANGE: Rgb = [240, 150, 40];
   const boxes: Box[] = [120, 710, 1300].map((x) => ({ x, y: 390, w: 500, h: 300 }));
-  const roundness = 0.6;
-  const radius = roundness * 300 * 0.5;
+  // ProPresenter's roundness is the radius as a share of the shorter side.
+  const roundness = 0.3;
+  const radius = roundness * 300;
   const rounded = {
     path: { closed: true, shape: { type: 'TYPE_ROUNDED_RECTANGLE', roundedRectangle: { roundness } } },
   };
-  // ProPresenter's drop shadow: 40 px at 315° (down and to the right on the canvas), radius 40, opaque black.
+  // ProPresenter's drop shadow: 40 px at 45° (clockwise from the right: down and to the right), radius 40, opaque black.
   const shadow = {
-    shadow: { enable: true, angle: 315, offset: 40, radius: 40, opacity: 1, color: color([0, 0, 0]) },
+    shadow: { enable: true, angle: 45, offset: 40, radius: 40, opacity: 1, color: color([0, 0, 0]) },
   };
   const feather = { feather: { enable: true, radius: 0.3 } };
   const media = 'Media/orange.png';
@@ -355,8 +360,8 @@ function pictureEffects(): EffectsDeck {
   });
 
   const references = (): RgbaImage[] => {
-    const dx = Math.round(Math.cos((315 * Math.PI) / 180) * 40);
-    const dy = Math.round(-Math.sin((315 * Math.PI) / 180) * 40);
+    const dx = Math.round(Math.cos((45 * Math.PI) / 180) * 40);
+    const dy = Math.round(Math.sin((45 * Math.PI) / 180) * 40);
     const e = 0.3 * 300 * 0.5;
     // The three pictures' shadows apart from each other's pictures: one layer under all three.
     const shadowOf = (alpha: Float32Array) => {

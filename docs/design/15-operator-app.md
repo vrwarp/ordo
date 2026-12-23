@@ -558,15 +558,20 @@ cells in place of the shape fields).
   apply as they are typed, coalesced into one undo step per field. Every control is a design-system
   button or field (44 px under a finger).
 - Text box options (TextStyleEditor's `box`, in the Object panel only; themes and looks keep their editor):
-  Shrink text to fit with 'Re-fit text' (clears PowerPoint's stored fit scale, so the text is fitted again
-  from full size), Wrap lines, the four insets in place of Padding (the padding keeps the smallest, the
+  Text overflow, one choice of 'Show all text' (the default), 'Shrink to fit' and 'Clip to box' for every
+  selected text box (`autofit: 'shrink'` and `overflow: 'clip'`, read and written only by `textOverflow.ts` in
+  `@ordo/domain`: a box with both fields shows and shrinks as 'Shrink to fit', and keeps the clip until another
+  choice is picked; boxes that differ show no choice); 'Re-fit text' beside 'Shrink to fit' (clears
+  PowerPoint's stored fit scale, so the text is fitted again from full size); Wrap lines, which is
+  independent of it, the four insets in place of Padding (the padding keeps the smallest, the
   closest value for an older build), Direction, the line spacing model (ordo or PowerPoint) and a fallback
   font for a second script.
 - Guides (`CanvasGuides.tsx`, `textFit.ts`): a text box whose text does not fit, laid out as the drawers lay
   it out (the rich engine's `overflow`, a shrink-to-fit box only past its smallest fit; legacy text whose
   lines are taller than the box), has a dashed red edge on the canvas, and the Object panel says "Text does
-  not fit: turn on Shrink text to fit or enlarge the box" (a box already shrinking: enlarge it or shorten
-  the text). An imported deck that is not 16:9 (`source.native.slideRect`) has its area outlined and the
+  not fit: set Text overflow to Shrink to fit or enlarge the box" (a box already shrinking: enlarge it or
+  shorten the text; with Wrap lines off, turning it on is named too). A box set to 'Clip to box' has neither:
+  its text is cut on purpose, and is shown whole while it is edited. An imported deck that is not 16:9 (`source.native.slideRect`) has its area outlined and the
   bars outside it shaded, so text stays inside what PowerPoint showed.
 - Slide and presentation ops for churches (design/27 §11 items 6-11; pure ops in `views/editor/ops/slides.ts`
   through `actions.ts`, one undo step each, saved with the presentation). 'Find…' in the toolbar (Ctrl+F
@@ -1136,6 +1141,56 @@ LibreOffice, a network error keeping the last answer, asked again on every recon
   already has its picture, and offers 'Add PowerPoint's pictures (PDF)…' (the deck exported as PDF from
   PowerPoint, sent to `pptx-reference` as multipart) where LibreOffice would have drawn them.
 <!-- /m9:lo-detect -->
+
+**Missing fonts of a ProPresenter import** (`views/library/Pro7MissingFonts.tsx`). The import's card lists the
+families the hub lacks as the PowerPoint card does ("Upload Avenir for exact line breaks", 'Upload fonts'), read
+defensively from the job (`readPro7Fonts`; none from an older hub). A family Google Fonts has also gets
+'Download', for a session with full access: a click asks the hub for it (`POST /fonts/google`), the row follows
+that job and says why it failed, and nothing is ever downloaded without the click. A family on the hub now,
+however it came, says so; the slides keep the font's name, so nothing is imported again. The PowerPoint card and report
+offer the same 'Download' (`ImportMissingFonts`); their job does not say what Google Fonts has, so they ask the hub, as the
+Fonts page does.
+
+**Font matches in the operator** (design/20 "Font matches"). The two import cards and the PowerPoint report share one row.
+What it offers comes from the match table, the library's rows and the hub's `fontMatches`, not from the job's result, so
+the card of an older import offers matches too. For a session with full access:
+- _Offered:_ "Upload Avenir for exact line breaks, or use a close match from Google Fonts." with 'Use Geom'. Under an offer:
+  "Applies to every presentation that uses these fonts, on every screen." With two or more offers, 'Use all N matches'.
+- _Offered, from ordo:_ when the match's files come with ordo, "…or use a close match that comes with ordo." with 'Use TeX
+  Gyre Adventor'; nothing about it names Google Fonts. When it is the missing font itself: "TeX Gyre Adventor comes with
+  ordo." with 'Use it', and then "TeX Gyre Adventor is drawn with the copy that comes with ordo." with 'Undo'. That one is
+  never called close, asks for no upload and brings no line-break warning, on the slide's PowerPoint card either.
+- _On its way:_ "Avenir: Adding Geom…" with 'Cancel', which withdraws the job. A view with these rows reads `GET /jobs` when
+  it opens and follows the `font-match` jobs in it and in the library's updates, so a reload and a second device show the
+  same. A match asked for just before a service says "Geom is added after the service ends."; until then the hub
+  cancels nothing. A failure says why, as an alert, and the button returns.
+- _In use:_ "Avenir is drawn with Geom now. Upload Avenir for exact line breaks." with 'Undo'. Georgia's row says "for the
+  exact letters" instead, since Gelasio keeps its line breaks; the Fonts page's specimen says so too.
+- _No match:_ the row is as above. Helvetica Neue says that Liberation Sans, which draws it, is the closest free font.
+- A family Google Fonts has itself gets 'Download', never a match. While a service is live the buttons are disabled:
+  "A service is running. Fonts can be changed after it ends." The buttons stay focusable, and a second press within
+  600 ms of a change does nothing.
+- When a focused button goes ('Use all' or 'Download' once done), the focus moves to its family's row, which says how it
+  ended, or to the list, never to another button (`KeepFocus`).
+
+The Fonts page lists only real fonts under 'Hub Fonts'. Above them, each hidden when empty, are 'Missing fonts' and
+'Matched fonts', because the bundled families alone fill the page. 'Matched fonts' has each family with what draws it ("Drawn with
+Geom and Nunito Sans", or "Drawn with the copy that comes with ordo") and 'Remove', which asks first. 'Missing fonts' names the fonts any presentation in the library
+uses and the hub lacks ("Named by 12 presentations"), with the same offers, for songs imported long ago; it is worked out
+only while the page is open. For a family without a match it asks the hub (`GET /fonts/google/search`, once per family)
+whether Google Fonts has it: then the row has 'Download', and only otherwise "No close match: upload it." 'Use all' counts
+from what was asked for, though each finished family leaves the list. When a row changes its section, the keyboard's
+focus goes with it (`FollowFocus`); after 'Use all' it goes to the list itself, never to another family's button.
+
+Uploads from this page keep the names and weight in the file, and the message says which ("Added BebasNeue-Book.otf as
+Bebas Neue Book 400."). 'Upload' in a matched family's specimen passes that family to the hub, but only for a file that
+names itself so: as its family, full or PostScript name (`fontFile.ts`; TTF, OTF and WOFF, each file on its own). Bebas
+Neue Book needs this, because its file's family name is Bebas Neue. Any other file is stored under its own name, and the
+message adds "It is not used for Century Gothic." A WOFF2's names cannot be read in the browser, so it always keeps them.
+
+The font pickers never list a matched family as an installed one; where a text already uses
+it, the tag reads "Drawn with Geom", or "From ordo" for the font itself; in the Tune panel it has its own line under the
+font and size. Phones have none of this.
 
 ## Service checklist
 

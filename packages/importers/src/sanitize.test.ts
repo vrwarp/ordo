@@ -739,3 +739,35 @@ describe('sanitize: a picture reflection and inner shadow (B5 Part B)', () => {
     expect(plain).not.toHaveProperty('innerShadow');
   });
 });
+
+describe('sanitize: ProPresenter text paint', () => {
+  const black = { r: 0, g: 0, b: 0, a: 1 };
+  const stops = [
+    { at: 0, color: black },
+    { at: 1, color: { r: 255, g: 255, b: 255, a: 1 } },
+  ];
+  const styled = (style: object, outline: object) =>
+    sanitizeObject({
+      ...textObject('ab', [{ start: 0, end: 1, outline: { width: 1, color: black, ...outline } }], undefined),
+      style: { ...DEFAULT_LYRIC_STYLE, outline: { width: 0.57, color: black, ...outline }, ...style },
+    } as TextObject) as TextObject;
+
+  it('keeps join, cast, paintSpan and overflow on the box and join and cast on runs', () => {
+    const style = { paint: { kind: 'linear', stops }, paintSpan: 'text', overflow: 'clip' };
+    const o = styled(style, { join: 'miter', cast: true });
+    expect(o.style).toMatchObject(style);
+    expect(o.style.outline).toEqual({ width: 0.57, color: black, join: 'miter', cast: true });
+    expect(o.runs![0]!.outline).toEqual({ width: 1, color: black, join: 'miter', cast: true });
+  });
+
+  it('drops malformed ones, and a span whose gradient is dropped', () => {
+    const o = styled(
+      { paint: { kind: 'linear', stops: [stops[0]] }, paintSpan: 'text' },
+      { join: 'bevel', cast: 1 },
+    );
+    expect(o.style).not.toHaveProperty('paint');
+    expect(o.style).not.toHaveProperty('paintSpan');
+    expect(o.style.outline).toEqual({ width: 0.57, color: black });
+    expect(o.runs![0]!.outline).toEqual({ width: 1, color: black });
+  });
+});

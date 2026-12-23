@@ -1,5 +1,5 @@
 {
-  "createdAt": "2026-11-13T14:58:51.393Z",
+  "createdAt": "2026-12-23T09:58:57.612Z",
   "exportCompat": true,
   "meanSsim": 0.9997,
   "syntheticMeanSsim": 0.9997,
@@ -22,7 +22,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP2HM0YCJZRAVHF22S05M",
+              "objectId": "01MAH5DN1W24XT8VEAKCFTKXCM",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -47,7 +47,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP2HPQ3K64HVSPZZZ905C",
+              "objectId": "01MAH5DN1XHR67VBK8899TSQ84",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -58,7 +58,7 @@
               "mae": 0
             },
             {
-              "objectId": "01M7APP2HNCTCNV8E3PFDF800Q",
+              "objectId": "01MAH5DN1XPNZMC6RZFRXSNGAR",
               "type": "shape",
               "box": {
                 "x": 480,
@@ -85,7 +85,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP2HP1N3439TG2FZJJXA0",
+              "objectId": "01MAH5DN1Y4V537YCXMCNWQVG0",
               "type": "shape",
               "box": {
                 "x": 160,
@@ -110,7 +110,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP2HRGSDSR6JSHD5J5920",
+              "objectId": "01MAH5DN1Z8FTV04J278CQZVZW",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -150,7 +150,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP3NMPAJNXQK9PJ2512VW",
+              "objectId": "01MAH5DNVSB0VB3GBF577N88RG",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -161,7 +161,7 @@
               "mae": 0.000025350910039941902
             },
             {
-              "objectId": "01M7APP3NMFGDAKVJT517RHEGE",
+              "objectId": "01MAH5DNVSHTVYPFCCR78KR5V2",
               "type": "shape",
               "box": {
                 "x": 660,
@@ -186,7 +186,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP3NNMG2MA4NP8QTC5JRB",
+              "objectId": "01MAH5DNVSBKY869XD5THW3K1H",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -197,7 +197,7 @@
               "mae": 0.000008127855694747034
             },
             {
-              "objectId": "01M7APP3NMNDXR418PD122N9Y5",
+              "objectId": "01MAH5DNVSS1WERH6FK6NJ4G6K",
               "type": "shape",
               "box": {
                 "x": 460,
@@ -222,7 +222,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP3NNHY9PG4J9D3SD1V0W",
+              "objectId": "01MAH5DNVSQXDY2EFEJFJ3R60S",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -233,7 +233,7 @@
               "mae": 7.56475429678044e-7
             },
             {
-              "objectId": "01M7APP3NN6JP865Q5ZFM1MWYQ",
+              "objectId": "01MAH5DNVSBABNT4BFRXC1GJ0Z",
               "type": "shape",
               "box": {
                 "x": 560,
@@ -273,7 +273,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP4AQMSNNY0K27TZVMK66",
+              "objectId": "01MAH5DPDJWRBRN3C8WJ3CSTTD",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -298,7 +298,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP4AQN2PW2G15M05CHQ0Z",
+              "objectId": "01MAH5DPDKVSBVNK0TKWWED0AH",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -309,7 +309,7 @@
               "mae": 0.00022087711434882595
             },
             {
-              "objectId": "01M7APP4AQ8YYQJQDXN33643QY",
+              "objectId": "01MAH5DPDKNSCZHF934M7T66FA",
               "type": "image",
               "box": {
                 "x": 480,
@@ -334,7 +334,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP4ARPS9046V7PR1BD51G",
+              "objectId": "01MAH5DPDKRN8H8EM2NCSKT9AK",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -345,7 +345,7 @@
               "mae": 0.0000189118857419511
             },
             {
-              "objectId": "01M7APP4ARZN40KM551AVNMYJQ",
+              "objectId": "01MAH5DPDKJD14A44SRB97JAPQ",
               "type": "image",
               "box": {
                 "x": 660,
@@ -378,14 +378,14 @@
       "perSlide": [
         {
           "n": 1,
-          "ssim": 0.9999996766222918,
+          "ssim": 0.9999997862614763,
           "transparentRef": false,
-          "overallMae": 3.9242162914548537e-7,
+          "overallMae": 3.6736338053740017e-7,
           "backgroundMae": 0,
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP56C12SKZH9J05C4HV98",
+              "objectId": "01MAH5DQ34Z896YP2AZTW8A8C0",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -393,10 +393,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 3.9242162914548537e-7
+              "mae": 3.6736338053740017e-7
             },
             {
-              "objectId": "01M7APP56CPT5HQ74QMF471JXK",
+              "objectId": "01MAH5DQ34CNCKS2SCM7P8CCFR",
               "type": "shape",
               "box": {
                 "x": 360,
@@ -404,10 +404,10 @@
                 "w": 1200,
                 "h": 480
               },
-              "mae": 0.0000014127178649237473
+              "mae": 0.0000013225081699346404
             },
             {
-              "objectId": "01M7APP5694JQX1XK6JAB7BWYF",
+              "objectId": "01MAH5DQ33N8VZV5H72EVV3ECH",
               "type": "text",
               "box": {
                 "x": 360,
@@ -415,7 +415,7 @@
                 "w": 1200,
                 "h": 480
               },
-              "mae": 0.0000014127178649237473
+              "mae": 0.0000013225081699346404
             }
           ],
           "features": ["drawsBgColor"],
@@ -425,14 +425,14 @@
         },
         {
           "n": 2,
-          "ssim": 0.9999873712658834,
+          "ssim": 0.9999996680548954,
           "transparentRef": false,
-          "overallMae": 0.0000032254221132897604,
+          "overallMae": 4.6854196925683853e-7,
           "backgroundMae": 0,
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP56D56AA2PDA5B6YQR0C",
+              "objectId": "01MAH5DQ387HTRE9M09ETR2CMP",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -440,10 +440,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 0.0000032254221132897604
+              "mae": 4.6854196925683853e-7
             },
             {
-              "objectId": "01M7APP56D2BMSE26ZSCTCFMFT",
+              "objectId": "01MAH5DQ38PKXDYW6VHBC69VKG",
               "type": "shape",
               "box": {
                 "x": 360,
@@ -451,10 +451,10 @@
                 "w": 1200,
                 "h": 480
               },
-              "mae": 0.000011611519607843138
+              "mae": 0.0000016867510893246188
             },
             {
-              "objectId": "01M7APP56D7YBZ3VY5ENSKAGEK",
+              "objectId": "01MAH5DQ38JXNMMHNDBNZDSY0A",
               "type": "text",
               "box": {
                 "x": 360,
@@ -462,24 +462,24 @@
                 "w": 1200,
                 "h": 480
               },
-              "mae": 0.000011611519607843138
+              "mae": 0.0000016867510893246188
             }
           ],
-          "features": ["drawsBgColor", "strokeBorder"],
+          "features": ["drawsBgColor", "strokeBorder", "textMargins"],
           "refPngPath": "renders/pro7-synth-text-and-masks/2.ref.png",
           "ordoPngPath": "renders/pro7-synth-text-and-masks/2.png",
           "ms1920": 0
         },
         {
           "n": 3,
-          "ssim": 0.9999984294975919,
+          "ssim": 0.9999983977865351,
           "transparentRef": false,
-          "overallMae": 0.000001068994341563786,
+          "overallMae": 0.0000010491368615347374,
           "backgroundMae": 0,
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP56EW1A1M6T6D2534NJJ",
+              "objectId": "01MAH5DQ392JQ2J2QJA0B7QMV4",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -487,10 +487,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 0.000001068994341563786
+              "mae": 0.0000010491368615347374
             },
             {
-              "objectId": "01M7APP56EPKXQKFMTY8YCW0RK",
+              "objectId": "01MAH5DQ39YWXHQNGEZ7FWNCHY",
               "type": "text",
               "box": {
                 "x": 480,
@@ -498,7 +498,7 @@
                 "w": 960,
                 "h": 200
               },
-              "mae": 0.000011545138888888888
+              "mae": 0.000011330678104575163
             }
           ],
           "features": ["drawsBgColor", "textLineMask"],
@@ -508,14 +508,14 @@
         },
         {
           "n": 4,
-          "ssim": 0.9999913388079098,
+          "ssim": 0.9999912370594523,
           "transparentRef": false,
-          "overallMae": 0.0002451457917271847,
+          "overallMae": 0.0002451439005386105,
           "backgroundMae": 0,
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7APP56E6PSZDC4W1Q2ST40G",
+              "objectId": "01MAH5DQ39YVKJ3DT93XP4M1NR",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -523,10 +523,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 0.0002451457917271847
+              "mae": 0.0002451439005386105
             },
             {
-              "objectId": "01M7APP56EZATSGJ9XPKGKJJ4K",
+              "objectId": "01MAH5DQ39ZKJK3ER3CC9TKBZJ",
               "type": "text",
               "box": {
                 "x": 480,
@@ -534,7 +534,7 @@
                 "w": 960,
                 "h": 200
               },
-              "mae": 0.0004907118055555555
+              "mae": 0.0004906913807189542
             }
           ],
           "features": ["drawsBgColor", "gradientFill", "textLineMask"],
@@ -566,7 +566,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7B40PDKJ4Y6FG6YKN9BV66T",
+              "objectId": "01MAH5DQQP5DXYHPDWY37QQYE6",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -577,7 +577,7 @@
               "mae": 0.00005375703522149601
             },
             {
-              "objectId": "01M7B40PDKWBBQQA59MZ1VS65G",
+              "objectId": "01MAH5DQQP7GRHNRSQG2M9P1K5",
               "type": "image",
               "box": {
                 "x": 120,
@@ -588,7 +588,7 @@
               "mae": 0.0002477124183006536
             },
             {
-              "objectId": "01M7B40PDKZ34QRVQMQPA540CW",
+              "objectId": "01MAH5DQQPASWZQXXWCDT0653K",
               "type": "image",
               "box": {
                 "x": 710,
@@ -599,7 +599,7 @@
               "mae": 0.0002477124183006536
             },
             {
-              "objectId": "01M7B40PDJGP8FKT5A1JR9K4JC",
+              "objectId": "01MAH5DQQN2Y2WRF1J0SY4PA0V",
               "type": "image",
               "box": {
                 "x": 1300,
@@ -617,14 +617,14 @@
         },
         {
           "n": 2,
-          "ssim": 0.9989148144473622,
+          "ssim": 0.9988898109409762,
           "transparentRef": false,
-          "overallMae": 0.0009878458038307916,
+          "overallMae": 0.0009797453703703704,
           "backgroundMae": 0,
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7B40PDMJWSBAEAX8EPK3DS4",
+              "objectId": "01MAH5DQQTEWZ888HPYHW65MMM",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -632,10 +632,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 0.0009878458038307916
+              "mae": 0.0009797453703703704
             },
             {
-              "objectId": "01M7B40PDMNJGNW36TBVJ037NP",
+              "objectId": "01MAH5DQQQEA2MS0SMRFQ1W35H",
               "type": "image",
               "box": {
                 "x": 120,
@@ -643,10 +643,10 @@
                 "w": 500,
                 "h": 300
               },
-              "mae": 0.0003510392156862745
+              "mae": 0.0004280065359477124
             },
             {
-              "objectId": "01M7B40PDMMT9H90G4ADXPM2TA",
+              "objectId": "01MAH5DQQQD82TY09J71TZGAES",
               "type": "image",
               "box": {
                 "x": 710,
@@ -654,10 +654,10 @@
                 "w": 500,
                 "h": 300
               },
-              "mae": 0.0003510392156862745
+              "mae": 0.0004280065359477124
             },
             {
-              "objectId": "01M7B40PDM4W8M3S6SBDJHAZEN",
+              "objectId": "01MAH5DQQQSXPSGCX8K2NG5ZSY",
               "type": "image",
               "box": {
                 "x": 1300,
@@ -665,7 +665,7 @@
                 "w": 500,
                 "h": 300
               },
-              "mae": 0.0003510392156862745
+              "mae": 0.0004280065359477124
             }
           ],
           "features": ["drawsBgColor", "elShadow", "nonRectShape", "mediaFill"],
@@ -682,7 +682,7 @@
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7B40PDM97M5CGPPGWZN7HZP",
+              "objectId": "01MAH5DQQTS0VFRSHX1VEPRDT2",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -693,7 +693,7 @@
               "mae": 0.0004366886801016703
             },
             {
-              "objectId": "01M7B40PDMAA00KJWPEZZJ8WYB",
+              "objectId": "01MAH5DQQT3F7B5Q9F7V8W9K15",
               "type": "image",
               "box": {
                 "x": 120,
@@ -704,7 +704,7 @@
               "mae": 0.002012261437908497
             },
             {
-              "objectId": "01M7B40PDM82BM6QV23636WVV8",
+              "objectId": "01MAH5DQQTMGBH3G4TD2764F3W",
               "type": "image",
               "box": {
                 "x": 710,
@@ -715,7 +715,7 @@
               "mae": 0.002012261437908497
             },
             {
-              "objectId": "01M7B40PDM8B4DQ3KH0K6YQXHH",
+              "objectId": "01MAH5DQQTSM7BTEFJFH5E762H",
               "type": "image",
               "box": {
                 "x": 1300,
@@ -733,14 +733,14 @@
         },
         {
           "n": 4,
-          "ssim": 0.9995114842864522,
+          "ssim": 0.9995594323469089,
           "transparentRef": false,
-          "overallMae": 0.0008691094203885258,
+          "overallMae": 0.0008092150054466231,
           "backgroundMae": 0,
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7B40PDNEQDFZHFREKGG1AHM",
+              "objectId": "01MAH5DQQTF7E5MXT963H27R1X",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -748,10 +748,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 0.0008691094203885258
+              "mae": 0.0008092150054466231
             },
             {
-              "objectId": "01M7B40PDN01CXT36HBMZPQ456",
+              "objectId": "01MAH5DQQT95QN0CG1PTRQ024M",
               "type": "image",
               "box": {
                 "x": 120,
@@ -759,10 +759,10 @@
                 "w": 500,
                 "h": 300
               },
-              "mae": 0.003364078431372549
+              "mae": 0.003241941176470588
             },
             {
-              "objectId": "01M7B40PDMZFMY0JMNW3K98RW0",
+              "objectId": "01MAH5DQQTSMF97TCYE9T4A0NN",
               "type": "image",
               "box": {
                 "x": 710,
@@ -770,10 +770,10 @@
                 "w": 500,
                 "h": 300
               },
-              "mae": 0.003364078431372549
+              "mae": 0.003241941176470588
             },
             {
-              "objectId": "01M7B40PDMC31WJY5XRMF5ZYWX",
+              "objectId": "01MAH5DQQT9QAPZGYQE6PY8TVV",
               "type": "image",
               "box": {
                 "x": 1300,
@@ -781,7 +781,7 @@
                 "w": 500,
                 "h": 300
               },
-              "mae": 0.003364078431372549
+              "mae": 0.003241941176470588
             }
           ],
           "features": ["drawsBgColor", "elShadow", "elFeather", "nonRectShape", "mediaFill"],
@@ -791,14 +791,14 @@
         },
         {
           "n": 5,
-          "ssim": 0.9987003220147603,
+          "ssim": 0.9987258637209847,
           "transparentRef": false,
-          "overallMae": 0.0024380054201464537,
+          "overallMae": 0.0023962304829339143,
           "backgroundMae": 0,
           "alphaMae": 0,
           "boxMaes": [
             {
-              "objectId": "01M7B40PDNJNRDC9JE6A3FC197",
+              "objectId": "01MAH5DQQVNVJR4GGH237K3B65",
               "type": "shape",
               "box": {
                 "x": 0,
@@ -806,10 +806,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 0.0024380054201464537
+              "mae": 0.0023962304829339143
             },
             {
-              "objectId": "01M7B40PDN7S04N2SRMEJ7FRHH",
+              "objectId": "01MAH5DQQTSXYE0YQA090R55DJ",
               "type": "image",
               "box": {
                 "x": 0,
@@ -817,10 +817,10 @@
                 "w": 1920,
                 "h": 1080
               },
-              "mae": 0.0024380054201464537
+              "mae": 0.0023962304829339143
             },
             {
-              "objectId": "01M7B40PDN0TD81N6Y1W7ZWS8D",
+              "objectId": "01MAH5DQQT4YWWYT37SHGYF6MN",
               "type": "image",
               "box": {
                 "x": 260,
@@ -828,7 +828,7 @@
                 "w": 1400,
                 "h": 800
               },
-              "mae": 0.0020351531862745098
+              "mae": 0.002003059348739496
             }
           ],
           "features": ["drawsBgColor", "elShadow", "elFeather", "mediaFill"],
@@ -847,9 +847,9 @@
   "clusters": [
     {
       "feature": "drawsBgColor",
-      "slideCount": 15,
-      "meanSsim": 0.9998,
-      "recoverableGain": 0.0033,
+      "slideCount": 16,
+      "meanSsim": 0.9997,
+      "recoverableGain": 0.0046,
       "worstSlide": {
         "deck": "pro7-synth-masks-and-crops",
         "n": 2,
@@ -858,13 +858,35 @@
     },
     {
       "feature": "mediaFill",
-      "slideCount": 6,
-      "meanSsim": 0.9995,
-      "recoverableGain": 0.0033,
+      "slideCount": 7,
+      "meanSsim": 0.9994,
+      "recoverableGain": 0.0045,
       "worstSlide": {
         "deck": "pro7-synth-masks-and-crops",
         "n": 2,
         "ssim": 0.9985739765003399
+      }
+    },
+    {
+      "feature": "elShadow",
+      "slideCount": 3,
+      "meanSsim": 0.9991,
+      "recoverableGain": 0.0028,
+      "worstSlide": {
+        "deck": "pro7-synth-picture-effects",
+        "n": 5,
+        "ssim": 0.9987258637209847
+      }
+    },
+    {
+      "feature": "elFeather",
+      "slideCount": 3,
+      "meanSsim": 0.9994,
+      "recoverableGain": 0.0019,
+      "worstSlide": {
+        "deck": "pro7-synth-picture-effects",
+        "n": 5,
+        "ssim": 0.9987258637209847
       }
     },
     {
@@ -875,18 +897,7 @@
       "worstSlide": {
         "deck": "pro7-synth-picture-effects",
         "n": 2,
-        "ssim": 0.9989148144473622
-      }
-    },
-    {
-      "feature": "elShadow",
-      "slideCount": 2,
-      "meanSsim": 0.9992,
-      "recoverableGain": 0.0016,
-      "worstSlide": {
-        "deck": "pro7-synth-picture-effects",
-        "n": 2,
-        "ssim": 0.9989148144473622
+        "ssim": 0.9988898109409762
       }
     },
     {
@@ -934,17 +945,6 @@
       }
     },
     {
-      "feature": "elFeather",
-      "slideCount": 2,
-      "meanSsim": 0.9997,
-      "recoverableGain": 0.0007,
-      "worstSlide": {
-        "deck": "pro7-synth-picture-effects",
-        "n": 4,
-        "ssim": 0.9995114842864522
-      }
-    },
-    {
       "feature": "textLineMask",
       "slideCount": 2,
       "meanSsim": 1,
@@ -952,7 +952,7 @@
       "worstSlide": {
         "deck": "pro7-synth-text-and-masks",
         "n": 4,
-        "ssim": 0.9999913388079098
+        "ssim": 0.9999912370594523
       }
     },
     {
@@ -974,7 +974,18 @@
       "worstSlide": {
         "deck": "pro7-synth-text-and-masks",
         "n": 2,
-        "ssim": 0.9999873712658834
+        "ssim": 0.9999996680548954
+      }
+    },
+    {
+      "feature": "textMargins",
+      "slideCount": 1,
+      "meanSsim": 1,
+      "recoverableGain": 0,
+      "worstSlide": {
+        "deck": "pro7-synth-text-and-masks",
+        "n": 2,
+        "ssim": 0.9999996680548954
       }
     }
   ]

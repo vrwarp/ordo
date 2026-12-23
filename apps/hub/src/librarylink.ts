@@ -200,17 +200,21 @@ export class LibraryLink implements LiveSource {
   private secret: string;
   private fetcher: typeof fetch;
   private timing: FetchTiming;
+  private dataDir?: string;
   constructor(
     db: DB,
     log: Logger,
     secret: string,
     fetcher: typeof fetch = globalThis.fetch,
     timing: Partial<FetchTiming> = {},
+    /** The hub's data folder: a Go live from a saved copy leaves out font matches whose files are gone from it. */
+    dataDir?: string,
   ) {
     this.db = db;
     this.log = log;
     this.secret = secret;
     this.fetcher = fetcher;
+    this.dataDir = dataDir;
     this.timing = {
       headerMs: FETCH_TIMEOUT_MS,
       progressMs: PROGRESS_TIMEOUT_MS,
@@ -449,7 +453,12 @@ export class LibraryLink implements LiveSource {
           : 'The library is restarting; try Go live again in a moment',
       );
     }
-    return { bytes: b.bytes, takenAt: b.takenAt, cachedCopy: cachedCopyReason(b.takenAt, why) };
+    return {
+      bytes: b.bytes,
+      takenAt: b.takenAt,
+      cachedCopy: cachedCopyReason(b.takenAt, why),
+      ...(this.dataDir ? { dataDir: this.dataDir } : {}),
+    };
   }
 
   /** When the cached copy of a playlist was taken (the operator's "Go live from the copy saved ..."). */

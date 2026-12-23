@@ -12,6 +12,7 @@ import {
   TABLE_LIMITS,
   type TextObject,
   type Theme,
+  textOverflowOf,
 } from '@ordo/domain';
 import {
   type ContextMenuEntry,
@@ -246,7 +247,11 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
       })),
     },
     alignSubmenu(readOnly),
-    { label: 'Re-fit text', disabled: readOnly, onSelect: () => refit(o.id) },
+    textOverflowOf(o.style) === 'shrink' && {
+      label: 'Re-fit text',
+      disabled: readOnly,
+      onSelect: () => refit(o.id),
+    },
     isSong &&
       !isLyric && {
         label: 'Set as lyric box',

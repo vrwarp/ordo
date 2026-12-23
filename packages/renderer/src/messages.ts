@@ -1,4 +1,5 @@
 import type { Font, Look, Rgba, Slide } from '@ordo/domain';
+import { visibleFonts } from '@ordo/domain/standins.ts';
 import type { RenderTelemetry } from './health.ts';
 import type {
   ContentWhat,
@@ -10,6 +11,7 @@ import type {
   ToRenderPicture,
 } from './picture-contract.ts';
 import type { PropsModel } from './props.ts';
+import { standInFields } from './text/metricFamilies.ts';
 
 /**
  * Typed messages between the output's main thread, link worker, render worker and asset worker. They
@@ -189,6 +191,10 @@ export type FontLoad = {
   unicodeRange?: string;
   /** `Font.scope`: a deck-embedded face, drawn only for that presentation's slides (B3 embedded fonts). */
   scope?: string;
+  /** A font match's face (`standInFields`): it stops drawing when it leaves the list. */
+  standIn?: true;
+  /** A font match's face of other widths than the family's (`FontFile.substitute`). */
+  substitute?: true;
 };
 
 export type AssetJob =
@@ -598,13 +604,15 @@ export type FromAsset =
   /** B1 pictures (`picture-contract.ts`): picture and stand-in reports, heartbeats, job spans, slices, the pong to a ping (Q146). */
   | FromAssetPicture;
 
+/** The faces of `fonts` for the drawers: a font match's only while the family has no real face (`visibleFonts`). */
 export function fontLoads(fonts: Font[]): FontLoad[] {
-  return fonts.map((f) => ({
+  return visibleFonts(fonts).map((f) => ({
     family: f.family,
     weight: f.weight,
     style: f.style,
     hash: f.file.hash,
     ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
     ...(f.scope ? { scope: f.scope } : {}),
+    ...standInFields(f),
   }));
 }

@@ -48,6 +48,8 @@ export {
   internalFamilyName,
   installFontEnv,
   metricCompatible,
+  type StandInFields,
+  standInFields,
   withFontScope,
 } from './fonts.ts';
 export { WidthCache, canvasMeasurer, measurerFor } from './measure.ts';

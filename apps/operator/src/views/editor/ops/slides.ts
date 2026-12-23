@@ -568,6 +568,7 @@ const LAYOUT_NEUTRAL: readonly (keyof TextStyle)[] = [
   'align',
   'valign',
   'justify',
+  'overflow',
 ];
 
 function withoutKeys<T extends object>(o: T, keys: readonly string[]): Partial<T> {

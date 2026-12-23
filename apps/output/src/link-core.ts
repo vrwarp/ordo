@@ -14,6 +14,7 @@ import {
   type Slide,
   canonicalJson,
   drawnMediaIds,
+  fontRowKey,
   PICTURE_MEDIA_PREFIX,
   picturedForm,
   sha256Text,
@@ -22,6 +23,7 @@ import {
   playableFile,
   screenFiles,
   stillFile,
+  visibleFonts,
 } from '@ordo/domain';
 import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
 import { checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
@@ -453,6 +455,10 @@ export class LinkCore {
   private configApplied = 0;
   private cacheProgress: { ready: number; total: number } = { ready: 0, total: 0 };
   private fontsSig = '';
+  /** Families drawn with a font match (lower case), as last posted to the asset worker. */
+  private matchedFamilies = new Set<string>();
+  /** Those whose match left the list since, until the asset worker reports what it draws them with now. */
+  private matchesLeft = new Set<string>();
   /** Presentations with a deck-embedded face listed for this output (B3; `slideFontScope`). */
   private scopedPresentations = new Set<string>();
   /** Manifests filled while live, newest first; their files survive prunes (review item 8). */
@@ -2561,10 +2567,12 @@ export class LinkCore {
       for (const f of [playableFile(m), m.poster])
         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
     // By file and scope (B3): two decks' embedded rows on one file (a duplicated deck shares its source's files, and one
-    // face decodes to one file) each keep their scope; the library's rows are one per file, as before.
+    // face decodes to one file) each keep their scope; the library's rows are one per file and family (one file can be
+    // uploaded under two names). A font match's rows are by weight too (`fontRowKey`), and only those of a family
+    // without a real face: an upload during a service beats the matches its frozen list still names.
     const fonts = new Map<string, Font>();
-    for (const f of [...(this.config?.fonts ?? []), ...(state.resolved?.fonts ?? [])])
-      fonts.set(f.scope ? `${f.file.hash}|${f.scope}` : f.file.hash, f);
+    for (const f of visibleFonts([...(this.config?.fonts ?? []), ...(state.resolved?.fonts ?? [])]))
+      fonts.set(fontRowKey(f, f.scope ? `${f.file.hash}|${f.scope}` : undefined), f);
     for (const f of fonts.values())
       files.set(f.file.hash, { hash: f.file.hash, bytes: f.file.bytes, mime: f.file.mime });
     const extra = [
@@ -2578,9 +2586,17 @@ export class LinkCore {
     // Fonts go to the asset worker before any text job (its queue is ordered).
     // B3: the presentations with a deck-embedded face listed: their slides are drawn in their scope (`slideFontScope`).
     this.scopedPresentations = new Set([...fonts.values()].flatMap((f) => (f.scope ? [f.scope] : [])));
-    const fsig = [...fonts.keys()].sort().join(',');
+    // The weight and style too: a face can be listed under another weight on the same file (`storedWeight`, the hub).
+    const fsig = [...fonts]
+      .map(([k, f]) => `${k}|${f.weight}|${f.style}`)
+      .sort()
+      .join(',');
     if (fsig !== this.fontsSig && this.assetPort) {
       this.fontsSig = fsig;
+      const matched = new Set<string>();
+      for (const f of fonts.values()) if (f.standIn) matched.add(f.family.trim().toLowerCase());
+      for (const f of this.matchedFamilies) if (!matched.has(f)) this.matchesLeft.add(f);
+      this.matchedFamilies = matched;
       this.postAsset({ t: 'fonts', fonts: fontLoads([...fonts.values()]) });
     }
     // Before the first state (hub or cached) the manifest is fonts and logo only: filling it would race
@@ -3071,7 +3087,7 @@ export class LinkCore {
           }
         }
         // Only slide keys can be drawn again in place (`refresh`).
-        if (m.fontFallbacks?.length && m.key.startsWith('sl|'))
+        if (m.fontFallbacks?.length && /^(sl|pv)\|/.test(m.key))
           this.fontFallbackKeys.set(m.key, m.fontFallbacks.slice(0, 20));
         else this.fontFallbackKeys.delete(m.key);
         {
@@ -3219,9 +3235,13 @@ export class LinkCore {
   private fontsReady(families: string[]): void {
     const ready = new Set(families);
     for (const f of ready) this.fontFallbacks.delete(f);
+    const idle = this.state().mode !== 'live';
     let changed = false;
     for (const [key, missing] of this.fontFallbackKeys) {
-      if (!missing.some((f) => ready.has(f))) continue;
+      // A preview is drawn again for a font match only, and never during a service.
+      const counts = (f: string) =>
+        ready.has(f) && (!key.startsWith('pv|') || (idle && this.matchedFamilies.has(f)));
+      if (!missing.some(counts)) continue;
       this.fontFallbackKeys.delete(key);
       if (!this.has(key)) continue;
       this.refreshKeys.add(key);
@@ -3233,6 +3253,16 @@ export class LinkCore {
       this.refreshKeys.add(key);
       changed = true;
     }
+    // A match that was removed, or replaced by the real font, drew without a fallback report: what an idle screen
+    // holds (a preview) is drawn again. A service keeps what it has drawn: its next slides use the new face.
+    let left = false;
+    for (const f of ready) if (this.matchesLeft.delete(f)) left = true;
+    if (left && idle)
+      for (const key of new Set([...this.heldSet, ...this.delivered.keys()])) {
+        if (!/^(sl|pv)\|/.test(key) || !this.has(key)) continue;
+        this.refreshKeys.add(key);
+        changed = true;
+      }
     if (changed) this.requestSync();
   }
 

@@ -152,6 +152,8 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
     const general = (await call(page, 'GET', '/settings/general')).body;
     await refused('PUT /settings/general', 'PUT', '/settings/general', general);
     await refused('POST /fonts/google', 'POST', '/fonts/google', { family: 'Roboto' });
+    await refused('POST /fonts/matches', 'POST', '/fonts/matches', { families: ['Avenir'] });
+    await refused('DELETE /fonts/matches/:family', 'DELETE', '/fonts/matches/Avenir');
     const theme = (await call(page, 'GET', `/themes/${themeId}`)).body as Record<string, unknown>;
     await refused('PUT /themes/:id', 'PUT', `/themes/${themeId}`, theme);
     await refused('POST /import/songselect', 'POST', '/import/songselect', { text: SONG('Imported') });
@@ -196,10 +198,10 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
     expect(sum, 'the summary has no slide text').not.toHaveProperty('liveLabel');
     expect(JSON.stringify(sum), 'no lyric in the summary').not.toContain('Amazing grace');
 
-    // The refusals as phonehelpers.watchRefusals lists them: the eight routes and the MIDI cue save, each 403
+    // The refusals as phonehelpers.watchRefusals lists them: the routes above and the MIDI cue save, each 403
     // cap, and nothing before them (the sign-in and the old session's sign-out are not refusals).
     const listed = await seen();
-    expect(listed.filter((r) => r.status === 403 && r.code === 'cap')).toHaveLength(8);
+    expect(listed.filter((r) => r.status === 403 && r.code === 'cap')).toHaveLength(10);
     expect(listed.every((r) => r.code === 'cap')).toBe(true);
   } finally {
     hub.kill();

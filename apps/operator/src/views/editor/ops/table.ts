@@ -325,6 +325,7 @@ export function newTable(theme: Theme, opts: NewTableOptions = {}): ShapeObject 
   };
   delete base.autofit;
   delete base.fitScale;
+  delete base.overflow;
 
   const fills: TableFill[] = [];
   const styles: NonNullable<TableData['styles']> = [];

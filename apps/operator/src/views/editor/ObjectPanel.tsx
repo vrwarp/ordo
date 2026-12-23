@@ -1,4 +1,4 @@
-import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
+import { type Box, nearColor, type SlideObject, type TextObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
 import { ColorPill } from '../../components/ColorPicker.tsx';
 import { NumberField, Select } from '../../components/fields.tsx';
@@ -14,6 +14,7 @@ import {
   placeSelection,
   refit,
   replacePictureWith,
+  setTextOverflow,
   typeText,
 } from './actions.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
@@ -455,12 +456,22 @@ function OpacitySection({ o, readOnly, set }: ObjectSectionContext) {
   );
 }
 
+/** The text boxes 'Text overflow' shows and sets: `o`, and those selected with it that can be edited. */
+function overflowBoxes(objects: readonly SlideObject[], ids: readonly string[], o: TextObject): TextObject[] {
+  const all = objects.filter((x): x is TextObject => x.type === 'text' && !x.locked && ids.includes(x.id));
+  return all.some((x) => x.id === o.id) ? all : [o];
+}
+
 /** A text object's readability and box fine-tuning, with the theme's override marks on a themed lyric box. */
 function TextStyleSection(ctx: ObjectSectionContext) {
   const { o: obj, readOnly, themed, marks, set } = ctx;
   const o = obj as Extract<SlideObject, { type: 'text' }>;
   // Track W: the Text look section in place of the contrast cards.
   const tools = useEditorTools();
+  // 'Text overflow' is the one field here that goes to every selected text box.
+  const ids = useEditor((s) => s.objectIds);
+  const boxes = overflowBoxes(ctx.slide?.objects ?? [], ids, o);
+  const boxIds = boxes.map((b) => b.id);
   return (
     <fieldset disabled={readOnly} style={SECTION}>
       <h4>Readability &amp; text box</h4>
@@ -475,7 +486,9 @@ function TextStyleSection(ctx: ObjectSectionContext) {
         value={o.style}
         mode="fineTune"
         box
-        onRefit={readOnly ? undefined : () => refit(o.id)}
+        selected={boxes.map((b) => b.style)}
+        onOverflow={(v) => !readOnly && setTextOverflow(boxIds, v)}
+        onRefit={readOnly ? undefined : () => refit(...boxIds)}
         marks={themed ? (marks as Set<string>) : undefined}
         look={tools.wordart ? <TextLookSection {...ctx} /> : undefined}
         onChange={(style: TextStyle, key, also) =>

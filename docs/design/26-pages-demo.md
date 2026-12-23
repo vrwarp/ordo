@@ -156,6 +156,8 @@ The service worker answers every `/api/v1/*` request from the pages and workers 
   sample's without an extension), as a sandboxed document that loads nothing, an SVG as a download.
 - **ProPresenter import runs in the browser**: `.pro`, `.probundle`, `.proPlaylist` or a zip of a
   library go through the same `importPro7` as the hub, media included. Pasted SongSelect lyrics too.
+  Missing fonts are reported as the hub reports them (`apps/hub/src/pro7Fonts.ts`), without a Google Fonts
+  download: this hub cannot add fonts (the VM hub can store them, being the real one).
 - Files: the visitor's from IndexedDB, the sample's from `/demo/files/<hash>`.
 - `/output/config` finds the output by its token, as the hub does.
 - **PowerPoint import runs in the browser, without LibreOffice** (design/27 §2 "Where the deck is parsed"):

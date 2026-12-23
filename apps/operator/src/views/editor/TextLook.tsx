@@ -863,7 +863,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                   }
                   return {
                     ...st,
-                    outline: { width: v, color: st.outline?.color ?? { r: 0, g: 0, b: 0, a: 1 } },
+                    outline: { color: { r: 0, g: 0, b: 0, a: 1 }, ...st.outline, width: v },
                   };
                 },
                 ['outline'],

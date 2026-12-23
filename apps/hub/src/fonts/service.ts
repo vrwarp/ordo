@@ -1,16 +1,19 @@
 import { dropScopedFaces } from '../pptx/embeddedFonts.ts';
 import { readFile } from 'node:fs/promises';
-import type { Font } from '@ordo/domain';
+import { type Font, matchComplete, matchFor } from '@ordo/domain';
+import { FONT_MATCH_JOB, FONTS_LIVE_MESSAGE, type FontMatchesRes } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import type { HubConfig } from '../config.ts';
-import { badRequest, HttpError } from '../errors.ts';
+import { badRequest, HttpError, locked } from '../errors.ts';
 import { withTimeout } from '../http.ts';
-import type { JobCtx, JobQueue } from '../jobs.ts';
-import type { Library } from '../library.ts';
+import { type JobCtx, JobDeferred, type JobQueue } from '../jobs.ts';
+import type { Change, Library } from '../library.ts';
 import { cpuPool, WorkerStartError } from '../pool.ts';
 import { extOf, readHead, sniff, type Store } from '../store.ts';
 import { type BundledResult, registerBundledFonts } from './bundled.ts';
-import { fetchFamilyCss, parseFontCss } from './google.ts';
+import { fetchFamilyCss, parseFontCss, storedWeight } from './google.ts';
+import { includedFontsDir } from './included.ts';
+import { matchFiles } from './match.ts';
 import { type FontFace, faceFromFilename, readFontFace } from './sfnt.ts';
 
 const FONT_MIME: Record<string, string> = {
@@ -20,6 +23,16 @@ const FONT_MIME: Record<string, string> = {
   woff2: 'font/woff2',
 };
 const MAX_FONT_BYTES = 50 * 1024 * 1024;
+/** How long a match waits before it asks again whether the service has ended. */
+const MATCH_WAIT_MS = 60_000;
+
+/**
+ * In the library process, how long the files of a match that was removed or replaced stay: a Go live prepared just
+ * before still names them and may start until `PREPARED_TTL_MS` (10 s, live.ts) after its copy arrived and was checked.
+ */
+export const MATCH_RELEASE_MS = 60_000;
+/** The files still to be released (`leaving`), so a restart in between does not leave them behind. */
+const LEAVING_KEY = 'match_files_leaving';
 
 /** Parse the font's tables on the CPU pool; inline only when no worker can be started. */
 async function parseFontFace(buf: Uint8Array): Promise<FontFace> {
@@ -43,15 +56,147 @@ export class FontService {
   private jobs: JobQueue;
   private cfg: HubConfig;
   private log: Logger;
-  constructor(lib: Library, store: Store, jobs: JobQueue, cfg: HubConfig, log: Logger) {
+  private serving: () => boolean;
+  private releaseMs: number;
+  /**
+   * `serving`: a service runs, or it is not known yet that none does (a match is then not added or removed).
+   * `releaseMs`: how long a match's files outlive its rows (`MATCH_RELEASE_MS`); 0 where Go live copies the library in
+   * the very step it starts, so nothing prepared can name them.
+   */
+  constructor(
+    lib: Library,
+    store: Store,
+    jobs: JobQueue,
+    cfg: HubConfig,
+    log: Logger,
+    serving: () => boolean = () => false,
+    releaseMs = 0,
+  ) {
     this.lib = lib;
     this.store = store;
     this.jobs = jobs;
     this.cfg = cfg;
     this.log = log;
+    this.serving = serving;
+    this.releaseMs = releaseMs;
     jobs.register<{ family: string }>('font-google', (ctx) => this.googleJob(ctx));
+    jobs.register<{ family: string }>(FONT_MATCH_JOB, (ctx) => this.matchJob(ctx));
     this.bundled = cfg.fontsDir ? this.registerBundled(cfg.fontsDir) : Promise.resolve(undefined);
     this.orphansDropped = this.dropOrphanScoped();
+    this.relabelGoogle();
+    // What the last run had still to release; a service may run with it, which is not known yet.
+    this.leave(JSON.parse(lib.refs.meta(LEAVING_KEY) ?? '[]') as string[]);
+    this.matchesDropped = this.dropBrokenMatches();
+  }
+
+  /** No release of a match's files from now on: the next start does it. */
+  stop(): void {
+    clearTimeout(this.leaveTimer);
+    this.leaveTimer = undefined;
+    this.stopped = true;
+  }
+  private stopped = false;
+
+  private chain: Promise<unknown> = Promise.resolve();
+  /**
+   * One at a time: storing a font file and naming it in a row, and releasing a file no row names any more. A match can
+   * share its file with the real Google family or another match, so a release between the two steps would leave a row
+   * without its file.
+   */
+  private inTurn<T>(step: () => Promise<T>): Promise<T> {
+    const done = this.chain.then(step);
+    this.chain = done.catch(() => undefined);
+    return done;
+  }
+
+  private release(hashes: Iterable<string>): Promise<void> {
+    return this.inTurn(() => this.store.releaseAll([...hashes].filter((h) => !this.leaving.has(h))));
+  }
+
+  /** Files of matches that are gone, each with the time it may be released. */
+  private leaving = new Map<string, number>();
+  private leaveTimer: NodeJS.Timeout | undefined;
+
+  /**
+   * Release a match's files as soon as no Go live can name them. Called in turn (`inTurn`). A release that fails does not
+   * undo the change that let the files go: it is tried again later.
+   */
+  private async letGo(hashes: Iterable<string>): Promise<void> {
+    if (this.releaseMs > 0) return this.leave(hashes);
+    const list = [...hashes];
+    try {
+      await this.store.releaseAll(list);
+    } catch (e) {
+      this.releaseFailed(e);
+      this.leave(list);
+    }
+  }
+
+  private releaseFailed(e: unknown): void {
+    this.log.warn(
+      { err: (e as Error).message },
+      'files of removed font matches not released; tried again later',
+    );
+  }
+
+  private leave(hashes: Iterable<string>): void {
+    const at = Date.now() + (this.releaseMs || MATCH_RELEASE_MS);
+    for (const h of hashes) this.leaving.set(h, at);
+    this.leavingChanged();
+  }
+
+  private leavingChanged(): void {
+    // The timer first: a database that cannot be written does not end the releases.
+    this.armRelease();
+    const list = JSON.stringify([...this.leaving.keys()]);
+    if (list !== (this.lib.refs.meta(LEAVING_KEY) ?? '[]')) this.lib.refs.setMeta(LEAVING_KEY, list);
+  }
+
+  private armRelease(): void {
+    clearTimeout(this.leaveTimer);
+    this.leaveTimer = undefined;
+    if (!this.leaving.size || this.stopped) return;
+    const wait = Math.max(0, Math.min(...this.leaving.values()) - Date.now());
+    this.leaveTimer = setTimeout(() => void this.releaseLeft(), wait);
+    this.leaveTimer.unref();
+  }
+
+  /** Release the files whose time has come. A service may draw with them, or it fails: then they wait as long again. */
+  private async releaseLeft(): Promise<void> {
+    let due: string[] = [];
+    try {
+      await this.inTurn(async () => {
+        if (this.stopped) return;
+        const now = Date.now();
+        due = [...this.leaving].flatMap(([h, at]) => (at <= now ? [h] : []));
+        if (this.serving()) return this.leave(due);
+        // One a match names again meanwhile is kept by the release.
+        await this.store.releaseAll(due);
+        for (const h of due) this.leaving.delete(h);
+        this.leavingChanged();
+      });
+    } catch (e) {
+      if (this.stopped) return;
+      this.releaseFailed(e);
+      // Those a failure left half way are asked again too: releasing one that is gone does nothing.
+      const at = Date.now() + (this.releaseMs || MATCH_RELEASE_MS);
+      for (const h of due) this.leaving.set(h, at);
+      this.armRelease();
+    }
+  }
+
+  /**
+   * Change the library's own faces and tell clients once: the change's rows, and the matches it hides (the family has a
+   * real face now) or brings back (its last real face went).
+   */
+  private change(apply: () => Change[]): void {
+    const before = this.lib.visibleStandIns();
+    const changes = apply();
+    this.emit([...changes, ...this.lib.standInChanges(before)]);
+  }
+
+  private emit(changes: Change[]): void {
+    if (changes.length) this.lib.emit(changes);
   }
 
   /** The start-up sweep of deck-embedded faces whose presentation is gone (`dropOrphanScoped`). Never rejects. */
@@ -80,6 +225,58 @@ export class FontService {
       this.log.warn({ err: (e as Error).message }, 'files of dropped deck-embedded faces not released');
     }
     return gone.length;
+  }
+
+  /**
+   * Google faces downloaded before `storedWeight` knew their family get the weight they have now, on the same files and
+   * under the same ids (a running service's copy names them). The rows are replaced, not changed: `upsertFont` finds a
+   * face by its weight. One stays as it is where the library has that weight from elsewhere, such as an uploaded Bold.
+   */
+  private relabelGoogle(): void {
+    const rows = this.lib.libraryFonts();
+    const old = rows.filter((f) => {
+      const weight = f.source === 'google' ? storedWeight(f.family, f.weight) : f.weight;
+      return (
+        weight !== f.weight &&
+        !rows.some(
+          (r) => r.source !== 'google' && r.family === f.family && r.style === f.style && r.weight === weight,
+        )
+      );
+    });
+    if (!old.length) return;
+    this.change(() =>
+      old.map((f): Change => {
+        this.lib.deleteFont(f.id);
+        const font = this.lib.upsertFont({ ...f, weight: storedWeight(f.family, f.weight) });
+        return { kind: 'font', id: font.id, entity: font };
+      }),
+    );
+    this.log.info({ faces: old.length }, 'Google faces stored under the weight they are drawn in');
+  }
+
+  /** The start-up sweep of matches that cannot draw whole (`dropBrokenMatches`): how many families. */
+  readonly matchesDropped: number;
+
+  /**
+   * Drop every match with a damaged row or a file that is gone, the whole family: an older build does not know
+   * `stand_in_fonts`, so deleting a library face on the same bytes released the file. The family is missing again and the
+   * operator offers its match again; nothing is downloaded unasked. The family's other files go later (`leave`): this
+   * runs before the hub knows whether a service draws with them.
+   */
+  private dropBrokenMatches(): number {
+    const broken = new Set(
+      this.lib
+        .standInRows()
+        .filter((r) => !r.font || !this.lib.getFile(r.font.file.hash))
+        .map((r) => r.family),
+    );
+    if (!broken.size) return 0;
+    this.change(() => {
+      for (const family of broken) this.leave(this.lib.removeStandIns(family).map((f) => f.file.hash));
+      return [];
+    });
+    this.log.warn({ families: [...broken] }, 'font matches with a missing file dropped');
+    return broken.size;
   }
 
   /**
@@ -132,37 +329,56 @@ export class FontService {
       face.weight = w;
     }
     if (fields.style === 'italic' || fields.style === 'normal') face.style = fields.style;
-    const ref = await this.store.put(file.path, {
-      ext: s.ext,
-      mime: FONT_MIME[s.ext] ?? s.mime,
-      dir: 'fonts',
-      hash: file.hash,
-      bytes: file.bytes,
+    return this.inTurn(async () => {
+      const ref = await this.store.put(file.path, {
+        ext: s.ext,
+        mime: FONT_MIME[s.ext] ?? s.mime,
+        dir: 'fonts',
+        hash: file.hash,
+        bytes: file.bytes,
+      });
+      return this.upsert({
+        family: face.family,
+        weight: face.weight,
+        style: face.style,
+        file: ref,
+        source: 'upload',
+      });
     });
-    const font = this.lib.upsertFont({
-      family: face.family,
-      weight: face.weight,
-      style: face.style,
-      file: ref,
-      source: 'upload',
+  }
+
+  /** Store a face of the library's own and tell clients. */
+  private upsert(f: Omit<Font, 'id'>): Font {
+    let font!: Font;
+    this.change(() => {
+      font = this.lib.upsertFont(f);
+      return [{ kind: 'font', id: font.id, entity: font }];
     });
-    this.lib.emit([{ kind: 'font', id: font.id, entity: font }]);
     return font;
   }
 
   async remove(id: string): Promise<Font | undefined> {
-    // Bundled faces come back at the next start and outputs rely on them (design/27 §10): not deletable.
     const row = this.lib.getFont(id);
+    // One face of a match says nothing: the family goes whole (`removeMatch`), also one whose files come with ordo.
+    if (row?.standIn)
+      throw new HttpError(
+        409,
+        'font_match',
+        `This font draws ${row.family} as its match. Remove the match instead`,
+      );
+    // Bundled faces come back at the next start and outputs rely on them (design/27 §10): not deletable.
     if (row?.source === 'bundled')
       throw new HttpError(409, 'bundled_font', 'This font is bundled with ordo and cannot be deleted');
     // A deck-embedded face goes with its presentation only (B3 fonts; `dropScoped`).
     if (row?.scope)
       throw new HttpError(409, 'embedded_font', 'This font is embedded in a presentation and goes with it');
-    const f = this.lib.deleteFont(id);
-    if (!f) return undefined;
-    this.lib.emit([{ kind: 'font', id, deleted: true }]);
-    await this.store.release(f.file.hash);
-    return f;
+    if (!row) return undefined;
+    this.change(() => {
+      this.lib.deleteFont(id);
+      return [{ kind: 'font', id, deleted: true }];
+    });
+    await this.release([row.file.hash]);
+    return row;
   }
 
   /**
@@ -210,24 +426,27 @@ export class FontService {
       if (u.protocol !== 'https:' || u.hostname !== 'fonts.gstatic.com')
         throw new Error(`Refusing font URL ${u.hostname}`);
       let ref = byUrl.get(f.url);
+      let file: { buf: Uint8Array; ext: string; mime: string } | undefined;
       if (!ref) {
         const res = await fetcher(f.url, { signal: ctx.signal });
         if (!res.ok) throw new Error(`Download failed (HTTP ${res.status}) for ${f.family} ${f.weights[0]}`);
         const buf = new Uint8Array(await res.arrayBuffer());
         const s = sniff(buf);
         if (s?.kind !== 'font') throw new Error('Downloaded file is not a font');
-        ref = await this.store.putBytes(buf, { ext: s.ext, mime: FONT_MIME[s.ext] ?? s.mime, dir: 'fonts' });
-        byUrl.set(f.url, ref);
+        file = { buf, ext: s.ext, mime: FONT_MIME[s.ext] ?? s.mime };
       }
-      const font = this.lib.upsertFont({
-        family: f.family,
-        weight: f.weights[0]!,
-        style: f.style,
-        file: ref,
-        source: 'google',
-        ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+      const font = await this.inTurn(async () => {
+        if (file) ref = await this.store.putBytes(file.buf, { ext: file.ext, mime: file.mime, dir: 'fonts' });
+        byUrl.set(f.url, ref!);
+        return this.upsert({
+          family: f.family,
+          weight: storedWeight(f.family, f.weights[0]!),
+          style: f.style,
+          file: ref!,
+          source: 'google',
+          ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+        });
       });
-      this.lib.emit([{ kind: 'font', id: font.id, entity: font }]);
       out.push(font.id);
       ctx.progress(++i / faces.length);
     }
@@ -247,9 +466,123 @@ export class FontService {
       .libraryFonts()
       .filter((f) => f.source === 'google' && f.family === family && !keep.has(f.id));
     if (!stale.length) return 0;
-    for (const f of stale) this.lib.deleteFont(f.id);
-    this.lib.emit(stale.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
-    for (const h of new Set(stale.map((f) => f.file.hash))) await this.store.release(h);
+    this.change(() => {
+      for (const f of stale) this.lib.deleteFont(f.id);
+      return stale.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true }));
+    });
+    await this.release(stale.map((f) => f.file.hash));
     return stale.length;
+  }
+
+  /**
+   * Add the matches of `families` (POST /fonts/matches): one job per family, or the one already queued or running for
+   * it; nothing for a match that is whole. The faces come from the table (`FONT_MATCHES`), never from the caller.
+   */
+  queueMatches(families: readonly string[]): FontMatchesRes {
+    const rows = this.lib.standInFonts();
+    return families.map((family) => {
+      const match = matchFor(family);
+      if (!match) return { family, state: 'unknown' };
+      if (matchComplete(rows, match.missing)) return { family, state: 'ready' };
+      const job =
+        this.jobs.activeJob(FONT_MATCH_JOB, 'family', match.missing) ??
+        this.jobs.enqueue(FONT_MATCH_JOB, { family: match.missing }, 'light');
+      return { family, state: 'queued', job };
+    });
+  }
+
+  /**
+   * Remove the match of `family`, whole, and withdraw the job that is adding it; false when there is neither. Refused
+   * (423) during a service, which draws with it.
+   */
+  removeMatch(family: string): Promise<boolean> {
+    return this.inTurn(async () => {
+      if (this.serving()) throw locked(FONTS_LIVE_MESSAGE);
+      const missing = matchFor(family)?.missing ?? family;
+      const job = this.jobs.activeJob(FONT_MATCH_JOB, 'family', missing);
+      if (job) this.jobs.withdraw(job.id, { family: missing, faces: 0, removed: true });
+      let gone: Font[] = [];
+      this.change(() => {
+        gone = this.lib.removeStandIns(family);
+        return [];
+      });
+      await this.letGo(gone.map((f) => f.file.hash));
+      return gone.length > 0 || job !== undefined;
+    });
+  }
+
+  private waitForServiceEnd(): void {
+    if (this.serving())
+      throw new JobDeferred(
+        MATCH_WAIT_MS,
+        'waiting: a service is running; the font match is added after it ends',
+        { forService: true },
+      );
+  }
+
+  /**
+   * Add one match: read or download every face, then store the files and commit all rows in one transaction and one library
+   * change. Nothing is stored before the last file is here, so a failure leaves nothing. During a service it waits. A
+   * real face uploaded meanwhile hides the rows (`visibleFonts`), whichever came first.
+   */
+  private async matchJob(ctx: JobCtx<{ family: string }>): Promise<{ family: string; faces: number }> {
+    const match = matchFor(ctx.payload.family);
+    if (!match) throw new Error(`There is no match for ${ctx.payload.family}`);
+    const family = match.missing;
+    const have = this.lib.standInFonts();
+    if (matchComplete(have, family)) return { family, faces: have.filter((f) => f.family === family).length };
+    this.waitForServiceEnd();
+    const got = await matchFiles(match, {
+      fetch: this.cfg.fetch,
+      includedDir: this.cfg.matchFontsDir ?? includedFontsDir(),
+      signal: ctx.signal,
+      log: ctx.log,
+      progress: (f) => ctx.progress(0.95 * f),
+    });
+    return this.inTurn(async () => {
+      this.waitForServiceEnd();
+      const stored = new Set<string>();
+      try {
+        const files = new Map<Uint8Array, Font['file']>();
+        for (const f of got) {
+          if (files.has(f.buf)) continue;
+          if (ctx.signal.aborted) throw new Error('cancelled');
+          const ref = await this.store.putBytes(f.buf, { ext: f.ext, mime: FONT_MIME[f.ext]!, dir: 'fonts' });
+          stored.add(ref.hash);
+          files.set(f.buf, ref);
+        }
+        // From here to the emit nothing awaits: this process hears of no Go live, and no row or file changes, in between.
+        if (ctx.signal.aborted) throw new Error('cancelled');
+        this.waitForServiceEnd();
+        for (const h of stored)
+          if (!this.lib.getFile(h)) throw new Error('A font file was removed. Try again');
+        const before = this.lib.visibleStandIns();
+        const { fonts, dropped } = this.lib.replaceStandIns(
+          family,
+          got.map((f) => ({
+            family,
+            weight: f.weight,
+            style: 'normal' as const,
+            file: files.get(f.buf)!,
+            source: f.source,
+            standIn: f.standIn,
+            ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+          })),
+        );
+        // Rows that kept their id draw with another file now; new and gone ones are `standInChanges`'.
+        const after = this.lib.visibleStandIns();
+        const kept = fonts.filter((f) => before.has(f.id) && after.has(f.id));
+        this.emit([
+          ...kept.map((f): Change => ({ kind: 'font', id: f.id, entity: f })),
+          ...this.lib.standInChanges(before),
+        ]);
+        await this.letGo(dropped);
+        ctx.log(`stored ${fonts.length} face(s), ${stored.size} file(s)`);
+        return { family, faces: fonts.length };
+      } catch (e) {
+        await this.letGo(stored).catch(() => undefined);
+        throw e;
+      }
+    });
   }
 }

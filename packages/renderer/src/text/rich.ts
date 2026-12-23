@@ -63,6 +63,8 @@ export function isRichText(o: TextObject): boolean {
 
 /** Whether a style has a field only the rich engine draws (a look's band style can, too). */
 export function isRichStyle(style: TextStyle): boolean {
+  // `overflow: 'visible'` is what the legacy path does anyway: only a clip needs the engine.
+  if (style.overflow === 'clip') return true;
   const s = style as Partial<Record<(typeof RICH_STYLE_KEYS)[number], unknown>>;
   for (const k of RICH_STYLE_KEYS) if (s[k] !== undefined) return true;
   return false;
@@ -73,6 +75,9 @@ export const BAND_MIN_FONT_SCALE = 0.5;
 
 /** Layout options: the autofit floor (`BAND_MIN_FONT_SCALE` for bands). */
 export type RichLayoutOptions = { minFontScale?: number };
+
+/** Draw options: `clip` false draws a clipped box's text whole (`overflow`), as while its words are edited. */
+export type RichDrawOptions = RichLayoutOptions & { clip?: boolean };
 
 /**
  * The text object a look band lays out through the rich engine (design/27 §6 "Bands"): `text` (the source's
@@ -178,10 +183,10 @@ export function drawRichText(
   o: TextObject,
   scale: number,
   env = currentFontEnv(),
-  opts?: RichLayoutOptions,
+  opts?: RichDrawOptions,
 ): RichLayout {
   const c = clampTextObject(o);
   const layout = layoutRich(measurerFor(ctx), c, env, opts);
-  paintRich(ctx, c, layout, num(scale, 0.01, 8, 1), env);
+  paintRich(ctx, c, layout, num(scale, 0.01, 8, 1), env, opts?.clip === false ? { clip: false } : undefined);
   return layout;
 }

@@ -1,4 +1,4 @@
-import type { Box, SlideObject } from '@ordo/domain';
+import { type Box, type SlideObject, TEXT_OVERFLOW_LABEL } from '@ordo/domain';
 import { useRef, useState } from 'react';
 import { BoxEditor, NumberField, Select } from '../../components/fields.tsx';
 import { setSelectionBox, ungroupSelection } from './actions.ts';
@@ -105,6 +105,9 @@ export function GroupNoteView(props: {
           delete and duplicate together. The fields below edit the{' '}
           {objectLabel(primary, { inSentence: true })} only; Alt-click an object (a long press on touch) to
           select it alone.
+          {primary.type === 'text' &&
+            selected.filter((o) => o.type === 'text' && !isLocked(o)).length > 1 &&
+            ` ${TEXT_OVERFLOW_LABEL} sets every selected text box.`}
         </span>
         <div className="row wrap">
           <Select
