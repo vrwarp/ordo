@@ -616,6 +616,17 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     expect(rows).toHaveLength(4);
     return plan('Avenir');
   }
+  /** Prepared as the operator does it: an answer that is still 'preparing' is only progress, asked again. */
+  const prepare = async (pl: Playlist, saved = false) => {
+    const ask = () =>
+      op.json<{ state: string }>('/live/prepare', {
+        method: 'POST',
+        json: { playlistId: pl.id, ...(saved ? { saved } : {}) },
+      });
+    let s = await ask();
+    for (const t0 = Date.now(); s.state === 'preparing' && Date.now() - t0 < 10_000; ) s = await ask();
+    expect(s.state).toBe('ready');
+  };
   const there = () => rows.map((f) => existsSync(join(two!.lib.cfg.dataDir, f.file.path)));
   const all = (v: boolean) => rows.map(() => v);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -626,11 +637,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
 
   it('the service it starts still gets every file it names; they go after it ends', async () => {
     const pl = await ready();
-    const prepared = await op.json<{ state: string }>('/live/prepare', {
-      method: 'POST',
-      json: { playlistId: pl.id },
-    });
-    expect(prepared.state).toBe('ready');
+    await prepare(pl);
     expect((await drop('Avenir')).status).toBe(204);
     expect(await named('Avenir')).toEqual([]);
     await goLive(pl);
@@ -670,7 +677,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     // the library hears of the end in its own time
     await expect.poll(async () => (await drop('Avenir')).status).toBe(204);
     await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
-    await op.json('/live/prepare', { method: 'POST', json: { playlistId: pl.id, saved: true } });
+    await prepare(pl, true);
     await goLive(pl);
     expect(two!.live.live.state.resolved!.degraded?.length).toBeGreaterThan(0);
     expect(families()).toEqual(['Century Gothic']);
@@ -683,11 +690,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     expect(matches()).toEqual(rows);
     await endService();
     await expect.poll(async () => (await drop('Avenir')).status).toBe(204);
-    const prepared = await op.json<{ state: string }>('/live/prepare', {
-      method: 'POST',
-      json: { playlistId: pl.id, saved: true },
-    });
-    expect(prepared.state).toBe('ready');
+    await prepare(pl, true);
     // still there when it was prepared: the copy names them
     expect(there()).toEqual(all(true));
     await expect.poll(there, { timeout: 5000 }).toEqual(all(false));

@@ -163,7 +163,8 @@ Liberation Sans, Liberation Serif or Inter stops.
 
 CI installs its fonts from Ubuntu 24.04. A machine with the same packages gives the same fingerprints for the subset; without
 `fonts-noto-core` it differs for Arabic and Hebrew only, which the subset leaves out. So write the baseline on Ubuntu 24.04
-with the fonts and the Playwright version of `ci.yml`. If CI still differs, its scores are in the job's
+with the fonts of `ci.yml` and the Chromium that the repository's Playwright pins (`browserVersion` in its `browsers.json`):
+another one put in its place spaces letters differently, which moved three decks past the limits. If CI still differs, its scores are in the job's
 `pro7-reference-scores` artifact, from passing runs too: take the subset decks' lines from its `baseline.json`
 (those hold the subset's slides alone; the decks' other slides are then without a baseline). Do that for a
 change of fonts or browser only, never to pass a drop that the log does not put down to one.
