@@ -146,7 +146,8 @@ function createSpan(
   if (col) span.color = col;
   if (st.cb > 0) {
     const h = colors[st.cb];
-    if (h) span.highlight = h;
+    // A clear highlight is how ProPresenter for Windows writes "none".
+    if (h && h.a > 0) span.highlight = h;
   }
   if (st.b) span.bold = true;
   if (st.i) span.italic = true;
@@ -589,6 +590,13 @@ export function parseRtf(input: string | Uint8Array): RtfResult {
     if (st.dest === 'expandedcolortbl') {
       for (const ch of chars) {
         if (ch === ';') {
+          // The colour space fixes the number of components; one more is the alpha (Cocoa and ProPresenter for
+          // Windows both write a clear colour as `\csgenericrgb\c0\c0\c0\c0`).
+          const channels = expColorSpace === 'gray' ? 1 : expColorSpace === 'cmyk' ? 4 : 3;
+          if (expAlpha === undefined && expColorSpace && expComponents.length === channels + 1) {
+            expAlpha = expComponents[channels]! / 100_000;
+            expComponents.length = channels;
+          }
           if (expComponents.length >= 3 && (expColorSpace === 'srgb' || !colors[expColorIdx])) {
             colors[expColorIdx] = {
               r: Math.round((expComponents[0]! / 100_000) * 255),

@@ -112,6 +112,10 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     without it (`Cue.backgroundOverride`, `withoutBackdrops`) on screens that show backgrounds and in the
     live slide grid. Before PR #23 the shape carried no mark and a replaced background or an override did
     not show on such songs.
+- Accepted differences from ProPresenter (the import is deliberately not a copy here):
+  - Right-to-left text: ProPresenter lays an Arabic or Hebrew paragraph out left to right when its RTF states no
+    direction, which puts the closing full stop on the wrong side and can swap the parts of a verse reference.
+    ordo takes the direction from the text, so the punctuation is where a reader expects it.
 - Not carried (logged per document): slide labels, cue hot keys, group colours, builds,
   per-slide transitions, macros, timers, linked text (imported as last saved), title case /
   one-word-per-line transforms, text-box borders without a backing fill.

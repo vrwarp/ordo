@@ -217,6 +217,31 @@ Normal\sub Sub\nosupersub
   });
 });
 
+describe('alpha in the expanded colour table', () => {
+  const doc = (table: string, body: string) =>
+    parseRtf(
+      `{\\rtf0\\ansi{\\fonttbl\\f0 Arial;}{\\colortbl;\\red255\\green255\\blue255;\\red255\\green255\\blue255;}{\\*\\expandedcolortbl;${table}}${body}}`,
+    );
+
+  it('reads the component after the colour channels as the alpha', () => {
+    const t = '\\csgenericrgb\\c100000\\c100000\\c100000\\c50000;\\csgray\\c100000\\c25000;';
+    expect(doc(t, '\\cf1 a').color).toEqual({ r: 255, g: 255, b: 255, a: 0.5 });
+    expect(doc(t, '\\cf2 a').color).toEqual({ r: 255, g: 255, b: 255, a: 0.25 });
+  });
+
+  it('keeps a colour without the extra component opaque', () => {
+    expect(doc('\\csgenericrgb\\c100000\\c100000\\c100000;', '\\cf1 a').color?.a).toBe(1);
+    expect(doc('\\csdevicecmyk\\c0\\c0\\c0\\c100000;', '\\cf1 a').color?.a).toBe(1);
+  });
+
+  it('drops a clear highlight and keeps a visible one', () => {
+    const t =
+      '\\csgenericrgb\\c100000\\c100000\\c100000\\c100000;\\csgenericrgb\\c100000\\c100000\\c100000\\c0;';
+    expect(doc(t, '\\cf1\\highlight2\\cb2 a').spans?.[0]?.highlight).toBeUndefined();
+    expect(doc(t, '\\cf1\\highlight1\\cb1 a').spans?.[0]?.highlight?.a).toBe(1);
+  });
+});
+
 describe('splitFontName', () => {
   it('splits PostScript names', () => {
     expect(splitFontName('HelveticaNeue-Bold')).toEqual({

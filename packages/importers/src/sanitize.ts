@@ -163,7 +163,7 @@ export function clampStyle(s: TextStyle): TextStyle {
       : Math.round(finite(s.fontWeight, 400, 100, 900) / 100) * 100,
     fontSizePx: finite(s.fontSizePx, 64, IMPORT_LIMITS.fontSizeMin, IMPORT_LIMITS.fontSizeMax),
     color: clampColor(s.color),
-    lineHeight: finite(s.lineHeight, 1.2, 0.5, 5),
+    lineHeight: finite(s.lineHeight, 1.2, 0.05, 5),
     letterSpacing: finite(s.letterSpacing, 0, -100, 100),
     padding: finite(s.padding, 0, 0, 500),
   };

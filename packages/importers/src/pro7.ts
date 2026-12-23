@@ -228,12 +228,13 @@ class MediaResolver {
   }
 }
 
+/** proto3 writes no zeros: a colour without `alpha` is clear (hollow text), as one without `red` has none. */
 function colorOf(c: Msg | undefined): Rgba | undefined {
   if (!c) return undefined;
-  const unit = (v: unknown, dflt: number) =>
-    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : dflt;
-  const ch = (v: unknown) => Math.round(unit(v, 0) * 255);
-  return { r: ch(c.red), g: ch(c.green), b: ch(c.blue), a: unit(c.alpha, 1) };
+  const unit = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+  const ch = (v: unknown) => Math.round(unit(v) * 255);
+  return { r: ch(c.red), g: ch(c.green), b: ch(c.blue), a: unit(c.alpha) };
 }
 
 /**
@@ -278,6 +279,12 @@ function slideScale(size: SlideSize): { s: number; ox: number; oy: number } {
   return { s, ox: (LOGICAL_WIDTH - size.width * s) / 2, oy: (LOGICAL_HEIGHT - size.height * s) / 2 };
 }
 
+/** ProPresenter turns counter-clockwise (its y axis points up), ordo clockwise. */
+function clockwise(rotation: unknown): number {
+  const r = typeof rotation === 'number' && Number.isFinite(rotation) ? (360 - (rotation % 360)) % 360 : 0;
+  return Math.round(r * 100) / 100 || 0;
+}
+
 function scaleBox(bounds: Msg | undefined, size: SlideSize, rotation: number): Box {
   const { s: k, ox, oy } = slideScale(size);
   const o = bounds?.origin ?? {};
@@ -288,7 +295,7 @@ function scaleBox(bounds: Msg | undefined, size: SlideSize, rotation: number): B
     y: r((o.y ?? 0) * k + oy),
     w: r((s.width ?? size.width) * k),
     h: r((s.height ?? size.height) * k),
-    rotation: rotation || 0,
+    rotation: clockwise(rotation),
   };
 }
 
