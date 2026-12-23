@@ -1,0 +1,86 @@
+# Challenging-set v7 export — checklist (Mac, 2026-12-01)
+
+Scope: 80 ProPresenter 7 presentations, 1,708 slides x 2 formats = 3,416 images.
+PNG in `renderings/<folder>/slide-NN.png`, JPEG in `renderings-jpeg/<folder>/slide-NN.jpg`.
+Folder = manifest filename minus `.pro`, with `/` replaced by `--`.
+
+- grace-bible--_EXAMPLE Influence — 12 slides — grace-bible/_EXAMPLE Influence.pro
+- grace-bible--Montage (with slides) — 37 slides — grace-bible/Montage (with slides).pro
+- grace-bible--_EXAMPLE — 25 slides — grace-bible/_EXAMPLE.pro
+- grace-bible--Host — 7 slides — grace-bible/Host.pro
+- grace-bible--_EXAMPLE Vivid Dark — 10 slides — grace-bible/_EXAMPLE Vivid Dark.pro
+- grace-bible--Montage (Grace Together) — 10 slides — grace-bible/Montage (Grace Together).pro
+- vifa--Libraries--🍕 X-tras--Pengumuman (2024) — 14 slides — vifa/Libraries/🍕 X-tras/Pengumuman (2024).pro
+- vifa--Libraries--🍕 X-tras--Pengumuman (2023) — 13 slides — vifa/Libraries/🍕 X-tras/Pengumuman (2023).pro
+- j-omega--Libraries--Songs--Whom Shall I Fear God Of Angel Armies — 14 slides — j-omega/Libraries/Songs/Whom Shall I Fear God Of Angel Armies.pro
+- grace-bible--Firm Foundation (He Won't) — 44 slides — grace-bible/Firm Foundation (He Won't).pro
+- grace-bible--Fulfilled samples — 19 slides — grace-bible/Fulfilled samples.pro
+- grace-bible--Pre-service (camera feed) — 2 slides — grace-bible/Pre-service (camera feed).pro
+- grace-bible--_EXAMPLE Sermon — 10 slides — grace-bible/_EXAMPLE Sermon.pro
+- grace-bible--Find Follow samples — 19 slides — grace-bible/Find Follow samples.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-32--Breathe (Let Everything That Has Breath) — 37 slides — tochyjoe/DCHQ Songs v2 work/out/batch-32/Breathe (Let Everything That Has Breath).pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-10--Here's My Victory Dance (Pantocrato) — 36 slides — tochyjoe/DCHQ Songs v2 work/out/batch-10/Here's My Victory Dance (Pantocrato).pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-31--Thank You Jesus (Emi Ko Le Sai S'ope) — 31 slides — tochyjoe/DCHQ Songs v2 work/out/batch-31/Thank You Jesus (Emi Ko Le Sai S'ope).pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - We Give You All the Glory, Jesus Christ, Be Unto Your Name and more — 31 slides — tochyjoe/DCHQ Songs v2 work/out/batch-37/Medley - We Give You All the Glory, Jesus Christ, Be Unto Your Name and more.pro
+- grace-bible--Complete samples — 20 slides — grace-bible/Complete samples.pro
+- grace-bible--_EXAMPLE Lovin' It — 12 slides — grace-bible/_EXAMPLE Lovin' It.pro
+- grace-bible--Libraries--Sync--Communion — 6 slides — grace-bible/Libraries--Sync--Communion.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - Only You Can Do, Just Like You Walked the Street of Galilee — 34 slides — tochyjoe/DCHQ Songs v2 work/out/batch-37/Medley - Only You Can Do, Just Like You Walked the Street of Galilee.pro
+- lifecac--Libraries--Presentations--كيف اجدد ذهني؟pp7 — 19 slides — lifecac/Libraries/Presentations/كيف اجدد ذهني؟pp7.pro
+- grace-bible--Easter22_template — 12 slides — grace-bible/Easter22_template.pro
+- grace-bible--Nadie Como Tú — 47 slides — grace-bible/Nadie Como Tú.pro
+- lifecac--Libraries--Presentations--هل السحر يؤثر علي المؤمن؟ — 40 slides — lifecac/Libraries/Presentations/هل السحر يؤثر علي المؤمن؟.pro
+- lifecac--Libraries--Presentations--التاجر والؤلؤة والمُضطهد — 33 slides — lifecac/Libraries/Presentations/التاجر والؤلؤة والمُضطهد.pro
+- grace-bible--Scripture Reading — 7 slides — grace-bible/Scripture Reading.pro
+- grace-bible--So Will I (100 Billion X) — 35 slides — grace-bible/So Will I (100 Billion X).pro
+- grace-bible--Libraries--Songs--Is He Worthy — 34 slides — grace-bible/Libraries--Songs--Is He Worthy.pro
+- lifecac--Libraries--Presentations--الخوف والقلق — 30 slides — lifecac/Libraries/Presentations/الخوف والقلق.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-34--When You Enter Here (Father of Spirits) — 28 slides — tochyjoe/DCHQ Songs v2 work/out/batch-34/When You Enter Here (Father of Spirits).pro
+- lifecac--Libraries--Presentations--حصانة الذهن — 24 slides — lifecac/Libraries/Presentations/حصانة الذهن.pro
+- j-omega--Libraries--Songs--Is He Worthy — 15 slides — j-omega/Libraries/Songs/Is He Worthy.pro
+- grace-bible--Psalm 66 (You Are Great) — 20 slides — grace-bible/Psalm 66 (You Are Great).pro
+- j-omega--Libraries--Songs--House Of The Lord - A — 32 slides — j-omega/Libraries/Songs/House Of The Lord - A.pro
+- lifecac--Libraries--Presentations--استقبل الجديد — 26 slides — lifecac/Libraries/Presentations/استقبل الجديد.pro
+- grace-bible--Libraries--Sync--Is He Worthy — 48 slides — grace-bible/Libraries--Sync--Is He Worthy.pro
+- grace-bible--Promises — 29 slides — grace-bible/Promises.pro
+- lifecac--Libraries--Presentations--How to recieve a mircalكيف تنال معجزة؟ — 26 slides — lifecac/Libraries/Presentations/How to recieve a mircalكيف تنال معجزة؟.pro
+- tochyjoe--DCHQ Songs v2 work--out--fixed-notes--Dominion Mandate Is Working — 26 slides — tochyjoe/DCHQ Songs v2 work/out/fixed-notes/Dominion Mandate Is Working.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-36--Nara (You've Done So Much for Me) — 25 slides — tochyjoe/DCHQ Songs v2 work/out/batch-36/Nara (You've Done So Much for Me).pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - Gbogbo Ogo, Loye O O, Eni Oluwa Se L'ore Da Ko Na'wo Soke, Modupe — 25 slides — tochyjoe/DCHQ Songs v2 work/out/batch-37/Medley - Gbogbo Ogo, Loye O O, Eni Oluwa Se L'ore Da Ko Na'wo Soke, Modupe.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-37--Yahweh Sabaoth (This Is How We Fight Our Battles) — 24 slides — tochyjoe/DCHQ Songs v2 work/out/batch-37/Yahweh Sabaoth (This Is How We Fight Our Battles).pro
+- grace-bible--Run To The Father — 32 slides — grace-bible/Run To The Father.pro
+- grace-bible--Follow You Anywhere — 30 slides — grace-bible/Follow You Anywhere.pro
+- grace-bible--There's Nothing That Our God Can't Do — 25 slides — grace-bible/There's Nothing That Our God Can't Do.pro
+- j-omega--Libraries--Songs--Creation Song (Glory To The Lamb) — 14 slides — j-omega/Libraries/Songs/Creation Song (Glory To The Lamb).pro
+- j-omega--Libraries--Songs--Great Is Thy Faithfulness 1 — 12 slides — j-omega/Libraries/Songs/Great Is Thy Faithfulness 1.pro
+- j-omega--Libraries--Songs--In Christ Alone — 10 slides — j-omega/Libraries/Songs/In Christ Alone.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-30--Praise Him with the Timbrel and Dance — 21 slides — tochyjoe/DCHQ Songs v2 work/out/batch-30/Praise Him with the Timbrel and Dance.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-2--A Whole New World — 20 slides — tochyjoe/DCHQ Songs v2 work/out/batch-2/A Whole New World.pro
+- j-omega--Libraries--Songs--Come Thou Fount — 9 slides — j-omega/Libraries/Songs/Come Thou Fount.pro
+- j-omega--Libraries--Songs--You've Already Won - Db — 28 slides — j-omega/Libraries/Songs/You've Already Won - Db.pro
+- vifa--Libraries--🍕 X-tras--Pengumuman · NXGN Summer Camp 2023 — 16 slides — vifa/Libraries/🍕 X-tras/Pengumuman · NXGN Summer Camp 2023.pro
+- j-omega--Libraries--Songs--Creation Song (Glory To The Lamb) 1 — 7 slides — j-omega/Libraries/Songs/Creation Song (Glory To The Lamb) 1.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - I Wanna Testify, Just Negodu, Odogwu N'agha Dike N'agha — 19 slides — tochyjoe/DCHQ Songs v2 work/out/batch-37/Medley - I Wanna Testify, Just Negodu, Odogwu N'agha Dike N'agha.pro
+- tochyjoe--DCHQ Songs v2 work--out--fixed-notes--Medley- Come Let Us Adore Him, O Come All Ye Faithful, Joy to the World and More — 18 slides — tochyjoe/DCHQ Songs v2 work/out/fixed-notes/Medley- Come Let Us Adore Him, O Come All Ye Faithful, Joy to the World and More.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-17--I've Climbed the Mountains (Oluwatosin) — 16 slides — tochyjoe/DCHQ Songs v2 work/out/batch-17/I've Climbed the Mountains (Oluwatosin).pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - I've Got My Mind Made Up, Goodbye World, Born Again and more — 16 slides — tochyjoe/DCHQ Songs v2 work/out/batch-37/Medley - I've Got My Mind Made Up, Goodbye World, Born Again and more.pro
+- j-omega--Libraries--Songs--Thank You Jesus For The Blood - E — 27 slides — j-omega/Libraries/Songs/Thank You Jesus For The Blood - E.pro
+- j-omega--Libraries--Songs--Yet Not I But Through Christ In Me - E — 26 slides — j-omega/Libraries/Songs/Yet Not I But Through Christ In Me - E.pro
+- j-omega--Libraries--Songs--God Is Good All The Time — 25 slides — j-omega/Libraries/Songs/God Is Good All The Time.pro
+- j-omega--Libraries--Songs--Way Maker - G — 22 slides — j-omega/Libraries/Songs/Way Maker - G.pro
+- j-omega--Libraries--Songs--Glorious Day (Living He Loved Me) — 20 slides — j-omega/Libraries/Songs/Glorious Day (Living He Loved Me).pro
+- j-omega--Libraries--Songs--How Great Thou Art — 20 slides — j-omega/Libraries/Songs/How Great Thou Art.pro
+- tochyjoe--DCHQ Songs v2 work--out--fixed-notes--He's Able (Exceedingly, Abundantly) — 19 slides — tochyjoe/DCHQ Songs v2 work/out/fixed-notes/He's Able (Exceedingly, Abundantly).pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-5--Dominion Mandate Is Working — 17 slides — tochyjoe/DCHQ Songs v2 work/out/batch-5/Dominion Mandate Is Working.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-33--When I Look Around (Odogwu Wonder) — 16 slides — tochyjoe/DCHQ Songs v2 work/out/batch-33/When I Look Around (Odogwu Wonder).pro
+- j-omega--Libraries--Songs--Abide - Bb — 21 slides — j-omega/Libraries/Songs/Abide - Bb.pro
+- j-omega--Libraries--Songs--Build My Life - G — 16 slides — j-omega/Libraries/Songs/Build My Life - G.pro
+- j-omega--Libraries--Songs--How Firm A Foundation — 15 slides — j-omega/Libraries/Songs/How Firm A Foundation.pro
+- j-omega--Libraries--Songs--King Of Kings — 14 slides — j-omega/Libraries/Songs/King Of Kings.pro
+- j-omega--Libraries--Songs--Mary's Boy Child — 13 slides — j-omega/Libraries/Songs/Mary's Boy Child.pro
+- vifa--Libraries--🍕 X-tras--Countdown 3B (Middle, Huge, Agrandir Grand Heavy, ;s) — 1 slides — vifa/Libraries/🍕 X-tras/Countdown 3B (Middle, Huge, Agrandir Grand Heavy, ;s).pro
+- j-omega--Libraries--Songs--Goodness of God — 22 slides — j-omega/Libraries/Songs/Goodness of God.pro
+- j-omega--Libraries--Songs--Forever Reign — 18 slides — j-omega/Libraries/Songs/Forever Reign.pro
+- j-omega--Libraries--Songs--Mighty To Save — 17 slides — j-omega/Libraries/Songs/Mighty To Save.pro
+- j-omega--Libraries--Songs--This Is Amazing Grace — 17 slides — j-omega/Libraries/Songs/This Is Amazing Grace.pro
+- vifa--Libraries--🎶 Songs--Always On Time • 🇺🇸 + 🇮🇩 🗸 — 21 slides — vifa/Libraries/🎶 Songs/Always On Time • 🇺🇸 + 🇮🇩 🗸.pro
