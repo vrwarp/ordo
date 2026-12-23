@@ -561,6 +561,38 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     expect((cb.bitmap as unknown as Bm).tag).toBe('gpu-b');
   });
 
+  // close-016 r12: a GPU copy is GPU work of its own (upload, draw, and the frame after it drawn with the new image),
+  // queued in front of a GO's crossfade frames on a GPU that runs a few frames a second (r12 diag: the copy of the
+  // first GO's background made on the frame its fade ended, the screen still black 700 ms later). No copy while a layer
+  // fades or has a flip pending: the fade is drawn with the pictures as they came, and they are copied once it is done.
+  it('copies no picture while a layer fades or has a flip pending, and copies it once the fade is done', () => {
+    const { st, up } = uploader();
+    st.ready = true;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
+    const f = inputs();
+    const ls = f.layers[LAYER_INDEX.slide]!;
+    const a = bm('a');
+    ls.offer({ key: 'A', kind: SRC_BITMAP, bitmap: a as unknown as ImageBitmap });
+    ls.requestFlip('A', 100, 300, 0);
+    expect(ls.flipPending).toBe(true);
+    c.draw(f);
+    const b = bm('b');
+    const cb: StackContent<ImageBitmap> = { key: 'B', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
+    c.adopt(cb);
+    expect(st.copies, 'not while a flip is pending').toEqual([]);
+    f.layers[LAYER_INDEX.background]!.offer(cb);
+    c.copyPending(f);
+    expect(st.copies).toEqual([]);
+    ls.tick(100, 16);
+    expect(ls.fading).toBe(true);
+    c.copyPending(f);
+    expect(st.copies, 'not while a layer fades').toEqual([]);
+    ls.tick(500, 16);
+    expect(ls.fading).toBe(false);
+    c.copyPending(f);
+    expect(st.copies).toEqual(['b']);
+  });
+
   it('copies at once when the uploader is ready on arrival', () => {
     const { st, up } = uploader();
     st.ready = true;

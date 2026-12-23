@@ -188,6 +188,22 @@ export class Canvas2DCompositor implements Compositor {
   }
 
   /**
+   * close-016 r12: a layer fades or has a flip pending. A GPU copy is GPU work of its own (the upload, its draw, and the
+   * frame after it drawn with the new image) queued in front of a GO's crossfade frames on a GPU that runs a few frames
+   * a second (measured: the first GO's background copied on the frame its fade ended, the screen still black 700 ms
+   * later): no copy then; the fade is drawn with the pictures as they came, copied once it is done.
+   */
+  private fadesRunning(layers: readonly LayerStack<ImageBitmap>[] | null): boolean {
+    /* @hot */
+    if (!layers) return false;
+    for (let i = 0; i < layers.length; i++) {
+      const ls = layers[i]!;
+      if (ls.fading || ls.refading || ls.flipPending) return true;
+    }
+    return false;
+  }
+
+  /**
    * close-016 leak: fence the work another canvas of this thread queued to make `b` (a picture scaled on receipt,
    * prescale.ts): new frames wait for it as for the last frame, so that canvas's queue cannot grow behind the frames.
    */
@@ -205,8 +221,9 @@ export class Canvas2DCompositor implements Compositor {
   adopt(c: StackContent<ImageBitmap>): void {
     const u = this.assist.upload;
     if (!u || this.gpuGone) return;
-    // close-016 r12: no copy while the GPU runs a frame (it would wait on this thread): copied later (`copyPending`).
-    const idle = !this.gpuRunning();
+    // close-016 r12: no copy while the GPU runs a frame (it would wait on this thread) or a fade runs: copied later
+    // (`copyPending`).
+    const idle = !this.gpuRunning() && !this.fadesRunning(this.held);
     if (c.bitmap) {
       const g = idle && u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
@@ -302,7 +319,7 @@ export class Canvas2DCompositor implements Compositor {
     if (u.lost()) return this.restoreOriginals(f.layers);
     this.sweep();
     const q = this.pending;
-    if (q.length === 0 || !u.ready() || this.gpuRunning()) return false;
+    if (q.length === 0 || !u.ready() || this.gpuRunning() || this.fadesRunning(f.layers)) return false;
     while (q.length > 0) {
       const b = q.shift()!;
       if (b.width === 0) continue;
