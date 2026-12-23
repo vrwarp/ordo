@@ -58,13 +58,14 @@ function pixels(b: ImageBitmap): Uint8ClampedArray {
 }
 
 export async function runCopies(): Promise<CopyCase[]> {
-  const up = makeGpuUpload();
   const out: CopyCase[] = [];
   for (const [w, h] of [
     [1920, 1080],
     [37, 23],
     [3840, 2160],
   ] as const) {
+    // close-016 r14: an uploader is made at its pictures' size for good (never resized).
+    const up = makeGpuUpload(w, h);
     const src = memoryBitmap(w, h, w);
     const want = pixels(src);
     const copy = up?.copy(src) ?? null;

@@ -474,6 +474,7 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
       made: 0,
       lost: () => false,
       ready: () => true,
+      fits: () => true,
       copy: (b) => {
         const t = (b as unknown as Bm).tag;
         if (t === 'nocopy') return null;
@@ -563,9 +564,13 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
       made: 0,
       lost: () => st.lost,
       ready: () => st.ready,
+      // close-016 r14: a bitmap tagged 'strip' is not of the uploader's size.
+      fits: (b) => !(b as unknown as Bm).tag.startsWith('strip'),
       copy: (b) => {
         const t = (b as unknown as Bm).tag;
+        // Every copy asked for is recorded (a strip's too: the compositor must not ask, `fits`).
         st.copies.push(t);
+        if (t.startsWith('strip')) return null;
         return bm(`gpu-${t}`) as unknown as ImageBitmap;
       },
     };
@@ -622,6 +627,38 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     c.copyPending(f);
     expect(st.copies).toEqual(['kept', 'kept2']);
     expect(gone.closed).toBe(false);
+  });
+
+  // close-016 r14: the uploader's canvas is never resized (a resize waited 1.1-2.1 s on the GPU process while a video
+  // played, and past 3 s the render worker was restarted): a picture not of its size is held as it came, never copied
+  // and never queued for copyPending, whether the uploader is ready or not.
+  it('holds a picture not of the uploader size as it came: no copy on arrival, none queued for later', () => {
+    const { st, up } = uploader();
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
+    const f = inputs();
+    const base = bm('base');
+    const strip = bm('strip-over');
+    const scene: StackContent<ImageBitmap> = {
+      key: 's',
+      kind: SRC_SCENE,
+      bitmap: base as unknown as ImageBitmap,
+      over: strip as unknown as ImageBitmap,
+    };
+    st.ready = true;
+    c.adopt(scene);
+    expect((scene.bitmap as unknown as Bm).tag).toBe('gpu-base');
+    expect(scene.over).toBe(strip);
+    const late = bm('strip-late');
+    st.ready = false;
+    c.adopt({ key: 'l', kind: SRC_BITMAP, bitmap: late as unknown as ImageBitmap });
+    f.layers[1]!.offer(scene);
+    f.layers[2]!.offer({ key: 'l', kind: SRC_BITMAP, bitmap: late as unknown as ImageBitmap });
+    st.ready = true;
+    c.copyPending(f);
+    c.copyPending(f);
+    expect(st.copies).toEqual(['base']);
+    expect([strip.closed, late.closed]).toEqual([false, false]);
+    expect(c.keptOriginals()).toBe(1);
   });
 
   // close-016 r12 (owner 2026-12-22T15:24Z "Ship 4K as a known limit": arm N 1080 must pass its 680 MB ceiling): a
@@ -815,18 +852,20 @@ describe('the switches (close-016 leak)', () => {
         made.push('fence');
         return {} as GpuFence;
       },
-      upload: () => {
-        made.push('upload');
+      upload: (w: number, h: number) => {
+        made.push(`upload ${w}x${h}`);
         return {} as GpuUpload;
       },
     };
-    const cv = {} as OffscreenCanvas;
+    const cv = { width: 1920, height: 1080 } as OffscreenCanvas;
     const on = gpuAssistFor(cv, {}, make);
     expect(on.fence).not.toBeNull();
     expect(on.upload).not.toBeNull();
     expect(on.side).not.toBeNull();
     const off = gpuAssistFor(cv, { gpuFence: false, gpuUpload: false }, make);
     expect(off).toEqual({ fence: null, upload: null, side: null });
-    expect(made).toEqual(['fence', 'upload', 'fence']);
+    // close-016 r14: the uploader is made at the size the window's pictures arrive at (1920 wide at most).
+    gpuAssistFor(cv, { gpuFence: false, width: 3840, height: 2160 }, make);
+    expect(made).toEqual(['fence', 'upload 1920x1080', 'fence', 'upload 1920x1080']);
   });
 });

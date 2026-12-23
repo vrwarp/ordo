@@ -207,14 +207,16 @@ export class Canvas2DCompositor implements Compositor {
   adopt(c: StackContent<ImageBitmap>): void {
     const u = this.assist.upload;
     if (!u || this.gpuGone) return;
-    if (c.bitmap) {
+    // close-016 r14: only a picture of the uploader's size is copied (`GpuUpload.fits`: its canvas is never resized, a
+    // resize waits on the GPU process); any other is held as it came (0.15.0), never queued for later.
+    if (c.bitmap && u.fits(c.bitmap)) {
       const g = u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
         this.keep(g, c.bitmap);
         c.bitmap = g;
       } else this.later(c.bitmap);
     }
-    if (c.over) {
+    if (c.over && u.fits(c.over)) {
       const g = u.ready() ? u.copy(c.over) : null;
       if (g) {
         this.keep(g, c.over);

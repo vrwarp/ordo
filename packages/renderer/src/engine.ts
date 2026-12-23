@@ -9,7 +9,7 @@ import {
 } from './compositor.ts';
 import { FrameRing } from './frame-ring.ts';
 import { GPU_FENCE_ON, type GpuFence, makeGpuFence } from './gpu-fence.ts';
-import { GPU_UPLOAD_ON, type GpuUpload, makeGpuUpload } from './gpu-upload.ts';
+import { GPU_UPLOAD_ON, type GpuUpload, makeGpuUpload, uploadSize } from './gpu-upload.ts';
 import { type GpuInit, createGpuCompositor } from './gpu.ts';
 import type { RenderTelemetry } from './health.ts';
 import type { HeldKeys } from './messages.ts';
@@ -101,16 +101,20 @@ export type EngineOptions = {
  */
 export function gpuAssistFor(
   canvas: OffscreenCanvas,
-  opts: { gpuFence?: boolean; gpuUpload?: boolean },
-  make: { fence(c: OffscreenCanvas): GpuFence | null; upload(): GpuUpload | null } = {
+  opts: { gpuFence?: boolean; gpuUpload?: boolean; width?: number; height?: number },
+  make: { fence(c: OffscreenCanvas): GpuFence | null; upload(w: number, h: number): GpuUpload | null } = {
     fence: makeGpuFence,
     upload: makeGpuUpload,
   },
 ): GpuAssist {
   const fenced = opts.gpuFence ?? GPU_FENCE_ON;
+  // close-016 r14: the uploader is made at the size the window's full pictures arrive at, for good (`uploadSize`).
   return {
     fence: fenced ? make.fence(canvas) : null,
-    upload: (opts.gpuUpload ?? GPU_UPLOAD_ON) ? make.upload() : null,
+    upload:
+      (opts.gpuUpload ?? GPU_UPLOAD_ON)
+        ? make.upload(...uploadSize(opts.width ?? canvas.width, opts.height ?? canvas.height))
+        : null,
     side: fenced ? make.fence(canvas) : null,
   };
 }
