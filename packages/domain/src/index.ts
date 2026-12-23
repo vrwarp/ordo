@@ -32,3 +32,4 @@ export * from './rasterEdit.ts';
 export * from './pictureFx.ts';
 export * from './liveBentPictures.ts';
 export * from './textOverflow.ts';
+export * from './standins.ts';

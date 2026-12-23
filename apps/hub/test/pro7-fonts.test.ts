@@ -105,6 +105,23 @@ describe('pro7FontReport', () => {
     expect(report(['Liberation Serif']).missingFonts).toEqual(['Helvetica']);
   });
 
+  it('a family with a font match stays missing; its line says what draws it', () => {
+    const matched = (family: string) => ({ avenir: 'Geom', georgia: 'Gelasio' })[family.toLowerCase()];
+    const r = pro7FontReport({
+      fonts: [font('Avenir', ['Avenir-Book'], 2, 1), font('Georgia'), font('Optima')],
+      presentations: [deck(box('Avenir', ['Liberation Sans']), box('Georgia'), box('Optima'))],
+      library: LIBERATION,
+      matched,
+    });
+    expect(r.missingFonts).toEqual(['Avenir', 'Georgia', 'Optima']);
+    expect(r.log.map((l) => l.message)).toEqual([
+      'font not available: Avenir (Avenir-Book), 2 text boxes in 1 presentation; drawn with Geom, its match, line breaks may differ. Upload the font.',
+      // Gelasio has Georgia's widths
+      'font not available: Georgia, 1 text box in 1 presentation; drawn with Gelasio, its match, same line breaks. Upload the font.',
+      'font not available: Optima, 1 text box in 1 presentation; drawn with another font, line breaks may differ. Upload the font.',
+    ]);
+  });
+
   it('cleans names, ignores case, and bounds the lists', () => {
     const r = pro7FontReport({
       fonts: [
@@ -219,6 +236,23 @@ describe('the pro7-import job', () => {
     expect(fetched).toEqual([]);
     expect(hub.jobs.list().some((j) => j.kind === 'font-google')).toBe(false);
 
+    // its match draws Avenir: still missing, and the log says so
+    hub.lib.replaceStandIns('Avenir', [
+      {
+        family: 'Avenir',
+        weight: 400,
+        style: 'normal',
+        file: { hash: 'e'.repeat(64), bytes: 3, mime: 'font/woff2', path: `fonts/${'e'.repeat(64)}.woff2` },
+        source: 'google',
+        standIn: { family: 'Geom', weight: 300 },
+      },
+    ]);
+    const matched = await run();
+    expect(matched.result).toMatchObject({ missingFonts: ['Avenir', 'Jost'] });
+    expect(matched.log.join('\n')).toMatch(
+      /not available: Avenir .*; drawn with Geom, its match, line breaks/,
+    );
+
     add('Avenir');
     add('Jost');
     const again = await run();
@@ -282,6 +316,16 @@ describe("the demo's service-worker hub", () => {
       expect(job.log.join('\n')).toContain(
         '[warn] font not available: Avenir (Avenir-Book), 2 text boxes in 1 presentation; drawn with Liberation Sans',
       );
+      // no font matches either: it says so by leaving the capability out
+      const caps = await handle(new Request('https://demo.invalid/ordo/api/v1/capabilities'));
+      expect(await caps.json()).not.toHaveProperty('fontMatches');
+      const ask = await handle(
+        new Request('https://demo.invalid/ordo/api/v1/fonts/matches', {
+          method: 'POST',
+          body: JSON.stringify({ families: ['Avenir'] }),
+        }),
+      );
+      expect(ask.ok).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }

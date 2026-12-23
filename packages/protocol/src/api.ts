@@ -81,6 +81,8 @@ export type Job = {
    * Reaches clients in `library.delta` job changes.
    */
   waiting?: 'service';
+  /** A `FONT_MATCH_JOB`: the missing family it adds the match of, as the table spells it. Absent on every other kind. */
+  family?: string;
 };
 
 /** GET /library/snapshot */
@@ -176,9 +178,36 @@ export type ManifestRes = {
 /** GET /fonts/google/search?q= */
 export type GoogleFontFamily = { family: string; category?: string; variants?: string[] };
 
+export const FontMatchesReq = z
+  .object({ families: z.array(z.string().min(1).max(300)).min(1).max(50) })
+  .strict();
+export type FontMatchesReq = z.infer<typeof FontMatchesReq>;
+
+/** One asked family: 'ready' (every face is there), 'queued' (`job` adds them) or 'unknown' (the table has none). */
+export type FontMatchAnswer = { family: string; state: 'ready' | 'queued' | 'unknown'; job?: Job };
+/** In the order of `FontMatchesReq.families`, each `family` as it was asked. */
+export type FontMatchesRes = FontMatchAnswer[];
+
+export const FONT_MATCH_JOB = 'font-match';
+/** Why a match cannot be added or removed during a service: the hub's 423 and the operator's note. */
+export const FONTS_LIVE_MESSAGE = 'A service is running. Fonts can be changed after it ends.';
+
 /** POST /media (multipart field "file", optional fields name, isBackground) -> Media */
 /** POST /fonts/upload (multipart "file") -> Font[] */
 /** POST /fonts/google { family } -> Job */
+/**
+ * Font matches (`@ordo/domain` standins.ts), only on a hub that reports `HubCapabilities.fontMatches`:
+ *
+ * POST /fonts/matches FontMatchesReq -> 202 FontMatchesRes. The client names the missing families only; the hub looks
+ *   their matches up. One light job per family (kind `FONT_MATCH_JOB`); one already queued or running is answered again.
+ * DELETE /fonts/matches/:family -> 204, or 404 when no match is in use or being added for the family. A queued or
+ *   running job of the family is withdrawn: it ends 'done' with the result { family, faces: 0, removed: true }.
+ *
+ * GET /jobs lists every queued or running match job, each with its `Job.family`. During a service it is 'queued', and
+ * starts when the service ends.
+ *
+ * Both answer 423 (`FONTS_LIVE_MESSAGE`) while a service runs. DELETE /fonts/:id of a match's row answers 409.
+ */
 /** POST /import/pro7 (multipart "file" .pro/.probundle/.proplaylist/.zip, or JSON { path }) -> Job */
 /** POST /import/songselect (multipart "file" or JSON { text, title? }) -> Presentation */
 /**
@@ -362,6 +391,8 @@ export const HubCapabilities = z.object({
    * before it; a bad value is absent (its own `.catch`, so it never resets a sibling).
    */
   embeddedFonts: z.object({ hub: z.boolean(), browser: z.boolean() }).optional().catch(undefined),
+  /** The hub adds and removes font matches (POST /fonts/matches). Absent (an older hub, the demo): none are offered. */
+  fontMatches: z.literal(true).optional().catch(undefined),
 });
 export type HubCapabilities = z.infer<typeof HubCapabilities>;
 
@@ -385,6 +416,7 @@ export const ROUTES = {
   playlists: '/playlists',
   media: '/media',
   fonts: '/fonts',
+  fontMatches: '/fonts/matches',
   themes: '/themes',
   folders: '/folders',
   settings: '/settings',

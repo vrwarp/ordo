@@ -1,0 +1,79 @@
+import type { Font } from '@ordo/domain';
+
+/*
+ * Which families share their advance widths, and what a stand-in row (`Font.standIn`) tells a drawer. Apart from
+ * fonts.ts so that a page that only passes faces on (fontLoads, the stage) does not carry the resolver.
+ */
+
+/**
+ * Families whose faces have the same advance widths: one draws another's text without moving a line break
+ * (fontconfig's 30-metric-aliases.conf, the bundled substitutes of design/27 §10). Calibri Light is not
+ * Calibri's: Carlito stands in for it only as the nearest face.
+ */
+export const METRIC_FAMILIES: readonly (readonly string[])[] = [
+  [
+    'Arial',
+    'Helvetica',
+    'Liberation Sans',
+    'Arimo',
+    'Albany',
+    'Albany AMT',
+    'Nimbus Sans',
+    'Nimbus Sans L',
+    'TeX Gyre Heros',
+  ],
+  ['Arial Narrow', 'Helvetica Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', 'TeX Gyre Heros Cn'],
+  [
+    'Times New Roman',
+    'Times',
+    'Liberation Serif',
+    'Tinos',
+    'Thorndale',
+    'Thorndale AMT',
+    'Nimbus Roman',
+    'Nimbus Roman No9 L',
+    'TeX Gyre Termes',
+  ],
+  [
+    'Courier New',
+    'Courier',
+    'Liberation Mono',
+    'Cousine',
+    'Cumberland',
+    'Cumberland AMT',
+    'Nimbus Mono PS',
+    'Nimbus Mono L',
+    'TeX Gyre Cursor',
+  ],
+  ['Calibri', 'Carlito'],
+  ['Cambria', 'Caladea'],
+  ['Georgia', 'Gelasio'],
+];
+
+const metricGroup = new Map<string, number>();
+METRIC_FAMILIES.forEach((g, i) => {
+  for (const f of g) metricGroup.set(f.toLowerCase(), i);
+});
+
+/** Whether a face of family `face` draws text of family `family` with the same widths (case-insensitive). */
+export function metricCompatible(family: string, face: string): boolean {
+  const a = family.trim().toLowerCase();
+  const b = face.trim().toLowerCase();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const g = metricGroup.get(a);
+  return g !== undefined && g === metricGroup.get(b);
+}
+
+/** The fields of a stand-in's face a drawer needs (`FontFile`, `FontLoad` and the workers' own font messages). */
+export type StandInFields = { standIn?: true; substitute?: true };
+
+/**
+ * What a library row adds to the face a drawer registers for it: nothing for a font of its own; for a stand-in
+ * (`Font.standIn`) `standIn`, and `substitute` unless its face has the missing family's widths (Gelasio for Georgia).
+ * Every mapper of a `Font` to a drawer's face spreads it, over `visibleFonts(...)` of the whole list.
+ */
+export function standInFields(f: Pick<Font, 'family' | 'standIn'>): StandInFields {
+  if (!f.standIn) return {};
+  return { standIn: true, ...(metricCompatible(f.family, f.standIn.family) ? {} : { substitute: true }) };
+}

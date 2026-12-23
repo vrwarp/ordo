@@ -120,6 +120,64 @@ export function metricTables(buf: Uint8Array): Map<string, Buffer> {
   return out;
 }
 
+/** A WOFF2's table directory (stored uncompressed) and where its compressed data starts. */
+function woff2Directory(b: Buffer): {
+  entries: { tag: string; length: number; transformed: boolean }[];
+  end: number;
+} {
+  const num = b.readUInt16BE(12);
+  checkCount(num);
+  let p = 48;
+  const readBase128 = (): number => {
+    let v = 0;
+    for (let i = 0; i < 5; i++) {
+      const byte = b[p++]!;
+      v = v * 128 + (byte & 0x7f);
+      if (!(byte & 0x80)) return v;
+    }
+    throw new Error('bad UIntBase128');
+  };
+  const entries: { tag: string; length: number; transformed: boolean }[] = [];
+  for (let i = 0; i < num; i++) {
+    const flags = b[p++]!;
+    const idx = flags & 0x3f;
+    let t: string;
+    if (idx === 63) {
+      t = tag(b, p);
+      p += 4;
+    } else t = WOFF2_TAGS[idx] ?? '????';
+    const version = (flags >> 6) & 3;
+    const origLength = readBase128();
+    const transformed = t === 'glyf' || t === 'loca' ? version !== 3 : version !== 0;
+    const length = transformed ? readBase128() : origLength;
+    entries.push({ tag: t, length, transformed });
+  }
+  return { entries, end: p };
+}
+
+/**
+ * Whether a TTF, OTF, WOFF or WOFF2 is a variable font (it has an `fvar` table), from its table directory alone:
+ * nothing is inflated. Throws when the directory cannot be read or a WOFF2 is cut short.
+ */
+export function isVariableFont(buf: Uint8Array): boolean {
+  const b = Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength);
+  const sig = tag(b, 0);
+  if (sig === 'ttcf' || (sig === 'wOF2' && b.readUInt32BE(4) === 0x74746366))
+    throw new Error('font collections are not supported');
+  if (sig === 'wOF2') {
+    // The header holds the file's length: a shorter file is one whose download broke off.
+    if (b.length < 48 || b.readUInt32BE(8) !== b.length) throw new Error('font file is cut short');
+    return woff2Directory(b).entries.some((e) => e.tag === 'fvar');
+  }
+  const [count, first, size] = sig === 'wOFF' ? [12, 44, 20] : [4, 12, 16];
+  const num = b.readUInt16BE(count);
+  checkCount(num);
+  // A directory cut short is unreadable, not a font without the table.
+  if (first + num * size > b.length) throw new Error('font table directory is cut short');
+  for (let i = 0; i < num; i++) if (tag(b, first + i * size) === 'fvar') return true;
+  return false;
+}
+
 /**
  * The tables of `want` (WOFF2 tables of `plainOnly` only when stored without a transform). A table of
  * `optional` over `FONT_LIMITS.maxTableBytes` is left out; any other one throws.
@@ -154,34 +212,8 @@ function tablesOf(
   if (sig === 'wOF2') {
     // Collection directories are not supported (single fonts only).
     if (b.readUInt32BE(4) === 0x74746366) throw new Error('font collections are not supported');
-    const num = b.readUInt16BE(12);
-    checkCount(num);
     const totalCompressed = b.readUInt32BE(20);
-    let p = 48;
-    const readBase128 = (): number => {
-      let v = 0;
-      for (let i = 0; i < 5; i++) {
-        const byte = b[p++]!;
-        v = v * 128 + (byte & 0x7f);
-        if (!(byte & 0x80)) return v;
-      }
-      throw new Error('bad UIntBase128');
-    };
-    const entries: { tag: string; length: number; transformed: boolean }[] = [];
-    for (let i = 0; i < num; i++) {
-      const flags = b[p++]!;
-      const idx = flags & 0x3f;
-      let t: string;
-      if (idx === 63) {
-        t = tag(b, p);
-        p += 4;
-      } else t = WOFF2_TAGS[idx] ?? '????';
-      const version = (flags >> 6) & 3;
-      const origLength = readBase128();
-      const transformed = t === 'glyf' || t === 'loca' ? version !== 3 : version !== 0;
-      const length = transformed ? readBase128() : origLength;
-      entries.push({ tag: t, length, transformed });
-    }
+    const { entries, end: p } = woff2Directory(b);
     const total = entries.reduce((n, e) => n + e.length, 0);
     if (total > FONT_LIMITS.maxWoff2Bytes)
       throw new Error(`font tables total ${total} bytes; the limit is ${FONT_LIMITS.maxWoff2Bytes}`);

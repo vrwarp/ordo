@@ -20,10 +20,11 @@ actually draw in `../renderings/`, and which freely licensed font comes closest 
 3. **These matches reproduce the renderings. They are not advice for a church's screens.** A church that
    owns TeX Gyre Adventor sees TeX Gyre Adventor. An import must keep the file's own font name and use
    a stand-in only when that font is missing.
-4. **Nothing in the product reads this folder.** Whether to adopt a match in the importer
-   (`standInsOf` in `packages/importers/src/fontname.ts`) or in `tools/pro7-fidelity` is a separate decision.
+4. **The product uses some of these matches, chosen again by drawing** ("What the product uses" below). Its table is
+   `FONT_MATCHES` in `packages/domain/src/standins.ts`, and the hub downloads the files from Google Fonts. Nothing in the
+   product reads this folder.
 
-## Matches
+## Closest by width and shape
 
 Width error is the mean line-width error at the same font size. Overlap is how much of each word's ink
 coincides with the rendering; even a font with identical widths only reaches about 0.75 to 0.85 here.
@@ -48,10 +49,49 @@ coincides with the rendering; even a font with identical widths only reaches abo
 Helvetica Neue Light, Light Italic, Thin and UltraLight are in the CSV. They rest on one to three lines each,
 and UltraLight has no good match.
 
+## What the product uses
+
+The picks above compare single lines of text. On 2026-12-23 the candidates were also drawn by ordo itself, with whole slides
+compared with ProPresenter's (the ink score of `tools/pro7-fidelity`, 100 = identical, over the slides that use the face).
+That is what a church sees, wrapping, size and stroke included, so it decided:
+
+| Missing font | Before | The product's match | Others tried | Slides |
+|---|---|---|---|---|
+| Avenir Book | 88.6 | **Geom 300: 92.7** | Lato 400 90.4 | 162 |
+| Avenir Black | 65.1 | **Nunito Sans 800: 74.6** | Kumbh Sans 800 80.9, 700 76.7; Geom 700 77.0, 800 66.4 | 1 |
+| Avenir Heavy | 69.6 | **Nunito Sans 800: 67.4** | Kumbh Sans 800 59.4, 700 59.5; Geom 700 57.4, 800 57.8 | 3 |
+| Futura Medium | 43.1 | **Jost 500: 65.0** | Jost 600 58.9, 400 44.3 | 15 |
+| Futura Bold | 41.9 | **Poppins 800: 52.2** | Poppins 700 48.1, 600 42.9; Jost 800 44.1, 700 41.9 | 5 |
+| Comic Sans MS Bold | 62.6 | **Comic Relief 700: 89.7** | | 26 |
+| Apple SD Gothic Neo Bold | 46.2 | **Asta Sans 700: 65.5** | | 18 |
+| Georgia | 75.1 | **Gelasio 400: 86.7** | | 1 |
+| Century Gothic Bold | 65.1 | none | Momo Trust Sans 700 66.2, 600 65.5; four others lower | 4 |
+
+The product's column was measured again with all its matches in one run. The 11 slides with both Futura faces, left out
+above, went from 77.5 to 81.0.
+
+Where it differs from the first table:
+
+- **Futura Medium is Jost 500, not 600.** 600 has the nearer widths, 500 the truer stroke, and on whole
+  slides the stroke counts more.
+- **Avenir's heavy weights are Nunito Sans 800, not Kumbh Sans 800.** One face serves Heavy and Black. Kumbh Sans is best for
+  Black (1 slide) and much worse than Liberation Sans for Heavy (3 slides). Nunito Sans gains on Black and loses little on
+  Heavy. Without a heavy face the browser would thicken Geom 300.
+- **Century Gothic has none.** One point is not worth another font on every screen.
+- **Not measured, taken because the family's other weight was:** Comic Relief 400, Asta Sans 400 and Gelasio 700.
+- **Not used:** the Hebrew, Arabic and Helvetica Neue Light rows.
+
+Four of the nine rows rest on one to four slides.
+
 ## Traps when using them
 
+- **Use one static file per weight.** The variable files here (`Geom[wght].ttf`) are for looking at. Registered as one face,
+  such a file is drawn at the weight it is labelled with: Geom registered as Avenir 400 comes out as Geom 400, not the 300 that
+  matches. Google's CSS sets the same trap: asked for two weights (`family=Geom:wght@300;800`) it returns one variable
+  file for both; asked for one (`family=Geom:wght@300`), a static file. So ask for each weight by itself.
+  `tools/pro7-fidelity --extra-faces` refuses a variable font.
 - **Map weights explicitly.** The matching weight is often not the one the name suggests: Avenir Book is
-  Geom 300, Futura Medium is Jost 600, Century Gothic Bold is Momo Trust Sans 600.
+  Geom 300; by width, Futura Medium is Jost 600 and Century Gothic Bold is Momo Trust Sans 600.
 - **Hebrew order.** Liberation Sans has its own Hebrew letters, about 10 % too wide. A better Hebrew font
   only works if it comes before Liberation Sans in the fallback list.
 - **Secular One has one weight, labelled 400, that already looks bold.** Asking for bold may add fake bold.
@@ -59,15 +99,15 @@ and UltraLight has no good match.
 - **Avenir Book was only ever drawn in capitals.** Its lowercase is untested. Lato 400 (`files/lato`) is the
   runner-up: same overlap, 1.5 % narrow, 7 changed line breaks against Geom's 4 in 158 boxes (Liberation
   Sans: 13).
-- **Futura.** Jost 500 has the truer stroke but runs 3.6 % narrow. For Futura Bold in capitals Jost 800 is
-  closer than Poppins; in lowercase its letters are too small.
+- **Futura.** Jost 500 has the truer stroke but runs 3.6 % narrow; drawn on whole slides it wins. For Futura Bold in
+  capitals Jost 800 is closer than Poppins; in lowercase its letters are too small.
 - **Century Gothic:** URW Gothic Demi is far closer (0.4 %, overlap .80) but is not on Google Fonts, so it is
   not stored here.
 - **Arabic:** no Google font has the right letter shapes. Mirza gives the right widths, and 8 of 40 verses
   break differently against 33 with Noto Naskh Arabic. The full stop on the other side is not a font matter:
   it is an accepted difference (`docs/design/20-importers.md`).
 - **Never drawn here:** regular Century Gothic and regular Comic Sans. Comic Relief 400 is stored as the
-  natural choice for the latter, unmeasured.
+  natural choice for the latter, unmeasured; the product uses it.
 - **Tinos is not stored**, because Google publishes no licence file beside it. Use Liberation Serif, the
   same design (Debian/Ubuntu `fonts-liberation2`).
 
@@ -81,6 +121,8 @@ and UltraLight has no good match.
    candidates were the families tagged with that script.
 4. A second pass measured the lines again with separate code. Where there were enough lines it chose on half of
    the decks and tested on the other half, and it replaced three of the first picks.
+5. Ink scores: `tools/pro7-fidelity` drew the reference decks with a static file of each candidate under the missing font's
+   name (its `--extra-faces` option). The candidates were chosen and scored on the same slides.
 
 Limits: one Mac, ProPresenter 22.0.1. Which face macOS used for the Hebrew and Arabic letters is inferred from line
 height and shape. Some Helvetica substitutions were judged by eye; the CSV notes say which.
@@ -97,5 +139,7 @@ height and shape. Some Helvetica substitutions were judged by eye; the CSV notes
 | `stand_in_*` | the same for the stand-in at the time (December 2026) |
 | `overlap`, `stand_in_overlap` | whole-word ink overlap, 1 = identical |
 | `confidence`, `note` | how far to trust the row, and why |
+| `product_match` | what the product draws the font with, once a user adds the match; `none` = tried and rejected; empty = not considered |
+| `ink_stand_in`, `ink_product_match`, `ink_slides` | ink score of whole slides with the stand-in and with that match (for `none`, with the best candidate), and how many slides |
 
 An empty number means it was not measured.

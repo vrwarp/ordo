@@ -127,9 +127,12 @@ import { APP_VERSION } from './index.ts';
 // TextStyle.outline.join and .cast (a run's outline too), TextStyle.paintSpan and TextStyle.overflow. A 0.15.0 build strips
 // them on a re-save and draws round corners, the glyphs' own shadow, a gradient over the box and unclipped text; nothing
 // else is lost. The pull request's one bump, its last commit, covers it: a tab still running 0.15.0 must reload.
+// Font matches, recorded on their branch at the UNCHANGED version 0.15.0: schemas.ts adds FontStandIn and the optional
+// Font.standIn (`.catch(undefined)`; the hub keeps such rows in a table of their own, which 0.15.0 never reads). A 0.15.0
+// tab strips it and draws the row as the family's own face. The pull request's one bump, its last commit, covers it.
 const RECORDED = {
   version: '0.15.0',
-  digest: 'f5f491fd31616059681d877838406abb75cd6ab3544dbc13b11f5567e9b606b3',
+  digest: '0414f4542a5b80dc6295281fe305639944e45cc017f4465eabbd3a682e529cd5',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

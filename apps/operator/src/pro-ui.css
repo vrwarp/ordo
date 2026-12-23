@@ -2174,3 +2174,74 @@
   background: rgba(59, 130, 246, 0.14);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+
+/* ---- Font matches: a list of missing fonts, and a button that waits without leaving the focus order ---- */
+.font-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.font-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.font-rows > li:first-child {
+  border-top: 1px solid var(--line);
+}
+.font-rows > li > span {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.font-rows > li > button {
+  flex: none;
+}
+.font-rows > li > .banner,
+.font-rows > li > .progress {
+  flex: 1 0 100%;
+}
+@media (pointer: coarse) {
+  button.font-match {
+    min-height: 44px;
+  }
+}
+button.font-match[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The Fonts page's matched and missing families: a list row that is not itself a button. */
+.studio-list-row.font-row {
+  cursor: default;
+  flex-wrap: wrap;
+}
+.studio-list-row.font-row:not(.sel):hover {
+  background: transparent;
+}
+.font-row > .banner,
+.font-row > .progress {
+  flex: 1 0 100%;
+}
+.studio-list-row .font-row-main {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.studio-list-row .font-row-main:hover {
+  background: transparent;
+}
+.font-section-note {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}

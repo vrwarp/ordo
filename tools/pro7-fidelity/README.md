@@ -39,6 +39,7 @@ Paths are relative to where `pnpm` was started. Needs fontconfig (`fc-match`), t
 | `--max-slide-drop`, `--max-deck-drop`         | SSIM a slide (0.005) and a deck's mean (0.002) may lose.                                               |
 | `--max-slide-ink-drop`, `--max-deck-ink-drop` | The same for the ink score (0.03, 0.01).                                                               |
 | `--require-gain`                              | Fail unless one of the two means rose.                                                                 |
+| `--extra-faces <json>`                        | Draw families with faces you name, to try a font (below). Refuses `--write-baseline`.                  |
 
 The run fails (exit 1) when a deck cannot be read, imported or drawn, with or without `--ratchet`.
 
@@ -113,6 +114,23 @@ importer writes, as on an output; the tool never puts a face in the place of a w
 
 Bold is drawn only where the importer says so. macOS faces with no equal here (Futura, Avenir) are listed in the report:
 part of their loss is the font's. The other two modes keep registering one regular face per family.
+
+### Trying a font
+
+`--extra-faces` measures what a font match would do (`FONT_MATCHES` in `packages/domain/src/standins.ts`). The file is a list
+of faces, each registered under the name of the family it would draw; `file` is absolute or relative to the list:
+
+```json
+[{ "family": "Avenir", "weight": 400, "style": "normal", "file": "fonts/Geom-300.ttf" }]
+```
+
+`unicodeRange` (CSS) is optional and keeps a face to some characters. A deck gets the faces of the families its text asks
+for, beside those the machine has, marked as another family's (`substitute`), as the product marks a match. Compare the
+`summary.json` of two runs, one without the option. The families stay in the report's list of substituted ones, the decks'
+fingerprints change, and `--write-baseline` is refused: a baseline says what the import draws by itself.
+
+Use one static file per weight. A variable font is refused: it is drawn at the weight it is registered with, so Geom as
+Avenir 400 would be Geom 400 and not 300.
 
 ## Baseline
 

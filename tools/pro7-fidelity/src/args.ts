@@ -9,6 +9,8 @@ export type ReferenceArgs = {
   maxDeckDrop?: number;
   maxSlideInkDrop?: number;
   maxDeckInkDrop?: number;
+  /** `--extra-faces`: a JSON list of faces to try (`extra-faces.ts`). */
+  extraFaces?: string;
 };
 
 export type Pro7FidelityArgs = {
@@ -139,6 +141,11 @@ export function parseArgs(argv: readonly string[], env?: NodeJS.ProcessEnv): Pro
       else if (flag === '--max-slides') ref.maxSlides = positive(flag, val);
       else if (flag === '--max-slide-ink-drop') ref.maxSlideInkDrop = share(flag, val);
       else ref.maxDeckInkDrop = share(flag, val);
+    } else if (arg === '--extra-faces' || arg.startsWith('--extra-faces=')) {
+      const val = arg === '--extra-faces' ? argv[i++] : arg.slice('--extra-faces='.length);
+      if (!val || val.startsWith('--')) throw new Error('--extra-faces takes a JSON file');
+      ref.extraFaces = val;
+      refOnly = '--extra-faces';
     } else if (arg === '--corpus') {
       corpusExplicit = true;
     } else if (arg === '--no-corpus') {
@@ -200,6 +207,8 @@ export function parseArgs(argv: readonly string[], env?: NodeJS.ProcessEnv): Pro
   if (refOnly && !reference) throw new Error(`${refOnly} belongs to --reference`);
   if (reference && (corpusExplicit || argv.some((a) => a.startsWith('--sample-dir'))))
     throw new Error('--reference runs alone: not with --corpus or --sample-dir');
+  if (ref.extraFaces && writeBaselinePath)
+    throw new Error('--extra-faces is for trying a font: not with --write-baseline');
   // A sample folder from the environment does not turn a reference run into a sample run.
   if (reference) sampleDir = undefined;
   const corpus = !reference && (corpusExplicit ?? sampleDir === undefined);

@@ -170,8 +170,9 @@ the route accepts (design/28 §3.2); a capped session below it gets 403 `cap`.
 | `GET /media/:id`, `PUT /media/:id`, `DELETE /media/:id`                                                                | edit                     | view (GET), light (PUT; per field), full (DELETE)           | Metadata; `DELETE` of media that stored presentations or playlists use answers 409 `media_in_use` naming them (`presentations`, `playlists`), unless `?force=1`. From a capped session `PUT` changes name and tags only (`loop`, `isBackground`, `audio`: 403 `cap` with `field`)                               |
 | `GET /files/:hash`                                                                                                     | output token or any role | view                                                        | Content-addressed file delivery with long cache headers and range support; an SVG as `Content-Disposition: attachment` (design/21)                                                                                                                                                                              |
 | `POST /fonts/upload`, `POST /fonts/google { family }`, `GET /fonts`                                                    | edit                     | full (`GET /fonts`: view)                                   | Fonts. `DELETE /fonts/:id` of a face the live playlist draws with answers 423 "This font is used by the live playlist" (design/28 P0; the live process reports the frozen copy's font ids with its locks, as for media)                                                                                         |
+| `POST /fonts/matches { families }`, `DELETE /fonts/matches/:family`                                                    | edit                     | full                                                        | Font matches ("Font matches" below): add the match of each missing family (1 to 50 names), or remove one and withdraw its job. The first answers per family `ready`, `queued` with its job, or `unknown`; the second 204, or 404 with neither. 423 while a service is live                                      |
 | `POST /import/pro7` (zip or NAS path), `POST /import/songselect` (file or text), `POST /import/document` (pptx or pdf) | edit                     | full                                                        | Import jobs; return a job id. `document`: form field `renderer`, `native` by default (editable slides, `pptx-native`, design/27), `libreoffice` or `pptx-preview` (page pictures); native options `extendBackgrounds`, `transitionSounds` (`1`/`0`)                                                             |
-| `GET /jobs/:id`                                                                                                        | edit                     | full                                                        | Job state and log                                                                                                                                                                                                                                                                                               |
+| `GET /jobs`, `GET /jobs/:id`                                                                                           | edit                     | full                                                        | Job state and log. The list has the newest jobs and every font match still to be added; a `font-match` job names its `family`                                                                                                                                                                                   |
 | `POST /presentations/:id/pptx-reference`                                                                               | edit                     | full                                                        | 'Show PowerPoint picture': queues `pptx-reference` (design/27 §5); body `{ showPicture? }` (slide ids switched to the picture, ≤ 5,000; absent: all); 423 while live                                                                                                                                            |
 | `GET /presentations/:id/pptx-reimport`, `POST /presentations/:id/pptx-reimport`                                        | edit                     | full                                                        | 'Re-import from PowerPoint' (design/27 §11): `GET` answers the plan (each slide's kind and action, nothing written); `POST` queues `pptx-reimport` (202) with `{ slideIds?, reset?, keep? }` (strict, ≤ 5,000 ids each); 400 `no_pptx` without a stored deck, 423 while live                                    |
 | `POST /presentations/:id/slides/:slideId/make-editable`                                                                | edit                     | full                                                        | 'Make editable' on an imported page: a legacy PowerPoint page or a native import's LibreOffice page whose deck is stored is rebuilt (202, the `pptx-reimport` job of that slide; a page again gets its text boxes); any other page (a PDF, a deck gone) gets text boxes over its picture (200); 423 while live  |
@@ -441,6 +442,7 @@ is held, nothing niced, no timer.
 | `pptx-reimport`    | light, 'Re-import from PowerPoint' (design/27 §11): the native import's steps on the stored deck (only the slides asked for), merged into the presentation: unedited native slides and legacy pages rebuilt, edited ones kept, ids, notes, timings, backgrounds, sections, arrangements and objects added in ordo kept; then `pptx-lo` for the slides that wait (earlier follow-ups' pictures reused)                                                       | one revision (`savedBy` `pptx-reimport`), or none when nothing changes                    |
 | `pro7-import`      | `packages/importers` (protobuf decode) in a `worker_threads` worker, 500 documents per task so the worker's 512 MB heap bounds a task, not the library (the playlists are a last task against the index of every document decoded); zip uploads are streamed from disk, media entries spilled to `tmp/`, documents capped at 256 MB in memory                                                                                                               | presentations, playlists, media uploads                                                   |
 | `font-google`      | fetch the family's CSS from Google Fonts with a desktop UA, download referenced woff2 files, store each unicode-range subset as a `Font` row with `unicodeRange` (at most 400 per family; then only the weights nearest 400 and 700), and drop the family's earlier Google faces                                                                                                                                                                            | fonts                                                                                     |
+| `font-match`       | fetch the faces of one missing family's match ("Font matches" below), one request per weight; every row in one transaction, or none. Light; a second request for a family gets the job already queued or running                                                                                                                                                                                                                                            | fonts                                                                                     |
 
 **SVG** (review 2026-11-13 R4, R5, R13). Outputs cannot decode an SVG (design/14 "Pictures that are SVGs"),
 so an SVG's delivery is a PNG still: the operator draws the SVG through an `<img>` into a canvas at
@@ -524,7 +526,8 @@ gets one `[warn]` line per import, with the fonts named, how many text boxes ask
 with such a fallback (Liberation Serif for Times New Roman) only an `[info]` line. The job's result lists at
 most 20 of them, the most used first: `missingFonts` (`missingFontsMore` counts the rest), and `googleFonts`, those of them in the bundled Google list,
 in its spelling. Nothing is downloaded: the import card offers `POST /fonts/google`. The fields are absent
-when the importer reported no families.
+when the importer reported no families. A family with a font match stays in the list, since the real font is still
+missing; its log line says what draws it ("drawn with Geom, its match").
 
 ## Service cache manifest
 
@@ -565,6 +568,31 @@ One case loses a face: 0.13.0 releases a file when it deletes a library face and
 library face on the very same bytes as a deck's face, deleted on 0.13.0, takes the deck's file with it; 0.14.0 then
 drops that row at start and the deck draws with the library's faces until it is imported again. Upgrading again
 restores every other row as it was.
+
+**Font matches** (design/20 "Font matches"; the table is `packages/domain/src/standins.ts`). A match is a set of `Font`
+rows under the missing family's name, on files of another Google family, each with `standIn` (the family and weight
+the file is). They live in their own table, `stand_in_fonts` (migration 18), not in the library's `fonts`.
+- _Real fonts win._ `visibleFonts` leaves out a family's match, whole, as soon as the library has a face of that family
+  from an upload, Google Fonts or the image; every list that draws goes through it. The rows stay, so deleting the real
+  font brings the match back. The change batch that adds or removes the real face also carries the rows this hides or shows.
+- _The client names only the missing family._ The hub looks the faces up in its own table and answers `ready` when it has
+  all of them.
+- _One weight a request._ Asked for two weights, Google Fonts may answer with one variable file, which is drawn at the
+  weight of its row (Geom 400 as Avenir 400, where the match is Geom 300). The job asks for each weight by itself
+  (`wght@300`), and refuses a face of another weight and any file with an `fvar` table. Files come only from `https://fonts.gstatic.com`. A failure leaves no row and releases its files.
+- _Never during a service._ Both routes answer 423 while live, and a job that is ready to commit then goes back to
+  `queued` and starts again as soon as the service ends.
+- _Removing also cancels._ `DELETE /fonts/matches/:family` withdraws the family's queued or running job, which ends `done`
+  with `removed: true` in its result and leaves no rows. A job that waits for a service cannot be withdrawn before its end.
+- _The files of a removed match go later._ A Go live prepared just before still names them, so the hub keeps them for a
+  minute, or until the service that then runs has ended. The list of them survives a restart.
+- `DELETE /fonts/:id` of a match's row answers 409: a match is removed by family. At start the hub drops a match, whole,
+  when one of its files is gone.
+- Go live ships the match of a family the playlist names. The output config carries one
+  only when a look, a theme or a stored presentation names the family, so a preview on an idle output draws with it too.
+- The pictures the hub makes of heavy PowerPoint shapes at import are kept for good, so they are drawn without matches.
+- `GET /capabilities` says `fontMatches: true`; without it (an older hub, the demo) the operator offers none.
+- Rollback: an older hub never reads the table, so text in the family draws as it did before the match.
 
 ## Auth
 

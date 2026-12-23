@@ -44,6 +44,7 @@ import { type Action, renderKeyPixels, renderStripPixels } from '@ordo/surfaces'
 import { CORE_BUDGETS } from '../lib/budgets.ts';
 import { DoublePressGuard } from '../lib/confirm.ts';
 import { SharedDownloads } from '../lib/downloads.ts';
+import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '../lib/liveCore.ts';
 import { SearchIndex } from '../lib/search.ts';
@@ -896,8 +897,7 @@ export class CoreEngine {
       names.set(m.original.hash, m.name);
       if (m.poster) names.set(m.poster.hash, `${m.name} (poster)`);
     }
-    for (const f of resolved.fonts)
-      names.set(f.file.hash, `${f.family} ${f.weight}${f.style === 'italic' ? ' italic' : ''}`);
+    for (const f of resolved.fonts) names.set(f.file.hash, fontFileName(f));
     const missing = [
       ...new Set(
         kept.filter((f) => !present.has(f.hash)).map((f) => names.get(f.hash) ?? f.hash.slice(0, 12)),

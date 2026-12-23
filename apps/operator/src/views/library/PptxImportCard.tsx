@@ -1,6 +1,7 @@
 import type { Presentation } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
+import { JobProgress } from '../../components/JobProgress.tsx';
 import {
   approximatedSlides,
   classCounts,
@@ -20,27 +21,11 @@ import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { navigate } from '../../useRoute.ts';
+import { MissingFontRows } from './FontMatchRows.tsx';
 
 const stateTone = (s: Job['state']) => (s === 'done' ? 'green' : s === 'failed' ? 'red' : 'amber');
 const bannerClass = (tone: 'amber' | 'green' | 'red') =>
   tone === 'amber' ? 'banner small' : `banner ${tone} small`;
-
-/** A job's progress bar, announced to assistive technology as a progress bar. */
-export function JobProgress({ value, label }: { value: number; label: string }) {
-  const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
-  return (
-    <div
-      className="progress"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-    >
-      <i style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
 
 /**
  * The import card of a native PowerPoint import (design/27 §3.4, §5, §10; M3 item H): how many slides are
@@ -144,36 +129,6 @@ export function PptxImportCardView(props: {
   );
 }
 
-/**
- * The families an import asks for that the hub lacks, with the way to add them (design/27 §10). `row`: what a
- * family's line says when it is more than the upload (a ProPresenter import offers a download too). `more`:
- * families left out of the list, which the import's log names.
- */
-export function MissingFonts(props: {
-  families: readonly string[];
-  more?: number;
-  row?: (family: string) => ReactNode;
-}) {
-  if (!props.families.length) return null;
-  return (
-    <div className="col" style={{ gap: 4 }} data-missing-fonts>
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
-        {props.families.map((f) => (
-          <li key={f}>{props.row ? props.row(f) : <>Upload {f} for exact line breaks.</>}</li>
-        ))}
-      </ul>
-      {!!props.more && (
-        <span className="muted small">
-          …and {props.more} more {props.more === 1 ? 'font' : 'fonts'}, named in the import log.
-        </span>
-      )}
-      <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
-        Upload fonts
-      </a>
-    </div>
-  );
-}
-
 /** The import's result: per-class counts, compact slides, LibreOffice work, fonts and approximations. */
 function NativeSummary(props: {
   result: NativeImportResult;
@@ -262,7 +217,7 @@ function NativeSummary(props: {
           {lo.detail && <div className="small">{lo.detail}</div>}
         </div>
       )}
-      <MissingFonts families={r.missingFonts} />
+      <MissingFontRows families={r.missingFonts} />
       {approx.slides.length > 0 && (
         <details data-approximated>
           <summary>Approximated on {plural(approx.slides.length + approx.more, 'slide')}</summary>

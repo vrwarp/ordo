@@ -15,12 +15,20 @@ import {
   type ManifestFile,
   type ResolvedPlaylist,
   type SlideContent,
+  fontRowKey,
+  visibleFonts,
 } from '@ordo/domain';
 import { checkInvariants, isLiveStateShape } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth } from '@ordo/protocol';
 import { flipDelay, resolveStageLook, stageFontFamilies, stageLayout } from './model.ts';
 import type { FontPayload, HostStats, LinkToMain, StageView } from './protocol.ts';
 import { buildView, viewSignature } from './view.ts';
+
+/** The missing family (lower case) a font match's id (`fontRowKey`) names; undefined for a file's hash. */
+function matchFamily(id: string): string | undefined {
+  const parts = id.split('|');
+  return parts[1] === 'standin' ? parts.slice(2, -2).join('|') : undefined;
+}
 
 export type KV = {
   get<T>(key: string): Promise<T | undefined>;
@@ -39,7 +47,7 @@ export type CoreDeps = {
   /** Wall clock for intervals and the watchdog (tests inject a fake). */
   now?: () => number;
   testMode?: boolean;
-  /** Fonts already in the host's document.fonts. */
+  /** Fonts already in the host's document.fonts (`fontRowKey`: a font match's own id, else the file's hash). */
   loadedFonts?: string[];
 };
 
@@ -249,8 +257,12 @@ export class StageLinkCore {
   }
 
   onFontAck(hash: string, ok: boolean, error?: string): void {
-    if (ok) this.loadedFonts.add(hash);
-    else {
+    if (ok) {
+      // A font match dropped while its acknowledgement was on the way is not there any more.
+      if (matchFamily(hash) !== undefined && !this.sentFonts.has(hash)) return;
+      this.loadedFonts.add(hash);
+      this.dropMatches();
+    } else {
       this.sentFonts.delete(hash);
       this.lastError = `font ${hash.slice(0, 8)}: ${error ?? 'could not be added'}`;
       this.diagLog(this.lastError);
@@ -489,22 +501,44 @@ export class StageLinkCore {
 
   // ---- fonts ----
 
-  private fontsFor(): Font[] {
+  /** The faces of the stage's families by `fontRowKey`: a font match only while the family has no real face. */
+  private fontsFor(): Map<string, Font> {
     const families = stageFontFamilies(stageLayout(this.look()));
     const all = [...(this.config?.fonts ?? []), ...(this.good.resolved?.fonts ?? [])];
-    const byHash = new Map<string, Font>();
-    for (const f of all) if (families.has(f.family)) byHash.set(f.file.hash, f);
-    return [...byHash.values()];
+    const rows = new Map<string, Font>();
+    for (const f of visibleFonts(all)) if (families.has(f.family)) rows.set(fontRowKey(f), f);
+    return rows;
+  }
+
+  /**
+   * Take the font matches that are not listed any more out of the host's document: at once when the match was
+   * removed, after the first real face is in when the real font replaces it.
+   */
+  private dropMatches(): void {
+    const held = [...new Set([...this.loadedFonts, ...this.sentFonts])].filter(
+      (id) => matchFamily(id) !== undefined,
+    );
+    if (!held.length) return;
+    const now = this.fontsFor();
+    const ids = held.filter((id) => {
+      if (now.has(id)) return false;
+      const real = [...now].filter(([, f]) => f.family.trim().toLowerCase() === matchFamily(id));
+      return !real.length || real.some(([k]) => this.loadedFonts.has(k));
+    });
+    if (!ids.length) return;
+    for (const id of ids) {
+      this.loadedFonts.delete(id);
+      this.sentFonts.delete(id);
+    }
+    this.deps.post({ t: 'dropFonts', ids });
   }
 
   private ensureFonts(): void {
     const fonts = this.fontsFor();
-    const sig = fonts
-      .map((f) => f.file.hash)
-      .sort()
-      .join(',');
+    const sig = [...fonts.keys()].sort().join(',');
     if (sig === this.fontsSig) return;
     this.fontsSig = sig;
+    this.dropMatches();
     void this.loadFonts(fonts);
   }
 
@@ -529,12 +563,12 @@ export class StageLinkCore {
   }
 
   /** Download into the service cache (Cache API), then hand the bytes to the host for document.fonts. */
-  private async loadFonts(fonts: Font[]): Promise<void> {
-    const files: ManifestFile[] = fonts.map((f) => ({
-      hash: f.file.hash,
-      bytes: f.file.bytes,
-      mime: f.file.mime,
-    }));
+  private async loadFonts(fonts: ReadonlyMap<string, Font>): Promise<void> {
+    // Once per file: a font match can share its file with another row.
+    const byHash = new Map<string, ManifestFile>();
+    for (const { file } of fonts.values())
+      byHash.set(file.hash, { hash: file.hash, bytes: file.bytes, mime: file.mime });
+    const files = [...byHash.values()];
     this.cache = { ready: 0, total: files.length };
     const p = await fillCache(
       this.deps.store,
@@ -546,20 +580,25 @@ export class StageLinkCore {
       { concurrency: 3, retries: 2 },
     );
     if (this.stopped) return;
-    for (const f of fonts) {
+    for (const [id, f] of fonts) {
       const hash = f.file.hash;
-      if (this.loadedFonts.has(hash) || this.sentFonts.has(hash)) continue;
+      if (this.loadedFonts.has(id) || this.sentFonts.has(id)) continue;
       try {
         const blob = await this.deps.store.get(hash);
         if (!blob) continue;
+        const data = await blob.arrayBuffer();
+        // Dropped from the list while the files were read.
+        if (f.standIn && !this.fontsFor().has(id)) continue;
         const font: FontPayload = {
           hash,
+          ...(f.standIn ? { id } : {}),
           family: f.family,
           weight: f.weight,
           style: f.style === 'italic' ? 'italic' : 'normal',
-          data: await blob.arrayBuffer(),
+          ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+          data,
         };
-        this.sentFonts.add(hash);
+        this.sentFonts.add(id);
         this.deps.post({ t: 'font', font }, [font.data]);
       } catch (e) {
         this.lastError = `font ${f.family}: ${(e as Error).message}`;

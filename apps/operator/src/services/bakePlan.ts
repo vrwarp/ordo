@@ -1,5 +1,5 @@
 import type { Font, Media, MediaKind, Playlist, Presentation, Slide } from '@ordo/domain';
-import { drawnMediaIds, stillFile } from '@ordo/domain';
+import { drawnMediaIds, stillFile, visibleFonts } from '@ordo/domain';
 import {
   easyPlan,
   type EasyOptions,
@@ -85,13 +85,16 @@ export function slideInputs(lib: { media: readonly Media[]; fonts: readonly Font
     }
   }
   const fonts: { family: string; file: { hash: string }; scope?: string }[] = [];
-  for (const f of Array.isArray(lib?.fonts) ? lib.fonts : [])
-    if (f && typeof f.family === 'string' && typeof f.file?.hash === 'string')
-      fonts.push({
-        family: f.family,
-        file: { hash: f.file.hash },
-        ...(typeof f.scope === 'string' && f.scope ? { scope: f.scope } : {}),
-      });
+  const rows = (Array.isArray(lib?.fonts) ? lib.fonts : []).filter(
+    (f) => f && typeof f.family === 'string' && typeof f.file?.hash === 'string',
+  );
+  // A font match hidden by the real font draws nothing, so it is in no key (the hub's list leaves it out too).
+  for (const f of visibleFonts(rows))
+    fonts.push({
+      family: f.family,
+      file: { hash: f.file.hash },
+      ...(typeof f.scope === 'string' && f.scope ? { scope: f.scope } : {}),
+    });
   return {
     mediaFile: (id) => files.get(id),
     kindOf: (id) => kinds.get(id),

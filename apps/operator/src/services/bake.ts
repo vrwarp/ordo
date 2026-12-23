@@ -7,8 +7,10 @@ import {
   type Playlist,
   type Presentation,
   type Slide,
+  visibleFonts,
 } from '@ordo/domain';
 import { APP_VERSION } from '@ordo/protocol';
+import { standInFields } from '@ordo/renderer/text/metricFamilies.ts';
 import type { BakeVerdict } from '../lib/capabilities.ts';
 import { useHubCapsStore } from '../lib/hubCaps.ts';
 import { parseRoute } from '../lib/route.ts';
@@ -574,14 +576,17 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
     }, BAKE_WORKER_IDLE_MS);
   }
 
+  /** The worker's list: the faces the keys are computed from (`slideInputs`), a hidden font match in neither. */
   function bakeFonts(fonts: readonly Font[]) {
-    return fonts.map((f) => ({
+    return visibleFonts(fonts).map((f) => ({
       family: f.family,
       weight: f.weight,
       style: f.style,
       hash: f.file.hash,
       url: deps.fontUrl(f.file.hash),
       ...(f.scope ? { scope: f.scope } : {}),
+      ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+      ...standInFields(f),
     }));
   }
 

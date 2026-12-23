@@ -503,7 +503,8 @@ type LastRun = {
   pictureBytes: number;
 };
 
-const HEX64 = /"([0-9a-f]{64})"/g;
+/** The content names (SHA-256) in a row's JSON (`Library.sourcePage`). */
+export const HEX64 = /"([0-9a-f]{64})"/g;
 
 /**
  * The collection of content files nothing names (design/29 §1.3, A37, M7): a nightly mark and sweep over the

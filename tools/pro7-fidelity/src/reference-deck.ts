@@ -24,6 +24,7 @@ import {
   staticExclusion,
   strayLinkPixels,
 } from './classify.ts';
+import { type ExtraFace, withExtraFaces } from './extra-faces.ts';
 import { extractDeckSlideSources } from './features.ts';
 import { planFonts } from './fonts.ts';
 import { plateMae, plateSsim, reduce, scorePlates } from './ink.ts';
@@ -75,6 +76,8 @@ export type ReferenceDeckOptions = {
   maxSlides?: number;
   /** Only these slides (1-based). */
   only?: readonly number[];
+  /** Faces to try under the names of families the decks ask for (`--extra-faces`). */
+  extraFaces?: readonly ExtraFace[];
 };
 
 export type LoadedDeck = {
@@ -210,7 +213,7 @@ export async function scoreReferenceDeck(
   for (const n of scorable) if (!chosen.has(n)) outcomes.set(n, { n, status: 'unsampled' });
 
   // The whole deck's fonts, not the sample's: the fingerprint must not depend on which slides were drawn.
-  const plan = planFonts(loaded.slides);
+  const plan = withExtraFaces(planFonts(loaded.slides), loaded.slides, opts.extraFaces);
   const folder = safeFolderName(deck.name);
   const dir = join(opts.outDir, 'renders', folder);
   await mkdir(dir, { recursive: true });

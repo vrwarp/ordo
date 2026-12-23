@@ -52,13 +52,15 @@ function fallbackLists(presentations: readonly Pick<Presentation, 'sections'>[])
  * Compare the families an import uses with the library's. A family drawn in every box by a metric-compatible fallback
  * (Liberation Serif for Times New Roman) keeps its line breaks: an info line, not missing. What draws is the first
  * fallback the library has, as in `FontResolver.metricMatch`: a box's list serves its runs too, so a Times run in a
- * Helvetica box is drawn by Helvetica's. `google`: the families a download can be offered for.
+ * Helvetica box is drawn by Helvetica's. `google`: the families a download can be offered for. `matched`: the family
+ * whose faces stand in for a missing one on this hub (a font match): it still is missing, and the log says what draws it.
  */
 export function pro7FontReport(input: {
   fonts: readonly Pro7FontUse[];
   presentations: readonly Pick<Presentation, 'sections'>[];
   library: Iterable<string>;
   google?: Iterable<string>;
+  matched?: (family: string) => string | undefined;
 }): Pro7FontReport {
   const have = new Map<string, string>();
   for (const f of input.library) have.set(key(f), logSafe(f, 100));
@@ -79,7 +81,9 @@ export function pro7FontReport(input: {
       out.log.push({ level: 'info', message: `${family}: drawn with ${faces[0]}, same line breaks` });
       continue;
     }
-    const drawn = other.find((x) => x);
+    const match = input.matched?.(family);
+    const drawn = match ? `${logSafe(match, 100)}, its match` : (other.find((x) => x) ?? 'another font');
+    const breaks = match && metricCompatible(family, match) ? 'same line breaks' : 'line breaks may differ';
     const onGoogle = google.get(k);
     if (out.missingFonts.length < RESULT_FONTS) {
       out.missingFonts.push(family);
@@ -94,8 +98,8 @@ export function pro7FontReport(input: {
       level: 'warn',
       message:
         `font not available: ${family}${named}, ${plural(f.elements, 'text box')} in ` +
-        `${plural(f.presentations, 'presentation')}; drawn with ${drawn ?? 'another font'}, line breaks may ` +
-        `differ. Upload the font${onGoogle ? ' or download it from Google Fonts' : ''}.`,
+        `${plural(f.presentations, 'presentation')}; drawn with ${drawn}, ` +
+        `${breaks}. Upload the font${onGoogle ? ' or download it from Google Fonts' : ''}.`,
     });
   }
   return out;

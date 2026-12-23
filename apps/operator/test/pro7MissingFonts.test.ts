@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { readPro7Fonts, readPro7FontsMore } from '../src/lib/pptxImport.ts';
-import { MissingFonts } from '../src/views/library/PptxImportCard.tsx';
+import { MissingFonts } from '../src/views/library/FontMatchRows.tsx';
 import { FamilyRowView, Pro7MissingFonts } from '../src/views/library/Pro7MissingFonts.tsx';
 
 const job = (result: unknown, kind = 'pro7-import'): Pick<Job, 'kind' | 'result'> => ({ kind, result });
@@ -74,7 +74,9 @@ describe('the card', () => {
       createElement(FamilyRowView, { family: 'Jost', state: 'missing', onDownload: () => undefined, ...o }),
     );
   it('says that a download runs, failed or ended', () => {
-    expect(row({ state: 'downloading' })).toMatch(/<button[^>]*disabled=""[^>]*>Downloading…/);
+    // Not `disabled`, which would drop the keyboard's focus: the button says so and does nothing.
+    expect(row({ state: 'downloading' })).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Downloading…/);
+    expect(row({ state: 'downloading' })).not.toMatch(/ disabled=/);
     const failed = row({ error: 'HTTP 404' });
     expect(failed).toContain('role="alert"');
     expect(failed).toContain('Could not download Jost: HTTP 404');

@@ -74,9 +74,16 @@ export type HostStats = {
 
 export type FontPayload = {
   hash: string;
+  /**
+   * What the face is known by (`fontRowKey`) in the acknowledgement, `loadedFonts` and `dropFonts`: a font match's
+   * face only, whose file can also be another family's. Absent: `hash`.
+   */
+  id?: string;
   family: string;
   weight: number;
   style: 'normal' | 'italic';
+  /** A font match's face only (`Font.unicodeRange`). */
+  unicodeRange?: string;
   data: ArrayBuffer;
 };
 
@@ -98,7 +105,7 @@ export type MainToLink =
       bridge?: MessagePort;
       /** Why the previous page reloaded itself, for the log. */
       reloadReason?: string;
-      /** Font hashes already in document.fonts (a restarted worker need not send them again). */
+      /** Fonts already in document.fonts by `FontPayload.id` or hash (a restarted worker need not send them again). */
       loadedFonts: string[];
     }
   /** A fallback-bus port handed over by the operator (offerPort / acceptPorts). */
@@ -108,6 +115,7 @@ export type MainToLink =
   | { t: 'host'; stats: HostStats }
   /** Main-thread watchdog tick, every 250 ms: the worker reports the longest gap between ticks. */
   | { t: 'tick' }
+  /** `hash` is the payload's `id` when it has one. */
   | { t: 'fontAck'; hash: string; ok: boolean; error?: string }
   /** Test hooks (`?test=1` only). */
   | { t: 'chaos'; k: 'delta'; msg: unknown }
@@ -119,6 +127,8 @@ export type MainToLink =
 export type LinkToMain =
   | { t: 'view'; view: StageView }
   | { t: 'font'; font: FontPayload }
+  /** Font matches to take out of document.fonts (`FontPayload.id`): removed, or the real font is there. */
+  | { t: 'dropFonts'; ids: string[] }
   /** Telemetry for diagnostics and tests (about once a second). */
   | { t: 'diag'; diag: Record<string, unknown> }
   /** Crash-only restart of the whole window (persistent invariant violation, new app version). */

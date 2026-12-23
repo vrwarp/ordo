@@ -10,6 +10,7 @@ import {
   type Presentation,
   type Slide,
   songFromParsed,
+  standInNames,
   type Theme,
 } from '@ordo/domain';
 import * as realImporters from '@ordo/importers';
@@ -452,12 +453,14 @@ export class ImportService {
       files.clear();
       for (const l of result.log) ctx.log(`[${l.level}] ${l.item ? `${l.item}: ` : ''}${l.message}`);
       // Once per family, not per slide; nothing is downloaded here, the import card offers it.
+      const matches = result.fonts ? this.lib.drawnFonts() : [];
       const fonts = result.fonts
         ? pro7FontReport({
             fonts: result.fonts,
             presentations: result.presentations,
             library: this.lib.libraryFonts().map((f) => f.family),
             google: GOOGLE_FONTS.map((f) => f.family),
+            matched: (family) => standInNames(matches, family)[0],
           })
         : undefined;
       for (const l of fonts?.log ?? []) ctx.log(`[${l.level}] ${l.message}`);

@@ -582,9 +582,14 @@ export function slideEdited(slide: Pick<Slide, 'objects' | 'pptx'>): boolean {
 }
 
 /** Families every output draws as they are. */
-const GENERIC_FAMILIES: ReadonlySet<string> = new Set(['sans-serif', 'serif', 'monospace', 'system-ui']);
+export const GENERIC_FAMILIES: ReadonlySet<string> = new Set([
+  'sans-serif',
+  'serif',
+  'monospace',
+  'system-ui',
+]);
 /** A family name as the card shows it: no control characters, at most 100 characters. */
-function familyName(f: string): string {
+export function shownFamily(f: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
   const t = f.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   return t.length > 100 ? `${t.slice(0, 99)}…` : t;
@@ -607,7 +612,7 @@ export function missingSlideFonts(
   const seen = new Set<string>();
   const check = (family: string | undefined, fallbacks: readonly string[]) => {
     if (!family || out.length >= max) return;
-    const name = familyName(family);
+    const name = shownFamily(family);
     const k = name.toLowerCase();
     if (!name || seen.has(k)) return;
     if (have.has(k) || GENERIC_FAMILIES.has(k)) {

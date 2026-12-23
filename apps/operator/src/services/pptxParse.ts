@@ -12,7 +12,7 @@
  *   fallback is counted (`useImportParse`, shown in Settings, Diagnostics, and in the operator log export)
  *   and written to the operator log.
  */
-import type { Font } from '@ordo/domain';
+import { type Font, realFonts, visibleFonts } from '@ordo/domain';
 import { fileUrl } from '@ordo/client';
 import { create } from 'zustand';
 import type { ImportIn, ImportOut } from '../workers/import.worker.ts';
@@ -75,14 +75,17 @@ export const HUB_REASON_TEXT: Record<HubReason, string> = {
 /**
  * The library's faces as the worker fetches them (`FaceFile`). C4 (`dropScoped`, with ORDO_BROWSER_FONTS): the faces
  * other decks embedded (scoped rows) are left out, as the hub measures with `libraryFonts()` only; the deck's own
- * faces are decoded in the worker. Without it every row is passed, as in 0.14.0.
+ * faces are decoded in the worker. Without it every row is passed, as in 0.14.0. The font matches that draw come after
+ * the real faces, as the hub lists them (nativeJob.ts), so both measure a table with the face the screens use.
  */
 export function faceFiles(fonts: readonly Font[], o: { dropScoped?: boolean } = {}): ImportIn['faces'] {
-  return (o.dropScoped ? fonts.filter((f) => !f.scope) : fonts).map((f) => ({
+  const rows = visibleFonts(o.dropScoped ? fonts.filter((f) => !f.scope) : fonts);
+  return [...realFonts(rows), ...rows.filter((f) => f.standIn)].map((f) => ({
     family: f.family,
     weight: f.weight,
     italic: f.style === 'italic',
     url: fileUrl(f.file.hash),
+    ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
   }));
 }
 

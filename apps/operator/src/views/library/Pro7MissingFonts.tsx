@@ -1,4 +1,5 @@
 import { api } from '@ordo/client';
+import { realFonts } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useState } from 'react';
 import type { MissingFamily } from '../../lib/pptxImport.ts';
@@ -6,32 +7,41 @@ import { useJob } from '../../services/jobs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { capOf, useSession } from '../../state/session.ts';
 import { errorText } from '../../state/toasts.ts';
-import { MissingFonts } from './PptxImportCard.tsx';
+import { MissingFontRows } from './FontMatchRows.tsx';
 
 /** Where a family of the card stands: to add, on its way from Google Fonts, or on the hub. */
 export type FontAdding = 'missing' | 'downloading' | 'added';
 
 /**
- * A ProPresenter import's missing fonts on its card: the PowerPoint card's upload offer, and a download for the
- * families Google Fonts has. Nothing is downloaded without the click. The slides keep their font's name, so a
- * font added later is used without importing again. `more`: families only the log names.
+ * A ProPresenter import's missing fonts on its card: the rows every import shares (`MissingFontRows`: upload, or a
+ * match), and a download for the families Google Fonts has itself. Nothing is downloaded without the click. The
+ * slides keep their font's name, so a font added later is used without importing again. `more`: families only the
+ * log names.
  */
 export function Pro7MissingFonts({ fonts, more = 0 }: { fonts: readonly MissingFamily[]; more?: number }) {
   // Adding a font takes full access (the hub refuses a view session's `/fonts/google`).
   const mayAdd = useSession((s) => capOf(s.me) === 'full');
   const google = new Map(fonts.map((f) => [f.family, f.google]));
   return (
-    <MissingFonts
+    <MissingFontRows
       families={fonts.map((f) => f.family)}
       more={more}
-      row={(family) => <FamilyRow family={family} google={mayAdd ? google.get(family) : undefined} />}
+      own={(family) => {
+        const name = mayAdd ? google.get(family) : undefined;
+        return name ? <FamilyRow family={family} google={name} /> : undefined;
+      }}
     />
   );
 }
 
-function FamilyRow({ family, google }: { family: string; google?: string }) {
+function FamilyRow({ family, google }: { family: string; google: string }) {
+  return <FamilyRowView family={family} {...useGoogleDownload(family, google)} />;
+}
+
+/** The download of a family Google Fonts has itself (`google`: as Google spells it), for one row. */
+export function useGoogleDownload(family: string, google: string): FamilyDownload {
   const installed = useLibrary((s) =>
-    s.data.fonts.some((f) => !f.scope && f.family.toLowerCase() === family.toLowerCase()),
+    realFonts(s.data.fonts).some((f) => !f.scope && f.family.toLowerCase() === family.toLowerCase()),
   );
   const [jobId, setJobId] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -52,54 +62,58 @@ function FamilyRow({ family, google }: { family: string; google?: string }) {
       setAsking(false);
     }
   };
-  return (
-    <FamilyRowView
-      family={family}
-      state={
-        installed || job?.state === 'done'
-          ? 'added'
-          : asking || (jobId && !failed)
-            ? 'downloading'
-            : 'missing'
-      }
-      error={refused ?? (failed && !asking ? (job.error ?? 'unknown error') : undefined)}
-      onDownload={google ? () => void download() : undefined}
-    />
-  );
+  return {
+    state:
+      installed || job?.state === 'done' ? 'added' : asking || (jobId && !failed) ? 'downloading' : 'missing',
+    error: refused ?? (failed && !asking ? (job.error ?? 'unknown error') : undefined),
+    onDownload: () => void download(),
+  };
 }
 
-export function FamilyRowView(props: {
-  family: string;
+type FamilyDownload = {
   state: FontAdding;
   error?: string;
   /** Absent: Google Fonts does not have the family, or this session may not add fonts. */
   onDownload?: () => void;
-}) {
+};
+
+export function FamilyRowView(props: FamilyDownload & { family: string }) {
   const { family, state } = props;
   return (
     <>
       <span role="status">
         {state === 'added' ? `${family} is on the hub now.` : `Upload ${family} for exact line breaks.`}
       </span>
-      {props.onDownload && state !== 'added' && (
-        <>
-          {' '}
-          <button
-            type="button"
-            className="small"
-            disabled={state === 'downloading'}
-            aria-label={
-              state === 'downloading'
-                ? `Downloading ${family} from Google Fonts…`
-                : `Download ${family} from Google Fonts`
-            }
-            onClick={props.onDownload}
-          >
-            {state === 'downloading' ? 'Downloading…' : 'Download'}
-          </button>
-        </>
+      {props.onDownload && state !== 'added' && ' '}
+      <DownloadButton {...props} />
+    </>
+  );
+}
+
+/** 'Download' and the reason of a failed one: the end of a family's row on a card and on the Fonts page. */
+export function DownloadButton(props: FamilyDownload & { family: string }) {
+  const { family, state, onDownload } = props;
+  if (state === 'added') return null;
+  const busy = state === 'downloading';
+  return (
+    <>
+      {onDownload && (
+        <button
+          type="button"
+          className="small font-match"
+          // Not `disabled`: the keyboard's focus stays on it while it works, as on a match's button.
+          aria-disabled={busy || undefined}
+          aria-label={
+            busy ? `Downloading ${family} from Google Fonts…` : `Download ${family} from Google Fonts`
+          }
+          onClick={() => {
+            if (!busy) onDownload();
+          }}
+        >
+          {busy ? 'Downloading…' : 'Download'}
+        </button>
       )}
-      {props.error && state !== 'added' && (
+      {props.error && (
         <div className="banner red small" role="alert">
           Could not download {family}: {props.error}
         </div>

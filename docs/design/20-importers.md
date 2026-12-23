@@ -75,7 +75,8 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 - Fonts of an import: `Pro7ImportResult.fonts` lists the families the text asks for (after the names are read)
   with the names the files use, the number of text boxes and of presentations, the 200 most used.
   `mergePro7Fonts` adds up the lists of a library read in batches. The importer does not know the library's
-  fonts; what is missing is worked out by the hub and the app that show the result.
+  fonts; what is missing is worked out by the hub and the app that show the result. A missing family may have a
+  font match ("Font matches" below); the importer writes the same slides with or without one.
 - What ProPresenter actually writes (learnt from its own exports; the files are under
   `packages/importers/test-fixtures/pro7/`, checked by `pro7.real.test.ts`):
   - A media action's kind comes from the element (`image`/`video`/`audio` properties), not
@@ -643,6 +644,33 @@ desktop user agent to receive woff2 URLs, downloads each file, and stores a `Fon
 weight and style with `source: 'google'`. The font picker queries the hub, which caches
 the Google Fonts family list (`https://www.googleapis.com/webfonts/v1/webfonts` requires
 an API key; without a key the hub ships a bundled family list refreshed at build time).
+
+### Font matches
+
+Avenir, Futura and other macOS fonts are not free, so a hub without them drew their text in Liberation Sans, with other
+line breaks. A **font match** is a free Google font, chosen by measurement, that draws such a family until the real one is
+uploaded. It is added only when a user asks for it, applies to the whole library and every screen, and changes no slide:
+the text keeps the font's name. In code it is a stand-in (`Font.standIn`; `packages/domain/src/standins.ts`).
+
+| Missing font        | Weight      | Drawn with         | Ink score, before -> after              | Slides |
+| ------------------- | ----------- | ------------------ | --------------------------------------- | ------ |
+| Avenir              | 400         | Geom 300           | 88.6 -> 92.7                            | 162    |
+| Avenir              | 900         | Nunito Sans 800    | Black 65.1 -> 74.6, Heavy 69.6 -> 67.4  | 1 + 3  |
+| Futura              | 500         | Jost 500           | 43.1 -> 65.0                            | 15     |
+| Futura              | 700         | Poppins 800        | 41.9 -> 52.2                            | 5      |
+| Comic Sans MS       | 400 and 700 | Comic Relief, same | bold 62.6 -> 89.7, regular not measured | 26     |
+| Apple SD Gothic Neo | 400 and 700 | Asta Sans, same    | bold 46.2 -> 65.5, regular not measured | 18     |
+| Georgia             | 400 and 700 | Gelasio, same      | regular 75.1 -> 86.7, bold not measured | 1      |
+
+The scores are the ink score of `tools/pro7-fidelity` over the reference slides that use the face (2026-12-23; its
+`--extra-faces` option measures a candidate). They are not the fonts nearest by width alone:
+`reference/propresenter/fonts/README.md` has those, the other candidates and the reasons. Two families have no match:
+nothing on Google Fonts draws Helvetica Neue better than Liberation Sans, and the best candidate for Century Gothic gained
+only 1.1 points.
+
+A weight between two faces takes the nearer one by the CSS rules, as with any family. Not built: choosing a match of your
+own, and one for the Hebrew letters of Arial. The hub's side is in design/12 "Font matches", the drawing in design/27 §10,
+the buttons in design/15 "Font matches in the operator".
 
 ## Tests
 

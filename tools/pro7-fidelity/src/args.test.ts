@@ -120,8 +120,21 @@ describe('parseArgs', () => {
   it('refuses reference flags elsewhere, other modes beside it and bad numbers', () => {
     expect(() => parseArgs(['--corpus', '--jobs', '2'], {})).toThrow(/--jobs belongs to --reference/);
     expect(() => parseArgs(['--reference', '--corpus'], {})).toThrow(/runs alone/);
+    expect(() => parseArgs(['--extra-faces', 'f.json'], {})).toThrow(/--extra-faces belongs to --reference/);
     expect(() => parseArgs(['--reference', '--sample-dir', 'x'], {})).toThrow(/runs alone/);
     expect(() => parseArgs(['--reference', '--jobs', '0'], {})).toThrow(/whole number/);
     expect(() => parseArgs(['--reference', '--max-deck-ink-drop', 'x'], {})).toThrow(/0 to 1/);
+  });
+
+  it('takes faces to try, and never writes a baseline with them', () => {
+    expect(parseArgs(['--reference', '--extra-faces', 'f.json'], {}).reference?.extraFaces).toBe('f.json');
+    expect(parseArgs(['--reference', '--extra-faces=f.json'], {}).reference?.extraFaces).toBe('f.json');
+    for (const none of [['--extra-faces'], ['--extra-faces='], ['--extra-faces', '--subset']])
+      expect(() => parseArgs(['--reference', ...none], {})).toThrow(/takes a JSON file/);
+    const write = ['--write-baseline', 'b.json'];
+    const extra = ['--extra-faces', 'f.json'];
+    expect(() => parseArgs(['--reference', ...extra, ...write], {})).toThrow(/not with --write-baseline/);
+    expect(() => parseArgs(['--reference', ...write, ...extra], {})).toThrow(/not with --write-baseline/);
+    expect(parseArgs(['--reference', ...extra, '--baseline', 'b.json'], {}).baselinePath).toBe('b.json');
   });
 });

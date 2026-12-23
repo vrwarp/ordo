@@ -88,6 +88,16 @@ describe('faceFiles', () => {
     ]);
     expect(faceFiles(FONTS, { dropScoped: true }).map((f) => f.family)).toEqual(['Carlito']);
   });
+  it('gives the unicode-range of a font match only, as the hub lists it to its own parse', () => {
+    const range = { unicodeRange: 'U+0-FF' };
+    const match = font({ id: 'm', family: 'Avenir', standIn: { family: 'Geom', weight: 300 }, ...range });
+    const faces = faceFiles([match, font(range)]);
+    expect(faces.map((f) => [f.family, f.unicodeRange])).toEqual([
+      ['Carlito', undefined],
+      ['Avenir', 'U+0-FF'],
+    ]);
+    expect(faces[0]).not.toHaveProperty('unicodeRange');
+  });
 });
 
 describe('the request’s embeddedFonts reaches the worker message', () => {
@@ -152,5 +162,21 @@ describe('the import worker hands the faces’ decode to the parse only when ask
     expect(typeof withIt.embeddedFonts?.decode).toBe('function');
     await post({});
     expect(parsed.calls[1]![1]).not.toHaveProperty('embeddedFonts');
+  });
+});
+
+describe('font matches measure tables as on the hub: after the real faces, only while their family has none', () => {
+  const match = font({ id: 'm', family: 'Avenir', standIn: { family: 'Geom', weight: 300 } });
+  const names = (fonts: Font[], dropScoped = false) => faceFiles(fonts, { dropScoped }).map((f) => f.family);
+
+  it('last, whatever the library’s order; the face’s fields are the ordinary ones', () => {
+    expect(names([match, ...FONTS])).toEqual(['Carlito', 'Other Deck Face', 'Avenir']);
+    expect(names([match, ...FONTS], true)).toEqual(['Carlito', 'Avenir']);
+    expect(Object.keys(faceFiles([match])[0]!)).toEqual(['family', 'weight', 'italic', 'url']);
+  });
+
+  it('left out beside the real font; a deck’s own face does not count as one', () => {
+    expect(names([match, font({ family: 'AVENIR' })])).toEqual(['AVENIR']);
+    expect(names([match, font({ family: 'Avenir', scope: 'p' })], true)).toEqual(['Avenir']);
   });
 });

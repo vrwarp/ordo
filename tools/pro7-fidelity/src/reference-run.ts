@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { Pro7FidelityArgs, ReferenceArgs } from './args.ts';
 import { slideFacts } from './classify.ts';
 import { type DiagnosticSlidePacketInput, writeDiagnosticArtifacts } from './diagnostics.ts';
+import { readExtraFaces } from './extra-faces.ts';
 import { extractDeckSlideSources } from './features.ts';
 import { missingEssentials } from './fonts.ts';
 import { readPng } from './png.ts';
@@ -166,6 +167,8 @@ export async function runReference(
   const baseline = args.baselinePath ? await readBaseline(args.baselinePath) : undefined;
   if (args.ratchet && !baseline) throw new Error('--ratchet needs --baseline <file>');
 
+  const extraFaces = ref.extraFaces ? readExtraFaces(resolvePath(ref.extraFaces, true)) : undefined;
+
   const missing = missingEssentials();
   if (missing.length)
     throw new Error(
@@ -187,12 +190,17 @@ export async function runReference(
       placeholderPath,
       maxSlides,
       only,
+      extraFaces,
     } satisfies ReferenceDeckOptions,
   }));
   const workers = ref.jobs ?? Math.max(1, Math.min(8, availableParallelism() - 1));
   console.log(
     `[pro7-fidelity] ${jobs.length} of ${corpus.length} decks, ${jobs.reduce((a, j) => a + (j.opts.only?.length ?? j.deck.slideCount), 0)} slides${maxSlides ? `, at most ${maxSlides} a deck` : ''}, ${workers} worker(s)`,
   );
+  if (extraFaces)
+    console.log(
+      `[pro7-fidelity] ${extraFaces.length} extra face(s) for ${[...new Set(extraFaces.map((f) => f.family))].join(', ')}: a trial, not what the import draws`,
+    );
   const { results, failures } = await runDecks(jobs, workers, (done, deck, ms, error) =>
     console.log(
       `  [${done}/${jobs.length}] ${deck} ${(ms / 1000).toFixed(1)} s${error ? ` FAILED: ${error}` : ''}`,

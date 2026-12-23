@@ -7,7 +7,10 @@ export const GOOGLE_FONTS: GoogleFontFamily[] = LIST as GoogleFontFamily[];
 export const DESKTOP_CHROME_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
-/** Case-insensitive search over the bundled list: prefix matches first, then substring matches. */
+/**
+ * Case-insensitive search over the bundled list: the family of exactly this name first (the operator asks so whether
+ * Google has a missing font), then prefix matches, then substring matches.
+ */
 export function searchGoogleFonts(q: string, limit = 50): GoogleFontFamily[] {
   const s = q.trim().toLowerCase();
   if (!s) return GOOGLE_FONTS.slice(0, limit);
@@ -16,7 +19,8 @@ export function searchGoogleFonts(q: string, limit = 50): GoogleFontFamily[] {
   const category: GoogleFontFamily[] = [];
   for (const f of GOOGLE_FONTS) {
     const n = f.family.toLowerCase();
-    if (n.startsWith(s)) prefix.push(f);
+    if (n === s) prefix.unshift(f);
+    else if (n.startsWith(s)) prefix.push(f);
     else if (n.includes(s)) inner.push(f);
     else if (f.category === s) category.push(f);
   }
@@ -41,6 +45,12 @@ export function cssUrls(family: string): string[] {
   urls.push(`https://fonts.googleapis.com/css2?family=${fam}:ital,wght@0,100..900;1,100..900&display=swap`);
   urls.push(`https://fonts.googleapis.com/css2?family=${fam}&display=swap`);
   return urls;
+}
+
+/** The css2 request for one upright weight, no other: a named weight of a variable family is answered with static files. */
+export function cssUrl(family: string, weight: number): string {
+  const fam = encodeURIComponent(family).replace(/%20/g, '+');
+  return `https://fonts.googleapis.com/css2?family=${fam}:wght@${weight}&display=swap`;
 }
 
 export type ParsedFace = {

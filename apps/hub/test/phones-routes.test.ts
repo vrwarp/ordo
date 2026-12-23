@@ -81,6 +81,8 @@ const LIBRARY_API: Row[] = [
   ['DELETE', '/api/v1/fonts/:id', 'edit', 'full'],
   ['GET', '/api/v1/fonts/google/search', 'edit', 'full'],
   ['POST', '/api/v1/fonts/google', 'edit', 'full'],
+  ['POST', '/api/v1/fonts/matches', 'edit', 'full'],
+  ['DELETE', '/api/v1/fonts/matches/:family', 'edit', 'full'],
   ['POST', '/api/v1/import/songselect', 'edit', 'full'],
   ['POST', '/api/v1/import/pro7', 'edit', 'full'],
   ['POST', '/api/v1/import/document', 'edit', 'full'],

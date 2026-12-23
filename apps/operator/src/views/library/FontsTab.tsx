@@ -1,18 +1,41 @@
 import { api, upload } from '@ordo/client';
-import type { Font } from '@ordo/domain';
+import { type Font, realFonts } from '@ordo/domain';
 import { useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { GoogleFontsDialog } from '../../components/FontPicker.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { fontKey, matchedFamilies, namesText } from '../../lib/fontMatches.ts';
+import { missingLibraryFonts } from '../../lib/missingFonts.ts';
+import {
+  addMatches,
+  removeMatch,
+  useFontMatches,
+  useMatchJobs,
+  useMayMatch,
+} from '../../services/fontMatches.ts';
+import { useGoogleFamilies } from '../../services/googleFamilies.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
+import { useLive } from '../../state/live.ts';
+import { capOf, useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import { FollowFocus, familyRow } from './FollowFocus.tsx';
+import {
+  MatchedFontsSection,
+  MatchSpecimen,
+  MissingFontsSection,
+  mayBeOnGoogle,
+} from './FontMatchSections.tsx';
 
-/** Fonts on the hub: 2-pane docked Font Library & Live Specimen Inspector (prd/05, design/30). */
+/**
+ * Fonts on the hub: 2-pane docked Font Library & Live Specimen Inspector (prd/05, design/30). 'Hub Fonts' lists only
+ * fonts of their own; above it, while there are any, the fonts the library's presentations still lack and the families
+ * drawn with a match (the bundled families alone fill the page).
+ */
 export function FontsTab() {
   const fonts = useLibrary((s) => s.data.fonts);
-  const [google, setGoogle] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(0);
   const [dragOver, setDragOver] = useState(false);
   const [selectedFamily, setSelectedFamily] = useState<string | undefined>(undefined);
@@ -23,11 +46,44 @@ export function FontsTab() {
 
   const families = useMemo(() => {
     const m = new Map<string, Font[]>();
-    for (const f of fonts) m.set(f.family, [...(m.get(f.family) ?? []), f]);
+    for (const f of realFonts(fonts)) m.set(f.family, [...(m.get(f.family) ?? []), f]);
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [fonts]);
 
-  const activeEntry = families.find(([fam]) => fam === selectedFamily) ?? families[0];
+  const presentations = useLibrary((s) => s.data.presentations);
+  const live = useLive((s) => s.state.mode === 'live');
+  const { entries, batch } = useFontMatches();
+  const may = useMayMatch();
+  useMatchJobs(may);
+  const full = useSession((s) => capOf(s.me) === 'full');
+  const matched = useMemo(() => matchedFamilies(fonts), [fonts]);
+  // Every slide of the library is read, so only here, while the page is open, and again only when one changed.
+  const missing = useMemo(() => {
+    const drawn = new Set(matched.map((m) => fontKey(m.family)));
+    return missingLibraryFonts(presentations, fonts).filter((m) => !drawn.has(fontKey(m.family)));
+  }, [presentations, fonts, matched]);
+  const google = useGoogleFamilies(mayBeOnGoogle(missing), full);
+  /** Something to do about fonts comes before the list of those that are here (hidden when there is nothing). */
+  const more = missing.length + matched.length > 0;
+
+  const activeMatch =
+    matched.find((m) => m.family === selectedFamily) ?? (families.length ? undefined : matched[0]);
+  const activeEntry = activeMatch
+    ? undefined
+    : (families.find(([fam]) => fam === selectedFamily) ?? families[0]);
+
+  const stopMatch = async (family: string, names: readonly string[]) => {
+    const opener = document.activeElement;
+    const ok = await confirmDialog(
+      'Remove match',
+      `Stop drawing ${family} with ${namesText(names)}? Text in ${family} is drawn in another font until you upload ${family} or use the match again.`,
+      'Remove',
+      true,
+    );
+    // Back to the row, which takes the focus along when it moves to 'Missing fonts' (`FollowFocus`).
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    if (ok) await removeMatch(family);
+  };
 
   const onFiles = async (files: File[]) => {
     for (const f of files) {
@@ -125,14 +181,14 @@ export function FontsTab() {
               <div className="studio-sidebar">
                 <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
                   <span className="prop-section-title" style={{ margin: 0 }}>
-                    Hub Fonts ({families.length})
+                    {more ? 'Fonts' : `Hub Fonts (${families.length})`}
                   </span>
                   <div className="row" style={{ gap: 6 }}>
                     <button type="button" className="small" onClick={() => fileRef.current?.click()}>
                       <Icon name="upload" size={13} />
                       Upload
                     </button>
-                    <button type="button" className="primary small" onClick={() => setGoogle(true)}>
+                    <button type="button" className="primary small" onClick={() => setAdding(true)}>
                       <Icon name="plus" size={13} />
                       Google Fonts
                     </button>
@@ -144,60 +200,91 @@ export function FontsTab() {
                   </div>
                 )}
                 <div className="pl-pane-scroll">
-                  {families.map(([family, list]) => {
-                    const isSel = activeEntry?.[0] === family;
-                    return (
-                      <button
-                        key={family}
-                        type="button"
-                        className={`studio-list-row${isSel ? ' sel' : ''}`}
-                        onClick={() => setSelectedFamily(family)}
-                        onContextMenu={(e) => {
-                          openContextMenu(
-                            e,
-                            [
-                              {
-                                label: 'Copy font family name',
-                                onSelect: () => void navigator.clipboard?.writeText?.(family),
-                              },
-                              { kind: 'separator' },
-                              {
-                                label: `Delete all ${list.length} ${list.length === 1 ? 'style' : 'styles'}…`,
-                                danger: true,
-                                onSelect: () => void delFamily(family, list),
-                              },
-                            ],
-                            { ariaLabel: `${family} font family actions` },
-                          );
-                        }}
-                      >
-                        <div className="col grow" style={{ minWidth: 0, gap: 2 }}>
-                          <span
-                            className="ellipsis"
-                            style={{ fontFamily: family, fontSize: 16, fontWeight: 600 }}
-                          >
-                            {family}
-                          </span>
-                          <span className="muted small">
-                            {list.length} {list.length === 1 ? 'weight' : 'weights'} ·{' '}
-                            {[...new Set(list.map((f) => f.source))].join(', ')}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                  {!fonts.length && (
-                    <div className="col" style={{ padding: 20, gap: 10 }}>
-                      <span className="muted">
-                        No fonts uploaded yet. Inter and system fonts are used until you add custom fonts.
-                      </span>
-                      <span className="muted small">
-                        Drop TTF, OTF, WOFF, or WOFF2 files anywhere in this window, or add directly from
-                        Google Fonts. Every output caches these files offline so slides match across all
-                        screens.
-                      </span>
-                    </div>
-                  )}
+                  <FollowFocus>
+                    <MissingFontsSection
+                      items={missing}
+                      fonts={fonts}
+                      may={may}
+                      live={live}
+                      entries={entries}
+                      batch={batch}
+                      google={full ? google : {}}
+                      onUse={(list) => void addMatches(list)}
+                      onUndo={(family) => void removeMatch(family)}
+                    />
+                    <MatchedFontsSection
+                      items={matched}
+                      fonts={fonts}
+                      selected={activeMatch?.family}
+                      may={may}
+                      live={live}
+                      entries={entries}
+                      onSelect={setSelectedFamily}
+                      onRemove={(m) => void stopMatch(m.family, m.names)}
+                    />
+                    {more && (
+                      <div className="pl-pane-head">
+                        <span className="prop-section-title" style={{ margin: 0 }}>
+                          Hub Fonts ({families.length})
+                        </span>
+                      </div>
+                    )}
+                    {families.map(([family, list]) => {
+                      const isSel = activeEntry?.[0] === family;
+                      return (
+                        <button
+                          key={family}
+                          {...familyRow(fontKey(family))}
+                          type="button"
+                          className={`studio-list-row${isSel ? ' sel' : ''}`}
+                          onClick={() => setSelectedFamily(family)}
+                          onContextMenu={(e) => {
+                            openContextMenu(
+                              e,
+                              [
+                                {
+                                  label: 'Copy font family name',
+                                  onSelect: () => void navigator.clipboard?.writeText?.(family),
+                                },
+                                { kind: 'separator' },
+                                {
+                                  label: `Delete all ${list.length} ${list.length === 1 ? 'style' : 'styles'}…`,
+                                  danger: true,
+                                  onSelect: () => void delFamily(family, list),
+                                },
+                              ],
+                              { ariaLabel: `${family} font family actions` },
+                            );
+                          }}
+                        >
+                          <div className="col grow" style={{ minWidth: 0, gap: 2 }}>
+                            <span
+                              className="ellipsis"
+                              style={{ fontFamily: family, fontSize: 16, fontWeight: 600 }}
+                            >
+                              {family}
+                            </span>
+                            <span className="muted small">
+                              {list.length} {list.length === 1 ? 'weight' : 'weights'} ·{' '}
+                              {[...new Set(list.map((f) => f.source))].join(', ')}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {!families.length && (
+                      <div className="col" style={{ padding: 20, gap: 10 }}>
+                        <span className="muted">
+                          No fonts uploaded yet. Inter and system fonts are used until you add custom fonts.
+                        </span>
+                        <span className="muted small">
+                          Drop TTF, OTF, WOFF, or WOFF2 files anywhere in this window, or add directly from
+                          Google Fonts. Every output caches these files offline so slides match across all
+                          screens.
+                        </span>
+                      </div>
+                    )}
+                  </FollowFocus>
                 </div>
               </div>
             ),
@@ -208,7 +295,11 @@ export function FontsTab() {
               <div className="pl-pane">
                 <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
                   <span className="prop-section-title" style={{ margin: 0 }}>
-                    {activeEntry ? `Specimen · ${activeEntry[0]}` : 'Font Specimen Preview'}
+                    {activeMatch
+                      ? `Specimen · ${activeMatch.family}, drawn with ${namesText(activeMatch.names)}`
+                      : activeEntry
+                        ? `Specimen · ${activeEntry[0]}`
+                        : 'Font Specimen Preview'}
                   </span>
                   {activeEntry && (
                     <button
@@ -222,7 +313,14 @@ export function FontsTab() {
                   )}
                 </div>
                 <div className="studio-well" style={{ padding: 20 }}>
-                  {activeEntry ? (
+                  {activeMatch ? (
+                    <MatchSpecimen
+                      match={activeMatch}
+                      text={sampleText}
+                      onText={setSampleText}
+                      onUpload={() => fileRef.current?.click()}
+                    />
+                  ) : activeEntry ? (
                     <div className="col" style={{ gap: 20, maxWidth: 820 }}>
                       <div className="col" style={{ gap: 6 }}>
                         <span className="prop-section-title">Live Lyric Specimen</span>
@@ -300,7 +398,7 @@ export function FontsTab() {
                           <Icon name="upload" size={14} />
                           Choose font files…
                         </button>
-                        <button type="button" className="primary" onClick={() => setGoogle(true)}>
+                        <button type="button" className="primary" onClick={() => setAdding(true)}>
                           Add from Google Fonts
                         </button>
                       </div>
@@ -319,7 +417,7 @@ export function FontsTab() {
           <strong>Drop font files (.ttf, .otf, .woff, .woff2) to install on hub</strong>
         </div>
       )}
-      {google && <GoogleFontsDialog onClose={() => setGoogle(false)} />}
+      {adding && <GoogleFontsDialog onClose={() => setAdding(false)} />}
     </div>
   );
 }

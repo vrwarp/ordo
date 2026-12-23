@@ -1149,6 +1149,32 @@ defensively from the job (`readPro7Fonts`; none from an older hub). A family Goo
 that job and says why it failed, and nothing is ever downloaded without the click. A family on the hub now,
 however it came, says so; the slides keep the font's name, so nothing is imported again.
 
+**Font matches in the operator** (design/20 "Font matches"). The two import cards and the PowerPoint report share one row.
+What it offers comes from the match table, the library's rows and the hub's `fontMatches`, not from the job's result, so
+the card of an older import offers matches too. For a session with full access:
+- _Offered:_ "Upload Avenir for exact line breaks, or use a close match from Google Fonts." with 'Use Geom'. Under an offer:
+  "Applies to every presentation that uses these fonts, on every screen." With two or more offers, 'Use all N matches'.
+- _On its way:_ "Avenir: Adding Geom…" with 'Cancel', which withdraws the job. A view with these rows reads `GET /jobs` when
+  it opens and follows the `font-match` jobs in it and in the library's updates, so a reload and a second device show the
+  same. A match asked for just before a service says "Geom is added after the service ends."; until then the hub
+  cancels nothing. A failure says why, as an alert, and the button returns.
+- _In use:_ "Avenir is drawn with Geom now. Upload Avenir for exact line breaks." with 'Undo'. Georgia's row says "for the
+  exact letters" instead, since Gelasio keeps its line breaks; the Fonts page's specimen says so too.
+- _No match:_ the row is as above. Helvetica Neue says that Liberation Sans, which draws it, is the closest free font.
+- A family Google Fonts has itself gets 'Download', never a match. While a service is live the buttons are disabled:
+  "A service is running. Fonts can be changed after it ends." The buttons stay focusable, and a second press within
+  600 ms of a change does nothing.
+
+The Fonts page lists only real fonts under 'Hub Fonts'. Above them, each hidden when empty, are 'Missing fonts' and
+'Matched fonts', because the bundled families alone fill the page. 'Matched fonts' has each family with what draws it ("Drawn with
+Geom and Nunito Sans") and 'Remove', which asks first. 'Missing fonts' names the fonts any presentation in the library
+uses and the hub lacks ("Named by 12 presentations"), with the same offers, for songs imported long ago; it is worked out
+only while the page is open. For a family without a match it asks the hub (`GET /fonts/google/search`, once per family)
+whether Google Fonts has it: then the row has 'Download', and only otherwise "No close match: upload it." 'Use all' counts
+from what was asked for, though each finished family leaves the list. When a row changes its section, the keyboard's
+focus goes with it (`FollowFocus`). The font pickers never list a matched family as an installed one; where a text already uses
+it, the tag reads "Drawn with Geom". Phones have none of this.
+
 ## Service checklist
 
 A printable page (`/checklist`) generated from the current settings: launch steps, health

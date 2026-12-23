@@ -45,6 +45,12 @@ export type ThumbFont = {
   url: string;
   /** `Font.scope`: a deck-embedded face, drawn only for its presentation (B3). */
   scope?: string;
+  /** `Font.unicodeRange`, for a font match's face only: every other face is registered whole, as before. */
+  unicodeRange?: string;
+  /** A font match's face (`standInFields`): it stops drawing when it leaves the list. */
+  standIn?: true;
+  /** A font match's face of other widths than the family's (`FontFile.substitute`). */
+  substitute?: true;
 };
 export type ThumbIn =
   /**

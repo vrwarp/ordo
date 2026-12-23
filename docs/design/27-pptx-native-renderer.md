@@ -1505,6 +1505,23 @@ _As built (M2, `packages/renderer/src/text/fonts.ts`):_
 
 **Non-metric families.** Century Gothic, Tahoma, Aptos, Gill Sans and Trebuchet are named in the import card: "Upload Century Gothic for exact line breaks". Uploading the real font fixes it automatically, because the family stays first in the stack.
 - Until then, a shrunk box in such a family is drawn with another face's widths, so PowerPoint's stored autofit scale is not used: the box is fitted again from full size, as LibreOffice fits it (§6 step 10). The resolver's `metricMatch(family, fallbacks)` decides: true when the family's own faces have loaded and are not a stand-in (`FontFile.substitute`: another family's face registered under its name, as the fidelity harness registers fontconfig's choice), or when the first loaded `fallbackFonts` entry is a metric clone of the family (`METRIC_FAMILIES`: fontconfig's metric aliases and the bundled substitutes above; Calibri Light has none). Once the real font is uploaded, the stored scale is used again.
+- **Font matches** (design/20 "Font matches"): Avenir, Futura, Comic Sans MS, Apple SD Gothic Neo and Georgia can be drawn
+  with a Google font registered under the family's own name.
+  - The resolver's order is unchanged: the match is the family's face (step 1), so it comes before `fallbackFonts`, on
+    every screen, also where the computer has the real font installed. Pictures and screens then agree. A real library
+    face takes its place whole (`visibleFonts`); a deck's embedded face still comes first in its own deck.
+  - Its faces carry `substitute`, so a shrunk box is fitted again as above. Georgia's do not: Gelasio has its widths.
+  - They also carry `standIn`. A family whose faces all have it and that leaves the font list stops drawing at once, so a
+    removed match does not stay until the next reload. Ordinary families keep their faces, as before.
+  - One file may stand in for a family and be a library face too, so outputs and stage know a match's row by file, family,
+    weight and style (`fontRowKey`), and every other row by its file as before.
+  - The keys of pictures (design 29) hold the files of the families a slide names: adding, removing or replacing a match
+    changes the keys of the slides that name the family and of no other. The files' weights are not in the key, so a new
+    weight label for the same file needs a new `PRERENDER_VERSION`.
+  - The hub measures table cells with a match after the real faces. A Korean match has 93 files a weight, so it reads
+    a file only for characters its unicode-range covers, under a limit of its own (`FACE_LIMITS.slices`). The browser
+    leaves a deck whose table uses a matched family to the hub. Pictures of many-point shapes, which
+    the hub keeps, are drawn without one.
 - Rejected: dropping `fitScale` in the converter for the non-metric families. The hub cannot know which faces an output will have, and PowerPoint's scale would be lost even after the real font is uploaded.
 
 **The hub's computer's script faces (wave r2b sub-wave 1c).** A hub measures a table cell in Han, Hiragana, Katakana
@@ -3664,7 +3681,7 @@ The `PptxRenderer` enum values stay forever, so stored presentations validate. A
 ## 17. Risks
 
 - **LibreOffice is not PowerPoint.** It re-fits autofit, draws no run shadows, hollows coloured outlines, uses γ 2.3 tint/shade, and ignores embedded fonts. It draws picture-filled text in its automatic colour and reads `baseline="0"` as unset (a run under a non-zero inherited baseline is drawn shifted by it at 58 %, §4). The host has 24.2; the Docker image (bookworm) has 7.4, whose baseline rule has not been probed. Optimising SSIM against it could move ordo away from PowerPoint. Mitigations: `--lo-compat`, per-policy reporting, probe decks, and PowerPoint PDF exports as a second reference when available.
-- **Fonts dominate fidelity.** Century Gothic, Aptos, Calibri Light, Gill Sans, Tahoma and Trebuchet have no metric substitute and will re-wrap. Mitigations: the import card asks for the real font; exact-family match picks it up when uploaded.
+- **Fonts dominate fidelity.** Century Gothic, Aptos, Calibri Light, Gill Sans, Tahoma and Trebuchet have no metric substitute and will re-wrap. Mitigations: the import card asks for the real font; exact-family match picks it up when uploaded; five macOS families have a measured free match (§10 "Font matches").
 - **Text metrics can differ across operating systems** (DirectWrite, CoreText, FreeType). An editor on a Mac and outputs on Windows could break a line differently. Mitigations: every face shipped (script fallbacks included), layout at logical scale, a cross-OS golden; harfbuzzjs is the escape hatch.
 - **Rewriting text risks regressions** in songs and authored slides. The legacy path stays byte-identical behind the goldens (RTL paragraphs excepted, which were wrong before), whose skip trap must be fixed first (M2).
 - **Schema growth across versions.** After a rollback, the next save loses formatting, media and hidden flags. Mitigations: schema one release ahead of the importer, release notes, the compatibility test.

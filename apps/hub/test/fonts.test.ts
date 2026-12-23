@@ -186,6 +186,9 @@ describe('fonts API', () => {
   it('searches the bundled Google Fonts list', async () => {
     const r = await ed.json<{ family: string }[]>('/fonts/google/search?q=mont');
     expect(r[0]!.family).toBe('Montserrat');
+    // The operator reads from the first answer whether Google has a missing font itself.
+    for (const f of searchGoogleFonts('', Number.POSITIVE_INFINITY))
+      expect(searchGoogleFonts(` ${f.family.toUpperCase()}`)[0]).toBe(f);
     expect(searchGoogleFonts('').length).toBeGreaterThan(40);
     expect(searchGoogleFonts('serif').some((f) => f.family === 'Lora')).toBe(true);
     expect(cssUrls('Open Sans')[0]).toMatch(/family=Open\+Sans:ital,wght@0,300;.*1,800/);

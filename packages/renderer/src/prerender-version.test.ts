@@ -334,7 +334,12 @@ const RECORDED = {
   // scene.ts) read the optional `outline.join`, `outline.cast`, `paintSpan` and `overflow`. Without them every call and
   // bound is the one of before (text/pro7-paint.test.ts, and the older paint, text2d and warp tests unchanged); no
   // released build stored one, and they are part of a style, so of the key (prerender.fonts.test.ts).
-  digest: '51092ab9dc84c9b37cc6a30873a3f9293db396e8c7ea3708dd90717cc52150fa',
+  // Font matches (same pixels for every slide without one, PRERENDER_VERSION unchanged): text/metricFamilies.ts (new)
+  // holds fonts.ts's metric families as they were and `standInFields`; text/fonts.ts lets `FontFile.standIn` join the
+  // face key only when set, and stops drawing a family made only of such faces when it leaves the list. Font strings
+  // without one are pinned equal (text/fonts.standin.test.ts), and a match's files are in the key of a slide that names
+  // its family (prerender.fonts.test.ts). The integrator records the merged digest.
+  digest: 'ac0efc27d8a83f0470f8390640f2ec5b72b7b7283634aefc59acebba5d125a3d',
 };
 
 /** The source without comments and layout. */

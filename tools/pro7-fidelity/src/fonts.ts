@@ -42,6 +42,8 @@ export type HostFont = {
   hash: string;
   file: string;
   unicodeRange?: string;
+  /** Another family's face under this family's name (`extra-faces.ts`): its widths are not the family's own. */
+  substitute?: true;
 };
 
 export type FontPlan = {

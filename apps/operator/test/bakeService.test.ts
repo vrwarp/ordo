@@ -607,6 +607,39 @@ describe('sweeps and their triggers (B6-B10)', () => {
     stop();
   });
 
+  it('a font match goes to the worker as one, and never beside the real font', async () => {
+    const match = {
+      ...FONTS[0]!,
+      id: 'm',
+      family: 'Avenir',
+      file: file('geom300', 'font/woff2'),
+      standIn: { family: 'Geom', weight: 300 },
+      unicodeRange: 'U+0-FF',
+    } as Font;
+    const real = { ...FONTS[0]!, id: 'r', family: 'Avenir', file: file('real', 'font/ttf') } as Font;
+    const listed = async (fonts: Font[]) => {
+      const s = heavy('s1');
+      const w = world({ slides: [s] });
+      w.know('p1', s);
+      w.library({ data: { ...useLibrary.getState().data, fonts } });
+      const stop = await w.begin();
+      const m = w.worker().posted[0] as Extract<BakeIn, { t: 'fonts' }>;
+      stop();
+      return m.fonts;
+    };
+    expect((await listed([...FONTS, match]))[1]).toEqual({
+      family: 'Avenir',
+      weight: 400,
+      style: 'normal',
+      hash: 'geom300',
+      url: 'https://hub/f/geom300',
+      unicodeRange: 'U+0-FF',
+      standIn: true,
+      substitute: true,
+    });
+    expect((await listed([...FONTS, real, match])).map((f) => f.hash)).toEqual(['inter-regular', 'real']);
+  });
+
   it('B7 the first sweep is not earlier than 15 s after start plus the jitter, and not before the library came from the hub', async () => {
     const slide = heavy('s1');
     const w = world({ slides: [slide], random: 0.5 });

@@ -26,6 +26,8 @@ import {
   APP_VERSION,
   type AuthMeRes,
   COOKIE_SESSION,
+  FontMatchesReq,
+  FONTS_LIVE_MESSAGE,
   LIVE_PREPARE_PATH,
   LIVE_PREPARE_WAIT_MS,
   LivePrepareReq,
@@ -704,6 +706,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     },
     // C4: whether this hub decodes a deck's embedded faces, and wants the browser parse to decode them too.
     embeddedFonts: { hub: hub.cfg.embeddedFonts?.on === true, browser: browserFontsOn(hub.cfg) },
+    fontMatches: true,
   });
   /** Heavy imports (zip inflate, LibreOffice, ffmpeg) are refused while a playlist is live. */
   const assertNotLive = () => {
@@ -1251,6 +1254,21 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     await room(req);
     const b = validate(z.object({ family: z.string().min(1).max(100) }).strict(), req.body);
     return reply.code(202).send(hub.fonts.queueGoogle(b.family));
+  });
+  // Font matches (`@ordo/domain` standins.ts): text of a missing family changes on every screen, so not during a service.
+  const assertFontsChangeable = () => {
+    if (live.mode() === 'live') throw locked(FONTS_LIVE_MESSAGE);
+  };
+  route('POST', '/fonts/matches', 'edit', 'full', async (req, reply) => {
+    assertFontsChangeable();
+    await room(req);
+    const b = validate(FontMatchesReq, req.body);
+    return reply.code(202).send(hub.fonts.queueMatches(b.families));
+  });
+  route('DELETE', '/fonts/matches/:family', 'edit', 'full', async (req, reply) => {
+    assertFontsChangeable();
+    if (!(await hub.fonts.removeMatch(params(req).family!))) throw notFound();
+    return reply.code(204).send();
   });
 
   // ---------------- imports ----------------

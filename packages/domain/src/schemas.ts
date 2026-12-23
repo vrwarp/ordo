@@ -1298,6 +1298,13 @@ export const Media = z.object({
 });
 export type Media = z.infer<typeof Media>;
 
+/** Whose face a stand-in row holds: the matched family and the weight of its face (`Font.standIn`). */
+export const FontStandIn = z.object({
+  family: z.string().min(1).max(300),
+  weight: z.number().min(0).max(1000),
+});
+export type FontStandIn = z.infer<typeof FontStandIn>;
+
 export const Font = z.object({
   id: Id,
   family: z.string().max(300),
@@ -1319,6 +1326,12 @@ export const Font = z.object({
     .object({ fsType: z.number().int().min(0).max(65_535), subset: z.boolean() })
     .optional()
     .catch(undefined),
+  /**
+   * A stand-in (a font match, standins.ts): the row is registered under `family`, a family the library lacks, but its
+   * file is this other family's face. Absent: the family's own face. A malformed value reads as absent, which would
+   * make the row a real face, so the hub parses its own rows with `FontStandIn` and drops one that fails.
+   */
+  standIn: FontStandIn.optional().catch(undefined),
 });
 export type Font = z.infer<typeof Font>;
 

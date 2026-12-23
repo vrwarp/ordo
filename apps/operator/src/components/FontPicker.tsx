@@ -1,6 +1,8 @@
 import { api } from '@ordo/client';
+import { type Font, realFonts, standInNames, visibleFonts } from '@ordo/domain';
 import type { GoogleFontFamily, Job } from '@ordo/protocol';
 import { useContext, useEffect, useState } from 'react';
+import { namesText } from '../lib/fontMatches.ts';
 import { fontFamilies } from '../services/fonts.ts';
 import { useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -33,10 +35,6 @@ export function FontPicker(props: {
   const deck = useContext(DeckSwatchesSource)?.presentation?.id;
   const families = fontFamilies(fonts, deck);
   if (props.value && !families.includes(props.value)) families.unshift(props.value);
-  const missing =
-    !props.mixed &&
-    props.value &&
-    !fonts.some((f) => f.family === props.value && (!f.scope || f.scope === deck));
   return (
     <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
       <select
@@ -61,21 +59,7 @@ export function FontPicker(props: {
         ))}
         <option value="__google">+ Add from Google Fonts…</option>
       </select>
-      {missing &&
-        (props.compact ? (
-          <span
-            className="tag amber"
-            style={{ padding: '1px 5px', fontSize: 10 }}
-            title="Not installed: screens will use a system fallback font"
-            aria-label="Not installed: screens will use a system fallback font"
-          >
-            !
-          </span>
-        ) : (
-          <span className="tag amber" title="Not installed: screens will use a system fallback font">
-            System font
-          </span>
-        ))}
+      {!props.mixed && <FontTag family={props.value} fonts={fonts} deck={deck} compact={props.compact} />}
       {search && (
         <GoogleFontsDialog
           onClose={() => setSearch(false)}
@@ -85,6 +69,38 @@ export function FontPicker(props: {
           }}
         />
       )}
+    </span>
+  );
+}
+
+/**
+ * Beside the select, for a family that is not on the hub: what the screens draw it with. A match is an answer
+ * (neutral: 'Drawn with Geom'); without one a system font is used, which differs from screen to screen (amber).
+ */
+export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: string; compact?: boolean }) {
+  const { family, fonts, deck } = props;
+  if (!family || realFonts(fonts).some((f) => f.family === family && (!f.scope || f.scope === deck)))
+    return null;
+  const names = standInNames(visibleFonts(fonts), family);
+  const matched = names.length > 0;
+  const text = matched ? `Drawn with ${names[0]}` : 'System font';
+  const title = matched
+    ? `${family} is not on the hub: screens draw it with ${namesText(names)}`
+    : 'Not installed: screens will use a system fallback font';
+  if (props.compact)
+    return (
+      <span
+        className={matched ? 'tag' : 'tag amber'}
+        style={{ padding: '1px 5px', fontSize: 10 }}
+        title={title}
+        aria-label={title}
+      >
+        {matched ? 'Match' : '!'}
+      </span>
+    );
+  return (
+    <span className={matched ? 'tag' : 'tag amber'} title={title}>
+      {text}
     </span>
   );
 }
