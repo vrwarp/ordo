@@ -761,10 +761,17 @@ asset-lanes browser test and the chaos-output stand-in spec use.
 a Canvas 2D output queues on its GPU: the fence holds idle and fade frames while the GPU still runs the last drawn
 frame (never past 250 ms, never a frame that flips a layer or the cue marker: owner 2026-12-23T02:38Z "Draw GO frames
 at once"), and each arriving picture is copied once into a GPU image so the 2D context's image cache does not keep it.
-Off, neither the fence nor the copies exist and Canvas 2D draws as in 0.15.0 (unit tests pin both ways; WebGPU outputs
-are not affected). Evidence (ADR 0019): arm N 1080 at 1075-1414 MB before, 595.7-665.4 MB without LibreOffice (6 runs)
-and 608.9-634.3 MB with it (4 runs) at the release code against the 680 MB ceiling; with both off the GPU process grew
-134 to 2659 MB in one run. Arm N 3840 stays over its 950 MB ceiling (known limit, owner 2026-12-22T15:24Z).
+The uploader's WebGL canvas is made once at the size the window's full pictures arrive at (the window's own size up to
+1920 wide, 1920 wide beyond it, the stand-ins' rule) and is never resized: a picture of any other size (a strip over a
+video, a sprite) is not copied and is held as it came, as in 0.15.0 (close-016 r14: a resize waited 1.1-2.1 s on the
+GPU process while a video played, past the render worker's 3 s heartbeat, so a Canvas 2D window never showed a
+video-background slide). Off, neither the fence nor the copies exist and Canvas 2D draws as in 0.15.0 (unit tests pin
+both ways; WebGPU outputs are not affected). Evidence (ADR 0019), arm N 1080 against the 680 MB ceiling: 1075-1414 MB
+before the fix; after the GO-frame change and before the uploader rule 595.7-685.3 MB without LibreOffice (12 runs, 2
+over the ceiling) and 608.9-664.1 MB with it (5 runs); with the uploader rule (6242e178) 592.5-613.0 MB without (11
+runs) and 594.9-619.2 MB with it (9 runs; a tenth ended on the O11 warm beat check, 162.4 ms), 0 of 222 GOs lost each,
+margin 60.8-87.5 MB. With both off the GPU process grew 134 to 2659 MB in one run. Arm N 3840 stays over its 950 MB
+ceiling (known limit, owner 2026-12-22T15:24Z): 1197.4-1280.9 MB, 6-78 of 222 GOs late or unseen.
 
 ### 0.16.0 editor switches (roadmap 0.18: tables, charts, selection, grouping)
 

@@ -8,9 +8,11 @@ Status: accepted (owner decisions of 2026-12-17 to 2026-12-23, recorded below). 
 - After 0.15.0 the owner asked for the whole planned roadmap (0.16 steady service, 0.17 bent text and effects, 0.18
   editor, 0.19 robustness, 0.20 service order, 0.22 heavy decks without the 4K items) to be built in parallel and
   shipped as ONE release, 0.16.0, in one pull request with the APP_VERSION bump as its last commit (owner 2026-12-19
-  evening). Hardware-only items (venue soak and rehearsals, real phones and iPads, PowerPoint reference pictures,
-  Safari/WebKit, the audio interface) were skipped by the owner, as were phones (0.21, waits for the owner's go) and the
-  4K items of 0.22 (wait until the screens are 4K).
+  evening). At the close the owner kept the bump commit and had the last fixes, a merge of main and corrections to this
+  ADR follow it (2026-12-23T15:55Z "Keep bump, fix after"; "Technical: commit order" below). Hardware-only items
+  (venue soak and rehearsals, real phones and iPads, PowerPoint reference pictures, Safari/WebKit, the audio interface)
+  were skipped by the owner, as were phones (0.21, waits for the owner's go) and the 4K items of 0.22 (wait until the
+  screens are 4K).
 - During the release a comparison with PowerPoint for the web (owner 2026-12-20) added the PowerPoint fidelity fixes N1
   to N8, and two judge-pilot bugs and the judge-40 themes B and D on bent text were fixed on the owner's word.
 - The rule of 0.15.0 holds: every behaviour has its own compile-time switch, read as an injected default and tested both
@@ -155,14 +157,31 @@ never served by a build with it off, 0.15.0 included.
 - Why: with the flip frame held, the window reported a cue live while its frame was drawn up to about 250 ms later, and
   a fade from black then ran at 5-7 frames a second on SwiftShader, so the screen stayed near black for 250-900 ms after
   the cue was reported. The chaos-output "full storage quota" test failed at 9783f4a1 in the full run and in 1 of 3 A/B
-  runs (0 of 3 at 0fd83f1a), and in 1 of 3 re-runs at 68d2796f. At the release code it passed 10 of 10 whole-spec
-  chaos-output runs (and 5 of 5 one commit earlier).
+  runs (0 of 3 at 0fd83f1a), and in 1 of 3 re-runs at 68d2796f. At 13c17596 (the last GO-frame commit) it passed 10 of
+  10 whole-spec chaos-output runs (and 5 of 5 one commit earlier), then 1 of 1 in the full run one commit before the
+  bump, 2 of 2 at the bump and 5 of 5 at 6242e178 (the uploader fix, below).
 - `GPU_UPLOAD_ON` (`gpu-upload.ts`): each picture is copied once into a GPU image as it arrives (same bytes: 0 differ
   at 1920, 3840 and 37x23, translucent pixels included), so the 2D context draws it without its image cache. Holding
   the copy back while the GPU ran a frame or a layer faded was tried during the close and reverted: a picture drawn
   from memory stays in Chromium's image cache, and arm N 1080 without LibreOffice then failed at 800.7 and 809.7 MB
   (GPU process 362-420 MB). The memory bitmap is kept behind its copy and closed when the copy is let go: a GPU process
   crash takes the copies, and the window then puts the memory bitmaps back and copies no more.
+- **The uploader's canvas is made once and never resized (6242e178, after the bump).** pptx-media "clips and sounds"
+  failed at its line 465 in 3 of 3 runs at the bump and 2 of 2 at the main merge (it had passed once in the full run
+  one commit before the bump): after the GO to a slide with a looping muted video behind its text, the Canvas 2D
+  window never reported the cue within 20 s. Its render worker stopped answering for over 3 s and was restarted every
+  3.3 s, each new worker stopping again while it made its WebGL contexts. Bisect (one run a commit): 0fd83f1a passes;
+  3131fa4e, the commit that added the uploader, and every later commit fail; with `GPU_UPLOAD_ON` off it passes, with
+  `GPU_FENCE_ON` off it still fails. Timed on the render worker: resizing the uploader's WebGL canvas for a picture of a
+  new size (strips over the video, 922x115 and 813x127, alternate with full 1280x720 pictures) waited on the GPU process
+  1126, 2139 and 1533 ms while the video played on SwiftShader; the upload, draw and transfer took 0-5 ms. Now the
+  uploader's canvas is made once at the size the window's full pictures arrive at (the window's own size up to 1920
+  wide, 1920 wide beyond it, the stand-ins' rule), and a picture of any other size (a strip, a sprite) is not copied and
+  not queued for a later copy: it is held as it came, as in 0.15.0. Red first: gpu-upload.test.ts (the canvas was
+  resized 6 times for three copies; now 0) and a gpu-fence.test.ts case (the strip was offered for a copy). Since the
+  fix the spec passed 12 of 12 run alone (flip skew 0.7-51.1 ms, clip start skew 5-68 ms, both against 100; 0fd83f1a
+  1.7 and 38 ms, and once 134.6 ms, a fail). The off path has no uploader and is unchanged; the digests did not move.
+  The fix also lowered arm N 1080 (below).
 - **GPU crash recovery, what the tests show.** chaos-output "a GPU process crash under a Canvas 2D window: the pictures
   come back, the next GOs flip" (3 s wait and > 30 threshold as written): with the copies alone and no memory bitmap
   kept, the window stayed black through two GOs. At 9783f4a1 it failed 2 of 3 whole-spec A/B runs (the same test against
@@ -173,12 +192,23 @@ never served by a build with it off, 0.15.0 included.
   1.7-2.1 s at the intermediate head, 2.1 s with the switches off, 1.8-2.2 s at 0fd83f1a. Most of it is Chromium's GPU
   process restart (the 2D context back about 0.6 s after the crash, then 1.2-1.9 s with no animation frame), and on a
   more loaded machine 0fd83f1a too took 2.9-3.8 s, past the test's 3 s, so the test can still fail on a loaded machine.
-- Measured on this machine (2 pinned CPUs, standard local e2e command), arm N 1080: before 1075-1414 MB max and 73-152
-  MB/min. At the release code, without LibreOffice 595.7-665.4 MB max (slope 5.9-12.3 MB/min, 6 runs), with
-  LibreOffice 608.9-634.3 MB (2.8-10.1 MB/min, 4 runs), 0 of 222 GOs lost in each, all passing the 680 MB ceiling and
-  the late-median rule. The margin is now 15-85 MB: before the GO-frame change the same test peaked at 536-583 MB, and
-  the GPU process now peaks at 239-277 MB against 178-183 MB then (not isolated; drawing flip frames at once is the
-  likely cause). With both switches off the GPU process grew 134 to 2659 MB in one arm N 1080 run, as before.
+- Measured on this machine (2 pinned CPUs, standard local e2e command), arm N 1080 against its 680 MB ceiling: before
+  the fix 1075-1414 MB max and 73-152 MB/min; before the GO-frame change 536-583 MB.
+  - From the GO-frame commits (13c17596) to the main merge (the same output code): without LibreOffice 595.7-685.3 MB
+    max in 12 runs (1.6-12.3 MB/min), two of which FAILED at the bump, 683.8 and 685.3 MB, each on a single sample;
+    with LibreOffice 608.9-664.1 MB in 5 runs (2.8-12.0 MB/min). The margin was -5.3 to 84.3 MB, not the 15-85 MB an
+    earlier draft of this ADR gave. The GPU process peaked at 239-281 MB against 178-183 MB before the GO-frame change.
+  - With the uploader fix (6242e178): without LibreOffice 592.5-613.0 MB max in 11 runs (1.1-11.2 MB/min), with
+    LibreOffice 594.9-619.2 MB in the 9 runs that reached the memory check (3.5-11.6 MB/min; a tenth ended on the O11
+    warm beat check at 162.4 ms, see Known limits), 0 of 222 GOs lost in each: margin 60.8-87.5 MB. GPU process peak
+    203-229 MB.
+  - A/B, one run without LibreOffice each, with a per-process sampler (arm max; GPU process median): 68d2796f, before
+    the GO-frame change, 567.2 MB, 164 MB; the main merge 660.1 MB, 225 MB; the fix 609.9 MB, 192 MB; the fix without
+    drawing GO frames at once (diagnostic build, not shipped) 590.3 MB, 181 MB. So most of the rise came with the
+    uploader's resizes, and about 11 MB of the GPU process median is the owner's GO frames at once, kept (a frame drawn
+    while the last one is still on the GPU needs another canvas buffer). Which picture sizes arm N's copies had was not
+    logged, so the path inside the GPU process is not traced.
+  - With both switches off the GPU process grew 134 to 2659 MB in one arm N 1080 run, as before.
 - Off path: `EngineOptions.gpuFence` / `gpuUpload` false (or the switches) make no fence and no copy; Canvas 2D draws
   as in 0.15.0 (unit tests pin both ways), and the GO-frame, fade-lead and lost-fence changes all sit behind the
   fence, so the off path is unchanged; the digests did not move. WebGPU outputs are not affected.
@@ -230,6 +260,19 @@ never served by a build with it off, 0.15.0 included.
 
 The baseline is re-recorded once (`--write`, owner-approved) at the close, before the APP_VERSION commit.
 
+## Technical: commit order at the close, and the merge of main
+
+- The APP_VERSION 0.16.0 commit (d80b53ca: protocol `index.ts` and `version.test.ts`, digests unchanged) is not the
+  last commit (owner 2026-12-23T15:55Z "Keep bump, fix after"): after it come the merge of main (a5618c8a), the Canvas
+  2D uploader fix (6242e178) and this ADR's corrections. There is one APP_VERSION change and one bundle `--write`
+  (659d1e2a, before the bump); no history was rewritten.
+- Main had moved after the integration branch last took it (merge base 99c8efb2). Merged: #70 (golden-pptx moved to
+  `reference/golden-pptx`; `reference/` ignored by Biome and .dockerignore), #71 (ws ^8.23.0 for GHSA-37g9-w4hg-h9qr;
+  the CI fidelity job's timeout and apt mirror), #72 (prerender Q125 "jump away" waits for cue 9's picture job instead
+  of a fixed 300 ms; bake E8 judges its own slide's PUTs) and the owner's ProPresenter golden files under
+  `reference/propresenter`. One conflict, e2e/pptx-media.spec.ts (the trimmed-loop screenshot sampling, where both sides
+  fixed the same phase lock): kept the 0.16.0 side, which pins each screenshot's phase; the assertions are the same.
+
 ## Known limits
 
 Measured on 2 pinned CPUs (`taskset -c 0,1`) with SwiftShader unless noted; none is a loosened test, bound, floor or
@@ -265,36 +308,43 @@ timeout.
   machine and in nightly. Cause: SwiftShader, a software GPU on two CPUs, cannot keep up with the 3840 workload (4K
   crossfades, a 4K scale of each picture on arrival, 4K compositing); what grew during the leak work was the GPU
   staging buffers of the canvas that scales pictures on arrival (287 to 1074 MB in one run), work the frame fence does
-  not hold back. At the release code: max 1197.4 MB without LibreOffice and 1212.8 MB with it, 18.9-19.4 MB/min, 6 and
-  9 of 222 GOs late (1 run each); earlier in the close 1277-1654 MB and 19-79 late; before the fix 4435-4497 MB,
-  649-664 MB/min. Some runs during the leak work ended on the arm's flip-ring coverage check for GO 0 instead of the
-  memory verdict. Considered and rejected: decoding the pictures at window size (Q110.c / Q114.a, memory runaway
-  before). Arm N 1080 must and does pass (above).
+  not hold back. After the GO-frame commits: without LibreOffice 1197.4 and 1275.4 MB max (19.4 and 20.5 MB/min, 6 and
+  18 of 222 GOs late), with it 1212.8 and 1280.9 MB (18.9 and 12.7 MB/min, 9 and 34 late); at the main merge 1221.0 MB
+  without (78 lost: 75 late, 3 unseen); with the uploader fix 1206.3 MB without (15.9 MB/min, 52 lost: 51 late, 1
+  unseen) and 1235.7 MB with (15.2 MB/min, 70 late), GPU process 1465-1493 MB. The spread in late GOs (6-78) is run to
+  run (the main merge, before the fix, had 78). Earlier in the close 1277-1654 MB and 19-79 late; before the fix
+  4435-4497 MB, 649-664 MB/min. Some runs during the leak work ended on the arm's flip-ring coverage check for GO 0
+  instead of the memory verdict. Considered and rejected: decoding the pictures at window size (Q110.c / Q114.a, memory
+  runaway before). Arm N 1080 must and does pass (above).
 - **Crossfades on a slow GPU.** With `GPU_FENCE_ON` a Canvas 2D window whose GPU is slower than the display draws a
   crossfade at the GPU's pace (5-7 frames a second measured on SwiftShader at 1080), each frame at the weight of the
   time it reaches the screen, instead of queueing every frame; the flip frame itself is drawn at once.
 - **The O11 warm asset beat gap check (limit 160 ms) is intermittent on this machine, at 0fd83f1a too.** Arm N 1080
   warm beat gap: during the leak work 54-177 ms, over the limit in 3 of 17 runs (175.9 and 176.6 ms with the fix,
   174 ms with both GPU switches off, 0.15.0's path); in the full r10 run at 9783f4a1 239.9 ms (fail), then 159.6 and
-  153.6 ms run alone (pass, just under); at the release code 51.7-121.3 ms in 10 runs (pass). The other arms with the
+  153.6 ms run alone (pass, just under); after the GO-frame commits 51.7-121.3 ms in 10 runs (pass); with the uploader
+  fix 52.9-118.0 ms in 20 runs and 162.4 ms in one with LibreOffice (fail, before its memory check; the gap ended on a
+  picture decode slice), 1 of 21. The other arms with the
   same check in the full r10 run: S7c 198.3, arm I 181.4, arm L 177.5, S7f 275 and stand-in 163.4 ms (12 of 66 runs
   over 160 against 0 of 77 a day earlier). A/B of that group then, 3 rounds: 9783f4a1 0 of 15 runs over (max 133.8
-  ms), 0fd83f1a 2 of 15 (174.2, 207.5 ms); at the release code against 0fd83f1a, 3 rounds: 15 of 15 pass at each
+  ms), 0fd83f1a 2 of 15 (174.2, 207.5 ms); at 13c17596 against 0fd83f1a, 3 rounds: 15 of 15 pass at each
   (47-88 ms and 46-83 ms). The check and its limit are unchanged.
 - **Other intermittent e2e failures on 2 pinned CPUs, all also failing at 0fd83f1a or 0.15.0 (A/B counts are fails):**
   - pptx-native "draws like the harness" @w3840 (owner 2026-12-23T02:38Z: "note it as known"; test unchanged): one 4K
     screenshot can take longer than the 15 s poll while SwiftShader takes about 1.6 CPUs. 0.15.0 failed it 4 of 4 here,
-    and 0fd83f1a fails it too; the close passed it 3 of 5; CI with 4 vCPUs passes. The harness no longer decodes
-    captures in node, which saves 0.3-0.55 s an attempt.
+    and 0fd83f1a fails it too; the close passed it 3 of 6 (the full run one commit before the bump failed it); CI with
+    4 vCPUs passes. The harness no longer decodes captures in node, which saves 0.3-0.55 s an attempt.
   - editor-effects-deep §4.10 picture soft edge p95 (103.4 ms against 100 in the full r10 run): head 1 of 3, 0fd83f1a 3
     of 3.
   - slide-media "boxed clips": the page.screenshot hang (0fd83f1a 2 of 2, both switches off 2 of 2, head 2 of 2 during
-    the leak check); at the release code one whole-spec run failed on flip skew (837.7 ms against 100), not reproduced
-    in 7 interleaved re-runs (head 0 of 7, skew 2-51 ms; 0fd83f1a 0 of 7, 14-34 ms).
-  - pptx-media "clips and sounds" (screenshot hang, or skew 133 ms against 100): 0fd83f1a 1 of 1, switches off 2 of 2,
-    head 2 of 2.
+    the leak check); at 13c17596 one whole-spec run failed on flip skew (837.7 ms against 100), not reproduced in 7
+    interleaved re-runs (head 0 of 7, skew 2-51 ms; 0fd83f1a 0 of 7, 14-34 ms); at 6242e178 2 of 2 passed (3.1-39.3 ms).
+  - pptx-media "clips and sounds" (screenshot hang, or skew 133-135 ms against 100): 0fd83f1a 1 of 1 and 1 of 3,
+    switches off 2 of 2, head 2 of 2 during the leak check; 0 of 12 at 6242e178. Its other failure, the Canvas 2D window
+    never showing the video-background slide (line 465), was a product bug and is fixed (above).
   - prerender arm I causal check: head 2 of 3, 0fd83f1a 3 of 3 (r10 A/B); head 1 of 2, 0fd83f1a 1 of 1 (leak check).
-  - chaos-output "a 14 s file-route outage" ("cue 4 did not arm"): 1 of 10 whole-spec runs at the release code; the same
+  - chaos-output "a 14 s file-route outage" ("cue 4 did not arm"): 1 of 10 whole-spec runs at 13c17596, 0 of 8 since
+    (bump and fix); the same
     failure at 0fd83f1a in a diagnostic run; about 1 in 95 runs of that test in the close's logs.
 - **Unit runs.** apps/demo has no tests, so its `vitest` run exits 1 ("no test files"). The operator unit test
   textOps.fuzz "10,000 random sequences" times out at 5 s on this machine when loaded (5.2-6.5 s), also on main's
