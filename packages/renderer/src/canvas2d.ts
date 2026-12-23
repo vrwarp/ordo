@@ -27,7 +27,7 @@ import {
   drawnPx,
   fitRect,
 } from './stacks.ts';
-import type { GpuFence } from './gpu-fence.ts';
+import { type GpuFence, LEAD_MAX_MS } from './gpu-fence.ts';
 import type { GpuUpload } from './gpu-upload.ts';
 
 /**
@@ -128,6 +128,11 @@ export class Canvas2DCompositor implements Compositor {
   private readonly originals: ImageBitmap[] = [];
   /** The GPU was lost: no more copies (the uploader's context is gone); memory bitmaps are held as they came. */
   private gpuGone = false;
+  /**
+   * close-016 r12: how far ahead of the frame's time its crossfades are drawn: the fence's measured GPU lag (at most
+   * LEAD_MAX_MS), so a frame shows the weight of the time it reaches the screen. 0 without a fence (0.15.0).
+   */
+  private lead = 0;
 
   readonly canvas: OffscreenCanvas;
   readonly width: number;
@@ -319,6 +324,8 @@ export class Canvas2DCompositor implements Compositor {
   draw(f: FrameInputs): void {
     /* @hot */
     this.held = f.layers;
+    const fence = this.assist.fence;
+    this.lead = fence?.alive === true ? Math.min(fence.lagMs, LEAD_MAX_MS) : 0;
     const ctx = this.ctx;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -355,8 +362,9 @@ export class Canvas2DCompositor implements Compositor {
       ctx.fillStyle = this.pixelStyle;
       ctx.fillRect(0, 0, 1, 1);
     }
-    // close-016 leak: fence the frame's GPU work (the engine draws no new frame until it has run).
-    this.assist.fence?.mark();
+    // close-016 leak: fence the frame's GPU work (the engine draws no new frame until it has run). A frame that flips
+    // (drawn whatever the GPU's state, close-016 r12) is fenced in place of an older frame still running.
+    fence?.mark(undefined, f.flipFrame === true);
   }
 
   private drawLayer(ls: LayerStack<ImageBitmap>, f: FrameInputs): void {
@@ -369,7 +377,8 @@ export class Canvas2DCompositor implements Compositor {
     const liveOn = this.hasSource(live, f);
     const outOn = (inPlace || ls.fading) && this.hasSource(out, f);
     if (!liveOn && !outOn) return;
-    const w = inPlace ? ls.refadeWeight(f.now) : ls.weight(f.now);
+    const at = f.now + this.lead;
+    const w = inPlace ? ls.refadeWeight(at) : ls.weight(at);
     const ctx = this.ctx;
     if (liveOn && outOn) {
       // Mixed in the scratch, within the rect the two sources cover (two sprites: their union).

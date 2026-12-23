@@ -282,6 +282,7 @@ export class RenderEngine {
       now: 0,
       clear: new Float32Array(4),
       testPixel: new Int32Array([opts.testPixel ? 0 : -1, 0, 0]),
+      flipFrame: false,
     };
     this.setClear(opts.clear);
   }
@@ -784,6 +785,7 @@ export class RenderEngine {
     }
     // GateFix11: a floor redraw of the frame drawn last shows nothing new (no new copy for the hold).
     if (!same) this.shownSeq++;
+    this.inputs.flipFrame = this.flipShown();
     try {
       this.drawFrame(c);
       if (g) this.guardFrame(g, cp, c, now, frameMs);

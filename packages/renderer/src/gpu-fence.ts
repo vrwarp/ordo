@@ -24,6 +24,15 @@ export const GPU_FENCE_ON = true;
 /** A fence not signalled after this long no longer holds frames back (ms of the worker's clock). */
 export const FENCE_GIVE_UP_MS = 1000;
 
+/**
+ * close-016 r12: the most a frame is drawn ahead of its own time for the GPU's lag (`GpuFence.lagMs`, used by the
+ * Canvas 2D compositor for crossfade weights): the engine's floor (IDLE_REDRAW_MS).
+ */
+export const LEAD_MAX_MS = 250;
+
+/** close-016 r12: a signal seen this soon after the previous poll (or the mark) measures the frame's GPU time. */
+const LAG_POLL_MS = 50;
+
 /** What the fence needs of WebGL2 (a subset of `WebGL2RenderingContext`, so tests can stand one in). */
 export type FenceGl = {
   readonly TEXTURE_2D: number;
@@ -60,13 +69,25 @@ export class GpuFence {
   private sync: unknown = null;
   /** A crop is on its way (the fence is set when it arrives). */
   private cropping = false;
+  /** The oldest unsignalled mark (FENCE_GIVE_UP_MS counts from it). */
   private since = 0;
+  /** close-016 r12: the newest mark, and the last poll that found the GPU busy (`lagMs`). */
+  private markedAt = 0;
+  private polledAt = Number.NEGATIVE_INFINITY;
+  /** close-016 r12: crops on their way that a renewed mark replaced (dropped when they arrive). */
+  private skip = 0;
   private dead = false;
   /** Frames held back so far; fences given up on so far. */
   held = 0;
   gaveUp = 0;
   /** 1x1 crops taken (each an ImageBitmap made and closed here; the bitmap counters of test mode see them). */
   crops = 0;
+  /**
+   * close-016 r12: how long the GPU last took to run a marked frame (mark to signal, ms), measured only when the
+   * signal was seen by frame-by-frame polls (an idle fence polled late measures nothing); 0 before any. A frame drawn
+   * now reaches the screen about this much later.
+   */
+  lagMs = 0;
 
   private readonly d: FenceDeps;
 
@@ -81,6 +102,7 @@ export class GpuFence {
     /* @hot */
     if (this.dead || (!this.cropping && this.sync === null)) return false;
     const gl = this.d.gl;
+    const now = this.d.now();
     if (this.sync !== null) {
       let st: unknown;
       try {
@@ -92,27 +114,45 @@ export class GpuFence {
       if (st === gl.SIGNALED) {
         gl.deleteSync(this.sync);
         this.sync = null;
+        if (now - Math.max(this.polledAt, this.markedAt) <= LAG_POLL_MS) this.lagMs = now - this.markedAt;
         return false;
       }
     }
-    if (this.d.now() - this.since > FENCE_GIVE_UP_MS) {
+    if (now - this.since > FENCE_GIVE_UP_MS) {
       this.gaveUp++;
       this.clear();
       return false;
     }
+    this.polledAt = now;
     this.held++;
     return true;
   }
 
   /**
    * After a frame is drawn: fence the GPU work queued so far for it. With `src` (a bitmap another canvas of this thread
-   * drew, e.g. a picture scaled on receipt): fence that canvas's work instead.
+   * drew, e.g. a picture scaled on receipt): fence that canvas's work instead. While an earlier frame is still fenced a
+   * mark adds nothing, unless `renew` (close-016 r12: a frame that flips, drawn whatever the GPU's state): the fence
+   * then follows this frame in place of the older one (the GPU runs them in order), so the next frames wait for it and
+   * at most one frame's work is queued ahead of the GPU, as before. FENCE_GIVE_UP_MS still counts from the oldest mark.
    */
-  mark(src?: ImageBitmap): void {
+  mark(src?: ImageBitmap, renew = false): void {
     /* @hot */
-    if (this.dead || this.cropping || this.sync !== null) return;
+    if (this.dead) return;
+    const now = this.d.now();
+    if (this.cropping || this.sync !== null) {
+      if (!renew) return;
+      if (this.sync !== null) {
+        try {
+          this.d.gl.deleteSync(this.sync);
+        } catch {
+          // a lost context has no syncs left
+        }
+        this.sync = null;
+      }
+      if (this.cropping) this.skip++;
+    } else this.since = now;
     this.cropping = true;
-    this.since = this.d.now();
+    this.markedAt = now;
     let p: Promise<{ close(): void }>;
     try {
       p = this.d.crop(src);
@@ -126,6 +166,12 @@ export class GpuFence {
 
   /** The crop arrived: upload it and set the sync after it (bound once: `mark` allocates no closure). */
   private readonly onCrop = (b: { close(): void }): void => {
+    if (this.skip > 0) {
+      // replaced by a renewed mark (crops of one canvas arrive in order)
+      this.skip--;
+      b.close();
+      return;
+    }
     if (!this.cropping || this.dead) {
       b.close();
       return;

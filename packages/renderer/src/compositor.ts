@@ -24,6 +24,11 @@ export type FrameInputs = {
   clear: Float32Array;
   /** RGB 0..255 of the test pixel, or r < 0 for none. */
   testPixel: Int32Array;
+  /**
+   * close-016 r12: this frame flips a layer or the cue marker (drawn whatever the GPU's state, owner 2026-12-23T02:38Z):
+   * a Canvas 2D compositor fences it in place of an older frame still running (`GpuFence.mark` renew).
+   */
+  flipFrame?: boolean;
 };
 
 /** A compositor draws the two stacks of every layer, back to front, over the clear colour. */

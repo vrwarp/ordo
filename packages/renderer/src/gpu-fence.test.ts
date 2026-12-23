@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Canvas2DCompositor, NO_ASSIST } from './canvas2d.ts';
 import { gpuAssistFor } from './engine.ts';
-import { FENCE_GIVE_UP_MS, GPU_FENCE_ON, GpuFence, type FenceGl } from './gpu-fence.ts';
+import { FENCE_GIVE_UP_MS, GPU_FENCE_ON, GpuFence, LEAD_MAX_MS, type FenceGl } from './gpu-fence.ts';
 import { GPU_UPLOAD_ON, type GpuUpload } from './gpu-upload.ts';
-import { LAYERS, LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from './stacks.ts';
+import { LAYER_INDEX, LAYERS, LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from './stacks.ts';
 import type { FrameInputs } from './compositor.ts';
 
 /**
@@ -113,6 +113,82 @@ describe('GpuFence (close-016 leak)', () => {
     expect(syncs.length).toBe(2);
   });
 
+  // close-016 r12 (owner 2026-12-23T02:38Z "Draw GO frames at once"): a frame that flips is drawn while the GPU may
+  // still run an older one; the fence then follows that newer frame, so the next frames wait for it (at most one
+  // frame's work ahead of the GPU, as before).
+  it('renew: a frame drawn while an older one is fenced is fenced in its place', async () => {
+    const { f, gl, syncs, clock, closed } = fence();
+    f.mark();
+    await tick();
+    expect(syncs.length).toBe(1);
+    clock.now = 100;
+    f.mark(undefined, true);
+    await tick();
+    expect(syncs.length, 'the newer frame has its own sync').toBe(2);
+    expect(gl.deleted, 'the older sync is let go').toBe(1);
+    // The older frame done is not enough: the newer one is fenced.
+    syncs[0]!.signalled = true;
+    expect(f.busy()).toBe(true);
+    syncs[1]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    // Renewed while the older crop is still on its way: that crop is dropped (closed), one sync follows.
+    f.mark();
+    f.mark(undefined, true);
+    await tick();
+    expect(syncs.length).toBe(3);
+    expect(closed()).toBe(4);
+    syncs[2]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    // A fence renewed again and again still gives up FENCE_GIVE_UP_MS after its oldest unsignalled mark.
+    clock.now = 1000;
+    f.mark();
+    await tick();
+    clock.now = 1000 + FENCE_GIVE_UP_MS - 100;
+    f.mark(undefined, true);
+    await tick();
+    clock.now = 1000 + FENCE_GIVE_UP_MS + 1;
+    expect(f.busy()).toBe(false);
+    expect(f.gaveUp).toBe(1);
+  });
+
+  it('renew on an idle fence is a plain mark', async () => {
+    const { f, gl, syncs } = fence();
+    f.mark(undefined, true);
+    await tick();
+    expect(syncs.length).toBe(1);
+    expect(gl.deleted).toBe(0);
+  });
+
+  it('lagMs: a frame mark to its signal, measured only when polled frame by frame (a late first poll measures nothing)', async () => {
+    const { f, syncs, clock } = fence();
+    expect(f.lagMs).toBe(0);
+    f.mark();
+    await tick();
+    clock.now = 16;
+    expect(f.busy()).toBe(true);
+    clock.now = 32;
+    expect(f.busy()).toBe(true);
+    clock.now = 48;
+    syncs[0]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(f.lagMs).toBe(48);
+    // Idle: the next poll comes long after the frame (its GPU time is not known): nothing measured.
+    clock.now = 1000;
+    f.mark();
+    await tick();
+    clock.now = 3000;
+    syncs[1]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(f.lagMs).toBe(48);
+    // Signalled at the first poll, one frame after the mark: at most that frame.
+    f.mark();
+    await tick();
+    clock.now = 3016;
+    syncs[2]!.signalled = true;
+    expect(f.busy()).toBe(false);
+    expect(f.lagMs).toBe(16);
+  });
+
   it('ends for good on a failed crop, a failed upload or a lost context: frames are drawn as without one', async () => {
     const a = fence({ cropFails: true });
     a.f.mark();
@@ -186,6 +262,56 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
     expect(c.gpuBusy()).toBe(true);
     busy = false;
     expect(c.gpuBusy()).toBe(false);
+  });
+
+  // close-016 r12: a frame drawn while the GPU still runs the last one reaches the screen about the fence's lag later
+  // (measured, `GpuFence.lagMs`): a crossfade is drawn at the weight of that time, so on a GPU that runs a few frames a
+  // second the first frames of a fade from black are not near-black frames that stay up for a GPU frame each. No fence
+  // (0.15.0, the switch off): drawn at the frame's own time.
+  it('draws a crossfade at the weight of the time its frame reaches the screen (now + the fence lag, capped)', () => {
+    const alphas: number[] = [];
+    const rec = () =>
+      new Proxy({} as Record<string, unknown>, {
+        get: (t, k) =>
+          k === 'drawImage'
+            ? () => alphas.push(t.globalAlpha as number)
+            : typeof k === 'string' && k in t
+              ? t[k]
+              : () => undefined,
+        set: (t, k, v) => {
+          t[k as string] = v;
+          return true;
+        },
+      });
+    const rcanvas = { getContext: () => rec() } as unknown as OffscreenCanvas;
+    const fading = () => {
+      const f = inputs();
+      const ls = f.layers[LAYER_INDEX.slide]!;
+      // A small sprite (not covering the frame): drawn alone at the fade's weight over the clear colour.
+      ls.offer({
+        key: 'B',
+        kind: SRC_BITMAP,
+        bitmap: { width: 8, height: 8, close: () => undefined } as unknown as ImageBitmap,
+      });
+      ls.requestFlip('B', 100, 300, 0);
+      ls.tick(100, 16);
+      expect(ls.fading).toBe(true);
+      f.now = 110;
+      return { f, ls };
+    };
+    const lagged = (lagMs: number) =>
+      ({ mark: () => undefined, busy: () => false, lagMs, alive: true }) as unknown as GpuFence;
+    for (const [assist, at] of [
+      [NO_ASSIST, 110],
+      [{ fence: lagged(0), upload: null }, 110],
+      [{ fence: lagged(150), upload: null }, 260],
+      [{ fence: lagged(5000), upload: null }, 110 + LEAD_MAX_MS],
+    ] as const) {
+      alphas.length = 0;
+      const { f, ls } = fading();
+      new Canvas2DCompositor(rcanvas, W, H, assist).draw(f);
+      expect(alphas.at(-1)).toBeCloseTo(ls.weight(at), 6);
+    }
   });
 
   it('holds GPU copies of a picture and a scene base and over, the memory bitmaps kept behind them; keeps one it cannot copy', () => {

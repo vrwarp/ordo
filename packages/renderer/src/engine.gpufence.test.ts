@@ -24,13 +24,16 @@ class Busy implements Compositor {
   readonly width = W;
   readonly height = H;
   draws = 0;
+  /** Per draw: whether the engine said the frame flips (`FrameInputs.flipFrame`, the fence renewed on it). */
+  flipFrames: boolean[] = [];
   busy = false;
   asked = 0;
   adopted: string[] = [];
   /** close-016 leak check: what `copyPending` answers next (true once: a lost GPU put the memory bitmaps back). */
   restored = false;
-  draw(_f: FrameInputs): void {
+  draw(f: FrameInputs): void {
     this.draws++;
+    this.flipFrames.push(f.flipFrame === true);
   }
   drainUploads(f: FrameInputs): void {
     for (const ls of f.layers) for (const s of [...ls.stacks, ls.queued, ls.incoming]) s.ready = true;
@@ -121,6 +124,7 @@ describe('RenderEngine: no new frame while the GPU still runs the last one (clos
     expect(e.telemetry().slideCue).toBe(1);
     expect(e.framesGpuHeld).toBe(0);
     expect(c().asked).toBe(asked);
+    expect(c().flipFrames.at(-1), 'the flip frame is marked as one (its fence renewed)').toBe(true);
     // The crossfade's next frames flip nothing: they wait for the GPU as before.
     const skipped = e.framesSkipped;
     frames(3);
@@ -130,6 +134,7 @@ describe('RenderEngine: no new frame while the GPU still runs the last one (clos
     c().busy = false;
     frames();
     expect(c().draws).toBe(drawn + 2);
+    expect(c().flipFrames.at(-1), 'a crossfade frame is not a flip frame').toBe(false);
   });
 
   it('draws every flip at once while the GPU stays busy: no flip is ever made on a held frame', async () => {
