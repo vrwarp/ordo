@@ -624,30 +624,24 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     expect(gone.closed).toBe(false);
   });
 
-  // close-016 r12: a GPU copy uploads the picture through the WebGL context's transfer buffer, which waits on the
-  // render worker while the GPU runs a frame: measured in chaos-output (Canvas 2D, SwiftShader, 2 CPUs), a 1280x720
-  // background arriving with the first GO took 686-804 ms in `copy`, the worker drew nothing meanwhile and the
-  // background's flip came that much later (black after the window reported the cue). A picture that arrives while the
-  // GPU still runs the last frame (the fence, or the fence of the pictures scaled on receipt) is held as it came and
-  // copied on a later frame once the GPU has run it.
-  it('holds a picture as it came while the GPU still runs the last frame, and copies it once the GPU has run it', () => {
+  // close-016 r12 (owner 2026-12-22T15:24Z "Ship 4K as a known limit": arm N 1080 must pass its 680 MB ceiling): a
+  // picture held as it came is drawn as it came, and a memory bitmap the 2D canvas draws even once stays in Chromium's
+  // image cache (and the GPU process's transfer cache) after it is closed, until the cache's budget pushes it out (the
+  // leak the copies avoid). Holding pictures back from the uploader while the GPU ran a frame or a layer faded (r12
+  // 69c868c9, a589c5ee) put them on screen as they came: arm N 1080 no-LO max 800.7-809.7 MB (> 680), GPU process
+  // 362-420 MB, against 658.1 MB / 269 MB with copies made as they arrive (r12 E1/E2 A/B). A picture is copied when the
+  // uploader is ready, whatever the GPU runs and whatever fades.
+  it('copies a picture as it arrives while the GPU still runs the last frame, and in copyPending likewise', () => {
     const { st, up } = uploader();
     st.ready = true;
-    const gpu = { running: true, side: false };
     const f0 = {
       mark: () => undefined,
-      busy: () => gpu.running,
-      running: () => gpu.running,
+      busy: () => true,
+      running: () => true,
       lagMs: 0,
       alive: true,
     } as unknown as GpuFence;
-    const s0 = {
-      mark: () => undefined,
-      busy: () => gpu.side,
-      running: () => gpu.side,
-      lagMs: 0,
-      alive: true,
-    } as unknown as GpuFence;
+    const s0 = { ...f0 } as unknown as GpuFence;
     const c = new Canvas2DCompositor(canvas, W, H, { fence: f0, upload: up, side: s0 });
     const f = inputs();
     const a = bm('a');
@@ -657,32 +651,22 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
       bitmap: a as unknown as ImageBitmap,
     };
     c.adopt(content);
-    expect(st.copies, 'no copy while the GPU runs a frame').toEqual([]);
-    expect(content.bitmap).toBe(a);
-    f.layers[1]!.offer(content);
-    c.copyPending(f);
-    expect(st.copies).toEqual([]);
-    // The frame is done but a picture scaled on receipt is still on the GPU: still no copy.
-    gpu.running = false;
-    gpu.side = true;
-    c.copyPending(f);
-    expect(st.copies).toEqual([]);
-    gpu.side = false;
-    c.copyPending(f);
-    expect(st.copies).toEqual(['a']);
-    expect(f.layers[1]!.stacks.map((s) => (s.bitmap as unknown as Bm | null)?.tag)).toContain('gpu-a');
-    // Arriving while the GPU is idle: copied at once, as before.
+    expect(st.copies, 'copied while the GPU runs a frame').toEqual(['a']);
+    expect((content.bitmap as unknown as Bm).tag).toBe('gpu-a');
+    // Not ready on arrival: copied by copyPending once the uploader is, the GPU still running.
+    st.ready = false;
     const b = bm('b');
     const cb: StackContent<ImageBitmap> = { key: 'q', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
     c.adopt(cb);
-    expect((cb.bitmap as unknown as Bm).tag).toBe('gpu-b');
+    expect(st.copies).toEqual(['a']);
+    f.layers[1]!.offer(cb);
+    st.ready = true;
+    c.copyPending(f);
+    expect(st.copies).toEqual(['a', 'b']);
+    expect(f.layers[1]!.stacks.map((x) => (x.bitmap as unknown as Bm | null)?.tag)).toContain('gpu-b');
   });
 
-  // close-016 r12: a GPU copy is GPU work of its own (upload, draw, and the frame after it drawn with the new image),
-  // queued in front of a GO's crossfade frames on a GPU that runs a few frames a second (r12 diag: the copy of the
-  // first GO's background made on the frame its fade ended, the screen still black 700 ms later). No copy while a layer
-  // fades or has a flip pending: the fade is drawn with the pictures as they came, and they are copied once it is done.
-  it('copies no picture while a layer fades or has a flip pending, and copies it once the fade is done', () => {
+  it('copies a picture as it arrives while a layer fades or has a flip pending, and in copyPending likewise', () => {
     const { st, up } = uploader();
     st.ready = true;
     const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
@@ -696,18 +680,17 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     const b = bm('b');
     const cb: StackContent<ImageBitmap> = { key: 'B', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
     c.adopt(cb);
-    expect(st.copies, 'not while a flip is pending').toEqual([]);
-    f.layers[LAYER_INDEX.background]!.offer(cb);
-    c.copyPending(f);
-    expect(st.copies).toEqual([]);
+    expect(st.copies, 'copied while a flip is pending').toEqual(['b']);
     ls.tick(100, 16);
     expect(ls.fading).toBe(true);
+    st.ready = false;
+    const d = bm('d');
+    const cd: StackContent<ImageBitmap> = { key: 'D', kind: SRC_BITMAP, bitmap: d as unknown as ImageBitmap };
+    c.adopt(cd);
+    f.layers[LAYER_INDEX.background]!.offer(cd);
+    st.ready = true;
     c.copyPending(f);
-    expect(st.copies, 'not while a layer fades').toEqual([]);
-    ls.tick(500, 16);
-    expect(ls.fading).toBe(false);
-    c.copyPending(f);
-    expect(st.copies).toEqual(['b']);
+    expect(st.copies, 'copied while a layer fades').toEqual(['b', 'd']);
   });
 
   it('copies at once when the uploader is ready on arrival', () => {

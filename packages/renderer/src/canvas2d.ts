@@ -175,30 +175,16 @@ export class Canvas2DCompositor implements Compositor {
   }
 
   /**
-   * close-016 r12: the GPU still runs the last frame (or a picture scaled on receipt). A GPU copy made now waits on
-   * this thread behind that work in the uploader's transfer buffer (measured: a 1280x720 picture 686-804 ms on
-   * SwiftShader with two CPUs, the frames and the next flip waiting with it), so a picture is copied only while the
-   * GPU is idle; meanwhile it is held as it came (`later`). Without a fence: never (copies as when it arrives).
+   * close-016 r12: a layer of the frame fades (a crossfade or an in-place fade): the frame is marked as a fade frame
+   * (`GpuFence.fadeLagMs`). Pictures are copied whatever fades (`adopt`): one drawn as it came stays in Chromium's
+   * image cache after it is closed (the leak the copies avoid; holding copies back during fades and GPU frames put arm N
+   * 1080 at 800-810 MB, r12 E1/E2).
    */
-  private gpuRunning(): boolean {
+  private fadesRunning(layers: readonly LayerStack<ImageBitmap>[]): boolean {
     /* @hot */
-    const a = this.assist.fence?.running() === true;
-    const b = this.assist.side?.running() === true;
-    return a || b;
-  }
-
-  /**
-   * close-016 r12: a layer fades or has a flip pending. A GPU copy is GPU work of its own (the upload, its draw, and the
-   * frame after it drawn with the new image) queued in front of a GO's crossfade frames on a GPU that runs a few frames
-   * a second (measured: the first GO's background copied on the frame its fade ended, the screen still black 700 ms
-   * later): no copy then; the fade is drawn with the pictures as they came, copied once it is done.
-   */
-  private fadesRunning(layers: readonly LayerStack<ImageBitmap>[] | null): boolean {
-    /* @hot */
-    if (!layers) return false;
     for (let i = 0; i < layers.length; i++) {
       const ls = layers[i]!;
-      if (ls.fading || ls.refading || ls.flipPending) return true;
+      if (ls.fading || ls.refading) return true;
     }
     return false;
   }
@@ -221,18 +207,15 @@ export class Canvas2DCompositor implements Compositor {
   adopt(c: StackContent<ImageBitmap>): void {
     const u = this.assist.upload;
     if (!u || this.gpuGone) return;
-    // close-016 r12: no copy while the GPU runs a frame (it would wait on this thread) or a fade runs: copied later
-    // (`copyPending`).
-    const idle = !this.gpuRunning() && !this.fadesRunning(this.held);
     if (c.bitmap) {
-      const g = idle && u.ready() ? u.copy(c.bitmap) : null;
+      const g = u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
         this.keep(g, c.bitmap);
         c.bitmap = g;
       } else this.later(c.bitmap);
     }
     if (c.over) {
-      const g = idle && u.ready() ? u.copy(c.over) : null;
+      const g = u.ready() ? u.copy(c.over) : null;
       if (g) {
         this.keep(g, c.over);
         c.over = g;
@@ -319,7 +302,7 @@ export class Canvas2DCompositor implements Compositor {
     if (u.lost()) return this.restoreOriginals(f.layers);
     this.sweep();
     const q = this.pending;
-    if (q.length === 0 || !u.ready() || this.gpuRunning() || this.fadesRunning(f.layers)) return false;
+    if (q.length === 0 || !u.ready()) return false;
     while (q.length > 0) {
       const b = q.shift()!;
       if (b.width === 0) continue;
