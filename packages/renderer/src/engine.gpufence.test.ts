@@ -42,6 +42,11 @@ class Busy implements Compositor {
     this.asked++;
     return this.busy;
   }
+  /** close-016 r12: polls of the GPU on frames that are not drawn (`Compositor.gpuPoll`). */
+  polled = 0;
+  gpuPoll(): void {
+    this.polled++;
+  }
   adopt(c: StackContent<ImageBitmap>): void {
     this.adopted.push(c.key);
   }
@@ -191,6 +196,24 @@ describe('RenderEngine: no new frame while the GPU still runs the last one (clos
     expect(c().draws).toBe(drawn + 1);
     frames();
     expect(c().draws).toBe(drawn + 1);
+  });
+
+  // close-016 r12: a frame that shows what the canvas already shows is not drawn, but the GPU is still polled on it, so
+  // the fence sees its last frame done within a frame of it (its GPU time, `GpuFence.lagMs`, is then known before a GO:
+  // the GO's frame is drawn for the time it reaches the screen). Measured: with polls only on held frames the lag was
+  // never measured on a window whose frames take 200+ ms on its GPU (r12 diag, lag 0 on every frame).
+  it('polls the GPU on every frame it does not draw because the canvas already shows it', async () => {
+    const { e, frames, c } = await engine();
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0);
+    frames(3);
+    const drawn = c().draws;
+    const polled = c().polled;
+    frames(4);
+    expect(c().draws).toBe(drawn);
+    expect(c().polled - polled, 'one poll a skipped frame').toBe(4);
+    expect(c().asked, 'a poll holds nothing (not a held frame)').toBe(0);
+    expect(e.framesGpuHeld).toBe(0);
   });
 
   it('hands content from the asset worker to the compositor to adopt (Compositor.adopt)', async () => {

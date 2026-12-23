@@ -754,6 +754,8 @@ export class RenderEngine {
     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
       c.drainUploads?.(this.inputs, true);
+      // close-016 r12: the GPU is polled all the same (its frame time is measured between idle redraws, `gpuPoll`).
+      c.gpuPoll?.();
       if (cp) this.commitLayers();
       this.framesSkipped++;
       this.clock.tick(ts);

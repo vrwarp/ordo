@@ -97,8 +97,20 @@ export class GpuFence {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   }
 
-  /** Whether the GPU is still running the last marked frame (never blocks). */
+  /** Whether the GPU is still running the last marked frame (never blocks); the engine holds this frame back. */
   busy(): boolean {
+    /* @hot */
+    if (!this.running()) return false;
+    this.held++;
+    return true;
+  }
+
+  /**
+   * close-016 r12: whether the GPU is still running the last marked frame, as `busy`, for a poll that holds no frame
+   * back (a frame not drawn because the canvas shows it, a GPU copy waiting for the GPU): `held` is not counted. Never
+   * blocks; never true past FENCE_GIVE_UP_MS (that gives the fence up, as `busy`).
+   */
+  running(): boolean {
     /* @hot */
     if (this.dead || (!this.cropping && this.sync === null)) return false;
     const gl = this.d.gl;
@@ -124,7 +136,6 @@ export class GpuFence {
       return false;
     }
     this.polledAt = now;
-    this.held++;
     return true;
   }
 

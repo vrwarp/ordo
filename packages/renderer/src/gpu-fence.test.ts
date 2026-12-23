@@ -189,6 +189,34 @@ describe('GpuFence (close-016 leak)', () => {
     expect(f.lagMs).toBe(16);
   });
 
+  // close-016 r12: `running` is `busy` for what is not a held frame (a poll on a frame not drawn, a GPU copy waiting for
+  // the GPU): the same states and lag, no frame counted as held, never past FENCE_GIVE_UP_MS.
+  it('running: the GPU still runs the last marked frame, polled as busy but counting no held frame', async () => {
+    const { f, syncs, clock } = fence();
+    expect(f.running()).toBe(false);
+    f.mark();
+    expect(f.running(), 'the crop is on its way').toBe(true);
+    await tick();
+    clock.now = 16;
+    expect(f.running()).toBe(true);
+    clock.now = 32;
+    syncs[0]!.signalled = true;
+    expect(f.running()).toBe(false);
+    expect(f.held).toBe(0);
+    expect(f.lagMs, 'measured by frame-by-frame polls as busy does').toBe(32);
+    expect(f.busy()).toBe(false);
+    clock.now = 100;
+    f.mark();
+    await tick();
+    clock.now = 100 + FENCE_GIVE_UP_MS + 1;
+    expect(f.running(), 'never past the give-up').toBe(false);
+    expect(f.held).toBe(0);
+    const dead = fence({ cropFails: true });
+    dead.f.mark();
+    await tick();
+    expect(dead.f.running()).toBe(false);
+  });
+
   it('ends for good on a failed crop, a failed upload or a lost context: frames are drawn as without one', async () => {
     const a = fence({ cropFails: true });
     a.f.mark();
@@ -468,6 +496,60 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     c.copyPending(f);
     expect(st.copies).toEqual(['kept', 'kept2']);
     expect(gone.closed).toBe(false);
+  });
+
+  // close-016 r12: a GPU copy uploads the picture through the WebGL context's transfer buffer, which waits on the
+  // render worker while the GPU runs a frame: measured in chaos-output (Canvas 2D, SwiftShader, 2 CPUs), a 1280x720
+  // background arriving with the first GO took 686-804 ms in `copy`, the worker drew nothing meanwhile and the
+  // background's flip came that much later (black after the window reported the cue). A picture that arrives while the
+  // GPU still runs the last frame (the fence, or the fence of the pictures scaled on receipt) is held as it came and
+  // copied on a later frame once the GPU has run it.
+  it('holds a picture as it came while the GPU still runs the last frame, and copies it once the GPU has run it', () => {
+    const { st, up } = uploader();
+    st.ready = true;
+    const gpu = { running: true, side: false };
+    const f0 = {
+      mark: () => undefined,
+      busy: () => gpu.running,
+      running: () => gpu.running,
+      lagMs: 0,
+      alive: true,
+    } as unknown as GpuFence;
+    const s0 = {
+      mark: () => undefined,
+      busy: () => gpu.side,
+      running: () => gpu.side,
+      lagMs: 0,
+      alive: true,
+    } as unknown as GpuFence;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: f0, upload: up, side: s0 });
+    const f = inputs();
+    const a = bm('a');
+    const content: StackContent<ImageBitmap> = {
+      key: 'p',
+      kind: SRC_BITMAP,
+      bitmap: a as unknown as ImageBitmap,
+    };
+    c.adopt(content);
+    expect(st.copies, 'no copy while the GPU runs a frame').toEqual([]);
+    expect(content.bitmap).toBe(a);
+    f.layers[1]!.offer(content);
+    c.copyPending(f);
+    expect(st.copies).toEqual([]);
+    // The frame is done but a picture scaled on receipt is still on the GPU: still no copy.
+    gpu.running = false;
+    gpu.side = true;
+    c.copyPending(f);
+    expect(st.copies).toEqual([]);
+    gpu.side = false;
+    c.copyPending(f);
+    expect(st.copies).toEqual(['a']);
+    expect(f.layers[1]!.stacks.map((s) => (s.bitmap as unknown as Bm | null)?.tag)).toContain('gpu-a');
+    // Arriving while the GPU is idle: copied at once, as before.
+    const b = bm('b');
+    const cb: StackContent<ImageBitmap> = { key: 'q', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
+    c.adopt(cb);
+    expect((cb.bitmap as unknown as Bm).tag).toBe('gpu-b');
   });
 
   it('copies at once when the uploader is ready on arrival', () => {

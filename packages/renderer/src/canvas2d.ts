@@ -164,6 +164,29 @@ export class Canvas2DCompositor implements Compositor {
   }
 
   /**
+   * close-016 r12: poll the fences on a frame the engine does not draw (the canvas already shows it), so a frame's GPU
+   * time (`GpuFence.lagMs`) is measured between idle redraws too, before a GO. Holds nothing.
+   */
+  gpuPoll(): void {
+    /* @hot */
+    this.assist.fence?.running();
+    this.assist.side?.running();
+  }
+
+  /**
+   * close-016 r12: the GPU still runs the last frame (or a picture scaled on receipt). A GPU copy made now waits on
+   * this thread behind that work in the uploader's transfer buffer (measured: a 1280x720 picture 686-804 ms on
+   * SwiftShader with two CPUs, the frames and the next flip waiting with it), so a picture is copied only while the
+   * GPU is idle; meanwhile it is held as it came (`later`). Without a fence: never (copies as when it arrives).
+   */
+  private gpuRunning(): boolean {
+    /* @hot */
+    const a = this.assist.fence?.running() === true;
+    const b = this.assist.side?.running() === true;
+    return a || b;
+  }
+
+  /**
    * close-016 leak: fence the work another canvas of this thread queued to make `b` (a picture scaled on receipt,
    * prescale.ts): new frames wait for it as for the last frame, so that canvas's queue cannot grow behind the frames.
    */
@@ -181,15 +204,17 @@ export class Canvas2DCompositor implements Compositor {
   adopt(c: StackContent<ImageBitmap>): void {
     const u = this.assist.upload;
     if (!u || this.gpuGone) return;
+    // close-016 r12: no copy while the GPU runs a frame (it would wait on this thread): copied later (`copyPending`).
+    const idle = !this.gpuRunning();
     if (c.bitmap) {
-      const g = u.ready() ? u.copy(c.bitmap) : null;
+      const g = idle && u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
         this.keep(g, c.bitmap);
         c.bitmap = g;
       } else this.later(c.bitmap);
     }
     if (c.over) {
-      const g = u.ready() ? u.copy(c.over) : null;
+      const g = idle && u.ready() ? u.copy(c.over) : null;
       if (g) {
         this.keep(g, c.over);
         c.over = g;
@@ -276,7 +301,7 @@ export class Canvas2DCompositor implements Compositor {
     if (u.lost()) return this.restoreOriginals(f.layers);
     this.sweep();
     const q = this.pending;
-    if (q.length === 0 || !u.ready()) return false;
+    if (q.length === 0 || !u.ready() || this.gpuRunning()) return false;
     while (q.length > 0) {
       const b = q.shift()!;
       if (b.width === 0) continue;

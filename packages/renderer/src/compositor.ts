@@ -61,6 +61,11 @@ export interface Compositor {
    */
   gpuBusy?(): boolean;
   /**
+   * close-016 r12: poll the GPU on a frame the engine does not draw (the canvas already shows it), holding nothing, so
+   * the GPU time of the last drawn frame is known before the next GO (Canvas 2D: `GpuFence.lagMs`). None: nothing.
+   */
+  gpuPoll?(): void;
+  /**
    * close-016 leak: content from the asset worker, as this compositor wants it held: Canvas 2D replaces its memory
    * bitmaps with GPU copies (gpu-upload.ts), closing the originals. None: the content is held as it came.
    */
