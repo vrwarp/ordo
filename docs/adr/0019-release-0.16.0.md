@@ -2,7 +2,7 @@
 
 ## Context
 
-Status: accepted (owner decisions of 2026-12-17 to 2026-12-21, recorded below). Date: 2026-12-21. Builds on ADR 0018
+Status: accepted (owner decisions of 2026-12-17 to 2026-12-23, recorded below). Date: 2026-12-23. Builds on ADR 0018
 (Addendum H and "As built: 0.15.0").
 
 - After 0.15.0 the owner asked for the whole planned roadmap (0.16 steady service, 0.17 bent text and effects, 0.18
@@ -31,7 +31,8 @@ because the rebuild met the owner's rule (below).
   the screens hold up better under load: the "getting ready" picture and the held copy are drawn on the computer's
   processor (the held copy survives a graphics crash), and frames keep coming even when the browser is slow to ask for
   them.
-- If a screen's graphics card crashes, the screen rebuilds on a fresh canvas instead of going black.
+- If a screen's graphics card crashes, the screen rebuilds on a fresh canvas instead of going black (in the tests the
+  picture is back about 2 seconds after the crash).
 - The top bar tells you when a screen is dropping frames.
 - The iPad's "Live now" chip says "last seen" when it cannot reach the hub, and stops asking so often while the hub is
   away.
@@ -88,7 +89,7 @@ never served by a build with it off, 0.15.0 included.
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | steady service (design/15) | `STANDIN_CPU_CANVAS_ON`, `FLIP_TIMER_ON`, `CHARTS_AHEAD_ON`, `FRAMES_OVER_NOTICE_ON` on; `JUMP_STANDIN_ON` **off**                                                                                                                                                                              | measured against 0.15.0, no regression; `JUMP_STANDIN_ON` off by owner choice (2026-12-20 "wait"), code kept                                                    |
 | robustness (design/15)     | `VENUE_POLL_BACKOFF_ON`, `LIVE_STALE_MARK_ON`, `CUES_IN_WORKER_ON`, `HELLO_PACING_ON`, `GPU_LOSS_FRESH_CANVAS_ON`, `HOLD_CPU_CANVAS_ON`, `BENCH_PAGE_ON` on                                                                                                                                     | chaos e2e and benches; `BENCH_PAGE_ON` on by owner (2026-12-21T08:24Z)                                                                                          |
-| output memory (close-016)  | `GPU_FENCE_ON`, `GPU_UPLOAD_ON` on                                                                                                                                                                                                                                                              | owner 2026-12-22T02:09Z "the leak still needs to be fixed": arm N 1080 memory, evidence below                                                                   |
+| output memory (design/15)  | `GPU_FENCE_ON`, `GPU_UPLOAD_ON` on                                                                                                                                                                                                                                                              | owner 2026-12-22T02:09Z "the leak still needs to be fixed"; GO frames drawn at once (2026-12-23T02:38Z); evidence below                                         |
 | editor 0.18 (design/15)    | `MARQUEE_ON`, `SELECT_ALL_ON`, `GROUP_CMD_ON`, `GROUP_INSIDE_ON`, `GROUP_SCALE_ON`, `TABLE_MENUS_ON`, `TABLE_HANDLES_ON`, `TABLE_TAB_ROW_ON`, `TABLE_PANEL_ON`, `CHART_DOCK_ON`, `PROGRESS_CHART_ONLY_ON`, `PROGRESS_LOOK_ON` on                                                                | owner roadmap answers 2026-12-19                                                                                                                                |
 | editor options (design/15) | `SLIDER_FIELDS_ON`, `OPTIONS_PANEL_ON`, `SHADOW_ANGLE_ON`, `THEME_RESET_ON`, `MULTI_PANEL_ON`, `KIND_RULES_ON`, `EDITOR_FIXES_ON`, `TEXT_EFFECTS_MENU_ON`, `PAINT_TABS_ON` on                                                                                                                   | owner 2026-12-21 (the six Look cuts, then the panel; the rest as the track recommended)                                                                         |
 | editor speed (design/15)   | `EDIT_LAYER_ON` on, `RELEASE_CANVASES_ON` on; `GRID_BATCH_ON` **off**                                                                                                                                                                                                                           | edit layer: the rebuild met the owner's rule (below); `GRID_BATCH_ON`: at one keystroke a frame there is nothing to batch, and it raised grid frames over 16 ms |
@@ -135,20 +136,52 @@ never served by a build with it off, 0.15.0 included.
   `skia/gpu_resources` 28 to 1892 MB in 5 minutes of arm N 1080; the renderers stayed flat). The 2D context's image
   cache also kept each closed picture uploaded for about 30 s (20-25 pictures, 182 MB).
 - `GPU_FENCE_ON` (`gpu-fence.ts`): after a drawn frame a 1x1 crop of the canvas goes into a WebGL2 texture with a
-  `fenceSync` after it, polled and never waited on; while it is unsignalled the engine draws no new frame (the layers
-  still tick, a GO meanwhile takes the frame's flips back), never past the owner floor (O54, 250 ms) and never on a new
-  compositor's first frame. A second fence covers pictures scaled on arrival.
-- `GPU_UPLOAD_ON` (`gpu-upload.ts`): each arriving picture is copied once into a GPU image (same bytes: 0 differ at
-  1920, 3840 and 37x23, translucent pixels included), so the 2D context draws it without its image cache. The memory
-  bitmap is kept behind its copy and closed when the copy is let go: a GPU process crash takes the copies, and the
-  window then puts the memory bitmaps back and copies no more (e2e chaos-output "a GPU process crash under a Canvas 2D
-  window"; with the copies alone the window stayed black through two GOs).
+  `fenceSync` after it, polled and never waited on. While it is unsignalled the engine draws no new idle or fade frame
+  (the layers still tick), never longer than the owner floor (O54, 250 ms) after the last drawn frame and never on a
+  new compositor's first frame. A fence whose context is lost (a GPU process crash) holds nothing from then on; before
+  that fix it held frames up to 1 s after the crash (840-960 ms in diagnostics). A second fence covers pictures scaled
+  on arrival.
+- **GO frames are drawn at once (owner 2026-12-23T02:38Z "Draw GO frames at once").** Under `GPU_FENCE_ON` a frame
+  that flips a layer (a stand-in included) or the cue marker is drawn on its own frame and the fence is not asked, so
+  the GO reaches the screen as in 0.15.0. A GO that arrives during that draw is taken back by the GO guard and redrawn,
+  so what the window reports live is what its canvas was last drawn with. The fence still holds idle redraws and the
+  crossfade frames after a flip: drawn on every frame, a 1080 crossfade queued 6.9-9.4 s behind the GPU (gpu-assist
+  browser test) and GPU memory grows with that queue. Each fade frame is instead drawn at the weight for the time it
+  reaches the screen: ahead by the measured GPU time of flip and fade frames (not idle ones: those took 17-56 ms, flip
+  and fade frames 120-295 ms in diagnostics), at most 250 ms, and 250 ms until a fade frame has been measured. A flip
+  frame replaces an older frame still on the fence, so at most one frame's work is queued ahead of the GPU. The unit
+  tests engine.gpufence (first case) and go-guard (held-frame case) now require the immediate draw: no frame held, the
+  fence not asked, one guard redraw, the crossfade frames still held (3 of 3).
+- Why: with the flip frame held, the window reported a cue live while its frame was drawn up to about 250 ms later, and
+  a fade from black then ran at 5-7 frames a second on SwiftShader, so the screen stayed near black for 250-900 ms after
+  the cue was reported. The chaos-output "full storage quota" test failed at 9783f4a1 in the full run and in 1 of 3 A/B
+  runs (0 of 3 at 0fd83f1a), and in 1 of 3 re-runs at 68d2796f. At the release code it passed 10 of 10 whole-spec
+  chaos-output runs (and 5 of 5 one commit earlier).
+- `GPU_UPLOAD_ON` (`gpu-upload.ts`): each picture is copied once into a GPU image as it arrives (same bytes: 0 differ
+  at 1920, 3840 and 37x23, translucent pixels included), so the 2D context draws it without its image cache. Holding
+  the copy back while the GPU ran a frame or a layer faded was tried during the close and reverted: a picture drawn
+  from memory stays in Chromium's image cache, and arm N 1080 without LibreOffice then failed at 800.7 and 809.7 MB
+  (GPU process 362-420 MB). The memory bitmap is kept behind its copy and closed when the copy is let go: a GPU process
+  crash takes the copies, and the window then puts the memory bitmaps back and copies no more.
+- **GPU crash recovery, what the tests show.** chaos-output "a GPU process crash under a Canvas 2D window: the pictures
+  come back, the next GOs flip" (3 s wait and > 30 threshold as written): with the copies alone and no memory bitmap
+  kept, the window stayed black through two GOs. At 9783f4a1 it failed 2 of 3 whole-spec A/B runs (the same test against
+  0fd83f1a passed 4 of 4). Two product causes were found and fixed: the lost fence that held frames after the crash, and
+  the near-black first fade frame of the first GO (above). Since then it passed 9 of 9 in an interleaved A/B (3 runs
+  each at an intermediate head, with both switches off, and at 0fd83f1a), 5 of 5 one commit before the release code, and
+  10 of 10 at the release code; the WebGPU crash test passed in the same 10 runs. Crash to picture back in that A/B:
+  1.7-2.1 s at the intermediate head, 2.1 s with the switches off, 1.8-2.2 s at 0fd83f1a. Most of it is Chromium's GPU
+  process restart (the 2D context back about 0.6 s after the crash, then 1.2-1.9 s with no animation frame), and on a
+  more loaded machine 0fd83f1a too took 2.9-3.8 s, past the test's 3 s, so the test can still fail on a loaded machine.
 - Measured on this machine (2 pinned CPUs, standard local e2e command), arm N 1080: before 1075-1414 MB max and 73-152
-  MB/min; after, without LibreOffice 572-576 MB max (slope 1.1-10.0 MB/min, 3 runs), with LibreOffice 551-559 MB
-  (3.0-4.3 MB/min, 2 runs), all passing the 680 MB ceiling and the late-median rule. With both switches off the GPU
-  process grew 134 to 2659 MB in one arm N 1080 run, as before.
+  MB/min. At the release code, without LibreOffice 595.7-665.4 MB max (slope 5.9-12.3 MB/min, 6 runs), with
+  LibreOffice 608.9-634.3 MB (2.8-10.1 MB/min, 4 runs), 0 of 222 GOs lost in each, all passing the 680 MB ceiling and
+  the late-median rule. The margin is now 15-85 MB: before the GO-frame change the same test peaked at 536-583 MB, and
+  the GPU process now peaks at 239-277 MB against 178-183 MB then (not isolated; drawing flip frames at once is the
+  likely cause). With both switches off the GPU process grew 134 to 2659 MB in one arm N 1080 run, as before.
 - Off path: `EngineOptions.gpuFence` / `gpuUpload` false (or the switches) make no fence and no copy; Canvas 2D draws
-  as in 0.15.0 (unit tests pin both ways). WebGPU outputs are not affected.
+  as in 0.15.0 (unit tests pin both ways), and the GO-frame, fade-lead and lost-fence changes all sit behind the
+  fence, so the off path is unchanged; the digests did not move. WebGPU outputs are not affected.
 
 ## Technical: versions, keys and digests
 
@@ -230,20 +263,42 @@ timeout.
 - **Arm N at 3840 fails its memory check (owner 2026-12-22T15:24Z "Ship 4K as a known limit").** The e2e prerender arm N
   3840 test, on both hubs, keeps its 950 MB ceiling, sampling, workload and launch flags unchanged and fails on this
   machine and in nightly. Cause: SwiftShader, a software GPU on two CPUs, cannot keep up with the 3840 workload (4K
-  crossfades, a 4K scale of each picture on arrival, 4K compositing); what still grows is the GPU staging buffers of the
-  canvas that scales pictures on arrival (287 to 1074 MB in one run), work the frame fence does not hold back. Measured
-  after the fix: max 1277-1654 MB against 950, 35-79 MB/min, 19-65 of 222 GOs late (before: 4435-4497 MB, 649-664
-  MB/min). Some runs end on the arm's flip-ring coverage check for GO 0 instead of the memory verdict. Considered and
-  rejected: decoding the pictures at window size (Q110.c / Q114.a, memory runaway before). Arm N 1080 must and does pass
-  (above).
-- **Intermittent on 2 pinned CPUs:** e2e pptx-native "draws like the harness" @w3840 (one 4K screenshot can take longer
-  than the 15 s poll while SwiftShader takes about 1.6 CPUs; 0.15.0 fails it the same way here; CI with 4 vCPUs
-  passes). The harness no longer decodes captures in node, which saves 0.3-0.55 s an attempt. Open owner question:
-  whether it must pass reliably on 2 pinned CPUs (that needs a change to the idle redraw floor O54, fewer windows in
-  the test, or more CPUs). The operator unit test textOps.fuzz "10,000 random sequences" times out at 5 s on this box
-  (5.2-6.5 s), also at 0.15.0's code; to be confirmed in CI. Arm N 1080's O11 warm asset beat gap (limit 160 ms) was
-  174-177 ms in 2 of 12 runs during the leak work, one of them with both GPU switches off (0.15.0's path), and 54-123 ms
-  in the 5 runs at the final code.
+  crossfades, a 4K scale of each picture on arrival, 4K compositing); what grew during the leak work was the GPU
+  staging buffers of the canvas that scales pictures on arrival (287 to 1074 MB in one run), work the frame fence does
+  not hold back. At the release code: max 1197.4 MB without LibreOffice and 1212.8 MB with it, 18.9-19.4 MB/min, 6 and
+  9 of 222 GOs late (1 run each); earlier in the close 1277-1654 MB and 19-79 late; before the fix 4435-4497 MB,
+  649-664 MB/min. Some runs during the leak work ended on the arm's flip-ring coverage check for GO 0 instead of the
+  memory verdict. Considered and rejected: decoding the pictures at window size (Q110.c / Q114.a, memory runaway
+  before). Arm N 1080 must and does pass (above).
+- **Crossfades on a slow GPU.** With `GPU_FENCE_ON` a Canvas 2D window whose GPU is slower than the display draws a
+  crossfade at the GPU's pace (5-7 frames a second measured on SwiftShader at 1080), each frame at the weight of the
+  time it reaches the screen, instead of queueing every frame; the flip frame itself is drawn at once.
+- **The O11 warm asset beat gap check (limit 160 ms) is intermittent on this machine, at 0fd83f1a too.** Arm N 1080
+  warm beat gap: during the leak work 54-177 ms, over the limit in 3 of 17 runs (175.9 and 176.6 ms with the fix,
+  174 ms with both GPU switches off, 0.15.0's path); in the full r10 run at 9783f4a1 239.9 ms (fail), then 159.6 and
+  153.6 ms run alone (pass, just under); at the release code 51.7-121.3 ms in 10 runs (pass). The other arms with the
+  same check in the full r10 run: S7c 198.3, arm I 181.4, arm L 177.5, S7f 275 and stand-in 163.4 ms (12 of 66 runs
+  over 160 against 0 of 77 a day earlier). A/B of that group then, 3 rounds: 9783f4a1 0 of 15 runs over (max 133.8
+  ms), 0fd83f1a 2 of 15 (174.2, 207.5 ms); at the release code against 0fd83f1a, 3 rounds: 15 of 15 pass at each
+  (47-88 ms and 46-83 ms). The check and its limit are unchanged.
+- **Other intermittent e2e failures on 2 pinned CPUs, all also failing at 0fd83f1a or 0.15.0 (A/B counts are fails):**
+  - pptx-native "draws like the harness" @w3840 (owner 2026-12-23T02:38Z: "note it as known"; test unchanged): one 4K
+    screenshot can take longer than the 15 s poll while SwiftShader takes about 1.6 CPUs. 0.15.0 failed it 4 of 4 here,
+    and 0fd83f1a fails it too; the close passed it 3 of 5; CI with 4 vCPUs passes. The harness no longer decodes
+    captures in node, which saves 0.3-0.55 s an attempt.
+  - editor-effects-deep §4.10 picture soft edge p95 (103.4 ms against 100 in the full r10 run): head 1 of 3, 0fd83f1a 3
+    of 3.
+  - slide-media "boxed clips": the page.screenshot hang (0fd83f1a 2 of 2, both switches off 2 of 2, head 2 of 2 during
+    the leak check); at the release code one whole-spec run failed on flip skew (837.7 ms against 100), not reproduced
+    in 7 interleaved re-runs (head 0 of 7, skew 2-51 ms; 0fd83f1a 0 of 7, 14-34 ms).
+  - pptx-media "clips and sounds" (screenshot hang, or skew 133 ms against 100): 0fd83f1a 1 of 1, switches off 2 of 2,
+    head 2 of 2.
+  - prerender arm I causal check: head 2 of 3, 0fd83f1a 3 of 3 (r10 A/B); head 1 of 2, 0fd83f1a 1 of 1 (leak check).
+  - chaos-output "a 14 s file-route outage" ("cue 4 did not arm"): 1 of 10 whole-spec runs at the release code; the same
+    failure at 0fd83f1a in a diagnostic run; about 1 in 95 runs of that test in the close's logs.
+- **Unit runs.** apps/demo has no tests, so its `vitest` run exits 1 ("no test files"). The operator unit test
+  textOps.fuzz "10,000 random sequences" times out at 5 s on this machine when loaded (5.2-6.5 s), also on main's
+  0.15.0 code; to be confirmed in CI.
 - **Left from the fix stages (minor, not fixed):** the editor's More menu still offers Ungroup on a group of one (an
   imported table is one), and a selected table's floating bar is pinned 6 px from the pane top, so a bar that wraps to
   two rows can cover a full-slide table's first row (the Take-out-of-group label that caused the wrap is fixed). The

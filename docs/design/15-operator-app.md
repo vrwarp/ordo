@@ -750,10 +750,21 @@ compares on and off without a second build.
 | `BENCH_PAGE_ON`            | hub `benchPage.ts` (`ORDO_BENCH_PAGE=on` per hub)                   | RB    | on      | no bench route, no bench assets served, no Diagnostics link          |
 | `GPU_LOSS_FRESH_CANVAS_ON` | renderer `engine.ts` (render worker)                                | RB    | on      | a lost device rebuilt on the same canvas (black after a GPU crash)   |
 | `HOLD_CPU_CANVAS_ON`       | output `hold-canvas.ts` (main thread)                               | RB    | on      | the hold copy on a GPU-backed canvas (blank after a GPU crash)       |
+| `GPU_FENCE_ON`             | renderer `gpu-fence.ts` (Canvas 2D compositor)                      | MEM   | on      | every Canvas 2D frame drawn, GPU queue unbounded (arm N growth)      |
+| `GPU_UPLOAD_ON`            | renderer `gpu-upload.ts` (render worker)                            | MEM   | on      | pictures drawn from memory, kept in the 2D image cache               |
 
 `JUMP_STANDIN_ON` ships off in 0.16.0 (owner 2026-12-20, "wait": a GO to a cold cue waits for the full slide, as
 0.15.0); its code stays, and a test-mode window turns it on with `?jump=standin` (refused outside test mode), which the
 asset-lanes browser test and the chaos-output stand-in spec use.
+
+`GPU_FENCE_ON` and `GPU_UPLOAD_ON` (close-016, owner 2026-12-22T02:09Z "the leak still needs to be fixed") bound what
+a Canvas 2D output queues on its GPU: the fence holds idle and fade frames while the GPU still runs the last drawn
+frame (never past 250 ms, never a frame that flips a layer or the cue marker: owner 2026-12-23T02:38Z "Draw GO frames
+at once"), and each arriving picture is copied once into a GPU image so the 2D context's image cache does not keep it.
+Off, neither the fence nor the copies exist and Canvas 2D draws as in 0.15.0 (unit tests pin both ways; WebGPU outputs
+are not affected). Evidence (ADR 0019): arm N 1080 at 1075-1414 MB before, 595.7-665.4 MB without LibreOffice (6 runs)
+and 608.9-634.3 MB with it (4 runs) at the release code against the 680 MB ceiling; with both off the GPU process grew
+134 to 2659 MB in one run. Arm N 3840 stays over its 950 MB ceiling (known limit, owner 2026-12-22T15:24Z).
 
 ### 0.16.0 editor switches (roadmap 0.18: tables, charts, selection, grouping)
 
