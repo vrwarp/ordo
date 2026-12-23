@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Slide } from '@ordo/domain';
 import { importPro7, pro7UrlPath } from '@ordo/importers';
+import { type AcceptedReason, acceptedFacts, acceptedReasons } from './accepted.ts';
 import {
   type BackdropCheck,
   BACKDROP_STEP,
@@ -42,6 +43,8 @@ export type SlideOutcome =
       backdrop: BackdropCheck;
       /** Pixels in the link outline's colour nothing in the document explains. */
       strayLink: number;
+      /** Differences ordo keeps on purpose (`accepted.ts`): the slide is counted apart. */
+      accepted?: AcceptedReason[];
     }
   | { n: number; status: 'excluded'; reason: ExclusionReason; backdrop?: BackdropCheck }
   /** Left out by `--max-slides`. */
@@ -54,10 +57,12 @@ export type ReferenceDeckResult = {
   folder: string;
   slideCount: number;
   slides: SlideOutcome[];
-  /** Names the font files the deck was drawn with (`FontPlan.fingerprint`). */
+  /** Names the fonts (`FontPlan.fingerprint`) and the browser the deck was drawn with. */
   fonts: string;
   /** Families drawn with other widths than the reference's: [asked for, drawn with]. */
   substituted: [string, string][];
+  /** What the import should have said about a font and did not (`FontPlan.problems`). */
+  fontProblems: string[];
   importNotes: string[];
   ms: number;
 };
@@ -294,6 +299,7 @@ export async function scoreReferenceDeck(
         ms1920: drawn.ms1920,
         ink,
       };
+      const accepted = acceptedReasons(acceptedFacts(source, f), r, c);
       const masked: Partial<Record<MaskReason, number>> = {};
       for (const [k, v] of Object.entries(mask.pixels)) if (v) masked[k as MaskReason] = v;
       outcomes.set(n, {
@@ -303,6 +309,7 @@ export async function scoreReferenceDeck(
         masked,
         backdrop,
         strayLink: strayLinkPixels(png, mask),
+        ...(accepted.length ? { accepted } : {}),
       });
     }
   } finally {
@@ -314,8 +321,9 @@ export async function scoreReferenceDeck(
     folder,
     slideCount: deck.slideCount,
     slides: [...outcomes.values()].sort((a, b) => a.n - b.n),
-    fonts: plan.fingerprint,
+    fonts: `${plan.fingerprint}@${renderer.version.split('.')[0]}`,
     substituted: [...plan.substituted].sort(),
+    fontProblems: plan.problems,
     importNotes: loaded.importNotes,
     ms: Math.round(performance.now() - t0),
   };

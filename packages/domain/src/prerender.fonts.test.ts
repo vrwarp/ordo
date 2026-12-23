@@ -46,6 +46,26 @@ describe('picture keys and deck-embedded faces (B3 fonts, plan §4.2 fix 1)', ()
     expect(key(inputs())).toBe(TODAY);
   });
 
+  it('the text paint fields are part of the key: a picture without them never stands for one with them', () => {
+    const styled = (extra: object) => {
+      const s = slide();
+      const objects = s.objects.map((o) =>
+        o.type === 'text' ? { ...o, style: { ...o.style, ...extra } } : o,
+      );
+      return key(inputs(), { ...s, objects } as Slide);
+    };
+    const outline = { width: 2, color: { r: 0, g: 0, b: 0, a: 1 } };
+    const keys = [
+      styled({}),
+      styled({ paintSpan: 'text' }),
+      styled({ overflow: 'clip' }),
+      styled({ outline }),
+      styled({ outline: { ...outline, join: 'miter' } }),
+      styled({ outline: { ...outline, cast: true } }),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it('switch on, a deck without embedded faces in its chain: today’s key byte for byte', () => {
     // The hub lists other decks' faces, and this deck's face of a family the slide does not use.
     const fonts = [

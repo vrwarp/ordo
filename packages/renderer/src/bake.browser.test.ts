@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { TextStyle } from '@ordo/domain';
 import type { Browser, Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { findChromium } from '../../../tools/find-chromium.ts';
@@ -427,6 +428,42 @@ describe.skipIf(!executablePath)('the bake in headless Chromium', () => {
     expect(r.objects).toBe(0);
     expect(r.under.reduce((a, b) => a + b, 0)).toBe(310);
     expect(Math.max(...r.under)).toBeLessThanOrEqual(200);
+  });
+
+  describe("a box that clips its text (`overflow: 'clip'`): live, baked and as a thumbnail", () => {
+    const black = { r: 0, g: 0, b: 0, a: 1 };
+    type Ink = { inside: number; out: number };
+    type Clipped = Record<'live' | 'bake' | 'thumbnail' | 'loose', Ink> & { changed: number };
+    const CASES: [string, { style: Partial<TextStyle>; rotation?: number }][] = [
+      ['one unwrapped line, cut at the sides', { style: { wrap: false } }],
+      ['wrapped, at the top', { style: { valign: 'top' } }],
+      ['wrapped, in the middle', { style: { valign: 'middle' } }],
+      ['wrapped, at the bottom', { style: { valign: 'bottom' } }],
+      ['turned', { style: {}, rotation: 30 }],
+      ['outlined', { style: { outline: { width: 12, color: black, join: 'miter' } } }],
+      ['shadowed', { style: { shadow: { dx: 30, dy: 200, blur: 20, color: black } } }],
+      [
+        'with line masks',
+        { style: { lineMask: { style: 'fullWidth', heightOffsetPx: 60, widthOffsetPx: 200, fill: black } } },
+      ],
+    ];
+    for (const [name, args] of CASES)
+      it(`${name}: nothing outside the box`, async () => {
+        const r = await run<Clipped>('clipped', args);
+        expect(r.loose.out, 'without the clip it does spill').toBeGreaterThan(500);
+        for (const path of ['live', 'bake', 'thumbnail'] as const) {
+          expect(r[path].out, path).toBe(0);
+          expect(r[path].inside, path).toBeGreaterThan(path === 'thumbnail' ? 100 : 3000);
+        }
+      }, 60_000);
+
+    it('a box that also shrinks draws what it draws without the clip', async () => {
+      const r = await run<Clipped>('clipped', {
+        style: { autofit: 'shrink', outline: undefined, shadow: undefined },
+      });
+      expect(r.live.inside).toBeGreaterThan(3000);
+      expect(r.changed).toBe(0);
+    }, 60_000);
   });
 
   it('threw nothing in the page', () => {

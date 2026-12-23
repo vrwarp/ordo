@@ -19,7 +19,10 @@ import {
   type TableData,
   type TableFill,
   type TableLineStyle,
+  TEXT_OVERFLOW_KEYS,
   type TextObject,
+  type TextOverflow,
+  withTextOverflow,
 } from '@ordo/domain';
 import {
   change,
@@ -293,9 +296,32 @@ export function setParagraphs(
   onText(t, (o) => setParas(o, start, end, patch), key ? `${targetKey('paras', t)}:${key}` : undefined);
 }
 
-/** 'Re-fit text'. */
-export function refit(objectId: string): void {
-  onText(objectId, refitText);
+/** `fn` on several text boxes of the open slide as one undo step (locked ones left alone). */
+function onTexts(objectIds: readonly string[], fn: (o: TextObject) => TextObject, overrides: string[] = []) {
+  const slideId = openSlide();
+  if (!slideId || useEditor.getState().liveLocked) return;
+  change((p) =>
+    withSlide(p, slideId, (s) =>
+      objectIds.reduce((x, id) => textOnSlide(x, id, fn, p.themeId ? overrides : []), s),
+    ),
+  );
+}
+
+/** 'Re-fit text', on one box or on every one selected. */
+export function refit(...objectIds: string[]): void {
+  onTexts(objectIds, refitText);
+}
+
+/** 'Text overflow': the choice set on every box of `objectIds`, one undo step a pick, a themed lyric box's own. */
+export function setTextOverflow(objectIds: readonly string[], v: TextOverflow): void {
+  onTexts(
+    objectIds,
+    (o) => {
+      const style = withTextOverflow(o.style, v);
+      return style === o.style ? o : { ...o, style };
+    },
+    TEXT_OVERFLOW_KEYS.map((k) => `style.${k}`),
+  );
 }
 
 // ---- A (tables): moving between a table's cells ---------------------------------------------------------

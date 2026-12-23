@@ -98,6 +98,11 @@ export class Pro7HeadlessRenderer {
     this.script = script;
   }
 
+  /** The browser that draws, such as `153.0.8010.12`. */
+  get version(): string {
+    return this.browser.version();
+  }
+
   static async open(): Promise<Pro7HeadlessRenderer> {
     const script = await bundleRenderPage();
     const args = [

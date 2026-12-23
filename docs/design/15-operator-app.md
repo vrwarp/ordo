@@ -558,15 +558,20 @@ cells in place of the shape fields).
   apply as they are typed, coalesced into one undo step per field. Every control is a design-system
   button or field (44 px under a finger).
 - Text box options (TextStyleEditor's `box`, in the Object panel only; themes and looks keep their editor):
-  Shrink text to fit with 'Re-fit text' (clears PowerPoint's stored fit scale, so the text is fitted again
-  from full size), Wrap lines, the four insets in place of Padding (the padding keeps the smallest, the
+  Text overflow, one choice of 'Show all text' (the default), 'Shrink to fit' and 'Clip to box' for every
+  selected text box (`autofit: 'shrink'` and `overflow: 'clip'`, read and written only by `textOverflow.ts` in
+  `@ordo/domain`: a box with both fields shows and shrinks as 'Shrink to fit', and keeps the clip until another
+  choice is picked; boxes that differ show no choice); 'Re-fit text' beside 'Shrink to fit' (clears
+  PowerPoint's stored fit scale, so the text is fitted again from full size); Wrap lines, which is
+  independent of it, the four insets in place of Padding (the padding keeps the smallest, the
   closest value for an older build), Direction, the line spacing model (ordo or PowerPoint) and a fallback
   font for a second script.
 - Guides (`CanvasGuides.tsx`, `textFit.ts`): a text box whose text does not fit, laid out as the drawers lay
   it out (the rich engine's `overflow`, a shrink-to-fit box only past its smallest fit; legacy text whose
   lines are taller than the box), has a dashed red edge on the canvas, and the Object panel says "Text does
-  not fit: turn on Shrink text to fit or enlarge the box" (a box already shrinking: enlarge it or shorten
-  the text). An imported deck that is not 16:9 (`source.native.slideRect`) has its area outlined and the
+  not fit: set Text overflow to Shrink to fit or enlarge the box" (a box already shrinking: enlarge it or
+  shorten the text; with Wrap lines off, turning it on is named too). A box set to 'Clip to box' has neither:
+  its text is cut on purpose, and is shown whole while it is edited. An imported deck that is not 16:9 (`source.native.slideRect`) has its area outlined and the
   bars outside it shaded, so text stays inside what PowerPoint showed.
 - Slide and presentation ops for churches (design/27 §11 items 6-11; pure ops in `views/editor/ops/slides.ts`
   through `actions.ts`, one undo step each, saved with the presentation). 'Find…' in the toolbar (Ctrl+F
@@ -1136,6 +1141,13 @@ LibreOffice, a network error keeping the last answer, asked again on every recon
   already has its picture, and offers 'Add PowerPoint's pictures (PDF)…' (the deck exported as PDF from
   PowerPoint, sent to `pptx-reference` as multipart) where LibreOffice would have drawn them.
 <!-- /m9:lo-detect -->
+
+**Missing fonts of a ProPresenter import** (`views/library/Pro7MissingFonts.tsx`). The import's card lists the
+families the hub lacks as the PowerPoint card does ("Upload Avenir for exact line breaks", 'Upload fonts'), read
+defensively from the job (`readPro7Fonts`; none from an older hub). A family Google Fonts has also gets
+'Download', for a session with full access: a click asks the hub for it (`POST /fonts/google`), the row follows
+that job and says why it failed, and nothing is ever downloaded without the click. A family on the hub now,
+however it came, says so; the slides keep the font's name, so nothing is imported again.
 
 ## Service checklist
 

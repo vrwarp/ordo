@@ -27,8 +27,8 @@ function encodePresentation(obj: Record<string, unknown>): Uint8Array {
 }
 
 describe('ProPresenter 7 Round 2B Fidelity Improvements', () => {
-  describe('AppKit lineFragmentPadding = 5pt horizontal text insets', () => {
-    it('applies default +5pt lineFragmentPadding on left and right for RTF text', () => {
+  describe('side margins, without a 5pt lineFragmentPadding', () => {
+    it('adds no padding on the left and right', () => {
       const cue = {
         uuid: uuid('CUE-PAD1'),
         isEnabled: true,
@@ -63,12 +63,12 @@ describe('ProPresenter 7 Round 2B Fidelity Improvements', () => {
       const textObj = res.presentations[0]!.sections[0]!.slides[0]!.objects[0]!;
       expect(textObj.type).toBe('text');
       if (textObj.type === 'text') {
-        expect(textObj.style.insets).toEqual({ l: 5, t: 0, r: 5, b: 0 });
+        expect(textObj.style.insets).toEqual({ l: 0, t: 1.7, r: 0, b: 0 });
         expect(textObj.style.padding).toBe(0);
       }
     });
 
-    it('adds +5pt lineFragmentPadding to explicit margins', () => {
+    it('imports explicit margins as they are', () => {
       const cue = {
         uuid: uuid('CUE-PAD2'),
         isEnabled: true,
@@ -104,7 +104,7 @@ describe('ProPresenter 7 Round 2B Fidelity Improvements', () => {
       const textObj = res.presentations[0]!.sections[0]!.slides[0]!.objects[0]!;
       expect(textObj.type).toBe('text');
       if (textObj.type === 'text') {
-        expect(textObj.style.insets).toEqual({ l: 15, t: 20, r: 20, b: 5 });
+        expect(textObj.style.insets).toEqual({ l: 10, t: 21.7, r: 15, b: 5 });
       }
     });
   });
@@ -178,7 +178,7 @@ describe('ProPresenter 7 Round 2B Fidelity Improvements', () => {
   });
 
   describe('Non-rect presets and bezier paths in shapeObjectFrom', () => {
-    it('maps TYPE_ROUNDED_RECTANGLE to rect with calibrated radius', () => {
+    it('maps TYPE_ROUNDED_RECTANGLE to rect with the roundness as a share of the shorter side', () => {
       const cue = {
         uuid: uuid('CUE-RR'),
         isEnabled: true,
@@ -218,8 +218,8 @@ describe('ProPresenter 7 Round 2B Fidelity Improvements', () => {
       expect(shape.type).toBe('shape');
       if (shape.type === 'shape') {
         expect(shape.shape).toBe('rect');
-        // roundness 0.3 * min(400, 200) * 0.5 = 30
-        expect(shape.radius).toBe(30);
+        // 0.3 of 200
+        expect(shape.radius).toBe(60);
       }
     });
 

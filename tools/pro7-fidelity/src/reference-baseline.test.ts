@@ -7,6 +7,7 @@ import {
   encodeBaseline,
   mergeBaseline,
 } from './reference-baseline.ts';
+import type { AcceptedReason } from './accepted.ts';
 import type { ReferenceDeckResult, SlideOutcome } from './reference-deck.ts';
 
 const scored = (
@@ -23,6 +24,8 @@ const scored = (
     backdrop: { verdict, delta: 0 },
     strayLink: 0,
   }) as unknown as SlideOutcome;
+const accepted = (n: number, ssim: number, ink: number, ...reasons: AcceptedReason[]): SlideOutcome =>
+  ({ ...scored(n, ssim, ink), accepted: reasons }) as SlideOutcome;
 const excluded = (n: number, reason: 'blank' | 'missing-media'): SlideOutcome => ({
   n,
   status: 'excluded',
@@ -45,6 +48,14 @@ describe('reference baseline', () => {
     expect(text).toContain('"slides": "1:9800/8000 2:9700/7000 3:-blank 4:-missing-media"');
     expect(text).toContain('"slides": "1:10000/0b"');
     expect(encodeBaseline(decodeBaseline(text))).toBe(text);
+  });
+  it('keeps the accepted differences of a slide', () => {
+    const b = baselineOf([deck('a', [accepted(1, 0.9, 0.1, 'rtl-base', 'overflow-cut')])]);
+    expect(encodeBaseline(b)).toContain('"slides": "1:9000/1000~rtl-base+overflow-cut"');
+    expect(decodeBaseline(encodeBaseline(b))).toEqual(b);
+    expect(() =>
+      decodeBaseline('{"version":1,"decks":{"a":{"fonts":"x","slides":"1:1/1~whatever"}}}'),
+    ).toThrow(/whatever/);
   });
   it('refuses what it cannot read', () => {
     expect(() => decodeBaseline('{"version":9,"decks":{}}')).toThrow(/version/);
@@ -93,7 +104,7 @@ describe('compareReference', () => {
     expect(compare(slides).passed).toBe(false);
     const drifted = compare(slides, 'bbbbbbbb');
     expect(drifted.passed).toBe(true);
-    expect(drifted.notes[0]).toMatch(/other font files/);
+    expect(drifted.notes[0]).toMatch(/other fonts .*aaaaaaaa -> bbbbbbbb/);
   });
   it('compares only what a sampled run scored, and counts new slides', () => {
     const r = compare([scored(1, 0.98, 0.8), { n: 2, status: 'unsampled' }, scored(9, 1, 1)]);
@@ -108,5 +119,42 @@ describe('compareReference', () => {
       });
     expect(go(0.8).passed).toBe(false);
     expect(go(0.81).passed).toBe(true);
+  });
+  it('holds accepted differences to their own scores, apart from the rest', () => {
+    const slides = [scored(1, 0.98, 0.8), accepted(2, 0.9, 0.2, 'chords'), accepted(3, 0.9, 0.2, 'chords')];
+    const b = baselineOf([deck(NAME, slides)]);
+    const go = (...s: SlideOutcome[]) => compareReference([deck(NAME, s)], b, [NAME]);
+    expect(go(...slides)).toMatchObject({
+      passed: true,
+      compared: 1,
+      ink: { before: 0.8, after: 0.8 },
+      accepted: { compared: 2, ink: { before: 0.2, after: 0.2 } },
+    });
+    expect(go(slides[0]!, accepted(2, 0.9, 0.1, 'chords'), slides[2]!).failures).toEqual([
+      expect.stringMatching(/slide 2: ink 20.00% -> 10.00%/),
+      expect.stringMatching(/mean ink 20.00% -> 15.00% over 2 slides of accepted differences/),
+    ]);
+    // A slide cannot leave the score by turning into an accepted difference.
+    const turned = go(accepted(1, 0.98, 0.5, 'overflow-cut'), ...slides.slice(1));
+    expect(turned.failures[0]).toMatch(/slide 1: ink 80.00% -> 50.00%/);
+    expect(turned.notes[0]).toMatch(/accepted differences none -> overflow-cut/);
+    expect(turned.accepted.compared).toBe(2);
+  });
+  it('fails on a font the import got wrong, whatever the scores', () => {
+    const d = { ...deck(NAME, good), fontProblems: ['"Avenir" has no stand-in'] };
+    expect(compareReference([d], base, [NAME]).failures).toEqual([
+      `"${NAME}": font "Avenir" has no stand-in`,
+    ]);
+  });
+  it('does not widen the limit on the mean of all decks for other fonts', () => {
+    const names = ['a', 'b', 'c'];
+    const run = (ink: number, fonts: string) => names.map((n) => deck(n, [scored(1, 0.98, ink)], fonts));
+    const b = baselineOf(run(0.8, 'aaaaaaaa'));
+    expect(compareReference(run(0.795, 'bbbbbbbb'), b, names).passed).toBe(true);
+    const r = compareReference(run(0.78, 'bbbbbbbb'), b, names);
+    expect(r.failures).toEqual([
+      expect.stringMatching(/^all decks: mean ink 80.00% -> 78.00% over 3 slides/),
+    ]);
+    expect(r.notes.at(-1)).toMatch(/3 of 3 decks/);
   });
 });

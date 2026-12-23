@@ -394,9 +394,9 @@ function deviceScale(ctx: Ctx2D): number {
   return Number.isFinite(s) && s > 0 ? s : 1;
 }
 
-/** Draws one string at (x, y) as the pass does: stroked in 'outline', filled in every other. */
+/** Draws one string at (x, y) as the pass does: stroked in 'outline' and 'castOutline', filled in every other. */
 function put(ctx: Ctx2D, text: string, x: number, y: number, pass: GlyphPass): void {
-  if (pass === 'outline') ctx.strokeText(text, x, y);
+  if (pass === 'outline' || pass === 'castOutline') ctx.strokeText(text, x, y);
   else ctx.fillText(text, x, y);
 }
 
@@ -768,7 +768,7 @@ function drawOutline(
     for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
     ctx.closePath();
   }
-  if (pass === 'outline') ctx.stroke();
+  if (pass === 'outline' || pass === 'castOutline') ctx.stroke();
   else ctx.fill();
   return true;
 }

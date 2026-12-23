@@ -3,6 +3,7 @@ import type { Box, ShapeObject, SlideObject } from '@ordo/domain';
 import { CLAMP, num } from './clamp.ts';
 import { drawnBounds, placedBounds } from './geom/bounds.ts';
 import { hasShapeExtras, outlineOf } from './geom/outline.ts';
+import { outlineReach } from './text/stroke.ts';
 import { clampShapeObject, shapeGeometry, shapeReach } from './shape.ts';
 
 /**
@@ -353,7 +354,7 @@ export function rotatedBounds(box: Box): Rect {
 
 type Effects = {
   shadow?: { dx?: number; dy?: number; blur?: number } | null;
-  outline?: { width?: number } | null;
+  outline?: { width?: number; join?: unknown; cast?: unknown } | null;
   glow?: { radius?: number } | null;
   stroke?: { width?: number } | null;
 };
@@ -368,13 +369,15 @@ function effectMargin(o: SlideObject): number {
   let m = 0;
   for (const x of [e, style]) {
     if (!x) continue;
+    const line = x.outline ? outlineReach(fin(x.outline.width, 0, 1e4, 0), x.outline) : 0;
+    m = Math.max(m, line);
     if (x.shadow)
       m = Math.max(
         m,
         Math.max(Math.abs(fin(x.shadow.dx, -1e4, 1e4, 0)), Math.abs(fin(x.shadow.dy, -1e4, 1e4, 0))) +
-          2 * fin(x.shadow.blur, 0, 1e4, 0),
+          2 * fin(x.shadow.blur, 0, 1e4, 0) +
+          (x.outline?.cast === true ? line : 0),
       );
-    if (x.outline) m = Math.max(m, fin(x.outline.width, 0, 1e4, 0));
     if (x.glow) m = Math.max(m, 2 * fin(x.glow.radius, 0, 1e4, 0));
     if (x.stroke) m = Math.max(m, fin(x.stroke.width, 0, 1e4, 0));
   }

@@ -27,11 +27,10 @@ function encodePresentation(obj: Record<string, unknown>): Uint8Array {
 }
 
 describe('ProPresenter 7 Round 3A Cocoa Baseline Calibrations', () => {
-  describe('textLineMask middle-aligned intra-strap baseline centering', () => {
-    it('applies +2*(0.065*F) to insets.t and -(0.065*F) to vOffsetPx when verticalOffset is omitted', () => {
-      // fs120 in RTF = 60pt = 60px at scale 1.
-      // maskBaseShift = round(60 * 0.065 * 100) / 100 = 3.9
-      // 2 * maskBaseShift = 7.8
+  describe('text under a textLineMask sits on the baselines of its face', () => {
+    it('moves middle-aligned text down and the mask to the glyph box', () => {
+      // Helvetica Neue at 60 px: 57 above the baseline, 13 below. Centred, that is 4 px lower than ordo's
+      // 0.8 and 0.2 of the size; the glyph box is 2 px lower than ordo's 72 px line.
       const cue = {
         uuid: uuid('CUE-MASK-1'),
         isEnabled: true,
@@ -76,19 +75,14 @@ describe('ProPresenter 7 Round 3A Cocoa Baseline Calibrations', () => {
       if (textObj.type === 'text') {
         expect(textObj.style.fontSizePx).toBe(60);
         expect(textObj.style.valign).toBe('middle');
-        // Default RTF insets: l=5, r=5, t=0, b=0 -> t becomes 0 + 2 * 3.9 = 7.8
-        expect(textObj.style.insets).toEqual({ l: 5, t: 7.8, r: 5, b: 0 });
-        // vOffsetPx becomes 0 - 3.9 = -3.9
-        expect(textObj.style.lineMask?.vOffsetPx).toBe(-3.9);
-        expect(textObj.style.lineMask?.heightOffsetPx).toBe(10);
+        expect(textObj.style.insets).toEqual({ l: 0, t: 8, r: 0, b: 0 });
+        expect(textObj.style.lineMask?.vOffsetPx).toBe(-4);
+        expect(textObj.style.lineMask?.heightOffsetPx).toBe(8);
       }
     });
 
-    it('preserves explicit verticalOffset and applies the shift to both insets.t and vOffsetPx', () => {
-      // fs100 in RTF = 50pt = 50px at scale 1.
-      // maskBaseShift = round(50 * 0.065 * 100) / 100 = 3.25
-      // 2 * maskBaseShift = 6.5
-      // explicit verticalOffset = 10 -> vOffsetPx = 10 - 3.25 = 6.75
+    it('preserves explicit verticalOffset and adds the shift to it', () => {
+      // At 50 px: 48 above, 11 below, so 3.5 px lower; the mask's own offset is 10.
       const cue = {
         uuid: uuid('CUE-MASK-2'),
         isEnabled: true,
@@ -132,12 +126,12 @@ describe('ProPresenter 7 Round 3A Cocoa Baseline Calibrations', () => {
       expect(textObj.type).toBe('text');
       if (textObj.type === 'text') {
         expect(textObj.style.fontSizePx).toBe(50);
-        expect(textObj.style.insets?.t).toBe(6.5);
-        expect(textObj.style.lineMask?.vOffsetPx).toBe(6.75);
+        expect(textObj.style.insets?.t).toBe(7);
+        expect(textObj.style.lineMask?.vOffsetPx).toBe(6.5);
       }
     });
 
-    it('does not shift insets.t or vOffsetPx when valign is top', () => {
+    it('top-aligned text moves by the shift once, less half the line gap', () => {
       const cue = {
         uuid: uuid('CUE-MASK-TOP'),
         isEnabled: true,
@@ -181,19 +175,16 @@ describe('ProPresenter 7 Round 3A Cocoa Baseline Calibrations', () => {
       expect(textObj.type).toBe('text');
       if (textObj.type === 'text') {
         expect(textObj.style.valign).toBe('top');
-        expect(textObj.style.insets?.t).toBe(0);
-        expect(textObj.style.lineMask?.vOffsetPx).toBe(5);
+        expect(textObj.style.insets?.t).toBe(3);
+        expect(textObj.style.lineMask?.vOffsetPx).toBe(1);
       }
     });
   });
 
-  describe('width-constrained single-line autofit shrink middle baseline centering', () => {
-    it('applies +2*(0.065*effPx) to insets.t for single-line width-constrained boxes', () => {
-      // box: h=200, fs160 -> fontSizePx=80.
-      // fontSizePx * 1.2 = 96 <= box.h * 0.92 = 184 (width-constrained).
-      // effPx = min(80, 200 * 0.65 = 130) = 80.
-      // fitShift = round(80 * 0.065 * 100) / 100 = 5.2.
-      // insets.t becomes 0 + 2 * 5.2 = 10.4.
+  describe('middle-aligned text that shrinks to fit', () => {
+    it('shifts a single line and keeps the whole height of the box to fit into', () => {
+      // Helvetica Neue at 80 px: 76 above the baseline, 17 below, so 5.5 px lower. The inset would cost
+      // fitting height; the box grows by it instead.
       const cue = {
         uuid: uuid('CUE-FIT-1'),
         isEnabled: true,
@@ -233,11 +224,12 @@ describe('ProPresenter 7 Round 3A Cocoa Baseline Calibrations', () => {
       if (textObj.type === 'text') {
         expect(textObj.style.autofit).toBe('shrink');
         expect(textObj.style.valign).toBe('middle');
-        expect(textObj.style.insets?.t).toBe(10.4);
+        expect(textObj.style.insets?.t).toBe(5.5);
+        expect(textObj.box.h).toBe(205.5);
       }
     });
 
-    it('does not apply shift when text contains multiple lines', () => {
+    it('shifts several lines alike', () => {
       const cue = {
         uuid: uuid('CUE-FIT-MULTI'),
         isEnabled: true,
@@ -275,13 +267,12 @@ describe('ProPresenter 7 Round 3A Cocoa Baseline Calibrations', () => {
       const textObj = res.presentations[0]!.sections[0]!.slides[0]!.objects[0]!;
       expect(textObj.type).toBe('text');
       if (textObj.type === 'text') {
-        expect(textObj.style.insets?.t).toBe(0);
+        expect(textObj.style.insets?.t).toBe(5.5);
       }
     });
 
-    it('does not apply shift when box is height-constrained (fontSizePx * 1.2 > box.h * 0.92)', () => {
-      // box: h=100, fs180 -> fontSizePx=90.
-      // fontSizePx * 1.2 = 108 > box.h * 0.92 = 92 -> height constrained!
+    it('shifts text as tall as its box alike', () => {
+      // At 90 px: 86 above, 19 below, so 6.5 px lower.
       const cue = {
         uuid: uuid('CUE-FIT-H'),
         isEnabled: true,
@@ -319,7 +310,8 @@ describe('ProPresenter 7 Round 3A Cocoa Baseline Calibrations', () => {
       const textObj = res.presentations[0]!.sections[0]!.slides[0]!.objects[0]!;
       expect(textObj.type).toBe('text');
       if (textObj.type === 'text') {
-        expect(textObj.style.insets?.t ?? 0).toBe(0);
+        expect(textObj.style.insets?.t).toBe(6.5);
+        expect(textObj.box.h).toBe(106.5);
       }
     });
   });

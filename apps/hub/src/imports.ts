@@ -13,7 +13,7 @@ import {
   type Theme,
 } from '@ordo/domain';
 import * as realImporters from '@ordo/importers';
-import type { Pro7ImportOptions, Pro7PresRef } from '@ordo/importers';
+import type { Pro7FontUse, Pro7ImportOptions, Pro7PresRef } from '@ordo/importers';
 import { type Annotation, annotatePptx, renderWithPptxPreview } from '@ordo/pptx-render';
 import { extractZip, ZIP_MAX_IN_MEMORY_BYTES } from '@ordo/importers/zip-stream.ts';
 import type { Job } from '@ordo/protocol';
@@ -25,6 +25,8 @@ import type { Library } from './library.ts';
 import { fitPage, pdfToPngs } from './media/ffmpeg.ts';
 import { ToolError } from './media/tools.ts';
 import { baseName, type MediaService } from './media/service.ts';
+import { GOOGLE_FONTS } from './fonts/google.ts';
+import { pro7FontReport } from './pro7Fonts.ts';
 import { cpuPool, transferables, WorkerStartError } from './pool.ts';
 import { renderCopyForDocument, sofficeToPdf } from './pptx/fallback.ts';
 import type { DiskFloor } from './diskfloor.ts';
@@ -43,6 +45,8 @@ export type Pro7Result = {
   media: { key: string; path: string; background?: boolean }[];
   log: { level: 'info' | 'warn' | 'error'; item?: string; message: string }[];
   protoVersion: string;
+  /** The families the text uses (absent: an importer that does not say). */
+  fonts?: Pro7FontUse[];
   /** The documents decoded so far (batched imports; see `importPro7Batched`). */
   refs?: Pro7PresRef[];
 };
@@ -447,6 +451,16 @@ export class ImportService {
       }
       files.clear();
       for (const l of result.log) ctx.log(`[${l.level}] ${l.item ? `${l.item}: ` : ''}${l.message}`);
+      // Once per family, not per slide; nothing is downloaded here, the import card offers it.
+      const fonts = result.fonts
+        ? pro7FontReport({
+            fonts: result.fonts,
+            presentations: result.presentations,
+            library: this.lib.libraryFonts().map((f) => f.family),
+            google: GOOGLE_FONTS.map((f) => f.family),
+          })
+        : undefined;
+      for (const l of fonts?.log ?? []) ctx.log(`[${l.level}] ${l.message}`);
 
       const map = new Map<string, string>(Object.entries(done.media));
       let i = 0;
@@ -531,6 +545,13 @@ export class ImportService {
         presentationIds: [...presIds.values()],
         protoVersion: result.protoVersion,
         log: result.log,
+        ...(fonts
+          ? {
+              missingFonts: fonts.missingFonts,
+              missingFontsMore: fonts.missingFontsMore,
+              googleFonts: fonts.googleFonts,
+            }
+          : {}),
       };
     } finally {
       await rm(scratch, { recursive: true, force: true });
@@ -820,7 +841,7 @@ const EMPTY = new Uint8Array(0);
 /**
  * Decode a library in batches of `batch` `.pro` documents, each its own `run` call (a CPU-pool task with a
  * bounded heap), then the playlists in a last call against every document decoded: logs, media
- * references (keyed by path, so a union) and playlists are merged, and the copy-of-a-document check runs
+ * references (keyed by path, so a union), font families (counts summed) and playlists are merged, and the copy-of-a-document check runs
  * across batches through the `refs` each batch returns and the next receives. Only the batch's documents
  * and the playlist documents carry bytes into a task; every other file goes as an empty placeholder (the
  * media resolver needs its path only). A library of at most `batch` documents is one call, as before.
@@ -843,6 +864,7 @@ export async function importPro7Batched(
   const placeholders = new Map<string, Uint8Array>(others.map((k) => [k, EMPTY]));
   const merged: Pro7Result = { presentations: [], playlists: [], media: [], log: [], protoVersion: '' };
   const media = new Map<string, string>();
+  const fonts: Pro7FontUse[][] = [];
   const take = (r: Pro7Result, first: boolean) => {
     merged.presentations.push(...r.presentations);
     merged.playlists.push(...r.playlists);
@@ -851,6 +873,7 @@ export async function importPro7Batched(
     merged.log.push(...(first ? r.log : r.log.slice(1)));
     merged.protoVersion = r.protoVersion;
     merged.refs = r.refs;
+    if (r.fonts) fonts.push(r.fonts);
   };
   let refs: Pro7PresRef[] = [];
   for (let i = 0; i < docs.length; i += batch) {
@@ -872,6 +895,7 @@ export async function importPro7Batched(
   );
   take(await opts.run(playlistFiles, { refs, phase: 'playlists' }), false);
   merged.media = [...media].map(([key, path]) => ({ key, path }));
+  if (fonts.length) merged.fonts = realImporters.mergePro7Fonts(fonts);
   return merged;
 }
 

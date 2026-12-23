@@ -110,6 +110,37 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
   });
 });
 
+describe('ProPresenter text paint (outline.join and cast, paintSpan, overflow)', () => {
+  const o = (style: Record<string, unknown>, outline: Record<string, unknown>) => {
+    const t = richText();
+    return { ...t, style: { ...t.style, ...style, outline: { ...LINE, ...outline } }, runs: [run(outline)] };
+  };
+  const LINE = { width: 2, color: { r: 0, g: 0, b: 0, a: 1 } };
+  const run = (outline: Record<string, unknown>) => ({ start: 0, end: 2, outline: { ...LINE, ...outline } });
+  const set = o({ paintSpan: 'text', overflow: 'clip' }, { join: 'miter', cast: true });
+
+  it('keeps the fields on the box and its runs; absent stays absent', () => {
+    expect(TextObject.parse(set)).toEqual(set);
+    const plain = TextObject.parse(o({}, {}));
+    expect(plain).toEqual(o({}, {}));
+    for (const k of ['paintSpan', 'overflow']) expect(plain.style).not.toHaveProperty(k);
+  });
+
+  it('an unknown value takes the default instead of failing', () => {
+    const odd = TextObject.parse(o({ paintSpan: 'page', overflow: 'grow' }, { join: 'bevel' }));
+    expect(odd.style).toMatchObject({ paintSpan: 'box', overflow: 'visible', outline: { join: 'round' } });
+    expect(odd.runs![0]!.outline).toMatchObject({ join: 'round' });
+  });
+
+  it('earlier releases strip them and keep the outline, and what they save back parses', () => {
+    for (const S of [prev.TextObject, prevR.TextObject]) {
+      const old = S.parse(set);
+      expect(old).toEqual(o({}, {}));
+      expect(TextObject.parse(old)).toEqual(old);
+    }
+  });
+});
+
 describe('a deck-embedded face (B3 embedded fonts: Font.scope, Font.embed)', () => {
   const row = {
     id: 'f1',

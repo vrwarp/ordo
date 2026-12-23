@@ -329,7 +329,12 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
-  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
+  // ProPresenter's text paint (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged):
+  // text/stroke.ts (new), text2d.ts, text/paint.ts, text/warp-core.ts, text/lines.ts and the bounds (sprite.ts,
+  // scene.ts) read the optional `outline.join`, `outline.cast`, `paintSpan` and `overflow`. Without them every call and
+  // bound is the one of before (text/pro7-paint.test.ts, and the older paint, text2d and warp tests unchanged); no
+  // released build stored one, and they are part of a style, so of the key (prerender.fonts.test.ts).
+  digest: '51092ab9dc84c9b37cc6a30873a3f9293db396e8c7ea3708dd90717cc52150fa',
 };
 
 /** The source without comments and layout. */

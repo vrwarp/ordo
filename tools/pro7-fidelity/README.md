@@ -31,7 +31,7 @@ Paths are relative to where `pnpm` was started. Needs fontconfig (`fc-match`), t
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `--jobs <n>`                                  | Worker processes, each with its own browser. Default: CPUs − 1, at most 8.                             |
 | `--max-slides <n>`                            | At most n slides a deck, spread evenly, the same ones every time. The rest are counted as not sampled. |
-| `--subset`                                    | Only `SUBSET_DECKS` (`src/reference.ts`), at most 6 slides each unless `--max-slides` says otherwise.  |
+| `--subset`                                    | Only the slides of `SUBSET` (`src/reference.ts`), one or more for each defect the corpus showed.       |
 | `--decks`, `--slides`                         | Filters. One that names no deck is an error.                                                           |
 | `--worst <n>`                                 | How many of the lowest slides get a folder under `worst/` (default 12).                                |
 | `--baseline <file>`, `--ratchet`              | Compare; with `--ratchet`, fail on a regression.                                                       |
@@ -82,14 +82,37 @@ four measures of what is drawn in either picture:
 
 As a guide, from this corpus: above 0.85 the two are hard to tell apart; about 0.6 to 0.8, the right slide a few px off or in a
 near face; 0.3 to 0.5, readable but plainly different (a sans for a serif, solid for hollow text); below 0.3, wrong wrapping,
-size, or something missing. On an opaque slide, ink is what differs from the slide drawn without its text.
+size, or something missing. On an opaque slide, ink is what differs from the slide drawn without its text: by 24 of 255, or,
+where nothing on the slide differs by more than a little (dark blue text on the dark placeholder), by a quarter of the most
+there is. A placeholder's own edges, a fraction of a pixel to the side, are not ink.
+
+### Accepted differences
+
+`src/accepted.ts` lists where ordo departs from ProPresenter on purpose, with the reason. A slide with one is still drawn and
+scored, but counted apart: it is in none of the means, feature costs and lists of lowest slides, and has its own table.
+
+| Reason         | What                                                                             | Found by                                                   |
+| -------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `rtl-base`     | Arabic or Hebrew without `\rtlpar`; ProPresenter puts its full stop on the right | the text: only where the direction moves something         |
+| `overflow-cut` | text that does not fit, which ProPresenter cuts at its box and ordo shows whole  | the box, and both pictures: only the reference stops there |
+| `chords`       | a chord chart; ordo draws no chords                                              | `chordPro` and chords in the text                          |
+
+Do not add one for a defect. A box whose text ordo draws too large is not `overflow-cut`, since the reference does not end
+at its edge.
 
 ### Fonts
 
-`src/fonts.ts` registers, for every family, weight and slope a run asks for, the file fontconfig has for it, metric-compatible
-families included. Families the reference Mac did not have are drawn in Liberation Sans, because ProPresenter drew them in
-Helvetica; an output with ordo's own fallback would show Inter. macOS faces with no equal here (Futura, Avenir) are drawn in Inter
-and listed in the report: part of their loss is the font's. The other two modes keep registering one regular face per family.
+`src/fonts.ts` gives the page the faces an output would have. A family is registered only as itself, and only if the
+reference Mac had it. For any other, Helvetica included, the renderer goes through the style's `fallbackFonts`, which the
+importer writes, as on an output; the tool never puts a face in the place of a wrong or missing fallback. What it finds wrong is under "Fonts the import got wrong", and fails the ratchet:
+
+- a family without a registered face, own or fallback;
+- a family drawn in other widths than its own, though this machine has a metric-compatible face for it;
+- a family that is in neither `MAC_FAMILIES` nor `MISSING_ON_MAC`: a new deck, or a name the importer read wrong. Look at
+  the reference before adding it to one of them.
+
+Bold is drawn only where the importer says so. macOS faces with no equal here (Futura, Avenir) are listed in the report:
+part of their loss is the font's. The other two modes keep registering one regular face per family.
 
 ## Baseline
 
@@ -102,8 +125,23 @@ pnpm --filter @ordo/pro7-fidelity start -- --reference --out /tmp/pro7 --write-b
 After a change that only touches some decks, the same with `--decks` updates only those. Look at the diff: a rewritten baseline
 accepts every drop in it.
 
-Each entry carries a fingerprint of the font files that drew the deck. Where they differ from the baseline's (another
-distribution's build of Liberation), the deck gets three times the limits and a note. If CI drifts further than that, take
-`pro7-reference/baseline.json` from the job's `fidelity-results` artifact for the subset decks.
+An entry is `<slide>:<SSIM>/<ink>` in ten-thousandths, with `~<reason>` for an accepted difference. Those are compared with
+the same limits, in their own group. A slide stays in the group the baseline has it in, so a defect that comes to look like an
+accepted difference still counts as a drop; the log notes the change.
+
+### Other fonts
+
+Each deck carries a fingerprint of what drew it: a hash of the glyph outlines and widths, so that a rebuilt package with the
+same glyphs is no change, and the browser's major version. Where it differs from the baseline's, the deck gets three times the
+limits and a note with both. That alone would let a real regression through on a machine where every deck differs, so the mean
+over all decks has the plain limits whatever the fonts, more than half of the decks differing is noted, and a run without
+Liberation Sans, Liberation Serif or Inter stops.
+
+CI installs its fonts from Ubuntu 24.04. A machine with the same packages gives the same fingerprints for the subset; without
+`fonts-noto-core` it differs for Arabic and Hebrew only, which the subset leaves out. So write the baseline on Ubuntu 24.04
+with the fonts and the Playwright version of `ci.yml`. If CI still differs, its scores are in the job's
+`pro7-reference-scores` artifact, from passing runs too: take the subset decks' lines from its `baseline.json`
+(those hold the subset's slides alone; the decks' other slides are then without a baseline). Do that for a
+change of fonts or browser only, never to pass a drop that the log does not put down to one.
 
 `pro7-baseline.json` is the synthetic corpus's: `--corpus --write-baseline tools/pro7-fidelity/pro7-baseline.json`.

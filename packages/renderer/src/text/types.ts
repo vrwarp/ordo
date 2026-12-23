@@ -1,4 +1,4 @@
-import type { Box, Rgba, Shadow, TextPara } from '@ordo/domain';
+import type { Box, Rgba, Shadow, TextPara, TextStyle } from '@ordo/domain';
 import type { OutlineFace } from './sfnt/glyf.ts';
 
 /*
@@ -170,7 +170,7 @@ export type RunStyle = {
   letterSpacing: number;
   /** 'all' also covers the box's `transform: 'uppercase'`. */
   caps: 'none' | 'all' | 'small';
-  outline: { width: number; color: Rgba } | null;
+  outline: NonNullable<TextStyle['outline']> | null;
   shadow: Shadow | null;
   /** BCP 47 tag, '' when none. */
   lang: string;

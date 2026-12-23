@@ -496,12 +496,23 @@ protocol, the options and how to write the baseline; what matters for reading a 
 - **What cannot be compared is masked or excluded for a named reason**, and the report counts every slide of the corpus:
   the corpus has no media files, so missing pictures are given ProPresenter's own placeholder on both sides, or masked;
   timers show arbitrary values; the export outlines every element with a data link in olive.
-- **Real faces.** Each family, weight and slope a run asks for is served by the file fontconfig has for it. A family the
-  reference Mac did not have was drawn in Helvetica there, and is drawn in Liberation Sans here; macOS faces with no equal
-  on Linux (Futura, Avenir) are reported, since their widths differ for no fault of the importer.
-- **One baseline**, `pro7-reference-baseline.json`, one line a deck, for the whole corpus. CI runs `--subset` (at most six
-  slides of each of `SUBSET_DECKS`) against it on every run; the whole corpus is run by hand before the baseline is
-  rewritten. A deck drawn with other font files than the baseline's gets three times the limits and is named in the log.
+- **Faces as on an output.** A family is registered only as itself, and only if the reference Mac had it. Everything else is left to the style's `fallbackFonts`, which the importer writes, in the order the
+  renderer goes through them; the harness does not put a face in their place. A family with no usable fallback, one
+  drawn past its metric-compatible face, or one the tool does not know, is the importer's error: the report lists it and the ratchet fails. macOS faces with no equal on
+  Linux (Futura, Avenir) are reported, since their widths differ for no fault of the importer.
+- **Accepted differences** (`accepted.ts`) are where ordo departs from ProPresenter on purpose: the base direction of Arabic
+  and Hebrew without `\rtlpar`, text ProPresenter cuts at its box, chords. They are found from the document (a cut also
+  from the pictures: the reference stops at the box's edge and ordo goes on), not from slide numbers. They are in none of
+  the means and lists, are counted and scored by themselves, and are ratcheted against their own scores: a slide does not
+  escape the ratchet by turning into one.
+- **One baseline**, `pro7-reference-baseline.json`, one line a deck, for the whole corpus. CI runs `--subset` against it on
+  every run: named slides for each class of defect the corpus showed (`SUBSET` in `reference.ts`, each with what it covers),
+  85 slides of 28 decks, under two minutes. A new class adds a slide. The subset has no Arabic, Hebrew or Korean, whose
+  fonts depend on the machine; the importer's tests hold those. The whole corpus is run by hand before the baseline is
+  rewritten.
+- **Other fonts do not make it toothless.** A deck drawn with other glyphs (a hash of the outlines and widths, not of the
+  file) or another major version of Chromium than the baseline's gets three times the limits and is named in the log, but
+  the mean of all decks keeps its own limit, and a run without the essential faces (Liberation Sans and Serif, Inter) stops.
 
 ## The golden-pptx census ratchet
 
@@ -547,7 +558,7 @@ mirror and the larger stands), the two end-to-end jobs to 90 and 60 because thei
 | End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                                                                                                                                                                                                                        | 60 min |
 | End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                                                                                                                                                                                                                            | 30 min |
 | Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                                                                                                                                                                                                                            | 20 min |
-| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet and the golden-pptx census ratchet; uploads their results on failure                                                                                                                                                                                                                                                                                                                                                                                      | 20 min |
+| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet, the reference corpus ratchet (`--subset`) and the golden-pptx census ratchet; uploads their results on failure, and the reference scores always                                                                                                                                                                                                                                                                                                          | 30 min |
 
 The two end-to-end jobs' limits count their set-up (the system packages and both Playwright browsers), which took 26
 to 34 minutes on a runner with a slow mirror: a shard's tests are about 33 minutes on a runner after sub-wave 2 (shard

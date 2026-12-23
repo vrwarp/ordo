@@ -155,8 +155,8 @@ describe('ProPresenter 7 Round 1 Fidelity Upgrades', () => {
         ],
       });
       expect(shape.shadow).toMatchObject({
-        dx: 3.54,
-        dy: 3.54,
+        dx: 4,
+        dy: -4,
         blur: 10,
       });
       // 0.1 * min(500, 300) * 0.5 = 15
@@ -234,7 +234,7 @@ describe('ProPresenter 7 Round 1 Fidelity Upgrades', () => {
     expect(obj300.gradient.angle).toBe(60);
   });
 
-  it('populates textLineMask and applies \\slleading line spacing and insets', () => {
+  it('populates textLineMask and applies \\slleading as line pitch', () => {
     const cue = {
       uuid: uuid('CUE-MASK'),
       isEnabled: true,
@@ -290,19 +290,18 @@ describe('ProPresenter 7 Round 1 Fidelity Upgrades', () => {
     if (textObj.type === 'text') {
       expect(textObj.style.lineMask).toMatchObject({
         style: 'lineWidth',
-        heightOffsetPx: 12,
-        vOffsetPx: 2.49,
+        // Helvetica Neue at 54 px: a glyph box of 63 px, where ordo's line has 64.8.
+        heightOffsetPx: 10.2,
+        vOffsetPx: 2.7,
         widthOffsetPx: 24,
         hOffsetPx: 8,
         fill: { r: 26, g: 51, b: 77 },
       });
       expect(textObj.style.lineMask?.fill?.a).toBeCloseTo(0.9);
-      // Extra leading added to spaceAfterPx on each paragraph
-      expect(textObj.paras).toHaveLength(2);
-      expect(textObj.paras![0]!.spaceAfterPx).toBe(20);
-      expect(textObj.paras![1]!.spaceAfterPx).toBe(20);
-      // Bottom inset adjusted for Cocoa vertical centering
-      expect(textObj.style.insets?.b).toBe(20);
+      // The 20 pt of leading are part of every line's pitch: 65 + 20 px.
+      expect(textObj.style.fontSizePx * textObj.style.lineHeight).toBeCloseTo(85, 1);
+      expect(textObj.paras).toBeUndefined();
+      expect(textObj.style.insets?.b).toBe(0);
     }
   });
 

@@ -19,6 +19,8 @@ import {
   type PptxImportChoice,
   picturesOffered,
   readImportChoice,
+  readPro7Fonts,
+  readPro7FontsMore,
   writeImportChoice,
 } from '../../lib/pptxImport.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
@@ -29,6 +31,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { DropZone } from './mediaShared.tsx';
 import { JobProgress, PptxImportCard } from './PptxImportCard.tsx';
+import { Pro7MissingFonts } from './Pro7MissingFonts.tsx';
 
 export function JobCard({ id, title }: { id: string; title: string }) {
   const job = useJob(id);
@@ -49,6 +52,7 @@ export function JobCard({ id, title }: { id: string; title: string }) {
           {job.error}
         </div>
       )}
+      <Pro7MissingFonts fonts={readPro7Fonts(job)} more={readPro7FontsMore(job)} />
       <div className="row">
         {pid && (
           <button type="button" className="small primary" onClick={() => navigate({ name: 'edit', id: pid })}>

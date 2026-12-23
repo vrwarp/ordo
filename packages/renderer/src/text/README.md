@@ -310,6 +310,14 @@ Paint passes and the dispatch of §6. **Done** (wave 1):
   (`packages/domain/src/textEdit.ts`, with `replaceText` and `joinText` for slide split and merge):
   retyped text keeps the style of what it replaces, text typed at a paragraph start the paragraph's (an
   empty one's end mark), and soft lines stay lines of their paragraph (design/27 §11 item 1).
+- ProPresenter's paint (optional style fields; without them every call is as before): `outline.join: 'miter'`
+  (limit 10) and `outline.cast` (the outline's stroke casts the shadow, with the fill where the offset or blur
+  needs it: `castOf`, stroke.ts; off the canvas where it would show through: `shadowAlone`) in both `drawText`
+  and the engine; `paintSpan: 'text'` (the gradient spans the laid-out block, hidden paragraphs included,
+  `PaintPlan.paintBox`); `overflow:
+  'clip'` (rich engine only: everything is cut to the box in its turned space, an overlong `wrap: false` line
+  starts at its start edge). An editor passes `clip: false` while the box is edited. Bounds follow in sprite.ts,
+  scene.ts and the domain's `objectReach`.
 - To do: the M6 gradient over the box; an effect sprite cache for large blurs (§7.5). The raster bench
   shows the need: the default lyric style's shadow (blur 12) costs about 7 ms of a 1920 raster and 20 ms
   of a 3840 one, in drawText and in the engine alike. A cache keyed by object and scale only speeds a

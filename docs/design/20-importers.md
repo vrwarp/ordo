@@ -30,13 +30,52 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
   populates `TextObject.runs` for per-span font family, weight, italic, `sizeScale`, colour, highlight,
   underline, strike, superscript/subscript `baseline`, small caps, letter spacing, and stroke outline.
   Paragraph formatting populates `TextObject.paras` for per-paragraph alignment, indents,
-  `spaceBeforePx`/`spaceAfterPx`, and `\listtext` / `textList` bullets. Cocoa `{\*\expandedcolortbl}`
-  `\cssrgb` sRGB colours and `\caN` alpha override GenericRGB `\colortbl`. Cocoa `lineHeightMultiple`
-  and `\slN\slmult1` line spacing scale by Ordo's `1.2` single-spacing unit plus `\slleading` inter-line
-  leading. AppKit `NSTextContainer`'s `5pt` horizontal `lineFragmentPadding` and asymmetric per-side
-  `margins` map to `TextStyle.insets` (collapsing to symmetric `padding` on plain middle-aligned text).
-  Alignment defaults to `'left'` when omitted in proto3. `SCALE_BEHAVIOR_SCALE_FONT_DOWN` maps to
-  `autofit: 'shrink'`.
+  `spaceBeforePx`/`spaceAfterPx`, and `\listtext` / `textList` bullets. Alignment defaults to `'left'`
+  when omitted in proto3. Colours come from `{\*\expandedcolortbl}`, with `\caN` as their alpha:
+  `\cssrgb` as it is, `\csgenericrgb` converted from Apple's Generic RGB profile (`generic-rgb.ts`), as
+  ProPresenter does when it draws. `\fsmilli` gives the size to a thousandth of a point.
+- Text fidelity: the rules below were measured on ProPresenter's own slide exports
+  (`reference/propresenter`, `tools/pro7-fidelity`) and are checked on those documents by
+  `pro7-reference.test.ts`. One module each in `packages/importers/src`:
+  - **Font names** (`fontname.ts`). ProPresenter stores PostScript names (`TimesNewRomanPS-BoldMT`), full
+    names or families, and on Windows the PostScript name as the family too. They become a CSS family,
+    weight and slant. `\b` makes a face bold and never lighter. `TextStyle.fallbackFonts` names stand-ins of
+    the same kind, then fonts for the scripts in the text, for when the library has no such family. An instance
+    of a variable font (`Montserrat-Thin_Bold`, `MontserratRoman-Bold`) is its family in the instance's weight.
+  - **Line pitch and baseline** (`face-metrics.ts`). macOS spaces lines by the face's ascent, descent and gap,
+    each rounded to whole pixels, times the line height multiple, plus the leading. A table holds them for the
+    faces met so far, and Helvetica's stand for every other face, since ProPresenter draws a missing font
+    in Helvetica. The pitch becomes `lineHeight`; the difference between the face's baseline and ordo's
+    (0.8 of the size above, 0.2 below) becomes an inset, and moves and resizes the line masks, which are as
+    tall as the glyph box whatever the pitch. In a box that shrinks its text the box grows by that
+    inset, so that the text is fitted into the height ProPresenter has: the box less its margins.
+  - **Size.** `SCALE_BEHAVIOR_SCALE_FONT_DOWN` is `autofit: 'shrink'`. Its RTF holds the size the text was last
+    shrunk to; the authored size (`originalFontSize` of a range, else the attributes' size) is used when
+    its lines fit the height of the box, else the stored one, and the runs keep their ratios.
+    `SCALE_FONT_UP_DOWN` starts from the size at which the largest text of each line fills the height. `SCALE_FONT_UP` keeps the saved size
+    (logged).
+  - **Margins and tracking.** The margins are the only space beside the text (AppKit's `5pt` line fragment
+    padding is off). Cocoa tracks the last letter of a line too, so centred text stands half the tracking
+    left of centre and right-aligned text all of it: an inset puts that back.
+  - **Capitals** are drawn only over the ranges in `customAttributes`; `capitalization` on the box alone
+    draws nothing. A range over every letter is `transform: 'uppercase'`, a part becomes runs with `caps`. The
+    offsets count list markers and trimmed lines, which `parseRtf().textOffset` maps to the text.
+  - **Outlines, shadows, gradients** (`pro7-paint.ts`). A stroke of `N` is `|N|`% of the size on each side of
+    the glyph's edge, mitred (`join: 'miter'`), and casts the shadow with the glyphs (`cast`). A shadow's angle turns
+    clockwise from the right, it moves by whole pixels and does not turn with the element. A text gradient
+    spans the lines of text (`paintSpan: 'text'`), or the box when it says `stretchToDocumentBounds`. A gradient
+    over part of the text takes its middle colour (logged).
+  - **Words** (`pro7-textsource.ts`). A box linked to another element (`alternateText`) shows that element's
+    words in its own style, or nothing when it has none; a link is followed one step, so links in a circle
+    end. Single line, one word per line and one character per line, as transforms of a box or a link, are applied to
+    the words.
+  - **Missing values.** proto3 writes no zeros: a colour without an alpha is clear, except a backdrop's
+    (a slide's or the presentation's), which is opaque; an element without an opacity is invisible
+    when the document says ProPresenter wrote it, else opaque.
+- Fonts of an import: `Pro7ImportResult.fonts` lists the families the text asks for (after the names are read)
+  with the names the files use, the number of text boxes and of presentations, the 200 most used.
+  `mergePro7Fonts` adds up the lists of a library read in batches. The importer does not know the library's
+  fonts; what is missing is worked out by the hub and the app that show the result.
 - What ProPresenter actually writes (learnt from its own exports; the files are under
   `packages/importers/test-fixtures/pro7/`, checked by `pro7.real.test.ts`):
   - A media action's kind comes from the element (`image`/`video`/`audio` properties), not
@@ -44,7 +83,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     picture actions.
   - Every document carries an empty chord-chart URL and every text box a visibility link;
     neither is reported.
-  - ALL CAPS is kept as `TextStyle.transform: 'uppercase'`; the words keep their casing.
+  - ALL CAPS is a style (`transform: 'uppercase'` or `caps` on runs); the words keep their casing.
     The stroke width in the attributes (`-3`) and in the RTF (`\strokewidth-60`) are the
     same percentage of the font size.
   - Linear (`360 - angle` converting from ProPresenter's counter-clockwise degrees to Ordo's CSS
@@ -58,8 +97,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     blurred by σ = blur/√6, the soft edge eroding the element's own outline, its round corners included,
     on every engine, WebKit too).
   - Text line masks (`textLineMask`) support `fullWidth`, `lineWidth`, and `maxLineWidth` styles with solid
-    or gradient fills, horizontal/vertical/width/height offsets, and Cocoa `0.065 × F` intra-strap baseline
-    centering on middle-aligned masks.
+    or gradient fills and horizontal/vertical/width/height offsets.
   - ProPresenter text elements with empty RTF (`!maskEnabled`) route to `ShapeObject` when they carry a
     fill or stroke, preserving background gradient overlays, accent bars, and divider lines.
   - Foreground media elements become `ImageObject` supporting non-rectangular `ImageObject.mask` (from
@@ -115,10 +153,31 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 - Accepted differences from ProPresenter (the import is deliberately not a copy here):
   - Right-to-left text: ProPresenter lays an Arabic or Hebrew paragraph out left to right when its RTF states no
     direction, which puts the closing full stop on the wrong side and can swap the parts of a verse reference.
-    ordo takes the direction from the text, so the punctuation is where a reader expects it.
+    ordo takes the direction from the text, so the punctuation is where a reader expects it. An explicit
+    `\rtlpar` sets it. Trailing tracking is left alone in such text: no slide showed what ProPresenter does.
+  - Text taller than its box: ProPresenter cuts it, and its line masks, at the box. ordo shows all of it, since a
+    lyric line must never go missing. The import log names such slides once per presentation (the first 20, then
+    a count) and says that "Text overflow", set to "Clip to box", cuts them as ProPresenter does. It is an estimate
+    (`pro7-overflow.ts`), as the importer has no fonts: the lines are the paragraphs wrapped by words (Chinese,
+    Japanese and Korean between characters, a word wider than the box anywhere) with
+    Helvetica's advances scaled per family (`text-width.ts`), placed as the renderer places them with the
+    imported size, pitch and spacing, and the capitals and descenders must reach past the box. A box that
+    shrinks its text or scrolls it is never named, `SCALE_FONT_UP` goes by its saved size, and
+    `ADJUST_CONTAINER_HEIGHT` is cut only at the height ProPresenter gives it: one natural line plus the
+    pitch of the others, which lines set very tight stick out of. Against
+    the 1649 scored reference slides, of which 425 are cut: 421 named, 4 missed (0.9%), 6 of the 1224 others
+    named (0.5%). Of 95 presentations, 22 of the 24 with a cut slide get the note and 2 of the 71 without do.
+  - Text that scrolls: it stands still, from its beginning. Sideways it keeps its single line and is cut at the
+    box (`wrap: false`, `overflow: 'clip'`, "Clip to box" in the editor), the one case where text is cut. It never gets
+    `autofit`, even when the box also has a `SCALE_FONT` mode; upwards it is as any other text.
+  - Linked text is a copy: later changes to the source do not follow.
+  - Chords above the words are not drawn.
+  - The metrics of Georgia and Futura are known to about 2 px only.
 - Not carried (logged per document): slide labels, cue hot keys, group colours, builds,
-  per-slide transitions, macros, timers, linked text (imported as last saved), title case /
-  one-word-per-line transforms, text-box borders without a backing fill.
+  per-slide transitions, macros, timers, text linked to timers, clocks and stage data (imported as last
+  saved), chords, borders of text boxes with line masks, title and start case of words not saved that way, text filled with media or cut out
+  of its background. Text linked to another element, scrolling text and other approximations are
+  logged too.
 - Schema: the vendored protos are the community `proto/` set (ProPresenter 7.x). A raw
   scan of real 7.x and 21.x files found only cosmetic fields it lacks (ligature style, an
   image alpha-type flag); `autogen-proto/` in the same repository tracks ProPresenter 21.4
@@ -212,12 +271,14 @@ presentation while it is live-locked (it re-queues itself with backoff, 30 s dou
 ### Native import (editable slides)
 
 <!-- import-whole:begin 20 -->
+
 _Heavy slides kept whole (Q24.b):_ with the hub's pre-render switch on and no LibreOffice on the hub (Q27.b: a hub that has
 it follows today's plan), the import core keeps a heavy slide whole (no guard
 cut, no simplification, no LibreOffice page for its size) and writes its record (`planRecord`: `{ why, live: [] }`); the report
 says how many ("N slides are very detailed and were kept whole; the screens show a picture of each, made on this computer").
 `ImportCoreOptions.whole` is set by the caller (the hub's job once its tools are known; the browser parse from the scene's
 `wholeSlides`), so the same deck is planned the same on both paths.
+
 <!-- import-whole:end 20 -->
 
 The native import ([design/27](27-pptx-native-renderer.md), M3) turns a deck into ordinary, editable ordo
@@ -465,6 +526,7 @@ pptx`: `video-loop-mute`, `tdf106867`, `bnc591147`, `narration`, `tdf44223`, `td
 ### Pictures of many-point shapes (the picture maker)
 
 <!-- raster-maker:ladder -->
+
 A custom-path shape with more points than the screens may draw (more than 128 points, or past any converter limit:
 8 paths, 4,096 points a path, 65,536 a slide) is not cut to a box or left out: the owner's Q53 draws it as a picture
 at import and raises no limit. WHO DRAWS the picture is decided once per import by `rastersFor` (apps/hub/src/pptx/
@@ -485,9 +547,11 @@ use of the maker are the converter track's (design/15 and design/27). The words 
 (the owner's Q53.h); a later project makes pictured shapes editable (Q62). Measured on this machine (4 shared CPUs, no
 GPU): a 3840x2160 picture takes 92 to 304 ms in the page and its PNG 0.2 to 3.7 MB; shapes with a shadow, a glow or a
 soft edge cost two to three times the time and memory (the owner's open Q53.i, default: they stay as today).
+
 <!-- /raster-maker:ladder -->
 
 <!-- shape-raster:report -->
+
 **Pictures of shapes in the import report (Q53, Q68).** The import card and the editor's report say what the picture step did, in
 plain words (the owner's words are "picture" and "shape"): "N shapes were drawn into M pictures so the slide shows them whole
 (the pictures can be moved and resized, but the shapes in them cannot be edited; Reset slide from PowerPoint brings back the
@@ -498,6 +562,7 @@ they were" (a hub with no maker), "the pictures of these shapes come from LibreO
 time / were not made because a service started / ... and the shapes are as before". The counts are `PptxNativeResult.rasters`
 (`apps/operator/src/lib/pptxRaster.ts` builds the lines; a test pins them against jargon). The browser's parse counts the
 many-point shapes (`PptxClientScene.rasterCandidates`, no recipe ever); a hub that draws their pictures parses the deck itself.
+
 <!-- /shape-raster:report -->
 
 ### Pictures of the native import

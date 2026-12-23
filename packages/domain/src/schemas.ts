@@ -323,6 +323,16 @@ export const TextLineMask = z.object({
 });
 export type TextLineMask = z.infer<typeof TextLineMask>;
 
+/** A text outline, `width` px outside the glyphs' edge and under their fill. */
+const TextOutline = z.object({
+  width: length,
+  color: Rgba,
+  /** Corners: round when absent; miter as ProPresenter (CoreGraphics, limit 10). */
+  join: z.enum(['round', 'miter']).catch('round').optional(),
+  /** true: the outline casts the text's shadow with the glyphs (ProPresenter). Absent: the glyphs alone. */
+  cast: z.boolean().optional(),
+});
+
 export const TextStyle = z.object({
   fontFamily: z.string().max(300),
   fontWeight: z.number().min(0).max(1000).default(400),
@@ -334,7 +344,7 @@ export const TextStyle = z.object({
   lineHeight: z.number().min(0).max(100).default(1.2),
   letterSpacing: z.number().min(-1000).max(1000).default(0),
   padding: coord.default(0),
-  outline: z.object({ width: length, color: Rgba }).optional(),
+  outline: TextOutline.optional(),
   shadow: Shadow.optional(),
   fill: z.object({ color: Rgba, radius: length.default(0) }).optional(),
   /** Applied when drawn; the text itself keeps its authored casing (ProPresenter's ALL CAPS). */
@@ -364,6 +374,13 @@ export const TextStyle = z.object({
   glow: Glow.optional(),
   /** Gradient text: the glyphs of runs without their own colour are painted with it, over the box. */
   paint: Gradient.optional(),
+  /** What `paint` spans: the box (absent), or the laid-out lines' block (ProPresenter's default). */
+  paintSpan: z.enum(['box', 'text']).catch('box').optional(),
+  /**
+   * clip: nothing is drawn outside the box, and an overlong unwrapped line starts at its start edge
+   * (ProPresenter's scrolling text boxes). Absent or visible: overflowing text stays readable.
+   */
+  overflow: z.enum(['visible', 'clip']).catch('visible').optional(),
   /** ProPresenter line-fill mask: paints per-line backing straps with `fill` or `gradient` over the box. */
   lineMask: TextLineMask.optional(),
 });
@@ -390,7 +407,7 @@ export const TextRun = z.object({
   letterSpacing: z.number().min(-1000).max(1000).optional(),
   caps: z.enum(['none', 'all', 'small']).catch('none').optional(),
   /** null = no outline here, whatever the box style says. */
-  outline: z.object({ width: length, color: Rgba }).nullable().optional(),
+  outline: TextOutline.nullable().optional(),
   /** null = no shadow here, whatever the box style says. */
   shadow: Shadow.nullable().optional(),
   lang: z.string().max(35).optional(),

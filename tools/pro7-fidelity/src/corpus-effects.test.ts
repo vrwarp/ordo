@@ -61,8 +61,8 @@ describe('corpus-effects', () => {
     expect(pics[0]![0]).toMatchObject({ radius: 90, box: { y: 390, w: 500, h: 300 } });
     expect(pics[0]![0]!.shadow).toBeUndefined();
     expect(pics[1]![0]!.shadow).toMatchObject({ blur: 40, color: { r: 0, g: 0, b: 0, a: 1 } });
-    expect(pics[1]![0]!.shadow!.dx).toBeCloseTo(28.28, 1);
-    expect(pics[1]![0]!.shadow!.dy).toBeCloseTo(28.28, 1);
+    // Whole pixels, as ProPresenter offsets it.
+    expect(pics[1]![0]!.shadow).toMatchObject({ dx: 28, dy: 28 });
     expect(pics[2]![0]).toMatchObject({ softEdge: 45, radius: 0 });
     expect(pics[3]![0]).toMatchObject({ softEdge: 45, radius: 90 });
     expect(pics[3]![0]!.shadow).toBeDefined();

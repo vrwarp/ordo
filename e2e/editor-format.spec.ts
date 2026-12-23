@@ -32,8 +32,8 @@ import { VERSE_TEXT } from './pptxdecks.ts';
  *   focus and selection back; Ctrl+I in the field);
  * - number verses starting at 17 (the strip's List and 'Start at');
  * - write an RTL Hebrew line (the strip's Direction and Align);
- * - shrink to fit (the box options: the overflow edge on the canvas and the panel's note, then 'Shrink text
- *   to fit');
+ * - text overflow (the box options: the overflow edge on the canvas and the panel's note, then 'Shrink to fit',
+ *   'Clip to box' and 'Show all text');
  * and the 4:3 guide of a deck that is not 16:9. The bar and the strip apply item A's ops (`formatRange`,
  * `setParas`). Its port: e2e/ports.ts row 'editor-format'.
  */
@@ -214,7 +214,7 @@ test('write an RTL Hebrew line', async ({ page }) => {
   expect(o.runs).toEqual(note.runs);
 });
 
-test('shrink to fit: the overflow edge and the note, then Shrink text to fit', async ({ page }) => {
+test('text overflow: the edge and the note, then Shrink to fit, Clip to box and back', async ({ page }) => {
   test.setTimeout(240_000);
   const a = await hubApi(PORT);
   const p = await importDeck(a, deck);
@@ -228,7 +228,7 @@ test('shrink to fit: the overflow edge and the note, then Shrink text to fit', a
   const end = ANNOUNCEMENT_TEXT.length;
   await select(page, end, end);
   await page.keyboard.type(`\n${tooFull}`);
-  const warn = page.getByText('Text does not fit: turn on Shrink text to fit or enlarge the box.');
+  const warn = page.getByText('Text does not fit: set Text overflow to Shrink to fit or enlarge the box.');
   await expect(warn).toBeVisible();
   await expect.poll(() => guides(page, 'text-overflow')).toHaveLength(1);
   const edge = (await guides(page, 'text-overflow'))[0]!;
@@ -236,7 +236,14 @@ test('shrink to fit: the overflow edge and the note, then Shrink text to fit', a
   expect(edge.h).toBe(note.box.h);
 
   await page.getByRole('button', { name: 'More object options' }).click();
-  await page.getByLabel('Shrink text to fit').check();
+  const overflow = page.getByRole('radiogroup', { name: 'Text overflow' });
+  const choice = (name: string) => overflow.getByRole('radio', { name, exact: true });
+  const refit = page.getByRole('button', { name: 'Re-fit text' });
+  await expect(choice('Show all text')).toBeChecked();
+  await expect(refit).toBeHidden();
+  await choice('Shrink to fit').click();
+  await expect(choice('Shrink to fit')).toBeChecked();
+  await expect(refit).toBeVisible();
   await expect(warn).toBeHidden();
   await expect.poll(() => guides(page, 'text-overflow')).toEqual([]);
 
@@ -249,6 +256,30 @@ test('shrink to fit: the overflow edge and the note, then Shrink text to fit', a
   await selectText(page, note);
   await expect(page.getByText(/Text does not fit/)).toBeHidden();
   expect(await guides(page, 'text-overflow')).toEqual([]);
+
+  // 'Clip to box' by the arrow keys: no warning, one undo step, and the fields saved are the choice's alone.
+  await page.getByRole('button', { name: 'More object options' }).click();
+  await choice('Shrink to fit').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(choice('Clip to box')).toBeChecked();
+  await expect(choice('Clip to box')).toBeFocused();
+  await expect(refit).toBeHidden();
+  await expect(warn).toBeHidden();
+  expect(await guides(page, 'text-overflow')).toEqual([]);
+  await page.screenshot({ path: join(OUT, 'text-overflow.png') });
+  await page.keyboard.press('Control+z');
+  await expect(choice('Shrink to fit')).toBeChecked();
+  await choice('Clip to box').click();
+  const clipped = await saveAndReload(page, a, p.id);
+  const c = slidesOf(clipped)[1]!.objects.find((x) => x.id === note.id)!;
+  expect(c.style).toEqual({ ...note.style, overflow: 'clip' });
+
+  await openSlide(page, 2);
+  await selectText(page, note);
+  await page.getByRole('button', { name: 'More object options' }).click();
+  await choice('Show all text').click();
+  await expect(warn).toBeVisible();
+  await expect.poll(() => guides(page, 'text-overflow')).toHaveLength(1);
 });
 
 test('a 4:3 deck shows its area on the canvas, the bars outside it shaded', async ({ page }) => {

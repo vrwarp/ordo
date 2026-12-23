@@ -10,14 +10,14 @@ import type { Pro7FidelityArgs, ReferenceArgs } from './args.ts';
 import { slideFacts } from './classify.ts';
 import { type DiagnosticSlidePacketInput, writeDiagnosticArtifacts } from './diagnostics.ts';
 import { extractDeckSlideSources } from './features.ts';
+import { missingEssentials } from './fonts.ts';
 import { readPng } from './png.ts';
 import {
   deckMatches,
   loadReferenceCorpus,
   type ReferenceDeck,
   readReferencePro,
-  SUBSET_DECKS,
-  SUBSET_MAX_SLIDES,
+  SUBSET,
 } from './reference.ts';
 import {
   baselineOf,
@@ -122,16 +122,21 @@ export function selectDecks(
   args: Pick<Pro7FidelityArgs, 'decks' | 'slides'> & { subset?: boolean },
 ): { deck: ReferenceDeck; only?: number[] }[] {
   let decks = [...corpus];
+  const subset = new Map(args.subset ? SUBSET.map((s) => [s.deck, [...s.slides]]) : []);
   if (args.subset) {
-    const missing = SUBSET_DECKS.filter((n) => !corpus.some((d) => d.name === n));
+    const missing = SUBSET.map((s) => s.deck).filter((n) => !corpus.some((d) => d.name === n));
     if (missing.length)
       throw new Error(`the subset names decks the corpus does not have: ${missing.join(', ')}`);
-    decks = decks.filter((d) => SUBSET_DECKS.includes(d.name));
+    decks = decks.filter((d) => subset.has(d.name));
   }
   for (const t of [...(args.decks ?? []), ...(args.slides?.keys() ?? [])])
     if (!decks.some((d) => deckMatches(d.name, t))) throw new Error(`no deck's name contains "${t}"`);
   if (args.decks?.size) decks = decks.filter((d) => [...args.decks!].some((t) => deckMatches(d.name, t)));
-  if (!args.slides?.size) return decks.map((deck) => ({ deck }));
+  if (!args.slides?.size)
+    return decks.map((deck) => {
+      const only = subset.get(deck.name);
+      return only ? { deck, only } : { deck };
+    });
   return decks.flatMap((deck) => {
     const only = new Set<number>();
     for (const [t, ns] of args.slides!) if (deckMatches(deck.name, t)) for (const n of ns) only.add(n);
@@ -161,9 +166,15 @@ export async function runReference(
   const baseline = args.baselinePath ? await readBaseline(args.baselinePath) : undefined;
   if (args.ratchet && !baseline) throw new Error('--ratchet needs --baseline <file>');
 
+  const missing = missingEssentials();
+  if (missing.length)
+    throw new Error(
+      `fontconfig has no ${missing.join(', ')}: install the fonts of CI's fidelity job (.github/workflows/ci.yml)`,
+    );
+
   const corpus = await loadReferenceCorpus(dir);
   const selected = selectDecks(corpus, { ...args, subset: ref.subset });
-  const maxSlides = ref.maxSlides ?? (ref.subset ? SUBSET_MAX_SLIDES : undefined);
+  const { maxSlides } = ref;
   const placeholderPath = await findPlaceholder(corpus);
   if (!placeholderPath)
     console.warn('[pro7-fidelity] no placeholder picture found: slides with missing media are excluded');
@@ -229,13 +240,20 @@ export async function runReference(
     `  Whole-slide SSIM:  ${pct(summary.meanSsim)} over slides, ${pct(summary.deckMeanSsim)} over decks`,
   );
   console.log(
-    `  Slides:            ${summary.corpusSlides}: ${c.scored} scored, ${c.unsampled} not sampled, ${c.notAsked} not asked for, ${c.failedDeckSlides} in failed decks`,
+    `  Slides:            ${summary.corpusSlides}: ${c.scored} scored, ${summary.accepted.slides} with an accepted difference, ${c.unsampled} not sampled, ${c.notAsked} not asked for, ${c.failedDeckSlides} in failed decks`,
   );
+  const apart = summary.accepted;
+  if (apart.slides)
+    console.log(
+      `  Accepted:          ${list(Object.fromEntries(Object.entries(apart.reasons).map(([k, r]) => [k, r.slides])))}; ink ${pct(apart.meanInk)}, SSIM ${pct(apart.meanSsim)}`,
+    );
   console.log(`  Excluded:          ${list(c.excluded)}`);
   console.log(`  Masked in part:    ${list(c.masked)}`);
   console.log(`  Backdrop vs JPEG:  ${list(c.backdrop)}`);
   console.log(`  Report:  ${written.reportPath}`);
   console.log(`  Summary: ${written.summaryPath}`);
+  for (const p of summary.fontProblems)
+    console.warn(`[pro7-fidelity] font ${p.problem} (${p.decks} deck(s))`);
   for (const f of failures) console.error(`[pro7-fidelity] FAILED "${f.deck}": ${f.error}`);
 
   const run = baselineOf(results);
@@ -266,6 +284,11 @@ export async function runReference(
     });
     const lines = [
       `Compared ${cmp.compared} slides: ink ${pct(cmp.ink.before)} -> ${pct(cmp.ink.after)}, SSIM ${pct(cmp.ssim.before)} -> ${pct(cmp.ssim.after)}`,
+      ...(cmp.accepted.compared
+        ? [
+            `Accepted differences, ${cmp.accepted.compared} slides: ink ${pct(cmp.accepted.ink.before)} -> ${pct(cmp.accepted.ink.after)}, SSIM ${pct(cmp.accepted.ssim.before)} -> ${pct(cmp.accepted.ssim.after)}`,
+          ]
+        : []),
       ...cmp.notes.map((n) => `note: ${n}`),
       ...cmp.failures.map((f) => `FAIL: ${f}`),
       `Ratchet status: ${cmp.passed ? 'PASSED' : 'FAILED'}`,

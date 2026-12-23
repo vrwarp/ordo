@@ -152,6 +152,16 @@ export function clampBox(b: Box | undefined): Box {
   };
 }
 
+/** A text outline within bounds; how it joins and casts (ProPresenter's) is kept only where it is set. */
+function sanitizeOutline(o: NonNullable<TextStyle['outline']>): NonNullable<TextStyle['outline']> {
+  return {
+    width: finite(o.width, 0, 0, 100),
+    color: clampColor(o.color),
+    ...(o.join === 'miter' || o.join === 'round' ? { join: o.join } : {}),
+    ...(typeof o.cast === 'boolean' ? { cast: o.cast } : {}),
+  };
+}
+
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
 export function clampStyle(s: TextStyle): TextStyle {
@@ -167,8 +177,7 @@ export function clampStyle(s: TextStyle): TextStyle {
     letterSpacing: finite(s.letterSpacing, 0, -100, 100),
     padding: finite(s.padding, 0, 0, 500),
   };
-  if (s.outline)
-    out.outline = { width: finite(s.outline.width, 0, 0, 100), color: clampColor(s.outline.color) };
+  if (s.outline) out.outline = sanitizeOutline(s.outline);
   else delete out.outline;
   if (s.shadow)
     out.shadow = {
@@ -202,6 +211,8 @@ export function clampStyle(s: TextStyle): TextStyle {
     if (paint) out.paint = paint;
     else delete out.paint;
   }
+  // The span is its gradient's: gone with it.
+  if (!out.paint) delete out.paintSpan;
   if (s.lineMask) {
     const lineMask = sanitizeLineMask(s.lineMask);
     if (lineMask) out.lineMask = lineMask;
@@ -413,8 +424,7 @@ export function cutRuns(
     if (r.highlight) run.highlight = clampColor(r.highlight);
     if (r.baseline !== undefined) run.baseline = finite(r.baseline, 0, -1, 1);
     if (r.letterSpacing !== undefined) run.letterSpacing = finite(r.letterSpacing, 0, -100, 100);
-    if (r.outline)
-      run.outline = { width: finite(r.outline.width, 0, 0, 100), color: clampColor(r.outline.color) };
+    if (r.outline) run.outline = sanitizeOutline(r.outline);
     if (r.shadow)
       run.shadow = {
         dx: finite(r.shadow.dx, 0, -500, 500),

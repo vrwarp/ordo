@@ -1,0 +1,422 @@
+{
+  "version": 1,
+  "about": "Written by `pro7-fidelity --reference --write-baseline`; format in src/reference-baseline.ts",
+  "decks": {
+    "grace-bible--Complete samples": {
+      "fonts": "dd9553d3@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:9901/3912 4:9898/4276 5:9804/3967 6:9780/4041 7:9804/3971 8:9780/4041 9:9745/4968 10:9707/4989 11:9745/4968 12:9707/4989 13:9326/3543 14:8839/3884 15:-placeholder-only 16:-placeholder-only 17:-placeholder-only 18:-placeholder-only 19:-placeholder-only 20:-blank"
+    },
+    "grace-bible--Easter22_template": {
+      "fonts": "2a3e0d4f@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:9993/7979 4:9993/7979 5:9958/6982 6:9957/7069 7:9958/6993 8:9966/8074 9:9946/8343 10:9888/8015 11:-placeholder-only 12:-placeholder-only"
+    },
+    "grace-bible--Find Follow samples": {
+      "fonts": "9d960220@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:9941/5059 4:9913/4413 5:9781/5279 6:9755/9018 7:9753/8870 8:9744/5326 9:9751/8454 10:9780/5671 11:9905/9253 12:9904/9368 13:9819/5269 14:9846/9302 15:9848/9398 16:9340/4169 17:-missing-media 18:-missing-media 19:9697/7333"
+    },
+    "grace-bible--Firm Foundation (He Won't)": {
+      "fonts": "9c5e8de8@159",
+      "slides": "1:-blank 2:-blank 3:9519/7814 4:9523/7624 5:9465/7970 6:9523/7583 7:9519/7731 8:9549/7900 9:9462/7802 10:9448/7525 11:9625/6807 12:9613/6840 13:9518/7494 14:9481/7615 15:9530/7679 16:9433/7349 17:9460/7634 18:9518/7437 19:9474/7337 20:9526/7142 21:9622/6773 22:9622/6773 23:9591/7333 24:9591/7333 25:9625/6807 26:9625/6807 27:9582/7176 28:9582/7176 29:9537/7595 30:9524/7814 31:9587/7398 32:9523/7732 33:9498/7044 34:9497/7347 35:9572/7197 36:9512/7349 37:9537/7595 38:9524/7814 39:9587/7398 40:9523/7732 41:9538/7742 42:9511/7881 43:9538/7742 44:9519/7861"
+    },
+    "grace-bible--Follow You Anywhere": {
+      "fonts": "1a65cf6a@159",
+      "slides": "1:-placeholder-only 2:-blank 3:9705/9142 4:9609/9052 5:9706/9131 6:9455/8589 7:9790/9313 8:9870/9600 9:9748/9207 10:9554/8837 11:9768/9325 12:9680/9103 13:9651/9008 14:9768/9325 15:9733/9211 16:9463/8724 17:9568/8907 18:9402/8512 19:9591/8865 20:9679/9120 21:9748/9207 22:9554/8837 23:9768/9325 24:9680/9103 25:9651/9008 26:9768/9325 27:9762/9308 28:9775/9344 29:9769/9298 30:-blank"
+    },
+    "grace-bible--Fulfilled samples": {
+      "fonts": "7492c04b@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:9973/7989 4:9969/8084 5:9966/8187 6:9906/9673 7:9921/9700 8:9919/8271 9:9921/9700 10:9908/7992 11:9964/9744 12:9941/9655 13:9965/7823 14:9970/9856 15:9970/9872 16:9652/7058 17:9805/8747 18:9730/7167 19:9799/8680"
+    },
+    "grace-bible--Host": {
+      "fonts": "9b1149ba@159",
+      "slides": "1:10000/10000 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:9944/7932 6:-blank 7:-blank"
+    },
+    "grace-bible--Libraries--Songs--Is He Worthy": {
+      "fonts": "1a65cf6a@159",
+      "slides": "1:-placeholder-only 2:-blank 3:9669/9061 4:9665/9071 5:9275/8551 6:9525/8891 7:9737/9191 8:9733/9206 9:9439/8725 10:9505/8756 11:9816/9485 12:9509/8724 13:9632/9055 14:9569/9055 15:9480/8839 16:9782/9333 17:9638/8941 18:9618/8969 19:9386/8626 20:9598/9073 21:9816/9485 22:9509/8724 23:9633/9022 24:9569/9055 25:9527/8765 26:9451/8744 27:9480/8839 28:9624/9046 29:9924/9725 30:9829/9467 31:9924/9725 32:9750/9297 33:-blank 34:-blank"
+    },
+    "grace-bible--Libraries--Sync--Communion": {
+      "fonts": "0e7bef86@159",
+      "slides": "1:9823/3417 2:9854/3179 3:9785/9471 4:9795/9481 5:9762/9445 6:9810/9499"
+    },
+    "grace-bible--Libraries--Sync--Is He Worthy": {
+      "fonts": "9c5e8de8@159",
+      "slides": "1:-blank 2:-blank 3:9535/8029 4:9664/6790 5:9502/7902 6:9659/6808 7:9341/8318 8:9671/6760 9:9519/8292 10:9671/6760 11:9529/7747 12:9676/6493 13:9431/7416 14:9676/6493 15:9394/8119 16:9676/6493 17:9436/7988 18:9676/6493 19:9589/7606 20:9596/7478 21:9439/8296 22:9437/7987 23:9345/8168 24:9607/7952 25:9456/7853 26:9592/7729 27:9675/6616 28:9484/7722 29:9669/6990 30:9569/8042 31:9669/6990 32:9405/8153 33:9669/6990 34:9361/7912 35:9669/6990 36:9416/7434 37:9513/7601 38:9456/8040 39:9584/7723 40:9599/7844 41:9471/7819 42:9599/7844 43:9582/7696 44:9658/7148 45:9607/7952 46:9667/7294 47:9596/7874 48:9678/6678"
+    },
+    "grace-bible--Montage (Grace Together)": {
+      "fonts": "4605dcdb@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:9521/7177~overflow-cut 8:-placeholder-only 9:9712/8380 10:-placeholder-only"
+    },
+    "grace-bible--Montage (with slides)": {
+      "fonts": "4605dcdb@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-placeholder-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:9115/6523~overflow-cut 15:-placeholder-only 16:9217/6767~overflow-cut 17:-placeholder-only 18:9521/7177~overflow-cut 19:-placeholder-only 20:9712/8380 21:-placeholder-only 22:9115/6523~overflow-cut 23:-placeholder-only 24:9217/6767~overflow-cut 25:-placeholder-only 26:9521/7177~overflow-cut 27:-placeholder-only 28:9712/8380 29:-placeholder-only 30:-placeholder-only 31:-placeholder-only 32:-placeholder-only 33:-placeholder-only 34:-placeholder-only 35:-placeholder-only 36:-placeholder-only 37:-placeholder-only"
+    },
+    "grace-bible--Nadie Como Tú": {
+      "fonts": "9c5e8de8@159",
+      "slides": "1:9636/7787 2:9654/7543 3:9576/8184 4:9659/6975 5:9641/7702 6:9520/8226 7:9647/7480 8:9635/7451 9:9639/7184 10:9659/7170 11:9642/7668 12:9640/7518 13:9640/7375 14:9660/7243 15:9658/7090 16:9664/7079 17:9661/6975 18:9641/7695 19:9649/7181 20:9668/6672 21:9661/6975 22:9660/7243 23:9646/7430 24:9621/7578 25:9549/8291 26:9648/7383 27:9614/7607 28:9580/8227 29:9652/7109 30:9632/7533 31:9660/7243 32:9663/7010 33:9649/7513 34:9641/7695 35:9652/7109 36:9632/7533 37:9660/7243 38:9663/7010 39:9649/7513 40:9641/7695 41:9652/7109 42:9632/7533 43:9660/7243 44:9663/7010 45:9649/7513 46:-blank 47:-blank"
+    },
+    "grace-bible--Pre-service (camera feed)": {
+      "fonts": "34bb4bc6@159",
+      "slides": "1:-live-input 2:-live-input"
+    },
+    "grace-bible--Promises": {
+      "fonts": "1a65cf6a@159",
+      "slides": "1:-placeholder-only 2:-blank 3:9536/8862 4:9359/8616 5:9839/9506 6:9349/8446 7:9448/8655 8:9653/8996 9:9412/8706 10:9405/8630 11:9448/8655 12:9653/8996 13:9765/9236 14:9989/9941 15:9706/9199 16:9301/8580 17:9215/8402 18:9789/9318 19:9663/8982 20:9599/8879 21:9662/9004 22:9821/9403 23:9635/9035 24:9533/8785 25:9448/8655 26:9448/8655 27:9803/9356 28:-blank 29:-blank"
+    },
+    "grace-bible--Psalm 66 (You Are Great)": {
+      "fonts": "9c5e8de8@159",
+      "slides": "1:9422/7604 2:9515/7493 3:9454/7763 4:9353/7482 5:9485/7933 6:9499/7622 7:9293/7505 8:9323/7541 9:9520/7281 10:9520/7281 11:9550/7702 12:9485/7695 13:9520/7281 14:9520/7281 15:9422/7604 16:9515/7493 17:9454/7763 18:-blank 19:-blank 20:9535/7518"
+    },
+    "grace-bible--Run To The Father": {
+      "fonts": "1a65cf6a@159",
+      "slides": "1:-placeholder-only 2:-blank 3:9583/8907 4:9708/9167 5:9662/9038 6:9801/9399 7:9771/9339 8:9737/9271 9:9710/9240 10:9554/8808 11:9467/8815 12:9948/9789 13:9557/8859 14:9573/8872 15:9698/9194 16:9674/9113 17:9813/9443 18:9974/9884 19:9696/9176 20:9812/9434 21:9466/8674 22:9541/8870 23:9777/9313 24:9803/9379 25:9766/9258 26:9835/9521 27:9737/9271 28:9710/9240 29:9631/9092 30:9467/8815 31:-blank 32:-blank"
+    },
+    "grace-bible--Scripture Reading": {
+      "fonts": "0e7bef86@159",
+      "slides": "1:9787/2860 2:9857/9564 3:9836/9545 4:9845/9552 5:9863/9575 6:9846/9559 7:9852/9568"
+    },
+    "grace-bible--So Will I (100 Billion X)": {
+      "fonts": "1a65cf6a@159",
+      "slides": "1:-placeholder-only 2:-blank 3:9412/8684 4:9554/8857 5:9697/9193 6:9493/8701 7:8629/6582 8:9101/8151 9:9584/8835 10:9229/8188 11:9574/8912 12:9733/9270 13:9312/8430 14:9261/8270 15:8657/6539 16:9596/8881 17:9957/9827 18:9252/7658 19:9135/8225 20:9483/8511 21:9523/8581 22:8709/6913 23:9637/9078 24:9688/9208 25:9193/8369 26:9705/9174 27:9480/8601 28:9087/8073 29:9070/8037 30:9038/7876 31:8755/6766 32:9644/9104 33:9111/8259 34:-blank 35:-blank"
+    },
+    "grace-bible--There's Nothing That Our God Can't Do": {
+      "fonts": "1a65cf6a@159",
+      "slides": "1:-placeholder-only 2:-blank 3:9545/8862 4:9685/9123 5:9624/8927 6:9278/8416 7:9208/8382 8:9285/8368 9:9591/8964 10:9658/9065 11:9675/9082 12:9278/8416 13:9208/8382 14:9285/8368 15:9156/8323 16:9285/8368 17:8818/6987 18:8911/7131 19:8818/6987 20:9445/8547 21:9884/9629 22:9495/8777 23:9584/8873 24:-blank 25:-blank"
+    },
+    "grace-bible--_EXAMPLE": {
+      "fonts": "e749bd82@159",
+      "slides": "1:9778/9376 2:9850/7298 3:9863/7188 4:9885/7340 5:8247/5258 6:9524/7399 7:9847/7681 8:9863/7858 9:9863/7188 10:9842/7198 11:9715/5785 12:9863/7188 13:9743/7472 14:9722/6512 15:9454/3638 16:9881/7995 17:9901/8007 18:9840/9231 19:9601/8245 20:9984/9088 21:9906/8328 22:9897/9414 23:9981/8969 24:9863/7188 25:9863/7188"
+    },
+    "grace-bible--_EXAMPLE Influence": {
+      "fonts": "a6404153@159",
+      "slides": "1:9898/7935 2:9875/7860 3:9809/6757 4:9664/5662 5:9577/6605 6:9598/6284 7:9830/7075 8:9945/7717 9:9471/6584 10:9848/6016 11:9678/6955 12:9821/8105"
+    },
+    "grace-bible--_EXAMPLE Lovin' It": {
+      "fonts": "a4f9d4cd@159",
+      "slides": "1:9724/5986 2:9956/6842 3:9814/7535 4:9715/7468 5:9763/6995 6:9882/6188 7:9859/6811 8:9911/6371 9:9716/5129 10:9803/9301 11:9696/6667 12:9698/6449"
+    },
+    "grace-bible--_EXAMPLE Sermon": {
+      "fonts": "ebd74ad9@159",
+      "slides": "1:9855/8270 2:9888/9440 3:9621/7431 4:9711/8838~overflow-cut 5:9645/8370 6:9889/9578 7:9894/8066 8:9890/9640 9:9669/6366 10:9828/9431"
+    },
+    "grace-bible--_EXAMPLE Vivid Dark": {
+      "fonts": "b235b54f@159",
+      "slides": "1:9908/7527 2:9893/7455 3:9640/3800 4:9945/7251 5:9723/7251 6:9869/7218 7:9735/6585 8:9890/6901 9:9866/9358 10:9892/9295"
+    },
+    "j-omega--Libraries--Songs--Abide - Bb": {
+      "fonts": "5b126460@159",
+      "slides": "1:-blank 2:9476/8157 3:9512/8214 4:9424/7769 5:9195/7088 6:-blank 7:9276/7361 8:9472/7942 9:9424/7769 10:9195/7088 11:9487/7963 12:9495/7958 13:-blank 14:9544/8391 15:9374/7877 16:-blank 17:9448/7363 18:-blank 19:9803/8279 20:-blank 21:-blank"
+    },
+    "j-omega--Libraries--Songs--Build My Life - G": {
+      "fonts": "5b126460@159",
+      "slides": "1:-blank 2:9244/6679 3:9464/6790 4:9440/7399 5:9366/6950 6:9743/8228 7:9853/8047 8:9591/7347 9:9686/7473 10:-blank 11:-blank 12:9505/6912 13:9500/6834 14:9505/6912 15:9500/6834 16:-blank"
+    },
+    "j-omega--Libraries--Songs--Come Thou Fount": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9814/8322 2:9808/9059 3:9732/8867 4:9782/9007 5:9784/8944 6:9718/8764 7:9775/8922 8:9838/8686 9:9838/8686"
+    },
+    "j-omega--Libraries--Songs--Creation Song (Glory To The Lamb)": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9952/8426 2:9936/8776 3:9922/8968 4:9898/8958 5:9924/8945 6:9909/8894 7:9909/8864 8:9893/8917 9:9933/8933 10:9928/8993 11:9941/8935 12:9931/9013 13:9955/9093 14:-blank"
+    },
+    "j-omega--Libraries--Songs--Creation Song (Glory To The Lamb) 1": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9847/8432 2:9624/8473 3:9815/8639 4:9689/8700 5:9769/8762 6:9771/8437 7:9768/8431"
+    },
+    "j-omega--Libraries--Songs--Forever Reign": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9802/8096 2:9744/8715 3:9749/8660 4:9723/8622 5:9660/8377 6:9795/8460 7:9751/8706 8:9691/8520 9:9660/8377 10:9795/8460 11:9675/8389 12:9802/8486 13:9811/8806 14:9811/8806 15:9660/8377 16:9795/8460 17:9675/8389 18:9795/8460"
+    },
+    "j-omega--Libraries--Songs--Glorious Day (Living He Loved Me)": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9923/8411 2:9855/8313 3:9819/8004 4:9839/8169 5:9816/8179 6:9837/8354 7:9823/8183 8:9817/7995 9:9839/8169 10:9816/8179 11:9804/8373 12:9801/8142 13:9844/8351 14:9839/8169 15:9809/8308 16:9820/8316 17:9865/8259 18:9839/8169 19:9839/8125 20:9931/8533"
+    },
+    "j-omega--Libraries--Songs--God Is Good All The Time": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9798/8379 2:9712/8583 3:9846/8629 4:9728/8568 5:9712/8583 6:9846/8629 7:9381/8411 8:9604/8293 9:9728/8568 10:9712/8583 11:9846/8629 12:9447/8371 13:9661/8282 14:9728/8568 15:9712/8583 16:9846/8629 17:9645/8080 18:9573/8001 19:9728/8568 20:9712/8583 21:9846/8629 22:9728/8568 23:9712/8583 24:9656/8605 25:-blank"
+    },
+    "j-omega--Libraries--Songs--Goodness of God": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9835/8521 2:9496/7304 3:9674/8550 4:9490/7690 5:9697/8453 6:9571/8395 7:9467/8055 8:9490/7690 9:9697/8453 10:9853/8361 11:9740/8384 12:9740/8384 13:9662/8221 14:9740/8384 15:9740/8384 16:9740/8384 17:9662/8221 18:9740/8384 19:9490/7690 20:9697/8453 21:9718/8571 22:-blank"
+    },
+    "j-omega--Libraries--Songs--Great Is Thy Faithfulness 1": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9881/8375 2:9850/8978 3:9846/8991 4:9851/8949 5:9850/9011 6:9861/9008 7:9846/8991 8:9851/8949 9:9829/8865 10:9825/8942 11:9846/8991 12:9723/8842"
+    },
+    "j-omega--Libraries--Songs--House Of The Lord - A": {
+      "fonts": "5b126460@159",
+      "slides": "1:-blank 2:9369/7120 3:9566/7365 4:9520/7714 5:9641/7133 6:9094/6712 7:9542/7452 8:9432/7667 9:9542/7452 10:9793/8378 11:9389/7442 12:9512/7276 13:9384/7517 14:9662/7438 15:-blank 16:9692/8013 17:9604/7786 18:9546/7646 19:9685/7822 20:9692/8013 21:9604/7786 22:9546/7646 23:9685/7822 24:9094/6712 25:9542/7452 26:9432/7667 27:9542/7452 28:9637/8109 29:9652/7151 30:9659/8245 31:-blank 32:-blank"
+    },
+    "j-omega--Libraries--Songs--How Firm A Foundation": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9858/8297 2:9834/8849 3:9827/8881 4:9840/8997 5:9876/8824 6:9875/8824 7:9830/8960 8:9849/8988 9:9875/8824 10:9875/8824 11:9850/8946 12:9842/8907 13:9876/8824 14:9875/8824 15:9762/8860"
+    },
+    "j-omega--Libraries--Songs--How Great Thou Art": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9652/8291 2:9640/8757 3:9633/8681 4:9633/8681 5:9590/8730 6:9592/8726 7:9661/8832 8:9658/8775 9:9633/8681 10:9633/8681 11:9570/8721 12:9645/8795 13:9633/8681 14:9633/8681 15:9297/8044 16:9297/8044 17:9633/8681 18:9633/8681 19:9813/8642 20:-blank"
+    },
+    "j-omega--Libraries--Songs--In Christ Alone": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9820/8590 2:9848/8940 3:9747/8049 4:9786/9036 5:9788/8983 6:9789/9023 7:9786/9017 8:9775/8979 9:9763/8924 10:9762/8922"
+    },
+    "j-omega--Libraries--Songs--Is He Worthy": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9922/8480 2:9852/8548 3:9904/8402 4:9903/8648 5:9808/8570 6:9835/8483 7:9772/8446 8:9808/8355 9:9863/8562 10:9733/8237 11:9824/8473 12:9772/8446 13:9738/8372 14:9719/8261 15:9928/8551"
+    },
+    "j-omega--Libraries--Songs--King Of Kings": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9539/8147 2:9688/9178 3:9626/9159 4:9703/9239 5:9508/8907 6:9626/9159 7:9502/9010 8:9608/9080 9:9655/9186 10:9704/9179 11:9626/9159 12:9626/9159 13:9867/8097 14:-blank"
+    },
+    "j-omega--Libraries--Songs--Mary's Boy Child": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9822/8332 2:9667/8570 3:9785/8935 4:9706/8876 5:9687/8621 6:9785/8935 7:9714/8814 8:9687/8621 9:9817/9053 10:9778/8893 11:9686/8618 12:9785/8935 13:9827/9079"
+    },
+    "j-omega--Libraries--Songs--Mighty To Save": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9767/8160 2:9683/8453 3:9637/8442 4:9442/7824 5:9618/8164 6:9740/8451 7:9637/8442 8:9442/7824 9:9564/8396 10:9532/8373 11:9637/8442 12:9442/7824 13:9563/8392 14:9532/8373 15:9637/8442 16:9442/7824 17:9532/8373"
+    },
+    "j-omega--Libraries--Songs--Thank You Jesus For The Blood - E": {
+      "fonts": "5b126460@159",
+      "slides": "1:-blank 2:9774/8268 3:9534/7273 4:9590/7427 5:9525/7822 6:9806/8657 7:9613/8040 8:9594/7408 9:9600/8111 10:9105/6916 11:9230/7577 12:-blank 13:9492/6966 14:9458/7860 15:9699/8322 16:9419/7248 17:9422/7199 18:9725/6721 19:9452/7838 20:9663/6575 21:9422/7199 22:9725/6721 23:9452/7838 24:9663/6575 25:9746/8138 26:9382/6948 27:-blank"
+    },
+    "j-omega--Libraries--Songs--This Is Amazing Grace": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9807/8330 2:9753/8912 3:9744/8692 4:9748/8612 5:9772/8875 6:9770/8972 7:9744/8692 8:9748/8612 9:9807/8839 10:9807/8839 11:9807/8839 12:9881/8808 13:9744/8692 14:9748/8612 15:9744/8692 16:9748/8612 17:9875/8580"
+    },
+    "j-omega--Libraries--Songs--Way Maker - G": {
+      "fonts": "5b126460@159",
+      "slides": "1:-blank 2:9550/7316 3:9586/7701 4:9303/7395 5:9449/7825 6:9586/7645 7:9589/7622 8:9612/7829 9:9613/7808 10:9819/8332 11:9819/8332 12:9303/6413 13:9214/6536 14:9303/6413 15:9214/6536 16:-blank 17:9819/8332 18:9819/8332 19:9819/8332 20:9819/8332 21:-blank 22:-blank"
+    },
+    "j-omega--Libraries--Songs--Whom Shall I Fear God Of Angel Armies": {
+      "fonts": "34bb4bc6@159",
+      "slides": "1:9909/9087 2:9909/9057 3:9914/8928 4:9924/8963 5:9889/8928 6:9914/8928 7:9924/8963 8:9880/9039 9:9980/9112 10:9914/8928 11:9924/8963 12:9914/8928 13:9924/8963 14:9965/8936"
+    },
+    "j-omega--Libraries--Songs--Yet Not I But Through Christ In Me - E": {
+      "fonts": "5b126460@159",
+      "slides": "1:-blank 2:9035/6932 3:9173/7569 4:9217/6897 5:9182/7310 6:-blank 7:9349/7688 8:9392/7895 9:9401/8035 10:9270/7584 11:9406/8005 12:9107/7216 13:9585/8376 14:9207/7314 15:9025/6920 16:9114/6933 17:9474/7864 18:9188/7317 19:9474/7864 20:9188/7317 21:9572/7883 22:9608/6819 23:9608/6819 24:9608/6819 25:-blank 26:-blank"
+    },
+    "j-omega--Libraries--Songs--You've Already Won - Db": {
+      "fonts": "5b126460@159",
+      "slides": "1:-blank 2:9399/7406 3:9331/7038 4:9514/7534 5:9535/7691 6:9683/7874 7:9584/7522 8:9338/6777 9:9683/7874 10:-blank 11:9544/7493 12:9477/7794 13:9726/8400 14:9653/8161 15:9717/6914 16:-blank 17:9520/7598 18:9755/8696 19:9520/7598 20:9755/8696 21:9677/6700 22:9683/7874 23:9584/7522 24:9338/6777 25:9683/7874 26:9553/6820 27:-blank 28:-blank"
+    },
+    "lifecac--Libraries--Presentations--How to recieve a mircalكيف تنال معجزة؟": {
+      "fonts": "4218ed13@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-placeholder-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:-placeholder-only 15:-placeholder-only 16:-placeholder-only 17:-placeholder-only 18:-placeholder-only 19:-placeholder-only 20:-placeholder-only 21:-placeholder-only 22:-placeholder-only 23:-placeholder-only 24:-placeholder-only 25:-placeholder-only 26:-placeholder-only"
+    },
+    "lifecac--Libraries--Presentations--استقبل الجديد": {
+      "fonts": "4218ed13@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-placeholder-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:-placeholder-only 15:-placeholder-only 16:-placeholder-only 17:-placeholder-only 18:-placeholder-only 19:-placeholder-only 20:-placeholder-only 21:-placeholder-only 22:-placeholder-only 23:-placeholder-only 24:-placeholder-only 25:-placeholder-only 26:-placeholder-only"
+    },
+    "lifecac--Libraries--Presentations--التاجر والؤلؤة والمُضطهد": {
+      "fonts": "ad686b32@159",
+      "slides": "1:-placeholder-only 2:8529/729 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-placeholder-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:-placeholder-only 15:-placeholder-only 16:-placeholder-only 17:-placeholder-only 18:-placeholder-only 19:-placeholder-only 20:-placeholder-only 21:-placeholder-only 22:-placeholder-only 23:-placeholder-only 24:-placeholder-only 25:-placeholder-only 26:-placeholder-only 27:-placeholder-only 28:-placeholder-only 29:-placeholder-only 30:-placeholder-only 31:-placeholder-only 32:-placeholder-only 33:-blank"
+    },
+    "lifecac--Libraries--Presentations--الخوف والقلق": {
+      "fonts": "4218ed13@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-placeholder-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:-placeholder-only 15:-placeholder-only 16:-placeholder-only 17:-placeholder-only 18:-placeholder-only 19:-placeholder-only 20:-placeholder-only 21:-placeholder-only 22:-placeholder-only 23:-placeholder-only 24:-placeholder-only 25:-placeholder-only 26:-placeholder-only 27:-placeholder-only 28:-placeholder-only 29:-placeholder-only 30:-placeholder-only"
+    },
+    "lifecac--Libraries--Presentations--حصانة الذهن": {
+      "fonts": "88203ae5@159",
+      "slides": "1:-placeholder-only 2:8784/8886~rtl-base+overflow-cut 3:8484/8975~rtl-base+overflow-cut 4:8949/9072~rtl-base+overflow-cut 5:8117/8795~rtl-base+overflow-cut 6:9144/9212~rtl-base+overflow-cut 7:9019/9226~rtl-base+overflow-cut 8:8906/9052~rtl-base+overflow-cut 9:8863/9137~rtl-base+overflow-cut 10:9004/9175~rtl-base+overflow-cut 11:7936/8812~rtl-base+overflow-cut 12:7192/8579~rtl-base+overflow-cut 13:8887/9000~rtl-base+overflow-cut 14:8668/9040~rtl-base+overflow-cut 15:7957/8816~rtl-base+overflow-cut 16:8865/9055~rtl-base+overflow-cut 17:8827/9085~rtl-base+overflow-cut 18:8698/8962~rtl-base+overflow-cut 19:8929/9098~rtl-base+overflow-cut 20:8865/9055~rtl-base+overflow-cut 21:8463/9013~rtl-base+overflow-cut 22:7929/8712~rtl-base 23:8264/8820~rtl-base 24:8759/8938~rtl-base"
+    },
+    "lifecac--Libraries--Presentations--كيف اجدد ذهني؟pp7": {
+      "fonts": "88203ae5@159",
+      "slides": "1:-placeholder-only 2:-live-input 3:8029/8826~rtl-base 4:8953/9148~rtl-base 5:8895/9163~rtl-base 6:8786/9135~rtl-base 7:9431/9371~rtl-base 8:8422/8948~rtl-base 9:9315/9289~rtl-base 10:8738/9121~rtl-base 11:8662/9071~rtl-base+overflow-cut 12:8757/9078~rtl-base 13:8829/9147~rtl-base 14:8844/9074~rtl-base 15:8716/9098~rtl-base 16:9121/9163~rtl-base 17:8975/9180~rtl-base 18:8937/9172~rtl-base 19:9439/9374~rtl-base"
+    },
+    "lifecac--Libraries--Presentations--هل السحر يؤثر علي المؤمن؟": {
+      "fonts": "4218ed13@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-placeholder-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:-placeholder-only 15:-placeholder-only 16:-placeholder-only 17:-placeholder-only 18:-placeholder-only 19:-placeholder-only 20:-placeholder-only 21:-placeholder-only 22:-placeholder-only 23:-placeholder-only 24:-placeholder-only 25:-placeholder-only 26:-placeholder-only 27:-placeholder-only 28:-placeholder-only 29:-placeholder-only 30:-placeholder-only 31:-placeholder-only 32:-placeholder-only 33:-placeholder-only 34:-placeholder-only 35:-placeholder-only 36:-placeholder-only 37:-placeholder-only 38:-placeholder-only 39:-placeholder-only 40:-placeholder-only"
+    },
+    "manual--builds-transitions-showcase": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9905/9133 2:9903/9053 3:9897/9001 4:9910/9098 5:9913/9128 6:9905/9105 7:9922/7999"
+    },
+    "manual--chord-chart-amazing-grace": {
+      "fonts": "297e3f7b@159",
+      "slides": "1:9754/6537 2:7992/1433~chords 3:7935/1199~chords 4:7875/1162~chords 5:7837/1178~chords"
+    },
+    "manual--chord-chart-amazing-grace-numbers": {
+      "fonts": "297e3f7b@159",
+      "slides": "1:9642/6488 2:8057/1430~chords 3:7966/1208~chords 4:7911/1181~chords 5:7866/1157~chords"
+    },
+    "manual--chord-chart-dense-verse": {
+      "fonts": "297e3f7b@159",
+      "slides": "1:9506/5880 2:8921/1260~chords 3:9018/1797~chords 4:8947/1787~chords 5:9228/2135~chords"
+    },
+    "manual--chord-chart-jazz-standard": {
+      "fonts": "297e3f7b@159",
+      "slides": "1:9717/7124 2:9542/0~chords 3:9531/0~chords 4:9496/0~chords 5:8812/1610~chords 6:9122/1769~chords 7:8625/1733~chords"
+    },
+    "manual--french-sermon-good-shepherd": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9905/8850 2:9833/8650 3:9900/8966 4:9894/8838 5:9871/8870 6:9900/8856"
+    },
+    "manual--french-worship-a-toi-la-gloire": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9897/8921 2:9892/9029 3:9897/8921 4:9886/9028 5:9859/8953 6:9884/9007"
+    },
+    "manual--hebrew-blessings": {
+      "fonts": "1b88d1bf@159",
+      "slides": "1:9560/4040 2:9626/4157 3:9705/4144 4:9746/4413 5:9560/4254 6:9714/4234"
+    },
+    "manual--hebrew-psalm-23": {
+      "fonts": "1b88d1bf@159",
+      "slides": "1:9857/6456 2:9911/4097 3:9858/3446 4:9702/4384 5:9681/4313 6:9624/4028 7:9779/3507 8:9589/4101 9:9555/4028"
+    },
+    "manual--kids-action-song": {
+      "fonts": "3d8984d3@159",
+      "slides": "1:9254/6424 2:9176/6324 3:9272/6350 4:9387/6660 5:9267/6766 6:9092/5890"
+    },
+    "manual--kids-countdown-game": {
+      "fonts": "06ce0e85@159",
+      "slides": "1:9695/5695 2:9762/6122 3:9750/6242 4:9717/5653 5:9767/5784 6:9709/4865"
+    },
+    "manual--kids-creation-story": {
+      "fonts": "3d8984d3@159",
+      "slides": "1:9170/5829 2:9267/6796 3:9147/6182 4:9122/6162 5:9250/6095 6:9359/6755 7:9308/6535 8:9184/6675"
+    },
+    "manual--kids-memory-verse": {
+      "fonts": "3d8984d3@159",
+      "slides": "1:9398/6619 2:9320/6407 3:9244/6826 4:9456/6650 5:9172/6041 6:9556/6521"
+    },
+    "manual--korean-sermon-psalm-23": {
+      "fonts": "3a3681ac@159",
+      "slides": "1:9681/4867 2:9695/4572 3:9551/4381 4:9616/4511 5:9587/4607 6:9664/4656 7:9608/4527 8:9692/4655"
+    },
+    "manual--korean-worship": {
+      "fonts": "3a3681ac@159",
+      "slides": "1:9661/4642 2:9502/4167 3:9582/4401 4:9618/4748 5:9655/4850 6:9622/4497 7:9642/4975 8:9629/4571"
+    },
+    "manual--layered-overlap-stress": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9997/9998 2:9997/9998 3:9997/9998 4:9997/9998 5:9997/9998 6:9997/9998 7:9997/9998 8:9997/9998 9:9997/9998 10:9997/9998 11:9997/9998 12:9997/9998"
+    },
+    "manual--long-sermon-100-slides": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9837/8679 2:9883/8892 3:9844/8686 4:9905/9069 5:9883/8952 6:9911/9072 7:9903/9080 8:9907/9071 9:9900/9008 10:9908/9039 11:9913/8958 12:9914/8982 13:9915/8984 14:9895/8858 15:9905/9009 16:9921/8985 17:9913/8959 18:9905/8963 19:9911/8951 20:9916/8982 21:9915/9041 22:9929/9088 23:9915/8997 24:9916/9113 25:9935/9076 26:9919/9089 27:9920/9051 28:9920/9063 29:9926/9017 30:9890/8653 31:9926/8989 32:9913/9002 33:9909/8942 34:9931/8996 35:9923/8929 36:9905/8922 37:9935/9062 38:9922/8998 39:9906/8896 40:9922/9001 41:9918/9091 42:9867/8646 43:9923/9025 44:9914/9082 45:9929/9084 46:9893/8895 47:9920/9065 48:9921/9068 49:9916/9088 50:9895/9017 51:9919/9085 52:9906/9059 53:9908/9056 54:9912/9053 55:9913/9013 56:9925/9095 57:9896/9039 58:9921/9053 59:9924/9063 60:9906/9007 61:9915/8931 62:9888/8968 63:9886/8937 64:9886/8894 65:9899/8911 66:9893/8880 67:9894/8969 68:9905/9021 69:9906/8935 70:9892/8930 71:9875/8866 72:9882/8939 73:9874/8903 74:9887/8970 75:9883/8853 76:9807/8522 77:9872/8876 78:9876/8926 79:9881/8887 80:9879/8904 81:9857/8772 82:9880/8771 83:9861/8819 84:9877/8718 85:9884/8767 86:9880/8827 87:9882/8779 88:9890/8746 89:9884/8774 90:9881/8733 91:9924/9078 92:9921/9034 93:9918/9036 94:9905/9047 95:9923/9073 96:9920/8979 97:9920/9058 98:9903/8976 99:9922/9081 100:9908/9040"
+    },
+    "manual--mixed-scripts-liturgy": {
+      "fonts": "34405579@159",
+      "slides": "1:9773/4343 2:9655/4850 3:9897/8921 4:9926/8948 5:9714/4234 6:9661/4642 7:9907/9038 8:9895/8994"
+    },
+    "manual--portuguese-psalm-23": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9914/8852 2:9875/8949 3:9888/8875 4:9868/8912 5:9835/8457 6:9883/8964 7:9891/8896 8:9839/8898"
+    },
+    "manual--portuguese-worship": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9920/9080 2:9926/8948 3:9936/9016 4:9941/8985 5:9943/8994 6:9861/8663 7:9895/8994 8:9928/8974"
+    },
+    "manual--sermon-notes-dense": {
+      "fonts": "441e9ec3@159",
+      "slides": "1:9887/8718 2:9882/8778 3:9871/8761 4:9839/8501 5:9867/8573 6:9853/8567 7:9906/8747 8:9881/8640 9:9778/7979 10:9887/8735"
+    },
+    "manual--shapes-showcase": {
+      "fonts": "3fb3cd6d@159",
+      "slides": "1:9977/9861 2:9983/9875 3:9959/9773 4:9962/9752 5:9981/9862 6:9989/9906 7:9962/9756 8:9935/9598 9:9929/9636 10:9960/9789 11:9962/9790 12:9962/9825"
+    },
+    "manual--text-effects-showcase": {
+      "fonts": "812f26a5@159",
+      "slides": "1:9855/8718 2:9908/9060 3:9732/8866 4:9506/6292 5:9906/7387 6:9908/7947 7:9947/9000 8:9983/8531 9:9933/8909 10:9788/7509"
+    },
+    "manual--timers-props-media-actions": {
+      "fonts": "4b40bd8b@159",
+      "slides": "1:9949/8878 2:9923/8990 3:9849/7431 4:9886/8692 5:9862/8543 6:9917/8361"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-10--Here's My Victory Dance (Pantocrato)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9766/4660~overflow-cut 2:9802/5598~overflow-cut 3:9902/5749~overflow-cut 4:9895/6420~overflow-cut 5:9797/4840~overflow-cut 6:9771/5114~overflow-cut 7:9938/7561~overflow-cut 8:9924/8115~overflow-cut 9:9941/7438~overflow-cut 10:9885/7272~overflow-cut 11:9831/5796 12:9903/5846~overflow-cut 13:9893/6443~overflow-cut 14:9764/6077~overflow-cut 15:9788/5255~overflow-cut 16:9714/5706~overflow-cut 17:9788/5255~overflow-cut 18:9732/5997~overflow-cut 19:9788/5255~overflow-cut 20:9812/5056~overflow-cut 21:9925/5763 22:9893/6443~overflow-cut 23:9771/4116~overflow-cut 24:9869/5576~overflow-cut 25:9925/5763 26:9895/6420~overflow-cut 27:9889/5768 28:9903/5846~overflow-cut 29:9857/5226~overflow-cut 30:9870/5775~overflow-cut 31:9791/4990~overflow-cut 32:9857/5226~overflow-cut 33:9870/5775~overflow-cut 34:9543/4015~overflow-cut 35:9893/6443~overflow-cut 36:9860/5748"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-17--I've Climbed the Mountains (Oluwatosin)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9800/5517~overflow-cut 2:9815/6441~overflow-cut 3:9832/5774 4:9834/7050~overflow-cut 5:9774/5767~overflow-cut 6:9690/5901~overflow-cut 7:9849/6594~overflow-cut 8:9792/5782 9:9826/6456~overflow-cut 10:9774/5714~overflow-cut 11:9682/5831~overflow-cut 12:9598/6406~overflow-cut 13:9856/7332~overflow-cut 14:9846/7183~overflow-cut 15:9883/6949~overflow-cut 16:9852/7283~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-2--A Whole New World": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9857/6710~overflow-cut 2:9827/6544~overflow-cut 3:9872/6940~overflow-cut 4:9836/6128~overflow-cut 5:9869/7051~overflow-cut 6:9751/5748~overflow-cut 7:9866/7054~overflow-cut 8:9752/6442~overflow-cut 9:9684/5008~overflow-cut 10:9806/7317~overflow-cut 11:9870/7225~overflow-cut 12:9810/6506~overflow-cut 13:9818/5503~overflow-cut 14:9901/6959~overflow-cut 15:9870/6586~overflow-cut 16:9821/6152~overflow-cut 17:9837/7765~overflow-cut 18:9880/6492~overflow-cut 19:9875/6520~overflow-cut 20:9853/6974~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-30--Praise Him with the Timbrel and Dance": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9795/6681~overflow-cut 2:9789/6926~overflow-cut 3:9814/6820~overflow-cut 4:9791/6928~overflow-cut 5:9754/6522~overflow-cut 6:9634/4586~overflow-cut 7:9796/5810 8:9795/6681~overflow-cut 9:9789/6926~overflow-cut 10:9896/7985~overflow-cut 11:9903/8127~overflow-cut 12:9882/7772~overflow-cut 13:9698/5799 14:9667/5431 15:9691/6286~overflow-cut 16:9595/4641~overflow-cut 17:9889/5815 18:9932/6487~overflow-cut 19:9868/5736 20:9730/5840 21:9692/5809"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-31--Thank You Jesus (Emi Ko Le Sai S'ope)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9887/7207~overflow-cut 2:9814/6320~overflow-cut 3:9839/5720 4:9772/6204~overflow-cut 5:9656/5549~overflow-cut 6:9920/6848~overflow-cut 7:9873/7887~overflow-cut 8:9825/5903~overflow-cut 9:9870/7905~overflow-cut 10:9732/4775~overflow-cut 11:9903/7700~overflow-cut 12:9870/6014~overflow-cut 13:9731/5710 14:9894/6862~overflow-cut 15:9873/6814~overflow-cut 16:9803/5621~overflow-cut 17:9878/7587~overflow-cut 18:9787/4929~overflow-cut 19:9755/4716~overflow-cut 20:9797/5183~overflow-cut 21:9923/7830~overflow-cut 22:9896/7054~overflow-cut 23:9918/5775 24:9864/7329~overflow-cut 25:9939/7319~overflow-cut 26:9823/5548~overflow-cut 27:9868/5769 28:9767/5675~overflow-cut 29:9840/5793 30:9825/5903~overflow-cut 31:9878/5780"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-32--Breathe (Let Everything That Has Breath)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9842/6562~overflow-cut 2:9616/5659 3:9828/6040~overflow-cut 4:9661/5439~overflow-cut 5:9878/7668~overflow-cut 6:9712/5609~overflow-cut 7:9689/6173~overflow-cut 8:9807/6191~overflow-cut 9:9556/5030~overflow-cut 10:9791/5319~overflow-cut 11:9818/5495~overflow-cut 12:9752/5797 13:9817/5950~overflow-cut 14:9796/5821 15:9881/6452~overflow-cut 16:9775/5810 17:9683/5370~overflow-cut 18:9865/6734~overflow-cut 19:9892/7520~overflow-cut 20:9837/5153~overflow-cut 21:9825/5628 22:9806/5386~overflow-cut 23:9830/5768 24:9645/4551~overflow-cut 25:9806/5343~overflow-cut 26:9688/6061~overflow-cut 27:9914/7527~overflow-cut 28:9780/5550~overflow-cut 29:9746/5689 30:9850/6415~overflow-cut 31:9774/5742 32:9833/6377~overflow-cut 33:9871/5796 34:9854/5488~overflow-cut 35:9870/5804 36:9808/6386~overflow-cut 37:9709/5804"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-33--When I Look Around (Odogwu Wonder)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9871/7201~overflow-cut 2:9871/6216~overflow-cut 3:9886/6958~overflow-cut 4:9871/5805 5:9901/6514~overflow-cut 6:9823/5700~overflow-cut 7:9847/6030~overflow-cut 8:9869/6187~overflow-cut 9:9884/6754~overflow-cut 10:9831/5736 11:9874/7176~overflow-cut 12:9889/6744~overflow-cut 13:9824/5814~overflow-cut 14:9853/7494~overflow-cut 15:9862/5973~overflow-cut 16:9879/5833"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-34--When You Enter Here (Father of Spirits)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9744/5709~overflow-cut 2:9848/5745 3:9743/5518~overflow-cut 4:9848/5745 5:9734/5475~overflow-cut 6:9848/5745 7:9681/5295~overflow-cut 8:9848/5745 9:9717/5886~overflow-cut 10:9808/5910~overflow-cut 11:9783/6944~overflow-cut 12:9808/5910~overflow-cut 13:9668/5644~overflow-cut 14:9808/5910~overflow-cut 15:9861/7381~overflow-cut 16:9848/5745 17:9721/5956~overflow-cut 18:9808/5910~overflow-cut 19:9775/5922~overflow-cut 20:9848/5745 21:9766/5638~overflow-cut 22:9848/5745 23:9683/6048~overflow-cut 24:9848/5745 25:9763/6520~overflow-cut 26:9848/5745 27:9726/5586~overflow-cut 28:9848/5745"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-36--Nara (You've Done So Much for Me)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9796/5583~overflow-cut 2:9786/5807 3:9799/5904~overflow-cut 4:9905/5746 5:9850/6375~overflow-cut 6:9676/4428~overflow-cut 7:9882/7219~overflow-cut 8:9744/4749~overflow-cut 9:9817/6720~overflow-cut 10:9891/5662~overflow-cut 11:9919/6597~overflow-cut 12:9936/6898~overflow-cut 13:9612/5177~overflow-cut 14:9732/4798~overflow-cut 15:9936/6898~overflow-cut 16:9610/5233~overflow-cut 17:9919/6597~overflow-cut 18:9936/6898~overflow-cut 19:9925/6784~overflow-cut 20:9936/6898~overflow-cut 21:9931/6953~overflow-cut 22:9936/6898~overflow-cut 23:9693/4667~overflow-cut 24:9729/4379~overflow-cut 25:9905/5746"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - Gbogbo Ogo, Loye O O, Eni Oluwa Se L'ore Da Ko Na'wo Soke, Modupe": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9862/6794~overflow-cut 2:9885/6880~overflow-cut 3:9801/6681~overflow-cut 4:9840/6771~overflow-cut 5:9721/4962~overflow-cut 6:9812/5961~overflow-cut 7:9735/5736~overflow-cut 8:9813/6689~overflow-cut 9:9870/5768 10:9771/6361~overflow-cut 11:9870/5768 12:9800/6684~overflow-cut 13:9870/5768 14:9861/7327~overflow-cut 15:9870/6198~overflow-cut 16:9813/6676~overflow-cut 17:9802/6717~overflow-cut 18:9726/6934~overflow-cut 19:9861/4999~overflow-cut 20:9815/4685~overflow-cut 21:9829/4720~overflow-cut 22:9780/4420~overflow-cut 23:9845/4894~overflow-cut 24:9732/4225~overflow-cut 25:9860/4982~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - I Wanna Testify, Just Negodu, Odogwu N'agha Dike N'agha": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9894/6140~overflow-cut 2:9888/7368~overflow-cut 3:9781/5901~overflow-cut 4:9860/6912~overflow-cut 5:9864/7084~overflow-cut 6:9923/7232~overflow-cut 7:9886/7598~overflow-cut 8:9805/5046~overflow-cut 9:9882/6500~overflow-cut 10:9817/5514~overflow-cut 11:9882/6500~overflow-cut 12:9896/6346~overflow-cut 13:9788/7029~overflow-cut 14:9888/7734~overflow-cut 15:9891/7676~overflow-cut 16:9907/7240~overflow-cut 17:9807/6154~overflow-cut 18:9947/7522~overflow-cut 19:9889/8077~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - I've Got My Mind Made Up, Goodbye World, Born Again and more": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9714/6084~overflow-cut 2:9895/7132~overflow-cut 3:9839/6396~overflow-cut 4:9852/6640~overflow-cut 5:9865/6636~overflow-cut 6:9707/5384~overflow-cut 7:9876/7047~overflow-cut 8:9902/6819~overflow-cut 9:9888/6543~overflow-cut 10:9902/6819~overflow-cut 11:9874/6657~overflow-cut 12:9773/5492~overflow-cut 13:9785/6605~overflow-cut 14:9725/6620~overflow-cut 15:9914/6601~overflow-cut 16:9823/5810~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - Only You Can Do, Just Like You Walked the Street of Galilee": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9898/6758~overflow-cut 2:9895/6741~overflow-cut 3:9863/6216~overflow-cut 4:9819/4469~overflow-cut 5:9804/4597~overflow-cut 6:9898/6758~overflow-cut 7:9941/6494~overflow-cut 8:9936/6372~overflow-cut 9:9919/6361~overflow-cut 10:9697/5532~overflow-cut 11:9817/6063~overflow-cut 12:9706/3884~overflow-cut 13:9872/6658~overflow-cut 14:9802/5751 15:9832/6469~overflow-cut 16:9865/6227~overflow-cut 17:9833/6179~overflow-cut 18:9838/6548~overflow-cut 19:9697/4858~overflow-cut 20:9879/6644~overflow-cut 21:9885/6321~overflow-cut 22:9664/4216~overflow-cut 23:9646/4668~overflow-cut 24:9936/6817~overflow-cut 25:9929/7403~overflow-cut 26:9855/5123~overflow-cut 27:9844/5788~overflow-cut 28:9905/6663~overflow-cut 29:9823/5794~overflow-cut 30:9845/5799~overflow-cut 31:9887/6664~overflow-cut 32:9875/7021~overflow-cut 33:9886/6749~overflow-cut 34:9755/4050~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - We Give You All the Glory, Jesus Christ, Be Unto Your Name and more": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9842/6412~overflow-cut 2:9800/5722 3:9831/6368~overflow-cut 4:9787/5257~overflow-cut 5:9832/6339~overflow-cut 6:9858/7926~overflow-cut 7:9888/8040~overflow-cut 8:9874/8257~overflow-cut 9:9921/8294~overflow-cut 10:9851/5801 11:9803/6592~overflow-cut 12:9814/6611~overflow-cut 13:9830/6695~overflow-cut 14:9742/5177~overflow-cut 15:9870/5811 16:9921/6459~overflow-cut 17:9751/6333~overflow-cut 18:9816/6977~overflow-cut 19:9874/6674~overflow-cut 20:9864/7323~overflow-cut 21:9800/6448~overflow-cut 22:9918/7358~overflow-cut 23:9893/6311~overflow-cut 24:9917/7455~overflow-cut 25:9843/5696~overflow-cut 26:9895/5752~overflow-cut 27:9925/7138~overflow-cut 28:9867/5629~overflow-cut 29:9915/7180~overflow-cut 30:9822/5999~overflow-cut 31:9789/5671~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-37--Yahweh Sabaoth (This Is How We Fight Our Battles)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9814/6353~overflow-cut 2:9909/7138~overflow-cut 3:9810/5883~overflow-cut 4:9745/5430~overflow-cut 5:9833/7227~overflow-cut 6:9779/6116~overflow-cut 7:9870/5768 8:9822/6565~overflow-cut 9:9902/7576~overflow-cut 10:9846/6692~overflow-cut 11:9828/6749~overflow-cut 12:9817/6761~overflow-cut 13:9784/5802 14:9898/6524~overflow-cut 15:9902/6534~overflow-cut 16:-blank 17:9890/6944~overflow-cut 18:9902/6534~overflow-cut 19:9890/6942~overflow-cut 20:9902/6534~overflow-cut 21:9894/6602~overflow-cut 22:9902/6534~overflow-cut 23:9898/6524~overflow-cut 24:9902/6534~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--batch-5--Dominion Mandate Is Working": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9821/6084~overflow-cut 2:9794/5706~overflow-cut 3:9824/6521~overflow-cut 4:9805/6548~overflow-cut 5:9843/6537~overflow-cut 6:9848/6478~overflow-cut 7:9869/6543~overflow-cut 8:9813/4199~overflow-cut 9:9877/5693~overflow-cut 10:9770/4771~overflow-cut 11:9922/6472~overflow-cut 12:9930/7822~overflow-cut 13:9787/7575~overflow-cut 14:9817/5987~overflow-cut 15:9836/4894~overflow-cut 16:9871/7077~overflow-cut 17:9741/6556~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--fixed-notes--Dominion Mandate Is Working": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9821/6084~overflow-cut 2:9794/5706~overflow-cut 3:9824/6521~overflow-cut 4:9805/6548~overflow-cut 5:9843/6537~overflow-cut 6:9848/6478~overflow-cut 7:9869/6543~overflow-cut 8:9805/5541~overflow-cut 9:9816/6009~overflow-cut 10:9946/6465~overflow-cut 11:9751/4328~overflow-cut 12:9813/4199~overflow-cut 13:9877/5693~overflow-cut 14:9770/4771~overflow-cut 15:9922/6472~overflow-cut 16:9930/7822~overflow-cut 17:9787/7575~overflow-cut 18:9817/5987~overflow-cut 19:9836/4894~overflow-cut 20:9969/6348~overflow-cut 21:9931/6502~overflow-cut 22:9939/6446~overflow-cut 23:9968/6350~overflow-cut 24:9916/5743 25:9871/7077~overflow-cut 26:9741/6556~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--fixed-notes--He's Able (Exceedingly, Abundantly)": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9802/6873~overflow-cut 2:9858/6477~overflow-cut 3:9686/5945~overflow-cut 4:9510/3718~overflow-cut 5:9807/4774~overflow-cut 6:9850/5756 7:9925/5730 8:9871/7232~overflow-cut 9:9903/7957~overflow-cut 10:9628/4027~overflow-cut 11:9901/5735~overflow-cut 12:9747/7009~overflow-cut 13:9835/6772~overflow-cut 14:9870/7125~overflow-cut 15:9648/5309~overflow-cut 16:9510/3718~overflow-cut 17:9623/4771~overflow-cut 18:9870/5769 19:9709/4253~overflow-cut"
+    },
+    "tochyjoe--DCHQ Songs v2 work--out--fixed-notes--Medley- Come Let Us Adore Him, O Come All Ye Faithful, Joy to the World and More": {
+      "fonts": "a1286d4b@159",
+      "slides": "1:9936/7944~overflow-cut 2:9855/6419~overflow-cut 3:9885/6556~overflow-cut 4:9887/5771 5:9865/6455~overflow-cut 6:9844/5497~overflow-cut 7:9870/6700~overflow-cut 8:9845/5947~overflow-cut 9:9896/6367~overflow-cut 10:9844/6889~overflow-cut 11:9811/5752 12:9822/6350~overflow-cut 13:9812/6302~overflow-cut 14:9846/6587~overflow-cut 15:9818/6356~overflow-cut 16:9823/6428~overflow-cut 17:9887/6399~overflow-cut 18:9864/5874~overflow-cut"
+    },
+    "vifa--Libraries--🍕 X-tras--Countdown 3B (Middle, Huge, Agrandir Grand Heavy, ;s)": {
+      "fonts": "cbbb1c36@159",
+      "slides": "1:-live-text-only"
+    },
+    "vifa--Libraries--🍕 X-tras--Pengumuman (2023)": {
+      "fonts": "4218ed13@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-missing-media 4:-missing-media 5:-missing-media 6:-missing-media 7:-missing-media 8:-missing-media 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only"
+    },
+    "vifa--Libraries--🍕 X-tras--Pengumuman (2024)": {
+      "fonts": "cbbb1c36@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-placeholder-only 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-live-text-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:-placeholder-only"
+    },
+    "vifa--Libraries--🍕 X-tras--Pengumuman · NXGN Summer Camp 2023": {
+      "fonts": "d77251d7@159",
+      "slides": "1:-placeholder-only 2:-placeholder-only 3:-placeholder-only 4:-missing-media 5:-placeholder-only 6:-placeholder-only 7:-placeholder-only 8:-placeholder-only 9:-placeholder-only 10:-placeholder-only 11:-placeholder-only 12:-placeholder-only 13:-placeholder-only 14:-placeholder-only 15:-placeholder-only 16:-placeholder-only"
+    },
+    "vifa--Libraries--🎶 Songs--Always On Time • 🇺🇸 + 🇮🇩 🗸": {
+      "fonts": "d77251d7@159",
+      "slides": "1:9814/9572 2:9797/9589 3:9788/9552 4:9768/9582 5:9596/9373 6:9677/9539 7:9819/9557 8:9703/9563 9:9747/9418 10:9688/9525 11:9740/9507 12:9740/9507 13:9827/9572 14:9762/9398 15:9820/9573 16:9762/9523 17:9536/9283 18:9600/9350 19:9734/9186 20:9815/9567 21:9847/9429"
+    }
+  }
+}

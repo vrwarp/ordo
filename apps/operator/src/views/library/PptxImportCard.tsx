@@ -1,6 +1,6 @@
 import type { Presentation } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   approximatedSlides,
   classCounts,
@@ -144,6 +144,36 @@ export function PptxImportCardView(props: {
   );
 }
 
+/**
+ * The families an import asks for that the hub lacks, with the way to add them (design/27 §10). `row`: what a
+ * family's line says when it is more than the upload (a ProPresenter import offers a download too). `more`:
+ * families left out of the list, which the import's log names.
+ */
+export function MissingFonts(props: {
+  families: readonly string[];
+  more?: number;
+  row?: (family: string) => ReactNode;
+}) {
+  if (!props.families.length) return null;
+  return (
+    <div className="col" style={{ gap: 4 }} data-missing-fonts>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {props.families.map((f) => (
+          <li key={f}>{props.row ? props.row(f) : <>Upload {f} for exact line breaks.</>}</li>
+        ))}
+      </ul>
+      {!!props.more && (
+        <span className="muted small">
+          …and {props.more} more {props.more === 1 ? 'font' : 'fonts'}, named in the import log.
+        </span>
+      )}
+      <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
+        Upload fonts
+      </a>
+    </div>
+  );
+}
+
 /** The import's result: per-class counts, compact slides, LibreOffice work, fonts and approximations. */
 function NativeSummary(props: {
   result: NativeImportResult;
@@ -232,18 +262,7 @@ function NativeSummary(props: {
           {lo.detail && <div className="small">{lo.detail}</div>}
         </div>
       )}
-      {r.missingFonts.length > 0 && (
-        <div className="col" style={{ gap: 4 }} data-missing-fonts>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {r.missingFonts.map((f) => (
-              <li key={f}>Upload {f} for exact line breaks.</li>
-            ))}
-          </ul>
-          <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
-            Upload fonts
-          </a>
-        </div>
-      )}
+      <MissingFonts families={r.missingFonts} />
       {approx.slides.length > 0 && (
         <details data-approximated>
           <summary>Approximated on {plural(approx.slides.length + approx.more, 'slide')}</summary>

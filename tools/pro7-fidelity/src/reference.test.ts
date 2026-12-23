@@ -12,7 +12,7 @@ import {
   readReferencePro,
   safeFolderName,
   sampleEvenly,
-  SUBSET_DECKS,
+  SUBSET,
 } from './reference.ts';
 import { selectDecks } from './reference-run.ts';
 
@@ -66,7 +66,12 @@ describe('loadReferenceCorpus', () => {
       expect(f).not.toMatch(/[/\\:*?"<>|]/);
       expect(Buffer.byteLength(f)).toBeLessThan(160);
     }
-    for (const n of SUBSET_DECKS) expect(decks.map((d) => d.name)).toContain(n);
+    expect(new Set(SUBSET.map((s) => s.deck)).size).toBe(SUBSET.length);
+    for (const s of SUBSET) {
+      const deck = decks.find((d) => d.name === s.deck);
+      expect(deck, s.deck).toBeDefined();
+      expect(Math.max(...s.slides)).toBeLessThanOrEqual(deck!.slideCount);
+    }
   });
 });
 
@@ -115,6 +120,15 @@ describe('selectDecks', () => {
     expect(selectDecks(all, { slides: new Map([['two', new Set([9, 3, 1])]]) })).toEqual([
       { deck: all[1], only: [1, 3] },
     ]);
+  });
+  it('takes the named slides of the subset, or those asked for', () => {
+    const corpus = SUBSET.map((s) => deck(s.deck, 100));
+    expect(selectDecks([...corpus, ...all], { subset: true }).map((d) => d.only)).toEqual(
+      SUBSET.map((s) => s.slides),
+    );
+    const one = { subset: true, slides: new Map([[SUBSET[0]!.deck, new Set([2])]]) };
+    expect(selectDecks(corpus, one)).toEqual([{ deck: corpus[0], only: [2] }]);
+    expect(() => selectDecks(all, { subset: true })).toThrow(/does not have/);
   });
   it('refuses a filter that names no deck', () => {
     expect(() => selectDecks(all, { decks: new Set(['song', 'psalm']) })).toThrow(/"psalm"/);

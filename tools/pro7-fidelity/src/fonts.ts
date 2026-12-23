@@ -1,19 +1,21 @@
 /**
  * The faces a deck is drawn with in the reference mode, from fontconfig: for every family, weight and slope the slides ask
- * for (runs and bullets included), the real file of that weight and slope, so bold text is drawn bold and not synthesised
- * from the regular face.
+ * for (runs, bullets and `fallbackFonts` included), the real file of that weight and slope, so bold text is drawn bold and
+ * not synthesised from the regular face.
  *
- * A family is served by, in order:
- * - itself or a family of the same widths (`metricCompatible`: Liberation Sans for Helvetica);
- * - the nearest open face by `NEAREST` (flagged `substitute`);
- * - for a face macOS ships and Linux has no equal of (`MAC_FAMILIES`): nothing, and the resolver draws ordo's default
- *   face, as an output without the font does;
- * - for every other family: Liberation Sans. The reference Mac did not have it either, and ProPresenter drew it in
- *   Helvetica (every such family of the corpus: VMC, Bison, BRONSON, Bebas Neue, YuGothicUI, ...), so Helvetica's widths
- *   are the right ones here, whatever an output with the real font would draw.
+ * A face is registered only under its own family's name, never one of the same widths under another's (Liberation Sans as
+ * Helvetica). For a family without a file the renderer goes on to the style's `fallbackFonts` and then ordo's default face,
+ * as an output without the font does. Putting a good face under the family's name instead would hide an import that names
+ * no stand-in, the wrong one first, or garbles the name.
  *
- * Every family drawn with other widths than ProPresenter's is reported (`substituted`): its line breaks and glyph shapes
- * differ for a reason that is not the importer's.
+ * What the reference was drawn with is known (`MAC_FAMILIES`, `REFERENCE_FALLBACK`), so every family gets a verdict:
+ * - `substituted`: drawn with other widths than ProPresenter's. Its line breaks and glyph shapes differ for a reason that is
+ *   not the importer's.
+ * - `problems`: a family without a stand-in, one drawn in other widths though a face with its own is here, or one that is neither on the Mac nor known to be missing there
+ *   (`MISSING_ON_MAC`), which is what a wrongly split PostScript name looks like. The ratchet fails on these.
+ *
+ * ProPresenter drew a missing family bold only where the RTF says `\b`, whatever its name says (`VMC-Builder-BoldRegular` is
+ * regular). That is for the importer's weight to carry; nothing here corrects it.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -36,43 +38,59 @@ export type HostFont = {
   family: string;
   weight: number;
   style: 'normal' | 'italic';
+  /** SHA-256 of the file. */
   hash: string;
   file: string;
   unicodeRange?: string;
-  substitute?: boolean;
 };
 
 export type FontPlan = {
   fonts: HostFont[];
   /** Families drawn with another family's widths, and what draws them. */
   substituted: Map<string, string>;
-  /** Names what the text was drawn with: equal here and on CI only when the same files draw it. */
+  /** What the import should have said about a family and did not, one line each. */
+  problems: string[];
+  /** Names what the text was drawn with: equal here and on CI only when the same glyphs draw it. */
   fingerprint: string;
 };
 
-/** Nearest open faces of macOS families with no metric-compatible one. Helvetica Neue is within a percent of Helvetica. */
-const NEAREST: ReadonlyMap<string, string> = new Map([
-  ['helvetica neue', 'Liberation Sans'],
-  ['verdana', 'DejaVu Sans'],
-  ['lucida grande', 'DejaVu Sans'],
-  ['menlo', 'DejaVu Sans Mono'],
-]);
+/** What ProPresenter drew a family with that the reference Mac did not have. */
+export const REFERENCE_FALLBACK = 'Helvetica';
 
-/** What ProPresenter draws a family with that the machine does not have. */
-export const REFERENCE_FALLBACK = 'Liberation Sans';
-
-/** Families macOS ships (so the reference has their real shapes) and Linux has no face of the same widths for. */
+/** Families the reference Mac had: ProPresenter drew their own shapes. */
 const MAC_FAMILIES: ReadonlySet<string> = new Set(
-  `american typewriter|andale mono|apple chancery|apple color emoji|apple sd gothic neo|arial black|arial hebrew|
-arial rounded mt bold|arial unicode ms|avenir|avenir next|avenir next condensed|baskerville|big caslon|bodoni 72|
-bradley hand|brush script mt|chalkboard|chalkboard se|chalkduster|charter|cochin|comic sans ms|copperplate|damascus|
-didot|din alternate|din condensed|futura|geeza pro|geneva|georgia|gill sans|helvetica neue|herculanum|hiragino sans|
-hoefler text|impact|lucida grande|luminari|marker felt|menlo|monaco|noteworthy|optima|palatino|papyrus|phosphate|
-pingfang sc|pingfang tc|rockwell|savoye let|sf pro|sf pro display|sf pro text|signpainter|skia|snell roundhand|
-tahoma|trattatello|trebuchet ms|verdana|zapfino`
+  `american typewriter|andale mono|apple chancery|apple color emoji|apple sd gothic neo|arial|arial black|arial hebrew|
+arial narrow|arial rounded mt bold|arial unicode ms|avenir|avenir next|avenir next condensed|baskerville|big caslon|
+bodoni 72|bradley hand|brush script mt|century gothic|chalkboard|chalkboard se|chalkduster|charter|cochin|comic sans ms|
+copperplate|courier|courier new|damascus|didot|din alternate|din condensed|futura|geeza pro|geneva|georgia|gill sans|
+helvetica|helvetica neue|herculanum|hiragino sans|hoefler text|impact|lucida grande|luminari|marker felt|menlo|monaco|
+noteworthy|optima|palatino|papyrus|phosphate|pingfang sc|pingfang tc|rockwell|savoye let|sf pro|sf pro display|
+sf pro text|signpainter|skia|snell roundhand|symbol|tahoma|times|times new roman|trattatello|trebuchet ms|verdana|
+zapf dingbats|zapfino`
     .split('|')
     .map((f) => f.trim()),
 );
+
+/**
+ * The other families of the corpus, all drawn in Helvetica (measured by line widths). `Futura BT` is not Apple's Futura.
+ * A name in neither list is a problem until someone has looked at its slides.
+ */
+const MISSING_ON_MAC: ReadonlySet<string> = new Set([
+  'agrandir grand',
+  'bebas neue',
+  'bison',
+  'bronson',
+  'futura bt',
+  'have heart one',
+  'mr eaves san ot',
+  'tex gyre adventor',
+  'vmc gibraltar bold',
+  'vmc-builder-bold',
+  'vmc-builder-boldoblique',
+  'vmc-rundle',
+  'vmc-worship-bold',
+  'yu gothic ui',
+]);
 
 const key = (s: string) => s.trim().toLowerCase();
 
@@ -186,24 +204,6 @@ function loadable(f: HostFace | undefined): f is HostFace {
   return !!f && f.index === 0 && !f.variable && /\.(ttf|otf)$/i.test(f.file) && existsSync(f.file);
 }
 
-/**
- * The installed family that draws `family`; `faithful` when its widths are those ProPresenter drew the reference with;
- * `own` when it is the family or one of the same widths. Undefined: ordo's default face draws it.
- */
-export function hostFamily(
-  family: string,
-  match: FaceMatcher = fcMatch,
-): { family: string; own: boolean; faithful: boolean } | undefined {
-  const own = match(family, 400, false);
-  if (own?.names.some((n) => metricCompatible(family, n))) return { family, own: true, faithful: true };
-  const k = key(family);
-  const other = NEAREST.get(k) ?? (MAC_FAMILIES.has(k) ? undefined : REFERENCE_FALLBACK);
-  if (!other) return undefined;
-  const got = match(other, 400, false);
-  if (!got?.names.some((n) => key(n) === key(other))) return undefined;
-  return { family: other, own: false, faithful: !MAC_FAMILIES.has(k) };
-}
-
 /** Each script's blocks, for its fallback face's CSS unicode-range (it must never draw Latin text). */
 const SCRIPT_RANGE: Readonly<Record<string, string>> = {
   Grek: 'U+0370-03FF, U+1F00-1FFF',
@@ -220,57 +220,134 @@ const SCRIPT_RANGE: Readonly<Record<string, string>> = {
   Hang: 'U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7AF, U+D7B0-D7FF',
 };
 
-const buffers = new Map<string, { hash: string; bytes: Buffer }>();
+/** The same by family: a script face never draws Latin text ahead of the stand-ins, also when the style names it. */
+const rangeOf = new Map<string, string>();
+for (const [code, families] of Object.entries(SCRIPT_FALLBACK_FONTS))
+  for (const f of families) {
+    // `Noto Sans` serves Greek and Cyrillic, and has Latin of its own that a document may ask for.
+    if (f === 'Noto Sans' || !SCRIPT_RANGE[code]) continue;
+    const had = rangeOf.get(key(f));
+    rangeOf.set(key(f), had ? `${had}, ${SCRIPT_RANGE[code]}` : SCRIPT_RANGE[code]!);
+  }
 
-/** A font file and its SHA-256, read once per process. */
-export function fontFile(file: string): { hash: string; bytes: Buffer } {
+const buffers = new Map<string, { hash: string; glyphs: string; bytes: Buffer }>();
+
+/** The tables that decide what a text looks like and where its lines break. */
+const GLYPH_TABLES = new Set('CFF ,CFF2,GPOS,GSUB,OS/2,cmap,glyf,hhea,hmtx,kern,loca,maxp'.split(','));
+
+/**
+ * A hash of a font's shapes and widths. Two builds of one release differ in dates, checksums and names, and draw the same
+ * text: they must not count as other fonts. Anything that is not a plain sfnt is hashed whole.
+ */
+export function glyphHash(bytes: Uint8Array): string {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const h = createHash('sha256');
+  const count = v.byteLength >= 12 ? v.getUint16(4) : 0;
+  let found = 0;
+  for (let i = 0, o = 12; i < count && o + 16 <= v.byteLength; i++, o += 16) {
+    const tag = Buffer.from(bytes.subarray(o, o + 4)).toString('latin1');
+    const at = v.getUint32(o + 8);
+    const size = v.getUint32(o + 12);
+    if (at + size > v.byteLength) return createHash('sha256').update(bytes).digest('hex');
+    // `head` holds the dates, and the one number here that scales everything.
+    const part = tag === 'head' ? bytes.subarray(at + 18, at + 20) : bytes.subarray(at, at + size);
+    if (tag !== 'head' && !GLYPH_TABLES.has(tag)) continue;
+    h.update(`${tag}:${part.length}:`).update(part);
+    found++;
+  }
+  return found ? h.digest('hex') : createHash('sha256').update(bytes).digest('hex');
+}
+
+/** A font file, its SHA-256 and `glyphHash`, read once per process. */
+export function fontFile(file: string): { hash: string; glyphs: string; bytes: Buffer } {
   let got = buffers.get(file);
   if (!got) {
     const bytes = readFileSync(file);
-    got = { hash: createHash('sha256').update(bytes).digest('hex'), bytes };
+    got = { hash: createHash('sha256').update(bytes).digest('hex'), glyphs: glyphHash(bytes), bytes };
     buffers.set(file, got);
   }
   return got;
 }
 
+/** The families this mode cannot do without: the reference's Helvetica and Times, and ordo's default. */
+export function missingEssentials(match: FaceMatcher = fcMatch): string[] {
+  return ['Liberation Sans', 'Liberation Serif', DEFAULT_FONT].filter((f) => {
+    const face = match(f, 400, false);
+    return !loadable(face) || !face.names.some((n) => key(n) === key(f));
+  });
+}
+
 /** The faces to register for `slides`. */
 export function planFonts(slides: readonly Slide[], match: FaceMatcher = fcMatch): FontPlan {
   const fonts = new Map<string, HostFont>();
-  const substituted = new Map<string, string>();
+  /** Registered families, by key: the family whose file it is. */
+  const drawn = new Map<string, string>();
   const facts = new Set<string>();
 
-  const register = (as: string, from: string, need: FaceNeed, extra: Partial<HostFont>): boolean => {
-    const face = match(from, need.weight, need.italic);
-    if (!loadable(face)) return false;
-    if (!face.names.some((n) => metricCompatible(from, n))) return false;
+  const register = (need: FaceNeed): boolean => {
+    const { family } = need;
+    const face = match(family, need.weight, need.italic);
+    const name = loadable(face) ? face.names.find((n) => key(n) === key(family)) : undefined;
+    if (!face || !name) return false;
     const { hash } = fontFile(face.file);
     const style = face.italic ? 'italic' : 'normal';
+    const range = rangeOf.get(key(family));
     // Named by what the file is, not by what was asked: the browser thickens or slants it when they differ.
-    fonts.set(`${key(as)}|${face.weight}|${style}`, {
-      family: as,
+    fonts.set(`${key(family)}|${face.weight}|${style}`, {
+      family,
       weight: face.weight,
       style,
       hash,
       file: face.file,
-      ...extra,
+      ...(range ? { unicodeRange: range } : {}),
     });
+    drawn.set(key(family), name);
     return true;
   };
 
-  const needs = facesNeeded(slides);
-  for (const n of needs) {
-    const host = hostFamily(n.family, match);
-    if (!host) {
-      substituted.set(n.family, DEFAULT_FONT);
-      facts.add(`${key(n.family)}=default`);
-      continue;
+  const stacks = new Map<string, { family: string; fallbacks: string[] }>();
+  const standIns = new Set<string>();
+  for (const s of slides)
+    for (const o of s.objects) {
+      if (o.type !== 'text') continue;
+      const fallbacks = o.style.fallbackFonts ?? [];
+      for (const f of fallbacks) standIns.add(key(f));
+      for (const r of [o.style, ...(o.runs ?? [])]) {
+        const family = (r.fontFamily ?? o.style.fontFamily).trim();
+        if (family) stacks.set(`${key(family)}|${fallbacks.map(key).join('|')}`, { family, fallbacks });
+      }
     }
-    if (!host.faithful) substituted.set(n.family, host.family);
-    const ok = register(n.family, host.family, n, host.own ? {} : { substitute: true });
-    facts.add(`${key(n.family)}|${n.weight}|${n.italic}=${ok ? 'file' : 'system'}`);
+
+  // A family the reference Mac lacked is left out even where this machine has it: the picture shows Helvetica.
+  const lacked = (f: string) =>
+    !MAC_FAMILIES.has(key(f)) && !standIns.has(key(f)) && key(f) !== key(DEFAULT_FONT);
+  for (const n of [{ family: DEFAULT_FONT, weight: 400, italic: false }, ...facesNeeded(slides)]) {
+    if (lacked(n.family)) continue;
+    const ok = register(n);
+    facts.add(`${key(n.family)}|${n.weight}|${n.italic}=${ok ? 'file' : 'none'}`);
+    // The last resort of every stack, in every weight asked for.
+    register({ ...n, family: DEFAULT_FONT });
   }
-  for (const n of [{ family: DEFAULT_FONT, weight: 400, italic: false }, ...needs])
-    register(DEFAULT_FONT, DEFAULT_FONT, n, {});
+
+  const substituted = new Map<string, string>();
+  const problems = new Set<string>();
+  for (const { family, fallbacks } of stacks.values()) {
+    const k = key(family);
+    const standIn = fallbacks.find((f) => drawn.has(key(f)) && !rangeOf.has(key(f)));
+    const by = drawn.get(k) ?? (standIn ? drawn.get(key(standIn))! : DEFAULT_FONT);
+    facts.add(`${k}=>${key(by)}`);
+    const reference = MAC_FAMILIES.has(k) ? family : REFERENCE_FALLBACK;
+    if (!metricCompatible(reference, by)) substituted.set(family, by);
+    if (k === key(by)) continue;
+    if (!standIn) problems.add(`"${family}" has no stand-in among its fallback fonts`);
+    else if (MAC_FAMILIES.has(k) && !metricCompatible(family, by)) {
+      const twin = match(family, 400, false);
+      const name = loadable(twin) ? twin.names.find((n) => metricCompatible(family, n)) : undefined;
+      if (name) problems.add(`"${family}" is drawn in ${by}, not in its metric twin ${name}`);
+    }
+    if (!MAC_FAMILIES.has(k) && !MISSING_ON_MAC.has(k))
+      problems.add(`"${family}" is not a family of the corpus (MAC_FAMILIES, MISSING_ON_MAC in fonts.ts)`);
+  }
 
   const scripts = new Set<string>();
   for (const s of slides)
@@ -278,23 +355,19 @@ export function planFonts(slides: readonly Slide[], match: FaceMatcher = fcMatch
       if (o.type === 'text') for (const c of textScripts(readableText(o))) scripts.add(c);
   for (const code of scripts) {
     let served = false;
-    for (const f of SCRIPT_FALLBACK_FONTS[code] ?? []) {
-      const range = SCRIPT_RANGE[code];
-      if (fonts.has(`${key(f)}|400|normal`)) served = true;
-      for (const weight of [400, 700])
-        served =
-          register(f, f, { family: f, weight, italic: false }, range ? { unicodeRange: range } : {}) ||
-          served;
+    for (const family of SCRIPT_FALLBACK_FONTS[code] ?? []) {
+      for (const weight of [400, 700]) served = register({ family, weight, italic: false }) || served;
       if (served) break;
     }
     // Drawn by whatever installed face the browser picks for the script.
     if (!served) facts.add(`script ${code}=system`);
   }
 
-  for (const f of fonts.values()) facts.add(`${key(f.family)}|${f.weight}|${f.style}#${f.hash}`);
+  for (const f of fonts.values())
+    facts.add(`${key(f.family)}|${f.weight}|${f.style}#${fontFile(f.file).glyphs}`);
   const fingerprint = createHash('sha256')
     .update([...facts].sort().join('\n'))
     .digest('hex')
     .slice(0, 8);
-  return { fonts: [...fonts.values()], substituted, fingerprint };
+  return { fonts: [...fonts.values()], substituted, problems: [...problems].sort(), fingerprint };
 }

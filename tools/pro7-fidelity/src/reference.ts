@@ -144,31 +144,152 @@ export function sampleEvenly<T>(items: readonly T[], max: number | undefined): T
 }
 
 /**
- * What CI scores on every run (`--subset`): decks that between them have the features the reference mode tags, at most
- * `SUBSET_MAX_SLIDES` slides each. No Arabic, Hebrew or Korean deck: without a font of their own in the plan their glyphs come
- * from whatever the machine has, which is not the same on CI and where the baseline was written.
+ * What CI scores on every run (`--subset`): for each defect the reference corpus showed, slides that had it. Named and not
+ * sampled, so that a class of defects cannot fall out of it by chance. A new class adds a slide here.
+ *
+ * No Arabic, Hebrew or Korean: their fonts are not in every font list, and without them the glyphs come from whatever the
+ * machine has, which is not the same on CI and where the baseline was written. The importer's own tests hold those.
  */
-export const SUBSET_MAX_SLIDES = 6;
-export const SUBSET_DECKS: readonly string[] = [
-  'grace-bible--_EXAMPLE',
-  'grace-bible--_EXAMPLE Influence',
-  'grace-bible--_EXAMPLE Vivid Dark',
-  'grace-bible--Find Follow samples',
-  'grace-bible--Follow You Anywhere',
-  'grace-bible--Host',
-  'grace-bible--Montage (Grace Together)',
-  'grace-bible--Nadie Como Tú',
-  'grace-bible--Scripture Reading',
-  'j-omega--Libraries--Songs--Forever Reign',
-  'j-omega--Libraries--Songs--In Christ Alone',
-  'j-omega--Libraries--Songs--Whom Shall I Fear God Of Angel Armies',
-  'manual--chord-chart-amazing-grace',
-  'manual--kids-countdown-game',
-  'manual--kids-memory-verse',
-  'manual--layered-overlap-stress',
-  'manual--shapes-showcase',
-  'manual--text-effects-showcase',
-  'manual--timers-props-media-actions',
-  "tochyjoe--DCHQ Songs v2 work--out--batch-10--Here's My Victory Dance (Pantocrato)",
-  'vifa--Libraries--🎶 Songs--Always On Time • 🇺🇸 + 🇮🇩 🗸',
+export const SUBSET: readonly { deck: string; slides: readonly number[]; covers: string }[] = [
+  {
+    deck: 'grace-bible--Easter22_template',
+    slides: [3, 8],
+    covers: 'faint text over a picture; Futura BT, which is not Futura',
+  },
+  {
+    deck: 'grace-bible--Find Follow samples',
+    slides: [6, 10, 14],
+    covers: 'Futura; rotated text, left-aligned without side padding',
+  },
+  {
+    deck: "grace-bible--Firm Foundation (He Won't)",
+    slides: [4, 20],
+    covers: 'linked text in upright scrolling strips; hollow text on a faded element; strap geometry',
+  },
+  {
+    deck: 'grace-bible--Follow You Anywhere',
+    slides: [3, 12, 20],
+    covers: 'shrink-to-fit text stored smaller than it is drawn',
+  },
+  {
+    deck: 'grace-bible--Host',
+    slides: [5],
+    covers: 'text shadow',
+  },
+  {
+    deck: 'grace-bible--Libraries--Sync--Is He Worthy',
+    slides: [7],
+    covers: 'the gap before a last paragraph; overlapping lines',
+  },
+  {
+    deck: 'grace-bible--Montage (with slides)',
+    slides: [16, 22],
+    covers: 'text cut at its box (accepted)',
+  },
+  {
+    deck: 'grace-bible--Nadie Como Tú',
+    slides: [4, 20, 40],
+    covers: 'linked text, text on a single line, line straps',
+  },
+  {
+    deck: 'grace-bible--Scripture Reading',
+    slides: [1, 3, 5],
+    covers: 'text gradient; line breaks turned into spaces; right-aligned tracking',
+  },
+  {
+    deck: 'grace-bible--_EXAMPLE',
+    slides: [1, 5, 10, 11, 14, 16, 17, 18, 19, 20],
+    covers:
+      'missing fonts regular and bold by \\b; tracking, centred and right-aligned; gradient over a text block',
+  },
+  {
+    deck: 'grace-bible--_EXAMPLE Influence',
+    slides: [1, 3, 4, 8, 9, 11, 12],
+    covers: "text gradients; Helvetica Neue's weights; leading; a shrunk size that stays; one word per line",
+  },
+  {
+    deck: "grace-bible--_EXAMPLE Lovin' It",
+    slides: [1, 7, 8],
+    covers: 'capitals by range in a bulleted list; Times',
+  },
+  {
+    deck: 'grace-bible--_EXAMPLE Sermon',
+    slides: [3, 4, 5],
+    covers: 'bullets and indents; text cut at its box (accepted)',
+  },
+  {
+    deck: 'grace-bible--_EXAMPLE Vivid Dark',
+    slides: [2, 3, 5, 7],
+    covers: 'rounded rectangle; thin weights; a shrunk size that stays',
+  },
+  {
+    deck: 'j-omega--Libraries--Songs--Forever Reign',
+    slides: [1, 6],
+    covers: 'Times bold; leading blanks of a centred line',
+  },
+  {
+    deck: 'j-omega--Libraries--Songs--House Of The Lord - A',
+    slides: [2, 10],
+    covers: 'RTF from Windows; an outline that casts the shadow; mixed runs',
+  },
+  {
+    deck: 'j-omega--Libraries--Songs--In Christ Alone',
+    slides: [1, 6],
+    covers: 'a slide colour without alpha is opaque',
+  },
+  {
+    deck: 'j-omega--Libraries--Songs--Whom Shall I Fear God Of Angel Armies',
+    slides: [3],
+    covers: 'Helvetica bold',
+  },
+  {
+    deck: 'manual--builds-transitions-showcase',
+    slides: [7],
+    covers: 'capitals on part of a text; weight, slope, colour and tracking from the RTF, not the attributes',
+  },
+  {
+    deck: 'manual--chord-chart-amazing-grace',
+    slides: [1, 3],
+    covers: "a stale family beside the font's name (Century Gothic); chords (accepted)",
+  },
+  {
+    deck: 'manual--kids-creation-story',
+    slides: [2, 8],
+    covers: 'Comic Sans; rounded rectangle',
+  },
+  {
+    deck: 'manual--kids-memory-verse',
+    slides: [2, 5],
+    covers: 'element shadows; Comic Sans',
+  },
+  {
+    deck: 'manual--layered-overlap-stress',
+    slides: [1, 7],
+    covers: 'layers and opacity',
+  },
+  {
+    deck: 'manual--sermon-notes-dense',
+    slides: [1, 5],
+    covers: '\\b0 beside a bold attribute',
+  },
+  {
+    deck: 'manual--shapes-showcase',
+    slides: [1, 3, 5, 8, 9, 10],
+    covers: 'shadow direction; arrows from their stored path; corner radius',
+  },
+  {
+    deck: 'manual--text-effects-showcase',
+    slides: [1, 2, 3, 4, 7, 8, 9, 10],
+    covers: 'outlines and their joins; enlarged text; text transforms; capitals of the box alone',
+  },
+  {
+    deck: "tochyjoe--DCHQ Songs v2 work--out--batch-10--Here's My Victory Dance (Pantocrato)",
+    slides: [4, 11, 16, 36],
+    covers: 'line height 0.1 with straps (cut lines accepted)',
+  },
+  {
+    deck: 'vifa--Libraries--🎶 Songs--Always On Time • 🇺🇸 + 🇮🇩 🗸',
+    slides: [2, 10],
+    covers: 'margins; a heavy face the Mac did not have',
+  },
 ];

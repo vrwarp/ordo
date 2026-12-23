@@ -855,7 +855,17 @@ function flowParas(
       const extra = spread && spaces > 0 && A > lineW ? (A - lineW) / spaces : 0;
       const contentW = lineW + extra * spaces;
       const align = ps.align === 'justify' || ps.align === 'distribute' ? (rtl ? 'right' : 'left') : ps.align;
-      const x = align === 'center' ? L + (A - contentW) / 2 : align === 'right' ? L + A - contentW : L;
+      // A clipped box's overlong line starts at its start edge: centred, its beginning would be cut off.
+      const overlong = style.overflow === 'clip' && !wrap && contentW > A;
+      const x = overlong
+        ? rtl
+          ? L + A - contentW
+          : L
+        : align === 'center'
+          ? L + (A - contentW) / 2
+          : align === 'right'
+            ? L + A - contentW
+            : L;
       const segs: Seg[] = [];
       let sx = x;
       for (const q of visualOrder(items.map((c) => c.piece.level))) {

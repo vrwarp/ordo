@@ -61,7 +61,8 @@ two\pard\sa0 three}`);
     expect(r.text).toBe('Amazing grace, how sweet\nthe sound');
     expect(r.fontName).toBe('HelveticaNeue-Bold');
     expect(r.fontSizePt).toBe(60);
-    expect(r.color).toEqual({ r: 255, g: 200, b: 0, a: 1 });
+    // `\csgenericrgb`, shown in sRGB.
+    expect(r.color).toEqual({ r: 255, g: 208, b: 0, a: 1 });
     expect(r.bold).toBe(true);
     expect(r.align).toBe('center');
     expect(r.strokeWidth).toBe(-40);

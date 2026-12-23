@@ -25,6 +25,10 @@ const BLOCK = 8;
 const CELL = 16;
 /** Alpha on a transparent slide, or colour distance from the ground on an opaque one, from which a pixel is ink (of 255). */
 const INK_MIN = 24;
+/** The least of it, for text hardly darker than an opaque ground: a tenth of the usual contrast is still text. */
+const INK_FAINT = 6;
+/** Pixels at least as far from the ground as the reference's strongest colour is taken to be. */
+const PEAK_PIXELS = 40;
 /** Range of a plate within a block, or mean difference, from which the block counts. */
 const STRUCTURE = 12;
 const DIFFERENCE = 6;
@@ -79,8 +83,50 @@ export function reduce(img: RgbaImage): Plate {
   return out;
 }
 
-/** How much ink each pixel has, 0 to 255: its alpha, or its distance from the ground. Less than `INK_MIN` is none. */
-export function inkOf(p: Plate, ground?: Plate): Float32Array {
+/**
+ * The least difference that is ink on `ground`: a quarter of the reference's strongest, from `INK_FAINT` to `INK_MIN`. A slide
+ * of dark blue text on a dark picture has no ink at all by `INK_MIN`, and would pass for one without text.
+ */
+export function inkThreshold(ref: Plate, ground?: Plate): number {
+  if (!ground) return INK_MIN;
+  const count = new Uint32Array(256);
+  for (let o = 0; o < ref.length; o += 4) {
+    let d = 0;
+    for (let c = 0; c < 4; c++) d = Math.max(d, Math.abs(ref[o + c]! - ground[o + c]!));
+    count[Math.min(255, Math.floor(d))]!++;
+  }
+  let peak = 255;
+  for (let n = 0; peak > 0; peak--) {
+    n += count[peak]!;
+    if (n >= PEAK_PIXELS) break;
+  }
+  return Math.max(INK_FAINT, Math.min(INK_MIN, peak / 4));
+}
+
+/** Whether the pixel at `i` of `p` is, but for less than `min`, among the colours of the ground at it and around it. */
+function onEdgeOf(ground: Plate, p: Plate, i: number, min: number): boolean {
+  const x = i % INK_W;
+  const y = (i - x) / INK_W;
+  for (let c = 0; c < 4; c++) {
+    let lo = 255;
+    let hi = 0;
+    for (let v = Math.max(0, y - 1); v <= Math.min(INK_H - 1, y + 1); v++)
+      for (let u = Math.max(0, x - 1); u <= Math.min(INK_W - 1, x + 1); u++) {
+        const g = ground[(v * INK_W + u) * 4 + c]!;
+        lo = Math.min(lo, g);
+        hi = Math.max(hi, g);
+      }
+    const at = p[i * 4 + c]!;
+    if (at <= lo - min || at >= hi + min) return false;
+  }
+  return true;
+}
+
+/**
+ * How much ink each pixel has, 0 to 255: its alpha, or its distance from the ground. Less than `min` is none. Nor, where
+ * faint differences count, is an edge of the ground (a placeholder's icon) that sits a fraction of a pixel elsewhere.
+ */
+export function inkOf(p: Plate, ground?: Plate, min = INK_MIN): Float32Array {
   const n = INK_W * INK_H;
   const out = new Float32Array(n);
   for (let i = 0, o = 0; i < n; i++, o += 4) {
@@ -92,7 +138,8 @@ export function inkOf(p: Plate, ground?: Plate): Float32Array {
           Math.abs(p[o + 3]! - ground[o + 3]!),
         )
       : p[o + 3]!;
-    if (d >= INK_MIN) out[i] = d;
+    if (d < min || (ground && min < INK_MIN && onEdgeOf(ground, p, i, min))) continue;
+    out[i] = d;
   }
   return out;
 }
@@ -241,8 +288,9 @@ export function scoreInk(ref: RgbaImage, cand: RgbaImage, ground?: RgbaImage): I
 
 /** `scoreInk` of pictures already reduced and compared. */
 export function scorePlates(r: Plate, c: Plate, blocks: PlateSsim, g?: Plate): InkScore | undefined {
-  const rm = inkOf(r, g);
-  const cm = inkOf(c, g);
+  const min = inkThreshold(r, g);
+  const rm = inkOf(r, g, min);
+  const cm = inkOf(c, g, min);
   let both = 0;
   let either = 0;
   for (let i = 0; i < rm.length; i++) {

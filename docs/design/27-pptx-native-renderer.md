@@ -1589,7 +1589,7 @@ The extensions, in priority order (M4 unless noted):
    - `formatRange(obj, start, end, patch)` splits and merges runs and normalises them: sorted, non-overlapping, at most 2,000, equal neighbours merged.
    - The box Size control scales every run, because `sizeScale` is relative.
 3. **Paragraph strip** for the paragraphs the selection touches (`setParas`): align L/C/R/Justify, bullets on/off, numbering `1.` / `(1)` with 'Start at' (verses), indent ±, space before/after, line spacing, direction Auto/LTR/RTL. This closes PRD 03's deferred auto-shrink, RTL and bullets.
-4. **Box options in TextStyleEditor:** 'Shrink text to fit', 'Re-fit text', direction, wrap, four insets, and 'Fallback font' for bilingual congregations (pre-filled from the deck's ea/cs fonts). An overflowing box shows a dashed red edge on the canvas, and the panel says "Text does not fit: turn on Shrink text to fit or enlarge the box". PowerPoint grow-to-fit boxes import at their grown height, and this is how later edits are flagged.
+4. **Box options in TextStyleEditor:** 'Text overflow' ('Show all text', 'Shrink to fit', 'Clip to box'; one 'Shrink text to fit' switch before the ProPresenter fidelity work), 'Re-fit text', direction, wrap, four insets, and 'Fallback font' for bilingual congregations (pre-filled from the deck's ea/cs fonts). An overflowing box shows a dashed red edge on the canvas, and the panel says "Text does not fit: set Text overflow to Shrink to fit or enlarge the box". PowerPoint grow-to-fit boxes import at their grown height, and this is how later edits are flagged.
 5. **Groups and shape+text pairs.**
    - Selection becomes `{ ids: string[]; primary: string }`. The ObjectPanel edits the primary object; the box editor edits the group's bounding box.
    - A click on an object with `origin.group` selects the whole group. Alt-click (long-press on touch) selects one member.
@@ -2091,7 +2091,7 @@ prerender-store and their continuations; the wave's integrations measure them: `
     a tab and keeps the slash break after one (review probes E and F); keeping a tab apart from a space in the
     converter's text, its table measure and the drawer together is the fix (a rule in the drawer alone cannot
     see the tab, and one in the measure alone makes a cell's fixed rows hold other lines than it draws:
-    `tables.lines.test.ts`). 'Shrink text to fit' turned on or off on an imported box with mixed sizes moves
+    `tables.lines.test.ts`). 'Shrink to fit' picked or left on an imported box with mixed sizes moves
     its lines even when nothing shrinks (own-run line heights depend on the flag), with LibreOffice's autofit
     model above. `kernAfter` (lines.ts) keeps the kerning across an office break once per piece and reference scale for the life
     of one layout (sub-wave 2, followups-1c: `Shared.kerns`, keyed by the piece, the piece after it and the scale);
@@ -2388,7 +2388,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
   Size − / +, Bold, Italic, Underline, Strikethrough, Superscript, Subscript, Caps, Clear formatting, the
   deck's colours first, a highlight; letter spacing, outline, shadow and language behind 'More'),
   `ParagraphStrip.tsx` (align, list with bullets or numbers and 'Start at', level, indent, spacing, line
-  spacing, direction), `TextStyleEditor`'s `box` options (four insets, wrap, 'Shrink text to fit' with
+  spacing, direction), `TextStyleEditor`'s `box` options (four insets, wrap, 'Text overflow' with
   'Re-fit text', the line model, direction, 'Fallback font'), `CanvasGuides.tsx` with `textFit.ts` (the
   dashed red edge of a box whose text does not fit, laid out as the drawers lay it out, the panel's note,
   and the area of a deck that is not 16:9) and `formatControls.tsx` (the shared toggles, radio groups and

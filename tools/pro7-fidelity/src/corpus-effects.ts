@@ -219,8 +219,11 @@ function textAndMasks(): EffectsDeck {
   const strokeW = 16;
 
   const s1 = textElement('EL-TEXT-BOX', box, rtf('Amazing grace', CREAM, 40), fill(CREAM));
-  const s2 = textElement('EL-TEXT-BORDER', box, rtf('How sweet the sound', CREAM, 40), {
+  const words = rtf('How sweet the sound', CREAM, 40);
+  const s2 = textElement('EL-TEXT-BORDER', box, words, {
     ...fill(CREAM),
+    // ProPresenter has no padding of its own: only a margin keeps the words off the border, where they would show.
+    text: { rtfData: words, margins: { left: 40, top: 40, right: 40, bottom: 40 } },
     stroke: { enable: true, width: strokeW, color: color(RED) },
   });
   const band: Box = { x: 480, y: 440, w: 960, h: 200 };
@@ -315,14 +318,15 @@ function pictureEffects(): EffectsDeck {
   const LIGHT: Rgb = [205, 210, 220];
   const ORANGE: Rgb = [240, 150, 40];
   const boxes: Box[] = [120, 710, 1300].map((x) => ({ x, y: 390, w: 500, h: 300 }));
-  const roundness = 0.6;
-  const radius = roundness * 300 * 0.5;
+  // ProPresenter's roundness is the radius as a share of the shorter side.
+  const roundness = 0.3;
+  const radius = roundness * 300;
   const rounded = {
     path: { closed: true, shape: { type: 'TYPE_ROUNDED_RECTANGLE', roundedRectangle: { roundness } } },
   };
-  // ProPresenter's drop shadow: 40 px at 315° (down and to the right on the canvas), radius 40, opaque black.
+  // ProPresenter's drop shadow: 40 px at 45° (clockwise from the right: down and to the right), radius 40, opaque black.
   const shadow = {
-    shadow: { enable: true, angle: 315, offset: 40, radius: 40, opacity: 1, color: color([0, 0, 0]) },
+    shadow: { enable: true, angle: 45, offset: 40, radius: 40, opacity: 1, color: color([0, 0, 0]) },
   };
   const feather = { feather: { enable: true, radius: 0.3 } };
   const media = 'Media/orange.png';
@@ -355,8 +359,8 @@ function pictureEffects(): EffectsDeck {
   });
 
   const references = (): RgbaImage[] => {
-    const dx = Math.round(Math.cos((315 * Math.PI) / 180) * 40);
-    const dy = Math.round(-Math.sin((315 * Math.PI) / 180) * 40);
+    const dx = Math.round(Math.cos((45 * Math.PI) / 180) * 40);
+    const dy = Math.round(Math.sin((45 * Math.PI) / 180) * 40);
     const e = 0.3 * 300 * 0.5;
     // The three pictures' shadows apart from each other's pictures: one layer under all three.
     const shadowOf = (alpha: Float32Array) => {

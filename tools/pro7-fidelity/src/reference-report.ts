@@ -1,12 +1,16 @@
 /** The reference mode's report: every slide of the corpus is in one of its counts. */
+import { ACCEPTED, type AcceptedReason } from './accepted.ts';
 import { EXCLUSION_REASONS, MASK_REASONS } from './classify.ts';
 import { buildFeatureClusters } from './diagnostics.ts';
 import type { ReferenceDeckResult, SlideOutcome } from './reference-deck.ts';
 import type { DeckScore, FeatureCluster, SummaryReport } from './types.ts';
 
 type Scored = Extract<SlideOutcome, { status: 'scored' }>;
-export const scoredOf = (r: ReferenceDeckResult): Scored[] =>
+const drawnOf = (r: ReferenceDeckResult): Scored[] =>
   r.slides.filter((s): s is Scored => s.status === 'scored');
+/** The slides whose score judges the import: without those with an accepted difference. */
+export const scoredOf = (r: ReferenceDeckResult): Scored[] => drawnOf(r).filter((s) => !s.accepted?.length);
+export const acceptedOf = (r: ReferenceDeckResult): Scored[] => drawnOf(r).filter((s) => s.accepted?.length);
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const round4 = (x: number) => Math.round(x * 10_000) / 10_000;
@@ -20,6 +24,15 @@ export type ReferenceSummary = SummaryReport & {
   deckMeanSsim: number;
   deckMeanInk: number;
   corpusSlides: number;
+  /** Slides with a difference ordo keeps on purpose, in none of the means above. */
+  accepted: {
+    slides: number;
+    meanInk: number;
+    meanSsim: number;
+    /** A slide may have several reasons. */
+    reasons: Record<AcceptedReason, { slides: number; meanInk: number; meanSsim: number }>;
+    perSlide: { deck: string; n: number; reasons: AcceptedReason[]; ink: number; ssim: number }[];
+  };
   counts: {
     scored: number;
     unsampled: number;
@@ -32,6 +45,8 @@ export type ReferenceSummary = SummaryReport & {
     masked: Record<string, number>;
     backdrop: { match: number; mismatch: number; covered: number };
   };
+  /** What the import should have said about fonts, and in how many decks it did not. */
+  fontProblems: { problem: string; decks: number }[];
   errors: { deck: string; error: string }[];
 };
 
@@ -51,7 +66,7 @@ export function summarize(
     for (const s of r.slides) {
       if (s.status === 'unsampled') unsampled++;
       else if (s.status === 'excluded') excluded[s.reason]!++;
-      else for (const k of Object.keys(s.masked)) masked[k]!++;
+      else if (!s.accepted?.length) for (const k of Object.keys(s.masked)) masked[k]!++;
       if (s.status !== 'unsampled' && s.backdrop) backdrop[s.backdrop.verdict]++;
     }
     const scored = scoredOf(r);
@@ -69,6 +84,22 @@ export function summarize(
     });
   }
   const slides = decks.flatMap((d) => d.perSlide);
+  const kept = results.flatMap((r) =>
+    acceptedOf(r).map((s) => ({
+      deck: r.name,
+      n: s.n,
+      reasons: s.accepted!,
+      ink: s.score.ink!.score,
+      ssim: s.score.ssim,
+    })),
+  );
+  const means = (list: typeof kept) => ({
+    slides: list.length,
+    meanInk: round4(mean(list.map((s) => s.ink))),
+    meanSsim: round4(mean(list.map((s) => s.ssim))),
+  });
+  const problems = new Map<string, number>();
+  for (const r of results) for (const p of r.fontProblems) problems.set(p, (problems.get(p) ?? 0) + 1);
   return {
     createdAt: new Date().toISOString(),
     exportCompat: opts.exportCompat,
@@ -79,6 +110,14 @@ export function summarize(
     totalSlides: slides.length,
     corpusSlides:
       results.reduce((a, r) => a + r.slideCount, 0) + errors.reduce((a, e) => a + e.slideCount, 0),
+    accepted: {
+      ...means(kept),
+      reasons: Object.fromEntries(
+        ACCEPTED.map(({ reason }) => [reason, means(kept.filter((s) => s.reasons.includes(reason)))]),
+      ) as ReferenceSummary['accepted']['reasons'],
+      perSlide: kept,
+    },
+    fontProblems: [...problems].map(([problem, n]) => ({ problem, decks: n })),
     decks,
     clusters: buildFeatureClusters(decks).sort((a, b) => inkLoss(b) - inkLoss(a)),
     counts: {
@@ -135,6 +174,7 @@ export function referenceReport(
     ['Slides', 'Count', 'Why'],
     [
       ['Scored', c.scored, ''],
+      ['Accepted difference', s.accepted.slides, 'scored apart, below'],
       [
         'Excluded: missing-media',
         c.excluded['missing-media']!,
@@ -176,6 +216,43 @@ export function referenceReport(
       ],
     ],
   );
+
+  const kept = s.accepted;
+  out.push(
+    '## Accepted differences',
+    '',
+    `Ordo differs from ProPresenter here on purpose. These ${kept.slides} slides are in none of the other means and lists; the ratchet holds each to its own score.`,
+    '',
+  );
+  table(
+    ['Difference', 'Slides', 'Mean ink', 'Mean SSIM', 'What', 'Why'],
+    ACCEPTED.map(({ reason, what, why }) => {
+      const r = kept.reasons[reason];
+      return [
+        `\`${reason}\``,
+        r.slides,
+        ...(r.slides ? [pct(r.meanInk), pct(r.meanSsim)] : ['-', '-']),
+        what,
+        why,
+      ];
+    }),
+  );
+  const byDeck = new Map<string, string[]>();
+  for (const o of [...kept.perSlide].sort((a, b) => a.ink - b.ink)) {
+    const k = `${cell(o.deck)} | ${o.reasons.join(', ')}`;
+    byDeck.set(k, [...(byDeck.get(k) ?? []), `${o.n} (${pct(o.ink)})`]);
+  }
+  if (byDeck.size)
+    table(
+      ['Deck', 'Difference', 'Slides, lowest ink first'],
+      [...byDeck].map(([k, slides]) => [k, slides.join(', ')]),
+    );
+
+  if (s.fontProblems.length) {
+    out.push('## Fonts the import got wrong', '');
+    for (const p of s.fontProblems) out.push(`- ${p.problem} (${p.decks} deck(s))`);
+    out.push('');
+  }
 
   if (s.errors.length) {
     out.push('## Failed decks', '');
@@ -258,16 +335,17 @@ export function referenceReport(
 
   out.push('## Decks, lowest ink first', '');
   table(
-    ['Deck', 'Scored', 'Of', 'Ink', 'Lowest ink', 'SSIM', 'Lowest SSIM', 'Folder'],
+    ['Deck', 'Scored', 'Accepted', 'Of', 'Ink', 'Lowest ink', 'SSIM', 'Lowest SSIM', 'Folder'],
     results
       .map((r) => ({ r, k: scoredOf(r).map((o) => o.score) }))
       .map(({ r, k }) => ({ r, k, ink: mean(k.map((x) => x.ink!.score)) }))
-      .sort((a, b) => a.ink - b.ink)
+      .sort((a, b) => Number(!a.k.length) - Number(!b.k.length) || a.ink - b.ink)
       .map(({ r, k, ink }) =>
         k.length
           ? [
               cell(r.name),
               k.length,
+              acceptedOf(r).length,
               r.slideCount,
               pct(ink),
               pct(Math.min(...k.map((x) => x.ink!.score))),
@@ -275,7 +353,7 @@ export function referenceReport(
               pct(Math.min(...k.map((x) => x.ssim))),
               cell(r.folder),
             ]
-          : [cell(r.name), 0, r.slideCount, '-', '-', '-', '-', cell(r.folder)],
+          : [cell(r.name), 0, acceptedOf(r).length, r.slideCount, '-', '-', '-', '-', cell(r.folder)],
       ),
   );
   return out.join('\n');

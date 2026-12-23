@@ -322,6 +322,36 @@ const CASES: Case[] = [
     },
     tight: true,
   },
+  // ProPresenter's paint: mitred corners, a shadow the outline casts, a gradient over the text block, a clip.
+  ...(
+    [
+      ['legacy', {}],
+      ['rich', { lineModel: 'office' }],
+      ['large offset', { shadow: { dx: 40, dy: -40, blur: 6, color: { r: 0, g: 0, b: 0, a: 0.8 } } }],
+      ['hollow', { color: { r: 255, g: 255, b: 255, a: 0 } }],
+      ['clipped', { overflow: 'clip', wrap: false, fontSizePx: 260 }],
+    ] as [string, Partial<TextStyle>][]
+  ).map(
+    ([how, s]): Case => ({
+      name: `mitred outline casting the shadow, turned 15 degrees (${how})`,
+      job: {
+        kind: 'slide',
+        slide: {
+          id: `miter-${how}`,
+          objects: [
+            text('t', 'MAKWV', box(560, 380, 800, 220, 15), {
+              fontSizePx: 160,
+              shadow: { dx: 4, dy: -4, blur: 5, color: { r: 0, g: 0, b: 0, a: 0.8 } },
+              outline: { width: 9, color: { r: 20, g: 20, b: 60, a: 1 }, join: 'miter', cast: true },
+              ...s,
+            }),
+          ],
+        },
+        look: LOOK_MAIN,
+      },
+      tight: true,
+    }),
+  ),
   {
     name: 'authored legacy text overflowing its box downwards',
     job: {

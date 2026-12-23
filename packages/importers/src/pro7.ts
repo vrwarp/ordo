@@ -1,7 +1,5 @@
 import {
   type Arrangement,
-  type Box,
-  DEFAULT_THEME,
   type Gradient,
   type ImageCrop,
   type ImageObject,
@@ -19,23 +17,25 @@ import {
   type ShapeObject,
   type Slide,
   type SlideObject,
-  type TextLineMask,
-  type TextObject,
-  type TextPara,
-  type TextRun,
-  type TextStyle,
 } from '@ordo/domain';
+import { FontUsage, type Pro7FontUse } from './font-usage.ts';
+import { approx, type Ctx, type ImportLogEntry, note, skip } from './pro7-context.ts';
+import { scaleBox, shapeGeomFromPath, type SlideSize, slideScale } from './pro7-geometry.ts';
+import { backdropColorOf, colorOf, gradientFrom, shadowOf } from './pro7-paint.ts';
+import { cutNote } from './pro7-overflow.ts';
+import { opacityOf, textObjectFrom } from './pro7-text.ts';
+import { type LinkedText, LinkSources } from './pro7-textsource.ts';
 import { decodeAs, type Msg, PRO7_PROTO_VERSION } from './proto.ts';
-import { parseRtf, splitFontName } from './rtf.ts';
+import { parseRtf } from './rtf.ts';
 import { clipText, IMPORT_LIMITS, sanitizePresentation } from './sanitize.ts';
+
+export type { Pro7FontUse } from './font-usage.ts';
+export type { ImportLogEntry, ImportLogLevel } from './pro7-context.ts';
 
 /** Playlist folders nest at most this deep (deeper nodes are logged and skipped). */
 const PLAYLIST_MAX_DEPTH = 32;
 /** Path suffixes tried when locating a media file (the longest real library paths are far shorter). */
 const MEDIA_SUFFIX_SEGMENTS = 12;
-
-export type ImportLogLevel = 'info' | 'warn' | 'error';
-export type ImportLogEntry = { level: ImportLogLevel; item?: string; message: string };
 
 export type Pro7ImportResult = {
   presentations: Presentation[];
@@ -49,6 +49,11 @@ export type Pro7ImportResult = {
    * copy of a document already imported and what the playlist pass needs to resolve its items.
    */
   refs: Pro7PresRef[];
+  /**
+   * The font families the text of this call's documents uses, most used first, at most 200. The importer does
+   * not know which of them the library has. Batches are summed with `mergePro7Fonts`.
+   */
+  fonts: Pro7FontUse[];
 };
 
 /**
@@ -228,15 +233,6 @@ class MediaResolver {
   }
 }
 
-/** proto3 writes no zeros: a colour without `alpha` is clear (hollow text), as one without `red` has none. */
-function colorOf(c: Msg | undefined): Rgba | undefined {
-  if (!c) return undefined;
-  const unit = (v: unknown) =>
-    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
-  const ch = (v: unknown) => Math.round(unit(v) * 255);
-  return { r: ch(c.red), g: ch(c.green), b: ch(c.blue), a: unit(c.alpha) };
-}
-
 /**
  * A short form for a group name ordo does not know: initials of a multi-word name, else the first two
  * letters (`COPYRIGHT` → `CO`, `BLANK` → `BL`), never the single letter a known label uses (`C`, `B`).
@@ -268,85 +264,6 @@ export function sectionLabelFor(name: string | undefined): { label: string; shor
   return { label: raw, short: initials(raw), known: false };
 }
 
-type SlideSize = { width: number; height: number };
-
-/**
- * A slide of another size (4:3 documents are 1024x768) is scaled uniformly to fit the 1920x1080 canvas
- * and centred, so text keeps its proportions; 16:9 documents of any size scale exactly.
- */
-function slideScale(size: SlideSize): { s: number; ox: number; oy: number } {
-  const s = Math.min(LOGICAL_WIDTH / size.width, LOGICAL_HEIGHT / size.height);
-  return { s, ox: (LOGICAL_WIDTH - size.width * s) / 2, oy: (LOGICAL_HEIGHT - size.height * s) / 2 };
-}
-
-/** ProPresenter turns counter-clockwise (its y axis points up), ordo clockwise. */
-function clockwise(rotation: unknown): number {
-  const r = typeof rotation === 'number' && Number.isFinite(rotation) ? (360 - (rotation % 360)) % 360 : 0;
-  return Math.round(r * 100) / 100 || 0;
-}
-
-function scaleBox(bounds: Msg | undefined, size: SlideSize, rotation: number): Box {
-  const { s: k, ox, oy } = slideScale(size);
-  const o = bounds?.origin ?? {};
-  const s = bounds?.size ?? {};
-  const r = (v: number) => Math.round(v * 100) / 100 || 0;
-  return {
-    x: r((o.x ?? 0) * k + ox),
-    y: r((o.y ?? 0) * k + oy),
-    w: r((s.width ?? size.width) * k),
-    h: r((s.height ?? size.height) * k),
-    rotation: clockwise(rotation),
-  };
-}
-
-function shadowOf(sh: Msg | undefined, scale: number): TextStyle['shadow'] {
-  if (!sh?.enable) return undefined;
-  const angle = ((sh.angle ?? 315) * Math.PI) / 180;
-  const off = (sh.offset ?? 5) * scale;
-  const color = colorOf(sh.color) ?? { r: 0, g: 0, b: 0, a: 1 };
-  return {
-    dx: Math.round(Math.cos(angle) * off * 100) / 100,
-    // ProPresenter angles are counter-clockwise with y up; the canvas has y down.
-    dy: Math.round(-Math.sin(angle) * off * 100) / 100,
-    blur: (sh.radius ?? 5) * scale,
-    color: { ...color, a: color.a * (typeof sh.opacity === 'number' ? sh.opacity : 1) },
-  };
-}
-
-function gradientFrom(g: Msg | undefined): Gradient | undefined {
-  if (!g) return undefined;
-  const rawStops = (g.stops ?? []) as Msg[];
-  if (!rawStops.length) return undefined;
-  const proAngle = typeof g.angle === 'number' ? g.angle : 0;
-  const angle = (360 - (proAngle % 360) + 360) % 360;
-  const isRadial = g.type === 'TYPE_RADIAL' || g.type === 'GRADIENT_TYPE_RADIAL' || g.type === 1;
-  const kind: 'linear' | 'radial' = isRadial ? 'radial' : 'linear';
-
-  const mapped = rawStops.map((s, idx) => {
-    const rawPos =
-      typeof s.position === 'number' ? s.position : typeof s.location === 'number' ? s.location : undefined;
-    const at =
-      rawPos !== undefined && (rawPos > 0 || (idx === 0 && rawStops.length > 1))
-        ? Math.max(0, Math.min(1, rawPos))
-        : idx / Math.max(1, rawStops.length - 1);
-    return {
-      at: Math.round(at * 1000) / 1000,
-      color: colorOf(s.color) ?? { r: 0, g: 0, b: 0, a: 1 },
-    };
-  });
-  mapped.sort((a, b) => a.at - b.at);
-  if (mapped.length === 1) {
-    mapped.push({ at: 1, color: mapped[0]!.color });
-  }
-  const stops = mapped.slice(0, 16);
-  if (stops.length < 2) return undefined;
-  return {
-    kind,
-    angle,
-    stops,
-  };
-}
-
 const DASH_STYLE: Record<string, LineDash> = {
   STYLE_SOLID_LINE: 'solid',
   STYLE_SQUARE_DASH: 'dot',
@@ -354,716 +271,8 @@ const DASH_STYLE: Record<string, LineDash> = {
   STYLE_LONG_DASH: 'longDash',
 };
 
-const VALIGN: Record<string, TextStyle['valign']> = {
-  VERTICAL_ALIGNMENT_TOP: 'top',
-  VERTICAL_ALIGNMENT_MIDDLE: 'middle',
-  VERTICAL_ALIGNMENT_BOTTOM: 'bottom',
-};
-const PARA_ALIGN: Record<string, TextStyle['align']> = {
-  ALIGNMENT_LEFT: 'left',
-  ALIGNMENT_RIGHT: 'right',
-  ALIGNMENT_CENTER: 'center',
-  ALIGNMENT_JUSTIFIED: 'left',
-  ALIGNMENT_NATURAL: 'left',
-};
-
-interface Ctx {
-  item: string;
-  log: ImportLogEntry[];
-  media: MediaResolver;
-  skipped: Map<string, number>;
-  /** Things that were handled approximately (counted, logged once per document). */
-  approximated: Map<string, number>;
-  rtfMixed: number;
-  /**
-   * Slides whose cue clears the background layer (a clear action on it or on every layer, or a clear group
-   * named for it) without starting new background media: the running background stops there.
-   */
-  clearsBackground: WeakSet<Slide>;
-}
-
-function note(ctx: Ctx, level: ImportLogLevel, message: string) {
-  ctx.log.push({ level, item: ctx.item, message });
-}
-
-function skip(ctx: Ctx, what: string) {
-  ctx.skipped.set(what, (ctx.skipped.get(what) ?? 0) + 1);
-}
-
-function approx(ctx: Ctx, what: string) {
-  ctx.approximated.set(what, (ctx.approximated.get(what) ?? 0) + 1);
-}
-
-type RtfSpanLike = {
-  start: number;
-  end: number;
-  fontName?: string;
-  fontSizePt?: number;
-  color?: Rgba;
-  highlight?: Rgba;
-  bold?: boolean;
-  italic?: boolean;
-  underline?: boolean;
-  strike?: boolean;
-  baseline?: number;
-  caps?: 'all' | 'small' | 'none';
-  letterSpacingPt?: number;
-  strokeWidth?: number;
-  strokeColor?: Rgba;
-};
-
-type RtfParaLike = {
-  align?: 'left' | 'center' | 'right' | 'justify';
-  indentPt?: number;
-  firstLinePt?: number;
-  spaceBeforePt?: number;
-  spaceAfterPt?: number;
-  lineSpacing?: number;
-  leadingPt?: number;
-  bulletChar?: string;
-  isBullet?: boolean;
-};
-
-function colorsEqual(a?: Rgba, b?: Rgba): boolean {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  return a.r === b.r && a.g === b.g && a.b === b.b && Math.abs(a.a - b.a) < 0.001;
-}
-
-function toSvgCoord(val: unknown): number {
-  const n = typeof val === 'number' ? val : 0;
-  return Math.round(n * 1000 * 100) / 100;
-}
-
-function isUnitSquarePoints(pts: Msg[]): boolean {
-  if (pts.length !== 4) return false;
-  const corners = [
-    { x: 0, y: 0 },
-    { x: 1, y: 0 },
-    { x: 1, y: 1 },
-    { x: 0, y: 1 },
-  ];
-  for (let i = 0; i < 4; i++) {
-    const pt = pts[i] as Msg;
-    if (pt.curved) return false;
-    const p = (pt.point ?? {}) as Msg;
-    const exp = corners[i]!;
-    const px = typeof p.x === 'number' ? p.x : 0;
-    const py = typeof p.y === 'number' ? p.y : 0;
-    if (Math.abs(px - exp.x) > 1e-4 || Math.abs(py - exp.y) > 1e-4) return false;
-
-    const q0 = pt.q0 as Msg | undefined;
-    if (q0) {
-      const q0x = typeof q0.x === 'number' ? q0.x : 0;
-      const q0y = typeof q0.y === 'number' ? q0.y : 0;
-      if (Math.abs(q0x - px) > 1e-4 || Math.abs(q0y - py) > 1e-4) return false;
-    }
-    const q1 = pt.q1 as Msg | undefined;
-    if (q1) {
-      const q1x = typeof q1.x === 'number' ? q1.x : 0;
-      const q1y = typeof q1.y === 'number' ? q1.y : 0;
-      if (Math.abs(q1x - px) > 1e-4 || Math.abs(q1y - py) > 1e-4) return false;
-    }
-  }
-  return true;
-}
-
-const POLYGON_PRESETS: Record<number, string> = {
-  3: 'triangle',
-  5: 'pentagon',
-  6: 'hexagon',
-  7: 'heptagon',
-  8: 'octagon',
-  10: 'decagon',
-  12: 'dodecagon',
-};
-
-const STAR_POINTS = [4, 5, 6, 7, 8, 10, 12, 16];
-function nearestStarPreset(pts: number): string {
-  let best = STAR_POINTS[0]!;
-  let bestDiff = Math.abs(pts - best);
-  for (const sp of STAR_POINTS) {
-    const diff = Math.abs(pts - sp);
-    if (diff < bestDiff) {
-      best = sp;
-      bestDiff = diff;
-    }
-  }
-  return `star${best}`;
-}
-
-function shapeGeomFromPath(
-  pathMsg: Msg | undefined,
-  box: { w: number; h: number },
-): { shape: 'rect' | 'ellipse'; radius: number; geom?: ShapeGeom; isNonRect: boolean } | null {
-  const shapeMsg = pathMsg?.shape as Msg | undefined;
-  const type = shapeMsg?.type as string | number | undefined;
-  const points = (pathMsg?.points ?? []) as Msg[];
-
-  if (!type || type === 'TYPE_RECTANGLE' || type === 1) {
-    return { shape: 'rect', radius: 0, isNonRect: false };
-  }
-  if (type === 'TYPE_ELLIPSE' || type === 2) {
-    return { shape: 'ellipse', radius: 0, isNonRect: true };
-  }
-  if (type === 'TYPE_ROUNDED_RECTANGLE' || type === 11) {
-    const rr = (shapeMsg?.roundedRectangle ?? shapeMsg?.rounded_rectangle) as Msg | undefined;
-    const roundness = typeof rr?.roundness === 'number' ? rr.roundness : 0.2;
-    const radius = Math.max(0, Math.round(roundness * Math.min(box.w, box.h) * 0.5 * 100) / 100);
-    return { shape: 'rect', radius, isNonRect: radius > 0 };
-  }
-  if (type === 'TYPE_ISOSCELES_TRIANGLE' || type === 3) {
-    return { shape: 'rect', radius: 0, geom: { preset: 'triangle' }, isNonRect: true };
-  }
-  if (type === 'TYPE_RIGHT_TRIANGLE' || type === 4) {
-    return { shape: 'rect', radius: 0, geom: { preset: 'rtTriangle' }, isNonRect: true };
-  }
-  if (type === 'TYPE_RHOMBUS' || type === 5) {
-    return { shape: 'rect', radius: 0, geom: { preset: 'diamond' }, isNonRect: true };
-  }
-  if (type === 'TYPE_RIGHT_ARROW' || type === 9) {
-    return { shape: 'rect', radius: 0, geom: { preset: 'rightArrow' }, isNonRect: true };
-  }
-  if (type === 'TYPE_DOUBLE_ARROW' || type === 10) {
-    return { shape: 'rect', radius: 0, geom: { preset: 'leftRightArrow' }, isNonRect: true };
-  }
-
-  // TYPE_POLYGON (7), TYPE_STAR (6), TYPE_CUSTOM (8), or any other type:
-  if (points.length >= 2) {
-    if (isUnitSquarePoints(points) && pathMsg?.closed !== false) {
-      return { shape: 'rect', radius: 0, isNonRect: false };
-    }
-    const pts = points.slice(0, 2048);
-    const n = pts.length;
-    const p0 = pts[0]!;
-    const p0x = toSvgCoord((p0.point as Msg | undefined)?.x);
-    const p0y = toSvgCoord((p0.point as Msg | undefined)?.y);
-    let d = `M ${p0x} ${p0y}`;
-    const isClosed = pathMsg?.closed !== false;
-    const segCount = isClosed ? n : n - 1;
-    for (let k = 0; k < segCount; k++) {
-      const i = k;
-      const j = (k + 1) % n;
-      const ptI = pts[i]!;
-      const ptJ = pts[j]!;
-
-      const pi_x = toSvgCoord((ptI.point as Msg | undefined)?.x);
-      const pi_y = toSvgCoord((ptI.point as Msg | undefined)?.y);
-      const pj_x = toSvgCoord((ptJ.point as Msg | undefined)?.x);
-      const pj_y = toSvgCoord((ptJ.point as Msg | undefined)?.y);
-
-      const c1x = toSvgCoord((ptI.q1 as Msg | undefined)?.x ?? (ptI.point as Msg | undefined)?.x);
-      const c1y = toSvgCoord((ptI.q1 as Msg | undefined)?.y ?? (ptI.point as Msg | undefined)?.y);
-      const c2x = toSvgCoord((ptJ.q0 as Msg | undefined)?.x ?? (ptJ.point as Msg | undefined)?.x);
-      const c2y = toSvgCoord((ptJ.q0 as Msg | undefined)?.y ?? (ptJ.point as Msg | undefined)?.y);
-
-      if (
-        Math.abs(c1x - pi_x) < 1e-3 &&
-        Math.abs(c1y - pi_y) < 1e-3 &&
-        Math.abs(c2x - pj_x) < 1e-3 &&
-        Math.abs(c2y - pj_y) < 1e-3
-      ) {
-        d += ` L ${pj_x} ${pj_y}`;
-      } else {
-        d += ` C ${c1x} ${c1y} ${c2x} ${c2y} ${pj_x} ${pj_y}`;
-      }
-    }
-    if (isClosed) {
-      d += ' Z';
-    }
-    return {
-      shape: 'rect',
-      radius: 0,
-      geom: {
-        paths: [
-          {
-            w: 1000,
-            h: 1000,
-            d,
-            ...(pathMsg?.closed === false ? { fill: 'none' as const } : {}),
-          },
-        ],
-      },
-      isNonRect: true,
-    };
-  }
-  if (type === 'TYPE_POLYGON' || type === 7) {
-    const poly = shapeMsg?.polygon as Msg | undefined;
-    const sides =
-      typeof poly?.numberSides === 'number'
-        ? poly.numberSides
-        : typeof poly?.number_sides === 'number'
-          ? poly.number_sides
-          : 6;
-    const preset = POLYGON_PRESETS[sides] ?? 'hexagon';
-    return { shape: 'rect', radius: 0, geom: { preset }, isNonRect: true };
-  }
-  if (type === 'TYPE_STAR' || type === 6) {
-    const star = shapeMsg?.star as Msg | undefined;
-    const pts =
-      typeof star?.numberPoints === 'number'
-        ? star.numberPoints
-        : typeof star?.number_points === 'number'
-          ? star.number_points
-          : 5;
-    const preset = nearestStarPreset(pts);
-    return { shape: 'rect', radius: 0, geom: { preset }, isNonRect: true };
-  }
-
-  return null;
-}
-
-/** Text attributes ProPresenter applies at render time that the slide text cannot carry as styling. */
-function noteTextTransforms(t: Msg, attrs: Msg, ctx: Ctx): { allCaps: boolean } {
-  const cap = attrs.capitalization as string | undefined;
-  let allCaps = false;
-  if (cap && cap !== 'CAPITALIZATION_NONE') {
-    if (cap === 'CAPITALIZATION_ALL_CAPS') {
-      allCaps = true;
-    } else skip(ctx, `${cap.replace('CAPITALIZATION_', '').toLowerCase().replace(/_/g, ' ')} capitalization`);
-  }
-  // ProPresenter also writes the box-level capitalization as a custom attribute over the whole text; only
-  // a range that differs from the box is a partial transform ordo cannot carry.
-  const custom = (attrs.customAttributes ?? attrs.custom_attributes ?? []) as Msg[];
-  if (
-    custom.some(
-      (c) =>
-        c.capitalization &&
-        c.capitalization !== 'CAPITALIZATION_NONE' &&
-        c.capitalization !== cap &&
-        c.capitalization !== 'CAPITALIZATION_SMALL_CAPS',
-    )
-  )
-    skip(ctx, 'capitalization of part of a text');
-  const tr = t.transform as string | undefined;
-  if (tr && tr !== 'TRANSFORM_NONE')
-    skip(ctx, `text transform ${tr.replace('TRANSFORM_', '').toLowerCase().replace(/_/g, ' ')}`);
-  return { allCaps };
-}
-
-function textObjectFrom(el: Msg, size: SlideSize, ctx: Ctx): TextObject | null {
-  const t = el.text as Msg;
-  const rtf = t.rtfData as Uint8Array | undefined;
-  if (!rtf || rtf.length === 0) return null;
-  const parsed = parseRtf(rtf);
-  const scale = slideScale(size).s;
-  const attrs = (t.attributes ?? {}) as Msg;
-  const font = (attrs.font ?? {}) as Msg;
-  if (parsed.plain) approx(ctx, 'plain-text (non-RTF) elements imported with the attribute style only');
-  const { allCaps } = noteTextTransforms(t, attrs, ctx);
-  const text = parsed.text;
-
-  const base = DEFAULT_THEME.textBoxDefaults;
-  const nameFromRtf = parsed.fontName ? splitFontName(parsed.fontName) : undefined;
-  const nameFromAttrs = typeof font.name === 'string' && font.name ? splitFontName(font.name) : undefined;
-  const family =
-    (typeof font.family === 'string' && font.family) || nameFromRtf?.family || nameFromAttrs?.family;
-  const weight = font.bold || parsed.bold ? 700 : (nameFromRtf?.weight ?? nameFromAttrs?.weight ?? 400);
-  const italic = !!(font.italic || parsed.italic || nameFromRtf?.italic || nameFromAttrs?.italic);
-  const sizePt = parsed.fontSizePt ?? (typeof font.size === 'number' ? font.size : undefined);
-  const color = parsed.color ?? colorOf(attrs.textSolidFill) ?? base.color;
-  const paraAlign = PARA_ALIGN[(attrs.paragraphStyle as Msg | undefined)?.alignment as string];
-  const style: TextStyle = {
-    ...base,
-    fontFamily: family || base.fontFamily,
-    fontWeight: weight,
-    fontStyle: italic ? 'italic' : 'normal',
-    fontSizePx: sizePt ? Math.round(sizePt * scale * 100) / 100 : base.fontSizePx,
-    color,
-    align: parsed.align ?? paraAlign ?? (parsed.plain ? 'center' : 'left'),
-    valign: VALIGN[t.verticalAlignment as string] ?? 'top',
-    padding: 0,
-    outline: undefined,
-    shadow: undefined,
-    transform: allCaps ? 'uppercase' : 'none',
-  };
-
-  const uStyle = (attrs.underlineStyle ?? attrs.underline_style) as Msg | undefined;
-  if ((uStyle?.style && uStyle.style !== 'STYLE_NONE' && uStyle.style !== 0) || uStyle?.enable === true) {
-    style.underline = true;
-  }
-
-  const sb = t.scaleBehavior as string | number | undefined;
-  if (
-    sb === 'SCALE_BEHAVIOR_SCALE_FONT_DOWN' ||
-    sb === 'SCALE_BEHAVIOR_SCALE_FONT_UP_DOWN' ||
-    sb === 'SCALE_BEHAVIOR_SCALE_FONT_UP_OR_DOWN' ||
-    sb === 2 ||
-    sb === 4
-  ) {
-    style.autofit = 'shrink';
-  }
-  const para = attrs.paragraphStyle as Msg | undefined;
-  if (typeof para?.lineHeightMultiple === 'number' && para.lineHeightMultiple > 0)
-    style.lineHeight = Math.round(para.lineHeightMultiple * 1.2 * 100) / 100;
-  // The RTF's own paragraph spacing wins. Cocoa's \slN\slmult1 and lineHeightMultiple are multiples of
-  // single spacing (1.2 × fontSizePx in Ordo's line model).
-  if (parsed.lineSpacing) style.lineHeight = Math.round(parsed.lineSpacing * 1.2 * 100) / 100;
-  if (typeof attrs.kerning === 'number' && attrs.kerning !== 0)
-    style.letterSpacing = Math.round(attrs.kerning * scale * 100) / 100;
-
-  const margins = t.margins as Msg | undefined;
-  const hPad = parsed.plain ? 0 : 5;
-  const padL = Math.round(((margins?.left ?? 0) + hPad) * scale * 100) / 100;
-  const padR = Math.round(((margins?.right ?? 0) + hPad) * scale * 100) / 100;
-  const padT = Math.round((margins?.top ?? 0) * scale * 100) / 100;
-  const padB = Math.round((margins?.bottom ?? 0) * scale * 100) / 100;
-  const hasMargins = padL > 0 || padR > 0 || padT > 0 || padB > 0;
-  const isAsymmetric = padL !== padR || padL !== padT || padL !== padB;
-  if (isAsymmetric && hasMargins) {
-    style.insets = { l: padL, t: padT, r: padR, b: padB };
-    style.padding = 0;
-  } else if (hasMargins) {
-    style.padding = padL;
-  }
-
-  const extraLeadingPx =
-    ((typeof para?.lineSpacing === 'number' && para.lineSpacing > 0 ? para.lineSpacing : parsed.leadingPt) ??
-      0) * scale;
-  if (extraLeadingPx > 0 && (text.includes('\n') || !!(el.textLineMask as Msg | undefined)?.enabled)) {
-    if (style.insets) {
-      style.insets.b = Math.round((style.insets.b + extraLeadingPx) * 100) / 100;
-    } else {
-      const p = style.padding ?? 0;
-      style.insets = { l: p, t: p, r: p, b: Math.round((p + extraLeadingPx) * 100) / 100 };
-      style.padding = 0;
-    }
-  }
-
-  const parsedSpans = (parsed as { spans?: RtfSpanLike[] }).spans;
-  let runs: TextRun[] | undefined;
-  const hasMultipleSpans = !!(parsedSpans && parsedSpans.length > 1);
-  const singleSpanHasSpecial = !!(
-    parsedSpans &&
-    parsedSpans.length === 1 &&
-    (parsedSpans[0]!.underline ||
-      parsedSpans[0]!.strike ||
-      parsedSpans[0]!.baseline ||
-      parsedSpans[0]!.highlight ||
-      parsedSpans[0]!.caps === 'small')
-  );
-  if (hasMultipleSpans || singleSpanHasSpecial) {
-    runs = [];
-    for (const span of parsedSpans!) {
-      const start = Math.max(0, Math.min(text.length, span.start));
-      const end = Math.max(0, Math.min(text.length, span.end));
-      if (end <= start) continue;
-      const run: TextRun = { start, end };
-      if (span.fontName) {
-        const split = splitFontName(span.fontName);
-        if (split.family && split.family !== style.fontFamily) {
-          run.fontFamily = split.family;
-        }
-        const spanWeight = span.bold ? 700 : (split.weight ?? 400);
-        if (spanWeight !== style.fontWeight) {
-          run.fontWeight = spanWeight;
-        }
-        const spanItalic = !!(span.italic || split.italic);
-        const runStyle = spanItalic ? 'italic' : 'normal';
-        if (runStyle !== (style.fontStyle ?? 'normal')) {
-          run.fontStyle = runStyle;
-        }
-      } else {
-        if (span.bold !== undefined) {
-          const spanWeight = span.bold ? 700 : 400;
-          if (spanWeight !== style.fontWeight) {
-            run.fontWeight = spanWeight;
-          }
-        }
-        if (span.italic !== undefined) {
-          const runStyle = span.italic ? 'italic' : 'normal';
-          if (runStyle !== (style.fontStyle ?? 'normal')) {
-            run.fontStyle = runStyle;
-          }
-        }
-      }
-
-      if (typeof span.fontSizePt === 'number' && style.fontSizePx > 0) {
-        const sizeScale = Math.round(((span.fontSizePt * scale) / style.fontSizePx) * 1000) / 1000;
-        if (Math.abs(sizeScale - 1) > 0.005) {
-          run.sizeScale = sizeScale;
-        }
-      }
-
-      if (span.color && !colorsEqual(span.color, style.color)) {
-        run.color = span.color;
-      }
-      if (span.highlight) {
-        run.highlight = span.highlight;
-      }
-      if (span.underline && !style.underline) {
-        run.underline = true;
-      }
-      if (span.strike) {
-        run.strike = true;
-      }
-      if (typeof span.baseline === 'number' && span.baseline !== 0) {
-        run.baseline = Math.max(-1, Math.min(1, span.baseline));
-      }
-      if (span.caps && span.caps !== 'none') {
-        run.caps = span.caps;
-      }
-      if (typeof span.letterSpacingPt === 'number' && span.letterSpacingPt !== 0) {
-        run.letterSpacing = Math.round(span.letterSpacingPt * scale * 100) / 100;
-      }
-      if (typeof span.strokeWidth === 'number' && span.strokeWidth !== 0) {
-        const pct =
-          Math.abs(span.strokeWidth) > 5 ? Math.abs(span.strokeWidth) / 20 : Math.abs(span.strokeWidth);
-        run.outline = {
-          width: Math.max(
-            1,
-            Math.round(
-              ((pct / 100) * (span.fontSizePt ? span.fontSizePt * scale : style.fontSizePx) +
-                Number.EPSILON) *
-                10,
-            ) / 10,
-          ),
-          color: span.strokeColor ?? { r: 0, g: 0, b: 0, a: 1 },
-        };
-      }
-      runs.push(run);
-    }
-  }
-
-  const customAttrs = (attrs.customAttributes ?? attrs.custom_attributes ?? []) as Msg[];
-  for (const ca of customAttrs) {
-    if (ca.capitalization === 'CAPITALIZATION_SMALL_CAPS' && !allCaps) {
-      const range = (ca.range ?? {}) as Msg;
-      const caStart = Math.max(0, Math.min(text.length, Number(range.start ?? 0)));
-      const caEnd = Math.max(caStart, Math.min(text.length, Number(range.end ?? text.length)));
-      if (caEnd > caStart) {
-        if (runs && runs.length > 0) {
-          let overlapped = false;
-          for (const run of runs) {
-            if (Math.max(run.start, caStart) < Math.min(run.end, caEnd)) {
-              run.caps = 'small';
-              overlapped = true;
-            }
-          }
-          if (!overlapped) {
-            runs.push({ start: caStart, end: caEnd, caps: 'small' });
-            runs.sort((a, b) => a.start - b.start);
-          }
-        } else {
-          runs = [{ start: caStart, end: caEnd, caps: 'small' }];
-        }
-      }
-    }
-  }
-
-  if (runs && runs.length > 0) {
-    // runs emitted, no fallback logged
-  } else if (parsed.styleRuns > 1) {
-    ctx.rtfMixed++;
-    approx(ctx, 'mixed character styles (imported with the first style)');
-  }
-
-  const numParas = text.split('\n').length;
-  const hasBullets = parsed.hasBulletList || !!(attrs.paragraphStyle as Msg | undefined)?.textList?.isEnabled;
-  const parsedParas = (parsed as { paras?: RtfParaLike[] }).paras;
-  const hasParasData = !!(parsedParas && parsedParas.length === numParas);
-  const needsParas =
-    (extraLeadingPx > 0 && (numParas > 1 || !!(el.textLineMask as Msg | undefined)?.enabled)) ||
-    hasBullets ||
-    (hasParasData &&
-      parsedParas.some(
-        (p) =>
-          (p.align && p.align !== style.align) ||
-          p.spaceBeforePt ||
-          p.spaceAfterPt ||
-          p.indentPt ||
-          p.firstLinePt ||
-          p.isBullet,
-      ));
-
-  let paras: (TextPara | null)[] | undefined;
-  if (needsParas) {
-    const paraIndent =
-      Math.round(
-        (parsed.indentPt ?? (typeof para?.headIndent === 'number' ? para.headIndent : 41)) * scale * 100,
-      ) / 100;
-    const paraFirstLine = Math.round((parsed.firstLinePt ?? -paraIndent) * scale * 100) / 100;
-    const defaultSpaceAfter = extraLeadingPx > 0 ? Math.round(extraLeadingPx * 100) / 100 : undefined;
-
-    if (hasParasData) {
-      paras = parsedParas.map((rtfP) => {
-        const p: TextPara = {};
-        if (rtfP.align && rtfP.align !== style.align) {
-          p.align = rtfP.align;
-        }
-        if (typeof rtfP.spaceBeforePt === 'number' && rtfP.spaceBeforePt > 0) {
-          p.spaceBeforePx = Math.round(rtfP.spaceBeforePt * scale * 100) / 100;
-        }
-        const combinedSpaceAfter =
-          extraLeadingPx + (typeof rtfP.spaceAfterPt === 'number' ? rtfP.spaceAfterPt * scale : 0);
-        if (combinedSpaceAfter > 0) {
-          p.spaceAfterPx = Math.round(combinedSpaceAfter * 100) / 100;
-        } else if (defaultSpaceAfter !== undefined) {
-          p.spaceAfterPx = defaultSpaceAfter;
-        }
-        if (typeof rtfP.indentPt === 'number') {
-          p.indentPx = Math.round(rtfP.indentPt * scale * 100) / 100;
-          if (typeof rtfP.firstLinePt === 'number') {
-            p.firstLinePx = Math.round(rtfP.firstLinePt * scale * 100) / 100;
-          } else {
-            p.firstLinePx = -p.indentPx;
-          }
-        }
-        if (rtfP.isBullet || hasBullets) {
-          p.bullet = { char: rtfP.bulletChar || '•' };
-          if (p.indentPx === undefined) {
-            p.indentPx = paraIndent;
-            p.firstLinePx = paraFirstLine;
-          }
-        }
-        return Object.keys(p).length > 0 ? p : null;
-      });
-    } else {
-      paras = Array.from({ length: numParas }, () => {
-        const p: TextPara = {};
-        if (hasBullets) {
-          p.bullet = { char: '•' };
-          p.indentPx = paraIndent;
-          p.firstLinePx = paraFirstLine;
-        }
-        if (defaultSpaceAfter !== undefined) {
-          p.spaceAfterPx = defaultSpaceAfter;
-        }
-        return p;
-      });
-    }
-  } else if (parsed.spaceAfterPt && sizePt) {
-    style.lineHeight = Math.min(
-      10,
-      Math.round(((style.lineHeight ?? 1.2) + parsed.spaceAfterPt / sizePt) * 100) / 100,
-    );
-    approx(ctx, 'paragraph spacing (added to the line height)');
-  }
-
-  // Outline: Cocoa's stroke width is a percentage of the font size, in the attributes as is (-3) and in the
-  // RTF x20 (\strokewidth-60); negative means stroke and fill. Both give the same width.
-  const strokeEl = el.stroke as Msg | undefined;
-  if (typeof attrs.strokeWidth === 'number' && attrs.strokeWidth !== 0) {
-    const pct = Math.abs(attrs.strokeWidth);
-    style.outline = {
-      width: Math.max(1, Math.round(((pct / 100) * style.fontSizePx + Number.EPSILON) * 10) / 10),
-      color: colorOf(attrs.strokeColor) ?? { r: 0, g: 0, b: 0, a: 1 },
-    };
-  } else if (parsed.strokeWidth) {
-    const pct = Math.abs(parsed.strokeWidth) / 20;
-    style.outline = {
-      width: Math.max(1, Math.round(((pct / 100) * style.fontSizePx + Number.EPSILON) * 10) / 10),
-      color: parsed.strokeColor ?? { r: 0, g: 0, b: 0, a: 1 },
-    };
-  } else if (strokeEl?.enable && strokeEl.width > 0) {
-    // Element (box) stroke, not a text outline: logged if no backing box.
-    if (!el.fill?.enable) skip(ctx, 'text box borders');
-  }
-  style.shadow = shadowOf(t.shadow, scale);
-  if (!style.shadow && (el.shadow as Msg | undefined)?.enable && !el.fill?.enable && !strokeEl?.enable)
-    skip(ctx, 'text box shadows');
-
-  const box = scaleBox(el.bounds, size, el.rotation ?? 0);
-
-  if ((el.textLineMask as Msg | undefined)?.enabled) {
-    const mask = el.textLineMask as Msg;
-    const maskStyle = mask.maskStyle as string | number | undefined;
-    const styleStr: TextLineMask['style'] =
-      maskStyle === 'LINE_MASK_STYLE_LINE_WIDTH' || maskStyle === 1
-        ? 'lineWidth'
-        : maskStyle === 'LINE_MASK_STYLE_MAX_LINE_WIDTH' || maskStyle === 2
-          ? 'maxLineWidth'
-          : 'fullWidth';
-    const fillMsg = el.fill as Msg | undefined;
-    const grad = fillMsg?.enable && fillMsg.gradient ? gradientFrom(fillMsg.gradient as Msg) : undefined;
-    const fill = fillMsg?.enable ? (colorOf(fillMsg.color) ?? grad?.stops[0]?.color) : undefined;
-
-    if (fill || grad) {
-      style.lineMask = {
-        style: styleStr,
-        ...(typeof mask.heightOffset === 'number'
-          ? { heightOffsetPx: Math.round(mask.heightOffset * scale * 100) / 100 }
-          : {}),
-        ...(typeof mask.verticalOffset === 'number'
-          ? { vOffsetPx: Math.round(mask.verticalOffset * scale * 100) / 100 }
-          : {}),
-        ...(typeof mask.widthOffset === 'number'
-          ? { widthOffsetPx: Math.round(mask.widthOffset * scale * 100) / 100 }
-          : {}),
-        ...(typeof mask.horizontalOffset === 'number'
-          ? { hOffsetPx: Math.round(mask.horizontalOffset * scale * 100) / 100 }
-          : {}),
-        ...(fill ? { fill } : {}),
-        ...(grad ? { gradient: grad } : {}),
-      };
-
-      if (style.valign === 'middle') {
-        const maskBaseShift = Math.round(style.fontSizePx * 0.065 * 100) / 100;
-        if (maskBaseShift > 0) {
-          if (!style.insets) {
-            const p = style.padding ?? 0;
-            style.insets = { l: p, t: p, r: p, b: p };
-            style.padding = 0;
-          }
-          style.insets.t = Math.round((style.insets.t + 2 * maskBaseShift) * 100) / 100;
-          const nextVOff = Math.round(((style.lineMask.vOffsetPx ?? 0) - maskBaseShift) * 100) / 100;
-          style.lineMask.vOffsetPx = nextVOff;
-        }
-      }
-    }
-  }
-
-  if (
-    style.autofit === 'shrink' &&
-    style.valign === 'middle' &&
-    !style.lineMask &&
-    !text.includes('\n') &&
-    style.fontSizePx * 1.2 <= box.h * 0.92
-  ) {
-    const effPx = Math.min(style.fontSizePx, box.h * 0.65);
-    const fitShift = Math.round(effPx * 0.065 * 100) / 100;
-    if (!style.insets) {
-      const p = style.padding ?? 0;
-      style.insets = { l: p, t: p, r: p, b: p };
-      style.padding = 0;
-    }
-    if (box.h - style.insets.t - style.insets.b - 2 * fitShift >= effPx * 1.2) {
-      style.insets.t = Math.round((style.insets.t + 2 * fitShift) * 100) / 100;
-    }
-  }
-
-  const hasRichRuns = !!(runs && runs.length > 0);
-  const hasRichParas = !!(paras && paras.length > 0);
-  if (
-    !hasRichRuns &&
-    !hasRichParas &&
-    !style.lineMask &&
-    !style.fill &&
-    !style.autofit &&
-    style.valign === 'middle' &&
-    style.insets &&
-    style.insets.t === 0 &&
-    style.insets.b === 0 &&
-    style.insets.l === style.insets.r
-  ) {
-    style.padding = style.insets.l;
-    delete style.insets;
-  }
-
-  return {
-    id: newId(),
-    type: 'text',
-    box,
-    text,
-    style,
-    opacity: typeof el.opacity === 'number' ? el.opacity : 1,
-    ...(hasRichRuns ? { runs } : {}),
-    ...(paras ? { paras } : {}),
-  };
-}
-
 /** A rectangle, ellipse or polygon/bezier geometry with a solid fill, gradient and/or a stroke. */
-function shapeObjectFrom(el: Msg, size: SlideSize, _ctx: Ctx): ShapeObject | null {
+function shapeObjectFrom(el: Msg, size: SlideSize, ctx: Ctx): ShapeObject | null {
   const box = scaleBox(el.bounds, size, el.rotation ?? 0);
   const pathInfo = shapeGeomFromPath(el.path as Msg | undefined, box);
   if (!pathInfo) return null;
@@ -1100,7 +309,7 @@ function shapeObjectFrom(el: Msg, size: SlideSize, _ctx: Ctx): ShapeObject | nul
     type: 'shape',
     box,
     shape,
-    opacity: typeof el.opacity === 'number' ? el.opacity : 1,
+    opacity: opacityOf(el, ctx),
     radius,
     ...(geom ? { geom } : {}),
     ...(fill ? { fill } : {}),
@@ -1230,7 +439,7 @@ function imageObjectFrom(el: Msg, size: SlideSize, ctx: Ctx): ImageObject | null
     box,
     mediaId: id,
     fit,
-    opacity: typeof el.opacity === 'number' ? el.opacity : 1,
+    opacity: opacityOf(el, ctx),
     radius,
     ...(crop ? { crop } : {}),
     ...(mask ? { mask } : {}),
@@ -1290,6 +499,30 @@ export function mediaElementKind(
   if (m.element) for (const k of ['image', 'video', 'audio', 'liveVideo'] as const) if (m[k]) return k;
   return 'unknown';
 }
+
+/** Every ProPresenter text box carries a visibility link; only a link that replaces the words matters. */
+const contentLinks = (se: Msg) => ((se.dataLinks ?? []) as Msg[]).filter((l) => !l.visibilityLink);
+
+/**
+ * The words a data link gives an element, or null for its own. ProPresenter keeps the element's own text as it
+ * last was, which is often another service's.
+ */
+function linkedTextOf(se: Msg, sources: LinkSources, ctx: Ctx): LinkedText | null {
+  const links = contentLinks(se);
+  const toElement = links.find((l) => l.alternateText)?.alternateText as Msg | undefined;
+  if (!toElement) {
+    if (links.length) skip(ctx, 'linked text (timers, clocks, stage data) imported as last saved');
+    return null;
+  }
+  const link = sources.resolve(toElement);
+  if (link)
+    approx(ctx, 'text linked to another element imported as a copy (later changes to it do not follow)');
+  else skip(ctx, 'links to an element that is not on the slide (the text is as last saved)');
+  return link;
+}
+
+/** The schema's 1000 objects of a slide, less a backdrop and the shape an element's box adds. */
+const SLIDE_OBJECTS_MAX = 998;
 
 /** Map one cue to a slide (null when the cue has no slide). Background media from media actions. */
 function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
@@ -1373,17 +606,23 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   };
   const objects: SlideObject[] = [];
   let lyricObjectId: string | undefined;
-  for (const se of (base?.elements ?? []) as Msg[]) {
+  /** The lyrics are the first text that is the slide's own; a copy of another element's words is a stand-in. */
+  let lyricIsCopy = false;
+  const elements = (base?.elements ?? []) as Msg[];
+  const sources = new LinkSources(elements);
+  for (const se of elements) {
     const el = se.element as Msg | undefined;
     if (!el) continue;
+    if (objects.length >= SLIDE_OBJECTS_MAX) {
+      skip(ctx, 'slides with more elements than a slide holds (the rearmost left out)');
+      break;
+    }
     if (se.buildIn || se.buildOut || (se.childBuilds?.length ?? 0) > 0) skip(ctx, 'builds and animations');
-    // Every ProPresenter text box carries a visibility link; only a link that replaces the words matters.
-    const links = ((se.dataLinks ?? []) as Msg[]).filter((l) => !l.visibilityLink);
-    if (links.length) skip(ctx, 'linked text (timers, clocks, stage data) imported as last saved');
     if (el.hidden) {
       skip(ctx, 'hidden elements');
       continue;
     }
+    const link = linkedTextOf(se, sources, ctx);
     // A picture is an element whose fill is media. ProPresenter gives most elements a text block too,
     // usually empty: the picture is kept, and the text only when it has words.
     const hasMedia = !!(el.fill as Msg | undefined)?.media;
@@ -1391,30 +630,32 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
       const io = imageObjectFrom(el, size, ctx);
       if (io) objects.push(io);
     }
-    if (el.text?.rtfData?.length) {
-      const to = textObjectFrom(el, size, ctx);
-      const hasVisibleText = to && /[^\s\u200b-\u200d\ufeff]/.test(to.text);
-      if (to && hasVisibleText && (!hasMedia || hasVisibleText)) {
-        delete to.style.fill;
+    if (el.text?.rtfData?.length || link) {
+      const to = textObjectFrom(el, size, ctx, {
+        link,
+        scroller: se.textScroller as Msg | undefined,
+        live: !link && contentLinks(se).length > 0,
+      });
+      const fillMsg = el.fill as Msg | undefined;
+      const strokeMsg = el.stroke as Msg | undefined;
+      const maskEnabled = !!(el.textLineMask as Msg | undefined)?.enabled;
+      if (to) {
         objects.push(to);
-        const fillMsg = el.fill as Msg | undefined;
-        const strokeMsg = el.stroke as Msg | undefined;
         const hasBoxPaint =
           !hasMedia && (fillMsg?.enable || (strokeMsg?.enable && (strokeMsg.width ?? 0) > 0));
-        const maskEnabled = !!(el.textLineMask as Msg | undefined)?.enabled;
         if (hasBoxPaint && !maskEnabled) {
           const so = shapeObjectFrom(el, size, ctx);
           if (so) objects.push(so);
         }
-        if (!lyricObjectId) lyricObjectId = to.id;
+        if (!lyricObjectId || (lyricIsCopy && !link)) {
+          lyricObjectId = to.id;
+          lyricIsCopy = !!link;
+        }
         continue;
       }
       if (hasMedia) {
         continue;
       }
-      const fillMsg = el.fill as Msg | undefined;
-      const strokeMsg = el.stroke as Msg | undefined;
-      const maskEnabled = !!(el.textLineMask as Msg | undefined)?.enabled;
       if (!maskEnabled && (fillMsg?.enable || strokeMsg?.enable)) {
         const so = shapeObjectFrom(el, size, ctx);
         if (so) objects.push(so);
@@ -1461,14 +702,14 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
     origin: { src: 'pro7', role: 'bg' },
   });
   if (base?.drawsBackgroundColor) {
-    const c = colorOf(base.backgroundColor as Msg | undefined) ?? { r: 0, g: 0, b: 0, a: 1 };
+    const c = backdropColorOf(base.backgroundColor as Msg | undefined);
     if (c.a > 0) objects.unshift(backdrop(c));
   } else if (docBackground?.isEnabled) {
     if (docBackground.gradient) {
       const grad = gradientFrom(docBackground.gradient as Msg);
       if (grad?.stops[0]) objects.unshift(backdrop(grad.stops[0].color, grad));
     } else if (docBackground.color) {
-      const c = colorOf(docBackground.color as Msg | undefined) ?? { r: 0, g: 0, b: 0, a: 1 };
+      const c = backdropColorOf(docBackground.color as Msg | undefined);
       if (c.a > 0) objects.unshift(backdrop(c));
     }
   }
@@ -1497,6 +738,8 @@ export type Pro7PresentationResult = {
   /** ProPresenter arrangement UUID to ordo arrangement id. */
   arrangementIds: Map<string, string>;
   arrangementNames: Map<string, string>;
+  /** The font families of its text. */
+  fonts: Pro7FontUse[];
 };
 
 /** Map a decoded rv.data.Presentation to an ordo presentation. */
@@ -1517,7 +760,9 @@ export function mapPresentation(
     media: opts.media,
     skipped: new Map(),
     approximated: new Map(),
-    rtfMixed: 0,
+    fonts: new FontUsage(),
+    cut: new Set(),
+    byProPresenter: (doc.applicationInfo as Msg | undefined)?.application === 'APPLICATION_PROPRESENTER',
     clearsBackground: new WeakSet(),
   };
   const cuesById = new Map<string, Msg>();
@@ -1643,9 +888,8 @@ export function mapPresentation(
   if (typeof key === 'string' && key) meta.key = key;
   if (typeof doc.category === 'string' && doc.category) meta.tags.push(doc.category);
 
-  if (ctx.rtfMixed > 0) {
-    note(ctx, 'info', `${ctx.rtfMixed} text element(s) had mixed styles; the first run's style was used`);
-  }
+  const cut = allSlides.flatMap((s, i) => (s.objects.some((o) => ctx.cut.has(o.id)) ? [i + 1] : []));
+  if (cut.length) note(ctx, 'info', cutNote(cut));
   for (const [what, count] of ctx.approximated) note(ctx, 'info', `${what} (${count})`);
   for (const [what, count] of ctx.skipped) note(ctx, 'info', `skipped ${what} (${count})`);
 
@@ -1675,6 +919,7 @@ export function mapPresentation(
     cueCount: Array.isArray(doc.cues) ? doc.cues.length : 0,
     arrangementIds,
     arrangementNames,
+    fonts: ctx.fonts.list(),
   };
 }
 
@@ -1710,6 +955,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   const media = new MediaResolver(files);
   const presentations: Presentation[] = [];
   const refs: PresRef[] = [...(opts.refs ?? [])];
+  const fonts = new FontUsage();
   const paths = [...files.keys()].sort();
 
   for (const path of paths) {
@@ -1760,6 +1006,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
         exportCompat: opts.exportCompat,
       });
       presentations.push(result.presentation);
+      fonts.merge(result.fonts);
       refs.push({
         path,
         id: result.presentation.id,
@@ -1818,6 +1065,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     log,
     protoVersion: PRO7_PROTO_VERSION,
     refs,
+    fonts: fonts.list(),
   };
 }
 

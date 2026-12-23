@@ -69,6 +69,8 @@
   not found on disk, macros, timers, looks and stage layouts, audio routing.
 - Import runs on the hub from an uploaded zip or from a NAS folder path, and shows
   progress and the log in the operator app.
+- Fonts the text uses that the hub does not have are named once each on the import's card, with an upload and,
+  where Google Fonts has the family, a download that starts only when it is clicked.
 
 ### SongSelect
 

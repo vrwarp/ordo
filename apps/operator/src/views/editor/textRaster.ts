@@ -27,10 +27,11 @@ export function textDensity(o: TextObject, screen: number): number {
 /**
  * The cache key of a text object's raster: its box size, the image and font tick, the density, the font
  * generation (a font that loads later gives the rich engine a new generation and so a new raster) and the glyph
- * painters' (B3 WordArt: the warp painter loaded after a first, flat raster gives a new one).
+ * painters' (B3 WordArt: the warp painter loaded after a first, flat raster gives a new one). A clipped box is drawn whole while `editing`.
  */
-export function textRasterKey(o: TextObject, tick: number, density: number): string {
-  return `${o.box.w}x${o.box.h}:${tick}:${density}:${currentFontEnv().generation}:${glyphPaintersGeneration()}`;
+export function textRasterKey(o: TextObject, tick: number, density: number, editing = false): string {
+  const whole = editing && o.style.overflow === 'clip' ? ':whole' : '';
+  return `${o.box.w}x${o.box.h}:${tick}:${density}:${currentFontEnv().generation}:${glyphPaintersGeneration()}${whole}`;
 }
 
 const flatCopies = new WeakMap<TextObject, TextObject>();

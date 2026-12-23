@@ -173,3 +173,29 @@ describe('scoreInk', () => {
     expect(() => scoreInk(small, small)).toThrow(/1920×1080/);
   });
 });
+
+describe('faint text on an opaque ground', () => {
+  const ground = () => rect(blank(), 0, 0, W, H, [40, 40, 40]);
+  const faint = (d: number, dx = 0) => rect(ground(), 400 + dx, 300, 300, 60, [40, 40 + d, 40 + d]);
+
+  it('is ink when nothing on the slide is stronger, and scored like any other', () => {
+    expect(scoreInk(faint(20), faint(20), ground())?.score).toBeCloseTo(1);
+    expect(scoreInk(faint(20), ground(), ground())?.score).toBe(0);
+    // One side a little below the usual threshold, the other a little above it.
+    expect(scoreInk(faint(26), faint(22), ground())!.score).toBeGreaterThan(0.8);
+    expect(scoreInk(faint(20), faint(20, 280), ground())!.score).toBeLessThan(0.3);
+  });
+  it('is not an edge of the ground drawn a little to the side', () => {
+    const icon = (level: number) => {
+      const p = rect(ground(), 800, 400, 280, 280, [104, 104, 104]);
+      return rect(p, 798, 400, 2, 280, [level, level, level]);
+    };
+    expect(scoreInk(icon(70), icon(40), icon(40))).toBeUndefined();
+  });
+  it('is not ink beside strong text, nor when it is noise', () => {
+    const strong = rect(ground(), 100, 100, 200, 60, WHITE);
+    const more = rect(rect(ground(), 100, 100, 200, 60, WHITE), 900, 800, 200, 60, [40, 55, 55]);
+    expect(scoreInk(strong, more, ground())!.refBox).toEqual(scoreInk(strong, more, ground())!.candBox);
+    expect(scoreInk(faint(4), ground(), ground())).toBeUndefined();
+  });
+});

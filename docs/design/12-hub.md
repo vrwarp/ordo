@@ -518,6 +518,14 @@ by the route and again by the job, as the zip and folder readers treat a file th
 document), and a single NAS `.pro` takes the media of its folder (design/20 "ProPresenter"). `tmp/` is wiped at
 startup: everything in it belongs to a job that is re-queued anyway.
 
+`pro7-import` compares the font families its text uses (`Pro7ImportResult.fonts`, summed over the batches) with
+the library's (`src/pro7Fonts.ts`). A family without its own face or a metric-compatible fallback that draws it (the first of a box's fallbacks the library has, for its runs too)
+gets one `[warn]` line per import, with the fonts named, how many text boxes ask for it and what draws them; one
+with such a fallback (Liberation Serif for Times New Roman) only an `[info]` line. The job's result lists at
+most 20 of them, the most used first: `missingFonts` (`missingFontsMore` counts the rest), and `googleFonts`, those of them in the bundled Google list,
+in its spelling. Nothing is downloaded: the import card offers `POST /fonts/google`. The fields are absent
+when the importer reported no families.
+
 ## Service cache manifest
 
 On `goLive`, the hub walks the resolved playlist: every presentation's media (backgrounds,
