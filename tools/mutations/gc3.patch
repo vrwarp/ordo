@@ -3,14 +3,14 @@ Run: pnpm mutate gc3 -- npx vitest run packages/renderer/src/go-guard.test.ts
 Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a GO the link received between frames drops the older flip before the next frame flips it \(never drawn\)
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index cbd2a40..caa08b8 100644
+index 8ccab6dd..d01532eb 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -564,7 +564,6 @@ export class RenderEngine {
+@@ -730,7 +730,6 @@ export class RenderEngine {
      this.inputs.now = now;
      const g = this.host.goGuard;
      // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
 -    if (g) g.apply();
-     const cp = g !== undefined && this.checkpointIfFlips();
-     this.tickFrame(now, frameMs);
-     const c = this.compositor;
+     // close-016 leak: a picture that arrived while the uploader was busy is copied to the GPU now if it is ready (one a
+     // frame, outside the frame's checkpoint).
+     // close-016 leak check: a lost GPU put the memory bitmaps back in place of its copies: the frame is drawn again.
