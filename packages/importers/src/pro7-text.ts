@@ -12,7 +12,7 @@ import { faceMetricsPx, naturalLineHeight } from './face-metrics.ts';
 import { drawnWeight, fallbackFontsOf, fontNameOf } from './fontname.ts';
 import { approx, type Ctx, skip } from './pro7-context.ts';
 import { scaleBox, type SlideSize, slideScale } from './pro7-geometry.ts';
-import { probablyCut } from './pro7-overflow.ts';
+import { probablyCut, trimBar } from './pro7-overflow.ts';
 import { colorOf, gradientFrom, middleColor, outlineFrom, sameColor, shadowOf } from './pro7-paint.ts';
 import {
   type LinkedText,
@@ -190,7 +190,9 @@ export function textObjectFrom(
   };
   // Text linked to a timer or a clock is not what is shown.
   const grows = t.scaleBehavior === 'SCALE_BEHAVIOR_ADJUST_CONTAINER_HEIGHT';
-  if (!opts.live && probablyCut(o, own, grows, lines.asc + lines.desc + lines.gap)) ctx.cut.add(o.id);
+  const natural = lines.asc + lines.desc + lines.gap;
+  if (!opts.live && probablyCut(o, own, grows, natural)) ctx.cut.add(o.id);
+  trimBar(o, own, grows, natural);
   return o;
 }
 

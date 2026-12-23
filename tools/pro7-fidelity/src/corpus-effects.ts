@@ -6,8 +6,8 @@ import type { RgbaImage } from './types.ts';
  * Synthetic decks for what the first corpus left out (2026-11-13 review of #20): text boxes, line masks,
  * rounded pictures and picture shadows and feathers. Font-free like the rest of the corpus: text is drawn in
  * the colour of the box or strap behind it (or is a single dot), so only the box and strap geometry count,
- * whatever face the machine's fontconfig picks; a full-width line mask is made taller than the slide (its
- * height offset), so its strap is a band whatever the line's baseline. The references restate ordo's own
+ * whatever face the machine's fontconfig picks; a full-width line mask is made much taller than its box (its
+ * height offset), which cuts it as in ProPresenter, so its strap fills the box's height whatever the line's baseline. The references restate ordo's own
  * drawing conventions (a regression check, not agreement with ProPresenter): a shape's stroke centred on
  * its outline, a line mask's strap the box width plus its width offset and moved by its horizontal offset,
  * a gradient over the object box, and LibreOffice's effect semantics that shapes and pictures share
@@ -278,16 +278,17 @@ function textAndMasks(): EffectsDeck {
     { rgb: CREAM, alpha: inBox },
     { rgb: RED, alpha: ring },
   ]);
-  // A strap from the box's x less half the width offset, moved by the horizontal offset, over every row.
+  // A strap from the box's x less half the width offset, moved by the horizontal offset, as tall as the box.
   const strapX = band.x - 80 / 2 + 20;
   // The share of pixel column [x, x + 1) the strap [x0, x0 + w) covers.
   const strap = (x0: number, w: number) => (x: number) =>
     Math.max(0, Math.min(x + 1, x0 + w) - Math.max(x, x0));
+  const rows = (y: number) => (y >= band.y && y < band.y + band.h ? 1 : 0);
   const solid = strap(strapX, band.w + 80);
-  const ref3 = compose(DARK, [{ rgb: BLUE, alpha: (x) => solid(x) }]);
+  const ref3 = compose(DARK, [{ rgb: BLUE, alpha: (x, y) => solid(x) * rows(y) }]);
   const plain = strap(band.x, band.w);
-  const ref4 = makePng(W, H, (x) => {
-    const a = plain(x);
+  const ref4 = makePng(W, H, (x, y) => {
+    const a = plain(x) * rows(y);
     // The gradient over the object box, left to right.
     const t = Math.max(0, Math.min(1, (x + 0.5 - band.x) / band.w));
     const g: Rgb = [220 + (60 - 220) * t, 60, 60 + (220 - 60) * t];

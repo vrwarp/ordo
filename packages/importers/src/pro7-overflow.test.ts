@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { importPro7 } from './index.ts';
-import { cutNote, probablyCut } from './pro7-overflow.ts';
+import { cutNote, probablyCut, trimBar } from './pro7-overflow.ts';
 import { textWidthEm } from './text-width.ts';
 
 /** A text of 100 px letters in lines of 120 px, in the middle of a box 1000 px wide. */
@@ -124,6 +124,52 @@ describe('the note', () => {
   });
 });
 
+/** The bar as the renderer places it (text/paint.ts) behind the one line of `o`, set in the middle of its box. */
+const bar = (o: TextObject) => {
+  const m = o.style.lineMask!;
+  const h = 1.2 * o.style.fontSizePx + (m.heightOffsetPx ?? 0);
+  const ins = o.style.insets!;
+  const middle = o.box.y + (o.box.h + ins.t - ins.b) / 2 + (m.vOffsetPx ?? 0);
+  return { top: middle - h / 2, bottom: middle + h / 2 };
+};
+
+describe('the bar behind a single line', () => {
+  const masked = (body: string, mask: object, style: object = {}, box: object = {}) =>
+    text(body, { lineMask: { style: 'lineWidth', ...mask }, ...style }, box);
+  const trimmed = (o: TextObject, grows = false) => {
+    trimBar(o, o.box, grows, 120);
+    return bar(o);
+  };
+
+  it('is cut to the box, or to one line of an element as tall as its text', () => {
+    // The box is 130 px from 200, the line 120 px in its middle.
+    expect(trimmed(masked('one', { heightOffsetPx: 40 }))).toEqual({ top: 200, bottom: 330 });
+    expect(trimmed(masked('one', { heightOffsetPx: 40 }), true)).toEqual({ top: 205, bottom: 325 });
+    // Only the side that sticks out.
+    const low = trimmed(masked('one', { vOffsetPx: 20 }), true);
+    expect(low.top).toBeCloseTo(225, 1);
+    expect(low.bottom).toBeCloseTo(325, 1);
+  });
+
+  it('keeps a bar that fits, or that lies behind words shown whole on purpose', () => {
+    for (const o of [
+      masked('one', { heightOffsetPx: -30, vOffsetPx: 5 }),
+      masked('one\ntwo', { heightOffsetPx: 40 }),
+      masked('Everything that has breath praise the Lord', { heightOffsetPx: 40 }),
+      masked('one', { heightOffsetPx: 40 }, {}, { h: 60 }),
+      masked('one', { heightOffsetPx: 40 }, { autofit: 'shrink' }),
+      masked('one', { heightOffsetPx: 40 }, { wrap: false, overflow: 'clip' }),
+    ]) {
+      const before = structuredClone(o);
+      trimmed(o);
+      expect(o).toEqual(before);
+    }
+    const none = text('one');
+    expect(() => trimBar(none, none.box, true, 120)).not.toThrow();
+    expect(none.style.lineMask).toBeUndefined();
+  });
+});
+
 const REF = join(import.meta.dirname, '../../../reference/propresenter/files');
 describe.skipIf(!existsSync(REF))('on ProPresenter files with pictures to compare', () => {
   const notes = (file: string) =>
@@ -144,5 +190,24 @@ describe.skipIf(!existsSync(REF))('on ProPresenter files with pictures to compar
     expect(notes("grace-bible/Firm Foundation (He Won't).pro")).toEqual([]);
     expect(notes('grace-bible/Psalm 66 (You Are Great).pro')).toEqual([]);
     expect(notes('j-omega/Libraries/Songs/In Christ Alone.pro')).toEqual([]);
+  });
+
+  it('trims the bar of a one-line lyric as the picture shows it, and leaves two lines theirs', () => {
+    const file = "tochyjoe/DCHQ Songs v2 work/out/batch-10/Here's My Victory Dance (Pantocrato).pro";
+    const { presentations } = importPro7(
+      new Map([['a.pro', new Uint8Array(readFileSync(join(REF, file)))]]),
+      { exportCompat: true },
+    );
+    const texts = presentations[0]!.sections
+      .flatMap((s) => s.slides)
+      .flatMap((s) => s.objects) as TextObject[];
+    const lyric = (words: RegExp) => texts.find((o) => o.type === 'text' && words.test(o.text))!;
+    // Slide 27: the picture has the bar from 211 to 250.
+    const one = bar(lyric(/^He's my victory$/));
+    expect(one.top).toBeCloseTo(211, 0);
+    expect(Math.abs(one.bottom - 249.5)).toBeLessThan(1);
+    // Slide 5: each bar as tall as the file has it, 58 px.
+    const two = lyric(/^Here's my victory shout\n/i).style;
+    expect(1.2 * two.fontSizePx + two.lineMask!.heightOffsetPx!).toBeGreaterThan(57);
   });
 });

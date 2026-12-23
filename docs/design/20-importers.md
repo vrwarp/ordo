@@ -98,6 +98,9 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     on every engine, WebKit too).
   - Text line masks (`textLineMask`) support `fullWidth`, `lineWidth`, and `maxLineWidth` styles with solid
     or gradient fills and horizontal/vertical/width/height offsets.
+    Behind a single line the bar is trimmed to what ProPresenter shows of it (the element's box, or one natural line
+    of an element as tall as its text); behind several lines, whose words ProPresenter would cut too, it stays whole
+    (`trimBar`).
   - ProPresenter text elements with empty RTF (`!maskEnabled`) route to `ShapeObject` when they carry a
     fill or stroke, preserving background gradient overlays, accent bars, and divider lines.
   - Foreground media elements become `ImageObject` supporting non-rectangular `ImageObject.mask` (from

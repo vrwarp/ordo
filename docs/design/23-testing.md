@@ -473,7 +473,7 @@ The harness produces:
   `corpus-effects.ts`; 0.9987, and 0.9198 with a prepared picture's soft edge weighed as a shape's): 12 of the
   22 feature tags. It is enforced in CI on every run. The suite is
   font-free: text is drawn in the colour of the box or strap behind it (or is one dot), and a line mask is
-  made taller than the slide, so only box and strap geometry count whatever face fontconfig picks. Its
+  made far taller than its box, which cuts it, so only box and strap geometry count whatever face fontconfig picks. Its
   references are computed from ordo's own drawing conventions (a stroke centred on the outline, a strap
   the box width plus its offsets, LibreOffice's shadow σ = blur/√6 and eroded, blurred soft edge), so it
   is a regression check of the importer and the renderer, not a measure of agreement with ProPresenter;

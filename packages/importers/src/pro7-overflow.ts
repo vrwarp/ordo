@@ -6,6 +6,8 @@ import { textWidthEm } from './text-width.ts';
  * says where to look. It is an estimate: the importer has no fonts, so where the lines break is a guess.
  */
 
+const px = (v: number) => Math.round(v * 100) / 100 || 0;
+
 /** Ink of a line above and below its baseline, in ems: capitals, and letters like g and p. */
 const CAPS = 0.72;
 const DESCENDERS = 0.21;
@@ -111,6 +113,36 @@ export function probablyCut(o: TextObject, box: Box, grows: boolean, natural: nu
   const view = height - pitch(lines[0]!) + natural;
   const middle = box.y + box.h / 2;
   return top < middle - view / 2 || bottom > middle + view / 2;
+}
+
+/**
+ * Trim the bar behind a single line to what ProPresenter shows of it, as `probablyCut` places both: the view, one line
+ * tall, of an element that `grows`, else the element's box. Lines of lyrics are never cut, so a bar behind several keeps
+ * the height the file gives it, and so does one whose words stick out as well.
+ */
+export function trimBar(o: TextObject, box: Box, grows: boolean, natural: number): void {
+  const s = o.style;
+  const mask = s.lineMask;
+  // Shrunk text has its size, and a scrolling line its cut, only when it is drawn.
+  if (!mask || s.autofit === 'shrink' || s.overflow === 'clip') return;
+  const lines = linesOf(o);
+  if (lines.length !== 1 || probablyCut(o, box, grows, natural)) return;
+  const size = lines[0]!.size;
+  const pitch = size * s.lineHeight;
+  const ins = s.insets!;
+  const free = o.box.h - ins.t - ins.b - pitch;
+  const y = o.box.y + ins.t + (s.valign === 'middle' ? free / 2 : s.valign === 'bottom' ? free : 0);
+  // As the renderer draws it (text/paint.ts): 1.2 of the size tall, from 0.9 above the baseline, plus the offsets.
+  const h = 1.2 * size + (mask.heightOffsetPx ?? 0);
+  const v = mask.vOffsetPx ?? 0;
+  const middle = y + pitch / 2 + v;
+  const half = grows ? natural / 2 : box.h / 2;
+  const center = box.y + box.h / 2;
+  const top = Math.max(middle - h / 2, center - half);
+  const bottom = Math.min(middle + h / 2, center + half);
+  if (bottom <= top || bottom - top >= h - 0.01) return;
+  mask.heightOffsetPx = px(bottom - top - 1.2 * size);
+  mask.vOffsetPx = px(v + (top + bottom) / 2 - middle);
 }
 
 /** Slide numbers named in the note; the rest are counted. */
