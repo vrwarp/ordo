@@ -38,7 +38,8 @@ function fakeGl() {
       syncs.push(s);
       return s;
     },
-    getSyncParameter: (s: unknown) => ((s as Sync).signalled ? 6 : 7),
+    // A lost WebGL context answers null to every query (WebGL 1.0 §5.15.12).
+    getSyncParameter: (s: unknown) => (gl.lost ? null : (s as Sync).signalled ? 6 : 7),
     deleteSync: () => {
       gl.deleted++;
     },
@@ -238,6 +239,31 @@ describe('GpuFence (close-016 leak)', () => {
     await tick();
     expect(c.f.busy()).toBe(false);
     expect(c.f.alive).toBe(false);
+  });
+
+  it('close-016 r12: a context lost while a frame is fenced (a GPU process crash) holds nothing from then on, not until the give-up', async () => {
+    // The sync of a lost context is never signalled: before, the fence held frames FENCE_GIVE_UP_MS after the crash.
+    const a = fence();
+    a.f.mark();
+    await tick();
+    a.clock.now = 16;
+    expect(a.f.busy()).toBe(true);
+    a.gl.lost = true;
+    a.clock.now = 32;
+    expect(a.f.running(), 'running: the GPU that ran the frame is gone').toBe(false);
+    expect(a.f.busy()).toBe(false);
+    expect(a.f.alive).toBe(false);
+    expect(a.f.gaveUp, 'not a give-up').toBe(0);
+    // lost while the crop is on its way: the same
+    const b = fence();
+    b.f.mark();
+    expect(b.f.busy()).toBe(true);
+    b.gl.lost = true;
+    expect(b.f.busy()).toBe(false);
+    expect(b.f.alive).toBe(false);
+    await tick();
+    expect(b.closed(), 'the crop that arrives after is closed').toBe(1);
+    expect(b.gl.uploads).toBe(0);
   });
 });
 

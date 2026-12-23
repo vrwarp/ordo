@@ -119,6 +119,12 @@ export class GpuFence {
     /* @hot */
     if (this.dead || (!this.cropping && this.sync === null)) return false;
     const gl = this.d.gl;
+    // close-016 r12: a lost context (a GPU process crash) never signals its sync: the GPU that ran the frame is gone, so
+    // nothing is held from now on (before, frames were held until FENCE_GIVE_UP_MS after the crash).
+    if (gl.isContextLost()) {
+      this.fail();
+      return false;
+    }
     const now = this.d.now();
     if (this.sync !== null) {
       let st: unknown;
