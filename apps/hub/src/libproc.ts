@@ -22,7 +22,7 @@ import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { errorMessage, notFound } from './errors.ts';
 import { outputFonts } from './fonts/bundled.ts';
-import { FontService } from './fonts/service.ts';
+import { FontService, MATCH_RELEASE_MS } from './fonts/service.ts';
 import { venueTimeZone } from './hub.ts';
 import { createHttpApp, HEADER_INTERNAL, HEADER_LIBRARY_SEQ, type RouteInfo, withTimeout } from './http.ts';
 import { ImportService } from './imports.ts';
@@ -121,6 +121,8 @@ export async function createLibraryProcess(
      * heavy jobs it holds (design/28 §5.3) instead of relaunching one that was interrupted.
      */
     initialLocks?: LocksMsg;
+    /** How long the files of a removed font match stay (default `MATCH_RELEASE_MS`; tests set less). */
+    fontReleaseMs?: number;
   },
 ): Promise<LibraryProcess> {
   const cfg: HubConfig = { ...loadConfig(process.env), ...overrides };
@@ -161,7 +163,15 @@ export async function createLibraryProcess(
   );
   phones.onChange((on) => jobs.setPhones(on));
   const media = new MediaService(lib, store, jobs, cfg, log);
-  const fonts = new FontService(lib, store, jobs, cfg, log);
+  const fonts = new FontService(
+    lib,
+    store,
+    jobs,
+    cfg,
+    log,
+    () => !liveView.known() || liveView.mode() === 'live',
+    opts.fontReleaseMs ?? MATCH_RELEASE_MS,
+  );
   const imports = new ImportService(
     lib,
     store,
@@ -294,7 +304,7 @@ export async function createLibraryProcess(
     return {
       settings,
       // What outputs receive through their config: every face but the CJK fallbacks (design/27 §10).
-      fonts: outputFonts(lib.libraryFonts(), settings.looks, (f) => lib.namesFontFamily(f)),
+      fonts: outputFonts(lib.drawnFonts(), settings.looks, (f) => lib.namesFontFamily(f)),
       logo: logoId ? lib.media.get(logoId) : undefined,
       // Everything up to this library sequence is in this copy (the live proxy's read-your-writes barrier).
       seq: lib.seq(),
@@ -458,6 +468,7 @@ export async function createLibraryProcess(
       collector.stop();
       backups.stop();
       revisionTitles.stop();
+      fonts.stop();
       await withTimeout(jobs.stop(), 1500, () => log.warn('jobs did not stop in time'));
       await withTimeout(app.close(), 1000, () => log.warn('http server did not close in time'));
       db.close();

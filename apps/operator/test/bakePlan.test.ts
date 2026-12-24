@@ -914,3 +914,31 @@ describe('keys are worked out once (P18, P19)', () => {
     expect(keyOf).toHaveBeenCalledTimes(4);
   });
 });
+
+// ---- font matches ----
+
+describe('font matches in the keys', () => {
+  const match = {
+    family: 'Avenir',
+    file: file('geom300', 'font/woff2'),
+    standIn: { family: 'Geom', weight: 300 },
+  } as unknown as Font;
+  const real = { family: 'avenir', file: file('real-avenir', 'font/ttf') } as unknown as Font;
+  const drawn = (family: string) =>
+    heavy('s', 250, { objects: [text('t', 'Hello', family)] as Slide['objects'] });
+  const key = (family: string, fonts: Font[]) =>
+    localKey(drawn(family), slideInputs({ media: MEDIA, fonts }));
+
+  it('a match changes the key of slides that name its family only, and removing it brings the old key back', () => {
+    const without = key('Avenir', FONTS);
+    expect(key('Avenir', [...FONTS, match])).not.toBe(without);
+    expect(key('Inter', [...FONTS, match])).toBe(key('Inter', FONTS));
+    expect(key('Avenir', FONTS)).toBe(without);
+  });
+
+  it('a match hidden by the real font is in no key, whichever row is listed first', () => {
+    const want = key('Avenir', [...FONTS, real]);
+    expect(key('Avenir', [...FONTS, real, match])).toBe(want);
+    expect(key('Avenir', [...FONTS, match, real])).toBe(want);
+  });
+});

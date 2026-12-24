@@ -377,13 +377,28 @@ export class Store {
   }
 
   /** Remove a stored file when nothing references it any more. */
-  async release(hash: string | undefined): Promise<void> {
+  async release(hash: string | undefined, opts: { presentations?: boolean } = {}): Promise<void> {
     if (!hash) return;
-    if (this.lib.fileReferenced(hash)) return;
+    if (this.lib.fileReferenced(hash, opts)) return;
     const f = this.lib.getFile(hash);
     if (!f) return;
     this.lib.deleteFileRow(hash);
-    await rm(this.abs(f.path), { force: true });
+    try {
+      await rm(this.abs(f.path), { force: true });
+    } catch (e) {
+      // Still there: its row comes back, so another release finds it.
+      this.lib.addFile(f);
+      throw e;
+    }
+  }
+
+  /**
+   * `release` for many files at once (a Korean font match has 186): the presentations are read once for all of them,
+   * not once per file.
+   */
+  async releaseAll(hashes: Iterable<string>): Promise<void> {
+    for (const h of await this.lib.unnamedByPresentations(hashes))
+      await this.release(h, { presentations: false });
   }
 
   rel(abs: string): string {

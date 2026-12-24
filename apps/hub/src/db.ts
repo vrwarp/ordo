@@ -305,6 +305,21 @@ INSERT OR IGNORE INTO deck_fonts (id, presentation_id, family, weight, style, js
 DELETE FROM fonts WHERE json_valid(json) AND json_type(json, '$.scope') = 'text' AND id IN (SELECT id FROM deck_fonts);
 `,
   },
+  {
+    version: 18,
+    name: 'stand-in-fonts',
+    // The faces of font matches (`Font.standIn`: a Google face under the name of a family the library lacks) get a table
+    // of their own, beside `fonts` and `deck_fonts`, for the reason of migration 17: an older build reads, replaces and
+    // deletes faces in `fonts` by family, weight and style, and would list "Avenir" as a font the library has. It opens a
+    // folder at 18 and ignores the table; the one thing it can do to it is release a file a match shares with a library
+    // face, so a family with a file gone is dropped at the next start (`FontService`, `matchesDropped`).
+    sql: `
+CREATE TABLE IF NOT EXISTS stand_in_fonts (
+  id TEXT PRIMARY KEY, family TEXT NOT NULL, weight INTEGER NOT NULL, style TEXT NOT NULL, json TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS stand_in_fonts_family ON stand_in_fonts(family);
+`,
+  },
 ];
 
 /**

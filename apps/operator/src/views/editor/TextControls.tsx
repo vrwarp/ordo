@@ -1,9 +1,16 @@
-import type { Rgba, SlideObject, TextObject, TextStyle } from '@ordo/domain';
+import {
+  type Rgba,
+  type SlideObject,
+  type TextObject,
+  type TextStyle,
+  textOverflowLabel,
+  textOverflowOf,
+} from '@ordo/domain';
 import { AlignIcon } from '../../components/AlignIcons.tsx';
 import { ColorPill } from '../../components/ColorPicker.tsx';
 import { FontPicker } from '../../components/FontPicker.tsx';
 import { Menu } from '../../components/Menu.tsx';
-import { formatSelection, resizeSelection, type TextTargetArg } from './actions.ts';
+import { formatSelection, resizeSelection, setTextOverflow, type TextTargetArg } from './actions.ts';
 import { barState, HIGHLIGHTS, SIZE_STEP, togglePatch, valuePatch } from './FormatBar.tsx';
 import { refocusText } from './formatControls.tsx';
 import { CLEAR_FORMATTING, type RunPatch, selectionStyle } from './ops/text.ts';
@@ -118,13 +125,6 @@ export function TextFloatingControls({
   // op, a shorter box). The few px some imported cells start over their row are LibreOffice's layout as the
   // drawer's faces measure it (design/27 §15), nothing a volunteer could fix from this bar.
   const overflowMsg = cell ? undefined : fitMessage(o);
-
-  const setAutofitShrink = (on: boolean) => {
-    if (off) return;
-    const { autofit: _, ...rest } = s;
-    const nextStyle: TextStyle = on ? { ...s, autofit: 'shrink' } : rest;
-    setStyle(() => nextStyle, 'autofit', 'style.autofit');
-  };
 
   return (
     <div className={bare ? 'ed-cell-format' : 'ed-floating-stack'}>
@@ -323,16 +323,16 @@ export function TextFloatingControls({
       {overflowMsg && (
         <div className="ed-floating-overflow" role="status">
           <span className="small">{overflowMsg}</span>
-          {s.autofit !== 'shrink' && (
+          {textOverflowOf(s) === 'show' && (
             <button
               type="button"
               className="small"
               disabled={off}
               style={{ whiteSpace: 'nowrap', fontWeight: 600 }}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setAutofitShrink(true)}
+              onClick={() => !off && setTextOverflow([o.id], 'shrink')}
             >
-              Shrink to fit
+              {textOverflowLabel('shrink')}
             </button>
           )}
         </div>

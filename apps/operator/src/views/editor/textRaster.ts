@@ -45,17 +45,20 @@ export function textDensity(o: TextObject, screen: number, m: TextMargins = TEXT
  * generation (a font that loads later gives the rich engine a new generation and so a new raster) and the glyph
  * painters' (B3 WordArt: the warp painter loaded after a first, flat raster gives a new one), and the font environment's
  * settled outline reads (judge-40 check gochk-1: a slant text's outline drawn before its glyph outlines were read is
- * drawn again, even, once they are; affine text has no picture whose key would say so).
+ * drawn again, even, once they are; affine text has no picture whose key would say so). A clipped box is drawn whole
+ * while `editing`.
  */
 export function textRasterKey(
   o: TextObject,
   tick: number,
   density: number,
   m: TextMargins = TEXT_MARGINS,
+  editing = false,
 ): string {
   const at = `${m.l},${m.t},${m.r},${m.b}`;
   const env = currentFontEnv();
-  return `${o.box.w}x${o.box.h}:${tick}:${density}:${env.generation}:${glyphPaintersGeneration()}:${at}:${env.outlineReads ?? 0}`;
+  const whole = editing && o.style.overflow === 'clip' ? ':whole' : '';
+  return `${o.box.w}x${o.box.h}:${tick}:${density}:${env.generation}:${glyphPaintersGeneration()}:${at}:${env.outlineReads ?? 0}${whole}`;
 }
 
 /** Logical px the cached text canvas extends past the box on each side. */
@@ -153,18 +156,20 @@ export function textRasterFrame(o: TextObject, screen: number, grow: boolean = W
  * rich engine at `f.density`, unrotated, as themselves under a translation (the engine memoises its clamp and layout by
  * object identity, so a new density only paints again); legacy ones through drawText at 1:1 exactly as before (design/27
  * §6, §7.4). The box's top-left corner lands at (`f.margins.l`, `f.margins.t`) logical px. `o` is the object as stored
- * or one unrotated copy kept per object (SlideCanvas `unrotatedFor`).
+ * or one unrotated copy kept per object (SlideCanvas `unrotatedFor`). While its words are edited (`editing`) a rich
+ * box that clips its text is drawn whole.
  */
 export function paintTextRaster(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   o: TextObject,
   f: TextRasterFrame,
+  editing = false,
 ): void {
   const { density, margins: m } = f;
   if (isRichText(o)) {
     ctx.save();
     ctx.translate((m.l - o.box.x) * density, (m.t - o.box.y) * density);
-    drawTextObject(ctx, o, density);
+    drawTextObject(ctx, o, density, { clip: !editing });
     ctx.restore();
   } else drawTextObject(ctx, { ...o, box: { x: m.l, y: m.t, w: o.box.w, h: o.box.h, rotation: 0 } }, density);
 }

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { newId, type Playlist, type Presentation } from '@ordo/domain';
+import { newId, type Playlist, type Presentation, type TextObject } from '@ordo/domain';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS, migrate } from '../src/db.ts';
@@ -195,6 +195,35 @@ describe('library', () => {
     const revs = hub.lib.revisions(p.id);
     expect(revs.length).toBe(50);
     expect(revs[0]!.rev).toBe(60);
+  });
+
+  it("keeps a text box's overflow choice as stored: save, reload, an older version, going live", async () => {
+    hub = await startHub();
+    const op = await login(hub.url, OPERATE_PIN);
+    const p = song();
+    const stored = [{ autofit: 'shrink', overflow: 'clip' }, { overflow: 'clip' }] as const;
+    p.sections[0]!.slides.forEach((s, i) => {
+      for (const o of s.objects) if (o.type === 'text') o.style = { ...o.style, ...stored[i] };
+    });
+    const of = (x: Presentation) =>
+      x.sections[0]!.slides.map((s) => {
+        const { autofit, overflow } = (s.objects.find((o) => o.type === 'text') as TextObject).style;
+        return { ...(autofit ? { autofit } : {}), ...(overflow ? { overflow } : {}) };
+      });
+    const made = await op.json<Presentation>('/presentations', { method: 'POST', json: p });
+    const got = await op.json<Presentation>(`/presentations/${made.id}`);
+    expect(of(got)).toEqual(stored);
+    const put = { method: 'PUT', json: { ...got, title: 'Renamed' } };
+    expect(of(await op.json<Presentation>(`/presentations/${made.id}`, put))).toEqual(stored);
+    expect(of(await op.json<Presentation>(`/presentations/${made.id}/revisions/1`))).toEqual(stored);
+
+    const pl = await op.json<Playlist>('/playlists', {
+      method: 'POST',
+      json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: made.id }] },
+    });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    // What every screen is sent.
+    expect(of(hub.live.state.resolved!.presentations[made.id]!)).toEqual(stored);
   });
 
   it('CRUDs playlists, themes and folders and serves a snapshot', async () => {

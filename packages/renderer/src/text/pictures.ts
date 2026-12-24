@@ -227,6 +227,8 @@ const BOUNDS_STATE = {
   shadowOffsetX: 0,
   shadowOffsetY: 0,
   globalAlpha: 1,
+  /** Only the shadow of what is drawn stays on the canvas (stroke.ts `shadowAlone`). */
+  shadowOnly: false,
   fillStyle: '#000' as unknown,
   strokeStyle: '#000' as unknown,
 };
@@ -294,8 +296,9 @@ export function paintedBounds(
   const add = (b: Bounds, pad = 0) => {
     if (!(b.x1 >= b.x0) || !(b.y1 >= b.y0)) return;
     const r = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-    parts?.push(clip ? cut(r, clip) : r);
-    const reach = [r];
+    // Only its shadow stays where only the shadow is drawn (stroke.ts `shadowAlone`): no part, no reach of its own.
+    if (!state.shadowOnly) parts?.push(clip ? cut(r, clip) : r);
+    const reach = state.shadowOnly ? [] : [r];
     const blur = Number(state.shadowBlur) || 0;
     const ox = Number(state.shadowOffsetX) || 0;
     const oy = Number(state.shadowOffsetY) || 0;

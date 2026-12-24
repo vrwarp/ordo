@@ -1,8 +1,11 @@
 import { MemoryStore } from '@ordo/cache';
 import { Emitter, HeldCopy, HubClock, type HubConnection, joinState, OutputLink } from '@ordo/client';
 import {
+  type Font,
+  fontRowKey,
   type LiveEvent,
   type LiveState,
+  LOOK_STAGE,
   parseLyrics,
   type Presentation,
   type ResolvedPlaylist,
@@ -331,6 +334,114 @@ describe('StageLinkCore', () => {
     core.onFontAck('abc', true);
     expect(core.diag().fonts).toEqual(['abc']);
     core.stop();
+  });
+
+  /*
+   * Font matches (`Font.standIn`): a face registered under a missing family's name. The document finds a face by that
+   * name, so a match is known by its own id (one file can draw for two families) and taken out when it goes.
+   */
+  describe('font matches', () => {
+    const font = (family: string, hash: string, weight = 400, extra: Partial<Font> = {}): Font => ({
+      id: `${family}-${weight}`,
+      family,
+      weight,
+      style: 'normal',
+      file: { hash, bytes: hash.length, mime: 'font/woff2', path: `fonts/${hash}` },
+      source: 'google',
+      ...extra,
+    });
+    const GEOM = { standIn: { family: 'Geom', weight: 300 } };
+    const AVENIR = font('Avenir', 'geom', 400, { ...GEOM, unicodeRange: 'U+0-FF' });
+    const NEXT = font('Avenir Next', 'geom', 400, GEOM);
+    const REAL = font('Avenir', 'real', 400, { source: 'upload' });
+    const look = structuredClone(LOOK_STAGE);
+    const rule = look.layers.slide;
+    if (rule.mode !== 'lyricOnly') throw new Error('the stage look draws lyrics');
+    rule.style.fontFamily = 'Avenir';
+    rule.nextSlide!.style.fontFamily = 'Avenir Next';
+
+    async function stage(fonts: Font[]) {
+      const t = setup();
+      const apply = async (list: Font[]) => {
+        (t.core as unknown as { applyConfig(c: OutputConfigRes): void }).applyConfig({
+          ...config,
+          looks: [look],
+          fonts: list,
+        });
+        await vi.advanceTimersByTimeAsync(10);
+      };
+      await t.core.start();
+      await apply(fonts);
+      const sent = () => t.posted.flatMap((m) => (m.t === 'font' ? [`${m.font.family} ${m.font.hash}`] : []));
+      const dropped = () => t.posted.flatMap((m) => (m.t === 'dropFonts' ? m.ids : []));
+      return { ...t, apply, sent, dropped };
+    }
+
+    it('two families on one file both reach the host, each under its own id', async () => {
+      const t = await stage([AVENIR, NEXT]);
+      expect(t.sent()).toEqual(['Avenir geom', 'Avenir Next geom']);
+      const first = t.posted.find((m) => m.t === 'font');
+      expect(first).toMatchObject({ font: { id: fontRowKey(AVENIR), unicodeRange: 'U+0-FF' } });
+      t.core.onFontAck(fontRowKey(AVENIR), true);
+      t.core.onFontAck(fontRowKey(NEXT), true);
+      expect(t.core.diag().fonts).toEqual([fontRowKey(AVENIR), fontRowKey(NEXT)]);
+      expect(t.core.diag().cache).toEqual({ ready: 1, total: 1 });
+      t.core.stop();
+    });
+
+    it('an uploaded real font is sent alone and takes the match’s place once it is in', async () => {
+      const t = await stage([AVENIR]);
+      t.core.onFontAck(fontRowKey(AVENIR), true);
+      // Both listed, the match last: a service frozen before the upload.
+      await t.apply([REAL, AVENIR]);
+      expect(t.sent()).toEqual(['Avenir geom', 'Avenir real']);
+      expect(t.dropped()).toEqual([]);
+      t.core.onFontAck(fontRowKey(REAL), true);
+      expect(t.dropped()).toEqual([fontRowKey(AVENIR)]);
+      expect(t.core.diag().fonts).toEqual([fontRowKey(REAL)]);
+      t.core.stop();
+    });
+
+    it('a removed match is dropped at once, and a match added again is sent again', async () => {
+      const t = await stage([AVENIR, NEXT]);
+      t.core.onFontAck(fontRowKey(AVENIR), true);
+      await t.apply([NEXT]);
+      expect(t.dropped()).toEqual([fontRowKey(AVENIR)]);
+      await t.apply([AVENIR, NEXT]);
+      expect(t.sent()).toEqual(['Avenir geom', 'Avenir Next geom', 'Avenir geom']);
+      // Removed before the host answered: its late answer does not count it as loaded.
+      await t.apply([]);
+      t.core.onFontAck(fontRowKey(AVENIR), true);
+      expect(t.core.diag().fonts).toEqual([]);
+      t.core.stop();
+    });
+
+    it('one uploaded file under two family names reaches the host twice, each under its own id', async () => {
+      const again = font('Avenir Next', 'real');
+      const t = await stage([font('Avenir', 'real'), again]);
+      expect(t.sent()).toEqual(['Avenir real', 'Avenir Next real']);
+      const ids = t.posted.flatMap((m) => (m.t === 'font' ? [m.font.id] : []));
+      expect(new Set(ids).size).toBe(2);
+      t.core.stop();
+    });
+
+    it('an ordinary face is sent without match fields, and never dropped', async () => {
+      const real = font('Avenir', 'real');
+      const t = await stage([real]);
+      const f = t.posted.find((m) => m.t === 'font');
+      expect(f?.t === 'font' ? Object.keys(f.font) : []).toEqual([
+        'hash',
+        'id',
+        'family',
+        'weight',
+        'style',
+        'data',
+      ]);
+      t.core.onFontAck(fontRowKey(real), true);
+      await t.apply([]);
+      expect(t.dropped()).toEqual([]);
+      t.core.stop();
+    });
   });
 
   it('health carries the host frame stats, the worker table and the main-thread stall', async () => {

@@ -1,5 +1,5 @@
 import { newId } from '@ordo/domain';
-import type { Job } from '@ordo/protocol';
+import { FONT_MATCH_JOB, type Job } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import { type DB, nowIso } from './db.ts';
 import { errorMessage, notFound } from './errors.ts';
@@ -40,13 +40,16 @@ const MAX_DELAY_MS = 2 ** 31 - 1;
  * Thrown by a handler that cannot run yet (a pptx follow-up while its presentation is live-locked, ADR 0007):
  * the job goes back to the queue and is not started again for `delayMs`. It is not a failure and does not
  * count as a crashed attempt. The delay lives in this process only: after a restart the job runs at once and
- * defers itself again if it still has to.
+ * defers itself again if it still has to. `forService`: it waits for the service only, so End service starts it at once
+ * (`JobQueue.onLiveMode`).
  */
 export class JobDeferred extends Error {
   readonly delayMs: number;
-  constructor(delayMs: number, message: string) {
+  readonly forService: boolean;
+  constructor(delayMs: number, message: string, opts: { forService?: boolean } = {}) {
     super(message);
     this.delayMs = delayMs;
+    this.forService = opts.forService === true;
   }
 }
 /**
@@ -67,6 +70,7 @@ function toJob(r: JobRow, waiting = false): Job {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     ...(waiting ? { waiting: 'service' as const } : {}),
+    ...(r.kind === FONT_MATCH_JOB ? { family: (JSON.parse(r.payload) as { family: string }).family } : {}),
   };
 }
 
@@ -83,6 +87,10 @@ export class JobQueue {
   private idleWaiters: (() => void)[] = [];
   /** Deferred jobs (JobDeferred): not started before this time (ms since the epoch). */
   private notBefore = new Map<string, number>();
+  /** Those of them that wait for the service to end (`JobDeferred.forService`). */
+  private forService = new Set<string>();
+  /** Running jobs that were withdrawn: their row is final, whatever their handler still says. */
+  private withdrawn = new Set<string>();
   private wake: NodeJS.Timeout | undefined;
   /** Running jobs stopped by `pause()` (going back to the queue when their handler ends). */
   private pausing = new Set<string>();
@@ -194,14 +202,24 @@ export class JobQueue {
    * such job is looked at (the `jobs_kind_state` index), in SQLite: no row cap, nothing parsed here.
    */
   active(kind: string, field: string, value: string): boolean {
+    return this.activeId(kind, field, value) !== undefined;
+  }
+
+  /** The queued or running job of that `kind`, `field` and `value` (`active`): a second request joins it. */
+  activeJob(kind: string, field: string, value: string): Job | undefined {
+    const id = this.activeId(kind, field, value);
+    return id === undefined ? undefined : this.get(id);
+  }
+
+  private activeId(kind: string, field: string, value: string): string | undefined {
     if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(field)) throw new Error(`not a payload field: ${field}`);
     const row = this.db
       .prepare(
-        `SELECT 1 FROM jobs WHERE kind = ? AND state IN ('queued','running')
+        `SELECT id FROM jobs WHERE kind = ? AND state IN ('queued','running')
            AND (CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END) = ? LIMIT 1`,
       )
-      .get(kind, `$.${field}`, value);
-    return row !== undefined;
+      .get(kind, `$.${field}`, value) as { id: string } | undefined;
+    return row?.id;
   }
 
   get(id: string): Job {
@@ -210,10 +228,34 @@ export class JobQueue {
     return toJob(r, this.heldNow(r));
   }
 
+  /** The newest jobs, and every font match still to be added: a page that opens learns from it what is under way. */
   list(limit = 100): Job[] {
     return (
-      this.db.prepare(`SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?`).all(limit) as JobRow[]
+      this.db
+        .prepare(
+          `SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created_at DESC LIMIT ?)
+             OR (kind = ? AND state IN ('queued','running')) ORDER BY created_at DESC`,
+        )
+        .all(limit, FONT_MATCH_JOB) as JobRow[]
     ).map((r) => toJob(r, this.heldNow(r)));
+  }
+
+  /**
+   * End a queued or running job at once, 'done' with `result`: what it was for is not wanted any more. A running
+   * handler is aborted (it must look at its `signal` before it commits), and what it still says is not recorded.
+   */
+  withdraw(id: string, result: unknown): void {
+    const running = this.running.get(id);
+    if (running) this.withdrawn.add(id);
+    else {
+      this.db.prepare(`DELETE FROM job_attempts WHERE job_id = ?`).run(id);
+      this.notBefore.delete(id);
+      this.forService.delete(id);
+    }
+    this.db.prepare(`DELETE FROM job_paced WHERE job_id = ?`).run(id);
+    this.update(id, { state: 'done', progress: 1, result: JSON.stringify(result) });
+    running?.ctrl.abort();
+    queueMicrotask(() => this.pump());
   }
 
   start(): void {
@@ -265,7 +307,7 @@ export class JobQueue {
     return [...this.notBefore].map(([id, notBefore]) => ({ id, notBefore }));
   }
 
-  /** Let a deferred job start at the next chance (tests; End service could call it too). */
+  /** Let a deferred job start at the next chance (End service, for those that wait for it; tests). */
   undefer(id?: string): void {
     if (id === undefined) this.notBefore.clear();
     else this.notBefore.delete(id);
@@ -364,6 +406,10 @@ export class JobQueue {
    * `start()` with the mode at start, so a library restarted during a service never relaunches a held job.
    */
   onLiveMode(mode: 'idle' | 'live'): void {
+    if (mode === 'idle' && this.forService.size) {
+      for (const id of this.forService) this.undefer(id);
+      this.forService.clear();
+    }
     const p = this.pacing;
     if (!p || (mode === 'live') === p.live()) return;
     p.onMode(mode);
@@ -453,6 +499,7 @@ export class JobQueue {
       payload,
       signal: ctrl.signal,
       log: (m) => {
+        if (this.withdrawn.has(row.id)) return;
         logLines.push(`${new Date().toISOString().slice(11, 19)} ${m}`);
         // Over the cap, routine lines go first so the warnings of a large import are what remains.
         while (logLines.length > MAX_LOG) {
@@ -461,7 +508,10 @@ export class JobQueue {
         }
         this.update(row.id, { log: JSON.stringify(logLines) }, false);
       },
-      progress: (f) => this.update(row.id, { progress: Math.max(0, Math.min(1, f)) }, false),
+      progress: (f) => {
+        if (this.withdrawn.has(row.id)) return;
+        this.update(row.id, { progress: Math.max(0, Math.min(1, f)) }, false);
+      },
       setPayload: (p) => {
         payload = p;
         ctx.payload = p;
@@ -480,6 +530,7 @@ export class JobQueue {
       try {
         if (!handler) throw new Error(`No handler for job kind ${row.kind}`);
         const result = await handler(ctx as JobCtx<never>);
+        if (this.withdrawn.has(row.id)) return;
         this.update(row.id, {
           state: 'done',
           progress: 1,
@@ -488,13 +539,16 @@ export class JobQueue {
         });
         this.db.prepare(`DELETE FROM job_paced WHERE job_id = ?`).run(row.id);
       } catch (e) {
-        if (e instanceof JobDeferred && !this.stopped) {
+        if (this.withdrawn.has(row.id)) {
+          // Its row says so already.
+        } else if (e instanceof JobDeferred && !this.stopped) {
           // Not a crashed attempt: back to the queue, not started again before its time.
           this.db
             .prepare(`UPDATE job_attempts SET attempts = MAX(0, attempts - 1) WHERE job_id = ?`)
             .run(row.id);
           const delay = Math.max(0, Math.min(24 * 3600_000, e.delayMs));
           this.notBefore.set(row.id, Date.now() + delay);
+          if (e.forService) this.forService.add(row.id);
           logLines.push(`${new Date().toISOString().slice(11, 19)} ${e.message}`);
           this.update(row.id, { state: 'queued', log: JSON.stringify(logLines) });
         } else if (ctrl.signal.aborted && this.pausing.has(row.id) && !this.stopped) {
@@ -525,6 +579,7 @@ export class JobQueue {
         }
       } finally {
         this.pausing.delete(row.id);
+        this.withdrawn.delete(row.id);
         this.running.delete(row.id);
         this.lastNotify.delete(row.id);
         this.pump();

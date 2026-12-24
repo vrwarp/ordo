@@ -3,7 +3,7 @@ import type { Rgba, SlideObject, TextObject, TextStyle } from '@ordo/domain';
 import { useEffect, useRef } from 'react';
 import { AlignIcon, VAlignIcon } from '../../components/AlignIcons.tsx';
 import { ColorPill } from '../../components/ColorPicker.tsx';
-import { FontPicker } from '../../components/FontPicker.tsx';
+import { FontPicker, FontTagLine } from '../../components/FontPicker.tsx';
 import { formatSelection, resizeSelection } from './actions.ts';
 import { composing } from './editorKeys.ts';
 import { barState, HIGHLIGHTS, shortcutOf, SIZE_STEP, togglePatch, valuePatch } from './FormatBar.tsx';
@@ -132,6 +132,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
           <FontPicker
             value={shownFont}
             label="Font"
+            noTag
             mixed={hasSelection && st.font === undefined}
             onChange={(f) => {
               if (hasSelection) applyRun(valuePatch.font(o, f), false);
@@ -190,6 +191,8 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
           </button>
         </div>
       </div>
+
+      {!(hasSelection && st.font === undefined) && <FontTagLine family={shownFont} />}
 
       {/* Row 2: Style Toggles (B, I, Caps + Run-specific U, S, x², x₂ when selecting characters) */}
       <div className="row wrap" style={{ gap: 4 }}>

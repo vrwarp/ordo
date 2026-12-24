@@ -555,7 +555,22 @@ const RECORDED = {
   // 0.16.0 FX3 removed (same pixels, PRERENDER_VERSION unchanged; owner 2026-12-21: no measured gain): SOFT_EDGE_FAST_ON
   // leaves fx016.ts, and effects.ts body and picture-effects.ts go back to their code before FX3 (no bodyKey, no kept
   // cut body); that is the off path the build shipped, so no slide pixel moves. Recorded on d/svc.
-  digest: '54622bad61f90017ef085e5c40b25564be48b6be73ee23c8447e829d4eaa588b',
+  // ProPresenter's text paint (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged):
+  // text/stroke.ts (new), text2d.ts, text/paint.ts, text/warp-core.ts, text/lines.ts and the bounds (sprite.ts,
+  // scene.ts) read the optional `outline.join`, `outline.cast`, `paintSpan` and `overflow`. Without them every call and
+  // bound is the one of before (text/pro7-paint.test.ts, and the older paint, text2d and warp tests unchanged); no
+  // released build stored one, and they are part of a style, so of the key (prerender.fonts.test.ts).
+  // Font matches (same pixels for every slide without one, PRERENDER_VERSION unchanged): text/metricFamilies.ts (new)
+  // holds fonts.ts's metric families as they were and `standInFields`; text/fonts.ts lets `FontFile.standIn` join the
+  // face key only when set, and stops drawing a family made only of such faces when it leaves the list. Font strings
+  // without one are pinned equal (text/fonts.standin.test.ts), and a match's files are in the key of a slide that names
+  // its family (prerender.fonts.test.ts). The integrator records the merged digest.
+  // The merge of main's #73 into the roadmap release (both entries above): both sides changed the renderer's sources
+  // (#73's text/stroke.ts, metricFamilies.ts, fonts.ts, paint.ts, warp-core.ts, lines.ts, sprite.ts and scene.ts; this
+  // release's text, warp, glow and GPU upload work), so neither side's digest is the merged sources'. Each side's
+  // pixels for what it already stored are as its own entry says; the conflicting files keep both sides' behaviour
+  // (#73's optional fields change nothing without them). PRERENDER_VERSION is unchanged. Recorded by the integrator.
+  digest: 'ead9012b676f2fc7ac80fd4ff3547a8f1a3f92daa56efd25cff919e4f412538a',
 };
 
 /** The source without comments and layout. */

@@ -1,4 +1,21 @@
+/** `--reference` and what only it takes. */
+export type ReferenceArgs = {
+  /** The corpus folder; absent: `reference/propresenter` of this repository. */
+  dir?: string;
+  jobs?: number;
+  maxSlides?: number;
+  subset: boolean;
+  maxSlideDrop?: number;
+  maxDeckDrop?: number;
+  maxSlideInkDrop?: number;
+  maxDeckInkDrop?: number;
+  /** `--extra-faces`: a JSON list of faces to try (`extra-faces.ts`). */
+  extraFaces?: string;
+};
+
 export type Pro7FidelityArgs = {
+  /** Set by `--reference`: score the reference corpus, and neither the synthetic corpus nor a sample. */
+  reference?: ReferenceArgs;
   sampleDir?: string;
   corpus: boolean;
   outDir: string;
@@ -30,6 +47,21 @@ export function parseArgs(argv: readonly string[], env?: NodeJS.ProcessEnv): Pro
   let maxSlideDrop = 0.005;
   let maxDeckDrop = 0.002;
   let worstCount = 12;
+  let reference = false;
+  const ref: ReferenceArgs = { subset: false };
+  let refOnly: string | undefined;
+
+  const positive = (flag: string, raw: string | undefined): number => {
+    const n = Number(raw);
+    if (!raw || !Number.isInteger(n) || n < 1)
+      throw new Error(`${flag} takes a whole number from 1, not "${raw}"`);
+    return n;
+  };
+  const share = (flag: string, raw: string | undefined): number => {
+    const n = Number(raw);
+    if (!raw || !(n >= 0 && n <= 1)) throw new Error(`${flag} takes a number from 0 to 1, not "${raw}"`);
+    return n;
+  };
 
   const parseSlideSpec = (raw: string) => {
     slides ??= new Map();
@@ -87,6 +119,33 @@ export function parseArgs(argv: readonly string[], env?: NodeJS.ProcessEnv): Pro
       sampleDir = argv[i++];
     } else if (arg.startsWith('--sample-dir=')) {
       sampleDir = arg.slice('--sample-dir='.length);
+    } else if (arg === '--reference') {
+      reference = true;
+      const next = argv[i];
+      if (next !== undefined && !next.startsWith('-')) {
+        ref.dir = next;
+        i++;
+      }
+    } else if (arg.startsWith('--reference=')) {
+      reference = true;
+      ref.dir = arg.slice('--reference='.length) || undefined;
+    } else if (arg === '--subset') {
+      ref.subset = true;
+      refOnly = arg;
+    } else if (/^--(jobs|max-slides|max-slide-ink-drop|max-deck-ink-drop)(=|$)/.test(arg)) {
+      const eq = arg.indexOf('=');
+      const flag = eq < 0 ? arg : arg.slice(0, eq);
+      const val = eq < 0 ? argv[i++] : arg.slice(eq + 1);
+      refOnly = flag;
+      if (flag === '--jobs') ref.jobs = positive(flag, val);
+      else if (flag === '--max-slides') ref.maxSlides = positive(flag, val);
+      else if (flag === '--max-slide-ink-drop') ref.maxSlideInkDrop = share(flag, val);
+      else ref.maxDeckInkDrop = share(flag, val);
+    } else if (arg === '--extra-faces' || arg.startsWith('--extra-faces=')) {
+      const val = arg === '--extra-faces' ? argv[i++] : arg.slice('--extra-faces='.length);
+      if (!val || val.startsWith('--')) throw new Error('--extra-faces takes a JSON file');
+      ref.extraFaces = val;
+      refOnly = '--extra-faces';
     } else if (arg === '--corpus') {
       corpusExplicit = true;
     } else if (arg === '--no-corpus') {
@@ -129,14 +188,14 @@ export function parseArgs(argv: readonly string[], env?: NodeJS.ProcessEnv): Pro
       requireGain = false;
     } else if (arg === '--max-slide-drop') {
       const val = argv[i++];
-      if (val !== undefined) maxSlideDrop = Number.parseFloat(val);
+      if (val !== undefined) ref.maxSlideDrop = maxSlideDrop = Number.parseFloat(val);
     } else if (arg.startsWith('--max-slide-drop=')) {
-      maxSlideDrop = Number.parseFloat(arg.slice('--max-slide-drop='.length));
+      ref.maxSlideDrop = maxSlideDrop = Number.parseFloat(arg.slice('--max-slide-drop='.length));
     } else if (arg === '--max-deck-drop') {
       const val = argv[i++];
-      if (val !== undefined) maxDeckDrop = Number.parseFloat(val);
+      if (val !== undefined) ref.maxDeckDrop = maxDeckDrop = Number.parseFloat(val);
     } else if (arg.startsWith('--max-deck-drop=')) {
-      maxDeckDrop = Number.parseFloat(arg.slice('--max-deck-drop='.length));
+      ref.maxDeckDrop = maxDeckDrop = Number.parseFloat(arg.slice('--max-deck-drop='.length));
     } else if (arg === '--worst') {
       const val = argv[i++];
       if (val !== undefined) worstCount = Number.parseInt(val, 10);
@@ -145,9 +204,17 @@ export function parseArgs(argv: readonly string[], env?: NodeJS.ProcessEnv): Pro
     }
   }
 
-  const corpus = corpusExplicit ?? sampleDir === undefined;
+  if (refOnly && !reference) throw new Error(`${refOnly} belongs to --reference`);
+  if (reference && (corpusExplicit || argv.some((a) => a.startsWith('--sample-dir'))))
+    throw new Error('--reference runs alone: not with --corpus or --sample-dir');
+  if (ref.extraFaces && writeBaselinePath)
+    throw new Error('--extra-faces is for trying a font: not with --write-baseline');
+  // A sample folder from the environment does not turn a reference run into a sample run.
+  if (reference) sampleDir = undefined;
+  const corpus = !reference && (corpusExplicit ?? sampleDir === undefined);
 
   return {
+    ...(reference ? { reference: ref } : {}),
     sampleDir,
     corpus,
     outDir,

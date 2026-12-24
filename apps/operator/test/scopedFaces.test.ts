@@ -59,7 +59,7 @@ describe('thumbnail worker: a deck’s faces are read with its first thumbnail (
   const scope: {
     postMessage: (m: ThumbOut) => void;
     onmessage: ((ev: { data: ThumbIn }) => void) | null;
-    fonts: { add(): void; delete(): void };
+    fonts: { add(f?: unknown): void; delete(f?: unknown): void };
   } = { postMessage: () => undefined, onmessage: null, fonts: { add() {}, delete() {} } };
   const done = new Map<number, ThumbOut>();
   class FakeFontFace {
@@ -139,5 +139,30 @@ describe('thumbnail worker: a deck’s faces are read with its first thumbnail (
     await render('deck-7');
     await render();
     expect(fontReads()).toHaveLength(LIBRARY + PER_DECK);
+  });
+
+  it('a removed font match is out of the worker’s faces before the next thumbnail; an ordinary face stays', async () => {
+    const drawn = new Set<unknown>();
+    scope.fonts.add = (f) => void drawn.add(f);
+    scope.fonts.delete = (f) => void drawn.delete(f);
+    const row = { weight: 400, style: 'normal' as const };
+    const own = { ...row, family: 'Match Test Own', hash: 'own', url: '/f/own' };
+    const match = {
+      ...row,
+      family: 'Match Test Avenir',
+      hash: 'geom',
+      url: '/f/geom',
+      standIn: true as const,
+      substitute: true as const,
+    };
+    scope.onmessage!({ data: { t: 'fonts', fonts: [own, match] } });
+    await render();
+    expect(drawn.size).toBe(2);
+    scope.onmessage!({ data: { t: 'fonts', fonts: [own] } });
+    await render();
+    expect(drawn.size).toBe(1);
+    scope.onmessage!({ data: { t: 'fonts', fonts: [] } });
+    await render();
+    expect(drawn.size).toBe(1);
   });
 });

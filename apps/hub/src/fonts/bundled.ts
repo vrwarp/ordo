@@ -186,7 +186,8 @@ export function bundledSubstitute(family: string): string | undefined {
  * to its operating system's fonts glyph by glyph) except the CJK fallback families, which goLive ships only
  * with text that needs them, unless something names them: a look's text style, or (`namedElsewhere`, the
  * library's themes and stored presentations) a congregation that picked one for its songs, whose preview
- * must draw with it too.
+ * must draw with it too. A font match (`Font.standIn`) is listed by the same rule: only when something names its
+ * family, so a match no text uses costs an output nothing.
  */
 export function outputFonts(
   fonts: readonly Font[],
@@ -202,7 +203,7 @@ export function outputFonts(
     if (v === undefined) asked.set(k, (v = namedElsewhere(family.trim())));
     return v;
   };
-  return fonts.filter((f) => !isOnDemandFontFamily(f.family) || keep(f.family));
+  return fonts.filter((f) => !(f.standIn || isOnDemandFontFamily(f.family)) || keep(f.family));
 }
 
 /** Largest bundled file read (the upload limit). */
@@ -292,6 +293,7 @@ export async function registerBundledFonts(
   const { lib, store, log } = deps;
   const result: BundledResult = { registered: 0, unchanged: 0, kept: 0, removed: 0, missing: [] };
   const rows = new Map(lib.libraryFonts().map((f) => [keyOf(f), f]));
+  const matches = lib.visibleStandIns();
   const changes: Change[] = [];
   const release: string[] = [];
   const paths = await locate(dir, list);
@@ -342,7 +344,7 @@ export async function registerBundledFonts(
     release.push(row.file.hash);
     result.removed++;
   }
-  if (changes.length) lib.emit(changes);
+  if (changes.length) lib.emit([...changes, ...lib.standInChanges(matches)]);
   for (const h of release) await store.release(h);
   log.info(
     {

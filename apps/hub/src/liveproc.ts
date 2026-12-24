@@ -191,7 +191,7 @@ export async function createLiveProcess(
   const ordoDbPath = join(cfg.dataDir, 'ordo.db');
   const liveDb = openLiveDb(join(cfg.dataDir, 'live.db'));
   importLegacyLiveState(liveDb, ordoDbPath, log);
-  const link = new LibraryLink(liveDb, log, opts.secret);
+  const link = new LibraryLink(liveDb, log, opts.secret, undefined, {}, cfg.dataDir);
 
   // ordo.db for sessions and the PIN flag, opened on first use (the library process creates it).
   let shared: DB | undefined;

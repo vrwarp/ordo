@@ -84,3 +84,60 @@ describe('the thumbnail worker starts on first use', () => {
     expect(sent(FakeWorker.made[0]!)).toEqual(['fonts']);
   });
 });
+
+describe('font matches in the thumbnail worker’s list', () => {
+  const match = {
+    ...font,
+    id: 'm1',
+    family: 'Avenir',
+    file: { ...font.file, hash: 'geom' },
+    unicodeRange: 'U+0-FF',
+    standIn: { family: 'Geom', weight: 300 },
+  } as Font;
+  const lists = (w: FakeWorker) =>
+    w.posted.flatMap((m) => (m.t === 'fonts' ? [(m as unknown as { fonts: object[] }).fonts] : []));
+  const url = (hash: string) => expect.stringContaining(hash);
+
+  it('a match is posted as one, not beside the real font, and its removal posts the list and drops the thumbnails', async () => {
+    const thumbs = await freshThumbs();
+    thumbs.warm();
+    const w = FakeWorker.made[0]!;
+    const before = thumbs.version;
+    thumbs.setFonts([font, match]);
+    expect(lists(w)[0]).toEqual([
+      { family: 'Hymnal', weight: 400, style: 'normal', hash: 'abc', url: url('abc') },
+      {
+        family: 'Avenir',
+        weight: 400,
+        style: 'normal',
+        hash: 'geom',
+        url: url('geom'),
+        unicodeRange: 'U+0-FF',
+        standIn: true,
+        substitute: true,
+      },
+    ]);
+    const { standIn: _s, ...rest } = match;
+    const real = { ...rest, id: 'r', file: { ...font.file, hash: 'real' } } as Font;
+    thumbs.setFonts([font, real, match]);
+    expect(lists(w)[1]).toMatchObject([{ hash: 'abc' }, { hash: 'real' }]);
+    thumbs.setFonts([font]);
+    expect(lists(w)[2]).toEqual([
+      { family: 'Hymnal', weight: 400, style: 'normal', hash: 'abc', url: url('abc') },
+    ]);
+    expect(thumbs.version).toBe(before + 3);
+  });
+
+  it('without a match a row is posted with the fields it had, its range left out', async () => {
+    const thumbs = await freshThumbs();
+    thumbs.warm();
+    thumbs.setFonts([
+      { ...font, unicodeRange: 'U+0-FF' },
+      { ...font, id: 'f2', scope: 'P' },
+    ]);
+    expect(lists(FakeWorker.made[0]!)[0]!.map((f) => Object.keys(f))).toEqual([
+      ['family', 'weight', 'style', 'hash', 'url'],
+      ['family', 'weight', 'style', 'hash', 'url', 'scope'],
+    ]);
+  });
+});

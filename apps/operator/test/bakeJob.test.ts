@@ -8,6 +8,7 @@ import type { Slide } from '@ordo/domain';
 import { pictureSource, prerenderKey } from '@ordo/domain/prerender.ts';
 import { SLIDE_FILE_LIMITS, slideFileOf } from '@ordo/domain/slidefile.ts';
 import fc from 'fast-check';
+import { FontResolver } from '@ordo/renderer/text/fonts.ts';
 import { describe, expect, it } from 'vitest';
 import { BAKE_JOB_DEADLINE_MS, FILE_READ_DEADLINE_MS } from '../src/services/bakeConsts.ts';
 import {
@@ -753,6 +754,79 @@ describe('fonts (J9)', () => {
     h.runner.setFonts(undefined as never);
     await h.runner.run(job({ id: 4 }));
     expect(h.made()).toHaveLength(4);
+  });
+});
+
+/*
+ * A font match (`Font.standIn`) that is removed while the worker is warm: the key says the family has no face, so the
+ * picture must not be drawn with the match. The runner drives the bake's own font resolver here.
+ */
+describe('a font match in a warm worker', () => {
+  const AVENIR: BakeFont[] = [
+    { ...FONT, family: 'Avenir', hash: 'geom300', standIn: true, substitute: true },
+    { ...FONT, family: 'Avenir', weight: 900, hash: 'nunito800', standIn: true, substitute: true },
+  ];
+  /** Georgia's match has its widths, so it is no substitute. */
+  const GEORGIA: BakeFont = { ...FONT, family: 'Georgia', hash: 'gelasio', standIn: true };
+
+  function warm() {
+    const files = new Set<string>();
+    const fonts = new FontResolver(
+      {
+        set: {
+          add: (f) => files.add((f as unknown as { hash: string }).hash),
+          delete: (f) => files.delete((f as unknown as { hash: string }).hash),
+        },
+        data: async (f) => f.hash,
+        face: (_name, data) => ({ hash: data, load: async () => undefined }) as never,
+        timer: () => () => undefined,
+      },
+      { profile: 'bake', blank: { family: '"blank"' } },
+    );
+    const drawn: { avenir: boolean; georgia: boolean; files: string[] }[] = [];
+    const h = harness({ env: { fonts, ready: async () => true } });
+    const bake = h.deps.bakeSlide;
+    h.deps.bakeSlide = (async (...a: Parameters<typeof bake>) => {
+      drawn.push({
+        avenir: fonts.isLoaded('Avenir'),
+        georgia: fonts.isLoaded('Georgia'),
+        files: [...files].sort(),
+      });
+      return bake(...a);
+    }) as typeof bake;
+    return { h, drawn };
+  }
+
+  it('draws with the match, then without it for the first picture after its removal', async () => {
+    const { h, drawn } = warm();
+    h.runner.setFonts([FONT, ...AVENIR, GEORGIA]);
+    await h.runner.run(job());
+    h.runner.setFonts([FONT]);
+    await h.runner.run(job({ id: 2 }));
+    expect(h.made()).toHaveLength(2);
+    expect(drawn).toEqual([
+      { avenir: true, georgia: true, files: ['gelasio', 'geom300', 'inter-regular', 'nunito800'] },
+      { avenir: false, georgia: false, files: ['inter-regular'] },
+    ]);
+  });
+
+  it('draws with the real font alone once it is there', async () => {
+    const { h, drawn } = warm();
+    h.runner.setFonts([FONT, ...AVENIR]);
+    await h.runner.run(job());
+    h.runner.setFonts([FONT, { ...FONT, family: 'Avenir', hash: 'real' }]);
+    await h.runner.run(job({ id: 2 }));
+    expect(drawn[1]).toEqual({ avenir: true, georgia: false, files: ['inter-regular', 'real'] });
+  });
+
+  it('the same file as a match or as a real face is another list: it is synced again', async () => {
+    const h = harness();
+    h.runner.setFonts([GEORGIA]);
+    await h.runner.run(job());
+    const { standIn: _s, ...real } = GEORGIA;
+    h.runner.setFonts([real]);
+    await h.runner.run(job({ id: 2 }));
+    expect(h.state.sync).toBe(2);
   });
 });
 

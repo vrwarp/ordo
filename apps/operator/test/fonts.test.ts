@@ -149,3 +149,92 @@ describe('deck-embedded faces on the page (B3 embedded fonts)', () => {
     expect(fontFamilies(fonts)).toContain('Lato');
   });
 });
+
+describe('font matches on the page', () => {
+  const row = (family: string, hash: string, weight: number, extra: Partial<Font> = {}): Font =>
+    ({ ...font(family, hash), id: `${family}${weight}${hash}`, weight, ...extra }) as Font;
+  const AVENIR = [
+    row('Avenir', 'geom', 400, { standIn: { family: 'Geom', weight: 300 }, unicodeRange: 'U+0-FF' }),
+    row('Avenir', 'nunito', 900, { standIn: { family: 'Nunito Sans', weight: 800 } }),
+  ];
+  const GEORGIA = row('Georgia', 'gelasio', 400, { standIn: { family: 'Gelasio', weight: 400 } });
+
+  function page() {
+    const thumbLists: Font[][] = [];
+    const lists: object[][] = [];
+    const doc = new Map<string, string>();
+    const ranges: (string | undefined)[] = [];
+    const sync = createFontSync({
+      setThumbFonts: (f) => thumbLists.push(f),
+      resolverSync: (f) => lists.push(f),
+      addDocumentFace: (family, url, weight, _style, key, range) => {
+        doc.set(key, `${family} ${weight} ${url}`);
+        ranges.push(range);
+      },
+      removeDocumentFace: (key) => doc.delete(key),
+      layout: () => 'regular',
+      fileUrl: (h) => h,
+    });
+    return { sync, thumbLists, lists, ranges, faces: () => [...doc.values()] };
+  }
+
+  it('the resolver is told what is a match, and the document draws the family with it', () => {
+    const p = page();
+    p.sync.sync([font('Geom', 'geom'), ...AVENIR, GEORGIA]);
+    expect(p.lists[0]).toEqual([
+      { family: 'Geom', weight: 400, style: 'normal', hash: 'geom' },
+      {
+        family: 'Avenir',
+        weight: 400,
+        style: 'normal',
+        hash: 'geom',
+        unicodeRange: 'U+0-FF',
+        standIn: true,
+        substitute: true,
+      },
+      { family: 'Avenir', weight: 900, style: 'normal', hash: 'nunito', standIn: true, substitute: true },
+      // Gelasio has Georgia's widths.
+      { family: 'Georgia', weight: 400, style: 'normal', hash: 'gelasio', standIn: true },
+    ]);
+    expect(p.faces()).toEqual([
+      'Geom 400 geom',
+      'Avenir 400 geom',
+      'Avenir 900 nunito',
+      'Georgia 400 gelasio',
+    ]);
+    expect(p.ranges).toEqual([undefined, 'U+0-FF', undefined, undefined]);
+  });
+
+  it('a removed match leaves the document and the resolver’s list; added again it is back', () => {
+    const p = page();
+    p.sync.sync([font('Geom', 'geom'), ...AVENIR]);
+    p.sync.sync([font('Geom', 'geom')]);
+    expect(p.faces()).toEqual(['Geom 400 geom']);
+    expect(p.lists[1]).toHaveLength(1);
+    p.sync.sync([font('Geom', 'geom'), ...AVENIR]);
+    expect(p.faces()).toEqual(['Geom 400 geom', 'Avenir 400 geom', 'Avenir 900 nunito']);
+  });
+
+  it('the real font takes the match’s place everywhere, whichever is listed last', () => {
+    const p = page();
+    p.sync.sync(AVENIR);
+    p.sync.sync([font('avenir', 'real'), ...AVENIR]);
+    expect(p.faces()).toEqual(['avenir 400 real']);
+    expect(p.lists[1]).toEqual([{ family: 'avenir', weight: 400, style: 'normal', hash: 'real' }]);
+    expect(p.thumbLists[1]!.map((f) => f.file.hash)).toEqual(['real']);
+  });
+
+  it('an ordinary face that leaves the list stays in the document, as before', () => {
+    const p = page();
+    p.sync.sync([font('A', 'a'), font('B', 'b')]);
+    p.sync.sync([font('A', 'a')]);
+    expect(p.faces()).toEqual(['A 400 a', 'B 400 b']);
+  });
+
+  it('the picker offers no matched family as an installed one', () => {
+    const fonts = [font('Lato', 'lato'), ...AVENIR, GEORGIA];
+    expect(fontFamilies(fonts)).not.toContain('Avenir');
+    expect(fontFamilies(fonts)).toEqual(fontFamilies([font('Lato', 'lato')]));
+    expect(fontFamilies([...fonts, font('Avenir', 'real')])).toContain('Avenir');
+  });
+});

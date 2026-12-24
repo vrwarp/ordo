@@ -1443,8 +1443,9 @@ class NativeImport {
     for (const [k, v] of parts) if (!own.has(k) && !NOTES_PART.test(k)) shared.set(k, v);
     // Table rows grow to their text, measured with the library's faces (read by the worker as needed), and a
     // script the library has no face for with this computer's (rule H).
-    // This deck's embedded faces first (B3): a character the subset lacks falls through to the library's face.
-    const fonts = sceneFontFiles([...this.scopedFaces, ...this.deps.lib.libraryFonts()], (p) =>
+    // This deck's embedded faces first (B3): a character the subset lacks falls through to the library's face. The font
+    // matches come last, in the order of the library's list, which the operator's browser measures with.
+    const fonts = sceneFontFiles([...this.scopedFaces, ...this.deps.lib.drawnFonts()], (p) =>
       this.deps.store.abs(p),
     );
     const system = (await this.deps.systemFaces?.ready) ?? [];

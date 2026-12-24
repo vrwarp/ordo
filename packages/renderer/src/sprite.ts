@@ -46,6 +46,7 @@ import {
   isRichText,
   layoutRich,
 } from './text/rich.ts';
+import { outlineReach } from './text/stroke.ts';
 import type { Measurer, RichLayout } from './text/types.ts';
 import {
   bandSource,
@@ -231,7 +232,7 @@ export function turned(x0: number, y0: number, x1: number, y1: number, box: Box,
 
 type Effects = {
   shadow?: { dx?: number; dy?: number; blur?: number } | null;
-  outline?: { width?: number } | null;
+  outline?: { width?: number; join?: unknown; cast?: unknown } | null;
   glow?: { radius?: number } | null;
 };
 
@@ -240,12 +241,16 @@ function effectReach(e: Effects | undefined | null): number {
   if (!e) return 0;
   let m = 0;
   const f = (v: unknown) => num(v, -CLAMP.maxEffectPx, CLAMP.maxEffectPx, 0);
+  const line = e.outline ? outlineReach(Math.abs(f(e.outline.width)), e.outline) : 0;
   if (e.shadow)
     m = Math.max(
       m,
-      Math.max(Math.abs(f(e.shadow.dx)), Math.abs(f(e.shadow.dy))) + 2 * Math.abs(f(e.shadow.blur)),
+      Math.max(Math.abs(f(e.shadow.dx)), Math.abs(f(e.shadow.dy))) +
+        2 * Math.abs(f(e.shadow.blur)) +
+        // An outline that casts the shadow widens it by its own reach.
+        (e.outline?.cast ? line : 0),
     );
-  if (e.outline) m = Math.max(m, Math.abs(f(e.outline.width)));
+  m = Math.max(m, line);
   if (e.glow) m = Math.max(m, 2 * Math.abs(f(e.glow.radius)));
   return m;
 }
@@ -307,6 +312,15 @@ export function richTextReach(ctx: Ctx2D, o: TextObject, opts?: RichLayoutOption
   const l = layoutRich(m, c, currentFontEnv(), opts);
   const k = richLayoutBounds(m, c, l);
   if (!k) return EMPTY;
+  if (c.style.overflow === 'clip') {
+    // Nothing is drawn past the box, effects included (paint.ts).
+    const b = c.box;
+    const x0 = Math.max(b.x, k.x0 - k.fx);
+    const y0 = Math.max(b.y, k.y0 - k.fx);
+    const x1 = Math.min(b.x + b.w, k.x1 + k.fx);
+    const y1 = Math.min(b.y + b.h, k.y1 + k.fx);
+    return x1 > x0 && y1 > y0 ? turned(x0, y0, x1, y1, b, 0) : EMPTY;
+  }
   return turned(k.x0, k.y0, k.x1, k.y1, c.box, k.fx);
 }
 

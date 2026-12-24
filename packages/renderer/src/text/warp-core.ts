@@ -466,14 +466,15 @@ function deviceScale(ctx: Ctx2D): number {
 }
 
 /**
- * Whether a pass strokes its glyphs: 'outline', and 'glowOutline' (judge-40 B, `GLOW_AROUND_OUTLINE_ON`: an outlined
- * run stroked at its outline's width in the glow pass). paint.ts `strokedPass`, which this chunk does not import.
+ * Whether a pass strokes its glyphs: 'outline', 'castOutline' (the outline that casts the shadow, stroke.ts), and
+ * 'glowOutline' (judge-40 B, `GLOW_AROUND_OUTLINE_ON`: an outlined run stroked at its outline's width in the glow pass).
+ * paint.ts `strokedPass`, which this chunk does not import.
  */
 function stroked(pass: GlyphPass): boolean {
-  return pass === 'outline' || pass === 'glowOutline';
+  return pass === 'outline' || pass === 'castOutline' || pass === 'glowOutline';
 }
 
-/** Draws one string at (x, y) as the pass does: stroked in 'outline' and 'glowOutline', filled in every other. */
+/** Draws one string at (x, y) as the pass does: stroked in 'outline', 'castOutline' and 'glowOutline', filled in every other. */
 function put(ctx: Ctx2D, text: string, x: number, y: number, pass: GlyphPass): void {
   if (stroked(pass)) ctx.strokeText(text, x, y);
   else ctx.fillText(text, x, y);

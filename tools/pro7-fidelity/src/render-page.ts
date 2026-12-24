@@ -48,6 +48,8 @@ export type Pro7RenderPage = {
   media(list: PageMedia[]): void;
   geoms(list: { id: string; file: GeomFile }[]): void;
   render(job: Pro7RenderJob): Promise<Pro7RenderResult>;
+  /** One pixel of every `step`×`step` square (its middle) of an encoded picture, as RGB bytes in base64. */
+  sample(url: string, step: number): Promise<{ width: number; height: number; rgbBase64: string }>;
 };
 
 const CACHE_PIXELS = 128_000_000;
@@ -293,6 +295,27 @@ const page: Pro7RenderPage = {
     const blob = await ctx.canvas.convertToBlob({ type: 'image/png' });
     const pngBase64 = await blobToBase64(blob);
     return { pngBase64, width: 1920, height: 1080, ms1920, missing };
+  },
+  async sample(url, step) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`picture ${res.status}`);
+    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none' });
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('2D context unavailable');
+    ctx.drawImage(bmp, 0, 0);
+    const { width, height } = bmp;
+    bmp.close();
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const out: number[] = [];
+    for (let y = step >> 1; y < height; y += step)
+      for (let x = step >> 1; x < width; x += step) {
+        const o = (y * width + x) * 4;
+        out.push(data[o]!, data[o + 1]!, data[o + 2]!);
+      }
+    let s = '';
+    for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode(...out.slice(i, i + 0x8000));
+    return { width, height, rgbBase64: btoa(s) };
   },
 };
 

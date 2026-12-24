@@ -127,9 +127,9 @@ type TextStyle = {
   shadow?: { dx: number; dy: number; blur: number; color: Rgba };
   fill?: { color: Rgba; radius: number };
   // Rich text (design/27 §3.1), all optional: lineModel 'ordo' | 'office', insets (replace padding), wrap,
-  // autofit 'none' | 'shrink' with fitScale, justify, direction 'ltr' | 'rtl' | 'auto', lang, fallbackFonts,
-  // underline, glow, paint (M6: a Gradient for gradient text). A text object with runs, paras or any of these
-  // is drawn by the rich text engine.
+  // autofit 'none' | 'shrink' with fitScale, overflow 'visible' | 'clip' (autofit 'shrink' wins), justify,
+  // direction 'ltr' | 'rtl' | 'auto', lang, fallbackFonts, underline, glow, paint (M6: a Gradient for gradient
+  // text). A text object with runs, paras or any of these is drawn by the rich text engine.
 };
 // M6 (design/27 §3.1): a geometry and a gradient, shared by shapes, picture masks and gradient text.
 type ShapeGeom = {

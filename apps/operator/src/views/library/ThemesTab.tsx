@@ -850,8 +850,9 @@ export function ThemesTab() {
                                           text: {
                                             ...draft.text,
                                             outline: {
+                                              color: { r: 0, g: 0, b: 0, a: 1 },
+                                              ...draft.text.outline,
                                               width: w,
-                                              color: draft.text.outline?.color ?? { r: 0, g: 0, b: 0, a: 1 },
                                             },
                                           },
                                         })
@@ -873,8 +874,9 @@ export function ThemesTab() {
                                     text: {
                                       ...draft.text,
                                       outline: {
+                                        color: { r: 0, g: 0, b: 0, a: 1 },
+                                        ...draft.text.outline,
                                         width: Number(e.target.value),
-                                        color: draft.text.outline?.color ?? { r: 0, g: 0, b: 0, a: 1 },
                                       },
                                     },
                                   })

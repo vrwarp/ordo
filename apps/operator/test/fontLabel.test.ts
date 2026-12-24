@@ -74,6 +74,20 @@ describe('the text surfaces name their font select', () => {
     expect(card(0, 13)).toEqual(['Font (mixed)']);
   });
 
+  it('the Typography card says once, on a line of its own, that the font is not on the hub', () => {
+    const missing = { ...o, style: { ...o.style, fontFamily: 'Not On Hub' }, runs: [] };
+    const h = html(
+      createElement(UnifiedTypography, {
+        o: missing,
+        range: { start: 0, end: 0 },
+        readOnly: false,
+        onChangeStyle: noop,
+      }),
+    );
+    expect(h.match(/System font/g)).toHaveLength(1);
+    expect(h.indexOf('System font')).toBeGreaterThan(h.indexOf('Increase font size'));
+  });
+
   it('the text style editor (themes, a box style)', () => {
     expect(fontSelects(html(createElement(TextStyleEditor, { value: o.style, onChange: noop })))).toEqual([
       'Font',

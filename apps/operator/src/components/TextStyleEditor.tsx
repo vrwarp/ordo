@@ -1,10 +1,19 @@
-import { canRefit, type TextStyle } from '@ordo/domain';
+import {
+  canRefit,
+  TEXT_OVERFLOW_LABEL,
+  TEXT_OVERFLOW_OPTIONS,
+  type TextOverflow,
+  type TextStyle,
+  textOverflowOf,
+  withTextOverflow,
+} from '@ordo/domain';
 import { type ReactNode, useContext } from 'react';
 import { AlignIcon, VAlignIcon } from './AlignIcons.tsx';
 import { ColorField } from './ColorField.tsx';
 import { heldAtStoredFit } from './fitHeld.ts';
 import { Check, Field, NumberField, Select } from './fields.tsx';
 import { FontPicker } from './FontPicker.tsx';
+import { Radios } from './Radios.tsx';
 import { fontFamilies } from '../services/fonts.ts';
 import { DeckSwatchesSource } from './deckSwatches.ts';
 import { useLibrary } from '../state/library.ts';
@@ -73,6 +82,13 @@ export function TextStyleEditor(props: {
   marks?: Set<string>;
   /** Show the text box options (the Object panel). */
   box?: boolean;
+  /**
+   * With `box`, the styles of every selected text box when there are several: 'Text overflow' shows what they
+   * share (nothing when they differ) and `onOverflow` sets it on all of them; every other field is `value`'s.
+   */
+  selected?: readonly TextStyle[];
+  /** A pick of 'Text overflow' (default: `onChange` with both of its fields). */
+  onOverflow?: (v: TextOverflow) => void;
   /** 'Re-fit text'; the button is disabled without it (read-only) or without a stored fit scale. */
   onRefit?: () => void;
   /** When `'fineTune'`, omits Font/Size/Style/Align/Color rows that already live in the Scope-Aware Typography header & Floating Bar. */
@@ -88,6 +104,15 @@ export function TextStyleEditor(props: {
   const set = <K extends keyof TextStyle>(k: K, v: TextStyle[K]) => props.onChange({ ...s, [k]: v }, k);
   const setOpt = <K extends keyof TextStyle>(k: K, v: TextStyle[K] | undefined) =>
     props.onChange(withField(s, k, v), k);
+  const boxes = props.selected?.length ? props.selected : [s];
+  const overflow = boxes.every((b) => textOverflowOf(b) === textOverflowOf(boxes[0]!))
+    ? textOverflowOf(boxes[0]!)
+    : undefined;
+  const pickOverflow = (v: TextOverflow) => {
+    if (v === overflow) return;
+    if (props.onOverflow) props.onOverflow(v);
+    else props.onChange(withTextOverflow(s, v), 'autofit', ['overflow']);
+  };
   const ins = insetsOf(s);
   const mark = (k: keyof TextStyle) =>
     props.marks?.has(`style.${k}`) ? (
@@ -557,27 +582,37 @@ export function TextStyleEditor(props: {
               >
                 Text box
               </span>
-              <Check
-                label={<>Shrink text to fit{mark('autofit')}</>}
-                value={s.autofit === 'shrink'}
-                onChange={(on) => setOpt('autofit', on ? 'shrink' : undefined)}
-              />
-              {s.autofit === 'shrink' && (
+              <div className="col" style={{ gap: 4 }}>
+                <span className="small muted">
+                  {TEXT_OVERFLOW_LABEL}
+                  {mark('autofit') ?? mark('overflow')}
+                </span>
+                <Radios
+                  bar
+                  label={TEXT_OVERFLOW_LABEL}
+                  value={overflow}
+                  options={TEXT_OVERFLOW_OPTIONS}
+                  onChange={pickOverflow}
+                />
+              </div>
+              {overflow === 'shrink' && (
                 <div className="row wrap" style={{ gap: 6 }}>
                   <button
                     type="button"
                     className="small"
-                    disabled={!props.onRefit || !canRefit(s)}
+                    disabled={!props.onRefit || !boxes.some((b) => canRefit(b))}
                     onClick={props.onRefit}
                   >
                     Re-fit text
                   </button>
                   <span className="muted small">
-                    {s.fitScale
+                    {s.fitScale && boxes.length === 1
                       ? `Shrunk to ${Math.round(s.fitScale.font * 100)} %, kept while the text fits. Re-fit sizes it again from full size.`
-                      : canRefit(s) && heldAtStoredFit(s)
+                      : boxes.length === 1 && canRefit(s) && heldAtStoredFit(s)
                         ? 'Drawn at full size, as PowerPoint draws the file. Re-fit sizes it to the box.'
-                        : 'Shrunk as far as the text needs.'}
+                        : boxes.some((b) => b.fitScale)
+                          ? 'Kept at their sizes while the text fits. Re-fit sizes them again from full size.'
+                          : 'Shrunk as far as the text needs.'}
                   </span>
                 </div>
               )}

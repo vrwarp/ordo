@@ -13,6 +13,7 @@
  * GOLIVE_WORKER_TAG.
  */
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -102,6 +103,11 @@ export type PrepareInput = {
   /** Set when this is a cached copy: the degraded reason naming its time (`cachedCopyReason`). */
   cachedCopy?: string;
   /**
+   * The hub's data folder, given with a cached copy only: a font match removed since the copy was saved has lost its
+   * files, and its rows are left out (`withoutGoneMatches`).
+   */
+  dataDir?: string;
+  /**
    * The hub's switch for pictures (store-2), given only when the hub knows it: `prerenderOn` is what W33 follows,
    * `pictures: false` lists no picture rows and no key set (a bundle saved while the hub was on may carry them).
    */
@@ -133,6 +139,8 @@ export type PrepareOutput =
       cues?: { id: string; json: Uint8Array; count: number };
       /** SHA-256 of `buffer` (hex): the copy's identity (design/29 M2). */
       resolvedId: string;
+      /** The font match files a saved copy names, all there when it was prepared; the hub looks again before it starts. */
+      matchFiles?: string[];
       /** Time in the worker: parse, check and resolve, serialise and hash (ms). */
       ms: { parse: number; resolve: number; serialise: number };
       warnings: PrepareWarning[];
@@ -143,8 +151,18 @@ const utf8 = new TextDecoder();
 const encoder = new TextEncoder();
 
 /**
- * Parse, check, resolve, serialise once and hash a goLive bundle. Pure (no I/O): the worker runs it, tests
- * and a hub without worker threads call it inline. A GoLiveRejection becomes `{ ok: false }`.
+ * The fonts of a saved copy without the matches (`Font.standIn`) that lost a file since: an output would ask for it in
+ * vain, and draw the family half with the match. The whole family goes; its text is drawn as without a match.
+ */
+export function withoutGoneMatches(fonts: Font[], there: (path: string) => boolean): Font[] {
+  const key = (f: Font) => f.family.trim().toLowerCase();
+  const gone = new Set(fonts.filter((f) => f.standIn && !there(f.file.path)).map(key));
+  return gone.size ? fonts.filter((f) => !(f.standIn && gone.has(key(f)))) : fonts;
+}
+
+/**
+ * Parse, check, resolve, serialise once and hash a goLive bundle. Pure (no I/O, but for a saved copy's `dataDir`): the
+ * worker runs it, tests and a hub without worker threads call it inline. A GoLiveRejection becomes `{ ok: false }`.
  */
 export function prepareGoLive(input: PrepareInput): PrepareOutput {
   const warnings: PrepareWarning[] = [];
@@ -166,6 +184,13 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       warnings,
     };
   const t1 = performance.now();
+  if (input.dataDir !== undefined && Array.isArray(bundle.fonts)) {
+    const dir = input.dataDir;
+    const fonts = withoutGoneMatches(bundle.fonts, (path) => existsSync(join(dir, path)));
+    if (fonts !== bundle.fonts)
+      warnings.push({ message: 'going live without font matches whose files are gone' });
+    bundle = { ...bundle, fonts };
+  }
   try {
     const resolved = resolvePlaylist(
       bundleInputs(bundle, { takenAt: input.takenAt, cachedCopy: input.cachedCopy }),
@@ -189,11 +214,15 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       cues = { id: createHash('sha256').update(json).digest('hex'), json, count: list.length };
     }
     const t3 = performance.now();
+    const dir = input.dataDir;
+    const matchFiles =
+      dir === undefined ? [] : resolved.fonts.flatMap((f) => (f.standIn ? [join(dir, f.file.path)] : []));
     return {
       ok: true,
       buffer,
       ...(cues ? { cues } : {}),
       resolvedId,
+      ...(matchFiles.length ? { matchFiles } : {}),
       ms: { parse: t1 - t0, resolve: t2 - t1, serialise: t3 - t2 },
       warnings,
     };

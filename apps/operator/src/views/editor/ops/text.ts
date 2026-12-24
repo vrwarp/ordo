@@ -628,13 +628,19 @@ function rgba(v: unknown): Rgba | typeof BAD {
   return { r: clampN(c.r, 0, 255), g: clampN(c.g, 0, 255), b: clampN(c.b, 0, 255), a: clampN(c.a, 0, 1) };
 }
 
-function outline(v: unknown): { width: number; color: Rgba } | null | typeof BAD {
+function outline(v: unknown): NonNullable<TextRun['outline']> | null | typeof BAD {
   if (v === null) return null;
   if (!v || typeof v !== 'object') return BAD;
   const c = v as Record<string, unknown>;
   const color = rgba(c.color);
   if (!fin(c.width) || color === BAD) return BAD;
-  return { width: clampN(c.width, 0, COORD), color };
+  return {
+    width: clampN(c.width, 0, COORD),
+    color,
+    // An imported outline's corners and shadow stay with it.
+    ...(c.join === 'miter' || c.join === 'round' ? { join: c.join } : {}),
+    ...(typeof c.cast === 'boolean' ? { cast: c.cast } : {}),
+  };
 }
 
 function shadow(v: unknown): NonNullable<TextRun['shadow']> | null | typeof BAD {

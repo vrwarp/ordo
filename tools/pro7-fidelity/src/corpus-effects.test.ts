@@ -19,7 +19,7 @@ describe('corpus-effects', () => {
   const px = (img: { width: number; data: Uint8Array }, x: number, y: number) =>
     [...img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 3)] as number[];
 
-  it('text boxes and line masks: a filled box, a stroked one, full-width straps over the slide height', () => {
+  it('text boxes and line masks: a filled box, a stroked one, full-width straps as tall as the box', () => {
     const [s1, s2, s3, s4] = slidesOf('pro7-synth-text-and-masks');
     // The box behind the text (the text drawn in its colour: only the geometry counts).
     const box = shapes(s1!)[0]!;
@@ -28,7 +28,8 @@ describe('corpus-effects', () => {
     const solid = s3!.objects.find((o) => o.type === 'text') as TextObject;
     expect(solid.style.lineMask).toMatchObject({
       style: 'fullWidth',
-      heightOffsetPx: 2000,
+      // 2000 px in the file; one line of 32 px text keeps what is inside the box, 200 px.
+      heightOffsetPx: 161.6,
       widthOffsetPx: 80,
       hOffsetPx: 20,
       fill: { r: 40, g: 140, b: 200 },
@@ -41,10 +42,12 @@ describe('corpus-effects', () => {
     const [r1, , r3] = decks[0]!.referenceSlides;
     expect(px(r1!, 960, 540)).toEqual([230, 220, 190]);
     expect(px(r1!, 100, 100)).toEqual([15, 20, 30]);
-    // The strap spans [480 - 40 + 20, + 1040) on every row.
-    expect(px(r3!, 470, 5)).toEqual([40, 140, 200]);
-    expect(px(r3!, 455, 1070)).toEqual([15, 20, 30]);
-    expect(px(r3!, 1495, 1070)).toEqual([40, 140, 200]);
+    // The strap spans [480 - 40 + 20, + 1040) on the box's rows, 440 to 640.
+    expect(px(r3!, 470, 441)).toEqual([40, 140, 200]);
+    expect(px(r3!, 455, 638)).toEqual([15, 20, 30]);
+    expect(px(r3!, 1495, 638)).toEqual([40, 140, 200]);
+    expect(px(r3!, 960, 438)).toEqual([15, 20, 30]);
+    expect(px(r3!, 960, 641)).toEqual([15, 20, 30]);
   });
 
   it('pictures: round corners, a shadow, a feather, all three, three pictures a slide; two feathered photos', () => {
@@ -61,8 +64,8 @@ describe('corpus-effects', () => {
     expect(pics[0]![0]).toMatchObject({ radius: 90, box: { y: 390, w: 500, h: 300 } });
     expect(pics[0]![0]!.shadow).toBeUndefined();
     expect(pics[1]![0]!.shadow).toMatchObject({ blur: 40, color: { r: 0, g: 0, b: 0, a: 1 } });
-    expect(pics[1]![0]!.shadow!.dx).toBeCloseTo(28.28, 1);
-    expect(pics[1]![0]!.shadow!.dy).toBeCloseTo(28.28, 1);
+    // Whole pixels, as ProPresenter offsets it.
+    expect(pics[1]![0]!.shadow).toMatchObject({ dx: 28, dy: 28 });
     expect(pics[2]![0]).toMatchObject({ softEdge: 45, radius: 0 });
     expect(pics[3]![0]).toMatchObject({ softEdge: 45, radius: 90 });
     expect(pics[3]![0]!.shadow).toBeDefined();

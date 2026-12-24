@@ -419,7 +419,7 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
     change((p) => updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Typed' })));
     await journalFlushNow();
     expect((await journalReadAll()).map((x) => x.key)).toEqual(['pres:p1']);
-    // A second edit, still inside the journal's debounce, then Save (e2e editor-format :216: Shrink text to fit).
+    // A second edit, still inside the journal's debounce, then Save (e2e editor-format 'text overflow': Shrink to fit).
     change((p) =>
       updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Typed, then shrunk' })),
     );

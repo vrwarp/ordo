@@ -32,6 +32,15 @@ function checkResult(r: ReturnType<typeof parseRtf>) {
     expect(Math.abs(r.strokeWidth)).toBeLessThanOrEqual(2000);
   }
   if (r.fontName !== undefined) expect(r.fontName.length).toBeLessThanOrEqual(RTF_FONT_NAME_MAX);
+  // Offsets of the attributed string land inside the text, in order.
+  let last = 0;
+  for (const raw of [Number.NaN, -1, 0, 1, 2, 5, 20, 1e9]) {
+    const at = r.textOffset?.(raw) ?? 0;
+    expect(Number.isInteger(at)).toBe(true);
+    expect(at).toBeGreaterThanOrEqual(last);
+    expect(at).toBeLessThanOrEqual(r.text.length);
+    last = at;
+  }
   // No lone surrogates in the text.
   expect(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(r.text)).toBe(false);
 
@@ -129,6 +138,10 @@ const token = fc.oneof(
         'highlight',
         'expndtw',
         'slleading',
+        'expnd',
+        'fsmilli',
+        'rtlpar',
+        'ltrpar',
         'li',
         'fi',
         'sb',

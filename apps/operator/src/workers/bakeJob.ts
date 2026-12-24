@@ -40,6 +40,12 @@ export type BakeFont = {
   url: string;
   /** `Font.scope`: a deck-embedded face, drawn only for its presentation's pictures (B3). */
   scope?: string;
+  /** `Font.unicodeRange`, for a font match's face only: every other face is registered whole, as before. */
+  unicodeRange?: string;
+  /** A font match's face (`standInFields`): it stops drawing when it leaves the list. */
+  standIn?: true;
+  /** A font match's face of other widths than the family's (`FontFile.substitute`). */
+  substitute?: true;
 };
 
 /** One picture to make. */
@@ -513,7 +519,16 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
   return {
     setFonts(list) {
       fonts = Array.isArray(list) ? list : [];
-      fontsKey = JSON.stringify(fonts.map((f) => [f.family, f.weight, f.style, f.hash, f.scope ?? '']));
+      fontsKey = JSON.stringify(
+        fonts.map((f) => [
+          f.family,
+          f.weight,
+          f.style,
+          f.hash,
+          f.scope ?? '',
+          ...(f.standIn ? [f.unicodeRange ?? '', f.substitute ? 'substitute' : 'standin'] : []),
+        ]),
+      );
     },
     cancel(id) {
       cancelled.add(id);

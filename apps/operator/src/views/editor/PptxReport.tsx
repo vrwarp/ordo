@@ -1,8 +1,9 @@
-import { canConvertToSong, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
+import { canConvertToSong, type Presentation, realFonts, SONG_TOOLS_ON } from '@ordo/domain';
 import type { PptxReimportPlan } from '@ordo/protocol';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Check } from '../../components/fields.tsx';
+import { JobProgress } from '../../components/JobProgress.tsx';
 import {
   type ApproximatedSlide,
   approximatedSlides,
@@ -19,7 +20,7 @@ import { RASTER_REIMPORT_LINE, rasterDrawnLine, holdsRaster } from '../../lib/pp
 import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
-import { JobProgress } from '../library/PptxImportCard.tsx';
+import { ImportMissingFonts } from '../library/Pro7MissingFonts.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { convertToSongAction } from './songActions.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
@@ -54,7 +55,7 @@ export function PptxReport({
     () =>
       missingSlideFonts(
         p.sections.flatMap((s) => s.slides),
-        fonts.map((f) => f.family),
+        realFonts(fonts).map((f) => f.family),
       ),
     [p, fonts],
   );
@@ -245,19 +246,12 @@ export function PptxReportView(props: {
           what ordo rebuilt. Reset a slide from PowerPoint, or re-import, to try again.
         </div>
       )}
-      {props.missingFonts.length > 0 && (
-        <div className="col" style={{ gap: 4 }} data-missing-fonts>
-          <span>Fonts this hub does not have (lines can break elsewhere than in PowerPoint):</span>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {props.missingFonts.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-          <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
-            Upload fonts
-          </a>
-        </div>
-      )}
+      <ImportMissingFonts
+        families={props.missingFonts}
+        heading="Fonts not uploaded to this hub (lines can break elsewhere than in PowerPoint):"
+        headingSame="Fonts not uploaded to this hub:"
+        plain={(f) => f}
+      />
       {approx.slides.length > 0 && (
         <details data-approximated>
           <summary>Approximated on {plural(approx.slides.length + approx.more, 'slide')}</summary>

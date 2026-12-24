@@ -147,9 +147,24 @@ import { APP_VERSION } from './index.ts';
 // d/imp's shared changes recorded above at 0.15.0. A tab still running 0.15.0 from its cache reloads on the hub's bye
 // version rather than go on without playlist headers, item media, hot keys, stored fit holds or the frames-over notice.
 // The digest is unchanged (it leaves the APP_VERSION line out).
+// ProPresenter 7 import fidelity, recorded on its branch at the UNCHANGED version 0.15.0: schemas.ts adds the optional
+// TextStyle.outline.join and .cast (a run's outline too), TextStyle.paintSpan and TextStyle.overflow. A 0.15.0 build strips
+// them on a re-save and draws round corners, the glyphs' own shadow, a gradient over the box and unclipped text; nothing
+// else is lost. The pull request's one bump, its last commit, covers it: a tab still running 0.15.0 must reload.
+// Font matches, recorded on their branch at the UNCHANGED version 0.15.0: schemas.ts adds FontStandIn and the optional
+// Font.standIn (`.catch(undefined)`; the hub keeps such rows in a table of their own, which 0.15.0 never reads). A 0.15.0
+// tab strips it and draws the row as the family's own face. The pull request's one bump, its last commit, covers it.
+// 0.16.0 for ProPresenter import fidelity and font matches (the two entries above), that pull request's one bump, its
+// last commit. A tab still running 0.15.0 reloads on the hub's bye version. The digest is unchanged (it leaves the
+// APP_VERSION line out).
+// The merge of main's #73 (ProPresenter import fidelity and font matches, shipped as 0.16.0) into the roadmap release
+// (both entries above, each recorded at 0.16.0 on its own side), recorded by the integrator at the UNCHANGED version
+// 0.16.0: both sides changed shared sources (schemas.ts, cues.ts, live-state, plan.ts and index.ts here; #73's TextStyle
+// outline.join/.cast, paintSpan, overflow and Font.standIn there), so neither side's digest is the merged sources'. The
+// roadmap release's bump to 0.17.0, the last commit of its pull request, covers both.
 const RECORDED = {
   version: '0.16.0',
-  digest: '679d934aa8116067ebc4b40a39da1c3dbda26e42e6081a3dfeb74f6925ac6313',
+  digest: '821e7bacbbf80fc53f70d4166c069dee14d385135f96a6507bd1437be60441e1',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

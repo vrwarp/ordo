@@ -486,15 +486,18 @@ function rotatedBounds(b: unknown): Rect {
 /** How far a shadow, outline, glow or stroke of `x` reaches past its box (the renderer's `effectMargin` rule). */
 function effectMargin(x: unknown): number {
   if (!isObj(x)) return 0;
-  let m = 0;
+  // A mitred text outline's corners reach up to 10 x its width; one that casts the shadow widens it.
+  const ol = isObj(x.outline) ? x.outline : undefined;
+  const line = ol ? fin(ol.width, 0, 1e4, 0) * (ol.join === 'miter' ? 10 : 1) : 0;
+  let m = line;
   const sh = x.shadow;
   if (isObj(sh))
     m = Math.max(
       m,
       Math.max(Math.abs(fin(sh.dx, -1e4, 1e4, 0)), Math.abs(fin(sh.dy, -1e4, 1e4, 0))) +
-        2 * fin(sh.blur, 0, 1e4, 0),
+        2 * fin(sh.blur, 0, 1e4, 0) +
+        (ol?.cast === true ? line : 0),
     );
-  if (isObj(x.outline)) m = Math.max(m, fin(x.outline.width, 0, 1e4, 0));
   if (isObj(x.glow)) m = Math.max(m, 2 * fin(x.glow.radius, 0, 1e4, 0));
   if (isObj(x.stroke)) m = Math.max(m, fin(x.stroke.width, 0, 1e4, 0));
   return m;

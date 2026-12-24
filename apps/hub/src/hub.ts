@@ -151,7 +151,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   );
   phones.onChange((on) => jobs.setPhones(on));
   const media = new MediaService(lib, store, jobs, cfg, log);
-  const fonts = new FontService(lib, store, jobs, cfg, log);
+  const fonts = new FontService(lib, store, jobs, cfg, log, () => live.state.mode === 'live');
   const imports = new ImportService(
     lib,
     store,
@@ -278,6 +278,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       prerenderKeys.stop();
       backfill.stop();
       collector.stop();
+      fonts.stop();
       clearInterval(diskTimer);
       await withTimeout(jobs.stop(), 1500, () => log.warn('jobs did not stop in time'));
       live.stop();
@@ -335,7 +336,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
         audio: s.audio,
         general: s.general,
         logo,
-        fonts: outputFonts(lib.libraryFonts(), s.looks, (f) => lib.namesFontFamily(f)),
+        fonts: outputFonts(lib.drawnFonts(), s.looks, (f) => lib.namesFontFamily(f)),
       };
     },
   });

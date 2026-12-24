@@ -94,6 +94,7 @@ registered from `ORDO_FONTS_DIR=/usr/share/fonts`), in a second
 layer `fonts-noto-cjk`'s Sans collections (Noto Sans CJK, about 40 MB, a dpkg rule leaving out its Serif
 collections and removed again after the install; for LibreOffice and the hub's measuring of Chinese, Japanese and
 Korean table cells, never registered as library fonts), and copies `apps/hub/dist` and the built browser apps.
+`dist/match-fonts` holds the fonts that come with ordo for font matches (about 540 KB, design/20) and their licences.
 The copyright file of every package the image installs stays in `/usr/share/doc/<package>/copyright` (the
 licence notices of ffmpeg, Chromium, LibreOffice and the rest, as Debian ships them, not only the fonts'; every
 other file of that folder is removed, but the fonts' folders, which stay as they were; the licence texts the notices
@@ -130,7 +131,8 @@ the words in a picture look as on the screens; the override is a list of bundled
 target, never failing on it (printed, not enforced), and then prints what the image is made of (its layers, its 40
 largest packages, its largest folders and what `/usr/share/doc` keeps). The
 pull-request smoke test starts both renderers inside the image, checks its CJK face (fontconfig's face for
-Hangul, and the hub's `system faces` start-log line naming it for Han, Hiragana, Katakana and Hangul) and checks
+Hangul, and the hub's `system faces` start-log line naming it for Han, Hiragana, Katakana and Hangul), has the hub add
+the matches whose fonts come with ordo (`tools/image-smoke/match-fonts.mjs`) and checks
 that the product's own packages kept their copyright files.
 
 ## CI and release

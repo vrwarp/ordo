@@ -1,8 +1,8 @@
 import { fileUrl } from '@ordo/client';
-import type { Font } from '@ordo/domain';
+import { type Font, fontRowKey, realFonts, visibleFonts } from '@ordo/domain';
 // The font module itself, not the @ordo/renderer barrel (which brings the preset geometry and the text
 // engine into the entry); the barrel re-exports this module, so currentFontEnv sees the same env.
-import { FontResolver, installFontEnv } from '@ordo/renderer/text/fonts.ts';
+import { FontResolver, installFontEnv, standInFields } from '@ordo/renderer/text/fonts.ts';
 import { useEffect, useState } from 'react';
 import { currentLayout, type Layout, onLayoutChange } from '../lib/layout.ts';
 import { createScopedFaces } from '../lib/scopedFaces.ts';
@@ -25,10 +25,31 @@ export type FontSyncDeps = {
   setThumbFonts(fonts: Font[]): void;
   /** The page's resolver (canvas drawing). */
   resolverSync?(
-    fonts: { family: string; weight: number; style: Font['style']; hash: string; scope?: string }[],
+    fonts: {
+      family: string;
+      weight: number;
+      style: Font['style'];
+      hash: string;
+      scope?: string;
+      unicodeRange?: string;
+      standIn?: true;
+      substitute?: true;
+    }[],
   ): void;
-  /** Add a face to the document under the family's own name and load it (CSS: the font picker, the fonts tab). */
-  addDocumentFace?(family: string, url: string, weight: string, style: string): void;
+  /**
+   * Add a face to the document under the family's own name and load it (CSS: the font picker, the fonts tab). `key`
+   * names it for `removeDocumentFace`; `unicodeRange` is given for a font match's face only.
+   */
+  addDocumentFace?(
+    family: string,
+    url: string,
+    weight: string,
+    style: string,
+    key: string,
+    unicodeRange?: string,
+  ): void;
+  /** Take a font match's face out of the document: the match was removed, or the real font arrived. */
+  removeDocumentFace?(key: string): void;
   layout(): Layout;
   fileUrl(hash: string): string;
 };
@@ -47,6 +68,8 @@ export function createFontSync(deps: FontSyncDeps): {
   scope(id: string | undefined): void;
 } {
   const added = new Set<string>();
+  /** Those of `added` that are a font match's: taken out again when they leave the list. */
+  const matched = new Set<string>();
   let last: Font[] | undefined;
   // The page's resolver gets the library's faces and those of the decks the editor has opened (never every deck's
   // at sign-in); the thumbnail worker gets the whole list and reads a deck's faces with its first thumbnail.
@@ -58,27 +81,49 @@ export function createFontSync(deps: FontSyncDeps): {
         style: f.style,
         hash: f.file.hash,
         ...(f.scope ? { scope: f.scope } : {}),
+        ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+        ...standInFields(f),
       })),
     ),
   );
   const onPage = (fonts: Font[]) => {
     resolverFaces.list(fonts);
     if (!deps.addDocumentFace) return;
+    const key = (f: Font) => fontRowKey(f, `${f.family}|${f.weight}|${f.style}|${f.file.hash}`);
+    // A document face is found by its family's name and the one added last wins, so a match's face goes at once.
+    if (matched.size) {
+      const listed = new Set(fonts.filter((f) => f.standIn).map(key));
+      for (const k of matched) {
+        if (listed.has(k)) continue;
+        matched.delete(k);
+        added.delete(k);
+        deps.removeDocumentFace?.(k);
+      }
+    }
     for (const f of fonts) {
       // A deck-embedded face never goes into the document under its family (it would draw every deck's CSS text).
       if (f.scope) continue;
-      const key = `${f.family}|${f.weight}|${f.style}|${f.file.hash}`;
-      if (added.has(key)) continue;
-      added.add(key);
+      const k = key(f);
+      if (added.has(k)) continue;
+      added.add(k);
+      if (f.standIn) matched.add(k);
       try {
-        deps.addDocumentFace(f.family, deps.fileUrl(f.file.hash), String(f.weight), f.style);
+        deps.addDocumentFace(
+          f.family,
+          deps.fileUrl(f.file.hash),
+          String(f.weight),
+          f.style,
+          k,
+          f.standIn ? f.unicodeRange : undefined,
+        );
       } catch {
         /* ignore broken font */
       }
     }
   };
   return {
-    sync(fonts) {
+    sync(all) {
+      const fonts = visibleFonts(all);
       deps.setThumbFonts(fonts);
       last = fonts;
       if (deps.layout() === 'regular') onPage(fonts);
@@ -93,17 +138,29 @@ export function createFontSync(deps: FontSyncDeps): {
   };
 }
 
+const documentFaces = new Map<string, FontFace>();
 const hasDocumentFonts = typeof document !== 'undefined' && 'fonts' in document;
 const fontSync = createFontSync({
   setThumbFonts: (fonts) => thumbs.setFonts(fonts),
   resolverSync: resolver ? (list) => void resolver.sync(list) : undefined,
   addDocumentFace: hasDocumentFonts
-    ? (family, url, weight, style) => {
-        const face = new FontFace(family, `url(${url})`, { weight, style });
+    ? (family, url, weight, style, key, unicodeRange) => {
+        const face = new FontFace(family, `url(${url})`, {
+          weight,
+          style,
+          ...(unicodeRange ? { unicodeRange } : {}),
+        });
         document.fonts.add(face);
-        void face.load().catch(() => undefined);
+        documentFaces.set(key, face);
+        // One slice of many (a Korean family has about a hundred a weight): the browser reads it when text needs it.
+        if (!unicodeRange) void face.load().catch(() => undefined);
       }
     : undefined,
+  removeDocumentFace: (key) => {
+    const face = documentFaces.get(key);
+    if (face) document.fonts.delete(face);
+    documentFaces.delete(key);
+  },
   layout: currentLayout,
   fileUrl,
 });
@@ -150,11 +207,14 @@ export function useFontGeneration(): number {
 
 /**
  * Families available in the font picker: library fonts plus safe system fallbacks, and the open presentation's
- * deck-embedded families (B3; another deck's are never listed).
+ * deck-embedded families (B3; another deck's are never listed). A font match is not a font of the library: its
+ * family is left out, so nothing offers it as an installed one.
  */
 export function fontFamilies(fonts: Font[], presentationId?: string): string[] {
   const set = new Set<string>(
-    fonts.filter((f) => !f.scope || (presentationId && f.scope === presentationId)).map((f) => f.family),
+    realFonts(fonts)
+      .filter((f) => !f.scope || (presentationId && f.scope === presentationId))
+      .map((f) => f.family),
   );
   for (const f of ['Inter', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Segoe UI'])
     set.add(f);

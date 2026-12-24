@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import {
   DEGRADED_MAX,
   type Degraded as DomainDegraded,
@@ -87,8 +88,11 @@ export interface LiveSource {
   settings(): LiveSettings;
 }
 
-/** A goLive bundle's JSON bytes (without `takenAt`), when the copy was taken, and why it is a cached copy. */
-export type RawBundle = { bytes: Uint8Array; takenAt: number; cachedCopy?: string };
+/**
+ * A goLive bundle's JSON bytes (without `takenAt`), when the copy was taken, and why it is a cached copy. `dataDir`: the
+ * hub's data folder, given with a cached copy (`PrepareInput.dataDir`).
+ */
+export type RawBundle = { bytes: Uint8Array; takenAt: number; cachedCopy?: string; dataDir?: string };
 export type BundleOptions = {
   /** Bytes received so far, and the announced total. */
   onProgress?: (received: number, total: number | undefined) => void;
@@ -115,7 +119,15 @@ export type PrepareState = {
 /** d/svc 10a: the cue list the worker serialised and hashed (`PrepareOutput.cues`). */
 type PreparedCues = { id: string; json: Uint8Array; count: number };
 type Prepared =
-  | { ok: true; buffer: Uint8Array; resolvedId: string; cues?: PreparedCues }
+  | {
+      ok: true;
+      buffer: Uint8Array;
+      resolvedId: string;
+      cues?: PreparedCues;
+      /** The font match files a saved copy names (`PrepareOutput.matchFiles`), and whether the operator chose it. */
+      matchFiles?: string[];
+      saved?: boolean;
+    }
   | { ok: false; reason: string };
 type Prep = {
   playlistId: string;
@@ -913,6 +925,7 @@ export class LiveService {
       const prepared = this.preparedFor(playlistId);
       const p = this.goLiveChain
         .then(() => prepared)
+        .then((r) => this.withMatchFiles(playlistId, r))
         .then((r) =>
           this.enqueue(() => {
             if (gen !== this.goLiveGen) throw new LiveRejection(GOLIVE_ENDED_REASON);
@@ -1170,6 +1183,7 @@ export class LiveService {
         bundle: bundle.bytes,
         takenAt: bundle.takenAt,
         ...(bundle.cachedCopy ? { cachedCopy: bundle.cachedCopy } : {}),
+        ...(bundle.dataDir ? { dataDir: bundle.dataDir } : {}),
         ...this.pictureOptions(),
         cuesOn: this.opts.cuesInWorker ?? CUES_IN_WORKER_ON,
       });
@@ -1190,6 +1204,7 @@ export class LiveService {
       buffer: out.buffer,
       resolvedId: out.resolvedId,
       ...(out.cues ? { cues: out.cues } : {}),
+      ...(out.matchFiles ? { matchFiles: out.matchFiles, saved: prep.saved } : {}),
     };
   }
 
@@ -1197,10 +1212,10 @@ export class LiveService {
    * What a goLive of `playlistId` applies: the prepare under way or a fresh one ready (used once), else a
    * new prepare. A prepare replaced meanwhile (the saved copy chosen) is followed to its replacement.
    */
-  private preparedFor(playlistId: string): Promise<Prepared> {
+  private preparedFor(playlistId: string, saved = false): Promise<Prepared> {
     const cur = this.preps.get(playlistId);
     const usable = cur && (!cur.result || this.now() - (cur.doneAt ?? 0) <= PREPARED_TTL_MS);
-    const prep = usable ? cur : this.startPrepare(playlistId, false);
+    const prep = usable ? cur : this.startPrepare(playlistId, saved);
     const follow = (p: Prep): Promise<Prepared> =>
       p.promise.then((r) => {
         const next = this.preps.get(playlistId);
@@ -1212,6 +1227,16 @@ export class LiveService {
         return r;
       });
     return follow(prep);
+  }
+
+  /**
+   * `r`, or a new prepare when a font match file it names has gone since: the library keeps the files of a removed match
+   * for a minute after the removal, and a saved copy may be prepared at the end of that minute.
+   */
+  private async withMatchFiles(playlistId: string, r: Prepared): Promise<Prepared> {
+    if (!r.ok || !r.matchFiles || r.matchFiles.every((path) => existsSync(path))) return r;
+    this.log.warn({ playlistId }, 'goLive prepared again: files of a removed font match are gone');
+    return this.withMatchFiles(playlistId, await this.preparedFor(playlistId, r.saved));
   }
 
   /**

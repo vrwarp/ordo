@@ -1,5 +1,6 @@
-import type { Presentation, Slide } from '@ordo/domain';
+import { type Presentation, realFonts, type Slide, standInNames } from '@ordo/domain';
 import type { HubCapabilities } from '@ordo/protocol';
+import { metricCompatible } from '@ordo/renderer/text/metricFamilies.ts';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Check } from '../../components/fields.tsx';
 import { useHubCaps } from '../../lib/hubCaps.ts';
@@ -118,8 +119,9 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
       edited={edited}
       missingFonts={missingSlideFonts(
         [slide],
-        fonts.map((f) => f.family),
+        realFonts(fonts).map((f) => f.family),
       )}
+      matched={(family) => standInNames(fonts, family)}
       reimport={run}
       caps={caps}
       onAddPdf={(file) => void requestOriginalsPdf(p, file)}
@@ -142,6 +144,8 @@ export function PptxSlideCardView(props: {
   edited?: boolean;
   /** Families of the slide's text this hub cannot draw with their own widths (`missingSlideFonts`). */
   missingFonts?: readonly string[];
+  /** The families a missing one is drawn with (its match), [] without one. */
+  matched?(family: string): readonly string[];
   /** The presentation's re-import followed in this visit (a 'Reset slide' of this slide shows here). */
   reimport?: ReimportRun;
   /** What the hub's tools allow (design/27 M9); undefined: not known yet (LibreOffice assumed). */
@@ -160,7 +164,11 @@ export function PptxSlideCardView(props: {
   const cls = slideClassText(pptx.class, gaps.length > 0);
   const notDrawn = missingText(gaps);
   const notes = (pptx.notes ?? []).filter((n) => n.trim());
-  const fonts = props.missingFonts ?? [];
+  const drawnWith = (f: string) => props.matched?.(f) ?? [];
+  const missing = props.missingFonts ?? [];
+  const fonts = missing.filter((f) => !drawnWith(f).length);
+  // A match with the font's own widths (Gelasio for Georgia) keeps every line break: nothing to say here.
+  const matched = missing.filter((f) => drawnWith(f).some((n) => !metricCompatible(f, n)));
   const has = !!originalMediaId(slide);
   const running = referenceRunning(job);
   const drawable = canDrawOriginal(slide, props.caps);
@@ -244,12 +252,20 @@ export function PptxSlideCardView(props: {
           </ul>
         </div>
       )}
-      {fonts.length > 0 && (
+      {fonts.length + matched.length > 0 && (
         <div className="col" style={{ gap: 4 }} data-missing-fonts>
-          <span>
-            {fonts.length === 1 ? 'A font' : 'Fonts'} this hub does not have: {fonts.join(', ')}. The text is
-            drawn in another font, so its lines can break elsewhere than in PowerPoint.
-          </span>
+          {fonts.length > 0 && (
+            <span>
+              {fonts.length === 1 ? 'A font' : 'Fonts'} this hub does not have: {fonts.join(', ')}. The text
+              is drawn in another font, so its lines can break elsewhere than in PowerPoint.
+            </span>
+          )}
+          {matched.map((f) => (
+            <span key={f}>
+              {f} is drawn with {drawnWith(f)[0]}, a close match, so a line can break elsewhere than in
+              PowerPoint.
+            </span>
+          ))}
           <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
             Upload font
           </a>

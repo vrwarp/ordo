@@ -195,12 +195,14 @@ export function documentAccept(caps: HubCapabilities | undefined): string {
 
 /** The native import's job kind (the hub's `PPTX_JOBS.native`). */
 export const PPTX_NATIVE_JOB = 'pptx-native';
+/** The ProPresenter import's job kind. */
+export const PRO7_JOB = 'pro7-import';
 /**
  * Jobs the import screen lists. The native import's follow-ups (`pptx-lo`, `pptx-reference`) and the
  * one-shot text repair are not imports: the LibreOffice follow-up shows inside its import's card.
  */
 export function isImportJob(kind: string): boolean {
-  return kind === PPTX_NATIVE_JOB || kind === 'document' || kind === 'pro7-import' || /^import/.test(kind);
+  return kind === PPTX_NATIVE_JOB || kind === 'document' || kind === PRO7_JOB || /^import/.test(kind);
 }
 
 /** A readable title for a job the operator did not start in this visit. */
@@ -210,7 +212,7 @@ export function importJobTitle(job: Pick<Job, 'kind' | 'createdAt'>): string {
       ? 'PowerPoint'
       : job.kind === 'document'
         ? 'PowerPoint or PDF (pictures)'
-        : job.kind === 'pro7-import'
+        : job.kind === PRO7_JOB
           ? 'ProPresenter'
           : job.kind;
   const at = new Date(job.createdAt);
@@ -329,6 +331,32 @@ export function finishLaterLine(f: NativeImportResult['finishLater']): string {
   if (f.from === f.to)
     return `${head} Slide ${num(f.from)} shows only its text for now; ordo finishes it ${tail}`;
   return `${head} Slides ${num(f.from)} to ${num(f.to)} show only their text for now; ordo finishes them ${tail}`;
+}
+
+/** The families a ProPresenter import could not find on the hub (`pro7-import` result). */
+export type MissingFamily = {
+  family: string;
+  /** Its name on Google Fonts, when the hub can download it from there. */
+  google?: string;
+};
+
+/** A `pro7-import` job's missing families; none for another job, or from a hub that does not report them. */
+export function readPro7Fonts(job: Pick<Job, 'kind' | 'result'> | undefined): MissingFamily[] {
+  if (job?.kind !== PRO7_JOB || !isObj(job.result)) return [];
+  const google = new Map(texts(job.result.googleFonts, MAX_FONTS, 100).map((f) => [f.toLowerCase(), f]));
+  const out = new Map<string, MissingFamily>();
+  for (const family of texts(job.result.missingFonts, MAX_FONTS, 100)) {
+    const k = family.toLowerCase();
+    const g = google.get(k);
+    if (!out.has(k)) out.set(k, { family, ...(g ? { google: g } : {}) });
+  }
+  return [...out.values()];
+}
+
+/** How many missing families the job's log names past the listed ones. */
+export function readPro7FontsMore(job: Pick<Job, 'kind' | 'result'> | undefined): number {
+  const n = job?.kind === PRO7_JOB && isObj(job.result) ? job.result.missingFontsMore : 0;
+  return typeof n === 'number' && n > 0 ? Math.min(Math.trunc(n), 10_000) : 0;
 }
 
 /** The picture import the deck went to instead, when the native import could not run. */
@@ -598,9 +626,14 @@ export function slideEdited(slide: Pick<Slide, 'objects' | 'pptx'>): boolean {
 }
 
 /** Families every output draws as they are. */
-const GENERIC_FAMILIES: ReadonlySet<string> = new Set(['sans-serif', 'serif', 'monospace', 'system-ui']);
+export const GENERIC_FAMILIES: ReadonlySet<string> = new Set([
+  'sans-serif',
+  'serif',
+  'monospace',
+  'system-ui',
+]);
 /** A family name as the card shows it: no control characters, at most 100 characters. */
-function familyName(f: string): string {
+export function shownFamily(f: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
   const t = f.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   return t.length > 100 ? `${t.slice(0, 99)}…` : t;
@@ -623,7 +656,7 @@ export function missingSlideFonts(
   const seen = new Set<string>();
   const check = (family: string | undefined, fallbacks: readonly string[]) => {
     if (!family || out.length >= max) return;
-    const name = familyName(family);
+    const name = shownFamily(family);
     const k = name.toLowerCase();
     if (!name || seen.has(k)) return;
     if (have.has(k) || GENERIC_FAMILIES.has(k)) {

@@ -84,3 +84,5 @@ for (const part of ['slides', 'gpu-venue'])
     legalComments: 'none',
     logLevel: 'info',
   });
+// The font files that come with the hub and their licences (src/fonts/included.ts reads them next to the bundle).
+cpSync(join(here, 'assets/match-fonts'), join(here, 'dist/match-fonts'), { recursive: true });

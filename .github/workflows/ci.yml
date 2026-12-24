@@ -287,7 +287,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      # The fonts the ProPresenter baseline was scored with: the runner's list and the golden faces.
+      # The fonts the ProPresenter baseline was scored with: the runner's list and the golden faces. A changed list draws
+      # decks with other glyphs; the reference ratchet names them (tools/pro7-fidelity/README.md "Other fonts").
       # The Azure mirror has served these at ~25 kB/s (19 minutes); the other jobs use archive.ubuntu.com too.
       - name: Fonts
         run: |
@@ -298,6 +299,22 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: ProPresenter 7 synthetic visual fidelity ratchet
         run: pnpm --filter @ordo/pro7-fidelity start -- --corpus --out test-results/pro7-fidelity --baseline tools/pro7-fidelity/pro7-baseline.json --ratchet
+      # What ProPresenter itself drew: slides of reference/propresenter for each defect it showed (SUBSET), under two
+      # minutes. The whole corpus is run by hand; its baseline is the same file (tools/pro7-fidelity/README.md "Baseline").
+      - name: ProPresenter 7 reference corpus ratchet (subset)
+        if: success() || failure()
+        run: pnpm --filter @ordo/pro7-fidelity start -- --reference --subset --out test-results/pro7-reference --baseline tools/pro7-fidelity/pro7-reference-baseline.json --ratchet
+      # Kept from a passing run too: the subset's scores as this machine draws them, to compare or adopt.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pro7-reference-scores
+          path: |
+            test-results/pro7-reference/baseline.json
+            test-results/pro7-reference/ratchet.txt
+            test-results/pro7-reference/report.md
+          if-no-files-found: ignore
+          retention-days: 14
       # Every shown slide of the public corpus keeps its class, native and in the hub; no deck goes missing.
       - name: golden-pptx census ratchet
         if: success() || failure()
@@ -308,6 +325,7 @@ jobs:
           name: fidelity-results
           path: |
             test-results/pro7-fidelity
+            test-results/pro7-reference
             test-results/census-golden.jsonl
             test-results/census-ratchet.json
           retention-days: 7

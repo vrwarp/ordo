@@ -105,6 +105,22 @@ jobs:
             echo "::error::The image's Chromium did not draw a 4K picture the way the hub's picture maker starts it (the lines above say why)."
             exit 1
           fi
+      - name: The fonts that come with ordo are inside the image
+        run: |
+          # apps/hub/assets/match-fonts (LICENSES.md "Shipped in this repository"): the hub's build copies them and their
+          # licences next to the bundle. tools/image-smoke/match-fonts.mjs asks the running hub for the four matches that
+          # use them and fetches every file.
+          for f in NOTICE.md tex-gyre-adventor/GUST-FONT-LICENSE.txt tex-gyre-adventor/MANIFEST-TeX-Gyre-Adventor.txt \
+                   tex-gyre-adventor/README-TeX-Gyre-Adventor.txt selawik/Selawik-LICENSE.txt bebas-neue-book/BebasNeue-LICENSE.txt; do
+            if ! docker exec ordo-smoke test -s "/app/apps/hub/dist/match-fonts/$f"; then
+              echo "::error::$f is missing from the image (the fonts that come with ordo need their licences)."; exit 1
+            fi
+          done
+          docker cp tools/image-smoke/match-fonts.mjs ordo-smoke:/tmp/match-fonts.mjs
+          if ! docker exec ordo-smoke node /tmp/match-fonts.mjs; then
+            echo "::error::The hub in the image could not add the fonts that come with ordo (the lines above say why)."
+            exit 1
+          fi
       - name: The Chinese, Japanese and Korean face inside the image
         run: |
           # fonts-noto-cjk's Sans collection (Dockerfile): fontconfig gives it for Hangul, its Serif collections are

@@ -458,12 +458,13 @@ export function caretOnSlide(o: TextObject, offset: number): { x: number; y: num
  *
  * A rich object is drawn as itself (or one unrotated copy kept per object) under a translation, never as a
  * new object per raster: the engine memoises its clamp and layout by object identity, so a new density (a
- * window resize, a zoom) only paints again, and never lays out again on the main thread.
+ * window resize, a zoom) only paints again, and never lays out again on the main thread. While its words are
+ * edited (`editing`) a box that clips its text shows it whole.
  */
-function textCanvas(o: TextObject, tick: number, screen: number): TextRaster {
+function textCanvas(o: TextObject, tick: number, screen: number, editing = false): TextRaster {
   const painted = isRichText(o) ? unrotatedFor(o) : o;
   const f = textRasterFrame(painted, screen);
-  const key = textRasterKey(o, tick, f.density, f.margins);
+  const key = textRasterKey(o, tick, f.density, f.margins, editing);
   const hit = textCache.get(o);
   if (hit && hit.key === key) return hit;
   const c = hit?.canvas ?? document.createElement('canvas');
@@ -471,7 +472,7 @@ function textCanvas(o: TextObject, tick: number, screen: number): TextRaster {
   c.height = f.height;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
-  paintTextRaster(ctx, painted, f);
+  paintTextRaster(ctx, painted, f, editing);
   const out = { key, canvas: c, density: f.density, margins: f.margins };
   textCache.set(o, out);
   return out;
@@ -793,7 +794,12 @@ function ObjectNode(props: {
         const d = (cached ? fd : props.drawAs) ?? so;
         if (o.type === 'text') {
           // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
-          const t = textCanvas(flatWhileEditing(o, !!props.isEditingInline), tick, props.density);
+          const t = textCanvas(
+            flatWhileEditing(o, !!props.isEditingInline),
+            tick,
+            props.density,
+            !!props.isEditingInline,
+          );
           ctx.drawImage(
             t.canvas,
             -t.margins.l,

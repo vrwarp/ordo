@@ -6,12 +6,19 @@
  * the three records in step, so a font package added to the image without its licence recorded fails here. It
  * also checks that a dpkg rule the runtime stage writes (the one that leaves out the Serif CJK collections) is
  * removed in the same `RUN`, so the published image keeps none.
+ *
+ * The fonts kept in the repository (`apps/hub/assets/match-fonts`): each file is the one its source published
+ * (SHA-256), has its licence beside it and a line in LICENSES.md and the NOTICE, and the build takes it along.
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { FONT_MATCHES } from '@ordo/domain';
 import { BUNDLED_FACES } from '../src/fonts/bundled.ts';
+import { INCLUDED_FILES, includedFontsDir } from '../src/fonts/included.ts';
+import { readFontFace } from '../src/fonts/sfnt.ts';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
@@ -167,6 +174,93 @@ describe("the image's fonts and their licences (fonts/LICENSES.md)", () => {
   it('bundles no face from a package recorded as installed but not served', () => {
     const notServed = unique(otherTables.flatMap((t) => t.packages));
     expect(notServed.filter((p) => bundledPackages.includes(p))).toEqual([]);
+  });
+});
+
+describe('the fonts kept in the repository (apps/hub/assets/match-fonts)', () => {
+  /** Of the files as published: Debian fonts-texgyre 20180621-6, fonts-bebas-neue 3.0-2, Selawik 1.01. */
+  const PINNED = {
+    'bebas-neue-book/BebasNeue-Book.otf': 'dde93254bbf2c81d56fcabb26c9ba1c260f82daf914f2dfc985bea6ed23d2c42',
+    'selawik/Selawik-LICENSE.txt': '77b7c2506d4efb22e09c8ccf10159f4956eab3ef7c007fef95de136bcf45300c',
+    'selawik/selawk.ttf': 'e9d98518d8ac2817782a9a382430463a2e0793ea68350b695bb727d9a830ee1c',
+    'selawik/selawksb.ttf': '0a9e9d0549a10f24bef9b3a29e06fe6e0b5c21e7a784c503b048a307841a7783',
+    'tex-gyre-adventor/GUST-FONT-LICENSE.txt':
+      '2bd69affc3da00715116f713f57eab9707e96daf3562ad0215987b15b9c16f73',
+    'tex-gyre-adventor/MANIFEST-TeX-Gyre-Adventor.txt':
+      '22ed76ceb3942e4e19b7c4ef30673d0fc17d44f9e3174347f4951cd52a4b30ce',
+    'tex-gyre-adventor/README-TeX-Gyre-Adventor.txt':
+      '6282254204678377471c1ff8cb56784a433c00fbe172f86f5379c7c08a1dc211',
+    'tex-gyre-adventor/texgyreadventor-bold.otf':
+      'e373ae29c808c6d9149e3add46564f9acdb6ebfcd0ee311f6a55560226994720',
+    'tex-gyre-adventor/texgyreadventor-regular.otf':
+      'ee265c1c9728be9491c7f0d7fcdcb2f97bc35040a6dc1f9815265cee333e155b',
+  };
+  const dir = includedFontsDir();
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name).slice(dir.length + 1))
+    .sort();
+
+  it('are the published files, byte for byte, and nothing else but the notices', () => {
+    const own = ['NOTICE.md', 'bebas-neue-book/BebasNeue-LICENSE.txt'];
+    expect(files).toEqual([...own, ...Object.keys(PINNED)].sort());
+    for (const [file, sha] of Object.entries(PINNED))
+      expect(
+        createHash('sha256')
+          .update(readFileSync(join(dir, file)))
+          .digest('hex'),
+        file,
+      ).toBe(sha);
+  });
+
+  it('are exactly the faces the table of matches takes from ordo, each the face it says', () => {
+    const faces = Object.values(FONT_MATCHES)
+      .flat()
+      .filter((f) => f.included);
+    expect(unique(faces.map((f) => `${f.family} ${f.faceWeight}`))).toEqual(
+      unique(Object.keys(INCLUDED_FILES)),
+    );
+    expect(unique(Object.values(INCLUDED_FILES))).toEqual(files.filter((f) => /\.(ttf|otf)$/.test(f)));
+    for (const [name, file] of Object.entries(INCLUDED_FILES)) {
+      const face = readFontFace(readFileSync(join(dir, file)));
+      // Bebas Neue Book calls itself family "Bebas Neue", subfamily "Book"
+      const family = name.startsWith('Bebas') ? 'Bebas Neue' : name.replace(/ \d+$/, '');
+      expect(face, file).toMatchObject({ family, weight: Number(name.split(' ').at(-1)), style: 'normal' });
+    }
+  });
+
+  it('each has its licence with the copyright line beside it, and a line in LICENSES.md and the NOTICE', () => {
+    const licences = read('apps/hub/src/fonts/LICENSES.md');
+    const notice = read('apps/hub/assets/match-fonts/NOTICE.md');
+    for (const file of Object.values(INCLUDED_FILES)) {
+      expect(
+        files.some((f) => dirname(f) === dirname(file) && /LICENSE\.txt$/.test(f)),
+        file,
+      ).toBe(true);
+      expect(licences).toContain(`\`${file}\``);
+      expect(notice).toContain(`\`${file.split('/')[1]}\``);
+    }
+    const text = (f: string) => readFileSync(join(dir, f), 'utf8');
+    expect(text('bebas-neue-book/BebasNeue-LICENSE.txt')).toMatch(
+      /^Copyright \(c\) 2010 by Ryoichi Tsunekawa[\s\S]*SIL OPEN FONT LICENSE Version 1\.1/,
+    );
+    expect(text('selawik/Selawik-LICENSE.txt')).toMatch(
+      /^Copyright 2015, Microsoft.* Reserved Font Name Selawik/,
+    );
+    // The LPPL: a part of the work says so, and where the whole of it is.
+    expect(notice).toContain('This is not the complete work');
+    expect(notice).toContain('https://www.gust.org.pl/projects/e-foundry/tex-gyre');
+  });
+
+  it("the hub's build puts them next to the bundle, which the image and the demo's VM take whole", () => {
+    expect(read('apps/hub/build.mjs')).toContain(
+      "cpSync(join(here, 'assets/match-fonts'), join(here, 'dist/match-fonts'), { recursive: true })",
+    );
+    expect(read('Dockerfile')).toContain('/src/apps/hub/dist /app/apps/hub/dist');
+    expect(read('apps/demo/scripts/build-vm.ts')).toContain("cpSync(dist, join(app, 'apps', name, 'dist')");
+    expect(read('.github/workflows/docker-pr.yml')).toContain(
+      'docker exec ordo-smoke node /tmp/match-fonts.mjs',
+    );
   });
 });
 

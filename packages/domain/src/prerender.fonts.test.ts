@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LYRIC_STYLE } from './defaults.ts';
 import { type PictureInputs, pictureSource, prerenderKey, standbyId } from './prerender.ts';
 import type { Slide } from './schemas.ts';
+import { visibleFonts } from './standins.ts';
 
 /*
  * B3 embedded fonts and the picture key (plan §4.2 fix 1): the key's font scope is the presentation's id ONLY when a
@@ -46,6 +47,26 @@ describe('picture keys and deck-embedded faces (B3 fonts, plan §4.2 fix 1)', ()
     expect(key(inputs())).toBe(TODAY);
   });
 
+  it('the text paint fields are part of the key: a picture without them never stands for one with them', () => {
+    const styled = (extra: object) => {
+      const s = slide();
+      const objects = s.objects.map((o) =>
+        o.type === 'text' ? { ...o, style: { ...o.style, ...extra } } : o,
+      );
+      return key(inputs(), { ...s, objects } as Slide);
+    };
+    const outline = { width: 2, color: { r: 0, g: 0, b: 0, a: 1 } };
+    const keys = [
+      styled({}),
+      styled({ paintSpan: 'text' }),
+      styled({ overflow: 'clip' }),
+      styled({ outline }),
+      styled({ outline: { ...outline, join: 'miter' } }),
+      styled({ outline: { ...outline, cast: true } }),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it('switch on, a deck without embedded faces in its chain: today’s key byte for byte', () => {
     // The hub lists other decks' faces, and this deck's face of a family the slide does not use.
     const fonts = [
@@ -78,6 +99,23 @@ describe('picture keys and deck-embedded faces (B3 fonts, plan §4.2 fix 1)', ()
     const fonts = [...LIBRARY, { family: 'Montserrat', file: { hash: 'p-montserrat' }, scope: 'P' }];
     expect(standbyId(pictureSource(slide(), [], inputs({ fonts, scope: 'P' })))).toBe(
       standbyId(pictureSource(slide(), [], inputs())),
+    );
+  });
+
+  it('a font match changes only the keys of slides that name its family, and its removal brings the old key back', () => {
+    const match = [
+      { family: 'Avenir', file: { hash: 'geom-300' }, standIn: { family: 'Geom', weight: 300 } },
+      { family: 'Avenir', file: { hash: 'nunito-800' }, standIn: { family: 'Nunito Sans', weight: 800 } },
+    ];
+    const matched = inputs({ fonts: visibleFonts([...LIBRARY, ...match]) });
+    expect(key(matched)).toBe(TODAY);
+    const avenir = slide('Avenir');
+    expect(key(matched, avenir)).not.toBe(key(inputs(), avenir));
+    expect(key(inputs({ fonts: visibleFonts([...LIBRARY]) }), avenir)).toBe(key(inputs(), avenir));
+    // The real font hides the match: the key is the one of a library that never had it.
+    const real = { family: 'avenir', file: { hash: 'avenir-real' } };
+    expect(key(inputs({ fonts: visibleFonts([...LIBRARY, ...match, real]) }), avenir)).toBe(
+      key(inputs({ fonts: [...LIBRARY, real] }), avenir),
     );
   });
 });

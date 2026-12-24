@@ -1,7 +1,8 @@
 import { FieldHome, useFieldTag } from '../../components/fieldTag.ts';
 import { autoNumberLabel, type TextObject, type TextPara } from '@ordo/domain';
 import { setParagraphs } from './actions.ts';
-import { BarButton, MixedNumber, Radios } from './formatControls.tsx';
+import { Radios } from '../../components/Radios.tsx';
+import { BarButton, MixedNumber } from './formatControls.tsx';
 import {
   type ParaPatch,
   parasTouched,

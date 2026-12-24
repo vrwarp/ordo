@@ -104,12 +104,12 @@ describe('files written by ProPresenter 7', () => {
       align: 'center',
       valign: 'top',
       padding: 0,
-      insets: { l: 5, t: 20, r: 5, b: 0 },
+      insets: { l: 0, t: 24.9, r: 0, b: 0 },
       // strokeWidth -3 is 3% of the font size, as Cocoa stores it.
-      outline: { width: 2, color: { r: 0, g: 0, b: 0, a: 1 } },
+      outline: { width: 2.01, color: { r: 0, g: 0, b: 0, a: 1 }, join: 'miter', cast: true },
       lineMask: {
         style: 'maxLineWidth',
-        heightOffsetPx: -8,
+        heightOffsetPx: -6.4,
         widthOffsetPx: 97,
         fill: { r: 88, g: 13, b: 114, a: 1 },
         gradient: {

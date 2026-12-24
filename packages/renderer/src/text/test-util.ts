@@ -89,6 +89,7 @@ export const SNAPSHOT_KEYS = [
   'strokeStyle',
   'lineWidth',
   'lineJoin',
+  'miterLimit',
 ] as const;
 
 export type RecordingCtx = CanvasRenderingContext2D & { ops: CtxOp[] };
@@ -118,6 +119,7 @@ export function recordingCtx(em = 0.5): RecordingCtx {
     shadowOffsetY: 0,
     lineWidth: 1,
     lineJoin: 'miter',
+    miterLimit: 10,
   };
   const record =
     (op: string) =>

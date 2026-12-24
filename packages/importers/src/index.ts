@@ -3,6 +3,7 @@
  * (hub jobs) and in the browser.
  */
 export { readZip, safeEntryPath, ZIP_MAX_ENTRIES, ZIP_MAX_TOTAL_BYTES } from './zip.ts';
+export { mergePro7Fonts } from './font-usage.ts';
 export {
   importPro7,
   isPlaylistCandidate,
@@ -11,6 +12,7 @@ export {
   PRO7_MEDIA_PREFIX,
   type ImportLogEntry,
   type ImportLogLevel,
+  type Pro7FontUse,
   type Pro7ImportOptions,
   type Pro7ImportResult,
   type Pro7PresRef,
