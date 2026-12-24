@@ -60,8 +60,8 @@ repos/vrwarp/ordo/actions/jobs/<job>/logs`.
 | `cc9bf667` | 51619442789 / 159551312184 | 9.3, 0.3, 3.3, 3.8, 6.0 | 3.8 | pass |
 | `702f8ae6` | 51633999844 / 159600036587 | 6.1, 3.1, 26.0, 3.0, 6.1 | **6.1** | **fail** |
 
-- The passing runs are close to the bound too: a median of 4.6 ms at `403271f7`. Single gaps of 5 to 29 ms show up
-  in almost every run.
+- The passing runs are close to the bound too: a median of 4.6 ms at `403271f7`. At least one single gap of 5 ms or
+  more (up to 29 ms) shows up in every one of the seven runs.
 - None of the commits in this table changed the prepare path. This is a margin problem on a shared runner, not a
   step change.
 
@@ -160,8 +160,9 @@ expect the test to stay sensitive after it.
      That is a property of the box, and the right fix may be in how much the prepare worker does in one task (yield
      more often), not in the awaiting thread.
 3. A 26 to 29 ms single gap appeared in 2 of the 7 CI runs (`b8c4b7ea`, `702f8ae6`), each time in the run with the
-   fewest beats: 31311 at `b8c4b7ea` and 14342 at `702f8ae6`, against about 37000 to 51000 in the others. That run's
-   thread was starved for a long stretch; it is worth one look in a trace.
+   fewest beats of its CI run: 31311 at `b8c4b7ea` (the others 40662 to 47902) and 14342 at `702f8ae6` (the others
+   37080 to 47280). Across all seven CI runs the other runs had 26977 to 54040 beats, so 14342 stands out. That
+   run's thread was starved for a long stretch; it is worth one look in a trace.
 
 ## Rules (do not loosen)
 

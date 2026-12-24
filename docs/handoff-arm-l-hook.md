@@ -84,17 +84,19 @@ repos/vrwarp/ordo/commits/<sha>/check-runs` (REST; GraphQL is refused in these s
 
 | Commit | What it added | Nightly run | lo job: hook lost | no-lo job: hook lost |
 |---|---|---|---|---|
-| `b8c4b7ea` | (before the three fixes) | 51560659617 | 159354816888: **1/13** | 159354816800: **3/13** |
+| `b8c4b7ea` | (before the three fixes) | 51560659617 | 159354816888: **1/13** (GO 8, cue 5) | 159354816800: **3/13** (GO 0, 10 and 11) |
 | `403271f7` | merge of the armed-picture resend `2bd8d14a` | 51571283333 | 159390354542: 0/13 (job red on other arms) | 159390354985: 0/13 |
-| `1be6b0eb` | (unrelated merge) | 51588360546 | 159447445524: **1/13** (GO 5, cue 12) | 159447445025: cancelled |
-| `73d641b8` | (unrelated merge) | 51596341238 | 159474063429: **1/13** (GO 4, cue 10) | 159474064223: cancelled |
+| `1be6b0eb` | (unrelated merge) | 51588360546 | 159447445524: **1/13** (GO 5, cue 12) | 159447445025: **1/13** (GO 0, cue 2; the job was cancelled later, after arm L) |
+| `73d641b8` | (unrelated merge) | 51596341238 | 159474063429: **1/13** (GO 4, cue 10) | 159474064223: **1/13** (GO 2, cue 6; the job was cancelled later, after arm L) |
 | `f59cf24e` | merge of the copy-hold fix `22fa5893` | 51610504716 | 159521481099: 0/13 | 159521481769: 0/13 |
 | `cc9bf667` | (a golden) | 51619442752 | 159551311406: 0/13 (job red on arm L 3840, below) | 159551311833: 0/13 |
 | `702f8ae6` | merge of the stand-in copy queue `883cf409` | 51633999719 | 159600035934: **2/13** (GO 0 and GO 1) | 159600036228: **1/13** (GO 0) |
 
-- That is 6 of the 12 job runs that reached the arm. The rate did not visibly change across the three fixes:
-  losses before them (`b8c4b7ea`) and after all three (`702f8ae6`).
-- The lost GO is not always the same one: GO 0, 1, 4 and 5 have each been lost.
+- That is 8 of the 14 job runs; every one of them reached the arm (the two cancelled no-LO jobs were cancelled
+  after arm L had run and failed). The rate did not visibly change across the three fixes: losses before them
+  (`b8c4b7ea`) and after all three (`702f8ae6`).
+- The lost GO is not always the same one: GO 0, 1, 2, 4, 5, 8, 10 and 11 have each been lost. GO 0 was lost in 4
+  of the 8 failing job runs (`b8c4b7ea` no-LO, `1be6b0eb` no-LO, and both `702f8ae6` jobs).
 - The no-LO job runs on 4 CPUs, where the hold bound blocks, and it lost GOs too. So this is not only the 2-CPU
   tail that O37 made report-only.
 
@@ -176,10 +178,11 @@ arm L: pass
 
 What these show:
 
-- Every stand-in that was shown flipped at +153 to +172 ms, inside the 183.3 ms bound. The give-up timer was at
-  most 3.2 ms late (`timer late` in the hold lines), and the hub clock was not involved (`schedMs max 0.0`).
-- A lost GO is all or nothing: its stand-in never reaches the screen before the successor GO at +180 to +200 ms.
-- The loss is often at the first GO of the window (GO 0) or right after it.
+- Across all 14 job runs, every stand-in that was shown flipped at +152 to +178 ms, inside the 183.3 ms bound. The
+  give-up timer was at most 4.7 ms late (`timer late` in the `arm L hook GO <n>` hold lines), and the hub clock was
+  not involved (`schedMs max 0.0` in every job).
+- A lost GO is all or nothing: its stand-in never reaches the screen before the successor GO at +179 to +199 ms.
+- The loss is often at the first GO of the window (GO 0, in 4 of the 8 failing job runs) or right after it.
 
 ## Diagnosis so far
 
@@ -745,8 +748,8 @@ For this failure, run arm L with the patches (the `-g` from "How to run it local
 3. Test the GO-turn lead directly. Make the link's GO turn (receipt to `giveUp.sent`) as fast as base's. Then
    bisect the link-core and plan changes from main's #73 and #74 merges against `0fd83f1a` with the `GOTURN` patch.
 4. Check whether the first GO of the hooked window is special. The window starts just after the hooks are set,
-   so it may meet a cold stand-in path, a first GPU copy or a page warm-up. GO 0 was the lost GO in both
-   `702f8ae6` jobs.
+   so it may meet a cold stand-in path, a first GPU copy or a page warm-up. GO 0 was lost in both `702f8ae6`
+   jobs and in the `b8c4b7ea` and `1be6b0eb` no-LO jobs.
 5. Write any fix failing-first (a unit test in `packages/renderer` or `apps/output` that was red before), as the
    three earlier fixes were. Then run arm L x10 on 2 pinned CPUs, and under one CPU hog, on both hubs.
 
