@@ -15,7 +15,9 @@ import { navigate } from '../../useRoute.ts';
 import { FILE_FORM_REFUSAL, fileFormGuard } from './fileForm.ts';
 import { History } from './history.ts';
 import { type MergeConflict, prepareMerge, same, theirsOf } from './merge.ts';
+import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { getSlide } from './ops.ts';
+import { fixedBackground } from './ops/userLock.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
 
@@ -552,7 +554,7 @@ export function change(fn: (p: Presentation) => Presentation, key?: string): voi
   syncActiveToSessions();
 }
 
-export function undo(): void {
+export function undo(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft) return;
   const prev = history.undo(s.draft);
@@ -566,12 +568,12 @@ export function undo(): void {
       ...NO_PREVIEW(s),
     });
   }
-  fixSelection();
+  fixSelection(tools);
   closeStaleChartGrid();
   syncActiveToSessions();
 }
 
-export function redo(): void {
+export function redo(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft) return;
   const next = history.redo(s.draft);
@@ -585,12 +587,13 @@ export function redo(): void {
       ...NO_PREVIEW(s),
     });
   }
-  fixSelection();
+  fixSelection(tools);
   closeStaleChartGrid();
   syncActiveToSessions();
 }
 
-function fixSelection(): void {
+/** The selection after the draft changed under it (undo, redo, a session restored): what is still there and selectable. */
+function fixSelection(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft) return;
   const slide = getSlide(s.draft, s.slideId);
@@ -608,10 +611,13 @@ function fixSelection(): void {
   }
   // A state set with `objectId` alone (older callers) selects that one object.
   const sel = s.objectIds.length ? s.objectIds : s.objectId ? [s.objectId] : [];
-  const ids = sel.filter((id) => slide.objects.some((o) => o.id === id));
+  const ids = selectable(
+    sel.filter((id) => slide.objects.some((o) => o.id === id)),
+    tools,
+  );
   const primary = s.objectId && ids.includes(s.objectId) ? s.objectId : ids[0];
   if (primary !== s.objectId || ids.length !== s.objectIds.length)
-    useEditor.setState({ objectId: primary, objectIds: ids });
+    useEditor.setState({ objectId: primary, objectIds: [...ids] });
   // A cell an undo took away (a row or column inserted, then undone) is no longer selected nor edited.
   const hasCell = (id: string | undefined, i: number | undefined) => {
     const o = id === undefined || i === undefined ? undefined : slide.objects.find((x) => x.id === id);
@@ -651,8 +657,28 @@ export function selectSlide(slideId: string | undefined): void {
   syncActiveToSessions();
 }
 
-/** Select one object (or none): it is the whole selection. The object already selected keeps its cell. */
-export function selectObject(objectId: string | undefined): void {
+/** The switches the selection filter reads (follow-up 0.17.0 item 1): BG_FIXED_ON, and OBJECT_LOCK_ON for an unlocked one. */
+type SelectTools = Pick<EditorTools018, 'bgFixed' | 'objectLock'>;
+
+/**
+ * The selection filter (follow-up 0.17.0 item 1, `BG_FIXED_ON`): `ids` without the fixed backgrounds of the open slide
+ * (`fixedBackground`), which no path selects: a click, Alt-click, box select or select all, a restore. The one place
+ * every selection of the store goes through (`selectObjects`, `selectObject`, `fixSelection`). Off: `ids` itself.
+ */
+function selectable(ids: readonly string[], tools: SelectTools): readonly string[] {
+  if (!tools.bgFixed || !ids.length) return ids;
+  const slide = currentSlide();
+  if (!slide) return ids;
+  const fixed = new Set(slide.objects.filter((o) => fixedBackground(o, tools)).map((o) => o.id));
+  return fixed.size ? ids.filter((id) => !fixed.has(id)) : ids;
+}
+
+/**
+ * Select one object (or none): it is the whole selection. The object already selected keeps its cell. A fixed
+ * background selects nothing (`selectable`).
+ */
+export function selectObject(objectId: string | undefined, tools: SelectTools = tools018Of()): void {
+  if (objectId !== undefined && !selectable([objectId], tools).length) objectId = undefined;
   useEditor.setState((s) => {
     const sameObj = !!objectId && objectId === s.objectId;
     const editing = !!objectId && objectId === s.inlineEditingId;
@@ -672,9 +698,15 @@ export function selectObject(objectId: string | undefined): void {
 
 /**
  * Select several objects (a group, design/27 §11 item 5): `ids` kept in the open slide's z order, `primary`
- * (default: the first of `ids`) the one the Object panel edits. Ids not on the open slide are left out.
+ * (default: the first of `ids`) the one the Object panel edits. Ids not on the open slide are left out, and so are
+ * its fixed backgrounds (`selectable`, follow-up 0.17.0 item 1).
  */
-export function selectObjects(ids: readonly string[], primary?: string): void {
+export function selectObjects(
+  ids: readonly string[],
+  primary?: string,
+  tools: SelectTools = tools018Of(),
+): void {
+  ids = selectable(ids, tools);
   const slide = currentSlide();
   const want = new Set(ids);
   const ordered = slide ? slide.objects.filter((o) => want.has(o.id)).map((o) => o.id) : [];

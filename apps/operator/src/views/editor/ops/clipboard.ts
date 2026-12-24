@@ -11,6 +11,7 @@ import {
   type TextStyle,
 } from '@ordo/domain';
 import { clampObject } from '@ordo/renderer';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { cloneSlide, findSlide } from '../ops.ts';
 import { withSlide } from './common.ts';
 import { MAX_OBJECTS } from './group.ts';
@@ -1112,14 +1113,22 @@ export function serializeObjectsToHtml(
  * object, and only `origin.group` (with its `src`, which the schema requires) is kept so a pasted
  * shape+text pair or table still selects as one (`pasteObjects` gives it a fresh group number).
  */
-export function pastedObject(raw: unknown, sanitize?: ObjectSanitizer): SlideObject | undefined {
+export function pastedObject(
+  raw: unknown,
+  sanitize?: ObjectSanitizer,
+  opts: { keepBackground?: boolean } = {},
+): SlideObject | undefined {
   const parsed = SlideObject.safeParse(raw);
   if (!parsed.success) return undefined;
   let o: SlideObject | undefined = parsed.data;
   if (o.origin) {
     const { src, group } = o.origin;
+    // A slide's background on a pasted slide (`pastedSlide`, BG_FIXED_ON) stays one: only its role, never its
+    // shapeId or ph.
+    const role = opts.keepBackground && o.origin.role === 'bg' ? { role: 'bg' } : {};
     const { origin: _origin, ...rest } = o;
-    o = (group === undefined ? rest : { ...rest, origin: { src, group } }) as SlideObject;
+    const kept = { ...role, ...(group === undefined ? {} : { group }) };
+    o = (Object.keys(kept).length ? { ...rest, origin: { src, ...kept } } : rest) as SlideObject;
   }
   if (sanitize) {
     try {
@@ -1261,11 +1270,14 @@ export function serializeSlidesToHtml(
 /**
  * Validate and sanitize a single pasted slide from the system clipboard: validates the slide schema, runs
  * every object through `pastedObject` (schema + sanitizer + render clamp, dropping re-import origin IDs
- * while keeping groups), and cleans PowerPoint follow-up digest/pending metadata.
+ * while keeping groups), and cleans PowerPoint follow-up digest/pending metadata. With BG_FIXED_ON (follow-up
+ * 0.17.0 item 1) an imported background keeps `origin.role 'bg'`, so the copy's background is still fixed and changed
+ * by the Background controls; off, the role is dropped as in 0.16.1.
  */
 export function pastedSlide(
   raw: unknown,
   sanitize?: ObjectSanitizer,
+  tools: Pick<EditorTools018, 'bgFixed'> = tools018Of(),
 ): { slide: Slide; leftObjects: number } | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const rawRec = raw as Record<string, unknown>;
@@ -1277,7 +1289,7 @@ export function pastedSlide(
   const objects: SlideObject[] = [];
   const keptIds = new Set<string>();
   for (const o of rawObjects) {
-    const ok = pastedObject(o, sanitize);
+    const ok = pastedObject(o, sanitize, { keepBackground: tools.bgFixed });
     if (ok) {
       objects.push(ok);
       keptIds.add(ok.id);
@@ -1307,6 +1319,7 @@ export function pastedSlide(
 export function parseSlidesFromHtml(
   html: string,
   sanitize?: ObjectSanitizer,
+  tools: Pick<EditorTools018, 'bgFixed'> = tools018Of(),
 ): (CopiedSlidesData & { left: number; leftObjects: number }) | null {
   if (typeof html !== 'string' || !html.includes('data-ordo-slides')) return null;
   const tree = parseHtmlTree(html);
@@ -1325,7 +1338,7 @@ export function parseSlidesFromHtml(
   const slides: Slide[] = [];
   let leftObjects = 0;
   for (const rawSlide of payload.slides.slice(0, CLIPBOARD_LIMITS.slides)) {
-    const ok = pastedSlide(rawSlide, sanitize);
+    const ok = pastedSlide(rawSlide, sanitize, tools);
     if (ok) {
       slides.push(ok.slide);
       leftObjects += ok.leftObjects;

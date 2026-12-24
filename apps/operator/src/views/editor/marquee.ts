@@ -1,5 +1,7 @@
-import type { Box, SlideObject } from '@ordo/domain';
+import { type Box, isBackdrop, type SlideObject } from '@ordo/domain';
+import type { EditorTools018 } from './editorTools018.ts';
 import { marqueeSelection, type Selection, type SlideRect } from './ops/group.ts';
+import { fixedBackground } from './ops/userLock.ts';
 
 /*
  * Box select on the canvas (0.18 ES1, `MARQUEE_ON`): a press on empty space (the Stage or its `bg` rect) starts
@@ -21,6 +23,23 @@ export type MarqueeDrag = {
   touch: boolean;
   shift: boolean;
 };
+
+/**
+ * What the canvas does with an object under the pointer:
+ * - `'empty'`: a fixed background (follow-up 0.17.0 item 1, `BG_FIXED_ON`, `fixedBackground`) is no hit target: its
+ *   node does not listen, so a press on it is a press on empty space (`pressEmpty`: a click clears, a drag box-selects,
+ *   a long press or Alt-click selects nothing) and the cursor stays the arrow;
+ * - `'backdrop'`: with `MARQUEE_ON`, any other slide backdrop shape (`isBackdrop`: 0.16.1, or one unlocked with
+ *   OBJECT_LOCK_ON) starts a box select and, without a drag, selects itself;
+ * - `'object'`: everything else, pressed, dragged and selected as an object.
+ */
+export function objectHit(
+  o: SlideObject,
+  tools: Pick<EditorTools018, 'marquee' | 'bgFixed' | 'objectLock'>,
+): 'empty' | 'backdrop' | 'object' {
+  if (fixedBackground(o, tools)) return 'empty';
+  return tools.marquee && isBackdrop(o) ? 'backdrop' : 'object';
+}
 
 /** What a press on the canvas's empty space does. */
 export function backgroundPress(

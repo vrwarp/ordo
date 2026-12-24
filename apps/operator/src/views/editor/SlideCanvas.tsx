@@ -2,7 +2,6 @@ import { fileUrl } from '@ordo/client';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
-  isBackdrop,
   isGeomFileRef,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -111,6 +110,7 @@ import {
   marqueeBox,
   marqueeRectAttrs,
   marqueeRelease,
+  objectHit,
 } from './marquee.ts';
 import {
   flatWhileEditing,
@@ -702,6 +702,12 @@ function ObjectNode(props: {
   isEditingInline?: boolean;
   /** 0.18 ES1: the slide's backdrop while a press on it starts a box select: not dragged itself. */
   marqueeFrom?: boolean;
+  /**
+   * Follow-up 0.17.0 item 1 (`BG_FIXED_ON`): a fixed background (`objectHit` 'empty'), no hit target: the node does
+   * not listen (Konva runs none of its handlers and it is not in the hit graph) and is not draggable, so a press on it
+   * reaches the `bg` rect under it (`pressEmpty`), and the cursor stays the arrow.
+   */
+  fixed?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
   /**
    * close-016 ed2-rebuild (`EDIT_LAYER_ON` only): told after a commit that changed what the node draws (its object,
@@ -784,7 +790,8 @@ function ObjectNode(props: {
       offsetX={b.w / 2}
       offsetY={b.h / 2}
       rotation={b.rotation ?? 0}
-      draggable={!props.readOnly && !props.isEditingInline && !props.marqueeFrom}
+      draggable={!props.readOnly && !props.isEditingInline && !props.marqueeFrom && !props.fixed}
+      listening={!props.fixed}
       perfectDrawEnabled={false}
       sceneFunc={(context) => {
         const ctx = context._context as CanvasRenderingContext2D;
@@ -1329,7 +1336,8 @@ export function SlideCanvas(props: {
         badge={22 / scale}
         on={on}
         isEditingInline={isInline}
-        marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
+        marqueeFrom={hitOf(o) === 'backdrop' && !objectIds.includes(o.id)}
+        fixed={hitOf(o) === 'empty'}
         onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
@@ -1388,8 +1396,11 @@ export function SlideCanvas(props: {
     press(o, e, kind) {
       const ev = e.evt as MouseEvent;
       const mods = { alt: !!ev.altKey, shift: !!ev.shiftKey };
+      // Follow-up 0.17.0 item 1: a fixed background is no hit target (its node does not listen); never selected here.
+      const hit = hitOf(o);
+      if (hit === 'empty') return;
       // 0.18 ES1: a press on the slide's backdrop object starts a box select, as empty space does.
-      if (marqueeOn && isBackdrop(o) && !mods.alt && !useEditor.getState().objectIds.includes(o.id)) {
+      if (hit === 'backdrop' && !mods.alt && !useEditor.getState().objectIds.includes(o.id)) {
         const touchPress = kind === 'pointer' && (e.evt as PointerEvent).pointerType === 'touch';
         if (kind === 'mouse' || touchPress)
           pressEmpty(e as Konva.KonvaEventObject<MouseEvent>, touchPress, () => selectObjects([o.id], o.id));
@@ -1719,7 +1730,10 @@ export function SlideCanvas(props: {
     return () => document.removeEventListener('pointerdown', onPress, true);
   }, []);
   // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
-  const marqueeOn = useEditorTools().marquee;
+  const canvasTools = useEditorTools();
+  const marqueeOn = canvasTools.marquee;
+  // Follow-up 0.17.0 item 1 (`BG_FIXED_ON`): what a press on an object does (`objectHit`): a fixed background is empty space.
+  const hitOf = (o: SlideObject) => objectHit(o, canvasTools);
   // Deepen 2: the dashed box is fed to `MarqueeBox` alone, so a pointer move re-renders that one Rect, not the
   // canvas and every object on it (300 objects, 1600x900, 2 CPUs: p50 about 25-31 ms a move before, 13-14 ms
   // after; see MarqueeBox).
@@ -1781,7 +1795,7 @@ export function SlideCanvas(props: {
       if (out === 'clear' && backdrop) backdrop();
       else if (out === 'clear') selectObject(undefined);
       else if (out !== 'keep') {
-        if (out.select) selectObjects(out.select.ids, out.select.primary);
+        if (out.select) selectObjects(out.select.ids, out.select.primary, canvasTools);
         else selectObject(undefined);
       }
     };

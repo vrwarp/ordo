@@ -467,6 +467,60 @@ describe('Layer 4: Whole-slide copy, cut & paste', () => {
   });
 });
 
+/**
+ * Follow-up 0.17.0 item 1 (`BG_FIXED_ON`): a copied slide's background is still a background (fixed, locked and
+ * changed by the Background controls), so `pastedSlide` keeps `origin.role 'bg'` and only that part of the identity
+ * (`shapeId` and `ph` are still dropped). Off: the role is dropped, as in 0.16.1.
+ */
+describe('Whole-slide paste keeps an imported background (BG_FIXED_ON)', () => {
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  const bgRect: ShapeObject = {
+    id: 'bg',
+    type: 'shape',
+    box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+    shape: 'rect',
+    fill: white,
+    opacity: 1,
+    radius: 0,
+    origin: { src: 'pptx', shapeId: 2, ph: 'bg', role: 'bg', group: 3 },
+  };
+  const bgPic: ImageObject = {
+    id: 'bgpic',
+    type: 'image',
+    box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+    mediaId: 'm1',
+    fit: 'cover',
+    opacity: 1,
+    radius: 0,
+    origin: { src: 'pptx', shapeId: 4, role: 'bg' },
+  };
+  const title: TextObject = {
+    ...makeRichTextObject(),
+    id: 'title',
+    origin: { src: 'pptx', shapeId: 5, ph: 'title', role: 'title' },
+  };
+  const html = () => serializeSlidesToHtml([{ id: 's9', objects: [bgRect, bgPic, title] } as never]).html;
+  it('on: keeps role bg (and the group), drops shapeId and ph; other roles are dropped as before', () => {
+    const objects = parseSlidesFromHtml(html(), undefined, { bgFixed: true })!.slides[0]!.objects;
+    expect(objects.map((o) => o.origin)).toEqual([
+      { src: 'pptx', role: 'bg', group: 3 },
+      { src: 'pptx', role: 'bg' },
+      undefined,
+    ]);
+  });
+  it('off (0.16.1): the role is dropped, only a group is kept', () => {
+    const objects = parseSlidesFromHtml(html(), undefined, { bgFixed: false })!.slides[0]!.objects;
+    expect(objects.map((o) => o.origin)).toEqual([{ src: 'pptx', group: 3 }, undefined, undefined]);
+  });
+  it('an object paste (not a slide) drops the role either way', () => {
+    const { html: h } = serializeObjectsToHtml([bgRect, bgPic]);
+    expect(parseObjectsFromHtml(h)!.objects.map((o) => o.origin)).toEqual([
+      { src: 'pptx', group: 3 },
+      undefined,
+    ]);
+  });
+});
+
 describe('Table cell & cell-range copy, cut & paste', () => {
   beforeEach(() => {
     const deck = makeDeck();

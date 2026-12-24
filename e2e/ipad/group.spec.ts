@@ -172,3 +172,69 @@ test('a tap selects a shape with its text, a long press the text alone, a drag m
     hub.kill();
   }
 });
+
+/**
+ * Follow-up 0.17.0 item 1 (`BG_FIXED_ON`) under a finger: an imported background (`origin.role 'bg'`) is no hit
+ * target. A tap on it selects nothing, a long press on it selects nothing, and a one-finger drag from it is a box
+ * select (MARQUEE_ON) that takes what it covers, never the background, which stays where it was.
+ */
+test('a tap or a long press on an imported background selects nothing; a drag from it box-selects', async ({
+  page,
+}) => {
+  const { hub, api, url } = await startHub(portOf('ipad-group', tabletSlot()));
+  try {
+    const made = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
+    const p = await json<Pres>(api.get(`presentations/${made.id}`));
+    const slide = p.sections[0]!.slides[0]!;
+    const text = slide.objects.find((o) => o.type === 'text')!;
+    const bg: Obj = {
+      id: 'imported-bg',
+      type: 'shape',
+      box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+      shape: 'rect',
+      fill: { r: 255, g: 255, b: 255, a: 1 },
+      opacity: 1,
+      radius: 0,
+      origin: { src: 'pptx', role: 'bg' },
+    } as Obj;
+    slide.objects = [bg, ...slide.objects];
+    await json(api.put(`presentations/${p.id}`, { data: p }));
+
+    await signInByTapping(page, url);
+    await page.evaluate((id) => {
+      location.hash = `#/edit/${id}`;
+    }, p.id);
+    const stage = page.locator('.konvajs-content');
+    await expect(stage).toBeVisible({ timeout: 20_000 });
+    const sb = (await stage.boundingBox())!;
+    const scale = sb.width / 1920;
+    const at = (x: number, y: number) => ({ x: sb.x + x * scale, y: sb.y + y * scale });
+    const c = at(text.box.x + text.box.w / 2, text.box.y + text.box.h / 2);
+    const corner = at(12, 1068);
+
+    // The lyric first (the canvas takes taps once it drew), then a tap on the background: nothing selected.
+    await expect(async () => {
+      await stage.tap({ position: { x: c.x - sb.x, y: c.y - sb.y } });
+      expect((await editor(page)).objectIds).toEqual([text.id]);
+    }).toPass({ timeout: 15_000 });
+    await stage.tap({ position: { x: corner.x - sb.x, y: corner.y - sb.y } });
+    await expect.poll(async () => (await editor(page)).objectIds).toEqual([]);
+    // A long press on it: still nothing.
+    await finger(page, corner, corner, 800);
+    await page.waitForTimeout(300);
+    expect((await editor(page)).objectIds).toEqual([]);
+
+    // A one-finger drag from it: a box select of what lies wholly inside, never the background.
+    const from = { x: 6, y: 6 };
+    const to = { x: 1914, y: 1074 };
+    const b = text.box;
+    const inside = b.x >= from.x && b.y >= from.y && b.x + b.w <= to.x && b.y + b.h <= to.y;
+    await finger(page, at(from.x, from.y), at(to.x, to.y));
+    await expect.poll(async () => (await editor(page)).objectIds).toEqual(inside ? [text.id] : []);
+    const now = (await editor(page)).draft!.sections[0]!.slides[0]!.objects;
+    expect(now.find((o) => o.id === bg.id)!.box).toEqual(bg.box);
+  } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});

@@ -1104,10 +1104,20 @@ export function EditorView({
           >
             {ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
           </button>
-          <button type="button" disabled={readOnly || !ed.canUndo} onClick={undo} title="Undo (Ctrl+Z)">
+          <button
+            type="button"
+            disabled={readOnly || !ed.canUndo}
+            onClick={() => undo()}
+            title="Undo (Ctrl+Z)"
+          >
             ↶<span className="touch-label">Undo</span>
           </button>
-          <button type="button" disabled={readOnly || !ed.canRedo} onClick={redo} title="Redo (Ctrl+Y)">
+          <button
+            type="button"
+            disabled={readOnly || !ed.canRedo}
+            onClick={() => redo()}
+            title="Redo (Ctrl+Y)"
+          >
             ↷<span className="touch-label">Redo</span>
           </button>
           {tools.insert ? (
@@ -1256,7 +1266,7 @@ export function EditorView({
             type="button"
             className="small ghost"
             disabled={readOnly || !ed.canUndo}
-            onClick={undo}
+            onClick={() => undo()}
             title="Undo (Ctrl+Z)"
             aria-label="Undo"
           >
@@ -1267,7 +1277,7 @@ export function EditorView({
             type="button"
             className="small ghost"
             disabled={readOnly || !ed.canRedo}
-            onClick={redo}
+            onClick={() => redo()}
             title="Redo (Ctrl+Y)"
             aria-label="Redo"
           >
@@ -1490,7 +1500,7 @@ export function EditorView({
         <ErrorBoundary
           name="editor Lyric Script"
           resetKey={p}
-          fallback={(retry) => <PaneError what="The Lyric Script" retry={retry} undo={undo} />}
+          fallback={(retry) => <PaneError what="The Lyric Script" retry={retry} undo={() => undo()} />}
         >
           <SongReflowEditor
             presentation={p}
@@ -1528,7 +1538,7 @@ export function EditorView({
         <ErrorBoundary
           name="editor Presenter Notes Studio"
           resetKey={p}
-          fallback={(retry) => <PaneError what="Presenter Notes Studio" retry={retry} undo={undo} />}
+          fallback={(retry) => <PaneError what="Presenter Notes Studio" retry={retry} undo={() => undo()} />}
         >
           <Suspense fallback={<div className="center muted">Opening Presenter Notes Studio…</div>}>
             <DeckNotesEditor
@@ -1639,7 +1649,7 @@ export function EditorView({
               <ErrorBoundary
                 name="editor stage"
                 resetKey={slide}
-                fallback={(retry) => <PaneError what="This slide" retry={retry} undo={undo} />}
+                fallback={(retry) => <PaneError what="This slide" retry={retry} undo={() => undo()} />}
               >
                 {activeLensLook ? (
                   <SingleLookStagePreview
@@ -1853,7 +1863,7 @@ export function EditorView({
                 key={`${tab}:${ed.objectId ?? ''}`}
                 name={`editor ${tab} panel`}
                 resetKey={slide}
-                fallback={(retry) => <PaneError what="This panel" retry={retry} undo={undo} />}
+                fallback={(retry) => <PaneError what="This panel" retry={retry} undo={() => undo()} />}
               >
                 {tab === 'object' && obj && <ObjectPanel o={obj} readOnly={readOnly} />}
                 {tab === 'object' && !obj && <span className="muted">Select an object on the slide.</span>}
