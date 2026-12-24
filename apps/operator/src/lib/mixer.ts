@@ -24,13 +24,13 @@ export type BlendField = 'shadeBlend' | 'shapeBlend' | 'dustBlend';
 
 export const MIX_LAYERS: readonly { id: MixLayer; name: string; none?: string }[] = [
   { id: 'colors', name: 'Colours' },
-  { id: 'field', name: 'Backdrop' },
+  { id: 'field', name: 'Ground' },
   { id: 'light', name: 'Light', none: 'No light' },
   { id: 'shade', name: 'Shadow', none: 'No shadow' },
   { id: 'shape', name: 'Pattern', none: 'No pattern' },
   { id: 'dust', name: 'Particles', none: 'No particles' },
   { id: 'symbol', name: 'Symbol', none: 'No symbol' },
-  { id: 'grace', name: 'Passing moment', none: 'Nothing passes' },
+  { id: 'grace', name: 'Grace note', none: 'No grace note' },
   { id: 'mirror', name: 'Mirror', none: 'No mirror' },
   { id: 'finish', name: 'Finish', none: 'No finish' },
   { id: 'place', name: 'Movement and place' },
@@ -164,6 +164,15 @@ const SAFE = {
   dust: ['add', 'add', 'screen', 'reveal'],
 };
 
+/** Grounds that stay behind any light; the others are for a deliberate choice, and the calm one comes most often. */
+const GROUNDS = [
+  ...['haze', 'haze', 'haze', 'void', 'middle', 'edges', 'slope', 'rise', 'fall'],
+  ...['milky', 'clouds', 'smoke', 'marble', 'curtains', 'silk', 'ridges', 'water'],
+];
+
+/** Mirrors that leave the picture one picture, without a figure in its middle. */
+const MIRRORS = ['water', 'overhead', 'sides', 'both', 'slant', 'glass', 'ripples', 'lens', 'tilt', 'swirl'];
+
 /**
  * A mix nobody chose: any light and colours, some of the other layers and never all of them at once. `random` gives
  * numbers from 0 to 1.
@@ -178,10 +187,7 @@ export function surprise(random: () => number = Math.random): GeneratedSpec {
   const light = option('light');
   let spec: GeneratedSpec = {
     v: 1,
-    field:
-      light === 'horizon'
-        ? 'limb'
-        : any(['haze', 'haze', 'void', 'rise', 'fall', 'milky', 'marble', 'water']),
+    field: light === 'horizon' ? 'limb' : any(GROUNDS),
     colors: PALETTE[any(PALETTE_GROUPS.flatMap(([, ids]) => ids))],
     energy: two(0.05 + random() * 0.55),
     sun: two(0.1 + random() * 0.8),
@@ -198,7 +204,7 @@ export function surprise(random: () => number = Math.random): GeneratedSpec {
   if (light === 'hill' ? odds(0.6) : !shape && odds(0.15))
     spec = withOption(spec, 'symbol', option('symbol'));
   if (odds(0.5)) spec = withOption(spec, 'grace', option('grace'));
-  if (odds(0.1)) spec = withOption(spec, 'mirror', any(['water', 'sides', 'both', 'glass', 'lens', 'tilt']));
+  if (odds(0.1)) spec = withOption(spec, 'mirror', any(MIRRORS));
   if (odds(0.25)) spec = withOption(spec, 'finish', any(['thin', 'haze', 'frost']));
   return spec;
 }
