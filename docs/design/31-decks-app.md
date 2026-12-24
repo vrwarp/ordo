@@ -6,10 +6,10 @@ Packages and apps involved:
 - `apps/hub`: serves Decks on its own host name; saves by slide and slide locks; later a Decks PIN, imports and
   saves during a service.
 - `apps/output`: an audience window fed by Decks instead of by the hub.
-- `packages/live-state`: a start slide and a carry-over on `goLive`, a blank that restores.
+- `packages/live-state`: a carry-over on `goLive`, a blank that restores (phase B).
 - `packages/client`: `decks` as a role host.
 
-Status: proposed (2026-12-24), nothing built. The journeys J1 to J13 are in
+Status: proposed (2026-12-24). Built so far: A1, the proof (§4.1), with no screens of its own. The journeys J1 to J13 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -187,8 +187,8 @@ prevents loss, so a lock that fails never costs work.
 
 ### W5. Present, the simple way (J1, J2, J3, J4, J13)
 
-- **Start.** `presentDeck(id, slideId?)` saves the draft, then starts the show in the core. The `goLive` event
-  gets an optional `start: { slideId }`, and the reducer arms that slide instead of the first.
+- **Start.** `presentDeck(id, slideId?)` saves the draft, then starts the show in the core, which goes to that slide at
+  once. A show survives a restart of the core, as a held service does.
 - **The audience window** (§2), three ways from the Present menu: on the other screen, fullscreen, when there is
   one (the Window Management API); in a window, for a call, which never goes fullscreen by itself; on this
   screen, fullscreen on the only one.
@@ -311,10 +311,30 @@ simply (owner, 2026-12-24).
 | A12 | PDF and print                                                                                | W6         |
 | A13 | Two-app e2e, soak of a show, a trial with two real people                                    | all        |
 
+### 4.1 A1, as built (2026-12-24)
+
+[ADR 0019](../adr/0019-shows-on-the-presenting-pc.md). `LiveCore.startShow` (`lib/liveCore.ts`), the core's
+`startShow` and `endShow` calls, `services/show.ts` (the window), `showWindowUrl` and `isShowWindow`
+(`packages/client/src/env.ts`), the link's `hubless` option, `showConfig` (`apps/output/src/show-config.ts`) and
+the `decks` label in the hub's `appFor`. No button starts it yet; `e2e/show.spec.ts` does, through the test hooks.
+
+That test runs two browsers on one hub: a service on an audience output, and a show from an edit session at
+`decks.<domain>`. It holds that:
+
+- the show starts on the slide asked for, draws colours and an uploaded picture, and its URL has no token;
+- the show's keys move nothing on the hub (the live sequence number stays), and the church's GO does not move the
+  show; the church's window stays open and on the hub;
+- the deck can be saved during its show, and the slide on screen does not change;
+- with the hub killed, the show goes on.
+
+Found on the way: "present from this slide" needs no new field on `goLive`; the core sends a GO to that slide
+right after it. Left for A8: a core restart loses the show, the audience window's own keys, and the frame cost of
+sharing an origin (nothing here measures it: the test machine has no GPU).
+
 ## 5. What changes for Booth
 
 - Phase A: the editor shows who holds a slide in Decks and does not let two people edit it. The live view, the
-  outputs and the keys do not change. The `goLive` event gets an optional `start`, which Booth never sends.
+  outputs and the keys do not change.
 - Phase B: an optional blank in the live state, with no key in Booth by default.
 - Phase C: "Speaker drives" on an item, and going live again without clearing the screens.
 - A shared editor means an editor change ships to both apps. Booth's editor e2e suite stays the gate for each.

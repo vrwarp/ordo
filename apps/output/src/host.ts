@@ -7,6 +7,7 @@ import {
   acceptPorts,
   appEnv,
   broadcastEndpoint,
+  isShowWindow,
   operatorOrigin,
   requestPort,
   windowEndpoint,
@@ -377,6 +378,7 @@ export class OutputHost {
       armH: this.opts.armH,
       goCounter: this.goCounter,
       arm: this.opts.drawing?.arm,
+      show: isShowWindow(),
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);

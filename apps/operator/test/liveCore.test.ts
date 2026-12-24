@@ -854,3 +854,43 @@ describe('LiveCore after a hand-back, then a silent hub (run 76, design/17)', ()
     expect(sent).toEqual([60, 62]);
   });
 });
+
+describe('a show (design/31): one deck presented from this computer', () => {
+  it('starts on a slide with the hub connected, tells the hub nothing, and ends without a hand-back', () => {
+    const h = harness();
+    h.core.onStatus(true);
+    const r = resolved('show:a', 'Deck');
+    const second = Object.values(r.presentations)[0]!.sections[0]!.slides[1]!.id;
+    expect(h.core.startShow(r, 1000, second)).toBe(true);
+    expect(h.core.view.live).toBe(1);
+    expect(h.core.view.cues[1]!.slideId).toBe(second);
+    expect(h.fb).toMatchObject({ active: true, hold: true });
+    // One show at a time; keys act on it.
+    expect(h.core.startShow(resolved('show:b'), 1000)).toBe(false);
+    h.core.submit({ k: 'next', at: 1001 });
+    expect(h.core.view.live).toBe(2);
+
+    h.core.submit({ k: 'endService', at: 1002 });
+    expect(h.core.view.mode).toBe('idle');
+    expect(h.core.authority).toBe('hub');
+    expect(h.fb.active).toBe(false);
+    expect(h.sent).toEqual([]);
+    expect(h.notices).toEqual([]);
+    // And again, from the first slide.
+    expect(h.core.startShow(resolved('show:c'), 1003)).toBe(true);
+    expect(h.core.view.live).toBe(0);
+  });
+
+  it('the hub going away and coming back during a show changes nothing', () => {
+    const h = harness();
+    h.core.onStatus(true);
+    h.core.startShow(resolved('show:a'), 1000);
+    h.core.onStatus(false);
+    h.core.submit({ k: 'next', at: 1001 });
+    h.core.onStatus(true);
+    h.core.onWelcome();
+    expect(h.core.view.live).toBe(1);
+    expect(h.core.reconcile).toBeNull();
+    expect(h.sent).toEqual([]);
+  });
+});

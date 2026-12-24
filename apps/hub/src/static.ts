@@ -19,6 +19,9 @@ export function appFor(
   if (domain && hostname.endsWith(`.${domain}`)) {
     const label = hostname.slice(0, -domain.length - 1);
     if (label === 'op' || label === 'hub') return { app: 'operator', prefix: '', hostMode: true };
+    // Decks (design/31): the operator's build, and the output app for the audience window of a show, on one origin.
+    if (label === 'decks' && path !== '/output' && !path.startsWith('/output/'))
+      return { app: 'operator', prefix: '', hostMode: true };
     if (/^out\d+$/.test(label)) return { app: 'output', prefix: '', hostMode: true };
     if (label === 'stage') return { app: 'stage', prefix: '', hostMode: true };
   }

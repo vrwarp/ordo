@@ -112,6 +112,7 @@ export const PORT_TABLE = {
   'chaos-stage': { offset: 70, count: 2, spec: 'chaos-stage.spec.ts', what: '0 hub, 1 hub (fallback bus)' },
   'chaos-hub': { offset: 75, count: 1, spec: 'chaos-hub.spec.ts', what: 'hub (supervisor and children)' },
   'local-golive': { offset: 80, count: 2, spec: 'local-golive.spec.ts', what: 'one hub per test' },
+  show: { offset: 82, count: 1, spec: 'show.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,
     count: 1,

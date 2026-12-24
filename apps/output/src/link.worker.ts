@@ -12,6 +12,7 @@ import { APP_VERSION } from '@ordo/protocol';
 import { MuxEndpoint } from './bus.ts';
 import type { LinkToMain, MainToLink } from './host-protocol.ts';
 import { LinkCore } from './link-core.ts';
+import { showConfig } from './show-config.ts';
 import { MemoryStreamStore, OpfsStreamStore, type StreamStore } from './opfs.ts';
 
 // The demo's hub mode (packages/client demo.ts), asked once now: the link reads it when the operator says the hub is up.
@@ -54,6 +55,7 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     outputId: m.outputId,
     token: m.token,
     fallback,
+    ...(m.show ? { hubless: true } : {}),
   });
   let store: StreamStore;
   try {
@@ -78,6 +80,8 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     ...(m.testMode && m.armH ? { armH: m.armH } : {}),
     ...(m.goCounter ? { goCounter: m.goCounter } : {}),
     ...(m.arm === 'wait' ? { armStandin: false } : {}),
+    // A show asks the hub for no configuration, and draws without slide pictures.
+    ...(m.show ? { fetchConfig: async () => showConfig(m.outputId), fetchHealth: async () => ({}) } : {}),
   });
   json.onLog = (l) => core?.diagLog(l);
   if (m.generation > 0) core.diagLog(`link worker restarted (generation ${m.generation})`);
