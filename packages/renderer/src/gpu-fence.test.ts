@@ -728,6 +728,42 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     expect(f.layers[1]!.stacks.map((x) => (x.bitmap as unknown as Bm | null)?.tag)).toContain('gpu-b');
   });
 
+  // PR 76 nightly (lo, 2 pinned CPUs), arm L's hooked window: each arrival copy of a 1920x1080 memory bitmap held the
+  // render worker 44-46 ms (texImage2D waiting on a busy GPU process), one after another, so a GO's live stand-in,
+  // queued behind the copies of a superseded cue's picture and of the next cue's armed stand-in, was reported held
+  // 116.8 ms after its draw ended, 0.9 ms after the GO's give-up found no stand-in: the GO was never drawn. A stand-in
+  // is not copied on arrival (its held report waits for no upload); it is copied from the queue on a later frame while
+  // a layer still holds it, and one let go first (the next stand-in took the slot, its cue's slide came) is never copied.
+  it('queues a stand-in on arrival even with the uploader ready; copyPending copies it while held, never once let go', () => {
+    const { st, up } = uploader();
+    st.ready = true;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: null, upload: up });
+    const f = inputs();
+    const ls = f.layers[LAYER_INDEX.slide]!;
+    const a = bm('si-a');
+    const ca: StackContent<ImageBitmap> = { key: 'si:a', kind: SRC_BITMAP, bitmap: a as unknown as ImageBitmap };
+    c.adopt(ca);
+    expect(st.copies, 'no copy on arrival').toEqual([]);
+    expect(ca.bitmap).toBe(a);
+    expect(ls.putStandIn(ca, 1)).toBe(true);
+    // The next stand-in takes the slot before a frame: the first is let go, never copied.
+    const b = bm('si-b');
+    const cb: StackContent<ImageBitmap> = { key: 'si:b', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
+    c.adopt(cb);
+    expect(st.copies).toEqual([]);
+    expect(ls.putStandIn(cb, 2)).toBe(true);
+    // A picture still copies on arrival (a picture drawn as it came stays in Chromium's image cache: arm N).
+    const p = bm('p');
+    const cp: StackContent<ImageBitmap> = { key: 'P', kind: SRC_BITMAP, bitmap: p as unknown as ImageBitmap };
+    c.adopt(cp);
+    expect(st.copies).toEqual(['p']);
+    c.copyPending(f);
+    expect(st.copies, 'the held stand-in copied from the queue').toEqual(['p', 'si-b']);
+    expect(ls.holdsBitmap(b as unknown as ImageBitmap)).toBe(false);
+    c.copyPending(f);
+    expect(st.copies, 'the stand-in let go is never copied').toEqual(['p', 'si-b']);
+  });
+
   it('copies a picture as it arrives while a layer fades or has a flip pending, and in copyPending likewise', () => {
     const { st, up } = uploader();
     st.ready = true;
