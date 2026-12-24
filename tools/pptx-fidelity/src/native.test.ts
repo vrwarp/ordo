@@ -150,11 +150,16 @@ describe('native column helpers', () => {
     expect(sniffPicture(new TextEncoder().encode('GIF89a'))).toBe('gif');
     expect(sniffPicture(new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 '))).toBe('webp');
     expect(sniffPicture(new TextEncoder().encode('BM\0\0'))).toBe('bmp');
-    // EMF, TIFF, SVG: not offered to the page.
+    // EMF, TIFF: not offered to the page.
     expect(sniffPicture(new Uint8Array([1, 0, 0, 0, 0x6c, 0, 0, 0]))).toBeUndefined();
     expect(sniffPicture(new TextEncoder().encode('II*\0'))).toBeUndefined();
-    expect(sniffPicture(new TextEncoder().encode('<svg xmlns'))).toBeUndefined();
     expect(sniffPicture(new Uint8Array())).toBeUndefined();
+    // SVG (0.16.0 N6, an svgBlip without a raster): offered with the switch on, drawn by the page through an <img>,
+    // as an output draws it; a prolog and comments before the root are fine. Off: not offered, as 0.15.0.
+    const svg = new TextEncoder().encode(`<?xml version="1.0"?>\n<!-- ${'x'.repeat(100)} -->\n<svg xmlns`);
+    expect(sniffPicture(svg)).toBe('svg');
+    expect(sniffPicture(new TextEncoder().encode('<svg xmlns'), true)).toBe('svg');
+    expect(sniffPicture(new TextEncoder().encode('<svg xmlns'), false)).toBeUndefined();
   });
 
   it('finds every fontFamily and fallback family, keys like __proto__ staying plain keys', () => {

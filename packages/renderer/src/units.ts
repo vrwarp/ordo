@@ -1,3 +1,4 @@
+import { releaseCanvas } from './canvas-release.ts';
 import {
   canonicalJson,
   LOGICAL_HEIGHT,
@@ -765,7 +766,11 @@ function onFrame(u: GeomUnit, draws: ((ctx: Ctx2D) => void)[], perTurn: number, 
       if (!unit) return;
       unit.c.drawImage(scratch.canvas, x, y + y0, w, n, 0, y0, w, n);
       unit.c.getImageData(0, y0, 1, 1);
-      if (y0 + n >= h) scratch = undefined;
+      if (y0 + n >= h) {
+        // ed1 EP-4: the scratch let go of with the last band, released at once.
+        releaseCanvas(scratch.canvas);
+        scratch = undefined;
+      }
     });
   }
   return { steps, picture: () => unit?.canvas, perTurn };
@@ -809,6 +814,8 @@ function composite(u: GeomUnit, o: ShapeObject): UnitSteps | undefined {
       unit.c.drawImage(from, es.x - x, es.y - y);
       unit.c.restore();
       unit.c.getImageData(0, y0, 1, 1);
+      // ed1 EP-4: the composite's layer let go of once the last band is copied (the unit is the picture).
+      if (y0 + n >= h && from !== unit.canvas) releaseCanvas(from);
     });
   }
   return {
@@ -868,8 +875,11 @@ export async function makeUnit(u: GeomUnit, run: UnitRun): Promise<number | unde
   const picture = failed ? undefined : plan.picture();
   if (!picture) return unmadeOf(u);
   run.check();
-  // Its bitmap taken from the canvas (no copy).
-  if (!putUnit(u, picture.transferToImageBitmap())) return unmadeOf(u);
+  // Its bitmap taken from the canvas (no copy). ed1 EP-4: the canvas is not drawn on again, kept or refused: let
+  // go of at once (a refused bitmap is closed by `putUnit`).
+  const kept = putUnit(u, picture.transferToImageBitmap());
+  releaseCanvas(picture);
+  if (!kept) return unmadeOf(u);
   unmade.delete(u.key);
   work.made++;
   return longest;

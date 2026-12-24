@@ -320,7 +320,7 @@ notes, next slide or timer.
 reviewer who has no PIN for the library has read and commented on it.
 
 **Today (Decks).** Saves by itself, slide locks with Ask and Take over, both versions kept after a lost connection,
-comments with answers, and a link to look or to comment ([ADR 0020](../adr/0020-links-to-one-deck.md)). Missing: a link
+comments with answers, and a link to look or to comment ([ADR 0022](../adr/0022-links-to-one-deck.md)). Missing: a link
 that edits (that takes a PIN), and names for versions. A phone shows previews ([prd/10](10-mobile.md)).
 
 ## Afterwards and elsewhere

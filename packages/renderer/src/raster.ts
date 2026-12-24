@@ -1,3 +1,4 @@
+import { releaseCanvas } from './canvas-release.ts';
 import {
   type Box,
   LOGICAL_HEIGHT,
@@ -193,7 +194,10 @@ export function renderSlideThumbnail(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D context unavailable');
   drawSlideThumbnail(ctx, slide, look, images, width, height, nextSlide, opts);
-  return canvas.transferToImageBitmap();
+  const bitmap = canvas.transferToImageBitmap();
+  // ed1 EP-4: a canvas made here is let go of at once (a caller's is the caller's).
+  if (!opts.canvas) releaseCanvas(canvas);
+  return bitmap;
 }
 
 /**

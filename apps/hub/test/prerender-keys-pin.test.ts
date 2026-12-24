@@ -22,23 +22,26 @@ afterEach(async () => {
   hub = undefined;
 });
 
-/** The pinned values: `{ key, standbyId }` of each slide below, saved as the record `{ why: ['count'], live: [] }`. */
+/**
+ * The pinned values: `{ key, standbyId }` of each slide below, saved as the record `{ why: ['count'], live: [] }`. The
+ * keys are re-recorded at PRERENDER_VERSION 2 (owner 2026-12-24); the stand-by ids hold no version and are unchanged.
+ */
 const PINS = {
   plain: {
-    key: '41a386550958d2e4ae7819a57a79d1c6c53f83cd2b38361560ac1a4512ead862',
+    key: '4b7b5511f7c845e77cce3d7a5d61f9e7b69e4d0903da5ae0526f03617396a5d6',
     standbyId: 'a48bf5784c12d32c4616053902c6decbdb5bb4a39d6d6d14d05cc7e52d23e235',
   },
   heavy: {
-    key: 'be21865cf97fd3921b5104fd9625a7bddc077ffba90536649ac7a7ef3de593c4',
+    key: 'ef0de0e3815ce0001fe36664e5d747db0f94a7b9f8c0d83d610d37a03fb6727e',
     standbyId: 'f9dc3a72378c0d9468b3472adddc373931e00f72c46ad73cc55af666e119f89c',
   },
   reference: {
-    key: '31adf46433ff06e7895e88c65e47e206811b38a8994ba13c15132d3bb5e2e131',
+    key: '1abdb54c9ce93502843735298fce81688c7619c69d5bd628307cda6f09ac1a0b',
     standbyId: '4c462f9554c3a55b9cad649a2f63f59f0e370855d4599896a9cc41aa9b13848d',
   },
   // the heavy slide with `live: ['lyric']`: its own key, never the key of the same slide with `live: []`
   heavyLive: {
-    key: '70716c7206f13eb325a79da55a4ff7ebdcc4cbe459b830aaac1570302a5d1171',
+    key: 'bb7a9e50ba6dacd739d78214ced20622a88179630a863d0c6ae6adc7001ad485',
     standbyId: '7a67dd0fdf2a6bba09cc79a64a0334029cafa6084e97aad78b30b55551c7d066',
   },
 } as const;

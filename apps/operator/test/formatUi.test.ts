@@ -14,7 +14,8 @@ import {
   type TextStyle,
   type Theme,
 } from '@ordo/domain';
-import { LEGACY_FONT_ENV } from '@ordo/renderer';
+import { currentFontEnv, FontResolver, installFontEnv, LEGACY_FONT_ENV } from '@ordo/renderer';
+import { setFitSwitches } from '@ordo/renderer/text/fitSwitches.ts';
 import { recordingCtx, testMeasurer } from '@ordo/renderer/text/test-util.ts';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -72,6 +73,8 @@ import {
   touchedHeads,
 } from '../src/views/editor/ParagraphStrip.tsx';
 import { fitMessage, overflowingText, textOverflows } from '../src/views/editor/textFit.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 
 // ---- fixtures ------------------------------------------------------------------------------------------
 
@@ -100,6 +103,10 @@ const paras = (para: SelectionParas['para'] = {}, mixed: SelectionParas['mixed']
 });
 const noop = () => undefined;
 const html = (el: ReactElement) => renderToStaticMarkup(el);
+/** ed1: the 0.15.0 Object panel, every 0.16.0 option off (the build ships OPTIONS_PANEL_ON on). */
+const panel015 = (el: ReactElement) =>
+  createElement(EditorToolsContext.Provider, { value: toolsOf({ options: ALL_OPTIONS_OFF }) }, el);
+
 /** Markup as text: tags removed, entities decoded, spaces collapsed. */
 const plain = (h: string) =>
   h
@@ -183,6 +190,14 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
       'Text does not fit, even shrunk: enlarge the box or shorten the text.',
     );
     expect(fitMessage({ ...over, box: { ...box, h: 2000 } }, probe)).toBeUndefined();
+    // An unedited imported box is drawn at PowerPoint's scale, not shrunk by ordo: 'Re-fit text' fits it (REFIT_HELD_ON).
+    const held = { ...shrunk, style: style({ autofit: 'shrink', fitHold: true }) };
+    expect(fitMessage(held, probe)).toBe(
+      'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+    );
+    expect(fitMessage(held, probe, false)).toBe(
+      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+    );
     // Shrinking goes by height only: a line that does not wrap may need to.
     const line = { ...over, box: { ...box, h: 1000 }, style: style({ fontSizePx: 40, wrap: false }) };
     expect(fitMessage(line, probe)).toBe(
@@ -191,6 +206,36 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
     expect(fitMessage({ ...line, style: { ...line.style, autofit: 'shrink' } }, probe)).toBe(
       'Text does not fit, even shrunk: enlarge the box, turn on Wrap lines or shorten the text.',
     );
+  });
+
+  it('owner answer "Turn it off": a held box drawn with a stand-in is fitted by ordo, and its note says so', () => {
+    // FIT_HOLD_SUBSTITUTES_ON off: on a screen without the box's own face the mark does not hold, so the box is
+    // shrunk as far as the engine shrinks; with its own face it is drawn at the size PowerPoint stored.
+    const held = () =>
+      text({
+        text: long.repeat(6),
+        runs: [],
+        box: { ...box, h: 20 },
+        style: style({ autofit: 'shrink', fitHold: true, fontFamily: 'Aptos' }),
+      });
+    const standIn = new FontResolver();
+    expect(fitMessage(held(), { ...probe, env: standIn })).toBe(
+      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+    );
+    const own = new FontResolver();
+    own.loaded({ family: 'Aptos', internal: 'o000aaaa' });
+    expect(fitMessage(held(), { ...probe, env: own })).toBe(
+      'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+    );
+    // Injected on ("Keep stored scale"): the stand-in keeps the stored size too.
+    const restore = setFitSwitches({ fitHoldSubstitutes: true });
+    try {
+      expect(fitMessage(held(), { ...probe, env: standIn })).toBe(
+        'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+      );
+    } finally {
+      restore();
+    }
   });
 
   it('a box set to clip its text says nothing and has no edge; one that also shrinks is judged as shrinking', () => {
@@ -819,6 +864,42 @@ describe('TextStyleEditor: the text box options', () => {
     );
     expect(/<button[^>]*>Re-fit text<\/button>/.exec(free)![0]).toContain('disabled');
   });
+
+  it('\'Re-fit text\' for an imported box drawn at full size (owner answer "Keep stored scale")', () => {
+    const held = { ...base, autofit: 'shrink' as const, fitHold: true };
+    const h = html(createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }));
+    expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
+    expect(plain(h)).toContain('Drawn at full size, as PowerPoint draws the file.');
+    expect(plain(h)).not.toContain('Shrunk as far as the text needs.');
+  });
+
+  it('owner answer "Turn it off": a held box drawn with a stand-in is shrunk as far as needed, Re-fit still offered', () => {
+    const held = { ...base, autofit: 'shrink' as const, fitHold: true, fontFamily: 'Aptos' };
+    const before = currentFontEnv();
+    const restore = () => installFontEnv(before);
+    try {
+      // The editor's fonts lack Aptos: with FIT_HOLD_SUBSTITUTES_ON off the box is fitted from full size.
+      installFontEnv(new FontResolver());
+      const h = html(
+        createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }),
+      );
+      expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
+      expect(plain(h)).toContain('Shrunk as far as the text needs.');
+      expect(plain(h)).not.toContain('Drawn at full size');
+      // Injected on ("Keep stored scale"): drawn at full size on the stand-in too.
+      const back = setFitSwitches({ fitHoldSubstitutes: true });
+      try {
+        const on = html(
+          createElement(TextStyleEditor, { value: { ...held }, onChange: noop, box: true, onRefit: noop }),
+        );
+        expect(plain(on)).toContain('Drawn at full size, as PowerPoint draws the file.');
+      } finally {
+        back();
+      }
+    } finally {
+      restore();
+    }
+  });
 });
 
 // ---- the Object panel with the stores ------------------------------------------------------------------
@@ -851,7 +932,7 @@ describe('the Object panel of a text box', () => {
     const { setTextRange } = await import('../src/views/editor/editorStore.ts');
     const ed = useEditor.getState();
     expect(ed.objectId).toBe('t1');
-    const h = html(createElement(ObjectPanel, { o, readOnly: false }));
+    const h = html(panel015(createElement(ObjectPanel, { o, readOnly: false })));
     const bar = h.indexOf('aria-label="Typography"');
     const field = h.indexOf('id="ordo-text-editor"');
     const strip = h.indexOf('aria-label="Paragraph"');
@@ -873,7 +954,7 @@ describe('the Object panel of a text box', () => {
       objectIds: ['t1'],
       textRange: { start: 0, end: 5 },
     });
-    const selMarkup = html(createElement(ObjectPanel, { o, readOnly: false }));
+    const selMarkup = html(panel015(createElement(ObjectPanel, { o, readOnly: false })));
     expect(plain(selMarkup)).toContain('Selection');
     expect(selMarkup).toContain('Clear formatting');
     expect(selMarkup).toContain('aria-label="Add highlight"');
@@ -896,5 +977,19 @@ describe('the Object panel of a text box', () => {
       objectIds: [],
       textRange: { start: 0, end: 0 },
     });
+  });
+
+  it('the build’s options panel (OPTIONS_PANEL_ON): typography bar, text field and paragraph strip in Content', async () => {
+    const { ObjectPanel } = await import('../src/views/editor/ObjectPanel.tsx');
+    const h = html(createElement(ObjectPanel, { o, readOnly: false }));
+    expect(h).toContain('data-options-panel');
+    const content = h.slice(h.indexOf('data-fold-group="content"'), h.indexOf('data-fold-group="look"'));
+    const bar = content.indexOf('aria-label="Typography"');
+    const field = content.indexOf('id="ordo-text-editor"');
+    const strip = content.indexOf('aria-label="Paragraph"');
+    expect(bar).toBeGreaterThan(0);
+    expect(field).toBeGreaterThan(bar);
+    expect(strip).toBeGreaterThan(field);
+    expect(plain(content)).toContain('Whole Box');
   });
 });

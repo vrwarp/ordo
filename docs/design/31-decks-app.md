@@ -375,7 +375,7 @@ by the owner's choice.
 
 ### 4.1 A1, as built (2026-12-24)
 
-[ADR 0019](../adr/0019-shows-on-the-presenting-pc.md). `LiveCore.startShow` (`lib/liveCore.ts`), the core's
+[ADR 0021](../adr/0021-shows-on-the-presenting-pc.md). `LiveCore.startShow` (`lib/liveCore.ts`), the core's
 `startShow` and `endShow` calls, `services/show.ts` (the window), `showWindowUrl` and `isShowWindow`
 (`packages/client/src/env.ts`), the link's `hubless` option, `showConfig` (`apps/output/src/show-config.ts`) and
 the `decks` label in the hub's `appFor`. No button starts it yet; `e2e/show.spec.ts` does, through the test hooks.
@@ -406,7 +406,7 @@ What differs from §3, and why:
   run in the library process, so they cannot delay the live one. `apps/hub/src/editing.ts`, `state/slideLocks.ts`.
 - **W5.** A show survives a reload of Decks: the core keeps its deck and state and takes the open window up again.
 - **W6.** `#/print/<id>`: a page a slide, or a portrait page with the notes as text.
-- **W11.** Comments and links: `apps/hub/src/sharing.ts`, [ADR 0020](../adr/0020-links-to-one-deck.md). A link looks or
+- **W11.** Comments and links: `apps/hub/src/sharing.ts`, [ADR 0022](../adr/0022-links-to-one-deck.md). A link looks or
   comments; it does not edit. PowerPoint export writes its own small package (`decks/pptxExport.ts`): a JPEG a slide, with
   the words as the picture's description and the notes as notes; a clip is its still picture. A deck file is a ZIP
   (`decks/deckFile.ts`) opened through the hub's ordinary uploads. A slide whose detail lives in files only this hub

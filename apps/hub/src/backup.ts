@@ -333,7 +333,7 @@ export async function restoreBackup(
   return { restored: db, verified, missing, mismatched };
 }
 
-/** Links to decks (ADR 0020) ended since the backup would work again: every link of the backup is ended instead. */
+/** Links to decks (ADR 0022) ended since the backup would work again: every link of the backup is ended instead. */
 function endRestoredLinks(file: string, print: (s: string) => void): void {
   const db = new Database(file);
   try {

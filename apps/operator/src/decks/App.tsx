@@ -45,7 +45,7 @@ function Centre(props: { children: ReactNode }) {
 
 /**
  * Decks (design/31): a deck's home, its editor and its presenter view. It signs in with the hub's PINs, joins the
- * hub as an editor whatever PIN was used, and runs shows on this computer (ADR 0019).
+ * hub as an editor whatever PIN was used, and runs shows on this computer (ADR 0021).
  */
 export function DecksApp() {
   const session = useSession();

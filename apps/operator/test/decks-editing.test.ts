@@ -19,7 +19,7 @@ const text = (words: string, more: Partial<TextObject> = {}): TextObject => ({
   id: 't',
   type: 'text',
   text: words,
-  box: { x: 100, y: 100, w: 800, h: 300 },
+  box: { x: 100, y: 100, w: 800, h: 300, rotation: 0 },
   opacity: 1,
   style: { ...DEFAULT_THEME.text },
   ...more,
@@ -111,7 +111,9 @@ describe('layouts of the deck', () => {
               ...b,
               id: 'c',
               objects: b.objects.map((o) =>
-                o === own(b, 'title') ? { ...own(b, 'title'), box: { x: 1, y: 2, w: 3, h: 4 } } : o,
+                o === own(b, 'title')
+                  ? { ...own(b, 'title'), box: { x: 1, y: 2, w: 3, h: 4, rotation: 0 } }
+                  : o,
               ),
             },
           ],

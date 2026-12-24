@@ -61,6 +61,8 @@ export const PORT_TABLE = {
     what: 'hub (restarted on a seeded surfaces row)',
   },
   'loop-navigation': { offset: 14, count: 1, spec: 'loop-navigation.spec.ts', what: 'hub' },
+  'live-keys': { offset: 15, count: 1, spec: 'live-keys.spec.ts', what: 'hub' },
+  'reload-live': { offset: 16, count: 2, spec: 'reload-live.spec.ts', what: 'one hub per test' },
   'link-silent-hub': { offset: 20, count: 2, spec: 'link-silent-hub.spec.ts', what: '0 TCP proxy, 1 hub' },
   'link-blip': { offset: 22, count: 2, spec: 'link-blip.spec.ts', what: '0 TCP proxy, 1 hub' },
   'link-fallback-leave': { offset: 24, count: 1, spec: 'link-fallback-leave.spec.ts', what: 'hub' },
@@ -104,13 +106,18 @@ export const PORT_TABLE = {
   },
   'chaos-output': {
     offset: 50,
-    count: 6,
+    count: 9,
     spec: 'chaos-output.spec.ts',
-    what: '0 hub, 1 hub, 2 hub, 3 file-outage proxy of 2, 4 hub, 5 file-outage proxy of 4',
+    what: '0 hub, 1 hub, 2 hub, 3 file-outage proxy of 2, 4 hub, 5 file-outage proxy of 4, 6 hub (quota), 7 hub (GPU loss), 8 hub (stand-in 3b)',
   },
   'chaos-operator': { offset: 60, count: 9, spec: 'chaos-operator.spec.ts', what: 'one hub per test' },
   'chaos-stage': { offset: 70, count: 2, spec: 'chaos-stage.spec.ts', what: '0 hub, 1 hub (fallback bus)' },
-  'chaos-hub': { offset: 75, count: 1, spec: 'chaos-hub.spec.ts', what: 'hub (supervisor and children)' },
+  'chaos-hub': {
+    offset: 75,
+    count: 2,
+    spec: 'chaos-hub.spec.ts',
+    what: '0 hub (supervisor and children), 1 hub with a short library stall watchdog',
+  },
   'local-golive': { offset: 80, count: 2, spec: 'local-golive.spec.ts', what: 'one hub per test' },
   show: { offset: 82, count: 1, spec: 'show.spec.ts', what: 'hub' },
   decks: { offset: 83, count: 1, spec: 'decks.spec.ts', what: 'hub' },
@@ -151,6 +158,8 @@ export const PORT_TABLE = {
   'pptx-chart': { offset: 120, count: 1, spec: 'pptx-chart.spec.ts', what: 'hub without LibreOffice' },
   'editor-iw': { offset: 121, count: 1, spec: 'editor-iw.spec.ts', what: 'hub' },
   'editor-effects-deep': { offset: 125, count: 1, spec: 'editor-effects-deep.spec.ts', what: 'hub' },
+  'editor-options': { offset: 127, count: 1, spec: 'editor-options.spec.ts', what: 'hub' },
+  'editor-css-parity': { offset: 131, count: 1, spec: 'editor-css-parity.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
   // test that runs in each takes one port per project where they would otherwise reuse each other's hub data.
   'ipad-edit': { offset: 200, count: 4, spec: 'ipad/edit.spec.ts', what: 'one hub per test' },
@@ -401,6 +410,12 @@ export const PORT_TABLE = {
     spec: 'electron/shell.spec.ts',
     what: '0 hub on the domain venue.test over plain HTTP (resolved only inside the shell), 1 nothing listens (a hub that cannot be reached)',
   },
+  // 0.16.0 service order (track SO).
+  'playlist-headers': { offset: 710, count: 1, spec: 'playlist-headers.spec.ts', what: 'hub' },
+  'pro7-hotkeys': { offset: 711, count: 1, spec: 'pro7-hotkeys.spec.ts', what: 'hub' },
+  'stage-rtl': { offset: 712, count: 1, spec: 'stage-rtl.spec.ts', what: 'hub' },
+  // 0.16.0 robustness (track RB): the hub's venue bench page (ORDO_BENCH_PAGE=on).
+  'bench-page': { offset: 713, count: 1, spec: 'bench-page.spec.ts', what: 'hub with the bench page on' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

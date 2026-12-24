@@ -1,3 +1,4 @@
+import { lookPropsJob } from '../../lib/lookPropsJob.ts';
 import type { Look, Media, Presentation, Slide } from '@ordo/domain';
 import { memo, useEffect, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -36,8 +37,17 @@ export function lookPreviewJob(props: {
   media: (id: string) => Media | undefined;
   width: number;
   transparentClear?: boolean;
+  /** SO-5: the venue logo (`settings.general.logoMediaId`), drawn when the look shows it (with LOOK_PROPS_ON). */
+  logoMediaId?: string;
 }): ThumbJob {
-  const { look, presentation: p, slide, next, media, width, transparentClear } = props;
+  const { look, presentation: p, slide, next, media, width, transparentClear, logoMediaId } = props;
+  // 0.16.0 SO-5: the look's props at a fixed sample instant, the logo's picture with them (only with LOOK_PROPS_ON).
+  const propsJob = lookPropsJob(
+    look,
+    PROPS_SAMPLE_NOW,
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+    logoMediaId ? logoOf(logoMediaId, media) : undefined,
+  );
   const bgId = lookBackgroundId(look, p, slide);
   const nextShown = look.layers.slide.mode === 'lyricOnly' && look.layers.slide.nextSlide ? next : undefined;
   return {
@@ -46,13 +56,25 @@ export function lookPreviewJob(props: {
     isSong: p.kind === 'song',
     presentationKind: p.kind,
     bg: bgId ? stillHash(media(bgId)) : undefined,
-    images: slideImages(slide, media),
+    images: propsJob.images
+      ? { ...slideImages(slide, media), ...propsJob.images }
+      : slideImages(slide, media),
     width,
     height: Math.round((width * 9) / 16),
     clear: transparentClear ? { r: 0, g: 0, b: 0, a: 0 } : look.clearColor,
     nextSlide: nextShown,
+    ...(propsJob.props ? { props: propsJob.props } : {}),
   };
 }
+
+/** SO-5: the logo media and its still picture's hash, when it has one. */
+function logoOf(id: string, media: (id: string) => Media | undefined): { id: string; hash?: string } {
+  const hash = stillHash(media(id));
+  return hash ? { id, hash } : { id };
+}
+
+/** SO-5: the instant a look preview's props show (fixed, so a preview's job, and its cache key, stay put). */
+const PROPS_SAMPLE_NOW = Date.UTC(2026, 0, 4, 9, 55, 0);
 
 /** One look's rendering of a slide, from the thumbnail worker; composites stream key over simulated camera by default. */
 const LookPreview = memo(function LookPreview(props: {
@@ -64,6 +86,7 @@ const LookPreview = memo(function LookPreview(props: {
   width: number;
   cameraSim?: boolean;
   onSelectLook?: (lookId: string) => void;
+  logoMediaId?: string;
 }) {
   const { look } = props;
   const isKey = isKeyLook(look);
@@ -155,6 +178,7 @@ export function SingleLookStagePreview(props: {
   const media = useMediaLookup();
   const themes = useLibrary((s) => s.data.themes);
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
+  const logoMediaId = useLibrary((s) => s.data.settings.general.logoMediaId);
   const p = useDebounced(props.presentation, 100);
   const { slide, next } = slideAndNext(p, props.slideId, { themes, ccliLicense });
   const isKey = isKeyLook(props.look);
@@ -169,6 +193,7 @@ export function SingleLookStagePreview(props: {
         media,
         width: 1280,
         transparentClear: isKey && !rawKey,
+        ...(logoMediaId ? { logoMediaId } : {}),
       })
     : undefined;
   const key = job ? thumbs.keyOf(job) : '';
@@ -237,6 +262,7 @@ export function LookPreviews(props: {
   const looks = useLibrary((s) => s.data.settings.looks);
   const themes = useLibrary((s) => s.data.themes);
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
+  const logoMediaId = useLibrary((s) => s.data.settings.general.logoMediaId);
   const media = useMediaLookup();
   const p = useDebounced(props.presentation, 150);
   const { slide, next } = slideAndNext(p, props.slideId, { themes, ccliLicense });
@@ -255,6 +281,7 @@ export function LookPreviews(props: {
           width={width}
           cameraSim={props.cameraSim ?? !!props.compact}
           onSelectLook={props.onSelectLook}
+          {...(logoMediaId ? { logoMediaId } : {})}
         />
       ))}
     </div>

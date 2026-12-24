@@ -41,19 +41,10 @@ test('Add opens the Insert panel; Table inserts and the Object panel shows it; e
     const tiles = await panel
       .locator('[data-insert-tile]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
-    // Track S (SHAPE_TOOLS_ON) adds Line/Arrow and Progress, track W (WORDART_EDIT_ON) WordArt, track K (CHART_ON)
-    // Chart, in registry order.
-    expect(tiles).toEqual([
-      'text',
-      'image',
-      'video',
-      'shape',
-      'line',
-      'table',
-      'wordart',
-      'progress',
-      'chart',
-    ]);
+    // Track S (SHAPE_TOOLS_ON) adds Line/Arrow, track K (CHART_ON) Chart, in registry order. No WordArt tile (ed1 EO-8
+    // TEXT_EFFECTS_MENU_ON: WordArt is a text box with effects) and no Progress tile (0.18 ET7 PROGRESS_CHART_ONLY_ON:
+    // Progress is the Chart gallery's); both owner-approved flips of this release.
+    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart']);
     expect(await auditTargets(page, 'insert panel', '.ins-pop', except)).toEqual([]);
     await shot(page, 'insert-panel');
 

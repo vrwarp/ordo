@@ -1,3 +1,4 @@
+import { ITEM_MEDIA_ON } from '@ordo/domain/serviceOrder.ts';
 import {
   type CountdownCorner,
   type CountdownPreset,
@@ -360,8 +361,19 @@ export function LooksPage() {
             <Check
               label="Media layer"
               value={look.layers.media.visible}
-              onChange={(visible) => setLayers({ media: { visible } })}
+              onChange={(visible) => setLayers({ media: { ...look.layers.media, visible } })}
             />
+            {ITEM_MEDIA_ON && !look.layers.media.visible && look.kind !== 'stream' && (
+              // 0.16.0 SO-2 (prd/04 "Lower third: per-item option").
+              <Check
+                label="Show an item's video when the item asks"
+                value={look.layers.media.itemMedia === true}
+                onChange={(on) => {
+                  const { itemMedia: _i, ...rest } = look.layers.media;
+                  setLayers({ media: on ? { ...rest, itemMedia: true } : rest });
+                }}
+              />
+            )}
           </div>
           <div className="prop-section col" style={{ gap: 12, padding: '18px 0 20px' }}>
             <h4>Slide layer</h4>

@@ -20,6 +20,12 @@ import {
   telemetryOf,
 } from './pptxlive.ts';
 import { TAG_3840 } from './wide.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
+
+// Audience composites with WebGPU through SwiftShader: the browser keeps the GL switches the WebGPU canvas needs
+// (chromiumargs.ts `webgpuLaunch`), as CI's does; without them every WebGPU device is lost at its first present
+// and the window ends on Canvas 2D (deepen2-FLK).
+test.use({ launchOptions: webgpuLaunch() });
 
 /**
  * Line art past the slide's drawing budget, end to end (design/27 §12-13 "Geometry units", M9 decisions
@@ -145,6 +151,13 @@ test('line art past the slide budget is drawn whole on the Audience screens, as 
       expect(s, `${name}: SSIM against the harness's page`).toBeGreaterThanOrEqual(FLOOR);
     }
     console.log(`line art on the Audience screens: ${scores.join('; ')}`);
+    // d/svc item 1: still WebGPU at the end, and no device lost meanwhile (an early poll passed while a window
+    // ended on Canvas 2D after its devices were lost: deepen2-FLK).
+    {
+      const end = await telemetryOf(hd);
+      expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
+      expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
+    }
     for (const w of [hd, uhd]) expect((await telemetryOf(w)).error ?? '').toBe('');
   } finally {
     hub.kill();

@@ -35,7 +35,8 @@ describe('files written by ProPresenter 7', () => {
   });
 
   it('a playlist export: two embedded songs, arrangements found by name, header and placeholder noted', async () => {
-    const r = importPro7(await readZip(bytes('TestPlaylist.proplaylist')));
+    // 0.15.0's import: PRO7_KEEP_ON and PLAYLIST_HEADERS_ON off (injected; 0.16.0 ships both on).
+    const r = importPro7(await readZip(bytes('TestPlaylist.proplaylist')), { keep: false, headers: false });
     expect(r.presentations.map((p) => p.title)).toEqual(['Embedded Song One', 'Embedded Song Two']);
     expect(r.playlists).toHaveLength(1);
     const [pl] = r.playlists;
@@ -51,6 +52,12 @@ describe('files written by ProPresenter 7', () => {
     ]);
     const msgs = r.log.map((l) => l.message);
     expect(msgs).toContain('playlist "TestPlaylist": header "Songs" before item 1 not imported');
+    // The build's (both on in 0.16.0): the header is the playlist's first item, not a log line.
+    const kept = importPro7(await readZip(bytes('TestPlaylist.proplaylist')));
+    expect(kept.playlists[0]!.items.map((i) => i.kind)).toEqual(['header', 'presentation', 'presentation']);
+    expect(kept.log.map((l) => l.message)).not.toContain(
+      'playlist "TestPlaylist": header "Songs" before item 1 not imported',
+    );
     expect(msgs).toContain('playlist "TestPlaylist": skipped placeholders (1)');
     expect(text(one!.sections[0]!.slides[0]!.objects[0]!)).toBe(
       'First song verse line one\nFirst song verse line two',

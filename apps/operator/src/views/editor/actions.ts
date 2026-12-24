@@ -22,6 +22,7 @@ import {
   type TableLineStyle,
   TEXT_OVERFLOW_KEYS,
   type TextObject,
+  slideContent,
   type TextOverflow,
   withTextOverflow,
 } from '@ordo/domain';
@@ -111,6 +112,7 @@ import {
   setTableBorders,
   sliceRichText,
   splitCell,
+  splitCellInto,
   type TableRange,
   targetCellIndices,
   textOnSlide,
@@ -122,10 +124,13 @@ import {
   withObject,
   withSlide,
 } from './ops/index.ts';
+import { groupObjects, selectAllIds } from './ops/group.ts';
+import { TABLE_TAB_ROW_ON } from './editorTools018.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
-import { addObject, getSlide, updateSlide, type ZOrder } from './ops.ts';
+import { addObject, deleteSlide, getSlide, markOverride, updateSlide, type ZOrder } from './ops.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
-import { type AlignTo, alignedBox, placeObjects, placementArea } from './placement.ts';
+import { type AlignTo, alignedBox, movedBy, placeObjects, placementArea } from './placement.ts';
+import { lockedWrite } from './lockedWrite.ts';
 import { cellsByPlace, fitTable } from './tableFit.ts';
 // F: the PowerPoint card's slide ops (pure, beside the card's other readers).
 import { showObjects, showPicture } from '../../lib/pptxImport.ts';
@@ -231,9 +236,18 @@ function onFormat(
   );
 }
 
-/** The format bar: format the selection `[start, end)` of a text object or a table's cell. */
-export function formatSelection(target: TextTargetArg, start: number, end: number, patch: RunPatch): void {
-  onFormat(target, (o) => formatRange(o, start, end, patch), runOverrides(patch));
+/**
+ * The format bar: format the selection `[start, end)` of a text object or a table's cell. `key` coalesces repeated
+ * writes into one undo step (a slider's drag over the selection, ed1 EO-7); absent, each write is its own step.
+ */
+export function formatSelection(
+  target: TextTargetArg,
+  start: number,
+  end: number,
+  patch: RunPatch,
+  key?: string,
+): void {
+  onFormat(target, (o) => formatRange(o, start, end, patch), runOverrides(patch), key);
 }
 
 /** The format bar's Size ±: scale the selection's sizes (repeated clicks coalesce). */
@@ -400,7 +414,12 @@ export function cellBeside(
  * table; Delete and Backspace empty the selected cell's text (the table stays: Delete with the whole table
  * selected deletes it, as for any object). Whether the key was one.
  */
-export function tableKey(e: { key: string; shiftKey: boolean }, o: SlideObject, readOnly: boolean): boolean {
+export function tableKey(
+  e: { key: string; shiftKey: boolean },
+  o: SlideObject,
+  readOnly: boolean,
+  opts: { tabRow?: boolean } = {},
+): boolean {
   if (o.type !== 'shape' || !o.table) return false;
   const st = useEditor.getState();
   const cell = st.objectId === o.id ? st.cell : undefined;
@@ -453,7 +472,10 @@ export function tableKey(e: { key: string; shiftKey: boolean }, o: SlideObject, 
     }
     case 'Tab': {
       if (cell === undefined) return false;
-      const next = nextCell(o.table, cell, e.shiftKey);
+      // 0.18 ET3 (`TABLE_TAB_ROW_ON`): Tab in the last cell adds a row (one undo step) and selects its first cell,
+      // as it does while typing; Shift+Tab, a range, a locked or read-only table keep 0.15.0 (focus moves on).
+      const grow = (opts.tabRow ?? TABLE_TAB_ROW_ON) && !e.shiftKey && !cellRange && !readOnly && !o.locked;
+      const next = grow ? tabCell(o.id, cell, false, true) : nextCell(o.table, cell, e.shiftKey);
       if (next === undefined) return false;
       selectCell(o.id, next);
       return true;
@@ -602,6 +624,38 @@ export function resizeTableRow(objectId: string, edgeIndex: number, deltaPx: num
 }
 
 /** Equalize column widths across `range` (or the whole table). */
+/**
+ * 0.18 ET1: delete the rows (or columns) `from..to` of a table in one undo step (Delete ▾ over a range), never the
+ * last one; the cell where they were is selected after.
+ */
+export function deleteTableLines(objectId: string, axis: 'row' | 'col', from: number, to: number): void {
+  onObject(objectId, (o) => {
+    if (o.type !== 'shape' || !o.table) return o;
+    let y: SlideObject = o;
+    for (let i = Math.max(from, to); i >= Math.min(from, to); i--) {
+      if (y.type !== 'shape' || !y.table) break;
+      const n = axis === 'row' ? y.table.rows.length : y.table.cols.length;
+      if (n <= 1) break;
+      y = axis === 'row' ? deleteRow(y, i) : deleteCol(y, i);
+    }
+    return y === o ? o : fitTable(o, y);
+  });
+  selectCell(objectId, undefined);
+}
+
+/** 0.18 ET4: "Split cell…" with counts (`splitCellInto`), one undo step; the top-left new cell selected. */
+export function splitTableCellInto(objectId: string, cell: number, rows: number, cols: number): void {
+  let changed = false;
+  onObject(objectId, (o) => {
+    if (o.type !== 'shape' || !o.table) return o;
+    const next = splitCellInto(o, cell, rows, cols);
+    if (next === o) return o;
+    changed = true;
+    return fitTable(o, next);
+  });
+  if (changed) selectCell(objectId, cell);
+}
+
 export function distributeTableCols(objectId: string, range?: TableRange): void {
   onObject(objectId, (o) => {
     if (o.type !== 'shape' || !o.table) return o;
@@ -1094,17 +1148,23 @@ export function dragSelection(dx: number, dy: number): void {
 }
 
 /** The Transformer over the selection: its box went from `from` to `to`. */
-export function transformSelection(from: Box, to: Box): void {
-  onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to));
+export function transformSelection(
+  from: Box,
+  to: Box,
+  opts: { scaleContent?: boolean; contentScale?: number } = {},
+): void {
+  onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to, opts));
 }
 
 /**
  * The Object panel's box editor on a multi-object selection: the group box (`groupBox`) set to `to`, every
- * member scaled and moved with it (a `to.rotation` turns them about its centre).
+ * member scaled and moved with it (a `to.rotation` turns them about its centre). `scaleContent` (0.18 ES4, a whole
+ * group's W/H under GROUP_SCALE_ON): the members' content scales too, as the canvas's corner resize does;
+ * `contentScale` gives its factor when the caller rounded one side (the panel's W/H, `selectionBoxWrite`).
  */
-export function setSelectionBox(to: Box): void {
+export function setSelectionBox(to: Box, opts: { scaleContent?: boolean; contentScale?: number } = {}): void {
   const from = groupBox(currentObjects());
-  if (from) transformSelection(from, to);
+  if (from) transformSelection(from, to, opts);
 }
 
 /** Delete the selection. */
@@ -1134,6 +1194,59 @@ export function duplicateSelection(): void {
 /** Z-order the selection as one block. */
 export function reorderSelection(z: ZOrder): void {
   onSelection((p, slideId, ids) => reorderObjects(p, slideId, ids, z));
+}
+
+/**
+ * Ctrl/Cmd+A on the canvas (0.18 ES1, `SELECT_ALL_ON`): every object the canvas draws and a box select could
+ * pick (`selectAllIds`: not the backdrop, not a locked object alone), the topmost the primary. Nothing selectable:
+ * the selection is left as it is.
+ */
+export function selectAllOnSlide(): void {
+  const slide = currentSlide();
+  if (!slide) return;
+  const sel = selectAllIds(slideContent(slide).objects);
+  if (sel) selectObjects(sel.ids, sel.primary);
+}
+
+/**
+ * 'Group' (0.18 ES2, `GROUP_CMD_ON`): the selection becomes one group (`groupObjects`), one undo step, and stays
+ * selected with its primary. Nothing happens for fewer than two units or a selection that is one group already.
+ */
+export function groupSelection(): void {
+  const before = useEditor.getState();
+  const primary = before.objectId;
+  onSelection((p, slideId, ids) => groupObjects(p, slideId, ids));
+  const st = useEditor.getState();
+  if (st.draft === before.draft) return;
+  const slide = currentSlide();
+  if (!slide) return;
+  const want = new Set(before.objectIds);
+  const ids = slide.objects.filter((o) => want.has(o.id)).map((o) => o.id);
+  selectObjects(ids, primary && want.has(primary) ? primary : ids.at(-1));
+}
+
+/**
+ * What the group command offers for a selection (0.18 ES2): 'group' for two units or more that are not exactly
+ * one group, 'ungroup' for exactly one whole group, 'takeOut' for one member of a group selected alone. A group
+ * of one (an imported table: pptx-scene numbers every top-level table's group, the table object its only
+ * member) is no group, as `groupMembers` and the group note treat it: nothing to ungroup or take out.
+ */
+export function groupCommandFor(
+  objects: readonly Pick<SlideObject, 'id' | 'origin'>[],
+  selected: readonly string[],
+): 'group' | 'ungroup' | 'takeOut' | undefined {
+  const sel = objects.filter((o) => selected.includes(o.id));
+  if (!sel.length) return undefined;
+  const units = new Set(
+    sel.map((o) => (o.origin?.group === undefined ? `o:${o.id}` : `g:${o.origin.group}`)),
+  );
+  if (units.size >= 2) return 'group';
+  const g = sel[0]!.origin?.group;
+  if (g === undefined) return undefined;
+  const whole = objects.filter((o) => o.origin?.group === g).length;
+  if (whole < 2) return undefined;
+  if (sel.length === whole) return 'ungroup';
+  return sel.length === 1 ? 'takeOut' : 'ungroup';
 }
 
 /** 'Ungroup' the selection. */
@@ -1741,4 +1854,55 @@ export function pictureToBackground(objectId: string): void {
   change((p) => useAsBackground(p, slideId, objectId));
   const s = useEditor.getState();
   if (s.draft !== before) selectObjects(s.objectIds.filter((id) => id !== objectId));
+}
+
+/**
+ * ed1 EO-5: the selection's units moved by `moves` (alignToSelection, distribute: placement.ts), one change (one
+ * undo step). A themed lyric box that moves marks its `box` override, as the box fields do.
+ */
+export function moveSelectionUnits(moves: ReadonlyMap<string, { dx: number; dy: number }>): void {
+  const { draft } = useEditor.getState();
+  const slideId = openSlide();
+  if (!draft || !slideId || !moves.size) return;
+  const slide = getSlide(draft, slideId);
+  const lyricId =
+    draft.kind === 'song'
+      ? (slide?.lyricObjectId ?? slide?.objects.find((x) => x.type === 'text')?.id)
+      : undefined;
+  lockedWrite(() =>
+    change((p) => {
+      let q = updateSlide(p, slideId, (s) => ({
+        ...s,
+        objects: s.objects.map((o) => {
+          const m = moves.get(o.id);
+          return m ? movedBy(o, m.dx, m.dy) : o;
+        }),
+      }));
+      if (p.themeId && lyricId && moves.has(lyricId))
+        q = updateSlide(q, slideId, (s) => markOverride(s, 'box'));
+      return q;
+    }),
+  );
+}
+
+/**
+ * ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). A locked object
+ * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7).
+ */
+export function setSelectionOpacity(ids: readonly string[], opacity: number, key?: string): void {
+  const slideId = openSlide();
+  if (!slideId) return;
+  const v = Math.max(0, Math.min(1, opacity));
+  lockedWrite(() =>
+    change(
+      (p) =>
+        updateSlide(p, slideId, (s) => ({
+          ...s,
+          objects: s.objects.map((o) =>
+            ids.includes(o.id) && o.locked !== true ? ({ ...o, opacity: v } as SlideObject) : o,
+          ),
+        })),
+      key,
+    ),
+  );
 }

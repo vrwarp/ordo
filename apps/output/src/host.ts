@@ -44,6 +44,7 @@ type ProbeMsg = Extract<LinkToMain, { t: 'probe' }>;
 type BitmapAnswer = Extract<FromRender | AssetToMain, { t: 'bitmapCounts' }>;
 import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
+import { holdContext } from './hold-canvas.ts';
 import { snapshotRequest } from './snapshot-rate.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
@@ -332,6 +333,10 @@ export class OutputHost {
       this.toLink({ t: 'tick' });
       this.watchOpener();
     }, 250);
+    // Review live-8: the render worker's flip timer draws no frame while the window is hidden.
+    document.addEventListener('visibilitychange', () =>
+      this.toRender({ t: 'visibility', hidden: document.visibilityState === 'hidden' }),
+    );
     setInterval(() => this.sendStatus(), 500);
     setInterval(() => this.checkHold(), 50);
     const raf = () => {
@@ -447,8 +452,11 @@ export class OutputHost {
       clockOffset: this.hubOffset,
       ...(this.goCounter ? { goCounter: this.goCounter } : {}),
       ...(this.opts.drawing?.arm === 'wait' ? { arm: 'wait' as const } : {}),
+      ...(this.opts.drawing?.flip === 'raf' ? { flip: 'raf' as const } : {}),
     };
     w.postMessage(init, [offscreen]);
+    // Review live-8: whether the window is hidden, for each (re)started render worker (its flip timer reads it).
+    w.postMessage({ t: 'visibility', hidden: document.visibilityState === 'hidden' } satisfies ToRender);
     if (gen > 0) this.scheduleWire('render');
   }
 
@@ -1057,7 +1065,7 @@ export class OutputHost {
       c.height = size.height;
       this.holdCtx = undefined;
     }
-    this.holdCtx ??= c.getContext('2d', { alpha: false });
+    this.holdCtx ??= holdContext(c);
     if (!this.holdCtx) return;
     this.holdCtx.fillStyle = '#000';
     this.holdCtx.fillRect(0, 0, c.width, c.height);
@@ -1074,7 +1082,7 @@ export class OutputHost {
       c.height = size.height;
       this.holdCtx = undefined;
     }
-    this.holdCtx ??= c.getContext('2d', { alpha: false });
+    this.holdCtx ??= holdContext(c);
     const ctx = this.holdCtx;
     if (!ctx) return;
     try {

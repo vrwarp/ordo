@@ -5,10 +5,10 @@ Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchange
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws a new video frame
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > keeps uploading armed content on a frame it does not draw
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index c0f4746..4c4193a 100644
+index 3b66ba8..3a8bef4 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -620,7 +620,7 @@ export class RenderEngine {
+@@ -751,7 +751,7 @@ export class RenderEngine {
      // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
      // callback start one draw later than its frame time, and the flip that frame was due to make came late.
      const same = c === this.drawnBy && this.showsDrawn();
@@ -16,4 +16,4 @@ index c0f4746..4c4193a 100644
 +    if (same && ts - this.drawnAt < IDLE_REDRAW_MS && ts < 0) {
        // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
        c.drainUploads?.(this.inputs, true);
-       if (cp) this.commitLayers();
+       // close-016 r12: the GPU is polled all the same (its frame time is measured between idle redraws, `gpuPoll`).

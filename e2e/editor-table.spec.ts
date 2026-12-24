@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
-import { expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page, test } from '@playwright/test';
 import { m9Table } from '../packages/domain/src/m9.test-util.ts';
+import { verticalTable } from '../packages/domain/src/vertical-table.test-util.ts';
 import {
   canvasPoint,
   editorHub,
@@ -17,6 +18,7 @@ import {
 } from './editorhelpers.ts';
 import { hubApi } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
+import { auditTargets, TABLE_TOOLS, TABLET_EXCEPTIONS } from './touchaudit.ts';
 import { portOf } from './ports.ts';
 import {
   apiJson,
@@ -73,6 +75,70 @@ function near(img: Pixels, rect: [number, number, number, number], c: typeof GRE
       if (d <= tol) n++;
     }
   return n;
+}
+
+/** Hold a finger still at (x, y) for `ms` (Chromium's touch emulation: touch-type pointer events), then lift it. */
+async function longPress(page: Page, x: number, y: number, ms = 800): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+  await page.waitForTimeout(ms);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+/** A finger from `a` to `b`: down, held `holdMs`, moved there in `steps`, lifted. */
+async function touchDrag(
+  page: Page,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  holdMs: number,
+  steps = 8,
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+  if (holdMs) await page.waitForTimeout(holdMs);
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+/** The fixture order of service on one slide, as the hub stores it. */
+async function tableDeck(title: string): Promise<{ id: string }> {
+  const a = await hubApi(PORT);
+  return apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title,
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Order',
+          short: 'O',
+          slides: [
+            {
+              id: 'order',
+              objects: [
+                {
+                  id: 'table',
+                  type: 'shape',
+                  box: BOX,
+                  shape: 'rect',
+                  fill: white,
+                  opacity: 1,
+                  radius: 0,
+                  table: interTable(),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
 }
 
 test('a table cell typed in, Tab, a row below and a fill, saved, live on the Audience screen, found and undone', async ({
@@ -149,8 +215,10 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
     await expect.poll(async () => (await draftTable(page)).cells[3]!.text).toBe('9:55');
     expect((await draftTable(page)).cells[2]!.text).toBe('Leader (all)');
 
-    // 3. Row below (the table bar's Rows & columns): a row under the cell's, the table one row taller.
-    await fbar.getByRole('button', { name: 'Rows & columns' }).click();
+    // 3. Row below (0.18 ET1, TABLE_MENUS_ON: the table bar's Insert menu): a row under the cell's, the table one
+    // row taller.
+    await expect(fbar.getByRole('button', { name: 'Rows & columns' })).toHaveCount(0);
+    await fbar.getByRole('button', { name: 'Insert ▾', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Row below' }).click();
     await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
     expect((await state(page)).cell).toBe(3);
@@ -358,6 +426,513 @@ test('the Presenter Notes Studio over a selected cell or text box: the canvas ke
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'words' });
   } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * 0.18 ET2/ET3 (TABLE_HANDLES_ON, TABLE_TAB_ROW_ON): Tab with the last cell only selected (not typing) adds a row; the
+ * row handles are numbered and the column handles lettered, and a click on the "Row 1" handle opens its menu, whose
+ * Insert below adds a row.
+ */
+test('table handles and Tab in the last selected cell add rows', async ({ page }) => {
+  test.setTimeout(180_000);
+  mkdirSync(OUT, { recursive: true });
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Order of service',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Order',
+            short: 'O',
+            slides: [
+              {
+                id: 'order',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box: BOX,
+                    shape: 'rect',
+                    fill: white,
+                    opacity: 1,
+                    radius: 0,
+                    table: interTable(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const original = tableOf(await stored(a, p.id));
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    // 'Time' (cell 0) is the header row's first cell: x 120-300, y 160-230 of the slide; from it the arrows reach
+    // 'Benediction' (the last cell: the last row, columns 2-4) as drawn.
+    const time = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await state(page)).cell).toBe(original.cells.length - 1);
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.keyboard.press('Tab');
+    await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
+    expect((await state(page)).cell).toBe(original.cells.length);
+
+    // The handles: lettered columns, numbered rows; Row 1's menu adds a row below it.
+    await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Row 1', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Insert below' }).click();
+    await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 2);
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET4, TABLE_PANEL_ON): the Table section's "Split cell…" with counts. 2 x 2 on a single cell ('Time')
+ * adds a row and a column, the neighbours spanning over them, in one undo step; 2 x 2 on a merged cell
+ * ('Benediction', three columns wide) cuts its area into four equal cells, drawing one new column line through the
+ * middle of the column its centre falls in, as PowerPoint's Split Cells does.
+ */
+test('Split cell 2 x 2 on a single cell and on a merged cell', async ({ page }) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Split',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Order',
+            short: 'O',
+            slides: [
+              {
+                id: 'order',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box: BOX,
+                    shape: 'rect',
+                    fill: white,
+                    opacity: 1,
+                    radius: 0,
+                    table: interTable(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const original = tableOf(await stored(a, p.id)) as Table & { cols: number[] };
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    if ((await page.locator('.editor.drawer-open').count()) === 0)
+      await page.getByRole('button', { name: 'More object options' }).click();
+    const split = page.getByRole('group', { name: 'Split cell' });
+    await expect(split).toBeVisible();
+    await split.getByLabel('Rows').fill('2');
+    await split.getByLabel('Columns').fill('2');
+    await split.getByRole('button', { name: 'Split cell…' }).click();
+    const sized = async () => {
+      const t = (await draftTable(page)) as Table & { cols: number[] };
+      return [t.rows.length, t.cols.length, t.cells.length];
+    };
+    await expect
+      .poll(sized)
+      .toEqual([original.rows.length + 1, original.cols.length + 1, original.cells.length + 3]);
+    await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await expect.poll(sized).toEqual([original.rows.length, original.cols.length, original.cells.length]);
+
+    // The merged 'Benediction' (the last cell, three columns wide): from 'Time' the arrows reach it. The open panel
+    // moved the canvas: its point again.
+    await frames(page);
+    const time2 = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time2.x, time2.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await state(page)).cell).toBe(original.cells.length - 1);
+    await expect(split.getByRole('button', { name: 'Split cell…' })).toBeEnabled();
+    await split.getByRole('button', { name: 'Split cell…' }).click();
+    await expect
+      .poll(sized)
+      .toEqual([original.rows.length + 1, original.cols.length + 1, original.cells.length + 3]);
+    const t = (await draftTable(page)) as Table & { cols: number[] };
+    const wide = original.cols.slice(1).reduce((x, y) => x + y, 0);
+    // The four new cells: two bands of half the merged width each (the middle column cut where the half falls).
+    const edges = t.cols.map((_, i) => t.cols.slice(0, i).reduce((x, y) => x + y, 0));
+    expect(edges.some((e) => Math.abs(e - (original.cols[0]! + wide / 2)) < 0.01)).toBe(true);
+    const last = t.cells.slice(-4);
+    expect(last[0]!.text).toBe('Benediction');
+    expect(last.slice(1).every((c) => !c.text)).toBe(true);
+    await save(page);
+    const kept = tableOf(await stored(a, p.id)) as Table & { cols: number[] };
+    expect([kept.rows.length, kept.cols.length, kept.cells.length]).toEqual(await sized());
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * A double-click is two clicks on the canvas with nothing pressed between them. Konva fires its dblclick for any
+ * two clicks on one shape inside its 400 ms window, also with a click on the panel between (the Split cell test's
+ * click on 'Time', Split cell…, Undo and a click on 'Time' again in under 400 ms on a fast CI runner: the last
+ * click opened the cell's text, so its arrow keys moved the caret, not the cell).
+ */
+test('a click on the cell, one on the panel and one on the cell again are not a double-click', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Presses',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Order',
+            short: 'O',
+            slides: [
+              {
+                id: 'order',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box: BOX,
+                    shape: 'rect',
+                    fill: white,
+                    opacity: 1,
+                    radius: 0,
+                    table: interTable(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    if ((await page.locator('.editor.drawer-open').count()) === 0)
+      await page.getByRole('button', { name: 'More object options' }).click();
+    const heading = page.locator('fieldset[aria-label="Table"] > h4');
+    await expect(heading).toBeVisible();
+    await frames(page);
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    // The panel moved the canvas: its point again. Three presses inside one double-click window.
+    const at = await canvasPoint(page, 210, 195);
+    const started = Date.now();
+    await page.mouse.click(at.x, at.y);
+    await heading.click();
+    await page.mouse.click(at.x, at.y);
+    const took = Date.now() - started;
+    await frames(page);
+    expect((await state(page)).inline).toBeUndefined();
+    await expect(page.locator('#ordo-text-editor')).not.toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => (await state(page)).cell).not.toBe(0);
+    // The three presses fell inside Konva's window (else this test shows nothing).
+    expect(took).toBeLessThan(400);
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET1, TABLE_MENUS_ON) on touch (Chromium with touch emulation: touch-type pointer events; not WebKit): a
+ * tap selects the table, a second tap its cell ('Leader'), and a long press on that selected cell opens the table's
+ * menu (Insert ▾ / Delete ▾ for that cell) where the finger is; lifting the finger neither closes it nor starts typing
+ * in the cell, and the cell stays selected. Insert → Row below from it adds a row. With the cell selected, the
+ * table's handles and its Table section are 44 px touch targets (e2e/touchaudit.ts, as the iPad audit measures them):
+ * a row shorter than 44 px on screen still has a 44 px handle.
+ */
+test('touch: a long press on a selected cell opens the table menu', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  // Chromium's touch emulation: touch-type pointer events and a coarse pointer, as a tablet.
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Long press');
+    const original = tableOf(await stored(await hubApi(PORT), p.id));
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const leader = await canvasPoint(page, 1290, 195);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(2);
+    // The handles (TABLE_HANDLES_ON) and the revised Table section (TABLE_PANEL_ON) under a finger: 44 px targets.
+    await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+    const misses = await auditTargets(
+      page,
+      'table cell selected (touch)',
+      `.tbl-canvas-overlay, ${TABLE_TOOLS}`,
+      [...TABLET_EXCEPTIONS.map(([sel]) => sel)],
+    );
+    expect(misses, 'table controls under 44 px (not a named exception)').toEqual([]);
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    const at = await canvasPoint(page, 1290, 195);
+    await longPress(page, at.x, at.y);
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Insert', exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toBeVisible();
+    // Where the finger was, the cell still selected and not being typed in.
+    const m = (await menu.boundingBox())!;
+    expect(Math.abs(m.x - at.x)).toBeLessThan(400);
+    const st = await state(page);
+    expect([st.cell, st.inline]).toEqual([2, undefined]);
+    await page.waitForTimeout(500);
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Insert', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Row below/ }).click();
+    await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET2, TABLE_HANDLES_ON) on touch (Chromium touch emulation; not WebKit): a finger held on a row's handle
+ * for the long press and then dragged onto another row's handle moves the row there (as a list's drag handle); a
+ * quick swipe over the handles does nothing (no move, no menu); a tap still opens the handle's menu.
+ */
+test('touch: a long press then a drag on a row handle moves the row; a swipe does nothing', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Touch reorder');
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.touchscreen.tap(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    const row = (n: number) => page.getByRole('button', { name: `Row ${n}`, exact: true });
+    await expect(row(5)).toBeVisible();
+    const centre = async (n: number) => {
+      const b = (await row(n).boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const order = async () =>
+      (await draftTable(page)).cells.map((c) => c.text).filter((x) => /^\d\d:\d\d$/.test(x ?? ''));
+    const before = await order();
+    expect(before.slice(-2)).toEqual(['10:40', '11:20']);
+    // A quick swipe from Row 5 onto Row 4: nothing moves, no menu.
+    await touchDrag(page, await centre(5), await centre(4), 0);
+    await page.waitForTimeout(400);
+    expect(await order()).toEqual(before);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // Held, then dragged onto Row 4: the last row moves up one.
+    await touchDrag(page, await centre(5), await centre(4), 450);
+    await expect.poll(order).toEqual([...before.slice(0, -2), '11:20', '10:40']);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // A tap opens the handle's menu.
+    await page.touchscreen.tap((await centre(2)).x, (await centre(2)).y);
+    await expect(page.getByRole('menuitem', { name: 'Insert below' })).toBeVisible();
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 2: the chromium-project stand-in for e2e/ipad/table-targets.spec.ts (whose projects, WebKit iPad and
+ * chromium-tablet, are not run here; no WebKit or iPad run is claimed). The same steps and assertions in Chromium's
+ * touch emulation (the chromium-tablet project's Galaxy Tab S4 device: touch, coarse pointer, mobile viewport) at
+ * that project's 800 x 1280 and at the iPad Pro 11's two viewport sizes: a table tapped, then its 'Leader' cell; the
+ * Table section shows the cell's text, Insert ▾, Delete ▾, Add a row at the end and Split cell…, the canvas the
+ * Column A / Row 1 handles and Add row; every visible control of the editor is a 44 px target (e2e/touchaudit.ts,
+ * the iPad audit's named exceptions).
+ */
+const TABLET_SIZES = [
+  { name: 'chromium-tablet portrait 800 x 1280', width: 800, height: 1280 },
+  { name: 'iPad Pro 11 landscape size 1194 x 834', width: 1194, height: 834 },
+  { name: 'iPad Pro 11 portrait size 834 x 1194', width: 834, height: 1194 },
+];
+for (const size of TABLET_SIZES)
+  test(`touch (${size.name}): a table's cell tools are 44 px touch targets`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const hub = await editorHub(PORT);
+    const { defaultBrowserType: _b, ...tablet } = devices['Galaxy Tab S4'];
+    const context = await browser.newContext({
+      ...tablet,
+      viewport: { width: size.width, height: size.height },
+      screen: { width: size.width, height: size.height },
+    });
+    const page = await context.newPage();
+    try {
+      const p = await tableDeck('Order of service');
+      await openEditor(page, PORT, p.id);
+      await frames(page);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const tools = page.locator(TABLE_TOOLS);
+      await tableKitReady(page);
+      const leader = await canvasPoint(page, 1290, 195);
+      await page.touchscreen.tap(leader.x, leader.y);
+      await expect.poll(async () => (await state(page)).objectId).toBe('table');
+      await page.waitForTimeout(SECOND_PRESS_MS);
+      await page.touchscreen.tap(leader.x, leader.y);
+      await expect(tools.getByLabel('Cell text')).toBeVisible();
+      expect((await state(page)).cell).toBe(2);
+      // The 0.16.0 surfaces (TABLE_MENUS_ON, TABLE_PANEL_ON, TABLE_HANDLES_ON are on in this build).
+      await expect(page.locator('[data-table-counts]')).toHaveCount(1);
+      await expect(tools.getByRole('button', { name: /^Insert/ })).toBeVisible();
+      await expect(tools.getByRole('button', { name: /^Delete/ })).toBeVisible();
+      await expect(tools.getByRole('button', { name: 'Add a row at the end' })).toBeVisible();
+      await expect(tools.getByRole('button', { name: 'Split cell…' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Row 1', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add row', exact: true })).toBeVisible();
+      await tools.scrollIntoViewIfNeeded();
+      const misses = await auditTargets(
+        page,
+        `table cell selected (${size.name})`,
+        '.editor',
+        TABLET_EXCEPTIONS.map(([sel]) => sel),
+      );
+      test.info().annotations.push({ type: 'under 44 px', description: JSON.stringify(misses) });
+      expect(misses, 'controls under 44 px (not a named exception)').toEqual([]);
+    } finally {
+      await context.close();
+      hub.kill();
+    }
+  });
+
+/**
+ * Deepen 2: the chromium-project stand-in for the iPad spec's East Asian vertical cell (Chromium touch emulation,
+ * the chromium-tablet project's size): a tap selects the table, a tap on it selected selects the narrow eaVert cell
+ * ('1년차', centred over four rows of a 70 px column), typing in the panel's Cell text edits it; saved, the cell keeps
+ * its vert.
+ */
+test('touch (chromium-tablet portrait 800 x 1280): a tap and typing edit the narrow eaVert cell', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const { defaultBrowserType: _b, ...tablet } = devices['Galaxy Tab S4'];
+  const context = await browser.newContext({
+    ...tablet,
+    viewport: { width: 800, height: 1280 },
+    screen: { width: 800, height: 1280 },
+  });
+  const page = await context.newPage();
+  try {
+    const box = { x: 200, y: 150, w: 520, h: 320, rotation: 0 };
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Two years',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Years',
+            short: 'Y',
+            slides: [
+              {
+                id: 'years',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box,
+                    shape: 'rect',
+                    opacity: 1,
+                    radius: 0,
+                    table: verticalTable(),
+                    origin: { src: 'pptx', role: 'table' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const narrow = await canvasPoint(page, box.x + 35, box.y + 80);
+    await page.touchscreen.tap(narrow.x, narrow.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.touchscreen.tap(narrow.x, narrow.y);
+    const field = page.locator(TABLE_TOOLS).getByLabel('Cell text');
+    await expect(field).toBeVisible();
+    expect((await state(page)).cell).toBe(0);
+    await expect(field).toHaveValue('1년차');
+    await field.tap();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' 첫해');
+    await expect(field).toHaveValue('1년차 첫해');
+    await page.getByRole('button', { name: 'Save', exact: true }).tap();
+    type Stored = {
+      sections: {
+        slides: {
+          objects: { table?: { cells: { text?: string; style?: number }[]; styles?: { vert?: string }[] } }[];
+        }[];
+      }[];
+    };
+    await expect
+      .poll(
+        async () => {
+          const t = ((await stored(a, p.id)) as unknown as Stored).sections[0]!.slides[0]!.objects[0]!.table!;
+          const c = t.cells[0]!;
+          return [c.text, c.style === undefined ? undefined : t.styles?.[c.style]?.vert];
+        },
+        { timeout: 20_000, message: 'saved: the typed text, the cell still eaVert' },
+      )
+      .toEqual(['1년차 첫해', 'eaVert']);
+  } finally {
+    await context.close();
     hub.kill();
   }
 });

@@ -4,6 +4,7 @@
  */
 import type { Presentation } from '@ordo/domain';
 import type { Job, PptxReimportReq } from '@ordo/protocol';
+import { finishJob, PPTX_FINISH } from './finishJob.ts';
 import { loJob, queueFollowUp, referenceJob, releaseReferencePdf } from './fallback.ts';
 import { nativeJob, queueStoredClips } from './nativeJob.ts';
 import { importOptionsOf, queueReimport, reimportJob } from './reimport.ts';
@@ -45,6 +46,8 @@ export class PptxImports {
     jobs.register(PPTX_JOBS.reimport, reimportJob(deps), (payload: PptxReimportPayload) =>
       queueStoredClips(deps, payload?.done),
     );
+    // 0.16.0 HD-5: the slides an import ran out of time for, re-imported once no service is live.
+    jobs.register(PPTX_FINISH, finishJob(deps, { holding: () => deps.holding?.() ?? false }));
   }
 
   /** Queue the native import of a stored deck (`POST /import/document` with `renderer=native`). */

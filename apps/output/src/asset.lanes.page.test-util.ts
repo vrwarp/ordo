@@ -672,6 +672,101 @@ async function fontGateWait(key: string): Promise<string[]> {
   return [...g.reports];
 }
 
+/**
+ * d/svc deepen1 (`JUMP_STANDIN_ON`): a jump to a cold slide, as the asset worker gets it (the live job of a slide
+ * whose underlay frame is not made: 240 squares and a text box). What its render port gets for that key, in order:
+ * whether each copy is a refresh, its fade, its role and when it arrived (ms after the job was sent). `jump` is the
+ * window's `?jump=` (undefined: the switch's default, off in 0.16.0; 'standin': the test-mode on path).
+ */
+export type JumpArrival = { refresh: boolean; fadeMs: number; role: string; atMs: number };
+
+function coldSlide(key: string): AssetJob {
+  // 240 squares (past the 200 a slide draws directly, so the rest is the underlay frame, not made yet: the slide is
+  // cold) and a text box (what the stand-in shows). `full` is the slide before the live clamp's cut, as the link sends
+  // it for a slide past a count (renderer plan.ts `SlideDesc.full`).
+  const objects = [
+    ...Array.from({ length: 240 }, (_, i) => ({
+      id: `s${i}`,
+      type: 'shape',
+      shape: 'rect',
+      box: box(20 + (i % 20) * 90, 20 + Math.floor(i / 20) * 60, 80, 50),
+      fill: { r: 40 + ((i * 7) % 150), g: 60, b: 90, a: 1 },
+      opacity: 1,
+      radius: 0,
+    })),
+    { id: 't', type: 'text', box: box(100, 800, 1720, 200), text: 'Jump here', style, opacity: 1 },
+  ] as Slide['objects'];
+  const slide: Slide = { id: key, objects };
+  return {
+    kind: 'slide',
+    layer: 1,
+    key,
+    cueIndex: 3,
+    slide,
+    full: slide,
+    isSong: false,
+    look: LOOK_MAIN,
+    images: {},
+  } as AssetJob;
+}
+
+async function jumpScenario(
+  workerUrl: string,
+  jump?: 'whole' | 'standin',
+): Promise<{ arrivals: JumpArrival[]; errors: string[] }> {
+  const worker = new Worker(workerUrl);
+  const errors: string[] = [];
+  worker.onerror = (e) => errors.push(e.message);
+  const render = new MessageChannel();
+  const link = new MessageChannel();
+  const key = 'sl|jump';
+  const arrivals: JumpArrival[] = [];
+  let t0 = 0;
+  render.port2.onmessage = (
+    e: MessageEvent<{
+      key: string;
+      bitmap: ImageBitmap;
+      over?: ImageBitmap | null;
+      refresh?: boolean;
+      refreshFadeMs?: number;
+      role?: string;
+    }>,
+  ) => {
+    if (e.data.key === key)
+      arrivals.push({
+        refresh: !!e.data.refresh,
+        fadeMs: e.data.refreshFadeMs ?? 0,
+        role: String(e.data.role ?? ''),
+        atMs: performance.now() - t0,
+      });
+    e.data.bitmap.close();
+    e.data.over?.close();
+  };
+  const replies: FromAsset[] = [];
+  link.port2.onmessage = (e: MessageEvent<FromAsset>) => replies.push(e.data);
+  worker.postMessage({
+    t: 'init',
+    width: 1920,
+    height: 1080,
+    token: '',
+    apiPrefix: '/api/v1',
+    ...(jump ? { drawing: { jump } } : {}),
+  });
+  worker.postMessage({ t: 'ports', render: render.port1, link: link.port1 }, [render.port1, link.port1]);
+  link.port2.postMessage({ t: 'watch', gen: 1, beatMs: 1000, sliceMs: 50 });
+  await sleep(100);
+  t0 = performance.now();
+  link.port2.postMessage({ t: 'job', job: coldSlide(key), role: 'live' });
+  const end = performance.now() + 30_000;
+  const done = () => replies.some((r) => r.t === 'done' && (r as { key?: string }).key === key);
+  while (!done() && performance.now() < end) await sleep(5);
+  await sleep(300);
+  worker.terminate();
+  if (!done()) errors.push(`no done for ${key}; replies ${JSON.stringify(replies.slice(-3))}`);
+  for (const r of replies) if (r.t === 'error') errors.push(JSON.stringify(r));
+  return { arrivals, errors };
+}
+
 (window as unknown as { __lanes: unknown }).__lanes = {
   props: propsScenario,
   pictures: pictureScenario,
@@ -680,4 +775,5 @@ async function fontGateWait(key: string): Promise<string[]> {
   fontGateWait,
   geometry: geometryScenario,
   decodes: decodeScenario,
+  jump: jumpScenario,
 };

@@ -21,6 +21,7 @@ import { canSplitReveal, revealInfo, translationChoices } from './ops/song.ts';
 import { showAllLinesAction, splitRevealAction, translationAction } from './songActions.ts';
 import { PptxSlideCard } from './PptxSlideCard.tsx';
 import { followReimport, isJob, rebuildsFromPptx } from './pptxJobs.ts';
+import { SlideLabelField } from './SlideLabelField.tsx';
 
 export async function makeSlideEditable(
   slide: Slide,
@@ -98,6 +99,7 @@ export function SlidePanel({
   return (
     <div className="col" style={{ gap: 10 }}>
       <b>Slide</b>
+      <SlideLabelField slide={slide} />
       {p.kind === 'song' && texts.length > 1 && (
         <label className="field">
           <span>Lyric box (read by lower-third and stage looks)</span>

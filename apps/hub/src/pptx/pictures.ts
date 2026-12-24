@@ -25,10 +25,21 @@
 import { copyFile, link, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Media } from '@ordo/domain';
-import { newId } from '@ordo/domain';
+import {
+  isSvgMime,
+  looksLikeSvg,
+  newId,
+  SVG_DEFAULT_SIZE,
+  SVG_HEAD_BYTES,
+  SVG_MIME,
+  SVG_SCREEN_MAX_BYTES,
+  svgIntrinsicSize,
+  svgRasterSizeFor,
+} from '@ordo/domain';
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { type PictureInputFormat, pictureFile } from '../media/ffmpeg.ts';
 import { errorMessage } from '../errors.ts';
-import { hashFile } from '../store.ts';
+import { hashFile, readHead } from '../store.ts';
 import { findMedia, MediaHashes } from './mediaParts.ts';
 import type { PptxDeps } from './shared.ts';
 import {
@@ -577,14 +588,15 @@ export function findPrepared(
 /**
  * The media item for the picture part at `src` (left in place) shown at a need of `needPx`: an item already
  * prepared from the same source that fits, else the picture prepared and stored (deduplicated by its bytes).
+ * `sniffed` is `src`'s header when the caller has read it already (`storePictures`), so it is not read again.
  */
 export async function pictureFor(
   deps: PptxDeps,
   src: string,
   needPx: number,
-  opts: PrepareOptions & { name: string; tags: string[] },
+  opts: PrepareOptions & { name: string; tags: string[]; sniffed?: { header: PictureHeader | undefined } },
 ): Promise<{ media: Media; reused: boolean; notes: string[] }> {
-  const h = await readPictureHeader(src);
+  const h = opts.sniffed ? opts.sniffed.header : await readPictureHeader(src);
   checkSource(h);
   const { hash } = await hashFile(src);
   const found = findPrepared(deps, hash, { width: h.width, height: h.height }, needPx);
@@ -592,6 +604,52 @@ export async function pictureFor(
   const prepared = await prepareChecked(src, h, hash, needPx, opts);
   const { media, reused } = await storeReady(deps, prepared, opts);
   return { media, reused, notes: prepared.notes };
+}
+
+/**
+ * 0.16.0 N6 (`SVG_BLIP_ON`): the media item for an SVG picture part at `src` (left in place): an SVG media item kept
+ * as it is, as an SVG upload without its still (design/12 "Media pipeline", design/14 "Pictures"): never decoded here
+ * (its root element's size is read from its first `SVG_HEAD_BYTES` as text), drawn by an output's window through an
+ * `<img>` (no script runs, nothing is fetched), so one over `SVG_SCREEN_MAX_BYTES`, which no screen draws, is refused.
+ * Its size is the one an output draws it at (`svgRasterSizeFor`), with alpha. Deduplicated by its bytes.
+ */
+export async function svgPictureFor(
+  deps: PptxDeps,
+  src: string,
+  opts: { name: string; tags: string[] },
+): Promise<{ media: Media; reused: boolean }> {
+  const size = (await stat(src)).size;
+  if (size > SVG_SCREEN_MAX_BYTES)
+    throw new PictureError(
+      `SVG picture of ${Math.round(size / 1024)} KB: screens draw one of at most ${SVG_SCREEN_MAX_BYTES / 1024 ** 2} MB`,
+    );
+  const head = await readHead(src, SVG_HEAD_BYTES);
+  if (!looksLikeSvg(head)) throw new PictureError('not a picture ordo reads');
+  const px = svgRasterSizeFor(svgIntrinsicSize(Buffer.from(head).toString('utf8')), SVG_DEFAULT_SIZE);
+  const usable = (m: Media) => m.kind === 'image' && m.state !== 'failed' && isSvgMime(m.original.mime);
+  const { hash, bytes } = await hashFile(src);
+  const before = findMedia(deps, hash, 'content', usable)[0];
+  if (before) return { media: before, reused: true };
+  const original = await deps.store.put(src, { ext: 'svg', mime: SVG_MIME, hash, bytes, copy: true });
+  // Looked up again with no await before the insert: two imports storing the same picture make one item.
+  const raced = findMedia(deps, hash, 'content', usable)[0];
+  if (raced) return { media: raced, reused: true };
+  const media = deps.lib.media.insert({
+    id: newId(),
+    rev: 1,
+    name: opts.name.slice(0, 200) || 'Picture',
+    tags: opts.tags,
+    kind: 'image',
+    original,
+    state: 'ready',
+    width: px.width,
+    height: px.height,
+    hasAlpha: true,
+    loop: false,
+    isBackground: false,
+  });
+  deps.lib.emit([{ kind: 'media', id: media.id, rev: media.rev, entity: media }]);
+  return { media, reused: false };
 }
 
 /** One picture part of an import: its spilled file and display need. */
@@ -612,6 +670,11 @@ export type StorePicturesOptions = PrepareOptions & {
   /** A note for the job log (deck strings in it are the caller's to sanitise). */
   log(msg: string): void;
   progress?(done: number, of: number): void;
+  /**
+   * 0.16.0 N6: an SVG part is stored as an SVG media item (`svgPictureFor`). Default `SVG_BLIP_ON`; false: 0.15.0,
+   * a metafile for LibreOffice. Tests inject it.
+   */
+  svg?: boolean;
 };
 
 export type StorePicturesResult = {
@@ -666,13 +729,29 @@ export async function storePictures(
       // The hub's log: a tool's or the file system's message, which can name a scratch path.
       const hubLog = (err: string, msg: string) => deps.log.warn({ part: item.part, err }, msg);
       try {
-        const got = await pictureFor(deps, item.file, item.need, {
-          ...opts,
-          budget,
-          name: opts.name(item.part),
-          tags: opts.tags,
-          detail: (err) => hubLog(err, 'pptx picture kept unscaled'),
-        });
+        // 0.16.0 N6: the header tells an SVG from a raster; read once, handed to `pictureFor` (check F7). A read
+        // that fails is left to `pictureFor`, which fails it as before.
+        const sniffed =
+          (opts.svg ?? SVG_BLIP_ON)
+            ? await readPictureHeader(item.file).then(
+                (header) => ({ header }),
+                () => undefined,
+              )
+            : undefined;
+        const got =
+          sniffed?.header?.format === 'svg'
+            ? {
+                ...(await svgPictureFor(deps, item.file, { name: opts.name(item.part), tags: opts.tags })),
+                notes: [],
+              }
+            : await pictureFor(deps, item.file, item.need, {
+                ...opts,
+                budget,
+                name: opts.name(item.part),
+                tags: opts.tags,
+                detail: (err) => hubLog(err, 'pptx picture kept unscaled'),
+                ...(sniffed ? { sniffed } : {}),
+              });
         res.media.set(item.part, got.media.id);
         opts.done.push([item.part, got.media.id]);
         unsaved = true;

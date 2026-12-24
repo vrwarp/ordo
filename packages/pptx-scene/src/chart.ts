@@ -154,6 +154,27 @@ interface Read {
   fmts: Pal<string>;
   base: Text;
   approx: Set<string>;
+  /** A line series' width (pt) when it gives none: its chart style's (N7 d, `chartLineWidthPt`), else 2.25. */
+  lineWidthPt: number;
+  /** N7 check (`CHART_AXIS_READ_ON`): a value axis's own major unit and crossing are read. */
+  axisRead: boolean;
+}
+
+/**
+ * N7 (d) (`CHART_LINE_STYLE_ON`): the width (pt) PowerPoint gives a line series without its own, by the chart's style
+ * (`c:style`, as Office writes it in an `mc:Fallback` beside `c14:style`; absent: style 2): 0.75 pt times 3 for styles
+ * 1-8 (the default style 2: 2.25 pt, as before), 5 for 9-24 and 33-48, 7 for 25-32 (the factors of LibreOffice `oox`
+ * `objectformatter.cxx` `spLinearSeriesLines`; PowerPoint for the web draws style 18 at 3.75 pt). The base is a fixed
+ * 0.75 pt, not the theme's subtle line (`a:lnStyleLst`'s first, 0.5 pt in Office 2013 and later themes): no PowerPoint
+ * picture shows the width following the theme (every corpus chart deck's theme has 0.75 pt), and a theme-scaled base
+ * would draw the default style 2 at 1.5 pt there, thinner than before. A style outside 1-48 is read as style 2.
+ */
+export function chartLineWidthPt(space: XNode): number {
+  const alt = children(space, 'mc:AlternateContent').map((a) => path(a, 'mc:Fallback', 'c:style'));
+  const n = num(val(child(space, 'c:style') ?? alt.find((x) => x !== undefined)));
+  const style = n !== undefined && Number.isInteger(n) && n >= 1 && n <= 48 ? n : 2;
+  const rel = style <= 8 ? 3 : style <= 24 ? 5 : style <= 32 ? 7 : 5;
+  return 0.75 * rel;
 }
 
 function fillIx(r: Read, color: Rgba | null | undefined): number | undefined {
@@ -268,8 +289,8 @@ function readSeries(
   const s: Series = { values: vals };
   if (name) s.name = name.slice(0, CHART_READ_LIMITS.label);
   if (kind === 'line') {
-    // A line series' colour is its line's (`a:ln`), else the accent, 2.25 pt as PowerPoint draws it.
-    const ln = spLine(r, sp, accent(r, index), 2.25);
+    // A line series' colour is its line's (`a:ln`), else the accent; its width its own, else its chart style's (N7 d).
+    const ln = spLine(r, sp, accent(r, index), r.lineWidthPt);
     if (ln !== null && ln !== undefined) s.line = ln;
     const m = child(ser, 'c:marker');
     const sym = val(child(m, 'c:symbol'));
@@ -344,6 +365,14 @@ function readAxis(r: Read, ax: XNode, kind: Axis['kind']): Axis {
     if (fi !== undefined) a.fmt = fi;
   }
   if (val(child(ax, 'c:tickLblPos')) === 'none') a.labels = 'none';
+  if (r.axisRead && kind === 'val') {
+    // N7 check: PowerPoint's steps (its own unit) and where it crosses the category axis (min or max; autoZero is the
+    // default and not written).
+    const major = num(val(child(ax, 'c:majorUnit')));
+    if (major !== undefined && Number.isFinite(major) && major > 0 && major <= 1e300) a.major = major;
+    const crosses = val(child(ax, 'c:crosses'));
+    if (crosses === 'min' || crosses === 'max') a.crosses = crosses;
+  }
   const txPr = child(ax, 'c:txPr');
   if (txPr) a.text = textStyle(r, txPr);
   return a;
@@ -405,6 +434,8 @@ export function readChart(
     fmts: new Pal(16),
     base: base0,
     approx: new Set(),
+    lineWidthPt: ctx.chartLineStyle ? chartLineWidthPt(space) : 2.25,
+    axisRead: ctx.chartAxisRead === true,
   };
   // The chart space's text is the base of every other style ([0]).
   const baseIx = textStyle(r, child(space, 'c:txPr'));

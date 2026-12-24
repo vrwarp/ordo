@@ -3,6 +3,7 @@ import {
   type Arrangement,
   type Cue,
   firstText,
+  type LiveState,
   type Playlist,
   type PlaylistItem,
   type Slide,
@@ -17,8 +18,8 @@ import { Kbd } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
 import { armDot, waitingForLive } from '../../lib/health.ts';
-import { formatLoopSeconds, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
-import { sectionTone } from '../../lib/sectionColors.ts';
+import { formatLoopSeconds, itemNumbers, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
+import { sectionColorTone, sectionTone } from '../../lib/sectionColors.ts';
 import { type CueGroup, groupCues, sectionGoTarget } from '../../lib/sections.ts';
 import { slideMediaTags } from '../../lib/slideMedia.ts';
 import { controller, dispatch } from '../../services/controller.ts';
@@ -42,6 +43,17 @@ type HotfixTarget = {
   label: string;
   initialText: string;
 };
+
+/**
+ * Whether the slide is on the screens now, or is the live cue's: the reducer makes a text fix of such a slide once
+ * it has left (`pendingTextEdits`), which is also the case of a later repeat of the slide on air (a chorus).
+ */
+function slideOnAir(s: LiveState, presentationId: string, slideId: string): boolean {
+  const on = s.layers.slide.content;
+  if (on?.presentationId === presentationId && on.slideId === slideId) return true;
+  const cue = s.live === undefined ? undefined : s.cues[s.live];
+  return cue?.presentationId === presentationId && cue.slideId === slideId;
+}
 
 /** Primary editable text object on a native slide (excludes whole-slide pre-rendered pictures). */
 function editableTextObject(slide: Slide | undefined): TextObject | undefined {
@@ -69,6 +81,7 @@ function SlideTextHotfixCard({
 }) {
   const [text, setText] = useState(target.initialText);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const onAir = useLive((s) => slideOnAir(s.state, target.presentationId, target.slideId));
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -112,6 +125,12 @@ function SlideTextHotfixCard({
           to restore slide keys (Stream Deck still works).
         </span>
       </div>
+      {onAir && (
+        <div className="muted" data-hotfix-onair style={{ fontSize: 12 }}>
+          This slide is on screen now. The words there do not change while people read them: the fix is made
+          as soon as the slide leaves the screen, so its next showing has it.
+        </div>
+      )}
       <textarea
         ref={inputRef}
         rows={3}
@@ -146,6 +165,7 @@ function SlideTextHotfixCard({
 function PlaylistItemSection({
   item,
   itemIndex,
+  number,
   op,
   cues,
   liveHere,
@@ -166,6 +186,8 @@ function PlaylistItemSection({
 }: {
   item: PlaylistItem;
   itemIndex: number;
+  /** The shown number (0.16.0 SO-1: headers do not count); absent: itemIndex + 1. */
+  number?: number;
   op: OperatorPlaylist;
   cues: Cue[];
   liveHere: boolean;
@@ -186,6 +208,19 @@ function PlaylistItemSection({
 }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showArrange, setShowArrange] = useState(false);
+  /** `presentation:slide` of the slide on air (the slide layer's, else the live cue's), '' when none. */
+  const onAirSlide = useLive((s) => {
+    const on =
+      s.state.layers.slide.content ?? (s.state.live === undefined ? undefined : s.state.cues[s.state.live]);
+    return on?.presentationId && on.slideId ? `${on.presentationId}:${on.slideId}` : '';
+  });
+  /** The words of a fix of this text that waits for its slide to leave the screen, if one does. */
+  const waitingFix = (presentationId: string, slideId: string, objectId: string) =>
+    useLive
+      .getState()
+      .state.pendingTextEdits?.find(
+        (e) => e.presentationId === presentationId && e.slideId === slideId && e.objectId === objectId,
+      )?.text;
   const groups: CueGroup[] = useMemo(() => groupCues(cues), [cues]);
   const presentation = item.kind === 'presentation' ? op.presentation(item.presentationId) : undefined;
   const isSong = presentation?.kind === 'song';
@@ -230,7 +265,7 @@ function PlaylistItemSection({
       <div className={`playlist-item-head ${isLiveItem ? 'live-item' : ''}`}>
         <div className="row" style={{ alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
           <span className="muted small" style={{ minWidth: 16, fontVariantNumeric: 'tabular-nums' }}>
-            {itemIndex + 1}
+            {number ?? itemIndex + 1}
           </span>
           <span className="kind-badge" title={item.kind}>
             <Icon name={playlistItemIconName(item.kind, presentation?.kind)} size={12} />
@@ -363,7 +398,9 @@ function PlaylistItemSection({
         style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${thumbSize}px, 1fr))` }}
       >
         {groups.flatMap((g) => {
-          const tone = g.pos >= 0 ? sectionTone(g.label, g.short) : undefined;
+          // 0.16.0 SO-3: a section's own colour (kept from ProPresenter) before the label's tone.
+          const ownColor = presentation?.sections.find((sec) => sec.id === g.cues[0]?.sectionId)?.color;
+          const tone = g.pos >= 0 ? (sectionColorTone(ownColor) ?? sectionTone(g.label, g.short)) : undefined;
           const jumpToSection = () => {
             const i = sectionGoTarget(g);
             if (!liveHere || i === undefined) return;
@@ -431,7 +468,13 @@ function PlaylistItemSection({
               const notesText = slide?.notes?.trim() ?? '';
               const hasNotes = notesText.length > 0;
               const slideText = slide ? firstText(slide).trim() : '';
-              const editObj = liveHere && !marks.live ? editableTextObject(own) : undefined;
+              const editObj = liveHere ? editableTextObject(own) : undefined;
+              // A fix of the slide on air (this cue, or an earlier showing of the same slide) waits until it leaves.
+              const editWaits =
+                !!editObj &&
+                !!c.presentationId &&
+                !!c.slideId &&
+                onAirSlide === `${c.presentationId}:${c.slideId}`;
               return (
                 <SlideThumb
                   key={c.index}
@@ -440,7 +483,7 @@ function PlaylistItemSection({
                   isSong={isSong}
                   bgMediaId={c.backgroundMediaId}
                   media={op.media}
-                  label={c.label}
+                  label={own?.label ? `${own.label} · ${c.label}` : c.label}
                   number={(c.slideIndexInSection ?? 0) + 1}
                   marks={marks}
                   width={thumbSize}
@@ -476,14 +519,17 @@ function PlaylistItemSection({
                         ...(editObj && c.presentationId && c.slideId
                           ? [
                               {
-                                label: 'Edit words (typo hotfix)…',
+                                label: editWaits
+                                  ? 'Edit words (on screen now: applied when it leaves)…'
+                                  : 'Edit words (typo hotfix)…',
                                 onSelect: () =>
                                   onStartHotfix({
                                     presentationId: c.presentationId!,
                                     slideId: c.slideId!,
                                     objectId: editObj.id,
                                     label: c.label,
-                                    initialText: editObj.text,
+                                    initialText:
+                                      waitingFix(c.presentationId!, c.slideId!, editObj.id) ?? editObj.text,
                                   }),
                               },
                             ]
@@ -629,6 +675,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
   const ctl = controller();
   const liveHere = op.live;
   const items = op.playlist?.items ?? [];
+  const numbers = useMemo(() => itemNumbers(items), [items]);
 
   const [arrangingOpenCount, setArrangingOpenCount] = useState(0);
   const [hotfix, setHotfix] = useState<HotfixTarget | null>(null);
@@ -900,38 +947,64 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
         {hotfix && liveHere && (
           <SlideTextHotfixCard
             target={hotfix}
-            onSave={(text) =>
-              ctl?.editSlideText(hotfix.presentationId, hotfix.slideId, hotfix.objectId, text)
-            }
+            onSave={(text) => {
+              ctl?.editSlideText(hotfix.presentationId, hotfix.slideId, hotfix.objectId, text);
+              if (slideOnAir(useLive.getState().state, hotfix.presentationId, hotfix.slideId))
+                toast(`${hotfix.label}: the fix is made when the slide leaves the screen.`, 'info');
+            }}
             onClose={() => setHotfix(null)}
           />
         )}
-        {items.map((it, itemIdx) => (
-          <PlaylistItemSection
-            key={it.id}
-            item={it}
-            itemIndex={itemIdx}
-            op={op}
-            cues={cuesByItem.get(itemIdx) ?? []}
-            liveHere={liveHere}
-            clickToGo={clickToGo}
-            thumbSize={thumbSize}
-            isLiveItem={op.live && liveItem === itemIdx}
-            isLooping={op.live && liveItem === itemIdx && activeAutoAdvance !== null}
-            isActiveItem={activeItemIndices.has(itemIdx)}
-            slideOf={slideOf}
-            marksFor={marksFor}
-            onClick={onClick}
-            onDouble={onDouble}
-            onUpdatePreviewItem={(fn) => updatePreviewItem(it.id, fn)}
-            onSaveArrangement={saveArrangement}
-            onArrangeOpenChange={handleArrangeOpenChange}
-            onStartHotfix={setHotfix}
-            headerRef={(el) => {
-              itemRefs.current[itemIdx] = el;
-            }}
-          />
-        ))}
+        {items.map((it, itemIdx) =>
+          it.kind === 'header' ? (
+            // 0.16.0 SO-1: a header is a divider in the grid: its title and colour, no slides.
+            <div
+              key={it.id}
+              className="playlist-item-section playlist-header-divider"
+              data-playlist-item-index={itemIdx}
+              data-playlist-header={it.id}
+              ref={(el) => {
+                itemRefs.current[itemIdx] = el;
+              }}
+              style={{
+                padding: '6px 8px',
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: 0.6,
+                fontSize: 11,
+                borderBottom: `2px solid ${it.color ? `rgba(${it.color.r},${it.color.g},${it.color.b},${it.color.a})` : 'var(--border, #555)'}`,
+              }}
+            >
+              {itemTitle(it, op)}
+            </div>
+          ) : (
+            <PlaylistItemSection
+              key={it.id}
+              item={it}
+              itemIndex={itemIdx}
+              number={numbers[itemIdx]}
+              op={op}
+              cues={cuesByItem.get(itemIdx) ?? []}
+              liveHere={liveHere}
+              clickToGo={clickToGo}
+              thumbSize={thumbSize}
+              isLiveItem={op.live && liveItem === itemIdx}
+              isLooping={op.live && liveItem === itemIdx && activeAutoAdvance !== null}
+              isActiveItem={activeItemIndices.has(itemIdx)}
+              slideOf={slideOf}
+              marksFor={marksFor}
+              onClick={onClick}
+              onDouble={onDouble}
+              onUpdatePreviewItem={(fn) => updatePreviewItem(it.id, fn)}
+              onSaveArrangement={saveArrangement}
+              onArrangeOpenChange={handleArrangeOpenChange}
+              onStartHotfix={setHotfix}
+              headerRef={(el) => {
+                itemRefs.current[itemIdx] = el;
+              }}
+            />
+          ),
+        )}
       </div>
       <div className="slides-util-bar">
         <span className="muted small ellipsis" style={{ maxWidth: 220, fontWeight: 500 }}>

@@ -1,5 +1,5 @@
 /**
- * Comments on a deck's slides, and links to one deck for people without a PIN (design/31 W11, ADR 0020). Both are
+ * Comments on a deck's slides, and links to one deck for people without a PIN (design/31 W11, ADR 0022). Both are
  * tables of their own: a comment never saves the deck, so nothing about it reaches a save, a revision or the live
  * service.
  *

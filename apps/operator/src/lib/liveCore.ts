@@ -1,6 +1,6 @@
 import {
   jsonBytes,
-  type LiveCommand,
+  LiveCommand,
   type LiveEvent,
   type LiveState,
   type ResolvedPlaylist,
@@ -32,7 +32,8 @@ import type { LiveAck, LiveDeltaMsg } from '@ordo/protocol';
  */
 
 export type LiveNotice =
-  | { kind: 'rejected'; id: string; reason: string; command: LiveCommand }
+  /** `local`: refused on this PC before it was sent (`invalidCommand`); else the hub's refusal. */
+  | { kind: 'rejected'; id: string; reason: string; command: LiveCommand; local?: true }
   | { kind: 'fallback-on' }
   | { kind: 'fallback-off' }
   | { kind: 'hub-newer' }
@@ -85,6 +86,17 @@ export type LiveCoreDeps = {
 /** Unconfirmed commands older than this are not re-submitted after a reconnect. */
 export const PENDING_TTL_MS = 60_000;
 const PENDING_MAX = 100;
+
+/** Why the hub's parse would refuse `command` (`LiveCommand`, the schema both sides share), or undefined. */
+export function invalidCommand(command: unknown): string | undefined {
+  const r = LiveCommand.safeParse(command);
+  if (r.success) return undefined;
+  const what = r.error.issues
+    .slice(0, 3)
+    .map((i) => `${i.path.join('.') || 'command'}: ${i.message}`)
+    .join('; ');
+  return `not a valid command (${what})`.slice(0, 300);
+}
 
 export type Authority = 'hub' | 'fallback';
 export type PendingCommand = { id: string; event: LocalEvent; at: number };
@@ -163,6 +175,15 @@ export class LiveCore {
   submit(command: LiveCommand, givenId?: string, opts: { local?: boolean } = {}): string {
     if (givenId && this.pending.some((p) => p.id === givenId)) return givenId;
     const id = givenId ?? this.deps.newId();
+    // A command the hub's parse would refuse (a countdown without a time, a banner past its length) is refused
+    // here, before it is applied on this PC or sent: applied here it drew a state no screen ever had, and a hub
+    // that did not answer left it pending for good (stress test of 0.15.0, bug 6). The same check guards the
+    // service this PC runs itself.
+    const why = invalidCommand(command);
+    if (why) {
+      this.deps.onNotice({ kind: 'rejected', id, reason: why, command, local: true });
+      return id;
+    }
     if (command.k === 'goLive' && opts.local) {
       this.goLiveLocal(command.playlistId, id, command);
       return id;
@@ -212,6 +233,7 @@ export class LiveCore {
       if (!p || typeof p.id !== 'string' || !p.event || typeof p.event !== 'object') continue;
       if (now - p.at >= PENDING_TTL_MS || this.pending.some((x) => x.id === p.id)) continue;
       if ((p.event as LiveCommand).k === 'goLive') continue;
+      if (invalidCommand(p.event)) continue;
       this.opt.propose(p.id, p.event);
       this.pending.push({ id: p.id, event: p.event, sent: false, at: p.at });
     }

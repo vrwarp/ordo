@@ -12,12 +12,22 @@ export type LiveStore = {
   authority: Authority;
   reconcile: Reconcile;
   hubConnected: boolean;
+  /**
+   * The core has had a live state from the hub since this page loaded. Until then `state` is the empty one the
+   * page starts with (or what the core restored), not news: nothing that must not open over a service decides on it.
+   */
+  stateKnown: boolean;
   /** Ever connected since load (distinguishes "connecting" from "lost"). */
   everConnected: boolean;
   /** The hub refused this operator's session (review item 5): the outputs stay on the hub; sign in. */
   hubRefused?: 'unauthorized' | 'forbidden';
   pending: number;
   health: Record<string, OutputHealthEntry>;
+  /**
+   * Since when (hub ms) the hub has not been able to save the live state: its disk is full (ADR 0019). The
+   * service runs on in the hub's memory; a red banner says what to do. Undefined while the hub saves.
+   */
+  hubUnsaved?: number;
   /** Clear-all confirm pending until this time (ms). */
   clearAllUntil?: number;
   ownCache: { ready: number; total: number; failed: number; manifestId?: string };
@@ -60,6 +70,7 @@ export const useLive = create<LiveStore>(() => ({
   authority: 'hub',
   reconcile: null,
   hubConnected: false,
+  stateKnown: false,
   everConnected: false,
   pending: 0,
   health: {},

@@ -111,7 +111,10 @@ export function gridOf(d: ChartData): ChartGrid {
     CHART_LIMITS.points,
     Math.max(d.categories?.length ?? 0, ...series.map((s) => s.values.length), 1),
   );
-  const categories = Array.from({ length: n }, (_, i) => String(d.categories?.[i] ?? ''));
+  // Deepen 1: the progress look's one category is its goal text, written by `withProgressLook` (the label reads
+  // "value of category"); the grid shows it empty, so it is never typed over nor carried into another kind.
+  const look = hasProgressLook(d);
+  const categories = Array.from({ length: n }, (_, i) => (look ? '' : String(d.categories?.[i] ?? '')));
   return {
     categories,
     series: series.map((s, i) => ({
@@ -190,11 +193,12 @@ export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
   // the type switch makes one (visible axes, no scale pinned to the old goal), so later edits keep a usable chart.
   if (progressShaped(out)) {
     out.axes = progressAxes(d, g.series[0]?.values[0] ?? null);
-    return out;
+    // 0.18 ET6: the goal text follows a goal edit (the label reads "raised of goal").
+    return hasProgressLook(d) ? withProgressLook(out) : out;
   }
   const ink = d.texts[0]?.color ?? { r: 255, g: 255, b: 255, a: 1 };
   const fill = d.fills[1]?.color ?? d.fills[0]?.color ?? ink;
-  return withKind(out, 'bar', { fill, ink });
+  return withKind(hasProgressLook(d) ? withoutLookLabels(out) : out, 'bar', { fill, ink });
 }
 
 /** The line style of series `i` of a line chart: its fill's colour, 8 px (index into `d.lines`, added by withKind). */
@@ -253,8 +257,10 @@ function textStyles(family: string, ink: Rgba): ChartData['texts'] {
 }
 
 /** `d` as a chart of `kind`, keeping its grid (series, categories, values), title and colours. */
-export function withKind(d: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
-  const grid = gridOf(d);
+export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
+  // Deepen 1: leaving the progress look, its "value of goal" label is not carried to the new kind's labels.
+  const d = kind !== 'progress' && hasProgressLook(from) ? withoutLookLabels(from) : from;
+  const grid = gridOf(from);
   const old = d.groups[0]!;
   const labels = old.labels ?? old.series.find((s) => s.labels)?.labels;
   const ink = d.texts[0]?.color ?? colours.ink;
@@ -426,7 +432,13 @@ function sample(kind: ChartKind): ChartGrid {
 }
 
 /** A new chart of `kind` with sample data, 1200 x 700 at the slide centre, over a legacy rect without a fill. */
-export function newChart(kind: ChartKind, colours: ChartColours, fontFamily: string): ShapeObject {
+export function newChart(
+  kind: ChartKind,
+  colours: ChartColours,
+  fontFamily: string,
+  /** 0.18 ET6/ET7: a progress chart from the Goal / Raised / Prefix form, in the progress look; `shadow` over photos. */
+  progress?: { goal: number; raised: number; prefix: string; shadow?: ShapeObject['shadow'] },
+): ShapeObject {
   const base: ChartData = {
     unit: 2,
     groups: [{ kind: 'bar', dir: 'col', series: [{ values: [1], fill: 0 }] }],
@@ -437,7 +449,20 @@ export function newChart(kind: ChartKind, colours: ChartColours, fontFamily: str
   };
   let chart = withKind(withGrid(base, sample(kind)), kind, colours);
   if (kind === 'progress') chart = { ...chart, title: { text: 'Building fund', style: 2 } };
-  else if (kind === 'pie') chart = withElements(chart, { labels: true });
+  if (kind === 'progress' && progress) {
+    const goal = Math.max(0, progress.goal);
+    const raised = Math.max(0, progress.raised);
+    chart = withProgressLook(
+      withGrid(chart, {
+        categories: [''],
+        series: [
+          { name: 'Goal', values: [goal] },
+          { name: 'Raised', values: [raised] },
+        ],
+      }),
+      progress.prefix,
+    );
+  } else if (kind === 'pie') chart = withElements(chart, { labels: true });
   return {
     id: newId(),
     type: 'shape',
@@ -446,7 +471,135 @@ export function newChart(kind: ChartKind, colours: ChartColours, fontFamily: str
     opacity: 1,
     radius: 0,
     chart,
+    ...(kind === 'progress' && progress?.shadow ? { shadow: progress.shadow } : {}),
   };
+}
+
+// ---- 0.18 ET6: the progress look (goal label "$X of $Y", outlined track, shadow over photos) ----------------------
+
+/** The shadow a progress chart takes over a picture or video (as the shape bar's), and from its Shadow box. */
+export const PROGRESS_SHADOW = { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.6 } };
+
+/** The Raised label's separator: the value, then the goal (the category text). */
+export const PROGRESS_LABEL_SEP = ' of ';
+/** The track's outline width (logical px). */
+export const PROGRESS_OUTLINE_PX = 6;
+/** The prefix before numbers, at most this many characters (as the shape bar's form, ops/shapes.ts PREFIX_MAX). */
+const PREFIX_CHARS = 8;
+
+/** `v` with grouping, at most 2 decimals (trailing zeros dropped), as a label writes the goal. */
+function groupedAmount(v: number): string {
+  const r = Math.round(v * 100) / 100;
+  const [i, f] = String(Math.abs(r)).split('.');
+  const int = (i ?? '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${r < 0 ? '-' : ''}${int}${f ? `.${f}` : ''}`;
+}
+
+/** A prefix as it may stand: no control characters, at most 8 characters. */
+function cleanPrefix(prefix: string): string {
+  return (
+    String(prefix ?? '')
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed on purpose
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .slice(0, PREFIX_CHARS)
+  );
+}
+
+/**
+ * The Raised value's number format with `prefix` before the number: each prefix character escaped with a backslash
+ * (the format's literal), then `#,##0`. A prefix the format cannot hold within its 64 characters is left out.
+ */
+export function progressLabelFmt(prefix: string): string {
+  const p = cleanPrefix(prefix);
+  const lit = [...p].map((ch) => `\\${ch}`).join('');
+  const code = `${lit}#,##0`;
+  return code.length <= 64 ? code : '#,##0';
+}
+
+/** The prefix a progress chart's label format holds (`progressLabelFmt`'s escaped literal, or a quoted one). */
+export function progressPrefixOf(d: ChartData): string {
+  const code = d.fmts?.[0] ?? '';
+  let out = '';
+  for (let i = 0; i < code.length && out.length < PREFIX_CHARS; i++) {
+    const ch = code[i]!;
+    if (ch === '\\') {
+      out += code[i + 1] ?? '';
+      i++;
+    } else if (ch === '"') {
+      const end = code.indexOf('"', i + 1);
+      out += code.slice(i + 1, end < 0 ? code.length : end);
+      i = end < 0 ? code.length : end;
+    } else break;
+  }
+  return out.slice(0, PREFIX_CHARS);
+}
+
+/** Whether `d` wears the progress look (its Raised label reads "value of goal"). */
+export function hasProgressLook(d: ChartData): boolean {
+  const raised = d.groups[0]?.series[1];
+  return chartKindOf(d) === 'progress' && raised?.labels?.sep === PROGRESS_LABEL_SEP;
+}
+
+/**
+ * A progress chart in the 0.18 look: the Raised label reads "<prefix><raised> of <prefix><goal>" (the value in the
+ * label format, the goal in the one category's text, joined by the label's separator: fields 0.15.0 draws the same
+ * way), and the Goal track is outlined (a `lines` entry, added once). Other charts: `d` itself.
+ */
+export function withProgressLook(d: ChartData, prefix = progressPrefixOf(d)): ChartData {
+  if (chartKindOf(d) !== 'progress') return d;
+  const g = d.groups[0]!;
+  const [goalS, raisedS] = g.series as [
+    ChartData['groups'][number]['series'][number],
+    ChartData['groups'][number]['series'][number],
+  ];
+  const goal = goalS.values[0] ?? 0;
+  const p = cleanPrefix(prefix);
+  const fmts = [progressLabelFmt(p), ...(d.fmts ?? []).slice(1)];
+  const ink = d.texts[0]?.color ?? { r: 255, g: 255, b: 255, a: 1 };
+  const outline = { width: PROGRESS_OUTLINE_PX, color: { ...ink, a: 1 } };
+  let lines = d.lines;
+  let at = lines.findIndex((l) => l.width === outline.width && sameColour(l.color, outline.color));
+  if (at < 0 && lines.length < 64) {
+    lines = [...lines, outline];
+    at = lines.length - 1;
+  }
+  const series = [
+    at >= 0 ? { ...goalS, line: at } : goalS,
+    {
+      ...raisedS,
+      labels: {
+        ...(raisedS.labels ?? {}),
+        show: ['value', 'category'] as ('value' | 'category')[],
+        sep: PROGRESS_LABEL_SEP,
+        pos: 'inEnd' as const,
+        text: raisedS.labels?.text ?? 3,
+        fmt: 0,
+      },
+    },
+  ];
+  return {
+    ...d,
+    fmts,
+    lines,
+    categories: [`${p}${groupedAmount(goal)}`],
+    groups: [{ ...g, series }, ...d.groups.slice(1)],
+  };
+}
+
+/**
+ * `d` with the progress look's label parts taken off its series (the category, the " of " separator), so a chart
+ * that stops being progress labels its values only, as a 0.15.0 progress chart's Raised series did.
+ */
+function withoutLookLabels(d: ChartData): ChartData {
+  const g = d.groups[0];
+  if (!g) return d;
+  const series = g.series.map((s) => {
+    if (!s.labels || s.labels.sep !== PROGRESS_LABEL_SEP) return s;
+    const { sep: _sep, ...rest } = s.labels;
+    const show = rest.show.filter((w) => w !== 'category');
+    return { ...s, labels: { ...rest, show: show.length ? show : (['value'] as typeof show) } };
+  });
+  return { ...d, groups: [{ ...g, series }, ...d.groups.slice(1)] };
 }
 
 /** Tab- or comma-separated text (a spreadsheet's copy) as rows of cells; quotes as spreadsheets write them. */
@@ -576,8 +729,14 @@ export function removeSeries(g: ChartGrid, i: number): ChartGrid {
  * the removed one's look is dropped first).
  */
 export function withoutSeries(d: ChartData, i: number): ChartData {
-  const g = d.groups[0];
-  if (!g || g.series.length <= 1) return d;
-  const kept = { ...d, groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...d.groups.slice(1)] };
+  if (!d.groups[0] || d.groups[0].series.length <= 1) return d;
+  // Deepen 1 (ed2-1): a removed series ends the progress shape, and once one is gone `hasProgressLook` can no longer
+  // tell, so the look's label parts (category, " of ") come off before the series does.
+  const from = hasProgressLook(d) ? withoutLookLabels(d) : d;
+  const g = from.groups[0]!;
+  const kept = {
+    ...from,
+    groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...from.groups.slice(1)],
+  };
   return withGrid(kept, removeSeries(gridOf(d), i));
 }

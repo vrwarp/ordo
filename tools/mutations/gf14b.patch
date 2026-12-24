@@ -3,13 +3,13 @@ Run: pnpm mutate gf14b -- npx vitest run packages/renderer/src/engine.idle.test.
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > lets a bitmap go at once between frames that wait for a flip with the GO guard \(their checkpoint is committed\) \(GateFix14\)
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index c0f4746..6f4558f 100644
+index 3b66ba8..05c77ac 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -623,7 +623,6 @@ export class RenderEngine {
-     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
-       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+@@ -756,7 +756,6 @@ export class RenderEngine {
        c.drainUploads?.(this.inputs, true);
+       // close-016 r12: the GPU is polled all the same (its frame time is measured between idle redraws, `gpuPoll`).
+       c.gpuPoll?.();
 -      if (cp) this.commitLayers();
        this.framesSkipped++;
        this.clock.tick(ts);

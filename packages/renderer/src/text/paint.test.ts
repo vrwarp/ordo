@@ -10,6 +10,7 @@ import {
   paintPlan,
   paintRich,
 } from './paint.ts';
+import { setGlowAroundOutline } from './glowOutline.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { type CtxOp, type RecordedGradient, recordingCtx, testMeasurer } from './test-util.ts';
 import type { RichLayout, Seg } from './types.ts';
@@ -79,7 +80,8 @@ const draws = (ops: CtxOp[]) => ops.filter((o) => /^(fill|stroke)(Text|Rect)$|^f
 const shadowless = (o: CtxOp) => o.state.shadowColor === 'rgba(0, 0, 0, 0)' || o.state.shadowBlur === 0;
 
 describe('paintRich', () => {
-  it('paints the passes in drawText’s order: box, highlight, shadow, glow, outline, fill, lines, bullets', () => {
+  it('paints the passes in drawText’s order: box, highlight, shadow, glow, outline, fill, lines, bullets (GLOW_AROUND_OUTLINE_ON off: 0.16.0)', () => {
+    const restore = setGlowAroundOutline(false);
     const o = obj(
       'ab cd',
       {
@@ -144,6 +146,72 @@ describe('paintRich', () => {
     // The fill box is the ink grown by the insets.
     const box = ctx.ops.find((d) => d.op === 'roundRect')!;
     expect(box.args).toEqual([136, 62, 58, 24, 6]);
+    restore();
+  });
+
+  it('judge-40 B (GLOW_AROUND_OUTLINE_ON on, the default): the glow pass also strokes each outlined run, blurred', () => {
+    const o = obj(
+      'ab cd',
+      {
+        fill: { color: NAVY, radius: 6 },
+        insets: { l: 4, t: 2, r: 4, b: 2 },
+        shadow: { dx: 3, dy: 4, blur: 5, color: BLACK },
+        outline: { width: 2, color: RED },
+        glow: { radius: 8, color: GLOW },
+      },
+      { runs: [{ start: 0, end: 5, highlight: YELLOW, underline: true, strike: true }] },
+    );
+    const ctx = recordingCtx();
+    paintRich(ctx, o, oneLine(), 2, LEGACY_FONT_ENV);
+    const seq = draws(ctx.ops).map((d) => {
+      if (d.op === 'fill') return 'box';
+      if (d.op === 'strokeText' && d.state.shadowBlur === 16) return 'glow-outline';
+      if (d.op === 'strokeText') return 'outline';
+      if (d.op === 'fillRect' && d.fillStyle === rgbaCss(YELLOW)) return 'highlight';
+      if (d.op === 'fillText' && d.args[0] === '•') return 'bullet';
+      if (d.op === 'fillText' && d.state.shadowOffsetX === 0 && d.state.shadowBlur === 16) return 'glow';
+      if (!shadowless(d)) return d.op === 'fillText' ? 'shadow' : 'shadow-line';
+      return d.op === 'fillText' ? 'fill' : 'line';
+    });
+    // Each outlined run (the bullet's too) cast twice in the glow pass: its fill, then its outline's stroke.
+    expect(seq).toEqual([
+      'box',
+      'highlight',
+      'shadow',
+      'shadow',
+      'bullet',
+      'shadow-line',
+      'shadow-line',
+      'glow',
+      'glow-outline',
+      'glow',
+      'glow-outline',
+      'bullet',
+      'glow-outline',
+      'outline',
+      'outline',
+      'outline',
+      'fill',
+      'fill',
+      'line',
+      'line',
+      'bullet',
+    ]);
+    const cast = ctx.ops.filter((d) => d.op === 'strokeText' && d.state.shadowBlur === 16);
+    for (const d of cast) {
+      // The outline's width and join, in the glow's paint and shadow, no offset.
+      expect(d.state).toMatchObject({
+        lineWidth: 4,
+        lineJoin: 'round',
+        strokeStyle: rgbaCss(GLOW),
+        shadowColor: rgbaCss({ ...GLOW, a: 1 }),
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+      });
+    }
+    // The face's outline is drawn as before.
+    const outline = ctx.ops.find((d) => d.op === 'strokeText' && d.state.shadowBlur !== 16)!;
+    expect(outline.state).toMatchObject({ lineWidth: 4, lineJoin: 'round', strokeStyle: rgbaCss(RED) });
   });
 
   it('draws underline and strike F/18 thick around the baseline, unbroken across segments', () => {

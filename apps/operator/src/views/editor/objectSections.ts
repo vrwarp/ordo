@@ -1,7 +1,7 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import type { ReactNode } from 'react';
 import { ChartSection, EffectsSection } from './editorParts.tsx';
-import { effectsTarget } from './effects.ts';
+import { effectsSummary, effectsTarget } from './effects.ts';
 import type { EditorTools } from './editorTools.ts';
 import { PictureLook } from './PictureLook.tsx';
 import { TableSection } from './TableTools.tsx';
@@ -53,7 +53,29 @@ export interface ObjectSection {
   readonly Component: (c: ObjectSectionContext) => ReactNode;
   /** Whether the editor-tools switches show it at all (absent: always); the panel leaves it out otherwise. */
   readonly when?: (t: EditorTools) => boolean;
+  /**
+   * ed1 EO-2 (`OPTIONS_PANEL_ON`): the panel group it sits in (absent: Advanced, so a section registered later
+   * still shows). `frame` and `quick` are the heading/notes and the quick row above the groups.
+   */
+  readonly group?: SectionGroup | 'frame' | 'quick';
+  /** ed1 EO-2: the non-default values inside it, in words, for its group's header ("Shadow", "Glow 18 px"). */
+  readonly summary?: (o: SlideObject) => readonly string[];
+  /**
+   * ed1 EO-2: the stored path the whole section writes (`data-field` on its anchor in the options panel), for a
+   * section whose own controls are not tagged one by one (a table's cells, a chart's data: track ed2's).
+   */
+  readonly home?: string;
 }
+
+/** ed1 EO-2: the four foldable groups of the options panel, in order. */
+export type SectionGroup = 'content' | 'look' | 'arrange' | 'advanced';
+export const GROUP_ORDER: readonly SectionGroup[] = ['content', 'look', 'arrange', 'advanced'];
+export const GROUP_LABEL: Record<SectionGroup, string> = {
+  content: 'Content',
+  look: 'Look',
+  arrange: 'Arrange',
+  advanced: 'Advanced',
+};
 
 /** The built-in sections, in the panel's order (ObjectPanel.tsx). */
 export const OBJECT_SECTION_ORDER = {
@@ -80,6 +102,8 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     applies: (o) => o.type === 'shape' && !!o.table,
     replaces: ['shape'],
     Component: TableSection,
+    group: 'content',
+    home: 'table',
   },
   // Track K (design-editor-tools §3.6): a chart's type, elements, title and data in place of the shape fields.
   {
@@ -89,6 +113,8 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     replaces: ['shape'],
     when: (t) => t.charts,
     Component: ChartSection,
+    group: 'content',
+    home: 'chart',
   },
   // Track E (design-editor-tools §3.3): Effects after Picture and after Shape, with EFFECTS_EDIT_ON.
   {
@@ -97,6 +123,8 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     applies: (o) => effectsTarget(o) === 'picture',
     when: (t) => t.effects,
     Component: EffectsSection,
+    group: 'look',
+    summary: effectsSummary,
   },
   {
     id: 'shape-effects',
@@ -104,6 +132,8 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     applies: (o) => effectsTarget(o) === 'shape',
     when: (t) => t.effects,
     Component: EffectsSection,
+    group: 'look',
+    summary: effectsSummary,
   },
   // Decks: brightness and contrast, and the description.
   {
@@ -144,4 +174,53 @@ export function objectSectionsFor(
     .map((s, i) => ({ s, i }))
     .sort((a, b) => a.s.order - b.s.order || a.i - b.i)
     .map((x) => x.s);
+}
+
+/** ed1 EO-2: the sections of `o` by panel place (`objectSectionsFor`'s list, each in exactly one). */
+export type GroupedSections = Record<SectionGroup | 'frame' | 'quick', ObjectSection[]>;
+
+export function groupedSectionsFor(
+  o: SlideObject,
+  builtins: readonly ObjectSection[],
+  tools?: EditorTools,
+): GroupedSections {
+  const out: GroupedSections = { frame: [], quick: [], content: [], look: [], arrange: [], advanced: [] };
+  for (const s of objectSectionsFor(o, builtins, tools)) out[s.group ?? 'advanced'].push(s);
+  return out;
+}
+
+/** A group's header summary: its sections' non-default values, in order, each once. */
+export function groupSummary(sections: readonly ObjectSection[], o: SlideObject): string[] {
+  const out: string[] = [];
+  for (const s of sections) for (const w of s.summary?.(o) ?? []) if (!out.includes(w)) out.push(w);
+  return out;
+}
+
+/**
+ * ed1 EO-5 (`MULTI_PANEL_ON`): an action of the multi-selection panel another track provides (d/ed2's Group),
+ * rendered by order; nothing renders when none is registered.
+ */
+export interface SelectionAction {
+  readonly id: string;
+  readonly order: number;
+  readonly Component: (p: { ids: readonly string[]; readOnly: boolean }) => ReactNode;
+}
+
+const selectionActions: SelectionAction[] = [];
+
+/** Add a selection action (like objectBars.ts `registerBarAction`); returns its removal. */
+export function registerSelectionAction(a: SelectionAction): () => void {
+  selectionActions.push(a);
+  return () => {
+    const i = selectionActions.indexOf(a);
+    if (i >= 0) selectionActions.splice(i, 1);
+  };
+}
+
+/** The registered selection actions, by order (stable). */
+export function selectionActionsList(): SelectionAction[] {
+  return selectionActions
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => x.a.order - y.a.order || x.i - y.i)
+    .map((x) => x.a);
 }

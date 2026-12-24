@@ -5,13 +5,13 @@ Expect: golden:compositor > strip-sprite:during$
 Expect: golden:compositor > strip-scene-tight-over:during$
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index c0f4746..e10b401 100644
+index 3b66ba8..2bfd755 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -623,6 +623,11 @@ export class RenderEngine {
-     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
-       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+@@ -756,6 +756,11 @@ export class RenderEngine {
        c.drainUploads?.(this.inputs, true);
+       // close-016 r12: the GPU is polled all the same (its frame time is measured between idle redraws, `gpuPoll`).
+       c.gpuPoll?.();
 +      const shown = this.inputs.layers;
 +      this.inputs.layers = [];
 +      c.draw(this.inputs);

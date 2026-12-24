@@ -77,7 +77,15 @@ describe('one name per entry on every surface', () => {
  * (Goal 100,000 and Raised 40,000 in both), and the Ctrl/Cmd+K palette finds both paths by "goal" and by "progress".
  */
 describe('progress to goal is one concept (ux-6)', () => {
-  const ALL = toolsOf({ insert: true, wordart: true, shapes: true, effects: true, charts: true });
+  // 0.15.0's two paths (0.18 ET7 off; its on path: insertProgress018.test.ts).
+  const ALL = toolsOf({
+    insert: true,
+    wordart: true,
+    shapes: true,
+    effects: true,
+    charts: true,
+    progressChartOnly: false,
+  });
   const finds = (q: string) =>
     paletteEntries(ALL)
       .filter((k) => {

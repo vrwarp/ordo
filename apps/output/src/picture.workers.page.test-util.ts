@@ -322,6 +322,8 @@ export type RenderResult = {
 export type RenderCounts = {
   counts: { created: number; received: number; closed: number; transferred: number };
   held: number;
+  /** close-016 leak: the Canvas 2D GPU assist's own bitmaps (GPU copies, fence crops), counted in `counts` too. */
+  gpu?: { copies: number; crops: number };
 };
 
 export type PrescaleResult = {

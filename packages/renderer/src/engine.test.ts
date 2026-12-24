@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Compositor, FrameInputs } from './compositor.ts';
-import { RenderEngine } from './engine.ts';
+import { GPU_LOSS_FRESH_CANVAS_ON, RenderEngine } from './engine.ts';
 
 /**
  * The engine's compositor selection: WebGPU first, Canvas 2D on failure, and the slow retry of WebGPU
@@ -47,7 +47,7 @@ class FakeGpu implements Compositor {
 
 const BLACK = { r: 0, g: 0, b: 0, a: 1 };
 
-function makeEngine(gpuResults: (FakeGpu | Error)[], gpuRetryMs = 1000) {
+function makeEngine(gpuResults: (FakeGpu | Error)[], gpuRetryMs = 1000, freshCanvasOnLoss?: boolean) {
   const timers: { fn: () => void; ms: number }[] = [];
   const events: string[] = [];
   const canvases: FakeCanvas[] = [];
@@ -62,6 +62,7 @@ function makeEngine(gpuResults: (FakeGpu | Error)[], gpuRetryMs = 1000) {
       clear: BLACK,
       clockOffset: 0,
       gpuRetryMs,
+      ...(freshCanvasOnLoss !== undefined ? { freshCanvasOnLoss } : {}),
     },
     {
       raf: () => 0,
@@ -190,7 +191,8 @@ describe('RenderEngine compositor selection', () => {
     // A rebuilt compositor is copied for the main thread (the snapshot that uncovers the screen).
     vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
     const gpus = [new FakeGpu(), new FakeGpu(), new FakeGpu(), new FakeGpu()];
-    const { engine, timers, events, canvases, lose, created } = makeEngine(gpus);
+    // 0.15.0's rebuild on the same canvas (GPU_LOSS_FRESH_CANVAS_ON off); the switch on is the test after this one.
+    const { engine, timers, events, canvases, lose, created } = makeEngine(gpus, 1000, false);
     expect((await engine.start()).kind).toBe('webgpu');
     const frame = () => (engine as unknown as { onFrame(ts: number): void }).onFrame(16);
     const bitmap = (): ImageBitmap => ({ width: 1920, height: 1080, close() {} }) as unknown as ImageBitmap;
@@ -235,6 +237,49 @@ describe('RenderEngine compositor selection', () => {
     expect(slide.liveStack.key).toBe('sl|cue2');
   });
 
+  it('d/svc deepen1 (GPU_LOSS_FRESH_CANVAS_ON): a lost device is rebuilt on a fresh canvas, asked before the new device', async () => {
+    // After a GPU process crash (chaos-output 8b) the transferred canvas's frames reach the screen no more and the
+    // worker's rAF stops: a device rebuilt on it reported restored while the window stayed black. A fresh canvas from
+    // the main thread (adopted on `restored`) shows the rebuilt compositor's frames.
+    vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
+    expect(GPU_LOSS_FRESH_CANVAS_ON).toBe(true);
+    const gpus = [new FakeGpu(), new FakeGpu(), new FakeGpu(), new FakeGpu()];
+    const { engine, events, canvases, lose, created } = makeEngine(gpus);
+    expect((await engine.start()).kind).toBe('webgpu');
+    const why = 'A valid external Instance reference no longer exists.';
+    lose(why);
+    await vi.waitFor(() => expect(events.filter((e) => e === 'restored:webgpu')).toHaveLength(1));
+    expect(events.filter((e) => e !== 'snapshot')).toEqual(['needCanvas', 'restored:webgpu']);
+    expect(canvases).toHaveLength(1);
+    expect(created()).toBe(2);
+    expect(gpus[0]!.destroyed).toBe(true);
+    // The rebuilt compositor draws on the fresh canvas.
+    expect((engine as unknown as { opts: { canvas: unknown } }).opts.canvas).toBe(canvases[0]);
+    // A second loss: a fresh canvas again; the third goes to Canvas 2D on one more fresh canvas (one per rebuild).
+    lose(why);
+    await vi.waitFor(() => expect(events.filter((e) => e === 'restored:webgpu')).toHaveLength(2));
+    lose(why);
+    await vi.waitFor(() => expect(events.at(-1)).toBe('restored:2d'));
+    expect(events.filter((e) => e !== 'snapshot')).toEqual([
+      'needCanvas',
+      'restored:webgpu',
+      'needCanvas',
+      'restored:webgpu',
+      'needCanvas',
+      'restored:2d',
+    ]);
+    expect(canvases).toHaveLength(3);
+    expect(engine.kind).toBe('2d');
+  });
+
+  it('GPU_LOSS_FRESH_CANVAS_ON off: the device is rebuilt on the same canvas (0.15.0)', async () => {
+    const { engine, events, canvases, lose } = makeEngine([new FakeGpu(), new FakeGpu()], 1000, false);
+    expect((await engine.start()).kind).toBe('webgpu');
+    lose('test');
+    await vi.waitFor(() => expect(events.filter((e) => e === 'restored:webgpu')).toHaveLength(1));
+    expect(events.filter((e) => e !== 'snapshot')).toEqual(['restored:webgpu']);
+    expect(canvases).toHaveLength(0);
+  });
   it('never retries when Canvas 2D was forced or the retry is disabled', async () => {
     const a = makeEngine([new Error('x')], 0);
     expect((await a.engine.start()).kind).toBe('2d');

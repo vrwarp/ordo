@@ -53,6 +53,18 @@ export type Args = {
    * does since the underlay frame (a direct part over the frame made beforehand, renderer `frame.ts`), not cut at 200 objects.
    */
   frames: boolean;
+  /**
+   * `--table-vert` (0.16.0 HD-2): convert and draw with `TABLE_VERT_ON` on for this run only (`ParseOptions.tableVert`,
+   * and the page bundled with the switch on, `switchPlugins`); the product constant is untouched. Since the 0.16.0 close
+   * the build ships the switch on, so a plain run is the same and the flag changes nothing (kept for old command lines);
+   * the off side is reached through the API only (`convertDeckIsolated(..., { tableVert: false })`).
+   */
+  tableVert: boolean;
+  /**
+   * `--sheets` (0.16.0 HD-3): convert with picture sheets (`PPTX_SHEETS` on for this run) and make each sheet as the hub
+   * would, so the native column draws pictures from sheets; the product constant is untouched.
+   */
+  sheets: boolean;
   /** `--slides`, in the order given; empty: every slide of every deck. */
   slides: SlideSpec[];
   /** `--ask-hub`, in the order given: slides `--before hub` asks the hub for whatever it stores. */
@@ -120,6 +132,8 @@ export function parseArgs(argv: readonly string[]): Args {
     whole: false,
     rasters: false,
     frames: false,
+    tableVert: false,
+    sheets: false,
     slides: [],
     askHub: [],
     askHubNoLo: [],
@@ -157,6 +171,8 @@ export function parseArgs(argv: readonly string[]): Args {
       a.rasterPoints = n;
       a.rasters = true;
     } else if (v === '--frames') a.frames = true;
+    else if (v === '--table-vert') a.tableVert = true;
+    else if (v === '--sheets') a.sheets = true;
     else if (v === '--hub') {
       const h = value(++i, v);
       if (h !== 'dist' && h !== 'source') throw new Error('--hub takes dist or source');

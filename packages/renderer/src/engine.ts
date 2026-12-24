@@ -1,7 +1,15 @@
 import type { Rgba } from '@ordo/domain';
-import { Canvas2DCompositor } from './canvas2d.ts';
-import { type Compositor, type FrameInputs, MAX_VIDEO_SLOTS, type VideoFrames } from './compositor.ts';
+import { Canvas2DCompositor, type GpuAssist } from './canvas2d.ts';
+import {
+  type Compositor,
+  type FrameInputs,
+  type GpuAssistCounts,
+  MAX_VIDEO_SLOTS,
+  type VideoFrames,
+} from './compositor.ts';
 import { FrameRing } from './frame-ring.ts';
+import { GPU_FENCE_ON, type GpuFence, makeGpuFence } from './gpu-fence.ts';
+import { GPU_UPLOAD_ON, type GpuUpload, makeGpuUpload, uploadSize } from './gpu-upload.ts';
 import { type GpuInit, createGpuCompositor } from './gpu.ts';
 import type { RenderTelemetry } from './health.ts';
 import type { HeldKeys } from './messages.ts';
@@ -76,12 +84,52 @@ export type EngineOptions = {
    * 0 disables the retry. Default 60 s.
    */
   gpuRetryMs?: number;
+  /** A lost WebGPU device is rebuilt on a fresh canvas (`GPU_LOSS_FRESH_CANVAS_ON`, the default). */
+  freshCanvasOnLoss?: boolean;
   /** WebGPU upload budget per frame (GpuInit; defaults in gpu.ts), for the venue measurements. */
   uploadBudgetBytes?: number;
   uploadBudgetMs?: number;
+  /** close-016 leak: Canvas 2D holds new frames while the GPU runs the last one (`GPU_FENCE_ON`, the default). */
+  gpuFence?: boolean;
+  /** close-016 leak: Canvas 2D holds arriving pictures as GPU copies (`GPU_UPLOAD_ON`, the default). */
+  gpuUpload?: boolean;
 };
 
+/**
+ * close-016 leak: the GPU fence and uploader a Canvas 2D compositor on `canvas` gets (each null when its switch is off,
+ * or where the browser has no WebGL2 on an OffscreenCanvas). `make` is injected by tests.
+ */
+export function gpuAssistFor(
+  canvas: OffscreenCanvas,
+  opts: { gpuFence?: boolean; gpuUpload?: boolean; width?: number; height?: number },
+  make: { fence(c: OffscreenCanvas): GpuFence | null; upload(w: number, h: number): GpuUpload | null } = {
+    fence: makeGpuFence,
+    upload: makeGpuUpload,
+  },
+): GpuAssist {
+  const fenced = opts.gpuFence ?? GPU_FENCE_ON;
+  // close-016 r14: the uploader is made at the size the window's full pictures arrive at, for good (`uploadSize`).
+  return {
+    fence: fenced ? make.fence(canvas) : null,
+    upload:
+      (opts.gpuUpload ?? GPU_UPLOAD_ON)
+        ? make.upload(...uploadSize(opts.width ?? canvas.width, opts.height ?? canvas.height))
+        : null,
+    side: fenced ? make.fence(canvas) : null,
+  };
+}
+
 export const GPU_RETRY_MAX_MS = 15 * 60_000;
+/**
+ * d/svc deepen1 (0.16.0, chaos-output 8b): a lost WebGPU device is rebuilt on a fresh canvas. 0.15.0 rebuilt it on
+ * the canvas it had: after a GPU process crash (`Browser.crashGpuProcess`) the transferred canvas's frames reached the
+ * screen no more and the render worker's rAF stopped, so the window said `restored` and stayed black once the hold
+ * came down (measured: presented frames frozen, the screen black from the hold's time limit on). On: the rebuild asks
+ * the main thread for a fresh canvas first (`requestCanvas`, as the switch to Canvas 2D does). A compile-time constant
+ * read as an injected default (`EngineOptions.freshCanvasOnLoss`) and tested both ways; a test never edits it.
+ */
+export const GPU_LOSS_FRESH_CANVAS_ON = true;
+
 /** Snapshots (the hold image and the program view) are never taken more often than this. */
 export const SNAP_MIN_MS = 140;
 /** A new or rebuilt compositor is not copied before it has drawn this long. */
@@ -148,6 +196,13 @@ export class RenderEngine {
    * shows that frame, so the B1 flip ring counts them as drawn.
    */
   framesSkipped = 0;
+  /**
+   * close-016 leak: frames not drawn because the GPU was still running the last drawn one (`Compositor.gpuBusy`). The
+   * canvas shows the last drawn frame; the layers ticked. Counted in `framesSkipped` too (the canvas is on the screen).
+   */
+  framesGpuHeld = 0;
+  /** close-016 leak: `gpuAssistCounts` of compositors already replaced. */
+  private readonly gpuCountsGone: GpuAssistCounts = { copies: 0, crops: 0 };
   error?: string;
   kind: 'webgpu' | '2d' | 'none' = 'none';
   // Test pixel marker: the slide cue to show when the slide layer itself draws nothing.
@@ -170,6 +225,9 @@ export class RenderEngine {
   private readonly drawnVersion = new Float64Array(LAYERS.length);
   /** Whether the last drawn frame was within a fade of the layer (its end shows the content at full weight). */
   private readonly drawnFade = new Uint8Array(LAYERS.length);
+  /** Owner 2026-12-23T02:38Z: each layer's flip count (`LayerStack.flips`) and the cue marker at the last drawn frame. */
+  private readonly drawnFlips = new Float64Array(LAYERS.length);
+  private drawnMarker = -1;
   private readonly drawnVideo = new Int32Array(MAX_VIDEO_SLOTS);
   private readonly drawnGen = new Int32Array(MAX_VIDEO_SLOTS);
   private readonly drawnClear = new Float32Array(4);
@@ -228,6 +286,7 @@ export class RenderEngine {
       now: 0,
       clear: new Float32Array(4),
       testPixel: new Int32Array([opts.testPixel ? 0 : -1, 0, 0]),
+      flipFrame: false,
     };
     this.setClear(opts.clear);
   }
@@ -317,11 +376,14 @@ export class RenderEngine {
       }
       // Synchronous from here to the swap: the 2D frame loop never sees the stacks gated for WebGPU, unless
       // the first draw throws (the catch gives them back to the compositor still drawing).
+      // close-016 leak check: the layers go to WebGPU holding memory bitmaps, not Canvas 2D's GPU copies.
+      this.compositor?.giveBack?.(this.inputs);
       adopted = true;
       this.adoptStacks(gpu);
       this.prepareHeld(gpu);
       this.drawFrame(gpu);
       const old = this.compositor;
+      this.retireCounts(old);
       this.compositor = gpu;
       gpu = undefined;
       this.opts.canvas = canvas;
@@ -391,7 +453,13 @@ export class RenderEngine {
       this.opts.canvas = await this.host.requestCanvas();
       this.gpuContextUsed = false;
     }
-    this.compositor = new Canvas2DCompositor(this.opts.canvas, this.opts.width, this.opts.height);
+    this.retireCounts(this.compositor);
+    this.compositor = new Canvas2DCompositor(
+      this.opts.canvas,
+      this.opts.width,
+      this.opts.height,
+      gpuAssistFor(this.opts.canvas, this.opts),
+    );
     // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`showsDrawn`).
     this.opts.canvas.addEventListener?.('contextrestored', () => {
       this.drawnBy = null;
@@ -444,6 +512,7 @@ export class RenderEngine {
       this.gpuDisabled = `WebGPU device lost ${this.lossTimes.length} times in a minute (${reason}); using Canvas 2D`;
     this.host.onLost?.(reason);
     const old = this.compositor;
+    this.retireCounts(old);
     this.compositor = null;
     try {
       old?.destroy();
@@ -453,6 +522,18 @@ export class RenderEngine {
     for (let attempt = 0; attempt < 20; attempt++) {
       try {
         await new Promise((r) => setTimeout(r, attempt === 0 ? 50 : 500));
+        // d/svc deepen1: after a GPU process crash the canvas the device drew on shows nothing again (its frames no
+        // longer reach the screen and this worker's rAF stops): rebuild on a fresh one from the main thread, which
+        // the main thread puts on screen on `restored` (host.ts `adoptCanvas`). Asked once per loss.
+        if (
+          attempt === 0 &&
+          (this.opts.freshCanvasOnLoss ?? GPU_LOSS_FRESH_CANVAS_ON) &&
+          this.host.requestCanvas &&
+          this.gpuContextUsed
+        ) {
+          this.opts.canvas = await this.host.requestCanvas();
+          this.gpuContextUsed = false;
+        }
         const r = await this.createCompositor(); // re-uploads every held stack (adoptStacks)
         this.snapEvery = this.snapEvery || 1000;
         // The rebuilt compositor is copied once it has drawn for SNAP_SETTLE_MS: the main thread
@@ -475,6 +556,22 @@ export class RenderEngine {
     return this.host.wallNow() + this.offset;
   }
 
+  /**
+   * d/svc 4c (`FLIP_TIMER_ON`, apps/output flip-timer.ts): whether some layer's flip or stand-in is due now by the flip
+   * rule (`flipDue`: `now + frame/2 >= at`), read by the render worker's frame timer when a rAF is withheld.
+   */
+  flipDueNow(): boolean {
+    const now = this.hubNow();
+    const frameMs = this.clock.frameMs;
+    for (const l of this.layers)
+      if (
+        (l.flipPending && flipDue(now, l.flipAt, frameMs)) ||
+        (l.standInPending && flipDue(now, l.standInAt, frameMs))
+      )
+        return true;
+    return false;
+  }
+
   setClockOffset(offset: number): void {
     this.offset = offset;
   }
@@ -486,6 +583,55 @@ export class RenderEngine {
     this.inputs.clear[1] = (c.g / 255) * a;
     this.inputs.clear[2] = (c.b / 255) * a;
     this.inputs.clear[3] = 1;
+  }
+
+  /**
+   * close-016 leak: content from the asset worker as the compositor wants it held (`Compositor.adopt`: Canvas 2D makes
+   * its pictures GPU images, closing the memory bitmaps), before it is scaled or offered.
+   */
+  adopt(c: StackContent<ImageBitmap>): void {
+    // close-016 hold: content that no flip due on the next frame shows is copied after that flip's frame (`Compositor.adopt`).
+    let later = this.flipComing();
+    if (later) for (const l of this.layers) if (l.flipShowsKey(c.key)) later = false;
+    this.compositor?.adopt?.(c, later);
+  }
+
+  /**
+   * close-016 hold: whether a flip (a layer's or a stand-in's) is due on the next frame. Upload work for other content
+   * waits while one is (`adopt`, `copyPending`): the flip's frame is drawn on its vsync, not after a picture's upload.
+   */
+  private flipComing(): boolean {
+    /* @hot */
+    const now = this.hubNow();
+    const frameMs = this.clock.frameMs;
+    for (let i = 0; i < this.layers.length; i++) if (this.layers[i]!.flipComing(now, frameMs)) return true;
+    return false;
+  }
+
+  /** close-016 leak: fence the GPU work that made `b` on another canvas of this thread (`Compositor.fenceOn`). */
+  fenceOn(b: ImageBitmap): void {
+    this.compositor?.fenceOn?.(b);
+  }
+
+  /**
+   * close-016 leak, test mode: the GPU copies and fence crops of every compositor this engine made (bitmaps made and
+   * closed by the GPU assist, beside the stacks' own).
+   */
+  private retireCounts(c: Compositor | null): void {
+    const n = c?.gpuCounts?.();
+    if (!n) return;
+    this.gpuCountsGone.copies += n.copies;
+    this.gpuCountsGone.crops += n.crops;
+  }
+
+  /** close-016 leak check, test mode: memory bitmaps the compositor keeps behind its GPU copies (held). */
+  keptOriginals(): number {
+    return this.compositor?.keptOriginals?.() ?? 0;
+  }
+
+  gpuAssistCounts(): GpuAssistCounts {
+    const c = this.compositor?.gpuCounts?.() ?? { copies: 0, crops: 0 };
+    return { copies: this.gpuCountsGone.copies + c.copies, crops: this.gpuCountsGone.crops + c.crops };
   }
 
   offer(layer: number, c: StackContent<ImageBitmap>): void {
@@ -608,6 +754,11 @@ export class RenderEngine {
     const g = this.host.goGuard;
     // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
     if (g) g.apply();
+    // close-016 leak: a picture that arrived while the uploader was busy is copied to the GPU now if it is ready (one a
+    // frame, outside the frame's checkpoint).
+    // close-016 leak check: a lost GPU put the memory bitmaps back in place of its copies: the frame is drawn again.
+    // close-016 hold: while a flip is due, only what that flip shows is copied (`Compositor.copyPending`).
+    if (this.compositor?.copyPending?.(this.inputs, this.flipComing())) this.drawnBy = null;
     const cp = g !== undefined && this.checkpointIfFlips();
     this.tickFrame(now, frameMs);
     const c = this.compositor;
@@ -623,13 +774,40 @@ export class RenderEngine {
     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
       c.drainUploads?.(this.inputs, true);
+      // close-016 r12: the GPU is polled all the same (its frame time is measured between idle redraws, `gpuPoll`).
+      c.gpuPoll?.();
       if (cp) this.commitLayers();
+      this.framesSkipped++;
+      this.clock.tick(ts);
+      return;
+    }
+    // close-016 leak: the GPU still runs the last drawn frame (or a picture scaled on receipt): a frame that flips nothing
+    // (a running crossfade's next frame, an in-place fade, a video frame, an upload) is not drawn. The layers have ticked;
+    // the frame drawn once the GPU has caught up shows them as they are then. Up to the owner's floor (IDLE_REDRAW_MS
+    // since the last drawn frame), never on a new compositor's first frame. Measured (close-016 leak notes): without it a
+    // Canvas 2D output on SwiftShader queued GPU work faster than it ran, 20+ s behind after 10 s, and the GPU process
+    // grew with the queue (arm N 1080, 150-175 MB/min).
+    // Owner 2026-12-23T02:38Z "Draw GO frames at once": a frame that flips a layer or the cue marker (`flipShown`) is
+    // drawn now whatever the GPU's state (the fence is not even asked), as 0.15.0, so what the window reports live (the
+    // layers' keys, the cue marker) is what its canvas was last drawn with: no flip is made on a held frame. One frame
+    // per GO beyond the fence's one in flight; the crossfade frames after it wait as before (drawn at the GPU's pace,
+    // each at the weight of its own time): drawing them every frame queued the whole fade behind the GPU (a 1080
+    // crossfade 6.9-9.4 s behind after 1 s unfenced, gpu-assist.browser.test.ts), so its end showed seconds late.
+    if (c === this.drawnBy && ts - this.drawnAt < IDLE_REDRAW_MS && !this.flipShown() && c.gpuBusy?.()) {
+      // Nothing flipped on this frame (else it is drawn), so a GO that arrived meanwhile has nothing to take back.
+      if (g) {
+        g.stamp();
+        if (g.changed()) g.apply();
+      }
+      if (cp) this.commitLayers();
+      this.framesGpuHeld++;
       this.framesSkipped++;
       this.clock.tick(ts);
       return;
     }
     // GateFix11: a floor redraw of the frame drawn last shows nothing new (no new copy for the hold).
     if (!same) this.shownSeq++;
+    this.inputs.flipFrame = this.flipShown();
     try {
       this.drawFrame(c);
       if (g) this.guardFrame(g, cp, c, now, frameMs);
@@ -697,6 +875,18 @@ export class RenderEngine {
     return true;
   }
 
+  /**
+   * Owner 2026-12-23T02:38Z: whether this frame shows a flip the last drawn frame does not (a layer flipped, its stand-in
+   * included, or the cue marker moved): such a frame is drawn at once, never held for the GPU. A flip taken back by
+   * the GO guard restores the count (`LayerStack.restore`), so it shows none.
+   */
+  private flipShown(): boolean {
+    /* @hot */
+    for (let i = 0; i < this.layers.length; i++)
+      if (this.layers[i]!.flips !== this.drawnFlips[i]) return true;
+    return this.markerLive !== this.drawnMarker;
+  }
+
   /** GateFix9: what the frame just drawn shows (`showsDrawn`). */
   private remember(c: Compositor, ts: number): void {
     /* @hot */
@@ -707,7 +897,9 @@ export class RenderEngine {
       this.drawnLive[i] = l.live;
       this.drawnVersion[i] = l.liveStack.version;
       this.drawnFade[i] = l.fading || l.refading ? 1 : 0;
+      this.drawnFlips[i] = l.flips;
     }
+    this.drawnMarker = this.markerLive;
     this.drawnVideo.set(this.video.version);
     this.drawnGen.set(this.video.gen);
     this.drawnClear.set(this.inputs.clear);

@@ -185,11 +185,15 @@ describe('the table object (M9, ShapeObject.table)', () => {
   });
 
   it('leaves a table with vertical cell text to LibreOffice, as before the table object (no vertical text engine yet)', () => {
-    const out = convert({
-      slides: [
-        { shapes: table({ cols: [IN], rows: [{ h: IN, cells: [tc('v', { tcPr: ' vert="vert270"' })] }] }) },
-      ],
-    });
+    // TABLE_VERT_ON off (injected; 0.16.0 ships it on, emit-table.vert.test.ts): 0.15.0's residual table.
+    const out = convert(
+      {
+        slides: [
+          { shapes: table({ cols: [IN], rows: [{ h: IN, cells: [tc('v', { tcPr: ' vert="vert270"' })] }] }) },
+        ],
+      },
+      { tableVert: false },
+    );
     const s = out.slides[0]!;
     expect(tablesOf(s.slide.objects)).toEqual([]);
     expect(s.classification.reasons).toContain('art:table');

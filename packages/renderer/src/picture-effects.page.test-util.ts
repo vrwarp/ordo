@@ -5,6 +5,7 @@ import {
   EFFECT_MAX_PIXELS,
   effectCacheBytes,
   effectWork,
+  useShadowSkip,
 } from './effects.ts';
 import { clampObject } from './clamp.ts';
 import { legacyCopy } from './geombudget.ts';
@@ -305,15 +306,27 @@ function bandedFeather(): CaseResult {
   }
   // As the raster lanes prepare it at 4K (PREPARE_STEP_PIXELS a step): the soft edge's multiply is banded
   // too (its mask a step, then a band a step), so no step holds the whole frame's multiply.
+  // FX1's opaque scan (SHADOW_SKIP_OPAQUE_ON, on in 0.16.0) reads the finished bands after these, a band a step up to
+  // the first band with a pixel short of opaque: a feathered picture's first band fades, so one read step.
   const t4 = pictureTarget(o, 2)!;
-  const g = preparePictureSteps(source('quadrants')!, t4);
-  let steps = 1;
-  while (!g.next().done) steps++;
   const bands = Math.ceil(t4.h / Math.floor(PREPARE_STEP_PIXELS / t4.w));
-  check(checks, `@2: ${steps} steps for ${bands} bands (paint, mask, multiply)`, steps === 2 * bands + 1, {
-    steps,
-    bands,
-  });
+  for (const scan of [false, true]) {
+    const undo = useShadowSkip(scan);
+    let steps = 1;
+    try {
+      const g = preparePictureSteps(source('quadrants')!, t4);
+      while (!g.next().done) steps++;
+    } finally {
+      undo();
+    }
+    const want = 2 * bands + 1 + (scan ? 1 : 0);
+    check(
+      checks,
+      `@2, opaque scan ${scan ? 'on' : 'off'}: ${steps} steps for ${bands} bands (paint, mask, multiply)`,
+      steps === want,
+      { steps, bands, want },
+    );
+  }
   return { name: 'banded preparation of a feathered picture', checks };
 }
 

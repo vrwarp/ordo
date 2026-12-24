@@ -8,6 +8,7 @@ import {
   openEditor,
   type PresentationRec,
   slidesOf,
+  openPanelGroup,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -185,7 +186,9 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   await clickRect(page, rect);
   await expect.poll(async () => (await editorState(page)).objectId).toBe(rect.id);
   await page.getByRole('button', { name: 'More object options' }).click();
-  const slider = page.getByRole('slider', { name: 'Corner radius slider' });
+  // 0.16.0 OPTIONS_PANEL_ON: a shape's corner radius is a slider field in its Look group.
+  await openPanelGroup(page, 'look');
+  const slider = page.getByRole('slider', { name: 'Corner radius' });
   await slider.scrollIntoViewIfNeeded();
   const sb = (await slider.boundingBox())!;
   await page.mouse.move(sb.x + 2, sb.y + sb.height / 2);

@@ -323,7 +323,7 @@ CREATE INDEX IF NOT EXISTS stand_in_fonts_family ON stand_in_fonts(family);
   {
     version: 19,
     name: 'deck-comments-links',
-    // Comments on a deck's slides and links to one deck (design/31 W11, ADR 0020): beside the deck, never in its JSON,
+    // Comments on a deck's slides and links to one deck (design/31 W11, ADR 0022): beside the deck, never in its JSON,
     // so a comment is no save and an older build, which ignores both tables, neither shows nor loses them.
     sql: `
 CREATE TABLE IF NOT EXISTS deck_comments (

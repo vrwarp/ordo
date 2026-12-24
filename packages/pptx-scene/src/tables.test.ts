@@ -132,6 +132,7 @@ function convert(
     deck?: Partial<DeckSpec>;
     loCompat?: boolean;
     budgetArt?: boolean;
+    tableVert?: boolean;
   } = {},
 ) {
   let parts = buildDeck({ slides: [{ shapes }], ...opts.deck });
@@ -141,6 +142,7 @@ function convert(
     m9Writes: M6_GROUP,
     ...(opts.loCompat ? { loCompat: true } : {}),
     ...(opts.budgetArt ? { budgetArt: true } : {}),
+    ...(opts.tableVert === undefined ? {} : { tableVert: opts.tableVert }),
   });
   const s = out.slides[0]!;
   expect(Slide.parse(s.slide)).toEqual(s.slide);
@@ -1225,8 +1227,10 @@ describe('tables: what stays residual', () => {
   });
 
   it('leaves a table with vertical cell text to LibreOffice', () => {
+    // TABLE_VERT_ON off (injected; 0.16.0 ships it on: emit-table.vert.test.ts).
     const { s } = convert(
       table({ cols: [IN], rows: [{ h: IN, cells: [tc('v', { tcPr: ' vert="vert"' })] }] }),
+      { tableVert: false },
     );
     expect(s.classification.reasons).toContain('art:table');
     expect(s.notes).toContain('a table with vertical cell text is drawn by LibreOffice (M8)');
@@ -1280,7 +1284,11 @@ describe('tables: what stays residual', () => {
 
   it('leaves the other vertical kinds to LibreOffice: vert, vert270, wordArtVert, wordArtVertRtl, mongolianVert', () => {
     for (const vert of ['vert', 'vert270', 'wordArtVert', 'wordArtVertRtl', 'mongolianVert']) {
-      const scene = parseDeck(buildDeck({ slides: [{ shapes: eaVertTable(vert) }] }), { fontFace: HALF_EM });
+      // TABLE_VERT_ON off (injected; 0.16.0 ships it on: emit-table.vert.test.ts).
+      const scene = parseDeck(buildDeck({ slides: [{ shapes: eaVertTable(vert) }] }), {
+        fontFace: HALF_EM,
+        tableVert: false,
+      });
       const e = scene.slides[0]!.elements[0]!;
       expect(e, vert).toMatchObject({ kind: 'residual', what: 'table', support: 'residual' });
       expect(e.reasons, vert).toContain('vert');

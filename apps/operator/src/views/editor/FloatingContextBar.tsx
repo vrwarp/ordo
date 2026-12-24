@@ -10,6 +10,8 @@ import {
   reorderSelection,
   replacePictureWith,
   ungroupSelection,
+  groupSelection,
+  groupCommandFor,
 } from './actions.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { endCrop, startCrop, useCropMode } from './CropControl.tsx';
@@ -120,6 +122,10 @@ export function FloatingContextBar({
     />
   );
 
+  // 0.18 ES2 (`GROUP_CMD_ON`): what the group command offers; a group of one offers nothing (off: 0.15.0's
+  // Ungroup whenever a selected object carries a group number).
+  const groupCmd = tools.groupCmd && slide ? groupCommandFor(slide.objects, objectIds) : undefined;
+  const ungroupShown = tools.groupCmd ? groupCmd === 'ungroup' || groupCmd === 'takeOut' : grouped;
   const tailActions = docked ? (
     <>
       <span className="ed-fbar-sep" />
@@ -136,14 +142,24 @@ export function FloatingContextBar({
   ) : (
     <>
       <span className="ed-fbar-sep" />
-      {grouped && !readOnly && (
+      {!readOnly && groupCmd === 'group' && (
+        <button
+          type="button"
+          className="small ghost"
+          onClick={() => groupSelection()}
+          title="Group the selection (Ctrl+G)"
+        >
+          Group
+        </button>
+      )}
+      {ungroupShown && !readOnly && (
         <button
           type="button"
           className="small ghost"
           onClick={() => ungroupSelection()}
-          title="Ungroup selection"
+          title={tools.groupCmd ? 'Ungroup selection (Ctrl+Shift+G)' : 'Ungroup selection'}
         >
-          Ungroup
+          {tools.groupCmd && objectIds.length === 1 ? 'Take out of group' : 'Ungroup'}
         </button>
       )}
       {layerMenu}

@@ -2,10 +2,19 @@ import { execFileSync } from 'node:child_process';
 import { type IncomingMessage, type Server, createServer, request as httpRequest } from 'node:http';
 import { type Socket, connect } from 'node:net';
 import { inflateSync } from 'node:zlib';
-import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  chromium,
+  expect,
+  test,
+} from '@playwright/test';
+import { webgpuLaunch } from './chromiumargs.ts';
 import { SONG, fixtures, testPixelCue, uploadMedia, waitCacheReady } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
-import { expectCue, go, hubApi, hubLive, launchOutputs, login } from './linkhelpers.ts';
+import { knownFailure } from './known-failures.ts';
+import { expectCue, go, hubApi, hubLive, launchOutputs, login, outputPages } from './linkhelpers.ts';
 import { PNG } from './png.ts';
 import { portOf } from './ports.ts';
 
@@ -874,6 +883,386 @@ test('a slide image withheld until after GO is drawn in once its file arrives', 
     await neverBlack(o, 500);
   } finally {
     await proxy.stop();
+    hub.kill();
+  }
+});
+
+/**
+ * d/svc item 8a (design/23 "Not covered end to end"): the output's storage quota is full (CDP
+ * `Storage.overrideQuotaForOrigin` on the output's origin, before it fills its cache). The screen never goes black,
+ * the window's health says the storage is full, and GOs still flip (slides drawn live from what streams).
+ */
+test('a full storage quota on an output: never black, the window says storage full, GO still flips', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 6);
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const a = await hubApi(port);
+    const fx = fixtures();
+    const bg = await uploadMedia(a, fx.png, 'image/png', true);
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const full = await (await a.get(`presentations/${song.id}`)).json();
+    expect(
+      (await a.put(`presentations/${song.id}`, { data: { ...full, backgroundMediaId: bg.id } })).ok(),
+    ).toBe(true);
+    await oneOutput(a);
+    await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
+    await login(page, `http://op.localhost:${port}`);
+    // A quota of 1 KiB on the output's origin before the window first opens: no file fits, from its first fill on.
+    // (Set after a launch it would come too late: the launch fills the cache, and a reload finds every file stored.)
+    const origin = `http://out1.localhost:${port}`;
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: 1024 });
+    await expect(page.locator('.program .pv').first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await expect.poll(() => outputPages(context).length, { timeout: 20_000 }).toBe(1);
+    const o = outputPages(context)[0]!;
+    expect(new URL(o.url()).origin).toBe(origin);
+    await o.waitForLoadState();
+    await o.goto(`${o.url()}&test=1&renderer=2d`);
+    await expect
+      .poll(
+        async () => (await o.evaluate(() => (window as unknown as Ordo).__ordo.telemetry())).error ?? '',
+        {
+          timeout: 60_000,
+        },
+      )
+      .toMatch(/storage full/);
+    await go(page);
+    await expectCue([o], 0, 30_000);
+    await neverBlack(o, 1500);
+    await go(page);
+    await expectCue([o], 1, 30_000);
+    await neverBlack(o, 1500);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin });
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * d/svc item 8b: the GPU process crashes mid-service (CDP `Browser.crashGpuProcess`) under a WebGPU Audience window,
+ * in a browser of its own (with the GL switches kept, `webgpuLaunch`): the held cue stays on screen, the window counts
+ * the lost device and rebuilds it (or falls back to Canvas 2D after three losses in a minute, ADR 0013), and the next
+ * GO flips.
+ */
+test('a GPU process crash mid-service: the cue holds, the loss is counted, the next GO flips', async () => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 7);
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  const browser = await chromium.launch(webgpuLaunch());
+  try {
+    const a = await hubApi(port);
+    // A picture background (navy): a song's default background is black, which the never-black samples cannot tell
+    // from a black screen.
+    const fx = fixtures();
+    const bg = await uploadMedia(a, fx.png, 'image/png', true);
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const full = await (await a.get(`presentations/${song.id}`)).json();
+    expect(
+      (await a.put(`presentations/${song.id}`, { data: { ...full, backgroundMediaId: bg.id } })).ok(),
+    ).toBe(true);
+    await oneOutput(a);
+    await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await login(page, `http://op.localhost:${port}`);
+    const [out] = await launchOutputs(page, context, 1);
+    const o = out!;
+    await o.goto(`${o.url()}&test=1&renderer=webgpu`);
+    await waitCacheReady(o);
+    await go(page);
+    await expectCue([o], 0);
+    const tel = () =>
+      o.evaluate(
+        () => (window as unknown as Ordo).__ordo.telemetry() as { gpuLost?: number; compositor?: string },
+      );
+    await expect.poll(async () => (await tel()).compositor, { timeout: 20_000 }).toBe('webgpu');
+    // The hold holds a copy of cue 0 (a WebGPU compositor is first copied once it has drawn for a second,
+    // SNAP_SETTLE_MS; a loss before that shows a black hold by design, host.ts 'lost').
+    await expect.poll(async () => (await st(o)).holdCue, { timeout: 20_000 }).toBe(0);
+    const bs = await browser.newBrowserCDPSession();
+    await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
+    await neverBlack(o, 2000);
+    await expect.poll(async () => (await tel()).gpuLost ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+    await expectCue([o], 0);
+    await go(page);
+    await expectCue([o], 1, 30_000);
+    await neverBlack(o, 1000);
+    const end = await tel();
+    console.log(`after the GPU crash: compositor ${end.compositor}, gpuLost ${end.gpuLost}`);
+    expect(['webgpu', '2d']).toContain(end.compositor);
+  } finally {
+    await browser.close();
+    hub.kill();
+  }
+});
+
+/**
+ * close-016 leak check: the GPU process crashes under a Canvas 2D Audience window (`?renderer=2d`, the GL switches
+ * kept, so the 2D canvas and the GPU assist of the close-016 leak fix, gpu-upload.ts and gpu-fence.ts, are on the
+ * GPU). The pictures the window holds come back within a moment (0.15.0: one black sample, then the picture), and the
+ * next GOs flip to pictures, never black. Found by the leak check: with the GPU copies held alone, the crash took the
+ * held cue's picture and the armed one with it, and the window stayed black through two GOs.
+ */
+test('a GPU process crash under a Canvas 2D window: the pictures come back, the next GOs flip', async () => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 7);
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  const browser = await chromium.launch(webgpuLaunch());
+  try {
+    const a = await hubApi(port);
+    // The navy picture background: a black screen tells a lost picture.
+    const bg = await uploadMedia(a, fixtures().png, 'image/png', true);
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const full = await (await a.get(`presentations/${song.id}`)).json();
+    expect(
+      (await a.put(`presentations/${song.id}`, { data: { ...full, backgroundMediaId: bg.id } })).ok(),
+    ).toBe(true);
+    await oneOutput(a);
+    await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await login(page, `http://op.localhost:${port}`);
+    const [out] = await launchOutputs(page, context, 1);
+    const o = out!;
+    await o.goto(`${o.url()}&test=1&renderer=2d`);
+    await waitCacheReady(o);
+    await go(page);
+    await expectCue([o], 0);
+    const tel = () =>
+      o.evaluate(() => (window as unknown as Ordo).__ordo.telemetry() as { compositor?: string });
+    await expect.poll(async () => (await tel()).compositor, { timeout: 20_000 }).toBe('2d');
+    // The held cue and the armed one are in (the armed cue is prepared after the GO), on screen for a moment.
+    await neverBlack(o, 2000);
+    const bs = await browser.newBrowserCDPSession();
+    await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
+    const [x, y] = await centreXY(o);
+    // KNOWN FAILURE (owner, PR #76): this poll alone warns instead of failing (e2e/known-failures.ts).
+    await knownFailure(
+      'canvas2d-gpu-crash-black',
+      () =>
+        expect
+          .poll(
+            async () => {
+              const px = await pixel(o, x, y);
+              return px.r + px.g + px.b;
+            },
+            { timeout: 3000, intervals: [100] },
+          )
+          .toBeGreaterThan(30),
+      { annotate: (a) => test.info().annotations.push(a) },
+    );
+    await neverBlack(o, 3000);
+    expect((await tel()).compositor).toBe('2d');
+    await go(page);
+    await expectCue([o], 1, 30_000);
+    await neverBlack(o, 2000);
+    await go(page);
+    await expectCue([o], 2, 30_000);
+    await neverBlack(o, 2000);
+  } finally {
+    await browser.close();
+    hub.kill();
+  }
+});
+
+/** Whether a logical box of the shown 16:9 picture (1920 x 1080 logical px) holds a bright pixel (white text). */
+async function brightIn(p: Page, box: { x: number; y: number; w: number; h: number }): Promise<boolean> {
+  const r = await p.evaluate((b) => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const pw = Math.min(w, (h * 16) / 9);
+    const ph = (pw * 9) / 16;
+    const s = pw / 1920;
+    return {
+      x: Math.floor((w - pw) / 2 + b.x * s),
+      y: Math.floor((h - ph) / 2 + b.y * s),
+      width: Math.ceil(b.w * s),
+      height: Math.ceil(b.h * s),
+    };
+  }, box);
+  let cdp = cdps.get(p);
+  if (!cdp) {
+    cdp = (await p.context().newCDPSession(p)) as unknown as Cdp;
+    cdps.set(p, cdp);
+  }
+  const shot = (await cdp.send('Page.captureScreenshot', {
+    format: 'png',
+    clip: { ...r, scale: 1 },
+    optimizeForSpeed: true,
+  })) as { data: string };
+  const px = decodePng(Buffer.from(shot.data, 'base64'));
+  for (let y = 0; y < px.height; y += 2)
+    for (let x = 0; x < px.width; x += 2) {
+      const c = px(x, y);
+      if (c.r > 200 && c.g > 200 && c.b > 200) return true;
+    }
+  return false;
+}
+
+/**
+ * d/svc deepen 2, stand-in 3b (`JUMP_STANDIN_ON`): a cold jump's stand-in held as the live content while the asset
+ * worker is killed. The jump (cue 0 to cue 4: cue 1 is armed, cue 2 warmed) goes to a slide neither armed nor warmed
+ * (`?warm=off`) whose underlay frame is not made (240 squares past the slide's direct count), so the asset worker sends
+ * its stand-in first: the words of the part drawn at once (`minimalSlide`: no shapes, no picture), white on the
+ * black of a slide without a background; the test-mode hook `?standinHoldMs=` holds the full copy back, so the stand-in
+ * stays on screen long enough to kill the asset worker under it. At the top a navy picture: black on the stand-in,
+ * navy once the full copy is drawn. From the kill until the full copy (drawn by the restarted worker) the screen shows
+ * the cue with its words (never a blank screen). `?picture=off`: the plain asset path (a B1 picture's fallback sends no
+ * jump stand-in).
+ */
+test('a cold jump stand-in held while the asset worker is killed: never blank, then the full copy', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 8);
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const a = await hubApi(port);
+    const navy = await uploadMedia(a, fixtures().png, 'image/png', false);
+    const white = { r: 255, g: 255, b: 255, a: 1 };
+    const style = { fontFamily: 'Inter', fontSizePx: 96, color: white };
+    const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, rotation: 0 });
+    const words = (title: string, n: number) => ({
+      id: `w${n}`,
+      objects: [{ id: `t${n}`, type: 'text', box: box(160, 400, 1600, 200), text: title, style, opacity: 1 }],
+    });
+    const TEXT = { x: 100, y: 860, w: 1720, h: 180 };
+    const crowded = {
+      id: 'crowded',
+      objects: [
+        // Past the count a slide draws directly: the bottom ones are its underlay frame, not made yet (cold).
+        ...Array.from({ length: 240 }, (_, i) => ({
+          id: `s${i}`,
+          type: 'shape',
+          shape: 'rect',
+          box: box(20 + (i % 20) * 90, 300 + Math.floor(i / 20) * 45, 80, 35),
+          fill: { r: 40 + ((i * 7) % 150), g: 120, b: 60, a: 1 },
+          opacity: 1,
+          radius: 0,
+        })),
+        {
+          id: 'pic',
+          type: 'image',
+          box: box(0, 0, 1920, 240),
+          mediaId: navy.id,
+          fit: 'stretch',
+          opacity: 1,
+          radius: 0,
+        },
+        {
+          id: 'jt',
+          type: 'text',
+          box: box(TEXT.x, TEXT.y, TEXT.w, TEXT.h),
+          text: 'JUMP HERE',
+          style,
+          opacity: 1,
+        },
+      ],
+    };
+    const deck = await (
+      await a.post('presentations', {
+        data: {
+          title: 'Stand-in 3b',
+          kind: 'slides',
+          sections: [
+            {
+              id: 'sec',
+              label: 'Slides',
+              short: 'S',
+              slides: [
+                words('Welcome', 0),
+                words('Prayer', 1),
+                words('Offering', 2),
+                words('Blessing', 3),
+                crowded,
+              ],
+            },
+          ],
+        },
+      })
+    ).json();
+    await oneOutput(a);
+    await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: deck.id }]);
+
+    const o = await launchChaosOutput(page, context, port);
+    // Nothing made ahead, and the jump's full copy held 4 s after its stand-in (test mode only). JUMP_STANDIN_ON ships
+    // off in 0.16.0 (owner "wait"), so this window turns the stand-in on with the test-mode `?jump=standin`.
+    await o.goto(`${o.url()}&warm=off&picture=off&jump=standin&standinHoldMs=4000`);
+    await waitCacheReady(o);
+    await go(page);
+    await expectCue([o], 0);
+    await o.bringToFront();
+    const [cx, cy] = await centreXY(o);
+    const dark = (p: Rgb) => p.r + p.g + p.b <= 30;
+    const navyPx = (p: Rgb) => p.b > 80 && p.r < 60 && p.g < 60;
+    const JUMP = 4;
+
+    // The jump: its stand-in (the words, no picture: the top is black) is the live content.
+    expect(
+      (
+        await a.post('live/events', {
+          data: { id: 'jump', event: { k: 'go', cueIndex: JUMP, at: Date.now() + 33 } },
+        })
+      ).ok(),
+    ).toBe(true);
+    const seen: string[] = [];
+    let standIn = false;
+    for (const t0 = Date.now(); Date.now() - t0 < 10_000 && !standIn; ) {
+      const [m, top] = await twoPixels(o, cx, cy);
+      const words = await brightIn(o, TEXT);
+      seen.push(`${Date.now() - t0}ms cue=${markerCue(m)} top=${top.r},${top.g},${top.b} words=${words}`);
+      standIn = markerCue(m) === JUMP && dark(top) && words;
+      if (!standIn) await o.waitForTimeout(20);
+    }
+    const s2 = await st(o);
+    expect(
+      standIn,
+      `the jump's stand-in (its words, no picture) on screen:\n${seen.join('\n')}\nheld ${JSON.stringify(s2.held)}\n${((s2.log as string[] | undefined) ?? []).slice(-15).join('\n')}`,
+    ).toBe(true);
+
+    // Kill the asset worker under the stand-in: the screen keeps the cue and its words until the full copy shows.
+    const before = await restarts(o, 'asset');
+    await o.evaluate(() => (window as unknown as Ordo).__ordo.chaos.killWorker('asset'));
+    const t0 = Date.now();
+    const samples: { t: number; cue: number | null; top: Rgb; words: boolean }[] = [];
+    let full = -1;
+    while (Date.now() - t0 < 30_000) {
+      const [m, top] = await twoPixels(o, cx, cy);
+      const words = await brightIn(o, TEXT);
+      samples.push({ t: Date.now() - t0, cue: markerCue(m), top, words });
+      if (navyPx(top) && words) {
+        full = Date.now() - t0;
+        break;
+      }
+      await o.waitForTimeout(40);
+    }
+    const line = (x: (typeof samples)[number]) =>
+      `${x.t}ms cue=${x.cue} top=${x.top.r},${x.top.g},${x.top.b} words=${x.words}`;
+    const timeline = samples.map(line).join('\n');
+    const onStandIn = samples.filter((x) => dark(x.top) && x.words).length;
+    console.log(
+      `stand-in 3b: ${samples.length} samples, ${onStandIn} on the stand-in, full copy at ${full} ms after the kill`,
+    );
+    expect(await restarts(o, 'asset'), 'the asset worker restarted').toBeGreaterThan(before);
+    expect(
+      samples.filter((x) => x.cue !== JUMP || !x.words).map(line),
+      `the cue and its words held, never blank:\n${timeline}`,
+    ).toEqual([]);
+    // The stand-in was still the content after the kill (its full copy was held), then the full copy came.
+    expect(onStandIn, `the stand-in stayed up:\n${timeline}`).toBeGreaterThan(5);
+    expect(full, `the full copy (the navy picture) arrived:\n${timeline}`).toBeGreaterThan(0);
+    expect((await o.evaluate(() => (window as unknown as Ordo).__ordo.telemetry())).error ?? '').toBe('');
+  } finally {
     hub.kill();
   }
 });

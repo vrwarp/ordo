@@ -34,12 +34,12 @@ coordinates in the data model), with the slide's background shown behind.
 Objects, in z-order, each selectable, movable, resizable, rotatable (tables do not turn: they have no rotate
 handle, and a turn stored in an imported table is kept and drawn):
 
-| Object   | Properties                                                                                                                                                                                                                                    |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Text box | Position, size, text, font family, size, weight, style, colour, alignment (horizontal and vertical), line height, letter spacing, outline (width, colour), shadow (offset, blur, colour), padding, fill colour and opacity, corner radius     |
-| Image    | Position, size, media reference, fit (contain, cover, stretch), opacity, corner radius                                                                                                                                                        |
-| Shape    | Rectangle, ellipse, line, PowerPoint shapes (geometry shown read-only); fill (solid colour or gradient), stroke (width, colour, dash, arrowheads on open lines), shadow, opacity, corner radius                                               |
-| Table    | Position, size; each cell's text and its formatting (font, size, bold, italic, underline, colour, alignment), cell fill (solid colour or none), rows and columns added and deleted; merged cells, borders and column widths shown as imported |
+| Object   | Properties                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Text box | Position, size, text, font family, size, weight, style, colour, alignment (horizontal and vertical), line height, letter spacing, outline (width, colour), shadow (offset, blur, colour), padding, fill colour and opacity, corner radius                                                                                                                                                                                                                                                                                        |
+| Image    | Position, size, media reference, fit (contain, cover, stretch), opacity, corner radius                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Shape    | Rectangle, ellipse, line, PowerPoint shapes (geometry shown read-only); fill (solid colour or gradient), stroke (width, colour, dash, arrowheads on open lines), shadow, opacity, corner radius                                                                                                                                                                                                                                                                                                                                  |
+| Table    | Position, size; each cell's text and its formatting (font, size, bold, italic, underline, colour, alignment), cell fill (solid colour or none), rows and columns added and deleted; merged cells, borders and column widths shown as imported. 0.16.0: one Insert and one Delete menu, Merge / Unmerge / Distribute only when they apply, lettered and numbered row and column handles with a menu (mouse and touch), Tab in the last selected cell adds a row, row and column counts and "Split cell…" with counts in the panel |
 
 - Multiple text boxes per slide. The first text box of a song slide is the lyric box and
   is what the lower-third and stage looks read.
@@ -59,6 +59,11 @@ handle, and a turn stored in an imported table is kept and drawn):
   silently missing on the screens. Something pasted that the editor cannot use is left out, and a part of
   the editor that fails to draw shows a message there while the rest of the app, the live controls
   included, keeps working.
+- Selection and grouping (0.16.0): a drag from empty space selects every object wholly inside the box (Shift adds;
+  on an iPad a one-finger drag from empty space), Ctrl/Cmd+A selects every object of the slide; Group (Ctrl/Cmd+G)
+  makes a group of the selection, Ctrl/Cmd+Shift+G ungroups it or takes a member out; a click on a member of the
+  selected group selects it alone, a double-click on its text types, Escape goes back up; a group's corner resize
+  scales its text, lines and shadows with it.
 - Tables are edited cell by cell: a click on the selected table picks a cell (on an iPad, a tap; a
   double-tap opens the cell's text in the panel), a double-click (or Enter) types in it; while typing, Tab
   moves to the next cell and adds a row after the last one, as in PowerPoint; with a cell picked, Tab and the
@@ -134,8 +139,9 @@ object. It fits the windows a church uses, down to a 1024x768 booth PC:
 
 ## Deferred (data model leaves room)
 
-- Auto-shrink to fit, right-to-left text, per-object build animations, vertical text,
-  bulleted lists with per-line styling.
+- Per-object build animations, vertical text.
+- Built since (no longer deferred): auto-shrink to fit (`TextStyle.autofit: 'shrink'`), right-to-left text (bidi
+  paragraph directions, renderer text2d.ts) and bulleted lists with per-line styling (domain bullets.ts).
 
 ## Acceptance
 

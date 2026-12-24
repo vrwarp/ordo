@@ -1,6 +1,7 @@
 import {
   type Compositor,
   type FrameInputs,
+  type GpuAssistCounts,
   opaqueFrom,
   opaqueLive,
   sceneVideoPresent,
@@ -26,12 +27,18 @@ import {
   drawnPx,
   fitRect,
 } from './stacks.ts';
+import { type GpuFence, LEAD_MAX_MS } from './gpu-fence.ts';
+import { isStandInKey } from './picture-contract.ts';
+import type { GpuUpload } from './gpu-upload.ts';
 
 /**
  * Most rounded-rect mask paths kept. A layer holds at most three contents (live, armed, queued), so this
  * covers every scene the five layers can hold plus the one being offered.
  */
 const MASK_CACHE = 16;
+
+/** close-016 leak: memory bitmaps kept waiting for a GPU copy (a layer holds at most a few of them). */
+const PENDING_COPIES = 8;
 
 /**
  * How far (device px) a turned video is first drawn past each edge of its visible rect. Chromium never
@@ -108,11 +115,31 @@ export class Canvas2DCompositor implements Compositor {
   private fwd = new Float64Array(6);
   /** The layers of the last frame: which masks are still held when the cache is full. */
   private held: LayerStack<ImageBitmap>[] | null = null;
+  /** close-016 leak: GPU back-pressure (gpu-fence.ts) and GPU copies of arriving pictures (gpu-upload.ts). */
+  private readonly assist: GpuAssist;
+  /** Memory bitmaps that arrived while the uploader was busy, oldest first (`copyPending`). */
+  private readonly pending: ImageBitmap[] = [];
+  /**
+   * close-016 leak check: each GPU copy the layers may hold (`copies[i]`) and the memory bitmap it was made from
+   * (`originals[i]`), kept until the copy is let go (closed: width 0, `sweep`). A GPU copy dies with the GPU process
+   * (measured: after `Browser.crashGpuProcess` a Canvas 2D window holding only copies stayed black through two GOs);
+   * the memory bitmap does not, so a lost GPU puts it back (`restoreOriginals`), as 0.15.0 held it.
+   */
+  private readonly copies: ImageBitmap[] = [];
+  private readonly originals: ImageBitmap[] = [];
+  /** The GPU was lost: no more copies (the uploader's context is gone); memory bitmaps are held as they came. */
+  private gpuGone = false;
+  /**
+   * close-016 r12: how far ahead of the frame's time its crossfades are drawn: the fence's measured GPU lag (at most
+   * LEAD_MAX_MS; LEAD_MAX_MS until one is measured), so a frame shows the weight of the time it reaches the screen. 0
+   * without a fence (0.15.0).
+   */
+  private lead = 0;
 
   readonly canvas: OffscreenCanvas;
   readonly width: number;
   readonly height: number;
-  constructor(canvas: OffscreenCanvas, width: number, height: number) {
+  constructor(canvas: OffscreenCanvas, width: number, height: number, assist: GpuAssist = NO_ASSIST) {
     this.canvas = canvas;
     this.width = width;
     this.height = height;
@@ -125,6 +152,219 @@ export class Canvas2DCompositor implements Compositor {
     if (!s) throw new Error('2D scratch context unavailable');
     bilinear(s);
     this.sctx = s;
+    this.assist = assist;
+  }
+
+  gpuBusy(): boolean {
+    /* @hot */
+    const f = this.assist.fence;
+    const side = this.assist.side;
+    // Both polled: a signalled sync is let go at once.
+    const a = f?.busy() === true;
+    const b = side?.busy() === true;
+    return a || b;
+  }
+
+  /**
+   * close-016 r12: poll the fences on a frame the engine does not draw (the canvas already shows it), so a frame's GPU
+   * time (`GpuFence.lagMs`) is measured between idle redraws too, before a GO. Holds nothing (no held count); returns
+   * whether the GPU still runs the last marked frame.
+   */
+  gpuPoll(): boolean {
+    /* @hot */
+    // Both polled: a signalled sync is let go at once.
+    const a = this.assist.fence?.running() === true;
+    const b = this.assist.side?.running() === true;
+    return a || b;
+  }
+
+  /**
+   * close-016 r12: how far ahead of its time the next frame's crossfades are drawn (`lead`): the fence's measured GPU
+   * lag of fade frames, at most LEAD_MAX_MS; LEAD_MAX_MS until one is measured; 0 without a live fence (0.15.0). The
+   * compositor golden asks it to draw the frame that reaches the screen at a given time (golden/compositor-page.ts).
+   */
+  fadeLeadMs(): number {
+    /* @hot */
+    const fence = this.assist.fence;
+    // The lag is that of frames that draw a flip or a fade (`GpuFence.fadeLagMs`): an idle redraw's is far shorter.
+    if (fence?.alive !== true) return 0;
+    return fence.fadeMeasured === false ? LEAD_MAX_MS : Math.min(fence.fadeLagMs, LEAD_MAX_MS);
+  }
+
+  /**
+   * close-016 r12: a layer of the frame fades (a crossfade or an in-place fade): the frame is marked as a fade frame
+   * (`GpuFence.fadeLagMs`). Pictures are copied whatever fades (`adopt`): one drawn as it came stays in Chromium's
+   * image cache after it is closed (the leak the copies avoid; holding copies back during fades and GPU frames put arm N
+   * 1080 at 800-810 MB, r12 E1/E2).
+   */
+  private fadesRunning(layers: readonly LayerStack<ImageBitmap>[]): boolean {
+    /* @hot */
+    for (let i = 0; i < layers.length; i++) {
+      const ls = layers[i]!;
+      if (ls.fading || ls.refading) return true;
+    }
+    return false;
+  }
+
+  /**
+   * close-016 leak: fence the work another canvas of this thread queued to make `b` (a picture scaled on receipt,
+   * prescale.ts): new frames wait for it as for the last frame, so that canvas's queue cannot grow behind the frames.
+   */
+  fenceOn(b: ImageBitmap): void {
+    this.assist.side?.mark(b);
+  }
+
+  gpuCounts(): GpuAssistCounts {
+    return {
+      copies: this.assist.upload?.made ?? 0,
+      crops: (this.assist.fence?.crops ?? 0) + (this.assist.side?.crops ?? 0),
+    };
+  }
+
+  adopt(c: StackContent<ImageBitmap>, later = false): void {
+    const u = this.assist.upload;
+    if (!u || this.gpuGone) return;
+    // close-016 r14: only a picture of the uploader's size is copied (`GpuUpload.fits`: its canvas is never resized, a
+    // resize waits on the GPU process); any other is held as it came (0.15.0), never queued for later.
+    // close-016 hold: `later` (another content's flip is due on the next frame, the engine's `flipComing`): the copy
+    // waits in the queue (`copyPending`). A copy uploads the whole picture on the render worker, which waits there while
+    // the GPU is busy (measured: 4.6-8.9 ms at 1920x1080 on 2 pinned CPUs; about 28 ms in CI's S7d failure, the armed
+    // stand-in of the next cue arriving just after the live stand-in's flip), so the flip's frame missed its vsync.
+    // PR 76 nightly (arm L hook): a B1 stand-in is queued, never copied on arrival. A copy uploads the whole bitmap on
+    // the render worker, which waits there while the GPU is busy (44-46 ms each at 1920x1080 on 2 pinned CPUs, one after
+    // another), and the stand-in is what a GO's give-up waits for: its held report must not wait for uploads. Most are
+    // let go within a GO or two (the next stand-in takes the slot, the cue's slide comes) and are then never copied.
+    const urgent = isStandInKey(c.key);
+    if (c.bitmap && u.fits(c.bitmap)) {
+      const g = !later && !urgent && u.ready() ? u.copy(c.bitmap) : null;
+      if (g) {
+        this.keep(g, c.bitmap);
+        c.bitmap = g;
+      } else this.later(c.bitmap);
+    }
+    if (c.over && u.fits(c.over)) {
+      const g = !later && u.ready() ? u.copy(c.over) : null;
+      if (g) {
+        this.keep(g, c.over);
+        c.over = g;
+      } else this.later(c.over);
+    }
+  }
+
+  /** A GPU copy made of `original`: the memory bitmap is kept until the copy is let go (`sweep`). */
+  private keep(copy: ImageBitmap, original: ImageBitmap): void {
+    this.copies.push(copy);
+    this.originals.push(original);
+  }
+
+  /** Close the memory bitmap of every GPU copy let go since (closed: width 0). Allocation free. */
+  private sweep(): void {
+    /* @hot */
+    const cs = this.copies;
+    const os = this.originals;
+    for (let i = cs.length - 1; i >= 0; i--) {
+      if (cs[i]!.width !== 0) continue;
+      os[i]!.close();
+      const last = cs.length - 1;
+      cs[i] = cs[last]!;
+      os[i] = os[last]!;
+      cs.pop();
+      os.pop();
+    }
+  }
+
+  /**
+   * close-016 leak check: the GPU was lost (the uploader's context with it), and every GPU copy with it. Put each
+   * copy's memory bitmap back wherever the layers hold the copy, close the copies, and (`gone`) copy no more: the
+   * window then holds memory bitmaps, as 0.15.0. Returns whether anything held changed (the frame on the screen is
+   * redrawn).
+   */
+  private restoreOriginals(layers: readonly LayerStack<ImageBitmap>[], gone = true): boolean {
+    if (gone) this.gpuGone = true;
+    this.pending.length = 0;
+    const cs = this.copies;
+    const os = this.originals;
+    let changed = false;
+    for (let i = 0; i < cs.length; i++) {
+      const copy = cs[i]!;
+      const orig = os[i]!;
+      if (copy.width === 0) {
+        orig.close();
+        continue;
+      }
+      let n = 0;
+      for (const ls of layers) n += ls.swapBitmap(copy, orig);
+      copy.close();
+      if (n > 0) changed = true;
+      else orig.close();
+    }
+    cs.length = 0;
+    os.length = 0;
+    return changed;
+  }
+
+  /** close-016 leak check, test mode: memory bitmaps kept behind GPU copies still held (counted as held). */
+  keptOriginals(): number {
+    this.sweep();
+    return this.originals.length;
+  }
+
+  /** A memory bitmap to copy once the uploader is ready (the newest PENDING_COPIES; older ones stay as they came). */
+  private later(b: ImageBitmap): void {
+    const q = this.pending;
+    if (q.length >= PENDING_COPIES) q.shift();
+    q.push(b);
+  }
+
+  /**
+   * close-016 leak: copy one memory bitmap that arrived while the uploader was busy, if it is ready, and put the copy
+   * in its place wherever the layers hold it (the memory bitmap kept behind it, `keep`). A bitmap no layer holds any
+   * more (closed, replaced, scaled) is dropped. Called by the engine once a frame, outside the frame's checkpoint; it
+   * first closes the memory bitmaps of copies let go (`sweep`), and on a lost GPU puts the memory bitmaps back
+   * (`restoreOriginals`). Returns true when the frame on the screen must be drawn again (a lost GPU).
+   * close-016 hold: `flipComing` (a flip is due on this frame or the next): only a bitmap that flip shows is copied (its
+   * frame draws it anyway); the others wait in the queue for a frame with no flip due, so no upload delays a flip.
+   */
+  copyPending(f: FrameInputs, flipComing = false): boolean {
+    /* @hot */
+    const u = this.assist.upload;
+    if (!u || this.gpuGone) return false;
+    if (u.lost()) return this.restoreOriginals(f.layers);
+    this.sweep();
+    const q = this.pending;
+    if (q.length === 0 || !u.ready()) return false;
+    let i = 0;
+    while (i < q.length) {
+      const b = q[i]!;
+      let held = false;
+      let shown = false;
+      if (b.width !== 0)
+        for (const ls of f.layers) {
+          if (ls.holdsBitmap(b)) held = true;
+          if (flipComing && ls.flipShowsBitmap(b)) shown = true;
+        }
+      if (held && flipComing && !shown) {
+        i++;
+        continue;
+      }
+      for (let k = i; k < q.length - 1; k++) q[k] = q[k + 1]!;
+      q.pop();
+      if (!held) continue;
+      const g = u.copy(b);
+      if (!g) return false;
+      for (const ls of f.layers) ls.swapBitmap(b, g);
+      this.keep(g, b);
+      return false;
+    }
+    return false;
+  }
+
+  /**
+   * close-016 leak check: before another compositor takes the layers (Canvas 2D to WebGPU, `retryGpu`): put the memory
+   * bitmaps back where the layers hold their GPU copies (closed), so the new compositor holds what survives a GPU loss.
+   */
+  giveBack(f: FrameInputs): void {
+    if (this.copies.length > 0) this.restoreOriginals(f.layers, false);
   }
 
   /**
@@ -151,6 +391,9 @@ export class Canvas2DCompositor implements Compositor {
   draw(f: FrameInputs): void {
     /* @hot */
     this.held = f.layers;
+    const fence = this.assist.fence;
+    // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes.
+    this.lead = this.fadeLeadMs();
     const ctx = this.ctx;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -187,6 +430,13 @@ export class Canvas2DCompositor implements Compositor {
       ctx.fillStyle = this.pixelStyle;
       ctx.fillRect(0, 0, 1, 1);
     }
+    // close-016 leak: fence the frame's GPU work (the engine draws no new frame until it has run). A frame that flips
+    // (drawn whatever the GPU's state, close-016 r12) is fenced in place of an older frame still running; a frame that
+    // flips or draws a fade is marked as such (its GPU time leads the fades, `GpuFence.fadeLagMs`).
+    if (fence) {
+      const flip = f.flipFrame === true;
+      fence.mark(undefined, flip, flip || this.fadesRunning(f.layers));
+    }
   }
 
   private drawLayer(ls: LayerStack<ImageBitmap>, f: FrameInputs): void {
@@ -199,7 +449,8 @@ export class Canvas2DCompositor implements Compositor {
     const liveOn = this.hasSource(live, f);
     const outOn = (inPlace || ls.fading) && this.hasSource(out, f);
     if (!liveOn && !outOn) return;
-    const w = inPlace ? ls.refadeWeight(f.now) : ls.weight(f.now);
+    const at = f.now + this.lead;
+    const w = inPlace ? ls.refadeWeight(at) : ls.weight(at);
     const ctx = this.ctx;
     if (liveOn && outOn) {
       // Mixed in the scratch, within the rect the two sources cover (two sprites: their union).
@@ -520,9 +771,26 @@ export class Canvas2DCompositor implements Compositor {
   }
 
   destroy(): void {
-    /* nothing to release; bitmaps belong to the stacks */
+    // Bitmaps belong to the stacks; the memory bitmaps kept behind GPU copies are this compositor's (a copy the stacks
+    // still hold stays as it is: `giveBack` runs first where the layers go on to another compositor).
+    for (const o of this.originals) o.close();
+    this.copies.length = 0;
+    this.originals.length = 0;
   }
 }
+
+/**
+ * close-016 leak: what a Canvas 2D compositor has of the GPU beyond its context: the fence that holds new frames while
+ * the GPU still runs the last one, and the uploader that makes arriving pictures GPU images. Both null: 0.15.0.
+ */
+export type GpuAssist = {
+  readonly fence: GpuFence | null;
+  readonly upload: GpuUpload | null;
+  /** The fence of the work other canvases of the thread queue for the compositor (`fenceOn`); null without. */
+  readonly side?: GpuFence | null;
+};
+
+export const NO_ASSIST: GpuAssist = { fence: null, upload: null, side: null };
 
 /** Whether the 2x2 part of an affine keeps rects upright (no turn, or a quarter turn; flips allowed). */
 function upright(a: number, b: number, c: number, d: number): boolean {

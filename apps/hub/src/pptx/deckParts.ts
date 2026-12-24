@@ -129,6 +129,32 @@ export async function declaredXml(
   return { total, structure: total - inSlides, slides };
 }
 
+/**
+ * The sizes the deck's central directory declares for `names` (bytes, as a spill counts them against its budget); a
+ * name the deck does not hold is absent. Reads the directory only (every entry is `skip`ped).
+ */
+export async function mediaSizes(
+  deck: string,
+  signal: AbortSignal,
+  names: Iterable<string>,
+): Promise<Map<string, number>> {
+  const want = new Set(names);
+  const out = new Map<string, number>();
+  if (!want.size) return out;
+  await extractZip(deck, {
+    dir: tmpdir(),
+    nested: false,
+    distinct: true,
+    spill: () => false,
+    signal,
+    skip: (path, size) => {
+      if (want.has(path)) out.set(path, size);
+      return true;
+    },
+  });
+  return out;
+}
+
 /** The XML a read would keep, in all (`declaredXml`). */
 export async function declaredXmlBytes(deck: string, signal: AbortSignal): Promise<number> {
   return (await declaredXml(deck, signal)).total;

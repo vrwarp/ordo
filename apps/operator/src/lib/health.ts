@@ -1,4 +1,5 @@
 import type { LiveState } from '@ordo/domain';
+import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
 import type { OutputHealthEntry } from '@ordo/protocol';
 
 export type Dot = 'green' | 'amber' | 'red' | 'grey';
@@ -14,7 +15,7 @@ export function outputDot(h: OutputHealthEntry | undefined, now = Date.now()): D
   return 'green';
 }
 
-export type HealthIssueId = 'fontMissing' | 'fontCoverage' | 'raster' | 'upload' | 'unitsLate';
+export type HealthIssueId = 'fontMissing' | 'fontCoverage' | 'raster' | 'upload' | 'unitsLate' | 'framesOver';
 
 /**
  * Something on an output that does not stop the service but should be looked at (design/27 §13, M7): a
@@ -35,10 +36,49 @@ const BUDGET_1080_RASTER_MS = 10;
 const list = (xs: readonly string[], max = 6) =>
   xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', ');
 
-/** The issues an output reports: missing fonts, characters no font has, and budget alarms. */
-export function outputIssues(h: OutputHealthEntry | undefined): HealthIssue[] {
+/**
+ * d/svc 7 (W46): "Slide 12 of 'Easter'" for cue `cue` of the live state: its playlist item's name (a presentation's
+ * title) and its place among that item's cues; never the slide's text. Undefined when the state does not have it.
+ */
+export function cueWords(s: LiveState | undefined, cue: number): string | undefined {
+  const c = s?.cues[cue];
+  if (!s || !c) return undefined;
+  let n = 0;
+  for (const x of s.cues) {
+    if (x.itemIndex !== c.itemIndex) continue;
+    n++;
+    if (x === c) break;
+  }
+  const item = s.resolved?.playlist.items[c.itemIndex];
+  const title =
+    item?.kind === 'presentation' ? s.resolved?.presentations[item.presentationId]?.title : undefined;
+  return title ? `Slide ${n} of '${title}'` : `Slide ${n}`;
+}
+
+/**
+ * The issues an output reports: missing fonts, characters no font has, and budget alarms. d/svc 7 (W46, with `state`,
+ * `FRAMES_OVER_NOTICE_ON`): a slide too slow to draw while it is live.
+ */
+export function outputIssues(
+  h: OutputHealthEntry | undefined,
+  state?: LiveState,
+  framesOverOn: boolean = FRAMES_OVER_NOTICE_ON,
+): HealthIssue[] {
   if (!h?.connected) return [];
   const out: HealthIssue[] = [];
+  // W46: design/29's table calls it critical; it is a warning here so the top bar shows it (its warnings), and only
+  // while the cue that dropped the frame is live (the count is cumulative; the line does not stay all service).
+  const fo = h.framesOverCue;
+  if (framesOverOn && h.framesOver && fo !== undefined && state?.live === fo) {
+    const words = cueWords(state, fo);
+    if (words)
+      out.push({
+        id: 'framesOver',
+        level: 'warn',
+        label: `${words} was too slow to draw, so a simpler version of it is shown.`,
+        detail: `${h.framesOver} frame(s) past their time budget dropped on this screen; the slide keeps the part it draws at once. A simpler slide (fewer pictures or effects) draws in time.`,
+      });
+  }
   if (h.fontFallbacks?.length)
     out.push({
       id: 'fontMissing',
@@ -95,9 +135,10 @@ export function outputIssues(h: OutputHealthEntry | undefined): HealthIssue[] {
 export function topBarNotes(
   outputs: readonly { id: string; name: string }[],
   health: Record<string, OutputHealthEntry | undefined>,
+  state?: LiveState,
 ): string[] {
   return outputs.flatMap((o) =>
-    outputIssues(health[o.id])
+    outputIssues(health[o.id], state)
       .filter((i) => i.level === 'warn')
       .map((i) => `${o.name}: ${i.label}`),
   );

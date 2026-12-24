@@ -266,7 +266,10 @@ class Thumbs {
     // The worker kind (B3 WordArt): a thumbnail drawn bent and one drawn flat never share a key.
     // A thumbnail drawn with a deck's embedded faces is another picture than the library's (B3).
     const scoped = job.fontScope ? `:scope=${job.fontScope}` : '';
-    return `${slideHash(job.slide)}:${job.bg ?? ''}:${job.look?.id ?? 'authored'}:${job.width}:${this.version}:${this.kind()}${extra}${scoped}`;
+    // 0.16.0 SO-5: a look preview with props (LOOK_PROPS_ON only) is another picture when its logo's picture changes.
+    const logo = job.props?.logoMediaId;
+    const propsKey = job.props ? `:props=${logo ? `${logo}=${job.images[logo] ?? ''}` : ''}` : '';
+    return `${slideHash(job.slide)}:${job.bg ?? ''}:${job.look?.id ?? 'authored'}:${job.width}:${this.version}:${this.kind()}${extra}${scoped}${propsKey}`;
   }
 
   peek(key: string): string | undefined {

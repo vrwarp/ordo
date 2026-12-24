@@ -153,7 +153,8 @@ const pin = (s: Slide, live: string[]) => {
 };
 
 describe('the keys do not move (easyPlan changes what gets a record, never what a picture is)', () => {
-  // `live` is explicit on purpose: these pins must not depend on `liveSet`, which F6 changes (step 2).
+  // `live` is explicit on purpose: these pins must not depend on `liveSet`, which F6 changes (step 2). The keys are
+  // re-recorded at PRERENDER_VERSION 2 (owner 2026-12-24); the stand-by ids and drawn digests are unchanged.
   it('the keys of three fixture slides do not move (a moved key makes every stored picture stale)', () => {
     expect({
       plain: pin(plainSlide(), []),
@@ -161,7 +162,7 @@ describe('the keys do not move (easyPlan changes what gets a record, never what 
       reference: pin(referenceSlide(), []),
     }).toEqual({
       plain: {
-        key: 'b81f265c7353348ca2dc09cfe0442882c10831bb0d5d1765454ff17f6de9ead5',
+        key: 'f22bf819885d09376e30f53d08e1c051c46880f6d30847d021f1ff485ca1449b',
         standby: '321418a87517f3c42fa27cc5ff7111c2230aef8d0d8b98593d7279204eca81da',
         drawn: {
           objects: 20,
@@ -170,7 +171,7 @@ describe('the keys do not move (easyPlan changes what gets a record, never what 
         },
       },
       crowded: {
-        key: '2067db3f67e197307560b780ec91147b713dd59eb836de0b4834b5a411a04e9e',
+        key: '73df9e5e32955a9522bc9fd211cb8abc96a962f167beb80087b6dc19f185cd70',
         standby: '9074a773613130c925625fb8ab2e90ab9f71229274bb350cbc57dcbfdf1bbf13',
         drawn: {
           objects: 302,
@@ -179,7 +180,7 @@ describe('the keys do not move (easyPlan changes what gets a record, never what 
         },
       },
       reference: {
-        key: '26f1da118689a8989379565fe075c3089af04fb00c2cbab95877099601765b65',
+        key: '45c2c8d649a2df6d9b133a95b9ca9b3670415222cb44172c135354dc5a0e4b12',
         standby: '1578cf1b77874fd4084130868eaa221dc07dab5e4f37b94c3bbce09f56bc2cef',
         drawn: {
           objects: 2,

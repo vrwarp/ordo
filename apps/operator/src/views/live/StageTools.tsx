@@ -44,7 +44,14 @@ const TTLS = [
 export function timerText(t: Timer, now: number, timeZone: string): string {
   if (t.spec.kind === 'countdownTo') {
     if (!t.running) return '--:--';
-    return formatDuration(nextTimeOfDay(t.spec.timeOfDay, timeZone, now) - now);
+    // A time that is not one (a state from before the Start button checked it) shows as no time; it never throws,
+    // which took the whole Live page down with it.
+    if (!/^\d{2}:\d{2}$/.test(t.spec.timeOfDay)) return '--:--';
+    try {
+      return formatDuration(nextTimeOfDay(t.spec.timeOfDay, timeZone, now) - now);
+    } catch {
+      return '--:--';
+    }
   }
   if (t.running && t.startedAt !== undefined) return formatDuration(now - t.startedAt);
   return formatDuration(t.elapsedMs ?? 0);
@@ -141,6 +148,16 @@ export function StageTools() {
     ctl?.sendMessage(t, messageTtlMs || undefined);
     setText('');
   };
+  /**
+   * After Enter sent a message or a banner the field gives the focus up: left in it, Space and the arrows typed
+   * and moved the caret instead of moving the slides (the keyboard driver leaves a text field its keys).
+   */
+  const leaveField = () => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.blur();
+  };
+  /** HH:MM, as the timer takes it: the Start button waits for one (an emptied field starts nothing). */
+  const countToValid = /^([01]\d|2[0-3]):[0-5]\d$/.test(countTo);
   const active = state.messages.filter((m) => !m.expiresAt || m.expiresAt > now);
   const countdown = state.timers[SERVICE_COUNTDOWN_TIMER_ID];
   const elapsed = state.timers[MANUAL_ELAPSED_TIMER_ID];
@@ -177,7 +194,9 @@ export function StageTools() {
               style={{ gap: 5 }}
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!text.trim()) return;
                 send(text);
+                leaveField();
               }}
             >
               <input
@@ -334,7 +353,11 @@ export function StageTools() {
                 <button
                   type="button"
                   className="primary small"
+                  disabled={!countToValid}
+                  title={countToValid ? undefined : 'Set the time the service starts first'}
+                  data-countdown-start
                   onClick={() =>
+                    countToValid &&
                     ctl?.timerStart(SERVICE_COUNTDOWN_TIMER_ID, {
                       kind: 'countdownTo',
                       timeOfDay: countTo,
@@ -393,12 +416,15 @@ export function StageTools() {
               style={{ gap: 5 }}
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!lower.trim()) return;
                 ctl?.lowerThird(lower);
+                leaveField();
               }}
             >
               <input
                 className="grow"
                 placeholder="Name or title banner…"
+                maxLength={2000}
                 value={lower}
                 onChange={(e) => setLower(e.target.value)}
               />

@@ -3,7 +3,7 @@ import type { Output } from '@ordo/domain';
 import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { buildChecklist } from '../../lib/checklist.ts';
-import { planLaunch, type ScreenInfo } from '../../lib/screens.ts';
+import { planLaunch, popupsAllowed, type ScreenInfo } from '../../lib/screens.ts';
 import { outputWindows, useLaunch } from '../../services/outputs.ts';
 import { surfaces, useSurfaces } from '../../services/surfaces.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -77,18 +77,9 @@ export function DeviceSetupView() {
   }, []);
 
   const testPopup = () => {
-    try {
-      const w = window.open('about:blank', 'ordo-popup-test', 'width=300,height=200');
-      if (!w || w.closed || typeof w.closed === 'undefined') {
-        setPopupState('blocked');
-      } else {
-        w.close();
-        setPopupState('allowed');
-        toast('Pop-ups are allowed!', 'info');
-      }
-    } catch {
-      setPopupState('blocked');
-    }
+    const allowed = popupsAllowed((name, features) => window.open('about:blank', name, features));
+    setPopupState(allowed ? 'allowed' : 'blocked');
+    if (allowed) toast('Pop-ups are allowed!', 'info');
   };
 
   const requestScreenDetails = async () => {
@@ -229,8 +220,8 @@ export function DeviceSetupView() {
                       </div>
                       {popupState === 'blocked' ? (
                         <div style={{ marginTop: 6, fontSize: 12.5, color: '#fca5a5' }}>
-                          Pop-up windows are blocked. Allow pop-ups for this site in your browser's address
-                          bar, then test again.
+                          Your browser lets this site open only one window at a time, or none. Always allow
+                          pop-ups for this site in your browser's address bar, then test again.
                         </div>
                       ) : (
                         <div className="muted small" style={{ marginTop: 3 }}>

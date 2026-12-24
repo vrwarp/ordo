@@ -1,4 +1,5 @@
 import {
+  canRefit,
   TEXT_OVERFLOW_LABEL,
   TEXT_OVERFLOW_OPTIONS,
   type TextOverflow,
@@ -9,6 +10,7 @@ import {
 import { type ReactNode, useContext } from 'react';
 import { AlignIcon, VAlignIcon } from './AlignIcons.tsx';
 import { ColorField } from './ColorField.tsx';
+import { heldAtStoredFit } from './fitHeld.ts';
 import { Check, Field, NumberField, Select } from './fields.tsx';
 import { FontPicker } from './FontPicker.tsx';
 import { Radios } from './Radios.tsx';
@@ -598,7 +600,7 @@ export function TextStyleEditor(props: {
                   <button
                     type="button"
                     className="small"
-                    disabled={!props.onRefit || !boxes.some((b) => b.fitScale)}
+                    disabled={!props.onRefit || !boxes.some((b) => canRefit(b))}
                     onClick={props.onRefit}
                   >
                     Re-fit text
@@ -606,9 +608,11 @@ export function TextStyleEditor(props: {
                   <span className="muted small">
                     {s.fitScale && boxes.length === 1
                       ? `Shrunk to ${Math.round(s.fitScale.font * 100)} %, kept while the text fits. Re-fit sizes it again from full size.`
-                      : boxes.some((b) => b.fitScale)
-                        ? 'Kept at their sizes while the text fits. Re-fit sizes them again from full size.'
-                        : 'Shrunk as far as the text needs.'}
+                      : boxes.length === 1 && canRefit(s) && heldAtStoredFit(s)
+                        ? 'Drawn at full size, as PowerPoint draws the file. Re-fit sizes it to the box.'
+                        : boxes.some((b) => b.fitScale)
+                          ? 'Kept at their sizes while the text fits. Re-fit sizes them again from full size.'
+                          : 'Shrunk as far as the text needs.'}
                   </span>
                 </div>
               )}
@@ -750,7 +754,11 @@ export function TextStyleEditor(props: {
  * The fallback font of a box: None, or a family of the library (or the one set), for the characters the
  * box's font does not have (a Hebrew, Arabic, Korean or Chinese line in a Latin box).
  */
-function FallbackFontField(props: { label: ReactNode; value: string; onChange: (family: string) => void }) {
+export function FallbackFontField(props: {
+  label: ReactNode;
+  value: string;
+  onChange: (family: string) => void;
+}) {
   const fonts = useLibrary((st) => st.data.fonts);
   const families = fontFamilies(fonts, useContext(DeckSwatchesSource)?.presentation?.id);
   if (props.value && !families.includes(props.value)) families.unshift(props.value);

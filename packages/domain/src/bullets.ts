@@ -87,6 +87,24 @@ export const SYMBOL_TO_UNICODE: ReadonlyMap<number, string> = new Map([
   [0xe0, '\u{25ca}'], // lozenge
 ]);
 
+/**
+ * 0.16.0 N5 (`SYMBOL_RUNS_ON`): Symbol's double arrows, kept apart from `SYMBOL_TO_UNICODE` so a converter with the
+ * switch off maps exactly what 0.15.0 did (`SymbolMapOptions.arrows`).
+ */
+export const SYMBOL_ARROWS: ReadonlyMap<number, string> = new Map([
+  [0xdb, '\u{21d4}'], // left right double arrow
+  [0xdc, '\u{21d0}'], // leftwards double arrow
+  [0xdd, '\u{21d1}'], // upwards double arrow
+  [0xde, '\u{21d2}'], // rightwards double arrow
+  [0xdf, '\u{21d3}'], // downwards double arrow
+]);
+
+/** What a symbol-font mapping reads besides its table. */
+export type SymbolMapOptions = {
+  /** 0.16.0 N5: Symbol's double arrows (`SYMBOL_ARROWS`). Absent: off, 0.15.0's table. */
+  arrows?: boolean;
+};
+
 /*
  * Wingdings 2, Wingdings 3 and Webdings (the bullets of Office themes: 15 of 174 worship decks name Wingdings
  * 2 or 3 in their masters). The codes LibreOffice's unotools fontcvt tables map to a standard character are
@@ -244,7 +262,11 @@ export function isPrivateUse(c: number): boolean {
  * characters above U+00FF are already Unicode and stay. The result is meant to be drawn in the text's
  * font, not the symbol font.
  */
-export function symbolFontChar(fontFamily: string | undefined, char: string): string | null {
+export function symbolFontChar(
+  fontFamily: string | undefined,
+  char: string,
+  opts: SymbolMapOptions = {},
+): string | null {
   const table = symbolTable(fontFamily);
   if (!table) return null;
   let out = '';
@@ -253,13 +275,31 @@ export function symbolFontChar(fontFamily: string | undefined, char: string): st
     if (c >= 0xf020 && c <= 0xf0ff) c -= 0xf000;
     if (c > 0xff) out += isPrivateUse(c) ? '\u{2022}' : ch;
     else if (c === 0x20) out += ' ';
-    else if (c > 0x20) {
-      const mapped = table.get(c);
-      if (mapped) out += mapped;
-      else out += table === SYMBOL_TO_UNICODE && c < 0x7f ? String.fromCharCode(c) : '\u{2022}';
-    }
+    else if (c > 0x20) out += codeIn(table, c, opts) ?? '\u{2022}';
   }
   return out;
+}
+
+/** A code 0x21-0xFF of `table` as Unicode: its entry, a Symbol code below 0x7F as itself, else undefined. */
+function codeIn(table: ReadonlyMap<number, string>, c: number, opts: SymbolMapOptions): string | undefined {
+  const mapped =
+    table.get(c) ?? (opts.arrows && table === SYMBOL_TO_UNICODE ? SYMBOL_ARROWS.get(c) : undefined);
+  if (mapped) return mapped;
+  return table === SYMBOL_TO_UNICODE && c < 0x7f ? String.fromCharCode(c) : undefined;
+}
+
+/**
+ * 0.16.0 N5: the Unicode text of code `code` (0x21-0xFF, the U+F000 offset taken off) of a symbol font, or undefined
+ * when `fontFamily` is not one or its table does not know the code (no '•' stand-in: a run's character is kept).
+ */
+export function symbolFontCode(
+  fontFamily: string | undefined,
+  code: number,
+  opts: SymbolMapOptions = {},
+): string | undefined {
+  const table = symbolTable(fontFamily);
+  if (!table || code <= 0x20 || code > 0xff) return undefined;
+  return codeIn(table, code, opts);
 }
 
 /** An automatic number's label: `n` in an OOXML `ST_TextAutonumberScheme` ('arabicPeriod', ...). */

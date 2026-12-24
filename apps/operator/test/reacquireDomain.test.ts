@@ -1,8 +1,15 @@
 import type { Output } from '@ordo/domain';
+import { initialState } from '@ordo/live-state';
 import type { OutputHealthEntry } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installOutputWindows, type OutputWindows } from '../src/services/outputs.ts';
-import { markLaunched, missingHandles, reacquireMissing, resetReacquire } from '../src/services/reacquire.ts';
+import {
+  fallbackLink,
+  markLaunched,
+  missingHandles,
+  reacquireMissing,
+  resetReacquire,
+} from '../src/services/reacquire.ts';
 import { EMPTY_SETTINGS } from '../src/core/libraryStore.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { useLive } from '../src/state/live.ts';
@@ -90,7 +97,7 @@ describe('re-acquiring output windows in domain mode', () => {
     useLibrary.setState((s) => ({
       data: { ...s.data, settings: { ...EMPTY_SETTINGS, outputs: [out('o1', 1), out('o2', 2)] } },
     }));
-    useLive.setState({ health: {} });
+    useLive.setState({ health: {}, hubConnected: true, authority: 'hub', state: initialState() });
     ctl.core.attachWindow.mockClear();
     ow = installOutputWindows(ctl as never);
   });
@@ -164,6 +171,43 @@ describe('re-acquiring output windows in domain mode', () => {
     expect(await reacquireMissing(false, t0 + 1000)).toBe(0);
     expect(open).not.toHaveBeenCalled();
     expect(await reacquireMissing(false, t0 + 61_000)).toBe(1);
+  });
+
+  it('while this PC runs the service, a key re-acquires every output launched here: no hub is there to report them (bug 3)', async () => {
+    // The operator tab was reloaded with the hub down: it holds no handle, and nothing says a window is connected.
+    markLaunched(true);
+    useLive.setState({
+      health: {},
+      hubConnected: false,
+      authority: 'fallback',
+      state: { ...useLive.getState().state, mode: 'live' },
+    });
+    const t0 = 100_000;
+    expect(missingHandles(t0).ids).toEqual(['o1', 'o2']);
+    expect(fallbackLink(useLibrary.getState().data.settings.outputs, {}, useLive.getState())).toEqual({
+      held: 0,
+      known: 2,
+    });
+    open.mockImplementation(() => outputWindow());
+    expect(await reacquireMissing(false, t0)).toBe(2);
+    expect(ctl.core.attachWindow).toHaveBeenCalledTimes(2);
+    expect(
+      fallbackLink(useLibrary.getState().data.settings.outputs, { o1: true, o2: true }, useLive.getState()),
+    ).toEqual({ held: 2, known: 2 });
+  });
+
+  it('with the hub there, the warning still counts only what the hub reports or this tab holds', () => {
+    markLaunched(true);
+    useLive.setState({
+      health: { o1: connected('o1') },
+      hubConnected: true,
+      authority: 'hub',
+      state: { ...useLive.getState().state, mode: 'live' },
+    });
+    expect(fallbackLink(useLibrary.getState().data.settings.outputs, {}, useLive.getState())).toEqual({
+      held: 0,
+      known: 1,
+    });
   });
 
   it('Relaunch takes over the windows a reload lost before closing and reopening them', async () => {

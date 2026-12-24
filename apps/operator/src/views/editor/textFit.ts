@@ -5,6 +5,7 @@ import {
   textOverflowLabel,
   textOverflowOf,
 } from '@ordo/domain';
+import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
 import {
   type Ctx2D,
   clampBox,
@@ -18,6 +19,7 @@ import {
   type Measurer,
   measurerFor,
 } from '@ordo/renderer';
+import { heldAtStoredFit } from '../../components/fitHeld.ts';
 
 /*
  * The overflow test of the editor (M4 item C; design/27 §11 item 4): whether a text box's text does not fit
@@ -109,12 +111,16 @@ export function overflowingText(objects: readonly SlideObject[], probe?: FitProb
 /**
  * The Object panel's note for a text box whose text does not fit (design/27 §11 item 4), or undefined
  * when it fits or the box is set to clip. A shrink-to-fit box that still overflows has shrunk as far as the
- * engine shrinks. Lines that do not wrap (an imported scrolling line) may need the third way out: shrinking goes
- * by height only.
+ * engine shrinks, but an unedited imported box drawn at the size PowerPoint stored (`heldAtStoredFit`) was not
+ * shrunk by ordo: with `REFIT_HELD_ON` the note offers 'Re-fit text' for it (`canRefit`). A marked box the engine
+ * fitted again (its face a stand-in while `FIT_HOLD_SUBSTITUTES_ON` is off) has the shrunk box's note. Lines that do
+ * not wrap (an imported scrolling line) may need the third way out: shrinking goes by height only.
  */
-export function fitMessage(o: TextObject, probe?: FitProbe): string | undefined {
+export function fitMessage(o: TextObject, probe?: FitProbe, refitHeld = REFIT_HELD_ON): string | undefined {
   const choice = textOverflowOf(o.style);
   if (choice === 'clip' || !textOverflows(o, probe)) return undefined;
+  if (refitHeld && heldAtStoredFit(o.style, probe?.env ?? currentFontEnv()))
+    return 'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.';
   const wrap = o.style.wrap === false ? ', turn on Wrap lines' : '';
   return choice === 'shrink'
     ? `Text does not fit, even shrunk: enlarge the box${wrap} or shorten the text.`

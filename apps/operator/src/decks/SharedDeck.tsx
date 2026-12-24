@@ -11,7 +11,7 @@ import { useLocks } from '../state/slideLocks.ts';
 import { errorText, toast } from '../state/toasts.ts';
 
 /**
- * What a link to one deck opens (ADR 0020), on a phone or a computer, with no PIN: the slides one under the other,
+ * What a link to one deck opens (ADR 0022), on a phone or a computer, with no PIN: the slides one under the other,
  * and their comments. It reads nothing but the link's own routes.
  */
 type Shared = {

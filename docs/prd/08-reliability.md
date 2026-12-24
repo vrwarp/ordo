@@ -26,7 +26,7 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 | Operator tab crashes or is reloaded                            | Outputs keep showing the live cue. Operator reloads from the hub (or from local cache if the hub is down), restores selection, and re-acquires the output windows it launched by their names on the next click (the fallback link button does it at once); Relaunch takes over any it could not reach |
 | Chrome quits                                                   | Reopening Chrome and clicking Launch outputs restores the service in under 15 s                                                                                                                                                                                                                       |
 | Audio device unplugged                                         | Picture continues, audio resumes on reconnect                                                                                                                                                                                                                                                         |
-| Disk full on the NAS                                           | Live state continues (in memory); uploads fail with a clear error                                                                                                                                                                                                                                     |
+| Disk full on the NAS                                           | Live state continues (in memory): every key acts, the operator sees a red banner that the hub cannot save the service, and the hub saves again by itself once there is room. A hub restarted while full starts. Uploads fail with a clear error ([ADR 0019](../adr/0019-full-disk-live-in-memory.md)) |
 
 ## Service cache
 
@@ -44,7 +44,7 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 ## Recovery UX
 
 - Relaunch outputs: one action, under 10 s, keeps last frame where possible.
-- Health dots and a Diagnostics panel with per-output counters and the last 50 log
+- Health dots and a Diagnostics panel with per-output counters and the last 20 log
   lines from each window (carried in the window's health report), exportable as a file for
   bug reports together with the operator's own log.
 - A printed one-page runbook, generated from the docs, with: start of service steps, what

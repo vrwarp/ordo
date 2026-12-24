@@ -1155,6 +1155,17 @@ The container this is built in has no GPU: WebGPU runs on SwiftShader, which che
 compositor golden, the e2e specs) but measures the CPU. Real figures come from the venue's machines, measured
 with their own Chrome:
 
+0.16.0 (d/svc 11, `BENCH_PAGE_ON`, on in the build by the owner's answer of 2026-12-21; `ORDO_BENCH_PAGE=off` turns it
+off for one hub): with the page on,
+the hub serves the browser parts of these steps itself at `/bench/venue` (operate sessions only), and the operator's
+Diagnostics offers "Measure this computer" (only when the hub serves it). The venue's own Chrome opens it from the hub
+and runs, one after another: the machine, display, WebGPU upload and five-layer figures (`venue.page.ts`); the slide
+raster at 1080p and 4K (`slides.page.ts` in a worker, drawn with the hub computer's sans-serif regular and bold faces,
+`/bench/font/regular|bold`: DejaVu Sans or Arial; none found, that part says it is skipped); and the compositor's
+strips, sprites, replace path and live runs (`gpu-venue.page.ts` in a worker, its live runs on canvases the page shows).
+It shows one summary line per part and downloads the whole report as one JSON; no Node, pnpm or checkout on the
+machine. The steps below remain for a machine without a hub.
+
 1. On the machine (the Windows 11 presentation PC with its iGPU; a PC with a discrete GPU; a Mac): Node 22
    and pnpm, a checkout, `pnpm install`, Google Chrome installed. Mains power, other programs closed, the
    venue display connected at its native resolution.
@@ -1200,9 +1211,8 @@ it uploads in strips within its per-frame budget (the strips column). An alpha v
 on each venue GPU (external textures may not keep alpha, design/27 §7.2).
 
 The procedure needs a checkout, Node, pnpm and `pnpm install` on the presentation PC, which is heavy for a
-church's tech. A bench page the hub serves, running `gpu-venue.page.ts` and the slide raster in the output's
-own browser with nothing installed, would replace it; it is a follow-up, not built, so for now the tech
-team runs the procedure once per machine.
+church's tech. The hub's bench page (above, 0.16.0, on by the owner's answer of 2026-12-21) runs `venue.page.ts`,
+`gpu-venue.page.ts` and the slide raster in the venue's own browser with nothing installed.
 
 | Machine                    | GPU | Slide raster p50 / p95 ms at 1080p: photo, lyric, table, scene; at 4K: the same | One full-frame copy, done p50 1080p / 4K | 4K upload in strips per frame p95, CPU / GPU | 4K compose GPU p95: 5 full-frame / sprites / replace | Live 4K: missed, late flips |
 | -------------------------- | --- | ------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | --------------------------- |

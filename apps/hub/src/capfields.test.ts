@@ -340,6 +340,16 @@ describe('playlistRefusal', () => {
       { field: 'item.action', itemId: 'n' },
     ],
     [
+      'a header item added (0.16.0 SO-1: fail closed, as an action item)',
+      with_([...stored.items, { id: 'h', kind: 'header', title: 'Worship' }]),
+      { field: 'item.header', itemId: 'h' },
+    ],
+    [
+      'a presentation item set to show its media on lower thirds (0.16.0 SO-2)',
+      with_([{ ...it1, showMedia: true } as Playlist['items'][0], ...stored.items.slice(1)]),
+      { field: 'showMedia', itemId: 'i1' },
+    ],
+    [
       'a presentation item removed (the plan changes, not show control)',
       with_(stored.items.slice(1)),
       undefined,

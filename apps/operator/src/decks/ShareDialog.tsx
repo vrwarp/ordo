@@ -7,7 +7,7 @@ import { errorText, toast } from '../state/toasts.ts';
 import { savedDeck } from './download.ts';
 import { sharedUrl } from './route.ts';
 
-/** Links to one deck for people without a PIN (ADR 0020). */
+/** Links to one deck for people without a PIN (ADR 0022). */
 type Link = {
   id: string;
   can: 'view' | 'comment';

@@ -18,6 +18,7 @@ import {
   reconcileMessages,
   type ShownMessage,
   type StageText,
+  paragraphDirs,
   stageParagraphs,
   textCss,
 } from './model.ts';
@@ -74,10 +75,18 @@ function useFitText(ref: React.RefObject<HTMLDivElement | null>, baseSize: numbe
 /**
  * Stage text drawn paragraph by paragraph (design/27 §6 "Bands, stage and readable text"): each paragraph
  * is its own block with `dir="auto"` and `unicode-bidi: plaintext` (styles.css `.para`), so it takes its
- * direction from its own first strong character whatever the look's style says. A '\n' between the blocks
+ * direction from its own first strong character whatever the look's style says; a paragraph the slide marks right to
+ * left (0.16.0 SO-4) is `dir="rtl"` with `unicode-bidi: isolate` (`.para[dir="rtl"]`). A '\n' between the blocks
  * keeps the text content as the text (collapsed between blocks, so it draws no extra line).
  */
-export function Paragraphs(props: { text: string; className?: string; richNotes?: boolean }) {
+export function Paragraphs(props: {
+  text: string;
+  className?: string;
+  richNotes?: boolean;
+  /** 0.16.0 SO-4: the slide's explicit right-to-left paragraphs (`StageText.rtl`). */
+  rtl?: readonly boolean[];
+}) {
+  const dirs = paragraphDirs(props.text, props.rtl);
   return (
     <div className={props.className}>
       {stageParagraphs(props.text).map((p, i) => {
@@ -119,7 +128,7 @@ export function Paragraphs(props: { text: string; className?: string; richNotes?
           // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs are positional
           <Fragment key={i}>
             {i > 0 ? '\n' : null}
-            <div className="para" dir="auto">
+            <div className="para" dir={dirs[i] ?? 'auto'}>
               {p}
             </div>
           </Fragment>
@@ -162,7 +171,7 @@ export function TextRegion(props: {
             {t.position ? <span className="pos">{t.position}</span> : null}
           </div>
         ) : null}
-        {t?.text ? <Paragraphs className="lyrics" text={t.text} /> : null}
+        {t?.text ? <Paragraphs className="lyrics" text={t.text} rtl={t.rtl} /> : null}
       </div>
     </div>
   );

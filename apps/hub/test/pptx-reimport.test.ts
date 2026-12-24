@@ -271,6 +271,21 @@ describe('the plan (GET, nothing read but the presentation)', () => {
 });
 
 describe('the merge', () => {
+  it('review editor-1: objects added in ordo and then grouped (origin src ordo) are kept on top, as added ones', () => {
+    // 0.18 ES2 Group gives an origin-less object `{ src: 'ordo', group }`: it is still the volunteer's own.
+    const mine = shape('mine', { fill: { r: 255, g: 0, b: 0, a: 1 }, origin: { src: 'ordo', group: 7 } });
+    const note = text('note', 'Mine too', { origin: { src: 'ordo', group: 7 } });
+    const s0 = native(0, [text('a', 'Welcome', { origin: PPTX })]);
+    s0.objects.push(mine, note);
+    expect(unedited(s0)).toBe(true);
+    const p = presentation([[s0]]);
+    expect(planReimport(p, {}, noTags).slides[0]).toMatchObject({ action: 'regenerate', userObjects: 2 });
+    const f = fresh([[0, [text('A', 'Welcome!')]]], { source: { kind: 'pptx', fileId: DECK } });
+    const m = mergeReimport(p, f, { slideIds: [s0.id], reset: [s0.id] }, noTags);
+    expect(slidesIn(m.p)[0]!.objects.map((o) => o.id)).toEqual(['A', 'mine', 'note']);
+    expect(unedited(slidesIn(m.p)[0]!)).toBe(true);
+  });
+
   it('rebuilds unedited native slides keeping ids, settings and the objects added in ordo on top', () => {
     const user = shape('mine', { fill: { r: 255, g: 0, b: 0, a: 1 } });
     const s0 = native(0, [text('a', 'Welcome', { origin: PPTX })], {

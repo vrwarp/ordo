@@ -148,6 +148,8 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   "WordArt warps". _Update (0.15.0, Addendum H):_ B5-c1 shipped (`PICTURE_SHADOW_ON`); B3a-c1 "outline warp" is built
   (`WARP_OUTLINE_ON`, domain `warpOutline.ts`) but ships OFF by owner decision, pending B3a-c2; the closing round's
   WordArt and composite follow-ups shipped (design/27 M9 "WordArt warps", 0.15.0 as-built note).
+  _Update (0.16.0, ADR 0020):_ B3a-c2 was tried and `WARP_OUTLINE_ON` stays off (bounds not met); judged against
+  PowerPoint for the web in 0.17.0.
 
 ## Addendum G (C1, after 0.14.0): the GO path holds its bound under CPU load
 

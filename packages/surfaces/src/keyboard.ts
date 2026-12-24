@@ -1,4 +1,4 @@
-import type { KeyMap } from '@ordo/domain';
+import type { ActionId, KeyMap } from '@ordo/domain';
 import type { Dispatch } from './types.ts';
 
 type ComboEvent = Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
@@ -47,14 +47,43 @@ export type KeyboardOptions = {
    * default would press or scroll a control (Space, Enter, arrows, Page Up/Down, Home, End) or the key is mapped.
    */
   blocked?: () => boolean;
+  /**
+   * 0.16.0 SO-3: asked for a key the keymap does not map (hot keys of the live item); its action is dispatched
+   * like a mapped one. Never asked for a text input, a dialog or while blocked.
+   */
+  fallback?: (combo: string) => { id: ActionId; arg?: number | string } | null;
+  /**
+   * Whether a service is live (default: always). While one is, only a field one types in keeps its keys: a
+   * checkbox, radio or slider that has the focus because it was just clicked does not, so Space after ticking
+   * "Click = GO" is still GO and the arrows after the Size slider still step (the control keeps its value: the key's
+   * default is prevented). With no service live those controls keep their own keys, so Settings works by keyboard.
+   */
+  live?: () => boolean;
 };
+
+/** Input types nothing is typed into. */
+const NOT_TYPED = /^(checkbox|radio|range|button|submit|reset|image|color|file)$/;
+
+/**
+ * Whether the focused element keeps the keys to itself: a field one types in (an input of a typed kind, a
+ * textarea, editable text) and a list (its arrows choose, Space opens it); with no service live, a checkbox, radio
+ * or slider too. A button never does.
+ */
+function keepsKeys(t: HTMLElement, live: boolean): boolean {
+  if (t.isContentEditable) return true;
+  const tag = t.tagName ?? '';
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag !== 'INPUT') return false;
+  const type = String((t as HTMLInputElement).type ?? 'text').toLowerCase();
+  return !NOT_TYPED.test(type) || (!live && !/^(button|submit|reset|image)$/.test(type));
+}
 
 /** Keys whose browser default presses or scrolls the focused control: kept from the page behind a modal. */
 const BEHIND_MODAL = /^(Space|Enter|NumpadEnter|Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End)$/;
 
 /**
- * Keyboard driver: keydown on window, no debounce; ignores events from text inputs, and while `blocked()` acts on
- * none (a key that reached the page behind a modal is also kept from its browser default).
+ * Keyboard driver: keydown on window, no debounce; ignores events from text inputs and lists (`keepsKeys`), and
+ * while `blocked()` acts on none (a key that reached the page behind a modal is also kept from its browser default).
  */
 export class KeyboardDriver {
   private handler = (e: Event) => this.onKey(e as KeyboardEvent);
@@ -64,10 +93,14 @@ export class KeyboardDriver {
   private map: KeyMap;
   private dispatch: Dispatch;
   private blocked?: () => boolean;
+  private fallback?: KeyboardOptions['fallback'];
+  private live?: () => boolean;
   constructor(map: KeyMap, dispatch: Dispatch, opts: KeyboardOptions = {}) {
     this.map = map;
     this.dispatch = dispatch;
     this.blocked = opts.blocked;
+    this.fallback = opts.fallback;
+    this.live = opts.live;
     this.now = opts.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
     this.repeatIntervalMs = opts.repeatIntervalMs ?? KEY_REPEAT_INTERVAL_MS;
   }
@@ -92,12 +125,10 @@ export class KeyboardDriver {
       if (!keysOff && (BEHIND_MODAL.test(e.code) || this.map[normalizeCombo(e)])) e.preventDefault();
       return;
     }
-    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName ?? '') || keysOff)) {
-      return;
-    }
+    if (t && (keysOff || keepsKeys(t, this.live?.() ?? true))) return;
     if (isModifierOnly(e)) return;
     const combo = normalizeCombo(e);
-    const a = this.map[combo];
+    const a = this.map[combo] ?? (e.repeat ? undefined : this.fallback?.(combo));
     if (!a) return;
     if (e.repeat) {
       if (!REPEATABLE.test(e.code)) {

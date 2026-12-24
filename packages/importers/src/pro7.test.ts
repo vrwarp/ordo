@@ -298,7 +298,8 @@ describe('importPro7', () => {
   it('imports presentations, sections, arrangements, media and playlists from a zip', async () => {
     const files = await readZip(await fixtureZip());
     expect([...files.keys()].some((k) => k.includes('__MACOSX'))).toBe(false);
-    const res = importPro7(files);
+    // 0.15.0's import: PRO7_KEEP_ON and PLAYLIST_HEADERS_ON off (injected; 0.16.0 ships both on, pro7.keep.test.ts).
+    const res = importPro7(files, { keep: false, headers: false });
     expect(res.protoVersion).toMatch(/ProPresenter7-Proto@/);
     expect(res.presentations).toHaveLength(2);
 

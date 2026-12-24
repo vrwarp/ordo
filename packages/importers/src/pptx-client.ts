@@ -23,7 +23,16 @@
  * `logSafe`, and a failure throws (the operator then uploads the deck without a scene, and the hub parses it).
  */
 import type { Presentation } from '@ordo/domain';
-import { newId } from '@ordo/domain';
+import {
+  newId,
+  SVG_DEFAULT_SIZE,
+  SVG_HEAD_BYTES,
+  SVG_MIME,
+  SVG_SCREEN_MAX_BYTES,
+  svgIntrinsicSize,
+  svgRasterSizeFor,
+} from '@ordo/domain';
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import {
   convertDeck,
   type EmittedSlide,
@@ -38,7 +47,8 @@ import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import type { M9Field } from '@ordo/pptx-scene/emit-ctx.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
 import { extensionOf } from '@ordo/pptx-scene/picture.ts';
-import { CONVERTER_VERSION, M9_WRITES, PPTX_SHEETS } from '@ordo/pptx-scene/version.ts';
+import { MAX_LISTED, MAX_SLIDES } from '@ordo/pptx-scene/deck.ts';
+import { CONVERTER_VERSION, M9_WRITES, PPTX_SHEETS, PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import {
   type Converted,
   ImportCore,
@@ -144,6 +154,12 @@ export type PptxClientOptions = {
    * the parse of before, no `embeddedFaces`.
    */
   embeddedFonts?: { decode: FaceDecode; budgetMs?: number };
+  /**
+   * 0.16.0 HD-4: false for a caller with no split-part import (the service-worker demo hub, `demoParse`): the listing
+   * keeps 0.15.0's bound and a deck over 2,000 slides parses its first 2,000, never `SplitHandOver`. Absent:
+   * `PPTX_SPLIT_ON` (with it, such a deck is handed to the hub).
+   */
+  split?: boolean;
   /** Stops the parse between its steps (the operator's deadline also terminates the worker). */
   signal?: AbortSignal;
 };
@@ -427,6 +443,19 @@ function deckFirst(deck: FaceSource | undefined, then: FaceSource | undefined): 
 }
 
 /**
+ * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): a deck listing more than 2,000 slides is not parsed in the browser: the caller uploads
+ * it without a scene and the hub imports it in parts of 2,000 (design/29 B13).
+ */
+export class SplitHandOver extends Error {
+  readonly listed: number;
+  constructor(listed: number) {
+    super(`The deck lists ${listed} slides: the hub imports it in parts`);
+    this.listed = listed;
+    this.name = 'SplitHandOver';
+  }
+}
+
+/**
  * Parse a deck into the scene the hub builds version 1 from (see the module comment). Throws when the deck
  * cannot be read within the bounds: the caller uploads it without a scene and the hub parses it.
  */
@@ -484,9 +513,17 @@ export async function parsePptxScene(
     rasters: 'detect' as const,
     newId,
   };
-  const first = convertDeck(parts, { ...base, range: { from: 0, to: 0 } });
+  // 0.16.0 HD-4: with the split, the listing reads past 2,000 so a longer deck is seen and handed to the hub, which
+  // imports it in parts from the file; the browser never holds more than one part.
+  const split = PPTX_SPLIT_ON && options.split !== false;
+  const first = convertDeck(parts, {
+    ...base,
+    range: { from: 0, to: 0 },
+    ...(split ? { listMax: MAX_LISTED } : {}),
+  });
   const listed = first.listed;
   if (!listed.length) throw new Error('The deck has no slides');
+  if (listed.length > MAX_SLIDES) throw new SplitHandOver(listed.length);
   const scan = scanDeck(openPackage(parts), listed);
   checkAborted(signal);
   onProgress?.(0.25);
@@ -578,6 +615,12 @@ export async function parsePptxScene(
   };
   onProgress?.(1);
   return { scene, zip, sizes, ms: performance.now() - t0 };
+}
+
+/** The size an output draws an SVG at (`svgRasterSizeFor`), from what its root element declares. */
+function svgSize(bytes: Uint8Array): { width: number; height: number } {
+  const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, SVG_HEAD_BYTES));
+  return svgRasterSizeFor(svgIntrinsicSize(head), SVG_DEFAULT_SIZE);
 }
 
 function mimeOfExtension(ext: string): string {
@@ -716,16 +759,26 @@ export async function assemblePptxScene(
       core.warn('picture', `a picture could not be imported: ${logSafe(part)} is not a picture ordo reads`);
       continue;
     }
+    // 0.16.0 N6: an SVG (a blip without a raster) is stored as it is, as the hub stores it (`SVG_BLIP_ON`).
+    const svg = SVG_BLIP_ON && header.format === 'svg';
+    if (svg && bytes.length > SVG_SCREEN_MAX_BYTES) {
+      core.warn('picture', `${logSafe(part)} is an SVG over ${SVG_SCREEN_MAX_BYTES / MiB} MB: not imported`);
+      continue;
+    }
     const key = `${MEDIA_PREFIX}${n++}`;
     const base = part.slice(part.lastIndexOf('/') + 1);
     pictures.set(part, {
       key,
       part,
       bytes: clearExifOrientation(bytes, header),
-      mime: mimeOfExtension(header.format === 'jpeg' ? 'jpg' : header.format || extensionOf(part)),
+      mime: svg
+        ? SVG_MIME
+        : mimeOfExtension(header.format === 'jpeg' ? 'jpg' : header.format || extensionOf(part)),
       name: `${title} – ${logSafe(base, 100)}`.slice(0, 200),
       ...(header.width ? { width: header.width, height: header.height } : {}),
       ...(header.alpha ? { hasAlpha: true } : {}),
+      // As the hub's media item for an SVG without a still: the size an output draws it at, with alpha.
+      ...(svg ? { ...svgSize(bytes), hasAlpha: true } : {}),
     });
     stored.set(part, key);
   }

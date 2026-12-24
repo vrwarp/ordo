@@ -5,6 +5,7 @@ import { drawnBounds, placedBounds } from './geom/bounds.ts';
 import { hasShapeExtras, outlineOf } from './geom/outline.ts';
 import { outlineReach } from './text/stroke.ts';
 import { clampShapeObject, shapeGeometry, shapeReach } from './shape.ts';
+import { glowAroundOutline } from './text/glowOutline.ts';
 
 /**
  * Scene stack: a video playing inside its slide (design/27 §7.2; work split in ../SCENE.md).
@@ -378,7 +379,12 @@ function effectMargin(o: SlideObject): number {
           2 * fin(x.shadow.blur, 0, 1e4, 0) +
           (x.outline?.cast === true ? line : 0),
       );
-    if (x.glow) m = Math.max(m, 2 * fin(x.glow.radius, 0, 1e4, 0));
+    // Judge-40 B (`GLOW_AROUND_OUTLINE_ON`): a text's glow is cast from its outlined letter, the outline's reach further.
+    if (x.glow)
+      m = Math.max(
+        m,
+        2 * fin(x.glow.radius, 0, 1e4, 0) + (x === style && x.outline && glowAroundOutline() ? line : 0),
+      );
     if (x.stroke) m = Math.max(m, fin(x.stroke.width, 0, 1e4, 0));
   }
   if (o.type === 'shape' && (o.geom || o.ends)) m += shapeReach(o, shapeGeometry(o));

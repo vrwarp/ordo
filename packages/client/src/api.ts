@@ -65,7 +65,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 }
 
 let files = `${API_PREFIX}/files/`;
-/** Where files are read from: a page opened by a link to one deck reads them through the link (ADR 0020). */
+/** Where files are read from: a page opened by a link to one deck reads them through the link (ADR 0022). */
 export function setFilesBase(base: string): void {
   files = base;
 }

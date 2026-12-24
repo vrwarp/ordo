@@ -2015,6 +2015,65 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     t.close();
   });
 
+  it.each([true, false])(
+    'd/svc 7 (W46): a frame dropped past its budget is in the health with its cue only when the switch is on (%s)',
+    async (on) => {
+      const t = setup({ framesOverNotice: on });
+      await t.core.start();
+      t.hub.emit('state', stateMsg(slideLive(0)));
+      await tick(30);
+      const job = jobOf(t.toAsset, 0)!;
+      done(t, job.job.key, { frames: { made: 1, over: 1, workBytes: 0 } });
+      await tick(20);
+      const h = t.core.buildHealth();
+      if (on) expect(h).toMatchObject({ framesOver: 1, framesOverCue: 0 });
+      else {
+        expect(h.framesOver).toBeUndefined();
+        expect(h.framesOverCue).toBeUndefined();
+      }
+      t.close();
+    },
+  );
+
+  it('review live-5 (W46): a frame dropped by the armed job names that cue once it is live, never the live one', async () => {
+    const t = setup({ framesOverNotice: true });
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0)));
+    await tick(30);
+    done(t, jobOf(t.toAsset, 0)!.job.key, { frames: { made: 1, over: 0, workBytes: 0 } });
+    const armed = jobOf(t.toAsset, 1)!;
+    expect(armed.role).toBe('armed');
+    done(t, armed.job.key, { frames: { made: 2, over: 1, workBytes: 0 } });
+    await tick(20);
+    let h = t.core.buildHealth();
+    expect(h.framesOver).toBe(1);
+    expect(h.framesOverCue).toBeUndefined();
+    t.hub.emit('state', stateMsg({ ...slideLive(1, 3000), seq: 3 }));
+    await tick(30);
+    h = t.core.buildHealth();
+    expect(h.framesOverCue).toBe(1);
+    t.close();
+  });
+
+  it('review live-6 (W46): End service forgets the dropped frame; a later service never shows it', async () => {
+    const t = setup({ framesOverNotice: true });
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0)));
+    await tick(30);
+    done(t, jobOf(t.toAsset, 0)!.job.key, { frames: { made: 1, over: 1, workBytes: 0 } });
+    await tick(20);
+    expect(t.core.buildHealth().framesOverCue).toBe(0);
+    t.hub.emit('state', stateMsg(liveState({ mode: 'idle', seq: 4 })));
+    await tick(30);
+    // The next service, the same playlist copy (same slide keys) and its cue 0 live again: no notice.
+    t.hub.emit('state', stateMsg({ ...slideLive(0, 9000), seq: 5 }));
+    await tick(30);
+    const h = t.core.buildHealth();
+    expect(h.framesOver).toBe(1);
+    expect(h.framesOverCue).toBeUndefined();
+    t.close();
+  });
+
   it('warms the live playlist’s authored slides in cue order from the live cue, once per playlist', async () => {
     const t = setup();
     await t.core.start();

@@ -11,6 +11,7 @@ import {
 } from '@ordo/renderer/geom/index.ts';
 import { ColorPill, PaintPill, type PaintValue } from '../../components/ColorPicker.tsx';
 import { Select } from '../../components/fields.tsx';
+import { FieldHome } from '../../components/fieldTag.ts';
 import { useEditorTools } from './editorTools.ts';
 
 /*
@@ -31,7 +32,18 @@ import { useEditorTools } from './editorTools.ts';
 /** ObjectPanel's update of the selected object: one change, coalesced with others of the same `key`. */
 export type SetObject = (fn: (x: SlideObject) => SlideObject, key?: string) => void;
 
-type Props = { o: ShapeObject; disabled: boolean; set: SetObject };
+type Props = {
+  o: ShapeObject;
+  disabled: boolean;
+  set: SetObject;
+  /**
+   * ed1 EO-2: names the stored path a control writes inside the options panel (`useFieldTag`, read by the caller:
+   * these views are plain functions the tests call directly, so they read no context themselves).
+   */
+  tag?: (path: string) => string | undefined;
+};
+
+const noTag = (): undefined => undefined;
 
 /** Apply a shape patch through the panel's `set` (an object of another type is left alone). */
 function patch(set: SetObject, fn: (s: ShapeObject) => ShapeObject, key?: string): void {
@@ -364,7 +376,7 @@ export function adjustText(v: number): string {
 const SHAPES = ['rect', 'ellipse', 'line'] as const;
 
 /** The legacy shape picker, or the stored PowerPoint geometry, read-only (design/27 §11). */
-export function ShapeGeometryField({ o, disabled, set }: Props) {
+export function ShapeGeometryField({ o, disabled, set, tag = noTag }: Props) {
   const info = geomInfo(o);
   if (!info)
     return (
@@ -372,6 +384,7 @@ export function ShapeGeometryField({ o, disabled, set }: Props) {
         label="Shape"
         value={o.shape}
         options={SHAPES}
+        field={tag('shape')}
         disabled={disabled}
         onChange={(shape) => patch(set, (s) => ({ ...s, shape }))}
       />
@@ -416,7 +429,7 @@ export function ShapeGeometryField({ o, disabled, set }: Props) {
  * Unified single-row Figma-style Fill property:
  * `[Fill]  [PaintPill: Solid | Linear | Radial]  [−]` (or `[+]` when fill is None).
  */
-export function ShapeFillFields({ o, disabled, set }: Props) {
+export function ShapeFillFields({ o, disabled, set, tag = noTag }: Props) {
   const kind = fillKind(o);
   const paintVal: PaintValue = o.gradient
     ? { kind: 'gradient', gradient: o.gradient }
@@ -442,7 +455,12 @@ export function ShapeFillFields({ o, disabled, set }: Props) {
   };
 
   return (
-    <div className="prop-line" data-fill-kind={kind} data-gradient={o.gradient?.kind}>
+    <div
+      className="prop-line"
+      data-fill-kind={kind}
+      data-gradient={o.gradient?.kind}
+      data-field={tag('fill')}
+    >
       <span className="prop-line-label">Fill</span>
       {kind !== 'none' ? (
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
@@ -487,51 +505,54 @@ const QUICK_DASHES: ReadonlyArray<{ dash: LineDash; glyph: string; title: string
 ];
 
 /** The line's dash and, on an open outline, its arrowheads (shown when Stroke is active). */
-export function ShapeLineFields({ o, disabled, set }: Props) {
+export function ShapeLineFields({ o, disabled, set, tag = noTag }: Props) {
   const curDash = o.dash ?? 'solid';
   const openOutline = hasOpenOutline(o);
   const nonQuickDash = !QUICK_DASHES.some((q) => q.dash === curDash);
 
   return (
     <div className="col" style={{ gap: 6 }}>
-      <div className="ed-seg-bar" role="group" aria-label="Quick dash style">
-        {QUICK_DASHES.map((d) => (
-          <button
-            key={d.dash}
-            type="button"
-            className={`small${curDash === d.dash ? ' on' : ''}`}
-            disabled={disabled}
-            title={d.title}
-            aria-label={d.title}
-            onClick={() => patch(set, (s) => withDash(s, d.dash))}
-          >
-            {d.glyph}
-          </button>
-        ))}
-      </div>
-      <details className="ed-collapsible" open={nonQuickDash || openOutline || undefined}>
-        <summary>All dash patterns</summary>
-        <div style={{ paddingTop: 6 }}>
-          <Select
-            label="Dash"
-            value={curDash}
-            options={DASHES}
-            disabled={disabled}
-            onChange={(dash) => patch(set, (s) => withDash(s, dash))}
-          />
+      {/* ed1 EO-2b: the quick buttons and the full list below them are one home for the dash. */}
+      <FieldHome field={tag('dash')}>
+        <div className="ed-seg-bar" role="group" aria-label="Quick dash style">
+          {QUICK_DASHES.map((d) => (
+            <button
+              key={d.dash}
+              type="button"
+              className={`small${curDash === d.dash ? ' on' : ''}`}
+              disabled={disabled}
+              title={d.title}
+              aria-label={d.title}
+              onClick={() => patch(set, (s) => withDash(s, d.dash))}
+            >
+              {d.glyph}
+            </button>
+          ))}
         </div>
-      </details>
+        <details className="ed-collapsible" open={nonQuickDash || openOutline || undefined}>
+          <summary>All dash patterns</summary>
+          <div style={{ paddingTop: 6 }}>
+            <Select
+              label="Dash"
+              value={curDash}
+              options={DASHES}
+              disabled={disabled}
+              onChange={(dash) => patch(set, (s) => withDash(s, dash))}
+            />
+          </div>
+        </details>
+      </FieldHome>
       {openOutline && (
         <>
-          <ArrowFields o={o} side="head" disabled={disabled} set={set} />
-          <ArrowFields o={o} side="tail" disabled={disabled} set={set} />
+          <ArrowFields o={o} side="head" disabled={disabled} set={set} tag={tag} />
+          <ArrowFields o={o} side="tail" disabled={disabled} set={set} tag={tag} />
         </>
       )}
     </div>
   );
 }
 
-function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
+function ArrowFields({ o, side, disabled, set, tag = noTag }: Props & { side: EndSide }) {
   const end = o.ends?.[side];
   const type = end?.type ?? 'none';
   const size = arrowSize(end);
@@ -543,7 +564,7 @@ function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
         ]
       : ARROW_SIZES;
   return (
-    <div className="row wrap" data-arrow={side}>
+    <div className="row wrap" data-arrow={side} data-field={tag(`ends.${side}`)}>
       <Select
         label={side === 'head' ? 'Start arrowhead' : 'End arrowhead'}
         value={type}
@@ -567,9 +588,9 @@ function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
 }
 
 /** Single-row Figma-style Shadow property: `+` to add outer shadow, `ColorPill + −` when active. */
-export function ShapeShadowField({ o, disabled, set }: Props) {
+export function ShapeShadowField({ o, disabled, set, tag = noTag }: Props) {
   return (
-    <div className="prop-line" data-has-shadow={!!o.shadow}>
+    <div className="prop-line" data-has-shadow={!!o.shadow} data-field={tag('shadow')}>
       <span className="prop-line-label">Shadow</span>
       {o.shadow ? (
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>

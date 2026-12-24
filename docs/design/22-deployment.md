@@ -29,7 +29,7 @@ resolving to the NAS and on a wildcard certificate covering them.
 ```yaml
 services:
   ordo-hub:
-    image: vrwarp/ordo-hub:v0.1.0
+    image: vrwarp/ordo-hub:sha-78cd411 # a published tag; see deploy/README, section 3
     container_name: ordo-hub
     restart: unless-stopped
     environment:

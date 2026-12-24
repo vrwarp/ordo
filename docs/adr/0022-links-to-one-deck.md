@@ -1,4 +1,4 @@
-# ADR 0020: A link opens one deck to someone without a PIN
+# ADR 0022: A link opens one deck to someone without a PIN
 
 Amends [ADR 0010](0010-security-public-hub.md), which let in PINs and output tokens only.
 

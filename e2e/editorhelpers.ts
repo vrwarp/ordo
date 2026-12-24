@@ -298,11 +298,58 @@ export async function wholeSettled(page: Page, timeout = 30_000): Promise<Editor
 export const SECOND_PRESS_MS = 450;
 
 /** Sign in on the operator of `port` and open the editor on presentation `id`, its first slide shown. */
-export async function openEditor(page: Page, port: number, id: string): Promise<void> {
+/**
+ * Every ed1 editor switch off for one window (`?edopts=-name,...`, operator editorOptions.ts `windowOptions`): the
+ * 0.15.0 editor, as a spec written for it walks it. 0.16.0 ships EO-1..EO-9 on, so such a spec opens the editor with
+ * this (its walk is the explicit-off path); the shipped panel and bars are walked by editor-options.spec.ts and the
+ * on-variants of editor-wordart.spec.ts.
+ */
+export const ED1_OFF = [
+  'sliders',
+  'panel',
+  'shadowAngle',
+  'themeReset',
+  'multiPanel',
+  'kindRules',
+  'fixes',
+  'textEffectsMenu',
+  'paintTabs',
+  'editLayer',
+  'gridBatch',
+]
+  .map((n) => `-${n}`)
+  .join(',');
+
+/**
+ * The ed1 switches the 0.16.0 close turned on (owner 2026-12-21T08:40Z) off for one window: the options panel and
+ * Reset to theme stay as the build has them. The editor of d/ed1's head (fa13fbc7), which the specs edited with the
+ * Look cuts walk; ED1_OFF goes on to 0.15.0's.
+ */
+export const ED1_CLOSE_OFF = [
+  'sliders',
+  'shadowAngle',
+  'multiPanel',
+  'kindRules',
+  'fixes',
+  'textEffectsMenu',
+  'paintTabs',
+]
+  .map((n) => `-${n}`)
+  .join(',');
+
+export async function openEditor(
+  page: Page,
+  port: number,
+  id: string,
+  opts: { edopts?: string } = {},
+): Promise<void> {
   await login(page, opOrigin(port));
-  await page.evaluate((pid) => {
-    location.hash = `#/edit/${encodeURIComponent(pid)}`;
-  }, id);
+  if (opts.edopts !== undefined)
+    await page.goto(`${opOrigin(port)}/?edopts=${opts.edopts}#/edit/${encodeURIComponent(id)}`);
+  else
+    await page.evaluate((pid) => {
+      location.hash = `#/edit/${encodeURIComponent(pid)}`;
+    }, id);
   await editorReady(page, id);
 }
 
@@ -333,6 +380,27 @@ export async function frames(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
   );
+}
+
+/**
+ * 0.16.0 `OPTIONS_PANEL_ON` (on in the build): open a group of the Object panel (Look, Arrange, Advanced fold; Content
+ * is open by default) when it is shown closed, by a click on its header as a person would.
+ */
+export async function openPanelGroup(
+  page: Page,
+  group: 'content' | 'look' | 'arrange' | 'advanced',
+): Promise<void> {
+  const head = page.locator(`[data-options-panel] [data-fold-group="${group}"] > .fold-head`).first();
+  await head.waitFor({ state: 'visible' });
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  await page.waitForFunction(
+    (g) =>
+      document
+        .querySelector(`[data-options-panel] [data-fold-group="${g}"] > .fold-head`)
+        ?.getAttribute('aria-expanded') === 'true',
+    group,
+  );
+  await frames(page);
 }
 
 /** The screen point of a logical slide point (1920x1080) on the editor's canvas. */

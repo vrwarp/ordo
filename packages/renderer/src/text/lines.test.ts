@@ -3,6 +3,7 @@ import { DEFAULT_LYRIC_STYLE, type TextObject, type TextPara, type TextStyle } f
 import { LEGACY_FONT_ENV } from './fonts.ts';
 import { itemize } from './itemize.ts';
 import { layoutBox } from './lines.ts';
+import { setFitSwitches } from './fitSwitches.ts';
 import { FIT_SLACK_PX } from './office.ts';
 import { clampTextObject, drawRichText, layoutRich } from './rich.ts';
 import { prepare } from './segments.ts';
@@ -396,12 +397,23 @@ describe('trailing whitespace and line ends (LibreOffice 24.2, measured)', () =>
       expect(heights(office('ab\n\ncd', p15))).toEqual([36, 24, 36]);
       // LibreOffice's spacing scale (the search's) shrinks proportional and exact spacing, not single
       // spacing: in 41 px the 21.6 + 24 px of the text do not fit, 0.9 x 21.6 + 24 do (0.5 mm of slack).
+      // (LibreOffice's k as measured: the 0.16.0 fit floor injected off.)
       const shrink = { lineModel: 'office' as const, lineHeight: 1.2, autofit: 'shrink' as const };
       const paras9 = [{ lineSpacing: 0.9 }, { soft: true }];
-      const search = layout(obj('ab\n', shrink, { paras: paras9, ...box(200, 41) }));
-      expect(search.spacingScale).toBe(0.9);
-      expect(search.lines[0]!.height).toBeCloseTo(21.6 * 0.9, 9);
-      expect(search.lines[1]!.height).toBe(24);
+      const restore = setFitSwitches({ fitFloor: false });
+      try {
+        const search = layout(obj('ab\n', shrink, { paras: paras9, ...box(200, 41) }));
+        expect(search.spacingScale).toBe(0.9);
+        expect(search.lines[0]!.height).toBeCloseTo(21.6 * 0.9, 9);
+        expect(search.lines[1]!.height).toBe(24);
+      } finally {
+        restore();
+      }
+      // With the floor (on, the default) k never takes the 90 % line below 90 %: the font shrinks instead.
+      const floored = layout(obj('ab\n', shrink, { paras: paras9, ...box(200, 41) }));
+      const F = floored.lines[0]!.segs[0]!.sizePx;
+      expect(floored.lines[0]!.height).toBeCloseTo(1.2 * F * 0.9, 9);
+      expect(floored.lines[1]!.height).toBeCloseTo(1.2 * F, 9);
     });
 
     it("at PowerPoint's stored scale, its lnSpcReduction is subtracted from every line's proportion", () => {

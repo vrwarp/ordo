@@ -32,3 +32,16 @@ export function sectionTone(label: string, short?: string): SectionTone {
   if (/verse|stanza|\bv\d*\b/.test(s)) return TONES.verse!;
   return TONES.default!;
 }
+
+/**
+ * 0.16.0 SO-3: a section's own colour (a ProPresenter group colour, `Section.color`) as its tone; the text is
+ * white or near-black by the colour's luminance. Absent: undefined (the label's tone stands).
+ */
+export function sectionColorTone(
+  c: { r: number; g: number; b: number } | undefined,
+): SectionTone | undefined {
+  if (!c) return undefined;
+  const lum = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+  const bg = `rgb(${c.r},${c.g},${c.b})`;
+  return { bg, fg: lum > 0.55 ? '#111827' : '#f9fafb', border: bg };
+}

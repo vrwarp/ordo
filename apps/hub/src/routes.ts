@@ -183,6 +183,13 @@ const PptxReimportBody = z
  * the stored `PptxRenderer` is not widened, and native imports record `source.native` instead.
  */
 export const DocumentImportRenderer = z.enum(['native', 'libreoffice', 'pptx-preview']);
+/**
+ * 0.16.0 HD-6 (design/27 M8 exit): a 'pptx-preview' request imports natively. The retirement gate (native >=
+ * pptx-preview on every worship feature row and >= 95% native class) was met in deepen 2 (99.9 % native); on in 0.16.0
+ * (owner 2026-12-21T08:40Z, the track's recommendation), switch only: the pptx-preview code and dependency stay. Off =
+ * 0.15.0 (a hub's `HubConfig.pptxPreviewRetired`, tests only).
+ */
+export const PPTX_PREVIEW_RETIRED = true;
 export type DocumentImportForm = {
   renderer: z.infer<typeof DocumentImportRenderer>;
   /** The native import's options; only the fields that were sent. */
@@ -244,10 +251,15 @@ export function documentKind(
 }
 
 /** `POST /import/document`'s form fields; an unknown value is refused (400), absent fields are defaults. */
-export function documentImportForm(fields: Readonly<Record<string, string>>): DocumentImportForm {
+export function documentImportForm(
+  fields: Readonly<Record<string, string>>,
+  retired: boolean = PPTX_PREVIEW_RETIRED,
+): DocumentImportForm {
   const own = (k: string) => (Object.hasOwn(fields, k) ? fields[k] : undefined);
   const renderer = DocumentImportRenderer.safeParse(own('renderer') || 'native');
   if (!renderer.success) throw badRequest('renderer must be native, libreoffice or pptx-preview');
+  // HD-6: retired, a 'pptx-preview' request (an old client's) is still accepted and imports natively.
+  if (retired && renderer.data === 'pptx-preview') renderer.data = 'native';
   const options: PptxImportOptions = {};
   for (const key of ['extendBackgrounds', 'transitionSounds'] as const) {
     const v = own(key);
@@ -621,6 +633,8 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
     mode: live.state.mode,
     // Whether the hub makes use of pictures of heavy slides ('on' | 'off': a state, no tool and no version).
     prerender: ctx.cfg.prerender.on ? 'on' : 'off',
+    // ADR 0019: false while the live state could not be saved (the disk is full) and the service runs in memory.
+    liveSaved: live.storage().ok,
     ...ctx.healthExtra?.(),
   }));
 }
@@ -843,7 +857,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     if (b.operatePin) await auth.changePin('operate', b.operatePin, keep);
     if (b.editPin) {
       await auth.changePin('edit', b.editPin, keep);
-      // As it ends every phone: links to a deck are doors the edit PIN opened (ADR 0020).
+      // As it ends every phone: links to a deck are doors the edit PIN opened (ADR 0022).
       sharing.endAllLinks();
     }
     return { ok: true };
@@ -951,7 +965,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('DELETE', '/presentations/:id/comments/:comment', 'edit', 'full', async (req) =>
     sharing.removeComment(deckOf(req), params(req).comment!),
   );
-  // Links to one deck (ADR 0020), made and ended by an editor.
+  // Links to one deck (ADR 0022), made and ended by an editor.
   route('GET', '/presentations/:id/links', 'edit', 'full', async (req) => sharing.links(deckOf(req)));
   route('POST', '/presentations/:id/links', 'edit', 'full', async (req, reply) =>
     reply.code(201).send(sharing.createLink(deckOf(req), validate(LinkBody, req.body))),
@@ -1545,7 +1559,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // How a PowerPoint is imported (optional form fields): editable slides unless pictures are asked for.
     let form: DocumentImportForm;
     try {
-      form = documentImportForm(fields);
+      form = documentImportForm(fields, hub.cfg.pptxPreviewRetired ?? PPTX_PREVIEW_RETIRED);
     } catch (e) {
       await cleanupFiles();
       throw e;

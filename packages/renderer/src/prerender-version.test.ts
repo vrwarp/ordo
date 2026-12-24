@@ -42,6 +42,8 @@ const NOT_PIXELS: Record<string, string> = {
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
   'engine.ts': 'the render engine: the frame loop that presents the live layers on a screen',
   'gpu.ts': 'the WebGPU presenter',
+  'gpu-fence.ts': 'GPU back-pressure of the Canvas 2D presenter (close-016 leak)',
+  'gpu-upload.ts': 'GPU copies of the pictures the Canvas 2D presenter holds (close-016 leak, same pixels)',
   'go-counter.ts': 'the GO counter shared by the output link and render workers (O46, presentation)',
   'frame-ring.ts': 'the output frame ring (presentation)',
   'health.ts': 'telemetry',
@@ -88,7 +90,7 @@ const LIMITS = { LOGICAL_WIDTH, LOGICAL_HEIGHT, TABLE_LIMITS, DECOR_LIMITS };
  * branch and says so in its notes.
  */
 const RECORDED = {
-  version: 1,
+  version: 2,
   // shape-raster-2 (same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampOrigin` copies the optional provenance field `raster` of
   // an object's origin; an origin is never drawn, so no pixel moves (the renderer, text and clamp tests pass unchanged). The
   // branch's own recorded value yielded to the integrator's at the merge; the integrator records the merged digest right after.
@@ -329,6 +331,230 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
+  // d/svc item 5a (0.16.0, `CHARTS_AHEAD_ON`; same pixels, PRERENDER_VERSION unchanged): chart/draw.ts takes the marks
+  // from a memo (`chartMarks`, keyed by the clamped chart data, its box size, the font generation and font strings)
+  // that chart/warm.ts's warmers fill ahead of the draw turn; the marks are `layoutChart`'s own, measured with the same
+  // font strings in the same realm, and painted by the same calls (chart/warm.test.ts compares every painting call).
+  // Off, every draw lays out as before. index.ts registers the warmer; warm.ts is new (no drawing of its own).
+  // 0.16.0 BT1 letter spacing on bent text (same PRERENDER_VERSION, keyed by warpSpacing): text/warp-core.ts measures
+  // each run's ink at that run's own letter spacing and keys a run's cuts by its spacing, and text/warp.ts passes
+  // WARP_SPACING_ON (on in 0.16.0, owner 2026-12-21T08:40Z) to the painter. With the switch off the painter's calls
+  // are 0.15.0's (warp.calls.test.ts unchanged); with it on only a warped text with a non-zero spacing draws differently, and its picture key carries
+  // warpSpacing: 1 (@ordo/domain drawnPart), so no stored picture is reused for it. Recorded on d/fx.
+  // 0.16.0 BT2 the Boxed look on bent text (same PRERENDER_VERSION, keyed by warpBox): text/paint.ts paintRich takes the
+  // fill box from the painter's optional box hook when it has one (GlyphPainter.box); the warp painter has one only
+  // while WARP_BOX_ON (on in 0.16.0) is on (text/warp-core.ts warpedBox: the rectangle bounding the warped glyphs'
+  // ink, from a mask of the fill pass where a canvas can be made, grown by the flat box's insets). Off, no painter has the hook and
+  // every object draws 0.15.0's calls; on, only a warped Boxed text draws differently and its picture key carries
+  // warpBox: 1. Recorded on d/fx.
+  // 0.16.0 BT3 B3a-c2 experiments (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts gains rasterLineBox
+  // (pure) and an injected line-box rule for the outline path (makeWarpPainter lineBox: 'raster', 'half' or 'inner';
+  // default and glue: the exact box of C3 X2), read only by the probe; WARP_OUTLINE_ON stays off (every candidate moved
+  // warp x box ink boxes the wrong way; numbers in the track notes). With no rule injected the painter draws the same
+  // calls. Recorded on d/fx.
+  // 0.16.0 FX1 picture shadow skipped under opaque pixels (same pixels, PRERENDER_VERSION unchanged): effects.ts clips a
+  // shape's shadow and glow layers out of EffectSource.opaque (a device rect inset by 1 px) where the shape is drawn
+  // over them at full alpha, source over; picture-effects.ts sets it for a prepared bitmap marked fully opaque, drawn at
+  // opacity 1 under an axis-aligned transform; picture.ts reads a prepared target's pixels once for that mark. All only
+  // while SHADOW_SKIP_OPAQUE_ON (on in 0.16.0; useShadowSkip injects it off). The skipped pixels are covered by opaque ones: frames
+  // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
+  // 0.16.0 FX3 soft edge resized reuses the cut picture (same pixels, PRERENDER_VERSION unchanged): effects.ts body
+  // keeps a soft-edged isolated draw's cut body under EffectSource.bodyKey (the transform and rect added) and copies it
+  // 1:1 into the empty sprite, and picture-effects.ts sets bodyKey for a picture drawn from its source; only while
+  // SOFT_EDGE_FAST_ON (off; useSoftEdgeFast injects it). A 1:1 copy onto an empty sprite is the drawn pixels: frames
+  // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
+  // 0.16.0 SO-2 item media (same pixels, PRERENDER_VERSION unchanged): defaults.ts makes LOOK_LOWER_THIRD's media
+  // layer `{ visible: false, itemMedia: true }` only under ITEM_MEDIA_ON (off: `{ visible: false }` as 0.15.0). Looks are
+  // not part of a picture (a picture is drawn with no look), so no slide pixel moves. Recorded in the same commit.
+  // 0.16.0 HD-2 vertical table cells (same pixels, PRERENDER_VERSION unchanged): table/model.ts `cellTurn`,
+  // table/layout.ts and table/draw.ts turn a `vert`/`vert270` cell's text a quarter only under TABLE_VERT_ON (off:
+  // `cellTurn` is undefined for every cell and every branch takes 0.15.0's path). With the switch on, a stored table
+  // with such cells exists only from an import under the switch (before, such tables were residual art), so no
+  // stored picture's pixels move. table/vert.off.test.ts pins the off side. Recorded in the same commit.
+  // 0.16.0 track ET6 (roadmap 0.18 progress look; PRERENDER_VERSION unchanged), recorded on its branch (d/ed2):
+  // chart/draw.ts draws a chart shape's own `shadow` under its marks behind PROGRESS_LOOK_ON (`@ordo/domain/
+  // progressLook.ts`, now digested; chart/index.ts passes it as the host's `shadow`), and chart/reach.ts grows a
+  // shadowed chart's reach by the offset and 1.5 x the blur. Only a chart shape with `shadow` draws differently; no
+  // released build wrote one (0.15.0's editor never set a chart's shadow). With the switch on such a shape's drawn
+  // part carries `chartShadow: 1` (domain `drawnPart`, hub `sigMarks`), so a picture drawn without the shadow never
+  // matches its key; off, the drawer's calls are those of a chart without a shadow (chart/draw.test.ts). The
+  // integrator records the merged digest.
+  // EP-4 (0.16.0, ed1; same pixels, PRERENDER_VERSION unchanged): canvases released after use; no drawing change.
+  // canvas-release.ts `releaseCanvas` sets a scratch canvas's width to 0 once the renderer lets go of it (a frame's
+  // scratch evicted, dropped, over budget or done after its bitmap is taken; a unit's scratch after its last band; a
+  // composite unit's effect layer after its last band is copied; a thumbnail's own canvas after its bitmap), behind
+  // RELEASE_CANVASES_ON (on in 0.16.0; see the close note below). A speed-up, same version: no released canvas is read again
+  // (canvas-release.test.ts).
+  // Integration 0.16.0 (c/integrate; same pixels, PRERENDER_VERSION unchanged): the merged d/svc, d/fx, d/imp, d/ed2
+  // and d/ed1 sources, every change described by the notes above, plus one each note leaves unsaid: index.ts re-exports
+  // chart/warm.ts's switch and warmers (`CHARTS_AHEAD_ON`, `chartWarmers`, `chartsAheadOn`, `setChartsAhead`; d/svc 5a)
+  // for the asset worker, an export and no drawing. The switch modules the drawers read (`@ordo/domain` fx016.ts,
+  // progressLook.ts, serviceOrder.ts) are not in EXTRA, as adjWide.ts is not: each switch that moves a pixel is in the
+  // picture key (`drawnPart`), so the ET6 note's "now digested" means keyed, not listed here. Review tests-1 corrected
+  // this for TABLE_VERT_ON (`@ordo/domain` tableVert.ts, read by table/model.ts `cellTurn`): it was not keyed, and
+  // 0.15.0's schema already stores `vert` cells (drawn horizontally), so the HD-2 note's "such tables exist only from
+  // an import under the switch" does not hold. A table with a `vert` / `vert270` cell now carries `tableVert: 1` in
+  // its drawn part while the switch is on (domain `drawnPart`, hub `sigMarks`), so a picture baked with the switch off
+  // is never reused for the turned drawing.
+  // 0.16.0 review live-1 (same pixels, PRERENDER_VERSION unchanged): clamp.ts clampLook keeps a look's media
+  // `itemMedia: true` under ITEM_MEDIA_ON (off: the 0.15.0 `{ visible }` copy), so planFrame's mediaShown can see it.
+  // Looks are not part of a picture (a picture is drawn with no look), so no slide pixel moves.
+  // 0.16.0 review live-9 (HD-2; same pixels off, PRERENDER_VERSION unchanged): table/layout.ts lays a turned cell
+  // again across its final row height when another cell grew the row. Only under TABLE_VERT_ON (off: no cell turns
+  // and every branch is 0.15.0's).
+  // 0.16.0 review editor-6 (BT2; same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts memoises the Boxed
+  // look's box by device scale (at most four), so a draw at another scale first never sets a later draw's box. Only
+  // under WARP_BOX_ON (on in 0.16.0; off: no painter has the box hook); a picture is drawn at one scale, so its pixels are those of a
+  // fresh draw at that scale either way.
+  // 0.16.0 deepen (HD-2; same pixels off, PRERENDER_VERSION unchanged): table/layout.ts grows a growing row
+  // (rowRule not 'fixed') to a turned cell's text laid in one line, instead of letting it overflow. Only under
+  // TABLE_VERT_ON (off: no cell turns). Imported tables are fixed (their rows are the deck's), and no stored table
+  // has a turned cell from before the switch (the converter kept such tables residual), so no stored picture moves.
+  // 0.16.0 deepen 1 of ed1, EP-4 (same pixels, PRERENDER_VERSION unchanged): units.ts makeUnit lets go of the
+  // unit's canvas once its bitmap is taken, whether the cache keeps the unit or refuses it (behind
+  // RELEASE_CANVASES_ON; off, no width is written). The canvas is never read again after the transfer.
+  // 0.16.0 ET6 deepen 1 (d/ed2; same pixels, PRERENDER_VERSION unchanged): a chart drawn with its shape's own shadow
+  // (PROGRESS_LOOK_ON) counts CHART_SHADOW_WEIGHT (2) times its marks (domain chartCost.ts `chartShapeCost` /
+  // `chartShadowed`): chart/live.ts `chartLive(d, shadowed)`, chart/draw.ts asks it with the shadow it would draw, and
+  // geombudget.ts `withinChartBudget` weighs a shadowed chart so. Only a chart shape with a drawn shadow is affected; no
+  // released build wrote one (the converter never sets a chart's shadow, 0.15.0's editor never did), such a shape's
+  // drawn part already carries `chartShadow: 1`, and with the look off every cost is 0.15.0's. Recorded on the branch;
+  // the integrator records the merged digest.
+  // 0.16.0 FX1 deepen 2 (same pixels, PRERENDER_VERSION unchanged): picture.ts preparePictureSteps reads a banded
+  // target's pixels for the opaque mark a band a step (each read at most PREPARE_STEP_PIXELS, a yield before each), up
+  // to the first band with a pixel short of opaque, instead of one read of the whole target in the last step. Only while
+  // SHADOW_SKIP_OPAQUE_ON (on in 0.16.0): the mark is the one-read answer, and no pixel of the bitmap is touched
+  // (picture.steps.test.ts). Recorded on d/fx.
+  // 0.16.0 deepen 2, warp cost (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts maskBounds reads the Boxed
+  // look mask through alphaBounds, which finds the first and last inked rows from either end and reads each row between
+  // them only from its ends inward, instead of every pixel. The same bounds as the whole loop (warp-alpha.test.ts
+  // compares them on 400 random masks); only under WARP_BOX_ON (on in 0.16.0; off: no painter has the box hook).
+  // Recorded on d/fx.
+  // 0.16.0 judge-pilot fix 1 (same pixels off, PRERENDER_VERSION unchanged): text/pictures.ts paintedBounds bounds a
+  // stroked path (`stroke`, grown as a stroked text is). Only a bent text drawn from its glyph outlines strokes a path
+  // (warp-core.ts drawOutline's outline pass), which only WARP_OUTLINE_ON draws (off: no text paint calls `stroke`, so
+  // every bound, picture rect, picture key and reach is 0.15.0's). On, a picture now holds the bent outline that it cut
+  // before (pictures.bounds.test.ts, warp.picture.browser.test.ts). Recorded on d/fx.
+  // 0.16.0 judge-pilot fix 2 (same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts warpedBox also samples a
+  // path grapheme's ink box through the warp's point mapping when glyphs are drawn from their outlines, so the Boxed
+  // look's mask region holds an Arch's end letters and the box covers them (the sampling loop moved into a helper,
+  // the same points in the same order). Only under WARP_BOX_ON and WARP_OUTLINE_ON together (either off: the region and
+  // box are as before; with WARP_BOX_ON off no painter has the box hook). warp.fx016.browser.test.ts "judge-pilot fix
+  // 2". Recorded on d/fx.
+  // 0.16.0 judge-pilot fix 1, second cause (same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts
+  // drawOutline takes the run's own letter spacing (`g.spacing`, which the context was given) off the measured advance
+  // instead of reading the context's `letterSpacing` back (Chromium reads '' after a `save()`). Before, a spaced
+  // grapheme was refused and drawn in slices on a real context but from its outline on the picture's bounding context,
+  // so the picture cut it (fx-combos p12). Only drawOutline reads it, which only WARP_OUTLINE_ON draws (off: no change);
+  // on, a spaced bent text is now drawn from its outlines, as an unspaced one is. Recorded on d/fx.
+  // 0.16.0 judge-40 B (pixels change, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0 switches): text/paint.ts
+  // casts the glow of an outlined run from its outlined letter (pass 'glowOutline': the run stroked at its outline's
+  // width in the glow pass, through the glyph painter; text/warp-core.ts strokes it as 'outline', unsliced), and
+  // sprite.ts `richTextReach` / scene.ts `effectMargin` grow the glow's reach by the outline's width; text/glowOutline.ts
+  // holds the switch; with it injected off (tests, the fx-combos harness), paint.ts adds '|g0' to a bent text's
+  // in-memory picture variant. Behind GLOW_AROUND_OUTLINE_ON (a fix, default on; off: the calls and reach of before, pinned by
+  // paint.hooks.test.ts and paint.test.ts). Only a text with a glow and an outline draws otherwise, and its drawn part
+  // carries `glowOutline: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn
+  // before the fix is reused for it. Recorded on d/fx.
+  // 0.16.0 judge-40 D (pixels change, PRERENDER_VERSION unchanged: key, not version): text/warp-core.ts strokes the
+  // outline passes ('outline', 'glowOutline') of an affine or envelope run from each grapheme's glyph outline, mapped as
+  // its fill is (through the slice-free warp mapping, or a run's one affine: `evenWhole`, each grapheme where the run's
+  // fillText puts it), in the box's own space, so the line width is the set one all round and no slice clip cuts it
+  // (`drawOutline` split into `glyphContours` and `putContours`, the same calls for WARP_OUTLINE_ON's glyphs); the
+  // painter reads the glyph outlines of an outlined affine or envelope text as it plans it and keys its pictures by them
+  // (`variant`). text/warp.ts passes the switch. Behind EVEN_BENT_OUTLINE_ON (a fix, default on; off, or before the
+  // outlines are read, the calls of before: warp.outline.test.ts pins 0.14.0's with it off, warp-even-outline.test.ts
+  // compares on and off). The fill and every other pass keep their calls; a path preset (each letter turned, its
+  // stroke not scaled) and right-to-left or joining runs are stroked as before. Only a bent text with an outline draws
+  // otherwise, and its drawn part carries `warpStroke: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub
+  // `sigMarks`). Recorded on d/fx.
+  // Judge-40 check gochk-1 (no pixel change): text/fonts.ts counts the glyph outline reads that settle (`outlineReads`,
+  // `onOutlinesRead`; types.ts `FontEnv.outlineReads`) so the editor's text raster is drawn again once a slant text's
+  // outlines are read. Nothing draws differently; generation is unchanged. Recorded on d/fx.
+  // Judge-40 check gochk-2 (no pixel change): text/warp-core.ts keeps an affine run's mapped glyph outlines (`evenRuns`,
+  // `evenContours`) for its next pass and draw, and pictures an affine text whose outline it strokes from them (as a bent
+  // one: made ahead, copied 1:1); text/pictures.ts keys a picture by the glyph painters' generation too, so one
+  // registered painter's picture never serves another. The strokes are the same calls in the same order. Recorded on d/fx.
+  // Judge-40 check gochk-4 (pixels change, PRERENDER_VERSION unchanged: key, not version): where the warp painter strokes
+  // an envelope run's outline in overlapping slices (no glyph outlines: a system face, a cluster, before the read), the
+  // glow's cast of the outline ('glowOutline', judge-40 B) takes the outline's colour at the glow's alpha (text/paint.ts
+  // plans it as `outline.glow`; text/warp-core.ts sets it), so a translucent outline's seams no longer show as stripes
+  // of the glow's colour; the blur is the same (its colour is `shadowColor`, the glow's). Only a text with a glow and an
+  // outline draws otherwise, and it carries `glowOutline: 1` while GLOW_AROUND_OUTLINE_ON is on. Recorded on d/fx.
+  // 0.16.0 glow and bent outline integration (no further change, PRERENDER_VERSION unchanged): the digests d/fx recorded
+  // for gochk-1, gochk-2 and gochk-4 (0084b06c.., 3d6babdb.., 29543f37..) match none of its commits' sources; judge-40 B
+  // and D's (8501646f.., 1a1cc98d..) match theirs. The digested sources differ from D's (4fabb166) only by the changes
+  // the gochk-1, gochk-2 and gochk-4 notes above describe: text/fonts.ts and text/types.ts (`outlineReads`,
+  // `onOutlinesRead`), text/pictures.ts (`glyphPaintersGeneration` in the picture key), text/warp-core.ts (`evenRuns`
+  // and `evenContours`, `pictured` of an evenly outlined affine run, the sliced 'glowOutline' stroke colour) and
+  // text/paint.ts (`outline.glow`); gochk-3 changed no digested source. The merges into d/integrate (main's goldens
+  // corpus, d/fx) add no other. Recorded on d/integrate.
+  // 0.16.0 pptweb N4, N8 and the fit floor (pixels change, PRERENDER_VERSION unchanged: key, not version): text/office.ts
+  // `autofit` draws a box marked `fitHold` (an imported shrink-to-fit box nobody has edited) at its stored scale even
+  // when it overflows, and `officeLine` keeps ordo's spacing scale from taking a proportionally spaced line below
+  // min(single, its own spacing); text/lines.ts anchors with the inner height as it is (a box shorter than its insets);
+  // text/rich.ts `storedFitHolds` leaves the mark out with the scale for a substituted face; clamp.ts keeps `fitHold`;
+  // the switches live in text/fitSwitches.ts (`STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, on; off: the
+  // calls of before, pinned by text/fit-hold.test.ts). Only texts carrying `fitHold: 1`, `insetAnchor: 1` or `fitFloor: 1`
+  // in their drawn part while the switch is on draw otherwise (`@ordo/domain` `drawnPart`, hub `sigMarks`). Recorded on
+  // d/imp.
+  // 0.16.0 N7 (pixels change for charts with axes, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0
+  // switches): chart/layout.ts lays a chart out as PowerPoint does while the host's `look` is on (chart/index.ts passes
+  // CHART_LOOK_ON, a fix that defaults on; chart/draw.ts hands it to the layout): horizontal bars bottom-up and a
+  // reversed category axis honoured, the automatic value axis by chart/format.ts `autoScale` (5 % headroom, PowerPoint's
+  // major unit), a line sample as a line series' legend key. Off: the marks of before (look-off.fixture.json). Only a
+  // chart with a group other than a pie draws otherwise, and its drawn part carries `chartLook: 1` while the switch is
+  // on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn before the fix is reused for it. Recorded on d/fx.
+  // Judge-40 check gochk-2, the glow's blur (pixels change, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0
+  // switches): text/glowBlur.ts draws a glow cast that strokes (judge-40 B's 'glowOutline'), blurred by 20 device px or
+  // more, as its calls' shadows alone on a scratch canvas at 1/2 (1/4 from 64 px) of the device resolution, blurred by
+  // shadowBlur / k, enlarged with smoothing over the rects the shadows reach; text/paint.ts `reducedGlow` then draws the
+  // calls over them without a shadow (the device-pixel painter placed by the device's transform). text/warp-core.ts
+  // counts a reduced scratch at the device's scale (`deviceScale`) and strokes a glyph outline through every k-th point
+  // there (`putContours`); text/pictures.ts `paintedBounds` collects each call's rect (`parts`) and no longer assigns an
+  // unset text field (assigning undefined was ignored by the context: same pixels). Behind GLOW_REDUCED_BLUR_ON (default
+  // on; off, the calls and pixels of before: glowBlur.test.ts, glow-reduced.browser.test.ts, fx-combos `off`); a glow of
+  // fills alone, a smaller glow, node and recording contexts are drawn as before. Only a text (or table) with a glow and
+  // an outline draws otherwise, and its drawn part carries `glowBlur: 1` while the switch is on (`@ordo/domain`
+  // `drawnPart`, hub `sigMarks`); with the switch injected off, paint.ts adds '|r0' to a bent text's in-memory picture
+  // variant. Recorded on d/fx.
+  // 0.16.0 N7 check (pixels change for some charts, PRERENDER_VERSION unchanged: key, not version): chart/format.ts
+  // `autoScale` takes the axis's own major unit (`ChartAxis.major`) and covers a range without headroom (`unpadded`);
+  // chart/layout.ts gives it a percent-stacked group's 0..100 that way beside other groups, and puts the value labels on
+  // the far side of a reversed category axis (above horizontal bars, right of columns; near when the value axis crosses
+  // at the maximum category). All under the host's `look` (CHART_LOOK_ON; off: look-off.fixture.json, unchanged). Such
+  // charts' drawn parts already carry `chartLook: 1`, which no released build wrote. Recorded on d/fx.
+  // Judge-40 check gochk-2, check (pixels change slightly on the reduced path, PRERENDER_VERSION unchanged: key, not
+  // version): text/glowBlur.ts finds a cast's layout once for the transform without its translation (`glowLayoutKey`,
+  // `glowLayoutBase`: each call's rect grown by the blur's reach and a px each side, from a bounds pass at no
+  // translation) and places it under each draw's translation (`placeGlowLayout`: moved whole inside the canvas, else
+  // cut to it), so a pan or a moved box runs no bounds pass again. The scratch's reduced grid now starts from the
+  // translation-free rects moved by whole px, and covers a px more each side: the same reduced cast, sampled at another
+  // phase (glow-reduced.browser.test.ts holds the look). Only under GLOW_REDUCED_BLUR_ON (off: no layout is found), and
+  // only a text with a glow and an outline, which carries `glowBlur: 1` (no released build wrote it). Recorded on d/fx.
+  // Merge of d/imp (N4, N8, fit floor) and d/fx (N7, chart look check, glow blur check) into d/integrate: no source
+  // other than the two tracks' own; the drawing sources hold both sets of changes above. Recorded on d/integrate.
+  // 0.16.0 N4 follow-up, owner answer "Keep stored scale" (pixels change, PRERENDER_VERSION unchanged: key, not version):
+  // text/rich.ts `storedFitHolds` holds the stored scale of a `fitHold` box whatever face draws it, a substituted one
+  // included, so such a box is drawn at PowerPoint's stored scale (else full size) instead of being fitted again from
+  // full size; an unmarked box keeps the metric rule. text/fitSwitches.ts injects FIT_HOLD_SUBSTITUTES_ON (`@ordo/domain`
+  // pptxWeb016.ts, on when recorded; off: the re-fit of before, pinned by text/fit-hold.test.ts). Only a text carrying `fitHold: 1`
+  // draws otherwise, and its drawn part carries `fitHoldFace: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub
+  // `sigMarks`), so no picture drawn before is reused for it. Recorded on d/imp.
+  // Owner answer "Turn it off": FIT_HOLD_SUBSTITUTES_ON ships off in 0.16.0 (a constant of `@ordo/domain`, outside
+  // these sources; only comments changed here), so the digest is unchanged, and with the default every text draws and
+  // keys as at 0bd4be3b: no `fitHoldFace` mark, a marked box on a substituted face fitted again from full size.
+  // 0.16.0 close, RELEASE_CANVASES_ON on (owner 2026-12-21T08:40Z, the track's recommendation; same pixels,
+  // PRERENDER_VERSION unchanged): canvas-release.ts's constant is now true, so the renderer writes width 0 to the scratch
+  // canvases the EP-4 notes above name once it lets go of them. A speed-up (memory freed at once), no drawing change: no
+  // released canvas is read again (canvas-release.test.ts; its off cases inject the switch off). Recorded on d/integrate.
+  // 0.16.0 close, ITEM_MEDIA_ON on (same slide pixels, PRERENDER_VERSION unchanged): defaults.ts gives LOOK_STREAM its
+  // own `media: { visible: false }` instead of the lower-third look's spread, which under the switch carried
+  // `itemMedia: true` to the key look (plan.itemMedia.test.ts "the stream look never"). Looks are not part of a picture
+  // (a picture is drawn with no look), so no slide pixel moves. Recorded on d/integrate.
+  // 0.16.0 FX3 removed (same pixels, PRERENDER_VERSION unchanged; owner 2026-12-21: no measured gain): SOFT_EDGE_FAST_ON
+  // leaves fx016.ts, and effects.ts body and picture-effects.ts go back to their code before FX3 (no bodyKey, no kept
+  // cut body); that is the off path the build shipped, so no slide pixel moves. Recorded on d/svc.
   // ProPresenter's text paint (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged):
   // text/stroke.ts (new), text2d.ts, text/paint.ts, text/warp-core.ts, text/lines.ts and the bounds (sprite.ts,
   // scene.ts) read the optional `outline.join`, `outline.cast`, `paintSpan` and `overflow`. Without them every call and
@@ -339,10 +565,43 @@ const RECORDED = {
   // face key only when set, and stops drawing a family made only of such faces when it leaves the list. Font strings
   // without one are pinned equal (text/fonts.standin.test.ts), and a match's files are in the key of a slide that names
   // its family (prerender.fonts.test.ts). The integrator records the merged digest.
+  // The merge of main's #73 into the roadmap release (both entries above): both sides changed the renderer's sources
+  // (#73's text/stroke.ts, metricFamilies.ts, fonts.ts, paint.ts, warp-core.ts, lines.ts, sprite.ts and scene.ts; this
+  // release's text, warp, glow and GPU upload work), so neither side's digest is the merged sources'. Each side's
+  // pixels for what it already stored are as its own entry says; the conflicting files keep both sides' behaviour
+  // (#73's optional fields change nothing without them). PRERENDER_VERSION is unchanged. Recorded by the integrator.
+  // Judge-40 D on a hinting machine (CI run 51530483735; same pixels where fontconfig asks for no hinting,
+  // PRERENDER_VERSION unchanged): text/warp-core.ts draws a grapheme of an envelope run (Inflate, Wave: drawn in slices)
+  // with `textRendering = 'geometricPrecision'`, so Chromium does not hint it and its fill lies on the glyph outline its
+  // even outline is stroked from (a hinted fill cut a 2 px outline: outline-fx.hinted.browser.test.ts). Where
+  // fontconfig asks for no hinting (this repository's test and harness machines) the draw was already unhinted:
+  // outline-fx.browser.test.ts's measures are unchanged to the pixel, and the golden run reports the same cases and
+  // pixel counts before and after. On a Linux machine whose fontconfig hints (Ubuntu's default, slight), such a
+  // grapheme of a picture stored before draws up to about a pixel apart from a fresh draw; runs drawn whole (affine
+  // presets), path presets and flat text are as before. Recorded on d/outline.
+  // Judge-40 D, the unhinted setting for the raster only (PRERENDER_VERSION unchanged here: its raise to 2 is d/pver's):
+  // text/warp-core.ts measures an envelope run (its width, its letter cuts, a glyph's advance check) under the caller's
+  // text rendering and sets 'geometricPrecision' only around each slice's or word's fillText/strokeText; the cuts'
+  // cache is keyed by the text rendering too (warp-unhinted-measure.test.ts). Where measureText ignores textRendering
+  // (this machine's Chromium 158) same pixels: outline-fx's measures and the golden wordart cells are unchanged. Where
+  // it follows it (CI's Chromium 153) an envelope's letters are placed by their hinted advances again, as the Boxed
+  // look's box measures them, whichever cut the run first. Recorded on d/umeasure.
+  // PRERENDER_VERSION 2 (owner 2026-12-24, "Raise it to 2"; raised alongside the unhinted-measure fix above, whose digest stands): the
+  // even-outline fix (e0b618ea, merged in b8c4b7ea; the two entries above) moves the pixels of an envelope run's
+  // graphemes by up to about 1 px on a Linux machine whose fontconfig hints, so a picture stored before the fix no longer
+  // matches a fresh draw there. The version is raised instead of keyed: every stored slide picture is stale once after
+  // the update and is drawn again (its stand-by id holds no version, so it stands by, W39, until remade). The hub's key
+  // rows carry the version in their sig past 1 (apps/hub/src/prerenderkeys.ts), so a row a version-1 build wrote is
+  // neither copied at a save nor kept by the start-up fill (apps/hub/test/prerender-keys-version.test.ts).
+  // PR 76 prepare fix (same pixels, PRERENDER_VERSION 2 unchanged): picture.ts preparePictureSteps takes `opaqueScan`
+  // (default true) and, false, skips FX1's opaque read; apps/output decode.ts passes `DecoderDeps.opaqueScan`, false on
+  // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
+  // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
+  // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
   // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
   // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
   // never drawn. Every slide stored before draws the same pixels.
-  digest: 'a8c3f801df0f904ceff518a1f5877ccdd1c19850ffc83415961ec449cec89e9b',
+  digest: 'd2e333be266e27b806cb630843f81cbda046ab1f3e5e37e34f29786bf37207a7',
 };
 
 /** The source without comments and layout. */

@@ -33,6 +33,7 @@
 import { colorIn, readFill, styleFill, withPhClr } from './color.ts';
 import { nativeWarp, partOf, type SlideCtx, type Source } from './context.ts';
 import { readBackground } from './background.ts';
+import { bgWindow } from './bgwindow.ts';
 import { readLink } from './links.ts';
 import { apply, childSpace, decompose, IDENTITY, multiply, xfrmAffine, type Xfrm } from './frame.ts';
 import {
@@ -90,6 +91,7 @@ import { readTable } from './tables.ts';
 import { readShadow, readTextBody, textChars } from './text.ts';
 import { read3d } from './three3d.ts';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { BG_FILL_WINDOW_ON, OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
 import { child, num, path, pathCommands, type XNode } from './xml.ts';
 
 /** Group nesting followed (design/27 §12). */
@@ -201,7 +203,7 @@ export function walkSlide(ctx: SlideCtx, stats?: { points: number }): Element[] 
 function backgroundCost(fill: Fill, legacy = false): number {
   const g = presetDrawn('rect', undefined, CANVAS_W, CANVAS_H);
   const gradient = fill.kind === 'gradient' && !legacy;
-  return drawCost(g, {
+  return drawCostOf(g, {
     fill: true,
     paint: {
       gradient,
@@ -487,7 +489,7 @@ export function walkTree(
             // `emitPicture`): its points are stored twice.
             const outline = line ? outlineOf(outlineFields(ctx.frame, line)) : undefined;
             const rate = (g: DrawnGeom) =>
-              maskCost(g) + (outline ? drawCost(g, { fill: false, outline }) : 0);
+              maskCost(g) + (outline ? drawCostOf(g, { fill: false, outline }) : 0);
             // Its legacy copy: the picture without its mask (free), its outline a plain one around its box.
             const floor = outline ? legacyCost(ctx, base.xf, { fill: false, outline }) : 0;
             if (custNode) {
@@ -619,6 +621,37 @@ function styleFillOf(ctx: SlideCtx, c: Chain): Fill | undefined {
   return styleFill(ctx.theme, child(styleOf(c), 'a:fillRef'), ctx.color, blipReaderOf(ctx, ctx.themePart));
 }
 
+/**
+ * 0.16.0 N1 (`SlideCtx.ownStyleFirst`): the element's own `p:style`, read right after its own `p:spPr` and before the
+ * inherited (layout, master) `p:spPr`; undefined while the switch is off or the element has none. A style only on the
+ * layout or master is not this: it keeps 0.15.0's place after every `p:spPr` (the corpus has no deck to show
+ * PowerPoint's rule there, and LibreOffice 24 draws the master's `a:noFill` over a layout's style).
+ */
+function ownStyleOf(ctx: SlideCtx, c: Chain): XNode | undefined {
+  return (ctx.ownStyleFirst ?? OWN_STYLE_FIRST_ON) ? child(c.own, 'p:style') : undefined;
+}
+
+/**
+ * The fill a shape draws (undefined: none sets one): the nearest `p:spPr` fill along the chain, then the nearest
+ * style's `a:fillRef`. 0.16.0 N1: an own `p:style` comes right after the own `p:spPr` (`ownStyleOf`), so a slide
+ * placeholder's own style beats a master's `a:noFill`, as PowerPoint draws edge-cases#95; an `idx` 0 reference sets
+ * nothing and the walk goes on.
+ */
+function shapeFillOf(ctx: SlideCtx, c: Chain): Fill | undefined {
+  const own = ownStyleOf(ctx, c);
+  if (!own) return spPrFillOf(ctx, c) ?? styleFillOf(ctx, c);
+  const [first, ...inherited] = chainParts(ctx, c);
+  const f = first ? readFill(spPrOf(first[0]), ctx.color, blipReaderOf(ctx, first[1])) : undefined;
+  if (f) return f;
+  const s = styleFill(ctx.theme, child(own, 'a:fillRef'), ctx.color, blipReaderOf(ctx, ctx.themePart));
+  if (s) return s;
+  for (const [m, mPart] of inherited) {
+    const g = readFill(spPrOf(m), ctx.color, blipReaderOf(ctx, mPart));
+    if (g) return g;
+  }
+  return undefined;
+}
+
 function readShape(
   ctx: SlideCtx,
   el: XNode,
@@ -635,13 +668,24 @@ function readShape(
   // fill wins, as LibreOffice draws it: a Designer layout's full-slide "decorative" rect with useBgFill="1"
   // and a tx1 solidFill is the dark panel its light text sits on.
   const ownFill = spPrFillOf(ctx, chain);
-  let fill = ownFill ?? styleFillOf(ctx, chain) ?? { kind: 'none' };
+  let fill = shapeFillOf(ctx, chain) ?? { kind: 'none' };
+  // 0.16.0 N2 (`BG_FILL_WINDOW_ON`): a gradient or picture background fills the shape as a window onto it
+  // (`bgwindow.ts`), charged as the background is (`backgroundCost`: an opaque fill over its area).
+  let window = false;
   if (on(el.attrs.useBgFill) && (!ownFill || ownFill.kind === 'none')) {
     st.background ??= readBackground(ctx).fill;
     fill = st.background;
     if (fill.kind !== 'solid' && fill.kind !== 'none') {
-      ctx.log('a shape filled with a picture or gradient background is not drawn');
-      fill = { kind: 'none' };
+      const w = (ctx.bgFillWindow ?? BG_FILL_WINDOW_ON) ? bgWindow(fill, base.xf, ctx.frame) : undefined;
+      if (w) {
+        fill = w.fill;
+        window = true;
+        if (!w.exact)
+          ctx.log('a shape filled with the slide background shows it approximately (turned or tiled)');
+      } else {
+        ctx.log('a shape filled with a picture or gradient background is not drawn');
+        fill = { kind: 'none' };
+      }
     }
   }
   if (fill.kind === 'group') fill = groupFill ?? { kind: 'none' };
@@ -655,7 +699,9 @@ function readShape(
   // effects), and a picture fill's picture clipped to the same geometry.
   const spec = drawSpecOf(ctx.frame, { fill, ...(line ? { line } : {}), ...fx }, base.xf);
   const pictureFill = fill.kind === 'picture';
-  const rate = (g: DrawnGeom) => drawCost(g, spec) + (pictureFill ? maskCost(g) : 0);
+  // A background picture through the shape is charged as the background's picture is: an opaque fill of its area.
+  const paid = window && pictureFill ? { ...spec, fill: true, paint: { translucent: false } } : spec;
+  const rate = (g: DrawnGeom) => drawCostOf(g, paid) + (pictureFill ? maskCost(g) : 0);
   // What it draws at least, past any budget (`slidePlan`'s floor): its legacy shape.
   const floor = legacyCost(ctx, base.xf, spec);
   const read = custNode
@@ -902,7 +948,7 @@ function legacyCost(ctx: SlideCtx, xf: Affine, spec: DrawSpec): number {
   const p = decompose(xf);
   const g = presetDrawn('rect', undefined, p.w * ctx.frame.s, p.h * ctx.frame.s);
   const o = spec.outline;
-  return drawCost(g, {
+  return drawCostOf(g, {
     fill: spec.fill,
     paint: { translucent: spec.paint?.translucent !== false },
     ...(spec.place ? { place: spec.place } : {}),
@@ -910,29 +956,64 @@ function legacyCost(ctx: SlideCtx, xf: Affine, spec: DrawSpec): number {
   });
 }
 
+/**
+ * d/svc deepen 2 (import speed): `drawCost` of a geometry and a spec, kept per geometry object (a preset built once is
+ * shared, `geom.ts` `preset`), so the many equal shapes of a drawing (a SmartArt drawing's nodes) are costed once per
+ * spec. The spec's JSON is its key (numbers by their text, so NaN is not null). Pure: the same number either way.
+ */
+const costMemo = new WeakMap<DrawnGeom, Map<string, number>>();
+const numKey = (_k: string, v: unknown) => (typeof v === 'number' ? `#${v}` : v);
+function drawCostOf(g: DrawnGeom, spec: DrawSpec): number {
+  let m = costMemo.get(g);
+  if (!m) costMemo.set(g, (m = new Map()));
+  const key = JSON.stringify(spec, numKey);
+  let c = m.get(key);
+  if (c === undefined) {
+    c = drawCost(g, spec);
+    if (m.size < 64) m.set(key, c);
+  }
+  return c;
+}
+
 /** The share of the renderer's drawing budgets the converter fills (rounding of stored coordinates aside). */
 const COST_MARGIN = 0.98;
 
+/** The theme line a `p:style`'s `a:lnRef` names, with its colour context (`phClr` the reference's colour). */
+function themeLineOf(
+  ctx: SlideCtx,
+  style: XNode | undefined,
+): { ln: XNode; color: SlideCtx['color'] } | undefined {
+  const lnRef = child(style, 'a:lnRef');
+  const idx = num(lnRef?.attrs.idx) ?? 0;
+  const ln = idx > 0 && idx <= 3 ? ctx.theme.lines[idx - 1] : undefined;
+  return ln ? { ln, color: withPhClr(ctx.color, colorIn(lnRef, ctx.color)) } : undefined;
+}
+
 /**
  * An outline along the chain: each property from the nearest `a:ln` that sets it, else the theme line the
- * style's `a:lnRef` names. Undefined when none is drawn.
+ * style's `a:lnRef` names. Undefined when none is drawn. 0.16.0 N1: an own `p:style`'s theme line comes right after
+ * the own `a:ln`, before the inherited ones (`ownStyleOf`).
  */
 function readLine(ctx: SlideCtx, c: Chain): Line | undefined {
-  const lns = nodes(c)
-    .map((n) => child(spPrOf(n), 'a:ln'))
-    .filter((n): n is XNode => n !== undefined);
-  const lnRef = child(styleOf(c), 'a:lnRef');
-  const idx = num(lnRef?.attrs.idx) ?? 0;
-  const themeLn = idx > 0 && idx <= 3 ? ctx.theme.lines[idx - 1] : undefined;
-  const refCtx = withPhClr(ctx.color, colorIn(lnRef, ctx.color));
+  const lns: { ln: XNode; color: SlideCtx['color'] }[] = [];
+  const own = ownStyleOf(ctx, c);
+  nodes(c).forEach((n, i) => {
+    const ln = child(spPrOf(n), 'a:ln');
+    if (ln) lns.push({ ln, color: ctx.color });
+    const styled = i === 0 && own ? themeLineOf(ctx, own) : undefined;
+    if (styled) lns.push(styled);
+  });
+  if (!own) {
+    const styled = themeLineOf(ctx, styleOf(c));
+    if (styled) lns.push(styled);
+  }
   let fill: Fill | undefined;
-  for (const ln of lns) {
-    fill = readFill(ln, ctx.color);
+  for (const { ln, color } of lns) {
+    fill = readFill(ln, color);
     if (fill) break;
   }
-  fill ??= themeLn ? readFill(themeLn, refCtx) : undefined;
   if (!fill || fill.kind === 'none') return undefined;
-  const all = themeLn ? [...lns, themeLn] : lns;
+  const all = lns.map((e) => e.ln);
   const attr = (name: string) => all.map((n) => n.attrs[name]).find((v) => v !== undefined);
   const childAttr = (name: string, a: string) =>
     all.map((n) => child(n, name)?.attrs[a]).find((v) => v !== undefined);
@@ -1172,14 +1253,24 @@ function effectList(lst: XNode | undefined, color: SlideCtx['color']): Effects {
  * `a:effectRef` (the theme's effect style, its `phClr` the reference's colour).
  */
 function effectsOf(ctx: SlideCtx, c: Chain): Effects {
-  for (const n of nodes(c)) {
-    const lst = child(spPrOf(n), 'a:effectLst');
+  const own = ownStyleOf(ctx, c);
+  const levels = nodes(c);
+  for (let i = 0; i < levels.length; i++) {
+    const lst = child(spPrOf(levels[i]!), 'a:effectLst');
     if (lst) return effectList(lst, ctx.color);
+    // 0.16.0 N1: an own style right after the own `p:spPr` (an `idx` 0 reference sets nothing).
+    const styled = i === 0 && own ? styleEffectsOf(ctx, own) : undefined;
+    if (styled) return styled;
   }
-  const ref = child(styleOf(c), 'a:effectRef');
+  return (own ? undefined : styleEffectsOf(ctx, styleOf(c))) ?? {};
+}
+
+/** The effects a `p:style`'s `a:effectRef` names (the theme's effect style); undefined when it names none. */
+function styleEffectsOf(ctx: SlideCtx, style: XNode | undefined): Effects | undefined {
+  const ref = child(style, 'a:effectRef');
   const idx = num(ref?.attrs.idx) ?? 0;
   const entry = idx > 0 && idx <= 3 ? ctx.theme.effects[idx - 1] : undefined;
-  if (!entry) return {};
+  if (!entry) return undefined;
   const refCtx = withPhClr(ctx.color, colorIn(ref, ctx.color));
   return effectList(path(entry, 'a:effectLst'), refCtx);
 }

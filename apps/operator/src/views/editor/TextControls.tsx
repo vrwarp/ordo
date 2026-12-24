@@ -15,6 +15,7 @@ import { barState, HIGHLIGHTS, SIZE_STEP, togglePatch, valuePatch } from './Form
 import { refocusText } from './formatControls.tsx';
 import { CLEAR_FORMATTING, type RunPatch, selectionStyle } from './ops/text.ts';
 import { fitMessage } from './textFit.ts';
+import { useEditorOptions } from './editorTools.ts';
 
 /*
  * The floating bar's text controls (FloatingContextBar.tsx's text bar, and the table bar on a table's cell,
@@ -108,6 +109,8 @@ export function TextFloatingControls({
   const italicOn = hasSelection ? st.italic === true : s.fontStyle === 'italic';
   const capsOn = hasSelection ? st.caps === 'all' : s.transform === 'uppercase';
 
+  // ed1 EO-8 (TEXT_EFFECTS_MENU_ON): the looks live in the text bar's Effects menu; no contrast menu here.
+  const textFx = useEditorOptions().textEffectsMenu;
   const contrastLabel =
     s.outline && s.shadow ? 'Heavy' : s.outline ? 'Outline' : s.shadow ? 'Shadow' : 'Clean';
 
@@ -302,7 +305,7 @@ export function TextFloatingControls({
           <AlignIcon align={s.align} />
         </button>
 
-        {!cell && (
+        {!cell && !textFx && (
           <Menu
             label={contrastLabel}
             disabled={off}

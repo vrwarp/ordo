@@ -145,6 +145,45 @@ describe('KeyboardDriver', () => {
     expect(got.at(-1)).toEqual({ id: 'logo' });
   });
 
+  it('only a text field keeps the keys while a service is live: a ticked box or a slider never takes GO (bug 5)', () => {
+    const got: Action[] = [];
+    let live = true;
+    const d = new KeyboardDriver(DEFAULT_KEYMAP, (a) => got.push(a), { now: () => 0, live: () => live });
+    const t = new FakeTarget();
+    d.attach(t as unknown as Window);
+    const from = (tagName: string, type?: string, code = 'Space') => {
+      const e = new Event('keydown', { cancelable: true });
+      Object.assign(e, { code, key: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false });
+      Object.assign(e, { repeat: false, isComposing: false });
+      Object.defineProperty(e, 'target', { value: { tagName, type, isContentEditable: false } });
+      t.dispatchEvent(e);
+      return e;
+    };
+    // "Click = GO" and "Follow live" (checkboxes), the Size slider, a radio: Space is GO and the control keeps
+    // its value (the key's default is prevented)
+    for (const type of ['checkbox', 'range', 'radio', 'button', 'color']) {
+      got.length = 0;
+      expect(from('INPUT', type).defaultPrevented, type).toBe(true);
+      expect(got, type).toEqual([{ id: 'next' }]);
+    }
+    got.length = 0;
+    expect(from('INPUT', 'range', 'ArrowRight').defaultPrevented).toBe(true);
+    expect(got).toEqual([{ id: 'next' }]);
+    // every field one types in keeps its keys, and so does a list (its arrows choose)
+    got.length = 0;
+    for (const type of ['text', 'search', 'time', 'number', 'password', undefined])
+      expect(from('INPUT', type).defaultPrevented, String(type)).toBe(false);
+    expect(from('TEXTAREA').defaultPrevented).toBe(false);
+    expect(from('SELECT').defaultPrevented).toBe(false);
+    expect(got).toEqual([]);
+    // with no service live the box and the slider are ordinary controls again (Settings by keyboard)
+    live = false;
+    expect(from('INPUT', 'checkbox').defaultPrevented).toBe(false);
+    expect(from('INPUT', 'range', 'ArrowRight').defaultPrevented).toBe(false);
+    expect(got).toEqual([]);
+    d.detach(t as unknown as Window);
+  });
+
   it('never auto-repeats Space, PageUp or PageDown (item 31)', () => {
     const got: Action[] = [];
     const d = new KeyboardDriver(DEFAULT_KEYMAP, (a) => got.push(a), { now: () => 0 });

@@ -129,10 +129,14 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
   it("a slide with a chart or a wide angle carries it in its sig while drawn; others keep 0.14.0's sig terms", () => {
     // 0.14.0's sig is the digest of { slide, media, faces, moving?, off? }: a term it never writes makes a 0.15.0 sig
     // one it never computes, so it never reuses that row (it keys the legacy rect, the clamped angle itself).
-    expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw'] });
+    // N7's chartLook (CHART_LOOK_ON, default on) marks this column chart too (prerender-keys-switches-fx.test.ts).
+    expect(sigMarks(charted(), { chartLook: false })).toEqual({ drawn: ['chartDraw'] });
+    expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw', 'chartLook'] });
     expect(sigMarks(wide(), {})).toEqual({ drawn: ['adjDraw'] });
-    expect(sigMarks(warped(), {})).toEqual({});
-    expect(sigMarks(warped(), { warpOutline: true })).toEqual({ drawn: ['warpDraw'] });
+    // The warped fixture has the lyric style's outline: judge-40 D's mark (EVEN_BENT_OUTLINE_ON, default on) is off here.
+    expect(sigMarks(warped(), { evenOutline: false })).toEqual({});
+    expect(sigMarks(warped(), { warpOutline: true, evenOutline: false })).toEqual({ drawn: ['warpDraw'] });
+    expect(sigMarks(warped(), {})).toEqual({ drawn: ['warpStroke'] });
     expect(sigMarks(plain(), {})).toEqual({});
     // Off, the slide is keyed as 0.14.0 keys it (the off term of the switch says so).
     expect(sigMarks(charted(), { charts: false })).toEqual({});
@@ -146,6 +150,21 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
       prerender: { why: ['chosen'], live: [], file: { ref: 'f'.repeat(64) } },
     } as never;
     expect(sigMarks(file, {})).toEqual({ drawn: ['file'] });
-    expect(sigMarks(file, { charts: false, adjWide: false })).toEqual({});
+    // Every drawn-part switch off (0.16.0 N4, N8 and the fit floor are on by default too, and BT1/BT2's letter spacing
+    // and Boxed look on bent text since the 0.16.0 close).
+    expect(
+      sigMarks(file, {
+        charts: false,
+        adjWide: false,
+        warpSpacing: false,
+        warpBox: false,
+        tableVert: false,
+        glowOutline: false,
+        evenOutline: false,
+        fitHold: false,
+        insetAnchor: false,
+        fitFloor: false,
+      }),
+    ).toEqual({});
   });
 });

@@ -103,6 +103,7 @@ import type {
   TextObject,
 } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { STORED_FIT_HOLD_ON, SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { drawnBounds } from '@ordo/renderer/geom/bounds.ts';
 import { geometryAt, legacyGeometry } from '@ordo/renderer/geom/built.ts';
@@ -341,6 +342,16 @@ export interface EmitOptions {
    */
   loCompat?: boolean;
   /**
+   * 0.16.0 N4: mark every shrink-to-fit text box `TextStyle.fitHold` (default `STORED_FIT_HOLD_ON`), so an output
+   * draws it at the stored `normAutofit` scale until it is edited, as PowerPoint draws the file. Not with `loCompat`.
+   */
+  fitHold?: boolean;
+  /**
+   * 0.16.0 N6: an SVG picture is drawn as it is, never baked (default `SVG_BLIP_ON`, as `ParseOptions.svgBlip`, which
+   * `convertDeck` passes here too). False: 0.15.0.
+   */
+  svgBlip?: boolean;
+  /**
    * M9: whether LibreOffice can draw what ordo does not (default true: the art of a hybrid slide and the
    * metafile pictures are planned for the follow-up, `EmittedSlide.art` and `.metafiles`). With false (a hub
    * without LibreOffice, design/27 §15 M9) neither is planned on any slide, a picture-class one's included:
@@ -559,6 +570,8 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       crop: opts.crop ?? true,
       rich: opts.richText ?? true,
       lo: opts.loCompat === true,
+      ...((opts.fitHold ?? STORED_FIT_HOLD_ON) && opts.loCompat !== true ? { fitHold: true } : {}),
+      ...((opts.svgBlip ?? SVG_BLIP_ON) ? { svgBlip: true } : {}),
       libreoffice: opts.libreoffice !== false,
       m9: opts.m9Writes ?? ALL_M9_FIELDS,
       media,
@@ -1728,7 +1741,9 @@ export function cutToClamp(box: Box, crop: Insets | undefined): { box: Box; crop
  * it as the deck draws it) or when the emitter keeps no bakes.
  */
 function pictureBake(ctx: EmitCtx, xf: Affine, p: PictureFill): PictureBake | undefined {
-  if (!ctx.bake || METAFILE_EXTENSIONS.has(extensionOf(p.part))) return undefined;
+  // 0.16.0 N6 (`EmitOptions.svgBlip`): an SVG is never decoded where bakes are made (the hub): drawn as it is.
+  const ext = extensionOf(p.part);
+  if (!ctx.bake || METAFILE_EXTENSIONS.has(ext) || (ctx.svgBlip === true && ext === 'svg')) return undefined;
   const d = decompose(xf);
   return bakeOf(p, { w: d.w, h: d.h });
 }

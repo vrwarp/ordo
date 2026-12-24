@@ -9,6 +9,8 @@
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { firstText, Presentation, Slide as SlideSchema, type SlideObject, strapText } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
+import { TOOLS_018_OFF, tools018Of } from '../src/views/editor/editorTools018.ts';
+import { ALL_OPTIONS_OFF, optionsOf } from '../src/views/editor/editorOptions.ts';
 import { commandRegistry, type RegisteredCommand } from '../src/commands/commandRegistry.ts';
 import {
   EFFECTS_EDIT_ON,
@@ -34,8 +36,26 @@ import {
 import { INSERT_OPS, NOT_BUILT } from '../src/views/editor/ops/insert.ts';
 import { contrastRatio, pickDeckColour } from '../src/views/editor/pickDeckColour.ts';
 
-const ALL_ON = { insert: true, wordart: true, shapes: true, effects: true, charts: true };
-const ALL_OFF = { insert: false, wordart: false, shapes: false, effects: false, charts: false };
+// The 0.15.0 switches; the 0.18 ones (editorTools018.ts) and the 0.16.0 editor options (editorOptions.ts) off, so
+// these pins stay 0.15.0's.
+const ALL_ON = {
+  insert: true,
+  wordart: true,
+  shapes: true,
+  effects: true,
+  charts: true,
+  ...TOOLS_018_OFF,
+  options: ALL_OPTIONS_OFF,
+};
+const ALL_OFF = {
+  insert: false,
+  wordart: false,
+  shapes: false,
+  effects: false,
+  charts: false,
+  ...TOOLS_018_OFF,
+  options: ALL_OPTIONS_OFF,
+};
 
 describe('switches (editorTools.ts)', () => {
   it('are build constants read as injected defaults', () => {
@@ -45,6 +65,10 @@ describe('switches (editorTools.ts)', () => {
       shapes: SHAPE_TOOLS_ON,
       effects: EFFECTS_EDIT_ON,
       charts: CHART_ON,
+      // The 0.18 switches, pinned in editorTools018.test.ts.
+      ...tools018Of(),
+      // The 0.16.0 editor options (OPTIONS_PANEL_ON and THEME_RESET_ON ship on), pinned in editorOptions.test.ts.
+      options: optionsOf(),
     });
     expect(toolsOf(ALL_ON)).toEqual(ALL_ON);
     expect(toolsOf(ALL_OFF)).toEqual(ALL_OFF);

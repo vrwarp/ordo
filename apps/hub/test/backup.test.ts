@@ -24,7 +24,7 @@ describe('backups', () => {
     await ed.fetch('/media', { method: 'POST', body: fd });
     await hub.jobs.idle();
     hub.lib.savePresentation(song('Before backup'), { create: true });
-    // A link of the backup may have been ended since: a restore brings none back (ADR 0020).
+    // A link of the backup may have been ended since: a restore brings none back (ADR 0022).
     new Sharing(hub.lib).createLink('any', { can: 'view', notes: false, days: 30 });
     expect((await ed.fetch('/backup/run', { method: 'POST' })).status).toBe(403);
     const { file } = await op.json<{ file: string }>('/backup/run', { method: 'POST' });

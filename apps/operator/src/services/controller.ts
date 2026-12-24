@@ -1,5 +1,6 @@
 import { api, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { LiveEvent, LiveState, Playlist, Presentation, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
+import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
@@ -17,6 +18,7 @@ import { refreshSession, useSession } from '../state/session.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
 import { deviceProfile } from '../lib/capabilities.ts';
+import { hotfixedSections } from '../lib/liveHotfix.ts';
 import { RecoveringGate } from '../lib/recovering.ts';
 import { holdBakesForGoLive } from './bakeHold.ts';
 import { log, logLines } from './log.ts';
@@ -197,6 +199,7 @@ export class Controller {
       patch.pending = l.pending;
       patch.hubConnected = l.hubConnected;
       patch.everConnected = l.everConnected;
+      patch.stateKnown = l.stateKnown;
       patch.hubRefused = l.hubRefused;
       patch.ownCache = l.ownCache;
       patch.held = l.held;
@@ -206,6 +209,7 @@ export class Controller {
       patch.state = { ...s, resolved: this.resolved, cues: this.cues };
     }
     if (m.health) patch.health = m.health;
+    if (m.hubUnsaved !== undefined) patch.hubUnsaved = m.hubUnsaved ?? undefined;
     if (m.offline) patch.offline = m.offline;
     if (m.budgets) patch.coreBudgets = m.budgets;
     if (m.stats) patch.core = m.stats;
@@ -362,7 +366,8 @@ export class Controller {
     this.call('editSlideText', presentationId, slideId, objectId, text);
   }
   endService(): void {
-    const snap = useLive.getState().state.resolved;
+    // Text fixes still waiting for their slide to leave the screens (it was on air to the end) are saved too.
+    const snap = settleTextEdits(useLive.getState().state, true).resolved;
     this.call('endService');
     if (snap) void persistLiveAdjustmentsAfterEnd(snap);
   }
@@ -553,30 +558,8 @@ async function persistLiveAdjustmentsAfterEnd(snap: ResolvedPlaylist): Promise<v
   for (const [presId, livePres] of Object.entries(snap.presentations)) {
     const storedPres = lib.presentations.find((p) => p.id === presId);
     if (!storedPres) continue;
-    const liveText = new Map<string, string>();
-    for (const sec of livePres.sections)
-      for (const sl of sec.slides)
-        for (const obj of sl.objects) if (obj.type === 'text') liveText.set(`${sl.id}:${obj.id}`, obj.text);
-    let presChanged = false;
-    const nextSections = storedPres.sections.map((sec) => {
-      let secChanged = false;
-      const slides = sec.slides.map((sl) => {
-        let slChanged = false;
-        const objects = sl.objects.map((obj) => {
-          if (obj.type !== 'text') return obj;
-          const t = liveText.get(`${sl.id}:${obj.id}`);
-          if (t === undefined || t === obj.text) return obj;
-          slChanged = true;
-          secChanged = true;
-          presChanged = true;
-          const { paras: _p, ...rest } = obj;
-          return { ...rest, text: t };
-        });
-        return slChanged ? { ...sl, objects } : sl;
-      });
-      return secChanged ? { ...sec, slides } : sec;
-    });
-    if (presChanged) {
+    const nextSections = hotfixedSections(storedPres, livePres);
+    if (nextSections) {
       try {
         const saved = await api<Presentation>(`/presentations/${storedPres.id}`, {
           method: 'PUT',

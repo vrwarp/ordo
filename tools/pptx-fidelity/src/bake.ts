@@ -8,7 +8,15 @@
 import { execFile } from 'node:child_process';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { applyBake, BAKE_LIMITS, type PictureBake, tileSourceSize } from '@ordo/pptx-scene/bake.ts';
+import {
+  applyBake,
+  applySheet,
+  BAKE_LIMITS,
+  cellSourceSize,
+  type PictureBake,
+  type SheetBake,
+  tileSourceSize,
+} from '@ordo/pptx-scene/bake.ts';
 import { rasterPng } from './png.ts';
 
 const run = promisify(execFile);
@@ -31,10 +39,16 @@ export function bounded(
   return { width: Math.max(1, Math.floor(w * k)), height: Math.max(1, Math.floor(h * k)) };
 }
 
-/** `src` (of sniffed `type`) decoded to RGBA at exactly `width` x `height`. */
-async function decode(src: string, type: string, width: number, height: number, scratch: string) {
+/** A share of the source cut from each side (`ImageObject.crop`), only cuts (no padding). */
+type Cut = { l: number; t: number; r: number; b: number };
+
+/** `src` (of sniffed `type`) decoded to RGBA at exactly `width` x `height`, `crop` cut first. */
+async function decode(src: string, type: string, width: number, height: number, scratch: string, crop?: Cut) {
   const demuxer = DEMUXER[type];
   if (!demuxer) throw new Error(`no decoder for ${type}`);
+  const cut = crop
+    ? `crop=iw*${1 - crop.l - crop.r}:ih*${1 - crop.t - crop.b}:iw*${crop.l}:ih*${crop.t},`
+    : '';
   const out = `${scratch}.rgba`;
   try {
     await run(
@@ -44,7 +58,7 @@ async function decode(src: string, type: string, width: number, height: number, 
         ...['-f', demuxer, '-i', src, '-frames:v', '1'],
         ...[
           '-vf',
-          `scale=${width}:${height}:flags=lanczos,format=rgba`,
+          `${cut}scale=${width}:${height}:flags=lanczos,format=rgba`,
           '-f',
           'rawvideo',
           '-pix_fmt',
@@ -85,4 +99,27 @@ export async function bakePicture(
   const at = bounded(size.w, size.h, 4096);
   const raster = await decode(src, type, at.width, at.height, dest);
   await writeFile(dest, rasterPng(applyBake(raster, bake, undefined, type)));
+}
+
+/**
+ * 0.16.0 HD-3 (`--sheets`): a picture sheet (`EmitResult.sheets`, a composite or an atlas) made as the hub would make
+ * it: each cell's source decoded at `cellSourceSize` with its crop cut (a padding crop is refused), then
+ * `@ordo/pptx-scene` `applySheet`. Writes `dest` (PNG). Throws when a cell's source cannot be read.
+ */
+export async function bakeSheet(
+  bake: SheetBake,
+  source: (part: string) => Promise<{ file: string; type: string } | undefined>,
+  dest: string,
+): Promise<void> {
+  const cells = [];
+  for (const cell of bake.cells) {
+    const s = await source(cell.part);
+    if (!s) throw new Error("a sheet cell's source is missing or not a picture");
+    const c = cell.crop;
+    if (c && (c.l < 0 || c.t < 0 || c.r < 0 || c.b < 0)) throw new Error('a sheet cell pads its source');
+    const at = cellSourceSize(cell);
+    const raster = await decode(s.file, s.type, at.width, at.height, dest, c);
+    cells.push({ cell, raster, format: s.type });
+  }
+  await writeFile(dest, rasterPng(applySheet(bake, cells)));
 }

@@ -1,5 +1,6 @@
 import { API_PREFIX } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
+import { BENCH_PAGE_URL, benchPageServed } from '../../lib/benchPage.ts';
 import { keyed } from '../../lib/keys.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { BUDGET_INFO, type BudgetKind } from '../../lib/budgets.ts';
@@ -119,6 +120,8 @@ export function HealthTable() {
  */
 export function PerformanceTable() {
   const health = useLive((s) => s.health);
+  // W46 (d/svc deepen1): the slide too slow to draw is named from the live state, as in the top bar.
+  const state = useLive((s) => s.state);
   const outputs = useLibrary((s) => s.data.settings.outputs);
   const over = (on: boolean | undefined) => (on ? { color: 'var(--amber)' } : undefined);
   return (
@@ -142,7 +145,7 @@ export function PerformanceTable() {
           const h = health[o.id];
           const b = h?.budgets;
           const alarms = new Set(h?.alarms ?? []);
-          const issues = outputIssues(h);
+          const issues = outputIssues(h, state);
           const fonts = [
             h?.fontFallbacks?.length ? `missing ${h.fontFallbacks.join(', ')}` : '',
             h?.fontCoverage?.count ? `${h.fontCoverage.count} character(s) without a font` : '',
@@ -397,6 +400,37 @@ export function IsolationPanel() {
   );
 }
 
+/**
+ * d/svc deepen 2: "Measure this computer" opens the hub's bench page in a tab of its own (kept in front while it runs),
+ * shown only when the hub serves it (`BENCH_PAGE_ON`, ORDO_BENCH_PAGE).
+ */
+export function BenchPageLink() {
+  const [served, setServed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void benchPageServed().then((s) => {
+      if (live) setServed(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!served) return null;
+  return (
+    <>
+      <h4>This computer</h4>
+      <div className="row">
+        <a className="btn" href={BENCH_PAGE_URL} target="_blank" rel="noopener" data-testid="bench-page-link">
+          Measure this computer
+        </a>
+        <span className="muted small">
+          Opens a page that measures this computer's drawing; keep it in front.
+        </span>
+      </div>
+    </>
+  );
+}
+
 export function DiagnosticsPanel() {
   const show = useUi((s) => s.showDiagnostics);
   const live = useLive();
@@ -430,6 +464,7 @@ export function DiagnosticsPanel() {
         <IsolationPanel />
         <h4>Output window logs</h4>
         <OutputLogs />
+        <BenchPageLink />
         <h4>Operator log (last 50 lines)</h4>
         <OperatorLog />
         <div className="row wrap">

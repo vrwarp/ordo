@@ -1,12 +1,15 @@
 import { rgbaCss, type ShapeObject } from '@ordo/domain';
+import { CHART_LOOK_ON } from '@ordo/domain/fx016.ts';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { num } from '../clamp.ts';
 import type { Ctx2D } from '../ctx.ts';
 import { DASH_PATTERNS } from '../geom/outline.ts';
 import { registerShapeDrawer } from '../shape.ts';
 import { currentFontEnv } from '../text/fonts.ts';
-import { type ChartHost, drawChartWith } from './draw.ts';
+import { type ChartHost, type ChartLayouts, drawChartWith, warmChartWith } from './draw.ts';
 import { chartLive } from './live.ts';
 import { chartReach } from './reach.ts';
+import { chartsAheadOn, registerChartWarm } from './warm.ts';
 
 /*
  * The chart drawer (track K, `ShapeObject.chart`): layout (`layout.ts`), numbers (`format.ts`) and drawing
@@ -21,7 +24,18 @@ export { chartLive } from './live.ts';
 export { chartReach } from './reach.ts';
 
 /** The drawer's host (`draw.ts` `ChartHost`): this chunk's readers, dash patterns and `chartLive`. */
-const HOST: ChartHost = { rgbaCss, num, dash: DASH_PATTERNS, live: chartLive };
+const LAYOUTS: ChartLayouts = new WeakMap();
+const HOST: ChartHost = {
+  rgbaCss,
+  num,
+  dash: DASH_PATTERNS,
+  live: chartLive,
+  shadow: PROGRESS_LOOK_ON,
+  // N7: the layout as PowerPoint draws it (bar order, axis headroom and unit, line legend keys).
+  look: CHART_LOOK_ON,
+  // d/svc 5a (`CHARTS_AHEAD_ON`, warm.ts): the memo only while on (`?charts=inturn` off: 0.15.0's layout per draw).
+  layouts: () => (chartsAheadOn() ? LAYOUTS : undefined),
+};
 
 /**
  * Draws a clamped chart shape; false (nothing drawn) when ordo does not draw this chart, and the shape draws its
@@ -32,4 +46,20 @@ export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = curre
   return drawChartWith(HOST, ctx, o, scale, env);
 }
 
-registerShapeDrawer('chart', (ctx, o, scale) => drawChart(ctx, o, scale), chartReach);
+registerShapeDrawer(
+  'chart',
+  (ctx, o, scale) => drawChart(ctx, o, scale),
+  (ctx, o) => chartReach(ctx, o),
+);
+
+/**
+ * d/svc 5a: lay chart shape `o` out ahead into the drawer's memo, measuring on `ctx()` (a scratch context); nothing
+ * while `CHARTS_AHEAD_ON` is off. `o` must be the object the draw will draw (warm.ts `chartWarmers` gives those).
+ */
+export function warmChart(o: ShapeObject, ctx: () => Ctx2D | null, env = currentFontEnv()): void {
+  if (!chartsAheadOn() || !o.chart) return;
+  const c = ctx();
+  if (c) warmChartWith(HOST, c, o, env);
+}
+
+registerChartWarm((o, ctx) => warmChart(o, ctx));

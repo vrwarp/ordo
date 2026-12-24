@@ -1,4 +1,10 @@
-import { DRAW_OVERRIDE_MAX, type LiveState, PRERENDERED_MAX, STALE_PICTURES_MAX } from '@ordo/domain';
+import {
+  DRAW_OVERRIDE_MAX,
+  type LiveState,
+  PENDING_TEXT_EDITS_MAX,
+  PRERENDERED_MAX,
+  STALE_PICTURES_MAX,
+} from '@ordo/domain';
 
 /**
  * Structural invariants of a live state (design/25). Every window checks them after applying a change;
@@ -93,6 +99,11 @@ export function checkInvariants(s: LiveState): string[] {
       if (!Array.isArray(s.stalePictures) || s.stalePictures.length > STALE_PICTURES_MAX)
         v.push('stale pictures exceed the bound');
       else if (s.mode === 'idle' && s.stalePictures.length) v.push('idle state has stale pictures');
+    }
+    if (s.pendingTextEdits !== undefined) {
+      if (!Array.isArray(s.pendingTextEdits) || s.pendingTextEdits.length > PENDING_TEXT_EDITS_MAX)
+        v.push('waiting text fixes exceed the bound');
+      else if (s.mode === 'idle' && s.pendingTextEdits.length) v.push('idle state has waiting text fixes');
     }
     if (s.blankText !== undefined) {
       if (typeof s.blankText !== 'boolean') v.push('blankText is not a boolean');

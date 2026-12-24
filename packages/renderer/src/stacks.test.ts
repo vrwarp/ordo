@@ -1070,3 +1070,55 @@ describe('LayerStack.addBitmaps (B1 test mode: the render worker walks its stack
     expect(check()).toBe(2);
   });
 });
+
+describe("d/svc 4b: a jump's stand-in, then its full copy fading in", () => {
+  it('the full copy before the flip replaces the stand-in in the armed stack (the stand-in let go)', () => {
+    const { ls, released } = setup();
+    const bmp = (id: string): B => ({ id, closed: false });
+    ls.offer({ key: 'A', kind: SRC_BITMAP, bitmap: bmp('a') });
+    ls.requestFlip('A', 0, 0, 0);
+    ls.tick(0, F);
+    // The GO to J: the stand-in (live role) comes first, its flip is due, then the full copy as a refresh.
+    ls.offer({ key: 'J', kind: SRC_BITMAP, bitmap: bmp('j-standin'), role: 'live' });
+    ls.requestFlip('J', 100, 0, 0);
+    ls.offer({
+      key: 'J',
+      kind: SRC_BITMAP,
+      bitmap: bmp('j-full'),
+      refresh: true,
+      refreshFadeMs: 300,
+      role: 'live',
+    });
+    expect(released).toContain('j-standin');
+    expect(ls.armedStack.key).toBe('J');
+    expect(ls.armedStack.bitmap?.id).toBe('j-full');
+    ls.tick(100, F);
+    expect(ls.liveStack.key).toBe('J');
+    expect(ls.liveStack.bitmap?.id).toBe('j-full');
+  });
+
+  it('the full copy after the flip fades in over the stand-in, and an armed newcomer never evicts the stand-in first', () => {
+    const { ls } = setup();
+    const bmp = (id: string): B => ({ id, closed: false });
+    ls.offer({ key: 'A', kind: SRC_BITMAP, bitmap: bmp('a') });
+    ls.requestFlip('A', 0, 0, 0);
+    ls.tick(0, F);
+    ls.offer({ key: 'J', kind: SRC_BITMAP, bitmap: bmp('j-standin'), role: 'live' });
+    ls.requestFlip('J', 100, 0, 0);
+    // The next cue's arm before the flip: J's stand-in stays the flip's target.
+    ls.offer({ key: 'N', kind: SRC_BITMAP, bitmap: bmp('n'), role: 'armed' });
+    ls.tick(100, F);
+    expect(ls.liveStack.key).toBe('J');
+    expect(ls.liveStack.bitmap?.id).toBe('j-standin');
+    ls.offer({
+      key: 'J',
+      kind: SRC_BITMAP,
+      bitmap: bmp('j-full'),
+      refresh: true,
+      refreshFadeMs: 300,
+      role: 'live',
+    });
+    expect(ls.hasIncoming).toBe(true);
+    expect(ls.incoming.bitmap?.id).toBe('j-full');
+  });
+});

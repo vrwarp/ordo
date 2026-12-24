@@ -178,8 +178,9 @@ describe('the residual decision table (M9)', () => {
       ['anchorCtr', text('anchorCtr="1"')],
       ['textFill:picture', text('', '', para(run('AMOR', '', '<a:blipFill><a:blip/></a:blipFill>')))],
     ];
+    // TABLE_VERT_ON off (injected; 0.16.0 ships it on, so a vert270 table is the table object: emit-table.vert.test.ts).
     for (const [reason, shapes] of cases) {
-      const e = parseDeck(buildDeck({ slides: [{ shapes }] })).slides[0]!.elements[0]!;
+      const e = parseDeck(buildDeck({ slides: [{ shapes }] }), { tableVert: false }).slides[0]!.elements[0]!;
       expect(e.reasons, reason).toContain(reason);
       expect(e.support, reason).toBe(decisionOf(reason));
     }

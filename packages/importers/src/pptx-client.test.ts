@@ -11,11 +11,21 @@ import {
   sp,
 } from '@ordo/pptx-scene/test-util.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  STORED_FIT_HOLD_ON,
+  SVG_BLIP_ON,
+  SYMBOL_RUNS_ON,
+} from '@ordo/domain/pptxWeb016.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
-import { converterVersion } from '@ordo/pptx-scene/version.ts';
+import { converterVersion, PPTX_SHEETS } from '@ordo/pptx-scene/version.ts';
 import JSZip from 'jszip';
 import {
   assemblePptxScene,
@@ -77,6 +87,16 @@ describe('importPptxClient', () => {
         pictureFx: PICTURE_FX_ON,
         pictureShadow: PICTURE_SHADOW_ON,
         charts: CHART_ON,
+        tableVert: TABLE_VERT_ON,
+        sheets: PPTX_SHEETS,
+        ownStyleFirst: OWN_STYLE_FIRST_ON,
+        placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: BG_FILL_WINDOW_ON,
+        symbolRuns: SYMBOL_RUNS_ON,
+        svgBlip: SVG_BLIP_ON,
+        fitHold: STORED_FIT_HOLD_ON,
+        chartLineStyle: CHART_LINE_STYLE_ON,
+        chartAxisRead: CHART_AXIS_READ_ON,
       }),
     );
     expect(

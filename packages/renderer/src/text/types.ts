@@ -132,8 +132,9 @@ export interface FontEnv {
    * Whether text asked for in `family`, with these `fallbackFonts`, is drawn with the family's own face or a
    * metric-compatible one (Carlito for Calibri), so its lines break where PowerPoint broke them. Only then
    * does PowerPoint's stored autofit scale (`TextStyle.fitScale`) hold; otherwise the text is fitted again
-   * from full size, as LibreOffice fits it (§6 step 10, §10). Absent: assumed true (the stored scale is
-   * kept). Its answer changes only together with `generation`.
+   * from full size, as LibreOffice fits it (§6 step 10, §10), a box marked `fitHold` too while
+   * `FIT_HOLD_SUBSTITUTES_ON` is off (0.16.0's default; on, an unedited import keeps its stored scale on any face).
+   * Absent: assumed true (the stored scale is kept). Its answer changes only together with `generation`.
    */
   metricMatch?(family: string, fallbacks: readonly string[]): boolean;
   /**
@@ -141,6 +142,11 @@ export interface FontEnv {
    * forget; never throws). The warp painter asks once it plans a warped object; nothing waits for it on a live draw.
    */
   outlines?(font: string): Promise<void>;
+  /**
+   * Judge-40 check gochk-1: a count that advances whenever a face's outline read settles (`outlines`), so a cache of
+   * drawn text made before it (an affine run's outline is stroked from the outlines only once read) is made again.
+   */
+  readonly outlineReads?: number;
   /** Whether every face `font` names has its outlines read or known to be unreadable (lookups no longer change). */
   outlinesSettled?(font: string): boolean;
   /**

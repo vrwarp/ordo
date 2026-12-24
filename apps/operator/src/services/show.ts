@@ -7,7 +7,7 @@ import { useLive } from '../state/live.ts';
 import type { Controller } from './controller.ts';
 
 /**
- * A show's page side (design/31, ADR 0019): the audience window and the keys. The window is not one of the venue's
+ * A show's page side (design/31, ADR 0021): the audience window and the keys. The window is not one of the venue's
  * outputs: it has an id of its own, no token and no hub socket, so opening it anywhere never closes a screen at
  * the venue. The core hands it the deck, every GO and the files over the port outputs already use.
  */

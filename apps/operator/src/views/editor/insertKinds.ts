@@ -110,7 +110,8 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     icon: 'font',
     act: 'gallery',
     title: 'Insert WordArt',
-    ships: (t) => t.wordart,
+    // ed1 EO-8 (TEXT_EFFECTS_MENU_ON): WordArt is a text box with effects; searching "WordArt" finds Text.
+    ships: (t) => t.wordart && !t.options?.textEffectsMenu,
   }),
   kind({
     id: 'progress',
@@ -119,7 +120,9 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     act: 'gallery',
     title: 'Insert a progress bar',
     keywords: 'progress bar goal thermometer',
-    ships: (t) => t.shapes,
+    // 0.18 ET7 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening): Progress is the chart's; the shape bar leaves
+    // Insert (bars on slides stay as they are).
+    ships: (t) => t.shapes && !t.progressChartOnly,
   }),
   kind({
     id: 'chart',
@@ -134,14 +137,41 @@ export const INSERT_KINDS: readonly InsertKind[] = [
 ];
 
 /** The words the Ctrl/Cmd+K palette finds entry `k` by, besides its title. */
-export function paletteKeywords(k: InsertKind): string {
-  return `add new ${k.tile.toLowerCase()}${k.keywords ? ` ${k.keywords}` : ''}`;
+export function paletteKeywords(k: InsertKind, t?: EditorTools): string {
+  const base = `add new ${k.tile.toLowerCase()}${k.keywords ? ` ${k.keywords}` : ''}`;
+  return t && k.id === 'text' && textEffectsInsert(t) ? `${base} ${TEXT_EFFECT_WORDS}` : base;
+}
+
+/** ed1 EO-8: the words that find Text as WordArt (with TEXT_EFFECTS_MENU_ON). */
+export const TEXT_EFFECT_WORDS = 'wordart word art curved bend effects';
+const textEffectsInsert = (t: EditorTools) => !!t.options?.textEffectsMenu && t.wordart;
+
+/**
+ * ed1 EO-8: whether choosing Text from the palette with `query` means "WordArt": every word of the query is found
+ * only in the effect words (not in Text's own title and words). Such an insert gets the default look and opens the
+ * Effects menu on it.
+ */
+export function wantsTextEffects(query: string, t: EditorTools): boolean {
+  if (!textEffectsInsert(t)) return false;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
+  const own = `add new text add text box insert: text`.split(/\s+/);
+  const fx = TEXT_EFFECT_WORDS.split(' ');
+  const hit = (pool: string[], w: string) => pool.some((p) => p.startsWith(w));
+  return words.every((w) => hit(fx, w) && !hit(own, w));
 }
 
 /** The entries that ship with `t`, in order: what every surface lists. */
 export function insertEntries(t: EditorTools): InsertKind[] {
-  return INSERT_KINDS.filter((k) => k.ships(t));
+  const out = INSERT_KINDS.filter((k) => k.ships(t));
+  // 0.18 ET7: with Progress only the chart's, the chart entry is found by the shape bar's words too.
+  return t.progressChartOnly
+    ? out.map((k) => (k.id === 'chart' ? { ...k, keywords: CHART_PROGRESS_KEYWORDS } : k))
+    : out;
 }
+
+/** The chart entry's palette words while Progress is the chart's (0.18 ET7). */
+export const CHART_PROGRESS_KEYWORDS = 'progress bar goal thermometer fundraising';
 /** The coarse Insert panel's tiles. */
 export const panelEntries = insertEntries;
 /** The palette's Insert group. */
@@ -194,11 +224,20 @@ export function insertBlocked(at: {
 
 /**
  * The Object panel section the focus goes to after inserting `o` on a coarse pointer (§2.5): the kind's first
- * section. W and S point text and shapes at their new sections (Text look, Shape) when they land.
+ * section. W and S point text and shapes at their new sections (Text look, Shape) when they land. With the options
+ * panel (`panel`, ed1 OPTIONS_PANEL_ON) those are its own sections: the Text look's `textLook` (in Look) and a plain
+ * shape's `shapeContent`.
  */
-export function insertFocusSection(o: SlideObject): string {
-  if (o.type === 'text') return 'textStyle';
+export function insertFocusSection(o: SlideObject, panel = false): string {
+  if (o.type === 'text') return panel ? 'textLook' : 'textStyle';
   if (o.type === 'image') return 'picture';
   if (o.type === 'shape' && o.chart) return 'chart';
-  return o.type === 'shape' && o.table ? 'table' : 'shape';
+  if (o.type === 'shape' && o.table) return 'table';
+  return panel ? 'shapeContent' : 'shape';
+}
+
+/** ed1: the options panel group holding `insertFocusSection(o, true)`, opened before the focus moves; none off. */
+export function insertFocusGroup(o: SlideObject, panel: boolean): 'content' | 'look' | undefined {
+  if (!panel) return undefined;
+  return o.type === 'text' ? 'look' : 'content';
 }

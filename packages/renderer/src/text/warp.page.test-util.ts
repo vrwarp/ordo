@@ -28,6 +28,8 @@ export type ProbeCase = {
   readonly fillAlpha?: number;
   /** C3 X2: report every row's ink runs too (`ProbeResult.runs`). */
   readonly runs?: boolean;
+  /** 0.16.0 BT1: the text's letter spacing, px. */
+  readonly spacing?: number;
 };
 
 /** x0, y0, x1, y1 relative to the box (x1, y1 exclusive), or null when nothing was drawn. */
@@ -64,6 +66,7 @@ function textObject(c: ProbeCase): TextObject {
       padding: 0,
       insets: { l: 0, t: 0, r: 0, b: 0 },
       wrap: false,
+      ...(c.spacing ? { letterSpacing: c.spacing } : {}),
       outline: c.outlinePx ? { width: c.outlinePx, color: { r: 255, g: 0, b: 0, a: 1 } } : undefined,
       shadow: undefined,
     },
@@ -135,15 +138,23 @@ function draw(c: ProbeCase, env: FontEnv = LEGACY_FONT_ENV): ProbeResult {
 /**
  * The probe: `outline` (C3 X2) draws with the warp painter's outline path on (`makeWarpPainter({ outline: true })`),
  * the glyph outlines read from the same bytes (every font string draws Liberation Sans here); else the painter as
- * shipped (`WARP_OUTLINE_ON`).
+ * shipped (`WARP_OUTLINE_ON`). `lineBox` (0.16.0 BT3 experiments): the outline path's line-box rule, injected.
+ * `spacing` (0.16.0 BT1): the sliced painter with `WARP_SPACING_ON` injected so (`makeWarpPainter({ spacing })`).
  */
-async function probe(fontBase64: string, cases: ProbeCase[], outline = false): Promise<ProbeResult[]> {
+async function probe(
+  fontBase64: string,
+  cases: ProbeCase[],
+  outline = false,
+  lineBox?: 'exact' | 'raster' | 'half' | 'inner',
+  spacing?: boolean,
+): Promise<ProbeResult[]> {
   const bytes = Uint8Array.from(atob(fontBase64), (ch) => ch.charCodeAt(0));
   const face = new FontFace('Liberation Sans', bytes.buffer);
   await face.load();
   document.fonts.add(face);
   if (!outline) {
-    const off = registerWarpPainter();
+    const off =
+      spacing === undefined ? registerWarpPainter() : registerWarpPainter(true, makeWarpPainter({ spacing }));
     try {
       return cases.map((c) => draw(c));
     } finally {
@@ -160,7 +171,7 @@ async function probe(fontBase64: string, cases: ProbeCase[], outline = false): P
       return gid ? { face: glyphs, gid } : undefined;
     },
   };
-  const off = registerWarpPainter(true, makeWarpPainter({ outline: true }));
+  const off = registerWarpPainter(true, makeWarpPainter({ outline: true, ...(lineBox ? { lineBox } : {}) }));
   try {
     return cases.map((c) => draw(c, env));
   } finally {

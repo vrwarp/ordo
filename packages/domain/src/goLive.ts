@@ -192,17 +192,46 @@ export function quarantinePresentation(
 
 /** Validate a stored playlist: invalid items are dropped (and reported); throws GoLiveRejection when hopeless. */
 export function validatePlaylist(raw: unknown): { playlist: Playlist; problems: GoLiveProblem[] } {
-  const first = Playlist.safeParse(raw);
+  return validatePlaylistWith({ Playlist, PlaylistItem }, raw);
+}
+
+/** The schemas `validatePlaylistWith` parses by (the current ones, or a previous release's in compat tests). */
+export type PlaylistSchemas<P> = {
+  Playlist: {
+    safeParse(
+      v: unknown,
+    ):
+      | { success: true; data: P }
+      | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+  };
+  PlaylistItem: {
+    safeParse(
+      v: unknown,
+    ):
+      | { success: true; data: unknown }
+      | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+  };
+};
+
+/**
+ * `validatePlaylist` over given schemas (0.16.0 F4: compat tests run 0.15.0's algorithm with 0.15.0's schema):
+ * the whole playlist, else item by item, skipping each invalid item with one problem line.
+ */
+export function validatePlaylistWith<P>(
+  schemas: PlaylistSchemas<P>,
+  raw: unknown,
+): { playlist: P; problems: GoLiveProblem[] } {
+  const first = schemas.Playlist.safeParse(raw);
   if (first.success) return { playlist: first.data, problems: [] };
   const obj = isObj(raw) ? raw : {};
   const problems: GoLiveProblem[] = [];
   const items = (Array.isArray(obj.items) ? obj.items : []).flatMap((it, i) => {
-    const r = PlaylistItem.safeParse(it);
+    const r = schemas.PlaylistItem.safeParse(it);
     if (r.success) return [r.data];
     problems.push({ reason: `playlist item ${i + 1} is invalid (${issue(r.error)}); skipped` });
     return [];
   });
-  const second = Playlist.safeParse({ ...obj, items });
+  const second = schemas.Playlist.safeParse({ ...obj, items });
   if (second.success) return { playlist: second.data, problems };
   throw new GoLiveRejection(`Cannot go live: the playlist is damaged (${issue(second.error)})`);
 }

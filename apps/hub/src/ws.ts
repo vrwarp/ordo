@@ -20,6 +20,7 @@ import { type Auth, capAtLeast, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
 import { errorMessage, HttpError } from './errors.ts';
 import type { Change } from './library.ts';
+import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
 import { LiveRejection, type LiveService } from './live.ts';
 import { originAllowed } from './net.ts';
 
@@ -103,6 +104,16 @@ const EMPTY_HEALTH: OutputHealth = {
   videoDropped: 0,
 };
 
+/** The id of a `live.event` whose message did not parse, when it has a usable one. */
+function commandId(raw: string): string | undefined {
+  try {
+    const id = (JSON.parse(raw) as { id?: unknown }).id;
+    return typeof id === 'string' && id.length > 0 && id.length <= 200 ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** All WebSocket clients: hello, live fan-out, library deltas, health, signalling. */
 export class SocketHub {
   readonly wss: WebSocketServer;
@@ -123,6 +134,8 @@ export class SocketHub {
   private auth: Auth;
   private live: LiveService;
   private byRef: boolean;
+  /** d/svc 10b (`HELLO_PACING_ON`): the states hellos and resyncs ask for, sent a few a turn; absent when off. */
+  private pacer?: StatePacer<Client, Buffer>;
   /** The configured outputs (for the health table); the Library's or the live process's cached copy. */
   private outputs: () => Output[];
   private log: Logger;
@@ -155,11 +168,18 @@ export class SocketHub {
        */
       contextReady?: () => boolean;
       byRef?: boolean;
+      /** d/svc 10b: pace the states hellos ask for. Absent: `HELLO_PACING_ON`. */
+      helloPacing?: boolean;
     },
   ) {
     this.auth = auth;
     this.live = live;
     this.byRef = opts.byRef ?? true;
+    if (opts.helloPacing ?? HELLO_PACING_ON)
+      this.pacer = new StatePacer<Client, Buffer>(
+        (c, m) => this.send(c, m),
+        (c) => c.ws.readyState === WebSocket.OPEN,
+      );
     this.outputs = outputs;
     this.log = log;
     this.opts = opts;
@@ -178,6 +198,8 @@ export class SocketHub {
 
   start(): void {
     this.healthTimer = setInterval(() => this.sendHealth(), this.opts.healthIntervalMs);
+    // The operator hears at once that the hub stopped saving the service, and that it saves again.
+    this.live.onStorage(() => this.sendHealth());
     this.healthTimer.unref();
     this.pingTimer = setInterval(() => {
       for (const c of this.clients) {
@@ -276,6 +298,7 @@ export class SocketHub {
     });
     ws.on('close', () => {
       this.clients.delete(c);
+      this.pacer?.drop(c);
       if (c.outputId) this.sendHealth();
     });
     ws.on('error', () => ws.terminate());
@@ -407,12 +430,22 @@ export class SocketHub {
     const head = JSON.stringify(rest);
     const copy = s.mode === 'live' && s.resolved ? this.live.resolvedCopy() : undefined;
     const open = head.length > 2 ? `${head.slice(0, -1)},` : '{';
-    const lead = `{"t":"live.state","v":${PROTOCOL_VERSION},"seq":${s.seq},"state":${open}"cues":${this.live.cuesJson(s.cues)}`;
+    const start = `{"t":"live.state","v":${PROTOCOL_VERSION},"seq":${s.seq},"state":${open}"cues":`;
+    // d/svc deepen 2 (hello storm): the cue list's bytes spliced in when made (the same bytes as its JSON), so a long
+    // service's few MB are neither decoded nor encoded again on the live loop when the first hello asks for a state.
+    const cuesBytes = this.live.cuesBytes(s.cues);
+    const cues = cuesBytes ?? Buffer.from(this.live.cuesJson(s.cues));
     const idPart = copy && this.byRef ? `,"resolvedId":"${copy.id}"` : '';
     const frame =
       copy && !byName
-        ? Buffer.concat([Buffer.from(`${lead},"resolved":`), copy.json, Buffer.from(`}${idPart}}`)])
-        : Buffer.from(`${lead}}${idPart}}`);
+        ? Buffer.concat([
+            Buffer.from(start),
+            cues,
+            Buffer.from(',"resolved":'),
+            copy.json,
+            Buffer.from(`}${idPart}}`),
+          ])
+        : Buffer.concat([Buffer.from(start), cues, Buffer.from(`}${idPart}}`)]);
     if (byName) this.framed.byName = frame;
     else this.framed.whole = frame;
     return frame;
@@ -435,6 +468,12 @@ export class SocketHub {
     this.send(c, this.frameFor(c));
   }
 
+  /** A state a hello or a resync asks for: its frame now, sent paced (d/svc 10b) or at once (0.15.0). */
+  private stateFor(c: Client): void {
+    if (this.pacer) this.pacer.enqueue(c, this.frameFor(c));
+    else this.sendState(c);
+  }
+
   private receivesLive(c: Client): boolean {
     return !!c.role && c.role !== 'edit';
   }
@@ -451,6 +490,14 @@ export class SocketHub {
         /* ignore */
       }
       this.log.debug({ err: m.error }, 'bad ws message');
+      // A live command that does not parse (a countdown without a time, a banner past the length the schema
+      // takes) is answered, never dropped: its sender holds it as pending, applied on its own screen, until it
+      // hears (stress test of 0.15.0: "1 pending" for ever, and a Live page that could not be drawn).
+      if (t === 'live.event' && c.role) {
+        const id = commandId(raw);
+        if (id !== undefined)
+          this.send(c, { t: 'live.ack', v: 1, id, rejected: `invalid command: ${m.error}`.slice(0, 300) });
+      }
       return;
     }
     if (m.t !== 'hello' && !c.role) return;
@@ -497,7 +544,7 @@ export class SocketHub {
           role,
           appVersion: APP_VERSION,
         });
-        if (this.receivesLive(c)) this.sendState(c);
+        if (this.receivesLive(c)) this.stateFor(c);
         if (role === 'operate') this.sendHealth(c);
         if (c.outputId && !c.view) {
           const h = this.health.get(c.outputId);
@@ -510,7 +557,7 @@ export class SocketHub {
       case 'live.resync':
         // A resync says what the socket holds now: nothing, when it does not say.
         c.holds = this.byRef ? m.resolvedId : undefined;
-        if (this.receivesLive(c)) this.sendState(c);
+        if (this.receivesLive(c)) this.stateFor(c);
         return;
       case 'live.event': {
         if (c.role === 'edit')
@@ -640,12 +687,18 @@ export class SocketHub {
       // A goLive delta carries the copy: the socket holds it from here. End service: nothing is held any more.
       if (this.byRef && d.copy) c.holds = d.copy.id;
       else if ((d.event as { k?: string }).k === 'endService') c.holds = undefined;
-      this.send(c, raw);
+      // d/svc 10b: behind its queued state, in the same order.
+      if (this.pacer?.waiting(c)) this.pacer.defer(c, raw);
+      else this.send(c, raw);
     }
   }
 
   private broadcastState(_s: LiveState): void {
-    for (const c of this.clients) if (this.receivesLive(c)) this.send(c, this.frameFor(c));
+    for (const c of this.clients) {
+      if (!this.receivesLive(c)) continue;
+      if (this.pacer?.waiting(c)) this.pacer.defer(c, this.frameFor(c));
+      else this.send(c, this.frameFor(c));
+    }
   }
 
   /**
@@ -724,7 +777,14 @@ export class SocketHub {
   }
 
   private sendHealth(target?: Client): void {
-    const raw = JSON.stringify({ t: 'health.summary', v: PROTOCOL_VERSION, outputs: this.healthTable() });
+    // `hub.unsaved`: the live state could not be saved (ADR 0019); the operator's top bar says so.
+    const st = this.live.storage();
+    const raw = JSON.stringify({
+      t: 'health.summary',
+      v: PROTOCOL_VERSION,
+      outputs: this.healthTable(),
+      ...(st.ok ? {} : { hub: { unsaved: { since: st.since } } }),
+    });
     if (target) {
       if (target.role === 'operate') this.send(target, raw);
       return;

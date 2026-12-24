@@ -36,6 +36,8 @@ by the next run with the same `--out` (they are the slow part); `--fresh-lo` dra
 | `--slides [DECK:]LIST`       | score only these slides (1-based shown numbers, `3,5-7`), for every deck or the decks whose run name contains `DECK`; repeatable                                |
 | `--manifest FILE`            | a suite manifest: per-feature means, worship decks first                                                                                                        |
 | `--baseline FILE`            | compare with an earlier `summary.json` or `native-baseline.json`; a worship deck whose native SSIM drops by more than `--max-drop` (default 0.02) fails the run |
+| `--table-vert`               | convert and draw with `TABLE_VERT_ON` on for this run only (0.16.0 HD-2; the product constant is untouched)                                                     |
+| `--sheets`                   | convert with picture sheets (`PPTX_SHEETS` on for this run only, 0.16.0 HD-3) and make each sheet as the hub would                                              |
 | `--corpus`                   | add the synthetic decks of `src/corpus.ts`                                                                                                                      |
 | `--raw`                      | also draw with pptx-preview unmodified                                                                                                                          |
 | `--script-stand-ins`         | serve a missing script fallback family with fontconfig's face for the script                                                                                    |
@@ -126,6 +128,41 @@ tight (the summaries keep every number).
   nothing cached for its objects applies; its pictures are prepared first, outside the times, as an
   output's lanes prepare them (`src/objecttime.ts`, `src/native-page.ts`). The run prints the p95 and the
   largest over all slides.
+
+## Against PowerPoint for the web (`--reference pptweb`)
+
+```
+npx tsx src/main.ts --reference pptweb --corpus ../../reference/3p-pptx-goldens-corpus --out <dir> \
+    [--engine native,ppv,lo|all] [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume]
+npx tsx src/main.ts --reference pptweb --out <dir> --merge <run dir>...   # one summary of several runs
+```
+
+The reference is PowerPoint for the web's "Export to images" of each slide (`renderings/<category>/<deck>/slide-NN.jpg`
+in the goldens corpus), not LibreOffice; the LibreOffice mode above is unchanged. Every deck of the corpus's
+`manifest.json` is drawn natively (ordo's own policies: PowerPoint's, no `--lo-compat`), by pptx-preview and by
+LibreOffice (its pages reused from `<dir>/<category>-<id>/libreoffice/` unless `--fresh-lo`), and each picture is
+scaled to its golden's own size (the slide at 96 dpi, `round(EMU / 9525)`, which is not always 1280x720 or 960x720)
+and scored in greyscale three ways (`src/pptweb-score.ts`): `ssim` (as the LibreOffice mode scores), `jpeg` (the picture
+saved as the goldens are, IJG quality 90 with 4:2:0 chroma, so JPEG noise is on both sides) and `blur` (both blurred,
+sigma 1.5 px: JPEG noise, antialiasing and hinting differences hidden). An all-black frame is scored the same way
+(`black`).
+
+Per slide (`<dir>/results.json`, and `result.json` per deck): the three scores of each renderer, the golden's size and
+whether it is the slide's (`sizeOk`), the harness's features (`src/features/`) with the checklist's (`pptwebFeatures`:
+`3d`, `glow`, `reflection`, `softEdge`, `warp`, `artEffect`, `metafile`, `ole`, `media`, `pattFill`, `svg`, `gif`,
+`math`, `ink`, `model3d`, `linked`) and what it is made of (`slideStructure`: `table`, `chart`, `smartart`, `picture`,
+`group`, …), the converter's class and reasons, and the fonts its visible text uses (a run's East Asian and complex-script
+faces only for such text; a run naming no face lists the theme's, marked `theme`, which the tier does not judge by): each
+embedded in the deck or not, a Microsoft cloud font or not (`src/pptweb-cloud-fonts.ts`), and how this machine draws it
+(`installed`, a `metric`-compatible face, or a `substitute`). Each slide has a tier (`reliability`): `exclude` for a deck
+PowerPoint for the web repaired on open (`repaired_view`) or text in a face that is neither a cloud font nor embedded
+(PowerPoint for the web draws a plain sans there); `down-weight` for a checklist feature or a Helvetica-like Mac name;
+else `use`. Decks without slides (`zero_slides`) have no golden and no slides. `<dir>/summary.json` (`summarize`) gives
+the means over every slide but `exclude` (`overall`), over `use`, per tier, per category, per feature, per manifest deck
+feature, by whether this machine has every face the text uses (`byHostFonts`; each over the slides every renderer
+of the run scored) and the 40 lowest native slides (`--worst`) by `blur`.
+Decks are named `<category>#<manifest id>` in output, never by file name. The harness's page does not load a deck's
+embedded fonts (PowerPoint for the web does): a slide whose fonts are embedded scores that difference too.
 
 ## Census
 

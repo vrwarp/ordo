@@ -3,6 +3,13 @@
  * colour context. Shared by all work items; change it only by adding fields.
  */
 import { CHART_SLIDE_COST } from '@ordo/domain/chartCost.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SVG_BLIP_ON,
+  SYMBOL_RUNS_ON,
+} from '@ordo/domain/pptxWeb016.ts';
 import { isWordArtPreset } from '@ordo/domain/wordart.ts';
 import { type ColorCtx, colorContext } from './color.ts';
 import { type DeckInfo, type SlideParts, type SlideRef, slideParts } from './deck.ts';
@@ -100,6 +107,38 @@ export interface SlideCtx {
    * z-order by `readChart`); one past it stays residual (LibreOffice's picture). Shared by every copy of the context.
    */
   chartBudget?: { left: number };
+  /** 0.16.0 HD-2: tables with `vert`/`vert270` cells are the table object (`ParseOptions.tableVert`). */
+  tableVert?: boolean;
+  /**
+   * 0.16.0 N1: an element's own `p:style` is read before the inherited `p:spPr` for its fill, outline and effects
+   * (`ParseOptions.ownStyleFirst`; `slideContext` sets it, undefined reads as `OWN_STYLE_FIRST_ON`).
+   */
+  ownStyleFirst?: boolean;
+  /**
+   * 0.16.0 N3: a placeholder's paragraph chain leaves out the presentation's defaultTextStyle
+   * (`ParseOptions.placeholderNoDefaultText`; `slideContext` sets it, undefined reads as
+   * `PLACEHOLDER_NO_DEFAULT_TEXT_ON`).
+   */
+  placeholderNoDefaultText?: boolean;
+  /**
+   * 0.16.0 N2: a `useBgFill` shape over a gradient or picture background is filled with it as a window onto it
+   * (`ParseOptions.bgFillWindow`; `slideContext` sets it, undefined reads as `BG_FILL_WINDOW_ON`).
+   */
+  bgFillWindow?: boolean;
+  /**
+   * 0.16.0 N5: a run's U+F020-U+F0FF characters in a symbol face are mapped to Unicode (`ParseOptions.symbolRuns`;
+   * `slideContext` sets it, undefined reads as `SYMBOL_RUNS_ON`).
+   */
+  symbolRuns?: boolean;
+  /**
+   * 0.16.0 N6: a blip without a raster draws its `asvg:svgBlip` part (`ParseOptions.svgBlip`; `slideContext` sets
+   * it, undefined reads as `SVG_BLIP_ON`).
+   */
+  svgBlip?: boolean;
+  /** N7 (d): a line series without its own width takes its chart style's (`ParseOptions.chartLineStyle`). */
+  chartLineStyle?: boolean;
+  /** N7 check: a value axis's own major unit and crossing are read (`ParseOptions.chartAxisRead`). */
+  chartAxisRead?: boolean;
 }
 
 /**
@@ -143,7 +182,15 @@ export function slideContext(
     | 'picInnerShadow'
     | 'picShadow'
     | 'picSoftEdge'
+    | 'tableVert'
+    | 'chartLineStyle'
+    | 'chartAxisRead'
     | 'charts'
+    | 'ownStyleFirst'
+    | 'placeholderNoDefaultText'
+    | 'bgFillWindow'
+    | 'symbolRuns'
+    | 'svgBlip'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -185,5 +232,13 @@ export function slideContext(
     ...(extra.picShadow ? { picShadow: true } : {}),
     ...(extra.picSoftEdge ? { picSoftEdge: true } : {}),
     ...(extra.charts ? { charts: true, chartBudget: { left: CHART_SLIDE_COST } } : {}),
+    ...(extra.tableVert ? { tableVert: true } : {}),
+    ownStyleFirst: extra.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
+    placeholderNoDefaultText: extra.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+    bgFillWindow: extra.bgFillWindow ?? BG_FILL_WINDOW_ON,
+    symbolRuns: extra.symbolRuns ?? SYMBOL_RUNS_ON,
+    svgBlip: extra.svgBlip ?? SVG_BLIP_ON,
+    ...(extra.chartLineStyle ? { chartLineStyle: true } : {}),
+    ...(extra.chartAxisRead ? { chartAxisRead: true } : {}),
   };
 }

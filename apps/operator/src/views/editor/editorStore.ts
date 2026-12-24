@@ -1,5 +1,6 @@
 import { ApiFailure, api } from '@ordo/client';
 import type { Presentation, SlideObject } from '@ordo/domain';
+import { releaseFitHolds } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { create } from 'zustand';
 import { deviceProfile } from '../../lib/capabilities.ts';
@@ -583,8 +584,10 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
   const made = fn(s.draft);
   if (made === s.draft) return;
   // An edited layout takes its slides with it, those others have open too.
-  const next = followLayouts(s.draft, made);
-  if (!locksAllow(s.draft, next, s.slideId, whole || next !== made)) return;
+  const followed = followLayouts(s.draft, made);
+  if (!locksAllow(s.draft, followed, s.slideId, whole || followed !== made)) return;
+  // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
+  const next = releaseFitHolds(s.draft, followed);
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
   const refusal = fileFormGuard(s.draft, next);
   if (refusal) {

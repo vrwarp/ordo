@@ -16,6 +16,7 @@ import {
   type PresentationRec,
   slidesOf,
   insertRectangle,
+  ED1_OFF,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -131,7 +132,7 @@ test('the paint picker on None leaves the main thread idle; a dragged gradient p
 }) => {
   const a = await hubApi(PORT);
   const p = await importDeck(a, deck);
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_OFF });
   await openSlide(page, 2);
   await insertRectangle(page);
   const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });

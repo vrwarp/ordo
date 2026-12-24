@@ -21,6 +21,30 @@ import { child, children, num, rootTag, type XNode, XmlBoundError } from './xml.
 
 /** At most this many slides are read (design/27 §4). */
 export const MAX_SLIDES = 2_000;
+/**
+ * 0.16.0 HD-4 (X4, `PPTX_SPLIT_ON`): the listing bound when a deck is imported in parts of `MAX_SLIDES`: past it
+ * nothing is listed (a hostile bound). Every per-scene limit stays `MAX_SLIDES`.
+ */
+export const MAX_LISTED = 10_000;
+
+/**
+ * 0.16.0 HD-4: the parts a deck of `listed` slides imports as: windows of `MAX_SLIDES` in listed order, each
+ * titled "Title (part k of N)"; one part (the deck itself, its title unchanged) up to `MAX_SLIDES`.
+ */
+export function splitParts(
+  listed: number,
+  title: string,
+): { from: number; to: number; k: number; n: number; title: string }[] {
+  const n = Math.max(1, Math.ceil(Math.min(listed, MAX_LISTED) / MAX_SLIDES));
+  if (n === 1) return [{ from: 0, to: Math.min(listed, MAX_SLIDES), k: 1, n: 1, title }];
+  return Array.from({ length: n }, (_, i) => ({
+    from: i * MAX_SLIDES,
+    to: Math.min((i + 1) * MAX_SLIDES, listed, MAX_LISTED),
+    k: i + 1,
+    n,
+    title: `${title} (part ${i + 1} of ${n})`,
+  }));
+}
 /** Sections read from `p14:sectionLst`. */
 export const MAX_SECTIONS = 1_000;
 /** Typefaces read from `p:embeddedFontLst`. */
@@ -254,7 +278,9 @@ export function readEmbeddedFontRefs(pkg: Package): EmbeddedFontRef[] {
 }
 
 /** Read `presentation.xml`: slide size, slide order with hidden flags and shown index, sections, styles. */
-export function readDeck(pkg: Package): DeckInfo {
+export function readDeck(pkg: Package, opts: { listMax?: number } = {}): DeckInfo {
+  // HD-4: `listMax` (MAX_LISTED with the split) lists past MAX_SLIDES; absent: 0.15.0's bound.
+  const max = Math.min(MAX_LISTED, Math.max(MAX_SLIDES, opts.listMax ?? MAX_SLIDES));
   const { part: presentationPart, root: pres } = presentationOf(pkg);
   let entries = listed(pkg, presentationPart, pres);
   if (!entries.length) {
@@ -274,8 +300,8 @@ export function readDeck(pkg: Package): DeckInfo {
       repeats++;
       if (!ref.hidden) shown++;
     } else {
-      if (slides.length >= MAX_SLIDES) {
-        pkg.log(`only the first ${MAX_SLIDES} slides are read`);
+      if (slides.length >= max) {
+        pkg.log(`only the first ${max === MAX_LISTED ? '10,000' : max} slides are read`);
         break;
       }
       const root = slideRoot(pkg, e.part);

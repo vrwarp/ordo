@@ -27,8 +27,10 @@ import {
   BLUR_MAX_REDUCTION,
   STACK_BLUR_SIGMA,
   countEffectWork,
+  markOpaque,
   multiplySoftMask,
   pictureSoftMask,
+  shadowSkipOn,
 } from './effects.ts';
 import { GEOM_CLIP_RULE, geomFillPath2D } from './geom/draw.ts';
 import { geomPending, storedGeometry } from './geom/stored.ts';
@@ -862,19 +864,32 @@ export function preparePicture(
   }
 }
 
+/** FX1: whether every pixel of rows `y` to `y + h` of the canvas behind `ctx` is fully opaque (one read of them). */
+function allOpaque(ctx: OffscreenCanvasRenderingContext2D, y: number, w: number, h: number): boolean {
+  try {
+    const d = ctx.getImageData(0, y, w, h).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * `preparePicture` in steps: each `next()` draws one band of at most `stepPixels` device pixels (whole rows)
  * and the last one also takes the bitmap, so the asset worker's raster lanes can let a props job run between
  * two bands of a large picture (design/27 §7.5). The bands are clipped at whole rows, and a masked picture is
  * cut by its mask once, in a step of its own after the last band and without a clip (Chromium anti-aliases
  * the cut differently under one), so the bitmap is the one `preparePicture` makes, byte for byte
- * (`asset.lanes.browser.test.ts`). Abandoning the generator drops the canvas.
+ * (`asset.lanes.browser.test.ts`). Abandoning the generator drops the canvas. `opaqueScan` false: FX1's opaque read
+ * is not made (no pixel changes: the bitmap is the same, only not marked opaque).
  */
 export function* preparePictureSteps(
   src: PictureSource,
   t: PictureTarget,
   from?: PictureFrom,
   stepPixels = t.rotation ? TURNED_STEP_PIXELS : PREPARE_STEP_PIXELS,
+  opaqueScan = true,
 ): Generator<void, ImageBitmap | undefined, void> {
   if (typeof OffscreenCanvas === 'undefined') return undefined;
   const canvas = new OffscreenCanvas(t.w, t.h);
@@ -937,7 +952,22 @@ export function* preparePictureSteps(
       }
     }
   }
+  // FX1 (`SHADOW_SKIP_OPAQUE_ON`): the finished pixels read once, here, for whether every one is opaque (a shadow is not
+  // part of a target, so every unmasked, unturned target is read while the switch is on); a shadow is then not drawn
+  // under the bitmap (`effects.ts` `EffectSource.opaque`). Never read per draw. A target drawn in bands is read a band
+  // a step (deepen 2: one read of a 3840 target took about 40 ms, p95 56, on 2 CPUs, past the slice cap), up to the
+  // first band with a pixel short of opaque. `opaqueScan` false: not read at all (the prepare worker, whose bitmap is
+  // transferred to the asset thread, where the mark, a WeakSet entry of this thread, does not follow it).
+  let opaque = opaqueScan && shadowSkipOn() && !t.shape?.mask && !t.rotation;
+  if (opaque && rows >= t.h) opaque = allOpaque(ctx, 0, t.w, t.h);
+  else if (opaque) {
+    for (let y = 0; y < t.h && opaque; y += rows) {
+      yield settle(ctx);
+      opaque = allOpaque(ctx, y, t.w, Math.min(rows, t.h - y));
+    }
+  }
   const bmp = canvas.transferToImageBitmap();
+  if (opaque) markOpaque(bmp);
   // The canvas let go of now (deepen round 2, d2-MEM): a transferred canvas keeps its backing until the worker's heap
   // collects it, 33 MB at 3840 (the prepare worker, whose heap rarely collects, held several). The bitmap keeps its pixels.
   canvas.width = 0;

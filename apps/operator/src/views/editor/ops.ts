@@ -485,6 +485,49 @@ export function resetSlideToTheme(s: Slide, theme: Theme, opts: ThemeRuleOpts = 
   return applyThemeToSlide({ ...s, overrides: undefined }, theme, opts);
 }
 
+/**
+ * ed1 EO-4 (`THEME_RESET_ON`): the override paths each panel group resets on a themed lyric box (paths as the
+ * panel's `set` writes them). Look covers the fields a Text look marks (`LOOK_FIELDS`, colour included: R3-Q2);
+ * Content covers colour as well (it is homed there).
+ */
+export const THEME_GROUP_PATHS: Readonly<
+  Record<'content' | 'look' | 'arrange' | 'advanced', readonly string[]>
+> = {
+  content: [
+    'style.fontFamily',
+    'style.fontSizePx',
+    'style.fontWeight',
+    'style.fontStyle',
+    'style.color',
+    'style.align',
+    'style.lineHeight',
+    'style.letterSpacing',
+    'style.transform',
+  ],
+  look: ['style.outline', 'style.shadow', 'style.glow', 'style.fill', 'style.paint', 'style.color'],
+  arrange: ['box'],
+  advanced: [
+    'style.insets',
+    'style.wrap',
+    'style.direction',
+    'style.lineModel',
+    'style.fallbackFonts',
+    'style.autofit',
+  ],
+};
+
+/** Remove only `paths` from a slide's overrides and re-apply the theme (the rest stay the box's own). */
+export function resetPathsToTheme(
+  s: Slide,
+  theme: Theme,
+  paths: readonly string[],
+  opts: ThemeRuleOpts = {},
+): Slide {
+  const keep = (s.overrides ?? []).filter((p) => !paths.includes(p));
+  const { overrides: _, ...rest } = s;
+  return applyThemeToSlide(keep.length ? { ...rest, overrides: keep } : (rest as Slide), theme, opts);
+}
+
 /** How many lyric slides would change if the theme were applied (for the confirm dialog). */
 export function themeChangeCount(p: Presentation, theme: Theme, opts: ThemeRuleOpts = {}): number {
   let n = 0;

@@ -15,6 +15,12 @@ import {
   waitCacheReady,
 } from './helpers.ts';
 import { type Pixels, decodePng } from './png.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
+
+// Audience composites with WebGPU through SwiftShader: the browser keeps the GL switches the WebGPU canvas needs
+// (chromiumargs.ts `webgpuLaunch`), as CI's does; without them every WebGPU device is lost at its first present
+// and the window ends on Canvas 2D (deepen2-FLK).
+test.use({ launchOptions: webgpuLaunch() });
 
 /**
  * Video and sound playing in place inside a slide (design/27 §7.2, §8, §14.12; M5 exit criteria that do
@@ -715,5 +721,9 @@ test.describe('video and sound playing in place in a slide', () => {
       const t = await telemetry(p);
       expect(t.error ?? '', 'no output error').toBe('');
     }
+    // d/svc item 1: still WebGPU at the end, and no device lost meanwhile (deepen2-FLK).
+    const end = (await telemetry(gpu)) as { compositor?: string; gpuLost?: number };
+    expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
+    expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
   });
 });

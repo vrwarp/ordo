@@ -84,4 +84,44 @@ describe('performance and fonts in the diagnostics view', () => {
     expect(c).toContain('>ok<');
     expect(c).not.toContain('data-issue');
   });
+
+  it('d/svc deepen1 (W46, FRAMES_OVER_NOTICE_ON): says which live slide was too slow to draw, with its figures', async () => {
+    const { useLibrary } = await import('../src/state/library.ts');
+    const { useLive } = await import('../src/state/live.ts');
+    const { PerformanceTable } = await import('../src/views/live/DiagnosticsPanel.tsx');
+    const data = useLibrary.getState().data;
+    const outputs = [
+      { ...data.settings.outputs[0], id: 'o1', name: 'Main', enabled: true },
+    ] as typeof data.settings.outputs;
+    // renderToStaticMarkup reads each store's initial state (the server snapshot): set both, as the test above does.
+    const lib = { data: { ...data, settings: { ...data.settings, outputs } } };
+    Object.assign(useLibrary.getInitialState(), lib);
+    useLibrary.setState(lib);
+    const live = useLive.getState().state;
+    const state = {
+      ...live,
+      mode: 'live',
+      live: 1,
+      cues: [
+        { index: 0, itemIndex: 0, kind: 'slide' },
+        { index: 1, itemIndex: 0, kind: 'slide' },
+      ],
+      resolved: {
+        playlist: { items: [{ id: 'a', kind: 'presentation', presentationId: 'p0' }] },
+        presentations: { p0: { title: 'Easter' } },
+      },
+    } as unknown as typeof live;
+    const health = { o1: entry({ compositor: '2d', framesOver: 2, framesOverCue: 1 }) };
+    Object.assign(useLive.getInitialState(), { health, state });
+    useLive.setState({ health, state });
+    const html = renderToStaticMarkup(createElement(PerformanceTable));
+    expect(html).toContain('data-issue="framesOver" data-level="warn"');
+    expect(html).toContain(
+      '<b>Slide 2 of &#x27;Easter&#x27; was too slow to draw, so a simpler version of it is shown.</b>',
+    );
+    expect(html).toContain('2 frame(s) past their time budget dropped on this screen');
+    // Another cue live: the line is gone (the count stays in the health).
+    Object.assign(useLive.getInitialState(), { state: { ...state, live: 0 } });
+    expect(renderToStaticMarkup(createElement(PerformanceTable))).not.toContain('data-issue="framesOver"');
+  });
 });

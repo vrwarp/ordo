@@ -16,8 +16,22 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - `?arm=wait` (track G, `GO_ARM_STANDIN`): the GO path of 0.14.0: a cold armed slide sends nothing before its
  *   units, the render stacks let an armed newcomer go while the GO's content waits for its flip, and the link draws
  *   the GOed slide's late parts in at once; any other value is refused (and named in the console);
+ * - `?standin=gpu` (d/svc item 3, `STANDIN_CPU_CANVAS_ON`): the stand-in's own canvas keeps 0.15.0's plain
+ *   (GPU-backed) context; any other value is refused (and named in the console);
+ * - `?jump=whole` (d/svc item 4b, `JUMP_STANDIN_ON`): a GO to a cold cue draws once, whole, as 0.15.0 (no stand-in
+ *   first); any other value is refused (and named in the console);
+ * - `?flip=raf` (d/svc item 4c, `FLIP_TIMER_ON`): the render worker draws frames only on rAF, as 0.15.0 (no timer
+ *   frame for a due flip whose rAF is withheld); any other value is refused (and named in the console);
+ * - `?charts=inturn` (d/svc item 5, `CHARTS_AHEAD_ON`): charts are laid out in the draw turn, as 0.15.0; any other
+ *   value is refused (and named in the console);
  * - test mode only, `?unitTurnMs=N`: each turn of unit making is followed by an N ms wait (1-5000), so the e2e
  *   can make units slow; refused (and said in the console) outside test mode;
+ * - test mode only, `?frameBudgetMs=N` (d/svc deepen1): an underlay frame past N ms of turns (1-60000) is dropped
+ *   instead of past `FRAME_BUDGET_MS`, so the e2e can see the W46 line; refused (and said in the console) outside
+ *   test mode;
+ * - test mode only, `?standinHoldMs=N` (d/svc deepen2, stand-in 3b): after a cold jump's stand-in is sent
+ *   (`JUMP_STANDIN_ON`), its full copy waits N ms (1-10000) before it is drawn, so the e2e can hold the stand-in as
+ *   the live content (and kill the asset worker meanwhile); refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
  *   with no slide picture, probe, fallback job or give-up timer (the base path); only the value `off` is the
  *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`;
@@ -88,12 +102,44 @@ export function outputSwitches(
   const arm = q.get('arm');
   if (arm === 'wait') drawing.arm = 'wait';
   else if (arm !== null) refusedValues.push(`arm=${arm.slice(0, 32)}`);
+  const standin = q.get('standin');
+  if (standin === 'gpu') drawing.standin = 'gpu';
+  else if (standin !== null) refusedValues.push(`standin=${standin.slice(0, 32)}`);
+  const jump = q.get('jump');
+  if (jump === 'whole') drawing.jump = 'whole';
+  // close-016: JUMP_STANDIN_ON ships off (owner "wait"); a test window turns the stand-in on (the stand-in specs).
+  else if (jump === 'standin') {
+    if (testMode) drawing.jump = 'standin';
+    else refused.push('jump');
+  } else if (jump !== null) refusedValues.push(`jump=${jump.slice(0, 32)}`);
+  const flip = q.get('flip');
+  if (flip === 'raf') drawing.flip = 'raf';
+  else if (flip !== null) refusedValues.push(`flip=${flip.slice(0, 32)}`);
+  const charts = q.get('charts');
+  if (charts === 'inturn') drawing.charts = 'inturn';
+  else if (charts !== null) refusedValues.push(`charts=${charts.slice(0, 32)}`);
   const turn = q.get('unitTurnMs');
   if (turn !== null) {
     if (!testMode) refused.push('unitTurnMs');
     else {
       const ms = Number(turn);
       if (Number.isFinite(ms) && ms > 0) drawing.unitTurnMs = Math.min(5000, Math.round(ms));
+    }
+  }
+  const budget = q.get('frameBudgetMs');
+  if (budget !== null) {
+    if (!testMode) refused.push('frameBudgetMs');
+    else {
+      const ms = Number(budget);
+      if (Number.isFinite(ms) && ms > 0) drawing.frameBudgetMs = Math.min(60_000, Math.round(ms));
+    }
+  }
+  const hold = q.get('standinHoldMs');
+  if (hold !== null) {
+    if (!testMode) refused.push('standinHoldMs');
+    else {
+      const ms = Number(hold);
+      if (Number.isFinite(ms) && ms > 0) drawing.standinHoldMs = Math.min(10_000, Math.round(ms));
     }
   }
   const bent = q.get('bent');

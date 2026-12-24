@@ -43,7 +43,14 @@ not part of a backup: it holds the state of a service in progress, which a resto
 
 ## 3. Compose project
 
-Container Manager, Project, Create, with `deploy/compose.yaml` from this repo. Set:
+Container Manager, Project, Create, with `deploy/compose.yaml` from this repo.
+
+The `image` tag must be one that is published on [Docker Hub](https://hub.docker.com/r/vrwarp/ordo-hub/tags),
+or the pull fails with `manifest unknown`. Each merge to `main` publishes `sha-<commit>`, which never changes
+(use one of these for a venue), and moves `edge` to the same build. `vX.Y.Z` and `latest` exist only once a
+version tag has been pushed to the repository.
+
+Set:
 
 | Variable             | Value                                                                                                                                                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,7 +58,7 @@ Container Manager, Project, Create, with `deploy/compose.yaml` from this repo. S
 | `ORDO_TRUSTED_PROXY` | `172.16.0.0/12` (requests from DSM's reverse proxy arrive from the Docker bridge). Only these addresses may set `X-Forwarded-For`/`-Proto`                                               |
 | `ORDO_TZ`            | The venue's IANA time zone, e.g. `America/Los_Angeles`. Seeds Settings → General → Time zone on first run; that setting is the one source afterwards (countdowns and the nightly backup) |
 | `ORDO_ALLOWED_HOSTS` | Optional, comma separated. Extra host names the hub answers for besides `ORDO_DOMAIN` and its labels, `localhost` and loopback; any other `Host` gets 421                                |
-| `ORDO_PORT`          | `8080`                                                                                                                                                                                   |
+| `ORDO_PORT`          | `8080`, the port inside the container; leave it. For another NAS port change only the left-hand number in `ports` (`127.0.0.1:6736:8080`) and the reverse proxy's destination            |
 | `ORDO_IMPORT_ROOTS`  | Optional, colon separated. Folders `POST /import/pro7 {path}` may read from (default `/data/import:/import`)                                                                             |
 
 The container publishes only `127.0.0.1:8080`, so the hub is reachable only through the reverse proxy.

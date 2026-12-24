@@ -17,6 +17,7 @@ import {
 } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
 import { metricCompatible } from '@ordo/renderer';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { readRasterCounts, type RasterResult, rasterTotals } from './pptxRaster.ts';
 
 // ── The import screen ───────────────────────────────────────────────────────────────────────────────────
@@ -242,6 +243,10 @@ export type NativeImportResult = {
   whole?: number;
   /** Q53: what the picture step of many-point shapes came to (`pptxRaster.ts`); absent from an older hub and for a deck with none. */
   rasters?: RasterResult;
+  /** 0.16.0 HD-4 (W7): the deck was split; the slides it lists and every part's title. Absent otherwise. */
+  split?: { listed: number; titles: string[] };
+  /** 0.16.0 HD-5 (W8): deck slides (1-based, first and last) left with their text for the finish-later job. */
+  finishLater?: { from: number; to: number };
 };
 /** The `pptx-native` result when the deck went to the picture import instead (the CPU pool could not start). */
 export type NativeImportFallback = { jobId: string; reason: string };
@@ -288,7 +293,44 @@ export function readNativeResult(result: unknown): NativeImportResult | undefine
     ...(typeof result.libreoffice === 'boolean' ? { libreoffice: result.libreoffice } : {}),
     ...(result.whole !== undefined ? { whole: count(result.whole) } : {}),
     ...(readRasterCounts(result.rasters) ? { rasters: readRasterCounts(result.rasters)! } : {}),
+    ...(readSplit(result.split) ? { split: readSplit(result.split)! } : {}),
+    ...(readFinishLater(result.finishLater) ? { finishLater: readFinishLater(result.finishLater)! } : {}),
   };
+}
+
+/** A split deck has at most 5 parts (10,000 listed slides in parts of 2,000). */
+const MAX_PARTS = 5;
+function readSplit(v: unknown): NativeImportResult['split'] {
+  if (!isObj(v)) return undefined;
+  const listed = count(v.listed);
+  const titles = texts(v.titles, MAX_PARTS, 300);
+  return listed > 0 && titles.length > 1 ? { listed, titles } : undefined;
+}
+function readFinishLater(v: unknown): NativeImportResult['finishLater'] {
+  if (!isObj(v)) return undefined;
+  const from = count(v.from);
+  const to = count(v.to);
+  return from >= 1 && to >= from ? { from, to } : undefined;
+}
+
+const num = (n: number) => n.toLocaleString('en-US');
+
+/** design/29 W7: the line of a deck imported as several presentations; empty for none. */
+export function splitLine(split: NativeImportResult['split']): string {
+  if (!split || split.titles.length < 2) return '';
+  const quoted = split.titles.map((t) => `'${t}'`);
+  const list = `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`;
+  return `This file has ${num(split.listed)} slides. ordo imported it as ${split.titles.length} presentations: ${list}.`;
+}
+
+/** design/29 W8: the line of the slides left for the finish-later job; empty for none. */
+export function finishLaterLine(f: NativeImportResult['finishLater']): string {
+  if (!f) return '';
+  const head = 'This file took a long time to read.';
+  const tail = 'when the hub is not busy (never during a service).';
+  if (f.from === f.to)
+    return `${head} Slide ${num(f.from)} shows only its text for now; ordo finishes it ${tail}`;
+  return `${head} Slides ${num(f.from)} to ${num(f.to)} show only their text for now; ordo finishes them ${tail}`;
 }
 
 /** The families a ProPresenter import could not find on the hub (`pro7-import` result). */
@@ -578,7 +620,9 @@ export function slideEdited(slide: Pick<Slide, 'objects' | 'pptx'>): boolean {
   const d = slide.pptx?.digest;
   if (!slide.pptx) return false;
   if (!d) return true;
-  return objectsDigest(slide.objects) !== d && objectsDigest(slide.objects.filter((o) => o.origin)) !== d;
+  return (
+    objectsDigest(slide.objects) !== d && objectsDigest(slide.objects.filter((o) => importedObject(o))) !== d
+  );
 }
 
 /** Families every output draws as they are. */

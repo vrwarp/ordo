@@ -130,3 +130,65 @@ describe('the chart data grid is per editor session (ux-5)', () => {
     expect(chartGridOpen()).toBeUndefined();
   });
 });
+
+describe('ed1 EP-2 (GRID_BATCH_ON): grid typing batched to one store write per frame', () => {
+  it('N keystrokes in one frame: one write, the last value wins, two cells both land', async () => {
+    const { createGridBatch } = await import('../src/views/editor/gridBatch.ts');
+    const queue: (() => void)[] = [];
+    const schedule = (fn: () => void) => {
+      queue.push(fn);
+      return () => {
+        const i = queue.indexOf(fn);
+        if (i >= 0) queue.splice(i, 1);
+      };
+    };
+    const writes: {
+      g: { categories: string[]; series: { name: string; values: number[] }[] };
+      key?: string;
+    }[] = [];
+    const b = createGridBatch((g, key) => writes.push({ g: g as never, key }), { schedule });
+    const stored = { categories: ['a'], series: [{ name: 's', values: [1] }] };
+    for (const v of [2, 23, 234]) {
+      const g = b.base(stored as never) as typeof stored;
+      b.push({ ...g, series: [{ ...g.series[0]!, values: [v] }] } as never, 'chart:c:cell:1:1');
+    }
+    const g2 = b.base(stored as never) as typeof stored;
+    b.push({ ...g2, categories: ['x'] } as never, 'chart:c:cell:1:0');
+    expect(writes).toHaveLength(0);
+    for (const fn of queue.splice(0)) fn();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.g.series[0]!.values).toEqual([234]);
+    expect(writes[0]!.g.categories).toEqual(['x']);
+    b.dispose();
+  });
+  it('review editor-8: a grid write the live lock dropped is not written later under another cell', async () => {
+    const { createGridBatch } = await import('../src/views/editor/gridBatch.ts');
+    const { setLiveLocked } = await import('../src/views/editor/lockedWrite.ts');
+    const queue: (() => void)[] = [];
+    const schedule = (fn: () => void) => {
+      queue.push(fn);
+      return () => {
+        const i = queue.indexOf(fn);
+        if (i >= 0) queue.splice(i, 1);
+      };
+    };
+    const writes: { g: { categories: string[]; series: { name: string; values: number[] }[] } }[] = [];
+    const b = createGridBatch((g) => writes.push({ g: g as never }), { schedule });
+    const stored = { categories: ['a'], series: [{ name: 's', values: [1] }] };
+    // Typed '5' in a cell; the lock engages in the same frame: the write is dropped.
+    const g = b.base(stored as never) as typeof stored;
+    b.push({ ...g, series: [{ ...g.series[0]!, values: [5] }] } as never, 'chart:c:cell:1:1');
+    setLiveLocked(true);
+    for (const fn of queue.splice(0)) fn();
+    setLiveLocked(false);
+    expect(writes).toHaveLength(0);
+    // Later, another cell: built on the stored grid, not on the dropped one.
+    const g2 = b.base(stored as never) as typeof stored;
+    b.push({ ...g2, categories: ['x'] } as never, 'chart:c:cell:1:0');
+    for (const fn of queue.splice(0)) fn();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.g.series[0]!.values).toEqual([1]);
+    expect(writes[0]!.g.categories).toEqual(['x']);
+    b.dispose();
+  });
+});

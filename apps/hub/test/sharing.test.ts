@@ -5,7 +5,7 @@ import type { Library } from '../src/library.ts';
 import { sharedSlide, Sharing } from '../src/sharing.ts';
 import { type Client, client, EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub } from './helpers.ts';
 
-/** Comments and links to one deck (design/31 W11, ADR 0020). */
+/** Comments and links to one deck (design/31 W11, ADR 0022). */
 type Link = { id: string; secret: string; can: string; expiresAt: string };
 type Shared = { title: string; slides: Slide[]; pictures: Record<string, string>; fonts: unknown[] };
 type Comment = { id: string; slideId: string; text: string; name: string; guest?: true; replyTo?: string };

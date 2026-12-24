@@ -16,7 +16,7 @@ installGlobalErrorLog();
 // Decks is light or dark as the computer is set; Booth stays dark (look.css).
 document.documentElement.classList.add('decks-look');
 applyLayout('regular');
-// A link to one deck (ADR 0020): its page has no sign-in and nothing of the library.
+// A link to one deck (ADR 0022): its page has no sign-in and nothing of the library.
 const link = sharedLink(location.hash);
 const mount = () =>
   createRoot(document.getElementById('root')!).render(link ? <SharedDeck {...link} /> : <DecksApp />);

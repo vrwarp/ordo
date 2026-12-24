@@ -4,7 +4,7 @@ import { LiveCommand, LiveEvent, type LiveState, type ResolvedPlaylist, Id } fro
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.16.0';
+export const APP_VERSION = '0.17.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -106,6 +106,12 @@ export const OutputHealth = z.object({
   unitsLate: z.number().int().min(0).max(1e9).optional(),
   /** Bytes the asset worker's unit cache holds now (at most 192 MiB). */
   unitCacheBytes: z.number().min(0).max(1e12).optional(),
+  /**
+   * d/svc 7 (W46, `FRAMES_OVER_NOTICE_ON`): frames past their time budget this window dropped (the slide kept the part
+   * it draws at once), and the cue the last one was on. Absent from an older output (an older hub's parse strips them).
+   */
+  framesOver: z.number().int().min(0).max(1e9).optional(),
+  framesOverCue: z.number().int().min(0).max(1e6).optional(),
 });
 export type OutputHealth = z.infer<typeof OutputHealth>;
 export type OutputHealthEntry = OutputHealth & {
@@ -253,7 +259,16 @@ export type LibraryKind =
   | 'settings'
   | 'job'
   | 'folder';
-export type HealthSummary = { t: 'health.summary'; v: 1; outputs: Record<string, OutputHealthEntry> };
+export type HealthSummary = {
+  t: 'health.summary';
+  v: 1;
+  outputs: Record<string, OutputHealthEntry>;
+  /**
+   * The hub's own state, absent while all is well. `unsaved`: the live state could not be saved since `since`
+   * (hub ms; its disk is full) and the service runs on in the hub's memory (ADR 0019).
+   */
+  hub?: { unsaved?: { since: number } };
+};
 export type Bye = { t: 'bye'; v: 1; reason: string };
 
 export type ServerMessage =

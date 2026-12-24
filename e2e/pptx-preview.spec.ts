@@ -10,8 +10,9 @@ import { portOf } from './ports.ts';
 /**
  * PowerPoint import drawn by pptx-preview (design/20 "PPTX and PDF"): the hub draws the slides in headless
  * Chromium (Playwright's here, ORDO_CHROMIUM), and the presentation records which renderer drew it. Since
- * design/27 M3 the import screen offers 'Editable (recommended)' and 'Pictures (LibreOffice)' only; the route
- * still takes `renderer=pptx-preview` until M8 retires it, so the deck goes in through the API. The screen's
+ * design/27 M3 the import screen offers 'Editable (recommended)' and 'Pictures (LibreOffice)' only, so the deck goes
+ * in through the API. 0.16.0 retires the renderer by switch (`PPTX_PREVIEW_RETIRED`: such a request imports natively);
+ * this hub keeps it with `ORDO_PPTX_PREVIEW_RETIRED=off`, the per-hub off path. The screen's
  * own choice is checked too: editable by default, and remembered on the device. Its port: e2e/ports.ts row
  * 'pptx-preview', #0.
  */
@@ -51,6 +52,7 @@ test('a PowerPoint sent with renderer=pptx-preview is drawn by pptx-preview', as
 
   const hub = HubProcess.fresh(PORT);
   hub.env.ORDO_CHROMIUM = chromium.executablePath();
+  hub.env.ORDO_PPTX_PREVIEW_RETIRED = 'off';
   await hub.start();
   try {
     await login(page, `http://op.localhost:${PORT}`);

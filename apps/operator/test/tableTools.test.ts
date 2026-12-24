@@ -36,7 +36,8 @@ import {
 import { BUILTIN_BARS, FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
 import { objectBarFor, OBJECT_BARS } from '../src/views/editor/objectBars.ts';
 import { BUILTIN_SECTIONS, ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
-import { toolsOf } from '../src/views/editor/editorTools.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
+import { TOOLS_018_OFF } from '../src/views/editor/editorTools018.ts';
 import { OBJECT_SECTIONS, objectSectionsFor } from '../src/views/editor/objectSections.ts';
 import { nextAlign } from '../src/views/editor/TextControls.tsx';
 
@@ -96,11 +97,19 @@ afterEach(() => {
 });
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
+// These pins are 0.15.0's bar and section: the 0.18 switches off (editorTools018.ts); the on path is in
+// tableTools018.test.ts.
+const OFF_018 = toolsOf(TOOLS_018_OFF);
+const withOff = (el: ReactElement) => createElement(EditorToolsContext.Provider, { value: OFF_018 }, el);
 const bar = () =>
-  html(createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }));
+  html(
+    withOff(
+      createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+    ),
+  );
 const table = () =>
   useEditor.getState().draft!.sections[0]!.slides[0]!.objects.find((o) => o.id === 'table') as ShapeObject;
-const panel = () => html(createElement(ObjectPanel, { o: table(), readOnly: false }));
+const panel = () => html(withOff(createElement(ObjectPanel, { o: table(), readOnly: false })));
 
 function open(kind: 'slides' | 'song' = 'slides', lyricObjectId?: string) {
   openPresentation(deck(kind, lyricObjectId));

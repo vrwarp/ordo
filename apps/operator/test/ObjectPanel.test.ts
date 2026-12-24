@@ -21,6 +21,7 @@ import {
   objectSectionsFor,
   registerObjectSection,
 } from '../src/views/editor/objectSections.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const red = { r: 200, g: 40, b: 40, a: 1 };
@@ -146,7 +147,14 @@ const digest = (s: string) =>
  * The panel with the editor-tools switches injected (editorTools.ts): these pins are the 0.14.0 panel, so every
  * track's switch is off here (track I's section anchors, W's, S's and E's sections), whatever the build says.
  */
-const TOOLS_OFF = toolsOf({ insert: false, wordart: false, shapes: false, effects: false });
+// ed1: every 0.16.0 option off, injected (the build ships OPTIONS_PANEL_ON on): these digests pin 0.15.0's panel.
+const TOOLS_OFF = toolsOf({
+  insert: false,
+  wordart: false,
+  shapes: false,
+  effects: false,
+  options: ALL_OPTIONS_OFF,
+});
 function panel(o: SlideObject, readOnly = false, tools = TOOLS_OFF): string {
   return html(
     createElement(EditorToolsContext.Provider, { value: tools }, createElement(ObjectPanel, { o, readOnly })),
@@ -220,7 +228,13 @@ describe('the Object panel sections (M9 render-seams)', () => {
   });
 
   it('with track I on, the same panels with each section wrapped in its anchor (design-editor-tools §2.5)', () => {
-    const on = toolsOf({ insert: true, wordart: false, shapes: false, effects: false });
+    const on = toolsOf({
+      insert: true,
+      wordart: false,
+      shapes: false,
+      effects: false,
+      options: ALL_OPTIONS_OFF,
+    });
     const unwrap = (m: string) =>
       m.replace(/<div class="ed-section-anchor" data-ed-section="[A-Za-z-]+">/g, '').replace(/<\/div>/g, '');
     for (const o of useEditor.getState().draft!.sections[0]!.slides[0]!.objects) {

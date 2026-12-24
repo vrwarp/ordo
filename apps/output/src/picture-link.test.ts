@@ -26,7 +26,7 @@ import {
   ManualClock,
   fallbackJob,
 } from './picture-fakes.test-util.ts';
-import { PictureLink, type PicturedSlide } from './picture-link.ts';
+import { ARMED_RESEND_MAX, PictureLink, type PicturedSlide } from './picture-link.ts';
 import type { ArmHSwitches } from './switches.ts';
 import { RealAssetSide } from './asset-side.real.test-util.ts';
 import { RealRenderSide, type Started, startEngine } from './render-side.real.test-util.ts';
@@ -725,6 +725,47 @@ describe.each<Pair>(['fake', 'real'])(
           .filter((x) => x.cue === 2).length,
         "cue 2's GO raced (a flipCue of it)",
       ).toBeGreaterThan(0);
+    });
+
+    it("an armed picture the render worker let go (pictureGone 'refused') is sent again before the GO: the GO flips the picture", () => {
+      // PR 76 CI (prerender-arms "stand-in: prepared cues", cue 1 first flip 'other'): the next cue's picture reached
+      // the stack while the live cue's own picture waited in its queue for its flip; the stack let it go ("the link
+      // re-arms what it sees is not held") and the link never sent it again, so every GO showed the live draw first
+      let n = 0;
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 30),
+        refuseOffer: (k) => k === pic(2) && n++ === 0,
+      });
+      t.watch();
+      t.go(1, 2);
+      t.run(400);
+      const armedSends = t
+        .sends('picture')
+        .filter((m) => m.t === 'picture' && m.job.key === pic(2) && m.job.role === 'armed');
+      expect(armedSends.length, "cue 2's armed picture sent again after its refusal").toBe(2);
+      const before = t.flipCues().length;
+      t.go(2);
+      t.run(400);
+      const first = t
+        .flipCues()
+        .slice(before)
+        .find((x) => x.cue === 2);
+      expect(first?.layers[0]?.key, "cue 2's first flip is its prepared picture").toBe(pic(2));
+    });
+
+    it('an armed picture the render worker keeps refusing is sent again at most ARMED_RESEND_MAX times', () => {
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 30),
+        refuseOffer: (k) => k === pic(2),
+      });
+      t.watch();
+      t.go(1, 2);
+      t.run(1000);
+      const armedSends = t
+        .sends('picture')
+        .filter((m) => m.t === 'picture' && m.job.key === pic(2) && m.job.role === 'armed');
+      expect(armedSends.length).toBe(1 + ARMED_RESEND_MAX);
+      expect(t.pl.hasFailed(pic(2))).toBe(false);
     });
 
     it('O12 (F3): a picture AND its fallback fail: the stand-in flips at +150 and stays; the failed draw is counted and logged', () => {

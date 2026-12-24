@@ -206,6 +206,12 @@ export type DecoderDeps = {
    * absent where there is no window to ask (the SVG then fails like any undecodable file).
    */
   rasterSvg?: (hash: string, blob: Blob) => Promise<ImageBitmap>;
+  /**
+   * FX1's opaque read of a prepared target (`preparePictureSteps`, while `SHADOW_SKIP_OPAQUE_ON`); default on. Off
+   * on the prepare worker (prepare.worker.ts): its bitmap is transferred to the asset thread, the opaque mark (a
+   * WeakSet of the worker's thread) does not cross, so the read (about 40 ms at 3840) bought nothing.
+   */
+  opaqueScan?: boolean;
 };
 
 /**
@@ -316,7 +322,8 @@ export function createDecoder(deps: DecoderDeps): Decoder {
       return !!f && (f.x > 0 || f.y > 0 || f.w < f.iw || f.h < f.ih);
     },
     prepare: (src, t: PictureTarget) => preparePicture(src, t, fromOf.get(src)),
-    prepareSteps: (src, t: PictureTarget) => preparePictureSteps(src, t, fromOf.get(src)),
+    prepareSteps: (src, t: PictureTarget) =>
+      preparePictureSteps(src, t, fromOf.get(src), undefined, deps.opaqueScan ?? true),
     reduce: (src, w, h) => cib(src, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }),
   };
 }

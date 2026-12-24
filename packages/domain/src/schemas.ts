@@ -362,6 +362,12 @@ export const TextStyle = z.object({
    * still fits at it (design/27 §11).
    */
   fitScale: z.object({ font: z.number().min(0.01).max(1), spacing: z.number().min(0).max(1) }).optional(),
+  /**
+   * true on an imported shrink-to-fit box nobody has edited (0.16.0 N4, `STORED_FIT_HOLD_ON`): drawn at `fitScale`
+   * (else full size) even when the text overflows there, as PowerPoint draws the file. An edit of the box's text, size
+   * or face drops it (`fitHold.ts`), and the box is fitted again. An older build strips it and fits as before.
+   */
+  fitHold: z.boolean().optional(),
   /** Justify every paragraph of the box (`align` is never widened). */
   justify: z.boolean().optional(),
   /** Base direction of paragraphs that set none; auto takes it from the first strong character. */
@@ -1096,6 +1102,17 @@ export const SlidePrerender = z.object({
 });
 export type SlidePrerender = z.infer<typeof SlidePrerender>;
 
+/**
+ * 0.16.0 SO-3: a ProPresenter hot key kept on a slide or a section, in the operator keymap's combo form
+ * (`@ordo/surfaces` `normalizeCombo`: 'A', 'Digit3', 'Ctrl+Shift+F5'). Malformed: dropped.
+ */
+export const HotKey = z
+  .string()
+  .max(32)
+  .regex(/^(Ctrl\+)?(Alt\+)?(Shift\+)?[A-Za-z0-9]+$/)
+  .optional()
+  .catch(undefined);
+
 /** Draw as (design/29 §1.8): from the slide's picture, or live by the screens. */
 export const DrawAs = z.enum(['picture', 'live']);
 export type DrawAs = z.infer<typeof DrawAs>;
@@ -1172,6 +1189,10 @@ export const Slide = z.object({
    * `pptx.missing`): the import's critical lines, which goLive repeats.
    */
   cut: z.array(z.string().max(200)).max(16).optional().catch(undefined),
+  /** 0.16.0 SO-3: the slide's label (a ProPresenter cue name), shown under its thumbnail. */
+  label: z.string().max(200).optional(),
+  /** 0.16.0 SO-3: the slide's hot key (ProPresenter), acting during a service when `HOTKEYS_ON`. */
+  hotKey: HotKey,
   /** The deck layout the slide was made with (`DeckLayout.id`): what is on that layout is drawn on it too. */
   layout: z.string().max(100).optional().catch(undefined),
 });
@@ -1207,6 +1228,10 @@ export const Section = z.object({
   chords: z.array(z.string().max(2000)).max(20_000).optional(),
   /** Optional MIDI trigger fired once when entering this section occurrence (repeats included). */
   midi: MidiTrigger.optional().catch(undefined),
+  /** 0.16.0 SO-3: the group colour (ProPresenter), shown on the section chip. */
+  color: Rgba.optional().catch(undefined),
+  /** 0.16.0 SO-3: the group hot key (ProPresenter), acting during a service when `HOTKEYS_ON`. */
+  hotKey: HotKey,
 });
 export type Section = z.infer<typeof Section>;
 
@@ -1474,6 +1499,8 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     countdownTimer: TimerSpec.optional(),
     /** Optional MIDI trigger fired once when entering this playlist item. */
     midi: MidiTrigger.optional().catch(undefined),
+    /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
+    showMedia: z.boolean().optional().catch(undefined),
   }),
   z.object({
     id: Id,
@@ -1485,6 +1512,8 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     audio: z.object({ pairId: Id.optional(), gainDb: z.number().min(-100).max(100).optional() }).optional(),
     /** Optional MIDI trigger fired once when entering this playlist item. */
     midi: MidiTrigger.optional().catch(undefined),
+    /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
+    showMedia: z.boolean().optional().catch(undefined),
   }),
   z.object({
     id: Id,
@@ -1495,6 +1524,20 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     midi: MidiTrigger.optional().catch(undefined),
   }),
   z.object({ id: Id, kind: z.literal('action'), action: ActionId, skipped: z.boolean().optional() }),
+  /**
+   * 0.16.0 SO-1: a header / divider row ("Worship", "Message"). Never a cue: navigation steps over it. 0.15.0
+   * refuses the item (its validatePlaylist skips it with one line).
+   */
+  z.object({
+    id: Id,
+    kind: z.literal('header'),
+    title: z.string().max(200),
+    color: Rgba.optional().catch(undefined),
+    note: z.string().max(500).optional(),
+    /** Never set on a header (no cue to skip, nothing to trigger): typed absent so item readers need no narrowing. */
+    skipped: z.undefined().optional().catch(undefined),
+    midi: z.undefined().optional().catch(undefined),
+  }),
 ]);
 export type PlaylistItem = z.infer<typeof PlaylistItem>;
 
@@ -1575,7 +1618,11 @@ export const Look = z.object({
     background: LayerRule,
     slide: SlideRule,
     lowerThird: LayerRule,
-    media: LayerRule,
+    /**
+     * 0.16.0 SO-2: `itemMedia` lets an item's `showMedia` show its media while the layer is hidden (lower-third
+     * looks). Absent: hidden as before.
+     */
+    media: LayerRule.extend({ itemMedia: z.boolean().optional().catch(undefined) }),
     props: PropsRule,
   }),
   /** Fill drawn under everything: black, or the key colour for the stream look. */

@@ -1,3 +1,4 @@
+import { ITEM_MEDIA_ON } from './serviceOrder.ts';
 import type {
   AudioSettings,
   GeneralSettings,
@@ -105,7 +106,8 @@ export const LOOK_LOWER_THIRD: Look = {
       nonSong: 'text',
     },
     lowerThird: { visible: true },
-    media: { visible: false },
+    // 0.16.0 SO-2: the built-in lower-third look lets an item show its media (only with ITEM_MEDIA_ON).
+    media: ITEM_MEDIA_ON ? { visible: false, itemMedia: true } : { visible: false },
     props: { logo: false, countdown: true, clock: false, messages: false, elapsed: false, style: {} },
   },
   clearColor: BLACK,
@@ -119,6 +121,9 @@ export const LOOK_STREAM: Look = {
   kind: 'stream',
   layers: {
     ...LOOK_LOWER_THIRD.layers,
+    // 0.16.0 SO-2: the key look never shows an item's media full-frame (it keys over the stream), so it does not take
+    // the lower-third look's `itemMedia` (close-016: with ITEM_MEDIA_ON on, the spread carried it over).
+    media: { visible: false },
     props: { logo: false, countdown: false, clock: false, messages: false, elapsed: false, style: {} },
   },
   clearColor: KEY_GREEN,

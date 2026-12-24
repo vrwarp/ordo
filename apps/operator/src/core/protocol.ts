@@ -140,6 +140,8 @@ export type LiveSlice = {
   pending: number;
   hubConnected: boolean;
   everConnected: boolean;
+  /** The hub has sent a live state since this core started (the page's `stateKnown`). */
+  stateKnown: boolean;
   /** The hub refused this operator's credentials (expired session): not a hub loss; sign in again. */
   hubRefused?: 'unauthorized' | 'forbidden';
   ownCache: { ready: number; total: number; failed: number; manifestId?: string };
@@ -201,6 +203,11 @@ export type ViewModelMsg = {
   /** Posted only when the cue list object changes. */
   cues?: { rev: number; value: LiveState['cues'] };
   health?: Record<string, OutputHealthEntry>;
+  /**
+   * The hub cannot save the live state since this hub time (its disk is full; ADR 0019), null once it can again.
+   * Posted when it changes.
+   */
+  hubUnsaved?: number | null;
   budgets?: BudgetRow[];
   stats?: CoreStats;
   /** Playlists downloaded (or downloading) for offline use, by playlist id. */
