@@ -85,7 +85,7 @@ import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { NO_LIBREOFFICE_REFERENCE, NO_PDF_TOOLS } from './pptx/fallback.ts';
 import { planReimport } from './pptx/reimport.ts';
-import { mediaMotion, movingOn, type PptxImportOptions } from './pptx/shared.ts';
+import { type ImportInto, mediaMotion, movingOn, type PptxImportOptions } from './pptx/shared.ts';
 import { unpictureRefusal } from './pptx/unpicture.ts';
 import { replanOnSave } from './prerenderplan.ts';
 import { isActiveMime, sendFile } from './send.ts';
@@ -186,6 +186,8 @@ export type DocumentImportForm = {
   renderer: z.infer<typeof DocumentImportRenderer>;
   /** The native import's options; only the fields that were sent. */
   options: PptxImportOptions;
+  /** `folderId`, and `aside=1`: archived from the start, for a deck only its slides are wanted of. */
+  into?: ImportInto;
 };
 
 /**
@@ -253,7 +255,11 @@ export function documentImportForm(fields: Readonly<Record<string, string>>): Do
     else if (v === '0' || v === 'false' || v === 'off') options[key] = false;
     else throw badRequest(`${key} must be 1 or 0`);
   }
-  return { renderer: renderer.data, options };
+  const into: ImportInto = {
+    ...(own('folderId') ? { folderId: own('folderId')!.slice(0, 200) } : {}),
+    ...(own('aside') === '1' ? { archived: true } : {}),
+  };
+  return { renderer: renderer.data, options, ...(Object.keys(into).length ? { into } : {}) };
 }
 
 import type { LiveView } from './liveview.ts';
@@ -911,6 +917,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // Slides of a native PowerPoint import still waiting for LibreOffice get their follow-up back.
     hub.imports.pptx.followUp(saved);
     return saved;
+  });
+  // Slides of deck `from` joined this one (Decks): the faces `from`'s file brought along come with them.
+  route('POST', '/presentations/:id/fonts-from', 'edit', 'light', async (req) => {
+    const id = params(req).id!;
+    const { from } = validate(z.object({ from: z.string().min(1).max(200) }).strict(), req.body);
+    assertPresentationUnlocked(id);
+    lib.presentations.mustExist(id);
+    lib.presentations.mustExist(from);
+    return { faces: from === id ? 0 : hub.fonts.copyScoped(from, id, true) };
   });
   // Slide locks (design/31 W4): who is in the deck and which slide each holds; every open editor asks every few seconds.
   route('POST', '/presentations/:id/editing', 'edit', 'light', async (req) => {
@@ -1573,12 +1588,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       }
       return reply
         .code(202)
-        .send(hub.imports.pptx.queueNative(ref.hash, f.filename, form.options, sceneHash));
+        .send(hub.imports.pptx.queueNative(ref.hash, f.filename, form.options, sceneHash, form.into));
     }
     if (sceneFile) await rm(sceneFile.path, { force: true });
     // A PDF is always pictures: the PowerPoint choice does not apply to it.
     const renderer = form.renderer === 'native' ? 'libreoffice' : form.renderer;
-    return reply.code(202).send(hub.imports.queueDocument(ref.hash, f.filename, kind, renderer));
+    return reply.code(202).send(hub.imports.queueDocument(ref.hash, f.filename, kind, renderer, form.into));
   });
 
   // What this hub's server tools allow (design/27 M9: LibreOffice is optional): the operator offers only what

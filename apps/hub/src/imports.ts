@@ -22,7 +22,7 @@ import type { Logger } from 'pino';
 import type { HubConfig } from './config.ts';
 import { badRequest, errorMessage, forbidden, HttpError } from './errors.ts';
 import type { JobCtx, JobQueue } from './jobs.ts';
-import type { Library } from './library.ts';
+import { filedIn, type Library } from './library.ts';
 import { fitPage, pdfToPngs } from './media/ffmpeg.ts';
 import { ToolError } from './media/tools.ts';
 import { baseName, type MediaService } from './media/service.ts';
@@ -32,6 +32,7 @@ import { cpuPool, transferables, WorkerStartError } from './pool.ts';
 import { renderCopyForDocument, sofficeToPdf } from './pptx/fallback.ts';
 import type { DiskFloor } from './diskfloor.ts';
 import { PptxImports } from './pptx/index.ts';
+import type { ImportInto } from './pptx/shared.ts';
 import { boxesOverPage, rebuildsFromDeck, themeOf } from './pptx/reimport.ts';
 import { mediaForFile } from './pptx/mediaParts.ts';
 import { logSafe } from './pptx/report.ts';
@@ -121,6 +122,7 @@ export type DocPayload = {
   /** What draws a PowerPoint's slides (default LibreOffice). */
   renderer?: PptxRenderer;
   done?: Record<number, string>;
+  into?: ImportInto;
 };
 
 /**
@@ -607,12 +609,19 @@ export class ImportService {
   }
 
   // ---- PPTX / PDF ----
-  queueDocument(hash: string, name: string, ext: 'pdf' | 'pptx', renderer: PptxRenderer = 'libreoffice') {
+  queueDocument(
+    hash: string,
+    name: string,
+    ext: 'pdf' | 'pptx',
+    renderer: PptxRenderer = 'libreoffice',
+    into?: ImportInto,
+  ) {
     const payload: DocPayload = {
       hash,
       name,
       ext,
       ...(ext === 'pptx' && renderer !== 'libreoffice' ? { renderer } : {}),
+      ...(into ? { into } : {}),
     };
     return this.jobs.enqueue('document', payload, 'heavy');
   }
@@ -770,6 +779,7 @@ export class ImportService {
         arrangements: [{ id: newId(), name: 'Default', sectionIds: [sectionId] }],
         source: { kind: ext, fileId: hash, ...(renderer ? { renderer } : {}) },
         archived: false,
+        ...filedIn(this.lib, ctx.payload.into),
       };
       const saved = this.lib.savePresentation(pres, { create: true, by: `${ext}-import` });
       this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);

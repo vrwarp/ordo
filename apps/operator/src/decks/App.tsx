@@ -26,6 +26,7 @@ import { LoginView } from '../views/auth/LoginView.tsx';
 import { copyDeck, newDeck } from './actions.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
+import { useImporting } from './importing.ts';
 import { PresentHost, startPresenting } from './PresentDialog.tsx';
 import { ShareHost, shareDeck } from './ShareDialog.tsx';
 import { type DecksRoute, presentHash, useDecksRoute } from './route.ts';
@@ -34,6 +35,7 @@ const EditorView = lazy(() =>
   import('../views/editor/EditorView.tsx').then((m) => ({ default: m.EditorView })),
 );
 const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
+const ImportHost = lazy(() => import('./ImportHost.tsx').then((m) => ({ default: m.ImportHost })));
 const PrintPage = lazy(() => import('./PrintPage.tsx').then((m) => ({ default: m.PrintPage })));
 const PresenterView = lazy(() => import('./PresenterView.tsx').then((m) => ({ default: m.PresenterView })));
 
@@ -99,6 +101,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   const loaded = useLibrary((s) => s.loaded);
   const fonts = useLibrary((s) => s.data.fonts);
   const showing = useShow((s) => s.deckId);
+  const importing = useImporting((s) => s.on);
   const [timedOut, setTimedOut] = useState(false);
   const [q, setQ] = useState('');
   const cap = useSession((s) => capOf(s.me));
@@ -136,9 +139,10 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
       present: startPresenting,
       downloads: downloadItems,
       share: shareDeck,
+      slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
       file: (p) => [
         { label: 'New deck', onSelect: () => void newDeck('blank', p.folderId) },
-        { label: 'Import slides…', onSelect: () => void (location.hash = '#/import') },
+        { label: 'Import a deck…', onSelect: () => void (location.hash = '#/import') },
         { label: 'Make a copy', onSelect: () => void copyDeck(p) },
       ],
     }),
@@ -197,11 +201,18 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
             </Suspense>
           </ErrorBoundary>
         </div>
-        <Toasts />
+        <Toasts all />
         <ConfirmHost />
         <ContextMenuHost />
         <PresentHost />
         <ShareHost />
+        {importing && !signedOut && (
+          <ErrorBoundary name="decks imports" fallback={() => null}>
+            <Suspense fallback={null}>
+              <ImportHost />
+            </Suspense>
+          </ErrorBoundary>
+        )}
         <UpdatingOverlay />
         {signedOut && (
           <div className="signin-overlay nonmodal" data-session-expired>

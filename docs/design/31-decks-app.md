@@ -288,7 +288,7 @@ prevents loss, so a lock that fails never costs work.
 - **Make a copy (J14).** The one way to copy a deck (it was two, with "Use again"; owner, 2026-12-24). Copies it as
   Duplicate does (`copyOf`), names it for the coming Sunday and opens it.
   Hidden second versions left by a lost lock are not copied. Size: under 1.
-- **Slide from another deck (J16).** The search index gets an entry per slide beside its deck, for decks only; the
+- **Slide from another deck (J16; now "Slides from a deck or file").** The search index gets an entry per slide beside its deck, for decks only; the
   results are slide pictures from the thumbnail worker, and adding one is `pasteSlides`. The slide keeps its
   own look, with its deck's background made its own. Restyling it on the way in was built and taken out (owner,
   2026-12-24): a small checkbox is missed, and the result was not liked. A button on slides that do not follow the
@@ -453,6 +453,29 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   outputs, in thumbnails and exports. A playing clip is drawn as it is.
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
   characters, the shortcut list (Ctrl+/) and picture descriptions are in Decks on a computer; Booth's editor keeps what it had.
+
+### 4.5 Files from the computer, as built (2026-12-24)
+
+- **Home** takes files dropped anywhere on it, into the folder that is open (`lib/fileDrop.ts`, `decks/importing.ts`). The hub files
+  the deck itself (`folderId` of `POST /import/document`), so leaving the page changes nothing. Progress shows in a corner of
+  whatever page is open (`ImportHost.tsx`), or on the Import page, whose folder starts as the one Home has open.
+- **The editor** takes them too: a PowerPoint, PDF or deck file adds its slides after the open slide, or after the one it is
+  dropped on, all selected. "Slides from a deck or file" (Insert, New slide) reads a file and offers its slides to choose from.
+- Both read the file as a deck that is archived from the start (`aside=1`) and deleted afterwards (`decks/slidesFrom.ts`). The
+  fonts it brought along are given to the deck its slides joined (`POST /presentations/:id/fonts-from`).
+
+### 4.6 Pasting from Google Slides: what was found (2026-12-24, not built)
+
+Checked by copying all slides of Google's public sample deck in Chromium and pasting on another site.
+
+- The clipboard's text and HTML are empty. Two formats of Google's own can be read by the page pasted into:
+  `application/x-vnd.google-docs-drawings-page+wrapped` (the slides and their master as numbered drawing commands: boxes, words,
+  styles, colours, theme, notes) and `application/x-vnd.google-docs-image-clip+wrapped` (an address for every picture, which
+  answers without a sign-in and allows other sites). Neither is documented, and Google may change them at any time. Whether
+  Safari and Firefox pass them on is not known. The document's id is not among them.
+- A deck shared with "anyone with the link" can be downloaded as PowerPoint from `/presentation/d/<id>/export/pptx` without a
+  sign-in, also by other sites. The sample deck comes in whole through today's import.
+- ordo ignores such a paste today. Decks' `connect-src 'self'` would need the hub to fetch the files, from Google's hosts only.
 
 ## 5. What changes for Booth
 

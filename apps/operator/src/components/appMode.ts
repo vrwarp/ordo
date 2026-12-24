@@ -2,6 +2,9 @@ import { createContext, useContext } from 'react';
 import type { Presentation } from '@ordo/domain';
 import type { MenuItem } from './Menu.tsx';
 
+/** The slides of a file on this computer, as a deck to take them from; `close` when done with it. */
+export type FileSlides = { deck: Presentation; close: () => Promise<void> };
+
 /**
  * Which app shows a shared view (design/31 W3): Booth (today's operator app) by default, or Decks, whose shell
  * provides it. Shared views leave out in Decks what only a service needs, and offer Present.
@@ -16,6 +19,8 @@ export type AppMode = {
   file?: (p: Presentation) => MenuItem[];
   /** Links to this deck for people without a PIN. Absent in Booth. */
   share?: (id: string) => void;
+  /** Reads a PowerPoint, PDF or deck file for its slides. Absent in Booth. */
+  slidesFrom?: (file: File, tell: (frac: number) => void) => Promise<FileSlides>;
 };
 
 export const AppModeContext = createContext<AppMode>({ decks: false });

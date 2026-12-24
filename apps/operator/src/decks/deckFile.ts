@@ -294,6 +294,8 @@ export async function openDeckFile(
   folderId: string | undefined,
   /** Asked before fonts of families this library lacks are added for every deck. */
   addFonts: (families: string[]) => Promise<boolean>,
+  /** Archived from the start: only its slides are wanted. */
+  aside = false,
 ): Promise<{ deck: Presentation; missing: number }> {
   const zip = await readZip(file);
   const json = zip.get('deck.json');
@@ -381,7 +383,7 @@ export async function openDeckFile(
           sections: d.sections,
           ...(d.backgroundMediaId ? { backgroundMediaId: d.backgroundMediaId } : {}),
           arrangements: [],
-          archived: false,
+          archived: aside,
         },
         map,
       ),

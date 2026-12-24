@@ -6,16 +6,12 @@ import { JobProgress } from '../../components/JobProgress.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { loadHubCaps, useHubCaps } from '../../lib/hubCaps.ts';
 import {
-  decodesFontsHere,
   documentAccept,
   documentFields,
-  hubHasLibreOffice,
   importCaps,
   importJobTitle,
   isImportJob,
   isPptxName,
-  keepsSlidesWhole,
-  liftsAnchors,
   PPTX_NATIVE_JOB,
   type PptxImportChoice,
   picturesOffered,
@@ -25,7 +21,7 @@ import {
   writeImportChoice,
 } from '../../lib/pptxImport.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
-import { clientScene } from '../../services/pptxParse.ts';
+import { sendDocument } from '../../services/sendDocument.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -215,48 +211,24 @@ export function useDocumentImport(choice: PptxImportChoice, onStarted: (job: Job
     setUploads((us) => us.map((u) => (u.key === key ? { ...u, ...patch } : u)));
   const endUpload = (key: number) => setUploads((us) => us.filter((u) => u.key !== key));
   const progressOf = (key: number) => (frac: number) => patchUpload(key, { frac });
-  const documents = async (files: File[]) => {
+  const documents = async (files: File[], extra: [string, string][] = []) => {
     // The hub's capabilities decide how a PowerPoint is parsed: a deck dropped before the tab heard them waits
     // briefly for the answer (`importCaps`), never parsed for a LibreOffice the hub turns out not to have.
     const keys = queueUploads(files);
     const known = files.some((f) => isPptxName(f.name)) ? await importCaps(caps, () => loadHubCaps()) : caps;
     for (const [i, f] of files.entries()) {
       const key = keys[i] as number;
-      const fd = new FormData();
       const fields = documentFields(f.name, choice, known);
-      for (const [k, v] of fields) fd.append(k, v);
       try {
-        // Parsed in the import worker whenever the hub imports it natively (a remembered 'Pictures' choice on a
-        // hub without LibreOffice too), for the LibreOffice the hub has or lacks (design/27 M9); never while a
-        // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
-        const clientNative = fields.some(([k, v]) => k === 'renderer' && v === 'native');
-        patchUpload(key, { phase: clientNative ? 'Reading' : 'Uploading' });
-        if (clientNative) {
-          const scene = await clientScene({
-            file: f,
-            name: f.name,
+        onStarted(
+          await sendDocument(f, {
+            fields: [...fields, ...extra],
             extendBackgrounds: choice.extendBackgrounds,
-            libreoffice: hubHasLibreOffice(known),
-            // Q24.b: heavy slides kept whole when the hub does (its last answer; unknown is no).
-            wholeSlides: keepsSlidesWhole(known),
-            // B2: moving heavy slides kept whole too when the hub says so (its last answer; unknown is no).
-            moving: liftsAnchors(known),
-            // C4: the deck's embedded faces decoded here too when the hub says so (its last answer; unknown is no).
-            embeddedFonts: decodesFontsHere(known),
+            caps: known,
             fonts,
             live,
-            onProgress: (pct) => patchUpload(key, { frac: pct * 0.5 }),
-          });
-          if (scene) fd.append('clientScene', scene, 'scene.json');
-          patchUpload(key, { phase: 'Uploading', frac: 0.5 });
-        }
-        fd.append('file', f, f.name);
-        onStarted(
-          await upload<Job>(
-            '/import/document',
-            fd,
-            clientNative ? (pct) => patchUpload(key, { frac: 0.5 + pct * 0.5 }) : progressOf(key),
-          ),
+            onProgress: (phase, frac) => patchUpload(key, { phase, frac }),
+          }),
           f.name,
         );
       } catch (e) {

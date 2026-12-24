@@ -6,7 +6,9 @@ import { confirmDialog } from '../components/Confirm.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { Menu } from '../components/Menu.tsx';
 import { useLockedIds, useMediaLookup, useVisible } from '../hooks.ts';
+import { useFileDrop } from '../lib/fileDrop.ts';
 import { matches, normalize } from '../lib/deckSearch.ts';
+import { useVenueLive } from '../lib/venueLive.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -14,6 +16,7 @@ import { copyDeck, newDeck, patchDeck } from './actions.ts';
 import { ago, coverSlide, listDecks, slideCount } from './deckList.ts';
 import { downloadItems } from './download.ts';
 import { startPresenting } from './PresentDialog.tsx';
+import { importFiles, SERVICE_RUNS, useFolder } from './importing.ts';
 import { editHash } from './route.ts';
 import { shareDeck } from './ShareDialog.tsx';
 import { STARTERS, starterDeck } from './starters.ts';
@@ -169,7 +172,13 @@ function NewDeckStrip({ folderId }: { folderId?: string }) {
 export function Home({ phone, q }: { phone: boolean; q: string }) {
   const lib = useLibrary((s) => s.data);
   const locked = useLockedIds();
-  const [folder, setFolder] = useState<string>();
+  const wanted = useFolder((s) => s.id);
+  // A folder someone deleted meanwhile is every deck again.
+  const inFolder = lib.folders.find((f) => f.id === wanted);
+  const folder = inFolder?.id;
+  const setFolder = (id: string | undefined) => useFolder.setState({ id });
+  const serviceLive = useVenueLive((s) => !!s.live);
+  const dropping = useFileDrop(phone ? undefined : (files) => importFiles(files, folder));
   const [shown, setShown] = useState(PAGE);
   const words = normalize(q);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another search starts at the first page
@@ -190,6 +199,17 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
   };
   return (
     <>
+      {dropping && (
+        <div className="page-drop" role="status">
+          <b>
+            {serviceLive
+              ? SERVICE_RUNS
+              : inFolder
+                ? `Drop to import into “${inFolder.name}”`
+                : 'Drop to import'}
+          </b>
+        </div>
+      )}
       {!phone && !words && <NewDeckStrip folderId={folder} />}
       <div className="decks-home">
         <nav className="decks-folders" aria-label="Folders">
@@ -223,7 +243,9 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
             ) : (
               <>
                 <h2>{folder ? 'This folder is empty' : 'Make your first deck'}</h2>
-                <p className="muted">Start a new one, or bring a PowerPoint or Google Slides file in.</p>
+                <p className="muted">
+                  Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.
+                </p>
               </>
             )}
           </div>

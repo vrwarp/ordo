@@ -242,7 +242,7 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
     expect(texts.some((t) => /^Psalm 23:1–\d \(NIV\)$/.test(t))).toBe(true);
 
     await tools.click();
-    await page.getByRole('menuitem', { name: 'Slide from another deck…' }).click();
+    await page.getByRole('menuitem', { name: 'Slides from a deck or file…' }).click();
     await page.getByRole('searchbox', { name: 'Words on the slide' }).fill('big idea');
     await page.locator('.finder button').first().click();
     const n = (await slides()).length;
@@ -403,7 +403,7 @@ test('PowerPoint files come in together, into the folder chosen for them', async
     const file = readFileSync(await textDeck(dir));
     const page = await person(browser, 'Maria');
     await page.goto(`${DECKS}/#/import`);
-    await page.getByLabel('Put them in').selectOption(folder.id);
+    await page.getByLabel('Save to folder').selectOption(folder.id);
     const pptx = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
     await page
       .locator('input[type=file]')
@@ -483,7 +483,7 @@ for (const [name, viewport] of [
       await expect(page.locator('.deck-card')).toHaveCount(1);
       misses.push(...(await auditTargets(page, 'home', '.app.decks', [])));
       await page.getByRole('link', { name: 'Import' }).tap();
-      await expect(page.getByLabel('Put them in')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Bring decks in' })).toBeVisible();
       misses.push(...(await auditTargets(page, 'import', '.app.decks', [])));
       expect(misses).toEqual([]);
     } finally {

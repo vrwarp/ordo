@@ -246,6 +246,17 @@ export type FileRow = { hash: string; bytes: number; mime: string; path: string 
 /** One row of `prerender_keys` as a save writes it (design/29 §1.3): the slide, its key and stand-by id, and `sig`. */
 export type PrerenderKeyRow = { slideId: string; key: string; standbyId: string; sig: string };
 
+/** Where an import's deck goes; a folder deleted while the import ran is no folder. */
+export function filedIn(
+  lib: Library,
+  into: { folderId?: string; archived?: true } | undefined,
+): { folderId?: string; archived?: true } {
+  return {
+    ...(into?.folderId && lib.folders.get(into.folderId) ? { folderId: into.folderId } : {}),
+    ...(into?.archived ? { archived: true } : {}),
+  };
+}
+
 export class Library {
   readonly presentations: EntityTable<Presentation>;
   readonly playlists: EntityTable<Playlist>;

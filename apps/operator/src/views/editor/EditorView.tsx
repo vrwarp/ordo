@@ -10,6 +10,8 @@ import { Menu } from '../../components/Menu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { BibleDialog } from './BibleDialog.tsx';
 import { DecksHeader } from './DecksHeader.tsx';
+import { insertFiles } from './fileSlides.ts';
+import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
 import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
 import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
@@ -374,6 +376,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     };
   }, [app.decks]);
   const [deckTool, setDeckTool] = useState<DeckTool | undefined>();
+  const [finderDrop, setFinderDrop] = useState<readonly File[]>();
   // The lock as it is now, for what finishes later (a pasted picture's upload).
   const readOnlyNow = useRef(readOnly);
   readOnlyNow.current = readOnly;
@@ -864,15 +867,39 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     }
   };
 
-  /** Pictures dropped on the slide, around the place they were dropped at. */
-  const dropFiles = async (files: File[], at: { x: number; y: number }) => {
-    const sl = currentSlide();
-    const pictures = files.filter((f) => f.type.startsWith('image/'));
-    if (!sl) return;
-    if (!pictures.length) {
-      toast('Only pictures can be dropped on a slide. Videos: Insert → Video.', 'warn');
+  /**
+   * Files dropped on the editor (Decks): pictures go on the open slide, around the place they were dropped at; the
+   * slides of a PowerPoint, PDF or deck file come in after the open slide, or after the one they were dropped on.
+   */
+  const dropFiles = async (files: File[], at: { x: number; y: number }, onto?: string) => {
+    if (deckTool === 'find') {
+      setFinderDrop(files);
       return;
     }
+    const { decks, documents, pictures, other } = sortFiles(files);
+    const slides = [...documents, ...decks];
+    if (readOnlyNow.current) {
+      toast('This deck is locked, so nothing can be added to it now.', 'warn');
+      return;
+    }
+    if (other.length)
+      toast(
+        `${other.map((f) => f.name).join(', ')}: drop pictures, or PowerPoint, PDF or deck files. Videos: Insert → Video.`,
+        'warn',
+        8000,
+      );
+    if (slides.length) {
+      if (layout) toast('Close the layouts first, then drop the slides.', 'warn');
+      else if (app.slidesFrom)
+        void insertFiles(
+          app.slidesFrom,
+          slides,
+          onto ?? useEditor.getState().slideId,
+          () => !readOnlyNow.current,
+        );
+    }
+    const sl = currentSlide();
+    if (!sl || !pictures.length) return;
     const done = await uploadFiles(pictures);
     for (const [i, m] of done.entries()) {
       const file = pictures.find((f) => f.name === m.name || f.name.replace(/\.[^.]+$/, '') === m.name);
@@ -884,6 +911,11 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       addToSlide(sl.id, newImage(m.id, { ...box, x: put(at.x, box.w, 1920), y: put(at.y, box.h, 1080) }));
     }
   };
+
+  const dropping = useFileDrop((files, e) => {
+    const card = (e.target as Element | null)?.closest?.('[data-slide-id]');
+    void dropFiles(files, { x: 960, y: 540 }, card?.getAttribute('data-slide-id') ?? undefined);
+  }, app.decks);
 
   const onBackToLibraryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -2049,7 +2081,26 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         />
       )}
       {app.decks && deckTool === 'look' && <DeckLookDialog p={p} onClose={() => setDeckTool(undefined)} />}
-      {app.decks && deckTool === 'find' && <SlideFinder p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'find' && (
+        <SlideFinder
+          p={p}
+          read={app.slidesFrom}
+          dropped={finderDrop}
+          onClose={() => {
+            setFinderDrop(undefined);
+            setDeckTool(undefined);
+          }}
+        />
+      )}
+      {dropping && (
+        <div className="page-drop light" role="status">
+          <b>
+            {deckTool === 'find'
+              ? 'Drop to choose from its slides'
+              : 'Drop to add its slides, or a picture, to this deck'}
+          </b>
+        </div>
+      )}
       {app.decks && deckTool === 'bible' && <BibleDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && comments && (
         <CommentsPanel p={p} slideId={slide?.id} onSlide={selectSlide} onClose={() => setComments(false)} />

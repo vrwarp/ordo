@@ -342,7 +342,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         { label: 'Link…', shortcut: fmtShortcut('K'), disabled: noObj, onSelect: () => h.onTool('link') },
         LINE,
         { label: 'Bible passage…', disabled: noSlides, onSelect: () => h.onTool('bible') },
-        { label: 'Slide from another deck…', disabled: noSlides, onSelect: () => h.onTool('find') },
+        { label: 'Slides from a deck or file…', disabled: noSlides, onSelect: () => h.onTool('find') },
         newSlides,
         LINE,
         {
@@ -539,7 +539,7 @@ export function DecksHeader(h: DecksHeaderProps) {
       </div>
       {!h.allNotes && (
         <div className="gs-tools" role="toolbar" aria-label="Tools">
-          <LayoutMenu p={p} disabled={noSlides} icon />
+          <LayoutMenu p={p} disabled={noSlides} icon onFind={() => h.onTool('find')} />
           <span className="gs-sep" />
           <button
             type="button"

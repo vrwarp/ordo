@@ -141,7 +141,7 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
           )}
         </section>
       ))}
-      <Toasts />
+      <Toasts all />
     </div>
   );
 }

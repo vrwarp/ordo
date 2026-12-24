@@ -356,12 +356,12 @@ export function SlidesPanel({
       )}
       {onDeckTool && (
         <div className="row" style={{ padding: 8, gap: 6 }}>
-          <LayoutMenu p={p} disabled={readOnly} />
+          <LayoutMenu p={p} disabled={readOnly} onFind={() => onDeckTool('find')} />
           <Menu
             label="Deck"
             disabled={readOnly}
             items={[
-              { label: 'Slide from another deck…', onSelect: () => onDeckTool('find') },
+              { label: 'Slides from a deck or file…', onSelect: () => onDeckTool('find') },
               { label: 'Bible passage…', onSelect: () => onDeckTool('bible') },
               { label: 'Theme…', onSelect: () => onDeckTool('look') },
               ...(onAllNotes ? [{ label: 'All notes on one page', onSelect: onAllNotes }] : []),
