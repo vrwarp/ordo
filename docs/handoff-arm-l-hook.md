@@ -1,7 +1,57 @@
 # Handoff: arm L's hooked window loses 1 or 2 of 13 GOs on CI
 
-> **Known failure, handed off:** this failure is known and owned by the agent this document is given to.
-> Other agents: do not chase it; it is listed in PR 76's known failures.
+> **Fixed (2026-12-24).** The lost-GO verdict blocks again: the
+> `arm-l-hook-lost-go` entry and its `knownFailure()` wrapper are removed. The cause and the fix are in "Resolution"
+> below; the rest of this document is the handoff as it was written, kept as the record.
+
+## Resolution
+
+**Cause.** Read from the two failing CI traces of run 51633999719 (`702f8ae6`, both hubs). Every lost GO has the same
+shape, and no GO that was shown has it:
+
+- The give-up asks for the stand-in's flip at +151 to +153 ms.
+- The cue's own picture is held 11 to 12 ms later (+162 to +165 ms), before the stand-in's frame is drawn, and its
+  flip is asked for at once. The first one or two GOs of the window are the ones where the picture lane is free, so
+  the hooked 150 ms decode ends just after the give-up. That is why GO 0 and GO 1 were the ones lost.
+- The stand-in's frame then flipped both (GateFix16: the picture as a cut). Since the copy-hold fix, `copyPending`
+  uploaded the picture on that frame, as "what the due flip shows". On CI's runner an upload holds the render worker
+  30 to 45 ms.
+- The frame ended after the next GO (+180 to +184 ms), and the GO guard (O46) took the whole frame back. Neither the
+  stand-in nor the picture was ever drawn: `unseen`.
+
+A second route to the same loss showed up locally under one CPU hog on 2 pinned CPUs: with the GPU behind, no earlier
+frame had copied the stand-in, so its own flip's frame made the copy (5 of 76 stand-in frames, 11 to 29 ms each).
+
+**Fix.** The frame a stand-in flips on uploads nothing.
+
+- `LayerStack.flipShowsBitmap` is false while a stand-in's flip is pending, so `copyPending` copies neither the
+  stand-in nor the cue's picture on that frame. The stand-in is drawn as it came and copied on a later frame.
+- A real flip due on the same frame, whose content still waits for its GPU copy (`Compositor.copyWaits`), is held one
+  frame (`LayerStack.flipBehindStandIn`, `RenderEngine.tickLayers`). The picture is copied and flips on the next
+  frame, over a stand-in that was shown. A picture that needs no copy still flips on the stand-in's frame as a cut.
+- Tests, red before the fix: `canvas2d.copy-hold.test.ts` (two cases) and `engine.copy-hold.test.ts` (two cases).
+
+**Measured.**
+
+- CI, nightly run 51666772356 on the fix (`7d874152`, by `workflow_dispatch`): all three jobs green. Arm L's hooked
+  window lost 0 of 13 on both hubs (lo job 159709051816, no-lo job 159709051358, where the hold bound blocks: 0 of 13
+  over). It is one run for each hub; before the fix 8 of 14 job runs lost a GO.
+- Locally, LibreOffice hub, 2 pinned CPUs, one CPU hog, 6 runs each: stand-in frames carrying an upload went from 5
+  of 76 to 0 of 76.
+- Locally without load, 2 pinned CPUs on the LibreOffice hub and 4 CPUs on the other: the hooked window lost nothing
+  in 36 of 37 and 10 of 10 runs. The one loss (GO 2, never drawn, successor at +199 ms) was not captured: that run
+  had no diagnostics on, and unit suites were running on the machine's other two CPUs. In the 27 runs with
+  diagnostics, all 351 stand-in flips were drawn, 8.5 to 9.8 ms (median) and at most 28.9 ms after they were asked
+  for.
+
+**Still open.** An upload made on a frame with no flip due (a picture copied on arrival, a queued copy) still holds
+the render worker, 30 to 45 ms on CI's runner. One that starts just before a give-up delays that give-up's flip. It
+was seen once in those 351 flips (a 7.2 ms copy, the flip still drawn 11.1 ms after it was asked for). If the hooked
+window loses a GO again, look there first: the instrumentation below shows it as a `flipCue` right after a long
+`adopt` or frame copy.
+
+No rule in "Rules" was changed. Arm L 3840 is unchanged (report-only, O32): 6 and 7 of 13 lost in its hooked window
+in that run.
 
 This document is self-contained. It was written at `702f8ae6` (the head of PR 76, vrwarp/ordo) on 2026-12-24.
 Nothing here needs the machine it was written on: every log line that matters is quoted, and the instrumentation

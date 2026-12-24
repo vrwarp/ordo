@@ -1006,6 +1006,18 @@ export class RenderEngine {
         if (waits[k] === l.flipAt) hold = true;
         if (waits[k] === l.standInAt) holdStandIn = true;
       }
+      // PR 76 nightly (arm L hook): a real flip due on the frame its stand-in flips, whose content still waits for
+      // its GPU copy, flips on the next frame: the stand-in's frame is drawn without that upload (`copyPending` leaves
+      // it queued), so it ends before the next GO, and the picture flips over a stand-in that was shown.
+      const behind = l.flipBehindStandIn(now, frameMs);
+      if (behind !== null && !holdStandIn) {
+        const c = this.compositor;
+        if (c?.copyWaits !== undefined) {
+          const b = behind.bitmap;
+          const o = behind.over;
+          if ((b != null && c.copyWaits(b)) || (o != null && c.copyWaits(o))) hold = true;
+        }
+      }
       // A stand-in flipped with layers still uploading (one B1 cue, one `at`) waits for them: one frame.
       l.tick(now, frameMs, hold && l.flipPending, holdStandIn && l.standInPending);
     }
