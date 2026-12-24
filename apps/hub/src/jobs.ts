@@ -35,6 +35,11 @@ type JobRow = {
 const MAX_LOG = 500;
 /** Node fires a longer delay (Infinity included) after 1 ms: never ask for more. */
 const MAX_DELAY_MS = 2 ** 31 - 1;
+/**
+ * How long after a write of the queue's own failed (the data folder's disk is full) it is tried again: the tidying
+ * at start, and the start of a queued job.
+ */
+export const JOBS_RETRY_MS = 30_000;
 
 /**
  * Thrown by a handler that cannot run yet (a pptx follow-up while its presentation is live-locked, ADR 0007):
@@ -92,6 +97,9 @@ export class JobQueue {
   /** Running jobs that were withdrawn: their row is final, whatever their handler still says. */
   private withdrawn = new Set<string>();
   private wake: NodeJS.Timeout | undefined;
+  private recoverTimer: NodeJS.Timeout | undefined;
+  private recoverFailures = 0;
+  private pumpFailures = 0;
   /** Running jobs stopped by `pause()` (going back to the queue when their handler ends). */
   private pausing = new Set<string>();
   private onPauses = new Map<string, (payload: never) => void>();
@@ -260,6 +268,39 @@ export class JobQueue {
 
   start(): void {
     this.stopped = false;
+    this.recover();
+    this.pump();
+  }
+
+  /**
+   * The tidying a start does. Every step writes, and a write fails while the data folder's disk is full: that must
+   * not stop the hub from starting (the library process threw out of its start and the supervisor restarted it for
+   * ever, so a hub restarted while full never came up). What failed is logged and tried again every JOBS_RETRY_MS;
+   * each step is safe to repeat. Until it succeeds an interrupted job stays 'running' in its row and is not run.
+   */
+  private recover(): void {
+    clearTimeout(this.recoverTimer);
+    this.recoverTimer = undefined;
+    if (this.stopped) return;
+    try {
+      this.tidy();
+      if (this.recoverFailures) this.log.info({ tries: this.recoverFailures }, 'job queue tidied after all');
+      this.recoverFailures = 0;
+    } catch (e) {
+      if (this.recoverFailures++ % 20 === 0)
+        this.log.error(
+          { err: errorMessage(e), tries: this.recoverFailures },
+          'the job queue could not be tidied at start (is the disk full?); jobs that were running wait, and it is tried again',
+        );
+      this.recoverTimer = setTimeout(() => {
+        this.recover();
+        if (!this.recoverTimer) this.pump();
+      }, JOBS_RETRY_MS);
+      this.recoverTimer.unref();
+    }
+  }
+
+  private tidy(): void {
     // Jobs left running were interrupted: by a shutdown (normally re-queued already) or by the process
     // dying under them. One that has already been started MAX_JOB_ATTEMPTS times is not tried again.
     for (const r of this.db.prepare(`SELECT * FROM jobs WHERE state = 'running'`).all() as JobRow[]) {
@@ -292,12 +333,12 @@ export class JobQueue {
     this.db
       .prepare(`DELETE FROM jobs WHERE state IN ('done','failed') AND updated_at < ?`)
       .run(new Date(Date.now() - 30 * 86400_000).toISOString());
-    this.pump();
   }
 
   async stop(): Promise<void> {
     this.stopped = true;
     clearTimeout(this.wake);
+    clearTimeout(this.recoverTimer);
     for (const r of this.running.values()) r.ctrl.abort();
     await Promise.allSettled([...this.running.values()].map((r) => r.done));
   }
@@ -454,14 +495,29 @@ export class JobQueue {
 
   private pump(): void {
     if (this.stopped) return;
-    for (const cls of ['heavy', 'light'] as const) {
-      let active = [...this.running.values()].filter((r) => r.cls === cls).length;
-      while (active < this.limits[cls]) {
-        const row = this.nextQueued(cls);
-        if (!row) break;
-        this.launch(row);
-        active++;
+    try {
+      for (const cls of ['heavy', 'light'] as const) {
+        let active = [...this.running.values()].filter((r) => r.cls === cls).length;
+        while (active < this.limits[cls]) {
+          const row = this.nextQueued(cls);
+          if (!row) break;
+          this.launch(row);
+          active++;
+        }
       }
+      this.pumpFailures = 0;
+    } catch (e) {
+      // Starting a job writes its row (its attempt, its state): with the disk full that fails, and out of a timer
+      // or a microtask it would end the library process. The job stays queued and is tried again.
+      if (this.pumpFailures++ % 20 === 0)
+        this.log.error(
+          { err: errorMessage(e), tries: this.pumpFailures },
+          'a queued job could not be started (is the disk full?); it stays queued and is tried again',
+        );
+      clearTimeout(this.wake);
+      this.wake = setTimeout(() => this.pump(), JOBS_RETRY_MS);
+      this.wake.unref();
+      return;
     }
     this.schedule();
     if (!this.running.size && this.idleWaiters.length) {

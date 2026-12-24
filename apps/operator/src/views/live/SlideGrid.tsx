@@ -3,6 +3,7 @@ import {
   type Arrangement,
   type Cue,
   firstText,
+  type LiveState,
   type Playlist,
   type PlaylistItem,
   type Slide,
@@ -43,6 +44,17 @@ type HotfixTarget = {
   initialText: string;
 };
 
+/**
+ * Whether the slide is on the screens now, or is the live cue's: the reducer makes a text fix of such a slide once
+ * it has left (`pendingTextEdits`), which is also the case of a later repeat of the slide on air (a chorus).
+ */
+function slideOnAir(s: LiveState, presentationId: string, slideId: string): boolean {
+  const on = s.layers.slide.content;
+  if (on?.presentationId === presentationId && on.slideId === slideId) return true;
+  const cue = s.live === undefined ? undefined : s.cues[s.live];
+  return cue?.presentationId === presentationId && cue.slideId === slideId;
+}
+
 /** Primary editable text object on a native slide (excludes whole-slide pre-rendered pictures). */
 function editableTextObject(slide: Slide | undefined): TextObject | undefined {
   if (!slide || slide.pptx?.class === 'picture') return undefined;
@@ -69,6 +81,7 @@ function SlideTextHotfixCard({
 }) {
   const [text, setText] = useState(target.initialText);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const onAir = useLive((s) => slideOnAir(s.state, target.presentationId, target.slideId));
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -112,6 +125,12 @@ function SlideTextHotfixCard({
           to restore slide keys (Stream Deck still works).
         </span>
       </div>
+      {onAir && (
+        <div className="muted" data-hotfix-onair style={{ fontSize: 12 }}>
+          This slide is on screen now. The words there do not change while people read them: the fix is made
+          as soon as the slide leaves the screen, so its next showing has it.
+        </div>
+      )}
       <textarea
         ref={inputRef}
         rows={3}
@@ -189,6 +208,19 @@ function PlaylistItemSection({
 }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showArrange, setShowArrange] = useState(false);
+  /** `presentation:slide` of the slide on air (the slide layer's, else the live cue's), '' when none. */
+  const onAirSlide = useLive((s) => {
+    const on =
+      s.state.layers.slide.content ?? (s.state.live === undefined ? undefined : s.state.cues[s.state.live]);
+    return on?.presentationId && on.slideId ? `${on.presentationId}:${on.slideId}` : '';
+  });
+  /** The words of a fix of this text that waits for its slide to leave the screen, if one does. */
+  const waitingFix = (presentationId: string, slideId: string, objectId: string) =>
+    useLive
+      .getState()
+      .state.pendingTextEdits?.find(
+        (e) => e.presentationId === presentationId && e.slideId === slideId && e.objectId === objectId,
+      )?.text;
   const groups: CueGroup[] = useMemo(() => groupCues(cues), [cues]);
   const presentation = item.kind === 'presentation' ? op.presentation(item.presentationId) : undefined;
   const isSong = presentation?.kind === 'song';
@@ -436,7 +468,13 @@ function PlaylistItemSection({
               const notesText = slide?.notes?.trim() ?? '';
               const hasNotes = notesText.length > 0;
               const slideText = slide ? firstText(slide).trim() : '';
-              const editObj = liveHere && !marks.live ? editableTextObject(own) : undefined;
+              const editObj = liveHere ? editableTextObject(own) : undefined;
+              // A fix of the slide on air (this cue, or an earlier showing of the same slide) waits until it leaves.
+              const editWaits =
+                !!editObj &&
+                !!c.presentationId &&
+                !!c.slideId &&
+                onAirSlide === `${c.presentationId}:${c.slideId}`;
               return (
                 <SlideThumb
                   key={c.index}
@@ -481,14 +519,17 @@ function PlaylistItemSection({
                         ...(editObj && c.presentationId && c.slideId
                           ? [
                               {
-                                label: 'Edit words (typo hotfix)…',
+                                label: editWaits
+                                  ? 'Edit words (on screen now: applied when it leaves)…'
+                                  : 'Edit words (typo hotfix)…',
                                 onSelect: () =>
                                   onStartHotfix({
                                     presentationId: c.presentationId!,
                                     slideId: c.slideId!,
                                     objectId: editObj.id,
                                     label: c.label,
-                                    initialText: editObj.text,
+                                    initialText:
+                                      waitingFix(c.presentationId!, c.slideId!, editObj.id) ?? editObj.text,
                                   }),
                               },
                             ]
@@ -906,9 +947,11 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
         {hotfix && liveHere && (
           <SlideTextHotfixCard
             target={hotfix}
-            onSave={(text) =>
-              ctl?.editSlideText(hotfix.presentationId, hotfix.slideId, hotfix.objectId, text)
-            }
+            onSave={(text) => {
+              ctl?.editSlideText(hotfix.presentationId, hotfix.slideId, hotfix.objectId, text);
+              if (slideOnAir(useLive.getState().state, hotfix.presentationId, hotfix.slideId))
+                toast(`${hotfix.label}: the fix is made when the slide leaves the screen.`, 'info');
+            }}
             onClose={() => setHotfix(null)}
           />
         )}

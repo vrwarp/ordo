@@ -162,9 +162,22 @@ import { APP_VERSION } from './index.ts';
 // 0.16.0: both sides changed shared sources (schemas.ts, cues.ts, live-state, plan.ts and index.ts here; #73's TextStyle
 // outline.join/.cast, paintSpan, overflow and Font.standIn there), so neither side's digest is the merged sources'. The
 // roadmap release's bump to 0.17.0, the last commit of its pull request, covers both.
+// 0.16.1 for the fixes from the stress test of 0.15.0 and 0.16.0: live-state arms the default cue again after
+// item.skip, item.hideSlides and item.arrange unless the operator picked one; a video or image item's GO clears the
+// slide layer; slide.editText edits with the domain's editText (runs and paragraph styles follow) and, for the slide
+// on air, waits in the new state.pendingTextEdits (live.ts, invariants.ts) until the slide has left; plan.ts adds a
+// signature of the slide's words to the slide key, so a screen draws a fixed slide again; the protocol's
+// health.summary gains the optional hub.unsaved (ADR 0019). A tab still running 0.16.0 would arm, layer and key
+// differently from the hub on the same events, so it must reload on the hub's bye version.
+// The merge of main's #74 (0.16.1, the entry above) into the roadmap release, recorded by the integrator at main's
+// version 0.16.1: both sides changed shared sources (live-state index.ts and invariants.ts, domain live.ts, protocol
+// index.ts and plan.ts on both sides), so neither side's digest is the merged sources'. live-state's slide.editText
+// edits with #74's editText and waits for the slide on air, and also drops the import mark (`withoutFitHold`) from
+// the edited box; nothing else of either side changes. The roadmap release's bump to 0.17.0, the last commit of its
+// pull request, covers both.
 const RECORDED = {
-  version: '0.16.0',
-  digest: '821e7bacbbf80fc53f70d4166c069dee14d385135f96a6507bd1437be60441e1',
+  version: '0.16.1',
+  digest: 'f8d950532c5ffe58b82043ec222c2cb297b23545fd2dabb6cb009274ebe0d991',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

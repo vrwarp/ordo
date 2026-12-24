@@ -588,6 +588,8 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
     mode: live.state.mode,
     // Whether the hub makes use of pictures of heavy slides ('on' | 'off': a state, no tool and no version).
     prerender: ctx.cfg.prerender.on ? 'on' : 'off',
+    // ADR 0019: false while the live state could not be saved (the disk is full) and the service runs in memory.
+    liveSaved: live.storage().ok,
     ...ctx.healthExtra?.(),
   }));
 }

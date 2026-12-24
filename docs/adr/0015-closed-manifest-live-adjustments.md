@@ -29,3 +29,25 @@ All four adjustments:
 - `PlaylistItem` gains optional `sections`, `hiddenSlides`, and `skipped` fields (also aligning with design/28 §3.5).
 - `APP_VERSION` bumps to `0.12.0` so every connected window runs the updated reducer and cue expansion.
 - `LiveService` journals these small events and snapshots the updated `resolved` copy as needed; `End service` stays a single click.
+
+## Amendment (0.16.1)
+
+From a stress test of 0.15.0 and 0.16.0:
+
+- **A text fix for the slide on air waits; it is no longer discarded.** "On air" is by slide, so a later repeat of
+  the slide on the screens (a chorus) is on air too, and its fix was dropped without a word. `slide.editText` for
+  such a slide is kept in `state.pendingTextEdits` (one per text object, at most 64, a newer one replacing the
+  older) and made by the event that takes the slide off air, so its next showing has it. The words on the screens
+  still never change while they are read. End service saves the waiting fixes with the ones already made. The live
+  view offers the fix on the live slide and its repeats, and says when it will be applied.
+- **A text fix keeps the formatting.** The reducer and the save at End service set the new words with
+  `editText` (`@ordo/domain`), as the editor does: runs and paragraph styles follow the change. Replacing the text
+  under the old runs moved coloured words, and the paragraph styles (numbering, bullets) were dropped.
+- **A screen that already drew the slide shows the fix.** The slide's render key (`plan.ts`) carries a signature of
+  the slide's words (and of the next slide's, on a look that draws it): the cue, slide id and manifest do not
+  change with a fix, so the old key kept the prepared picture of the old words until the window was reloaded.
+- **The armed cue follows every adjustment.** After `item.skip`, `item.hideSlides` and `item.arrange` the armed cue
+  is the default again (the cue after the live one, or the first before any GO) unless the operator picked another
+  (`select`): an item skipped and included again, or a slide hidden and shown again, is where Space goes. It used
+  to be recomputed only when the armed cue itself had just been skipped or hidden, so including an item again left
+  Space pointing past it.

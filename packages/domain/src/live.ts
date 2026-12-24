@@ -51,6 +51,11 @@ export const DRAW_OVERRIDE_MAX = 1_000;
  * fix that would pass it is refused, so a stale row never fits again.
  */
 export const STALE_PICTURES_MAX = 4_096;
+/**
+ * At most this many text fixes `state.pendingTextEdits` keeps (fixes of the slide on air, made once it has left). A
+ * fix that would pass it is refused.
+ */
+export const PENDING_TEXT_EDITS_MAX = 64;
 
 /** One entry of the service cache manifest. Content addressed by sha256. */
 export const ManifestFile = z.object({ hash: z.string(), bytes: z.number().int(), mime: z.string() });
@@ -281,6 +286,13 @@ export type LiveState = {
    * not taken. At most `STALE_PICTURES_MAX`; cleared at End service.
    */
   stalePictures?: { presentationId: Id; slideId: Id; key: string }[];
+  /**
+   * ADR 0015: text fixes (`slide.editText`) of the slide on air, oldest first, one per text object. The words on the
+   * screens do not change while they are read; the event that takes the slide off air makes the fix, so the slide's
+   * next showing (a repeated chorus) has it. At most `PENDING_TEXT_EDITS_MAX`; cleared at End service, which saves
+   * them to the library with the fixes already made.
+   */
+  pendingTextEdits?: { presentationId: Id; slideId: Id; objectId: Id; text: string }[];
 };
 
 /** Hub ms; clients derive it from a clock-offset estimate, so it need not be an integer. */

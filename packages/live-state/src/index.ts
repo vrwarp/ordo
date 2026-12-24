@@ -7,9 +7,11 @@ import {
   type LiveEvent,
   type LiveState,
   type MediaContent,
+  PENDING_TEXT_EDITS_MAX,
   PRERENDERED_MAX,
   type ResolvedPlaylist,
   type ActionId,
+  editText,
   expandCues,
   isHiddenCue,
   isSkippedCue,
@@ -55,8 +57,16 @@ export function initialState(): LiveState {
  * the cue a GO arms, onEnd 'advance', `nextItem` and `prevItem` skip them (`autoAdvance` too); `goToSection`
  * lands on its section's first cue that is not hidden; `go` and `select` reach any cue (and `go` into a
  * skipped item auto-unskips it).
+ *
+ * A text fix for the slide on air waits in `pendingTextEdits` (`slide.editText`); whatever event takes that slide
+ * off air applies it.
  */
 export function reduce(prev: LiveState, e: LiveEvent): LiveState {
+  const s = reduceEvent(prev, e);
+  return s.pendingTextEdits?.length ? settleTextEdits(s) : s;
+}
+
+function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
   const seq = prev.seq + 1;
   const s: LiveState = { ...prev, seq };
   switch (e.k) {
@@ -251,8 +261,36 @@ export function reduce(prev: LiveState, e: LiveEvent): LiveState {
     case 'item.hideSlides':
       return applyItemHideSlides(s, e.itemId, e.hiddenSlides);
     case 'slide.editText':
-      return applySlideEditText(s, e.presentationId, e.slideId, e.objectId, e.text);
+      return applySlideEditText(s, e);
   }
+}
+
+/**
+ * The cue a GO goes to while the operator has picked none: the one after the live cue (a loop counts as one step),
+ * or the first shown cue before the first GO.
+ */
+function defaultArmed(cues: readonly Cue[], live: number | undefined): number | undefined {
+  return live !== undefined ? nextManualCue(cues, live) : nextShownCue(cues, -1);
+}
+
+/**
+ * The armed cue after a live adjustment (skip, hide, arrange) turned `s.cues` into `cues`. A cue the operator
+ * picked (it is not the default of the cues as they were) stays armed, at `at` in the new list, unless the
+ * adjustment itself skipped or hid it. Any other armed cue was the default, and is the default again: an item
+ * skipped and included again, or a slide hidden and shown again, is where Space goes, as if it had never been
+ * left out.
+ */
+function rearm(
+  s: LiveState,
+  cues: readonly Cue[],
+  live: number | undefined,
+  at: number | undefined = s.armed,
+): number | undefined {
+  const picked = s.armed !== undefined && s.armed !== defaultArmed(s.cues, s.live);
+  const was = s.armed === undefined ? undefined : s.cues[s.armed];
+  const now = at === undefined ? undefined : cues[at];
+  const lost = !now || (isSkippedCue(now) && !isSkippedCue(was)) || (isHiddenCue(now) && !isHiddenCue(was));
+  return picked && !lost ? at : defaultArmed(cues, live);
 }
 
 /** Whether any active layer or live cursor currently points into playlist item `itemIndex`. */
@@ -332,13 +370,7 @@ function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): LiveStat
     },
   };
   const cues = expandCues(nextResolved);
-  const armed =
-    s.armed !== undefined && cues[s.armed]?.skipped
-      ? s.live !== undefined
-        ? nextManualCue(cues, s.live)
-        : nextShownCue(cues, -1)
-      : s.armed;
-  return { ...s, resolved: nextResolved, cues, armed };
+  return { ...s, resolved: nextResolved, cues, armed: rearm(s, cues, s.live) };
 }
 
 function applyItemArrange(s: LiveState, itemId: string, sections: string[] | null): LiveState {
@@ -369,12 +401,11 @@ function applyItemArrange(s: LiveState, itemId: string, sections: string[] | nul
     return idx + delta;
   };
   const live = s.live !== undefined ? remap(s.live) : undefined;
+  // A picked cue of the arranged item itself has no place in the new list: the default is armed.
   const armed =
     s.armed !== undefined && s.cues[s.armed]?.itemIndex !== itemIndex
-      ? remap(s.armed)
-      : live !== undefined
-        ? nextManualCue(newCues, live)
-        : nextShownCue(newCues, -1);
+      ? rearm(s, newCues, live, remap(s.armed))
+      : defaultArmed(newCues, live);
   const slideContent = s.layers.slide.content
     ? { ...s.layers.slide.content, cueIndex: remap(s.layers.slide.content.cueIndex) }
     : null;
@@ -424,35 +455,90 @@ function applyItemHideSlides(s: LiveState, itemId: string, hiddenSlides: string[
     },
   };
   const cues = expandCues(nextResolved);
-  const armed =
-    s.armed !== undefined && cues[s.armed]?.hidden
-      ? s.live !== undefined
-        ? nextManualCue(cues, s.live)
-        : nextShownCue(cues, -1)
-      : s.armed;
-  return { ...s, resolved: nextResolved, cues, armed };
+  return { ...s, resolved: nextResolved, cues, armed: rearm(s, cues, s.live) };
 }
 
-function applySlideEditText(
-  s: LiveState,
-  presentationId: string,
-  slideId: string,
-  objectId: string,
-  text: string,
-): LiveState {
+type TextEdit = NonNullable<LiveState['pendingTextEdits']>[number];
+
+/** Whether the slide is on the screens, or is the live cue's (which a GO shows again after a Clear slide). */
+function slideOnAir(s: LiveState, presentationId: string, slideId: string): boolean {
+  const on = s.layers.slide.content;
+  if (on?.presentationId === presentationId && on.slideId === slideId) return true;
+  const cue = s.live === undefined ? undefined : s.cues[s.live];
+  return cue?.presentationId === presentationId && cue.slideId === slideId;
+}
+
+/** The native text object a live text fix names, or undefined (no such slide or object, a title or picture slide). */
+function textEditTarget(s: LiveState, e: TextEdit) {
+  const pres = s.resolved?.presentations[e.presentationId];
+  if (!pres || isTitleSlideId(e.slideId)) return undefined;
+  for (const sec of pres.sections)
+    for (const sl of sec.slides) {
+      if (sl.id !== e.slideId) continue;
+      if (sl.pptx?.class === 'picture') return undefined;
+      const o = sl.objects.find((x) => x.id === e.objectId);
+      return o?.type === 'text' ? o : undefined;
+    }
+  return undefined;
+}
+
+/**
+ * The typo hotfix (ADR 0015). The words of a slide the congregation is reading never change under them, so a fix
+ * for the slide on air (the same slide repeated later in the service, a chorus, is that slide) waits in
+ * `pendingTextEdits` until the slide has left (`settleTextEdits`); any other is made at once. A newer fix of the
+ * same text replaces the waiting one; past `PENDING_TEXT_EDITS_MAX` waiting fixes a new one is refused.
+ */
+function applySlideEditText(s: LiveState, e: TextEdit & { k?: unknown }): LiveState {
   if (s.mode !== 'live' || !s.resolved) return s;
-  // Never mutate a slide that is currently on air.
-  if (
-    s.layers.slide.content?.presentationId === presentationId &&
-    s.layers.slide.content?.slideId === slideId
-  )
-    return s;
-  if (
-    s.live !== undefined &&
-    s.cues[s.live]?.presentationId === presentationId &&
-    s.cues[s.live]?.slideId === slideId
-  )
-    return s;
+  const edit: TextEdit = {
+    presentationId: e.presentationId,
+    slideId: e.slideId,
+    objectId: e.objectId,
+    text: e.text,
+  };
+  if (!textEditTarget(s, edit)) return s;
+  const same = (x: TextEdit) =>
+    x.presentationId === edit.presentationId && x.slideId === edit.slideId && x.objectId === edit.objectId;
+  const others = (s.pendingTextEdits ?? []).filter((x) => !same(x));
+  if (!slideOnAir(s, edit.presentationId, edit.slideId)) {
+    // made now: an older fix of the same text that was still waiting is superseded
+    const made = editTextNow(s, edit);
+    if (others.length === (s.pendingTextEdits?.length ?? 0)) return made;
+    return withPending(made, others);
+  }
+  if (others.length >= PENDING_TEXT_EDITS_MAX) return s;
+  return withPending(s, [...others, edit]);
+}
+
+function withPending(s: LiveState, pending: TextEdit[]): LiveState {
+  const out: LiveState = { ...s, pendingTextEdits: pending };
+  if (!pending.length) delete out.pendingTextEdits;
+  return out;
+}
+
+/**
+ * `s` with every waiting text fix made whose slide is off air (`all`: every one, wherever its slide is, which is
+ * what End service saves to the library). A fix that can no longer be made is dropped, never kept waiting.
+ */
+export function settleTextEdits(s: LiveState, all = false): LiveState {
+  const pending = s.pendingTextEdits;
+  if (!pending?.length) return s;
+  let out = s;
+  const waiting: TextEdit[] = [];
+  for (const e of pending) {
+    if (!all && slideOnAir(out, e.presentationId, e.slideId)) waiting.push(e);
+    else out = editTextNow(out, e);
+  }
+  return waiting.length === pending.length ? s : withPending(out, waiting);
+}
+
+/**
+ * The text of `e`'s object set to `e.text` as typing the change would (`editText`: the runs and paragraph styles
+ * follow it, so a fix beside a coloured word or in a numbered list keeps both).
+ */
+function editTextNow(s: LiveState, e: TextEdit): LiveState {
+  const { presentationId, slideId, objectId, text } = e;
+  if (s.mode !== 'live' || !s.resolved) return s;
   const pres = s.resolved.presentations[presentationId];
   if (!pres || isTitleSlideId(slideId)) return s;
   let found = false;
@@ -463,14 +549,16 @@ function applySlideEditText(
       if (sl.pptx?.class === 'picture') return sl;
       const objIdx = sl.objects.findIndex((o) => o.id === objectId && o.type === 'text');
       if (objIdx < 0) return sl;
-      found = true;
-      secChanged = true;
       const objects = sl.objects.map((o, idx) => {
         if (idx !== objIdx || o.type !== 'text') return o;
-        const { paras: _p, ...rest } = o;
+        const next = editText(o, text);
+        if (next === o) return o;
+        found = true;
         // 0.16.0 N4: an edited box loses its import mark (`fitHold`) and is fitted again (design/27 §11).
-        return withoutFitHold({ ...rest, text });
+        return withoutFitHold(next);
       });
+      if (!found) return sl;
+      secChanged = true;
       return { ...sl, objects };
     });
     return secChanged ? { ...sec, slides } : sec;
@@ -643,6 +731,10 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
         props: nextProps,
         layers: {
           ...out.layers,
+          // A video or image item takes the screen: the slide before it leaves with the GO. Left under the item it
+          // stayed on every screen whose look hides the media layer, on the Stage as the current slide, and came
+          // back on the audience screen when the video ended in black.
+          slide: out.layers.slide.content ? { content: null, at, seq } : out.layers.slide,
           media: {
             content: {
               kind: 'media',
@@ -1047,6 +1139,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (x.prerendered !== undefined && !Array.isArray(x.prerendered)) return false;
   if (x.drawOverride !== undefined && !Array.isArray(x.drawOverride)) return false;
   if (x.stalePictures !== undefined && !Array.isArray(x.stalePictures)) return false;
+  if (x.pendingTextEdits !== undefined && !Array.isArray(x.pendingTextEdits)) return false;
   if (x.resolved !== undefined) {
     const r = x.resolved;
     if (!isObj(r) || !isObj(r.playlist) || !Array.isArray(r.playlist.items)) return false;

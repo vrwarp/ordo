@@ -173,7 +173,13 @@ worker on an OffscreenCanvas; only the HID writes stay on the main thread.
 ## Keyboard
 
 A single `keydown` listener on `window` with the key map from settings. Handled keys call
-`preventDefault`. Text inputs opt out by focus. The handler only maps the key and posts the action
+`preventDefault`. Text inputs opt out by focus: a field one types in (an input of a typed kind, a textarea,
+editable text) and a list keep their keys. A checkbox, a radio button or a slider does not while a service is
+live (`KeyboardOptions.live`): it has the focus only because it was just clicked, so Space after ticking "Click =
+GO" or "Follow live" is GO, the arrows after the Size slider step the slides, and the control keeps its value.
+With no service live those controls keep their own keys, so Settings works by keyboard. A field gives the focus
+up once Enter has sent its stage message or banner, and a list once an option was clicked, so the next Space is
+GO again. The handler only maps the key and posts the action
 to the core worker (plus the clear-all hold timer); the core applies it optimistically and sends it.
 
 Dialogs: Escape closes the dialog opened last and does nothing else (it is also Clear slide on the live,
@@ -248,7 +254,10 @@ are tried:
 - Domain mode (op./outN./stage. hosts, the venue setup): a channel never crosses origins, so the probe
   confirms nothing. A gesture tries the outputs this browser session launched (a sessionStorage flag kept
   across reloads) that the hub reports connected; the explicit actions try every output launched here or
-  reported connected. A window that is not in this browser (another tab or another computer runs it) stays
+  reported connected. While this PC runs the service, or the hub's socket is down during one (`hubSilent`), no
+  hub reports anything: a gesture then tries every output launched here, and the "fallback link n/m" warning
+  counts them (`fallbackLink`). An operator tab reloaded with the hub down used to step its own view while the
+  screens stood still until Outputs was clicked. A window that is not in this browser (another tab or another computer runs it) stays
   missing, and the fallback link says so: "could not be reached from this tab: opened by another operator
   tab or another computer. Use Relaunch to take them over." Each output is tried at most once a minute
   on gestures.
@@ -282,7 +291,11 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   stores, bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
   `Discard & Sign out`. On startup (once the library has loaded and while no service runs live on this PC),
   `checkStartupDraftRecovery` drops journal entries that already match the hub and prompts `Restore unsaved drafts?`
-  (`[Restore]` / `[Discard all]`).
+  (`[Restore]` / `[Discard all]`). On a device that runs services the prompt waits until the page knows the live
+  state (`mayPromptRecovery`: the hub's first `live.state` since the load, `stateKnown`; with the hub unreachable,
+  the start-up wait and what the core restored), and looks again just before the dialog opens: decided on the empty
+  state a reloaded page starts with, it covered the live view in the middle of a service and kept Right and Escape
+  to itself until it was answered.
 
 ## Editor
 

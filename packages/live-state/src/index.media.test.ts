@@ -209,8 +209,9 @@ describe('a slide video plays in its box on the media layer', () => {
     expect(checkInvariants(s)).toEqual([]);
   });
 
-  it('a playlist media cue takes the media layer; the slide stays under it', () => {
+  it('a playlist media cue takes the media layer, and the slide before it leaves', () => {
     const s = live(go(8, 100), go(9, 200));
+    expect(s.layers.slide.content).toBeNull();
     expect(s.layers.media.content).toMatchObject({ mediaId: 'movie', cueIndex: 9 });
     expect(s.layers.media.content?.objectId).toBeUndefined();
   });

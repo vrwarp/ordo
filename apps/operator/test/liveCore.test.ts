@@ -144,6 +144,50 @@ describe('LiveCore hub mode', () => {
     expect(h.notices[0]).toMatchObject({ kind: 'rejected', reason: 'nope' });
   });
 
+  it('refuses a command the hub could not parse before it is applied here or sent (bug 6)', () => {
+    const h = harness();
+    h.core.onStatus(true);
+    h.core.onState(liveHub());
+    // the Service Countdown started with its time field empty: the hub dropped it, this PC kept it applied
+    const bad = {
+      k: 'timer.start',
+      timerId: 'service-countdown',
+      spec: { kind: 'countdownTo', timeOfDay: '', label: 'Service starts in' },
+      at: 10,
+    } as const;
+    h.core.submit(bad);
+    expect(h.core.pendingCount).toBe(0);
+    expect(h.core.view.timers).toEqual({});
+    expect(h.sent).toEqual([]);
+    expect(h.notices).toHaveLength(1);
+    expect(h.notices[0]).toMatchObject({ kind: 'rejected', command: bad });
+    expect((h.notices[0] as { reason: string }).reason).toMatch(/timeOfDay/);
+    // a banner past the 2,000 characters the hub takes
+    h.core.submit({ k: 'lowerThird', text: 'x'.repeat(2001), at: 11 });
+    expect(h.core.pendingCount).toBe(0);
+    expect(h.core.view.layers.lowerThird.content).toBeNull();
+    // one that was kept from an older build's session is not restored either
+    h.core.restorePending([{ id: 'old', event: bad, at: Date.now() }]);
+    expect(h.core.pendingCount).toBe(0);
+    expect(h.core.view.timers).toEqual({});
+  });
+
+  it('refuses such a command while this PC runs the service too', () => {
+    const h = harness();
+    h.core.onStatus(true);
+    h.core.onState(liveHub());
+    h.core.activateFallback();
+    h.core.submit({
+      k: 'timer.start',
+      timerId: 'service-countdown',
+      spec: { kind: 'countdownTo', timeOfDay: '', label: 'Service starts in' },
+      at: 10,
+    });
+    expect(h.core.view.timers).toEqual({});
+    expect(h.deltas).toEqual([]);
+    expect(h.notices.some((n) => n.kind === 'rejected')).toBe(true);
+  });
+
   it('resyncs on a sequence gap and ignores deltas until the state arrives', () => {
     const h = harness();
     h.core.onStatus(true);

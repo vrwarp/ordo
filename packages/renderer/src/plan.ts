@@ -247,6 +247,39 @@ function uncutSlide(source: Slide, live: Slide): Slide | undefined {
   return out ?? undefined;
 }
 
+const wordsMemo = new WeakMap<object, string>();
+
+/**
+ * A signature of the words of a slide's text objects. It is part of the slide key because a live text fix
+ * (`slide.editText`, ADR 0015) changes a slide whose cue, id and manifest stay the same: without it a screen that
+ * had already prepared the slide (the live one, or the armed next one) kept showing the old words until its
+ * window was reloaded. Made once per slide object (the reducer's fix makes a new one).
+ */
+function wordsSig(slide: Slide | undefined): string {
+  if (!slide || typeof slide !== 'object') return '';
+  const hit = wordsMemo.get(slide);
+  if (hit !== undefined) return hit;
+  let h = 2166136261;
+  const mix = (t: string) => {
+    for (let i = 0; i < t.length; i++) {
+      h ^= t.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    // a separator no text holds, so moving a letter between two objects changes the signature
+    h ^= 0x110000;
+    h = Math.imul(h, 16777619);
+  };
+  const objects = Array.isArray(slide.objects) ? slide.objects : [];
+  for (const o of objects) {
+    if (o?.type !== 'text' || typeof o.text !== 'string') continue;
+    mix(String(o.id));
+    mix(o.text);
+  }
+  const sig = (h >>> 0).toString(36);
+  wordsMemo.set(slide, sig);
+  return sig;
+}
+
 /**
  * Plan every layer of `state` under `look`. Slides and looks are clamped on the way in (design/25): the
  * descriptors carry clamped copies, so nothing unbounded reaches the rasterizer. Never throws.
@@ -319,6 +352,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
       const presKind = found.presentation.kind;
       const isSong = presKind === 'song';
       let nextSlide: Slide | undefined;
+      let rawNext: Slide | undefined;
       if (look.layers.slide.mode === 'lyricOnly' && look.layers.slide.nextSlide) {
         // The slide Next goes to: hidden slides are skipped (design/27 §9).
         const ni = nextShownCue(state.cues, c.cueIndex);
@@ -326,10 +360,13 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
         if (nc?.kind === 'slide' && nc.presentationId && nc.slideId) {
           const ns = findSlide(resolved?.presentations, nc.presentationId, nc.slideId)?.slide;
           nextSlide = ns ? clampSlide(ns) : undefined;
+          rawNext = ns;
         }
       }
       if (slideVisible(look, found.slide, presKind, nextSlide)) {
-        const key = `sl|${resolved?.manifestId ?? ''}|${sig}|${c.cueIndex}|${c.slideId}|${nextSlide?.id ?? ''}`;
+        // The words are part of the key (`wordsSig`): the slide's own, and the next slide's when this look draws it.
+        const words = `${wordsSig(raw?.slide)}${rawNext ? `.${wordsSig(rawNext)}` : ''}`;
+        const key = `sl|${resolved?.manifestId ?? ''}|${sig}|${c.cueIndex}|${c.slideId}|${nextSlide?.id ?? ''}|${words}`;
         plan.slide = {
           key,
           desc: {

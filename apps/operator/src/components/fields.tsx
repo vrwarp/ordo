@@ -431,10 +431,16 @@ function DesktopSelect<T extends string>({
     setOpen(true);
   };
 
-  const pick = (v: T) => {
+  /**
+   * `byPointer`: the option was clicked. The focus then does not go back to the trigger: left there, the next
+   * Space opened the list again instead of being GO on the Live page (the trigger keeps Space, Enter and the arrows
+   * to itself, as a list does). Chosen by keyboard, the focus stays on the trigger, where the keyboard user is.
+   */
+  const pick = (v: T, byPointer = false) => {
     setOpen(false);
     if (v !== value) onChange(v);
-    triggerRef.current?.focus();
+    if (byPointer) triggerRef.current?.blur();
+    else triggerRef.current?.focus();
   };
 
   const onTriggerKey = (e: KeyEvent<HTMLButtonElement>) => {
@@ -484,7 +490,7 @@ function DesktopSelect<T extends string>({
             aria-selected={selected}
             className={`select-option${selected ? ' selected' : ''}${focused ? ' focused' : ''}`}
             onMouseEnter={() => setFocusIdx(i)}
-            onClick={() => pick(o.value)}
+            onClick={(e) => pick(o.value, e.detail > 0)}
           >
             <span className="select-opt-check">{selected ? <Icon name="check" size={12} /> : null}</span>
             <span className="ellipsis">{o.label}</span>
@@ -551,7 +557,11 @@ export function Select<T extends string>(props: {
         aria-label={props.ariaLabel}
         data-field={props.field}
         className={props.className}
-        onChange={(e) => props.onChange(e.target.value as T)}
+        onChange={(e) => {
+          props.onChange(e.target.value as T);
+          // a native list gives the focus up once chosen from, as the desktop one does after a click
+          e.target.blur();
+        }}
       >
         {opts.map((o) => (
           <option key={o.value} value={o.value}>

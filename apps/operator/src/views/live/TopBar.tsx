@@ -11,7 +11,7 @@ import { cacheSummary, dotTitle, outputDot, topBarNotes } from '../../lib/health
 import { hubStatus } from '../../lib/hubStatus.ts';
 import { controller, dispatch } from '../../services/controller.ts';
 import { useLaunch } from '../../services/outputs.ts';
-import { missingHandles, reacquireMissing } from '../../services/reacquire.ts';
+import { fallbackLink, missingHandles, reacquireMissing } from '../../services/reacquire.ts';
 import { currentRedState, runRedAction } from '../../services/redState.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
@@ -138,8 +138,9 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
   // Fallback link: windows this tab holds a handle for, out of the output windows known to exist
   // (held, or reported connected by the hub). Without a handle the fallback bus cannot reach a window.
   const enabled = outputs.filter((o) => o.enabled);
-  const held = enabled.filter((o) => launch.open[o.id]).length;
-  const known = enabled.filter((o) => launch.open[o.id] || live.health[o.id]?.connected).length;
+  // While this PC runs the service no hub reports them: the windows launched from this browser session count
+  // (`fallbackLink`), so a reload with the hub down shows the warning it used to hide.
+  const { held, known } = fallbackLink(outputs, launch.open, live);
   const linkMissing = isLive && held < known;
   // Performance alarms on the screens, in plain words; the diagnostics view has the figures, and the fonts
   // (nothing a volunteer can do during the service: notes for the tech, not here).

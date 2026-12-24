@@ -4,6 +4,7 @@ import { SplitPane } from '../../components/SplitPane.tsx';
 import { useLive } from '../../state/live.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { DegradedBanner } from './DegradedBanner.tsx';
+import { HubStorageBanner } from './HubStorageBanner.tsx';
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx';
 import { GoLivePrepareToast } from './GoLiveToast.tsx';
 import { LayerBar } from './LayerBar.tsx';
@@ -32,6 +33,7 @@ export function LiveView() {
   return (
     <div className="op">
       <TopBar inline={!coarse} />
+      <HubStorageBanner />
       <DegradedBanner />
       <SplitPane
         storageKey="live-main"
