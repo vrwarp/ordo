@@ -239,6 +239,10 @@ export function SlidesPanel({
   const [addingSection, setAddingSection] = useState(false);
   const [newSection, setNewSection] = useState('');
   const edit = (fn: (q: Presentation) => Presentation) => !readOnly && change(fn);
+  // Follow-up 0.17.0 item 2: whole-slide operations (move, duplicate, delete of slides and sections) pass the lock
+  // guard (`'slide'`): they move a locked object with its slide, which is no edit of it.
+  const editSlides = (fn: (q: Presentation) => Presentation) =>
+    !readOnly && change(fn, { lockExempt: 'slide' });
 
   const commitSection = (raw: string) => {
     const t = raw.trim();
@@ -261,14 +265,14 @@ export function SlidesPanel({
   }
   const moveFlat = (from: number, to: number) => {
     const m = flatSlideMove(flat, from, to);
-    if (m) edit((q) => moveSlide(q, m.slideId, m.sectionId, m.index));
+    if (m) editSlides((q) => moveSlide(q, m.slideId, m.sectionId, m.index));
   };
   const slides = useSortable({ group: 'slides', axis: 'y', disabled: readOnly, onMove: moveFlat });
   const sections = useSortable({
     group: 'sections',
     axis: 'y',
     disabled: readOnly,
-    onMove: (from, to) => edit((q) => moveSection(q, from, to)),
+    onMove: (from, to) => editSlides((q) => moveSection(q, from, to)),
   });
 
   return (
@@ -360,15 +364,17 @@ export function SlidesPanel({
                     totalSections: p.sections.length,
                     readOnly,
                     onAddSlide: () => edit((q) => addSlide(q, sec.id, theme)),
-                    onDuplicateSection: () => edit((q) => duplicateSection(q, sec.id)),
+                    onDuplicateSection: () => editSlides((q) => duplicateSection(q, sec.id)),
                     onRename: () => {
                       const inp = headEl.querySelector('input');
                       inp?.focus();
                       inp?.select();
                     },
-                    onMoveUp: si > 0 ? () => edit((q) => moveSection(q, si, si - 1)) : undefined,
+                    onMoveUp: si > 0 ? () => editSlides((q) => moveSection(q, si, si - 1)) : undefined,
                     onMoveDown:
-                      si < p.sections.length - 1 ? () => edit((q) => moveSection(q, si, si + 1)) : undefined,
+                      si < p.sections.length - 1
+                        ? () => editSlides((q) => moveSection(q, si, si + 1))
+                        : undefined,
                     onDelete: async () => {
                       if (
                         await confirmDialog(
@@ -378,7 +384,7 @@ export function SlidesPanel({
                           true,
                         )
                       )
-                        edit((q) => deleteSection(q, sec.id));
+                        editSlides((q) => deleteSection(q, sec.id));
                     },
                   }),
                   { ariaLabel: `Section ${sec.label} actions` },
@@ -418,15 +424,18 @@ export function SlidesPanel({
                   readOnly={readOnly}
                   onMoveUp={
                     upMove
-                      ? () => edit((q) => moveSlide(q, upMove.slideId, upMove.sectionId, upMove.index))
+                      ? () => editSlides((q) => moveSlide(q, upMove.slideId, upMove.sectionId, upMove.index))
                       : undefined
                   }
                   onMoveDown={
                     downMove
-                      ? () => edit((q) => moveSlide(q, downMove.slideId, downMove.sectionId, downMove.index))
+                      ? () =>
+                          editSlides((q) =>
+                            moveSlide(q, downMove.slideId, downMove.sectionId, downMove.index),
+                          )
                       : undefined
                   }
-                  onDuplicate={() => edit((q) => duplicateSlide(q, sl.id))}
+                  onDuplicate={() => editSlides((q) => duplicateSlide(q, sl.id))}
                   onNewLike={() => addSlideLike(sl.id)}
                   onToggleHidden={(h) => setSlideHidden(sl.id, h)}
                   onSplit={p.kind === 'song' ? () => edit((q) => splitSlide(q, sl.id)) : undefined}
@@ -438,7 +447,7 @@ export function SlidesPanel({
                     edit((q) => updateSlide(q, sl.id, (s) => resetSlideToTheme(s, theme)))
                   }
                   onDelete={() => {
-                    edit((q) => deleteSlide(q, sl.id));
+                    editSlides((q) => deleteSlide(q, sl.id));
                     selectSlide(undefined);
                   }}
                   sort={{

@@ -22,6 +22,8 @@ import { cloneSlide, findSlide, getSlide, lyricObject, markOverride } from '../o
 import { fitTable } from '../tableFit.ts';
 import { withEverySlide, withSlide } from './common.ts';
 import { type PictureSize, replacePicture } from './pictures.ts';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
+import { userLockOf } from './userLock.ts';
 
 /*
  * Slide and presentation ops (M4 item E; design/27 §11 items 6-11). Each is one undo step through the
@@ -267,7 +269,7 @@ function replaceIn(
  * Find and replace across the presentation (design/27 §11 item 8): every match of `findText` replaced by
  * `repl` as typing the change would replace it (`editText`'s rule), so formatting stays (the changed part
  * takes the style of the text it replaces: a bold date stays bold, the plain words around it stay plain). One change, one undo step; `replaced` counts the matches that
- * changed (a match already equal to `repl` is not counted). Locked objects are left alone, and an object
+ * changed (a match already equal to `repl` is not counted). Locked objects (and Lock, OBJECT_LOCK_ON) are left alone, and an object
  * whose text would pass the schema's bound (`MAX_TEXT`) keeps its text.
  */
 export function findReplace(
@@ -275,12 +277,15 @@ export function findReplace(
   find: string,
   repl: string,
   opts: FindOptions = {},
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
 ): { p: Presentation; replaced: number } {
   if (!find) return { p, replaced: 0 };
   let replaced = 0;
   const next = withEverySlide(p, (s) => {
     let changed = false;
     const objects = s.objects.map((o) => {
+      // Follow-up 0.17.0 item 2 (Q2): a Lock is skipped as `locked` art is; Lock position only keeps its words free.
+      if (userLockOf(o, tools) === 'all') return o;
       if (searchableTable(o)) {
         const r = findInCells(o, find, opts, repl);
         if (r.o === o) return o;

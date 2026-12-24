@@ -7,11 +7,17 @@
 import { Presentation, type SlideObject, type TextObject } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { BG_FIXED_ON, OBJECT_LOCK_ON } from '../src/views/editor/editorTools018.ts';
+import { ungroup } from '../src/views/editor/ops/group.ts';
 import {
+  deletableIds,
   fixedBackground,
+  heldIds,
   LOCK_REFUSAL,
   type LockExempt,
+  lockedStayed,
   lockGuard,
+  placeableIds,
+  reorderableIds,
   userLockOf,
 } from '../src/views/editor/ops/userLock.ts';
 
@@ -626,6 +632,68 @@ describe('lockGuard (item 2, the change guard)', () => {
       const q = deck(['s1', [shape('bg', { origin: bg })]]);
       expect(lockGuard(q, patch(q, 's1', 'bg', moved), undefined, OFF)).toBeUndefined();
     });
+  });
+});
+
+describe('which members of a selection a lock keeps (step 7, mixed selections)', () => {
+  const g = (n: number) => ({ src: 'pptx', group: n }) as const;
+  const objects = () => [
+    shape('a'),
+    shape('L', { lock: 'all' }),
+    shape('P', { lock: 'position' }),
+    shape('N', { lock: 'none' }),
+    shape('g1', { origin: g(1) }),
+    shape('g2', { lock: 'position', origin: g(1) }),
+    shape('h1', { origin: g(2) }),
+    shape('h2', { origin: g(2) }),
+    shape('bg', { origin: bg }),
+  ];
+  const every = objects().map((o) => o.id);
+  it('heldIds: the user-locked objects, and every member of a group with one (on the slide, selected or not)', () => {
+    expect([...heldIds(objects(), every, ON)].sort()).toEqual(['L', 'P', 'bg', 'g1', 'g2']);
+    expect([...heldIds(objects(), ['g1', 'h1', 'a'], ON)]).toEqual(['g1']);
+  });
+  it('placeableIds: what moves, resizes, aligns and gets the Transformer, in the order given', () => {
+    expect(placeableIds(objects(), every, ON)).toEqual(['a', 'N', 'h1', 'h2']);
+    expect(placeableIds(objects(), ['h2', 'a', 'L'], ON)).toEqual(['h2', 'a']);
+  });
+  it('deletableIds: what Delete takes (neither kind, Q5); a group member is deleted alone by its own lock', () => {
+    expect(deletableIds(objects(), every, ON)).toEqual(['a', 'N', 'g1', 'h1', 'h2']);
+  });
+  it("reorderableIds: Lock ('all') stays in the stack, Lock position only moves (Q4)", () => {
+    expect(reorderableIds(objects(), every, ON)).toEqual(['a', 'P', 'N', 'g1', 'g2', 'h1', 'h2']);
+  });
+  it('off: all of them, as 0.16.1', () => {
+    expect(heldIds(objects(), every, OFF).size).toBe(0);
+    for (const f of [placeableIds, deletableIds, reorderableIds])
+      expect(f(objects(), every, OFF)).toEqual(every);
+  });
+  it('lockedStayed: the one toast of a mixed selection', () => {
+    expect(lockedStayed(1)).toBe('1 locked object stayed');
+    expect(lockedStayed(3)).toBe('3 locked objects stayed');
+  });
+  it('the guard lets Ungroup through: a locked member leaving its group is no edit of it', () => {
+    const p = deck([
+      's1',
+      [
+        shape('m1', { origin: g(4) }),
+        shape('m2', { lock: 'all', origin: g(4) }),
+        shape('o1', { origin: { src: 'ordo', group: 5 } }),
+        shape('o2', { lock: 'all', origin: { src: 'ordo', group: 5 } }),
+      ],
+    ]);
+    const q = ungroup(p, 's1', ['m1', 'm2', 'o1', 'o2']);
+    expect(q).not.toBe(p);
+    expect(lockGuard(p, q, undefined, ON)).toBeUndefined();
+    // Any other change of its origin is still refused.
+    expect(
+      lockGuard(
+        p,
+        patch(p, 's1', 'm2', (o) => ({ ...o, origin: { src: 'pptx', group: 4, role: 'title' } })),
+        undefined,
+        ON,
+      ),
+    ).toBe(LOCK_REFUSAL);
   });
 });
 

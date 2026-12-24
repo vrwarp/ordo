@@ -11,6 +11,7 @@ import {
   useEditor,
 } from '../src/views/editor/editorStore.ts';
 import { duplicateObjects, groupObjects } from '../src/views/editor/ops/group.ts';
+import { lockGuard } from '../src/views/editor/ops/userLock.ts';
 import { B, deckOf, objectsOf, rect, textBox } from './ed2Fixtures.test-util.ts';
 
 const slide = (): SlideObject[] => [
@@ -109,5 +110,59 @@ describe('group command on the store', () => {
     const objs = objectsOf(useEditor.getState().draft!);
     expect(by(objs, 'q2').origin).toEqual({ src: 'pptx', shapeId: 9 });
     expect(by(objs, 'q1').origin?.group).toBe(7);
+  });
+});
+
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`, injected): Group leaves Lock and Lock position only out; with fewer than
+ * two units left, Group is not offered and does nothing. A group is gathered within the stretch between 'all'-locked
+ * objects (a Lock keeps its place in the stack: lockGuard). Off: 0.16.1.
+ */
+describe('Group with object locks', () => {
+  const ON = { objectLock: true };
+  const OFF = { objectLock: false };
+  const locked = (): SlideObject[] => [
+    textBox('a', B(0, 0, 10, 10)),
+    rect('L', B(0, 0, 10, 10), { lock: 'all' }),
+    textBox('b', B(0, 0, 10, 10)),
+    rect('P', B(0, 0, 10, 10), { lock: 'position' }),
+    textBox('c', B(0, 0, 10, 10)),
+  ];
+  it('groupObjects leaves the locked objects out of the group', () => {
+    const objs = objectsOf(groupObjects(deckOf(locked()), 's1', ['a', 'L', 'b', 'P', 'c'], ON));
+    const g = by(objs, 'b').origin?.group;
+    expect(g).toBeDefined();
+    expect(by(objs, 'c').origin?.group).toBe(g);
+    expect(by(objs, 'L').origin).toBeUndefined();
+    expect(by(objs, 'P').origin).toBeUndefined();
+  });
+  it('groupObjects does not carry a member across a Lock in the stack', () => {
+    const p = deckOf(locked());
+    const q = groupObjects(p, 's1', ['a', 'b', 'c'], ON);
+    expect(objectsOf(q).map((o) => o.id)).toEqual(['a', 'L', 'P', 'b', 'c']);
+    expect(lockGuard(p, q, undefined, { objectLock: true })).toBeUndefined();
+  });
+  it('fewer than two units left: no change, and groupCommandFor offers no Group', () => {
+    const p = deckOf(locked());
+    expect(groupObjects(p, 's1', ['a', 'L'], ON)).toBe(p);
+    expect(groupObjects(p, 's1', ['L', 'P'], ON)).toBe(p);
+    expect(groupCommandFor(locked(), ['a', 'L'], ON)).toBeUndefined();
+    expect(groupCommandFor(locked(), ['L', 'P'], ON)).toBeUndefined();
+    expect(groupCommandFor(locked(), ['a', 'L', 'b'], ON)).toBe('group');
+  });
+  it('off: the locked ones are grouped too, as 0.16.1', () => {
+    const objs = objectsOf(groupObjects(deckOf(locked()), 's1', ['a', 'L'], OFF));
+    expect(by(objs, 'L').origin?.group).toBe(by(objs, 'a').origin?.group);
+    expect(groupCommandFor(locked(), ['a', 'L'], OFF)).toBe('group');
+  });
+  it('groupSelection on the store takes the switches as an injected default', () => {
+    openPresentation(deckOf(locked()));
+    selectSlide('s1');
+    selectObjects(['a', 'L'], 'a');
+    const before = useEditor.getState().draft;
+    groupSelection(ON);
+    expect(useEditor.getState().draft).toBe(before);
+    groupSelection(OFF);
+    expect(useEditor.getState().draft).not.toBe(before);
   });
 });

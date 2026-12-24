@@ -1,4 +1,5 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
+import { ORDO_SRC } from '@ordo/domain/objectOrigin.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 
 /*
@@ -46,6 +47,106 @@ export function fixedBackground(
 ): boolean {
   if (!tools.bgFixed || o.origin?.role !== 'bg') return false;
   return tools.objectLock ? userLockOf(o, tools) === 'all' : true;
+}
+
+type LockTools = Pick<EditorTools018, 'objectLock'>;
+type Member = Pick<SlideObject, 'id' | 'lock' | 'origin'>;
+
+/**
+ * The ids of `ids` a lock keeps in place (item 2, "Selection"): every user-locked object (Lock or Lock position only),
+ * and every member of a group (`origin.group`) of which any member of the slide is user-locked: such a group does not
+ * move or resize as a whole. Empty with OBJECT_LOCK_ON off.
+ */
+export function heldIds(
+  objects: readonly Member[],
+  ids: readonly string[],
+  tools: LockTools = tools018Of(),
+): Set<string> {
+  const out = new Set<string>();
+  if (!tools.objectLock) return out;
+  const lockedGroups = new Set<number>();
+  for (const o of objects) {
+    if (userLockOf(o, tools) && o.origin?.group !== undefined) lockedGroups.add(o.origin.group);
+  }
+  const want = new Set(ids);
+  for (const o of objects) {
+    if (!want.has(o.id)) continue;
+    const g = o.origin?.group;
+    if (userLockOf(o, tools) || (g !== undefined && lockedGroups.has(g))) out.add(o.id);
+  }
+  return out;
+}
+
+/**
+ * What of a selection moves, resizes, aligns, distributes and is placed, and what the canvas's Transformer spans:
+ * `ids` without `heldIds`, in the order given. `ids` itself with OBJECT_LOCK_ON off.
+ */
+export function placeableIds(
+  objects: readonly Member[],
+  ids: readonly string[],
+  tools: LockTools = tools018Of(),
+): string[] {
+  const held = heldIds(objects, ids, tools);
+  return held.size ? ids.filter((id) => !held.has(id)) : [...ids];
+}
+
+/** The ids of `objects` with an effective user lock, or with Lock (`'all'`) only. */
+function lockedSet(objects: readonly Member[], tools: LockTools, only?: 'all'): Set<string> {
+  const out = new Set<string>();
+  if (!tools.objectLock) return out;
+  for (const o of objects) {
+    const l = userLockOf(o, tools);
+    if (l && (!only || l === only)) out.add(o.id);
+  }
+  return out;
+}
+
+/** What of a selection Delete (and Cut) takes: neither Lock nor Lock position only ("stays put", Q5). */
+export function deletableIds(
+  objects: readonly Member[],
+  ids: readonly string[],
+  tools: LockTools = tools018Of(),
+): string[] {
+  const locked = lockedSet(objects, tools);
+  return locked.size ? ids.filter((id) => !locked.has(id)) : [...ids];
+}
+
+/** What of a selection Arrange moves in the stack: not Lock (Q4); Lock position only moves. */
+export function reorderableIds(
+  objects: readonly Member[],
+  ids: readonly string[],
+  tools: LockTools = tools018Of(),
+): string[] {
+  const pinned = lockedSet(objects, tools, 'all');
+  return pinned.size ? ids.filter((id) => !pinned.has(id)) : [...ids];
+}
+
+/**
+ * The stretches of the stack between the Lock (`'all'`) objects of `objects`: a Lock keeps its place in the stack
+ * among the others (`lockGuard`), so Arrange and Group move objects within their stretch and never across a Lock.
+ * `pinned`: whether `objects[i]` is a Lock. One stretch of every object (no pins) with OBJECT_LOCK_ON off.
+ */
+export function lockPins(objects: readonly Member[], tools: LockTools = tools018Of()): boolean[] {
+  return objects.map((o) => !!tools.objectLock && userLockOf(o, tools) === 'all');
+}
+
+/** The one toast of a mixed selection: what of it a lock kept as it was. */
+export function lockedStayed(n: number): string {
+  return `${n} locked object${n === 1 ? '' : 's'} stayed`;
+}
+
+/**
+ * `o` without its group number: grouping and ungrouping are not edits of a locked object (Ungroup still works). An
+ * origin made only for the group (`{ src: 'ordo' }` left, as `ungroup` drops it) counts as none.
+ */
+function ungrouped(o: SlideObject): SlideObject {
+  if (o.origin?.group === undefined) return o;
+  const { group: _g, ...origin } = o.origin;
+  if (origin.src === ORDO_SRC && Object.keys(origin).length === 1) {
+    const { origin: _o, ...rest } = o;
+    return rest as SlideObject;
+  }
+  return { ...o, origin } as SlideObject;
 }
 
 /** Structural equality of two JSON-like values; a key whose value is undefined counts as absent, and `skip` is ignored at the top. */
@@ -117,8 +218,9 @@ function slideBreaks(
       if (!samePlace(o, now)) return true;
       continue;
     }
-    // 'all': the object as it was, `lock` itself aside (locking and unlocking change only that) ...
-    if (!same(o, now, 'lock')) return true;
+    // 'all': the object as it was, `lock` itself and its group number aside (locking, unlocking and Ungroup change
+    // only those) ...
+    if (!same(ungrouped(o), ungrouped(now), 'lock')) return true;
     // ... and in the same place in the stack among the objects there before and after (no Bring forward or Send
     // backward; objects added or removed around it do not move it).
     common ??= new Set(prev.objects.filter((x) => after.has(x.id)).map((x) => x.id));
@@ -131,7 +233,8 @@ function slideBreaks(
  * The change guard (item 2), the single backstop `change()` runs after `fileFormGuard`: LOCK_REFUSAL when `next`
  * changes a locked object of `prev`, else undefined. Per slide (by id; object ids repeat across slides), for every
  * object with an effective lock before the change:
- * - `'all'`: still present, deep-equal (`lock` aside) and in the same place in the stack among the kept objects;
+ * - `'all'`: still present, deep-equal (`lock` and `origin.group` aside: Ungroup works) and in the same place in the
+ *   stack among the kept objects;
  * - `'position'`: still present, with the same box (rotation included) and flips; content and z-order are free.
  *
  * The lock before the change governs, so a lock or an unlock alone (only `lock` changes) always passes, and an

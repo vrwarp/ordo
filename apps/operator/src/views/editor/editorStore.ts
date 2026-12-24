@@ -17,7 +17,7 @@ import { History } from './history.ts';
 import { type MergeConflict, prepareMerge, same, theirsOf } from './merge.ts';
 import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { getSlide } from './ops.ts';
-import { fixedBackground } from './ops/userLock.ts';
+import { fixedBackground, type LockExempt, lockGuard } from './ops/userLock.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
 
@@ -526,8 +526,24 @@ export function chartGridOpen(s: EditorState = useEditor.getState()): string | u
   return g && g.slideId === s.slideId && chartOn(s.draft, s.slideId, g.id) ? g.id : undefined;
 }
 
-/** Apply an edit to the draft and record undo. `key` coalesces rapid edits (typing, nudges). */
-export function change(fn: (p: Presentation) => Presentation, key?: string): void {
+/**
+ * How a `change()` is made: `key` coalesces rapid edits (typing, nudges); `lockExempt` (follow-up 0.17.0 item 2) is
+ * what the lock guard passes it by: the Background controls (`'background'`), whole-slide operations (`'slide'`) and
+ * deck-wide commands (`'deck'`); `tools` the switch the guard reads (OBJECT_LOCK_ON), an injected default.
+ */
+export type ChangeOpts = {
+  key?: string;
+  lockExempt?: LockExempt;
+  tools?: Pick<EditorTools018, 'objectLock'>;
+};
+
+/**
+ * Apply an edit to the draft and record undo. The second argument is the coalescing key (typing, nudges) or the
+ * change's options (`ChangeOpts`).
+ */
+export function change(fn: (p: Presentation) => Presentation, keyOrOpts?: string | ChangeOpts): void {
+  const opts: ChangeOpts = typeof keyOrOpts === 'string' ? { key: keyOrOpts } : (keyOrOpts ?? {});
+  const key = opts.key;
   const s = useEditor.getState();
   if (!s.draft) return;
   // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
@@ -537,6 +553,13 @@ export function change(fn: (p: Presentation) => Presentation, key?: string): voi
   const refusal = fileFormGuard(s.draft, next);
   if (refusal) {
     toast(refusal, 'warn');
+    return;
+  }
+  // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): a write that breaks a lock is refused the same way, the single backstop
+  // behind the controls that the editor disables (ops/userLock.ts `lockGuard`). Off: nothing is read.
+  const locked = lockGuard(s.draft, next, opts.lockExempt, opts.tools ?? tools018Of());
+  if (locked) {
+    toast(locked, 'warn');
     return;
   }
   // A key coalesces on the open slide only: object ids repeat across slides (the steps of a split reveal share

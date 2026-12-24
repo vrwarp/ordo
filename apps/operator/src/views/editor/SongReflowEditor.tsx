@@ -331,7 +331,9 @@ export function SongReflowEditor(props: {
             onChange={(e) => {
               const nextId = e.target.value;
               const chosen = themes.find((t) => t.id === nextId);
-              change((prev) => (chosen ? applyTheme(prev, chosen) : { ...prev, themeId: undefined }));
+              change((prev) => (chosen ? applyTheme(prev, chosen) : { ...prev, themeId: undefined }), {
+                lockExempt: 'deck',
+              });
             }}
           >
             {themes.map((t) => (

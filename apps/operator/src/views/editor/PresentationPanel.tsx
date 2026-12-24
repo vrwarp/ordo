@@ -36,7 +36,8 @@ export function PresentationPanel({
       `Apply “${t.name}” to this presentation's lyric slides? ${n} slide${n === 1 ? '' : 's'} will change. Per-slide overrides are kept.`,
       'Apply',
     );
-    if (ok) set((q) => applyTheme(q, t));
+    // Follow-up 0.17.0 item 2 (Q2): a deck-wide command changes locked objects too (`'deck'`).
+    if (ok && !readOnly) change((q) => applyTheme(q, t), { lockExempt: 'deck' });
   };
   return (
     <div className="col" style={{ gap: 10 }}>

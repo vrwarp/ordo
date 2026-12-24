@@ -88,6 +88,7 @@ import {
   typeText,
 } from './actions.ts';
 import { updateObject } from './ops.ts';
+import { heldIds } from './ops/userLock.ts';
 import {
   boxFromCorner,
   clickSelection,
@@ -708,6 +709,11 @@ function ObjectNode(props: {
    * reaches the `bg` rect under it (`pressEmpty`), and the cursor stays the arrow.
    */
   fixed?: boolean;
+  /**
+   * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): a user-locked object, or a member of a group with one (`heldIds`):
+   * selectable, but not dragged.
+   */
+  held?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
   /**
    * close-016 ed2-rebuild (`EDIT_LAYER_ON` only): told after a commit that changed what the node draws (its object,
@@ -790,7 +796,9 @@ function ObjectNode(props: {
       offsetX={b.w / 2}
       offsetY={b.h / 2}
       rotation={b.rotation ?? 0}
-      draggable={!props.readOnly && !props.isEditingInline && !props.marqueeFrom && !props.fixed}
+      draggable={
+        !props.readOnly && !props.isEditingInline && !props.marqueeFrom && !props.fixed && !props.held
+      }
       listening={!props.fixed}
       perfectDrawEnabled={false}
       sceneFunc={(context) => {
@@ -1190,6 +1198,20 @@ export function SlideCanvas(props: {
     const ids = new Set(objectIds);
     return drawn.objects.filter((o) => ids.has(o.id));
   }, [drawn.objects, objectIds]);
+  // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the objects a lock keeps in place (`heldIds`): not dragged, and the
+  // Transformer spans only the others of a mixed selection. Empty with the switch off.
+  const lockOn = useEditorTools().objectLock;
+  const held = useMemo(
+    () =>
+      heldIds(
+        drawn.objects,
+        drawn.objects.map((o) => o.id),
+        { objectLock: lockOn },
+      ),
+    [drawn.objects, lockOn],
+  );
+  // A selection the lock keeps whole in place shows its frame with no handles.
+  const heldSel = selected.length > 0 && selected.every((o) => held.has(o.id));
   const lockedSel = selected.some(isLocked);
   // Tables do not turn in the editor (PowerPoint does not turn them; a stored turn is kept and drawn).
   const tableSel = selected.some(isTable);
@@ -1338,6 +1360,7 @@ export function SlideCanvas(props: {
         isEditingInline={isInline}
         marqueeFrom={hitOf(o) === 'backdrop' && !objectIds.includes(o.id)}
         fixed={hitOf(o) === 'empty'}
+        held={held.has(o.id)}
         onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
@@ -1356,12 +1379,16 @@ export function SlideCanvas(props: {
   useEffect(() => {
     const t = tr.current;
     if (!t) return;
+    // Follow-up 0.17.0 item 2: only the members a lock does not hold, or the frame of a wholly held selection.
+    const free = objectIds.filter((id) => !held.has(id));
     const ns = props.readOnly
       ? []
-      : objectIds.map((id) => nodes.current.get(id)).filter((n): n is Konva.Shape => !!n);
+      : (free.length ? free : objectIds)
+          .map((id) => nodes.current.get(id))
+          .filter((n): n is Konva.Shape => !!n);
     t.nodes(ns);
     t.getLayer()?.batchDraw();
-  }, [objectIds, slide, props.readOnly, measured]);
+  }, [objectIds, slide, props.readOnly, measured, held]);
   const [liveBox, setLiveBox] = useState<Box | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset any in-flight live preview box when selection changes
   useEffect(() => {
@@ -1558,8 +1585,9 @@ export function SlideCanvas(props: {
       change((p) => updateObject(p, slide.id, o.id, (ob) => ({ ...ob, box: { ...ob.box, x, y } })));
     },
     transformEnd(o, e) {
-      // A multi-object selection is transformed as one by the Transformer's own end (below).
-      if (inGroup(o.id)) return;
+      // A multi-object selection is transformed as one by the Transformer's own end (below), unless a lock left the
+      // Transformer this one node of it (follow-up 0.17.0 item 2): then it is this object's own box update.
+      if (inGroup(o.id) && (tr.current?.nodes().length ?? 0) > 1) return;
       setLiveBox(null);
       const n = e.target;
       if (isTable(o)) {
@@ -1849,9 +1877,9 @@ export function SlideCanvas(props: {
       <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
       <Transformer
         ref={tr}
-        rotateEnabled={!lockedSel && !tableSel}
+        rotateEnabled={!lockedSel && !tableSel && !heldSel}
         keepRatio={aspect}
-        enabledAnchors={aspect ? CORNER_ANCHORS : ALL_ANCHORS}
+        enabledAnchors={heldSel ? [] : aspect ? CORNER_ANCHORS : ALL_ANCHORS}
         onTransformStart={() => {
           const t = tr.current;
           transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;

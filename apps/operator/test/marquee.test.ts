@@ -104,3 +104,45 @@ describe('marqueeSelection', () => {
     expect(out?.ids.length).toBeGreaterThan(0);
   });
 });
+
+/** Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`, injected): a box select skips Lock and Lock position only. Off: 0.16.1. */
+describe('marqueeSelection with object locks', () => {
+  const all = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
+  const objects = (): SlideObject[] => [
+    textBox('a', B(100, 100, 200, 100)),
+    textBox('L', B(400, 100, 200, 100), { lock: 'all' }),
+    rect('P', B(700, 100, 200, 100), { lock: 'position' }),
+    rect('g1', B(100, 600, 100, 100), { origin: { src: 'pptx', group: 3 } }),
+    textBox('g2', B(300, 600, 100, 100), { lock: 'position', origin: { src: 'pptx', group: 3 } }),
+  ];
+  it('on: both kinds left out alone, a group picked by its other members', () => {
+    expect(marqueeSelection(objects(), all, none, { tools: { objectLock: true } })).toEqual({
+      ids: ['a', 'g1', 'g2'],
+      primary: 'g2',
+    });
+    expect(
+      marqueeSelection(objects(), { x0: 350, y0: 50, x1: 950, y1: 250 }, none, {
+        tools: { objectLock: true },
+      }),
+    ).toBeUndefined();
+  });
+  it('on, with Shift: a locked object already selected stays selected', () => {
+    expect(
+      marqueeSelection(
+        objects(),
+        { x0: 50, y0: 50, x1: 350, y1: 250 },
+        { ids: ['L'], primary: 'L' },
+        { add: true, tools: { objectLock: true } },
+      ),
+    ).toEqual({ ids: ['a', 'L'], primary: 'L' });
+  });
+  it('off: as 0.16.1', () => {
+    expect(marqueeSelection(objects(), all, none, { tools: { objectLock: false } })?.ids).toEqual([
+      'a',
+      'L',
+      'P',
+      'g1',
+      'g2',
+    ]);
+  });
+});
