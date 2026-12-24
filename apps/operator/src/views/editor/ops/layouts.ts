@@ -9,7 +9,7 @@ import {
   type TextPara,
   type TextStyle,
 } from '@ordo/domain';
-import { backdrop, lookOf } from './deckLook.ts';
+import { backdrop, isTitleBox, lookOf, plainBackdrop } from './deckLook.ts';
 
 /**
  * Slide layouts (design/31 W3): each a pure function returning ordinary objects in the deck's look, their text
@@ -166,5 +166,74 @@ export function addLayoutSlide(
       }),
     },
     id: slide.id,
+  };
+}
+
+/**
+ * Slide `s` in layout `id` ("Layout"): the words of its placeholder boxes go to the new layout's boxes, titles to
+ * titles and the rest in order; a second column joins the first where there is one body left. Whatever has no box to
+ * go to stays where it was, and so does everything that is not a placeholder. Nothing with words is dropped.
+ */
+export function relayoutSlide(s: Slide, id: LayoutId, look: DeckLook): Slide {
+  const placeholder = (o: Slide['objects'][number]): o is TextObject =>
+    o.type === 'text' && !o.locked && !!o.origin?.ph;
+  const back = plainBackdrop(s);
+  const pool = s.objects.filter(placeholder).filter((o) => o.text.trim());
+  const kept = s.objects.filter((o) => o !== back && !placeholder(o) && o.origin?.role !== 'picture');
+  const made = layoutSlide(id, look).objects.slice(1);
+  let lastBody = -1;
+  const boxes = made.map((o, i) => {
+    if (o.type !== 'text') return o;
+    if (!isTitleBox(o)) lastBody = i;
+    const at = pool.findIndex((x) => isTitleBox(x) === isTitleBox(o));
+    if (at < 0) return o;
+    const [was] = pool.splice(at, 1);
+    return into(was!, o);
+  });
+  const rest = pool.filter((o) => {
+    const to = boxes[lastBody];
+    if (isTitleBox(o) || to?.type !== 'text') return true;
+    boxes[lastBody] = to.text ? joined(to, o) : into(o, to);
+    return false;
+  });
+  return { ...s, objects: [...(back ? [back] : []), ...kept, ...rest, ...boxes] };
+}
+
+/** The words of `was`, with their styling, in the place and size of the layout's box `o`. */
+function into(was: TextObject, o: TextObject): TextObject {
+  const { paras: _p, ...rest } = was;
+  const lines = was.text.split('\n');
+  const { fontSizePx, align, valign, autofit } = o.style;
+  return {
+    ...rest,
+    box: o.box,
+    style: { ...was.style, fontSizePx, align, valign, autofit },
+    ...(o.paras ? { paras: was.paras ?? lines.map(() => BULLET) } : {}),
+    ...(o.origin ? { origin: o.origin } : {}),
+  };
+}
+
+function joined(a: TextObject, b: TextObject): TextObject {
+  const from = a.text.length + 1;
+  const lines = (o: TextObject) => o.text.split('\n');
+  return {
+    ...a,
+    text: `${a.text}\n${b.text}`,
+    ...(a.paras
+      ? {
+          paras: [
+            ...lines(a).map((_, i) => a.paras?.[i] ?? BULLET),
+            ...lines(b).map((_, i) => b.paras?.[i] ?? BULLET),
+          ],
+        }
+      : {}),
+    ...(a.runs || b.runs
+      ? {
+          runs: [
+            ...(a.runs ?? []),
+            ...(b.runs ?? []).map((r) => ({ ...r, start: r.start + from, end: r.end + from })),
+          ],
+        }
+      : {}),
   };
 }

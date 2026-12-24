@@ -288,8 +288,10 @@ prevents loss, so a lock that fails never costs work.
 - **Use again (J14).** Copies the deck as Duplicate does (`copyOf`), names it for the coming Sunday and opens it.
   Hidden second versions left by a lost lock are not copied. Size: under 1.
 - **Slide from another deck (J16).** The search index gets an entry per slide beside its deck, for decks only; the
-  results are slide pictures from the thumbnail worker, and adding one is `pasteSlides`. "In this deck's look"
-  applies W3's deck look to the placeholder boxes. Size: 2.
+  results are slide pictures from the thumbnail worker, and adding one is `pasteSlides`. The slide keeps its
+  own look, with its deck's background made its own. Restyling it on the way in was built and taken out (owner,
+  2026-12-24): a small checkbox is missed, and the result was not liked. A button on slides that do not follow the
+  deck's theme may come later. Size: 2.
 - **From Google Slides (J17).** The importer is the PowerPoint one. New: a folder for the whole drop, one summary
   for all the decks, and a short guide in Decks. No connection to a Google
   account. Size: 1.
@@ -414,6 +416,19 @@ What differs from §3, and why:
 
 Not checked: the Bible services with a real key; an iPad (the test machine has no WebKit); an exported file in PowerPoint
 itself (LibreOffice and python-pptx open it); more than two people in a deck.
+
+### 4.3 The look, after Google Slides (owner, 2026-12-24)
+
+- **The editor on a computer** (`DecksHeader.tsx`): the title with a menu bar under it (File, Edit, View, Insert, Format,
+  Slide, Arrange), one toolbar that shows the chosen object's own controls, the slide strip with plain numbers on the
+  left, and the notes as a plain page under the slide. Booth's toolbar is untouched. A tablet keeps the touch toolbar.
+- **Home**: a strip to start a deck (Blank deck, Sermon, Announcements, Lesson; one click makes it), search in the
+  top bar, and cards with Present and a menu.
+- **Light and dark** follow the computer's setting (`decks/look.css`; every colour is a token with both values, and
+  `styles.test.ts` holds their contrast at 4.5:1). Presenting is always dark. Booth stays dark.
+- **Layouts change a slide too**: Layout on the toolbar gives an existing slide another layout and keeps its words
+  (`relayoutSlide`). Deck look is called **Theme**.
+- **Touch handles** are drawn at 12 px and answer over 30 px, in Booth as well.
 
 ## 5. What changes for Booth
 

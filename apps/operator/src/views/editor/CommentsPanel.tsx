@@ -1,6 +1,7 @@
 import type { Presentation } from '@ordo/domain';
 import { useState } from 'react';
 import { CommentBox, CommentThread, threads } from '../../components/Comments.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import {
   addComment,
@@ -10,7 +11,12 @@ import {
   useDeckComments,
 } from '../../state/deckComments.ts';
 
-export function CommentsButton(props: { deckId: string; open: boolean; onClick: () => void }) {
+export function CommentsButton(props: {
+  deckId: string;
+  open: boolean;
+  onClick: () => void;
+  icon?: boolean;
+}) {
   useDeckComments(props.deckId);
   const n = useComments((s) => s.list.filter((c) => !c.replyTo && !c.resolvedBy).length);
   return (
@@ -18,9 +24,18 @@ export function CommentsButton(props: { deckId: string; open: boolean; onClick: 
       type="button"
       className={`small ${props.open ? 'on' : 'ghost'}`}
       aria-pressed={props.open}
+      aria-label={props.icon ? `Comments${n ? ` (${n})` : ''}` : undefined}
+      title={props.icon ? 'Comments' : undefined}
       onClick={props.onClick}
     >
-      Comments{n ? ` (${n})` : ''}
+      {props.icon ? (
+        <>
+          <Icon name="message" size={20} />
+          {n > 0 && <span className="gs-count">{n}</span>}
+        </>
+      ) : (
+        `Comments${n ? ` (${n})` : ''}`
+      )}
     </button>
   );
 }

@@ -467,12 +467,26 @@ const LONG_PRESS_MS = 500;
 const CORNER_ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const ALL_ANCHORS = [...CORNER_ANCHORS, 'top-center', 'middle-left', 'middle-right', 'bottom-center'];
 
-/** Transformer anchors under a finger: 30 px on screen, with a hit area wider than the drawn circle. */
+/** Transformer anchors under a finger: what can be touched, px on screen (the stroke's reach comes on top). */
 const TOUCH_ANCHOR = 30;
+/** What is drawn of them: a dot, so the handles do not hide the words of a small box. */
+const TOUCH_DOT = 12;
 /** The rotate handle sits further out under a finger so it is not confused with the top-centre anchor. */
 const TOUCH_ROTATE_OFFSET = 64;
 function touchAnchor(anchor: Konva.Rect): void {
   anchor.hitStrokeWidth(18);
+  anchor.hitFunc((ctx, shape) => {
+    ctx.beginPath();
+    ctx.rect(0, 0, shape.width(), shape.height());
+    ctx.closePath();
+    ctx.fillStrokeShape(shape);
+  });
+  anchor.sceneFunc((ctx, shape) => {
+    ctx.beginPath();
+    ctx.arc(shape.width() / 2, shape.height() / 2, TOUCH_DOT / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStrokeShape(shape);
+  });
 }
 
 function local(box: Box): Box {

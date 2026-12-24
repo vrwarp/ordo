@@ -184,13 +184,6 @@ export function applyDeckLook(p: Presentation, to: DeckLook): Presentation {
   };
 }
 
-/** Slides from another deck in this deck's look ("In this deck's look", design/31 W12). */
-export function inLookOf(slides: readonly Slide[], from: Presentation, to: Presentation): Slide[] {
-  const was = lookOf(from);
-  const now = lookOf(to);
-  return slides.map((s) => dress(s, was, now));
-}
-
 /** A slide as its own deck shows it: the background it takes from that deck goes with it to another one. */
 export function withItsBackground(s: Slide, deck: Pick<Presentation, 'backgroundMediaId'>): Slide {
   return s.backgroundMediaId || !deck.backgroundMediaId

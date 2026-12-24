@@ -9,6 +9,7 @@ import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { BibleDialog } from './BibleDialog.tsx';
+import { DecksHeader } from './DecksHeader.tsx';
 import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
 import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
@@ -140,6 +141,9 @@ function focusTextEditor(): void {
   else
     setTimeout(() => (document.getElementById('ordo-text-editor') as HTMLTextAreaElement | null)?.focus(), 0);
 }
+
+/** What Decks' toolbar inserts; the rest is in its Insert menu. */
+const DECKS_ISLAND: readonly InsertKindId[] = ['text', 'image', 'shape', 'line'];
 
 const LOOKS_OPEN_KEY = 'ordo.editor.looksOpen';
 function storedLooksOpen(): boolean | null {
@@ -962,11 +966,13 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         ? !coarse && tallViewport
         : deckHasNotes && !showProps && !coarse && tallViewport;
   notesDockShownRef.current = effectiveNotesDockOpen;
+  /** Decks on a computer: the layout people know from Google Slides (DecksHeader). */
+  const plainDecks = app.decks && !coarse;
   const stageLookId = shownLooks.find((l) => l.kind === 'stage')?.id;
 
   const page = (
     <div
-      className={`editor ${focusMode ? 'focus-mode' : ''} ${!coarse ? (drawerOpen ? 'drawer-open' : 'canvas-first') : ''}`}
+      className={`editor ${plainDecks ? 'gs ' : ''}${focusMode ? 'focus-mode' : ''} ${!coarse ? (drawerOpen ? 'drawer-open' : 'canvas-first') : ''}`}
       ref={root}
     >
       {tools.insert && (
@@ -1153,11 +1159,60 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             </button>
           )}
         </div>
+      ) : app.decks ? (
+        <DecksHeader
+          p={p}
+          slide={slide}
+          obj={obj}
+          deckLocked={deckLocked}
+          readOnly={readOnly}
+          saveWord={saveWord}
+          canSave={!deckLocked && ed.dirty && !ed.saving}
+          onSave={() => void save()}
+          onBack={onBackToLibraryClick}
+          canUndo={ed.canUndo}
+          canRedo={ed.canRedo}
+          zoom={zoom}
+          onZoom={setZoom}
+          comments={comments}
+          onComments={() => setComments((v) => !v)}
+          onHistory={() => setRevisions(true)}
+          onFind={() => setFinding((v) => !v)}
+          onPaste={(plainOnly) => void pasteFromUi(plainOnly)}
+          onTool={setDeckTool}
+          onBackground={() => setBgPick(true)}
+          inserts={insertEntries(tools)}
+          insertBlocked={insertWhy}
+          onInsert={insertAction}
+          island={
+            <InsertIsland
+              tools={tools}
+              theme={theme}
+              icons
+              only={DECKS_ISLAND}
+              blocked={insertWhy}
+              onAction={insertAction}
+              colours={() =>
+                (tools.shapes || tools.charts) && slide
+                  ? insertColours(deckColorCounts(p), insertBackground(p, slide))
+                  : undefined
+              }
+              onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
+            />
+          }
+          drawer={drawerOpen ? tab : undefined}
+          onDrawer={openDrawerTab}
+          notesOpen={effectiveNotesDockOpen}
+          onNotes={() => setNotesDockOpen(!effectiveNotesDockOpen)}
+          allNotes={deckNotesStudio}
+          onAllNotes={() => setDeckMode(deckNotesStudio ? 'canvas' : 'notes')}
+          onFullScreen={() => void toggleFullScreen()}
+        />
       ) : (
         <div className={`toolbar ed-toolbar-calm${p.kind === 'song' || deckNotesStudio ? ' has-modes' : ''}`}>
           {/* Left Zone: Back, Inline-Editable Title, Unified Save + Revision History Pill, Undo/Redo */}
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            {app.decks ? '← Decks' : '← Library'}
+            ← Library
           </a>
           <input
             aria-label="Presentation title"
@@ -1166,11 +1221,10 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             disabled={deckLocked}
             onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
           />
-          <PeopleHere />
           <div className="ed-save-rev-group">
             <button
               type="button"
-              className={!app.decks && (ed.dirty || ed.saving) ? 'primary small' : 'ed-saved-pill small'}
+              className={ed.dirty || ed.saving ? 'primary small' : 'ed-saved-pill small'}
               aria-label={saveWord}
               disabled={deckLocked || !ed.dirty || ed.saving}
               onClick={() => void save()}
@@ -1185,18 +1239,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               title="Open visual revision history"
               onClick={() => setRevisions(true)}
             >
-              {app.decks ? 'History' : `Version ${ed.base?.rev ?? p.rev}`}
+              {`Version ${ed.base?.rev ?? p.rev}`}
             </button>
           </div>
-          {app.downloads && <Menu label="Download" items={app.downloads(p.id)} />}
-          {app.share && (
-            <button type="button" className="small ghost" onClick={() => app.share?.(p.id)}>
-              Share
-            </button>
-          )}
-          {app.decks && (
-            <CommentsButton deckId={p.id} open={comments} onClick={() => setComments((v) => !v)} />
-          )}
 
           {p.kind === 'song' && (
             <div className="ed-mode-switch">
@@ -1461,11 +1506,6 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                   </button>
                 </div>
               ))}
-            {app.present && (
-              <button type="button" className="small primary" onClick={() => app.present?.(p.id, slide?.id)}>
-                Present
-              </button>
-            )}
             <button
               type="button"
               className={`small ghost ${focusMode ? 'on' : ''}`}
@@ -1563,8 +1603,10 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             p={p}
             readOnly={deckLocked}
             onSwitchToReflow={p.kind === 'song' ? () => setSongMode('reflow') : undefined}
-            onOpenDeckNotes={p.kind !== 'song' ? () => setDeckMode('notes') : undefined}
-            onDeckTool={app.decks ? setDeckTool : undefined}
+            onOpenDeckNotes={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
+            onDeckTool={app.decks && coarse ? setDeckTool : undefined}
+            onAllNotes={app.decks ? () => setDeckMode('notes') : undefined}
+            plain={app.decks}
           />
           <div className="stagewrap">
             {/* Docked in the stage pane: it never covers the slide list or the open Tune drawer's tabs. */}
@@ -1655,7 +1697,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                     objectTools={objectTools}
                     hasExternalTextEditor={showProps && tab === 'object'}
                     floatingBar={
-                      !coarse && obj && !(drawerOpen && tab === 'object') ? (
+                      !coarse && !app.decks && obj && !(drawerOpen && tab === 'object') ? (
                         // Its own boundary: an object the bar cannot read costs the bar, never the canvas.
                         <ErrorBoundary name="editor floating bar" resetKey={obj} fallback={() => null}>
                           <FloatingContextBar
@@ -1722,7 +1764,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                 readOnly={readOnly}
                 open={effectiveNotesDockOpen}
                 onToggleOpen={(open) => setNotesDockOpen(open)}
-                onOpenStudio={p.kind !== 'song' ? () => setDeckMode('notes') : undefined}
+                onOpenStudio={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
                 onPreviewStage={
                   stageLookId && !app.decks
                     ? () => setStageLens(stageLens === stageLookId ? 'canvas' : stageLookId)

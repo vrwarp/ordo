@@ -389,7 +389,7 @@ is no lookup: a slide has a place for its reference (`ScriptureSlideSource`) and
 ### J16. Find a slide I made before
 
 **The journey.** From inside a deck, "Slide from another deck". Type a few words; matching slides show as pictures,
-newest deck first. Choose one or several; they are added after the current slide, in this deck's look or their own.
+newest deck first. Choose one or several; they are added after the current slide and keep their own look.
 
 **Done when.** A slide remembered by a few of its words is in the current deck in under thirty seconds.
 

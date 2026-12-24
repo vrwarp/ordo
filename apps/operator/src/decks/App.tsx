@@ -1,8 +1,11 @@
+import { DEMO } from '@ordo/client';
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 import { type AppMode, AppModeContext } from '../components/appMode.ts';
 import { ConfirmHost } from '../components/Confirm.tsx';
 import { ContextMenuHost } from '../components/ContextMenu.tsx';
+import { DemoDialog } from '../components/DemoBanner.tsx';
 import { ErrorBoundary, PageError } from '../components/ErrorBoundary.tsx';
+import { Icon } from '../components/Icons.tsx';
 import { Menu } from '../components/Menu.tsx';
 import { Toasts } from '../components/Toasts.tsx';
 import { UpdateFailedScreen, UpdatingOverlay } from '../components/UpdatingScreen.tsx';
@@ -20,6 +23,7 @@ import { useLibrary } from '../state/library.ts';
 import { capOf, logout, refreshSession, useSession } from '../state/session.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { LoginView } from '../views/auth/LoginView.tsx';
+import { copyDeck, copyForNextUse, newDeck } from './actions.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
 import { PresentHost, startPresenting } from './PresentDialog.tsx';
@@ -96,6 +100,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   const fonts = useLibrary((s) => s.data.fonts);
   const showing = useShow((s) => s.deckId);
   const [timedOut, setTimedOut] = useState(false);
+  const [q, setQ] = useState('');
   const cap = useSession((s) => capOf(s.me));
   const phone = thisIsPhone() || cap !== 'full';
   useEffect(() => {
@@ -126,7 +131,18 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     if (loaded && !signedOut && !phone) void checkStartupDraftRecovery('edit');
   }, [loaded, signedOut, phone]);
   const mode = useMemo<AppMode>(
-    () => ({ decks: true, present: startPresenting, downloads: downloadItems, share: shareDeck }),
+    () => ({
+      decks: true,
+      present: startPresenting,
+      downloads: downloadItems,
+      share: shareDeck,
+      file: (p) => [
+        { label: 'New deck', onSelect: () => void newDeck('blank', p.folderId) },
+        { label: 'Import slides…', onSelect: () => void (location.hash = '#/import') },
+        { label: 'Make a copy', onSelect: () => void copyDeck(p, `${p.title} (copy)`) },
+        { label: 'Use again (a copy for next time)', onSelect: () => void copyForNextUse(p) },
+      ],
+    }),
     [],
   );
 
@@ -152,13 +168,13 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   else if (route.name === 'import') body = <ImportPage />;
   else if (route.name === 'print') body = <PrintPage key={route.id} id={route.id} />;
   else if (route.name === 'present') body = <PresenterView id={route.id} />;
-  else body = <Home phone={phone} />;
+  else body = <Home phone={phone} q={q} />;
 
   const full = route.name === 'edit' || route.name === 'present' || route.name === 'print';
   return (
     <AppModeContext.Provider value={mode}>
       <div className={`app decks at-${route.name}`}>
-        {!full && <TopBar route={route} phone={phone} />}
+        {!full && <TopBar route={route} phone={phone} q={q} onSearch={setQ} />}
         {showing && route.name !== 'present' && (
           <a className="decks-onair" href={presentHash(showing)} data-show-chip>
             ● Presenting now. Go back to your show
@@ -201,13 +217,47 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   );
 }
 
-function TopBar({ route, phone }: { route: DecksRoute; phone: boolean }) {
+function TopBar({
+  route,
+  phone,
+  q,
+  onSearch,
+}: {
+  route: DecksRoute;
+  phone: boolean;
+  q: string;
+  onSearch: (q: string) => void;
+}) {
+  const [demo, setDemo] = useState(false);
   return (
     <header className="decks-top">
       <a className="decks-brand" href="#/">
+        <Icon name="slides" size={26} />
         Decks
       </a>
-      {route.name === 'import' && <span className="muted">Import</span>}
+      {DEMO && (
+        <button
+          type="button"
+          className="demo-badge-btn"
+          onClick={() => setDemo(true)}
+          aria-label="About ordo demo"
+        >
+          demo
+        </button>
+      )}
+      {demo && <DemoDialog onClose={() => setDemo(false)} />}
+      {route.name === 'import' ? (
+        <span className="muted">Import</span>
+      ) : (
+        <input
+          type="search"
+          className="decks-search"
+          aria-label="Search decks"
+          placeholder="Search names and words on slides"
+          value={q}
+          onChange={(e) => onSearch(e.target.value)}
+        />
+      )}
       <span className="spacer" />
       {!phone && route.name !== 'import' && (
         <a className="btn" href="#/import">
@@ -216,6 +266,8 @@ function TopBar({ route, phone }: { route: DecksRoute; phone: boolean }) {
       )}
       <Menu
         label="Account"
+        icon="user"
+        align="right"
         items={[
           { label: 'Sign out', onSelect: () => void logout() },
           {
@@ -224,7 +276,7 @@ function TopBar({ route, phone }: { route: DecksRoute; phone: boolean }) {
               const h = location.hostname;
               if (h.startsWith('decks.'))
                 location.href = `${location.protocol}//op.${h.slice(6)}:${location.port}/`;
-              else location.href = '/';
+              else location.href = DEMO ? './' : '/';
             },
           },
         ]}

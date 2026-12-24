@@ -18,6 +18,9 @@ export type IconName =
   | 'close'
   | 'plus'
   | 'minus'
+  | 'textBox'
+  | 'shapes'
+  | 'line'
   | 'moreHorizontal'
   | 'grip'
   | 'sliders'
@@ -104,6 +107,9 @@ const PATHS: Record<IconName, string> = {
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
   plus: 'M10 4.5v11M4.5 10h11',
   minus: 'M4.5 10h11',
+  textBox: 'M3.5 3.5h13v13h-13zM7 7.5h6M10 7.5V13',
+  shapes: 'M4 8h8v8H4zM8 8V4.5h8v8h-4',
+  line: 'M4.5 15.5l11-11',
   moreHorizontal: 'M5 10h.01M10 10h.01M15 10h.01',
   grip: 'M7.5 5.5h.01M7.5 10h.01M7.5 14.5h.01M12.5 5.5h.01M12.5 10h.01M12.5 14.5h.01',
   sliders: 'M4 6h12M4 10h12M4 14h12M7 4.5v3M13 8.5v3M9 12.5v3',

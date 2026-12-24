@@ -208,7 +208,7 @@ export function SpeakerNotesDock(props: {
           p.kind === 'song'
             ? 'Type chords or band cues (e.g. Key: G · Capo 2 | **Build on bridge** | [HOLD])…'
             : decks
-              ? 'Notes for this slide: you see them while you present'
+              ? 'Click to add speaker notes'
               : 'Type speaker notes for the preacher… Use **asterisks** for yellow stage highlights, • for bullets, or [PAUSE] for cues.'
         }
       />

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Presentation } from '@ordo/domain';
 import type { MenuItem } from './Menu.tsx';
 
 /**
@@ -11,6 +12,8 @@ export type AppMode = {
   present?: (id: string, slideId?: string) => void;
   /** The ways to hand the deck out: print, PowerPoint, a deck file. Absent in Booth. */
   downloads?: (id: string) => MenuItem[];
+  /** What the File menu does with decks: a new one, a copy, an import. Absent in Booth. */
+  file?: (p: Presentation) => MenuItem[];
   /** Links to this deck for people without a PIN. Absent in Booth. */
   share?: (id: string) => void;
 };

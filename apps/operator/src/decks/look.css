@@ -1,0 +1,524 @@
+/*
+ * Decks' own look (design/31): the layout people know from Google Slides, light or dark as the computer is set. All of
+ * it is under `.decks-look`, which only Decks' page sets (main.tsx): Booth keeps its own dark tokens. What the audience
+ * and the speaker see while presenting is always dark.
+ */
+:root.decks-look {
+  --chassis: #f8fafd;
+  --well: #f8fafd;
+  --panel: #ffffff;
+  --surface: #ffffff;
+  --surface-active: #e1e8f2;
+  --bg: #ffffff;
+  --bg2: #ffffff;
+  --bg3: #edf2fa;
+  --bg4: #ffffff;
+  --line: #d5d9e0;
+  --line-strong: #b9bfc9;
+  --fg: #1f1f1f;
+  --fg2: #444746;
+  --fg3: #5a5f66;
+  --muted: #5a5f66;
+  --accent: #0b57d0;
+  --accent2: #0b57d0;
+  --green: #146c2e;
+  --amber: #8a5300;
+  --red: #b3261e;
+  --bevel: none;
+  --checker-a: #ffffff;
+  --checker-b: #eceff3;
+  --radius: 6px;
+  --link: #0b57d0;
+  --hover: rgba(68, 71, 70, 0.08);
+  --on: #d3e3fd;
+  --on-fg: #041e49;
+  --tag: #eceff3;
+  --amber-bg: #fef3d6;
+  --amber-line: #ecd59a;
+  --amber-fg: #4a3200;
+  --red-bg: #fce8e6;
+  --red-line: #f2b8b5;
+  --red-fg: #8c1d18;
+  --blue-bg: #e8f0fe;
+  --blue-line: #c2d7fb;
+  --blue-fg: #0b3d91;
+  --green-bg: #e6f4ea;
+  --green-line: #b7dfc1;
+  --green-fg: #0d5224;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root.decks-look {
+    --chassis: #131314;
+    --well: #131314;
+    --panel: #1e1f20;
+    --surface: #1e1f20;
+    --surface-active: #3a3d41;
+    --bg: #131314;
+    --bg2: #1e1f20;
+    --bg3: #282a2c;
+    --bg4: #333537;
+    --line: #444746;
+    --line-strong: #5f6368;
+    --fg: #e8eaed;
+    --fg2: #c4c7c5;
+    --fg3: #a5a9ad;
+    --muted: #a5a9ad;
+    --accent: #5e97f6;
+    --accent2: #0b57d0;
+    --green: #6dd58c;
+    --amber: #fbbc04;
+    --red: #f2b8b5;
+    --checker-a: #282a2c;
+    --checker-b: #1e1f20;
+    --link: #a8c7fa;
+    --hover: rgba(227, 227, 227, 0.1);
+    --on: #004a77;
+    --on-fg: #c2e7ff;
+    --tag: #3a3d41;
+    --amber-bg: #3f2e00;
+    --amber-line: #6b4e00;
+    --amber-fg: #fde293;
+    --red-bg: #4a1512;
+    --red-line: #8c1d18;
+    --red-fg: #f9dedc;
+    --blue-bg: #10294f;
+    --blue-line: #1f4a8a;
+    --blue-fg: #d3e3fd;
+    --green-bg: #0f3a1d;
+    --green-line: #1e6b36;
+    --green-fg: #c4eed0;
+    color-scheme: dark;
+  }
+}
+.decks-look .at-present {
+  --bg: #131314;
+  --bg2: #1e1f20;
+  --bg3: #282a2c;
+  --bg4: #333537;
+  --line: #444746;
+  --fg: #e8eaed;
+  --fg2: #c4c7c5;
+  --fg3: #a5a9ad;
+  color-scheme: dark;
+  color: var(--fg);
+  background: var(--bg);
+}
+.decks-look a {
+  color: var(--link);
+}
+.decks-look .decks-brand,
+.decks-look a.btn {
+  color: var(--fg);
+}
+.decks-look :is(button, .btn).primary {
+  border-color: transparent;
+  background: var(--accent2);
+  color: #fff;
+}
+.decks-look :is(button, .btn).ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.decks-look :is(button, .btn):hover:not(:disabled):not(.primary):not(.starter) {
+  background-color: var(--hover);
+}
+.decks-look button.on:not(.primary) {
+  background: var(--on);
+  color: var(--on-fg);
+  border-color: transparent;
+}
+.decks-look :is(.menu-list, .dialog, [role="dialog"]) {
+  box-shadow: 0 4px 16px rgba(60, 64, 67, 0.28);
+}
+.decks-look .danger-text {
+  color: var(--red);
+}
+.decks-look .slide-pic {
+  background: #fff;
+}
+.decks-look .starter-blank {
+  display: grid;
+}
+.decks-look .decks-search {
+  min-height: 44px !important;
+  padding: 0 20px !important;
+  border-color: transparent !important;
+  border-radius: 22px !important;
+  background: var(--bg3) !important;
+  font-size: 15px !important;
+}
+.decks-look .decks-search:focus {
+  border-color: var(--accent) !important;
+  background: var(--bg2) !important;
+}
+.decks-look .deck-foot .menu svg {
+  stroke-width: 3;
+}
+.decks-look .decks-folders button {
+  border-radius: 8px;
+}
+.decks-look .deck-card {
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.decks-look .deck-card:hover {
+  border-color: var(--accent);
+}
+.decks-look .deck-cover {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.decks-look .deck-foot {
+  padding: 10px 6px 10px 14px;
+}
+.decks-look .deck-foot .menu > button,
+.gs-round,
+.gs-round-slot > button {
+  position: relative;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+.gs-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent2);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+/* The editor */
+.editor > .gs-top {
+  grid-column: 1 / -1;
+  min-width: 0;
+  background: var(--well);
+}
+.gs-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 4px 10px;
+}
+.gs-bar .spacer {
+  flex: 1;
+}
+.gs-home {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+.gs-name {
+  min-width: 0;
+}
+.gs-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.decks-look .gs-top input.gs-title {
+  min-width: 64px;
+  min-height: 28px;
+  padding: 0 7px;
+  border-color: transparent !important;
+  border-radius: 4px;
+  background: transparent !important;
+  font-size: 18px !important;
+}
+.decks-look .gs-top input.gs-title:hover:not(:disabled) {
+  border-color: var(--line-strong) !important;
+}
+.decks-look .gs-top input.gs-title:focus {
+  border-color: var(--accent) !important;
+  background: var(--bg2);
+}
+.decks-look .gs-saved {
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--fg2);
+  font-size: 13px;
+  opacity: 1;
+  white-space: nowrap;
+}
+.gs-menus {
+  display: flex;
+}
+.decks-look .gs-menu {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 14px;
+  font-weight: 400;
+}
+.decks-look .gs-present,
+.decks-look .gs-share {
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+.decks-look .gs-present {
+  border: 1px solid var(--line-strong);
+}
+.gs-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  margin: 4px 16px 8px;
+  padding: 3px 12px;
+  border-radius: 20px;
+  background: var(--bg3);
+}
+.decks-look .gs-tools :is(button, select) {
+  min-height: 32px;
+  height: 32px;
+  border-color: transparent;
+  background-color: transparent;
+  font-size: 13px;
+}
+.decks-look .gs-tools button {
+  padding: 0 8px;
+  font-weight: 500;
+}
+.decks-look .gs-tools button.on {
+  background: var(--on);
+}
+.gs-tools .ed-insert-island {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.gs-tools :is(.ed-floating-inner, .ed-floating-stack) {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.gs-tools .ed-floating-overflow {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 24px;
+  max-width: min(560px, 60vw);
+  background: var(--bg2) 4;
+  border-color: var(--amber-line);
+  color: var(--amber-fg);
+}
+.editor.gs > .gs-top {
+  position: relative;
+}
+.gs-sep,
+.gs-tools .ed-fbar-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--line-strong);
+}
+.editor.gs .stagewrap {
+  background: var(--well);
+}
+.decks-look .editor .stagewrap,
+.decks-look .editor .canvasbox {
+  background: var(--well);
+}
+.decks-look .editor .canvasbox canvas {
+  box-shadow: none;
+}
+.editor.gs .props {
+  border-left: 1px solid var(--line);
+}
+
+/* The states Booth draws on near-black */
+.decks-look :is(.lockbar, .banner, .people) {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  border-color: var(--amber-line);
+}
+.decks-look .people {
+  padding: 4px 10px;
+  border-radius: 14px;
+}
+.decks-look .banner.red {
+  background: var(--red-bg);
+  border-color: var(--red-line);
+  color: var(--red-fg);
+}
+.decks-look .banner.blue {
+  background: var(--blue-bg);
+  border-color: var(--blue-line);
+  color: var(--blue-fg);
+}
+.decks-look .banner.green {
+  background: var(--green-bg);
+  border-color: var(--green-line);
+  color: var(--green-fg);
+}
+.decks-look .tag {
+  background: var(--tag);
+  border-color: transparent;
+  color: var(--fg2);
+}
+.decks-look .tag.amber {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}
+.decks-look .tag.red {
+  background: var(--red-bg);
+  color: var(--red-fg);
+}
+.decks-look .tag.green {
+  background: var(--green-bg);
+  color: var(--green-fg);
+}
+.decks-look .gs-tools .tag {
+  display: none;
+}
+.decks-look .color-pill input {
+  padding: 0 4px !important;
+  border-color: transparent !important;
+  background: transparent !important;
+}
+
+@media (pointer: fine) {
+  .decks-look .comments-panel {
+    top: 116px;
+    box-shadow: none;
+  }
+}
+.decks-look .canvasbox .ed-objtools {
+  border-color: transparent;
+  background: var(--bg2);
+  box-shadow: 0 2px 10px rgba(60, 64, 67, 0.35);
+}
+.decks-look .canvasbox .ed-objtools :is(button, select) {
+  border-color: transparent;
+}
+.decks-look .demo-badge-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--on);
+  color: var(--on-fg);
+}
+
+/* The slide strip */
+.ed-slides.plain {
+  background: var(--well) !important;
+  border-right: 0 !important;
+}
+@media (pointer: fine) {
+  .ed-slides.plain .sort-handle {
+    display: none;
+  }
+}
+.decks-look .ed-slide-card,
+.decks-look .ed-slide-card.sel {
+  border: 0;
+  background: none;
+}
+.ed-slides.plain .ed-slide {
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 2px;
+  border: 0;
+}
+.ed-slides.plain .ed-slide > .muted {
+  width: 22px !important;
+  padding-top: 2px;
+  text-align: right;
+  font-size: 12px;
+}
+.ed-slides.plain .ed-slide-thumb-wrap :is(img, .ph) {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+.ed-slides.plain .ed-slide.sel .ed-slide-thumb-wrap :is(img, .ph) {
+  border-color: transparent;
+  outline: 3px solid var(--accent);
+}
+.ed-slides.plain .ed-sec-head[hidden] {
+  display: none;
+}
+.decks-look .ed-cue-badge.notes {
+  display: none;
+}
+
+/* Speaker notes: a plain page under the slide. Its tools show while the notes are typed in. */
+.decks-look .ed-notes-dock {
+  background: var(--bg2);
+}
+.editor.gs .ed-notes-hdr > .row:first-child {
+  display: none;
+}
+.editor.gs .ed-notes-hdr {
+  position: absolute;
+  z-index: 3;
+  top: 4px;
+  right: 8px;
+  padding: 0;
+  border: 0;
+  background: var(--bg2);
+  opacity: 0;
+  pointer-events: none;
+}
+.editor.gs .ed-notes-dock:focus-within .ed-notes-hdr {
+  opacity: 1;
+  pointer-events: auto;
+}
+.decks-look .ed-notes-textarea {
+  padding: 12px 20px;
+  font-size: 15px;
+}
+.decks-look .ed-notes-textarea:focus {
+  box-shadow: none;
+}
+@media (pointer: coarse) {
+  .decks-look .editor > .ed-toolbar-touch button:not(.primary) {
+    border-color: transparent;
+    background: transparent;
+  }
+  .decks-look .editor > .ed-toolbar-touch .on {
+    background: var(--on);
+  }
+}
+@media (max-width: 1100px) {
+  .gs-tools {
+    flex-wrap: wrap;
+  }
+}
+
+/* A finger needs 44 px both ways. */
+@media (pointer: coarse) {
+  .app.decks .deck-card button:is(button) {
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

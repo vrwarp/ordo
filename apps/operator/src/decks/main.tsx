@@ -6,12 +6,15 @@ import '../styles.css';
 import '../ipad.css';
 import '../pro-ui.css';
 import './decks.css';
+import './look.css';
 import { DecksApp } from './App.tsx';
 import { sharedLink } from './route.ts';
 import { SharedDeck } from './SharedDeck.tsx';
 
 /** Decks' entry (design/31 W1): the second front door of this source tree, beside src/main.tsx (Booth). */
 installGlobalErrorLog();
+// Decks is light or dark as the computer is set; Booth stays dark (look.css).
+document.documentElement.classList.add('decks-look');
 applyLayout('regular');
 // A link to one deck (ADR 0020): its page has no sign-in and nothing of the library.
 const link = sharedLink(location.hash);

@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ColorField } from '../../components/ColorField.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { FontPicker } from '../../components/FontPicker.tsx';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { normalize, searchSlides, type SlideHit } from '../../lib/deckSearch.ts';
@@ -11,10 +12,11 @@ import { useLibrary } from '../../state/library.ts';
 import { askFor, decline, handOver, heldBy, setMyName, takeOver, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { InsertPopover } from './InsertPopover.tsx';
-import { change, selectSlide, useEditor } from './editorStore.ts';
+import { change, selectObject, selectSlide, useEditor } from './editorStore.ts';
+import { updateSlide } from './ops.ts';
 import { pasteSlides } from './ops/clipboard.ts';
-import { applyDeckLook, inLookOf, withItsBackground, LOOK_PRESETS, lookOf } from './ops/deckLook.ts';
-import { addLayoutSlide, type LayoutId, LAYOUTS, layoutSlide } from './ops/layouts.ts';
+import { applyDeckLook, withItsBackground, LOOK_PRESETS, lookOf } from './ops/deckLook.ts';
+import { addLayoutSlide, type LayoutId, LAYOUTS, layoutSlide, relayoutSlide } from './ops/layouts.ts';
 
 /** What each layout looks like, with words in it, for its tile. */
 const SAMPLE = {
@@ -55,8 +57,38 @@ export function SlidePic({
   );
 }
 
-/** "New slide ▾": the layouts, drawn in the deck's look (design/31 W3). */
-export function NewSlideMenu({ p, disabled }: { p: Presentation; disabled: boolean }) {
+/** A new slide of layout `id` after the open one. */
+export function newSlideOf(id: LayoutId): void {
+  let made: string | undefined;
+  change((q) => {
+    const r = addLayoutSlide(q, id, useEditor.getState().slideId);
+    made = r.id;
+    return r.p;
+  });
+  if (made) selectSlide(made);
+}
+
+/** The open slide in layout `id`, its words kept. */
+export function layOutSlide(id: LayoutId): void {
+  const at = useEditor.getState().slideId;
+  if (!at) return;
+  selectObject(undefined);
+  change((q) => updateSlide(q, at, (s) => relayoutSlide(s, id, lookOf(q))));
+}
+
+/** The layouts, drawn in the deck's look (design/31 W3): "New slide", or "Layout" for the open slide. */
+export function LayoutMenu({
+  p,
+  disabled,
+  apply,
+  icon,
+}: {
+  p: Presentation;
+  disabled: boolean;
+  /** Lays out the open slide instead of adding one. */
+  apply?: boolean;
+  icon?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const tiles = useMemo(() => {
@@ -71,33 +103,43 @@ export function NewSlideMenu({ p, disabled }: { p: Presentation; disabled: boole
       ),
     }));
   }, [open, p]);
-  const add = (id: LayoutId) => {
-    setOpen(false);
-    let made: string | undefined;
-    change((q) => {
-      const r = addLayoutSlide(q, id, useEditor.getState().slideId);
-      made = r.id;
-      return r.p;
-    });
-    if (made) selectSlide(made);
-  };
+  const name = apply ? 'Layout' : 'New slide';
   return (
     <>
       <button
         ref={btn}
         type="button"
-        className="small primary"
+        className={`small ${apply || icon ? 'ghost' : 'primary'}`}
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={icon ? name : undefined}
+        title={icon ? name : undefined}
         onClick={() => setOpen((v) => !v)}
       >
-        + New slide
+        {icon ? (
+          <>
+            <Icon name="plus" size={18} />
+            <Icon name="chevronDown" size={12} />
+          </>
+        ) : apply ? (
+          name
+        ) : (
+          `+ ${name}`
+        )}
       </button>
-      <InsertPopover anchor={btn} open={open} onClose={() => setOpen(false)} label="New slide" width={432}>
+      <InsertPopover anchor={btn} open={open} onClose={() => setOpen(false)} label={name} width={432}>
         <div className="layout-grid">
           {tiles.map((t) => (
-            <button key={t.id} type="button" className="layout-tile" onClick={() => add(t.id)}>
+            <button
+              key={t.id}
+              type="button"
+              className="layout-tile"
+              onClick={() => {
+                setOpen(false);
+                (apply ? layOutSlide : newSlideOf)(t.id);
+              }}
+            >
               <SlidePic slide={t.slide} />
               <span>{t.name}</span>
             </button>
@@ -128,7 +170,7 @@ export function DeckLookDialog({ p, onClose }: { p: Presentation; onClose: () =>
   );
   return (
     <Dialog
-      title="Deck look"
+      title="Theme"
       onClose={onClose}
       width={680}
       footer={
@@ -212,7 +254,6 @@ export function SlideFinder({ p, onClose }: { p: Presentation; onClose: () => vo
   const all = useLibrary((s) => s.data.presentations);
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<SlideHit[]>([]);
-  const [ours, setOurs] = useState(false);
   const decks = useMemo(
     () =>
       all
@@ -226,9 +267,7 @@ export function SlideFinder({ p, onClose }: { p: Presentation; onClose: () => vo
     let ids: string[] = [];
     let full = false;
     change((d) => {
-      const slides = picked.flatMap((h) =>
-        ours ? inLookOf([h.slide], h.deck, d) : [withItsBackground(h.slide, h.deck)],
-      );
+      const slides = picked.map((h) => withItsBackground(h.slide, h.deck));
       const r = pasteSlides(d, useEditor.getState().slideId, slides);
       ids = r.ids;
       full = !!r.full;
@@ -245,10 +284,6 @@ export function SlideFinder({ p, onClose }: { p: Presentation; onClose: () => vo
       width={860}
       footer={
         <>
-          <label className="check" style={{ marginRight: 'auto' }}>
-            <input type="checkbox" checked={ours} onChange={(e) => setOurs(e.target.checked)} />
-            In this deck's look
-          </label>
           <button type="button" onClick={onClose}>
             Cancel
           </button>

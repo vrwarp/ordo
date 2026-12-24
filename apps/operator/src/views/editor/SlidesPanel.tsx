@@ -23,7 +23,7 @@ import { canSplitReveal } from './ops/song.ts';
 import { splitRevealAction } from './songActions.ts';
 import { useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
-import { NewSlideMenu } from './DeckTools.tsx';
+import { LayoutMenu } from './DeckTools.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import {
   addSection,
@@ -234,6 +234,8 @@ export function SlidesPanel({
   onSwitchToReflow,
   onOpenDeckNotes,
   onDeckTool,
+  onAllNotes,
+  plain = false,
   songTools = SONG_TOOLS_ON,
 }: {
   p: Presentation;
@@ -242,6 +244,10 @@ export function SlidesPanel({
   onOpenDeckNotes?: () => void;
   /** Decks' tools of the whole deck (design/31): present only there. */
   onDeckTool?: (tool: 'look' | 'find' | 'bible') => void;
+  /** All the notes on one page, in Decks' own menu. */
+  onAllNotes?: () => void;
+  /** Decks: slides numbered through the deck, sections named only where there are several. */
+  plain?: boolean;
   /** B4 song tools (default `SONG_TOOLS_ON`): the Split reveal menu item; injected so both ways are tested. */
   songTools?: boolean;
 }) {
@@ -285,7 +291,7 @@ export function SlidesPanel({
 
   return (
     <div
-      className="col ed-slides"
+      className={`col ed-slides${plain ? ' plain' : ''}`}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -311,14 +317,15 @@ export function SlidesPanel({
       )}
       {onDeckTool && (
         <div className="row" style={{ padding: 8, gap: 6 }}>
-          <NewSlideMenu p={p} disabled={readOnly} />
+          <LayoutMenu p={p} disabled={readOnly} />
           <Menu
             label="Deck"
             disabled={readOnly}
             items={[
               { label: 'Slide from another deck…', onSelect: () => onDeckTool('find') },
               { label: 'Bible passage…', onSelect: () => onDeckTool('bible') },
-              { label: 'Deck look…', onSelect: () => onDeckTool('look') },
+              { label: 'Theme…', onSelect: () => onDeckTool('look') },
+              ...(onAllNotes ? [{ label: 'All notes on one page', onSelect: onAllNotes }] : []),
             ]}
           />
         </div>
@@ -372,6 +379,7 @@ export function SlidesPanel({
             style={{ gap: 4 }}
           >
             <div
+              hidden={plain && p.sections.length < 2}
               {...slides.item(flatIndex.get(sec.id)!)}
               {...sections.mouseArea(si)}
               className="row ed-sec-head"
@@ -439,7 +447,7 @@ export function SlidesPanel({
                   key={sl.id}
                   slide={sl}
                   p={p}
-                  index={i}
+                  index={plain ? fi - si - 1 : i}
                   selected={sl.id === slideId}
                   readOnly={readOnly}
                   onMoveUp={
@@ -476,7 +484,7 @@ export function SlidesPanel({
                 />
               );
             })}
-            {!readOnly && !onDeckTool && (
+            {!readOnly && !onDeckTool && !plain && (
               <button
                 type="button"
                 className="small ghost"

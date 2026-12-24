@@ -1,3 +1,4 @@
+import { useAppMode } from '../../components/appMode.ts';
 import { type Box, nearColor, type SlideObject, type TextObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
 import { ColorPill } from '../../components/ColorPicker.tsx';
@@ -346,6 +347,8 @@ function useSelectionPlacement({ o, liveLocked, slide, draft }: ObjectSectionCon
 function PlacementSection(ctx: ObjectSectionContext) {
   const { readOnly } = ctx;
   const { area, bounds, place } = useSelectionPlacement(ctx);
+  // Places on a church's screens: Booth's business.
+  if (useAppMode().decks) return null;
   return (
     <div className="col" style={{ gap: 6 }}>
       <span
