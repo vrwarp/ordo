@@ -26,10 +26,11 @@ const fx = tempDir('ordo-generated-');
 const still = (name = 'still.png') =>
   readFileSync(ffmpeg(fx, name, ['-f', 'lavfi', '-i', 'color=c=navy:s=1920x1080', '-frames:v', '1']));
 
-async function upload(c: Client, generated: string | undefined, files = 1, name = 'hill.png') {
+async function upload(c: Client, generated: string | undefined, files = 1, name = 'hill.png', title = '') {
   const fd = new FormData();
   for (let i = 0; i < files; i++) fd.append('file', new Blob([new Uint8Array(still())]), `${i}-${name}`);
   fd.append('isBackground', 'true');
+  if (title) fd.append('name', title);
   if (generated !== undefined) fd.append('generated', generated);
   return c.fetch('/media', { method: 'POST', body: fd });
 }
@@ -39,6 +40,19 @@ describe('a generated background’s item', () => {
   afterEach(async () => {
     await hub?.cleanup();
     hub = undefined;
+  });
+
+  it('has the name its maker wrote, whatever is in it', async () => {
+    hub = await startHub();
+    const ed = await login(hub.url, EDIT_PIN);
+    const named = async (title: string, files = 1) => {
+      const made = (await (await upload(ed, undefined, files, 'mix.png', title)).json()) as Media | Media[];
+      return [made].flat().map((m) => m.name);
+    };
+    expect(await named('Verse 1/2 – John 3.16')).toEqual(['Verse 1/2 – John 3.16']);
+    expect(await named('  ')).toEqual(['0-mix']);
+    // One name is not for two files.
+    expect(await named('Both', 2)).toEqual(['0-mix', '1-mix']);
   });
 
   it('is a ready picture with the recipe it was sent with, through processing and edits', async () => {

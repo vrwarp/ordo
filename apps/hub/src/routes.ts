@@ -1293,9 +1293,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
         const raster = rasters[0];
-        const name = files.length === 1 && fields.name ? `${fields.name}.${extOf(f.filename)}` : f.filename;
         out.push(
-          await hub.media.ingest(f, name, {
+          await hub.media.ingest(f, f.filename, {
+            // A name the user wrote is not a file name: a slash or a dot in it stays.
+            ...(files.length === 1 && fields.name?.trim() ? { title: fields.name.trim().slice(0, 200) } : {}),
             isBackground: fields.isBackground === 'true' || fields.isBackground === '1',
             tags: fields.tags
               ? fields.tags

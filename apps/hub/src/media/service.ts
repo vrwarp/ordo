@@ -80,6 +80,8 @@ export function checkDecodeLimits(
 }
 
 export type IngestOpts = {
+  /** The item's name as the user wrote it; without one it is the file's, less its extension. */
+  title?: string;
   isBackground?: boolean;
   tags?: string[];
   loop?: boolean;
@@ -231,7 +233,7 @@ export class MediaService {
     const media = this.lib.media.insert({
       id: newId(),
       rev: 1,
-      name: baseName(name),
+      name: opts.title || baseName(name),
       tags: opts.tags ?? [],
       kind,
       original,

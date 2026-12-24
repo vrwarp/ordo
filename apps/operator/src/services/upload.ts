@@ -226,7 +226,7 @@ export async function probeVideoPoster(file: Blob): Promise<VideoMeta | undefine
 /** The form of a one-request upload: the file, its still beside it (field "raster") and the fields. */
 export function mediaForm(
   file: File,
-  opts: { isBackground?: boolean; tags?: string[]; generated?: GeneratedSpec },
+  opts: { name?: string; isBackground?: boolean; tags?: string[]; generated?: GeneratedSpec },
   raster?: Blob,
   video?: VideoMeta,
 ): FormData {
@@ -238,6 +238,7 @@ export function mediaForm(
   if (video?.width) fd.append('width', String(video.width));
   if (video?.height) fd.append('height', String(video.height));
   if (video?.durationMs) fd.append('durationMs', String(video.durationMs));
+  if (opts.name) fd.append('name', opts.name);
   if (opts.isBackground) fd.append('isBackground', 'true');
   if (opts.tags?.length) fd.append('tags', opts.tags.join(','));
   if (opts.generated) fd.append('generated', JSON.stringify(opts.generated));
@@ -286,6 +287,8 @@ export async function uploadMedia(
   opts: {
     isBackground?: boolean;
     tags?: string[];
+    /** The item's name, when it is not the file's (a one-request upload only). */
+    name?: string;
     /** The file is the still of this generated background (design/31): sent whole, its recipe with it. */
     generated?: GeneratedSpec;
     onPhase?: (phase: UploadPhase, frac: number) => void;

@@ -12,6 +12,7 @@ import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/
 
 /** The scenes and their thumbnails (design/31), loaded with the tab that shows them. */
 const GeneratedScenes = lazy(() => import('./GeneratedScenes.tsx'));
+const GeneratedMixer = lazy(() => import('./GeneratedMixer.tsx'));
 
 /**
  * Why a media item cannot be chosen yet in a picker that needs its size (`needsSize`: 'Replace' and the
@@ -231,7 +232,8 @@ export function BackgroundPicker(props: {
 }) {
   const media = useLibrary((s) => s.data.media);
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
-  const [open, setOpen] = useState(false);
+  const canAdjust = useLibrary((s) => s.data.settings.motion?.enabled === true);
+  const [open, setOpen] = useState<'list' | 'mixer'>();
   const m = props.value ? media.find((x) => x.id === props.value) : undefined;
   const h = tileHash(m);
   const midiBadge = m?.midi ? midiTriggerBadge(m.midi, midiPresets) : null;
@@ -262,8 +264,19 @@ export function BackgroundPicker(props: {
             ● {midiBadge.label}
           </span>
         )}
+        {m?.generated && canAdjust && (
+          <button
+            type="button"
+            className="small"
+            style={{ alignSelf: 'flex-start' }}
+            disabled={props.disabled}
+            onClick={() => setOpen('mixer')}
+          >
+            Adjust
+          </button>
+        )}
       </span>
-      <button type="button" className="small" disabled={props.disabled} onClick={() => setOpen(true)}>
+      <button type="button" className="small" disabled={props.disabled} onClick={() => setOpen('list')}>
         Choose
       </button>
       {props.value && (
@@ -276,17 +289,29 @@ export function BackgroundPicker(props: {
           None
         </button>
       )}
-      {open && (
+      {open === 'list' && (
         <MediaPickerDialog
           title="Choose a background"
           kinds={['video', 'image']}
           backgroundsFirst
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(undefined)}
           onPick={(x) => {
             props.onChange(x.id);
-            setOpen(false);
+            setOpen(undefined);
           }}
         />
+      )}
+      {open === 'mixer' && m?.generated && (
+        <Suspense fallback={null}>
+          <GeneratedMixer
+            start={{ from: m.generated.preset ? 'scene' : 'mine', name: m.name, spec: m.generated }}
+            onClose={() => setOpen(undefined)}
+            onPick={(x) => {
+              props.onChange(x.id);
+              setOpen(undefined);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

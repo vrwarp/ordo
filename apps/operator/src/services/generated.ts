@@ -2,7 +2,7 @@ import type { GeneratedSpec, Media } from '@ordo/domain';
 import { MOTION_HEIGHT, MOTION_WIDTH } from '@ordo/renderer/motion/size.ts';
 import { findGenerated } from '../lib/generated.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
-import type { StillReq, StillRes } from '../workers/generatedStill.worker.ts';
+import type { StillReq, StillRes } from '../workers/generated.worker.ts';
 import { uploadMedia } from './upload.ts';
 
 /** The first picture of a scene waits for the graphics driver; a slow one takes some seconds. */
@@ -17,7 +17,7 @@ export const STILL_FAILED: Record<Extract<StillRes, { t: 'failed' }>['why'], str
 
 /** The still of `spec` as a PNG, drawn in a worker that lives for this one picture. */
 export function drawStill(spec: GeneratedSpec): Promise<Blob> {
-  const worker = new Worker(new URL('../workers/generatedStill.worker.ts', import.meta.url), {
+  const worker = new Worker(new URL('../workers/generated.worker.ts', import.meta.url), {
     type: 'module',
     name: 'ordo-generated-still',
   });
@@ -31,7 +31,7 @@ export function drawStill(spec: GeneratedSpec): Promise<Blob> {
       if (ev.data.t === 'done') resolve(ev.data.png);
       else failed(ev.data.why, ev.data.detail);
     });
-    worker.postMessage({ spec } satisfies StillReq);
+    worker.postMessage({ t: 'still', spec } satisfies StillReq);
   }).finally(() => {
     clearTimeout(timer);
     worker.terminate();
@@ -56,7 +56,7 @@ export async function generatedBackground(
   onStep('saving');
   const m = await uploadMedia(
     new File([png], `${name}.png`, { type: 'image/png' }),
-    { isBackground: true, tags: ['generated'], generated: spec },
+    { name, isBackground: true, tags: ['generated'], generated: spec },
     () => {},
   );
   upsertLocal('media', m);

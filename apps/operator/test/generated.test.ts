@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
  * Generated backgrounds in the operator (design/31, ADR 0020): the picker offers them only where the venue uses them
- * and a background is picked; a chosen scene is drawn once and kept as a picture with its recipe; Settings has the two
+ * and a background is picked; a scene or a mix of one's own opens in the mixer (its rules: mixer.test.ts), is drawn
+ * once and is kept as a picture with its recipe; Settings has the two
  * switches. The drawing itself is checked in a browser (packages/renderer scenes.browser.test.ts, e2e).
  */
 
@@ -24,12 +25,18 @@ vi.mock('@ordo/client', async (orig) => ({
 }));
 
 const { findGenerated, movesNote, sameRecipe } = await import('../src/lib/generated.ts');
+const { NEW_MIX } = await import('../src/lib/mixer.ts');
 const { generatedBackground, STILL_FAILED } = await import('../src/services/generated.ts');
 const { withDefaults } = await import('../src/core/libraryStore.ts');
 const { SETTINGS_KEYS } = await import('../src/lib/libraryData.ts');
 const { useLibrary } = await import('../src/state/library.ts');
-const { MediaPickerDialog } = await import('../src/views/editor/BackgroundPicker.tsx');
-const { default: GeneratedScenes, scenesFor } = await import('../src/views/editor/GeneratedScenes.tsx');
+const { BackgroundPicker, MediaPickerDialog } = await import('../src/views/editor/BackgroundPicker.tsx');
+const { default: GeneratedMixer } = await import('../src/views/editor/GeneratedMixer.tsx');
+const {
+  default: GeneratedScenes,
+  ownMixes,
+  scenesFor,
+} = await import('../src/views/editor/GeneratedScenes.tsx');
 const { GeneralPage, MotionSwitches } = await import('../src/views/settings/GeneralPage.tsx');
 
 const hill = presetSpec(MOTION_SCENES.find((s) => s.name === 'The Hill')!);
@@ -88,12 +95,30 @@ describe('the scene list', () => {
     expect(MOTION_SCENES[one.at]).toBe(one.scene);
   });
 
-  it('shows a button per scene under its family', () => {
+  it('shows a button per scene under its family, after the way to make one', () => {
+    const draw = (q: string) => renderToStaticMarkup(createElement(GeneratedScenes, { q, onPick: () => {} }));
+    expect(draw('').match(/<button/g)).toHaveLength(75);
+    expect(draw('')).toContain('aria-label="Water"');
+    expect(draw('')).toContain('Make your own');
+    expect(draw('zebra')).toContain('No generated background matches');
+    expect(draw('zebra')).not.toContain('<button');
+  });
+
+  it('shows the mixes made here first, and not the scenes used before', () => {
+    const { preset: _, ...own } = { ...hill, shade: 'gothic' };
+    const items = [
+      media('photo'),
+      media('hill', { name: 'The Hill', generated: hill }),
+      media('b', { name: 'Vigil at night', generated: own }),
+      media('a', { name: 'Harvest', generated: { ...own, seed: 9 } }),
+      media('bad', { name: 'Lost', generated: { ...own, seed: 10 }, state: 'failed' }),
+    ];
+    expect(ownMixes(items, '').map((m) => m.id)).toEqual(['a', 'b']);
+    expect(ownMixes(items, 'NIGHT vigil').map((m) => m.id)).toEqual(['b']);
+    store(items);
     const html = renderToStaticMarkup(createElement(GeneratedScenes, { q: '', onPick: () => {} }));
-    expect(html.match(/<button/g)).toHaveLength(74);
-    expect(html).toContain('aria-label="Water"');
-    const none = renderToStaticMarkup(createElement(GeneratedScenes, { q: 'zebra', onPick: () => {} }));
-    expect(none).toContain('No generated background matches');
+    expect(html.match(/<button/g)).toHaveLength(77);
+    expect(html.indexOf('Harvest')).toBeLessThan(html.indexOf('aria-label="Sky"'));
   });
 });
 
@@ -129,6 +154,45 @@ describe('the background picker', () => {
   });
 });
 
+describe('the mixer page', () => {
+  const draw = (start: Parameters<typeof GeneratedMixer>[0]['start']) =>
+    renderToStaticMarkup(createElement(GeneratedMixer, { start, onPick: () => {}, onClose: () => {} }));
+
+  it('opens a scene as it is: ready to use, with its parts named and nothing to name', () => {
+    const html = draw({ from: 'scene', name: 'The Hill', spec: hill });
+    expect(html).toContain('Use this background');
+    expect(html).toContain('Rugged cross');
+    expect(html).toContain('Sun over a plain');
+    expect(html).not.toContain('Back to The Hill');
+    expect(html).not.toMatch(/>\s*Name\s*</);
+  });
+
+  it('opens a new mix with a name offered', () => {
+    const html = draw({ from: 'new', name: '', spec: NEW_MIX });
+    expect(html).toContain('Make your own background');
+    expect(html).toContain('value="Light behind, Lapis"');
+  });
+
+  it('says when the screens will not move it', () => {
+    store([], { enabled: true, moving: false });
+    expect(draw({ from: 'scene', name: 'The Hill', spec: hill })).toContain('show it as a still');
+  });
+});
+
+describe('the button beside a chosen background', () => {
+  const draw = (value: string) =>
+    renderToStaticMarkup(createElement(BackgroundPicker, { value, onChange: () => {} }));
+
+  it('adjusts a generated one, where the venue uses them', () => {
+    const items = [media('made', { generated: hill }), media('photo')];
+    store(items, { enabled: true, moving: true });
+    expect(draw('made')).toContain('>Adjust</button>');
+    expect(draw('photo')).not.toContain('Adjust');
+    store(items);
+    expect(draw('made')).not.toContain('Adjust');
+  });
+});
+
 describe('choosing a scene', () => {
   it('draws the still once and sends it with its recipe as a background', async () => {
     const steps: string[] = [];
@@ -147,6 +211,7 @@ describe('choosing a scene', () => {
     expect(sent).toHaveLength(1);
     const fd = sent[0]!;
     expect((fd.get('file') as File).name).toBe('The Hill.png');
+    expect(fd.get('name')).toBe('The Hill');
     expect(fd.get('isBackground')).toBe('true');
     expect(fd.get('tags')).toBe('generated');
     expect(JSON.parse(String(fd.get('generated')))).toEqual(hill);
@@ -175,7 +240,7 @@ describe('choosing a scene', () => {
     const { seed, ...rest } = hill;
     expect(sameRecipe({ seed, ...rest } as GeneratedSpec, hill)).toBe(true);
     expect(sameRecipe({ ...hill, energy: hill.energy + 0.1 }, hill)).toBe(false);
-    expect(sameRecipe({ ...hill, water: true }, { ...hill, water: undefined })).toBe(false);
+    expect(sameRecipe({ ...hill, mirror: 'water' }, { ...hill, mirror: undefined })).toBe(false);
   });
 
   it('leaves nothing behind when the still cannot be drawn or sent', async () => {

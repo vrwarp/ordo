@@ -1121,6 +1121,8 @@ export async function handle(req: Request): Promise<Res> {
         let media = l.media;
         for (const f of files) {
           let item = await mediaFromBlob(f, f.name, { isBackground, ...(generated ? { generated } : {}) });
+          const title = files.length === 1 && String(form.get('name') ?? '').trim();
+          if (title) item = { ...item, name: title.slice(0, 200) };
           if (rasters[0]) {
             try {
               item = await withRaster(item, f, rasters[0]);

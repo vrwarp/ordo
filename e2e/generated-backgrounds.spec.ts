@@ -80,12 +80,27 @@ async function chooseScene(page: Page, scene: string): Promise<void> {
   await openPicker(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Generated', exact: true }).click();
-  await expect(dialog.locator('.generated-grid button')).toHaveCount(74);
+  await expect(dialog.getByRole('button', { name: scene, exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('picker.png') });
   await dialog.getByPlaceholder('Search').fill(scene);
-  await dialog.getByRole('button', { name: scene }).click();
-  await expect(dialog).toBeHidden({ timeout: 60_000 });
+  await dialog.getByRole('button', { name: scene, exact: true }).click();
+  await previewShown(page);
+  await useIt(page);
 }
+
+/** The mixer's picture is the recipe's: drawn, with nothing more to wait for. */
+const previewShown = (page: Page) =>
+  expect(page.locator('.mixer-preview')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+
+async function useIt(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Use this background' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 });
+}
+
+const mixer = (page: Page) => page.getByRole('dialog').last();
+/** Opens a layer of the mixer by its name; the button says what it has now too. */
+const layer = (page: Page, name: string) =>
+  mixer(page).getByRole('group', { name: 'What it is made of' }).getByRole('button', { name }).click();
 
 test('a scene chosen for a song moves on the screen, and one switch makes it a still', async ({
   context,
@@ -183,6 +198,68 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(async () => (await song(other.songId)).backgroundMediaId).toBe(id);
   expect((await json<unknown[]>(api.get('media'))).length).toBe(before);
+});
+
+test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
+  await api.put('settings/motion', { data: { enabled: true, moving: true } });
+  const { songId } = await makeService(api);
+  await login(page, OP);
+  await page.evaluate((id) => {
+    location.hash = `#/edit/${id}`;
+  }, songId);
+  type Kept = { id: string; name: string; generated?: Record<string, unknown> };
+  const list = () => json<Kept[]>(api.get('media'));
+  const saved = async () => {
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+    const id = (await song(songId)).backgroundMediaId;
+    return (await list()).find((m) => m.id === id)!;
+  };
+  await chooseScene(page, 'The Hill');
+  const scene = await saved();
+  expect(scene.generated).toMatchObject({ preset: 'The Hill' });
+
+  // Adjusted from the song's page: a new background, and the scene in the library is as it was.
+  await page.locator('button', { hasText: /^Adjust$/ }).click();
+  await previewShown(page);
+  await layer(page, 'Shadow');
+  await mixer(page).getByPlaceholder('Search shadow').fill('gothic');
+  await mixer(page).getByRole('button', { name: 'Gothic window' }).click();
+  await layer(page, 'Colours');
+  await mixer(page).getByRole('button', { name: 'Iris', exact: true }).click();
+  await previewShown(page);
+  await page.screenshot({ path: test.info().outputPath('mixer.png') });
+  await expect(mixer(page).getByLabel('Name')).toHaveValue('The Hill, my version');
+  await mixer(page).getByLabel('Name').fill('Evening prayer');
+  await useIt(page);
+  const mine = await saved();
+  expect(mine.name).toBe('Evening prayer');
+  expect(mine.generated).toMatchObject({ shade: 'gothic', symbol: scene.generated!.symbol });
+  expect(mine.generated).not.toHaveProperty('preset');
+  expect((await list()).find((m) => m.id === scene.id)).toMatchObject({ generated: scene.generated });
+
+  // It is the first of the list from now on. A mix that would be lost is asked about.
+  await openPicker(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
+  await expect(
+    page.getByRole('region', { name: 'Your own' }).getByRole('button', { name: 'Evening prayer' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Make your own', exact: true }).click();
+  await previewShown(page);
+  await layer(page, 'Particles');
+  await mixer(page).getByRole('button', { name: 'No particles' }).click();
+  await page.keyboard.press('Escape');
+  await expect(mixer(page).getByRole('alert')).toHaveText('Leave without keeping this mix?');
+  await mixer(page).getByRole('button', { name: 'Keep mixing' }).click();
+  await layer(page, 'Pattern');
+  await mixer(page).getByRole('button', { name: 'Rings on water', exact: true }).click();
+  await mixer(page).getByLabel('How it blends').selectOption({ label: 'Screen' });
+  await previewShown(page);
+  await useIt(page);
+  const made = await saved();
+  expect(made.generated).toMatchObject({ field: 'haze', shape: 'rings', shapeBlend: 'screen' });
+  expect(made.generated).not.toHaveProperty('dust');
+  expect(made.name).toMatch(/, Lapis$/);
 });
 
 test('a screen drawing with WebGPU moves it too', async ({ context }) => {
