@@ -92,6 +92,14 @@
   }
 }
 .decks-look .at-present {
+  --chassis: #131314;
+  --well: #131314;
+  --panel: #1e1f20;
+  --surface: #333537;
+  --surface-active: #3a3d41;
+  --line-strong: #5f6368;
+  --muted: #a5a9ad;
+  --hover: rgba(227, 227, 227, 0.1);
   --bg: #131314;
   --bg2: #1e1f20;
   --bg3: #282a2c;
@@ -131,8 +139,13 @@
 .decks-look :is(.menu-list, .dialog, [role="dialog"]) {
   box-shadow: 0 4px 16px rgba(60, 64, 67, 0.28);
 }
-.decks-look .danger-text {
-  color: var(--red);
+.decks-look :is(.menu-list, .ctx-menu) > button.danger-text:is(button, :hover, :focus) {
+  color: var(--red) !important;
+}
+.decks-look button.danger {
+  border-color: transparent;
+  background: #b3261e;
+  color: #fff;
 }
 .decks-look .slide-pic {
   background: #fff;

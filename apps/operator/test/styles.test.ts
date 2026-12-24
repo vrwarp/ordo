@@ -71,4 +71,14 @@ describe('Decks’ look (design/31), light and dark', () => {
     check('#ffffff', 'accent2');
     expect(low).toEqual([]);
   });
+
+  it('presenting is dark whatever the computer is set to: words read on every surface of its own', () => {
+    const at = new Map(
+      [...look.match(/\.decks-look \.at-present \{([^}]*)\}/)![1]!.matchAll(/--([\w-]+):\s*(#\w{6});/g)].map(
+        (x) => [x[1]!, x[2]!],
+      ),
+    );
+    for (const bg of ['bg', 'bg2', 'bg3', 'bg4', 'surface', 'surface-active', 'panel', 'well'])
+      expect(contrast(at.get('fg')!, at.get(bg)!), bg).toBeGreaterThanOrEqual(4.5);
+  });
 });
