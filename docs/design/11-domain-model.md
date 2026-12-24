@@ -538,7 +538,7 @@ file: notes, timing, transition, cues, sound and provenance stay on the stand-in
 **The model** (`prerender.ts`, pure, no drawing; the hub cannot import the renderer, so what needs it is passed
 in):
 
-- `PRERENDER_ON` (true since B1, 0.13.0): the one switch every pre-render path reads (design/29 §4); `PRERENDER_VERSION` (1) and
+- `PRERENDER_ON` (true since B1, 0.13.0): the one switch every pre-render path reads (design/29 §4); `PRERENDER_VERSION` (2 since the even-outline fix, owner 2026-12-24; 1 before) and
   `FALLBACK_FACES_DIGEST` (the default face and the script fallbacks) are part of every key. Two more constants
   (sub-wave 3, both false): `PRERENDER_ANCHORED` is the one gate Q24.a flips (a heavy slide with something that
   moves in it: `easyPlan` then ignores anchors and `planRecord` writes `liveSet`), and `PRERENDER_FILES` is the one
