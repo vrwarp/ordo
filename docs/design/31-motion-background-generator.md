@@ -791,20 +791,21 @@ Findings that change the design:
 ### 12.2 Ten times the variety
 
 The owner liked the first page and asked for ten times as many variations of every option
-(2026-12-24). The second version has them, still outside the repository:
+(2026-12-24), then for much larger lists of shadows, shapes, lights and particles. The page has
+them, still outside the repository:
 
 | Option                    | First page | Now |
 | ------------------------- | ---------- | --- |
-| Scenes                    | 6          | 75  |
+| Scenes                    | 6          | 74  |
 | Palettes                  | 6          | 60  |
-| Shadow patterns           | 4          | 48  |
+| Shadow patterns           | 4          | 202 |
 | Blend modes, any layer    | 2          | 26  |
-| Particles                 | 2          | 23  |
+| Particles                 | 2          | 57  |
 | Grace notes               | 2          | 20  |
 | Symbols                   | 1          | 22, each in 13 styles |
-| Lights, as a choice       | None       | 34  |
-| Grounds, shapes, mirrors  | None       | 10, 20, 10 |
-| Finishes                  | None       | 14  |
+| Lights, as a choice       | None       | 107 |
+| Grounds, shapes, mirrors  | None       | 10, 107, 10 |
+| Finishes                  | None       | 15  |
 | Song sections, hymns      | 4, 1       | 10, 10 |
 
 Quality tiers stay at three, and so do the shadows a symbol casts (none, ground, ground and air).
@@ -818,7 +819,10 @@ What it adds to the design:
 - **Variety comes from parts, not presets.** A scene is a dozen names and a few numbers, so the
   `GeneratorSpec` of §6 should store option names and not a scene kind.
 - **Long lists need pictures and a live try-out.** The page can show the current background with up
-  to 25 options at once. It draws the same number of pixels as one background.
+  to 25 options at once. It draws the same number of pixels as one background. Past about 30
+  options a list also needs named groups, buttons that jump to them, and a search that knows the
+  group names. The renderer keeps at most about 220 compiled shaders and drops the ones unused for
+  longest.
 - **All 26 modes can be made safe, but not all are useful.** The modes rejected in §4.5 are there to
   be judged. The burns and the contrast modes had to be weakened, or they crushed the picture to
   black. Invert acts only inside the shape.
@@ -826,8 +830,10 @@ What it adds to the design:
   boat, the ground) too much like CGI. Adding timber, briar and rough ground made better CGI, not a
   better background. Two things worked. One is to draw less: soft edges, no visible ground surface,
   shapes half lost in the light. The other is a **finish**, a last pass that redraws the whole
-  picture in a few tones, as cut paper, ink wash or a woodcut would. A picture that is plainly made
-  does not have to pass for real.
+  picture. It can blur it into haze, or cut it into a few tones, as paper, ink wash or a woodcut
+  would. The owner tried cut paper and preferred **haze**, so the literal scenes use it.
+- **Particles need ways to move, not only shapes.** The first list only rose, fell or drifted. It
+  now also has fields that turn round a centre, stream out of the light, or gather into it.
 - **A finish needs whole shapes.** A cross drawn to fade into haze breaks up when it is cut into flat
   tones, so shapes must know when a finish is on. The finish runs after the layers and before the
   grain, and it keeps to the luminance ceiling.
@@ -835,7 +841,7 @@ What it adds to the design:
   wheel took 13 seconds a turn and felt hurried; it now takes 46.
 - **The rules hold across the lists.** With each option at full light, the highest luminance sampled
   was 0.177 against the ceiling of 0.18. The same moment always gave the same picture, and no phase
-  wrap changed more than the moments beside it. At verse level, 71 of the 75 scenes are at least
+  wrap changed more than the moments beside it. At verse level, 70 of the 74 scenes are at least
   two-thirds dark; Living Water is the brightest, at 59 %.
 
 These checks sampled each option by itself, not every combination. **Both G0 gates are still
