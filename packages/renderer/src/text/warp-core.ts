@@ -546,7 +546,14 @@ function applyAffine(ctx: Ctx2D, m: Affine): void {
  * lose its joins): each word with its following spaces, placed where the whole run puts it (from the run's right end
  * for a right-to-left run, whose first word is its rightmost), turned with a path or mapped by its strip.
  */
-function drawWords(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, map: LineMap, full: number): void {
+function drawWords(
+  ctx: Ctx2D,
+  g: PlannedGlyphs,
+  pass: GlyphPass,
+  map: LineMap,
+  full: number,
+  raw = false,
+): void {
   const rtl = g.dir === 'rtl';
   for (const w of g.text.matchAll(WORD)) {
     const text = w[0];
@@ -558,6 +565,7 @@ function drawWords(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, map: LineMap, 
     const m = map.path ? pathAffine(map, x0 + width / 2, width, g.y) : stripAffine(map, x0, x0 + width);
     if (!m) continue;
     ctx.save();
+    unhinted(ctx, raw);
     applyAffine(ctx, m);
     put(ctx, text, x0, g.y, pass);
     ctx.restore();
@@ -667,7 +675,9 @@ function cutsOf(
 ): Cut[] {
   // BT1: keyed by the run's spacing too (the passes set it from the run: a run drawn again under another spacing would
   // reuse stale cuts). The plan's value, not the context's, which does not always read back (`inkOf`).
-  const key = spaced ? `${scale} ${ctx.font} ${g.spacing}` : `${scale} ${ctx.font}`;
+  // Keyed by the context's text rendering too (belt and braces: every caller measures under its caller's setting,
+  // never the unhinted one, `unhinted`), so cuts measured under one setting are never read under another.
+  const key = `${scale} ${ctx.font} ${renderingOf(ctx)}${spaced ? ` ${g.spacing}` : ''}`;
   let byScale = cutCache.get(g);
   const hit = byScale?.get(key);
   if (hit) return hit;
@@ -737,12 +747,21 @@ function offCanvas(ctx: Ctx2D, map: LineMap, x0: number, x1: number, pad: number
  * letter's edges moved up to a pixel past the unhinted outline's and stretched with the slice, so a 2 px outline was
  * cut there. Drawn with `textRendering = 'geometricPrecision'` (no hinting in Chromium), the slices follow the glyph
  * outline whatever the machine asks; where the context has no such property (another browser, a test double), as before.
- * Each grapheme is placed at its own measured place, so its advance is never read back from the unhinted draw; a run
- * drawn whole (an affine preset, a coarse run) keeps its hinting, its graphemes placed by the canvas.
- * Set inside the painter's `save()` (the caller's `restore()` puts it back).
+ * Each grapheme is placed at its own measured place, so its advance is never read back from the unhinted draw: set
+ * only around the raster of a slice or word (inside its own `save()`, the `restore()` after it puts it back), never
+ * while the run is measured (its width, its cuts `cutsOf`, a glyph's advance check `glyphContours`). Chromium's
+ * measureText follows `textRendering` on some versions (CI's Chromium 153; this machine's 158 does not): measured
+ * under it, an envelope's letters moved and its cuts, cached by run, depended on whether `warpedBox` (hinted) or the
+ * draw cut it first (golden wordart Deflate, Wave1). A run drawn whole (an affine preset, a coarse run) keeps its
+ * hinting, its graphemes placed by the canvas.
  */
-function unhinted(ctx: Ctx2D): void {
-  if ('textRendering' in ctx) (ctx as { textRendering: string }).textRendering = 'geometricPrecision';
+function unhinted(ctx: Ctx2D, on: boolean): void {
+  if (on && 'textRendering' in ctx) (ctx as { textRendering: string }).textRendering = 'geometricPrecision';
+}
+
+/** The context's text rendering, '' where it has none (`cutsOf`'s key). */
+function renderingOf(ctx: Ctx2D): string {
+  return 'textRendering' in ctx ? String((ctx as { textRendering: unknown }).textRendering) : '';
 }
 
 /** One run drawn warped (see the module comment), or false when it cannot be (the caller draws it plain). */
@@ -752,11 +771,12 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const coarse = wp.graphemes > WARP_LIMITS.graphemes || wp.runs > WARP_LIMITS.runs;
   // An affine area is exact with one matrix a run (and costs what plain text costs).
   const whole = coarse || wp.arcs.mode === 'affine';
-  // CI run 51530483735: a grapheme drawn in slices (an envelope) is drawn unhinted, as its glyph outline is mapped.
-  if (!whole && !map.path) unhinted(ctx);
+  // CI run 51530483735: a grapheme drawn in slices (an envelope) is drawn unhinted, as its glyph outline is mapped;
+  // measured under the caller's setting (`unhinted`).
+  const raw = !whole && !map.path;
   const full = ctx.measureText(g.text).width;
   if (!whole && (g.dir === 'rtl' || JOINING.test(g.text))) {
-    drawWords(ctx, g, pass, map, full);
+    drawWords(ctx, g, pass, map, full, raw);
     return true;
   }
   // Judge-40 D: an outline pass strokes the glyph outlines in the box's space (an even width), where they are at hand.
@@ -829,6 +849,7 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
       // shows) takes the outline's colour at the glow's alpha: the blur is the glow's colour (`shadowColor`), and the
       // body under the outline no longer shows its seams in a second colour.
       if (pass === 'glowOutline' && g.outline?.glow) ctx.strokeStyle = g.outline.glow;
+      unhinted(ctx, raw);
       applyAffine(ctx, m);
       if (n > 1) {
         ctx.beginPath();

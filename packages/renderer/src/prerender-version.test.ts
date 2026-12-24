@@ -579,7 +579,14 @@ const RECORDED = {
   // pixel counts before and after. On a Linux machine whose fontconfig hints (Ubuntu's default, slight), such a
   // grapheme of a picture stored before draws up to about a pixel apart from a fresh draw; runs drawn whole (affine
   // presets), path presets and flat text are as before. Recorded on d/outline.
-  digest: 'ffcb4bf9cfa2598a3042abc909909d3e170b134d4a97807d8a68be8a9592bd9b',
+  // Judge-40 D, the unhinted setting for the raster only (PRERENDER_VERSION unchanged here: its raise to 2 is d/pver's):
+  // text/warp-core.ts measures an envelope run (its width, its letter cuts, a glyph's advance check) under the caller's
+  // text rendering and sets 'geometricPrecision' only around each slice's or word's fillText/strokeText; the cuts'
+  // cache is keyed by the text rendering too (warp-unhinted-measure.test.ts). Where measureText ignores textRendering
+  // (this machine's Chromium 158) same pixels: outline-fx's measures and the golden wordart cells are unchanged. Where
+  // it follows it (CI's Chromium 153) an envelope's letters are placed by their hinted advances again, as the Boxed
+  // look's box measures them, whichever cut the run first. Recorded on d/umeasure.
+  digest: '18b9e45e831439309be8e65faf7e653f7d09d2f4a92149e848cc5a1a68a91d6c',
 };
 
 /** The source without comments and layout. */
