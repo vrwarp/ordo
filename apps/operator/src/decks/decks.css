@@ -492,3 +492,25 @@
     min-width: 44px;
   }
 }
+/* A tablet: under its taller top bar. On its side the comments stand where the slide's settings are; upright they
+   take the settings' place below, so the slide is seen whole. */
+@media (pointer: coarse) {
+  .comments-panel {
+    top: 57px;
+  }
+}
+@media (pointer: coarse) and (width >= 1000px) {
+  .app.decks .editor:has(> .comments-panel) {
+    grid-template-columns: 240px minmax(0, 1fr) 340px;
+  }
+}
+@media (pointer: coarse) and (width < 1000px) and (orientation: portrait) {
+  .comments-panel {
+    top: auto;
+    left: 0;
+    width: auto;
+    height: 42%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
