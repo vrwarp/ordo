@@ -19,7 +19,7 @@ describe('look visibility rules', () => {
     const p = planFrame(slideLive(0), LOOK_MAIN);
     expect(p.background.key).toBe('bg|bgv|d1');
     expect(p.background.desc?.kind).toBe('video');
-    expect(p.slide.key).toMatch(/^sl\|m1\|look-main\|0\|s1\|$/);
+    expect(p.slide.key).toMatch(/^sl\|m1\|look-main\|0\|s1\|\|[0-9a-z]+$/);
     expect(p.slide.fadeMs).toBe(300);
     expect(p.slideCue).toBe(0);
     expect(p.clearColor).toEqual(LOOK_MAIN.clearColor);
@@ -94,7 +94,7 @@ describe('look visibility rules', () => {
     const p = planFrame(slideLive(0), LOOK_STAGE);
     expect(p.slide.fadeMs).toBe(0);
     expect(p.slide.desc?.nextSlide?.id).toBe('s2');
-    expect(p.slide.key.endsWith('|s2')).toBe(true);
+    expect(p.slide.key).toMatch(/\|s2\|[0-9a-z]+\.[0-9a-z]+$/);
   });
 
   it('authored look draws nothing for an empty slide', () => {
@@ -124,6 +124,45 @@ describe('look visibility rules', () => {
     const edited = { ...LOOK_MAIN, clearColor: { r: 1, g: 2, b: 3, a: 1 } };
     const b = planFrame(slideLive(0), edited, { lookSig: lookSignature(edited, 1920, 1080) });
     expect(a.slide.key).not.toBe(b.slide.key);
+  });
+});
+
+describe('a live text fix (slide.editText) is drawn by a screen that already drew the slide', () => {
+  /** `s` with the text of the slide of cue `i` replaced, as the reducer's fix leaves it (a new slide object). */
+  const fixed = (s: ReturnType<typeof slideLive>, i: number, text: string) => {
+    const c = s.cues[i]!;
+    const r = s.resolved!;
+    const p = r.presentations[c.presentationId!]!;
+    const sections = p.sections.map((sec) => ({
+      ...sec,
+      slides: sec.slides.map((sl) =>
+        sl.id !== c.slideId
+          ? sl
+          : { ...sl, objects: sl.objects.map((o) => (o.type === 'text' ? { ...o, text } : o)) },
+      ),
+    }));
+    return { ...s, resolved: { ...r, presentations: { ...r.presentations, [p.id]: { ...p, sections } } } };
+  };
+
+  it('the slide key changes with the words of the slide, so its prepared picture is not reused', () => {
+    const before = slideLive(0);
+    const after = fixed(before, 0, 'Amazing Grace, how sweet');
+    expect(planFrame(after, LOOK_MAIN).slide.desc?.slide).not.toEqual(
+      planFrame(before, LOOK_MAIN).slide.desc?.slide,
+    );
+    expect(planFrame(after, LOOK_MAIN).slide.key).not.toBe(planFrame(before, LOOK_MAIN).slide.key);
+    // the same words again are the same key: a screen that reloads keeps what it prepared
+    expect(planFrame(fixed(before, 0, 'Amazing Grace, how sweet'), LOOK_MAIN).slide.key).toBe(
+      planFrame(after, LOOK_MAIN).slide.key,
+    );
+  });
+
+  it('a look that draws the next slide follows a fix of the next slide; one that does not keeps its key', () => {
+    const before = slideLive(0);
+    const after = fixed(before, 1, 'fixed next words');
+    expect(planFrame(before, LOOK_STAGE).slide.desc?.nextSlide).toBeDefined();
+    expect(planFrame(after, LOOK_STAGE).slide.key).not.toBe(planFrame(before, LOOK_STAGE).slide.key);
+    expect(planFrame(after, LOOK_MAIN).slide.key).toBe(planFrame(before, LOOK_MAIN).slide.key);
   });
 });
 

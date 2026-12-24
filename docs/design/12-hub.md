@@ -699,15 +699,21 @@ same bytes, each verified against the id and its length on every read. Everythin
   polled once more (two `setImmediate` hops): a GO pressed during the apply reaches its socket while the loop is
   held, and is read and applied by that poll before the second write, not behind it (measured at 20 MiB with real
   sockets, a GO 10 ms after the take-over: applied 288 ms after its press with the write beside the apply, 223-261 ms
-  after: the apply's own time and nothing more). An event whose write fails (the data folder's disk is full) is not
-  applied: every event is one transaction, the state and the copy it had are put back before the error reaches the
-  caller, nothing is sent, and the next event follows with no gap in the seq (a failed goLive leaves the old
-  service running; the operator's adopt that cannot be written is refused and the hub keeps its own state). The two
-  callers that no client waits for catch it too, because an exception out of a timer or a message handler ends the live
-  process (`main.ts`) in the middle of a service: the loop's auto-advance leaves the cue where it is, logs it (the first
-  failure and then one in 30) and sends the same advance again after `ADVANCE_RETRY_MS` (2 s: never at once, the
-  advance being overdue), and `applyHubEvent` (the library's `prerender.add`) applies nothing and warns, the picture
-  staying in the library and the slide drawn live.
+  after: the apply's own time and nothing more). An event whose write fails (the data folder's disk is full) is
+  applied all the same ([ADR 0019](../adr/0019-full-disk-live-in-memory.md), prd/08; until 0.16.0 it was not, and a
+  full disk stopped every key): the state goes on in memory, the delta is sent, the caller gets its seq, and
+  `LiveService.storage()` says that what is saved is behind (`GET /health` `liveSaved: false`, the operator's
+  `health.summary` `hub.unsaved`, a red banner on the live view). Each later event's transaction then writes a
+  snapshot of the state as it is before its own journal row, and the snapshot tick writes one without waiting for an
+  event: what is saved is whole again with the first transaction that commits, and never a journal with a gap (a
+  restart meanwhile restores the last saved state; the replay stops at a missing seq). A goLive, an End service and
+  the operator's adopt follow the same rule. Nothing of this raises out of a timer or a message handler (an exception
+  there ends the live process, `main.ts`, in the middle of a service): the loop's auto-advance advances in memory, and
+  keeps its retry after `ADVANCE_RETRY_MS` (2 s: never at once, the advance being overdue) for anything else `apply`
+  might raise; `applyHubEvent` (the library's `prerender.add`) applies the picture in memory the same way.
+  A start with the disk full comes up too: the job queue's tidying (`JobQueue.start`: jobs left running are queued
+  again, old rows go) and the start of a queued job log a write that fails and try again every `JOBS_RETRY_MS` (30 s),
+  where they used to throw out of the library process's start, which the supervisor then restarted for ever.
 - **The snapshot** (at every goLive, End service and adopt, and every 5 s while the service changes) is the state
   without its copy and without its cue list, ending `,"cuesId":"<id>","resolvedId":"<id>"}`: a few kilobytes at any
   size. The cue list (about 360 bytes a cue: 3.1 MB at 20 MiB) is built once at the goLive and never changes, so it

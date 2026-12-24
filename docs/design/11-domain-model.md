@@ -712,6 +712,11 @@ the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
   goes live, a click-start one on F8); playlist audio otherwise plays on under slides.
   `clear('slide')` also clears the slide's video and sound. onEnd works as for media cues,
   because `cueIndex` is the slide's own cue.
+- A video or image item of the playlist takes the screen: its GO puts it on the media layer and clears the
+  slide layer (0.16.1). The slide before it used to stay underneath, covered only where a look shows the media
+  layer: it stayed on a lobby or stream look that hides the layer and on the Stage as the current slide, and it
+  came back on the audience screen when a video set to end in black ended. An audio item changes nothing on
+  screen, as before. The Stage's "Next" looks ahead from the item on the media layer (`nextText`).
 - At goLive these clips and sounds are optional: one that is missing, still processing or
   failed is left out with a `degraded` note, and the slide shows its poster. So is the own
   background of a PowerPoint slide (`Slide.pptx` set: the importer makes a looping, muted

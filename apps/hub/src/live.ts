@@ -46,6 +46,11 @@ export type Origin =
  * A goLive's delta also names its copy: the bytes of `event.resolved` as the live service holds them (UTF-8
  * JSON) and their SHA-256, so a listener that sends the delta never serialises the copy (design/29 §2.3 M2).
  */
+/**
+ * Whether a restart would bring back the state in memory (ADR 0019): not while a write of it failed (the data
+ * folder's disk is full) and has not succeeded since.
+ */
+export type LiveStorage = { ok: true } | { ok: false; since: number; error: string };
 export type DeltaListener = (d: {
   seq: number;
   fromSeq: number;
@@ -243,8 +248,14 @@ export class LiveService {
   private snapshotTimer?: NodeJS.Timeout;
   private advanceTimer?: NodeJS.Timeout;
   private advanceKey = '';
-  /** Auto-advances in a row whose write failed (reset by one that was written). */
+  /** Auto-advances in a row that could not be applied (reset by one that was). */
   private advanceFailures = 0;
+  /**
+   * Set while what is saved is behind the state in memory (ADR 0019): a write failed (the data folder's disk is
+   * full) and the event was applied all the same. `since` is the first failure's time, `error` the last one's.
+   */
+  private unsaved?: { since: number; error: string; failures: number };
+  private storageListeners: ((s: LiveStorage) => void)[] = [];
   private queue: Promise<unknown> = Promise.resolve();
   /** goLives in arrival order among themselves, each entering `queue` once prepared (design/29 M8). */
   private goLiveChain: Promise<unknown> = Promise.resolve();
@@ -324,10 +335,53 @@ export class LiveService {
   onState(fn: StateListener): void {
     this.stateListeners.push(fn);
   }
+  /** Called when the live state stops being saved, and when it is saved again (`storage`). */
+  onStorage(fn: (s: LiveStorage) => void): void {
+    this.storageListeners.push(fn);
+  }
+
+  /**
+   * Whether a restart now would bring back the state in memory (ADR 0019). Not ok: a write failed and the service
+   * went on in memory; every event and every snapshot tick tries again.
+   */
+  storage(): LiveStorage {
+    return this.unsaved ? { ok: false, since: this.unsaved.since, error: this.unsaved.error } : { ok: true };
+  }
+
+  /** A write failed and the state went on in memory: say so (the first failure and then one in 30 are logged). */
+  private markUnsaved(e: unknown, what: string): void {
+    const error = (e as Error)?.message ?? String(e);
+    const first = !this.unsaved;
+    this.unsaved = {
+      since: this.unsaved?.since ?? Date.now(),
+      error,
+      failures: (this.unsaved?.failures ?? 0) + 1,
+    };
+    // the snapshot tick tries again whether or not anything else changes
+    this.dirty = true;
+    if (first || this.unsaved.failures % 30 === 0)
+      this.log.error(
+        { err: error, what, seq: this.state.seq, failures: this.unsaved.failures },
+        'the live state could not be saved (is the disk full?); the service goes on in memory and the write is tried again',
+      );
+    if (first) for (const l of this.storageListeners) l(this.storage());
+  }
+
+  /** What is saved is the state in memory again. */
+  private markSaved(): void {
+    if (!this.unsaved) return;
+    this.log.info(
+      { seq: this.state.seq, failures: this.unsaved.failures, forMs: Date.now() - this.unsaved.since },
+      'the live state is saved again',
+    );
+    this.unsaved = undefined;
+    for (const l of this.storageListeners) l(this.storage());
+  }
 
   start(): void {
     this.restore();
-    // Copies nothing names any more (an older run's, a torn write's) go once at start.
+    // Copies nothing names any more (an older run's, a torn write's) go once at start. With the disk full they stay
+    // (`collect` warns and raises nothing): a hub restarted then still starts, and still runs the service (ADR 0019).
     if (this.byRef) this.collect();
     this.snapshotTimer = setInterval(() => this.snapshot(), this.opts.snapshotIntervalMs);
     this.snapshotTimer.unref();
@@ -509,33 +563,41 @@ export class LiveService {
       return;
     }
     try {
-      this.db.transaction(() => {
-        const text = this.snapshotText();
-        const cur = this.db.prepare(`SELECT seq FROM live_snapshot WHERE id = 1`).get() as
-          | { seq: number }
-          | undefined;
-        const rotated = !!cur && cur.seq !== this.state.seq;
-        if (cur && cur.seq !== this.state.seq) {
-          this.db
-            .prepare(
-              `INSERT INTO live_snapshot_prev (seq, json, saved_at) SELECT seq, json, saved_at FROM live_snapshot WHERE id = 1`,
-            )
-            .run();
-          this.db
-            .prepare(
-              `DELETE FROM live_snapshot_prev WHERE rowid NOT IN (SELECT rowid FROM live_snapshot_prev ORDER BY rowid DESC LIMIT ?)`,
-            )
-            .run(SNAPSHOTS_PREV_KEEP);
-        }
-        this.db
-          .prepare(`INSERT OR REPLACE INTO live_snapshot (id, seq, json, saved_at) VALUES (1, ?, ?, ?)`)
-          .run(this.state.seq, text, Date.now());
-        if (rotated || this.byRef) this.collect();
-      })();
+      this.writeSnapshot();
       this.dirty = false;
+      // The snapshot is the whole state: whatever the journal missed while writes failed no longer matters.
+      this.markSaved();
     } catch (e) {
-      this.log.error({ err: (e as Error).message }, 'live snapshot failed');
+      if (this.unsaved) this.markUnsaved(e, 'snapshot');
+      else this.log.error({ err: (e as Error).message }, 'live snapshot failed');
     }
+  }
+
+  /** The snapshot's write, in a transaction of its own (a savepoint inside another): throws when it cannot be made. */
+  private writeSnapshot(): void {
+    this.db.transaction(() => {
+      const text = this.snapshotText();
+      const cur = this.db.prepare(`SELECT seq FROM live_snapshot WHERE id = 1`).get() as
+        | { seq: number }
+        | undefined;
+      const rotated = !!cur && cur.seq !== this.state.seq;
+      if (cur && cur.seq !== this.state.seq) {
+        this.db
+          .prepare(
+            `INSERT INTO live_snapshot_prev (seq, json, saved_at) SELECT seq, json, saved_at FROM live_snapshot WHERE id = 1`,
+          )
+          .run();
+        this.db
+          .prepare(
+            `DELETE FROM live_snapshot_prev WHERE rowid NOT IN (SELECT rowid FROM live_snapshot_prev ORDER BY rowid DESC LIMIT ?)`,
+          )
+          .run(SNAPSHOTS_PREV_KEEP);
+      }
+      this.db
+        .prepare(`INSERT OR REPLACE INTO live_snapshot (id, seq, json, saved_at) VALUES (1, ?, ?, ?)`)
+        .run(this.state.seq, text, Date.now());
+      if (rotated || this.byRef) this.collect();
+    })();
   }
 
   /**
@@ -1261,12 +1323,16 @@ export class LiveService {
     return c.row;
   }
 
+  /**
+   * Apply an event: reduce, journal, broadcast. A full disk never stops the service (prd/08, ADR 0019): when the
+   * write fails the event is applied in memory all the same and sent to every screen, `storage()` says that what is
+   * saved is behind, and the write is tried again. While it is behind the journal has a gap, so the next event's
+   * transaction first writes a snapshot of the state as it is then (whole again, or unchanged); the snapshot tick
+   * does the same without waiting for an event. A restart meanwhile comes back at the last state that was saved,
+   * and the operator's PC, which has the newer one, hands it back (design/17).
+   */
   apply(event: LiveEvent, id?: string, prepared?: { id: string; json: Uint8Array }): number {
     const fromSeq = this.state.seq;
-    // An event whose write fails (the disk is full) is not applied: the state and the copy it had are put back, the
-    // caller gets the error, nothing is sent, and the next event follows `fromSeq` with no gap. The whole write is one
-    // transaction (the journal row, the copy's rows and the snapshot), so nothing of a failed event is half-saved.
-    const prev = { state: this.state, copy: this.copy };
     this.state = reduce(this.state, event);
     const seq = this.state.seq;
     if (event.k === 'goLive')
@@ -1275,7 +1341,9 @@ export class LiveService {
     // A goLive is journalled by name (its copy is in the rows, written in the same transaction as the journal row
     // and the snapshot: a snapshot never names a copy that is not there); every other event is its small self.
     const copy = event.k === 'goLive' && this.byRef ? this.resolvedCopy() : undefined;
+    const behind = !!this.unsaved;
     const write = () => {
+      if (behind) this.writeSnapshot();
       if (copy) this.writeRows(copy, true);
       this.db
         .prepare(
@@ -1289,14 +1357,13 @@ export class LiveService {
         );
       if (seq % 500 === 0) this.db.prepare(`DELETE FROM live_journal WHERE seq < ?`).run(seq - JOURNAL_KEEP);
       this.dirty = true;
-      if (event.k === 'goLive' || event.k === 'endService') this.snapshot(true);
+      if (!behind && (event.k === 'goLive' || event.k === 'endService')) this.snapshot(true);
     };
     try {
       this.db.transaction(write)();
+      this.markSaved();
     } catch (e) {
-      this.state = prev.state;
-      this.copy = prev.copy;
-      throw e;
+      this.markUnsaved(e, event.k);
     }
     for (const l of this.deltaListeners) l({ seq, fromSeq, event, id, ...(copy ? { copy } : {}) });
     this.scheduleAdvance();
@@ -1322,11 +1389,12 @@ export class LiveService {
       };
     }
     const seq = Math.max(st.seq, hub.seq + 1);
-    const prevCopy = this.copy;
     this.state = { ...st, seq };
     this.copy = undefined;
-    // The adopted copy is named (one serialisation), its rows, the journal row and the snapshot in one transaction;
-    // when it cannot be written the hub keeps the state it had (and the operator, told so, keeps its own).
+    // The adopted copy is named (one serialisation), its rows, the journal row and the snapshot in one transaction.
+    // When it cannot be written (the disk is full) the state is adopted in memory all the same, as an event is
+    // (ADR 0019): the operator's state is the service, and a hub that refused it would leave the PC carrying the
+    // service for as long as the disk stays full.
     try {
       this.db.transaction(() => {
         if (this.byRef && this.state.mode === 'live') this.resolvedCopy();
@@ -1335,16 +1403,12 @@ export class LiveService {
             `INSERT OR REPLACE INTO live_journal (seq, at, cmd_id, kind, event_json) VALUES (?, ?, ?, 'adopt', ?)`,
           )
           .run(seq, this.now(), null, JSON.stringify({ k: 'adopt', fromSeq: hub.seq, force }));
-        this.snapshot(true);
+        this.writeSnapshot();
       })();
+      this.dirty = false;
+      this.markSaved();
     } catch (e) {
-      this.state = hub;
-      this.copy = prevCopy;
-      this.log.error(
-        { err: (e as Error).message },
-        'could not write the operator state; the hub keeps its own',
-      );
-      return { ok: false, reason: 'the hub could not save the state' };
+      this.markUnsaved(e, 'adopt');
     }
     this.log.info({ fromSeq: hub.seq, seq, force }, 'adopted operator state');
     for (const l of this.stateListeners) l(this.state);
@@ -1415,11 +1479,11 @@ export class LiveService {
 
   /**
    * The auto-advance timer fired: send the loop's next `go` unless the state moved on. A write that fails (the data
-   * folder's disk is full) has already put the state back and throws out of `apply`; out of a timer's callback that
-   * would be an uncaught exception, which the live process answers with a restart (main.ts), in the middle of a
-   * service. So it is caught here: the cue stays where it is, and the same advance is tried again after
-   * ADVANCE_RETRY_MS (never at once: the cue is overdue, so a timer armed again from the state would fire in a loop).
-   * The first failure and then one in 30 are logged.
+   * folder's disk is full) does not stop it: `apply` advances in memory (ADR 0019). Anything else `apply` raises
+   * would be an uncaught exception out of a timer's callback, which the live process answers with a restart
+   * (main.ts), in the middle of a service. So it is caught here: the cue stays where it is, and the same advance is
+   * tried again after ADVANCE_RETRY_MS (never at once: the cue is overdue, so a timer armed again from the state
+   * would fire in a loop). The first failure and then one in 30 are logged.
    */
   private advanceDue(next: { dueAt: number; target: number }, key: string): void {
     this.advanceKey = '';
@@ -1438,7 +1502,7 @@ export class LiveService {
       if (this.advanceFailures++ % 30 === 0)
         this.log.error(
           { err: (e as Error).message, cue: next.target, failures: this.advanceFailures },
-          'the loop could not advance: the write failed; the cue stays and the advance is tried again',
+          'the loop could not advance; the cue stays and the advance is tried again',
         );
       this.advanceKey = key;
       this.armAdvance(next, key, ADVANCE_RETRY_MS);

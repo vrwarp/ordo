@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_THEME, type Presentation, type TextObject, lyricSlide } from '@ordo/domain';
+import { hotfixedSections } from '../src/lib/liveHotfix.ts';
+
+/*
+ * End service saves the live text fixes (ADR 0015) to the library. The stored text object is edited as typing
+ * the fix would edit it, so coloured words stay where they were and numbering and bullets are kept (stress test
+ * of 0.15.0, bug 2b: the save replaced the text under the old runs and dropped the paragraph styles).
+ */
+
+const RED = { r: 1, g: 0, b: 0, a: 1 };
+
+function pres(text: string, over: Partial<TextObject> = {}): Presentation {
+  const sl = lyricSlide(text, DEFAULT_THEME);
+  const o = { ...(sl.objects[0] as TextObject), id: 't', ...over };
+  return {
+    id: 'p',
+    rev: 3,
+    title: 'Song',
+    kind: 'song',
+    meta: { tags: [] },
+    sections: [{ id: 's', label: 'V1', short: 'V1', slides: [{ ...sl, id: 'sl', objects: [o] }] }],
+    arrangements: [],
+    archived: false,
+  };
+}
+const textOf = (sections: Presentation['sections']) => sections[0]!.slides[0]!.objects[0] as TextObject;
+
+describe('hotfixedSections', () => {
+  it('is null when the live copy has the stored words', () => {
+    expect(hotfixedSections(pres('one\ntwo'), pres('one\ntwo'))).toBeNull();
+  });
+
+  it('keeps a coloured word on its letters and the paragraph styles', () => {
+    const stored = pres('Jesus is Lord\nof all', {
+      runs: [{ start: 9, end: 13, color: RED }],
+      paras: [{ bullet: { char: '•' } }, { bullet: { char: '•' } }],
+    });
+    // the live copy as an older reducer left it: the new words, the runs where they were, no paragraph styles
+    const live = pres('Christ Jesus is Lord\nof all', { runs: [{ start: 9, end: 13, color: RED }] });
+    const out = textOf(hotfixedSections(stored, live)!);
+    expect(out.text).toBe('Christ Jesus is Lord\nof all');
+    expect(out.runs).toEqual([{ start: 16, end: 20, color: RED }]);
+    expect(out.paras).toEqual([{ bullet: { char: '•' } }, { bullet: { char: '•' } }]);
+  });
+
+  it('leaves every other slide and object as the library has it', () => {
+    const stored = pres('one');
+    const out = hotfixedSections(stored, pres('won'))!;
+    expect(out[0]!.slides[0]!.id).toBe('sl');
+    expect(textOf(out).style).toEqual(textOf(stored.sections).style);
+  });
+});

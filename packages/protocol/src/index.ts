@@ -253,7 +253,16 @@ export type LibraryKind =
   | 'settings'
   | 'job'
   | 'folder';
-export type HealthSummary = { t: 'health.summary'; v: 1; outputs: Record<string, OutputHealthEntry> };
+export type HealthSummary = {
+  t: 'health.summary';
+  v: 1;
+  outputs: Record<string, OutputHealthEntry>;
+  /**
+   * The hub's own state, absent while all is well. `unsaved`: the live state could not be saved since `since`
+   * (hub ms; its disk is full) and the service runs on in the hub's memory (ADR 0019).
+   */
+  hub?: { unsaved?: { since: number } };
+};
 export type Bye = { t: 'bye'; v: 1; reason: string };
 
 export type ServerMessage =

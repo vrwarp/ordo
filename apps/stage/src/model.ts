@@ -347,7 +347,11 @@ export function currentText(
  */
 export function nextText(s: LiveState, content: SlideContent | null, layout: StageLayout): StageText | null {
   if (!layout.next || s.black) return null;
-  const refIndex = content?.cueIndex ?? s.live;
+  // A video or image item on the media layer is the cue on screen: Next is what follows it, never the item itself
+  // (the reducer clears the slide under it; a slide still there is from a state saved before it did).
+  const m = s.layers.media.content;
+  const mediaLive = s.live !== undefined && m?.cueIndex === s.live && m.objectId === undefined;
+  const refIndex = mediaLive ? s.live : (content?.cueIndex ?? s.live);
   if (refIndex === undefined) {
     if (s.mode !== 'live' || s.armed === undefined) return null;
     const first = s.cues[s.armed];

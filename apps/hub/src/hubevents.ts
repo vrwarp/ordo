@@ -12,9 +12,10 @@ import type { LiveService } from './live.ts';
  * reducer ignores a key that is not in the service's `prerenderKeys` or a slide it does not have, but every event
  * costs a seq, so both are checked here first: a stray or stale message applies nothing and moves nothing.
  * Returns the seq it took, or undefined when it applied nothing. A write that fails (the data folder's disk is full)
- * applies nothing either, and raises nothing: the live process calls this from the supervisor's message handler, where
- * an exception ends the process in the middle of a service (the picture stays in the library; the service draws the
- * slide live, as it would without the picture).
+ * does not stop it: `apply` takes the picture in memory (ADR 0019). Anything else `apply` raises is caught here and
+ * applies nothing: the live process calls this from the supervisor's message handler, where an exception ends the
+ * process in the middle of a service (the picture stays in the library; the service draws the slide live, as it
+ * would without the picture).
  */
 export function applyHubEvent(
   live: LiveService,

@@ -554,8 +554,9 @@ describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
     expect(after.state.prerendered).toBeUndefined();
   });
 
-  it('applies nothing and raises nothing when the journal row cannot be written (PA1)', async () => {
+  it('takes the picture in memory and raises nothing when the journal row cannot be written (PA1, ADR 0019)', async () => {
     // The live process calls applyHubEvent from the supervisor's message handler: an exception there ends the process.
+    // A full disk does not stop the service: the picture is applied like any other event, and saved later.
     const { op, p, key } = await live();
     const { applyHubEvent } = await import('../src/hubevents.ts');
     const before = await state(op);
@@ -575,14 +576,17 @@ describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
     expect(() => {
       seq = applyHubEvent(hub!.live, ev, { warn: (_o: unknown, m?: string) => void warned.push(String(m)) });
     }).not.toThrow();
-    expect(seq).toBeUndefined();
-    expect(warned).toHaveLength(1);
-    hub!.db.exec(`DROP TRIGGER fail_journal`);
+    expect(seq).toBe(before.seq + 1);
+    expect(warned).toEqual([]);
+    expect(hub!.live.storage().ok).toBe(false);
     const after = await state(op);
-    expect(after.seq).toBe(before.seq);
-    expect(after.state.prerendered).toBeUndefined();
-    // the same picture applies once the disk is healed
-    expect(applyHubEvent(hub!.live, ev)).toBe(before.seq + 1);
+    expect(after.seq).toBe(before.seq + 1);
+    expect(after.state.prerendered).toHaveLength(1);
+    hub!.db.exec(`DROP TRIGGER fail_journal`);
+    // the same picture again is the one the service has: nothing more to apply
+    expect(applyHubEvent(hub!.live, ev)).toBeUndefined();
+    hub!.live.snapshot();
+    expect(hub!.live.storage()).toEqual({ ok: true });
   });
 
   it("still refuses a client's own prerender.add on POST /live/events and a socket (PA2)", async () => {

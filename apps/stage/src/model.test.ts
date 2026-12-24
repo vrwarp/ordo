@@ -350,6 +350,58 @@ describe('slide text', () => {
     });
   });
 
+  it('a video item is the current cue: the lyric before it is gone and Next looks past the video', () => {
+    const p = song();
+    const a = announcement();
+    const f = { hash: 'h', bytes: 1, mime: 'video/mp4', path: 'p' };
+    const resolved: ResolvedPlaylist = {
+      playlist: {
+        id: 'pl',
+        rev: 1,
+        name: 'Sunday',
+        items: [
+          { id: 'i1', kind: 'presentation', presentationId: p.id },
+          { id: 'i2', kind: 'media', mediaId: 'vid' },
+          { id: 'i3', kind: 'presentation', presentationId: a.id },
+        ],
+      },
+      presentations: { [p.id]: p, [a.id]: a },
+      media: {
+        vid: {
+          id: 'vid',
+          rev: 1,
+          name: 'Testimony',
+          tags: [],
+          kind: 'video',
+          original: f,
+          delivery: f,
+          state: 'ready',
+          loop: false,
+          isBackground: false,
+        },
+      },
+      fonts: [],
+      looks: DEFAULT_LOOKS,
+      files: [],
+      manifestId: 'm',
+    };
+    const layout = stageLayout(LOOK_STAGE);
+    let s = reduce(initialState(), { k: 'goLive', resolved });
+    s = reduce(s, { k: 'go', cueIndex: 2, at: 1000 });
+    const lyric = s.layers.slide;
+    expect(nextText(s, lyric.content, layout)).toEqual({ text: '', label: 'Next: Testimony' });
+    s = reduce(s, { k: 'next', at: 2000 });
+    expect(s.cues[s.live!]?.mediaId).toBe('vid');
+    expect(currentText(s, s.layers.slide.content, layout)).toBeNull();
+    expect(nextText(s, s.layers.slide.content, layout)).toEqual({ text: 'Welcome', label: 'Next: Welcome' });
+    // A state from before the reducer cleared the slide under a video (an older hub's snapshot): the video is
+    // still the cue the stage looks ahead from.
+    const old: LiveState = { ...s, layers: { ...s.layers, slide: lyric } };
+    expect(nextText(old, old.layers.slide.content, layout)).toEqual({
+      text: 'Welcome',
+      label: 'Next: Welcome',
+    });
+  });
   it('nothing when cleared', () => {
     const { s } = live();
     const c = reduce(s, { k: 'clear', layer: 'slide', at: 5000 });

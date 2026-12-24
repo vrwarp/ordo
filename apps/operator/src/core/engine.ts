@@ -158,6 +158,9 @@ export class CoreEngine {
   private clearTimer?: ReturnType<typeof setTimeout>;
   private endpoints = new Map<string, DualEndpoint>();
   private health: Record<string, OutputHealthEntry> = {};
+  private hubUnsaved: number | null = null;
+  /** The hub has sent a live state since this core started. */
+  private stateKnown = false;
   private lastConnected = new Map<string, boolean>();
   private everConnected = false;
   private ownCache: LiveSlice['ownCache'] = { ready: 0, total: 0, failed: 0 };
@@ -207,6 +210,7 @@ export class CoreEngine {
     cues?: unknown;
     cuesRev: number;
     health?: Record<string, OutputHealthEntry>;
+    hubUnsaved?: number | null;
     budgets?: string;
     stats?: string;
     lib?: LibraryData;
@@ -402,6 +406,8 @@ export class CoreEngine {
       this.log(connected ? 'info' : 'warn', connected ? 'hub connected' : 'hub disconnected');
       if (!connected && this.everConnected) this.recordBudget('socket', 'hub socket dropped');
       this.everConnected ||= connected;
+      // What a hub that is gone last said about its disk is no longer news; it says it again when it is back.
+      if (!connected) this.hubUnsaved = null;
       this.core.onStatus(connected);
       this.scheduleVm();
     });
@@ -426,7 +432,10 @@ export class CoreEngine {
       // A service that went live while the hub was away still needs its files on this PC.
       this.afterChange();
     });
-    h.on('state', (m) => this.core.onState(m.state));
+    h.on('state', (m) => {
+      this.stateKnown = true;
+      this.core.onState(m.state);
+    });
     h.on('delta', (m) => this.core.onDelta(m));
     h.on('ack', (m) => {
       if (m.id === 'adopt') {
@@ -442,6 +451,8 @@ export class CoreEngine {
     });
     h.on('library', (m) => this.lib.applyDelta(m));
     h.on('health', (m) => {
+      // The hub says with its health whether it could save the live state (ADR 0019).
+      this.hubUnsaved = m.hub?.unsaved?.since ?? null;
       if (this.core.authority === 'fallback') return;
       this.health = m.outputs;
       for (const [id, e] of Object.entries(m.outputs)) {
@@ -1330,11 +1341,12 @@ export class CoreEngine {
   private notice(n: LiveNotice): void {
     switch (n.kind) {
       case 'rejected': {
-        this.log('warn', `hub rejected ${n.command.k}: ${n.reason}`);
+        this.log('warn', `${n.local ? 'not sent' : 'hub rejected'} ${n.command.k}: ${n.reason}`);
         this.recordBudget('rejected', `${n.command.k}: ${n.reason}`);
         // A goLive cancelled by End service (pressed after it, design/29 M8) is what the operator asked for.
         if (n.command.k === 'goLive' && n.reason === GOLIVE_ENDED_REASON) return;
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
+        else if (n.local) this.toast(`${n.command.k} was not sent: ${n.reason}`, 'warn');
         else this.toast(`Hub refused ${n.command.k}: ${n.reason}`, 'warn');
         return;
       }
@@ -1476,6 +1488,7 @@ export class CoreEngine {
       pending: this.core.pendingCount,
       hubConnected: this.hub.connected,
       everConnected: this.everConnected,
+      stateKnown: this.stateKnown,
       hubRefused: this.hubRefused,
       ownCache: this.ownCache,
       clock: { offset: this.hub.clock.offset, rtt: this.hub.clock.rtt, fallback: this.hub.clock.fallback },
@@ -1490,6 +1503,11 @@ export class CoreEngine {
     if (this.health !== this.posted.health) {
       this.posted.health = this.health;
       vm.health = this.health;
+      any = true;
+    }
+    if (this.hubUnsaved !== (this.posted.hubUnsaved ?? null)) {
+      this.posted.hubUnsaved = this.hubUnsaved;
+      vm.hubUnsaved = this.hubUnsaved;
       any = true;
     }
     const ok = JSON.stringify(this.offline);
@@ -1549,6 +1567,7 @@ function liveSignature(l: LiveSlice, view: LiveState): string {
     l.pending,
     l.hubConnected,
     l.everConnected,
+    l.stateKnown,
     l.hubRefused,
     l.ownCache.ready,
     l.ownCache.total,
