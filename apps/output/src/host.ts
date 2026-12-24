@@ -197,6 +197,8 @@ export class OutputHost {
   private holdCtx?: CanvasRenderingContext2D | null;
   /** HOLD_BACKUP_ON: the hold's pixels as bytes, for a hold canvas that loses its context (a GPU process crash). */
   private holdBackup = new HoldBackup();
+  /** The hold canvases whose `contextlost` is listened to (one listener each). */
+  private holdWatched = new WeakSet<HTMLCanvasElement>();
   private restoredAt = 0;
   /** A device rebuild finished: the hold comes down on the rebuilt compositor's first frame copy. */
   private restoredSnapPending = false;
@@ -1041,6 +1043,7 @@ export class OutputHost {
 
   private checkHold(): void {
     const now = performance.now();
+    if (HOLD_BACKUP_ON) this.holdBackup.flush(now);
     const gap = now - this.lastHoldCheck;
     this.lastHoldCheck = now;
     // A renderer that stopped beating may be dead: cover the screen now rather than when the supervisor
@@ -1074,46 +1077,45 @@ export class OutputHost {
 
   /** The hold canvas's context; HOLD_BACKUP_ON: a canvas that loses it is replaced (`recoverHold`). */
   private holdContextOf(c: HTMLCanvasElement): CanvasRenderingContext2D | null {
-    if (HOLD_BACKUP_ON) c.addEventListener('contextlost', () => this.recoverHold(c), { once: true });
+    if (HOLD_BACKUP_ON && !this.holdWatched.has(c)) {
+      this.holdWatched.add(c);
+      c.addEventListener('contextlost', () => this.recoverHold(c));
+    }
     return holdContext(c);
   }
 
   /**
    * HOLD_BACKUP_ON: the hold canvas lost its context, and its pixels with it (a GPU process crash loses a CPU-backed
-   * canvas too). A fresh canvas takes its place, painted from the kept bytes (black with none, as a hold with no copy):
-   * a hold raised for that same crash shows the last frame, not a blank canvas.
+   * canvas too). A fresh canvas takes its place, painted from the kept bytes, and the hold goes up at once: a hold
+   * raised for that same crash shows the last frame, not a blank canvas. With no bytes kept yet (a crash within
+   * HOLD_BACKUP_SETTLE_MS of the first copy) nothing is done: the hold is the lost canvas, as before.
    */
   private recoverHold(lost: HTMLCanvasElement): void {
     if (lost !== this.opts.hold || !this.holdPainted) return;
+    // A read of the lost canvas's copy still on its way answers for a GPU that is gone.
+    this.holdBackup.lost();
+    const kept = this.holdBackup.kept;
+    if (!kept) return;
     const c = document.createElement('canvas');
     c.className = lost.className;
     c.id = lost.id;
-    // A read of the lost canvas's copy still on its way answers for a GPU that is gone.
-    this.holdBackup.lost(performance.now());
-    const kept = this.holdBackup.kept;
     // The kept picture's own size (the copy's; the CSS stretches it to the screen, and the next copy sizes it again).
-    c.width = kept?.width ?? lost.width;
-    c.height = kept?.height ?? lost.height;
+    c.width = kept.width;
+    c.height = kept.height;
     c.hidden = lost.hidden;
     const ctx = this.holdContextOf(c);
-    if (ctx) {
-      this.holdCue = -1;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, c.width, c.height);
-      if (kept) {
-        try {
-          ctx.putImageData(
-            new ImageData(kept.data as Uint8ClampedArray<ArrayBuffer>, kept.width, kept.height),
-            0,
-            0,
-          );
-          this.holdCue = this.holdBackup.keptCue;
-          this.paintHoldTestPixel(ctx, this.holdCue);
-        } catch {
-          // black, as a hold with no copy
-        }
-      }
+    if (!ctx) return;
+    try {
+      ctx.putImageData(
+        new ImageData(kept.data as Uint8ClampedArray<ArrayBuffer>, kept.width, kept.height),
+        0,
+        0,
+      );
+    } catch {
+      return;
     }
+    this.holdCue = this.holdBackup.keptCue;
+    this.paintHoldTestPixel(ctx, this.holdCue);
     this.holdCtx = ctx;
     lost.replaceWith(c);
     this.opts.hold = c;

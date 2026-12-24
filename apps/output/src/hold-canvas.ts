@@ -26,16 +26,16 @@ export function holdContext(
  * put on it. A compile-time constant read as an injected default and tested both ways; a test never edits it.
  *
  * The bytes are read off the GPU without waiting on it (`VideoFrame.copyTo`; `getImageData` on the hold canvas waited
- * 65-100 ms on the main thread for the GPU process on SwiftShader, seconds on a loaded machine), one read at a time,
- * and only when due (each read is GPU process time): a new cue's copy HOLD_BACKUP_CUE_MS after the last read at the
- * earliest, its next copy as long after that (the first may be of a fade under way), then every HOLD_BACKUP_MIN_MS.
+ * 65-100 ms on the main thread for the GPU process on SwiftShader, seconds on a loaded machine). A read is GPU process
+ * time all the same, and a GO's flip that meets one comes late (units-live "a GO to a slide not prepared" failed 5 of 5
+ * with a read at every new cue, 1 of 5 without the backup, as before it). So a cue's picture is read once, and only
+ * after the hold has shown that cue for HOLD_BACKUP_SETTLE_MS (its fade is over, and GOs in quick succession read
+ * nothing); a hold lost before that is painted from the cue before it (`keptCue` says which), black with none.
  */
 export const HOLD_BACKUP_ON = true;
 
-/** A new cue's copy is read this long after the last read at the earliest, and once more this long after it. */
-export const HOLD_BACKUP_CUE_MS = 500;
-/** While the hold shows one cue, its copy is read again this often. */
-export const HOLD_BACKUP_MIN_MS = 2000;
+/** A cue's copy is read once the hold has shown that cue this long. */
+export const HOLD_BACKUP_SETTLE_MS = 1000;
 
 /** The kept picture: RGBA bytes, opaque. */
 export type HoldPixels = {
@@ -68,14 +68,14 @@ export function holdBytesOk(data: Uint8ClampedArray): boolean {
   return true;
 }
 
+type Pending = { frame: HoldFrame; width: number; height: number; cue: number; since: number };
+
 /** The hold's picture as bytes of this process: what a lost hold canvas is painted from again. */
 export class HoldBackup<S extends HoldSource = ImageBitmap> {
   private pixels: HoldPixels | null = null;
   private cue = -1;
-  /** When the last read was asked (ms). */
-  private at = Number.NEGATIVE_INFINITY;
-  /** The kept picture is its cue's first read: the next copy of that cue is read after HOLD_BACKUP_CUE_MS. */
-  private first = false;
+  /** The newest copy of a cue not read yet, and since when the hold shows that cue. */
+  private pending: Pending | null = null;
   private busy = false;
   /** Moves on at a loss: a read asked before it answers for a GPU that is gone. */
   private gen = 0;
@@ -94,52 +94,71 @@ export class HoldBackup<S extends HoldSource = ImageBitmap> {
   }
 
   /**
-   * A copy was painted on the hold canvas (`cue` its slide cue, `now` in ms): read its bytes when due. The bitmap may
-   * be closed right after the call (the frame made of it keeps the picture).
+   * A copy was painted on the hold canvas (`cue` its slide cue, `now` in ms). Nothing is read here: the newest copy of
+   * a cue whose picture is not kept waits for `flush`. The bitmap may be closed right after the call (the frame made of
+   * it keeps the picture).
    */
   keep(b: S, cue: number, now: number): void {
-    if (this.busy) return;
-    const p = this.pixels;
-    const fresh = !p || cue !== this.cue || p.width !== b.width || p.height !== b.height;
-    if (now - this.at < (fresh || this.first ? HOLD_BACKUP_CUE_MS : HOLD_BACKUP_MIN_MS)) return;
     const { width, height } = b;
+    const p = this.pixels;
+    if (p && cue === this.cue && p.width === width && p.height === height) {
+      // The hold shows the kept cue (again): nothing to read.
+      this.drop();
+      return;
+    }
     if (width <= 0 || height <= 0) return;
     let frame: HoldFrame;
     try {
       frame = this.frameOf(b);
     } catch {
-      return; // no VideoFrame here, or a detached bitmap: the copy kept before stays
+      return; // no VideoFrame here, or a detached bitmap: the picture kept before stays
     }
-    const data = new Uint8ClampedArray(width * height * 4);
+    const w = this.pending;
+    const since = w && w.cue === cue && w.width === width && w.height === height ? w.since : now;
+    this.drop();
+    this.pending = { frame, width, height, cue, since };
+  }
+
+  /** Called often (`now` in ms): read the waiting copy once the hold has shown its cue for HOLD_BACKUP_SETTLE_MS. */
+  flush(now: number): void {
+    const w = this.pending;
+    if (!w || this.busy || now - w.since < HOLD_BACKUP_SETTLE_MS) return;
+    this.pending = null;
+    const data = new Uint8ClampedArray(w.width * w.height * 4);
     const gen = this.gen;
     this.busy = true;
-    this.at = now;
     const done = (ok: boolean): void => {
       this.busy = false;
-      try {
-        frame.close();
-      } catch {
-        // closed already
-      }
+      close(w.frame);
       if (!ok || gen !== this.gen || !holdBytesOk(data)) return;
-      this.pixels = { data, width, height };
-      this.cue = cue;
-      this.first = fresh;
+      this.pixels = { data, width: w.width, height: w.height };
+      this.cue = w.cue;
     };
-    frame.copyTo(data, { format: 'RGBA' }).then(
+    w.frame.copyTo(data, { format: 'RGBA' }).then(
       () => done(true),
       () => done(false),
     );
   }
 
   /**
-   * The hold canvas lost its context (`now` in ms): a read on its way is not kept (the GPU it asked is gone), and the
-   * kept cue's next read waits HOLD_BACKUP_MIN_MS from now (the new GPU process starts cold; the kept picture is good).
+   * The hold canvas lost its context: a read on its way is not kept and the waiting copy is let go (the GPU they are
+   * on is gone).
    */
-  lost(now: number): void {
+  lost(): void {
     this.gen++;
-    if (!this.pixels) return;
-    this.at = now;
-    this.first = false;
+    this.drop();
+  }
+
+  private drop(): void {
+    if (this.pending) close(this.pending.frame);
+    this.pending = null;
+  }
+}
+
+function close(frame: HoldFrame): void {
+  try {
+    frame.close();
+  } catch {
+    // closed already
   }
 }

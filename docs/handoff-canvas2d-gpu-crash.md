@@ -35,10 +35,13 @@
   `onRestored('2d')`, and the main thread uncovers the canvas on the copy of that frame (the path a WebGPU rebuild
   already used). Unit test: `engine.canvas2d-loss.test.ts` (both ways).
 - `apps/output/src/hold-canvas.ts` and `host.ts`, **`HOLD_BACKUP_ON`** (on): the hold's picture is kept a second time
-  as bytes (`HoldBackup`, read with `VideoFrame.copyTo`, never blocking the main thread, at most twice a second). When
-  the hold canvas loses its context, a fresh hold canvas painted from those bytes takes its place and the hold goes
-  up at once (hold reason `gpu`, 1 s, until the render worker's own `lost` holds it). Unit tests:
-  `hold-canvas.test.ts`.
+  as bytes (`HoldBackup`, read with `VideoFrame.copyTo`, never blocking the main thread). A cue's picture is read
+  once, after the hold has shown that cue for `HOLD_BACKUP_SETTLE_MS` (1 s): a read is GPU process time, and with a
+  read at every new cue a GO's flip that met one came late (CI shard 2 of the first push: units-live "a GO to a slide
+  not prepared" 18.8 ms against 17, slide-media "boxed clips" a missed sample; units-live here 0 of 5, 9 of 10 with
+  the settle time, 4 of 5 on the base). When the hold canvas loses its context, a fresh hold canvas painted from those
+  bytes takes its place and the hold goes up at once (hold reason `gpu`, 1 s, until the render worker's own `lost`
+  holds it). With no bytes kept yet nothing is done, as before the fix. Unit tests: `hold-canvas.test.ts`.
 - `e2e/known-failures.ts` and `e2e/chaos-output.spec.ts`: the entry and the wrapper are gone; the test is unchanged
   otherwise.
 
@@ -53,7 +56,7 @@
 | First sample, two CPU hogs                 | 3.2-4.3 s, **black** (3 runs)                  | 3.7-5.5 s, the picture (see "Limit") |
 
 The test itself, as written and unwrapped, with the WebGPU crash test beside it, on 2 pinned CPUs with one CPU hog:
-10 of 10 each. The whole `chaos-output.spec.ts`: 8 of 8.
+10 of 10 each, and 6 of 6 each again with the settle time. The whole `chaos-output.spec.ts`: 8 of 8.
 
 ### Limit, and what is left
 
@@ -65,8 +68,11 @@ The test itself, as written and unwrapped, with the WebGPU crash test beside it,
   again, the failure will read "Received" undefined or a timeout, not 0: bring that to the owner as a limit of the
   measurement, not a black screen.
 - **The WebGPU window's first frame after a crash is white** when its hold comes down (measured once: 765 at 2.6 s).
-  The hold itself now shows the picture (its canvas is recovered too), but the rebuilt WebGPU canvas is uncovered
-  before its first frame is on the screen. Not touched here; `neverBlack` does not see it.
+  The hold itself now shows the picture when its bytes are kept (its canvas is recovered too), but the rebuilt WebGPU
+  canvas is uncovered before its first frame is on the screen. Not touched here; `neverBlack` does not see it.
+- **A crash within a second of a GO** finds the bytes of the cue before it (the hold shows that cue, and says so in
+  `holdCue`), or none after the first GO of a window (the hold is the lost canvas, as before the fix). The WebGPU
+  crash test crashes right after the first copy and is in the second case.
 - A GO in the 3 s after the browser restored the context is drawn at once and uncovers the canvas early; the new GPU
   process may then still be cold, and that frame can come late (as every frame did before the fix).
 

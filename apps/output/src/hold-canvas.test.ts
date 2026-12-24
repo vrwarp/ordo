@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  HOLD_BACKUP_CUE_MS,
-  HOLD_BACKUP_MIN_MS,
   HOLD_BACKUP_ON,
+  HOLD_BACKUP_SETTLE_MS,
   HOLD_CPU_CANVAS_ON,
   HoldBackup,
   type HoldFrame,
@@ -92,17 +91,22 @@ function reader() {
 
 const src = (fill: number, alpha?: number): Src => ({ width: 4, height: 2, fill, alpha });
 
+const T = HOLD_BACKUP_SETTLE_MS;
+
 describe('hold backup (HOLD_BACKUP_ON)', () => {
   it('is on in this build', () => {
     expect(HOLD_BACKUP_ON).toBe(true);
   });
 
-  it('keeps the bytes of the first copy, its size and its cue', async () => {
+  it("reads a cue's picture once the hold has shown that cue for the settle time, and keeps its bytes, size and cue", async () => {
     const { reads, backup } = reader();
     expect(backup.kept).toBeNull();
     expect(backup.keptCue).toBe(-1);
     backup.keep(src(7), 3, 1000);
-    expect(reads).toHaveLength(1);
+    expect(reads, 'a frame is made of the copy (the bitmap may be closed)').toHaveLength(1);
+    backup.flush(1000 + T - 1);
+    expect(backup.kept, 'nothing is read before the settle time').toBeNull();
+    backup.flush(1000 + T);
     expect(backup.kept, 'not before the read has answered').toBeNull();
     await reads[0]!.finish();
     expect(reads[0]!.closed).toBe(true);
@@ -113,71 +117,95 @@ describe('hold backup (HOLD_BACKUP_ON)', () => {
     expect(backup.keptCue).toBe(3);
   });
 
-  it('reads one copy at a time, and only when due', async () => {
+  it('reads the newest copy of the cue (the first may be of a fade under way), once', async () => {
     const { reads, backup } = reader();
     backup.keep(src(1), 0, 0);
-    backup.keep(src(2), 0, 10);
-    expect(reads, 'one read at a time').toHaveLength(1);
-    await reads[0]!.finish();
-    // The cue's first copy may be of a fade under way: its next copy is read HOLD_BACKUP_CUE_MS later, not sooner.
-    backup.keep(src(2), 0, HOLD_BACKUP_CUE_MS - 1);
-    expect(reads).toHaveLength(1);
-    backup.keep(src(2), 0, HOLD_BACKUP_CUE_MS);
-    expect(reads).toHaveLength(2);
-    await reads[1]!.finish();
-    expect(backup.kept?.data[0]).toBe(2);
-    // From then the same cue's copy is read every HOLD_BACKUP_MIN_MS.
-    const t = HOLD_BACKUP_CUE_MS;
-    backup.keep(src(3), 0, t + HOLD_BACKUP_MIN_MS - 1);
-    expect(reads).toHaveLength(2);
-    backup.keep(src(3), 0, t + HOLD_BACKUP_MIN_MS);
-    expect(reads).toHaveLength(3);
+    backup.keep(src(2), 0, 300);
+    backup.keep(src(3), 0, 600);
+    expect(
+      reads.map((r) => r.closed),
+      'the older copies are let go',
+    ).toEqual([true, true, false]);
+    // The settle time counts from the cue's first copy.
+    backup.flush(T);
     await reads[2]!.finish();
-    // A new cue's copy is read HOLD_BACKUP_CUE_MS after the last read at the earliest (rapid GOs: two reads a second).
-    const u = t + HOLD_BACKUP_MIN_MS;
-    backup.keep(src(4), 1, u + HOLD_BACKUP_CUE_MS - 1);
+    expect(backup.kept?.data[0]).toBe(3);
+    // The cue's picture is kept: its later copies are not read (no GPU time while a slide stands).
+    backup.keep(src(4), 0, T + 300);
+    backup.flush(10 * T);
     expect(reads).toHaveLength(3);
-    expect(backup.keptCue).toBe(0);
-    backup.keep(src(4), 1, u + HOLD_BACKUP_CUE_MS);
-    expect(reads).toHaveLength(4);
-    await reads[3]!.finish();
-    expect(backup.keptCue).toBe(1);
-    expect(backup.kept?.data[0]).toBe(4);
+    expect(backup.kept?.data[0]).toBe(3);
   });
 
-  it('keeps the copy it had when a read fails or answers with no picture', async () => {
+  it('GOs in quick succession read nothing; the cue that stays is read', async () => {
+    const { reads, backup } = reader();
+    for (let cue = 0; cue < 6; cue++) {
+      backup.keep(src(cue), cue, cue * (T / 2));
+      backup.flush(cue * (T / 2) + T / 4);
+    }
+    expect(
+      reads.filter((r) => !r.closed),
+      'one copy waits',
+    ).toHaveLength(1);
+    expect(backup.kept).toBeNull();
+    backup.flush(5 * (T / 2) + T);
+    await reads[5]!.finish();
+    expect(backup.keptCue).toBe(5);
+    expect(reads.every((r) => r.closed)).toBe(true);
+  });
+
+  it('back on the kept cue before the new one settled: the new one is not read', async () => {
     const { reads, backup } = reader();
     backup.keep(src(5), 2, 0);
+    backup.flush(T);
     await reads[0]!.finish();
-    backup.keep(src(6), 3, 1000);
+    backup.keep(src(6), 3, 2 * T);
+    backup.keep(src(5), 2, 2 * T + 100);
+    backup.flush(4 * T);
+    expect(reads[1]!.closed).toBe(true);
+    expect(backup.keptCue).toBe(2);
+    expect(backup.kept?.data[0]).toBe(5);
+  });
+
+  it('keeps the picture it had when a read fails or answers with no picture', async () => {
+    const { reads, backup } = reader();
+    backup.keep(src(5), 2, 0);
+    backup.flush(T);
+    await reads[0]!.finish();
+    backup.keep(src(6), 3, 2 * T);
+    backup.flush(3 * T);
     await reads[1]!.finish(false);
     expect(reads[1]!.closed).toBe(true);
     expect(backup.kept?.data[0]).toBe(5);
     expect(backup.keptCue).toBe(2);
     // A dying GPU answers a read with zeros (alpha 0): not a picture.
-    backup.keep(src(0, 0), 3, 2000);
+    backup.keep(src(0, 0), 3, 4 * T);
+    backup.flush(5 * T);
     await reads[2]!.finish();
     expect(backup.kept?.data[0]).toBe(5);
     expect(backup.keptCue).toBe(2);
-    // The next read is asked as usual.
-    backup.keep(src(6), 3, 3000);
+    // The cue's next copy is read as usual.
+    backup.keep(src(6), 3, 6 * T);
+    backup.flush(7 * T);
     await reads[3]!.finish();
     expect(backup.keptCue).toBe(3);
   });
 
-  it('a loss drops the read on its way and leaves the new GPU process alone for HOLD_BACKUP_MIN_MS', async () => {
+  it('a loss drops the read on its way and the waiting copy', async () => {
     const { reads, backup } = reader();
     backup.keep(src(5), 2, 0);
+    backup.flush(T);
     await reads[0]!.finish();
-    backup.keep(src(9), 2, HOLD_BACKUP_CUE_MS);
-    backup.lost(HOLD_BACKUP_CUE_MS + 20);
+    backup.keep(src(9), 3, 2 * T);
+    backup.flush(3 * T);
+    backup.keep(src(8), 4, 3 * T + 10);
+    backup.lost();
     await reads[1]!.finish();
     expect(backup.kept?.data[0], 'the read asked before the loss is not kept').toBe(5);
-    const t = HOLD_BACKUP_CUE_MS + 20;
-    backup.keep(src(9), 2, t + HOLD_BACKUP_MIN_MS - 1);
-    expect(reads).toHaveLength(2);
-    backup.keep(src(9), 2, t + HOLD_BACKUP_MIN_MS);
-    expect(reads).toHaveLength(3);
+    expect(backup.keptCue).toBe(2);
+    expect(reads[2]!.closed, 'the waiting copy is let go').toBe(true);
+    backup.flush(10 * T);
+    expect(backup.keptCue).toBe(2);
   });
 
   it('keeps nothing where no frame can be made of the copy (no VideoFrame): a lost hold is black, as before', () => {
@@ -185,6 +213,7 @@ describe('hold backup (HOLD_BACKUP_ON)', () => {
       throw new Error('VideoFrame is not defined');
     });
     backup.keep(src(1), 0, 0);
+    backup.flush(10 * T);
     expect(backup.kept).toBeNull();
     expect(backup.keptCue).toBe(-1);
   });
