@@ -232,6 +232,8 @@ What is left out, and why:
 | Reflect, as a blend mode       | Blows highlights out, and the ceiling would flatten them again. Reveal covers the useful part                                                                 |
 | Overlay, soft light            | Good modes, but they must read the picture beneath as burn does (§8.6), for a look that multiply and reveal together come close to. Revisit after the prototype |
 
+The second prototype includes these modes so that they can be judged by eye (§12.2).
+
 Invert does have one good use: **invert the shape, never the picture.** Any Geometry or Symbol
 shape can be turned inside out, so it is the opening and not the object. The Gap cross in §4.3 is
 exactly that.
@@ -785,6 +787,48 @@ Findings that change the design:
   than in the same interval elsewhere.
 - **Wings must be a fan.** Separate hanging feathers looked like fingers. Three rows of feathers
   spread from each lower corner read as wings at once.
+
+### 12.2 Ten times the variety
+
+The owner liked the first page and asked for ten times as many variations of every option
+(2026-12-24). The second version has them, still outside the repository:
+
+| Option                    | First page | Now |
+| ------------------------- | ---------- | --- |
+| Scenes                    | 6          | 73  |
+| Palettes                  | 6          | 60  |
+| Shadow patterns           | 4          | 48  |
+| Blend modes, any layer    | 2          | 26  |
+| Particles                 | 2          | 23  |
+| Grace notes               | 2          | 20  |
+| Symbols                   | 1          | 17, each in 10 styles |
+| Lights, as a choice       | None       | 31  |
+| Grounds, shapes, mirrors  | None       | 10, 20, 10 |
+| Song sections, hymns      | 4, 1       | 10, 10 |
+
+Quality tiers stay at three, and so do the shadows a symbol casts (none, ground, ground and air).
+
+What it adds to the design:
+
+- **One small shader per option, compiled when first used.** A single shader with every option
+  would branch at every pixel. Separate ones cost only what is on screen, and a new option is one
+  function in a table. The renderer should keep the old background up until the new one has
+  compiled, as the page does.
+- **Variety comes from parts, not presets.** A scene is a dozen names and a few numbers, so the
+  `GeneratorSpec` of §6 should store option names and not a scene kind.
+- **Long lists need pictures and a live try-out.** The page can show the current background with up
+  to 25 options at once. It draws the same number of pixels as one background.
+- **All 26 modes can be made safe, but not all are useful.** The modes rejected in §4.5 are there to
+  be judged. The burns and the contrast modes had to be weakened, or they crushed the picture to
+  black. Invert acts only inside the shape.
+- **The rules hold across the lists.** With each option at full light, the highest luminance sampled
+  was 0.177 against the ceiling of 0.18. The same moment always gave the same picture, and no phase
+  wrap changed more than the moments beside it. At verse level, 69 of the 73 scenes are at least
+  two-thirds dark; Living Water is the brightest, at 59 %.
+
+These checks sampled each option by itself, not every combination. **Both G0 gates are still
+open.** The next step is to cut: keep what the owner would use in a service, and drop the rest
+before G1.
 
 ## 13. Decisions needed from the owner
 
