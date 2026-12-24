@@ -65,5 +65,5 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
   a scene, and the preview shows sample words over it.
 - Not in this version, and still as design/31 proposes: following the song and the service (§5.7), a brightness floor
   for dark text.
-- To be checked by the owner before it is used in a service: the speed on the presentation PC with both projectors,
-  and the look on a projector.
+- Measured after the decision: at most 5.1 ms a scene on an NVIDIA T600 (design/31 §0). To be checked by the owner
+  before it is used in a service: the presentation PC with both projectors, and the look on a projector.
