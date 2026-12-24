@@ -136,13 +136,18 @@ test('a tap selects a shape with its text, a long press the text alone, a drag m
       await stage.tap({ position: { x: c.x - sb.x, y: c.y - sb.y } });
       expect((await editor(page)).objectIds).toEqual(['pair-shape', text.id]);
     }).toPass({ timeout: 15_000 });
-    await expect(page.locator('[data-group-note]')).toContainText('2 objects selected');
+    // 0.16.0 MULTI_PANEL_ON (ed1 EO-5): two selected objects get the multi-selection panel, headed "N objects",
+    // with the group's Ungroup (GROUP_CMD_ON, design/15 "Group") in place of 0.15.0's group note.
+    const multi = page.locator('[data-multi-panel]');
+    await expect(multi).toContainText('2 objects');
+    await expect(multi.getByRole('button', { name: 'Ungroup', exact: true })).toBeVisible();
     await expect(page.locator('.ed-objtools')).toBeVisible();
 
     // A long press: the text alone; 'Select the group' takes the pair back.
     await finger(page, c, c, 800);
     await expect.poll(async () => (await editor(page)).objectIds).toEqual([text.id]);
-    await expect(page.locator('[data-group-note]')).toContainText('Selected alone');
+    // GROUP_CMD_ON (design/15 "Group"): a member selected alone reads "Inside a group of N".
+    await expect(page.locator('[data-group-note]')).toContainText('Inside a group of 2');
     await page.getByRole('button', { name: 'Select the group' }).tap();
     await expect.poll(async () => (await editor(page)).objectIds).toEqual(['pair-shape', text.id]);
 
