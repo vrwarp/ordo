@@ -68,13 +68,16 @@ export interface Compositor {
   /**
    * close-016 leak: content from the asset worker, as this compositor wants it held: Canvas 2D replaces its memory
    * bitmaps with GPU copies (gpu-upload.ts), closing the originals. None: the content is held as it came.
+   * close-016 hold: `later` (a flip of other content is due on the next frame): the copy is not made now but once no
+   * flip waits (`copyPending`), so the render worker reaches the flip's frame without waiting on the upload.
    */
-  adopt?(c: StackContent<ImageBitmap>): void;
+  adopt?(c: StackContent<ImageBitmap>, later?: boolean): void;
   /**
    * close-016 leak: copy one picture that arrived while the uploader was busy (Canvas 2D; once a frame). True when the
    * frame on the screen must be drawn again (close-016 leak check: a lost GPU put the memory bitmaps back).
+   * close-016 hold: `flipComing` (a flip is due on this frame or the next): only a picture that flip shows is copied.
    */
-  copyPending?(f: FrameInputs): boolean;
+  copyPending?(f: FrameInputs, flipComing?: boolean): boolean;
   /**
    * close-016 leak check: before another compositor takes the layers, put back the memory bitmaps of the GPU copies
    * they hold (Canvas 2D), so what the layers hold survives a GPU loss under the next compositor too.

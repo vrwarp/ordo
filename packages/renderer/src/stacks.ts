@@ -245,6 +245,42 @@ export class LayerStack<B> {
   }
 
   /**
+   * close-016 hold: whether a flip of this layer (its stacks' or its stand-in slot's) is pending and due by the next frame
+   * after `now` (hub time): the render worker draws that flip's frame next, so off-screen work waits for it.
+   */
+  flipComing(now: number, frameMs: number): boolean {
+    /* @hot */
+    return (
+      (this.flipPending && flipDue(now + frameMs, this.flipAt, frameMs)) ||
+      (this.standInPending && flipDue(now + frameMs, this.standInAt, frameMs))
+    );
+  }
+
+  /** close-016 hold: whether `key` is the content a pending flip of this layer shows (its flip key, its stand-in's). */
+  flipShowsKey(key: string): boolean {
+    /* @hot */
+    if (key === '') return false;
+    return (this.flipPending && key === this.flipKey) || (this.standInPending && key === this.standInKey);
+  }
+
+  /** close-016 hold: whether `b` is a bitmap (or over) of the content a pending flip of this layer shows. */
+  flipShowsBitmap(b: B): boolean {
+    /* @hot */
+    if (
+      this.standInPending &&
+      this.standInCue !== -1 &&
+      (this.standIn.bitmap === b || this.standIn.over === b)
+    )
+      return true;
+    if (!this.flipPending) return false;
+    for (let i = 0; i < 3; i++) {
+      const s = this.ownStacks(i);
+      if (s.key === this.flipKey && (s.bitmap === b || s.over === b)) return true;
+    }
+    return false;
+  }
+
+  /**
    * close-016 leak: put `to` in the place of `from` wherever this layer's stacks hold it (the same pixels on the GPU,
    * gpu-upload.ts); the caller closes `from`. Never inside a frame's checkpoint. Returns the places changed.
    */

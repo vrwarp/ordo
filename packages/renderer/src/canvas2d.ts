@@ -204,20 +204,24 @@ export class Canvas2DCompositor implements Compositor {
     };
   }
 
-  adopt(c: StackContent<ImageBitmap>): void {
+  adopt(c: StackContent<ImageBitmap>, later = false): void {
     const u = this.assist.upload;
     if (!u || this.gpuGone) return;
     // close-016 r14: only a picture of the uploader's size is copied (`GpuUpload.fits`: its canvas is never resized, a
     // resize waits on the GPU process); any other is held as it came (0.15.0), never queued for later.
+    // close-016 hold: `later` (another content's flip is due on the next frame, the engine's `flipComing`): the copy
+    // waits in the queue (`copyPending`). A copy uploads the whole picture on the render worker, which waits there while
+    // the GPU is busy (measured: 4.6-8.9 ms at 1920x1080 on 2 pinned CPUs; about 28 ms in CI's S7d failure, the armed
+    // stand-in of the next cue arriving just after the live stand-in's flip), so the flip's frame missed its vsync.
     if (c.bitmap && u.fits(c.bitmap)) {
-      const g = u.ready() ? u.copy(c.bitmap) : null;
+      const g = !later && u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
         this.keep(g, c.bitmap);
         c.bitmap = g;
       } else this.later(c.bitmap);
     }
     if (c.over && u.fits(c.over)) {
-      const g = u.ready() ? u.copy(c.over) : null;
+      const g = !later && u.ready() ? u.copy(c.over) : null;
       if (g) {
         this.keep(g, c.over);
         c.over = g;
@@ -296,8 +300,10 @@ export class Canvas2DCompositor implements Compositor {
    * more (closed, replaced, scaled) is dropped. Called by the engine once a frame, outside the frame's checkpoint; it
    * first closes the memory bitmaps of copies let go (`sweep`), and on a lost GPU puts the memory bitmaps back
    * (`restoreOriginals`). Returns true when the frame on the screen must be drawn again (a lost GPU).
+   * close-016 hold: `flipComing` (a flip is due on this frame or the next): only a bitmap that flip shows is copied (its
+   * frame draws it anyway); the others wait in the queue for a frame with no flip due, so no upload delays a flip.
    */
-  copyPending(f: FrameInputs): boolean {
+  copyPending(f: FrameInputs, flipComing = false): boolean {
     /* @hot */
     const u = this.assist.upload;
     if (!u || this.gpuGone) return false;
@@ -305,11 +311,22 @@ export class Canvas2DCompositor implements Compositor {
     this.sweep();
     const q = this.pending;
     if (q.length === 0 || !u.ready()) return false;
-    while (q.length > 0) {
-      const b = q.shift()!;
-      if (b.width === 0) continue;
+    let i = 0;
+    while (i < q.length) {
+      const b = q[i]!;
       let held = false;
-      for (const ls of f.layers) if (ls.holdsBitmap(b)) held = true;
+      let shown = false;
+      if (b.width !== 0)
+        for (const ls of f.layers) {
+          if (ls.holdsBitmap(b)) held = true;
+          if (flipComing && ls.flipShowsBitmap(b)) shown = true;
+        }
+      if (held && flipComing && !shown) {
+        i++;
+        continue;
+      }
+      for (let k = i; k < q.length - 1; k++) q[k] = q[k + 1]!;
+      q.pop();
       if (!held) continue;
       const g = u.copy(b);
       if (!g) return false;
