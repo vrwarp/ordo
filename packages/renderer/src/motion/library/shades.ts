@@ -13,6 +13,16 @@ float su(float a, float b, float k) {
 }
 `;
 
+/** One side of a closed outline: the squared distance so far, and on which side of the outline q is. */
+const OUTLINE = `
+void side(vec2 q, vec2 a, vec2 b, inout float d, inout float s) {
+  vec2 e = b-a, w = q-a, v = w-e*clamp(dot(w, e)/dot(e, e), 0., 1.);
+  d = min(d, dot(v, v));
+  bvec3 k = bvec3(q.y >= a.y, q.y < b.y, e.x*w.y > e.y*w.x);
+  if (all(k) || all(not(k))) s = -s;
+}
+`;
+
 /** One wing: `wings`, `shelter` and `onewing`. */
 export const WING = `${LIMBS}
 // Its shoulder stands at 0,0 and it opens towards +x: the arm bends towards W on its way to T, the end of the hand; the
@@ -2262,35 +2272,94 @@ float folds(vec2 p, float fr) {
   // Hands lifted
   hands: {
     lib: true,
-    helpers: `${LIMBS}
-// an open hand on its arm, the wrist at 0,0 and the palm 1 high, the thumb towards -x
-float hand(vec2 q, float open) {
-  float d = cap(q, vec2(0, -4.4), vec2(0, -.1), .52, .27);
-  d = su(d, cap(q, vec2(0, .12), vec2(.02, .72), .30, .40), .30);
-  for (int k = 0; k < 4; k++) {
-    float K = float(k)-1.5, a = K*open+.03, L = 1.06-.13*(K-.1)*(K-.1)-.05*K;
-    vec2 r = vec2(K*.235+.02, .92-.05*K*K);
-    d = su(d, cap(q, r, r+L*vec2(sin(a), cos(a)), .128, .088), .07);
-  }
-  d = su(d, cap(q, vec2(-.20, .22), vec2(-.58, .66), .17, .125), .16);
-  return su(d, cap(q, vec2(-.58, .66), vec2(-.72, 1.08), .125, .085), .05);
+    fade: 0.2,
+    helpers: `${LIMBS}${OUTLINE}
+// Three hands as outlines, the wrist at 0,0, the thumb towards -x: open, half turned with the fingers curved, and
+// from the side.
+const vec2 HN[96] = vec2[96](
+  vec2(-.33, .529), vec2(-.316, .557), vec2(-.285, .562), vec2(-.266, .547), vec2(-.243, .491),
+  vec2(-.216, .495), vec2(-.206, .524), vec2(-.228, .864), vec2(-.207, .889), vec2(-.173, .889),
+  vec2(-.154, .869), vec2(-.139, .812), vec2(-.114, .809), vec2(-.103, .962), vec2(-.081, .99),
+  vec2(-.051, .993), vec2(-.027, .975), vec2(-.001, .85), vec2(.02, .859), vec2(.04, .939), vec2(.068, .95),
+  vec2(.096, .936), vec2(.116, .755), vec2(.139, .758), vec2(.167, .814), vec2(.211, .803), vec2(.191, .498),
+  vec2(.198, .321), vec2(.14, .06), vec2(.147, -.086), vec2(.125, -.14), vec2(-.002, -.161), vec2(-.097, -.15),
+  vec2(-.138, -.131), vec2(-.146, -.103), vec2(-.132, -.022), vec2(-.22, .094), vec2(-.258, .173),
+  vec2(-.31, .366), vec2(-.24, .567), vec2(-.194, .51), vec2(-.175, .526), vec2(-.167, .707),
+  vec2(-.137, .857), vec2(-.107, .87), vec2(-.053, .855), vec2(-.024, .945), vec2(.004, .966),
+  vec2(.044, .952), vec2(.065, .89), vec2(.115, .921), vec2(.152, .912), vec2(.164, .881), vec2(.142, .746),
+  vec2(.167, .737), vec2(.215, .774), vec2(.238, .763), vec2(.247, .738), vec2(.168, .488), vec2(.166, .28),
+  vec2(.119, .046), vec2(.125, -.102), vec2(.096, -.148), vec2(-.024, -.16), vec2(-.099, -.146),
+  vec2(-.122, -.125), vec2(-.115, -.029), vec2(-.218, .136), vec2(-.27, .374), vec2(-.278, .547),
+  vec2(-.229, .358), vec2(-.236, .557), vec2(-.21, .579), vec2(-.176, .572), vec2(-.142, .464),
+  vec2(-.125, .454), vec2(-.106, .463), vec2(-.018, .845), vec2(.033, .96), vec2(.071, .981), vec2(.088, .954),
+  vec2(.095, .865), vec2(.114, .857), vec2(.16, .869), vec2(.186, .837), vec2(.111, .448), vec2(.129, .264),
+  vec2(.115, -.001), vec2(.132, -.091), vec2(.122, -.115), vec2(-.006, -.136), vec2(-.096, -.129),
+  vec2(-.134, -.113), vec2(-.141, -.084), vec2(-.122, .042), vec2(-.196, .22));
+const int HK[4] = int[4](0, 39, 70, 96);
+// everything of a person is measured in heads
+float hand(vec2 q, int k) {
+  q /= .82;
+  vec2 c = abs(q-vec2(-.05, .44))-vec2(.40, .60);
+  if (max(c.x, c.y) > .1) return max(c.x, c.y)*.82;
+  float d = 99., s = 1.;
+  for (int i = HK[k], j = HK[k+1]-1; i < HK[k+1]; j = i, i++) side(q, HN[i], HN[j], d, s);
+  return (s*sqrt(d)-.006)*.82;
+}
+// an arm lifted from the shoulder at 0,0 by the elbow E to the wrist H
+float arm(vec2 q, vec2 E, vec2 H, int k) {
+  float d = cap(q, vec2(-.10, -.16), E, .26, .165);
+  vec2 m = mix(E, H, .28), u = normalize(H-E);
+  d = su(d, cap(q, E, m, .162, .162), .14);
+  d = su(d, cap(q, m, H, .162, .102), .10);
+  vec2 v = q-H;
+  if (dot(v, v) > 1.4) return d;
+  v = vec2(v.x*u.y-v.y*u.x, dot(v, u));
+  return su(d, hand(rot(-.05)*v, k), .05);
+}
+// someone from behind, the shoulders at y 0 and the head on them; long hair for h > .5
+float person(vec2 q, float h) {
+  float d = su(ell(q-vec2(0, .90), vec2(.325, .455)), cap(q, vec2(0, .60), vec2(0, .1), .17, .21), .10);
+  if (h > .5) d = su(d, cap(q, vec2(0, .92), vec2(0, .32), .37, .36), .05);
+  vec2 a = vec2(abs(q.x), q.y);
+  d = su(d, cap(a, vec2(0, .02), vec2(.66, -.24), .24, .30), .26);
+  return su(d, cap(a, vec2(.45, -.5), vec2(.62, -5.), .48, .60), .30);
 }
 `,
     glsl: `
   float t = 1.;
-  for (int i = 0; i < 7; i++) {
-    vec3 h = h3(ivec3(i, 27, 125));
-    // from the back row to the front: farther ones smaller and paler
-    float I = float(i), z = I/6., c = .066+.038*z;
-    float x0 = -.78+.26*mod(I*3., 7.)+.07*(h.x-.5), H = -.30+.22*h.y-.08*z;
-    vec2 q = p-vec2(x0, H-.5);
-    q = rot((h.z-.5)*.34+.05*S(P5*4.+h.x))*q-vec2(0, .5);
-    q /= c;
-    q.x *= h.x < .5 ? 1. : -1.;
-    q = rot(.10*(h.y-.5)*sm(-.5, .6, q.y))*q;
-    t *= 1.-(.45+.42*z)*(1.-DK(hand(q, .10+.10*h.y)*c));
+  // the row behind, in the haze: one place after another, some with an arm lifted
+  vec2 q = vec2(p.x+.03, p.y+.335)/.060;
+  float c = floor(q.x/2.05), d = 9.;
+  for (int j = -1; j < 2; j++) {
+    vec3 h = h3(ivec3(int(c)+j, 41, 77));
+    vec2 v = q-vec2((c+float(j)+.5)*2.05+.5*(h.x-.5), .9*(h.y-.5));
+    v.x -= .10*S(P5*2.+h.z)*(v.y+1.);
+    d = min(d, person(v, h.z));
+    if (h.x > .45) {
+      float s = h.y < .5 ? 1. : -1.;
+      vec2 a = vec2(v.x*s-.74, v.y+.12);
+      d = min(d, arm(a, vec2(.24+.2*h.z, .84), vec2(.26+.4*h.z+.12*S(P6*4.+h.x), 1.86), h.z > .6 ? 2 : 1));
+    }
   }
-  return t;
+  t = mix(.58, 1., sm(-.11, .11, su(d, q.y+.55, .5)));
+  // four in front
+  d = 9.;
+  for (int i = 0; i < 4; i++) {
+    float I = float(i), z = i == 1 ? .118 : .108;
+    vec3 h = h3(ivec3(i, 5, 19));
+    vec2 v = (p-vec2(i == 0 ? -.68 : i == 1 ? -.13 : i == 2 ? .33 : .76, i == 1 ? -.450 : -.485+.03*h.x))/z;
+    v.x -= .05*S(P5*3.+h.y)*(v.y+1.5);
+    if (abs(v.x) > 2.6 || v.y > 3.4) continue;
+    d = min(d, person(v, i == 0 || i == 3 ? 1. : 0.));
+    float w = .07*S(P6*5.+h.z), k = .07*S(P7*6.+h.x);
+    vec2 a = vec2(abs(v.x)-.74, v.y+.12);
+    bool right = v.x > 0.;
+    if (i == 1) d = min(d, arm(a, vec2(.56+k, .78), vec2(.80+k+w, 1.90), 0));
+    if (i == 0 && right) d = min(d, arm(a, vec2(.30, .92), vec2(.36+w, 2.02), 1));
+    if (i == 2 && right) d = min(d, arm(a, vec2(.16, .94), vec2(.14+w, 2.02), 2));
+    if (i == 3 && !right) d = min(d, arm(a, vec2(.46, .80), vec2(.66+w, 1.90), 0));
+  }
+  return t*mix(.13, 1., sm(-.065, .065, d));
 `,
   },
   // One figure, a long way off
@@ -2341,23 +2410,41 @@ float hand(vec2 q, float open) {
   // Someone kneeling
   kneeling: {
     lib: true,
-    helpers: LIMBS,
+    fade: 0.2,
+    helpers: `${LIMBS}${OUTLINE}
+// Someone kneeling, sitting on the heels, bowed over the lifted hands: the outline, in heads, the ground at y 0.
+const vec2 KN[61] = vec2[61](
+  vec2(-2.09, .08), vec2(-2.07, .14), vec2(-1.97, .24), vec2(-1.49, .43), vec2(-1.42, .49), vec2(-1.42, .59),
+  vec2(-1.50, .95), vec2(-1.45, 1.49), vec2(-1.28, 1.94), vec2(-1.03, 2.34), vec2(-.66, 2.69),
+  vec2(-.12, 2.99), vec2(-.08, 3.05), vec2(.01, 3.29), vec2(.21, 3.48), vec2(.31, 3.52), vec2(.42, 3.52),
+  vec2(.55, 3.47), vec2(.69, 3.39), vec2(.78, 3.29), vec2(.83, 3.18), vec2(.81, 3.06), vec2(.76, 2.92),
+  vec2(.68, 2.82), vec2(.50, 2.69), vec2(.36, 2.63), vec2(.17, 2.60), vec2(.11, 2.55), vec2(.09, 2.37),
+  vec2(.03, 2.11), vec2(.13, 1.86), vec2(.20, 1.84), vec2(.53, 2.23), vec2(.72, 2.64), vec2(.81, 2.73),
+  vec2(.85, 2.69), vec2(.86, 2.60), vec2(.76, 2.17), vec2(.68, 2.06), vec2(.42, 1.55), vec2(.31, 1.40),
+  vec2(.21, 1.34), vec2(.10, 1.33), vec2(-.13, 1.44), vec2(-.17, 1.41), vec2(-.18, 1.33), vec2(-.15, 1.15),
+  vec2(-.07, 1.05), vec2(.02, 1.01), vec2(.45, .92), vec2(.62, .81), vec2(.75, .68), vec2(.80, .56),
+  vec2(.81, .41), vec2(.77, .25), vec2(.70, .10), vec2(.60, .04), vec2(.44, .01), vec2(-.29, -.02),
+  vec2(-1.70, 0), vec2(-2.00, .03));
+float kneeler(vec2 q) {
+  vec2 c = abs(q-vec2(-.6, 1.75))-vec2(1.6, 1.9);
+  if (max(c.x, c.y) > .6) return max(c.x, c.y);
+  float d = 99., s = 1.;
+  for (int i = 0, j = 60; i < 61; j = i, i++) side(q, KN[i], KN[j], d, s);
+  return s*sqrt(d);
+}
+`,
     glsl: `
-  vec2 q = (p-vec2(uCx*.7-.03, -.43))/.66;
-  float br = .006*S(P5*6.);
-  // the legs folded under, the back, the bowed head
-  float d = cap(q, vec2(-.13, .17), vec2(.19, .10), .135, .095);
-  d = su(d, cap(q, vec2(.18, .065), vec2(-.36, .045), .062, .040), .05);
-  d = su(d, cap(q, vec2(-.12, .22), vec2(.035, .56+br), .150, .108), .10);
-  d = su(d, cap(q, vec2(.045, .62+br), vec2(.105, .735+br), .056, .046), .06);
-  d = su(d, ell(rot(.42)*(q-vec2(.148, .800+br)), vec2(.072, .096)), .035);
-  // the arms, and the hands together before the face
-  float m = cap(q, vec2(.055, .555+br), vec2(.185, .370), .062, .046);
-  m = su(m, cap(q, vec2(.185, .370), vec2(.282, .575), .046, .030), .03);
-  m = su(m, cap(q, vec2(.282, .575), vec2(.306, .705), .033, .014), .03);
-  d = su(d, m, .02);
-  float g = q.y-.005-.03*sin(p.x*4.);
-  return mix(.11, 1., min(DK(d*.66), DK(g*.62)));
+  // small, on a hill, with the light behind
+  float x = p.x-uSun.x*.9;
+  vec2 q = vec2(x, p.y+.318)/.074;
+  float b = S(P5*8.);
+  q.x += .035*b*sm(.8, 3.2, q.y);
+  q.y /= 1.+.010*b*sm(.6, 2.6, q.y);
+  float g = p.y+.318+.16*x*x+.006*sin(x*9.+1.)+.004*vn(p*vec2(9., 2.), P6, 5).x;
+  float d = min(kneeler(q+vec2(-.45, .17))*.074, g);
+  // what is far from the way between the light and them is darker
+  float far = cap(p, uSun.xy, vec2(uSun.x*.9, -.15), 0., 0.);
+  return mix(.09, 1., sm(-SB*.7, SB*.7, d))*(1.-.42*sm(.16, .85, far));
 `,
   },
   // A procession
