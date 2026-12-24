@@ -60,6 +60,11 @@ of the product refuses it). None of them works from end to end.
 | J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, D (comments, links)                |
 | J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), B (handouts), D (PowerPoint) |
 | J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, B (offline), D (deck file)         |
+| J14 | Reuse last week's deck                     | Speaker, collaborator      | Partly  | A                                     |
+| J15 | Add a Bible passage                        | Speaker                    | Partly  | A                                     |
+| J16 | Find a slide I made before                 | Speaker, collaborator      | Partly  | A                                     |
+| J17 | Bring over our Google Slides               | Collaborator               | Partly  | A                                     |
+| J18 | Fix a slide from a phone or an iPad        | Speaker, collaborator      | Partly  | A (iPad), B (phone)                   |
 
 ## Presenting
 
@@ -357,6 +362,64 @@ the church's one live state. The edit PIN can prepare a deck and never show it. 
 covers a playlist, with the operate PIN. A deck has no file form of its own: backups are snapshots of the
 whole library, and the importers read ProPresenter, SongSelect, PowerPoint and PDF.
 
+## The weekly work
+
+J14 to J18 are what the church's team does with slides most weeks (owner, 2026-12-24).
+
+### J14. Reuse last week's deck
+
+**The journey.** On last week's deck, "Use again". A copy opens, named for the coming Sunday, with the same look.
+Change the title, the points and the passage; the old deck is untouched.
+
+**Done when.** From last week's deck to a renamed copy open in the editor in two clicks, with nothing left of last
+week's comments, history or live service.
+
+**Today.** The library's Duplicate makes "Sermon (copy)" and stays on the list; open it, rename it and find the old
+dates by hand (Find and replace works across the deck).
+
+### J15. Add a Bible passage
+
+**The journey.** Type "John 3:16-18" and choose a translation. The verses come as slides in the deck's own scripture
+layout, split where they fit, with verse numbers and the reference. Pasting a passage from a Bible site gives the
+same slides.
+
+**Done when.** A six-verse passage becomes readable slides in under fifteen seconds, and changing the reference on
+a slide replaces its text and keeps the look.
+
+**Today.** Pasting from Bible Gateway keeps verse numbers and red letters, into one box that the author splits. There
+is no lookup: a slide has a place for its reference (`ScriptureSlideSource`) and nothing fills it.
+
+### J16. Find a slide I made before
+
+**The journey.** From inside a deck, "Slide from another deck". Type a few words; matching slides show as pictures,
+newest deck first. Choose one or several; they are added after the current slide, in this deck's look or their own.
+
+**Done when.** A slide remembered by a few of its words is in the current deck in under thirty seconds.
+
+**Today.** The library's search reads slide text but answers with decks, not slides. Slides can be copied from one
+deck and pasted into another once both are found.
+
+### J17. Bring over our Google Slides
+
+**The journey.** Download the decks from Google Slides as PowerPoint files, choose them all, and pick a folder. They
+arrive as editable decks, with a list of what looks different.
+
+**Done when.** Twenty decks come over in one sitting, and the team keeps using them without rebuilding a slide.
+
+**Today.** Several PowerPoint files can be imported at once, as editable slides, with a report per deck. Decks that
+Google exported have not been checked as a group, there is no folder choice, and links and most animations do not
+come over. Imports are refused while a service is live.
+
+### J18. Fix a slide from a phone or an iPad
+
+**The journey.** Someone messages "the date on slide 4 is wrong". On an iPad, open the deck and change anything. On a
+phone, open the slide, change its words, done.
+
+**Done when.** A wrong word is fixed from a phone in under a minute, and the slide lock is respected.
+
+**Today.** An iPad has the whole editor ([prd/03](03-editor.md) "On an iPad"). A phone shows previews and changes
+nothing; a words editor for it is designed and not built (design/28 §2.7).
+
 ## What must hold for the booth
 
 1. A service as prd/02 describes it keeps the same keys, the same console and the same lock. What Sunday gains
@@ -388,5 +451,7 @@ whole library, and the importers read ProPresenter, SongSelect, PowerPoint and P
   no lost position (J5).
 - In a rehearsal service, a deck handed over after Go live is ready in the running service within two
   minutes, and the outputs' telemetry shows zero missed frames (J7).
+- One real week: the team copies last week's deck, adds the passage, takes one slide from an old deck and fixes a
+  word from an iPad, without going back to Google Slides (J14 to J18).
 - The booth's rehearsal from the printed checklist passes unchanged, also while someone presents from Decks
   elsewhere.

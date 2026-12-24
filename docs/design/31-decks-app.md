@@ -9,7 +9,7 @@ Packages and apps involved:
 - `packages/live-state`: a carry-over on `goLive`, a blank that restores (phase B).
 - `packages/client`: `decks` as a role host.
 
-Status: proposed (2026-12-24). Built so far: A1, the proof (§4.1), with no screens of its own. The journeys J1 to J13 are in
+Status: proposed (2026-12-24). Built so far: A1, the proof (§4.1), with no screens of its own. The journeys J1 to J18 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -51,6 +51,8 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 6. Everyone who signs in to Decks sees every deck. No accounts and no private decks.
 7. The first version is a small Google Slides: the editor first, presenting kept simple.
 8. One person edits a slide at a time; if a lock is lost, both versions are kept (W4).
+9. The team's weekly work comes first: reuse a deck, add a Bible passage, find an old slide, bring decks over from
+   Google Slides, fix a slide from a phone or an iPad (W12).
 
 ### 1.2 Why the split is also the easier build
 
@@ -110,8 +112,8 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
   `#/present/<id>`. `decks` joins `ROLE_LABEL` in `packages/client/src/env.ts`.
 - Hub: `appFor`, the page's headers (the operator's, without HID and MIDI), the version guard as today.
 - A service worker of its own set (`sw.js?set=decks`, as the phone has `set=compact`).
-- Sign-in reuses `LoginView`. On a phone, Decks says it needs a computer or a tablet and links to Booth's phone
-  pages ([prd/10](../prd/10-mobile.md)).
+- Sign-in reuses `LoginView`. On a phone, Decks shows previews as Booth's phone pages do
+  ([prd/10](../prd/10-mobile.md)) until W12's words editor.
 - design/22 and deploy/README.md: the host name.
 - **Tests.** Hub routing by host and by path; the import rule; an e2e that signs in to both on one machine.
 - **Size.** 3.
@@ -280,36 +282,59 @@ prevents loss, so a lock that fails never costs work.
   a venue with its own hub.
 - **Size.** 8.
 
+### W12. The weekly work (J14 to J18)
+
+- **Use again (J14).** Copies the deck as Duplicate does (`copyOf`), names it for the coming Sunday and opens it.
+  Hidden second versions left by a lost lock are not copied. Size: under 1.
+- **Slide from another deck (J16).** The search index gets an entry per slide beside its deck, for decks only; the
+  results are slide pictures from the thumbnail worker, and adding one is `pasteSlides`. "In this deck's look"
+  applies W3's deck look to the placeholder boxes. Size: 2.
+- **From Google Slides (J17).** The importer is the PowerPoint one. New: a folder for the whole drop, one summary
+  for all the decks, and a short guide in Decks. First comes a check of about twenty of the church's own exported
+  decks, which stay out of the repository; what looks wrong becomes the list of fixes. No connection to a Google
+  account. Size: 2, and what the check finds.
+- **Bible passage (J15).** A reference reader ("Jn 3:16-18", "Psalm 23"), a scripture layout, and a splitter that
+  fills slides by what fits, at verse ends first. The same splitter takes a pasted passage. `Slide.scripture`
+  keeps the reference, so it can be changed later. The text comes from translations stored on the hub, so it works
+  without the internet. Only translations free to redistribute can come with ordo (such as the World English
+  Bible); others need the publisher's licence or a key to their service (§6, question 8). Size: 3 with a free
+  translation.
+- **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
+- **Phone (J18, phase B).** The words of a slide's boxes, one field a box, saved by slide and under the slide
+  locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
+
 ## 4. Phases
 
 Phase A is a small Google Slides for the church's own team: write a deck, alone or together, and present it
 simply (owner, 2026-12-24).
 
-| Phase | Outcome                                     | Workstreams | Sessions | Gate                                                                                                                                                                      |
-| ----- | ------------------------------------------- | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A     | A small Google Slides                       | W1 to W6    | about 27 | Two people who use Google Slides make a deck together in Decks, one of them presents it with a clicker, without help; a service runs at the church meanwhile, undisturbed |
-| B     | A good tool to speak with, safe to hand out | W7, W8, W9  | about 17 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
-| C     | Sunday                                      | W10         | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
-| D     | Beyond the team                             | W11         | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
+| Phase | Outcome                                     | Workstreams             | Sessions | Gate                                                                                                                                                                      |
+| ----- | ------------------------------------------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | A small Google Slides                       | W1 to W6, W12           | about 35 | Two people who use Google Slides make a deck together in Decks, one of them presents it with a clicker, without help; a service runs at the church meanwhile, undisturbed |
+| B     | A good tool to speak with, safe to hand out | W7, W8, W9, W12 (phone) | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
+| C     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
+| D     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
 
 **Phase A, task by task.** It splits in two, so people can use it after the first half.
 
-| #   | Task                                                                                         | Implements |
-| --- | -------------------------------------------------------------------------------------------- | ---------- |
-| A1  | Proof: an editor core runs a show in a tokenless window, with a service live on the same hub | W5         |
-| A2  | The `decks` host and path, the second entry, the import rule and bundle list                 | W1         |
-| A3  | Shell, sign-in, service worker set, deployment docs                                          | W1         |
-| A4  | Home, deck actions, import                                                                   | W2         |
-| A5  | The editor told which app it is in; Booth's editor unchanged                                 | W3         |
-| A6  | Layouts and starting decks                                                                   | W3         |
-| A7  | Saves by itself, by slide; folded history; other people's changes                            | W4         |
-| A8  | Present, start slide, the window choices, notes, keys, End show                              | W5         |
-|     | **First usable version: one person writes and presents**                                     |            |
-| A9  | Names and slide locks, in Decks and in Booth's editor                                        | W4         |
-| A10 | Both versions kept after a lost lock                                                         | W4         |
-| A11 | Deck look                                                                                    | W3         |
-| A12 | PDF and print                                                                                | W6         |
-| A13 | Two-app e2e, soak of a show, a trial with two real people                                    | all        |
+| #    | Task                                                                                         | Implements |
+| ---- | -------------------------------------------------------------------------------------------- | ---------- |
+| A1   | Proof: an editor core runs a show in a tokenless window, with a service live on the same hub | W5         |
+| A2   | The `decks` host and path, the second entry, the import rule and bundle list                 | W1         |
+| A3   | Shell, sign-in, service worker set, deployment docs                                          | W1         |
+| A4   | Home, deck actions, import                                                                   | W2         |
+| A5   | The editor told which app it is in; Booth's editor unchanged                                 | W3         |
+| A6   | Layouts and starting decks                                                                   | W3         |
+| A7   | Saves by itself, by slide; folded history; other people's changes                            | W4         |
+| A8   | Present, start slide, the window choices, notes, keys, End show                              | W5         |
+| A8b  | Use again, and the check of Google Slides exports                                            | W12        |
+|      | **First usable version: one person writes and presents**                                     |            |
+| A9   | Names and slide locks, in Decks and in Booth's editor                                        | W4         |
+| A10  | Both versions kept after a lost lock                                                         | W4         |
+| A11  | Deck look                                                                                    | W3         |
+| A11b | Slide from another deck; Bible passage; folder import; iPad checks                           | W12        |
+| A12  | PDF and print                                                                                | W6         |
+| A13  | Two-app e2e, soak of a show, a trial with two real people                                    | all        |
 
 ### 4.1 A1, as built (2026-12-24)
 
@@ -350,6 +375,8 @@ Each has a default the plan assumes. None blocks A1.
 5. **Update show: a button, or on every save?** _Default: a button._
 6. **Reveal on import: always, or asked?** _Default: always, with "Show all lines at once" per slide._
 7. **Presenting from an iPad.** _Default: edit and rehearse only._
+8. **Which Bible translations?** A licensed one (NIV, ESV and most others) needs the church's permission or a key.
+   _Default: a free translation comes with ordo, and pasting covers the rest._
 
 ## 7. Risks
 
