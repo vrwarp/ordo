@@ -17,17 +17,44 @@ Packages and apps the proposal would touch:
 
 **What it does.** With _Use generated backgrounds_ on (Settings → General, `settings.motion.enabled`), the
 background picker has a tab _Generated_ with the 74 scenes of §12.2, by family, with a search over
-name and description. (The verses of §4.2 are not shown: the owner found them clutter.) A chosen scene works like any background, for a song, a slide or a playlist
-item. It moves on the Audience screens. _Move them on the screens_ (`settings.motion.moving`) makes every
+name and description. (The verses of §4.2 are not shown: the owner found them clutter.) A scene opens in **the
+mixer**, moving, where it can be used as it is or changed first; a mix can also be made from nothing, or by chance.
+What is used works like any background, for a song, a slide or a playlist item. It moves on the Audience screens. _Move them on the screens_ (`settings.motion.moving`) makes every
 one of them a still, at once.
 
 **The item.** An ordinary picture (`kind: 'image'`) whose `original` is the recipe's first moment, 1920 x 1080
-PNG, drawn by the operator's browser (`apps/operator/src/workers/generatedStill.worker.ts`), with the recipe in
+PNG, drawn by the operator's browser (`apps/operator/src/workers/generated.worker.ts`), with the recipe in
 `Media.generated` (`GeneratedSpec`, packages/domain). The upload carries the recipe as the field `generated`.
-The same recipe chosen again uses the same item.
+The same recipe chosen again uses the same item. A changed recipe is a new item without `preset`; the one it was
+made from, and every song that has it, stays as it was.
+
+**The mixer.** `apps/operator`: the page (`views/editor/GeneratedMixer.tsx`), its rules (`lib/mixer.ts`, pure) and the
+moving picture (`views/editor/MotionPreview.tsx`, the same worker as the still, 960 x 540). It opens from the
+_Generated_ tab (a scene, one of the venue's own mixes, or _Make your own_) and from _Adjust_ beside a chosen generated
+background.
+
+| Part               | Choices | Its own controls                                                                                      |
+| ------------------ | ------- | ----------------------------------------------------------------------------------------------------- |
+| Colours            | 60      | Three colours of one's own                                                                            |
+| Backdrop           | 10      |                                                                                                       |
+| Light              | 107     | Where the light stands                                                                                |
+| Shadow             | 202     | How it blends (26 ways, in five families)                                                             |
+| Pattern            | 107     | How it blends                                                                                         |
+| Particles          | 57      | How it blends                                                                                         |
+| Symbol             | 22      | How it appears, size and place; on the plain, its shadow (none, along the ground, in the air as well) |
+| Passing moment     | 20      | _Show it now_                                                                                         |
+| Mirror             | 10      |                                                                                                       |
+| Finish             | 15      |                                                                                                       |
+| Movement and place |         | How lively, where the middle is, and another variation (the seed)                                     |
+
+The names are `packages/renderer/src/motion/catalog.ts`; `catalog.test.ts` holds them to the shaders. Options keep
+each other sensible: the plain's sun brings its ground, on which a symbol stands with a shadow; without it the symbol
+floats. _Surprise me_ takes any light and colours and some of the other parts, never all of them, and only blends
+that behave with any picture. Leaving with a change asks first; every step can be undone.
 
 **The drawing.** `packages/renderer/src/motion`: the scenes (`scenes.ts`), the options of each layer (`fields`,
-`lights`, `shades`, `shapes`, `dusts`), the shader of a scene put together from its options (`program.ts`) and the
+`lights`, `shades`, `shapes`, `dusts`, `blends`, `finishes`, with the larger lists of §12.2 in `library/`), the shader
+of a scene put together from its options (`program.ts`) and the
 WebGL 2 engine (`engine.ts`), which only knows a scene and a time. The operator's still, the screens' movement and
 the tests all use this engine. Quality is the prototype's Medium: layers at a third of the size, the last pass full.
 The haze layers use the cheaper of the prototype's two forms.
@@ -52,14 +79,13 @@ why none does. `?motion=force` (test mode) lets them move without a graphics car
 instead of passes in the render worker (§8.1 to §8.3, §8.6); a real still instead of a gradient on Canvas 2D (§8.4);
 no quality setting (§9); stills in the picker and the previews (§10.3).
 
-**Not built.** Following the song and the service (§5.7), grace notes as a choice, own mixtures of the parts
-(§10.2). **Not measured:** the presentation PC with its projectors (§9), and the look on them.
+**Not built.** Following the song and the service (§5.7); a floor on brightness for dark words. **Not measured:** the presentation PC with its projectors (§9), and the look on them.
 
 **Tests.** `scenes.browser.test.ts` draws all 74 in a browser: each one draws, is dark enough, is the same picture
 for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ordo/renderer thumbs:generated` draws
-the thumbnails again after a change). `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the
-rules above with fakes; `e2e/generated-backgrounds.spec.ts` goes from the picker to a moving screen and back to a
-still, on both compositors.
+the thumbnails again after a change). `options.browser.test.ts` draws every option of the mixer. `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the
+rules above with fakes, `mixer.test.ts` the mixer's; `e2e/generated-backgrounds.spec.ts` goes from the picker to a
+moving screen and back to a still, on both compositors, adjusts a scene and makes a mix.
 
 ## 1. Summary
 
