@@ -1,5 +1,13 @@
-import { canRefit, type SlideObject, type TextStyle } from '@ordo/domain';
+import {
+  canRefit,
+  type SlideObject,
+  TEXT_OVERFLOW_LABEL,
+  TEXT_OVERFLOW_OPTIONS,
+  type TextStyle,
+  textOverflowOf,
+} from '@ordo/domain';
 import { Check, Select } from '../../components/fields.tsx';
+import { Radios } from '../../components/Radios.tsx';
 import {
   FallbackFontField,
   insetsOf,
@@ -8,7 +16,7 @@ import {
   withInset,
 } from '../../components/TextStyleEditor.tsx';
 import { NumberField } from '../../components/fields.tsx';
-import { refit } from './actions.ts';
+import { refit, setTextOverflow } from './actions.ts';
 import { useEditor } from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
 import { LangField } from './LangField.tsx';
@@ -23,13 +31,24 @@ import { selectionStyle } from './ops/text.ts';
 /*
  * ed1 EO-2b (`OPTIONS_PANEL_ON`): a text box's settings, one home each, in place of 0.15.0's "Readability & text
  * box" fine-tune (TextStyleEditor `fineTune`, which Settings still uses):
- * - Content: Line spacing and Letter spacing (visible by default), the fit banner and Shrink to fit;
+ * - Content: Line spacing and Letter spacing (visible by default), the fit banner and Text overflow (main #73: Show
+ *   all text, Shrink to fit, Clip to box, set on every selected text box; 'Re-fit text' while shrinking);
  * - Look: the Text look (Style tiles, Fill, effect rows; its options under the rows, no Options disclosure);
  * - Advanced: exact font weight, wrap, insets, direction, line spacing model, fallback font.
  * Each control names the stored path it writes (`data-field`); a themed lyric box marks its override as before.
  */
 
 type TextObject = Extract<SlideObject, { type: 'text' }>;
+
+/** The text boxes 'Text overflow' shows and sets: `o`, and those selected with it that can be edited. */
+export function overflowBoxes(
+  objects: readonly SlideObject[],
+  ids: readonly string[],
+  o: TextObject,
+): TextObject[] {
+  const all = objects.filter((x): x is TextObject => x.type === 'text' && !x.locked && ids.includes(x.id));
+  return all.some((x) => x.id === o.id) ? all : [o];
+}
 
 function useStyleWriter(ctx: ObjectSectionContext) {
   const o = ctx.o as TextObject;
@@ -60,6 +79,12 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
   const selSpacing = sel ? barState(o, selectionStyle(o, range.start, range.end)).letterSpacing : undefined;
   const mixedSpacing = sel && selSpacing === undefined;
   const msg = fitMessage(o);
+  // 'Text overflow' goes to every selected text box (main #73), as in the fine-tune.
+  const ids = useEditor((st) => st.objectIds);
+  const boxes = overflowBoxes(ctx.slide?.objects ?? [], ids, o);
+  const boxIds = boxes.map((b) => b.id);
+  const first = textOverflowOf(boxes[0]!.style);
+  const overflow = boxes.every((b) => textOverflowOf(b.style) === first) ? first : undefined;
   return (
     <fieldset className="col" disabled={ctx.readOnly} style={BARE} data-text-spacing>
       <SliderField
@@ -105,20 +130,30 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
         }
       />
       <div role="status">{msg && <div className="banner small">{msg}</div>}</div>
-      <div data-field="style.autofit">
-        <Check
-          label={<>Shrink text to fit{mark('autofit')}</>}
-          value={s.autofit === 'shrink'}
-          onChange={(on) => write((st) => withField(st, 'autofit', on ? 'shrink' : undefined), 'autofit')}
+      <div className="col" style={{ gap: 4 }}>
+        <span className="small muted">
+          {TEXT_OVERFLOW_LABEL}
+          {mark('autofit') ?? mark('overflow')}
+        </span>
+        <Radios
+          bar
+          label={TEXT_OVERFLOW_LABEL}
+          value={overflow}
+          options={TEXT_OVERFLOW_OPTIONS}
+          disabled={ctx.readOnly}
+          field="style.overflow"
+          onChange={(v) => {
+            if (!ctx.readOnly && v !== overflow) setTextOverflow(boxIds, v);
+          }}
         />
       </div>
-      {s.autofit === 'shrink' && (
+      {overflow === 'shrink' && (
         <div className="row wrap" style={{ gap: 6 }}>
           <button
             type="button"
             className="small"
-            disabled={ctx.readOnly || !canRefit(s)}
-            onClick={() => refit(o.id)}
+            disabled={ctx.readOnly || !boxes.some((b) => canRefit(b.style))}
+            onClick={() => refit(...boxIds)}
           >
             Re-fit text
           </button>

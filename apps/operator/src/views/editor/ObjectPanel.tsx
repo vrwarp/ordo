@@ -1,4 +1,4 @@
-import { type Box, nearColor, type SlideObject, type TextObject, type TextStyle } from '@ordo/domain';
+import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
 import { useFieldTag } from '../../components/fieldTag.ts';
 import { ColorPill } from '../../components/ColorPicker.tsx';
@@ -63,7 +63,12 @@ import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
 import { MultiPanel } from './MultiPanel.tsx';
-import { TextAdvancedSection, TextLookPanelSection, TextSpacingSection } from './TextPanelSections.tsx';
+import {
+  overflowBoxes,
+  TextAdvancedSection,
+  TextLookPanelSection,
+  TextSpacingSection,
+} from './TextPanelSections.tsx';
 
 const PLACEMENT_PRESETS: { id: string; label: string; desc: string; box: Box }[] = [
   {
@@ -590,12 +595,6 @@ function OpacitySection(ctx: ObjectSectionContext) {
       onChange={(pct) => set((x) => ({ ...x, opacity: Math.max(0, Math.min(1, pct / 100)) }))}
     />
   );
-}
-
-/** The text boxes 'Text overflow' shows and sets: `o`, and those selected with it that can be edited. */
-function overflowBoxes(objects: readonly SlideObject[], ids: readonly string[], o: TextObject): TextObject[] {
-  const all = objects.filter((x): x is TextObject => x.type === 'text' && !x.locked && ids.includes(x.id));
-  return all.some((x) => x.id === o.id) ? all : [o];
 }
 
 /** A text object's readability and box fine-tuning, with the theme's override marks on a themed lyric box. */
