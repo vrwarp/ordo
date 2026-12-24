@@ -34,7 +34,8 @@ export default defineConfig({
           ...shared,
           name: 'alone',
           include: ALONE,
-          fileParallelism: false,
+          // One file at a time, should a second be listed.
+          poolOptions: { forks: { singleFork: true } },
           sequence: { groupOrder: 1 },
         },
       },
