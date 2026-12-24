@@ -35,16 +35,6 @@ const DECISION =
   'Owner, 2026-12-24 (PR #76), told the trade-off: "do it anyway"; handed off to another agent right after the merge';
 
 export const KNOWN_FAILURES = {
-  'canvas2d-gpu-crash-black': {
-    test: 'a GPU process crash under a Canvas 2D window: the pictures come back, the next GOs flip',
-    file: 'e2e/chaos-output.spec.ts',
-    check:
-      'right after Browser.crashGpuProcess: the centre pixel sum polled > 30 within 3000 ms (the pictures come back). ' +
-      "neverBlack, the compositor '2d' check and the next GOs' flips still fail the test",
-    doc: 'docs/handoff-canvas2d-gpu-crash.md',
-    added: '2026-12-24',
-    decision: DECISION,
-  },
   'prepare-away-gap': {
     test: 'prepares a 3840 target byte for byte as the asset thread does, without blocking the thread that awaits it',
     file: 'apps/output/src/prepare.away.browser.test.ts',

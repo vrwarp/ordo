@@ -1,19 +1,74 @@
-# Handoff: the Canvas 2D GPU-crash test (chaos-output.spec.ts:1012)
+# Handoff: the Canvas 2D GPU-crash test (chaos-output.spec.ts) - FIXED
 
-> **Known, owned, do not chase.** This failure is known and handed off to one owner (the agent this doc is for).
-> Anyone else who sees it red in CI: do not investigate it or change the test; see this doc.
+> **Fixed (2026-12-24, after PR 76).** The product now holds the last frame through a GPU process crash under a Canvas
+> 2D window; the known-failure entry `canvas2d-gpu-crash-black` and its wrapper are removed, and the test's poll runs
+> as written (3000 ms, `> 30`). Section 0 is what was found and changed. Sections 1 to 8 are the handoff as it was
+> written before the fix, kept for the record; where they disagree with section 0, section 0 is right.
 
-For an agent picking this up after PR 76 merges. Everything found so far is here; the working files of the
-investigation were not kept.
+## 0. Resolution
 
-**Status:** listed as a **known failure** in PR 76. It is not skipped, quarantined or report-only: it keeps running
-and fails on slow CI runners. The owner merges PR 76 with it failing and asked for a deeper look afterwards. If PR 76
-also wraps this check in a known-failure helper (the owner asked for one after this doc was written), the check still
-runs but prints a warning instead of failing the job: look for that helper's registry entry, and remove the entry
-once the test passes on its own.
+### What was wrong
 
-**Rule:** the test, its 3000 ms wait, its `> 30` threshold and the `neverBlack` checks must not be loosened. Fix the
-product, or show with evidence that the product cannot do better and bring that to the owner.
+1. **A Canvas 2D window told nobody that its context was lost** (section 4): no hold was raised, the window showed
+   the lost canvas (black) until Chromium restored the context (a 0.5 s timer) and the new GPU process had drawn it.
+2. **The hold canvas loses its pixels in the same crash.** Not known before: the `willReadFrequently` hold canvas
+   (`HOLD_CPU_CANVAS_ON`) gets `contextlost` 15-60 ms after `Browser.crashGpuProcess` and is restored blank about
+   0.5 s later (what it holds is a drawing of the render worker's GPU-backed copy). This is why both fix attempts of
+   section 5 still showed a white or black first frame with the hold up, and it answers the first open question of
+   section 7. It is also why the WebGPU sibling test passes: its first frame after the crash is **white** (765), which
+   `neverBlack` accepts.
+3. **The first screenshot after the crash is slow whatever the page does.** The new GPU process starts cold: on
+   SwiftShader its threads run flat out for about 1.5 s on two free CPUs (4-5 s with two CPU hogs) redrawing every
+   page of the browser (the operator page too), and the screenshot's copy waits behind that. A bare page (section 4's
+   probe) is back in 0.1 s; this suite's browser is not. So the test's one or two samples inside 3 s come back at
+   1.4-2.4 s here and about 2.8-2.9 s on a slow runner (section 2.4), and what counts is what the screen shows
+   **then**. The "1.2-1.9 s with no animation frame" of ADR 0020 and section 7's second question are this cold start,
+   made longer by the window's own 1080p draws, copies and read-backs queued into it. No hypothesis of section 6 was
+   involved.
+
+### What changed
+
+- `packages/renderer/src/engine.ts`, **`CANVAS2D_LOSS_HOLD_ON`** (on; `EngineOptions.holdOn2dLoss`): `contextlost` on
+  the Canvas 2D canvas tells the main thread `onLost` at once (the hold goes up, `gpuLost` counts it). Under the hold
+  nothing is drawn and no copy is taken. The restored context is drawn again `CANVAS2D_RESUME_MS` (3 s) after the
+  browser restored it, or at once when a flip (a GO) is to be shown; after `CANVAS2D_RESUME_FRAMES` drawn frames
+  `onRestored('2d')`, and the main thread uncovers the canvas on the copy of that frame (the path a WebGPU rebuild
+  already used). Unit test: `engine.canvas2d-loss.test.ts` (both ways).
+- `apps/output/src/hold-canvas.ts` and `host.ts`, **`HOLD_BACKUP_ON`** (on): the hold's picture is kept a second time
+  as bytes (`HoldBackup`, read with `VideoFrame.copyTo`, never blocking the main thread, at most twice a second). When
+  the hold canvas loses its context, a fresh hold canvas painted from those bytes takes its place and the hold goes
+  up at once (hold reason `gpu`, 1 s, until the render worker's own `lost` holds it). Unit tests:
+  `hold-canvas.test.ts`.
+- `e2e/known-failures.ts` and `e2e/chaos-output.spec.ts`: the entry and the wrapper are gone; the test is unchanged
+  otherwise.
+
+### What was measured (2 pinned CPUs, this suite's SwiftShader launch)
+
+| Run set                                    | Before the fix                                 | After the fix                        |
+| ------------------------------------------ | ---------------------------------------------- | ------------------------------------ |
+| Screen frames after the crash (screencast) | black from about 0.13 s to 0.8-1.7 s           | no black frame (9 runs)              |
+| First sample, no load                      | 1.58-1.62 s, **black** (4 runs)                | 1.35-1.62 s, the picture (5 runs)    |
+| First sample, one CPU hog                  | 1.66-2.24 s, **black**; picture at 2.28-3.37 s | 1.39-1.61 s, the picture (6 of 6)    |
+| The poll under one hog                     | 2 of 6 past 3000 ms (a fail)                   | 6 of 6 inside                        |
+| First sample, two CPU hogs                 | 3.2-4.3 s, **black** (3 runs)                  | 3.7-5.5 s, the picture (see "Limit") |
+
+The test itself, as written and unwrapped, with the WebGPU crash test beside it, on 2 pinned CPUs with one CPU hog:
+10 of 10 each. The whole `chaos-output.spec.ts`: 8 of 8.
+
+### Limit, and what is left
+
+- **The test still has a time limit the product does not control.** `expect.poll` needs one sample to come back
+  inside 3000 ms, and a sample is a screenshot behind the new GPU process's cold start. With two CPU hogs the first
+  sample took 3.7-5.5 s here (before the fix 3.2-4.3 s, and black): the poll then fails on time, with the picture on
+  the screen throughout. A slow CI runner measured about 2.8-2.9 s before the fix; nothing in the fix adds GPU work
+  before the first sample (it removes the window's own), but the margin on such a runner is small. If it fails there
+  again, the failure will read "Received" undefined or a timeout, not 0: bring that to the owner as a limit of the
+  measurement, not a black screen.
+- **The WebGPU window's first frame after a crash is white** when its hold comes down (measured once: 765 at 2.6 s).
+  The hold itself now shows the picture (its canvas is recovered too), but the rebuilt WebGPU canvas is uncovered
+  before its first frame is on the screen. Not touched here; `neverBlack` does not see it.
+- A GO in the 3 s after the browser restored the context is drawn at once and uncovers the canvas early; the new GPU
+  process may then still be cold, and that frame can come late (as every frame did before the fix).
 
 ## 1. The test
 
