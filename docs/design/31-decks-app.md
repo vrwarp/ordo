@@ -290,18 +290,34 @@ prevents loss, so a lock that fails never costs work.
   results are slide pictures from the thumbnail worker, and adding one is `pasteSlides`. "In this deck's look"
   applies W3's deck look to the placeholder boxes. Size: 2.
 - **From Google Slides (J17).** The importer is the PowerPoint one. New: a folder for the whole drop, one summary
-  for all the decks, and a short guide in Decks. First comes a check of about twenty of the church's own exported
-  decks, which stay out of the repository; what looks wrong becomes the list of fixes. No connection to a Google
-  account. Size: 2, and what the check finds.
+  for all the decks, and a short guide in Decks. No connection to a Google
+  account. Size: 1, and the fixes below: 2.
+  - **Checked (2026-12-24)** on twenty of the team's own exports (872 slides, 2023 to 2026; the decks stay out of the
+    repository). Every slide imports as editable objects, none as a picture, in 1 to 4 s a deck on the test machine.
+    The fonts Google embeds are used. All 791 shown slides were drawn in a show window and looked at.
+  - **To fix: titles far too small** on about eight slides. Google stores a shrink of 90 % and lets a last empty line
+    run out of the box; ordo does not accept that and fits every line in, down to a third of the size
+    (`storedFitHolds` and the autofit, `packages/renderer/src/text`). 28 boxes of 556 end in an empty line.
+  - **To fix: one word broken over two lines** on a slide that four decks share.
+  - **Fonts the exports name and do not carry:** Proxima Nova (15 decks), Arial (14), Arima Madurai and Century
+    Gothic (3 each), Comic Sans MS and Calibri. Drawn with a close or default font until matched or uploaded.
+  - **Not checked:** against Google's own drawing (only against LibreOffice, which lacks the fonts), 26 animated GIFs
+    in motion, and links, which are not imported.
+- **What the decks say about the work.** 326 of the 872 slides (37 %) are the same slide in two or more decks: the
+  welcome, the rules, the gospel series, the section titles. Points are revealed by copying a slide and greying or
+  adding lines. A link to a web countdown opens most recent decks. So, open for the owner (§6, 9 to 11): slides kept
+  once and shared by every deck, a highlight step without copying the slide, and a countdown on a slide.
 - **Bible passage (J15).** A reference reader ("Jn 3:16-18", "Psalm 23"), a scripture layout, and a splitter that
   fills slides by what fits, at verse ends first. The same splitter takes a pasted passage. `Slide.scripture`
   keeps the reference, so it can be changed later. The hub fetches the text when the slide is made and
   the slide keeps it, so presenting needs no internet. Size: 4 with two services.
   - **ESV** (the church's usual translation) from Crossway's own service, api.esv.org; API.Bible does not have it.
   - **NIV, NLT and NIrV** from API.Bible's free plan: non-commercial, three copyrighted Bibles, 5,000 calls a month.
-    Its site lists NIV and NLT; NIrV is not confirmed. Tyndale's own NLT service closes on 2027-01-01.
+    The account offers NIV and NIrV (owner, 2026-12-24); NLT is the third. Tyndale's own NLT service closes on 2027-01-01.
   - **Keys** are the church's own (neither service lets a key be shared), kept on the hub, never sent to a browser.
-  - **Duties.** The translation's initials on each passage; a credits page; API.Bible's usage report (FUMS), sent by
+  - **Duties.** The translation's initials on each passage; a credits page; on the free plan a visible
+    "Bible text from API.Bible" with its link in Decks (under the passage picker, not on the slides); API.Bible's usage
+    report (FUMS), sent by
     the hub; the words never changed by ordo.
   - **A passage in a slide is a quotation** (owner, 2026-12-24), so it stays in the deck like any other words and
     is not refreshed. To keep it one: the hub stores no Bible text of its own beyond a short cache of recent
@@ -386,7 +402,11 @@ Each has a default the plan assumes. None blocks A1.
 6. **Reveal on import: always, or asked?** _Default: always, with "Show all lines at once" per slide._
 7. **Presenting from an iPad.** _Default: edit and rehearse only._
 8. **Bible translations.** ESV first, then NLT, NIrV and NIV (owner, 2026-12-24), through two services (W12). Text in
-   a slide is a quotation. Open: whether API.Bible offers NIrV, and NIV without a further approval.
+   a slide is a quotation.
+9. **Shared slides.** Should the welcome, rules and gospel slides be kept in one place, so a change shows in every
+   deck? _Default: no; "Slide from another deck" first._
+10. **Highlighting a verse step by step** without copying the slide? _Default: with the reveal steps of W9._
+11. **A countdown on a slide**, in place of the web page the decks link to? _Default: yes, in phase B._
 
 ## 7. Risks
 
