@@ -8,8 +8,8 @@ Packages and apps involved:
 - `apps/operator`: Present and End show, the presenter layout, Rehearse, Update show, print and export.
 - `apps/output`: keys and clicks passed to the operator, windows that are not fullscreen.
 - `apps/stage`: slide pictures and Next and Previous on the Lectern (phase C).
-- `apps/hub`: saves beside a running service, imports during one, deck links, deck packages (phases C to E).
-- `apps/shell`: a hub of its own (phase E).
+- `apps/hub`: saves beside a running service, imports during one, deck links, deck packages (phases C to E); Present for
+  sessions without the operate PIN (phase B).
 
 Status: proposed (2026-12-24). A plan, with nothing built. The journeys it serves, J1 to J13, are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0.
@@ -51,7 +51,7 @@ More of this exists than the journeys' "Today" lines suggest. The plan leans on 
 | Actions without a default key: `goToSlideItem`, `firstSlide`, `lastSlide`                   | `packages/live-state/src/actions.ts`                                | W3      |
 | A three-way merge of two people's edits, by slide and by box                                | `views/editor/merge.ts`                                             | W10     |
 | Sessions capped below full, checked on every route                                          | design/28 §3.2; `apps/hub/src/caps.ts`                              | W10     |
-| The real hub inside a browser tab, and an Electron shell with no app code                   | design/26; `apps/shell`                                             | W12     |
+| A download of everything a playlist needs, for use without the hub                          | design/17 "Going live without the hub"; `OfflineControl.tsx`        | W12     |
 | A PowerPoint writer in the dev dependencies (`pptxgenjs`, for fixtures)                     | `package.json`                                                      | W11     |
 
 ### 1.2 The rules that stand in the way
@@ -74,7 +74,7 @@ More of this exists than the journeys' "Today" lines suggest. The plan leans on 
 | A theme is a lyric theme                                    | `Theme` (`packages/domain/src/schemas.ts`)                  | J8       | Layouts and a deck look as editor operations (W9)        |
 | Saving is a button; no presence, comments or deck links     | design/15; ADR 0010                                         | J11      | W10                                                      |
 | No export                                                   | prd/05                                                      | J12, J13 | W11                                                      |
-| ordo needs a hub on a NAS                                   | design/22                                                   | J13      | A hub inside the shell (W12)                             |
+| Only the operate PIN can put a deck on a screen             | prd/09; design/15 "The edit profile"                        | J13      | Present without live control (W12)                       |
 
 ## 2. Decision 1: whose show is it?
 
@@ -92,9 +92,9 @@ it.
 | Skips and hotfixes kept after the show      | No (they were the PC's)                                  | Yes (ADR 0015 writes them back)                         |
 | Code today                                  | `goLiveLocal` hands over to the hub when it is connected | Works                                                   |
 
-**Decided (owner, 2026-12-24): a show belongs to the PC that presents it.** It is the mental model of PowerPoint ("the show
-runs on my computer"), it leaves the hub's one live slot to the venue's service, and it reaches J5 without
-touching ADR 0007. The words then stay apart: **Go live** runs the venue's service on the hub,
+**Decided (owner, 2026-12-24): a show belongs to the PC that presents it.** It is the mental model of
+PowerPoint ("the show runs on my computer"), it leaves the hub's one live slot to the venue's service, and it
+reaches J5 without touching ADR 0007. The words then stay apart: **Go live** runs the venue's service on the hub,
 **Present** runs a show on this computer. A deck that must be on a lectern across the room, or that belongs
 to a service, goes into the service (J6, J7).
 
@@ -344,32 +344,40 @@ Reverses a "Not now" of design/28 §11, along the lines that section sets out.
 - **Docs.** prd/05 ("Export to PPTX is not in scope" goes), design/20.
 - **Size.** 2 sessions for the original and print; 5 for the rest.
 
-### W12. Rooms, and no venue hub (J13)
+### W12. The church's hub, wherever the deck is presented (J13)
 
-- **The present capability.** A show needs only to read the library and its files, so it does not need
-  the operate PIN, which also drives the venue's service. An edit session on a computer that can open
-  windows may Present; its windows are fed over the port (§2, item 2). A classroom laptop then runs shows
-  and cannot touch the sanctuary.
-- **A hub in the shell.** The Electron shell starts the hub as a child process on loopback, with its data
-  in the user's profile and no PINs on first run. It needs the hub's native modules for Windows and macOS,
-  a static ffmpeg (the demo builds one, design/26), an installer, signing and updates, all listed as "Not
-  built yet" in `apps/shell/README.md`. LibreOffice is not needed since design/27 M9.
-- This is a product decision more than an engineering one (§5, question 11): it makes ordo a tool for
-  people who have no venue.
-- **Size.** 3 sessions for the capability; the shell is a project of its own.
+The hub already answers on a public address (prd/09), so a room or a living room needs no hub of its own.
+
+- **Present without live control.** A show only reads the library and its files, so it does not need the
+  operate PIN, which also drives the venue's service. An edit session on a desktop browser that can open
+  windows may Present. Today the edit role gets the edit profile, which opens no windows and runs no
+  service (design/15), so that profile gains the show and nothing else: the hub keeps refusing its live
+  commands. The windows are fed over the port (§2, item 2) and need no output token.
+- **While a service runs at the church.** An edit session does not mirror the hub's live state, so its show
+  and the service do not meet. A deck the service uses can be presented; it cannot be edited until End
+  service (W5b).
+- **Before leaving.** "Download for offline use" for one deck: the playlist editor's download (design/17)
+  pointed at a show's one-item playlist, and offered to these sessions too.
+- **What the edit PIN still opens.** It cannot touch the screens at the church, but it can change every song
+  and playlist. A group leader who should only present needs a narrower sign-in (§5, question 14).
+- **Tests.** An e2e with two browsers: a service on the hub, a show from an edit session; the venue's
+  outputs and `live.seq` do not change. The show continues with the network off.
+- **Size.** 4 sessions.
+
+A hub inside the desktop shell, for people with no venue, was considered and dropped (§5, question 11).
 
 ## 4. Phases
 
 Each phase ends with something a person can do that they could not before. Order within a phase is a
 dependency order.
 
-| Phase | Outcome                                              | Workstreams                        | Sessions | Gate                                                                                                   |
-| ----- | ---------------------------------------------------- | ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
-| A     | A speaker runs their own deck                        | W1, W2, W3, W4                     | about 10 | A speaker alone: laptop, projector, clicker, an imported deck with a video; a 60-minute soak of a show |
-| B     | The deck is theirs: change it, rehearse it, print it | W5a, W7, W9, W11 (original, print) | about 13 | An edit during a show with no clear frame; a rehearsal on an iPad during a live service                |
-| C     | Inside a service                                     | W5b, W6, W8                        | about 12 | A rehearsal service: a late deck, an update, a hand-over; zero missed frames                           |
-| D     | Together                                             | W10                                | about 7  | Two editors for an evening; an external scan of a deck link                                            |
-| E     | Rooms and travel                                     | W11 (files, package), W12          | open     | A deck written with no hub, presented at a venue that never saw it                                     |
+| Phase | Outcome                               | Workstreams                                  | Sessions | Gate                                                                                                                                                                                 |
+| ----- | ------------------------------------- | -------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A     | A speaker runs their own deck         | W1, W2, W3, W4                               | about 10 | A speaker alone: laptop, projector, clicker, an imported deck with a video; a 60-minute soak of a show                                                                               |
+| B     | The deck is theirs, wherever they are | W12, then W5a, W7, W9, W11 (original, print) | about 17 | A group leader away from the church presents a deck from its hub while a service runs there; an edit during a show with no clear frame; a rehearsal on an iPad during a live service |
+| C     | Inside a service                      | W5b, W6, W8                                  | about 12 | A rehearsal service: a late deck, an update, a hand-over; zero missed frames                                                                                                         |
+| D     | Together                              | W10                                          | about 7  | Two editors for an evening; an external scan of a deck link                                                                                                                          |
+| E     | Decks that travel                     | W11 (files, package)                         | about 5  | A deck from one hub presented at a venue whose hub never saw it                                                                                                                      |
 
 Phase A starts with record 1 and leaves ADR 0007, 0010 and 0015 as they are. What it adds to stored or
 sent data is small: the settings' show key set, a `start` on the `goLive` event and the live state's blank
@@ -409,11 +417,15 @@ Each open one has a default the plan assumes; the owner's answers are marked.
    yes.** Assumed still: in phase C, behind a setting, after its rehearsal.
 9. **What End show leaves on the screens.** Black, the logo, or the last slide. _Default: black._
 10. **Deck links and comments** without accounts: are names per device enough? _Default: yes._
-11. **ordo with no venue hub.** Is that a product ordo wants to be? _Default: not decided; W12's shell
-    waits for the answer._
+11. **ordo with no venue hub.** Is that a product ordo wants to be? **Decided 2026-12-24: no. The
+    church's hub serves everyone, also away from the church (W12); no hub is built into the desktop
+    shell.**
 12. **PowerPoint export as pictures first.** _Default: yes; native objects later._
 13. **Reveal on import.** On by default for every deck, or asked at import? _Default: on, with "Show all
     lines at once" per slide._
+14. **A present-only sign-in.** A third PIN that can look and Present but not edit (it amends ADR 0010), or
+    the edit PIN for anyone who presents? _Default: the edit PIN first; a third PIN if people outside the
+    team present._
 
 ## 6. Risks
 
@@ -433,7 +445,7 @@ Each open one has a default the plan assumes; the owner's answers are marked.
 | Phase | Documents                                                                                                                                                                                                        |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A     | Record 1, prd/02 (Present, the presenter layout, keys), prd/04 (output window behaviour), prd/07, design/11 (live state), design/13, design/15, design/17 (a local service on purpose), design/19, the checklist |
-| B     | Record 2, prd/03 (layouts, steps, timed decks), prd/05 (print, the original file), design/27 §9, design/15                                                                                                       |
+| B     | Record 2, prd/09 (who may Present), design/21, design/17 (offline shows), prd/03 (layouts, steps, timed decks), prd/05 (print, the original file), design/27 §9, design/15                                       |
 | C     | Records 3 and 4, prd/01 (non-goals), prd/09, design/12, design/16, design/21, design/28 §11                                                                                                                      |
 | D     | Record 5, prd/09, design/12, design/21                                                                                                                                                                           |
-| E     | prd/05 (export), design/20, design/22, `apps/shell/README.md`                                                                                                                                                    |
+| E     | prd/05 (export), design/20                                                                                                                                                                                       |

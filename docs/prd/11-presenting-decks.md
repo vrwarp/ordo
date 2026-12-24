@@ -33,7 +33,7 @@ beside it and reuses the same engine (design/31 §1).
 | Speaker         | Pastor, guest preacher, teacher, the person giving the announcements: writes the deck and presents it |
 | Collaborator    | An admin or co-author who reviews, fixes and comments                                                 |
 | Booth volunteer | Still runs the service, and hands one part of it to the speaker                                       |
-| Room leader     | Leads a class or small group with a laptop and a TV: no booth, perhaps no hub                         |
+| Room leader     | Leads a class or small group with a laptop and a TV: no booth, often away from the church             |
 | Remote audience | People on a video call who see the slides through a shared window                                     |
 
 ## The journeys at a glance
@@ -55,7 +55,7 @@ of the product refuses it). None of them works from end to end.
 | J10 | Rehearse without taking the screens        | Speaker                    | Blocked | B                     |
 | J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | D                     |
 | J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | B (print), E (files)  |
-| J13 | No venue hub, and a deck that travels      | Room leader, guest speaker | Blocked | E                     |
+| J13 | Present away from the church               | Room leader, guest speaker | Blocked | B, E (deck file)      |
 
 ## Presenting
 
@@ -334,23 +334,25 @@ it, and its notes are readable text.
 diagnostics bundle. The imported file is kept on the hub (`Slide.pptx.fileId`), but the app offers no
 download of it.
 
-### J13. No venue hub, and a deck that travels
+### J13. Present away from the church
 
-**Who and when.** A room leader whose venue has no NAS; a speaker who visits other venues.
+**Who and when.** A small group leader at home with a laptop and a TV; a speaker who visits another venue.
 
 **The journey.**
 
-1. Install or open ordo on a laptop. The decks live on the laptop.
-2. Save a deck as one file, with its pictures, clips and fonts. Open it in another ordo, such as the hub
-   of the venue visited.
+1. Sign in to the church's hub from the laptop, open the deck and press Present. The church's screens and
+   its service are not touched.
+2. Where the internet is poor: download the deck beforehand and present it without a connection.
+3. For a venue with its own ordo: save the deck as one file, with its pictures, clips and fonts, and open
+   it there.
 
-**Done when.** A deck written on a laptop with no hub is presented at a venue whose hub has never seen
-it, with the same fonts and media.
+**Done when.** A leader without the operate PIN presents a deck from home while a service runs at the
+church, and neither affects the other; the same deck runs with the network off.
 
-**Today.** ordo needs a hub: a container on a NAS (design/22). Two things come close and are not a
-personal install: the Pages demo runs the real hub inside the browser tab (design/26), and the Electron
-shell loads the client from a hub (`apps/shell`). A deck has no file form of its own: backups are
-snapshots of the whole library, and the importers read ProPresenter, SongSelect, PowerPoint and PDF.
+**Today.** The hub is reachable from home (prd/09), but only the operate PIN can go live, and doing so takes
+the church's one live state. The edit PIN can prepare a deck and never show it. "Download for offline use"
+covers a playlist, with the operate PIN. A deck has no file form of its own: backups are snapshots of the
+whole library, and the importers read ProPresenter, SongSelect, PowerPoint and PDF.
 
 ## What must hold for the booth
 
@@ -372,7 +374,7 @@ snapshots of the whole library, and the importers read ProPresenter, SongSelect,
 - A laser pointer, a pen and zoom during a show.
 - Audience questions, polls and live captions.
 - Co-editing letter by letter. Changes meet every few seconds, by slide and by box.
-- Accounts, and an ordo hosted for many venues.
+- Accounts, an ordo hosted for many venues, and an ordo that runs without a venue's hub.
 
 ## Acceptance
 
