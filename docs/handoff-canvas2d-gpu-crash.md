@@ -1,10 +1,16 @@
 # Handoff: the Canvas 2D GPU-crash test (chaos-output.spec.ts:1012)
 
+> **Known, owned, do not chase.** This failure is known and handed off to one owner (the agent this doc is for).
+> Anyone else who sees it red in CI: do not investigate it or change the test; see this doc.
+
 For an agent picking this up after PR 76 merges. Everything found so far is here; the working files of the
 investigation were not kept.
 
 **Status:** listed as a **known failure** in PR 76. It is not skipped, quarantined or report-only: it keeps running
-and is red on slow CI runners. The owner merged with it red and asked for a deeper look afterwards.
+and fails on slow CI runners. The owner merges PR 76 with it failing and asked for a deeper look afterwards. If PR 76
+also wraps this check in a known-failure helper (the owner asked for one after this doc was written), the check still
+runs but prints a warning instead of failing the job: look for that helper's registry entry, and remove the entry
+once the test passes on its own.
 
 **Rule:** the test, its 3000 ms wait, its `> 30` threshold and the `neverBlack` checks must not be loosened. Fix the
 product, or show with evidence that the product cannot do better and bring that to the owner.
