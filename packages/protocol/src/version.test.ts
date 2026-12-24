@@ -133,9 +133,13 @@ import { APP_VERSION } from './index.ts';
 // 0.16.0 for ProPresenter import fidelity and font matches (the two entries above), that pull request's one bump, its
 // last commit. A tab still running 0.15.0 reloads on the hub's bye version. The digest is unchanged (it leaves the
 // APP_VERSION line out).
+// Decks (design/31), recorded on its branch at the UNCHANGED version 0.16.0: schemas.ts adds the optional Slide.secondOf and
+// Presentation.meta.look (`.catch(undefined)`). A 0.16.0 build strips them on a re-save: a second version of a slide loses
+// its note of whose it is, and a deck's look is read from its boxes again; nothing drawn changes. The pull request's one
+// bump, its last commit, covers it: a tab still running 0.16.0 must reload.
 const RECORDED = {
   version: '0.16.0',
-  digest: '0414f4542a5b80dc6295281fe305639944e45cc017f4465eabbd3a682e529cd5',
+  digest: 'ede3d7f622150c2c186b5cf7ed8e5994c74bcb46b8841a8e7c843e1267088faa',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
