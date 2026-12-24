@@ -91,14 +91,15 @@ test('picture and shape Effects in the docked panel are 44 px targets; a tap app
     if ((await lookHead.getAttribute('aria-expanded')) !== 'true') await lookHead.tap();
     const pfx = page.locator('[data-fx-section="picture"]');
     await expect(pfx).toBeVisible();
+    // Exact names: the section's Inner shadow row (no Options disclosure) holds the word "shadow" too.
     for (const row of ['Shadow', 'Soft edges', 'Reflection'])
-      await expect(pfx.getByRole('group', { name: row })).toBeVisible();
+      await expect(pfx.getByRole('group', { name: row, exact: true })).toBeVisible();
     await expect(page.locator('[data-bar-action="effects"]')).toHaveCount(0);
     // No Options disclosure: every row (Inner shadow too) is in the section, its sliders under it once it is on.
     await expect(pfx.getByRole('group', { name: 'Inner shadow' })).toBeVisible();
     expect(await auditTargets(page, 'picture effects', '[data-fx-section="picture"]', except)).toEqual([]);
     await shot(page, 'effects-picture');
-    await pfx.getByRole('group', { name: 'Shadow' }).locator('[data-tile="subtle"]').tap();
+    await pfx.getByRole('group', { name: 'Shadow', exact: true }).locator('[data-tile="subtle"]').tap();
     await expect
       .poll(async () => (await obj('pic')).shadow)
       .toEqual({ dx: 4.243, dy: 4.243, blur: 8, color: { r: 0, g: 0, b: 0, a: 0.4 } });
@@ -112,8 +113,8 @@ test('picture and shape Effects in the docked panel are 44 px targets; a tap app
     const sfx = page.locator('[data-fx-section="shape"]');
     await expect(sfx).toBeVisible();
     for (const row of ['Shadow', 'Glow', 'Soft edges'])
-      await expect(sfx.getByRole('group', { name: row })).toBeVisible();
-    await sfx.getByRole('group', { name: 'Glow' }).locator('[data-tile="medium"]').tap();
+      await expect(sfx.getByRole('group', { name: row, exact: true })).toBeVisible();
+    await sfx.getByRole('group', { name: 'Glow', exact: true }).locator('[data-tile="medium"]').tap();
     await expect.poll(async () => (await obj('shape')).glow?.radius).toBe(18);
     // With a glow its colour pill shows too: audited with everything open.
     await expect(sfx.locator('[data-fx-colour="glow"]')).toBeVisible();
