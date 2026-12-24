@@ -1200,6 +1200,9 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
     madeFacts.set(item.key, { ms, bytes });
     const have = listings.get(item.presentationId)?.listing.keys.find((k) => k.key === item.key)?.sizes ?? [];
     const sizes = [...new Set([...have, ...sent])].sort((x, y) => x - y);
+    // the picture is made and sent: it is no longer running from the moment the slide reads ready, though the job
+    // ends (finish) only after the listing read below (a reader never sees a ready slide still being made)
+    setRunning(undefined);
     setSlides([
       {
         presentationId: item.presentationId,

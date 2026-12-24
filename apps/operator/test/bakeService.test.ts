@@ -929,6 +929,40 @@ describe('the queue and the upload (B14-B16)', () => {
     expect(useBake.getState().totals).toMatchObject({ heavy: 1, ready: 1 });
     expect(useBake.getState().running).toBeUndefined();
   });
+
+  it('B16 the slide is never ready while its picture still shows as running: the listing read after the uploads may be slow (the bake e2e E1 finding)', async () => {
+    const slide = heavy('s1');
+    const w = world({ slides: [slide] });
+    w.know('p1', slide);
+    let puts = 0;
+    let release: (() => void) | undefined;
+    // the listing read once more after the last upload does not answer until released
+    w.rules.push({
+      test: (c) => c.method === 'GET' && puts >= 2,
+      reply: () => new Promise((r) => (release = () => r({ keys: w.keys.get('p1') ?? [], failures: [] }))),
+    });
+    w.rules.push({
+      test: (c) => c.method === 'PUT',
+      reply: (c) => {
+        puts++;
+        return w.put(c);
+      },
+    });
+    await w.begin();
+    expect(useBake.getState().running?.slideId).toBe('s1');
+    w.made();
+    await w.flush();
+    expect(w.puts()).toHaveLength(2);
+    expect(release).toBeDefined();
+    // every state a reader of the store sees at once: a ready slide and no picture being made
+    expect(slideEntry('p1', 's1')?.state).toBe('ready');
+    expect(useBake.getState().running).toBeUndefined();
+    expect(w.service.snapshot().running).toBeUndefined();
+    release?.();
+    await w.flush();
+    expect(slideEntry('p1', 's1')?.state).toBe('ready');
+    expect(useBake.getState().running).toBeUndefined();
+  });
 });
 
 // ---- what the hub says ----
