@@ -141,6 +141,13 @@ type Shown = 'none' | 'standin' | 'fallback' | 'picture';
 /** At most this many keys are kept from `pictureHeld` reports (4 layers x live, armed, queued, with room to spare). */
 const STACK_KEYS_MAX = 32;
 
+/**
+ * PR 76 CI: an armed picture the render worker let go (`pictureGone` 'refused' or 'evicted' from a stack, while the
+ * live cue's own content waited there for its flip) is sent again, at most this many times for one arm, so a stack
+ * that keeps refusing it costs a bounded number of decodes (the worker's decode cache makes each one quick).
+ */
+export const ARMED_RESEND_MAX = 3;
+
 type LiveEntry = {
   go: number;
   cue: number;
@@ -184,6 +191,8 @@ export class PictureLink implements PictureClient {
     expectSent: boolean;
     /** Its picture job ended at the worker (span end or report): nothing of it runs any more (F2). */
     picEnded?: boolean;
+    /** Times its picture was sent again after a stack let it go (`onGone`, at most ARMED_RESEND_MAX). */
+    resends?: number;
   };
   /** The live cue's flip was acked 'ok' (D4: only then the next cue is expected). */
   private liveAcked = true;
@@ -867,6 +876,23 @@ export class PictureLink implements PictureClient {
       });
     // A 'refused' picture is not failed here: the render worker also refuses one its stack did not keep (a transient),
     // and since review performance-1 the asset worker decodes every picture it sends to fit the frame.
+    // PR 76 CI: the armed cue's picture let go from a stack (refused while the live cue's content waited there for its
+    // flip, or evicted) is sent again (the stack's rule: "the link re-arms what it sees is not held"), at most
+    // ARMED_RESEND_MAX times an arm; else its GO finds only the live-drawn slide and shows that first.
+    const a = this.armed;
+    if (
+      a &&
+      m.slot === 'stack' &&
+      (m.why === 'refused' || m.why === 'evicted') &&
+      m.key === a.s.pictureKey &&
+      a.picJob !== 0 &&
+      (a.resends ?? 0) < ARMED_RESEND_MAX
+    ) {
+      a.resends = (a.resends ?? 0) + 1;
+      a.picJob = 0;
+      a.picEnded = false;
+      this.arm(a.s);
+    }
   }
 
   onRing(_ring: RingSnapshot): void {}
