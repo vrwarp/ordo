@@ -78,6 +78,7 @@ an ADR.
 | [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)       | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings; pictures on since 0.13.0 (ADR 0017) |
 | [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                         | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                        |
 | [design/31-decks-app.md](design/31-decks-app.md)                             | Decks, a second app for speakers beside the booth app, from the same hub: phases A and B built (§4.1, §4.2), C and D proposed             |
+| [design/32-accounts-and-access.md](design/32-accounts-and-access.md)         | Accounts with Google, access to Decks and Booth, private and shared files, teams, the booth computer and its PIN: proposed                |
 
 ## Glossary
 

@@ -49,7 +49,9 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 3. The church's hub serves everyone, also away from the church. No hub is built into a desktop app.
 4. Two apps, served by the same hub.
 5. The first version of Decks has the editor.
-6. Everyone who signs in to Decks sees every deck. No accounts and no private decks.
+6. Everyone who signs in to Decks sees every deck. No accounts and no private decks. (Later the same day the owner
+   asked for accounts, private files and teams: [design/32](32-accounts-and-access.md), proposed. Until it is built,
+   this stands.)
 7. The first version is a small Google Slides: the editor first, presenting kept simple.
 8. One person edits a slide at a time; if a lock is lost, both versions are kept (W4).
 9. The team's weekly work comes first: reuse a deck, add a Bible passage, find an old slide, bring decks over from
