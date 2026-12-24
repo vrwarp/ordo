@@ -1,4 +1,5 @@
 import {
+  dressedSlide,
   firstText,
   type Media,
   type Presentation,
@@ -40,7 +41,7 @@ function SlideMiniThumb({
   const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
   const bg = bgId ? stillHash(media(bgId)) : undefined;
   const url = useThumb(
-    slide,
+    dressedSlide(p, slide),
     {
       isSong: p.kind === 'song',
       presentationId: p.id,

@@ -1,7 +1,9 @@
 import { showWindowUrl } from '@ordo/client';
-import { newId } from '@ordo/domain';
+import { newId, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
+import type { LinkArea } from '../lib/linkAreas.ts';
 import { type ScreenInfo, simulatedWindowFeatures, windowFeatures } from '../lib/screens.ts';
+import { useLive } from '../state/live.ts';
 import type { Controller } from './controller.ts';
 
 /**
@@ -220,14 +222,33 @@ export function showKey(e: {
   return SHOW_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 }
 
-/** Messages from the audience's window (apps/output `show-mode.ts`): a key's action, or End show. */
+let links: readonly LinkArea[] = [];
+/** The links on the slide the audience sees: its window opens them, as only a page that was clicked may. */
+export function showLinks(areas: readonly LinkArea[]): void {
+  links = areas;
+  try {
+    audience?.win.postMessage({ t: 'ordo.links', areas }, location.origin);
+  } catch {
+    /* the window is gone */
+  }
+}
+
+/** Messages from the audience's window (apps/output `show-mode.ts`): a key's action, a link to a slide, or End show. */
 export function listenToWindow(ctl: Controller, onEnd: () => void): () => void {
   const fn = (ev: MessageEvent) => {
     if (!audience || ev.source !== audience.win || ev.origin !== location.origin) return;
-    const d = ev.data as { t?: string; action?: string } | null;
+    const d = ev.data as { t?: string; action?: string; link?: unknown } | null;
     if (d?.t !== 'ordo.show') return;
     if (d.action === 'end') onEnd();
-    else if (Object.values(SHOW_KEYS).includes(d.action as ShowAction))
+    // A window that opened after the slide was shown asks for its links.
+    else if (d.action === 'links') showLinks(links);
+    else if (d.action === 'slide' && typeof d.link === 'string') {
+      const id = d.link.slice(SLIDE_LINK.length);
+      const { cues } = useLive.getState().state;
+      const to = cues.find((c) => c.slideId === id && !c.hidden);
+      const n = to ? cues.filter((c) => c.itemIndex === to.itemIndex).indexOf(to) + 1 : 0;
+      if (n) ctl.dispatch({ id: 'goToSlideItem', arg: n }, 'keyboard');
+    } else if (Object.values(SHOW_KEYS).includes(d.action as ShowAction))
       ctl.dispatch({ id: d.action as ShowAction }, 'keyboard');
   };
   window.addEventListener('message', fn);

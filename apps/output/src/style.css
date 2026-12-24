@@ -166,3 +166,9 @@ body.show-controls .show-bar {
 .show-bar button:hover {
   background: #3b82f6;
 }
+
+/* The mouse is on a link of a show's slide. */
+body.on-link,
+body.on-link canvas {
+  cursor: pointer;
+}

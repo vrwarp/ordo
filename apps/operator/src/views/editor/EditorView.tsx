@@ -1,4 +1,4 @@
-import { SVG_HEAD_BYTES, type SlideObject } from '@ordo/domain';
+import { dressing, SVG_HEAD_BYTES, slideNumber, type SlideObject } from '@ordo/domain';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FindReplaceDialog } from './FindReplaceDialog.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -103,6 +103,14 @@ import { RevisionsDialog } from './RevisionsDialog.tsx';
 import { SlideCanvas } from './SlideCanvas.tsx';
 import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
+import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
+import { deckKey } from './deckKeys.ts';
+import { deckTheme } from './deckTheme.ts';
+import type { DeckTool } from './DecksHeader.tsx';
+import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
+import { openLayout } from './ops/layouts.ts';
+import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, useSlidePicks } from './slidePicks.ts';
+import { insertCharacters, putCaret, stopPaint, usePaint } from './textCommands.ts';
 import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
@@ -346,7 +354,26 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   useDeckLocks(id, ed.id === id && !deckLocked);
   useDeckSaving(id, app.decks, deckLocked);
   const [comments, setComments] = useState(false);
-  const [deckTool, setDeckTool] = useState<'look' | 'find' | 'bible' | undefined>();
+  // All the slides side by side in place of the canvas.
+  const [grid, setGrid] = useState(false);
+  const deckKeys = useRef<{ grid: boolean; layouts: boolean } | undefined>(undefined);
+  // Whether the slide list was the last thing pressed: Delete, Ctrl+A and Ctrl+D are then about slides.
+  const inSlides = useRef(false);
+  useEffect(() => {
+    if (!app.decks) return;
+    const press = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (!el?.closest?.('.gs-menus, .ctx-menu, [role="menu"], [role="dialog"]'))
+        inSlides.current = !!el?.closest?.('.ed-slide-card');
+    };
+    window.addEventListener('pointerdown', press, true);
+    return () => {
+      window.removeEventListener('pointerdown', press, true);
+      stopPaint();
+      useSlidePicks.setState({ ids: [] });
+    };
+  }, [app.decks]);
+  const [deckTool, setDeckTool] = useState<DeckTool | undefined>();
   // The lock as it is now, for what finishes later (a pasted picture's upload).
   const readOnlyNow = useRef(readOnly);
   readOnlyNow.current = readOnly;
@@ -391,6 +418,21 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   }, [tools]);
   const slide = p ? getSlide(p, ed.slideId) : undefined;
   const obj = slide?.objects.find((o) => o.id === ed.objectId);
+  // The deck's layouts are open: one of them is on the canvas (design/31 W13).
+  const layout = app.decks ? openLayout(p, slide?.id) : undefined;
+  deckKeys.current = app.decks && !coarse ? { grid, layouts: !!layout } : undefined;
+  const beforeLayouts = useRef<string | undefined>(undefined);
+  if (slide && !layout) beforeLayouts.current = slide.id;
+  // Undone, or deleted by someone else: a slide that is there opens.
+  const firstSlide = p?.sections.flatMap((s) => s.slides)[0]?.id;
+  const gone = app.decks && !!ed.slideId && !slide;
+  useEffect(() => {
+    if (gone) selectSlide(beforeLayouts.current === ed.slideId ? firstSlide : beforeLayouts.current);
+  }, [gone, firstSlide, ed.slideId]);
+  const dressed = useMemo(() => {
+    if (!app.decks || !p || !slide) return undefined;
+    return layout ? layoutArtOf(p, layout) : dressing(p, slide, slideNumber(p, slide.id));
+  }, [app.decks, p, slide, layout]);
   // An imported deck PowerPoint plays as a loop (`importReport` `loop`): its line on the stage.
   const loopDeck = p?.kind === 'loop' && p.source?.kind === 'pptx';
 
@@ -470,7 +512,8 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       // 5. Tabular spreadsheet data pasted onto the slide -> create a new Table.
       const html = data?.getData('text/html') ?? '';
       const plain = data?.getData('text/plain') ?? '';
-      const curTheme = themeOf(st.draft, useLibrary.getState().data.themes);
+      const booth = themeOf(st.draft, useLibrary.getState().data.themes);
+      const curTheme = deckKeys.current ? deckTheme(booth, st.draft, currentSlide()) : booth;
       if (!plainOnly) {
         const pastedMatrix = parseTableClipboard(html, plain);
         if (pastedMatrix) {
@@ -524,6 +567,16 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         setNotesDockOpen((prev) => (prev === null ? !notesDockShownRef.current : !prev));
         return;
       }
+      const mine = deckKeys.current;
+      const typing = (e.target as Element | null)?.id === 'ordo-text-editor';
+      if (mine && place !== 'dialog' && (place !== 'field' || typing) && !studioRef.current) {
+        const tool = deckKey(e, mine.layouts, readOnly);
+        if (tool) {
+          e.preventDefault();
+          if (tool !== 'done') setDeckTool(tool);
+          return;
+        }
+      }
       if (place === 'field' || place === 'dialog') return;
       // Escape closes an open Find & replace card first (one Escape, one thing), even when the focus left it.
       if (e.key === 'Escape' && !ctrl && findingRef.current) {
@@ -560,8 +613,43 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
 
       // When nothing has focus (no object is selected on the canvas, and focus is not in a field or dialog),
       // Up/Down arrows and PageUp/PageDown navigate to the previous / next slide.
+      if (mine && !o && !st.inlineEditingId && !studio) {
+        const all = ctrl && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
+        if (all === 'a' && (inSlides.current || mine.grid) && !mine.layouts) {
+          e.preventDefault();
+          pickAllSlides();
+          return;
+        }
+        if (!readOnly && !mine.layouts && (inSlides.current || mine.grid)) {
+          const del = !ctrl && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace');
+          if (del || all === 'd') {
+            e.preventDefault();
+            (del ? deleteSlides : duplicateSlides)(pickedSlides());
+            return;
+          }
+        }
+        if (mine.grid && (e.key === 'Enter' || e.key === 'Escape') && place === 'canvas') {
+          e.preventDefault();
+          setGrid(false);
+          return;
+        }
+        // The layouts are a list of their own.
+        const by = slideNavKey(e);
+        if (mine.layouts && by !== 0 && st.draft?.meta.layouts) {
+          e.preventDefault();
+          const ids = st.draft.meta.layouts.map((l) => l.slide.id);
+          const next = stepSlide(ids, st.slideId, by);
+          if (next) selectSlide(next);
+          return;
+        }
+      }
       if (!o && (studio || !st.inlineEditingId) && st.draft) {
-        const delta = slideNavKey(e);
+        const delta =
+          mine?.grid && !ctrl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+            ? e.key === 'ArrowLeft'
+              ? -1
+              : 1
+            : slideNavKey(e);
         if (delta !== 0) {
           const allSlides = st.draft.sections.flatMap((sec) => sec.slides);
           const nextId = stepSlide(
@@ -590,7 +678,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             copyTableCellSelection();
           } else if (o) {
             copySelection();
-          } else if (st.slideId) {
+          } else if (st.slideId && !mine?.layouts) {
             copySlideSelection();
           }
           return;
@@ -600,7 +688,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             cutTableCellSelection();
           } else if (o) {
             cutSelection();
-          } else if (st.slideId) {
+          } else if (st.slideId && !mine?.layouts) {
             cutSlideSelection();
           }
           return;
@@ -637,6 +725,10 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         startInlineEditing(o.id);
       }
       if (e.key === 'Escape') {
+        if (usePaint.getState().paint) {
+          stopPaint();
+          return;
+        }
         stopInlineEditing();
         selectObject(undefined);
       }
@@ -772,6 +864,27 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     }
   };
 
+  /** Pictures dropped on the slide, around the place they were dropped at. */
+  const dropFiles = async (files: File[], at: { x: number; y: number }) => {
+    const sl = currentSlide();
+    const pictures = files.filter((f) => f.type.startsWith('image/'));
+    if (!sl) return;
+    if (!pictures.length) {
+      toast('Only pictures can be dropped on a slide. Videos: Insert → Video.', 'warn');
+      return;
+    }
+    const done = await uploadFiles(pictures);
+    for (const [i, m] of done.entries()) {
+      const file = pictures.find((f) => f.name === m.name || f.name.replace(/\.[^.]+$/, '') === m.name);
+      const declared = await svgDeclared(m, async () => (file ? file.slice(0, SVG_HEAD_BYTES).text() : ''));
+      const box = insertBox(m, declared);
+      const put = (v: number, size: number, max: number) =>
+        Math.round(Math.min(Math.max(0, max - size), Math.max(0, v - size / 2 + i * 40)));
+      if (readOnlyNow.current) return;
+      addToSlide(sl.id, newImage(m.id, { ...box, x: put(at.x, box.w, 1920), y: put(at.y, box.h, 1080) }));
+    }
+  };
+
   const onBackToLibraryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (!ed.dirty || !p) return;
@@ -819,7 +932,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       </div>
     );
   if (!p) return <div className="center muted">Loading…</div>;
-  const theme = themeOf(p, themes);
+  const theme = app.decks ? deckTheme(themeOf(p, themes), p, slide) : themeOf(p, themes);
   const saveWord = ed.saving
     ? 'Saving…'
     : ed.dirty
@@ -968,11 +1081,12 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   notesDockShownRef.current = effectiveNotesDockOpen;
   /** Decks on a computer: the layout people know from Google Slides (DecksHeader). */
   const plainDecks = app.decks && !coarse;
+  const showGrid = plainDecks && grid && !layout;
   const stageLookId = shownLooks.find((l) => l.kind === 'stage')?.id;
 
   const page = (
     <div
-      className={`editor ${plainDecks ? 'gs ' : ''}${focusMode ? 'focus-mode' : ''} ${!coarse ? (drawerOpen ? 'drawer-open' : 'canvas-first') : ''}`}
+      className={`editor ${plainDecks ? 'gs ' : ''}${showGrid ? 'grid-mode ' : ''}${focusMode ? 'focus-mode' : ''} ${!coarse ? (drawerOpen ? 'drawer-open' : 'canvas-first') : ''}`}
       ref={root}
     >
       {tools.insert && (
@@ -1180,6 +1294,13 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
           onFind={() => setFinding((v) => !v)}
           onPaste={(plainOnly) => void pasteFromUi(plainOnly)}
           onTool={setDeckTool}
+          layouts={!!layout}
+          grid={showGrid}
+          onGrid={() => {
+            stopInlineEditing();
+            selectObject(undefined);
+            setGrid((v) => !v);
+          }}
           onBackground={() => setBgPick(true)}
           inserts={insertEntries(tools)}
           insertBlocked={insertWhy}
@@ -1599,15 +1720,26 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         </ErrorBoundary>
       ) : (
         <>
-          <SlidesPanel
-            p={p}
-            readOnly={deckLocked}
-            onSwitchToReflow={p.kind === 'song' ? () => setSongMode('reflow') : undefined}
-            onOpenDeckNotes={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
-            onDeckTool={app.decks && coarse ? setDeckTool : undefined}
-            onAllNotes={app.decks ? () => setDeckMode('notes') : undefined}
-            plain={app.decks}
-          />
+          {layout ? (
+            <LayoutsPanel
+              p={p}
+              open={layout}
+              readOnly={deckLocked}
+              onDone={() => selectSlide(beforeLayouts.current ?? firstSlide)}
+            />
+          ) : (
+            <SlidesPanel
+              p={p}
+              readOnly={deckLocked}
+              onSwitchToReflow={p.kind === 'song' ? () => setSongMode('reflow') : undefined}
+              onOpenDeckNotes={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
+              onDeckTool={app.decks && coarse ? setDeckTool : undefined}
+              onAllNotes={app.decks ? () => setDeckMode('notes') : undefined}
+              plain={app.decks}
+              grid={showGrid}
+              onOpen={app.decks ? () => setGrid(false) : undefined}
+            />
+          )}
           <div className="stagewrap">
             {/* Docked in the stage pane: it never covers the slide list or the open Tune drawer's tabs. */}
             {finding && findDocked && (
@@ -1694,6 +1826,17 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                     zoom={zoom}
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
+                    {...(app.decks
+                      ? {
+                          dressing: dressed,
+                          deckGuides: p.meta.guides,
+                          onGuides: deckLocked
+                            ? undefined
+                            : (guides) => change((q) => ({ ...q, meta: { ...q.meta, guides } })),
+                          onDropFiles: (files, at) => void dropFiles(files, at),
+                          spelling: !layout,
+                        }
+                      : {})}
                     objectTools={objectTools}
                     hasExternalTextEditor={showProps && tab === 'object'}
                     floatingBar={
@@ -1744,6 +1887,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                                 },
                               }
                             : {}),
+                          layout: !!layout,
                           onToast: (msg, tone) => toast(msg, tone),
                         }),
                         { ariaLabel: 'Canvas actions' },
@@ -1757,7 +1901,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             )}
 
             {/* Proposal A Docked Speaker Notes Bar right under the slide canvas */}
-            {slide && !coarse && (
+            {slide && !coarse && !layout && (
               <SpeakerNotesDock
                 slide={slide}
                 presentation={p}
@@ -1889,6 +2033,20 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             </aside>
           )}
         </>
+      )}
+      {app.decks && deckTool === 'link' && <LinkDialog onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'alt' && <AltDialog onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'shortcuts' && <ShortcutsDialog onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'characters' && (
+        <CharactersDialog
+          onClose={() => setDeckTool(undefined)}
+          onInsert={(c) =>
+            insertCharacters(c, () => {
+              insertObjects([newText(theme, c)], { edit: true });
+              putCaret(c.length, c.length, false);
+            })
+          }
+        />
       )}
       {app.decks && deckTool === 'look' && <DeckLookDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'find' && <SlideFinder p={p} onClose={() => setDeckTool(undefined)} />}

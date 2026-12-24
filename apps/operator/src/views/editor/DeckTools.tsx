@@ -1,4 +1,4 @@
-import type { DeckLook, Presentation, Rgba, Slide } from '@ordo/domain';
+import { type DeckLook, dressedSlide, type Presentation, type Rgba, type Slide } from '@ordo/domain';
 import { useMemo, useRef, useState } from 'react';
 import { ColorField } from '../../components/ColorField.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -16,7 +16,7 @@ import { change, selectObject, selectSlide, useEditor } from './editorStore.ts';
 import { updateSlide } from './ops.ts';
 import { pasteSlides } from './ops/clipboard.ts';
 import { applyDeckLook, withItsBackground, LOOK_PRESETS, lookOf } from './ops/deckLook.ts';
-import { addLayoutSlide, type LayoutId, LAYOUTS, layoutSlide, relayoutSlide } from './ops/layouts.ts';
+import { addLayoutSlide, deckLayouts, layoutSlide, layoutTile, relayoutSlide } from './ops/layouts.ts';
 
 /** What each layout looks like, with words in it, for its tile. */
 const SAMPLE = {
@@ -58,7 +58,7 @@ export function SlidePic({
 }
 
 /** A new slide of layout `id` after the open one. */
-export function newSlideOf(id: LayoutId): void {
+export function newSlideOf(id: string): void {
   let made: string | undefined;
   change((q) => {
     const r = addLayoutSlide(q, id, useEditor.getState().slideId);
@@ -69,11 +69,11 @@ export function newSlideOf(id: LayoutId): void {
 }
 
 /** The open slide in layout `id`, its words kept. */
-export function layOutSlide(id: LayoutId): void {
+export function layOutSlide(id: string): void {
   const at = useEditor.getState().slideId;
   if (!at) return;
   selectObject(undefined);
-  change((q) => updateSlide(q, at, (s) => relayoutSlide(s, id, lookOf(q))));
+  change((q) => updateSlide(q, at, (s) => relayoutSlide(s, id, q)));
 }
 
 /** The layouts, drawn in the deck's look (design/31 W3): "New slide", or "Layout" for the open slide. */
@@ -93,14 +93,9 @@ export function LayoutMenu({
   const btn = useRef<HTMLButtonElement>(null);
   const tiles = useMemo(() => {
     if (!open) return [];
-    const look = lookOf(p);
-    return LAYOUTS.map((l) => ({
+    return deckLayouts(p).map((l) => ({
       ...l,
-      slide: layoutSlide(
-        l.id,
-        look,
-        l.id === 'quote' ? { body: 'The passage', caption: 'John 1:1' } : SAMPLE,
-      ),
+      slide: layoutTile(p, l.id, l.id === 'quote' ? { body: 'The passage', caption: 'John 1:1' } : SAMPLE),
     }));
   }, [open, p]);
   const name = apply ? 'Layout' : 'New slide';
@@ -313,7 +308,7 @@ export function SlideFinder({ p, onClose }: { p: Presentation; onClose: () => vo
               aria-pressed={at >= 0}
               onClick={() => setPicked((x) => (at >= 0 ? x.filter((y) => y.slide !== h.slide) : [...x, h]))}
             >
-              <SlidePic slide={h.slide} deck={h.deck} />
+              <SlidePic slide={dressedSlide(h.deck, h.slide)} deck={h.deck} />
               <span className="ellipsis">
                 {h.deck.title} · {h.n}
               </span>

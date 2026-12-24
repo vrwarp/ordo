@@ -339,7 +339,10 @@ const RECORDED = {
   // face key only when set, and stops drawing a family made only of such faces when it leaves the list. Font strings
   // without one are pinned equal (text/fonts.standin.test.ts), and a match's files are in the key of a slide that names
   // its family (prerender.fonts.test.ts). The integrator records the merged digest.
-  digest: 'ac0efc27d8a83f0470f8390640f2ec5b72b7b7283634aefc59acebba5d125a3d',
+  // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
+  // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
+  // never drawn. Every slide stored before draws the same pixels.
+  digest: 'a8c3f801df0f904ceff518a1f5877ccdd1c19850ffc83415961ec449cec89e9b',
 };
 
 /** The source without comments and layout. */

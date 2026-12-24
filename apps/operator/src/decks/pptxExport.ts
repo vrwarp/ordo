@@ -1,10 +1,11 @@
-import type { Media, Presentation } from '@ordo/domain';
+import { dressedSlide, type Media, type Presentation, SLIDE_LINK, slideWords } from '@ordo/domain';
+import { type LinkArea, linkAreas } from '../lib/linkAreas.ts';
 import { writeZip } from '../lib/zip.ts';
 import { drawSlide, plainNotes, shownSlides } from '../services/slidePictures.ts';
 
 /**
  * A deck as a PowerPoint file (design/31 W11, J12): each slide a full-slide picture, so it looks as ordo's screens
- * showed it, with its words as the picture's description and its notes as real notes.
+ * showed it, with its words as the picture's description, its notes as real notes and its links as clear areas over the picture.
  */
 const NS =
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
@@ -24,9 +25,13 @@ export function xmlText(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-const rels = (list: readonly [string, string, string][]) =>
+type Rel = [id: string, type: string, target: string, outside?: boolean];
+const rels = (list: readonly Rel[]) =>
   `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list
-    .map(([id, type, target]) => `<Relationship Id="${id}" Type="${REL}/${type}" Target="${target}"/>`)
+    .map(
+      ([id, type, target, outside]) =>
+        `<Relationship Id="${id}" Type="${REL}/${type}" Target="${xmlText(target)}"${outside ? ' TargetMode="External"' : ''}/>`,
+    )
     .join('')}</Relationships>`;
 
 const GROUP =
@@ -73,7 +78,19 @@ function notesShapes(words?: string): string {
   return `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr>${words === undefined ? `${img}</p:spPr>` : '<p:spPr/>'}</p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>${words === undefined ? `${body}</p:spPr>` : '<p:spPr/>'}<p:txBody><a:bodyPr/><a:lstStyle/>${paras}</p:txBody></p:sp>`;
 }
 
-export type PptxSlide = { picture: Blob; words: string; notes: string };
+export type PptxSlide = {
+  id?: string;
+  picture: Blob;
+  words: string;
+  notes: string;
+  links?: readonly LinkArea[];
+};
+
+/** What a click on a clear area over the picture opens. */
+function hotspot(a: LinkArea, k: number, toSlide: boolean): string {
+  const emu = (v: number) => Math.round(v * (W / 1920));
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${10 + k}" name="Link ${k + 1}"><a:hlinkClick r:id="rIdL${k + 1}"${toSlide ? ' action="ppaction://hlinksldjump"' : ''}/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr>${place(emu(a.x), emu(a.y), emu(a.w), emu(a.h))}<a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="0"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
+}
 
 /** The file's parts, for `writeZip`. */
 export function pptxParts(
@@ -162,19 +179,23 @@ export function pptxParts(
     );
   slides.forEach((s, k) => {
     const i = k + 1;
+    const links = (s.links ?? []).flatMap((a) => {
+      if (!a.link.startsWith(SLIDE_LINK)) return [{ a, to: a.link, slide: false }];
+      const at = slides.findIndex((x) => x.id === a.link.slice(SLIDE_LINK.length));
+      return at < 0 ? [] : [{ a, to: `slide${at + 1}.xml`, slide: true }];
+    });
     files.push(
       {
         name: `ppt/slides/slide${i}.xml`,
-        data: `${HEAD}<p:sld ${NS}><p:cSld><p:spTree>${GROUP}<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide ${i}" descr="${xmlText(s.words.replace(/\s+/g, ' ').slice(0, 2000))}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>${place(0, 0, W, H)}</p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`,
+        data: `${HEAD}<p:sld ${NS}><p:cSld><p:spTree>${GROUP}<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide ${i}" descr="${xmlText(s.words.replace(/\s+/g, ' ').slice(0, 2000))}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>${place(0, 0, W, H)}</p:spPr></p:pic>${links.map((l, x) => hotspot(l.a, x, l.slide)).join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`,
       },
       {
         name: `ppt/slides/_rels/slide${i}.xml.rels`,
         data: rels([
           ['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'],
           ['rId2', 'image', `../media/image${i}.jpeg`],
-          ...(s.notes
-            ? [['rId3', 'notesSlide', `../notesSlides/notesSlide${i}.xml`] as [string, string, string]]
-            : []),
+          ...(s.notes ? [['rId3', 'notesSlide', `../notesSlides/notesSlide${i}.xml`] as Rel] : []),
+          ...links.map((l, x): Rel => [`rIdL${x + 1}`, l.slide ? 'slide' : 'hyperlink', l.to, !l.slide]),
         ]),
       },
       { name: `ppt/media/image${i}.jpeg`, data: s.picture },
@@ -205,9 +226,12 @@ export async function deckToPptx(
   const list = shownSlides(p);
   const slides: PptxSlide[] = [];
   for (const s of list) {
+    const shown = dressedSlide(p, s);
     slides.push({
-      picture: await drawSlide(s, p, media),
-      words: s.objects.flatMap((o) => ('text' in o && typeof o.text === 'string' ? [o.text] : [])).join(' '),
+      id: s.id,
+      picture: await drawSlide(shown, p, media),
+      words: slideWords(shown),
+      links: linkAreas(shown),
       notes: plainNotes(s),
     });
     onProgress(slides.length / list.length);

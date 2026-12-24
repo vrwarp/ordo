@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply, decompose, multiply, xfrmAffine } from './frame.ts';
-import { parseDeck } from './index.ts';
+import { emitSlides, parseDeck } from './index.ts';
 import type { Affine, Element, ShapeElement, SlideScene } from './ir.ts';
 import {
   body,
@@ -736,5 +736,56 @@ describe('shared decorations (M3 hardening)', () => {
       ['255,255,255', '255,0,0'],
       ['0,0,0', '255,0,0'],
     ]);
+  });
+});
+
+describe('links and descriptions', () => {
+  const click = (id: string) => `<a:hlinkClick r:id="${id}"/>`;
+  const linkedRun = (id: string) => `<a:r><a:rPr lang="en-US">${click(id)}</a:rPr><a:t>site</a:t></a:r>`;
+  const deck = (target: { id: string; type: string; target: string; external?: boolean }[]) =>
+    parseDeck(
+      buildDeck({
+        slides: [
+          {
+            rels: target,
+            shapes:
+              rect(2, 0, 'FF0000').replace(
+                'name="R2"/>',
+                `name="R2" descr="A red box">${click('rId8')}</p:cNvPr>`,
+              ) +
+              sp({
+                id: 3,
+                x: 0,
+                y: IN,
+                cx: 5 * IN,
+                cy: IN,
+                txBody: body(para(run('Our ') + linkedRun('rId9'))),
+              }),
+          },
+          {},
+        ],
+      }),
+    );
+  const slide = { id: 'rId8', type: 'slide', target: '../slides/slide2.xml' };
+
+  it('keeps a link to a slide by its part, a web link on words, and a description', () => {
+    const scene = deck([slide, { id: 'rId9', type: 'hyperlink', target: 'https://a.org/x', external: true }]);
+    const objects = emitSlides(scene).slides[0]!.slide.objects;
+    expect(objects.find((o) => o.origin?.shapeId === 2)).toMatchObject({
+      alt: 'A red box',
+      link: 'slide:ppt/slides/slide2.xml',
+    });
+    expect(objects.find((o) => o.type === 'text')).toMatchObject({
+      text: 'Our site',
+      runs: [{ start: 4, end: 8, link: 'https://a.org/x' }],
+    });
+  });
+
+  it('leaves out a link to a file or a script', () => {
+    const scene = deck([
+      { id: 'rId8', type: 'hyperlink', target: 'file:///C:/x.exe', external: true },
+      { id: 'rId9', type: 'hyperlink', target: 'javascript:alert(1)', external: true },
+    ]);
+    expect(JSON.stringify(emitSlides(scene).slides[0]!.slide)).not.toContain('link');
   });
 });

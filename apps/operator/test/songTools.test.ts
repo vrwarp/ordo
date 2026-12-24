@@ -309,6 +309,7 @@ describe('Re-flow lyrics', () => {
       prerender: { prerender: {} as Slide['prerender'] },
       draw: { draw: 'live' },
       cut: { cut: ['line'] },
+      layout: { layout: 'points' },
       secondOf: { secondOf: { by: 'Sam', of: 'a' } },
     };
     const recut = new Set(['id', 'objects', 'lyricObjectId']);

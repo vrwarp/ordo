@@ -131,6 +131,8 @@ const KNOWN: Record<SlideObject['type'], ReadonlySet<string>> = {
     'paras',
     'origin',
     'locked',
+    'alt',
+    'link',
     // M9 (`RICH_OBJECT_KEYS`): drawn by the rich engine; while a warp or upright painter or the 3-D face
     // target applies, the object reaches the whole frame (`textHooked`).
     'warp',
@@ -150,11 +152,14 @@ const KNOWN: Record<SlideObject['type'], ReadonlySet<string>> = {
     'crop',
     'flipH',
     'flipV',
+    'adjust',
     'mask',
     'shadow',
     'softEdge',
     'origin',
     'locked',
+    'alt',
+    'link',
     // M9: a picture's 3-D look reaches past its box only through a registered target extension or post step
     // (`pictureLooksRegistered`); a vector picture's families change nothing of where it is drawn.
     'look3d',
@@ -183,6 +188,8 @@ const KNOWN: Record<SlideObject['type'], ReadonlySet<string>> = {
     'softEdge',
     'origin',
     'locked',
+    'alt',
+    'link',
     // M9: a table, chart or decoration reaches where its registered drawer says (`shapeDrawerReach`), its
     // geometry or legacy shape until one is registered; a 3-D look with a registered resolver, the frame.
     'table',

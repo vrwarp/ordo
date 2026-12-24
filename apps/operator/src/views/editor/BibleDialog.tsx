@@ -94,7 +94,7 @@ export function BibleDialog({ p, onClose }: { p: Presentation; onClose: () => vo
       if (!verses.length) return [];
       return passageSlides(
         { translation: translation.trim(), book: ref?.book.name ?? typed.trim(), verses, provider: 'pasted' },
-        look,
+        p,
         opts,
       );
     }
@@ -106,10 +106,10 @@ export function BibleDialog({ p, onClose }: { p: Presentation; onClose: () => vo
         verses: found.verses,
         provider: found.provider,
       },
-      look,
+      p,
       opts,
     );
-  }, [found, words, pasting, numbers, ref, typed, translation, look]);
+  }, [found, words, pasting, numbers, ref, typed, translation, look, p]);
 
   const add = () => {
     let ids: string[] = [];

@@ -61,6 +61,7 @@ export const RUN_FIELDS = [
   'outline',
   'shadow',
   'lang',
+  'link',
 ] as const satisfies readonly (keyof RunStyle)[];
 
 /**
@@ -78,8 +79,10 @@ export const VISUAL_RUN_FIELDS = [
   'highlight',
 ] as const satisfies readonly (keyof RunStyle)[];
 
-/** 'Clear formatting': every run field removed from the range, so it takes the box style. */
-export const CLEAR_FORMATTING: RunPatch = Object.fromEntries(RUN_FIELDS.map((k) => [k, undefined]));
+/** 'Clear formatting': every run field removed from the range, so it takes the box style. A link is no formatting. */
+export const CLEAR_FORMATTING: RunPatch = Object.fromEntries(
+  RUN_FIELDS.filter((k) => k !== 'link').map((k) => [k, undefined]),
+);
 
 /** Runs one text object keeps at most (the schema's bound). */
 const MAX_RUNS = 2000;
@@ -656,6 +659,8 @@ function runValue(k: keyof RunStyle, v: unknown): unknown {
       return str(v, 300);
     case 'lang':
       return str(v, 35);
+    case 'link':
+      return str(v, 2000);
     case 'fontWeight':
       return fin(v) ? clampN(v, 0, 1000) : BAD;
     case 'fontStyle':

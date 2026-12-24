@@ -1,9 +1,10 @@
 import { api, ApiFailure, setFilesBase } from '@ordo/client';
-import type { Font, Media, Slide } from '@ordo/domain';
+import { type Font, type Media, SLIDE_LINK, type Slide, slideWords } from '@ordo/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Comment, CommentBox, CommentThread, threads } from '../components/Comments.tsx';
 import { Toasts } from '../components/Toasts.tsx';
 import { useVisible } from '../hooks.ts';
+import { linkAreas } from '../lib/linkAreas.ts';
 import { drawSlide, plainNotes } from '../services/slidePictures.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { useLocks } from '../state/slideLocks.ts';
@@ -127,7 +128,7 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
         </span>
       </header>
       {deck.slides.map((s, i) => (
-        <section key={s.id}>
+        <section key={s.id} id={`slide-${i + 1}`}>
           <Picture slide={s} deck={deck} n={i + 1} />
           {plainNotes(s) && <p className="shared-notes">{plainNotes(s)}</p>}
           {canComment && (
@@ -178,7 +179,42 @@ function Picture({ slide, deck, n }: { slide: Slide; deck: Shared; n: number }) 
   return (
     <div className="shared-slide" ref={ref}>
       {url ? (
-        <img src={url} alt={`Slide ${n}`} />
+        <>
+          <img src={url} alt={[`Slide ${n}`, slideWords(slide)].filter(Boolean).join('. ')} />
+          {linkAreas(slide).map((a) => {
+            const to = a.link.startsWith(SLIDE_LINK) ? a.link.slice(SLIDE_LINK.length) : undefined;
+            const at = to === undefined ? -1 : deck.slides.findIndex((s) => s.id === to);
+            if (to !== undefined && at < 0) return null;
+            const place = {
+              left: `${a.x / 19.2}%`,
+              top: `${a.y / 10.8}%`,
+              width: `${a.w / 19.2}%`,
+              height: `${a.h / 10.8}%`,
+            };
+            return to === undefined ? (
+              <a
+                key={`${a.link} ${a.x} ${a.y}`}
+                className="shared-link"
+                style={place}
+                href={a.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={a.link}
+              />
+            ) : (
+              <button
+                key={`${a.link} ${a.x} ${a.y}`}
+                type="button"
+                className="shared-link"
+                style={place}
+                aria-label={`Slide ${at + 1}`}
+                onClick={() =>
+                  document.getElementById(`slide-${at + 1}`)?.scrollIntoView({ behavior: 'smooth' })
+                }
+              />
+            );
+          })}
+        </>
       ) : (
         <span>{failed ? 'This slide could not be drawn.' : ''}</span>
       )}

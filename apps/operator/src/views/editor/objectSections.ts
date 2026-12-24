@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ChartSection, EffectsSection } from './editorParts.tsx';
 import { effectsTarget } from './effects.ts';
 import type { EditorTools } from './editorTools.ts';
+import { PictureLook } from './PictureLook.tsx';
 import { TableSection } from './TableTools.tsx';
 
 /*
@@ -103,6 +104,13 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     applies: (o) => effectsTarget(o) === 'shape',
     when: (t) => t.effects,
     Component: EffectsSection,
+  },
+  // Decks: brightness and contrast, and the description.
+  {
+    id: 'picture-look',
+    order: 760,
+    applies: (o) => o.type !== 'text',
+    Component: PictureLook,
   },
 ];
 

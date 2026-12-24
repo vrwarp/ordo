@@ -124,6 +124,9 @@
   background: var(--accent2);
   color: #fff;
 }
+.decks-look :is(button, .btn).primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent2) 86%, #000);
+}
 .decks-look :is(button, .btn).ghost {
   border-color: transparent;
   background: transparent;
@@ -337,9 +340,10 @@
   top: 100%;
   right: 24px;
   max-width: min(560px, 60vw);
-  background: var(--bg2) 4;
-  border-color: var(--amber-line);
-  color: var(--amber-fg);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
 }
 .editor.gs > .gs-top {
   position: relative;
@@ -469,6 +473,7 @@
 }
 .ed-slides.plain .ed-slide-thumb-wrap :is(img, .ph) {
   width: 100%;
+  background: transparent;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
 }

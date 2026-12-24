@@ -514,6 +514,8 @@
   font-size: 24px;
 }
 .shared-slide {
+  position: relative;
+  outline: 1px solid var(--line);
   display: grid;
   place-items: center;
   aspect-ratio: 16 / 9;
@@ -522,6 +524,19 @@
 .shared-slide img {
   display: block;
   width: 100%;
+}
+.shared-link,
+.decks-look button.shared-link {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+}
+.shared-link:hover,
+.decks-look button.shared-link:hover {
+  background: color-mix(in srgb, var(--accent2) 14%, transparent);
 }
 .shared-notes {
   white-space: pre-wrap;
@@ -561,5 +576,145 @@
     height: 42%;
     border-left: 0;
     border-top: 1px solid var(--line);
+  }
+}
+
+/* Several slides picked, and all of them side by side */
+.ed-slides.plain .ed-slide.picked .ed-slide-thumb-wrap :is(img, .ph) {
+  border-color: transparent;
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.editor.gs.grid-mode {
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor.gs.grid-mode > :is(.stagewrap, .props) {
+  display: none;
+}
+.ed-slides.plain.grid {
+  overflow: auto;
+}
+.ed-slides.plain.grid [data-section-id] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px 10px;
+  padding: 6px 20px 20px;
+}
+.ed-slides.plain.grid .ed-sec-head {
+  grid-column: 1 / -1;
+}
+
+/* The deck's layouts in place of its slides */
+.deck-layouts {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--well);
+}
+.deck-layouts header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+}
+.deck-layouts-now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 12px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.deck-layouts-now p {
+  margin: 0;
+}
+.deck-layouts-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+.deck-layouts-list .layout-tile {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.deck-layouts-list .layout-tile .slide-pic {
+  border: 1px solid var(--line-strong);
+}
+
+/* Dialogs of the editor */
+.deck-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.deck-form :is(input, select, textarea) {
+  width: 100%;
+}
+.error-text {
+  margin: 0;
+  color: var(--red);
+}
+.characters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.characters-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.characters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 44px);
+  gap: 4px;
+  height: 260px;
+  overflow: auto;
+  align-content: start;
+}
+.characters-grid button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  font-size: 23px;
+}
+.shortcuts {
+  columns: 2;
+  column-gap: 28px;
+}
+.shortcuts section {
+  break-inside: avoid;
+  margin-bottom: 14px;
+}
+.shortcuts h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.shortcuts dl {
+  margin: 0;
+}
+.shortcuts dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.shortcuts dd {
+  margin: 0;
+  white-space: nowrap;
+}
+.canvasbox.painting canvas {
+  cursor: copy;
+}
+.canvasbox.dropping {
+  outline: 3px dashed var(--accent);
+  outline-offset: -6px;
+}
+@media (max-width: 700px) {
+  .shortcuts {
+    columns: 1;
   }
 }

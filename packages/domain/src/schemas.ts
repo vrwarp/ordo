@@ -411,6 +411,8 @@ export const TextRun = z.object({
   /** null = no shadow here, whatever the box style says. */
   shadow: Shadow.nullable().optional(),
   lang: z.string().max(35).optional(),
+  /** Where these words lead (`safeLink`): a web or mail address, or `slide:<id>` in the same deck. */
+  link: z.string().max(2000).optional().catch(undefined),
 });
 export type TextRun = z.infer<typeof TextRun>;
 
@@ -585,8 +587,16 @@ export const ObjectOrigin = z.object({
 });
 export type ObjectOrigin = z.infer<typeof ObjectOrigin>;
 
-/** Fields every slide object has. `locked`: move, resize, delete and z-order only. */
-const common = { origin: ObjectOrigin.optional(), locked: z.boolean().optional() };
+/**
+ * Fields every slide object has. `locked`: move, resize, delete and z-order only. `alt`: what it shows, for people
+ * who cannot see it. `link`: where a click on it leads in a show (`safeLink`). Neither is drawn.
+ */
+const common = {
+  origin: ObjectOrigin.optional(),
+  locked: z.boolean().optional(),
+  alt: z.string().max(2000).optional().catch(undefined),
+  link: z.string().max(2000).optional().catch(undefined),
+};
 
 export const TextObject = z.object({
   id: Id,
@@ -643,6 +653,11 @@ export const ImageObject = z.object({
    * without one (design/27 §3.1).
    */
   mask: ShapeGeom.optional(),
+  /** Lighter or darker, more or less contrast, -1 to 1 each (0: as it is); an older build draws the picture as it is. */
+  adjust: z
+    .object({ brightness: z.number().min(-1).max(1), contrast: z.number().min(-1).max(1) })
+    .optional()
+    .catch(undefined),
   shadow: Shadow.optional(),
   softEdge: length.optional(),
   /**
@@ -1157,8 +1172,31 @@ export const Slide = z.object({
    * `pptx.missing`): the import's critical lines, which goLive repeats.
    */
   cut: z.array(z.string().max(200)).max(16).optional().catch(undefined),
+  /** The deck layout the slide was made with (`DeckLayout.id`): what is on that layout is drawn on it too. */
+  layout: z.string().max(100).optional().catch(undefined),
 });
 export type Slide = z.infer<typeof Slide>;
+
+/**
+ * A layout of a deck (design/31 W13), itself a slide edited on the canvas: its placeholder boxes (`origin.ph`) are
+ * copied to a new slide, and everything else on it is drawn on each slide made with it (`dressedSlide`). The one with
+ * the id `every` holds what every slide shows: a logo, the slide's number.
+ */
+export const DeckLayout = z.object({
+  id: z.string().min(1).max(100),
+  name: name(),
+  slide: Slide,
+  /** Its slides do not show what `every` holds. */
+  plain: z.boolean().optional(),
+});
+export type DeckLayout = z.infer<typeof DeckLayout>;
+
+/** Lines a deck's editors put on the canvas to line things up with, in slide px; never on a screen. */
+export const DeckGuides = z.object({
+  x: z.array(z.number().min(0).max(1920)).max(50),
+  y: z.array(z.number().min(0).max(1080)).max(50),
+});
+export type DeckGuides = z.infer<typeof DeckGuides>;
 
 export const Section = z.object({
   id: Id,
@@ -1217,6 +1255,9 @@ export const Presentation = z.object({
       titleSlide: z.boolean().optional().catch(undefined),
       /** The deck's look (design/31 W3); absent: read from its boxes when it is changed. */
       look: DeckLook.optional().catch(undefined),
+      /** The deck's own layouts; absent: the ready-made ones. */
+      layouts: z.array(DeckLayout).max(60).optional().catch(undefined),
+      guides: DeckGuides.optional().catch(undefined),
     })
     .default({ tags: [] }),
   folderId: Id.optional(),

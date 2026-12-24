@@ -33,6 +33,7 @@
 import { colorIn, readFill, styleFill, withPhClr } from './color.ts';
 import { nativeWarp, partOf, type SlideCtx, type Source } from './context.ts';
 import { readBackground } from './background.ts';
+import { readLink } from './links.ts';
 import { apply, childSpace, decompose, IDENTITY, multiply, xfrmAffine, type Xfrm } from './frame.ts';
 import {
   type Chain,
@@ -421,6 +422,7 @@ export function walkTree(
     }
     const xf = boxAffine(map, place);
     const sheared = inherit.sheared || decompose(multiply(map, xfrmAffine(place))).sheared;
+    const link = readLink(ctx, cNvPr, from);
     const base: ElementBase = {
       shapeId: Math.max(0, Math.min(2_147_483_647, Math.floor(finite(num(cNvPr?.attrs.id), 0)))),
       name: (cNvPr?.attrs.name ?? '').slice(0, 200),
@@ -428,6 +430,8 @@ export function walkTree(
       from,
       ...(chain.ph ? { ph: { type: chain.ph.type.slice(0, 20), ...idxOf(chain.ph.idx) } } : {}),
       ...(group !== undefined ? { group } : {}),
+      ...(cNvPr?.attrs.descr?.trim() ? { alt: cNvPr.attrs.descr.trim().slice(0, 2000) } : {}),
+      ...(link ? { link } : {}),
       ...(hidden ? { hidden: true } : {}),
       ...(place.flipH ? { ownFlipH: true as const } : {}),
       ...(place.flipV ? { ownFlipV: true as const } : {}),

@@ -1,3 +1,4 @@
+import { isBackdrop } from './ops/deckLook.ts';
 import {
   type Box,
   type ImageObject,
@@ -141,6 +142,8 @@ export type CanvasContextMenuArgs = {
   onReplacePicture: (objectId: string) => void;
   onReplaceVideo: (objectId: string) => void;
   onAddObject: (o: SlideObject) => void;
+  /** A deck's layout is open, not a slide: what hides, copies and cuts slides is left out. */
+  layout?: boolean;
   onToast?: (msg: string, tone?: 'ok' | 'warn' | 'error') => void;
   /** Track S (SHAPE_TOOLS_ON): Change shape on every plain shape through `withPreset`, and shape flips. */
   shapes?: boolean;
@@ -806,7 +809,7 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
         disabled: readOnly,
         onSelect: () => removeSlideBackground(slide.id),
       },
-      {
+      !args.layout && {
         label: slide.hidden ? 'Show slide' : 'Hide slide',
         disabled: readOnly,
         onSelect: () => setSlideHidden(slide.id, !slide.hidden),
@@ -817,24 +820,28 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
         onSelect: () => change((q) => updateSlide(q, slide.id, (s) => resetSlideToTheme(s, theme))),
       },
       { kind: 'separator' },
-      { label: 'Copy slide', shortcut: fmtShortcut('C'), onSelect: () => void copySlideSelection() },
-      {
-        label: 'Cut slide',
-        shortcut: fmtShortcut('X'),
-        disabled: readOnly,
-        onSelect: () => void cutSlideSelection(),
-      },
-      {
-        label: 'Duplicate slide',
-        disabled: readOnly,
-        onSelect: () => change((q) => duplicateSlide(q, slide.id)),
-      },
+      ...(args.layout
+        ? []
+        : [
+            { label: 'Copy slide', shortcut: fmtShortcut('C'), onSelect: () => void copySlideSelection() },
+            {
+              label: 'Cut slide',
+              shortcut: fmtShortcut('X'),
+              disabled: readOnly,
+              onSelect: () => void cutSlideSelection(),
+            },
+            {
+              label: 'Duplicate slide',
+              disabled: readOnly,
+              onSelect: () => change((q) => duplicateSlide(q, slide.id)),
+            },
+          ]),
       { kind: 'separator' },
       slide.objects.length > 0 && {
         label: 'Select all objects',
         onSelect: () =>
           selectObjects(
-            slide.objects.map((o) => o.id),
+            slide.objects.flatMap((o) => (isBackdrop(slide, o) ? [] : [o.id])),
             slide.objects[slide.objects.length - 1]?.id,
           ),
       },

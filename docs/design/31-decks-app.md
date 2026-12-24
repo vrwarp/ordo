@@ -364,7 +364,7 @@ by the owner's choice.
 | A6   | Layouts and starting decks                                                                   | W3         |
 | A7   | Saves by itself, by slide; folded history; other people's changes                            | W4         |
 | A8   | Present, start slide, the window choices, notes, keys, End show                              | W5         |
-| A8b  | Make a copy, and the check of Google Slides exports                                            | W12        |
+| A8b  | Make a copy, and the check of Google Slides exports                                          | W12        |
 |      | **First usable version: one person writes and presents**                                     |            |
 | A9   | Names and slide locks, in Decks and in Booth's editor                                        | W4         |
 | A10  | Both versions kept after a lost lock                                                         | W4         |
@@ -430,6 +430,29 @@ itself (LibreOffice and python-pptx open it); more than two people in a deck.
 - **Layouts change a slide too**: Layout on the toolbar gives an existing slide another layout and keeps its words
   (`relayoutSlide`). Deck look is called **Theme**.
 - **Touch handles** are drawn at 12 px and answer over 30 px, in Booth as well.
+
+### 4.4 W13, everyday editing, as built (2026-12-24)
+
+What people who come from Google Slides missed in the editor (owner, 2026-12-24). A stock photo search is left out for now.
+
+- **Stored** (all optional, `schemas.ts`): `TextRun.link`, an object's `link` and `alt`, `ImageObject.adjust`,
+  `Slide.layout`, and in `Presentation.meta` the deck's `layouts` and `guides`. Deck-wide data is in `meta` because an older hub
+  refuses new keys beside it.
+- **Layouts** (`domain/dressed.ts`, `ops/layouts.ts`). A slide stores only its own things. What the layout `every` and its own
+  layout hold (a logo, a slide number) is put under them when it is drawn: `dressedSlide`. The live core, shared links,
+  print, exports and previews are given dressed slides, so no drawing code knows of layouts. An edited layout moves the
+  boxes of its slides wherever they still had its earlier value (`followLayouts`). A deck gets layouts of its own the first time
+  someone edits them.
+- **Links** (`domain/links.ts` `safeLink`): web, mail and phone addresses, or `slide:<id>`; anything else is no link. In a show Decks sends
+  the audience window where the links are, and that window opens them, since only a clicked page may. The shared page lays real
+  links over its pictures, the PowerPoint file clear shapes. An import keeps links and descriptions; a link to a slide
+  names its part until the slides have ids. The importer draws linked words as before, not in the theme's link colour.
+- **Spelling** (`src/spelling/`): nspell with US and British English in a worker; a word is right when either knows it, or
+  `churchWords.ts` does. The dictionaries come from the hub, so no word leaves the computer. Added words stay on one computer.
+- **Brightness and contrast** (`renderer/picture-adjust.ts`): one straight line per channel, drawn with blend modes, the same on the
+  outputs, in thumbnails and exports. A playing clip is drawn as it is.
+- **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
+  characters, the shortcut list (Ctrl+/) and picture descriptions are in Decks on a computer; Booth's editor keeps what it had.
 
 ## 5. What changes for Booth
 

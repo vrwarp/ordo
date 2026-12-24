@@ -77,6 +77,8 @@ export type IconName =
   | 'activity'
   | 'shield'
   | 'layers'
+  | 'link'
+  | 'paint'
   | 'undo'
   | 'redo'
   | 'scissors'
@@ -168,6 +170,8 @@ const PATHS: Record<IconName, string> = {
   activity: 'M3.5 10h3l2-5 3 10 2-5h3',
   shield: 'M10 3.5 4.5 5.8v4.4c0 3.2 2.3 5.5 5.5 6.3 3.2-.8 5.5-3.1 5.5-6.3V5.8z',
   layers: 'M10 4 3.5 7.5 10 11l6.5-3.5zM3.5 11l6.5 3.5L16.5 11M3.5 14l6.5 3.5L16.5 14',
+  link: 'M8.5 11.5l3-3M9 6.5l1.5-1.5a3 3 0 0 1 4.5 4.5L13.5 11M11 13.5 9.5 15A3 3 0 0 1 5 10.5L6.5 9',
+  paint: 'M5 4h9v4H5zM14 6h2v4.5h-6V13M8.7 13h2.6v4H8.7z',
   undo: 'M7 7.5H4.5V5M4.8 7.5a5.8 5.8 0 1 1-.6 5.5',
   redo: 'M13 7.5h2.5V5M15.2 7.5a5.8 5.8 0 1 0 .6 5.5',
   scissors:

@@ -1,6 +1,6 @@
-import type { BibleVerse, DeckLook, Presentation, Slide } from '@ordo/domain';
+import type { BibleVerse, Presentation, Slide } from '@ordo/domain';
 import { BIBLE_BOOKS, findBook } from '@ordo/domain';
-import { layoutSlide } from './layouts.ts';
+import { slideOf } from './layouts.ts';
 
 /** Bible passages as slides (design/31 W12): filled by what fits, broken at verse ends first. Pure. */
 
@@ -96,10 +96,10 @@ export type PassageForSlides = {
   provider: string;
 };
 
-/** Slides of a passage in `look`, each naming its own verses and the translation. */
+/** Slides of a passage in the deck's look, each naming its own verses and the translation. */
 export function passageSlides(
   p: PassageForSlides,
-  look: DeckLook,
+  deck: Presentation,
   opts: { numbers: boolean; measure: Measure; fetchedAt: string },
 ): Slide[] {
   return splitVerses(p.verses, opts).map((pieces) => {
@@ -109,7 +109,7 @@ export function passageSlides(
     const where = p.book && first.verse ? `${p.book} ${range}` : p.book;
     const caption = [where, p.translation && `(${p.translation})`].filter(Boolean).join(' ');
     const text = wordsOf(pieces, opts.numbers);
-    const slide = layoutSlide('quote', look, { body: text, caption });
+    const slide = slideOf(deck, 'quote', { body: text, caption });
     const runs: { start: number; end: number; sizeScale: number; baseline: number }[] = [];
     if (opts.numbers) {
       let at = 0;

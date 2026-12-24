@@ -114,6 +114,7 @@ export const PORT_TABLE = {
   'local-golive': { offset: 80, count: 2, spec: 'local-golive.spec.ts', what: 'one hub per test' },
   show: { offset: 82, count: 1, spec: 'show.spec.ts', what: 'hub' },
   decks: { offset: 83, count: 1, spec: 'decks.spec.ts', what: 'hub' },
+  'decks-editing': { offset: 84, count: 1, spec: 'decks-editing.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,
     count: 1,

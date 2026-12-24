@@ -9,6 +9,7 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
+  dressedDeck,
   drawnMediaIds,
   type FileRef,
   type Font,
@@ -353,8 +354,8 @@ export class Sharing {
   }
 
   private build(l: DeckLink & { deck: string }, p: Presentation): View {
-    const slides = p.sections
-      .flatMap((s) => s.slides)
+    const slides = dressedDeck(p)
+      .sections.flatMap((s) => s.slides)
       .filter((s) => !s.hidden && !s.secondOf)
       .map((s) => sharedSlide(s, l.notes));
     const json = JSON.stringify(slides);

@@ -1,8 +1,18 @@
 import type { Media, Presentation, Slide } from '@ordo/domain';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMediaLookup } from '../hooks.ts';
+import { linkAreas } from '../lib/linkAreas.ts';
 import { controller } from '../services/controller.ts';
-import { endShow, listenToWindow, reopen, showKey, showScreens, useShow } from '../services/show.ts';
+import { onFontsChanged } from '../services/fonts.ts';
+import {
+  endShow,
+  listenToWindow,
+  reopen,
+  showKey,
+  showLinks,
+  showScreens,
+  useShow,
+} from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLive } from '../state/live.ts';
 import { selectSlide } from '../views/editor/editorStore.ts';
@@ -50,6 +60,13 @@ export function PresenterView({ id }: { id: string }) {
   const slide = slides.find((s) => s.id === slideId);
   const shown = useMemo(() => cues.filter((c) => c.kind === 'slide' && !c.hidden), [cues]);
   const at = shown.findIndex((c) => c.index === live);
+
+  const [fonts, setFonts] = useState(0);
+  useEffect(() => onFontsChanged(() => setFonts((n) => n + 1)), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a font that arrives moves the words; a window opened again asks
+  useEffect(() => {
+    if (running) showLinks(slide ? linkAreas(slide) : []);
+  }, [running, slide, fonts, windowClosed]);
 
   const last = useRef<string | undefined>(undefined);
   last.current = slideId ?? last.current;

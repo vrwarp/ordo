@@ -6,6 +6,7 @@ import {
   type Media,
   newId,
   Presentation,
+  SLIDE_LINK,
   type Slide,
   slideContent,
   slideMediaIds,
@@ -49,6 +50,9 @@ type DeckFile = {
   sections: Presentation['sections'];
   backgroundMediaId?: string;
   look?: Presentation['meta']['look'];
+  /** The deck's own layouts and guides. */
+  layouts?: Presentation['meta']['layouts'];
+  guides?: Presentation['meta']['guides'];
   media: FileMedia[];
   fonts: FileFont[];
 };
@@ -96,7 +100,11 @@ export function familiesOf(sections: Presentation['sections']): Set<string> {
 
 /** `v` with every string that is a key of `map` replaced: how a deck's media ids become this hub's. */
 export function swapIds<T>(v: T, map: ReadonlyMap<string, string>): T {
-  if (typeof v === 'string') return (map.get(v) ?? v) as T;
+  if (typeof v === 'string') {
+    // A link to a slide of the deck goes with the slide.
+    if (v.startsWith(SLIDE_LINK)) return (SLIDE_LINK + swapIds(v.slice(SLIDE_LINK.length), map)) as T;
+    return (map.get(v) ?? v) as T;
+  }
   if (Array.isArray(v)) return v.map((x) => swapIds(x, map)) as T;
   if (v && typeof v === 'object')
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swapIds(x, map)])) as T;
@@ -144,6 +152,7 @@ export async function saveDeckFile(
         id: s.id,
         ...(s.notes ? { notes: s.notes } : {}),
         ...(s.hidden ? { hidden: true } : {}),
+        ...(s.layout ? { layout: s.layout } : {}),
         objects: [
           {
             id: newId(),
@@ -162,7 +171,7 @@ export async function saveDeckFile(
   const sections = p.sections.map((s) => ({ ...s, slides: s.slides.map((x) => slides.get(x.id)!) }));
   const have = new Set(list.map((m) => m.id));
   const wanted = new Set<string>(p.backgroundMediaId ? [p.backgroundMediaId] : []);
-  for (const s of sections.flatMap((x) => x.slides)) {
+  for (const s of [...sections.flatMap((x) => x.slides), ...(p.meta.layouts ?? []).map((l) => l.slide)]) {
     if (s.backgroundMediaId) wanted.add(s.backgroundMediaId);
     for (const id of [...drawnMediaIds(s), ...slideMediaIds(s)]) if (!have.has(id)) wanted.add(id);
   }
@@ -185,7 +194,10 @@ export async function saveDeckFile(
     }
     onProgress(0.4 + (++done / wanted.size) * 0.4);
   }
-  const families = familiesOf(sections);
+  const families = familiesOf([
+    ...sections,
+    { id: '', label: '', short: '', slides: (p.meta.layouts ?? []).map((l) => l.slide) },
+  ]);
   const faces: FileFont[] = [];
   for (const f of fonts) {
     if (!families.has(f.family) || f.scope || f.standIn || f.source === 'bundled' || f.unicodeRange) continue;
@@ -205,6 +217,8 @@ export async function saveDeckFile(
     sections,
     ...(p.backgroundMediaId ? { backgroundMediaId: p.backgroundMediaId } : {}),
     ...(p.meta.look ? { look: p.meta.look } : {}),
+    ...(p.meta.layouts ? { layouts: p.meta.layouts } : {}),
+    ...(p.meta.guides ? { guides: p.meta.guides } : {}),
     media: list,
     fonts: faces,
   };
@@ -265,6 +279,8 @@ export function readDeckJson(text: string): DeckFile {
     sections: v.sections,
     ...(str(v.backgroundMediaId) ? { backgroundMediaId: v.backgroundMediaId } : {}),
     ...(v.look ? { look: v.look } : {}),
+    ...(Array.isArray(v.layouts) ? { layouts: v.layouts } : {}),
+    ...(v.guides ? { guides: v.guides } : {}),
     media,
     fonts,
   };
@@ -288,7 +304,10 @@ export async function openDeckFile(
   const sections = Presentation.shape.sections.safeParse(d.sections);
   if (!sections.success) throw new Error(DAMAGED);
   d.sections = sections.data;
-  const used = JSON.stringify([d.sections, d.backgroundMediaId ?? '']);
+  const own = Presentation.shape.meta.safeParse({ tags: [], layouts: d.layouts, guides: d.guides });
+  if (!own.success) throw new Error(DAMAGED);
+  const { layouts, guides } = own.data;
+  const used = JSON.stringify([d.sections, layouts ?? [], d.backgroundMediaId ?? '']);
   const wanted = d.media.filter((m) => used.includes(JSON.stringify(m.id)));
   if (wanted.length > MEDIA_MAX || d.fonts.length > FONTS_MAX) throw new Error(DAMAGED);
   // A family the library has is never touched: another weight of it would change other decks.
@@ -342,6 +361,7 @@ export async function openDeckFile(
     for (const x of Array.isArray(s?.slides) ? s.slides : [])
       if (typeof x?.id === 'string') map.set(x.id, newId());
   }
+  for (const l of layouts ?? []) map.set(l.slide.id, newId());
   const deck = await api<Presentation>('/presentations', {
     method: 'POST',
     json: {
@@ -352,7 +372,12 @@ export async function openDeckFile(
           rev: 1,
           title: d.title,
           kind: 'slides',
-          meta: { tags: [], ...(d.look ? { look: d.look } : {}) },
+          meta: {
+            tags: [],
+            ...(d.look ? { look: d.look } : {}),
+            ...(layouts ? { layouts } : {}),
+            ...(guides ? { guides } : {}),
+          },
           sections: d.sections,
           ...(d.backgroundMediaId ? { backgroundMediaId: d.backgroundMediaId } : {}),
           arrangements: [],

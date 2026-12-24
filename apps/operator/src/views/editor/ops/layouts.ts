@@ -1,7 +1,12 @@
 import {
   type Box,
+  type DeckLayout,
   type DeckLook,
+  dressedSlide,
+  EVERY_LAYOUT,
   newId,
+  NUMBER_MARK,
+  NUMBER_ROLE,
   type Presentation,
   type ShapeObject,
   type Slide,
@@ -14,7 +19,8 @@ import { backdrop, isTitleBox, lookOf, plainBackdrop } from './deckLook.ts';
 /**
  * Slide layouts (design/31 W3): each a pure function returning ordinary objects in the deck's look, their text
  * boxes marked as placeholders (`origin.ph`) as an imported deck's are, so 'Apply to similar boxes' and the deck
- * look work on them. Nothing about a layout is stored on the slide.
+ * look work on them. The slide remembers which layout it was made with (`Slide.layout`). A deck starts with these;
+ * once its layouts are edited it keeps its own (`meta.layouts`, W13).
  */
 export type LayoutId = 'title' | 'points' | 'section' | 'quote' | 'picture' | 'columns' | 'blank';
 
@@ -137,16 +143,226 @@ export function layoutSlide(id: LayoutId, look: DeckLook, words: LayoutText = {}
     case 'blank':
       break;
   }
-  return { id: newId(), objects };
+  return { id: newId(), objects, layout: id };
+}
+
+/** The layouts a new slide can take: the deck's own, or the ready-made ones. */
+export function deckLayouts(p: Presentation): readonly { id: string; name: string }[] {
+  return p.meta.layouts?.filter((l) => l.id !== EVERY_LAYOUT) ?? LAYOUTS;
+}
+
+const WORDS: Record<string, keyof LayoutText> = {
+  title: 'title',
+  subTitle: 'subtitle',
+  body: 'body',
+  'body:quote': 'body',
+  'body:left': 'body',
+  'body:right': 'right',
+  'body:ref': 'caption',
+  'body:caption': 'caption',
+};
+
+/** A slide of the deck's layout `id`, with `words` where given. */
+export function slideOf(p: Presentation, id: string, words: LayoutText = {}): Slide {
+  const own = p.meta.layouts?.find((l) => l.id === id);
+  if (!own) return layoutSlide(LAYOUTS.find((l) => l.id === id)?.id ?? 'blank', lookOf(p), words);
+  const from = own.slide;
+  return {
+    id: newId(),
+    objects: from.objects
+      .filter((o, i) => !!o.origin?.ph || o.origin?.role === 'picture' || (i === 0 && !!plainBackdrop(from)))
+      .map((o) => {
+        const id = newId();
+        if (o.type !== 'text') return { ...o, id };
+        const { runs: _r, paras, ...rest } = o;
+        const text = words[WORDS[o.origin?.ph ?? ''] ?? 'title'] ?? '';
+        const para = paras?.[0];
+        return { ...rest, id, text, ...(para ? { paras: text.split('\n').map(() => para) } : {}) };
+      }),
+    ...(from.backgroundMediaId ? { backgroundMediaId: from.backgroundMediaId } : {}),
+    ...(from.clearBackground ? { clearBackground: true } : {}),
+    layout: id,
+  };
+}
+
+/** `slideOf` as it is shown, with the layout's logo and number: for a tile. */
+export const layoutTile = (p: Presentation, id: string, words?: LayoutText): Slide =>
+  dressedSlide(p, slideOf(p, id, words));
+
+const boxesOf = (s: Slide) =>
+  s.objects
+    .flatMap((o) => (o.origin?.ph ? [`${o.origin.src} ${o.origin.ph}`] : []))
+    .sort()
+    .join();
+
+/** The deck with layouts of its own to edit, its slides matched to the layout they were made with. */
+export function withLayouts(p: Presentation): Presentation {
+  if (p.meta.layouts?.length) return p;
+  const look = lookOf(p);
+  const layouts: DeckLayout[] = [
+    { id: EVERY_LAYOUT, name: 'Every slide', slide: { id: newId(), objects: [backdrop(look.background)] } },
+    ...LAYOUTS.map((l) => ({ id: l.id, name: l.name, slide: layoutSlide(l.id, look) })),
+  ];
+  const by = new Map(layouts.slice(1).map((l) => [boxesOf(l.slide), l.id]));
+  return {
+    ...p,
+    meta: { ...p.meta, layouts },
+    sections: p.sections.map((sec) => ({
+      ...sec,
+      slides: sec.slides.map((s) => {
+        const boxes = boxesOf(s);
+        const id = s.layout ?? (boxes ? by.get(boxes) : undefined);
+        return id && id !== s.layout ? { ...s, layout: id } : s;
+      }),
+    })),
+  };
+}
+
+/** The layout whose slide `slideId` is: the one open on the canvas. */
+export const openLayout = (
+  p: Presentation | undefined,
+  slideId: string | undefined,
+): DeckLayout | undefined => (slideId ? p?.meta.layouts?.find((l) => l.slide.id === slideId) : undefined);
+
+export function updateLayout(p: Presentation, id: string, fn: (l: DeckLayout) => DeckLayout): Presentation {
+  if (!p.meta.layouts) return p;
+  return { ...p, meta: { ...p.meta, layouts: p.meta.layouts.map((l) => (l.id === id ? fn(l) : l)) } };
+}
+
+/** A copy of layout `id` right after it (of a blank one for "Every slide"). */
+export function addLayout(p: Presentation, id: string): { p: Presentation; slideId: string } {
+  const layouts = p.meta.layouts ?? [];
+  const from = layouts.find((l) => l.id === id && id !== EVERY_LAYOUT);
+  const slide = from
+    ? { ...from.slide, id: newId(), objects: from.slide.objects.map((o) => ({ ...o, id: newId() })) }
+    : layoutSlide('blank', lookOf(p));
+  const made: DeckLayout = {
+    id: newId(),
+    name: from ? `${from.name} copy`.slice(0, 200) : 'New layout',
+    slide,
+    ...(from?.plain ? { plain: true } : {}),
+  };
+  const at = from ? layouts.indexOf(from) + 1 : layouts.length;
+  return {
+    p: { ...p, meta: { ...p.meta, layouts: [...layouts.slice(0, at), made, ...layouts.slice(at)] } },
+    slideId: slide.id,
+  };
+}
+
+export const removeLayout = (p: Presentation, id: string): Presentation => ({
+  ...p,
+  meta: { ...p.meta, layouts: p.meta.layouts?.filter((l) => l.id !== id || id === EVERY_LAYOUT) },
+});
+
+const isNumber = (o: Slide['objects'][number]) => o.origin?.role === NUMBER_ROLE;
+
+/** Whether every slide shows its number. */
+export const hasNumbers = (p: Presentation): boolean =>
+  !!p.meta.layouts?.find((l) => l.id === EVERY_LAYOUT)?.slide.objects.some(isNumber);
+
+/** The number of each slide in its corner, or gone from there. */
+export function setNumbers(p: Presentation, on: boolean): Presentation {
+  if (on === hasNumbers(p)) return p;
+  const look = lookOf(p);
+  return updateLayout(withLayouts(p), EVERY_LAYOUT, (l) => {
+    const objects = l.slide.objects.filter((o) => !isNumber(o));
+    if (on) {
+      const { origin: _o, ...o } = text(look, 'body', box(1720, 990, 150, 60), NUMBER_MARK, {
+        fontSizePx: 32,
+        align: 'right',
+        valign: 'middle',
+      });
+      objects.push({ ...o, origin: { src: 'ordo', role: NUMBER_ROLE } });
+    }
+    return { ...l, slide: { ...l.slide, objects } };
+  });
+}
+
+const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** `s` with what changed between two versions of its layout, wherever it still had the earlier value. */
+function follow(s: Slide, was: Slide, now: Slide): Slide {
+  let changed = false;
+  const objects = s.objects.map((o, i) => {
+    if (i === 0) {
+      const own = plainBackdrop(s);
+      const a = plainBackdrop(was);
+      const b = plainBackdrop(now);
+      if (own && a && b && !equal(a.fill, b.fill) && equal(own.fill, a.fill)) {
+        changed = true;
+        return { ...own, fill: b.fill };
+      }
+    }
+    const ph = o.origin?.ph;
+    if (o.type !== 'text' || o.locked || !ph || o.origin?.src !== 'ordo') return o;
+    const find = (x: Slide) =>
+      x.objects.find((y): y is TextObject => y.type === 'text' && y.origin?.ph === ph);
+    const a = find(was);
+    const b = find(now);
+    if (!a || !b || a === b) return o;
+    const next: TextObject = { ...o, style: { ...o.style } };
+    let any = false;
+    if (!equal(a.box, b.box) && equal(o.box, a.box)) {
+      next.box = b.box;
+      any = true;
+    }
+    for (const k of new Set([...Object.keys(a.style), ...Object.keys(b.style)]) as Set<keyof TextStyle>) {
+      if (k === 'fitScale' || equal(a.style[k], b.style[k]) || !equal(o.style[k], a.style[k])) continue;
+      (next.style as Record<string, unknown>)[k] = b.style[k];
+      any = true;
+    }
+    const [pa, pb] = [a.paras?.[0] ?? null, b.paras?.[0] ?? null];
+    if (!equal(pa, pb)) {
+      const paras = o.text.split('\n').map((_, k) => {
+        const own = o.paras?.[k] ?? null;
+        if (!equal(own, pa)) return own;
+        any = true;
+        return pb;
+      });
+      next.paras = paras;
+    }
+    if (!any) return o;
+    // Another size or box fits the words anew.
+    delete next.style.fitScale;
+    changed = true;
+    return next;
+  });
+  const bg = was.backgroundMediaId !== now.backgroundMediaId && s.backgroundMediaId === was.backgroundMediaId;
+  if (!changed && !bg) return s;
+  const out: Slide = { ...s, objects };
+  if (bg && now.backgroundMediaId) out.backgroundMediaId = now.backgroundMediaId;
+  else if (bg) delete out.backgroundMediaId;
+  return out;
+}
+
+/** `next` with its slides following the layouts edited since `prev`; what someone changed by hand stays. */
+export function followLayouts(prev: Presentation, next: Presentation): Presentation {
+  if (!prev.meta.layouts || prev.meta.layouts === next.meta.layouts) return next;
+  const edited = new Map<string, [Slide, Slide]>();
+  for (const l of next.meta.layouts ?? []) {
+    const was = prev.meta.layouts.find((x) => x.id === l.id);
+    if (was && was.slide !== l.slide && l.id !== EVERY_LAYOUT) edited.set(l.id, [was.slide, l.slide]);
+  }
+  if (!edited.size) return next;
+  return {
+    ...next,
+    sections: next.sections.map((sec) => {
+      const slides = sec.slides.map((s) => {
+        const e = s.layout ? edited.get(s.layout) : undefined;
+        return e ? follow(s, e[0], e[1]) : s;
+      });
+      return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
+    }),
+  };
 }
 
 /** A new slide of layout `id` right after `afterSlideId` (the end of the last section without one). */
 export function addLayoutSlide(
   p: Presentation,
-  id: LayoutId,
+  id: string,
   afterSlideId?: string,
 ): { p: Presentation; id: string } {
-  const slide = layoutSlide(id, lookOf(p));
+  const slide = slideOf(p, id);
   const at = p.sections.findIndex((s) => s.slides.some((x) => x.id === afterSlideId));
   const si = at < 0 ? p.sections.length - 1 : at;
   if (si < 0)
@@ -174,13 +390,18 @@ export function addLayoutSlide(
  * titles and the rest in order; a second column joins the first where there is one body left. Whatever has no box to
  * go to stays where it was, and so does everything that is not a placeholder. Nothing with words is dropped.
  */
-export function relayoutSlide(s: Slide, id: LayoutId, look: DeckLook): Slide {
+export function relayoutSlide(s: Slide, id: string, p: Presentation): Slide {
   const placeholder = (o: Slide['objects'][number]): o is TextObject =>
     o.type === 'text' && !o.locked && !!o.origin?.ph;
-  const back = plainBackdrop(s);
+  const own = plainBackdrop(s);
   const pool = s.objects.filter(placeholder).filter((o) => o.text.trim());
-  const kept = s.objects.filter((o) => o !== back && !placeholder(o) && o.origin?.role !== 'picture');
-  const made = layoutSlide(id, look).objects.slice(1);
+  const kept = s.objects.filter((o) => o !== own && !placeholder(o) && o.origin?.role !== 'picture');
+  const to = slideOf(p, id);
+  const toBack = plainBackdrop(to);
+  const made = to.objects.filter((o) => o !== toBack);
+  // A background the slide took from its layout is changed with it; one chosen for the slide stays.
+  const was = plainBackdrop(slideOf(p, s.layout ?? id));
+  const back = own && toBack && was && equal(own.fill, was.fill) ? { ...own, fill: toBack.fill } : own;
   let lastBody = -1;
   const boxes = made.map((o, i) => {
     if (o.type !== 'text') return o;
@@ -191,12 +412,12 @@ export function relayoutSlide(s: Slide, id: LayoutId, look: DeckLook): Slide {
     return into(was!, o);
   });
   const rest = pool.filter((o) => {
-    const to = boxes[lastBody];
-    if (isTitleBox(o) || to?.type !== 'text') return true;
-    boxes[lastBody] = to.text ? joined(to, o) : into(o, to);
+    const last = boxes[lastBody];
+    if (isTitleBox(o) || last?.type !== 'text') return true;
+    boxes[lastBody] = last.text ? joined(last, o) : into(o, last);
     return false;
   });
-  return { ...s, objects: [...(back ? [back] : []), ...kept, ...rest, ...boxes] };
+  return { ...s, layout: id, objects: [...(back ? [back] : []), ...kept, ...rest, ...boxes] };
 }
 
 /** The words of `was`, with their styling, in the place and size of the layout's box `o`. */

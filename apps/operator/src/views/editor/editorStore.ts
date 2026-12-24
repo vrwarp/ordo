@@ -17,6 +17,7 @@ import { keepBoth } from './ops/keepBoth.ts';
 import { History } from './history.ts';
 import { type MergeConflict, prepareMerge, same, theirsOf } from './merge.ts';
 import { getSlide } from './ops.ts';
+import { followLayouts } from './ops/layouts.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
 
@@ -579,9 +580,11 @@ function locksAllow(
 export function change(fn: (p: Presentation) => Presentation, key?: string, whole = false): void {
   const s = useEditor.getState();
   if (!s.draft) return;
-  const next = fn(s.draft);
-  if (next === s.draft) return;
-  if (!locksAllow(s.draft, next, s.slideId, whole)) return;
+  const made = fn(s.draft);
+  if (made === s.draft) return;
+  // An edited layout takes its slides with it, those others have open too.
+  const next = followLayouts(s.draft, made);
+  if (!locksAllow(s.draft, next, s.slideId, whole || next !== made)) return;
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
   const refusal = fileFormGuard(s.draft, next);
   if (refusal) {

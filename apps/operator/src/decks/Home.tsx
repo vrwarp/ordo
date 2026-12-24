@@ -1,4 +1,4 @@
-import type { Presentation, Slide } from '@ordo/domain';
+import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { api } from '@ordo/client';
 import { useEffect, useMemo, useState } from 'react';
@@ -37,7 +37,7 @@ function DeckCard({
   const slide = coverSlide(p);
   const bg = slide?.backgroundMediaId ?? p.backgroundMediaId;
   const url = useThumb(
-    slide,
+    slide && dressedSlide(p, slide),
     { isSong: false, presentationId: p.id, media, bg: bg ? stillHash(media(bg)) : undefined, width: 480 },
     visible,
   );

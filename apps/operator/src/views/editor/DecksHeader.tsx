@@ -1,5 +1,6 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import { type ReactNode, useRef } from 'react';
+import { setSpelling, spellingOn } from '../../spelling/spelling.ts';
 import { useAppMode } from '../../components/appMode.ts';
 import {
   closeContextMenu,
@@ -19,17 +20,37 @@ import {
   deleteSelection,
   duplicateSelection,
   reorderSelection,
-  setSlideHidden,
   ungroupSelection,
 } from './actions.ts';
 import { CommentsButton } from './CommentsPanel.tsx';
 import { layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
-import { change, redo, selectObjects, selectSlide, undo, useEditor } from './editorStore.ts';
+import { change, redo, selectObjects, undo, useEditor } from './editorStore.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
-import { deleteSlide, duplicateSlide, moveSlide } from './ops.ts';
+import { editLayouts } from './LayoutsPanel.tsx';
+import { moveSlide } from './ops.ts';
 import { hasGroup } from './ops/group.ts';
-import { LAYOUTS } from './ops/layouts.ts';
+import { isBackdrop } from './ops/deckLook.ts';
+import { deckLayouts, hasNumbers, setNumbers } from './ops/layouts.ts';
+import { FORMATS } from './formatMenu.ts';
+import {
+  deleteSlides,
+  duplicateSlides,
+  pickAllSlides,
+  pickedSlides,
+  skipSlides,
+  useSlidePicks,
+} from './slidePicks.ts';
+import { nextMistake } from './spellingMenu.ts';
+import {
+  canSpread,
+  copyLook,
+  pasteLook,
+  spreadSelection,
+  startPaint,
+  stopPaint,
+  usePaint,
+} from './textCommands.ts';
 import type { AlignTo } from './placement.ts';
 
 type Entry = ContextMenuEntry | false | undefined;
@@ -49,6 +70,13 @@ const ALIGN: readonly [AlignTo, string][] = [
   ['cy', 'Middle'],
   ['bottom', 'Bottom'],
 ];
+
+/** Where a new guide goes: `at`, or beside the guides already there. */
+function free(taken: readonly number[], at: number): number {
+  let v = at;
+  while (taken.some((t) => Math.abs(t - v) < 10)) v += 40;
+  return v;
+}
 
 /** The menus over the toolbar: a click opens one, and with one open the pointer opens the next. */
 function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry[] }[] }) {
@@ -89,6 +117,8 @@ function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry
   );
 }
 
+export type DeckTool = 'look' | 'find' | 'bible' | 'link' | 'alt' | 'characters' | 'shortcuts';
+
 export type DecksHeaderProps = {
   p: Presentation;
   slide: Slide | undefined;
@@ -110,7 +140,11 @@ export type DecksHeaderProps = {
   onHistory: () => void;
   onFind: () => void;
   onPaste: (plainOnly: boolean) => void;
-  onTool: (tool: 'look' | 'find' | 'bible') => void;
+  onTool: (tool: DeckTool) => void;
+  /** The deck's layouts are open in place of its slides. */
+  layouts: boolean;
+  grid: boolean;
+  onGrid: () => void;
   onBackground: () => void;
   /** The things to insert, and why none can be now. */
   inserts: readonly InsertKind[];
@@ -136,6 +170,25 @@ export function DecksHeader(h: DecksHeaderProps) {
   const objectIds = useEditor((s) => s.objectIds);
   const picked = slide?.objects.filter((o) => objectIds.includes(o.id)) ?? [];
   const noObj = readOnly || !obj;
+  const noText = readOnly || !obj || obj.type !== 'text';
+  useSlidePicks((s) => s.ids);
+  const several = pickedSlides(p, slide?.id);
+  /** What changes slides waits while the layouts are open. */
+  const noSlides = deckLocked || h.layouts;
+  const slideWord = several.length > 1 ? `${several.length} slides` : 'slide';
+  const paint = usePaint();
+  const guides = p.meta.guides ?? { x: [], y: [] };
+  const setGuides = (g: typeof guides | undefined) =>
+    change((q) => {
+      const { guides: _was, ...meta } = q.meta;
+      return { ...q, meta: g ? { ...meta, guides: g } : meta };
+    });
+  const newSlides: Entry = {
+    kind: 'submenu',
+    label: 'New slide',
+    disabled: noSlides,
+    items: deckLayouts(p).map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id) })),
+  };
   const slides = p.sections.flatMap((sec) => sec.slides.map((s) => ({ s, sec })));
   const at = slides.findIndex((x) => x.s.id === slide?.id);
   const move = (by: -1 | 1) => {
@@ -196,13 +249,14 @@ export function DecksHeader(h: DecksHeaderProps) {
           onSelect: () => h.onPaste(true),
         },
         LINE,
+        { label: 'Select all slides', disabled: h.layouts, onSelect: pickAllSlides },
         {
-          label: 'Select all',
+          label: 'Select all on the slide',
           disabled: !slide?.objects.length,
           onSelect: () =>
             slide &&
             selectObjects(
-              slide.objects.map((o) => o.id),
+              slide.objects.flatMap((o) => (isBackdrop(slide, o) ? [] : [o.id])),
               slide.objects.at(-1)?.id,
             ),
         },
@@ -234,6 +288,29 @@ export function DecksHeader(h: DecksHeaderProps) {
             ] as const
           ).map(([z, label]) => ({ label, checked: h.zoom === z, onSelect: () => h.onZoom(z) })),
         },
+        { label: 'Grid of slides', checked: h.grid, disabled: h.layouts, onSelect: h.onGrid },
+        {
+          kind: 'submenu',
+          label: 'Guides',
+          disabled: deckLocked,
+          items: [
+            {
+              label: 'Add a vertical guide',
+              disabled: guides.x.length >= 40,
+              onSelect: () => setGuides({ ...guides, x: [...guides.x, free(guides.x, 960)] }),
+            },
+            {
+              label: 'Add a horizontal guide',
+              disabled: guides.y.length >= 40,
+              onSelect: () => setGuides({ ...guides, y: [...guides.y, free(guides.y, 540)] }),
+            },
+            {
+              label: 'Remove all guides',
+              disabled: !guides.x.length && !guides.y.length,
+              onSelect: () => setGuides(undefined),
+            },
+          ],
+        },
         {
           label: 'Speaker notes',
           shortcut: 'Alt+N',
@@ -257,22 +334,56 @@ export function DecksHeader(h: DecksHeaderProps) {
             onSelect: () => h.onInsert(k.id),
           }),
         ),
-        LINE,
-        { label: 'Bible passage…', disabled: deckLocked, onSelect: () => h.onTool('bible') },
-        { label: 'Slide from another deck…', disabled: deckLocked, onSelect: () => h.onTool('find') },
         {
-          kind: 'submenu',
-          label: 'New slide',
+          label: 'Special characters and emoji…',
+          disabled: readOnly || !slide,
+          onSelect: () => h.onTool('characters'),
+        },
+        { label: 'Link…', shortcut: fmtShortcut('K'), disabled: noObj, onSelect: () => h.onTool('link') },
+        LINE,
+        { label: 'Bible passage…', disabled: noSlides, onSelect: () => h.onTool('bible') },
+        { label: 'Slide from another deck…', disabled: noSlides, onSelect: () => h.onTool('find') },
+        newSlides,
+        LINE,
+        {
+          label: 'Slide numbers',
+          checked: hasNumbers(p),
           disabled: deckLocked,
-          items: LAYOUTS.map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id) })),
+          onSelect: () => change((q) => setNumbers(q, !hasNumbers(q))),
         },
       ],
     },
     {
       name: 'Format',
       items: () => [
-        { label: 'Theme…', disabled: deckLocked, onSelect: () => h.onTool('look') },
-        { label: 'Background…', disabled: readOnly || !slide, onSelect: h.onBackground },
+        ...FORMATS.map(
+          (f): Entry => ({ kind: 'submenu', label: f.name, disabled: noText, items: f.items() }),
+        ),
+        LINE,
+        {
+          label: 'Copy formatting',
+          shortcut: fmtShortcut('C', { alt: true }),
+          disabled: !obj,
+          onSelect: copyLook,
+        },
+        {
+          label: 'Paste formatting',
+          shortcut: fmtShortcut('V', { alt: true }),
+          disabled: noObj || !paint.copied,
+          onSelect: pasteLook,
+        },
+        LINE,
+        {
+          label: 'Picture brightness and contrast',
+          disabled: obj?.type !== 'image',
+          onSelect: () => h.onDrawer('object'),
+        },
+        {
+          label: 'Description…',
+          shortcut: fmtShortcut('Y', { alt: true }),
+          disabled: noObj,
+          onSelect: () => h.onTool('alt'),
+        },
         LINE,
         { label: 'Format options', disabled: !obj, onSelect: () => h.onDrawer('object') },
       ],
@@ -280,31 +391,22 @@ export function DecksHeader(h: DecksHeaderProps) {
     {
       name: 'Slide',
       items: () => [
+        newSlides,
         {
-          kind: 'submenu',
-          label: 'New slide',
-          disabled: deckLocked,
-          items: LAYOUTS.map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id) })),
+          label: `Duplicate ${slideWord}`,
+          disabled: noSlides || !slide,
+          onSelect: () => duplicateSlides(several),
         },
         {
-          label: 'Duplicate slide',
-          disabled: deckLocked || !slide,
-          onSelect: () => slide && change((q) => duplicateSlide(q, slide.id)),
+          label: `Delete ${slideWord}`,
+          disabled: readOnly || noSlides || !slide || slides.length <= several.length,
+          onSelect: () => deleteSlides(several),
         },
         {
-          label: 'Delete slide',
-          disabled: readOnly || !slide || slides.length < 2,
-          onSelect: () => {
-            if (!slide) return;
-            change((q) => deleteSlide(q, slide.id));
-            selectSlide((slides[at + 1] ?? slides[at - 1])?.s.id);
-          },
-        },
-        {
-          label: 'Skip slide',
+          label: `Skip ${slideWord}`,
           checked: !!slide?.hidden,
-          disabled: readOnly || !slide,
-          onSelect: () => slide && setSlideHidden(slide.id, !slide.hidden),
+          disabled: readOnly || noSlides || !slide,
+          onSelect: () => slide && skipSlides(several, !slide.hidden),
         },
         { label: 'Move slide up', disabled: deckLocked || at < 1, onSelect: () => move(-1) },
         {
@@ -316,9 +418,10 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           kind: 'submenu',
           label: 'Apply layout',
-          disabled: !!h.insertBlocked,
-          items: LAYOUTS.map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id) })),
+          disabled: !!h.insertBlocked || h.layouts,
+          items: deckLayouts(p).map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id) })),
         },
+        { label: 'Edit layouts', disabled: deckLocked || h.layouts, onSelect: () => editLayouts() },
         { label: 'Change background…', disabled: readOnly || !slide, onSelect: h.onBackground },
         { label: 'Change theme…', disabled: deckLocked, onSelect: () => h.onTool('look') },
         LINE,
@@ -345,7 +448,34 @@ export function DecksHeader(h: DecksHeaderProps) {
           disabled: noObj,
           items: ALIGN.map(([to, label]) => ({ label, onSelect: () => alignSelection(to) })),
         },
+        {
+          kind: 'submenu',
+          label: 'Space evenly',
+          disabled: readOnly || !canSpread(picked),
+          items: [
+            { label: 'Left to right', onSelect: () => spreadSelection('x') },
+            { label: 'Top to bottom', onSelect: () => spreadSelection('y') },
+          ],
+        },
         { label: 'Ungroup', disabled: noObj || !hasGroup(picked), onSelect: () => ungroupSelection() },
+      ],
+    },
+    {
+      name: 'Tools',
+      items: () => [
+        {
+          label: 'Next spelling mistake',
+          shortcut: 'F7',
+          disabled: h.layouts,
+          onSelect: () => void nextMistake(),
+        },
+        {
+          label: 'Mark spelling mistakes',
+          checked: spellingOn(),
+          onSelect: () => setSpelling(!spellingOn()),
+        },
+        LINE,
+        { label: 'Keyboard shortcuts', shortcut: fmtShortcut('/'), onSelect: () => h.onTool('shortcuts') },
       ],
     },
   ];
@@ -409,7 +539,7 @@ export function DecksHeader(h: DecksHeaderProps) {
       </div>
       {!h.allNotes && (
         <div className="gs-tools" role="toolbar" aria-label="Tools">
-          <LayoutMenu p={p} disabled={deckLocked} icon />
+          <LayoutMenu p={p} disabled={noSlides} icon />
           <span className="gs-sep" />
           <button
             type="button"
@@ -430,6 +560,22 @@ export function DecksHeader(h: DecksHeaderProps) {
             aria-label="Redo"
           >
             <Icon name="redo" size={18} />
+          </button>
+          <button
+            type="button"
+            className={`small ghost${paint.paint ? ' on' : ''}`}
+            disabled={noObj}
+            aria-pressed={!!paint.paint}
+            onClick={(e) => {
+              // The second click of a double click keeps the look for more than one thing.
+              if (e.detail > 1) startPaint(true);
+              else if (paint.paint) stopPaint();
+              else startPaint();
+            }}
+            title="Copy the formatting to the next thing you click. Double-click to do it several times."
+            aria-label="Paint format"
+          >
+            <Icon name="paint" size={18} />
           </button>
           <select
             aria-label="Canvas zoom"
@@ -465,7 +611,7 @@ export function DecksHeader(h: DecksHeaderProps) {
               >
                 Background
               </button>
-              <LayoutMenu p={p} disabled={!!h.insertBlocked} apply />
+              <LayoutMenu p={p} disabled={!!h.insertBlocked || h.layouts} apply />
               <button
                 type="button"
                 className="small ghost"
@@ -477,7 +623,7 @@ export function DecksHeader(h: DecksHeaderProps) {
               <button
                 type="button"
                 className="small ghost"
-                disabled={deckLocked}
+                disabled={noSlides}
                 onClick={() => h.onTool('bible')}
               >
                 Bible passage

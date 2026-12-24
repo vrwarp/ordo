@@ -30,6 +30,7 @@ import {
   readAvLst,
 } from './inherit.ts';
 import type { Bullet, Fill, Line, Para, Run, RunStyle, Shadow, Spacing, TextBody } from './ir.ts';
+import { readLink } from './links.ts';
 import { langScript, themeFont, typefaceName } from './theme.ts';
 import { child, num, path, textOf, type XNode } from './xml.ts';
 
@@ -199,6 +200,12 @@ function alphaOf(c: { a: number }): XNode[] {
   return c.a < 1 ? [el('a:alpha', { val: String(Math.round(clamp(c.a, 0, 1) * 100_000)) })] : [];
 }
 
+/** A run's look, with what a click on it opens. */
+function linked(ctx: SlideCtx, c: Chain, rPr: XNode | undefined, style: RunStyle): RunStyle {
+  const link = readLink(ctx, rPr, c.from);
+  return link ? { ...style, link } : style;
+}
+
 function readPara(ctx: SlideCtx, c: Chain, p: XNode, fontRef: XNode | undefined): Para {
   const pPr = child(p, 'a:pPr');
   const level = clamp(Math.floor(num(pPr?.attrs.lvl) ?? 0), 0, 8);
@@ -210,7 +217,7 @@ function readPara(ctx: SlideCtx, c: Chain, p: XNode, fontRef: XNode | undefined)
       runs.push({
         kind: r.name === 'a:r' ? 'text' : 'field',
         text: textOf(child(r, 'a:t')),
-        style: runStyle(ctx, c, child(r, 'a:rPr'), chain),
+        style: linked(ctx, c, child(r, 'a:rPr'), runStyle(ctx, c, child(r, 'a:rPr'), chain)),
       });
     else if (r.name === 'a:br')
       runs.push({ kind: 'break', text: '\n', style: runStyle(ctx, c, child(r, 'a:rPr'), chain) });

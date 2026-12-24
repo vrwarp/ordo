@@ -137,9 +137,13 @@ import { APP_VERSION } from './index.ts';
 // Presentation.meta.look (`.catch(undefined)`). A 0.16.0 build strips them on a re-save: a second version of a slide loses
 // its note of whose it is, and a deck's look is read from its boxes again; nothing drawn changes. The pull request's one
 // bump, its last commit, covers it: a tab still running 0.16.0 must reload.
+// Everyday editing in Decks (design/31 W13), recorded on its branch at the UNCHANGED version 0.16.0: schemas.ts adds the
+// optional TextRun.link, `link` and `alt` of an object, ImageObject.adjust, Slide.layout and Presentation.meta.layouts and
+// .guides (`.catch(undefined)`). A 0.16.0 build strips them on a re-save: links, descriptions, a picture's brightness and a
+// deck's own layouts are lost there, nothing else. The pull request's one bump, its last commit, covers it.
 const RECORDED = {
   version: '0.16.0',
-  digest: 'ede3d7f622150c2c186b5cf7ed8e5994c74bcb46b8841a8e7c843e1267088faa',
+  digest: 'be3be7e13f42aeebf598f166e41cf7adb4354335db8ce5499ddc9dfc430a3a54',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

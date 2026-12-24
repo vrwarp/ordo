@@ -3,7 +3,7 @@ import { OutputHost } from './host.ts';
 import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
 import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
-import { installShowBar, showKeyAction, showWhere, tellOpener } from './show-mode.ts';
+import { installShowBar, installShowLinks, showKeyAction, showWhere, tellOpener } from './show-mode.ts';
 import './style.css';
 import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
 
@@ -186,10 +186,12 @@ window.addEventListener(
   },
   true,
 );
+const followLink = show !== undefined ? installShowLinks(canvas) : undefined;
 window.addEventListener('pointerdown', (e) => {
   host.onGesture();
   if (show !== undefined) {
     if ((e.target as Element | null)?.closest?.('.show-bar')) return;
+    if (e.button === 0 && followLink?.(e)) return;
     // The first click of a window that could not go fullscreen by itself does that; every other one is Next.
     if (show !== 'window' && !document.fullscreenElement && !clicked) void goFullscreen();
     else if (e.button === 0) tellOpener('next');

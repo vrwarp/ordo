@@ -7,7 +7,6 @@ import {
   pastedVerses,
   splitVerses,
 } from '../src/views/editor/ops/bible.ts';
-import { DEFAULT_LOOK } from '../src/views/editor/ops/deckLook.ts';
 
 const measure = (t: string) => t.length * 10;
 const v = (verse: number, n: number, chapter = 3): BibleVerse => ({
@@ -51,7 +50,7 @@ describe('a passage over slides', () => {
   it('names each slide’s own verses, raises the numbers, and keeps the reference', () => {
     const [s] = passageSlides(
       { translation: 'ESV', book: 'John', verses: [v(16, 3), v(17, 2)], provider: 'esv.org' },
-      DEFAULT_LOOK,
+      { meta: {}, sections: [] } as unknown as Presentation,
       { numbers: true, measure, fetchedAt: 'now' },
     );
     const texts = s!.objects.flatMap((o) => (o.type === 'text' ? [o] : []));
@@ -90,7 +89,7 @@ describe('a passage over slides', () => {
         provider: '',
       },
     });
-    const deck = (slides: unknown[]) => ({ sections: [{ slides }] }) as unknown as Presentation;
+    const deck = (slides: unknown[]) => ({ meta: {}, sections: [{ slides }] }) as unknown as Presentation;
     expect(overQuoted(deck([slide('John', 3, 1, 36), slide('John', 3, 1, 36)]))).toBeUndefined();
     expect(overQuoted(deck([slide('Jude', 1, 1, 13)]))).toMatch(/half of Jude/);
     expect(overQuoted(deck([1, 2, 3, 4, 5].map((c) => slide('Psalm', c, 1, 101))))).toMatch(/500 verses/);

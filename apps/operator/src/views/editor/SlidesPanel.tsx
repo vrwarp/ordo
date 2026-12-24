@@ -1,4 +1,4 @@
-import { parseSectionLabel, type Presentation, SONG_TOOLS_ON, type Slide } from '@ordo/domain';
+import { dressedDeck, parseSectionLabel, type Presentation, SONG_TOOLS_ON, type Slide } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -15,7 +15,6 @@ import {
   copySlideSelection,
   cutSlideSelection,
   readSystemClipboard,
-  setSlideHidden,
   tryPasteSlidesFromClipboard,
 } from './actions.ts';
 import { buildSectionHeaderContextMenu, buildSlideCardContextMenu } from './editorContextMenu.ts';
@@ -26,12 +25,21 @@ import { toast } from '../../state/toasts.ts';
 import { LayoutMenu } from './DeckTools.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import {
+  deleteSlides,
+  duplicateSlides,
+  moveSlides,
+  pickedSlides,
+  pickedWith,
+  pickSlide,
+  skipSlides,
+  useSlidePicks,
+} from './slidePicks.ts';
+import {
   addSection,
   addSlide,
   deleteSection,
   deleteSlide,
   duplicateSection,
-  duplicateSlide,
   mergeWithNext,
   moveSection,
   moveSlide,
@@ -52,6 +60,13 @@ export const SLIDE_THUMB_SETTLE_MS = 300;
 
 function SlideItem(props: {
   slide: Slide;
+  /** The slide with what its layout shows. */
+  shown: Slide;
+  /** Several slides can be picked (Decks). */
+  several: boolean;
+  /** Picked with others, without being the open one. */
+  picked: boolean;
+  onOpen?: () => void;
   p: Presentation;
   index: number;
   selected: boolean;
@@ -79,7 +94,7 @@ function SlideItem(props: {
   const [ref, visible] = useVisible<HTMLDivElement>();
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
   const url = useThumb(
-    props.slide,
+    props.shown,
     {
       isSong: props.p.kind === 'song',
       presentationId: props.p.id,
@@ -129,10 +144,15 @@ function SlideItem(props: {
       tabIndex={0}
       data-slide-id={props.slide.id}
       data-split-reveal={props.onSplitReveal ? '' : undefined}
-      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${hidden ? 'hidden-slide' : ''} ${props.sort.cls}`}
-      onClick={() => selectSlide(props.slide.id)}
+      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.sort.cls}`}
+      aria-current={props.selected}
+      onClick={(e) =>
+        pickSlide(props.slide.id, props.several ? { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey } : {})
+      }
+      onDoubleClick={props.onOpen}
       onContextMenu={(e) => {
-        selectSlide(props.slide.id);
+        // A click on one of several picked slides acts on them all.
+        if (pickedWith(props.slide.id).length < 2) pickSlide(props.slide.id);
         openContextMenu(
           e,
           buildSlideCardContextMenu({
@@ -159,7 +179,9 @@ function SlideItem(props: {
         );
       }}
     >
-      <div className={`ed-slide ${props.selected ? 'sel' : ''} ${hidden ? 'hidden-slide' : ''}`}>
+      <div
+        className={`ed-slide ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''}`}
+      >
         <DragHandle label="Drag to reorder" disabled={props.readOnly} {...props.sort.handle} />
         <span className="muted small" style={{ width: 16, ...dim }}>
           {props.index + 1}
@@ -236,6 +258,8 @@ export function SlidesPanel({
   onDeckTool,
   onAllNotes,
   plain = false,
+  grid = false,
+  onOpen,
   songTools = SONG_TOOLS_ON,
 }: {
   p: Presentation;
@@ -248,10 +272,17 @@ export function SlidesPanel({
   onAllNotes?: () => void;
   /** Decks: slides numbered through the deck, sections named only where there are several. */
   plain?: boolean;
+  /** All the slides side by side, in place of the canvas. */
+  grid?: boolean;
+  /** A double click on a slide, in the grid. */
+  onOpen?: () => void;
   /** B4 song tools (default `SONG_TOOLS_ON`): the Split reveal menu item; injected so both ways are tested. */
   songTools?: boolean;
 }) {
   const slideId = useEditor((s) => s.slideId);
+  useSlidePicks((s) => s.ids);
+  const picked = pickedSlides(p, slideId);
+  const shown = new Map(dressedDeck(p).sections.flatMap((s) => s.slides.map((x) => [x.id, x])));
   const themes = useLibrary((s) => s.data.themes);
   const theme = themeOf(p, themes);
   const [addingSection, setAddingSection] = useState(false);
@@ -279,9 +310,14 @@ export function SlidesPanel({
   }
   const moveFlat = (from: number, to: number) => {
     const m = flatSlideMove(flat, from, to);
-    if (m) edit((q) => moveSlide(q, m.slideId, m.sectionId, m.index));
+    if (m) edit((q) => moveSlides(q, pickedWith(m.slideId), m.slideId, m.sectionId, m.index));
   };
-  const slides = useSortable({ group: 'slides', axis: 'y', disabled: readOnly, onMove: moveFlat });
+  const slides = useSortable({
+    group: 'slides',
+    axis: grid ? 'xy' : 'y',
+    disabled: readOnly,
+    onMove: moveFlat,
+  });
   const sections = useSortable({
     group: 'sections',
     axis: 'y',
@@ -291,7 +327,7 @@ export function SlidesPanel({
 
   return (
     <div
-      className={`col ed-slides${plain ? ' plain' : ''}`}
+      className={`col ed-slides${plain ? ' plain' : ''}${grid ? ' grid' : ''}`}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -446,6 +482,10 @@ export function SlidesPanel({
                 <SlideItem
                   key={sl.id}
                   slide={sl}
+                  shown={shown.get(sl.id) ?? sl}
+                  several={plain}
+                  picked={sl.id !== slideId && picked.includes(sl.id)}
+                  onOpen={onOpen}
                   p={p}
                   index={plain ? fi - si - 1 : i}
                   selected={sl.id === slideId}
@@ -460,9 +500,9 @@ export function SlidesPanel({
                       ? () => edit((q) => moveSlide(q, downMove.slideId, downMove.sectionId, downMove.index))
                       : undefined
                   }
-                  onDuplicate={() => edit((q) => duplicateSlide(q, sl.id))}
+                  onDuplicate={() => !readOnly && duplicateSlides(pickedWith(sl.id))}
                   onNewLike={() => addSlideLike(sl.id)}
-                  onToggleHidden={(h) => setSlideHidden(sl.id, h)}
+                  onToggleHidden={(h) => skipSlides(pickedWith(sl.id), h)}
                   onSplit={p.kind === 'song' ? () => edit((q) => splitSlide(q, sl.id)) : undefined}
                   onMerge={p.kind === 'song' ? () => edit((q) => mergeWithNext(q, sl.id)) : undefined}
                   onSplitReveal={
@@ -472,6 +512,10 @@ export function SlidesPanel({
                     edit((q) => updateSlide(q, sl.id, (s) => resetSlideToTheme(s, theme)))
                   }
                   onDelete={() => {
+                    if (plain) {
+                      if (!readOnly) deleteSlides(pickedWith(sl.id));
+                      return;
+                    }
                     edit((q) => deleteSlide(q, sl.id));
                     selectSlide(undefined);
                   }}

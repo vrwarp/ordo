@@ -24,13 +24,13 @@ const confirmLike = () =>
 afterEach(() => resetLayoutForTests());
 
 describe('Dialog', () => {
-  it('regular layout: the markup is today’s, byte for byte', () => {
+  it('regular layout: the markup is today’s, byte for byte, named by its title', () => {
     resetLayoutForTests();
     expect(confirmLike()).toBe(
-      '<div class="backdrop" data-keys="off"><div class="dialog" style="width:760px" role="dialog" aria-modal="true" tabindex="-1"><header><h3>Delete media</h3><button type="button" class="ghost small" aria-label="Close">✕</button></header><div class="body">Body text</div><footer><button type="button">OK</button></footer></div></div>',
+      '<div class="backdrop" data-keys="off"><div class="dialog" style="width:760px" role="dialog" aria-modal="true" aria-labelledby="_R_0_" tabindex="-1"><header><h3 id="_R_0_">Delete media</h3><button type="button" class="ghost small" aria-label="Close">✕</button></header><div class="body">Body text</div><footer><button type="button">OK</button></footer></div></div>',
     );
     expect(render({ title: 'Plain', children: 'x' })).toBe(
-      '<div class="backdrop" data-keys="off"><div class="dialog" role="dialog" aria-modal="true" tabindex="-1"><header><h3>Plain</h3></header><div class="body">x</div></div></div>',
+      '<div class="backdrop" data-keys="off"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="_R_0_" tabindex="-1"><header><h3 id="_R_0_">Plain</h3></header><div class="body">x</div></div></div>',
     );
   });
 

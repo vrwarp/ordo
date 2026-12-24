@@ -1,4 +1,5 @@
 import {
+  dressedSlide,
   adaptStageRegions,
   arrangedSections,
   type Box,
@@ -160,7 +161,7 @@ function ManuscriptSlideRow(props: {
 
   const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
   const thumbUrl = useThumb(
-    slide,
+    dressedSlide(p, slide),
     {
       isSong: p.kind === 'song',
       presentationId: p.id,

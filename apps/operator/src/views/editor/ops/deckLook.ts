@@ -2,6 +2,7 @@ import {
   DEFAULT_FONT,
   type DeckLook,
   newId,
+  NUMBER_ROLE,
   type Presentation,
   type Rgba,
   type ShapeObject,
@@ -21,7 +22,12 @@ const same = (a: Rgba | undefined, b: Rgba | undefined) =>
   !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 
 export const isTitleBox = (o: SlideObject): boolean => /^(title|ctrTitle)/i.test(o.origin?.ph ?? '');
-const isBodyBox = (o: SlideObject): boolean => !!o.origin?.ph && !isTitleBox(o);
+const isBodyBox = (o: SlideObject): boolean =>
+  (!!o.origin?.ph && !isTitleBox(o)) || o.origin?.role === NUMBER_ROLE;
+
+/** Whether `o` is the slide's plain background, which Decks changes as a colour and never as a thing on the slide. */
+export const isBackdrop = (s: Slide | undefined, o: SlideObject): boolean =>
+  !!s && s.objects[0]?.id === o.id && !!plainBackdrop(s);
 
 /** The solid backdrop a look owns: the unlocked, plain `role: 'bg'` rectangle at the bottom of a slide. */
 export function plainBackdrop(s: Slide): (ShapeObject & { fill: Rgba }) | undefined {
@@ -176,7 +182,13 @@ export function applyDeckLook(p: Presentation, to: DeckLook): Presentation {
   const was = lookOf(p);
   return {
     ...p,
-    meta: { ...p.meta, look: to },
+    meta: {
+      ...p.meta,
+      look: to,
+      ...(p.meta.layouts
+        ? { layouts: p.meta.layouts.map((l) => ({ ...l, slide: dress(l.slide, was, to) })) }
+        : {}),
+    },
     sections: p.sections.map((sec) => {
       const slides = sec.slides.map((s) => dress(s, was, to));
       return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
