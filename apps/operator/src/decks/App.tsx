@@ -23,7 +23,7 @@ import { useLibrary } from '../state/library.ts';
 import { capOf, logout, refreshSession, useSession } from '../state/session.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { LoginView } from '../views/auth/LoginView.tsx';
-import { copyDeck, copyForNextUse, newDeck } from './actions.ts';
+import { copyDeck, newDeck } from './actions.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
 import { PresentHost, startPresenting } from './PresentDialog.tsx';
@@ -139,8 +139,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
       file: (p) => [
         { label: 'New deck', onSelect: () => void newDeck('blank', p.folderId) },
         { label: 'Import slides…', onSelect: () => void (location.hash = '#/import') },
-        { label: 'Make a copy', onSelect: () => void copyDeck(p, `${p.title} (copy)`) },
-        { label: 'Use again (a copy for next time)', onSelect: () => void copyForNextUse(p) },
+        { label: 'Make a copy', onSelect: () => void copyDeck(p) },
       ],
     }),
     [],

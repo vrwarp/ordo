@@ -31,14 +31,17 @@ export async function newDeck(starter: StarterId, folderId?: string): Promise<vo
   }
 }
 
-/** Copy a deck under `title`. Second versions a lost slide lock left hidden (design/31 W4) stay behind. */
-export async function copyDeck(p: Presentation, title: string): Promise<Presentation | undefined> {
+/**
+ * "Make a copy": named for the coming Sunday (J14), and opened. Second versions a lost slide lock left hidden
+ * (design/31 W4) stay behind.
+ */
+export async function copyDeck(p: Presentation): Promise<void> {
   const { createdAt: _c, updatedAt: _u, ...rest } = structuredClone(p);
   const copy: Presentation = {
     ...rest,
     id: newId(),
     rev: 1,
-    title,
+    title: nameForNextUse(p.title),
     sections: rest.sections.map((s) => ({ ...s, slides: s.slides.filter((sl) => !sl.secondOf) })),
   };
   try {
@@ -47,17 +50,10 @@ export async function copyDeck(p: Presentation, title: string): Promise<Presenta
       json: copy,
     });
     upsertLocal('presentations', saved);
-    return saved;
+    location.hash = editHash(saved.id);
   } catch (e) {
     toast(`Could not copy “${p.title}”: ${errorText(e)}`, 'error');
-    return undefined;
   }
-}
-
-/** "Use again": a copy named for the next time, opened (J14). */
-export async function copyForNextUse(p: Presentation): Promise<void> {
-  const saved = await copyDeck(p, nameForNextUse(p.title));
-  if (saved) location.hash = editHash(saved.id);
 }
 
 export async function patchDeck(p: Presentation, patch: Partial<Presentation>): Promise<void> {

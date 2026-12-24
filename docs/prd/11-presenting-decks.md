@@ -365,7 +365,7 @@ J14 to J18 are what the church's team does with slides most weeks (owner, 2026-1
 
 ### J14. Reuse last week's deck
 
-**The journey.** On last week's deck, "Use again". A copy opens, named for the coming Sunday, with the same look.
+**The journey.** On last week's deck, "Make a copy". A copy opens, named for the coming Sunday, with the same look.
 Change the title, the points and the passage; the old deck is untouched.
 
 **Done when.** From last week's deck to a renamed copy open in the editor in two clicks, with nothing left of last

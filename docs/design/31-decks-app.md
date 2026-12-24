@@ -285,7 +285,8 @@ prevents loss, so a lock that fails never costs work.
 
 ### W12. The weekly work (J14 to J18)
 
-- **Use again (J14).** Copies the deck as Duplicate does (`copyOf`), names it for the coming Sunday and opens it.
+- **Make a copy (J14).** The one way to copy a deck (it was two, with "Use again"; owner, 2026-12-24). Copies it as
+  Duplicate does (`copyOf`), names it for the coming Sunday and opens it.
   Hidden second versions left by a lost lock are not copied. Size: under 1.
 - **Slide from another deck (J16).** The search index gets an entry per slide beside its deck, for decks only; the
   results are slide pictures from the thumbnail worker, and adding one is `pasteSlides`. The slide keeps its
@@ -363,7 +364,7 @@ by the owner's choice.
 | A6   | Layouts and starting decks                                                                   | W3         |
 | A7   | Saves by itself, by slide; folded history; other people's changes                            | W4         |
 | A8   | Present, start slide, the window choices, notes, keys, End show                              | W5         |
-| A8b  | Use again, and the check of Google Slides exports                                            | W12        |
+| A8b  | Make a copy, and the check of Google Slides exports                                            | W12        |
 |      | **First usable version: one person writes and presents**                                     |            |
 | A9   | Names and slide locks, in Decks and in Booth's editor                                        | W4         |
 | A10  | Both versions kept after a lost lock                                                         | W4         |

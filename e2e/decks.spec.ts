@@ -106,8 +106,10 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
     await page.getByRole('searchbox').fill('welcome');
     await expect(page.locator('.deck-card')).toHaveCount(1);
     await page.locator('.deck-card').getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: /^Use again/ }).click();
+    await page.getByRole('menuitem', { name: 'Make a copy' }).click();
     await expect.poll(async () => (await decks()).length).toBe(2);
+    // The copy is open, named for a Sunday.
+    await expect(title).toHaveValue(/^Youth night \(\w+ \d+\)$/);
   } finally {
     hub.kill();
   }
