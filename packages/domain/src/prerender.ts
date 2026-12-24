@@ -68,7 +68,7 @@ export const PRERENDER_ON = true;
  * differently makes every picture stale at once (stand-bys cover the gap, `standbyId`). The renderer's digest
  * test over its drawing sources forces the bump (design/29 §1.2).
  */
-export const PRERENDER_VERSION = 1;
+export const PRERENDER_VERSION = 2;
 
 /** The frame every picture is drawn at, and the reference every plan is judged at (design/29 §1.1). */
 export const PRERENDER_FRAME = { width: 3840, height: 2160, scale: 2 } as const;

@@ -90,7 +90,7 @@ const LIMITS = { LOGICAL_WIDTH, LOGICAL_HEIGHT, TABLE_LIMITS, DECOR_LIMITS };
  * branch and says so in its notes.
  */
 const RECORDED = {
-  version: 1,
+  version: 2,
   // shape-raster-2 (same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampOrigin` copies the optional provenance field `raster` of
   // an object's origin; an origin is never drawn, so no pixel moves (the renderer, text and clamp tests pass unchanged). The
   // branch's own recorded value yielded to the integrator's at the merge; the integrator records the merged digest right after.
@@ -586,6 +586,13 @@ const RECORDED = {
   // (this machine's Chromium 158) same pixels: outline-fx's measures and the golden wordart cells are unchanged. Where
   // it follows it (CI's Chromium 153) an envelope's letters are placed by their hinted advances again, as the Boxed
   // look's box measures them, whichever cut the run first. Recorded on d/umeasure.
+  // PRERENDER_VERSION 2 (owner 2026-12-24, "Raise it to 2"; raised alongside the unhinted-measure fix above, whose digest stands): the
+  // even-outline fix (e0b618ea, merged in b8c4b7ea; the two entries above) moves the pixels of an envelope run's
+  // graphemes by up to about 1 px on a Linux machine whose fontconfig hints, so a picture stored before the fix no longer
+  // matches a fresh draw there. The version is raised instead of keyed: every stored slide picture is stale once after
+  // the update and is drawn again (its stand-by id holds no version, so it stands by, W39, until remade). The hub's key
+  // rows carry the version in their sig past 1 (apps/hub/src/prerenderkeys.ts), so a row a version-1 build wrote is
+  // neither copied at a save nor kept by the start-up fill (apps/hub/test/prerender-keys-version.test.ts).
   digest: '18b9e45e831439309be8e65faf7e653f7d09d2f4a92149e848cc5a1a68a91d6c',
 };
 

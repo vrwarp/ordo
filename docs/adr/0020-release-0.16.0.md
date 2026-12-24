@@ -221,13 +221,22 @@ never served by a build with it off, 0.15.0 included.
   `PLACEHOLDER_NO_DEFAULT_TEXT_ON` 256, `BG_FILL_WINDOW_ON` 512, `SYMBOL_RUNS_ON` 1024, `SVG_BLIP_ON` 2048,
   `CHART_LINE_STYLE_ON` 4096, `CHART_AXIS_READ_ON` 8192 and `STORED_FIT_HOLD_ON` 16384 (64 is `PPTX_SHEETS`, off): 32706.
   A slide stored by an earlier converter keeps its drawing until a Re-import or Reset slide rebuilds it (K-Q2 rule).
-- **PRERENDER_VERSION stays 1.** The renderer's drawing-source digest (`packages/renderer/src/prerender-version.test.ts`)
-  was re-recorded at version 1 with a note each time 0.16.0 changed a digested source: where the slide pixels are the
+- **PRERENDER_VERSION is raised to 2** (owner 2026-12-24, "Raise it to 2"). The even-outline fix (judge-40 D on a
+  hinting machine, e0b618ea, merged in b8c4b7ea) draws an envelope run's graphemes unhinted, which moves them by up to
+  about 1 px on a Linux machine whose fontconfig hints; no drawn-part bit marks it, so the version is raised and every
+  stored slide picture is stale once after the update: it stands by (its stand-by id holds no version, W39) until it is
+  drawn again. The hub's key rows carry the version in their `sig` past 1 (`apps/hub/src/prerenderkeys.ts`): without
+  it a save copied the version-1 row and the start-up fill kept it, so the old picture stayed the slide's own and the
+  new bake's key was refused (`apps/hub/test/prerender-keys-version.test.ts`). The digest is recorded at version 2
+  with the same sources. Before that, the digest was re-recorded at version 1 with a note each time 0.16.0 changed a
+  digested source: where the slide pixels are the
   same (`RELEASE_CANVASES_ON`, the FX3 removal, `SHADOW_SKIP_OPAQUE_ON`, which is byte-identical, the look-stream media
   fix, comment-only merges), and where a drawing changes only for objects that carry a new drawn-part bit:
   `warpSpacing`, `warpBox`, `warpStroke`, `glowOutline`, `glowBlur`, `tableVert`, `chartLook`, `chartShadow`, `fitHold`,
-  `fitHoldFace`, `fitFloor`, `insetAnchor`. A stored picture without the bit is never served for such an object, so no
-  stored picture goes stale in place. Final digest `54622bad61f9...`. The protocol's shared-source digest did not move.
+  `fitHoldFace`, `fitFloor`, `insetAnchor`. A stored picture without the bit is never served for such an object, so none
+  of those changes made a stored picture stale in place. Final digest at version 1 `54622bad61f9...`; recorded with
+  version 2 (after main's merges and the even-outline fix) `ffcb4bf9cfa2...`. The protocol's shared-source digest did
+  not move.
 - **Hub keys.** The key rows and the pool's key task treat the drawn-part switches shipped on (`WARP_SPACING_ON`,
   `WARP_BOX_ON`, `TABLE_VERT_ON`) in the default-on form, so the sig carries no `off` term at the shipped values and a
   hub built with one off keys its pictures without it.

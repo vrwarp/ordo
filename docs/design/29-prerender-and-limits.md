@@ -316,8 +316,8 @@ key       = sha256(canonicalJson({ v: PRERENDER_VERSION, source }))
 face of its own is drawn in the default face and listed (`standIns`, Q31.c, the default; `standIns: 'abort'` makes it no
 picture), and a character no loaded face has is no picture (Q31.d, the default: this is stricter than the W30 text below,
 which makes the picture and reports the miss). _The version guard._ `packages/renderer/src/prerender-version.test.ts`
-records `PRERENDER_VERSION` (1) and a digest of every non-test source of the renderer except 13 files no picture reads,
-the output's decoders and picture provider, the domain files whose code decides pixels, the domain limits the drawing
+records `PRERENDER_VERSION` (1 then; 2 since the even-outline fix, owner 2026-12-24) and a digest of every non-test
+source of the renderer except 13 files no picture reads, the output's decoders and picture provider, the domain files whose code decides pixels, the domain limits the drawing
 reads and the renderer's dependencies: a change of the drawing code fails it until the digest is recorded at the same
 version (the same pixels) or `PRERENDER_VERSION` is raised and both recorded (different pixels). A guard proves that no
 excluded file is imported by the bake's closure; guard (c) found that scene.ts, raster.ts and the table's edit.ts and
@@ -344,7 +344,9 @@ from the row it checked); a page is at most 500 objects and 256 KiB, a head at m
 objects (`SLIDE_FILE_LIMITS`, the clamp); the keys of a revision are computed in the pool **before** the save is
 written and stored with a signature (`prerender_keys.sig`: a SHA-256 of the text of the slide's inputs in the library's
 own key order, taken natively because every save looks at every stand-in; the same inputs in another order cost one
-recompute, never a wrong key), so a presentation PUT adds one pool call only when a pre-rendered slide changed; pictures are `prerenders` rows (first upload wins, the operator's replaces, a live
+recompute, never a wrong key; past version 1 it also holds `PRERENDER_VERSION`, so a row an older renderer's build
+wrote is neither copied at a save nor kept by the start-up fill, and the new key's row becomes the slide's newest), so
+a presentation PUT adds one pool call only when a pre-rendered slide changed; pictures are `prerenders` rows (first upload wins, the operator's replaces, a live
 service pauses all but its own keys: 503 `paused_during_service`), and the goLive bundle lists them
 (`slideHeads`, `prerenders`, `prerenderKeys`, design/12 "HTTP API").
 

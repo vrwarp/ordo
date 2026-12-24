@@ -10,7 +10,7 @@
  * the file each drawn picture decodes and the faces of the slide's font chain (the families its head names, the
  * default face and the script fallbacks), and a drawn-part switch (`WORDART_ON`, `PICTURE_FX_ON`, `CHART_ON`,
  * `ADJ_WIDE_ON`) while it is off, or `WARP_OUTLINE_ON` while on (plan §4.2 fix 6), and the marks those switches put on
- * the slide's drawn part (`sigMarks`, 0.15.0). Rows are additive per revision: a font or media change adds the new key
+ * the slide's drawn part (`sigMarks`, 0.15.0), and the drawing version (`PRERENDER_VERSION`) once it is past 1. Rows are additive per revision: a font or media change adds the new key
  * beside the old one, so a bake that started before the change still lands. The jobs (a font or picture change, a
  * writer that saved without keys, a library that starts with slides lacking rows) are paced one slide at a time
  * and never run while a service is live.
@@ -37,7 +37,7 @@ import {
   STORED_FIT_HOLD_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
-import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
+import { drawnPart, PRERENDER_VERSION, slideUses } from '@ordo/domain/prerender.ts';
 import {
   CHART_LOOK_ON,
   EVEN_BENT_OUTLINE_ON,
@@ -81,6 +81,11 @@ export type KeysOptions = {
    * meanwhile left without rows. Absent: always open.
    */
   open?: () => boolean;
+  /**
+   * The drawing version the keys are computed at (default `PRERENDER_VERSION`). Injected by tests only, to write the
+   * rows a build of an older version wrote: at 1 the sig is the one such a build computed.
+   */
+  version?: number;
   /** The bytes of pages one pool task may be given (tests lower it; default `KEYS_PAGES_BYTES_MAX`). */
   pagesBytesMax?: number;
   /**
@@ -451,9 +456,14 @@ export class PrerenderKeys {
       fitFloor: off.fitFloor ?? true,
       chartLook: off.chartLook ?? true,
     });
+    // The drawing version (owner 2026-12-24, PRERENDER_VERSION 2): a row a build of another version computed is never
+    // copied at a save nor kept by the jobs, so every stored picture is stale once after the update (its stand-by id
+    // holds no version: it stands by, W39, until remade). At 1 nothing is added: the sigs a version-1 build wrote.
+    const version = this.version();
     const sig = createHash('sha256')
       .update(
         JSON.stringify({
+          ...(version !== 1 ? { v: version } : {}),
           slide: stable,
           media,
           faces,
@@ -464,6 +474,10 @@ export class PrerenderKeys {
       )
       .digest('hex');
     return { slide, scope, head, media, sig, ...(kind ? { kind } : {}) };
+  }
+
+  private version(): number {
+    return this.opts.version ?? PRERENDER_VERSION;
   }
 
   private movingOn(): boolean {
@@ -590,6 +604,7 @@ export class PrerenderKeys {
       fonts: this.faces(),
       ...(this.movingOn() ? { moving: true } : {}),
       ...this.switchesOff(),
+      ...(this.version() !== PRERENDER_VERSION ? { version: this.version() } : {}),
     });
     const sigs = new Map(works.map((w) => [w.slide.id, w.sig]));
     const rows: PrerenderKeyRow[] = [];
