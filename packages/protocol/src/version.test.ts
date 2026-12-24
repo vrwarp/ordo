@@ -143,7 +143,7 @@ import { APP_VERSION } from './index.ts';
 // re-save and fits the box as before), and live-state's slide.editText drops it from the edited box (`withoutFitHold`;
 // a box without the mark is unchanged). d/fx changes no shared source. The release's one bump to 0.16.0, the last
 // commit of its pull request, covers it.
-// 0.16.0 for the whole 0.16.0 roadmap (ADR 0019), that pull request's one bump, its last commit: it covers d/svc's and
+// 0.16.0 for the whole 0.16.0 roadmap (ADR 0020), that pull request's one bump, its last commit: it covers d/svc's and
 // d/imp's shared changes recorded above at 0.15.0. A tab still running 0.15.0 from its cache reloads on the hub's bye
 // version rather than go on without playlist headers, item media, hot keys, stored fit holds or the frames-over notice.
 // The digest is unchanged (it leaves the APP_VERSION line out).

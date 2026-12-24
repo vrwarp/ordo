@@ -1,9 +1,10 @@
-# ADR 0019: 0.16.0, the planned roadmap in one release
+# ADR 0020: 0.16.0, the planned roadmap in one release
 
 ## Context
 
 Status: accepted (owner decisions of 2026-12-17 to 2026-12-23, recorded below). Date: 2026-12-23. Builds on ADR 0018
-(Addendum H and "As built: 0.15.0").
+(Addendum H and "As built: 0.15.0"). Numbered 0020: main's 0.16.0 (#73) and 0.16.1 (#74, ADR 0019) shipped
+first, so this roadmap ships after them.
 
 - After 0.15.0 the owner asked for the whole planned roadmap (0.16 steady service, 0.17 bent text and effects, 0.18
   editor, 0.19 robustness, 0.20 service order, 0.22 heavy decks without the 4K items) to be built in parallel and
