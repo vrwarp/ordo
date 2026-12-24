@@ -92,7 +92,7 @@ it.
 | Skips and hotfixes kept after the show      | No (they were the PC's)                                  | Yes (ADR 0015 writes them back)                         |
 | Code today                                  | `goLiveLocal` hands over to the hub when it is connected | Works                                                   |
 
-**Recommended: a show belongs to the PC that presents it.** It is the mental model of PowerPoint ("the show
+**Decided (owner, 2026-12-24): a show belongs to the PC that presents it.** It is the mental model of PowerPoint ("the show
 runs on my computer"), it leaves the hub's one live slot to the venue's service, and it reaches J5 without
 touching ADR 0007. The words then stay apart: **Go live** runs the venue's service on the hub,
 **Present** runs a show on this computer. A deck that must be on a lectern across the room, or that belongs
@@ -392,9 +392,10 @@ hold. Phases B, C and D each start with their record (§2.1).
 
 ## 5. Decisions for the owner
 
-Each has a default the plan assumes.
+Each open one has a default the plan assumes; the owner's answers are marked.
 
-1. **Whose show is it?** The PC's (a held local service) or the hub's. _Default: the PC's (§2)._
+1. **Whose show is it?** The PC's (a held local service) or the hub's. **Decided 2026-12-24: the
+   presenting PC's (§2).**
 2. **The words.** "Present" and "End show" for a deck, "Go live" and "End service" for a playlist.
    _Default: those._
 3. **Where the clicker's keys apply.** Only in the presenter layout, or as a venue-wide choice for the
@@ -404,8 +405,8 @@ Each has a default the plan assumes.
    changes without one._
 6. **Who may edit a deck that a running service uses?** _Default: operate sessions only (W5b)._
 7. **Imports during a service** from devices that run no screens. _Default: yes, heavy work held._
-8. **Handing an item to the speaker's device.** It reverses a "Not now". _Default: yes, in phase C, behind
-   a setting, after its rehearsal._
+8. **Handing an item to the speaker's device.** It reverses a "Not now". **Decided 2026-12-24:
+   yes.** Assumed still: in phase C, behind a setting, after its rehearsal.
 9. **What End show leaves on the screens.** Black, the logo, or the last slide. _Default: black._
 10. **Deck links and comments** without accounts: are names per device enough? _Default: yes._
 11. **ordo with no venue hub.** Is that a product ordo wants to be? _Default: not decided; W12's shell
