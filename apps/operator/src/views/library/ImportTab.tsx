@@ -79,7 +79,7 @@ export function JobCard({ id, title }: { id: string; title: string }) {
 type Started = { id: string; kind: string; title: string };
 
 /** An import job's card: the PowerPoint import card for a native import, the plain job card otherwise. */
-function ImportJobCard({ id, kind, title }: Started) {
+export function ImportJobCard({ id, kind, title }: Started) {
   return kind === PPTX_NATIVE_JOB ? (
     <PptxImportCard id={id} title={title} />
   ) : (
@@ -177,7 +177,7 @@ export function PptxImportChoices(props: {
 }
 
 /** A file on its way to the hub: the import job only exists once the whole file has arrived. */
-type Uploading = {
+export type Uploading = {
   key: number;
   name: string;
   bytes: number;
@@ -190,6 +190,83 @@ function formatBytes(n: number): string {
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
   if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(0)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+/**
+ * PowerPoint and PDF uploads, one after another, with a card for each (the Import tab, and Decks' Import page):
+ * `onStarted` gets each file's job once the hub has it.
+ */
+export function useDocumentImport(choice: PptxImportChoice, onStarted: (job: Job, title: string) => void) {
+  const caps = useHubCaps();
+  const fonts = useLibrary((s) => s.data.fonts);
+  const live = useLive((s) => s.state.mode === 'live');
+  const [uploads, setUploads] = useState<Uploading[]>([]);
+  const uploadKey = useRef(0);
+  /** Cards for every file of a drop at once; each is uploaded in turn and its card removed when it ends. */
+  const queueUploads = (files: File[]) => {
+    const added = files.map((f): Uploading => {
+      uploadKey.current += 1;
+      return { key: uploadKey.current, name: f.name, bytes: f.size, phase: 'Waiting', frac: 0 };
+    });
+    setUploads((us) => [...added, ...us]);
+    return added.map((u) => u.key);
+  };
+  const patchUpload = (key: number, patch: Partial<Uploading>) =>
+    setUploads((us) => us.map((u) => (u.key === key ? { ...u, ...patch } : u)));
+  const endUpload = (key: number) => setUploads((us) => us.filter((u) => u.key !== key));
+  const progressOf = (key: number) => (frac: number) => patchUpload(key, { frac });
+  const documents = async (files: File[]) => {
+    // The hub's capabilities decide how a PowerPoint is parsed: a deck dropped before the tab heard them waits
+    // briefly for the answer (`importCaps`), never parsed for a LibreOffice the hub turns out not to have.
+    const keys = queueUploads(files);
+    const known = files.some((f) => isPptxName(f.name)) ? await importCaps(caps, () => loadHubCaps()) : caps;
+    for (const [i, f] of files.entries()) {
+      const key = keys[i] as number;
+      const fd = new FormData();
+      const fields = documentFields(f.name, choice, known);
+      for (const [k, v] of fields) fd.append(k, v);
+      try {
+        // Parsed in the import worker whenever the hub imports it natively (a remembered 'Pictures' choice on a
+        // hub without LibreOffice too), for the LibreOffice the hub has or lacks (design/27 M9); never while a
+        // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
+        const clientNative = fields.some(([k, v]) => k === 'renderer' && v === 'native');
+        patchUpload(key, { phase: clientNative ? 'Reading' : 'Uploading' });
+        if (clientNative) {
+          const scene = await clientScene({
+            file: f,
+            name: f.name,
+            extendBackgrounds: choice.extendBackgrounds,
+            libreoffice: hubHasLibreOffice(known),
+            // Q24.b: heavy slides kept whole when the hub does (its last answer; unknown is no).
+            wholeSlides: keepsSlidesWhole(known),
+            // B2: moving heavy slides kept whole too when the hub says so (its last answer; unknown is no).
+            moving: liftsAnchors(known),
+            // C4: the deck's embedded faces decoded here too when the hub says so (its last answer; unknown is no).
+            embeddedFonts: decodesFontsHere(known),
+            fonts,
+            live,
+            onProgress: (pct) => patchUpload(key, { frac: pct * 0.5 }),
+          });
+          if (scene) fd.append('clientScene', scene, 'scene.json');
+          patchUpload(key, { phase: 'Uploading', frac: 0.5 });
+        }
+        fd.append('file', f, f.name);
+        onStarted(
+          await upload<Job>(
+            '/import/document',
+            fd,
+            clientNative ? (pct) => patchUpload(key, { frac: 0.5 + pct * 0.5 }) : progressOf(key),
+          ),
+          f.name,
+        );
+      } catch (e) {
+        toast(`${f.name}: ${errorText(e)}`, 'error');
+      } finally {
+        endUpload(key);
+      }
+    }
+  };
+  return { uploads, queueUploads, patchUpload, endUpload, progressOf, documents };
 }
 
 /** An upload's card at the top of the jobs list, until the hub answers with the job that replaces it. */
@@ -216,27 +293,14 @@ export function ImportTab() {
   const caps = useHubCaps();
   const [jobs, setJobs] = useState<Started[]>([]);
   const [choice, setChoice] = useState<PptxImportChoice>(() => readImportChoice(storage()));
+  const { uploads, queueUploads, patchUpload, endUpload, progressOf, documents } = useDocumentImport(
+    choice,
+    (job, title) => started(job, title),
+  );
   const [recent, setRecent] = useState<Job[]>([]);
   const [nasPath, setNasPath] = useState('');
   const [pasted, setPasted] = useState('');
-  const [uploads, setUploads] = useState<Uploading[]>([]);
-  const uploadKey = useRef(0);
-  /** Cards for every file of a drop at once; each is uploaded in turn and its card removed when it ends. */
-  const queueUploads = (files: File[]) => {
-    const added = files.map((f): Uploading => {
-      uploadKey.current += 1;
-      return { key: uploadKey.current, name: f.name, bytes: f.size, phase: 'Waiting', frac: 0 };
-    });
-    setUploads((us) => [...added, ...us]);
-    return added.map((u) => u.key);
-  };
-  const patchUpload = (key: number, patch: Partial<Uploading>) =>
-    setUploads((us) => us.map((u) => (u.key === key ? { ...u, ...patch } : u)));
-  const endUpload = (key: number) => setUploads((us) => us.filter((u) => u.key !== key));
-  const progressOf = (key: number) => (frac: number) => patchUpload(key, { frac });
   const jobMap = useLibrary((s) => s.data.jobs);
-  const fonts = useLibrary((s) => s.data.fonts);
-  const live = useLive((s) => s.state.mode === 'live');
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional dependency list
   useEffect(() => {
     void api<Job[] | { jobs: Job[] }>('/jobs')
@@ -295,58 +359,6 @@ export function ImportTab() {
       toast(`SongSelect: ${errorText(e)}`, 'error');
     }
   };
-  const documents = async (files: File[]) => {
-    // The hub's capabilities decide how a PowerPoint is parsed: a deck dropped before the tab heard them waits
-    // briefly for the answer (`importCaps`), never parsed for a LibreOffice the hub turns out not to have.
-    const keys = queueUploads(files);
-    const known = files.some((f) => isPptxName(f.name)) ? await importCaps(caps, () => loadHubCaps()) : caps;
-    for (const [i, f] of files.entries()) {
-      const key = keys[i] as number;
-      const fd = new FormData();
-      const fields = documentFields(f.name, choice, known);
-      for (const [k, v] of fields) fd.append(k, v);
-      try {
-        // Parsed in the import worker whenever the hub imports it natively (a remembered 'Pictures' choice on a
-        // hub without LibreOffice too), for the LibreOffice the hub has or lacks (design/27 M9); never while a
-        // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
-        const clientNative = fields.some(([k, v]) => k === 'renderer' && v === 'native');
-        patchUpload(key, { phase: clientNative ? 'Reading' : 'Uploading' });
-        if (clientNative) {
-          const scene = await clientScene({
-            file: f,
-            name: f.name,
-            extendBackgrounds: choice.extendBackgrounds,
-            libreoffice: hubHasLibreOffice(known),
-            // Q24.b: heavy slides kept whole when the hub does (its last answer; unknown is no).
-            wholeSlides: keepsSlidesWhole(known),
-            // B2: moving heavy slides kept whole too when the hub says so (its last answer; unknown is no).
-            moving: liftsAnchors(known),
-            // C4: the deck's embedded faces decoded here too when the hub says so (its last answer; unknown is no).
-            embeddedFonts: decodesFontsHere(known),
-            fonts,
-            live,
-            onProgress: (pct) => patchUpload(key, { frac: pct * 0.5 }),
-          });
-          if (scene) fd.append('clientScene', scene, 'scene.json');
-          patchUpload(key, { phase: 'Uploading', frac: 0.5 });
-        }
-        fd.append('file', f, f.name);
-        started(
-          await upload<Job>(
-            '/import/document',
-            fd,
-            clientNative ? (pct) => patchUpload(key, { frac: 0.5 + pct * 0.5 }) : progressOf(key),
-          ),
-          f.name,
-        );
-      } catch (e) {
-        toast(`${f.name}: ${errorText(e)}`, 'error');
-      } finally {
-        endUpload(key);
-      }
-    }
-  };
-
   return (
     <SplitPane
       storageKey="library-import-split"

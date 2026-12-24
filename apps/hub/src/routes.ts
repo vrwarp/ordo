@@ -12,6 +12,7 @@ import {
   MidiTrigger,
   newId,
   type Output,
+  parseBibleRef,
   Playlist,
   Presentation,
   remapSectionIds,
@@ -78,6 +79,8 @@ import {
   PPTX_MIME,
   pro7TooLarge,
 } from './imports.ts';
+import { Bible } from './bible.ts';
+import { Editing } from './editing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { NO_LIBREOFFICE_REFERENCE, NO_PDF_TOOLS } from './pptx/fallback.ts';
 import { planReimport } from './pptx/reimport.ts';
@@ -431,6 +434,21 @@ function isCapped(p: Principal | null): boolean {
 const STAND_IN_STALE_WORDS =
   'The simple copy of a detailed slide was changed beside its full copy; reload the presentation. The shapes of a detailed slide cannot be edited, its notes and timing can.';
 
+/** `POST /presentations/:id/editing` (design/31 W4). */
+const EditingId = z.string().min(1).max(100);
+const EditingBody = z
+  .object({
+    client: EditingId,
+    name: z.string().max(40).default(''),
+    holds: EditingId.nullable(),
+    take: z.boolean().optional(),
+    ask: EditingId.optional(),
+    handTo: EditingId.optional(),
+    decline: EditingId.optional(),
+    leave: z.boolean().optional(),
+  })
+  .strict();
+
 /** Throw the per-field refusal for a capped session's save, if any. */
 function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined): void {
   if (!isCapped(req.principal)) return;
@@ -598,7 +616,22 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const { lib, auth, live, cfg } = hub;
   const route = routeFn(app, { paced: true });
 
-  const by = (req: FastifyRequest) => `${sessionRole(req.principal) ?? 'system'}@${req.ip}`;
+  /** Who saved: the name they gave in Decks (design/31 W4), if any, and the session. */
+  const by = (req: FastifyRequest) => {
+    const who = `${sessionRole(req.principal) ?? 'system'}@${req.ip}`;
+    const q = (req.query as Record<string, unknown> | undefined)?.by;
+    // Control characters and brackets out: the name can never read as one of the hub's own savers.
+    const name =
+      typeof q === 'string'
+        ? q
+            .replace(/[^\p{L}\p{N} .,'’-]/gu, '')
+            .trim()
+            .slice(0, 40)
+        : '';
+    return name ? `${name} (${who})` : who;
+  };
+  const editing = new Editing();
+  const bible = new Bible(lib);
   const cookieOpts = (req: FastifyRequest, maxAgeS: number) => ({
     path: '/',
     httpOnly: true,
@@ -821,7 +854,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const expectedRev = body.rev;
     const { saved, playlists } = lib.db.transaction(() => {
       const before = lib.presentations.get(id);
-      const saved = lib.savePresentation(planned, { expectedRev, by: by(req), keys });
+      const auto = (req.query as Record<string, unknown>).auto === '1';
+      const saved = lib.savePresentation(planned, { expectedRev, by: by(req), keys, auto });
       return { saved, playlists: remapServiceSections(before, saved) };
     })();
     lib.emit([
@@ -831,6 +865,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // Slides of a native PowerPoint import still waiting for LibreOffice get their follow-up back.
     hub.imports.pptx.followUp(saved);
     return saved;
+  });
+  // Slide locks (design/31 W4): who is in the deck and which slide each holds; every open editor asks every few seconds.
+  route('POST', '/presentations/:id/editing', 'edit', 'light', async (req) => {
+    const b = validate(EditingBody, req.body);
+    lib.presentations.mustExist(params(req).id!);
+    return editing.handle(params(req).id!, b);
   });
   route('DELETE', '/presentations/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
@@ -1415,6 +1455,32 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   // ---------------- jobs ----------------
   route('GET', '/jobs', 'edit', 'full', async () => hub.jobs.list());
   route('GET', '/jobs/:id', 'edit', 'full', async (req) => hub.jobs.get(params(req).id!));
+
+  // ---------------- Bible passages (design/31 W12) ----------------
+  route('GET', '/bible', 'edit', 'light', async () => ({
+    configured: bible.configured(),
+    ...(await bible.translations()),
+  }));
+  route('GET', '/bible/passage', 'edit', 'light', async (req) => {
+    const q = validate(
+      z.object({ translation: z.string().max(20), ref: z.string().max(100) }).strict(),
+      req.query,
+    );
+    const ref = parseBibleRef(q.ref);
+    if (!ref) throw badRequest('That is not a passage ordo can read. Write it like “John 3:16-18”.');
+    return bible.passage(q.translation, ref);
+  });
+  // Write only: a key is never sent back to any browser.
+  route('PUT', '/bible/keys', 'operate', 'full', async (req) => {
+    const key = z
+      .string()
+      .max(500)
+      .regex(/^[\x21-\x7e\s]*$/)
+      .nullable()
+      .optional();
+    bible.setKeys(validate(z.object({ esv: key, apiBible: key }).strict(), req.body));
+    return { configured: bible.configured(), ...(await bible.translations()) };
+  });
 
   // ---------------- settings and outputs ----------------
   route('GET', '/settings', 'edit', 'view', async (req) => {

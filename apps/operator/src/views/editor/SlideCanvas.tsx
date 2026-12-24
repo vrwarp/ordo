@@ -1582,6 +1582,35 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {slide.objects.map((o) =>
+          o.type === 'text' &&
+          !o.text &&
+          o.origin?.src === 'ordo' &&
+          o.origin.ph &&
+          inlineEditingId !== o.id ? (
+            <div
+              key={o.id}
+              className="ed-prompt"
+              style={{
+                left: o.box.x * scale,
+                top: o.box.y * scale,
+                width: o.box.w * scale,
+                height: o.box.h * scale,
+                fontSize: Math.max(11, o.style.fontSizePx * 0.55 * scale),
+                justifyContent: o.style.align === 'center' ? 'center' : 'flex-start',
+                alignItems:
+                  o.style.valign === 'middle'
+                    ? 'center'
+                    : o.style.valign === 'bottom'
+                      ? 'flex-end'
+                      : 'flex-start',
+                padding: 8 * scale,
+              }}
+            >
+              {props.readOnly ? '' : promptOf(o.origin.ph)}
+            </div>
+          ) : null,
+        )}
         {selectedTable && selectedTableLayout && (
           <TableCanvasOverlay
             o={selectedTable}
@@ -2056,4 +2085,14 @@ function CanvasTextEditor({
       }}
     />
   );
+}
+
+/** What an empty box of a layout asks for (design/31 W3). */
+function promptOf(ph: string): string {
+  if (ph === 'title') return 'Double-click to add a title';
+  if (ph === 'subTitle') return 'Subtitle';
+  if (ph === 'body:quote') return 'The words';
+  if (ph === 'body:ref') return 'Where it is from';
+  if (ph === 'body:caption') return 'Caption';
+  return 'Double-click to add words';
 }

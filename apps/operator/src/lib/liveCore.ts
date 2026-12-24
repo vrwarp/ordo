@@ -401,6 +401,12 @@ export class LiveCore {
     return true;
   }
 
+  /** Take a show back after a restart of its core, from the state it saved. */
+  resumeShow(): void {
+    this.show = true;
+    this.resumeHeld();
+  }
+
   dispose(): void {
     this.clearGrace();
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);

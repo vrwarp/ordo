@@ -45,7 +45,11 @@ describe('host routing and static apps', () => {
     expect(appFor('out3.venue.example', '/', 'venue.example').app).toBe('output');
     expect(appFor('stage.venue.example', '/', 'venue.example').app).toBe('stage');
     // Decks: the operator's build, and the output app for a show's window, on one origin (design/31).
-    expect(appFor('decks.venue.example', '/', 'venue.example').app).toBe('operator');
+    expect(appFor('decks.venue.example', '/', 'venue.example').app).toBe('decks');
+    expect(appFor('localhost:8080', '/decks/', 'localhost')).toMatchObject({
+      app: 'decks',
+      prefix: '/decks',
+    });
     expect(appFor('decks.venue.example', '/output/', 'venue.example')).toMatchObject({
       app: 'output',
       prefix: '/output',

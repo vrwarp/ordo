@@ -1,5 +1,6 @@
 import type { Presentation, Slide } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { change } from './editorStore.ts';
 import { applyNoteFormatting, handleSpeakerNoteKeyDown, type NoteFormatAction } from './noteEditing.ts';
@@ -28,6 +29,7 @@ export function SpeakerNotesDock(props: {
   onOpenStudio?: () => void;
   onPreviewStage?: () => void;
 }) {
+  const { decks } = useAppMode();
   const { slide, presentation: p, readOnly, open, onToggleOpen, onOpenStudio, onPreviewStage } = props;
   const [height, setHeight] = useState<number>(initialDockHeight);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -83,7 +85,9 @@ export function SpeakerNotesDock(props: {
               ? trimmed.replace(/\s+/g, ' ')
               : p.kind === 'song'
                 ? 'Add band chords or arrangement cues for the stage monitor (Alt+N)…'
-                : 'Add preacher notes or cues for Stage & Pulpit Lectern (Alt+N)…'}
+                : decks
+                  ? 'Add notes you see while you present (Alt+N)…'
+                  : 'Add preacher notes or cues for Stage & Pulpit Lectern (Alt+N)…'}
           </span>
         </button>
         {onOpenStudio && (
@@ -122,7 +126,11 @@ export function SpeakerNotesDock(props: {
             <Icon name="chevronDown" size={12} />
           </button>
           <span className="ed-notes-stage-hint">
-            {p.kind === 'song' ? 'Stage: Band Cue · 42pt' : 'Stage: Preacher Split · 58pt'}
+            {decks
+              ? 'Only you see these'
+              : p.kind === 'song'
+                ? 'Stage: Band Cue · 42pt'
+                : 'Stage: Preacher Split · 58pt'}
             {wordCount > 0 ? ` · ${wordCount}w` : ''}
           </span>
         </div>
@@ -199,7 +207,9 @@ export function SpeakerNotesDock(props: {
         placeholder={
           p.kind === 'song'
             ? 'Type chords or band cues (e.g. Key: G · Capo 2 | **Build on bridge** | [HOLD])…'
-            : 'Type speaker notes for the preacher… Use **asterisks** for yellow stage highlights, • for bullets, or [PAUSE] for cues.'
+            : decks
+              ? 'Notes for this slide: you see them while you present'
+              : 'Type speaker notes for the preacher… Use **asterisks** for yellow stage highlights, • for bullets, or [PAUSE] for cues.'
         }
       />
     </div>

@@ -1085,6 +1085,16 @@ export type SlidePrerender = z.infer<typeof SlidePrerender>;
 export const DrawAs = z.enum(['picture', 'live']);
 export type DrawAs = z.infer<typeof DrawAs>;
 
+/** A deck's look (design/31 W3): what its title and body boxes and its plain background take, in one place. */
+export const DeckLook = z.object({
+  titleFont: z.string().max(200),
+  bodyFont: z.string().max(200),
+  title: Rgba,
+  body: Rgba,
+  background: Rgba,
+});
+export type DeckLook = z.infer<typeof DeckLook>;
+
 export const Slide = z.object({
   id: Id,
   objects: z.array(SlideObject).max(1000).default([]),
@@ -1104,6 +1114,14 @@ export const Slide = z.object({
    * onEnd 'advance' skip it, while a click in the slide grid (a GO with its index) shows it.
    */
   hidden: z.boolean().optional(),
+  /**
+   * A second version of a slide two people changed at once (design/31 W4): whose it is, and the slide it stands
+   * beside. It is added hidden; un-hiding, editing or deleting it is up to the people. Left out of a copy.
+   */
+  secondOf: z
+    .object({ by: z.string().max(100), of: Id })
+    .optional()
+    .catch(undefined),
   /** The slide's own transition: a cue uses `item ?? slide ?? presentation` (design/27 §9). */
   transition: Transition.optional().catch(undefined),
   pptx: SlidePptx.optional(),
@@ -1197,6 +1215,8 @@ export const Presentation = z.object({
       draw: DrawAs.optional().catch(undefined),
       /** Optional auto-generated title slide from song metadata (title, author, copyright, CCLI #). */
       titleSlide: z.boolean().optional().catch(undefined),
+      /** The deck's look (design/31 W3); absent: read from its boxes when it is changed. */
+      look: DeckLook.optional().catch(undefined),
     })
     .default({ tags: [] }),
   folderId: Id.optional(),

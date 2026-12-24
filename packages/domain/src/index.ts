@@ -33,3 +33,4 @@ export * from './pictureFx.ts';
 export * from './liveBentPictures.ts';
 export * from './textOverflow.ts';
 export * from './standins.ts';
+export * from './bibleRef.ts';

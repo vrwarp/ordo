@@ -1,0 +1,318 @@
+/* Decks (design/31): its own frame around the shared design tokens (styles.css, pro-ui.css). */
+.app.decks {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.app.decks > .page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.at-edit > .page,
+.at-present > .page {
+  overflow: hidden;
+}
+.decks-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+}
+.decks-top .spacer {
+  flex: 1;
+}
+.decks-brand {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--fg);
+  text-decoration: none;
+}
+.decks-onair {
+  display: block;
+  padding: 8px 24px;
+  background: #7f1d1d;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.decks-home,
+.decks-import {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px;
+}
+.decks-import {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.decks-import h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.decks-tools {
+  display: flex;
+  gap: 10px;
+}
+.decks-tools input {
+  flex: 1;
+  min-height: 38px;
+  font-size: 14px;
+  padding: 0 12px;
+}
+.decks-tools button {
+  min-height: 38px;
+  padding: 0 16px;
+}
+.decks-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px 0;
+}
+.decks-folders .on {
+  background: var(--accent2);
+  color: #fff;
+}
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 22px 18px;
+}
+.deck-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.deck-cover {
+  display: block;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000;
+}
+.deck-cover:hover,
+.deck-cover:focus-visible {
+  border-color: var(--accent);
+}
+.deck-cover img,
+.deck-cover .ph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.deck-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deck-meta {
+  color: var(--fg3);
+  font-size: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.deck-acts {
+  display: flex;
+  gap: 6px;
+}
+.decks-more {
+  margin: 24px auto;
+  display: block;
+}
+.decks-empty {
+  text-align: center;
+  padding: 80px 20px;
+}
+.starter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.where {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.starter,
+.where button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  height: auto;
+  padding: 14px;
+  text-align: left;
+  white-space: normal;
+}
+.presenter {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.presenter-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);
+  gap: 20px;
+  padding: 20px;
+}
+.presenter-slide {
+  display: flex;
+  align-items: flex-start;
+  min-height: 0;
+}
+.presenter-slide img,
+.presenter-slide .ph {
+  width: 100%;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+  border: 1px solid var(--line);
+}
+.presenter-notes {
+  overflow: auto;
+}
+.presenter-notes h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--fg3);
+}
+.presenter-notes .notes-text {
+  font-size: 22px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.presenter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.presenter-bar .spacer {
+  flex: 1;
+}
+.presenter-bar button {
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
+}
+.presenter-bar .next {
+  min-width: 160px;
+}
+.presenter-bar .count {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .presenter-main {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+  .starter-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Editor parts of Decks */
+.slide-pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0b0d11;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.slide-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px;
+}
+.layout-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: auto;
+  padding: 6px;
+  font-size: 11.5px;
+}
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.look-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.look-presets button {
+  min-height: 48px;
+  font-weight: 700;
+}
+.look-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+.look-try {
+  width: 300px;
+}
+.finder {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  height: 46vh;
+  overflow: auto;
+  align-content: start;
+}
+.finder button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: auto;
+  padding: 6px;
+  font-size: 11.5px;
+}
+.finder button span {
+  max-width: 100%;
+}
+.finder button.on {
+  outline: 2px solid var(--accent);
+}
+.bible-ask {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.bible-slides {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+  max-height: 40vh;
+  overflow: auto;
+}

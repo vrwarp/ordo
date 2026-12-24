@@ -59,7 +59,8 @@ export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
   };
   const wanted = new Set([...(opts.start ?? COMPACT_START), ...(opts.lazy ?? COMPACT_LAZY)]);
   for (const c of chunks) {
-    if (c.isEntry) closure(c);
+    // Decks' page (design/31) is another entry of the build: no phone of Booth's opens it.
+    if (c.isEntry && !/(^|\/)decks\.html$/.test(c.facadeModuleId ?? '')) closure(c);
     else if (c.isDynamicEntry && c.facadeModuleId && wanted.has(rel(opts.root, c.facadeModuleId))) closure(c);
   }
   // Workers are emitted as assets (Vite builds them on their own): a compact worker and the sibling files it
@@ -86,7 +87,7 @@ export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
     }
   }
   for (const f of Object.keys(bundle))
-    if (!f.endsWith('.js') && !f.endsWith('.map') && f !== 'sw.js') out.add(f);
+    if (!f.endsWith('.js') && !f.endsWith('.map') && f !== 'sw.js' && !/(^|\/)decks[-.]/.test(f)) out.add(f);
   out.add('index.html');
   return [...out].sort();
 }

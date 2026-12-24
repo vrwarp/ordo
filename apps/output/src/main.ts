@@ -1,8 +1,9 @@
-import { DEMO, ensureDemoHub, registerWindowProbe } from '@ordo/client';
+import { DEMO, ensureDemoHub, isShowWindow, registerWindowProbe } from '@ordo/client';
 import { OutputHost } from './host.ts';
 import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
 import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
+import { installShowBar, showKeyAction, showWhere, tellOpener } from './show-mode.ts';
 import './style.css';
 import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
 
@@ -19,6 +20,8 @@ import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
 
 const q = new URLSearchParams(location.search);
 const outputId = q.get('output');
+/** A show's audience window (design/31), and where it was opened; undefined: one of the venue's outputs. */
+const show = isShowWindow() ? showWhere(q) : undefined;
 if (outputId && !window.name) window.name = `ordo-out-${outputId}`;
 if (outputId) registerWindowProbe(outputId, 'output');
 const testMode = import.meta.env.MODE === 'test' || q.get('test') === '1';
@@ -96,6 +99,8 @@ void ensureDemoHub('../hub-sw.js', '../').then((ok) => {
 // ---- window behaviour: fullscreen, wake lock, keys, cursor ----
 
 let promptEl: HTMLButtonElement | null = null;
+/** A show's window was clicked once. */
+let clicked = false;
 
 function syncFullscreenUI(): void {
   const isFs = !!document.fullscreenElement;
@@ -105,7 +110,7 @@ function syncFullscreenUI(): void {
       promptEl.remove();
       promptEl = null;
     }
-  } else if (!promptEl) {
+  } else if (!promptEl && show === undefined) {
     promptEl = document.createElement('button');
     promptEl.className = 'fs-prompt';
     promptEl.type = 'button';
@@ -120,6 +125,7 @@ function syncFullscreenUI(): void {
 }
 
 async function goFullscreen(): Promise<void> {
+  if (show === 'window') return; // a window shared in a call stays a window
   if (document.fullscreenElement) {
     syncFullscreenUI();
     return;
@@ -164,6 +170,15 @@ window.addEventListener(
       host.diag.toggle();
       return;
     }
+    if (show !== undefined) {
+      // A show's keys are Decks'; Escape and the browser's own keep their meaning.
+      const action = showKeyAction(e);
+      if (!action) return;
+      e.preventDefault();
+      host.onGesture();
+      tellOpener(action);
+      return;
+    }
     // Every other key is ignored, but counts as a gesture for fullscreen and audio.
     e.preventDefault();
     void goFullscreen();
@@ -171,12 +186,21 @@ window.addEventListener(
   },
   true,
 );
-window.addEventListener('pointerdown', () => {
-  void goFullscreen();
+window.addEventListener('pointerdown', (e) => {
   host.onGesture();
+  if (show !== undefined) {
+    if ((e.target as Element | null)?.closest?.('.show-bar')) return;
+    // The first click of a window that could not go fullscreen by itself does that; every other one is Next.
+    if (show !== 'window' && !document.fullscreenElement && !clicked) void goFullscreen();
+    else if (e.button === 0) tellOpener('next');
+    clicked = true;
+    return;
+  }
+  void goFullscreen();
 });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
+if (show === 'here') installShowBar(() => void goFullscreen());
 syncFullscreenUI();
 void goFullscreen();
 void keepAwake();

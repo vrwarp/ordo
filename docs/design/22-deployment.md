@@ -55,13 +55,13 @@ lists them.
 
 ## DSM reverse proxy rules
 
-For each hostname (`op`, `hub`, `stage`, `out1`..`out6`): source `HTTPS`, hostname
+For each hostname (`op`, `hub`, `decks`, `stage`, `out1`..`out6`): source `HTTPS`, hostname
 `<name>.<venue>.synology.me`, port 443, HSTS on; destination `HTTP localhost 8080`.
 Custom headers: enable the WebSocket preset (`Upgrade` and `Connection`) on every rule,
 plus `X-Forwarded-Proto https` and `X-Forwarded-Host $host`. Set the proxy timeout to
 3600 s so WebSockets are not cut.
 
-The hub routes by `Host`: `op` serves `apps/operator`, `out<k>` serves `apps/output`
+The hub routes by `Host`: `op` serves `apps/operator`, `decks` its second page (design/31), `out<k>` serves `apps/output`
 with the output index, `stage` serves `apps/stage`, `hub` serves the API and files.
 
 Two hub processes do not change these rules: the live process owns port 8080 and passes library requests
@@ -166,7 +166,7 @@ that the product's own packages kept their copyright files.
 2. Chrome stable. Verify `chrome://gpu` reports WebGPU hardware accelerated; if not,
    update the GPU driver, or set `chrome://flags/#enable-unsafe-webgpu` as a last resort
    and record it.
-3. Hosts file: `<NAS LAN IP>  hub.<venue>.synology.me op.<venue>.synology.me stage.<venue>.synology.me out1.<venue>.synology.me … out6.<venue>.synology.me`.
+3. Hosts file: `<NAS LAN IP>  hub.<venue>.synology.me op.<venue>.synology.me decks.<venue>.synology.me stage.<venue>.synology.me out1.<venue>.synology.me … out6.<venue>.synology.me`.
 4. Chrome policies (registry or `chrome://policy` via a local policy file):
    `RestoreOnStartup` off, `SessionRestore` prompt off, `BackgroundModeEnabled` off,
    `UpdatesSuppressed` for Saturday 18:00 to Sunday 14:00, `DefaultPopupsSetting` allow

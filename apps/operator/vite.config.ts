@@ -101,7 +101,14 @@ export default defineConfig({
     // first-load split left tiny shared chunks (keys, demo, time...), each a request before the venue PC's Shell.
     // Larger values grow the entry; tools/bundle-report.mjs --check fails if a page B2 moved out joins it
     // (test/viteConfig.test.ts).
-    rollupOptions: { output: { experimentalMinChunkSize: 2000, manualChunks } },
+    // Two pages of one source tree (design/31 §2): Booth and Decks.
+    rollupOptions: {
+      input: {
+        index: resolve(import.meta.dirname, 'index.html'),
+        decks: resolve(import.meta.dirname, 'decks.html'),
+      },
+      output: { experimentalMinChunkSize: 2000, manualChunks },
+    },
   },
   server: {
     proxy: {

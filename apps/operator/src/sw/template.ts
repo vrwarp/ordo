@@ -32,7 +32,8 @@ const scopeUrl = new URL(self.registration ? self.registration.scope : './', sel
 const KNOWN = FILES.map((f) => new URL(f, scopeUrl).href);
 const COMPACT = new URL(self.location.href).searchParams.get('set') === 'compact';
 const PRECACHE = COMPACT ? FILES_COMPACT.map((f) => new URL(f, scopeUrl).href) : KNOWN;
-const SHELL = new URL('index.html', scopeUrl).href;
+const DECKS = new URL(self.location.href).searchParams.get('set') === 'decks';
+const SHELL = new URL(DECKS ? 'decks.html' : 'index.html', scopeUrl).href;
 
 function isNeverCached(url) {
   return url.pathname.includes('/api/') || url.pathname === '/ws' || url.pathname.startsWith('/ws/');

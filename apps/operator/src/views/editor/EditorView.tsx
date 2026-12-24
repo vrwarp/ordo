@@ -7,6 +7,12 @@ import { DeckSwatchesSource, deckColorCounts, type SwatchSource } from '../../co
 import { Icon } from '../../components/Icons.tsx';
 import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
+import { useAppMode } from '../../components/appMode.ts';
+import { BibleDialog } from './BibleDialog.tsx';
+import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
+import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
+import { heldBy, useLocks } from '../../state/slideLocks.ts';
+import { useLive } from '../../state/live.ts';
 import { useCoarsePointer, useMedia } from '../../components/pointer.ts';
 import { useLockedIds, useMediaLookup } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
@@ -196,6 +202,8 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     [ti, tw, ts, te, tc],
   );
   const ed = useEditor();
+  // Decks (design/31 W3): what only a service needs is left out, and Present is here.
+  const app = useAppMode();
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
   useMemo(() => setEditorFontScope(id), [id]);
   useEffect(() => () => setEditorFontScope(undefined), []);
@@ -279,6 +287,11 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       gone = true;
     };
   }, [libRev, baseRev, ed.saving]);
+  const presentRef = useRef<((fromHere: boolean) => void) | undefined>(undefined);
+  presentRef.current = app.present
+    ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
+    : undefined;
+  const hubConnected = useLive((s) => s.hubConnected);
   const [step, setStep] = useState<(typeof STEPS)[number]>(10);
   // Look previews: open by default on a touch device in landscape, collapsed in narrow portrait and on
   // the desktop (where the slide canvas keeps its full height until someone opens them).
@@ -317,7 +330,17 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     () => (p ? p.sections.some((sec) => sec.slides.some((sl) => Boolean(sl.notes?.trim()))) : false),
     [p],
   );
-  const readOnly = locked.has(id);
+  /** The whole deck is locked (the live service). */
+  const deckLocked = locked.has(id);
+  // Someone else edits the open slide (design/31 W4), or their last words are still on the way: it is only looked at.
+  const lockState = useLocks();
+  const slideHeld =
+    ed.id === id &&
+    (!!heldBy(ed.slideId, lockState) || (lockState.settling && lockState.holds === ed.slideId));
+  const readOnly = deckLocked || slideHeld;
+  useDeckLocks(id, ed.id === id && !deckLocked);
+  useDeckSaving(id, app.decks, deckLocked);
+  const [deckTool, setDeckTool] = useState<'look' | 'find' | 'bible' | undefined>();
   // The lock as it is now, for what finishes later (a pasted picture's upload).
   const readOnlyNow = useRef(readOnly);
   readOnlyNow.current = readOnly;
@@ -479,6 +502,12 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       // Where the focus is decides which shortcuts apply (editorKeys.ts): a dialog keeps every key, a field
       // its own keys, a button Enter, Space, the arrows and Delete; the slide canvas gets them all.
       const place = keyPlace(e.target);
+      // F5 presents, Shift+F5 from this slide (design/31 W5).
+      if (e.key === 'F5' && !ctrl && presentRef.current && place !== 'dialog') {
+        e.preventDefault();
+        presentRef.current(e.shiftKey);
+        return;
+      }
       if (ctrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (!readOnly && place !== 'dialog') void save();
@@ -740,6 +769,8 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   const onBackToLibraryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (!ed.dirty || !p) return;
+    // Decks saves by itself: leaving saves what is left (useDeckSaving).
+    if (app.decks) return;
     e.preventDefault();
     void (async () => {
       const choice = await choiceDialog<'save' | 'discard' | 'keep' | 'cancel'>({
@@ -783,7 +814,17 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     );
   if (!p) return <div className="center muted">Loading…</div>;
   const theme = themeOf(p, themes);
+  const saveWord = ed.saving
+    ? 'Saving…'
+    : ed.dirty
+      ? app.decks
+        ? hubConnected
+          ? 'Saving…'
+          : 'Offline: not saved yet'
+        : 'Save'
+      : 'Saved';
   const changedElsewhere =
+    !app.decks &&
     !!libP &&
     !!ed.base &&
     libP.rev > ed.base.rev &&
@@ -913,7 +954,11 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
 
   const showProps = coarse || drawerOpen;
   const effectiveNotesDockOpen =
-    notesDockOpen !== null ? notesDockOpen : deckHasNotes && !showProps && !coarse && tallViewport;
+    notesDockOpen !== null
+      ? notesDockOpen
+      : app.decks
+        ? !coarse && tallViewport
+        : deckHasNotes && !showProps && !coarse && tallViewport;
   notesDockShownRef.current = effectiveNotesDockOpen;
   const stageLookId = shownLooks.find((l) => l.kind === 'stage')?.id;
 
@@ -954,7 +999,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       {tools.charts && (
         <ChartDataHost slideId={slide?.id} objects={slide?.objects ?? []} readOnly={readOnly} />
       )}
-      {tools.insert && stageNote > 0 && (
+      {tools.insert && stageNote > 0 && !app.decks && (
         <div className="ed-stage-note" role="status">
           Stage and lower third will now show this text.
         </div>
@@ -962,7 +1007,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       {coarse ? (
         <div className="toolbar ed-toolbar-touch">
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            ← Library
+            {app.decks ? '← Decks' : '← Library'}
           </a>
           <b className="ellipsis ed-title">{p.title}</b>
           {p.kind === 'song' && (
@@ -996,13 +1041,13 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
           )}
           <button
             type="button"
-            className={ed.dirty || ed.saving ? 'primary' : 'ed-saved-pill'}
-            aria-label={ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
-            disabled={readOnly || !ed.dirty || ed.saving}
+            className={!app.decks && (ed.dirty || ed.saving) ? 'primary' : 'ed-saved-pill'}
+            aria-label={saveWord}
+            disabled={deckLocked || !ed.dirty || ed.saving}
             onClick={() => void save()}
             title="Ctrl+S"
           >
-            {ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
+            {saveWord}
           </button>
           <button type="button" disabled={readOnly || !ed.canUndo} onClick={undo} title="Undo (Ctrl+Z)">
             ↶<span className="touch-label">Undo</span>
@@ -1071,30 +1116,36 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
           <button type="button" onClick={() => setRevisions(true)}>
             History
           </button>
+          {app.present && (
+            <button type="button" className="primary" onClick={() => app.present?.(p.id, slide?.id)}>
+              Present
+            </button>
+          )}
         </div>
       ) : (
         <div className={`toolbar ed-toolbar-calm${p.kind === 'song' || deckNotesStudio ? ' has-modes' : ''}`}>
           {/* Left Zone: Back, Inline-Editable Title, Unified Save + Revision History Pill, Undo/Redo */}
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            ← Library
+            {app.decks ? '← Decks' : '← Library'}
           </a>
           <input
             aria-label="Presentation title"
             className="ed-inline-title"
             value={p.title}
-            disabled={readOnly}
+            disabled={deckLocked}
             onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
           />
+          <PeopleHere />
           <div className="ed-save-rev-group">
             <button
               type="button"
-              className={ed.dirty || ed.saving ? 'primary small' : 'ed-saved-pill small'}
-              aria-label={ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
-              disabled={readOnly || !ed.dirty || ed.saving}
+              className={!app.decks && (ed.dirty || ed.saving) ? 'primary small' : 'ed-saved-pill small'}
+              aria-label={saveWord}
+              disabled={deckLocked || !ed.dirty || ed.saving}
               onClick={() => void save()}
               title="Save presentation (Ctrl+S)"
             >
-              {ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
+              {saveWord}
             </button>
             <button
               type="button"
@@ -1103,7 +1154,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               title="Open visual revision history"
               onClick={() => setRevisions(true)}
             >
-              Version {ed.base?.rev ?? p.rev}
+              {app.decks ? 'History' : `Version ${ed.base?.rev ?? p.rev}`}
             </button>
           </div>
 
@@ -1370,6 +1421,11 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                   </button>
                 </div>
               ))}
+            {app.present && (
+              <button type="button" className="small primary" onClick={() => app.present?.(p.id, slide?.id)}>
+                Present
+              </button>
+            )}
             <button
               type="button"
               className={`small ghost ${focusMode ? 'on' : ''}`}
@@ -1435,7 +1491,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               onSwitchToCanvas={() => setDeckMode('canvas')}
               banners={
                 <>
-                  {readOnly && (
+                  {deckLocked && (
                     <div className="banner" style={{ margin: '8px 16px 0' }} data-locked-banner>
                       {profile === 'edit'
                         ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
@@ -1465,16 +1521,18 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         <>
           <SlidesPanel
             p={p}
-            readOnly={readOnly}
+            readOnly={deckLocked}
             onSwitchToReflow={p.kind === 'song' ? () => setSongMode('reflow') : undefined}
             onOpenDeckNotes={p.kind !== 'song' ? () => setDeckMode('notes') : undefined}
+            onDeckTool={app.decks ? setDeckTool : undefined}
           />
           <div className="stagewrap">
             {/* Docked in the stage pane: it never covers the slide list or the open Tune drawer's tabs. */}
             {finding && findDocked && (
               <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />
             )}
-            {readOnly && (
+            <LockBar slideId={slide?.id} />
+            {deckLocked && (
               <div className="banner" style={{ margin: 8 }} data-locked-banner>
                 {profile === 'edit'
                   ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
@@ -1626,7 +1684,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                 onToggleOpen={(open) => setNotesDockOpen(open)}
                 onOpenStudio={p.kind !== 'song' ? () => setDeckMode('notes') : undefined}
                 onPreviewStage={
-                  stageLookId
+                  stageLookId && !app.decks
                     ? () => setStageLens(stageLens === stageLookId ? 'canvas' : stageLookId)
                     : undefined
                 }
@@ -1634,7 +1692,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             )}
 
             {/* Proposal B Bottom Stage Bar: Floating Output View Lens + Optional 4-Up Strip */}
-            {slide && (
+            {slide && !app.decks && (
               <div className="ed-lens-dock">
                 <div className="ed-lens-pills" role="tablist" aria-label="Stage view lens">
                   <button
@@ -1678,7 +1736,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               </div>
             )}
 
-            {looksShown && (
+            {looksShown && !app.decks && (
               <div className="ed-looks" data-looks-tray>
                 <ErrorBoundary
                   name="editor 4-screen tray"
@@ -1750,6 +1808,10 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
           )}
         </>
       )}
+      {app.decks && deckTool === 'look' && <DeckLookDialog p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'find' && <SlideFinder p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'bible' && <BibleDialog p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && <NameDialog />}
       {revisions && <RevisionsDialog id={p.id} readOnly={readOnly} onClose={() => setRevisions(false)} />}
       {finding && !findDocked && <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />}
       {bgPick && slide && !readOnly && (

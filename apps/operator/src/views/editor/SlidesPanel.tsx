@@ -4,6 +4,7 @@ import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { midiTriggerBadge, slideMidiTrigger } from '../../components/MidiTriggerPicker.tsx';
+import { Menu } from '../../components/Menu.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { type FlatEntry, flatSlideMove } from '../../components/sortableMath.ts';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
@@ -20,7 +21,9 @@ import {
 import { buildSectionHeaderContextMenu, buildSlideCardContextMenu } from './editorContextMenu.ts';
 import { canSplitReveal } from './ops/song.ts';
 import { splitRevealAction } from './songActions.ts';
+import { useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
+import { NewSlideMenu } from './DeckTools.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import {
   addSection,
@@ -71,6 +74,7 @@ function SlideItem(props: {
   };
 }) {
   const media = useMediaLookup();
+  const holder = useLocks((s) => s.others.find((o) => o.slideId === props.slide.id));
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
   const [ref, visible] = useVisible<HTMLDivElement>();
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
@@ -162,6 +166,11 @@ function SlideItem(props: {
         </span>
         <div className="ed-slide-thumb-wrap">
           {url ? <img src={url} alt="" draggable={false} style={dim} /> : <div className="ph" style={dim} />}
+          {holder && (
+            <span className="ed-lock-tag" data-slide-holder>
+              {holder.name || 'Someone'}
+            </span>
+          )}
           {(hasNotes || hasAudio || hasMidi || loopSec !== undefined) && (
             <div className="ed-slide-cue-badges">
               {hasNotes && (
@@ -202,7 +211,7 @@ function SlideItem(props: {
             title="Hidden: Next skips it during the service; a click in the slide grid shows it"
             data-hidden-slide
           >
-            Hidden
+            {props.slide.secondOf ? `${props.slide.secondOf.by}’s version` : 'Hidden'}
           </span>
         ) : null}
       </div>
@@ -224,12 +233,15 @@ export function SlidesPanel({
   readOnly,
   onSwitchToReflow,
   onOpenDeckNotes,
+  onDeckTool,
   songTools = SONG_TOOLS_ON,
 }: {
   p: Presentation;
   readOnly: boolean;
   onSwitchToReflow?: () => void;
   onOpenDeckNotes?: () => void;
+  /** Decks' tools of the whole deck (design/31): present only there. */
+  onDeckTool?: (tool: 'look' | 'find' | 'bible') => void;
   /** B4 song tools (default `SONG_TOOLS_ON`): the Split reveal menu item; injected so both ways are tested. */
   songTools?: boolean;
 }) {
@@ -295,6 +307,20 @@ export function SlidesPanel({
           >
             ← Lyric Script View
           </button>
+        </div>
+      )}
+      {onDeckTool && (
+        <div className="row" style={{ padding: 8, gap: 6 }}>
+          <NewSlideMenu p={p} disabled={readOnly} />
+          <Menu
+            label="Deck"
+            disabled={readOnly}
+            items={[
+              { label: 'Slide from another deck…', onSelect: () => onDeckTool('find') },
+              { label: 'Bible passage…', onSelect: () => onDeckTool('bible') },
+              { label: 'Deck look…', onSelect: () => onDeckTool('look') },
+            ]}
+          />
         </div>
       )}
       {onOpenDeckNotes && (
@@ -450,7 +476,7 @@ export function SlidesPanel({
                 />
               );
             })}
-            {!readOnly && (
+            {!readOnly && !onDeckTool && (
               <button
                 type="button"
                 className="small ghost"

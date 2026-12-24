@@ -89,6 +89,9 @@ export function savedCopyAgo(ms: number): string {
 
 /** Persisted core state (live state, authority, unconfirmed commands, processed action ids). */
 export const CORE_KEY = 'core';
+/** A show (design/31): its deck, stored once, and its state without the deck, stored at every change. */
+const SHOW_DECK_KEY = 'show-deck';
+const SHOW_STATE_KEY = 'show-state';
 const LEGACY_LIVE_KEY = 'live';
 const LIB_KEY = 'library';
 /** A window whose bus has been silent this long is offered a fresh port. */
@@ -284,6 +287,7 @@ export class CoreEngine {
     if (this.role === 'operate') snap = await this.loadSnapshot();
     for (const id of snap?.aids ?? []) this.remember(id);
     const seed = snap?.state.mode === 'live' ? snap.state : undefined;
+    const show = this.role === 'edit' ? await this.loadShow() : undefined;
     this.core = new LiveCore(
       {
         sendHub: (msg) => this.hub.send(msg as ClientMessageBody),
@@ -298,7 +302,7 @@ export class CoreEngine {
         onNotice: (n) => this.notice(n),
         resolveLocal: (playlistId) => this.resolveLocal(playlistId),
       },
-      seed,
+      seed ?? show,
     );
     void withTimeout(this.store.get<Record<string, OfflineEntry>>(OFFLINE_KEY), 1500)
       .then((o) => {
@@ -309,7 +313,10 @@ export class CoreEngine {
         }
       })
       .catch(() => undefined);
-    if (demoWithoutHub()) {
+    if (show) {
+      this.log('warn', 'core restarted during a show: resuming it');
+      this.core.resumeShow();
+    } else if (demoWithoutHub()) {
       this.core.activateFallback({ hold: true, quiet: true });
     } else if (seed && snap?.held && this.now() - snap.at < RESUME_HELD_MS) {
       // A service this PC started without the hub: the hub never had it, so take it back.
@@ -1161,6 +1168,48 @@ export class CoreEngine {
     this.afterChange();
     this.scheduleVm();
     if (this.role === 'operate') void this.persist();
+    else this.saveShow();
+  }
+
+  private showDeck?: ResolvedPlaylist;
+
+  /** Keep a show on this computer, so a core that restarts, or a page that reloads, goes on with it. */
+  private saveShow(): void {
+    if (!this.core?.show) {
+      if (!this.showDeck) return;
+      this.showDeck = undefined;
+      void this.store.set(SHOW_STATE_KEY, null).catch(() => undefined);
+      void this.store.set(SHOW_DECK_KEY, null).catch(() => undefined);
+      return;
+    }
+    const { resolved, cues, ...state } = this.core.view;
+    if (!resolved) return;
+    if (resolved !== this.showDeck) {
+      this.showDeck = resolved;
+      void this.store.set(SHOW_DECK_KEY, { resolved, cues }).catch(() => undefined);
+    }
+    void this.store.set(SHOW_STATE_KEY, { state, at: this.now() }).catch(() => undefined);
+  }
+
+  private async loadShow(): Promise<LiveState | undefined> {
+    try {
+      const got = await withTimeout(
+        Promise.all([
+          this.store.get<{ state: LiveState; at: number }>(SHOW_STATE_KEY),
+          this.store.get<{ resolved: ResolvedPlaylist; cues: Cue[] }>(SHOW_DECK_KEY),
+        ]),
+        3000,
+      );
+      const [s, d] = got ?? [];
+      if (!s || !d || this.now() - s.at > RESUME_HELD_MS) return undefined;
+      const state = { ...s.state, resolved: d.resolved, cues: d.cues };
+      if (!isLiveStateShape(state) || checkInvariants(state).length || state.mode !== 'live')
+        return undefined;
+      this.showDeck = d.resolved;
+      return state;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
