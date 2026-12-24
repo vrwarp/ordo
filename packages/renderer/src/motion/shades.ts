@@ -1,4 +1,4 @@
-import { MORE_SHADES } from './library/shades.ts';
+import { MORE_SHADES, WING } from './library/shades.ts';
 
 /** The shadows: how much light gets through at `p`, 1 all of it to 0 none (`program.ts` SHADE multiplies the picture by it). */
 export type ShadeOption = {
@@ -114,53 +114,17 @@ float folds(vec2 p, float fr) {
   // Raised wings
   wings: {
     fade: 0.12,
-    helpers: `
-float wing(vec2 q, float n0, float rch) {
-  float br = S(P5), t = 1.;
-  q.y -= .006*br;
-  float th = atan(q.y, q.x)+.012*br, R = length(q);
-  for (int j = 0; j < 3; j++) {
-    float J = float(j), n = j == 0 ? n0 : j == 1 ? n0+4. : n0+8.;
-    float a = th*n/1.5708+.5*J+.12*sin(R*3.+J);
-    float u = fract(a)*2.-1.;
-    float reach = (j == 0 ? 1. : j == 1 ? .72 : .47)*rch*(1.+.15*sin(clamp((th-.12)/1.2, 0., 1.)*PI)
-        -.14*sm(1., 1.57, th));
-    float tip = reach-(j == 0 ? .085 : .06)*pow(abs(u), 2.2)-.012*u;
-    float so = j == 0 ? .034 : .030;
-    t *= 1.-(1.-sm(-so, so, R-tip))*(j == 0 ? .80 : .46)*mix(.80, 1., sm(-1., .8, u)*sm(1.02, .8, u));
-  }
-  return max(t, .03);
-}
-`,
+    helpers: WING,
     glsl: `
-  vec2 q = vec2(1.16-abs(p.x), p.y+.62);
-  return wing(q, 15., 1.13);
+  return wing(vec2(abs(p.x)-.09, p.y+.20), vec2(.15, .50), vec2(.44, .44), vec2(-1.40, .62), vec2(.22, .46), .032);
 `,
   },
   // Wings overhead
   shelter: {
     fade: 0.12,
-    helpers: `
-float wing(vec2 q, float n0, float rch) {
-  float br = S(P5), t = 1.;
-  q.y -= .006*br;
-  float th = atan(q.y, q.x)+.012*br, R = length(q);
-  for (int j = 0; j < 3; j++) {
-    float J = float(j), n = j == 0 ? n0 : j == 1 ? n0+4. : n0+8.;
-    float a = th*n/1.5708+.5*J+.12*sin(R*3.+J);
-    float u = fract(a)*2.-1.;
-    float reach = (j == 0 ? 1. : j == 1 ? .72 : .47)*rch*(1.+.15*sin(clamp((th-.12)/1.2, 0., 1.)*PI)
-        -.14*sm(1., 1.57, th));
-    float tip = reach-(j == 0 ? .085 : .06)*pow(abs(u), 2.2)-.012*u;
-    float so = j == 0 ? .034 : .030;
-    t *= 1.-(1.-sm(-so, so, R-tip))*(j == 0 ? .80 : .46)*mix(.80, 1., sm(-1., .8, u)*sm(1.02, .8, u));
-  }
-  return max(t, .03);
-}
-`,
+    helpers: WING,
     glsl: `
-  vec2 q = vec2(1.14-abs(p.x), .62-p.y);
-  return wing(q, 15., 1.10);
+  return wing(vec2(abs(p.x)-.01, p.y-.53), vec2(.40, .12), vec2(.74, -.03), vec2(-1.52, -.82), vec2(.20, .76), .040);
 `,
   },
   // Window frame

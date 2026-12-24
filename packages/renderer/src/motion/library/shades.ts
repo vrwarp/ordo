@@ -1,5 +1,61 @@
 import type { ShadeOption } from '../shades.ts';
 
+/** A limb from a to b, ra to rb thick; and two parts grown together. */
+const LIMBS = `
+float cap(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+  vec2 q = p-a, d = b-a;
+  float h = clamp(dot(q, d)/dot(d, d), 0., 1.);
+  return length(q-d*h)-mix(ra, rb, h);
+}
+float su(float a, float b, float k) {
+  float h = max(k-abs(a-b), 0.)/k;
+  return min(a, b)-h*h*k*.25;
+}
+`;
+
+/** One wing: `wings`, `shelter` and `onewing`. */
+export const WING = `${LIMBS}
+// Its shoulder stands at 0,0 and it opens towards +x: the arm bends towards W on its way to T, the end of the hand; the
+// feathers' angle and length from the shoulder (x) to the tip (y); k half a feather's width. Three rows, each lying
+// over the one before.
+vec2 arm(vec2 W, vec2 T, float u) {
+  return u*(2.*(1.-u)*W+u*T);
+}
+float wing(vec2 q, vec2 W, vec2 T, vec2 a, vec2 l, float k) {
+  float br = .07*S(P5*5.), b = 9.;
+  vec2 A = arm(W, T, 0.);
+  for (int i = 1; i < 7; i++) {
+    vec2 B = arm(W, T, float(i)/6.);
+    b = min(b, cap(q, A, B, k*(1.31-.16*float(i)), k*(1.15-.16*float(i))));
+    A = B;
+  }
+  if (b > max(l.x, l.y)+k) return 1.;
+  // from the front to the back, until nothing more shows: c what is left to see
+  float t = 1.-sm(.55*k, -.45*k, b), c = t;
+  t = .045*(1.-t);
+  vec2 d0 = vec2(cos(a.x), sin(a.x)), d1 = vec2(cos(a.y+br), sin(a.y+br));
+  for (int j = 2; j >= 0; j--) {
+    int N = j == 0 ? 18 : j == 1 ? 14 : 11;
+    float row = j == 0 ? 1. : j == 1 ? .58 : .32;
+    for (int i = N-1; i >= 0 && c > .02; i--) {
+      float u = (float(i)+.25*float(j))/(float(N)-.5);
+      float L = mix(l.x, l.y, sm(.0, .85, u))*(1.-.10*sm(.88, 1., u))*row;
+      vec2 v = q-arm(W, T, .04+.96*u);
+      if (dot(v, v) > 1.5*L*L) continue;
+      float g = u*(.72+.28*u);
+      vec2 d = normalize(mix(d0, d1, g+.6*g*(1.-g)*(1.-2.*g)));
+      float x = dot(v, d)/L, y = dot(v, vec2(-d.y, d.x))+.07*L*x*x;
+      if (x < -.1 || abs(y) > 1.4*k) continue;
+      float w = k*(j == 0 ? 1. : .92)*(.62+.38*sm(.0, .45, x))*sqrt(max(1.-pow(max(x-.62, 0.)/.38, 2.), 0.));
+      float o = sm(.3*k, -.3*k, x < 1. ? abs(y)-w : length(vec2((x-1.)*L, y)))*sm(-.06, .04, x);
+      t += c*o*(j == 0 ? 1. : .85)*((.05+.17*sm(.25, 1., x))*(.45+.9*sm(.1, -1., y/k))+.05*sm(.10, .0, abs(y)/k)*x);
+      c *= 1.-o;
+    }
+  }
+  return t+c;
+}
+`;
+
 /** The rest of the shadows (`SHADES`), by the catalogue's families. */
 export const MORE_SHADES: Record<string, ShadeOption> = {
   // ---- Sky
@@ -1993,27 +2049,9 @@ float folds(vec2 p, float fr) {
   // A single wing
   onewing: {
     fade: 0.12,
-    helpers: `
-float wing(vec2 q, float n0, float rch) {
-  float br = S(P5), t = 1.;
-  q.y -= .006*br;
-  float th = atan(q.y, q.x)+.012*br, R = length(q);
-  for (int j = 0; j < 3; j++) {
-    float J = float(j), n = j == 0 ? n0 : j == 1 ? n0+4. : n0+8.;
-    float a = th*n/1.5708+.5*J+.12*sin(R*3.+J);
-    float u = fract(a)*2.-1.;
-    float reach = (j == 0 ? 1. : j == 1 ? .72 : .47)*rch*(1.+.15*sin(clamp((th-.12)/1.2, 0., 1.)*PI)
-        -.14*sm(1., 1.57, th));
-    float tip = reach-(j == 0 ? .085 : .06)*pow(abs(u), 2.2)-.012*u;
-    float so = j == 0 ? .034 : .030;
-    t *= 1.-(1.-sm(-so, so, R-tip))*(j == 0 ? .80 : .46)*mix(.80, 1., sm(-1., .8, u)*sm(1.02, .8, u));
-  }
-  return max(t, .03);
-}
-`,
+    helpers: WING,
     glsl: `
-  vec2 q = vec2(p.x+1.02, p.y+.66);
-  return wing(q, 17., 1.52);
+  return wing(p-vec2(-.84, -.40), vec2(.30, .66), vec2(.74, .72), vec2(-1.25, .26), vec2(.46, .90), .060);
 `,
   },
   // Birds far off
@@ -2224,24 +2262,33 @@ float wing(vec2 q, float n0, float rch) {
   // Hands lifted
   hands: {
     lib: true,
+    helpers: `${LIMBS}
+// an open hand on its arm, the wrist at 0,0 and the palm 1 high, the thumb towards -x
+float hand(vec2 q, float open) {
+  float d = cap(q, vec2(0, -4.4), vec2(0, -.1), .52, .27);
+  d = su(d, cap(q, vec2(0, .12), vec2(.02, .72), .30, .40), .30);
+  for (int k = 0; k < 4; k++) {
+    float K = float(k)-1.5, a = K*open+.03, L = 1.06-.13*(K-.1)*(K-.1)-.05*K;
+    vec2 r = vec2(K*.235+.02, .92-.05*K*K);
+    d = su(d, cap(q, r, r+L*vec2(sin(a), cos(a)), .128, .088), .07);
+  }
+  d = su(d, cap(q, vec2(-.20, .22), vec2(-.58, .66), .17, .125), .16);
+  return su(d, cap(q, vec2(-.58, .66), vec2(-.72, 1.08), .125, .085), .05);
+}
+`,
     glsl: `
   float t = 1.;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 7; i++) {
     vec3 h = h3(ivec3(i, 27, 125));
-    float x0 = -.90+.255*float(i)+.10*(h.x-.5), H = .24+.26*h.y;
-    vec2 q = p-vec2(x0, -.56);
-    q = rot((h.z-.5)*.45+.03*S(P5+h.x))*q;
-    float d = seg(q, vec2(0), vec2(0, H))-.030+.026*q.y;
-    float sd = mod(float(i), 2.) < 1. ? 1. : -1.;
-    vec2 v = (q-vec2(0, H+.030))/.050*vec2(sd, 1.);
-    float m = ell(v, vec2(.56, .78));
-    for (int k = 0; k < 4; k++) {
-      float K = float(k)-1.5;
-      m = min(m, seg(v, vec2(K*.30, .50), vec2(K*.66, 1.95-.20*K*K))-.115+.02*v.y);
-    }
-    m = min(m, seg(v, vec2(-.40, -.1), vec2(-1.35, .75))-.13);
-    d = min(d, m*.050);
-    t *= 1.-(.52+.32*h.z)*(1.-DK(d));
+    // from the back row to the front: farther ones smaller and paler
+    float I = float(i), z = I/6., c = .066+.038*z;
+    float x0 = -.78+.26*mod(I*3., 7.)+.07*(h.x-.5), H = -.30+.22*h.y-.08*z;
+    vec2 q = p-vec2(x0, H-.5);
+    q = rot((h.z-.5)*.34+.05*S(P5*4.+h.x))*q-vec2(0, .5);
+    q /= c;
+    q.x *= h.x < .5 ? 1. : -1.;
+    q = rot(.10*(h.y-.5)*sm(-.5, .6, q.y))*q;
+    t *= 1.-(.45+.42*z)*(1.-DK(hand(q, .10+.10*h.y)*c));
   }
   return t;
 `,
@@ -2294,16 +2341,23 @@ float wing(vec2 q, float n0, float rch) {
   // Someone kneeling
   kneeling: {
     lib: true,
+    helpers: LIMBS,
     glsl: `
-  vec2 q = (p-vec2(uCx*.7, -.42))/.62;
-  float d = ell(rot(.35)*(q-vec2(.10, .70)), vec2(.070, .088));
-  d = min(d, seg(q, vec2(.04, .58), vec2(-.10, .24))-.105+.03*q.y);
-  d = min(d, seg(q, vec2(-.10, .16), vec2(.16, .10))-.078);
-  d = min(d, seg(q, vec2(.14, .06), vec2(-.24, .045))-.045);
-  d = min(d, seg(q, vec2(.07, .52), vec2(.22, .44))-.034);
-  d = min(d, seg(q, vec2(.22, .44), vec2(.27, .60))-.028);
+  vec2 q = (p-vec2(uCx*.7-.03, -.43))/.66;
+  float br = .006*S(P5*6.);
+  // the legs folded under, the back, the bowed head
+  float d = cap(q, vec2(-.13, .17), vec2(.19, .10), .135, .095);
+  d = su(d, cap(q, vec2(.18, .065), vec2(-.36, .045), .062, .040), .05);
+  d = su(d, cap(q, vec2(-.12, .22), vec2(.035, .56+br), .150, .108), .10);
+  d = su(d, cap(q, vec2(.045, .62+br), vec2(.105, .735+br), .056, .046), .06);
+  d = su(d, ell(rot(.42)*(q-vec2(.148, .800+br)), vec2(.072, .096)), .035);
+  // the arms, and the hands together before the face
+  float m = cap(q, vec2(.055, .555+br), vec2(.185, .370), .062, .046);
+  m = su(m, cap(q, vec2(.185, .370), vec2(.282, .575), .046, .030), .03);
+  m = su(m, cap(q, vec2(.282, .575), vec2(.306, .705), .033, .014), .03);
+  d = su(d, m, .02);
   float g = q.y-.005-.03*sin(p.x*4.);
-  return mix(.11, 1., min(DK(d*.62), DK(g*.62)));
+  return mix(.11, 1., min(DK(d*.66), DK(g*.62)));
 `,
   },
   // A procession

@@ -663,16 +663,20 @@ vec2 n_(vec2 p) {
     glsl: `
   s = vec3(0);
   float y = .05-p.y;
-  for (int i = 0; i < 12; i++) {
+  vec3 n = vn(vec2(p.x*5., p.y*19.), P5, 41), k = vn(vec2(p.x*9., p.y*52.), P6, 47);
+  float wb = ((n.x-.5)*.14+(k.x-.5)*.03)*sm(.0, .30, y);
+  float br = .45+1.1*sm(.28, .72, mix(n.y, k.y, .5));
+  for (int i = 0; i < 15; i++) {
     vec3 h = h3(ivec3(i, 5, 217));
-    float x = p.x-(-.95+1.9*(float(i)+h.x)/12.);
-    float g = .4+.6*h.y;
+    // nine lamps that stand, and six lights that pass, three each way
+    bool go = i > 8;
+    float x0 = go ? -1.15+2.3*fract(h.x+(i%2 == 0 ? P7 : -P7)*float(2+i%3)) : -.95+1.9*(float(i)+h.x)/9.;
+    float x = p.x-x0, u = p.y-(go ? .066+.012*h.y : .085+.09*h.x);
+    float g = (.4+.6*h.y)*(go ? 1.15*sm(1.12, .8, abs(x0)) : .85+.3*S(P6*float(11+i)+h.z));
     vec3 C = mix(b, mix(e, c, h.y), h.z);
     float w = .012+.012*h.z;
-    float wb = (vn(vec2(p.x*9.+h.x*7., p.y*36.), P5, 17).x-.5)*.055*sm(.0, .25, y);
-    s += C*(exp(-pow((x+wb)/(w+.03*max(y, 0.)), 2.))*exp(-max(y, 0.)*(2.6+2.*h.x))*step(0., y)*.42
-        +exp(-(x*x+pow(p.y-.075-.09*h.x, 2.))*1700.)*.7+exp(-length(vec2(x, p.y-.075-.09*h.x))*16.)*.10)
-        *g;
+    s += C*(exp(-pow((x+wb)/(w+.05*max(y, 0.)), 2.))*exp(-max(y, 0.)*(2.4+2.*h.x))*sm(-.004, .014, y)*.46*br
+        +exp(-(x*x+u*u)*1700.)*.7+exp(-length(vec2(x, u))*16.)*.10)*g;
   }
   s *= L*.95;
 `,
