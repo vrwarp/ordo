@@ -1,5 +1,13 @@
 import { isControl, startHeartbeat } from '@ordo/client';
-import type { AssetLiveRole, AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
+import type {
+  AssetLiveRole,
+  AssetToRender,
+  FromRender,
+  MotionToRender,
+  RenderToMotion,
+  ToRender,
+} from '@ordo/renderer/messages.ts';
+import { MOTION_SLOT_FIRST, MOTION_SLOTS } from '@ordo/renderer/compositor.ts';
 import { type FrameGuard, RenderEngine } from '@ordo/renderer/engine.ts';
 import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
 import { GoCounterReader } from '@ordo/renderer/go-counter.ts';
@@ -34,6 +42,9 @@ let early: ToRender[] = [];
 let earlyOffers: { layer: number; c: StackContent<ImageBitmap>; meta: OfferMeta }[] = [];
 let linkPort: MessagePort | null = null;
 let assetPort: MessagePort | null = null;
+/** The motion worker's channel (generated backgrounds, design/31), and whether its test frame was drawn right. */
+let motionPort: MessagePort | null = null;
+let motionOk = false;
 /**
  * B1 pictures (design/29 §1.6 (B1), `picture-contract.ts`): the cue flip, the eviction-safe protection and the flip ring on
  * the engine's stacks. Every offer goes through it (it reports `pictureHeld`); it sees every frame (`afterFrame`).
@@ -140,8 +151,16 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
         bitmaps.transferred([bitmap]);
         postMain({ t: 'snapshot', bitmap, cue }, [bitmap]);
       },
-      onLost: (reason) => lifecycle({ t: 'lost', reason }),
-      onRestored: (compositor) => lifecycle({ t: 'restored', compositor }),
+      onLost: (reason) => {
+        // The rebuilt compositor may be another GPU's, or Canvas 2D: nothing of the motion worker before its test.
+        motionOk = false;
+        for (let i = 0; i < MOTION_SLOTS; i++) engine?.setVideoFrame(MOTION_SLOT_FIRST + i, null);
+        lifecycle({ t: 'lost', reason });
+      },
+      onRestored: (compositor) => {
+        postMotion({ t: 'again' });
+        lifecycle({ t: 'restored', compositor });
+      },
       requestCanvas: () =>
         new Promise<OffscreenCanvas>((resolve) => {
           canvasWaiter = resolve;
@@ -254,6 +273,49 @@ function attachLink(port: MessagePort): void {
   }
 }
 
+function postMotion(m: RenderToMotion): void {
+  try {
+    motionPort?.postMessage(m);
+  } catch {
+    /* closed */
+  }
+}
+
+/** The motion worker's pictures (design/31 "Screens"): none is taken before its test frame was drawn as it is. */
+function attachMotion(port: MessagePort): void {
+  try {
+    motionPort?.close();
+  } catch {
+    /* closed */
+  }
+  motionPort = port;
+  motionOk = false;
+  port.onmessage = (ev: MessageEvent<MotionToRender>) => {
+    const m = ev.data;
+    const e = engine;
+    switch (m.t) {
+      case 'test':
+        void (e ? e.testMotionFrame(m.frame) : Promise.resolve(null)).then((ok) => {
+          m.frame.close();
+          if (motionPort !== port) return;
+          motionOk = ok === true;
+          postMotion({ t: 'test', ok });
+        });
+        return;
+      case 'vframe':
+        if (e && motionOk) e.setVideoFrame(m.slot, m.frame, m.gen);
+        else m.frame.close();
+        postMotion({ t: 'ack', slot: m.slot });
+        return;
+      case 'vclear':
+        e?.setVideoFrame(m.slot, null);
+        return;
+      default:
+        unhandled(m);
+    }
+  };
+}
+
 function handle(m: ToRender): void {
   const e = engine;
   if (!e) {
@@ -333,6 +395,7 @@ scope.onmessage = (ev) => {
       // Only the channels whose other end restarted come (wire-plan.ts): a kept one stays attached.
       if (m.asset) attachAsset(m.asset);
       if (m.link) attachLink(m.link);
+      if (m.motion) attachMotion(m.motion);
       return;
     case 'init':
       void init(m);

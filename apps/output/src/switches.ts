@@ -40,6 +40,8 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - test mode only, `?bent=held|direct` (C2 track M): the asset worker's live jobs hold their heavy bent texts'
  *   pictures themselves, or not, whatever `LIVE_BENT_PICTURES_ON` says (the e2e of the switch's on path while the
  *   Draft keeps it off); refused outside test mode.
+ * - test mode only, `?motion=force` (design/31): generated backgrounds move with a software GPU and on the Canvas 2D
+ *   compositor too, however slowly; without it such a window shows their stills. Refused outside test mode.
  */
 
 /**
@@ -80,6 +82,8 @@ export type OutputSwitches = {
   armH?: ArmHSwitches;
   /** Track H (H2): large picture targets prepared in the prepare worker (`PREPARE_AWAY_ON`, `?prepare=` in test mode). */
   prepareAway: boolean;
+  /** `?motion=force` in test mode. */
+  forceMotion: boolean;
   /** Switches this window would not take (test-mode ones outside test mode). */
   refused: string[];
   /** Switches given a value they do not take (`name=value`, the value cut to 32 characters): ignored. */
@@ -162,6 +166,9 @@ export function outputSwitches(
     if (testMode && (prep === 'away' || prep === 'in')) prepareAway = prep === 'away';
     else refused.push('prepare');
   }
+  const motion = q.get('motion');
+  const forceMotion = testMode && motion === 'force';
+  if (motion !== null && !forceMotion) refused.push('motion');
   return {
     forceCanvas2d: q.get('renderer') === '2d',
     allowFallbackAdapter: q.get('renderer') === 'webgpu',
@@ -169,6 +176,7 @@ export function outputSwitches(
     picture,
     ...(armH ? { armH } : {}),
     prepareAway,
+    forceMotion,
     refused,
     refusedValues,
   };

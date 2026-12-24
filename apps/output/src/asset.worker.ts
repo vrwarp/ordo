@@ -36,6 +36,7 @@ import {
   drawSprite,
   drawWithoutMakingPictures,
   effectsMade,
+  encodePlane,
   effectWork,
   heavySlide,
   imageReach,
@@ -43,6 +44,7 @@ import {
   jobFontFamilies,
   lowerThirdReach,
   opaqueColor,
+  PLANE_FLOATS,
   propsReach,
   registerBlankFace,
   rasterImage,
@@ -87,7 +89,15 @@ import {
   unitUnmade,
   unitWork,
 } from '@ordo/renderer/units.ts';
-import { drawnMediaIds, LOGICAL_WIDTH, type Look, type Slide, standInSlide } from '@ordo/domain';
+import {
+  drawnMediaIds,
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
+  type Look,
+  type Slide,
+  standInSlide,
+} from '@ordo/domain';
+import { MOTION_HEIGHT, MOTION_WIDTH } from '@ordo/renderer/motion/size.ts';
 import { DecodeError, createDecoder } from './decode.ts';
 import { LATE_UNIT, REFRESH_FADE_MS } from './late.ts';
 import { Cancelled, type LaneJob, Lanes, RANK, type Steps } from './lanes.ts';
@@ -1885,6 +1895,17 @@ type SceneParts = {
   videoGen: number;
 };
 
+/**
+ * The moving side of a generated background's still (design/31): the motion worker's slot over the whole frame,
+ * fitted as the still is (`cover`), so its first picture lies exactly on the still.
+ */
+function motionParts(m: { slot: number; gen: number }, scale: number): SceneParts {
+  const plane = new Float32Array(PLANE_FLOATS);
+  const box = { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT, rotation: 0 };
+  encodePlane({ box, fit: 'cover' }, scale, MOTION_WIDTH, MOTION_HEIGHT, plane);
+  return { over: null, plane, videoSlot: m.slot, videoGen: m.gen };
+}
+
 /** The surface's picture; the surface is left transparent for the next draw. */
 function take(): ImageBitmap {
   const b = canvas!.transferToImageBitmap();
@@ -2311,7 +2332,9 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     } else if (job.kind === 'image') {
       const img = await sourcePicture(images, jobDecoder(steps), job.hash, out, steps);
       release = img.release;
+      const moving = job.motion ? motionParts(job.motion, scale) : undefined;
       draw = () => ({
+        scene: moving,
         main: sprite(imageReach(img.bitmap, job.fit), scale, out, (c) =>
           rasterImage(c, img.bitmap, job.fit, scale),
         ),
@@ -2498,7 +2521,7 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
     kind: scene ? SRC_SCENE : SRC_BITMAP,
     bitmap,
     cueIndex,
-    refresh: job.kind === 'slide' ? job.refresh : undefined,
+    refresh: job.kind === 'slide' || job.kind === 'image' ? job.refresh : undefined,
     role,
   };
   if (job.kind === 'slide' && job.refresh && job.refreshFadeMs) msg.refreshFadeMs = job.refreshFadeMs;
