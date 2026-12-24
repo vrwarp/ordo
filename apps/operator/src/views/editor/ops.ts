@@ -19,6 +19,8 @@ import { moveItem } from '../../lib/arrangement.ts';
 import { themedRuns } from './ops/text.ts';
 import { fitTable } from './tableFit.ts';
 import { WORDART_EDIT_ON } from './editorTools.ts';
+import { type EditorTools018, tools018Of } from './editorTools018.ts';
+import { unlockedCopy } from './ops/userLock.ts';
 
 /** Pure presentation editing operations used by the editor. Each returns a new presentation. */
 
@@ -383,15 +385,17 @@ export function deleteObject(p: Presentation, slideId: string, objectId: string)
   }));
 }
 
+/** Duplicate one object, 20 px off; the copy drops the user lock (follow-up 0.17.0 item 2, OBJECT_LOCK_ON, Q1). */
 export function duplicateObject(
   p: Presentation,
   slideId: string,
   objectId: string,
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
 ): { p: Presentation; id?: string } {
   const s = getSlide(p, slideId);
   const o = s?.objects.find((x) => x.id === objectId);
   if (!s || !o) return { p };
-  const copy = { ...structuredClone(o), id: newId() } as SlideObject;
+  const copy = { ...structuredClone(unlockedCopy(o, tools)), id: newId() } as SlideObject;
   copy.box = { ...copy.box, x: copy.box.x + 20, y: copy.box.y + 20 };
   const i = s.objects.indexOf(o);
   return {

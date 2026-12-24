@@ -15,6 +15,7 @@ import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { cloneSlide, findSlide } from '../ops.ts';
 import { withSlide } from './common.ts';
 import { MAX_OBJECTS } from './group.ts';
+import { unlockedCopy } from './userLock.ts';
 import { MAX_SECTION_SLIDES } from './slides.ts';
 import { type ParaPatch, type RunPatch, type RunStyle, RUN_FIELDS, VISUAL_RUN_FIELDS } from './text.ts';
 
@@ -1187,13 +1188,16 @@ function freshGroup(taken: Set<number>): number {
 }
 
 /**
- * Paste `objects` onto `slideId` of `p`, assigning fresh IDs and group numbers and offsetting by `(dx, dy)`.
+ * Paste `objects` onto `slideId` of `p`, assigning fresh IDs and group numbers and offsetting by `(dx, dy)`. Follow-up
+ * 0.17.0 item 2 (OBJECT_LOCK_ON, Q1): the copies drop the user lock (`unlockedCopy`); a slide paste
+ * (`pasteSlides`) keeps it.
  */
 export function pasteObjects(
   p: Presentation,
   slideId: string,
   objects: readonly SlideObject[],
   offset: { dx: number; dy: number } = { dx: 20, dy: 20 },
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
 ): { p: Presentation; ids: string[]; full?: boolean } {
   if (!objects.length) return { p, ids: [] };
   const ids: string[] = [];
@@ -1211,7 +1215,7 @@ export function pasteObjects(
     const groups = new Map<number, number>();
 
     const copies = objects.map((o) => {
-      const c = structuredClone(o) as SlideObject;
+      const c = structuredClone(unlockedCopy(o, tools)) as SlideObject;
       c.id = newId();
       c.box = { ...c.box, x: c.box.x + dx, y: c.box.y + dy };
       const g = c.origin?.group;

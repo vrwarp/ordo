@@ -18,8 +18,9 @@ import {
   undo,
   useEditor,
 } from '../src/views/editor/editorStore.ts';
-import { getSlide } from '../src/views/editor/ops.ts';
+import { duplicateObject, duplicateSlide, getSlide } from '../src/views/editor/ops.ts';
 import {
+  duplicateObjects,
   htmlToRichText,
   newTable,
   parseObjectsFromHtml,
@@ -518,6 +519,125 @@ describe('Whole-slide paste keeps an imported background (BG_FIXED_ON)', () => {
       { src: 'pptx', group: 3 },
       undefined,
     ]);
+  });
+});
+
+/**
+ * Follow-up 0.17.0 item 2, "Copies" (owner Q1): a slide copy keeps its locks (Duplicate slide, the in-app slide paste
+ * and `pastedSlide`); an object Copy, Paste or Duplicate drops the lock on the copy, so the copy can be moved off the
+ * original (an imported background's copy is stored as `'none'`, else its role would lock it again). With
+ * OBJECT_LOCK_ON off every copy is 0.16.1's: the copy is the original's, `lock` and all.
+ */
+describe('Copies and the user lock (OBJECT_LOCK_ON, Q1)', () => {
+  const ON = { objectLock: true } as const;
+  const OFF = { objectLock: false } as const;
+  const bgNone: ShapeObject = {
+    id: 'bgn',
+    type: 'shape',
+    box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+    shape: 'rect',
+    fill: { r: 255, g: 255, b: 255, a: 1 },
+    opacity: 1,
+    radius: 0,
+    lock: 'none',
+    origin: { src: 'pptx', shapeId: 2, role: 'bg' },
+  };
+  function lockedDeck(): Presentation {
+    const p = makeDeck();
+    const s1 = p.sections[0]!.slides[0]!;
+    s1.objects = [
+      bgNone,
+      { ...s1.objects[0]!, lock: 'all' },
+      { ...s1.objects[1]!, lock: 'position' },
+      s1.objects[2]!,
+    ];
+    return p;
+  }
+  const locksOf = (p: Presentation, slideId: string) => getSlide(p, slideId)!.objects.map((o) => o.lock);
+  const copiesOf = (p: Presentation, slideId: string, ids: readonly string[]) =>
+    ids.map((id) => getSlide(p, slideId)!.objects.find((o) => o.id === id)!);
+
+  beforeEach(() => {
+    useToasts.setState({ list: [] });
+    openPresentation(lockedDeck());
+    selectSlide('s1');
+  });
+
+  it('pasteObjects drops the lock on the copies (a background copy is stored unlocked), the originals keep theirs', () => {
+    const p = lockedDeck();
+    const src = getSlide(p, 's1')!.objects;
+    const r = pasteObjects(p, 's1', src, { dx: 20, dy: 20 }, ON);
+    expect(copiesOf(r.p, 's1', r.ids).map((o) => o.lock)).toEqual(['none', undefined, undefined, undefined]);
+    // Dropped, not written: only the background's copy carries the field.
+    expect(copiesOf(r.p, 's1', r.ids).map((o) => 'lock' in o)).toEqual([true, false, false, false]);
+    expect(locksOf(r.p, 's1').slice(0, 4)).toEqual(['none', 'all', 'position', undefined]);
+  });
+
+  it('pasteObjects off (0.16.1): the copies keep `lock` as the originals hold it', () => {
+    const p = lockedDeck();
+    const r = pasteObjects(p, 's1', getSlide(p, 's1')!.objects, { dx: 20, dy: 20 }, OFF);
+    expect(copiesOf(r.p, 's1', r.ids).map((o) => o.lock)).toEqual(['none', 'all', 'position', undefined]);
+  });
+
+  it('duplicateObjects and duplicateObject drop the lock on the copy; off they keep it', () => {
+    const p = lockedDeck();
+    const on = duplicateObjects(p, 's1', ['bgn', 'sh1', 't1'], ON);
+    expect(copiesOf(on.p, 's1', on.ids).map((o) => o.lock)).toEqual(['none', undefined, undefined]);
+    expect(getSlide(on.p, 's1')!.objects.find((o) => o.id === 'sh1')!.lock).toBe('all');
+    const off = duplicateObjects(p, 's1', ['bgn', 'sh1', 't1'], OFF);
+    expect(copiesOf(off.p, 's1', off.ids).map((o) => o.lock)).toEqual(['none', 'all', 'position']);
+
+    const one = duplicateObject(p, 's1', 'sh1', ON);
+    expect(copiesOf(one.p, 's1', [one.id!])[0]!.lock).toBeUndefined();
+    const oneOff = duplicateObject(p, 's1', 'sh1', OFF);
+    expect(copiesOf(oneOff.p, 's1', [oneOff.id!])[0]!.lock).toBe('all');
+  });
+
+  it('Copy then Paste (system clipboard and the in-memory buffer) and Duplicate in the editor: the copy is unlocked', async () => {
+    const clip = mockClipboardData();
+    selectObjects(['sh1', 't1'], 't1');
+    expect(actions.copySelection(clip.data)).toBe(true);
+    const viaSystem = await actions.tryPasteObjectsFromClipboard(clip.data);
+    expect(viaSystem).toHaveLength(2);
+    const draft = () => useEditor.getState().draft!;
+    expect(copiesOf(draft(), 's1', viaSystem!).map((o) => o.lock)).toEqual([undefined, undefined]);
+
+    selectObjects(['sh1'], 'sh1');
+    expect(actions.copySelection()).toBe(true);
+    const stale = mockClipboardData();
+    stale.data.setData('text/plain', 'stale');
+    const viaMemory = await actions.tryPasteObjectsFromClipboard(stale.data);
+    expect(viaMemory).toHaveLength(1);
+    expect(copiesOf(draft(), 's1', viaMemory!)[0]!.lock).toBeUndefined();
+
+    selectObjects(['sh1', 't1'], 't1');
+    actions.duplicateSelection();
+    const dup = useEditor.getState().objectIds;
+    expect(dup).toHaveLength(2);
+    expect(dup).not.toContain('sh1');
+    expect(copiesOf(draft(), 's1', dup).map((o) => o.lock)).toEqual([undefined, undefined]);
+    // The originals are untouched.
+    expect(copiesOf(draft(), 's1', ['sh1', 't1']).map((o) => o.lock)).toEqual(['all', 'position']);
+  });
+
+  it('a slide copy keeps every lock: Duplicate slide, the in-app slide paste and pastedSlide', async () => {
+    const p = lockedDeck();
+    const dup = duplicateSlide(p, 's1');
+    const dupSlide = dup.sections[0]!.slides[1]!;
+    expect(dupSlide.objects.map((o) => o.lock)).toEqual(['none', 'all', 'position', undefined]);
+
+    const { html } = serializeSlidesToHtml([getSlide(p, 's1')!]);
+    const parsed = parseSlidesFromHtml(html)!;
+    expect(parsed.slides[0]!.objects.map((o) => o.lock)).toEqual(['none', 'all', 'position', undefined]);
+    const pasted = pasteSlides(p, 's1', parsed.slides);
+    expect(locksOf(pasted.p, pasted.ids[0]!)).toEqual(['none', 'all', 'position', undefined]);
+
+    const clip = mockClipboardData();
+    expect(actions.copySlideSelection(clip.data, 's1')).toBe(true);
+    selectSlide('s2');
+    const ids = await actions.tryPasteSlidesFromClipboard(clip.data);
+    expect(ids).toHaveLength(1);
+    expect(locksOf(useEditor.getState().draft!, ids![0]!)).toEqual(['none', 'all', 'position', undefined]);
   });
 });
 

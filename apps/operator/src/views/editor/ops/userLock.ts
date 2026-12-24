@@ -53,6 +53,20 @@ type LockTools = Pick<EditorTools018, 'objectLock'>;
 type Member = Pick<SlideObject, 'id' | 'lock' | 'origin'>;
 
 /**
+ * An object copy as stored (item 2, "Copies", owner Q1): Copy, Paste and Duplicate of objects (not of slides) drop the
+ * lock on the copy, so it can be moved off its original. An imported background's copy keeps its role and is stored
+ * `'none'` (unlocked), since a role 'bg' object with no `lock` reads as locked. A copy without a lock is `o` itself.
+ * With OBJECT_LOCK_ON off: `o` itself (the copy keeps whatever `lock` it holds, as in 0.16.1).
+ */
+export function unlockedCopy<T extends SlideObject>(o: T, tools: LockTools = tools018Of()): T {
+  if (!tools.objectLock) return o;
+  if (o.origin?.role === 'bg') return o.lock === 'none' ? o : { ...o, lock: 'none' };
+  if (!('lock' in o)) return o;
+  const { lock: _lock, ...rest } = o;
+  return rest as T;
+}
+
+/**
  * The ids of `ids` a lock keeps in place (item 2, "Selection"): every user-locked object (Lock or Lock position only),
  * and every member of a group (`origin.group`) of which any member of the slide is user-locked: such a group does not
  * move or resize as a whole. Empty with OBJECT_LOCK_ON off.

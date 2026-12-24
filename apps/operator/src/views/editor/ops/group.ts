@@ -5,7 +5,14 @@ import { fitTable } from '../tableFit.ts';
 import { scaleContent, uniformScale } from './groupScale.ts';
 import { withSlide } from './common.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
-import { deletableIds, lockPins, placeableIds, reorderableIds, userLockOf } from './userLock.ts';
+import {
+  deletableIds,
+  lockPins,
+  placeableIds,
+  reorderableIds,
+  unlockedCopy,
+  userLockOf,
+} from './userLock.ts';
 
 /** The switch the selection ops read (follow-up 0.17.0 item 2, `OBJECT_LOCK_ON`), an injected default. */
 type LockTools = Pick<EditorTools018, 'objectLock'>;
@@ -492,12 +499,14 @@ export const MAX_OBJECTS = 1000;
  * in the order of `ids` (the editor selects them).
  *
  * A copy keeps everything else of its original (style, runs, crop, `play`, `locked`, the rest of `origin`); it
- * is never the slide's lyric object.
+ * is never the slide's lyric object. Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON, Q1): the copy drops the user lock
+ * (`unlockedCopy`).
  */
 export function duplicateObjects(
   p: Presentation,
   slideId: string,
   ids: readonly string[],
+  tools: LockTools = tools018Of(),
 ): { p: Presentation; ids: string[] } {
   const copyOf = new Map<string, string>();
   const next = withSlide(p, slideId, (s) => {
@@ -512,7 +521,7 @@ export function duplicateObjects(
     for (const o of s.objects) if (o.origin?.group !== undefined) taken.add(o.origin.group);
     const groups = new Map<number, number>();
     const copies = originals.map((o) => {
-      const c = structuredClone(o) as SlideObject;
+      const c = structuredClone(unlockedCopy(o, tools)) as SlideObject;
       c.id = newId();
       c.box = { ...c.box, x: c.box.x + 20, y: c.box.y + 20 };
       const g = c.origin?.group;
