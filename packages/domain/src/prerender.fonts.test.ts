@@ -32,8 +32,11 @@ const LIBRARY = [
   { family: 'Montserrat', file: { hash: 'lib-montserrat' } },
   { family: 'Inter', file: { hash: 'inter' } },
 ];
-/** The key of today's build for `slide()` with `LIBRARY` (recorded at S0 9bc46fa, before scoped faces existed). */
-const TODAY = '2605327588d2496e17a00e18f172779db4899d29da411306c47dba7e300f26ba';
+/**
+ * The key of today's build for `slide()` with `LIBRARY` (recorded at S0 9bc46fa, before scoped faces existed;
+ * re-recorded at PRERENDER_VERSION 2, owner 2026-12-24).
+ */
+const TODAY = '6113ca838df228823a86a799140e69bdd4c8c473e0b8d5b56880367792b063d1';
 
 const inputs = (over: Partial<PictureInputs> = {}): PictureInputs => ({
   mediaFile: () => undefined,
