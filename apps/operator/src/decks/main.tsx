@@ -7,17 +7,27 @@ import '../ipad.css';
 import '../pro-ui.css';
 import './decks.css';
 import { DecksApp } from './App.tsx';
+import { sharedLink } from './route.ts';
+import { SharedDeck } from './SharedDeck.tsx';
 
 /** Decks' entry (design/31 W1): the second front door of this source tree, beside src/main.tsx (Booth). */
 installGlobalErrorLog();
 applyLayout('regular');
-const mount = () => createRoot(document.getElementById('root')!).render(<DecksApp />);
+// A link to one deck (ADR 0020): its page has no sign-in and nothing of the library.
+const link = sharedLink(location.hash);
+const mount = () =>
+  createRoot(document.getElementById('root')!).render(link ? <SharedDeck {...link} /> : <DecksApp />);
+// The address decides once which of the two this page is.
+window.addEventListener('hashchange', () => {
+  const now = sharedLink(location.hash);
+  if (now?.id !== link?.id || now?.secret !== link?.secret) location.reload();
+});
 if (DEMO) {
   void ensureDemoHub('./hub-sw.js', './', { host: true }).then((ok) => {
     if (ok) mount();
   });
 } else {
-  if ('serviceWorker' in navigator && import.meta.env.PROD)
+  if (!link && 'serviceWorker' in navigator && import.meta.env.PROD)
     void navigator.serviceWorker.register('./sw.js?set=decks').catch(() => undefined);
   mount();
 }

@@ -322,3 +322,69 @@ test('a deck is handed out: on paper, as PowerPoint, and as a file another ordo 
     hub.kill();
   }
 });
+
+test('a link shows one deck to someone without a PIN, who comments; ending it closes the door', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: '+ New deck' }).first().click();
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByLabel('Presentation title').fill('For Pastor Lee');
+    await page.locator('[data-notes-dock="expanded"] textarea').fill('Only for me');
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await page.getByRole('button', { name: 'Make a link' }).click();
+    const url = await page.getByLabel('The link').inputValue();
+    expect(url).toMatch(/#\/shared\/[\w-]+\.[\w-]+$/);
+
+    const lee = await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage();
+    const asked: string[] = [];
+    lee.on('request', (r) => asked.push(r.url()));
+    await lee.goto(url);
+    await expect(lee.getByRole('heading', { name: 'For Pastor Lee' })).toBeVisible();
+    await expect(lee.getByAltText('Slide 1')).toBeVisible();
+    await expect(lee.locator('body')).not.toContainText('Only for me');
+    // Nothing of the hub but the link's own routes, and the secret in none of them.
+    const secret = url.split('.').pop()!;
+    const calls = asked.filter((u) => u.includes('/api/'));
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls.filter((u) => !u.includes('/api/v1/shared/'))).toEqual([]);
+    expect(asked.filter((u) => u.includes(secret))).toEqual([]);
+
+    const box = lee.getByLabel('Comment on slide 2');
+    await box.fill('Is this the right passage?');
+    await lee.getByLabel('Your name').fill('Lee');
+    await lee.locator('section').nth(1).getByRole('button', { name: 'Send' }).click();
+    await expect(lee.locator('.comment')).toContainText('Is this the right passage?');
+
+    // Maria hears of it, answers and resolves; what she changes reaches the link's page.
+    await page.getByRole('button', { name: 'Close' }).first().click();
+    await page.getByLabel('Presentation title').fill('For Pastor Lee, again');
+    await expect(lee.getByRole('heading', { name: 'For Pastor Lee, again' })).toBeVisible({
+      timeout: 25_000,
+    });
+    await page.getByRole('button', { name: 'Comments (1)' }).click({ timeout: 20_000 });
+    const panel = page.locator('[data-comments]');
+    await panel.getByRole('button', { name: 'All slides' }).click();
+    await expect(panel).toContainText('Slide 2');
+    await expect(panel.locator('.comment')).toContainText('Lee');
+    await panel.getByRole('button', { name: 'Answer' }).click();
+    await panel.getByLabel('Answer', { exact: true }).fill('Yes, it is');
+    await panel.getByRole('button', { name: 'Send' }).click();
+    await expect(panel).toContainText('Yes, it is');
+    await panel.getByRole('button', { name: 'Resolve' }).click();
+    await expect(page.getByRole('button', { name: 'Comments', exact: true })).toBeVisible();
+    await expect(lee.locator('.comment')).toContainText('Resolved by Maria', { timeout: 25_000 });
+
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await page.getByRole('button', { name: 'End it' }).click();
+    await expect(page.locator('[data-links]')).toHaveCount(0);
+    await lee.reload();
+    await expect(lee.locator('[data-link-problem]')).toContainText('This link has ended');
+  } finally {
+    hub.kill();
+  }
+});

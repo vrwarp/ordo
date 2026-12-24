@@ -12,7 +12,7 @@ const lookup = () => {
 };
 
 /** The deck as saved, its open draft saved first; undefined when that fails (the editor says why). */
-async function savedDeck(id: string) {
+export async function savedDeck(id: string) {
   const draft = useUnsaved.getState().items[`pres:${id}`];
   if (draft && !(await draft.save())) return undefined;
   return useLibrary.getState().data.presentations.find((p) => p.id === id);

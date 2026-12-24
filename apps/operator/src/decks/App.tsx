@@ -23,6 +23,7 @@ import { LoginView } from '../views/auth/LoginView.tsx';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
 import { PresentHost, startPresenting } from './PresentDialog.tsx';
+import { ShareHost, shareDeck } from './ShareDialog.tsx';
 import { type DecksRoute, presentHash, useDecksRoute } from './route.ts';
 
 const EditorView = lazy(() =>
@@ -125,7 +126,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     if (loaded && !signedOut && !phone) void checkStartupDraftRecovery('edit');
   }, [loaded, signedOut, phone]);
   const mode = useMemo<AppMode>(
-    () => ({ decks: true, present: startPresenting, downloads: downloadItems }),
+    () => ({ decks: true, present: startPresenting, downloads: downloadItems, share: shareDeck }),
     [],
   );
 
@@ -185,6 +186,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
         <ConfirmHost />
         <ContextMenuHost />
         <PresentHost />
+        <ShareHost />
         <UpdatingOverlay />
         {signedOut && (
           <div className="signin-overlay nonmodal" data-session-expired>

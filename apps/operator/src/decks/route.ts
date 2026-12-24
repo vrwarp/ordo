@@ -31,6 +31,14 @@ export function parseDecksRoute(hash: string): DecksRoute {
   return { name: 'home' };
 }
 
+/** A link to one deck (ADR 0020): `#/shared/<id>.<secret>`. A fragment, so no browser sends it to a server. */
+export function sharedLink(hash: string): { id: string; secret: string } | undefined {
+  const m = /^#\/shared\/([\w-]{1,100})\.([\w-]{1,100})$/.exec(hash);
+  return m ? { id: m[1]!, secret: m[2]! } : undefined;
+}
+export const sharedUrl = (id: string, secret: string) =>
+  `${location.origin}${location.pathname}#/shared/${id}.${secret}`;
+
 export const editHash = (id: string) => `#/edit/${encodeURIComponent(id)}`;
 export const printHash = (id: string) => `#/print/${encodeURIComponent(id)}`;
 export const presentHash = (id: string) => `#/present/${encodeURIComponent(id)}`;

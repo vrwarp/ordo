@@ -1,0 +1,108 @@
+import type { Presentation } from '@ordo/domain';
+import { useState } from 'react';
+import { CommentBox, CommentThread, threads } from '../../components/Comments.tsx';
+import { confirmDialog } from '../../components/Confirm.tsx';
+import {
+  addComment,
+  deleteComment,
+  resolveComment,
+  useComments,
+  useDeckComments,
+} from '../../state/deckComments.ts';
+
+export function CommentsButton(props: { deckId: string; open: boolean; onClick: () => void }) {
+  useDeckComments(props.deckId);
+  const n = useComments((s) => s.list.filter((c) => !c.replyTo && !c.resolvedBy).length);
+  return (
+    <button
+      type="button"
+      className={`small ${props.open ? 'on' : 'ghost'}`}
+      aria-pressed={props.open}
+      onClick={props.onClick}
+    >
+      Comments{n ? ` (${n})` : ''}
+    </button>
+  );
+}
+
+/** Comments beside the slide (design/31 W11): this slide's, or the whole deck's by slide. */
+export function CommentsPanel(props: {
+  p: Presentation;
+  slideId?: string;
+  onSlide: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { p, slideId } = props;
+  const list = useComments((s) => s.list);
+  const [all, setAll] = useState(false);
+  const [resolved, setResolved] = useState(false);
+  const slides = p.sections.flatMap((s) => s.slides);
+  const number = new Map(slides.map((s, i) => [s.id, i + 1]));
+  const shown = threads(list).filter(
+    (t) => (all || t.first.slideId === slideId) && (resolved || !t.first.resolvedBy),
+  );
+  if (all) shown.sort((a, b) => (number.get(a.first.slideId) ?? 1e9) - (number.get(b.first.slideId) ?? 1e9));
+  return (
+    <aside className="comments-panel" aria-label="Comments" data-comments>
+      <div className="row">
+        <b>Comments</b>
+        <span className="spacer" />
+        <button type="button" className="small ghost" aria-label="Close comments" onClick={props.onClose}>
+          ✕
+        </button>
+      </div>
+      <div className="row">
+        <button type="button" className={`small ${all ? 'ghost' : 'on'}`} onClick={() => setAll(false)}>
+          This slide
+        </button>
+        <button type="button" className={`small ${all ? 'on' : 'ghost'}`} onClick={() => setAll(true)}>
+          All slides
+        </button>
+        <label className="check small">
+          <input type="checkbox" checked={resolved} onChange={(e) => setResolved(e.target.checked)} />
+          Resolved
+        </label>
+      </div>
+      <div className="comments-list">
+        {shown.length === 0 && (
+          <p className="muted small">{all ? 'No open comments.' : 'No open comments on this slide.'}</p>
+        )}
+        {shown.map((t) => (
+          <div key={t.first.id}>
+            {all &&
+              (number.has(t.first.slideId) ? (
+                <button type="button" className="small ghost" onClick={() => props.onSlide(t.first.slideId)}>
+                  Slide {number.get(t.first.slideId)}
+                </button>
+              ) : (
+                <span className="muted small">On a slide that is gone</span>
+              ))}
+            <CommentThread
+              {...t}
+              onAnswer={(text) => addComment(p.id, t.first.slideId, text, t.first.id)}
+              onResolve={(v) => void resolveComment(p.id, t.first.id, v)}
+              onDelete={(c) =>
+                void confirmDialog(
+                  'Delete this comment?',
+                  c.id === t.first.id && t.answers.length
+                    ? 'Its answers go with it.'
+                    : 'It cannot be brought back.',
+                  'Delete',
+                ).then((ok) => {
+                  if (ok) void deleteComment(p.id, c.id);
+                })
+              }
+            />
+          </div>
+        ))}
+      </div>
+      {slideId && !all && (
+        <CommentBox
+          key={slideId}
+          label="Comment on this slide"
+          onSay={(text) => addComment(p.id, slideId, text)}
+        />
+      )}
+    </aside>
+  );
+}

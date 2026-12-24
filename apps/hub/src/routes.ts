@@ -81,6 +81,7 @@ import {
 } from './imports.ts';
 import { Bible } from './bible.ts';
 import { Editing } from './editing.ts';
+import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { NO_LIBREOFFICE_REFERENCE, NO_PDF_TOOLS } from './pptx/fallback.ts';
 import { planReimport } from './pptx/reimport.ts';
@@ -449,6 +450,23 @@ const EditingBody = z
   })
   .strict();
 
+/** Comments and links of a deck (design/31 W11). */
+const CommentBody = z
+  .object({
+    slideId: EditingId,
+    replyTo: EditingId.optional(),
+    name: z.string().max(100).default(''),
+    text: z.string().max(4000),
+  })
+  .strict();
+const LinkBody = z
+  .object({
+    can: z.enum(['view', 'comment']),
+    notes: z.boolean(),
+    days: z.number().int().min(1).max(LINK_DAYS_MAX),
+  })
+  .strict();
+
 /** Throw the per-field refusal for a capped session's save, if any. */
 function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined): void {
   if (!isCapped(req.principal)) return;
@@ -631,6 +649,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     return name ? `${name} (${who})` : who;
   };
   const editing = new Editing();
+  const sharing = new Sharing(lib);
   const bible = new Bible(lib);
   const cookieOpts = (req: FastifyRequest, maxAgeS: number) => ({
     path: '/',
@@ -792,7 +811,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const b = validate(PinsBody, req.body);
     const keep = req.principal?.kind === 'session' ? req.principal.sessionId : undefined;
     if (b.operatePin) await auth.changePin('operate', b.operatePin, keep);
-    if (b.editPin) await auth.changePin('edit', b.editPin, keep);
+    if (b.editPin) {
+      await auth.changePin('edit', b.editPin, keep);
+      // As it ends every phone: links to a deck are doors the edit PIN opened (ADR 0020).
+      sharing.endAllLinks();
+    }
     return { ok: true };
   });
 
@@ -872,6 +895,79 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     lib.presentations.mustExist(params(req).id!);
     return editing.handle(params(req).id!, b);
   });
+  // Comments (design/31 W11): beside the deck, never a save of it.
+  const deckOf = (req: FastifyRequest) => {
+    const id = params(req).id!;
+    lib.presentations.mustExist(id);
+    return id;
+  };
+  route('GET', '/presentations/:id/comments', 'edit', 'view', async (req) => sharing.comments(deckOf(req)));
+  route('POST', '/presentations/:id/comments', 'edit', 'light', async (req) =>
+    sharing.comment(deckOf(req), validate(CommentBody, req.body)),
+  );
+  route('PUT', '/presentations/:id/comments/:comment', 'edit', 'light', async (req) => {
+    const b = validate(z.object({ resolved: z.boolean(), name: z.string().max(100) }).strict(), req.body);
+    return sharing.resolve(deckOf(req), params(req).comment!, b.resolved ? b.name : undefined);
+  });
+  route('DELETE', '/presentations/:id/comments/:comment', 'edit', 'full', async (req) =>
+    sharing.removeComment(deckOf(req), params(req).comment!),
+  );
+  // Links to one deck (ADR 0020), made and ended by an editor.
+  route('GET', '/presentations/:id/links', 'edit', 'full', async (req) => sharing.links(deckOf(req)));
+  route('POST', '/presentations/:id/links', 'edit', 'full', async (req, reply) =>
+    reply.code(201).send(sharing.createLink(deckOf(req), validate(LinkBody, req.body))),
+  );
+  route('DELETE', '/presentations/:id/links/:link', 'edit', 'full', async (req, reply) => {
+    sharing.endLink(deckOf(req), params(req).link!);
+    return reply.code(204).send();
+  });
+  /*
+   * What a link opens, without a PIN. The secret comes once, in a body (it is in the page's fragment, which no
+   * browser sends), and then as a cookie for this link's own path: never in a URL, so never in a log. Each request
+   * checks the link again, so ending one works at once.
+   */
+  const LINK_COOKIE = 'ordo_link';
+  const linkIn = (req: FastifyRequest) => sharing.open(params(req).link!, req.cookies[LINK_COOKIE]);
+  route('POST', '/shared/:link/open', 'public', 'view', async (req, reply) => {
+    const { secret } = validate(z.object({ secret: z.string().max(100) }).strict(), req.body);
+    const l = sharing.open(params(req).link!, secret);
+    reply.setCookie(LINK_COOKIE, secret, {
+      ...cookieOpts(req, Math.max(1, Math.floor((l.expires - Date.now()) / 1000))),
+      sameSite: 'strict',
+      path: `${API_PREFIX}/shared/${l.id}`,
+    });
+    return reply.code(204).send();
+  });
+  // `?rev=`: the deck the page has; 204 while it is still that one.
+  route('GET', '/shared/:link', 'public', 'view', async (req, reply) => {
+    const v = sharing.view(linkIn(req));
+    if ((req.query as Record<string, unknown>).rev === String(v.rev)) return reply.code(204).send();
+    return v;
+  });
+  route('GET', '/shared/:link/files/:hash', 'public', 'view', async (req, reply) => {
+    const hash = params(req).hash!;
+    const f = sharing.file(linkIn(req), hash);
+    if (!f) throw notFound();
+    return sendFile(req, reply, hub.store.abs(f.path), {
+      mime: f.mime,
+      etag: `"${hash}"`,
+      cacheControl: 'private, max-age=3600',
+      download: isActiveMime(f.mime),
+    });
+  });
+  const commentLink = (req: FastifyRequest) => {
+    const l = linkIn(req);
+    if (l.can !== 'comment') throw new HttpError(403, 'view_only', 'This link shows the deck only');
+    return l;
+  };
+  route('GET', '/shared/:link/comments', 'public', 'view', async (req) =>
+    sharing.guestComments(commentLink(req)),
+  );
+  route('POST', '/shared/:link/comments', 'public', 'view', async (req) => {
+    const l = commentLink(req);
+    const b = validate(CommentBody, req.body);
+    return sharing.guestComment(l, b);
+  });
   route('DELETE', '/presentations/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
     assertPresentationUnlocked(id);
@@ -880,6 +976,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     await hub.prerenders.forget(id);
     lib.emit([{ kind: 'presentation', id, deleted: true }]);
     await hub.fonts.dropScoped(id);
+    sharing.dropDeck(id);
     return reply.code(204).send();
   });
   route('GET', '/presentations/:id/revisions', 'edit', 'light', async (req) => {

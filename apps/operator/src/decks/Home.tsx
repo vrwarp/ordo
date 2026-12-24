@@ -15,6 +15,7 @@ import { ago, coverSlide, listDecks, slideCount } from './deckList.ts';
 import { downloadItems } from './download.ts';
 import { startPresenting } from './PresentDialog.tsx';
 import { editHash } from './route.ts';
+import { shareDeck } from './ShareDialog.tsx';
 import { STARTERS } from './starters.ts';
 
 /** The cards drawn at first; "Show more" adds as many again. */
@@ -76,6 +77,7 @@ function DeckCard({
                   if (t && t !== p.title) void patchDeck(p, { title: t });
                 },
               },
+              { label: 'Share a link…', onSelect: () => shareDeck(p.id) },
               ...downloadItems(p.id),
               { label: 'Make a copy', onSelect: () => void copyDeck(p, `${p.title} (copy)`) },
               ...(p.folderId

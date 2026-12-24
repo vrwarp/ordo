@@ -91,6 +91,7 @@ import { navigate } from '../../useRoute.ts';
 import { ObjectPanel } from './ObjectPanel.tsx';
 import { getSlide, newImage, newShape, newText, themeOf, updateObject, type ZOrder } from './ops.ts';
 import { hasGroup, htmlToRichText, newTable, parseTableClipboard, pasteRichText } from './ops/index.ts';
+import { CommentsButton, CommentsPanel } from './CommentsPanel.tsx';
 import { SpeakerNotesDock } from './SpeakerNotesDock.tsx';
 
 const DeckNotesEditor = lazy(() => import('./DeckNotesEditor.tsx'));
@@ -340,6 +341,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   const readOnly = deckLocked || slideHeld;
   useDeckLocks(id, ed.id === id && !deckLocked);
   useDeckSaving(id, app.decks, deckLocked);
+  const [comments, setComments] = useState(false);
   const [deckTool, setDeckTool] = useState<'look' | 'find' | 'bible' | undefined>();
   // The lock as it is now, for what finishes later (a pasted picture's upload).
   const readOnlyNow = useRef(readOnly);
@@ -1158,6 +1160,14 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             </button>
           </div>
           {app.downloads && <Menu label="Download" items={app.downloads(p.id)} />}
+          {app.share && (
+            <button type="button" className="small ghost" onClick={() => app.share?.(p.id)}>
+              Share
+            </button>
+          )}
+          {app.decks && (
+            <CommentsButton deckId={p.id} open={comments} onClick={() => setComments((v) => !v)} />
+          )}
 
           {p.kind === 'song' && (
             <div className="ed-mode-switch">
@@ -1812,6 +1822,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       {app.decks && deckTool === 'look' && <DeckLookDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'find' && <SlideFinder p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'bible' && <BibleDialog p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && comments && (
+        <CommentsPanel p={p} slideId={slide?.id} onSlide={selectSlide} onClose={() => setComments(false)} />
+      )}
       {app.decks && <NameDialog />}
       {revisions && <RevisionsDialog id={p.id} readOnly={readOnly} onClose={() => setRevisions(false)} />}
       {finding && !findDocked && <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />}

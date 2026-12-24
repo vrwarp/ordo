@@ -11,6 +11,8 @@ export type AppMode = {
   present?: (id: string, slideId?: string) => void;
   /** The ways to hand the deck out: print, PowerPoint, a deck file. Absent in Booth. */
   downloads?: (id: string) => MenuItem[];
+  /** Links to this deck for people without a PIN. Absent in Booth. */
+  share?: (id: string) => void;
 };
 
 export const AppModeContext = createContext<AppMode>({ decks: false });
