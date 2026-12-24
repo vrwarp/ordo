@@ -233,12 +233,38 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 ### W11. Together, and out of ordo (J11, J12, J13)
 
-- Decks save by themselves; someone else's save is merged into the open draft at once (the merge exists,
-  `views/editor/merge.ts`); who else is in the deck; comments by slide; a link to one deck, capped, revocable
-  and expiring (its own decision record and security review).
+- Decks save by themselves, and someone else's save shows in the open deck within seconds. Two people in one deck
+  follow the slide locks below.
+- Comments by slide; a link to one deck, capped, revocable and expiring (its own decision record and security
+  review).
 - PowerPoint export, as full-slide pictures with notes first; a deck file (`.ordo`) with its media and fonts, for
   a venue with its own hub.
 - **Size.** 12.
+
+#### Slide locks (owner, 2026-12-24)
+
+One person edits a slide at a time. The lock is a courtesy that prevents collisions; keeping both versions is what
+prevents loss, so a lock that fails never costs work.
+
+- **Getting it.** The first edit of a slide takes its lock; looking at a slide does not. Others see the holder's
+  name on the slide's tile and the slide as last saved. A name is asked once per device.
+- **Giving it up.** The holder moves to another slide, closes the deck, does nothing for a minute, or answers
+  "Hand over" to someone who asked.
+- **Taking it.** "Take over" works at once, without the holder's consent. A holder who is connected has their work
+  saved first and is told who took the slide.
+- **Losing the connection.** The lock stays for one minute after the hub last heard from the holder. Someone in a
+  hurry takes it over meanwhile.
+- **Both versions kept.** The holder's unsaved edits may come back after the slide was taken over or its lock ran
+  out. If the slide did not change meanwhile, they save as usual. If it did, the version on the hub stays, and the
+  returning one is added right after it as a hidden slide named for its author ("Slide 2, Maria's version"), so a
+  show never presents the slide twice. If the slide was deleted, the returning version comes back hidden. Nothing
+  is asked, and Decks merges nothing inside a slide.
+- **Changes to the whole deck** (deck look, find and replace) warn when someone holds a slide and may go ahead.
+  Adding and moving slides needs no lock; a slide someone holds cannot be deleted.
+- **Booth** edits the same decks, so its editor shows and respects the locks too.
+- Locks live in the hub's memory: a hub restart frees them all, and the rule above covers what follows.
+- **Tests.** Two browsers: take over while connected and while offline; back within the minute and after it; the
+  hidden second version; a hub restart.
 
 ## 4. Phases
 
