@@ -175,14 +175,15 @@ import { APP_VERSION } from './index.ts';
 // edits with #74's editText and waits for the slide on air, and also drops the import mark (`withoutFitHold`) from
 // the edited box; nothing else of either side changes. The roadmap release's bump to 0.17.0, the last commit of its
 // pull request, covers both.
-// Generated backgrounds (design/31, ADR 0020), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
+// Generated backgrounds (design/31, ADR 0021), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
 // GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
 // ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
 // request's one bump, its last commit, covers it.
-// 0.17.0 for generated backgrounds (above). The digest is unchanged (it leaves the APP_VERSION line out).
+// Rebased on the roadmap release (#76), digest recorded on the merged sources. 0.18.0, not 0.17.0: that number is the
+// roadmap release's own (its follow-up, #77).
 const RECORDED = {
-  version: '0.17.0',
-  digest: '98826d20655bf1bdb0ca267641ae22443aca3192b7daaaf5bfe71d2d15cbaff5',
+  version: '0.18.0',
+  digest: '8430a0d5f6259d942cbc5c36f5783a7e0177a4947e2322f6eb935526e26bde5d',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
