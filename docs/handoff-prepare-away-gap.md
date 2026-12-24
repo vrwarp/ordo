@@ -50,15 +50,15 @@ Job ids are under `https://github.com/vrwarp/ordo/actions/runs/<run>/job/<job>`.
 repos/vrwarp/ordo/commits/<sha>/check-runs` (REST; GraphQL is refused in these sessions). Job logs come from `gh api
 repos/vrwarp/ordo/actions/jobs/<job>/logs`.
 
-| Commit | Run / job | The five longest gaps (ms), in run order | Median | Result |
-|---|---|---|---|---|
-| `b8c4b7ea` | 51560659634 / 159354958264 | 3.0, 2.9, 29.2, 2.4, 5.0 | 3.0 | pass |
-| `403271f7` | 51571283331 / 159390519229 | 1.7, 5.1, 5.0, 0.9, 4.6 | 4.6 | pass |
-| `1be6b0eb` | 51588360510 / 159447435131 | 3.0, 6.1, 0.7, 3.1, 3.2 | 3.1 | pass |
-| `73d641b8` | 51596341309 / 159473889385 | 2.7, 9.1, 6.1, 7.1, 7.7 | **7.1** | **fail** |
-| `f59cf24e` | 51610504693 / 159521300775 | 4.4, 5.0, 2.0, 2.8, 2.1 | 2.8 | pass |
-| `cc9bf667` | 51619442789 / 159551312184 | 9.3, 0.3, 3.3, 3.8, 6.0 | 3.8 | pass |
-| `702f8ae6` | 51633999844 / 159600036587 | 6.1, 3.1, 26.0, 3.0, 6.1 | **6.1** | **fail** |
+| Commit     | Run / job                  | The five longest gaps (ms), in run order | Median  | Result   |
+| ---------- | -------------------------- | ---------------------------------------- | ------- | -------- |
+| `b8c4b7ea` | 51560659634 / 159354958264 | 3.0, 2.9, 29.2, 2.4, 5.0                 | 3.0     | pass     |
+| `403271f7` | 51571283331 / 159390519229 | 1.7, 5.1, 5.0, 0.9, 4.6                  | 4.6     | pass     |
+| `1be6b0eb` | 51588360510 / 159447435131 | 3.0, 6.1, 0.7, 3.1, 3.2                  | 3.1     | pass     |
+| `73d641b8` | 51596341309 / 159473889385 | 2.7, 9.1, 6.1, 7.1, 7.7                  | **7.1** | **fail** |
+| `f59cf24e` | 51610504693 / 159521300775 | 4.4, 5.0, 2.0, 2.8, 2.1                  | 2.8     | pass     |
+| `cc9bf667` | 51619442789 / 159551312184 | 9.3, 0.3, 3.3, 3.8, 6.0                  | 3.8     | pass     |
+| `702f8ae6` | 51633999844 / 159600036587 | 6.1, 3.1, 26.0, 3.0, 6.1                 | **6.1** | **fail** |
 
 - The passing runs are close to the bound too: a median of 4.6 ms at `403271f7`. At least one single gap of 5 ms or
   more (up to 29 ms) shows up in every one of the seven runs.
@@ -103,11 +103,11 @@ This release adds nothing to the awaiting thread:
 The test was run 20 times per worktree, alternating, on 2 pinned CPUs (`taskset -c 0,1`). A run fails when the
 median of its five longest gaps is 5 ms or more.
 
-| Load | head `73d641b8` | main `78cd4119` | head with `SHADOW_SKIP_OPAQUE_ON` off |
-|---|---|---|---|
-| no extra load | 0/20 fail, median 0.65 ms | 0/20 fail, median 0.40 ms | not run |
-| one CPU hog | 20/20 fail, median 9.2 ms | 20/20 fail, median 8.3 ms | not run |
-| one CPU hog, second set (x15) | 15/15 fail, median 9.4 ms | 14/14 fail, median 8.3 ms | 15/15 fail, median 8.2 ms |
+| Load                          | head `73d641b8`           | main `78cd4119`           | head with `SHADOW_SKIP_OPAQUE_ON` off |
+| ----------------------------- | ------------------------- | ------------------------- | ------------------------------------- |
+| no extra load                 | 0/20 fail, median 0.65 ms | 0/20 fail, median 0.40 ms | not run                               |
+| one CPU hog                   | 20/20 fail, median 9.2 ms | 20/20 fail, median 8.3 ms | not run                               |
+| one CPU hog, second set (x15) | 15/15 fail, median 9.4 ms | 14/14 fail, median 8.3 ms | 15/15 fail, median 8.2 ms             |
 
 - Without load, single gaps of 5 ms or more were 14 in 100 at head and 17 in 100 at main.
 - Head's gaps were slightly higher in every set: rank-sum z of 1.9, 2.1 and 1.2, none clearly significant. Turning

@@ -66,12 +66,12 @@ CHROMIUM_KEEP_GL_SWITCHES=1 CI=1 pnpm e2e --project=chromium --retries=0 --repor
 - To add CPU load, run a hog on the same CPUs: `taskset -c 0,1 python3 -c 'while True: pass' &`.
 - **It barely reproduces locally.** On a 4-CPU box:
 
-  | Code | Hub, CPUs | Lost GOs |
-  |---|---|---|
-  | `73d641b8` | LO, 4 CPUs, x20 | 0 in 20 runs |
-  | `73d641b8` | LO, 2 pinned CPUs, x10 | 1 in 10 runs |
-  | `73d641b8` | no-LO, 4 CPUs, x10 | 0 in 10 runs |
-  | `883cf409` (stand-in queue fix) | LO, 2 CPUs, x10 | 0 |
+  | Code                            | Hub, CPUs              | Lost GOs     |
+  | ------------------------------- | ---------------------- | ------------ |
+  | `73d641b8`                      | LO, 4 CPUs, x20        | 0 in 20 runs |
+  | `73d641b8`                      | LO, 2 pinned CPUs, x10 | 1 in 10 runs |
+  | `73d641b8`                      | no-LO, 4 CPUs, x10     | 0 in 10 runs |
+  | `883cf409` (stand-in queue fix) | LO, 2 CPUs, x10        | 0            |
 
   The one local loss was a different kind from CI's: the stand-in flip was sent at +154 ms and the next GO came at
   +167.6 ms, before the next frame. Use the CI traces (see "Suggested next steps").
@@ -82,15 +82,15 @@ Job ids are under `https://github.com/vrwarp/ordo/actions/runs/<run>/job/<job>`.
 count from the `arm L hook pictures: N/13 lost` line. Confirm with `gh api
 repos/vrwarp/ordo/commits/<sha>/check-runs` (REST; GraphQL is refused in these sessions).
 
-| Commit | What it added | Nightly run | lo job: hook lost | no-lo job: hook lost |
-|---|---|---|---|---|
-| `b8c4b7ea` | (before the three fixes) | 51560659617 | 159354816888: **1/13** (GO 8, cue 5) | 159354816800: **3/13** (GO 0, 10 and 11) |
-| `403271f7` | merge of the armed-picture resend `2bd8d14a` | 51571283333 | 159390354542: 0/13 (job red on other arms) | 159390354985: 0/13 |
-| `1be6b0eb` | (unrelated merge) | 51588360546 | 159447445524: **1/13** (GO 5, cue 12) | 159447445025: **1/13** (GO 0, cue 2; the job was cancelled later, after arm L) |
-| `73d641b8` | (unrelated merge) | 51596341238 | 159474063429: **1/13** (GO 4, cue 10) | 159474064223: **1/13** (GO 2, cue 6; the job was cancelled later, after arm L) |
-| `f59cf24e` | merge of the copy-hold fix `22fa5893` | 51610504716 | 159521481099: 0/13 | 159521481769: 0/13 |
-| `cc9bf667` | (a golden) | 51619442752 | 159551311406: 0/13 (job red on arm L 3840, below) | 159551311833: 0/13 |
-| `702f8ae6` | merge of the stand-in copy queue `883cf409` | 51633999719 | 159600035934: **2/13** (GO 0 and GO 1) | 159600036228: **1/13** (GO 0) |
+| Commit     | What it added                                | Nightly run | lo job: hook lost                                 | no-lo job: hook lost                                                           |
+| ---------- | -------------------------------------------- | ----------- | ------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `b8c4b7ea` | (before the three fixes)                     | 51560659617 | 159354816888: **1/13** (GO 8, cue 5)              | 159354816800: **3/13** (GO 0, 10 and 11)                                       |
+| `403271f7` | merge of the armed-picture resend `2bd8d14a` | 51571283333 | 159390354542: 0/13 (job red on other arms)        | 159390354985: 0/13                                                             |
+| `1be6b0eb` | (unrelated merge)                            | 51588360546 | 159447445524: **1/13** (GO 5, cue 12)             | 159447445025: **1/13** (GO 0, cue 2; the job was cancelled later, after arm L) |
+| `73d641b8` | (unrelated merge)                            | 51596341238 | 159474063429: **1/13** (GO 4, cue 10)             | 159474064223: **1/13** (GO 2, cue 6; the job was cancelled later, after arm L) |
+| `f59cf24e` | merge of the copy-hold fix `22fa5893`        | 51610504716 | 159521481099: 0/13                                | 159521481769: 0/13                                                             |
+| `cc9bf667` | (a golden)                                   | 51619442752 | 159551311406: 0/13 (job red on arm L 3840, below) | 159551311833: 0/13                                                             |
+| `702f8ae6` | merge of the stand-in copy queue `883cf409`  | 51633999719 | 159600035934: **2/13** (GO 0 and GO 1)            | 159600036228: **1/13** (GO 0)                                                  |
 
 - That is 8 of the 14 job runs; every one of them reached the arm (the two cancelled no-LO jobs were cancelled
   after arm L had run and failed). The rate did not visibly change across the three fixes: losses before them
@@ -239,11 +239,11 @@ Local instrumented runs (S7d and the Q125 jump test, 15 each, 2 pinned CPUs) at 
 
 ### Fixes already merged in PR 76
 
-| Commit | Change |
-|---|---|
-| `2bd8d14a` (merged in `403271f7`) | `apps/output/src/picture-link.ts`: when the render worker reports the next cue's picture refused or evicted from a stack, the link clears its job and sends it again, at most `ARMED_RESEND_MAX = 3` times per arm. This fixed a different CI failure (a prepared cue's first flip showing `other`). |
-| `22fa5893` (d/hold, merged in `f59cf24e`) | No GPU copy of other content while a flip is due. The engine knows when a layer's or stand-in's flip is due on the next frame (`flipComing`, `LayerStack.flipComing`, `flipShowsKey`, `flipShowsBitmap`). While one is due, content that the flip doesn't show is queued (`adopt(c, later)`) instead of copied, and `copyPending(f, flipComing)` copies only what the due flip shows. Files: `packages/renderer/src/{canvas2d,compositor,engine,stacks}.ts`. Tests: `canvas2d.copy-hold.test.ts`, `engine.copy-hold.test.ts`. |
-| `883cf409` (with test `ca94513c` and format fix `d318ce6d`, d/hookgap, merged in `702f8ae6`) | A stand-in is queued for its GPU copy and never copied on arrival. `adopt` sends content with a stand-in key (`isStandInKey`) to the pending queue, so its held report goes out at once. `copyPending` copies it on a later frame while a layer still holds it; one let go first is never copied. Pictures are still copied on arrival, because of arm N's memory ceilings. Test in `packages/renderer/src/gpu-fence.test.ts`. |
+| Commit                                                                                       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `2bd8d14a` (merged in `403271f7`)                                                            | `apps/output/src/picture-link.ts`: when the render worker reports the next cue's picture refused or evicted from a stack, the link clears its job and sends it again, at most `ARMED_RESEND_MAX = 3` times per arm. This fixed a different CI failure (a prepared cue's first flip showing `other`).                                                                                                                                                                                                                          |
+| `22fa5893` (d/hold, merged in `f59cf24e`)                                                    | No GPU copy of other content while a flip is due. The engine knows when a layer's or stand-in's flip is due on the next frame (`flipComing`, `LayerStack.flipComing`, `flipShowsKey`, `flipShowsBitmap`). While one is due, content that the flip doesn't show is queued (`adopt(c, later)`) instead of copied, and `copyPending(f, flipComing)` copies only what the due flip shows. Files: `packages/renderer/src/{canvas2d,compositor,engine,stacks}.ts`. Tests: `canvas2d.copy-hold.test.ts`, `engine.copy-hold.test.ts`. |
+| `883cf409` (with test `ca94513c` and format fix `d318ce6d`, d/hookgap, merged in `702f8ae6`) | A stand-in is queued for its GPU copy and never copied on arrival. `adopt` sends content with a stand-in key (`isStandInKey`) to the pending queue, so its held report goes out at once. `copyPending` copies it on a later frame while a layer still holds it; one let go first is never copied. Pictures are still copied on arrival, because of arm N's memory ceilings. Test in `packages/renderer/src/gpu-fence.test.ts`.                                                                                                |
 
 **CI still loses 1 or 2 GOs after all three** (`702f8ae6`, both hubs). So something else still delays or drops
 the stand-in's held report, or the frame that shows it. The candidates are not ruled out:
@@ -273,14 +273,14 @@ at 186.9 ms, where 23.6 ms of it was the link sending the GO's jobs). The link-c
 A later instrumented re-measurement used the `GOTURN` patch below. It ran S7d + Q125, 15 each, 75 GOs per set, 2
 pinned CPUs; head was `f59cf24e`. "->SENT" is the time from the GO stamp to the picture link's job sends, in ms.
 
-| Set | median | p90 | max |
-|---|---|---|---|
-| head, alone | 2.49 | 8.52 | 12.7 |
-| base `0fd83f1a`, alone | 1.70 | 10.51 | 20.0 |
-| head, one CPU hog | 1.71 | 10.17 | 53.1 |
-| base, one CPU hog | 1.02 | 10.04 | 48.8 |
-| head with `GPU_UPLOAD_ON` off, alone | 2.35 | 7.15 | 34.7 |
-| head with `GPU_UPLOAD_ON` off, one hog | 1.37 | 12.42 | 30.1 |
+| Set                                    | median | p90   | max  |
+| -------------------------------------- | ------ | ----- | ---- |
+| head, alone                            | 2.49   | 8.52  | 12.7 |
+| base `0fd83f1a`, alone                 | 1.70   | 10.51 | 20.0 |
+| head, one CPU hog                      | 1.71   | 10.17 | 53.1 |
+| base, one CPU hog                      | 1.02   | 10.04 | 48.8 |
+| head with `GPU_UPLOAD_ON` off, alone   | 2.35   | 7.15  | 34.7 |
+| head with `GPU_UPLOAD_ON` off, one hog | 1.37   | 12.42 | 30.1 |
 
 - Head's median is about 0.7 to 0.8 ms higher than base's in both conditions.
 - The tails are not clearly worse at head in this set. The 18 vs 8.7 ms max from the first measurement did not
@@ -323,13 +323,13 @@ main is a known regression"). It passes while printing large losses. Main's own 
 1 to 5 of 13 lost per window at 3840 on 2 CPUs. At head it loses far more, and its hooked window loses nearly
 everything:
 
-| Commit, job | w0 / w1 / w2 lost | hooked window lost | Test result |
-|---|---|---|---|
-| `1be6b0eb` lo | 12 / 12 / 12 of 13 | 12/13 | passed (report-only) |
-| `73d641b8` lo | 12 / 12 / 12 of 13 | 12/13 | passed (report-only) |
-| `cc9bf667` lo | 8 / 9 / 11 of 13 | **13/13: no stand-in shown** | **failed**: `void: the hooked window showed no stand-in (O22 not reached)` |
-| `702f8ae6` lo | 3 / 7 / 5 of 13 | 7/13 | passed (report-only) |
-| `702f8ae6` no-lo | 3 / 2 / 4 of 13 | 3/13 | passed (report-only) |
+| Commit, job      | w0 / w1 / w2 lost  | hooked window lost           | Test result                                                                |
+| ---------------- | ------------------ | ---------------------------- | -------------------------------------------------------------------------- |
+| `1be6b0eb` lo    | 12 / 12 / 12 of 13 | 12/13                        | passed (report-only)                                                       |
+| `73d641b8` lo    | 12 / 12 / 12 of 13 | 12/13                        | passed (report-only)                                                       |
+| `cc9bf667` lo    | 8 / 9 / 11 of 13   | **13/13: no stand-in shown** | **failed**: `void: the hooked window showed no stand-in (O22 not reached)` |
+| `702f8ae6` lo    | 3 / 7 / 5 of 13    | 7/13                         | passed (report-only)                                                       |
+| `702f8ae6` no-lo | 3 / 2 / 4 of 13    | 3/13                         | passed (report-only)                                                       |
 
 At `cc9bf667`, every GO in the hooked window was unseen and the last was late:
 
