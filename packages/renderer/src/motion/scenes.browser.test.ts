@@ -55,6 +55,6 @@ describe.skipIf(!canOpenPages)('the generated scenes in headless Chromium', () =
   });
 
   it('is what its thumbnail shows (else: pnpm --filter @ordo/renderer thumbs:generated)', () => {
-    expect(rows.filter((r) => r.thumb > 4).map((r) => `${r.name} ${r.thumb}`)).toEqual([]);
+    expect(rows.filter((r) => r.thumb > 3).map((r) => `${r.name} ${r.thumb}`)).toEqual([]);
   });
 });

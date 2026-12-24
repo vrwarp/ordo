@@ -20,7 +20,7 @@ export type SceneCheck = {
   again: number;
   /** The average channel difference, 0-255, of the picture a minute later: what moves. */
   moved: number;
-  /** The average channel difference, 0-255, from this scene's cell of the thumbnail sheet, both 24 x 14 blocks. */
+  /** The average channel difference, 0-255, from this scene's cell of the thumbnail sheet, both as 24 x 15 blocks. */
   thumb: number;
 };
 
@@ -37,29 +37,33 @@ export function setup() {
     onError: (m) => errors.push(m),
   });
   if (!engine) throw new Error('no WebGL 2');
-  const small = document.createElement('canvas');
-  const ctx = small.getContext('2d', { willReadFrequently: true })!;
-  /** A picture as 24 x 14 blocks: averages, so the sheet's compression and size do not count. */
-  const blocks = (src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number) => {
-    // Halved step by step: one big reduction samples too few pixels to be an average.
-    let [w, h] = [Math.min(sw, 384), Math.min(sh, 224)];
-    small.width = w;
-    small.height = h;
-    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
-    while (w > 24) {
-      const [nw, nh] = [Math.max(24, w >> 1), Math.max(14, h >> 1)];
-      ctx.drawImage(small, 0, 0, w, h, 0, 0, nw, nh);
-      [w, h] = [nw, nh];
-    }
-    return ctx.getImageData(0, 0, 24, 14).data;
-  };
   const read = () => {
     const gl = canvas.getContext('webgl2')!;
     const px = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
     return px;
   };
-  return { canvas, engine, errors, blocks, read };
+  return { canvas, engine, errors, read };
+}
+
+const BLOCKS = { across: 24, down: 15 };
+
+/**
+ * A picture as 24 x 15 blocks, each the average of all its pixels, so that neither the grain nor the sheet's
+ * compression and size count. (Letting a canvas shrink it skips pixels: that alone was worth up to 4 levels, more
+ * or less of them from one computer to the next.) `up`: the first row is the lowest, as WebGL reads it.
+ */
+function blocks(px: ArrayLike<number>, width: number, height: number, up = false): number[] {
+  const [bw, bh] = [width / BLOCKS.across, height / BLOCKS.down];
+  const sums = new Array<number>(BLOCKS.across * BLOCKS.down * 4).fill(0);
+  for (let y = 0; y < height; y++) {
+    const row = Math.floor((up ? height - 1 - y : y) / bh) * BLOCKS.across;
+    for (let x = 0; x < width; x++) {
+      const to = (row + Math.floor(x / bw)) * 4;
+      for (let k = 0; k < 4; k++) sums[to + k]! += px[(y * width + x) * 4 + k]!;
+    }
+  }
+  return sums.map((v) => v / (bw * bh));
 }
 
 const between = (a: ArrayLike<number>, b: ArrayLike<number>) => {
@@ -76,10 +80,15 @@ const between = (a: ArrayLike<number>, b: ArrayLike<number>) => {
 
 /** Checks every `step`th scene from the `from`th; several pages share the list. */
 export async function checkScenes(from: number, step: number, sheet: string): Promise<SceneCheck[]> {
-  const { canvas, engine, errors, blocks, read } = setup();
+  const { engine, errors, read } = setup();
   const img = new Image();
   img.src = sheet;
   await img.decode();
+  const thumbs = document.createElement('canvas');
+  thumbs.width = img.width;
+  thumbs.height = img.height;
+  const ctx = thumbs.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
   const out: SceneCheck[] = [];
   const other = motionScene(presetSpec(MOTION_SCENES[0]!))!;
   for (let i = from; i < MOTION_SCENES.length; i += step) {
@@ -103,15 +112,10 @@ export async function checkScenes(from: number, step: number, sheet: string): Pr
       if (y > row.max) row.max = y;
     }
     row.mean = sum / (W * H);
-    const cell = blocks(
-      img,
-      (i % SHEET.perRow) * SHEET.width,
-      Math.floor(i / SHEET.perRow) * SHEET.height,
-      SHEET.width,
-      SHEET.height,
-    );
-    engine.draw(scene, MOTION_START);
-    row.thumb = between(blocks(canvas, 0, 0, W, H), cell).mean;
+    const { width, height } = SHEET;
+    const at = [(i % SHEET.perRow) * width, Math.floor(i / SHEET.perRow) * height] as const;
+    const cell = ctx.getImageData(...at, width, height).data;
+    row.thumb = between(blocks(still, W, H, true), blocks(cell, width, height)).mean;
     engine.draw(scene, MOTION_START + 60_000);
     row.moved = between(still, read()).mean;
     engine.prepare(other, true);
