@@ -34,7 +34,7 @@ export type BackgroundDesc = {
   mime: string;
   kind: 'image' | 'video';
   holding: boolean;
-  /** The recipe of a generated background (design/31): the still is its picture, the motion is drawn from this. */
+  /** The recipe of a generated background (design/32): the still is its picture, the motion is drawn from this. */
   generated?: GeneratedSpec;
 };
 

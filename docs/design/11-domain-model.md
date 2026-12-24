@@ -246,7 +246,7 @@ type Media = {
   isBackground: boolean;
   audio?: { pairId?: Id; gainDb: number; loudnessLufs?: number }; // loudness: audio files and video soundtracks
   trim?: { startMs: number; endMs: number }; // kept part of the original, baked into delivery; imports dedup on hash + trim
-  generated?: GeneratedSpec; // a generated background's recipe; original is its still (design/31 §0, ADR 0021)
+  generated?: GeneratedSpec; // a generated background's recipe; original is its still (design/32 §0, ADR 0023)
 };
 type FileRef = { hash: string; bytes: number; mime: string; path: string }; // hash = sha256, content addressed
 
@@ -351,7 +351,7 @@ type AudioSettings = {
 type PhoneSettings = { enabled: boolean /* "Phones are used during services" */ };
 // A job the hub holds until the service ends carries `Job.waiting: 'service'` (its media stays 'uploaded').
 
-// Generated backgrounds (design/31 §0): `settings.motion`, off by default; optional in the protocol like `phones`.
+// Generated backgrounds (design/32 §0): `settings.motion`, off by default; optional in the protocol like `phones`.
 type MotionSettings = {
   enabled: boolean /* offered and moved */;
   moving: boolean /* the still switch, default true */;

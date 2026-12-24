@@ -107,7 +107,7 @@ function useTiles(layer: MixLayer, q: string): [family: string, items: TileItem[
 }
 
 /**
- * The mixer (design/31 "The mixer"): makes a generated background out of its layers, starting from a scene of the
+ * The mixer (design/32 "The mixer"): makes a generated background out of its layers, starting from a scene of the
  * list, a mix of the library or nothing, with the picture moving beside the choices. Using it draws its still and
  * keeps both in the library; a background that is in use somewhere is never changed by it, the mix is a new one.
  */

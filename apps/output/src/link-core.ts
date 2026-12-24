@@ -442,7 +442,7 @@ export class LinkCore {
   /** B2: held slide keys of a pictured cue drawn for another clip slot or generation (the race draws them again). */
   private staleScenes = new Set<string>();
   /**
-   * Generated backgrounds (design/31): the renderer slots their pictures come in, the slot generation each still was
+   * Generated backgrounds (design/32): the renderer slots their pictures come in, the slot generation each still was
    * last sent with, and what the host was last told.
    */
   private readonly motionSlots = new MotionSlots();
@@ -1606,7 +1606,7 @@ export class LinkCore {
 
   /**
    * Give the generated backgrounds of the live, armed and leaving cues their slots, and tell the host which of them
-   * move (design/31 "Screens"). The slots are given out while the feature is on, moving or not: a still sent with a
+   * move (design/32 "Screens"). The slots are given out while the feature is on, moving or not: a still sent with a
    * slot that stays empty is just that still, so the operator's switch never sends a picture again.
    */
   private syncMotion(live: FramePlan, armed: FramePlan | undefined): void {

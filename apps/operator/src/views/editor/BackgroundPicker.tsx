@@ -10,7 +10,7 @@ import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
 import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/mediaShared.tsx';
 
-/** The scenes and their thumbnails (design/31), loaded with the tab that shows them. */
+/** The scenes and their thumbnails (design/32), loaded with the tab that shows them. */
 const GeneratedScenes = lazy(() => import('./GeneratedScenes.tsx'));
 const GeneratedMixer = lazy(() => import('./GeneratedMixer.tsx'));
 

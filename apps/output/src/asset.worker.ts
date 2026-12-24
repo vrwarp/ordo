@@ -1896,7 +1896,7 @@ type SceneParts = {
 };
 
 /**
- * The moving side of a generated background's still (design/31): the motion worker's slot over the whole frame,
+ * The moving side of a generated background's still (design/32): the motion worker's slot over the whole frame,
  * fitted as the still is (`cover`), so its first picture lies exactly on the still.
  */
 function motionParts(m: { slot: number; gen: number }, scale: number): SceneParts {

@@ -466,7 +466,7 @@ async function readBitmaps(): Promise<Extract<AssetToMain, { t: 'bitmapCounts' }
   return got;
 }
 
-describe('asset worker: a generated background’s still (design/31)', () => {
+describe('asset worker: a generated background’s still (design/32)', () => {
   const job = { kind: 'image' as const, layer: 0, key: 'bg|hill|h', hash: 'page.png', fit: 'cover' as const };
 
   it('is the scene of its slot: the still under it, the motion over exactly the same frame', async () => {

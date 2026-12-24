@@ -40,7 +40,7 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - test mode only, `?bent=held|direct` (C2 track M): the asset worker's live jobs hold their heavy bent texts'
  *   pictures themselves, or not, whatever `LIVE_BENT_PICTURES_ON` says (the e2e of the switch's on path while the
  *   Draft keeps it off); refused outside test mode.
- * - test mode only, `?motion=force` (design/31): generated backgrounds move with a software GPU and on the Canvas 2D
+ * - test mode only, `?motion=force` (design/32): generated backgrounds move with a software GPU and on the Canvas 2D
  *   compositor too, however slowly; without it such a window shows their stills. Refused outside test mode.
  */
 

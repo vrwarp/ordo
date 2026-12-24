@@ -10,7 +10,7 @@ import { LinkCore } from './link-core.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
 /**
- * The link's half of a generated background (design/31 "Screens"): its still is an ordinary picture job that names
+ * The link's half of a generated background (design/32 "Screens"): its still is an ordinary picture job that names
  * the motion slot, the host is told what moves and since when, and nothing at all changes while the feature is off.
  */
 

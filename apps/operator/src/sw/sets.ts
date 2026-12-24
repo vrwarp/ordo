@@ -118,7 +118,14 @@ export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
   const leftOut = (f: string) =>
     COMPACT_LEFT_OUT.some((n) => new RegExp(`(^|/)${n}(-[\\w-]+)?\\.\\w+$`).test(f));
   for (const f of Object.keys(bundle))
-    if (!f.endsWith('.js') && !f.endsWith('.map') && f !== 'sw.js' && !leftOut(f)) out.add(f);
+    if (
+      !f.endsWith('.js') &&
+      !f.endsWith('.map') &&
+      f !== 'sw.js' &&
+      !/(^|\/)decks[-.]/.test(f) &&
+      !leftOut(f)
+    )
+      out.add(f);
   out.add('index.html');
   return [...out].sort();
 }

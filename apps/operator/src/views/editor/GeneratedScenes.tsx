@@ -47,7 +47,7 @@ const Family = (props: { name: string; children: ReactNode }) => (
 );
 
 /**
- * The picker's Generated tab (design/31): the venue's own mixes, then the scenes ordo can draw, by family. Each opens
+ * The picker's Generated tab (design/32): the venue's own mixes, then the scenes ordo can draw, by family. Each opens
  * in the mixer, where it moves and can be used as it is or changed first.
  */
 export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: Media) => void }) {

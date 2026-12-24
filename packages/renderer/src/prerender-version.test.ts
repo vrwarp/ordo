@@ -29,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 const root = new URL('../../../', import.meta.url).pathname;
 const src = join(root, 'packages/renderer/src');
 
-const MOTION = 'a generated background (design/31): a slide only ever draws its still, a file like any other';
+const MOTION = 'a generated background (design/32): a slide only ever draws its still, a file like any other';
 
 /**
  * Files under packages/renderer/src that no picture reads, each with its reason (checked: guards (b) and (c)). Not
@@ -623,9 +623,12 @@ const RECORDED = {
   // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
   // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
   // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
-  // Generated backgrounds (design/31, ADR 0021; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
+  // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
+  // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
+  // never drawn. Every slide stored before draws the same pixels.
+  // Generated backgrounds (design/32, ADR 0023; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
   // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
-  digest: '4fb2bd729b2b7d4693985938ea0cea6fefea439db338a3b708f2ff0c94e654a4',
+  digest: 'ef16ed7534b32db5155ca16cdf7f2a2955a422f8c7e0509af90cec4f071e15b5',
 };
 
 /** The source without comments and layout. */

@@ -1,13 +1,13 @@
-# ADR 0021: Generated backgrounds, first version (0.18.0)
+# ADR 0023: Generated backgrounds, first version (0.18.0)
 
 Status: accepted. Date: 2026-12-24. Accepts the first step of
-[design/31](../design/31-motion-background-generator.md) and departs from it where this record says so. Adds one
+[design/32](../design/32-motion-background-generator.md) and departs from it where this record says so. Adds one
 exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on the GPU".
 
 ## Context
 
 - Design/31 proposed abstract backgrounds that the screens draw themselves in place of a video loop. A prototype
-  (design/31 §12.1, §12.2) settled the look and the speed on the owner's phone, and the owner asked for the first
+  (design/32 §12.1, §12.2) settled the look and the speed on the owner's phone, and the owner asked for the first
   version: choose one of the 74 scenes in the background picker, see it move on the screens, one switch that makes
   every one a still, off by default.
 - The proposal put the drawing into the render worker as WebGPU passes, and the recipe into a fourth media kind with
@@ -42,7 +42,7 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
 6. **Drawn small, shown large.** The layers are drawn at a third of the size in each direction and the last pass at
    full size, about 30 times a second. This is the exception to design/14's one-to-one rule: it scales the
    generator's own soft layers, never text or a picture.
-7. **A venue's own mixes are recipes like the scenes.** The mixer (design/31 §0) starts from a scene, a mix or
+7. **A venue's own mixes are recipes like the scenes.** The mixer (design/32 §0) starts from a scene, a mix or
    nothing and writes the same `GeneratedSpec`. It never changes an item of the library: a changed recipe is a new
    item, because a song elsewhere may use the old one, and its still would no longer be its first moment. An option
    is stored by its name, so a name of the catalogue is kept for good once a version with it is released.
@@ -63,7 +63,7 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
   and why something does not.
 - Not every mix a person can make is good, or light on the graphics card. The guard of point 5 holds for a mix as for
   a scene, and the preview shows sample words over it.
-- Not in this version, and still as design/31 proposes: following the song and the service (§5.7), a brightness floor
+- Not in this version, and still as design/32 proposes: following the song and the service (§5.7), a brightness floor
   for dark text.
-- Measured after the decision, on the presentation PC (NVIDIA T600): at most 5.1 ms a scene (design/31 §0). To be
+- Measured after the decision, on the presentation PC (NVIDIA T600): at most 5.1 ms a scene (design/32 §0). To be
   checked by the owner before it is used in a service: ordo itself with both projectors on, and the look on them.

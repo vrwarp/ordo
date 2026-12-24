@@ -1,5 +1,5 @@
 /**
- * What every part of the program must agree on about a generated background's picture (design/31), apart from the
+ * What every part of the program must agree on about a generated background's picture (design/32), apart from the
  * drawing so that a worker that only places the picture does not carry the shaders.
  */
 

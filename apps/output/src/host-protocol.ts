@@ -184,7 +184,7 @@ export type LinkToMain =
   | { t: 'audio'; cmd: AudioCommand }
   /** Hub clock offset for media scheduling (hub ms = Date.now() + offset). */
   | { t: 'clock'; offset: number }
-  /** The generated backgrounds that move now (design/31); `on` false: the operator wants still pictures only. */
+  /** The generated backgrounds that move now (design/32); `on` false: the operator wants still pictures only. */
   | { t: 'motion'; on: boolean; slots: MotionSlot[] }
   | { t: 'title'; text: string }
   | { t: 'rtc'; m: RtcSignalIn }

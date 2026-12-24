@@ -321,7 +321,7 @@ export type BackgroundScope = 'slide' | 'all';
 
 /**
  * A new background: a picture, a video (`kind: 'video'`, 'Use video as motion background', design/27 §11 item 7)
- * or a generated background (design/31). A `Media` record is one.
+ * or a generated background (design/32). A `Media` record is one.
  */
 export type BackgroundMedia = PictureSize & { kind?: Media['kind']; generated?: Media['generated'] };
 

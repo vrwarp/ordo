@@ -99,7 +99,7 @@ export type ToRender =
   /** B1 pictures (`picture-contract.ts`): a cue's flip on one frame, its armed targets, the flip ring. */
   | ToRenderPicture;
 
-// ---- motion -> render and back (via MessagePort; design/31 "Screens") ----
+// ---- motion -> render and back (via MessagePort; design/32 "Screens") ----
 export type MotionToRender =
   /** One frame of plain MOTION_TEST_RGB: nothing else is sent before the render worker answers that it draws it. */
   | { t: 'test'; frame: VideoFrame }
@@ -277,7 +277,7 @@ export type AssetJob =
       fit: 'contain' | 'cover';
       cueIndex?: number;
       /**
-       * A generated background's still (design/31): the worker answers SRC_SCENE, the still as its base and the
+       * A generated background's still (design/32): the worker answers SRC_SCENE, the still as its base and the
        * motion worker's `slot` drawn over the whole frame while it holds a picture of generation `gen`.
        */
       motion?: { slot: number; gen: number };

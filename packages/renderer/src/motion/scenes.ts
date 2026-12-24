@@ -2,7 +2,7 @@ import type { GeneratedSpec } from '@ordo/domain';
 import { PALETTE } from './palettes.ts';
 
 /**
- * The generated backgrounds the picker offers (design/31 "The first list"). An item keeps its own copy of the
+ * The generated backgrounds the picker offers (design/32 "The first list"). An item keeps its own copy of the
  * recipe (`presetSpec`), so a change here reaches new backgrounds only; `name` finds the item made from a scene.
  */
 export type MotionPreset = {

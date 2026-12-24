@@ -42,7 +42,7 @@ let early: ToRender[] = [];
 let earlyOffers: { layer: number; c: StackContent<ImageBitmap>; meta: OfferMeta }[] = [];
 let linkPort: MessagePort | null = null;
 let assetPort: MessagePort | null = null;
-/** The motion worker's channel (generated backgrounds, design/31), and whether its test frame was drawn right. */
+/** The motion worker's channel (generated backgrounds, design/32), and whether its test frame was drawn right. */
 let motionPort: MessagePort | null = null;
 let motionOk = false;
 /**
@@ -281,7 +281,7 @@ function postMotion(m: RenderToMotion): void {
   }
 }
 
-/** The motion worker's pictures (design/31 "Screens"): none is taken before its test frame was drawn as it is. */
+/** The motion worker's pictures (design/32 "Screens"): none is taken before its test frame was drawn as it is. */
 function attachMotion(port: MessagePort): void {
   try {
     motionPort?.close();

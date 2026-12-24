@@ -2,7 +2,7 @@ import type { GeneratedSpec, Media } from '@ordo/domain';
 import type { Settings } from '@ordo/protocol';
 
 /**
- * What the operator's pages say about generated backgrounds (design/31), without the drawing or the scene list:
+ * What the operator's pages say about generated backgrounds (design/32), without the drawing or the scene list:
  * both load with the picker's Generated tab only.
  */
 

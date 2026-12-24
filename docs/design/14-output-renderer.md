@@ -882,7 +882,7 @@ renderer presents at most `MAX_VIDEO_SLOTS` (4) video slots, two newest frames e
 
 ## Generated backgrounds
 
-A generated background ([design/31](31-motion-background-generator.md) §0, [ADR 0021](../adr/0021-generated-backgrounds.md))
+A generated background ([design/32](32-motion-background-generator.md) §0, [ADR 0023](../adr/0023-generated-backgrounds.md))
 is a picture with a recipe. Its still goes the way of every picture. While `settings.motion.enabled`, the asset worker
 answers its job with a scene instead of a bitmap: the still as the base, and a full-frame plane for frame slot 4, 5 or 6
 (`MOTION_SLOT_FIRST`, `MOTION_SLOTS`; `MAX_VIDEO_SLOTS` is 7), drawn only while a frame of the matching generation is

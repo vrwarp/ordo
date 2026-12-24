@@ -3,7 +3,7 @@ import { MOTION_SLOT_FIRST, MOTION_SLOTS } from '@ordo/renderer/compositor.ts';
 import type { MotionSlot } from './motion-player.ts';
 
 /**
- * Which generated background moves in which renderer slot (design/31 "Screens"): the live one, the next cue's, held
+ * Which generated background moves in which renderer slot (design/32 "Screens"): the live one, the next cue's, held
  * on its first picture, and the one fading out. The link asks before it plans the stills of a sync, so that a still
  * is sent with the slot its motion will come from.
  */

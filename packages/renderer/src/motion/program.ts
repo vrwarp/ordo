@@ -12,7 +12,7 @@ import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
 import type { MotionScene } from './spec.ts';
 
 /**
- * The fragment programs of a generated background (design/31), put together from the options (fields.ts,
+ * The fragment programs of a generated background (design/32), put together from the options (fields.ts,
  * lights.ts, shades.ts, shapes.ts, dusts.ts, finishes.ts). One program draws one layer, named by a key such as
  * `light/horizon`: a picture needs four to eight of them, and pictures that share an option share its program.
  */

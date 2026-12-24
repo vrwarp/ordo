@@ -12,7 +12,7 @@ import {
 } from '@ordo/renderer/motion/index.ts';
 
 /**
- * Draws generated backgrounds for the operator's pages with the engine of the screens (design/31), away from the
+ * Draws generated backgrounds for the operator's pages with the engine of the screens (design/32), away from the
  * page. A worker does one of two things: the still of one recipe ("The still"), after which the page ends it, or the
  * mixer's moving picture ("The mixer") for as long as the mixer is open.
  */

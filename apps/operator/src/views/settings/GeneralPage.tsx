@@ -1,5 +1,6 @@
+import { api } from '@ordo/client';
 import type { MotionSettings } from '@ordo/domain';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, NumberField, Select, TextField } from '../../components/fields.tsx';
 import { saveSettings, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -48,7 +49,7 @@ export function MotionSwitches(props: {
 }
 
 /**
- * Generated backgrounds (`settings.motion`, design/31): saved on the click like the Phones switch, not with the
+ * Generated backgrounds (`settings.motion`, design/32): saved on the click like the Phones switch, not with the
  * page's Save, because the still switch is for the middle of a service.
  */
 export function MotionSection() {
@@ -147,6 +148,7 @@ export function GeneralPage() {
       />
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
       <MotionSection />
+      <BibleKeysCard />
     </div>
   );
 }

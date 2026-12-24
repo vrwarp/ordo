@@ -157,7 +157,7 @@ function stallTolerantClock(): SupervisorClock {
 export class OutputHost {
   /** Track H (H2): the prepare worker while the switch is on. */
   private prepare: PrepareHost | undefined;
-  /** The worker that moves generated backgrounds (design/31), started with the first one. */
+  /** The worker that moves generated backgrounds (design/32), started with the first one. */
   private readonly motion: MotionHost;
   readonly diag: Diagnostics;
   readonly sup: Supervisor;

@@ -1,8 +1,8 @@
-# Design 31: Motion background generator
+# Design 32: Motion background generator
 
 Status: **the first version is built (0.18.0), off by default;** the rest is a proposal. §0 says what
 exists and where it departs from the text below, which is kept as it was proposed.
-[ADR 0021](../adr/0021-generated-backgrounds.md) records the decisions.
+[ADR 0023](../adr/0023-generated-backgrounds.md) records the decisions.
 
 Packages and apps the proposal would touch:
 

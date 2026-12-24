@@ -175,15 +175,25 @@ import { APP_VERSION } from './index.ts';
 // edits with #74's editText and waits for the slide on air, and also drops the import mark (`withoutFitHold`) from
 // the edited box; nothing else of either side changes. The roadmap release's bump to 0.17.0, the last commit of its
 // pull request, covers both.
-// Generated backgrounds (design/31, ADR 0021), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
+// Decks (design/31), recorded on its branch at the UNCHANGED version 0.16.0: schemas.ts adds the optional Slide.secondOf and
+// Presentation.meta.look (`.catch(undefined)`). A 0.16.0 build strips them on a re-save: a second version of a slide loses
+// its note of whose it is, and a deck's look is read from its boxes again; nothing drawn changes. The pull request's one
+// bump, its last commit, covers it: a tab still running 0.16.0 must reload.
+// Everyday editing in Decks (design/31 W13), recorded on its branch at the UNCHANGED version 0.16.0: schemas.ts adds the
+// optional TextRun.link, `link` and `alt` of an object, ImageObject.adjust, Slide.layout and Presentation.meta.layouts and
+// .guides (`.catch(undefined)`). A 0.16.0 build strips them on a re-save: links, descriptions, a picture's brightness and a
+// deck's own layouts are lost there, nothing else. The pull request's one bump, its last commit, covers it.
+// 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
+// only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
+// A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
+// Generated backgrounds (design/32, ADR 0023), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
 // GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
 // ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
 // request's one bump, its last commit, covers it.
-// Rebased on the roadmap release (#76), digest recorded on the merged sources. 0.18.0, not 0.17.0: that number is the
-// roadmap release's own (its follow-up, #77).
+// Rebased on the roadmap release (#76) and on Decks (#78, 0.17.0), digest recorded on the merged sources.
 const RECORDED = {
   version: '0.18.0',
-  digest: '8430a0d5f6259d942cbc5c36f5783a7e0177a4947e2322f6eb935526e26bde5d',
+  digest: '978eba74c76353b9604cf41e95210092c9b764ed623316c4fe7972d6b7132b3d',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

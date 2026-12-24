@@ -24,10 +24,10 @@ export const COMPACT_LAZY: readonly string[] = [];
 export const COMPACT_WORKERS: readonly string[] = ['core.worker', 'thumb.worker'];
 
 /**
- * Files that are not script and that only pages outside the compact path show, by name without the build's hash: a
- * phone does not precache them. The thumbnails of the generated backgrounds (design/31) are the picker's.
+ * Files that are not script and that only pages outside the compact path show, by the start of their name: a phone
+ * does not precache them. The thumbnail sheets of the generated backgrounds (design/32) are the picker's and the mixer's.
  */
-export const COMPACT_LEFT_OUT: readonly string[] = ['generated-scenes'];
+export const COMPACT_LEFT_OUT: readonly string[] = ['generated'];
 
 /**
  * The WordArt warp code (B3; track H's `warpcore` chunk; C3 X2b's outline reader): the painter's glue and core, the

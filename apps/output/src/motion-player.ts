@@ -5,7 +5,7 @@ import { MOTION_START } from '@ordo/renderer/motion/size.ts';
 import { type MotionScene, motionScene } from '@ordo/renderer/motion/spec.ts';
 
 /**
- * What the motion worker does at each animation frame (design/31 "Screens"), apart from the worker so that it can
+ * What the motion worker does at each animation frame (design/32 "Screens"), apart from the worker so that it can
  * be tested without a GPU: which generated background is drawn next, at what time of its own, and when to stop.
  *
  * The rules that keep the words safe:

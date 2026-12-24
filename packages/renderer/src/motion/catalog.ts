@@ -1,5 +1,5 @@
 /**
- * The names of every option of a generated background and the families the mixer lists them in (design/31), without
+ * The names of every option of a generated background and the families the mixer lists them in (design/32), without
  * their drawing: the operator's page loads this, the workers that draw load the options. `catalog.test.ts` holds the
  * two together. An option's key is stored in recipes: it never changes its meaning, and none is taken away.
  */

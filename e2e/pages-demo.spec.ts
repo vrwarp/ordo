@@ -273,7 +273,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
 });
 
 /**
- * Generated backgrounds in the demo (design/31): its hub sends no change messages, so the page itself has to take the
+ * Generated backgrounds in the demo (design/32): its hub sends no change messages, so the page itself has to take the
  * switch it saved: the picker offers the scenes at once, with no reload, and the chosen one is the song's.
  */
 test('the Pages demo: generated backgrounds, switched on and chosen without a reload', async ({ page }) => {

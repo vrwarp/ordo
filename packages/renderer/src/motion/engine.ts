@@ -8,7 +8,7 @@ import { MOTION_DIVIDE, MOTION_HEIGHT, MOTION_WIDTH } from './size.ts';
 import type { MotionScene } from './spec.ts';
 
 /**
- * Draws generated backgrounds (design/31) with WebGL2, in a worker or a page: the layers one over another in
+ * Draws generated backgrounds (design/32) with WebGL2, in a worker or a page: the layers one over another in
  * light (half floats) at a fraction of the size, then the last pass at full size onto the canvas. A frame depends
  * on the scene and the time alone, so any screen draws the same picture at the same time and one that starts late,
  * skips frames or restarts is right at its next frame.
@@ -19,10 +19,10 @@ const PERIODS = [61, 73, 89, 97, 113, 79, 83, 101] as const;
 
 /**
  * How bright and full the picture is, 0 to 1. The first version keeps it fixed, between a verse and a chorus;
- * later it follows the song (design/31 "The swell").
+ * later it follows the song (design/32 "The swell").
  */
 const LEVEL = 0.5;
-/** The most light any part of the picture gives, so white words on it always read (design/31 "Rules"). */
+/** The most light any part of the picture gives, so white words on it always read (design/32 "Rules"). */
 const CEILING = 0.18;
 
 /** How often a grace note may pass, ms, and how many of those times one does. */

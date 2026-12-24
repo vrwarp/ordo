@@ -325,7 +325,7 @@ describe('a chart (track K: ShapeObject.chart, no new field)', () => {
 });
 
 /*
- * A generated background's recipe (design/31, ADR 0021): `Media.generated`, additive. 0.16.1 and older strip it and
+ * A generated background's recipe (design/32, ADR 0023): `Media.generated`, additive. 0.16.1 and older strip it and
  * show the item's still, an ordinary picture.
  */
 describe('Media.generated', () => {

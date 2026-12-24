@@ -1,5 +1,5 @@
 /**
- * Generated backgrounds in the hub (design/31, ADR 0021): the item is an ordinary picture that keeps its recipe, the
+ * Generated backgrounds in the hub (design/32, ADR 0023): the item is an ordinary picture that keeps its recipe, the
  * recipe comes with the upload, and `settings.motion` is a switch that is off by default and reaches the outputs.
  */
 import { readFileSync } from 'node:fs';

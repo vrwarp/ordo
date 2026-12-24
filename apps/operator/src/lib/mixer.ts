@@ -4,7 +4,7 @@ import { PALETTE, PALETTE_GROUPS, paletteName } from '@ordo/renderer/motion/pale
 import { sameRecipe } from './generated.ts';
 
 /**
- * The mixer's rules (design/31 "The mixer"): what a recipe is made of, and what changes with an option so that the
+ * The mixer's rules (design/32 "The mixer"): what a recipe is made of, and what changes with an option so that the
  * result still makes sense. Pure; the page is views/editor/GeneratedMixer.tsx.
  */
 

@@ -1,7 +1,7 @@
 import type { MotionReport, MotionSlot } from './motion-player.ts';
 
 /**
- * The output window's side of the motion worker (design/31 "Screens", ADR 0021; motion.worker.ts). The link says
+ * The output window's side of the motion worker (design/32 "Screens", ADR 0023; motion.worker.ts). The link says
  * which generated backgrounds are wanted (`set`); the worker is started with the first one, gets a channel to each
  * render worker (`renderStarted`), and is stopped when the operator turns the movement off. It is not one of the
  * supervised workers: without it every generated background is its still, so a worker that keeps failing is given up

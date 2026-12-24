@@ -1,5 +1,5 @@
 /**
- * Draws the thumbnails of the generated backgrounds (design/31) for the operator: one sheet of every scene's still in
+ * Draws the thumbnails of the generated backgrounds (design/32) for the operator: one sheet of every scene's still in
  * the list's order for the picker, and one of every layer's options in the catalogue's order for the mixer. Run it
  * after a change of `src/motion` that changes a still, the list or the catalogue, for all sheets or those named.
  * `src/motion/scenes.browser.test.ts` fails when a scene's thumbnail no longer shows it.

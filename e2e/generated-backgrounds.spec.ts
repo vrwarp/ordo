@@ -15,7 +15,7 @@ import { login } from './linkhelpers.ts';
 import { decodePng, type Pixels } from './png.ts';
 
 /**
- * Generated backgrounds (design/31, ADR 0021) from the operator's click to the screen: off on a new hub, switched on
+ * Generated backgrounds (design/32, ADR 0023) from the operator's click to the screen: off on a new hub, switched on
  * in Settings, one scene chosen for a song in the editor, moving on an Audience screen while the words stand still,
  * and one switch that turns it into its still during the service. The screens need `motion=force` here: on a machine
  * without a graphics card a background stays a still.

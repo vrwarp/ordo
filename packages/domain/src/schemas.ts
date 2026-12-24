@@ -1350,7 +1350,7 @@ const MotionOption = z
 const MotionColor = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 /**
- * A generated background (design/31, ADR 0021): the recipe of a picture the screens draw themselves, moving, in
+ * A generated background (design/32, ADR 0023): the recipe of a picture the screens draw themselves, moving, in
  * place of the media item's still. The recipe is whole, not a pointer to a scene of the app's list, so a song keeps
  * its background when a later version changes the list. The item is an ordinary image: its `original` is the
  * recipe's first moment, drawn by the operator's browser. A reader that does not know this field, a screen that
@@ -1789,7 +1789,7 @@ export const PhoneSettings = z.object({
 export type PhoneSettings = z.infer<typeof PhoneSettings>;
 
 /**
- * Generated backgrounds (design/31, design/24 "Feature flags are settings"). `enabled` offers them in the background
+ * Generated backgrounds (design/32, design/24 "Feature flags are settings"). `enabled` offers them in the background
  * picker and lets the screens move them; off by default. `moving` is the still switch: off, every generated
  * background shows its still, at once and also during a service, whichever songs use one.
  */

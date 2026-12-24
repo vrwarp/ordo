@@ -289,7 +289,7 @@ export async function uploadMedia(
     tags?: string[];
     /** The item's name, when it is not the file's (a one-request upload only). */
     name?: string;
-    /** The file is the still of this generated background (design/31): sent whole, its recipe with it. */
+    /** The file is the still of this generated background (design/32): sent whole, its recipe with it. */
     generated?: GeneratedSpec;
     onPhase?: (phase: UploadPhase, frac: number) => void;
     transcodeVideo?: VideoTranscoder;

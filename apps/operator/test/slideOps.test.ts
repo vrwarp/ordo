@@ -516,7 +516,7 @@ describe('replaceBackground: backgroundMediaId (cover-fit, never distorted)', ()
     const one = replaceBackground(q, 's2', { id: 'loop', kind: 'video' }, 'slide');
     expect(sl(one, 's2').backgroundMediaId).toBe('loop');
     expect(sl(one, 's1')).toBe(sl(q, 's1'));
-    // A generated background moves as a background only, so it takes the picture's place the same way (design/31).
+    // A generated background moves as a background only, so it takes the picture's place the same way (design/32).
     const made = { id: 'made', width: 1920, height: 1080, kind: 'image' as const, generated: MADE };
     const g = replaceBackground(q, 's2', made, 'slide');
     expect(g).toEqual(replaceBackground(q, 's2', { ...made, kind: 'video' }, 'slide'));

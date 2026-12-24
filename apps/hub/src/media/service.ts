@@ -85,7 +85,7 @@ export type IngestOpts = {
   isBackground?: boolean;
   tags?: string[];
   loop?: boolean;
-  /** The picture is the still of a generated background (design/31): its recipe, kept on an image only. */
+  /** The picture is the still of a generated background (design/32): its recipe, kept on an image only. */
   generated?: GeneratedSpec;
   checkExtension?: boolean;
   /**

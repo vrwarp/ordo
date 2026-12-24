@@ -6,7 +6,7 @@ import { MOTION_SCENES } from './scenes.ts';
 import type { checkScenes, SceneCheck } from './scenes.page.test-util.ts';
 
 /**
- * Every scene of the picker's list, drawn in headless Chromium by the engine the screens use (design/31): it draws,
+ * Every scene of the picker's list, drawn in headless Chromium by the engine the screens use (design/32): it draws,
  * it is dark enough for words, the same moment is the same picture whatever was drawn before, a minute later it has
  * moved, and its thumbnail shows it.
  */
