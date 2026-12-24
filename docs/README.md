@@ -77,7 +77,7 @@ an ADR.
 | [design/28-mobile.md](design/28-mobile.md)                                   | Phones for the week: library and previews, light edits, capped sessions, readiness, offline, phases P0 to P3                              |
 | [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)       | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings; pictures on since 0.13.0 (ADR 0017) |
 | [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                         | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                        |
-| [design/31-motion-background-generator.md](design/31-motion-background-generator.md) | Proposal, not accepted: abstract motion backgrounds generated on the output's GPU from layers, a palette, energy and a seed; no video file and no loop |
+| [design/31-motion-background-generator.md](design/31-motion-background-generator.md) | Proposal, not accepted: abstract motion backgrounds generated on the output's GPU: layered, never looping, and able to follow the song; a scripture-named preset collection |
 
 ## Glossary
 

@@ -23,9 +23,16 @@ The generator is a fixed stack of layers. A background is a small piece of data:
 on, a palette, an energy level and a seed. Each layer animates on its own period, and the periods
 share no common multiple, so the composition does not visibly repeat during a service.
 
-The picture at any moment depends only on that data and the hub clock. Nothing is simulated from
-one frame to the next. That single rule is what makes it fit ordo: every output draws the same
-picture, a relaunched output rejoins mid-song without a jump, and a test can render any instant.
+The picture at any moment depends only on that data, the hub clock and, if the preset asks for
+it, where the service is. Nothing is simulated from one frame to the next. That single rule is
+what makes it fit ordo: every output draws the same picture, a relaunched output rejoins mid-song
+without a jump, and a test can render any instant.
+
+Replacing video loops is the modest half of the idea. The better half is that a generated
+background sits inside the system that knows the service. It can open up when the chorus arrives,
+let the light cross the sky between the first song and the last, and carry one picture across two
+projectors (§5.7). No purchased loop can do any of that, because a loop does not know what is
+being sung.
 
 ## 2. Why generate instead of play
 
@@ -55,7 +62,8 @@ Goals:
 4. Lyrics stay readable over every preset, at every knob setting, without the operator checking.
 5. No missed frames on the venue PC at 1080p60 (prd/08), with a still as the fallback when the
    GPU cannot afford it.
-6. The same picture on every audience output at the same hub time.
+6. The same picture on every audience output at the same hub time (or, where a venue chooses
+   Panorama, adjoining parts of one picture: §5.7).
 
 Non-goals:
 
@@ -98,17 +106,79 @@ Per-layer settings are few and bounded:
 Each layer also has an opacity and one palette slot it tints from, so layers always agree on
 colour. Field is always on; a background with every other layer off is the plain gradient family.
 
-Presets are named combinations. Examples of what the stack expresses:
+Presets are named combinations of these layers. The rest of this section is about making them worth
+choosing.
 
-| Preset idea      | Layers on                       | Energy |
-| ---------------- | ------------------------------- | ------ |
-| Colour haze      | Field                           | Low    |
-| Rising dust      | Field, Light, Particles         | Low    |
-| Ribbon           | Field, Flow                     | Medium |
-| Concentric       | Field, Geometry (rings)         | Medium |
-| Neon grid        | Field, Geometry (grid), Light   | High   |
-| Cross at dawn    | Field, Light, Symbol            | Low    |
-| Pentecost        | Field, Particles, Symbol        | Medium |
+### 4.1 Art direction
+
+What separates a background from a screensaver is restraint applied consistently. Every shipped
+preset follows six rules, and the shaders are built to make them the easy path:
+
+1. **One light.** A picture has a single light source, and every layer knows where it is. The
+   field glows toward it, particles brighten as they drift near it, a symbol is lit from its side.
+   This costs one shared uniform, and it is what makes separate layers look like one place.
+2. **Darkness is the material.** At least two thirds of the picture stays near the darkest palette
+   colour. Light is spent, not spread.
+3. **Off centre.** The light, the rings and the symbol sit away from the middle, and often outside
+   the frame. The middle belongs to the words.
+4. **Depth.** Far things are small, dim and slow. Near things are large, blurred and few.
+5. **Nothing hurries.** At low energy nothing crosses the screen in under 20 seconds.
+6. **Colour travels through colour.** Palettes blend in a perceptual colour space (OKLab), so blue
+   to gold does not pass through grey.
+
+### 4.2 The first collection
+
+Most catalogue loops are named for what they look like. These are named for an image from
+scripture and designed from it, so choosing one is a decision about the song and not only its
+colour.
+
+| Preset            | From               | What is on the screen                                                                          | Layers                             | Energy   |
+| ----------------- | ------------------ | ---------------------------------------------------------------------------------------------- | ---------------------------------- | -------- |
+| First Light       | Genesis 1:3        | Near black, and one low edge of light whose source is never seen                               | Field, Light                       | Very low |
+| Count the Stars   | Genesis 15:5       | Stars at four depths. More come out as the song grows, until there are too many to count       | Field, Particles                   | Low      |
+| Pillar            | Exodus 13:21       | One tall soft column, off centre: cloud in the pale palettes, fire in the warm ones            | Field, Light, Particles            | Medium   |
+| Still Small Voice | 1 Kings 19:12      | Almost nothing: one tone, fine grain, a single mote of dust                                    | Field, Particles                   | Very low |
+| Still Waters      | Psalm 23:2         | Rings open from a point off screen and pass through one another                                | Field, Geometry (rings)            | Low      |
+| Potter's Wheel    | Jeremiah 18:3-4    | Turning rings of clay, slightly out of true                                                    | Field, Geometry (rings)            | Medium   |
+| Refiner's Fire    | Malachi 3:2-3      | Dark metal with bright seams moving under the surface, and a few embers                        | Field, Flow, Particles             | High     |
+| Mustard Seed      | Matthew 13:31-32   | Points set at the golden angle, the way a seed head grows, slowly opening outward              | Field, Geometry (spiral)           | Low      |
+| The Veil          | Matthew 27:51      | Heavy folds of cloth with light behind them. At the song's peak a seam opens from the top down | Field, Flow, Light                 | Medium   |
+| Wind              | John 3:8           | Dust hanging in the air. A gust crosses, and only what it moves shows that it was there        | Field, Particles                   | Low      |
+| Tongues of Fire   | Acts 2:3           | Many small separate flames, no two moving together                                             | Field, Particles                   | High     |
+| Rose Window       | Cathedral glass    | Panes of colour that stay still while the light behind them moves                              | Field, Light, Geometry (glass)     | Low      |
+
+Plain presets (Colour Haze, Ribbon, Neon Grid) ship beside these for anyone who wants a
+background to be only a background. The collection adds two Geometry patterns to the list above,
+spiral and glass; each is one more distance function.
+
+### 4.3 The cross, found rather than shown
+
+A glowing cross in the middle of the screen competes with the lyrics for the same space, and
+after a few weeks nobody sees it. The Symbol layer can draw one, but the presets prefer to let it
+appear:
+
+- **Crossing.** Two shafts of light on different periods. Now and then they meet at right angles,
+  hold for some seconds and part.
+- **Gap.** Four soft panes with darkness between them. The cross is the part that is not lit.
+- **Alignment.** Among hundreds of drifting stars, a few pass through the shape of a cross. Most
+  people will miss it. Someone will not.
+
+All three stay dim enough to lie behind words, which also solves the placement problem in §7.2.
+
+### 4.4 Pigments, not swatches
+
+Palettes are named after materials, mostly the pigments of illuminated manuscripts, and each is
+three colours: a ground, a body and a light. The values are starting points to be tuned by eye in
+the prototype.
+
+| Palette   | Ground    | Body      | Light     | Suits                              |
+| --------- | --------- | --------- | --------- | ---------------------------------- |
+| Lapis     | `#070B1F` | `#1F3A8A` | `#E0B354` | Any Sunday; Christmas Eve          |
+| Beeswax   | `#120C05` | `#8A5A1F` | `#F6DFA6` | Christmas and Easter (white, gold) |
+| Vigil     | `#0E0718` | `#4B2A6B` | `#C9A9D6` | Advent and Lent (violet)           |
+| Vermilion | `#140604` | `#8C2A12` | `#F2A03D` | Pentecost (red)                    |
+| Verdigris | `#04110E` | `#1F5E50` | `#BFD8B8` | Ordinary Time (green)              |
+| Ash       | `#0B0B0C` | `#3A3A3D` | `#CFC8BC` | Ash Wednesday, Good Friday         |
 
 ## 5. Motion
 
@@ -123,6 +193,9 @@ Presets are named combinations. Examples of what the stack expresses:
   is the right one. There is nothing to rebuild or catch up.
 - **Tests can pin time.** A golden image is the function at a fixed spec and a fixed time.
 - **Preview is honest.** The operator's preview runs the same function on the same clock.
+
+Presets that follow the service (§5.7) add a third input, the live cue. It is already shared by
+every output and already restored on relaunch, so the consequences above still hold.
 
 ### 5.2 Particles without a simulation
 
@@ -166,6 +239,75 @@ many songs have no tempo recorded.
 
 Energy has a ceiling that keeps brightness changes slow (§7.3).
 
+Energy sets the periods, so changing it on a running background would move every phase at once and
+the picture would jump. An edited energy is therefore a new background: on screen it crossfades
+like any other change. What rises and falls during a song is light, never speed (§5.7).
+
+### 5.5 Grace notes
+
+Rarely, something small happens once: a single ember crosses the frame, one ray swells and fades,
+a ring opens where there was none. It is the difference between a texture and a place.
+
+Time is divided into slots of 47 seconds. A hash of the slot's number and the seed decides whether
+that slot has a grace note (about one in three does), which kind, and where. Its brightness starts
+and ends at zero inside the slot. Slot numbers only count up, so unlike the phases this part has no
+period at all, and it is still a function of time: every output shows the same ember.
+
+### 5.6 New every morning
+
+A preset can take its seed from the service date as well as its own number (Lamentations 3:23).
+The same song on the same preset then has a slightly different sky each Sunday, while every
+output, and every rehearsal of that service, sees the same one. An operator who likes a particular
+arrangement can pin it.
+
+`Playlist.serviceDate` is optional, and the copy of the playlist frozen into the live state does
+not carry it today, so the seed would be resolved once at go-live and kept with the live state.
+
+### 5.7 Playing along with the service
+
+These are the ideas a video cannot do. Each is off unless the preset or a setting turns it on, and
+each is independent of the others.
+
+**Swell.** The background opens up with the song. Every slide cue carries its section, and the
+section's label (Verse, Chorus, Bridge, Tag) maps to a level of light: a verse is held back, a
+chorus opens, a bridge goes furthest, a tag settles. On GO the level eases to its new value over
+about 4 seconds going up and 8 coming down. It changes brightness, how many particles are lit and
+how wide the rays spread. It never changes speed. In Count the Stars the chorus fills the sky; in
+The Veil the bridge opens the seam. Sections with labels ordo does not recognise get the middle
+level, so an imported song never misbehaves; it only stays even.
+
+**One sun.** All the songs share one light. It rises low on the left in the first song and has
+crossed to the right by the last, following the position in the playlist. When two backgrounds
+crossfade, the light is in the same place in both, so the room feels like it has a window. Nobody
+will notice it happening. They may notice that the end of the service does not feel like the start.
+
+**Making room.** Drifting particles and ribbons bend around the lyrics as water goes round a
+stone. The slide layer's sprite already has a tight bounding box in the render worker (design/14,
+"Layer stacks and arming"); the box eases from the old slide's to the new one's on each GO. It is
+skipped when the box covers most of the frame, as an imported full-slide picture does.
+
+**Panorama.** Two projectors become two windows onto one larger picture. Each audience output has
+a horizontal offset, so an ember leaves the left screen, passes behind the wall and enters the
+right one a moment later. The gap between the screens is a setting, so the wait is believable. The
+lyrics stay identical on both. This departs from "Identical content" in prd/04 and needs that line
+changed.
+
+**Selah.** One key for prayer. Over about 8 seconds every layer but the field fades and the light
+drops to a third; the same key brings it back. The field is slow enough to read as stillness. The
+picture does not freeze, because a stopped clock would be state.
+
+| Idea        | What it needs beyond §8                                                    | Cost   | Recommendation                  |
+| ----------- | -------------------------------------------------------------------------- | ------ | ------------------------------- |
+| Swell       | The link worker sends a level with each flip; a label-to-level table       | Small  | First: it is the reason to build this |
+| One sun     | The playlist position, sent the same way                                   | Small  | With Swell                      |
+| Panorama    | An offset and gap per output; the prd/04 change                            | Small  | Next, where a venue has two screens |
+| Making room | The slide sprite's box passed to pass G; shader work in Flow and Particles | Medium | Try in the prototype first      |
+| Selah       | A new action, a live-state field, a reducer event, key and Stream Deck     | Medium | Last; ask the worship team      |
+
+Swell and Making room ease from wherever they were when GO was pressed, so for those few seconds
+the render worker does remember one value. An output relaunched in the middle of an ease shows the
+settled picture straight away; it differs from its neighbours for a few seconds at most.
+
 ## 6. Data model
 
 ### 6.1 A generated background is media
@@ -185,10 +327,13 @@ type GeneratorSpec = {
   v: 1;
   preset?: string;            // the curated preset this started from, for display
   seed: number;               // uint32
+  seedFrom?: 'fixed' | 'service'; // 'service' mixes in the service date (§5.6); default 'fixed'
   palette: Rgb[];             // 2 to 4 colours
   energy: number;             // 0..1
   ceiling: number;            // max relative luminance, default 0.18 (§7.1)
   textZone?: Box;             // logical 1920x1080 space; default: none
+  graceNotes?: boolean;       // §5.5
+  follow?: { swell?: boolean; sun?: boolean; makeRoom?: boolean }; // §5.7
   layers: {
     field: FieldLayer;        // always present
     flow?: FlowLayer;
@@ -268,6 +413,13 @@ noise before the picture is quantised, which hides the steps. The noise pattern 
 pixel position and a phase, so it also follows the "function of time" rule. On a stream that is
 compressed, fine grain costs bitrate; the stream look does not show backgrounds, so this does not
 arise at this venue.
+
+### 7.5 Swell stays under the ceiling
+
+Swell (§5.7) works underneath these rules, never around them. The ceiling is applied last, so a
+chorus can fill the picture with light but cannot raise it past the limit the lyrics depend on.
+Its eases are seconds long, far from the flash limit, including when an operator presses GO
+repeatedly.
 
 ## 8. Renderer integration
 
@@ -392,12 +544,14 @@ playlist item works exactly as choosing a video does today.
 | Variation    | A "shuffle" button                         | The seed: same style, different arrangement   |
 | Brightness   | One slider, capped                         | The ceiling (§7.1), downward from the default |
 
+Beside the knobs is one switch, **Follows the song**, for Swell and One sun. It is on in the
+presets designed for it, and turning it off gives an even background.
+
 Layer-level settings (§4) sit behind an "Advanced" disclosure. The expectation is that most
 venues never open it.
 
-Curated palettes can follow the liturgical colours that commercial packs are tagged with: violet
-for Advent and Lent, white and gold for Christmas and Easter, red for Pentecost, green for
-Ordinary Time.
+The palette list is the pigments of §4.4. They line up with the liturgical colours commercial packs
+are tagged with, so the picker can offer the season's palette first.
 
 ### 10.3 Preview and thumbnails
 
@@ -425,6 +579,8 @@ backgrounds. A user may replace an imported background with a generated one afte
 | Each layer and each preset   | Golden images at fixed times in the pinned container (SwiftShader), as for the compositor   |
 | Brightness ceiling           | For every preset at maximum energy, sampled times: no pixel over the ceiling                |
 | Flash limit                  | For every preset at maximum energy: regional mean luminance over time stays under the limit |
+| Swell                        | Section labels to levels, unknown labels included; ceiling and flash checks repeated while GO is pressed rapidly |
+| Grace notes, panorama        | Same slot gives the same note on every output; adjoining windows agree at a shared edge     |
 | Hot path                     | The existing lint rule on the per-frame code                                                |
 | Canvas 2D still              | Unit test of the drawn bitmap; e2e specs see it on every Canvas 2D output                   |
 | Crossfades                   | Compositor fakes: generated to video, to still, to generated; both stacks' passes run       |
@@ -436,12 +592,12 @@ SwiftShader checks correctness, not speed. No figure from CI says anything about
 
 Each phase ends in something the owner can look at and accept or stop.
 
-| Phase | What                                                                                                                              | Gate                                                              |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| G0    | A standalone prototype page, outside the renderer: Field, Particles, Finish, the four knobs, phases as in §5.3, three tiers       | Owner judges the look. Frame times measured on the venue PC       |
-| G1    | Domain kind and schema, clamps, passes G and F in the render worker, the Canvas 2D still, the kill switch, three shipped presets  | Rehearsal with a generated background: zero missed frames         |
-| G2    | Flow, Light, Geometry and Symbol layers; the full preset set; the adjust panel and live thumbnails                                | Presets reviewed against commercial examples by the worship team  |
-| G3    | Parameter morph between two generated backgrounds instead of a crossfade; follow tempo; uploaded symbol masks                     | Each is optional and decided on its own                           |
+| Phase | What | Gate |
+| ----- | ---- | ---- |
+| G0 | A standalone prototype page, outside the renderer: Field, Light, Particles and Finish under the one-light rule, the four knobs, phases (§5.3), grace notes, three tiers. Three presets: First Light, Count the Stars, Pillar. Verse, Chorus and Bridge buttons to feel Swell | Owner judges the look. Frame times measured on the venue PC |
+| G1 | Domain kind and schema, clamps, passes G and F in the render worker, the Canvas 2D still, the kill switch, those three presets | Rehearsal with a generated background: zero missed frames |
+| G2 | Swell and One sun; Flow, Geometry and Symbol layers; the rest of the collection; the adjust panel and live thumbnails | Presets reviewed beside commercial examples by the worship team |
+| G3 | Panorama, Making room, Selah; morph between two generated backgrounds; follow tempo; uploaded symbol masks | Each is optional and decided on its own |
 
 G0 is deliberately throwaway. It answers the two questions that decide whether the rest is worth
 building: does it look good enough to choose over a purchased loop, and can the venue PC afford
@@ -461,6 +617,10 @@ it. If either answer is no, the work stops there at small cost.
    should be on by default in a preset.
 6. **Where the prototype lives** (§12, G0). A page in `apps/demo`, or a file kept out of the
    repository until the look is accepted.
+7. **How far it follows the service** (§5.7). Recommended: Swell and One sun, on by default in the
+   presets designed for them; the other three decided after the prototype.
+8. **The scripture names** (§4.2). Whether the worship team wants presets named and designed this
+   way, and whether any image is wrong for this congregation.
 
 ## 14. Risks
 
@@ -472,6 +632,9 @@ it. If either answer is no, the work stops there at small cost.
 | Per-layer repetition is noticeable              | Undermines the "does not loop" claim                     | Judge in G0; longer periods or a second phase per layer     |
 | Outputs on different GPUs differ slightly       | Two projectors side by side                              | Soft content hides rounding; check by eye at the venue      |
 | `Media` change ripples through hub and importers | More migration work than the feature itself              | Audit readers of `Media.original` before G1 starts          |
+| Swell draws attention to itself                 | The screen starts leading the song                       | Judge in G0 with real songs; slow eases; one switch to turn off |
+| Section labels are missing or odd in imports    | Swell does nothing useful for those songs                | Middle level for unknown labels; the song stays even        |
+| The scripture images turn into kitsch           | Worse than a plain gradient                              | Art direction rules (§4.1); worship team review; plain presets ship too |
 | Scope grows toward a shader editor              | Unbounded GPU cost and support burden                    | Non-goal (§3); fixed shaders, bounded spec                  |
 
 ## 15. Background
@@ -482,3 +645,7 @@ Open Network and others). Their shared advice is what §7 turns into rules: simp
 subtle motion, speed matched to the song, dark and low-detail areas behind text, and no visible
 restart. Those sources are vendors and practitioners; none is a study of reading speed over
 moving backgrounds.
+
+The collection (§4.2), the found cross (§4.3), the pigment palettes (§4.4), grace notes (§5.5) and
+the ideas in §5.7 are original to this proposal. They are design ideas and have not been tried on
+a screen.
