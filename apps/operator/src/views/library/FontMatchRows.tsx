@@ -1,6 +1,7 @@
 import type { Font } from '@ordo/domain';
 import { FONTS_LIVE_MESSAGE } from '@ordo/protocol';
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { JobProgress } from '../../components/JobProgress.tsx';
 import {
   type FontStand,
@@ -40,6 +41,7 @@ export function MissingFonts(props: {
   note?: ReactNode;
   action?: ReactNode;
 }) {
+  const { decks } = useAppMode();
   if (!props.families.length) return null;
   return (
     <KeepFocus className="col" style={{ gap: 8 }} data-missing-fonts>
@@ -59,9 +61,12 @@ export function MissingFonts(props: {
       {props.note}
       <div className="row wrap" style={{ gap: 6 }}>
         {props.action}
-        <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
-          Upload fonts
-        </a>
+        {/* Decks has no Fonts page. */}
+        {!decks && (
+          <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
+            Upload fonts
+          </a>
+        )}
       </div>
     </KeepFocus>
   );

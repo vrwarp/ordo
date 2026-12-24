@@ -3,6 +3,7 @@ import { dressedDeck, parseSectionLabel, type Presentation, SONG_TOOLS_ON, type 
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { midiTriggerBadge, slideMidiTrigger } from '../../components/MidiTriggerPicker.tsx';
 import { Menu } from '../../components/Menu.tsx';
@@ -108,6 +109,8 @@ function SlideItem(props: {
   );
   const hidden = !!props.slide.hidden;
   const dim = hidden ? HIDDEN_DIM : undefined;
+  const { decks } = useAppMode();
+  const hiddenAs = props.slide.secondOf ? `${props.slide.secondOf.by}’s version` : 'Hidden';
   const hasAudio = !!props.slide.audio;
   const midiBadge = midiTriggerBadge(slideMidiTrigger(props.slide), midiPresets);
   const hasMidi = !!midiBadge;
@@ -196,6 +199,12 @@ function SlideItem(props: {
         </span>
         <div className="ed-slide-thumb-wrap">
           {url ? <img src={url} alt="" draggable={false} style={dim} /> : <div className="ph" style={dim} />}
+          {decks && hidden && (
+            <span className="ed-hidden-eye" title={`${hiddenAs}: skipped in the show`} data-hidden-slide>
+              <Icon name="eyeOff" size={20} />
+              <span className={props.slide.secondOf ? undefined : 'sr-only'}>{hiddenAs}</span>
+            </span>
+          )}
           {holder && (
             <span className="ed-lock-tag" data-slide-holder>
               {holder.name || 'Someone'}
@@ -235,13 +244,13 @@ function SlideItem(props: {
             ●<span className="touch-label">Overrides theme</span>
           </span>
         ) : null}
-        {props.slide.hidden ? (
+        {props.slide.hidden && !decks ? (
           <span
             className="tag"
             title="Hidden: Next skips it during the service; a click in the slide grid shows it"
             data-hidden-slide
           >
-            {props.slide.secondOf ? `${props.slide.secondOf.by}’s version` : 'Hidden'}
+            {hiddenAs}
           </span>
         ) : null}
       </div>

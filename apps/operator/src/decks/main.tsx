@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { applyLayout } from '../lib/layout.ts';
 import { installGlobalErrorLog } from '../services/log.ts';
 import '../styles.css';
+import '../views/editor/editorTools.css';
 import '../ipad.css';
 import '../pro-ui.css';
 import './decks.css';

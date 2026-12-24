@@ -2,18 +2,31 @@ import type { Job } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icons.tsx';
-import { useLibrary } from '../state/library.ts';
+import { useJob } from '../services/jobs.ts';
+import { toast } from '../state/toasts.ts';
 import { ImportJobCard, UploadCard, useDocumentImport } from '../views/library/ImportTab.tsx';
 import { openDeckFiles } from './download.ts';
 import { useImporting } from './importing.ts';
-import { type ImportedDeck, importReport } from './importReport.ts';
+import { finishedLine, type ImportedDeck, importReport } from './importReport.ts';
 
 type Started = { id: string; kind: string; title: string };
+
+/** Follows a job as its card does: the hub's announcements, and asking, as one can be missed (the demo makes none). */
+function Follow({ id, onJob }: { id: string; onJob: (job: Job) => void }) {
+  const job = useJob(id);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: told once for each change of the job
+  useEffect(() => {
+    if (job) onJob(job);
+  }, [job]);
+  return null;
+}
 
 /** Imports in progress and what came of them: on the Import page, else in a corner of the page that is open. */
 export function ImportHost() {
   const { waiting, slot } = useImporting();
-  const jobs = useLibrary((s) => s.data.jobs);
+  const [jobs, setJobs] = useState<Record<string, Job>>({});
+  /** Closed while an import still runs: it goes on, and says when it is done. */
+  const [closed, setClosed] = useState(false);
   const [started, setStarted] = useState<Started[]>([]);
   const { uploads, documents } = useDocumentImport(
     { mode: 'native', extendBackgrounds: false },
@@ -23,15 +36,28 @@ export function ImportHost() {
   useEffect(() => {
     if (!waiting.length) return;
     useImporting.setState({ waiting: [] });
+    setClosed(false);
     for (const d of waiting) {
       if (d.decks.length) void openDeckFiles(d.decks, d.folderId);
       if (d.documents.length) void documents(d.documents, d.folderId ? [['folderId', d.folderId]] : []);
     }
   }, [waiting]);
   const total = started.length + uploads.length;
-  if (!total) return null;
   const report = importReport(started, jobs);
-  const busy = report.done.length + report.failed.length < total;
+  const busy = report.ended < total;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the end of a closed import matters
+  useEffect(() => {
+    if (!closed || busy || !started.length) return;
+    // What failed is shown again, with its reason.
+    setClosed(false);
+    if (report.failed.length) return;
+    toast(finishedLine(report.done, total), 'ok');
+    setStarted([]);
+  }, [closed, busy, started.length]);
+  if (!total) return null;
+  const follow = started.map((s) => (
+    <Follow key={s.id} id={s.id} onJob={(job) => setJobs((all) => ({ ...all, [s.id]: job }))} />
+  ));
   const cards = (
     <>
       {total > 1 && <Summary total={total} report={report} />}
@@ -43,18 +69,29 @@ export function ImportHost() {
       ))}
     </>
   );
-  if (slot) return createPortal(cards, slot);
+  if (slot || closed)
+    return (
+      <>
+        {follow}
+        {slot && createPortal(cards, slot)}
+      </>
+    );
   return (
     <section className="import-corner" aria-label="Imports" data-import-corner>
+      {follow}
       <header>
         <b className="grow">
           {busy ? 'Importing' : 'Imported'} {total === 1 ? '1 file' : `${total} files`}
         </b>
-        {!busy && (
-          <button type="button" className="gs-round" aria-label="Close" onClick={() => setStarted([])}>
-            <Icon name="close" size={16} />
-          </button>
-        )}
+        <button
+          type="button"
+          className="gs-round"
+          aria-label="Close"
+          title={busy ? 'Close (the import goes on)' : 'Close'}
+          onClick={() => (busy ? setClosed(true) : setStarted([]))}
+        >
+          <Icon name="close" size={16} />
+        </button>
       </header>
       <div className="import-cards">{cards}</div>
     </section>

@@ -1,3 +1,4 @@
+import { AlignToIcon } from '../../components/AlignIcons.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
@@ -481,14 +482,14 @@ function PlacementSection(ctx: ObjectSectionContext) {
   );
 }
 
-/** The align bar's buttons: where, what it says, its icon. */
-const ALIGNS: readonly [AlignTo, string, string][] = [
-  ['left', 'Align left', '⇤'],
-  ['cx', 'Center horizontally', '⇹'],
-  ['right', 'Align right', '⇥'],
-  ['top', 'Align top', '⤒'],
-  ['cy', 'Center vertically', '⇳'],
-  ['bottom', 'Align bottom', '⤓'],
+/** The align bar's buttons: where, what it says. */
+const ALIGNS: readonly [AlignTo, string][] = [
+  ['left', 'Align left'],
+  ['cx', 'Center horizontally'],
+  ['right', 'Align right'],
+  ['top', 'Align top'],
+  ['cy', 'Center vertically'],
+  ['bottom', 'Align bottom'],
 ];
 
 /**
@@ -499,6 +500,8 @@ function BoxSection(ctx: ObjectSectionContext) {
   const { o, liveLocked, marks, set } = ctx;
   const shapes = useEditorTools().shapes;
   const options = useEditorOptions();
+  // Decks has the slider here, with the rest of the box, in place of the panel's quick row.
+  const { decks } = useAppMode();
   const { area, place } = useSelectionPlacement(ctx);
   const tag = useFieldTag();
   return (
@@ -512,7 +515,7 @@ function BoxSection(ctx: ObjectSectionContext) {
         aria-label="Align to slide"
         data-action={tag('align-to-slide')}
       >
-        {ALIGNS.map(([k, title, icon]) => (
+        {ALIGNS.map(([k, title]) => (
           <button
             key={k}
             type="button"
@@ -522,7 +525,7 @@ function BoxSection(ctx: ObjectSectionContext) {
             aria-label={title}
             onClick={() => place((from) => alignedBox(from, area, k))}
           >
-            {icon}
+            <AlignToIcon to={k} />
           </button>
         ))}
       </div>
@@ -530,8 +533,8 @@ function BoxSection(ctx: ObjectSectionContext) {
         o={o}
         readOnly={liveLocked}
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
-        rotationSlider={options.sliders && !options.panel ? <RotationField {...ctx} /> : undefined}
-        noRotation={options.panel || (options.kindRules && isTable(o))}
+        rotationSlider={options.sliders && (decks || !options.panel) ? <RotationField {...ctx} /> : undefined}
+        noRotation={(options.panel && !decks) || (options.kindRules && isTable(o))}
       />
       {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
       {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
@@ -558,6 +561,10 @@ export function RotationField({ o, slideId, liveLocked, set }: ObjectSectionCont
       write={(rotation, key) => set((x) => ({ ...x, box: { ...x.box, rotation } }), key, 'box')}
     />
   );
+}
+
+function QuickRotation(ctx: ObjectSectionContext) {
+  return useAppMode().decks ? null : <RotationField {...ctx} />;
 }
 
 /** ed1 EO-1: the opacity as a slider field (0..100 %). */
@@ -944,7 +951,7 @@ export const PANEL_SECTIONS: readonly ObjectSection[] = [
     order: O.box + 50,
     applies: (o) => !isLocked(o),
     when: onPanel,
-    Component: RotationField,
+    Component: QuickRotation,
     group: 'quick',
   },
   // EO-2b: the text box's one home per setting, in place of 0.15.0's fine-tune.

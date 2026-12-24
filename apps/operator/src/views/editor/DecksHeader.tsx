@@ -222,6 +222,8 @@ export function DecksHeader(h: DecksHeaderProps) {
         { label: 'Rename', disabled: deckLocked, onSelect: () => title.current?.select() },
         { label: 'Version history', onSelect: h.onHistory },
         { label: 'Deck settings', onSelect: () => h.onDrawer('presentation') },
+        LINE,
+        { label: 'Remove…', disabled: deckLocked, danger: true, onSelect: () => app.remove?.(p.id) },
       ],
     },
     {
