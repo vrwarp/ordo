@@ -570,7 +570,16 @@ const RECORDED = {
   // release's text, warp, glow and GPU upload work), so neither side's digest is the merged sources'. Each side's
   // pixels for what it already stored are as its own entry says; the conflicting files keep both sides' behaviour
   // (#73's optional fields change nothing without them). PRERENDER_VERSION is unchanged. Recorded by the integrator.
-  digest: 'ead9012b676f2fc7ac80fd4ff3547a8f1a3f92daa56efd25cff919e4f412538a',
+  // Judge-40 D on a hinting machine (CI run 51530483735; same pixels where fontconfig asks for no hinting,
+  // PRERENDER_VERSION unchanged): text/warp-core.ts draws a grapheme of an envelope run (Inflate, Wave: drawn in slices)
+  // with `textRendering = 'geometricPrecision'`, so Chromium does not hint it and its fill lies on the glyph outline its
+  // even outline is stroked from (a hinted fill cut a 2 px outline: outline-fx.hinted.browser.test.ts). Where
+  // fontconfig asks for no hinting (this repository's test and harness machines) the draw was already unhinted:
+  // outline-fx.browser.test.ts's measures are unchanged to the pixel, and the golden run reports the same cases and
+  // pixel counts before and after. On a Linux machine whose fontconfig hints (Ubuntu's default, slight), such a
+  // grapheme of a picture stored before draws up to about a pixel apart from a fresh draw; runs drawn whole (affine
+  // presets), path presets and flat text are as before. Recorded on d/outline.
+  digest: 'ffcb4bf9cfa2598a3042abc909909d3e170b134d4a97807d8a68be8a9592bd9b',
 };
 
 /** The source without comments and layout. */
