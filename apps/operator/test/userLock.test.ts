@@ -15,10 +15,14 @@ import {
   LOCK_REFUSAL,
   type LockExempt,
   lockedStayed,
+  lockBadges,
+  lockedBackgroundIds,
   lockGuard,
+  lockToggleOf,
   placeableIds,
   reorderableIds,
   userLockOf,
+  withLock,
 } from '../src/views/editor/ops/userLock.ts';
 
 const white = { r: 255, g: 255, b: 255, a: 1 };
@@ -705,5 +709,90 @@ describe("the build's switches", () => {
     expect(fixedBackground(backdrop)).toBe(BG_FIXED_ON);
     const p = deck(['s1', [locked]]);
     expect(lockGuard(p, patch(p, 's1', 'o', moved))).toBe(OBJECT_LOCK_ON ? LOCK_REFUSAL : undefined);
+  });
+});
+
+describe('the lock writes (item 2 UI: the panel, the menus, Alt+Shift+L, the badge)', () => {
+  const objects = [
+    shape('bgRect', { origin: bg }),
+    text('free'),
+    shape('L', { lock: 'all' }),
+    image('P', { lock: 'position' }),
+    shape('openBg', { origin: bg, lock: 'none' }),
+  ];
+  const lockOf = (os: readonly SlideObject[], id: string) => os.find((o) => o.id === id)?.lock;
+
+  it('lockToggleOf: Unlock when every selected object is locked (either kind), else Lock; none for nothing or off', () => {
+    expect(lockToggleOf(objects, ['L', 'P'], ON)).toBe('unlock');
+    expect(lockToggleOf(objects, ['bgRect'], ON)).toBe('unlock');
+    expect(lockToggleOf(objects, ['free'], ON)).toBe('all');
+    expect(lockToggleOf(objects, ['free', 'L'], ON)).toBe('all');
+    expect(lockToggleOf(objects, ['openBg'], ON)).toBe('all');
+    expect(lockToggleOf(objects, [], ON)).toBeUndefined();
+    expect(lockToggleOf(objects, ['gone'], ON)).toBeUndefined();
+    expect(lockToggleOf(objects, ['L'], OFF)).toBeUndefined();
+  });
+
+  it('withLock Lock / Lock position only: the unlocked members are locked, a locked one keeps its kind', () => {
+    const a = withLock(objects, ['free', 'L', 'P', 'openBg'], 'position', ON);
+    expect(['free', 'L', 'P', 'openBg'].map((id) => lockOf(a, id))).toEqual([
+      'position',
+      'all',
+      'position',
+      'position',
+    ]);
+    const b = withLock(objects, ['free'], 'all', ON);
+    expect(lockOf(b, 'free')).toBe('all');
+    // Nothing else changes, and the same array back when nothing would.
+    expect(b.filter((o) => o.id !== 'free')).toEqual(objects.filter((o) => o.id !== 'free'));
+    expect(withLock(objects, ['L', 'P'], 'all', ON)).toBe(objects);
+  });
+
+  it("withLock Unlock: an object loses the field, an imported background is stored 'none'", () => {
+    const u = withLock(objects, ['L', 'P', 'bgRect', 'free'], 'unlock', ON);
+    expect('lock' in u.find((o) => o.id === 'L')!).toBe(false);
+    expect('lock' in u.find((o) => o.id === 'P')!).toBe(false);
+    expect(lockOf(u, 'bgRect')).toBe('none');
+    expect(userLockOf(u.find((o) => o.id === 'bgRect')!, ON)).toBeUndefined();
+    expect(u.find((o) => o.id === 'free')).toBe(objects[1]);
+  });
+
+  it('a lock write alone passes the guard, and is undone by its opposite', () => {
+    const p = deck(['s1', objects]);
+    const locked = edit(p, 's1', (os) => [...withLock(os, ['free'], 'all', ON)]);
+    expect(lockGuard(p, locked, undefined, ON)).toBeUndefined();
+    const unlocked = edit(locked, 's1', (os) => [
+      ...withLock(os, ['free', 'L', 'P', 'bgRect'], 'unlock', ON),
+    ]);
+    expect(lockGuard(locked, unlocked, undefined, ON)).toBeUndefined();
+  });
+
+  it('off: withLock writes nothing', () => {
+    for (const act of ['all', 'position', 'unlock'] as const)
+      expect(withLock(objects, ['free', 'L', 'bgRect'], act, OFF)).toBe(objects);
+  });
+
+  it('lockedBackgroundIds: the locked role bg objects, bottom first; none off', () => {
+    const two = [shape('w', { origin: bg }), image('pic', { origin: bg }), text('t'), ...objects.slice(4)];
+    expect(lockedBackgroundIds(two, ON)).toEqual(['w', 'pic']);
+    expect(lockedBackgroundIds(objects, ON)).toEqual(['bgRect']);
+    expect(lockedBackgroundIds(objects, OFF)).toEqual([]);
+  });
+
+  it('lockBadges: one per locked object at its top-left corner as drawn, one for the backgrounds; none off', () => {
+    const turned = shape('T', { lock: 'all', box: box(100, 100, 200, 100, 90) });
+    const os = [shape('w', { origin: bg }), image('pic', { origin: bg }), ...objects.slice(1), turned];
+    const badges = lockBadges(os, ON);
+    expect(badges.map((b) => [b.id, b.lock, b.background])).toEqual([
+      ['w', 'all', true],
+      ['L', 'all', false],
+      ['P', 'position', false],
+      ['T', 'all', false],
+    ]);
+    expect(badges[1]).toMatchObject({ x: 100, y: 100 });
+    // Turned a quarter about its centre (200, 150): the top-left corner is at (250, 50).
+    expect(badges[3]!.x).toBeCloseTo(250);
+    expect(badges[3]!.y).toBeCloseTo(50);
+    expect(lockBadges(os, OFF)).toEqual([]);
   });
 });

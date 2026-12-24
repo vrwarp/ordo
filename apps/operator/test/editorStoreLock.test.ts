@@ -14,6 +14,7 @@ import {
   dragSelection,
   findAndReplace,
   groupSelection,
+  lockSelection,
   moveSelection,
   moveSelectionUnits,
   placeSelection,
@@ -22,13 +23,18 @@ import {
   replaceBackgroundWith,
   replaceDeckBackground,
   selectAllOnSlide,
+  setSelectionOpacity,
   transformSelection,
+  unlockBackground,
+  unlockObject,
 } from '../src/views/editor/actions.ts';
 import {
   change,
   openPresentation,
   selectObjects,
+  redo,
   selectSlide,
+  startInlineEditing,
   undo,
   useEditor,
 } from '../src/views/editor/editorStore.ts';
@@ -148,7 +154,8 @@ describe('change() and the lock guard', () => {
   it('off: nothing is refused (0.16.1)', () => {
     change(moved('L'), { tools: OFF });
     expect(o('L')?.box.x).toBe(310);
-    change(moved('L'), 'k');
+    change(moved('L'), { key: 'k', tools: OFF });
+    expect(o('L')?.box.x).toBe(320);
     expect(toasts()).toEqual([]);
   });
 });
@@ -253,5 +260,96 @@ describe('the writers that pass an exemption', () => {
     expect((o('L') as unknown as { text: string }).text).toBe('Locked words');
     expect((o('b') as unknown as { text: string }).text).toBe('Free lines');
     expect(toasts()).toEqual([]);
+  });
+});
+
+describe('the lock actions (item 2 UI)', () => {
+  const ON2 = { objectLock: true, bgFixed: true };
+  it('lockSelection: Lock and Unlock are one undo step each, and the selection is kept', () => {
+    selectObjects(['a', 'b'], 'b');
+    lockSelection('all', undefined, ON);
+    expect([o('a')?.lock, o('b')?.lock]).toEqual(['all', 'all']);
+    expect(st().objectIds).toEqual(['a', 'b']);
+    lockSelection('unlock', undefined, ON);
+    expect(['a', 'b'].map((id) => 'lock' in o(id)!)).toEqual([false, false]);
+    undo(ON2);
+    expect([o('a')?.lock, o('b')?.lock]).toEqual(['all', 'all']);
+    expect(st().objectIds).toEqual(['a', 'b']);
+    undo(ON2);
+    expect([o('a')?.lock, o('b')?.lock]).toEqual([undefined, undefined]);
+    expect(st().canUndo).toBe(false);
+    redo(ON2);
+    expect(o('a')?.lock).toBe('all');
+    expect(toasts()).toEqual([]);
+  });
+  it("'toggle' (Alt+Shift+L): a mixed selection locks its unlocked members; all locked, it unlocks", () => {
+    selectObjects(['a', 'P'], 'a');
+    lockSelection('toggle', undefined, ON);
+    expect([o('a')?.lock, o('P')?.lock]).toEqual(['all', 'position']);
+    lockSelection('toggle', undefined, ON);
+    expect([o('a')?.lock, o('P')?.lock]).toEqual([undefined, undefined]);
+  });
+  it('Lock position only, then the guard: content still changes, the box does not', () => {
+    selectObjects(['b'], 'b');
+    lockSelection('position', undefined, ON);
+    moveSelection(10, 0, ON);
+    expect(o('b')?.box.x).toBe(700);
+    change((p) => updateObject(p, 's1', 'b', (x) => ({ ...x, text: 'New words' }) as SlideObject), {
+      tools: ON,
+    });
+    expect((o('b') as unknown as { text: string }).text).toBe('New words');
+  });
+  it('unlockObject (the badge): unlocks and selects it, one undo step', () => {
+    selectObjects(['a'], 'a');
+    unlockObject('L', ON);
+    expect('lock' in o('L')!).toBe(false);
+    expect(st().objectIds).toEqual(['L']);
+    undo(ON2);
+    expect(o('L')?.lock).toBe('all');
+  });
+  it("unlockBackground: every locked imported background is stored 'none', one step, the bottom one selected", () => {
+    unlockBackground('s1', ON);
+    expect(o('bg')?.lock).toBe('none');
+    expect(st().objectIds).toEqual(['bg']);
+    // Now an ordinary object: it moves.
+    moveSelection(10, 0, ON);
+    expect(o('bg')?.box.x).toBe(10);
+    undo(ON2);
+    undo(ON2);
+    expect(o('bg')?.lock).toBeUndefined();
+    // Locked again, it leaves the selection (a fixed background is never selected).
+    selectObjects(['a'], 'a');
+    unlockBackground('s1', ON);
+    expect(st().objectIds).toEqual(['bg']);
+    lockSelection('all', ['bg'], ON);
+    expect(o('bg')?.lock).toBe('all');
+    expect(st().objectIds).toEqual([]);
+    // Nothing to unlock on a slide without one.
+    const before = st().draft;
+    unlockBackground('s2', ON);
+    expect(st().draft).toBe(before);
+  });
+  it('a Lock is not typed in; Lock position only is', () => {
+    startInlineEditing('L', undefined, undefined, ON);
+    expect(st().inlineEditingId).toBeUndefined();
+    startInlineEditing('b', undefined, undefined, ON);
+    expect(st().inlineEditingId).toBe('b');
+    // Off: as 0.16.1.
+    startInlineEditing('L', undefined, undefined, OFF);
+    expect(st().inlineEditingId).toBe('L');
+  });
+  it("the multi-selection's opacity leaves a Lock as it is", () => {
+    selectObjects(['a', 'L', 'P'], 'a');
+    setSelectionOpacity(['a', 'L', 'P'], 0.5, undefined, ON);
+    expect([o('a')?.opacity, o('L')?.opacity, o('P')?.opacity]).toEqual([0.5, 1, 0.5]);
+    expect(toasts()).toEqual([]);
+  });
+  it('off: no lock is written', () => {
+    selectObjects(['a'], 'a');
+    const before = st().draft;
+    lockSelection('all', undefined, OFF);
+    unlockObject('L', OFF);
+    unlockBackground('s1', OFF);
+    expect(st().draft).toBe(before);
   });
 });

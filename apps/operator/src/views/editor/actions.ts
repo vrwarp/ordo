@@ -128,10 +128,14 @@ import { type EditorTools018, TABLE_TAB_ROW_ON, tools018Of } from './editorTools
 import {
   deletableIds,
   LOCK_REFUSAL,
+  type LockAction,
+  lockedBackgroundIds,
   lockedStayed,
+  lockToggleOf,
   placeableIds,
   reorderableIds,
   userLockOf,
+  withLock,
 } from './ops/userLock.ts';
 import { useToasts } from '../../state/toasts.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
@@ -1309,6 +1313,72 @@ export function groupCommandFor(
   return sel.length === 1 ? 'takeOut' : 'ungroup';
 }
 
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): Lock, Lock position only or Unlock on `ids` of the open slide (default:
+ * the selection), `'toggle'` as Alt+Shift+L and the panel's Lock button do (`lockToggleOf`: Unlock when every one is
+ * locked, else Lock the unlocked ones). One `change()` with no coalescing key, so one undo step; it changes only
+ * `lock`, which the guard passes. The selection is kept (a locked imported background, which is fixed, leaves it).
+ * Nothing under the live lock, or with the switch off.
+ */
+export function lockSelection(
+  action: LockAction | 'toggle',
+  ids?: readonly string[],
+  tools: LockTools = tools018Of(),
+): void {
+  if (!tools.objectLock) return;
+  const slideId = openSlide();
+  const slide = currentSlide();
+  const st = useEditor.getState();
+  const want = ids ?? st.objectIds;
+  if (!slideId || !slide || !want.length) return;
+  const act = action === 'toggle' ? lockToggleOf(slide.objects, want, tools) : action;
+  if (!act) return;
+  const before = st.draft;
+  lockedWrite(() =>
+    change(
+      (p) => updateSlide(p, slideId, (s) => ({ ...s, objects: [...withLock(s.objects, want, act, tools)] })),
+      { tools },
+    ),
+  );
+  const after = useEditor.getState();
+  if (after.draft !== before) selectObjects(after.objectIds, after.objectId, { ...tools018Of(), ...tools });
+}
+
+/** The padlock badge (item 2): unlock `id` (one undo step) and select it. */
+export function unlockObject(id: string, tools: LockTools = tools018Of()): void {
+  const before = useEditor.getState().draft;
+  lockSelection('unlock', [id], tools);
+  if (useEditor.getState().draft !== before) selectObjects([id], id, { ...tools018Of(), ...tools });
+}
+
+/**
+ * "Unlock background" (item 1, with OBJECT_LOCK_ON): every locked imported background of the slide is stored
+ * `lock: 'none'` in one undo step, and the bottom one is selected. Nothing when the slide has none.
+ */
+export function unlockBackground(slideId?: string, tools: LockTools = tools018Of()): void {
+  if (!tools.objectLock) return;
+  const s = useEditor.getState();
+  const id = slideId ?? openSlide();
+  const slide = s.draft && id ? getSlide(s.draft, id) : undefined;
+  if (!id || !slide) return;
+  const bgs = lockedBackgroundIds(slide.objects, tools);
+  if (!bgs.length) return;
+  const before = s.draft;
+  lockedWrite(() =>
+    change(
+      (p) => updateSlide(p, id, (x) => ({ ...x, objects: [...withLock(x.objects, bgs, 'unlock', tools)] })),
+      { tools },
+    ),
+  );
+  if (useEditor.getState().draft !== before && id === useEditor.getState().slideId)
+    selectObjects([bgs[0]!], bgs[0], { ...tools018Of(), ...tools });
+}
+
+/** Whether the open slide has a locked imported background ("Unlock background" applies). */
+export function hasLockedBackground(slide: Slide | undefined, tools: LockTools = tools018Of()): boolean {
+  return !!slide && lockedBackgroundIds(slide.objects, tools).length > 0;
+}
+
 /** 'Ungroup' the selection. */
 export function ungroupSelection(): void {
   onSelection((p, slideId, ids) => ungroup(p, slideId, ids));
@@ -1984,20 +2054,27 @@ export function moveSelectionUnits(
  * ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). A locked object
  * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7).
  */
-export function setSelectionOpacity(ids: readonly string[], opacity: number, key?: string): void {
+export function setSelectionOpacity(
+  ids: readonly string[],
+  opacity: number,
+  key?: string,
+  tools: LockTools = tools018Of(),
+): void {
   const slideId = openSlide();
   if (!slideId) return;
   const v = Math.max(0, Math.min(1, opacity));
+  // Follow-up 0.17.0 item 2: a Lock keeps its own too (Lock position only is content, so it changes).
+  const free = (o: SlideObject) => o.locked !== true && userLockOf(o, tools) !== 'all';
   lockedWrite(() =>
     change(
       (p) =>
         updateSlide(p, slideId, (s) => ({
           ...s,
           objects: s.objects.map((o) =>
-            ids.includes(o.id) && o.locked !== true ? ({ ...o, opacity: v } as SlideObject) : o,
+            ids.includes(o.id) && free(o) ? ({ ...o, opacity: v } as SlideObject) : o,
           ),
         })),
-      key,
+      { key, tools },
     ),
   );
 }

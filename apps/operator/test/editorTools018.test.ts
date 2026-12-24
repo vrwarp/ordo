@@ -43,7 +43,7 @@ describe('0.18 editor switches', () => {
     expect(t.charts).toBe(toolsOf().charts);
     expect(t.insert).toBe(toolsOf().insert);
   });
-  it('the follow-up 0.17.0 lock switches: BG_FIXED_ON ships on (item 1 landed), OBJECT_LOCK_ON off until item 2 lands', () => {
-    expect([sw.BG_FIXED_ON, sw.OBJECT_LOCK_ON]).toEqual([true, false]);
+  it('the follow-up 0.17.0 lock switches: BG_FIXED_ON and OBJECT_LOCK_ON ship on (items 1 and 2 landed)', () => {
+    expect([sw.BG_FIXED_ON, sw.OBJECT_LOCK_ON]).toEqual([true, true]);
   });
 });

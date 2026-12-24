@@ -16,6 +16,7 @@ import {
 } from '@ordo/domain';
 import {
   type ContextMenuEntry,
+  fmtAltShiftShortcut,
   fmtShortcut,
   normalizeContextMenuEntries,
 } from '../../components/ContextMenu.tsx';
@@ -55,6 +56,9 @@ import {
   ungroupSelection,
   groupSelection,
   groupCommandFor,
+  hasLockedBackground,
+  lockSelection,
+  unlockBackground,
 } from './actions.ts';
 import { startCrop } from './CropControl.tsx';
 import {
@@ -92,6 +96,7 @@ import {
 } from './ops/index.ts';
 import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
 import { coversSlide, slideBackground } from './ops/slides.ts';
+import { type UserLock, userLockOf } from './ops/userLock.ts';
 import { writeObject } from './objectWrite.ts';
 import { type AlignTo, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitTable } from './tableFit.ts';
@@ -835,8 +840,97 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
   ]);
 }
 
+/** The labels a Lock (`'all'`) leaves enabled: what copies, selects or opens, and Ungroup (follow-up 0.17.0 item 2). */
+const LOCK_KEEPS = /^(Copy|Paste|Duplicate|Open |Select |Take out of group|Ungroup|Unlock)/;
+/** The labels Lock position only disables: what removes or places the object (z-order and content stay). */
+const POSITION_REFUSES =
+  /^(Cut( table)?$|Delete( table| \d+ objects)?$|Align to slide|Screen placement|Flip)/;
+
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the Lock entry of a selection's menu: "Unlock" when every selected
+ * object is locked, else a "Lock" submenu (Lock, Lock position only; a mixed selection locks its unlocked members).
+ */
+function lockEntry(selected: readonly SlideObject[], args: CanvasContextMenuArgs): ContextMenuEntry {
+  const t = { objectLock: true };
+  const ids = selected.map((o) => o.id);
+  const hint = fmtAltShiftShortcut('L');
+  if (selected.every((o) => userLockOf(o, t)))
+    return {
+      label: 'Unlock',
+      shortcut: hint,
+      disabled: args.readOnly,
+      onSelect: () => lockSelection('unlock', ids, t),
+    };
+  return {
+    kind: 'submenu',
+    label: 'Lock',
+    disabled: args.readOnly,
+    items: [
+      {
+        label: 'Lock',
+        shortcut: hint,
+        disabled: args.readOnly,
+        onSelect: () => lockSelection('all', ids, t),
+      },
+      {
+        label: 'Lock position only',
+        disabled: args.readOnly,
+        onSelect: () => lockSelection('position', ids, t),
+      },
+    ],
+  };
+}
+
+/** An entry (and a submenu's items) disabled. */
+function disabledEntry(e: ContextMenuEntry): ContextMenuEntry {
+  if (e.kind === 'separator' || e.kind === 'label') return e;
+  if (e.kind === 'submenu') return { ...e, disabled: true, items: e.items.map(disabledEntry) };
+  return { ...e, disabled: true };
+}
+
+/**
+ * A selection's menu under its locks: the Lock entry before the inspector entry, and when every selected object is
+ * locked, what the lock refuses disabled (Lock: all but copying, selecting, opening and Unlock; Lock position only:
+ * Cut, Delete, Align, Screen placement and Flip). A mixed selection's actions act on its unlocked members, so nothing
+ * is disabled. The menu as it was with OBJECT_LOCK_ON off.
+ */
+function withLockEntries(
+  entries: ContextMenuEntry[],
+  selected: readonly SlideObject[],
+  args: CanvasContextMenuArgs,
+): ContextMenuEntry[] {
+  if (!args.tools018?.objectLock || !selected.length) return entries;
+  const t = { objectLock: true };
+  const locks = selected.map((o) => userLockOf(o, t));
+  const held: UserLock | undefined = locks.every((l) => l === 'all')
+    ? 'all'
+    : locks.every((l) => l)
+      ? 'position'
+      : undefined;
+  const refuses = (label: string) =>
+    held === 'all' ? !LOCK_KEEPS.test(label) : POSITION_REFUSES.test(label);
+  const out = held
+    ? entries.map((e) =>
+        e.kind !== 'separator' && e.kind !== 'label' && refuses(e.label) ? disabledEntry(e) : e,
+      )
+    : [...entries];
+  const at = out.findIndex(
+    (e) => e.kind !== 'separator' && e.kind !== 'label' && e.label.startsWith('Open '),
+  );
+  const entry = lockEntry(selected, args);
+  if (at < 0) out.push({ kind: 'separator' }, entry);
+  else out.splice(at, 0, entry);
+  return normalizeContextMenuEntries(out);
+}
+
 /** Build the canvas context menu for the current selection (empty canvas, single object, table, multi-select, locked). */
 export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
+  const { slide, objectIds } = args;
+  const selected = slide.objects.filter((o) => objectIds.includes(o.id));
+  return withLockEntries(buildSelectionMenu(args), selected, args);
+}
+
+function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
   const { p, slide, theme, readOnly, objectIds, primaryId } = args;
   const selectedObjs = slide.objects.filter((o) => objectIds.includes(o.id));
   const primary = primaryId ? slide.objects.find((o) => o.id === primaryId) : selectedObjs[0];
@@ -891,6 +985,13 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
         disabled: readOnly,
         onSelect: () => removeSlideBackground(slide.id),
       },
+      // Follow-up 0.17.0 item 1 (with OBJECT_LOCK_ON): a locked imported background is freed here (it is no hit target).
+      !!args.tools018?.objectLock &&
+        hasLockedBackground(slide, { objectLock: true }) && {
+          label: 'Unlock background',
+          disabled: readOnly,
+          onSelect: () => unlockBackground(slide.id, { objectLock: true }),
+        },
       {
         label: slide.hidden ? 'Show slide' : 'Hide slide',
         disabled: readOnly,

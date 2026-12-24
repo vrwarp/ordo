@@ -191,3 +191,61 @@ describe('Select one in the multi-selection panel (MULTI_SELECT_ONE_ON, follow-u
     }
   });
 });
+
+describe('Lock in the multi-selection panel (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', () => {
+  const LOCK_ON = toolsOf({
+    insert: true,
+    shapes: true,
+    effects: true,
+    objectLock: true,
+    options: { multiPanel: true, sliders: true },
+  });
+  const LOCK_OFF = toolsOf({
+    insert: true,
+    shapes: true,
+    effects: true,
+    objectLock: false,
+    options: { multiPanel: true, sliders: true },
+  });
+  const lockAll = (ids: string[], lock: 'all' | 'position') => {
+    const s = useEditor.getState();
+    const draft = {
+      ...s.draft!,
+      sections: s.draft!.sections.map((sec) => ({
+        ...sec,
+        slides: sec.slides.map((sl) => ({
+          ...sl,
+          objects: sl.objects.map((o) => (ids.includes(o.id) ? ({ ...o, lock } as SlideObject) : o)),
+        })),
+      })),
+    };
+    useEditor.setState({ draft });
+    Object.assign(useEditor.getInitialState(), { draft });
+  };
+  beforeEach(() => open(['a', 'b', 'c']));
+
+  it('the Lock button with its menu for every selected object; Unlock when every one is locked', () => {
+    const h = panel(LOCK_ON);
+    expect(h).toMatch(/data-multi-panel[\s\S]*data-lock-control="unlocked"/);
+    expect(h).toContain('Lock options ▾');
+    // Mixed: still Lock (the unlocked members are locked).
+    lockAll(['a'], 'all');
+    expect(panel(LOCK_ON)).toContain('data-lock-control="unlocked"');
+    lockAll(['b', 'c'], 'position');
+    const all = panel(LOCK_ON);
+    expect(all).toContain('data-lock-control="locked"');
+    expect(all).toMatch(/aria-pressed="true"[^>]*data-action="unlock"[^>]*>Unlock</);
+  });
+
+  it('Opacity leaves a Lock out (it keeps its own)', () => {
+    lockAll(['b'], 'all');
+    // a and c (opacity 1) are what the field shows: no longer Mixed.
+    expect(panel(LOCK_ON)).not.toContain('Mixed');
+    expect(panel(LOCK_OFF)).toContain('Mixed');
+  });
+
+  it('off: no Lock control', () => {
+    lockAll(['a', 'b', 'c'], 'all');
+    expect(panel(LOCK_OFF)).not.toContain('data-lock-control');
+  });
+});

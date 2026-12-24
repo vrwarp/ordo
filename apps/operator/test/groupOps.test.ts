@@ -385,14 +385,21 @@ describe('the group ops', () => {
 
   it('reorderObjects moves the selection as one contiguous block in its own order', () => {
     const p = deck(); // bg sh tx pic art
-    expect(ids(reorderObjects(p, 's1', ['sh', 'tx'], 'front'))).toEqual(['bg', 'pic', 'art', 'sh', 'tx']);
-    expect(ids(reorderObjects(p, 's1', ['tx', 'sh'], 'back'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
-    expect(ids(reorderObjects(p, 's1', ['sh', 'tx'], 'forward'))).toEqual(['bg', 'pic', 'sh', 'tx', 'art']);
-    expect(ids(reorderObjects(p, 's1', ['sh', 'tx'], 'backward'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
+    // OBJECT_LOCK_ON off, injected: 0.16.1's stack, the imported background moving as any object (on, it is a
+    // Lock and keeps the bottom: the lock cases below and in editorStoreLock.test.ts).
+    const off = { objectLock: false };
+    const z = (sel: string[], to: Parameters<typeof reorderObjects>[3]) =>
+      reorderObjects(p, 's1', sel, to, off);
+    expect(ids(z(['sh', 'tx'], 'front'))).toEqual(['bg', 'pic', 'art', 'sh', 'tx']);
+    expect(ids(z(['tx', 'sh'], 'back'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
+    expect(ids(z(['sh', 'tx'], 'forward'))).toEqual(['bg', 'pic', 'sh', 'tx', 'art']);
+    expect(ids(z(['sh', 'tx'], 'backward'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
     // A scattered selection is gathered: forward at its top member, backward at its bottom one.
-    expect(ids(reorderObjects(p, 's1', ['bg', 'pic'], 'forward'))).toEqual(['sh', 'tx', 'art', 'bg', 'pic']);
-    expect(ids(reorderObjects(p, 's1', ['sh', 'art'], 'backward'))).toEqual(['sh', 'art', 'bg', 'tx', 'pic']);
-    expect(reorderObjects(p, 's1', ['pic', 'art'], 'front')).toBe(p);
+    expect(ids(z(['bg', 'pic'], 'forward'))).toEqual(['sh', 'tx', 'art', 'bg', 'pic']);
+    expect(ids(z(['sh', 'art'], 'backward'))).toEqual(['sh', 'art', 'bg', 'tx', 'pic']);
+    expect(z(['pic', 'art'], 'front')).toBe(p);
+    // The build (OBJECT_LOCK_ON on): Send to back stops above the locked imported background.
+    expect(ids(reorderObjects(p, 's1', ['tx', 'sh'], 'back'))).toEqual(['bg', 'sh', 'tx', 'pic', 'art']);
     expect(reorderObjects(p, 's1', ['bg'], 'back')).toBe(p);
     expect(reorderObjects(p, 's1', ['art'], 'forward')).toBe(p);
     expect(reorderObjects(p, 's1', ['gone'], 'front')).toBe(p);
@@ -523,7 +530,9 @@ describe('group transform properties', () => {
         const r = duplicateObjects(p, 's1', sel);
         expect(r.ids).toHaveLength(sel.length);
         expect(objs(r.p)).toHaveLength(5 + sel.length);
-        expect(objs(deleteObjects(r.p, 's1', r.ids))).toEqual(objs(p));
+        // OBJECT_LOCK_ON off, injected: a copy of the imported background is deleted as any object (with the
+        // switch on a background's copy stays locked until follow-up 0.17.0 step 9 makes object copies unlocked).
+        expect(objs(deleteObjects(r.p, 's1', r.ids, { objectLock: false }))).toEqual(objs(p));
       }),
       { numRuns: 100 },
     );
@@ -589,7 +598,8 @@ describe('the selection actions (one undo step each)', () => {
     expect(obj(draft(), st.objectId!).type).toBe('text');
     expect(ids(draft()).slice(3, 5)).toEqual(st.objectIds);
     actions.reorderSelection('back');
-    expect(ids(draft()).slice(0, 2)).toEqual(st.objectIds);
+    // Above the locked imported background (OBJECT_LOCK_ON on; off, the bottom: reorderObjects' off case above).
+    expect(ids(draft()).slice(1, 3)).toEqual(st.objectIds);
     actions.ungroupSelection();
     expect(hasGroup(currentObjects())).toBe(false);
     undo();

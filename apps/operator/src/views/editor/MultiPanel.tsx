@@ -6,6 +6,8 @@ import { selectObject, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { objectLabel, SelectionBox } from './GroupPanel.tsx';
 import { gestureKey } from './history.ts';
+import { LockControl } from './LockControl.tsx';
+import { userLockOf } from './ops/userLock.ts';
 import { selectionActionsList } from './objectSections.ts';
 import {
   type AlignTo,
@@ -63,18 +65,22 @@ export function MultiPanel({
   const area = placementArea(draft);
   const units = selectionUnits(objects);
   const ids = objects.map((o) => o.id);
-  // Review editor-7: Opacity applies to the unlocked objects only (a locked one keeps its own).
-  const free = objects.filter((o) => o.locked !== true);
+  const tools = useEditorTools();
+  // Review editor-7: Opacity applies to the unlocked objects only (a locked one keeps its own, and so does a Lock,
+  // follow-up 0.17.0 item 2).
+  const free = objects.filter((o) => o.locked !== true && userLockOf(o, tools) !== 'all');
   const ops = new Set(free.map((o) => o.opacity));
   const mixed = ops.size > 1;
   const [drag, setDrag] = useState<number | undefined>(undefined);
   const primary = objects[objects.length - 1]!;
   const shown = free[free.length - 1] ?? primary;
-  const selectOne = useEditorTools().options?.multiSelectOne === true;
+  const selectOne = tools.options?.multiSelectOne === true;
   return (
     <div className="col multi-panel" style={{ gap: 10 }} data-multi-panel>
       <b>{objects.length} objects</b>
       {selectOne && <MultiSelectOne objects={objects} />}
+      {/* Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): Lock for every selected object; Unlock when all are locked. */}
+      {tools.objectLock && <LockControl objects={objects} disabled={liveLocked} />}
       <section className="col" style={{ gap: 8 }}>
         <h4>Arrange</h4>
         <div className="ed-align-bar" role="group" aria-label="Align to each other">

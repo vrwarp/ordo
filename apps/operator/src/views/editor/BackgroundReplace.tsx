@@ -4,7 +4,14 @@ import { useId, useState } from 'react';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
-import { removeSlideBackground, replaceBackgroundWith, replaceDeckBackground } from './actions.ts';
+import {
+  hasLockedBackground,
+  removeSlideBackground,
+  replaceBackgroundWith,
+  replaceDeckBackground,
+  unlockBackground,
+} from './actions.ts';
+import { useEditorTools } from './editorTools.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import {
   type BackgroundScope,
@@ -150,6 +157,7 @@ export function SlideBackgroundSection({
 }) {
   const [scope, setScope] = useState<BackgroundScope>('slide');
   const [picking, setPicking] = useState(false);
+  const objectLock = useEditorTools().objectLock;
   const cur = slideBackground(p, slide);
   const info = useMediaInfo(cur?.mediaId);
   const count = slidesUsingBackground(p, cur?.mediaId).length;
@@ -168,6 +176,20 @@ export function SlideBackgroundSection({
         onReplace={() => setPicking(true)}
         onRemove={() => !readOnly && removeSlideBackground(slide.id)}
       />
+      {/* Follow-up 0.17.0 item 1 (with OBJECT_LOCK_ON): a locked imported background is freed here too. */}
+      {objectLock && hasLockedBackground(slide, { objectLock }) && (
+        <div className="row">
+          <button
+            type="button"
+            className="small"
+            data-action="unlock-background"
+            disabled={readOnly}
+            onClick={() => unlockBackground(slide.id, { objectLock })}
+          >
+            Unlock background
+          </button>
+        </div>
+      )}
       {picking && (
         <MediaPickerDialog
           title={

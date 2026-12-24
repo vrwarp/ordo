@@ -17,7 +17,7 @@ import { History } from './history.ts';
 import { type MergeConflict, prepareMerge, same, theirsOf } from './merge.ts';
 import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { getSlide } from './ops.ts';
-import { fixedBackground, type LockExempt, lockGuard } from './ops/userLock.ts';
+import { fixedBackground, type LockExempt, lockGuard, userLockOf } from './ops/userLock.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
 
@@ -334,7 +334,15 @@ export function startInlineEditing(
   objectId: string,
   range?: { start: number; end: number; caret?: number },
   cell?: number,
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
 ): void {
+  // Follow-up 0.17.0 item 2: a Lock is not typed in (Enter, a double-click or a cell's edit start nothing).
+  if (tools.objectLock) {
+    const cur = useEditor.getState();
+    const slide = cur.draft?.sections.flatMap((sec) => sec.slides).find((x) => x.id === cur.slideId);
+    const o = slide?.objects.find((x) => x.id === objectId);
+    if (o && userLockOf(o, tools) === 'all') return;
+  }
   const at =
     cell === undefined
       ? { inlineEditingCell: undefined, cellRange: undefined }

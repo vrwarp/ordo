@@ -273,3 +273,91 @@ describe('per-kind rules (EO-6, KIND_RULES_ON)', () => {
     expect(render(obj('locked'), ON)).toMatch(/disabled=""/);
   });
 });
+
+describe('Lock in the options panel (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', () => {
+  beforeAll(async () => {
+    await preloadEditorParts();
+  });
+  const lockTools = (objectLock: boolean) =>
+    toolsOf({
+      insert: true,
+      wordart: true,
+      shapes: true,
+      effects: true,
+      objectLock,
+      options: { panel: true, sliders: true, kindRules: true },
+    });
+  const render = (o: SlideObject, objectLock = true) => {
+    for (const g of GROUP_ORDER) setFoldOpen(o.id, g, true);
+    Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+    return renderToStaticMarkup(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: lockTools(objectLock) },
+        createElement(ObjectPanel, { o, readOnly: false }),
+      ),
+    );
+  };
+  const withLock = (id: string, lock: 'all' | 'position') => ({ ...obj(id), lock }) as SlideObject;
+  /** Whether the input named `label` is rendered disabled. */
+  const inputOff = (h: string, label: string) =>
+    new RegExp(`<input[^>]*disabled=""[^>]*aria-label="${label}"`).test(h);
+  const inputOn = (h: string, label: string) =>
+    new RegExp(`<input(?![^>]*disabled="")[^>]*aria-label="${label}"`).test(h);
+  beforeEach(() => {
+    openPresentation(deck);
+    seed(useEditor, { draft: useEditor.getState().draft!, slideId: 'sl', objectId: undefined });
+    resetPanelFolds();
+  });
+
+  it('the quick row has the Lock toggle and its menu (Lock, Lock position only); no note', () => {
+    const h = render(obj('rect'));
+    expect(h).toMatch(/data-quick-row[\s\S]*data-lock-control="unlocked"/);
+    expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*data-action="lock"[^>]*>Lock<\/button>/);
+    expect(h).toContain('Lock options ▾');
+    expect(h).not.toContain('data-user-lock-note');
+    expect(inputOn(h, 'Opacity')).toBe(true);
+    expect(inputOn(h, 'Rotation')).toBe(true);
+  });
+
+  it('Lock: the note "Locked. Unlock to change it." with Unlock; the toggle reads Unlock; every field read-only', () => {
+    const h = render(withLock('rect', 'all'));
+    expect(h).toMatch(
+      /data-user-lock-note="all"[^>]*>[\s\S]*?Locked\. Unlock to change it\.[\s\S]*?>Unlock<\/button>/,
+    );
+    // The note sits at the top of the notes.
+    expect(h.indexOf('data-user-lock-note')).toBeLessThan(h.indexOf('data-quick-row'));
+    expect(h).toMatch(/data-lock-control="locked"[\s\S]*?aria-pressed="true"[^>]*data-action="unlock"/);
+    expect(inputOff(h, 'Opacity')).toBe(true);
+    expect(inputOff(h, 'Rotation')).toBe(true);
+    expect(h).toMatch(/<fieldset[^>]*disabled=""/);
+    // The Lock and Unlock buttons themselves stay enabled.
+    expect(h).not.toMatch(/<button[^>]*disabled=""[^>]*data-action="unlock"/);
+  });
+
+  it('Lock position only: its note; the box, rotation and flips read-only, the content and look not', () => {
+    const h = render(withLock('rect', 'position'));
+    expect(h).toContain('Position locked. Content can still be changed.');
+    expect(inputOff(h, 'Rotation')).toBe(true);
+    expect(inputOn(h, 'Opacity')).toBe(true);
+    // The only fieldset read-only is the box's (ObjectBoxView: X, Y, W, H); no content or look section is.
+    const off = [...h.matchAll(/<fieldset[^>]*disabled=""[^>]*>([\s\S]*?)<\/fieldset>/g)];
+    expect(off.length).toBe(1);
+    expect(off[0]![1]).toMatch(/aria-label="X"|>X</);
+    expect(render(obj('rect'))).not.toMatch(/<fieldset[^>]*disabled=""/);
+    const t = render(withLock('text', 'position'));
+    // A text box's screen placement buttons are refused, its text is not.
+    expect(t).toMatch(/data-action="[^"]*screen-placement"[\s\S]*?<button[^>]*disabled=""/);
+    expect(t).not.toMatch(/<textarea[^>]*disabled=""/);
+  });
+
+  it('off: no Lock control and no note, even on an object that carries a lock (0.16.1)', () => {
+    for (const lock of ['all', 'position'] as const) {
+      const h = render(withLock('rect', lock), false);
+      expect(h).not.toContain('data-lock-control');
+      expect(h).not.toContain('data-user-lock-note');
+      expect(h).not.toMatch(/disabled=""/);
+      expect(h).toBe(render(obj('rect'), false));
+    }
+  });
+});

@@ -4,7 +4,9 @@ import { ColorPill, PaintPill, type PaintValue } from '../../components/ColorPic
 import { Menu } from '../../components/Menu.tsx';
 import {
   alignSelection,
+  copySelection,
   deleteSelection,
+  lockSelection,
   duplicateSelection,
   pictureToBackground,
   reorderSelection,
@@ -28,6 +30,7 @@ import {
   objectBarFor,
 } from './objectBars.ts';
 import { coversSlide } from './ops/slides.ts';
+import { type UserLock, userLockOf } from './ops/userLock.ts';
 import type { AlignTo } from './placement.ts';
 import { ShapeBarChangeShape } from './editorParts.tsx';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
@@ -79,6 +82,15 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
   const selectedObjs = slide?.objects.filter((x) => objectIds.includes(x.id)) ?? [];
   const grouped = hasGroup(selectedObjs);
   const multi = objectIds.length > 1;
+  // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the selection's lock when every selected object has one (Lock when
+  // all are Locks); a mixed selection's actions act on its unlocked members. Off: undefined.
+  const locks = (selectedObjs.length ? selectedObjs : [o]).map((x) => userLockOf(x, tools));
+  const held: UserLock | undefined = locks.every((l) => l === 'all')
+    ? 'all'
+    : locks.every((l) => l)
+      ? 'position'
+      : undefined;
+  if (held === 'all') return <LockedBar o={o} count={objectIds.length} readOnly={readOnly} />;
 
   const isSong = draft.kind === 'song';
   // A table, a chart or a picture is never the lyric box, whatever `lyricObjectId` names.
@@ -143,6 +155,19 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
         </button>
       )}
       {layerMenu}
+      {held && (
+        <button
+          type="button"
+          className="small ghost"
+          disabled={readOnly}
+          data-action="unlock"
+          title="Unlock"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => lockSelection('unlock')}
+        >
+          Unlock
+        </button>
+      )}
       <button
         type="button"
         className="small ghost ed-fbar-icon"
@@ -154,17 +179,19 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
       >
         ⧉
       </button>
-      <button
-        type="button"
-        className="small ghost danger ed-fbar-icon"
-        disabled={readOnly}
-        aria-label="Delete object"
-        title="Delete (Del)"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => deleteSelection()}
-      >
-        🗑
-      </button>
+      {!held && (
+        <button
+          type="button"
+          className="small ghost danger ed-fbar-icon"
+          disabled={readOnly}
+          aria-label="Delete object"
+          title="Delete (Del)"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => deleteSelection()}
+        >
+          🗑
+        </button>
+      )}
       <span className="ed-fbar-sep" />
       <button
         type="button"
@@ -183,6 +210,7 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
   const base: ObjectBarContext = {
     o,
     off,
+    held,
     readOnly,
     setObj,
     tailActions,
@@ -204,14 +232,57 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
   return <Bar {...ctx} />;
 }
 
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): a Lock (or a selection of Locks) shows only Unlock, Copy and Duplicate.
+ */
+function LockedBar({ o, count, readOnly }: { o: SlideObject; count: number; readOnly: boolean }) {
+  return (
+    <div className="ed-floating-inner" data-locked-bar>
+      <span className="ed-scope-pill">{count > 1 ? `${count} locked` : `${objectLabel(o)} (locked)`}</span>
+      <button
+        type="button"
+        className="small ghost"
+        disabled={readOnly}
+        data-action="unlock"
+        title="Unlock"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => lockSelection('unlock')}
+      >
+        Unlock
+      </button>
+      <button
+        type="button"
+        className="small ghost"
+        aria-label="Copy object"
+        title="Copy (Ctrl+C)"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => void copySelection()}
+      >
+        Copy
+      </button>
+      <button
+        type="button"
+        className="small ghost ed-fbar-icon"
+        disabled={readOnly}
+        aria-label="Duplicate object"
+        title="Duplicate (Ctrl+D)"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => duplicateSelection()}
+      >
+        ⧉
+      </button>
+    </div>
+  );
+}
+
 /** A selection of several objects: aligned to the slide as one block (placement.ts), as the drawer's align bar does. */
-function MultiBar({ readOnly, count, tailActions }: ObjectBarContext) {
+function MultiBar({ readOnly, count, tailActions, held }: ObjectBarContext) {
   return (
     <div className="ed-floating-inner">
       <span className="ed-scope-pill">{count} selected</span>
       <Menu
         label="Align"
-        disabled={readOnly}
+        disabled={readOnly || !!held}
         items={ALIGN_ITEMS.map(([to, label, name]) => ({
           label,
           name,
@@ -350,7 +421,7 @@ function ShapeBar(ctx: ObjectBarContext) {
 }
 
 /** A picture or a video: crop, replace, use as background, loop. */
-function PictureBar({ o, off, setObj, tailActions, draft, slotsFor }: ObjectBarContext) {
+function PictureBar({ o, off, held, setObj, tailActions, draft, slotsFor }: ObjectBarContext) {
   const croppingId = useCropMode((s) => s.objectId);
   const [replacingMedia, setReplacingMedia] = useState(false);
   if (o.type !== 'image') return null;
@@ -375,7 +446,7 @@ function PictureBar({ o, off, setObj, tailActions, draft, slotsFor }: ObjectBarC
         <button
           type="button"
           className="small ghost"
-          disabled={off}
+          disabled={off || !!held}
           onClick={() => pictureToBackground(o.id)}
           title="Move image to slide background"
         >

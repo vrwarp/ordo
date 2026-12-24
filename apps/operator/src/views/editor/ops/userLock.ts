@@ -257,3 +257,112 @@ export function lockGuard(
   }
   return undefined;
 }
+
+/** What a Lock control does to a selection: Lock, Lock position only, or Unlock. */
+export type LockAction = UserLock | 'unlock';
+
+/**
+ * What Alt+Shift+L and the panel's Lock button do with the objects `ids` of `objects` (item 2, "Shortcut"): Unlock
+ * when every one of them is locked (either kind), else Lock (the unlocked ones; `withLock`). Undefined for no object
+ * or with OBJECT_LOCK_ON off.
+ */
+export function lockToggleOf(
+  objects: readonly Member[],
+  ids: readonly string[],
+  tools: LockTools = tools018Of(),
+): LockAction | undefined {
+  if (!tools.objectLock) return undefined;
+  const want = new Set(ids);
+  const sel = objects.filter((o) => want.has(o.id));
+  if (!sel.length) return undefined;
+  return sel.every((o) => userLockOf(o, tools)) ? 'unlock' : 'all';
+}
+
+/**
+ * `objects` with `action` applied to those of `ids` (one write, so one undo step; it changes only `lock`, which the
+ * guard passes):
+ * - Lock and Lock position only lock the members that have no lock; a locked one keeps its kind (a mixed selection
+ *   locks its unlocked members);
+ * - Unlock frees every locked member: an imported background is stored `'none'` (it would be locked again without the
+ *   field), any other object loses the field.
+ *
+ * `objects` itself when nothing changes, and always with OBJECT_LOCK_ON off (no `lock` is written).
+ */
+export function withLock<T extends Member>(
+  objects: readonly T[],
+  ids: readonly string[],
+  action: LockAction,
+  tools: LockTools = tools018Of(),
+): readonly T[] {
+  if (!tools.objectLock) return objects;
+  const want = new Set(ids);
+  let changed = false;
+  const out = objects.map((o) => {
+    if (!want.has(o.id)) return o;
+    const now = userLockOf(o, tools);
+    if (action === 'unlock') {
+      if (!now) return o;
+      changed = true;
+      if (o.origin?.role === 'bg') return { ...o, lock: 'none' as const };
+      const { lock: _l, ...rest } = o;
+      return rest as T;
+    }
+    if (now) return o;
+    changed = true;
+    return { ...o, lock: action };
+  });
+  return changed ? out : objects;
+}
+
+/**
+ * The imported backgrounds of a slide that are locked (role 'bg' with an effective lock), bottom first: what "Unlock
+ * background" frees (item 1). Empty with OBJECT_LOCK_ON off.
+ */
+export function lockedBackgroundIds(objects: readonly Member[], tools: LockTools = tools018Of()): string[] {
+  if (!tools.objectLock) return [];
+  return objects.filter((o) => o.origin?.role === 'bg' && userLockOf(o, tools)).map((o) => o.id);
+}
+
+/** A padlock badge on the canvas (item 2, "Padlock badge"): where it sits (slide px) and what a click on it frees. */
+export interface LockBadge {
+  /** The object it frees; for `background`, the bottom locked background. */
+  readonly id: string;
+  readonly lock: UserLock;
+  /** The object's top-left corner as drawn (its box turned about its centre). */
+  readonly x: number;
+  readonly y: number;
+  /** The slide's locked imported backgrounds, as one badge ("Unlock background"). */
+  readonly background: boolean;
+}
+
+/**
+ * The badges of a slide's user-locked objects, in z order: one per locked object at its top-left corner as drawn, and
+ * one for all its locked imported backgrounds together (a full-bleed frame pair or a white rect with its picture is
+ * one background). Empty with OBJECT_LOCK_ON off.
+ */
+export function lockBadges(
+  objects: readonly Pick<SlideObject, 'id' | 'lock' | 'origin' | 'box'>[],
+  tools: LockTools = tools018Of(),
+): LockBadge[] {
+  if (!tools.objectLock) return [];
+  const out: LockBadge[] = [];
+  let bg = false;
+  for (const o of objects) {
+    const lock = userLockOf(o, tools);
+    if (!lock) continue;
+    const background = o.origin?.role === 'bg';
+    if (background && bg) continue;
+    bg ||= background;
+    const b = o.box;
+    const t = ((b.rotation ?? 0) * Math.PI) / 180;
+    const [cx, cy, hw, hh] = [b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2];
+    out.push({
+      id: o.id,
+      lock,
+      x: cx - hw * Math.cos(t) + hh * Math.sin(t),
+      y: cy - hw * Math.sin(t) - hh * Math.cos(t),
+      background,
+    });
+  }
+  return out;
+}

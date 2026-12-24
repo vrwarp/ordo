@@ -44,6 +44,7 @@ import {
   tryPasteObjectsFromClipboard,
   tryPasteSlidesFromClipboard,
   ungroupSelection,
+  lockSelection,
   selectAllOnSlide,
   groupSelection,
   groupCommandFor,
@@ -51,7 +52,7 @@ import {
   writeLastSlideClip,
   writeLastTableCellClip,
 } from './actions.ts';
-import { selectionShortcut } from './selectionKeys.ts';
+import { lockShortcut, selectionShortcut } from './selectionKeys.ts';
 import { escapeSelection } from './ops/group.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { treatAsSlides } from '../../lib/pptxImport.ts';
@@ -638,6 +639,14 @@ export function EditorView({
         const cmd = cur ? groupCommandFor(cur.objects, st.objectIds) : undefined;
         if (shortcut === 'group' && cmd === 'group') groupSelection();
         else if (shortcut === 'ungroup' && (cmd === 'ungroup' || cmd === 'takeOut')) ungroupSelection();
+        return;
+      }
+      // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): Alt+Shift+L toggles Lock on the selection (selectionKeys.ts).
+      if (
+        lockShortcut(e, { tools, place, inlineEditing: !!st.inlineEditingId, studio: !!studio, readOnly })
+      ) {
+        e.preventDefault();
+        if (st.objectIds.length) lockSelection('toggle');
         return;
       }
 

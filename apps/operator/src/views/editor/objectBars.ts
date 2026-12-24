@@ -37,6 +37,11 @@ export interface ObjectBarContext {
   /** How many objects are selected (the multi-object bar's count). */
   readonly count: number;
   /**
+   * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): Lock position only on every selected object (the position tools are
+   * left out; a Lock shows its own bar). Undefined otherwise and with the switch off.
+   */
+  readonly held?: 'all' | 'position';
+  /**
    * The registered actions of a kind of bar (track I's slot registry, `registerBarAction`), placed before the
    * tail actions; nothing with track I off. Optional so a bar rendered on its own (a test) needs none.
    */

@@ -38,7 +38,7 @@ export const GROUP_CMD_ON = true;
 export const GROUP_INSIDE_ON = true;
 export const GROUP_SCALE_ON = true;
 export const BG_FIXED_ON = true;
-export const OBJECT_LOCK_ON = false;
+export const OBJECT_LOCK_ON = true;
 
 /** The 0.18 switches as fields of `EditorTools`. */
 export interface EditorTools018 {

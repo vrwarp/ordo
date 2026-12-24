@@ -86,9 +86,11 @@ import {
   tabCell,
   transformSelection,
   typeText,
+  unlockBackground,
+  unlockObject,
 } from './actions.ts';
 import { updateObject } from './ops.ts';
-import { heldIds } from './ops/userLock.ts';
+import { heldIds, type LockBadge, lockBadges, userLockOf } from './ops/userLock.ts';
 import {
   boxFromCorner,
   clickSelection,
@@ -904,6 +906,102 @@ function ObjectNode(props: {
   );
 }
 
+/** The padlock badge's size on screen (px), and its hit target's under a coarse pointer. */
+export const USER_LOCK_BADGE_PX = 20;
+export const USER_LOCK_BADGE_TOUCH_PX = 44;
+
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the padlock badge of a user-locked object, drawn on the handles (never
+ * in the object's cache, unlike the amber `drawLockBadge` of imported art): a closed padlock for Lock, with a small
+ * move-arrows mark for Lock position only. 20 screen px at the node's origin (the object's top-left corner).
+ */
+export function drawUserLockBadge(
+  ctx: CanvasRenderingContext2D,
+  b: Pick<LockBadge, 'lock'>,
+  scale: number,
+): void {
+  const s = USER_LOCK_BADGE_PX / scale;
+  ctx.save();
+  ctx.fillStyle = 'rgba(17, 24, 39, 0.85)';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, s, s, s * 0.25);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.fillStyle = '#fff';
+  ctx.lineWidth = s * 0.09;
+  // The shackle and the body.
+  ctx.beginPath();
+  ctx.arc(s * 0.5, s * 0.42, s * 0.17, Math.PI, 0);
+  ctx.stroke();
+  ctx.fillRect(s * 0.28, s * 0.42, s * 0.44, s * 0.36);
+  if (b.lock === 'position') {
+    // Move arrows: a small cross in the body.
+    ctx.strokeStyle = 'rgba(17, 24, 39, 0.95)';
+    ctx.lineWidth = s * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.34, s * 0.6);
+    ctx.lineTo(s * 0.66, s * 0.6);
+    ctx.moveTo(s * 0.5, s * 0.46);
+    ctx.lineTo(s * 0.5, s * 0.74);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The accessible name of a badge's button. */
+export function userLockBadgeName(b: Pick<LockBadge, 'lock' | 'background'>): string {
+  if (b.background) return 'Unlock background';
+  return b.lock === 'position' ? 'Unlock position' : 'Unlock';
+}
+
+/** A badge's hit target over the stage: a click or a tap unlocks the object (one undo step) and selects it. */
+function UserLockBadgeButton({
+  b,
+  scale,
+  coarse,
+  disabled,
+  stage,
+}: {
+  b: LockBadge;
+  scale: number;
+  coarse: boolean;
+  disabled: boolean;
+  stage: { w: number; h: number };
+}) {
+  const hit = coarse ? USER_LOCK_BADGE_TOUCH_PX : USER_LOCK_BADGE_PX;
+  const pad = (hit - USER_LOCK_BADGE_PX) / 2;
+  const left = Math.max(0, Math.min(stage.w - hit, b.x * scale - pad));
+  const top = Math.max(0, Math.min(stage.h - hit, b.y * scale - pad));
+  return (
+    <button
+      type="button"
+      className="ed-user-lock-badge"
+      data-user-lock-badge={b.lock}
+      aria-label={userLockBadgeName(b)}
+      title="Locked: click to unlock"
+      disabled={disabled}
+      style={{
+        position: 'absolute',
+        left,
+        top,
+        width: hit,
+        height: hit,
+        padding: 0,
+        border: 0,
+        background: 'transparent',
+        cursor: 'pointer',
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (b.background) unlockBackground();
+        else unlockObject(b.id);
+      }}
+    />
+  );
+}
+
 /** The inline editor's caret blink (ms per phase). */
 const CARET_BLINK_MS = 530;
 
@@ -1212,6 +1310,13 @@ export function SlideCanvas(props: {
   );
   // A selection the lock keeps whole in place shows its frame with no handles.
   const heldSel = selected.length > 0 && selected.every((o) => held.has(o.id));
+  // The padlock badges (clickable, editor only) and what the adjust handles may change: not a Lock.
+  const badges = useMemo(() => lockBadges(drawn.objects, { objectLock: lockOn }), [drawn.objects, lockOn]);
+  const adjustable = useMemo(
+    () =>
+      lockOn ? drawn.objects.filter((o) => userLockOf(o, { objectLock: true }) !== 'all') : drawn.objects,
+    [drawn.objects, lockOn],
+  );
   const lockedSel = selected.some(isLocked);
   // Tables do not turn in the editor (PowerPoint does not turn them; a stored turn is kept and drawn).
   const tableSel = selected.some(isTable);
@@ -1919,7 +2024,17 @@ export function SlideCanvas(props: {
         anchorStroke="#3b82f6"
       />
       {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
-      <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+      <AdjustHandles objects={adjustable} scale={scale} readOnly={props.readOnly} />
+      {badges.map((b) => (
+        <Shape
+          key={`lock:${b.id}`}
+          name="user-lock-badge"
+          x={b.x}
+          y={b.y}
+          listening={false}
+          sceneFunc={(context) => drawUserLockBadge(context._context as CanvasRenderingContext2D, b, scale)}
+        />
+      ))}
       {outline && (
         <Rect
           name="group-outline"
@@ -2001,6 +2116,17 @@ export function SlideCanvas(props: {
             coarse={coarse}
           />
         )}
+        {/* Follow-up 0.17.0 item 2: each badge's hit target, over the stage (its name and tooltip; 44 px on touch). */}
+        {badges.map((b) => (
+          <UserLockBadgeButton
+            key={`lock:${b.id}`}
+            b={b}
+            scale={scale}
+            coarse={coarse}
+            disabled={props.readOnly}
+            stage={size}
+          />
+        ))}
         {!props.hasExternalTextEditor && backing && (
           <CanvasBackingTextEditor
             obj={backing.view}
