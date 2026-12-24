@@ -50,4 +50,20 @@ describe('hotfixedSections', () => {
     expect(out[0]!.slides[0]!.id).toBe('sl');
     expect(textOf(out).style).toEqual(textOf(stored.sections).style);
   });
+
+  it('drops the import mark (fitHold, 0.16.0 N4) from a fixed box, as the live state does, and keeps it elsewhere', () => {
+    const held = (text: string) => {
+      const p = pres(text);
+      const o = textOf(p.sections);
+      return pres(text, { style: { ...o.style, autofit: 'shrink', fitHold: true } });
+    };
+    const out = textOf(hotfixedSections(held('one\ntwo'), pres('one\ntoo'))!);
+    expect(out.text).toBe('one\ntoo');
+    expect(out.style.fitHold).toBeUndefined();
+    expect(out.style.autofit).toBe('shrink');
+    // no word changed: nothing is saved and the stored box keeps its mark
+    const same = held('one\ntwo');
+    expect(hotfixedSections(same, pres('one\ntwo'))).toBeNull();
+    expect(textOf(same.sections).style.fitHold).toBe(true);
+  });
 });
