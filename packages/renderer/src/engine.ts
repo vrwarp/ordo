@@ -590,7 +590,22 @@ export class RenderEngine {
    * its pictures GPU images, closing the memory bitmaps), before it is scaled or offered.
    */
   adopt(c: StackContent<ImageBitmap>): void {
-    this.compositor?.adopt?.(c);
+    // close-016 hold: content that no flip due on the next frame shows is copied after that flip's frame (`Compositor.adopt`).
+    let later = this.flipComing();
+    if (later) for (const l of this.layers) if (l.flipShowsKey(c.key)) later = false;
+    this.compositor?.adopt?.(c, later);
+  }
+
+  /**
+   * close-016 hold: whether a flip (a layer's or a stand-in's) is due on the next frame. Upload work for other content
+   * waits while one is (`adopt`, `copyPending`): the flip's frame is drawn on its vsync, not after a picture's upload.
+   */
+  private flipComing(): boolean {
+    /* @hot */
+    const now = this.hubNow();
+    const frameMs = this.clock.frameMs;
+    for (let i = 0; i < this.layers.length; i++) if (this.layers[i]!.flipComing(now, frameMs)) return true;
+    return false;
   }
 
   /** close-016 leak: fence the GPU work that made `b` on another canvas of this thread (`Compositor.fenceOn`). */
@@ -742,7 +757,8 @@ export class RenderEngine {
     // close-016 leak: a picture that arrived while the uploader was busy is copied to the GPU now if it is ready (one a
     // frame, outside the frame's checkpoint).
     // close-016 leak check: a lost GPU put the memory bitmaps back in place of its copies: the frame is drawn again.
-    if (this.compositor?.copyPending?.(this.inputs)) this.drawnBy = null;
+    // close-016 hold: while a flip is due, only what that flip shows is copied (`Compositor.copyPending`).
+    if (this.compositor?.copyPending?.(this.inputs, this.flipComing())) this.drawnBy = null;
     const cp = g !== undefined && this.checkpointIfFlips();
     this.tickFrame(now, frameMs);
     const c = this.compositor;
