@@ -80,23 +80,26 @@ Non-goals:
 
 ## 4. The layer stack
 
-Seven layer types, always composited in this order. A background turns each one on or off.
+Eight layer types, always composited in this order. A background turns each one on or off. Order
+matters: a layer that darkens or reveals acts only on what is beneath it (§4.5).
 
-| # | Layer     | Family it covers          | How it is drawn                                                    | Blend    |
-| - | --------- | ------------------------- | ------------------------------------------------------------------ | -------- |
-| 1 | Field     | Gradients, colour haze    | Low-frequency noise, warped by a second noise, mapped to palette   | Replace  |
-| 2 | Flow      | Fluid waves, ribbons      | Soft bands displaced by summed sines and noise                     | Screen   |
-| 3 | Light     | Rays, leaks, flares       | Radial or directional streaks from a point, noise along the angle  | Add      |
-| 4 | Geometry  | Circles, grids, triangles | Distance functions: concentric rings, a grid, a tiling; soft edges | Add      |
-| 5 | Particles | Particles, bokeh          | One soft disc per grid cell, position hashed from the cell (§5.2)  | Add      |
-| 6 | Symbol    | Cross and other imagery   | A distance field of the symbol: soft fill, glow, light from behind | Add      |
-| 7 | Finish    | All                       | Brightness ceiling, text zone, vignette, grain (§7)                | Final    |
+| # | Layer     | Family it covers          | How it is drawn                                                    | Combines by       |
+| - | --------- | ------------------------- | ------------------------------------------------------------------ | ----------------- |
+| 1 | Field     | Gradients, colour haze    | Low-frequency noise, warped by a second noise, mapped to palette   | Replace           |
+| 2 | Flow      | Fluid waves, ribbons      | Soft bands displaced by summed sines and noise                     | Screen, multiply  |
+| 3 | Light     | Rays, leaks, flares       | Radial or directional streaks from a point, noise along the angle  | Add, reveal       |
+| 4 | Shade     | Shadow over all of them   | A slow shadow pattern: cloud, folds or a window lattice            | Multiply, burn    |
+| 5 | Geometry  | Circles, grids, triangles | Distance functions: concentric rings, a grid, a tiling; soft edges | Add, multiply     |
+| 6 | Particles | Particles, bokeh          | One soft disc per grid cell, position hashed from the cell (§5.2)  | Add, reveal       |
+| 7 | Symbol    | Cross and other imagery   | A distance field of the symbol: soft fill, glow, light from behind | Add, multiply     |
+| 8 | Finish    | All                       | Brightness ceiling, text zone, vignette, grain (§7)                | Final             |
 
 Per-layer settings are few and bounded:
 
 - **Field:** scale, warp amount, drift direction, how many palette stops it uses.
 - **Flow:** band count, width, amplitude, direction.
 - **Light:** origin (a point, may be off-screen), spread, ray count, softness.
+- **Shade:** pattern (cloud, folds, lattice), scale, depth, drift direction.
 - **Geometry:** pattern (rings, grid, triangles), scale, line weight, rotation rate.
 - **Particles:** density, size range, depth blur, drift direction, stretch.
 - **Symbol:** which symbol, position, size, glow radius. Built-in symbols first: a Latin cross and
@@ -140,12 +143,13 @@ colour.
 | Still Small Voice | 1 Kings 19:12      | Almost nothing: one tone, fine grain, a single mote of dust                                    | Field, Particles                   | Very low |
 | Still Waters      | Psalm 23:2         | Rings open from a point off screen and pass through one another                                | Field, Geometry (rings)            | Low      |
 | Potter's Wheel    | Jeremiah 18:3-4    | Turning rings of clay, slightly out of true                                                    | Field, Geometry (rings)            | Medium   |
-| Refiner's Fire    | Malachi 3:2-3      | Dark metal with bright seams moving under the surface, and a few embers                        | Field, Flow, Particles             | High     |
+| Refiner's Fire    | Malachi 3:2-3      | Dark metal with bright seams moving under the surface, and a few embers                        | Field, Flow, Shade, Particles      | High     |
 | Mustard Seed      | Matthew 13:31-32   | Points set at the golden angle, the way a seed head grows, slowly opening outward              | Field, Geometry (spiral)           | Low      |
-| The Veil          | Matthew 27:51      | Heavy folds of cloth with light behind them. At the song's peak a seam opens from the top down | Field, Flow, Light                 | Medium   |
+| The Veil          | Matthew 27:51      | Heavy folds of cloth with light behind them. At the song's peak a seam opens from the top down | Field, Light, Shade (folds)        | Medium   |
 | Wind              | John 3:8           | Dust hanging in the air. A gust crosses, and only what it moves shows that it was there        | Field, Particles                   | Low      |
 | Tongues of Fire   | Acts 2:3           | Many small separate flames, no two moving together                                             | Field, Particles                   | High     |
 | Rose Window       | Cathedral glass    | Panes of colour that stay still while the light behind them moves                              | Field, Light, Geometry (glass)     | Low      |
+| Sea of Glass      | Revelation 15:2    | A still horizon, with fire above it and the same fire, dimmer and softer, below                | Field, Light, Particles            | Low      |
 
 Plain presets (Colour Haze, Ribbon, Neon Grid) ship beside these for anyone who wants a
 background to be only a background. The collection adds two Geometry patterns to the list above,
@@ -163,7 +167,10 @@ appear:
 - **Alignment.** Among hundreds of drifting stars, a few pass through the shape of a cross. Most
   people will miss it. Someone will not.
 
-All three stay dim enough to lie behind words, which also solves the placement problem in §7.2.
+- **Shadow.** The Shade layer's lattice is a window frame. Its bars fall across the light as a
+  shadow, and where two of them meet there is a cross.
+
+All four stay dim enough to lie behind words, which also solves the placement problem in §7.2.
 
 ### 4.4 Pigments, not swatches
 
@@ -179,6 +186,62 @@ the prototype.
 | Vermilion | `#140604` | `#8C2A12` | `#F2A03D` | Pentecost (red)                    |
 | Verdigris | `#04110E` | `#1F5E50` | `#BFD8B8` | Ordinary Time (green)              |
 | Ash       | `#0B0B0C` | `#3A3A3D` | `#CFC8BC` | Ash Wednesday, Good Friday         |
+
+### 4.5 Taking light away
+
+If every layer adds light, a picture with four layers on is a pale haze, and the brightness
+ceiling then flattens what is left. Painters and lighting designers work the other way as well:
+they put shadow in. So layers combine in five ways, not one.
+
+| Mode         | What it does                                               | Where it earns its place                                                                          |
+| ------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Add**      | Light on top of light                                      | Rays, stars, embers                                                                               |
+| **Screen**   | Adds, but levels off instead of blowing out                | Ribbons that overlap                                                                              |
+| **Multiply** | Shadow: darkens what is beneath and keeps its hue          | Folds in The Veil, grooves in Potter's Wheel, lead lines in Rose Window, cloud passing over light |
+| **Burn**     | Shadow that also deepens colour and swallows the darks     | Refiner's Fire: dark metal closing over bright seams                                              |
+| **Reveal**   | Brightens only what is already lit; black stays black      | Dust that can be seen only inside the beam: Pillar, First Light                                   |
+
+**Multiply is the workhorse; burn is the spice.** On the Lapis body colour `#1F3A8A`, an 80 % grey
+multiplies to `#192E6E`, the same blue in shadow. The same grey burns to `#00096D`: just as deep a
+blue, with its red gone and its green nearly gone. That is rich over something bright, but over a
+ground as dark as ours most of the picture goes to black. A background may use burn once, in the
+Shade layer only. (Both figures are worked on the hex values as a paint program would; §8.6 has the
+renderer's version.)
+
+**Reveal** is a simplified colour dodge, `below x (1 + strength x light)`. It is how dust in a
+sunbeam behaves, and it makes the one-light rule (§4.1) visible.
+
+**Shadow is also the better Swell.** Under a brightness ceiling there is little room to add light
+when the chorus comes, but there is always room to lift a shadow. Presets with a Shade layer open
+up mostly by thinning it (§5.7).
+
+What is left out, and why:
+
+| Effect                         | Why not                                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invert, on the picture         | The Lapis ground `#070B1F` becomes `#F8F4E0`, near white behind white lyrics. It leaves the palette, and switching it on or off is a flash                     |
+| Difference, exclusion          | Partial inversions: they make colours nobody chose                                                                                                            |
+| Subtract                       | Clips to flat black holes and shifts hue (take blue from white and it turns yellow). Multiply gives the shadow without either                                 |
+| Reflect, as a blend mode       | Blows highlights out, and the ceiling would flatten them again. Reveal covers the useful part                                                                 |
+| Overlay, soft light            | Good modes, but they must read the picture beneath as burn does (§8.6), for a look that multiply and reveal together come close to. Revisit after the prototype |
+
+Invert does have one good use: **invert the shape, never the picture.** Any Geometry or Symbol
+shape can be turned inside out, so it is the opening and not the object. The Gap cross in §4.3 is
+exactly that.
+
+### 4.6 Mirrors and folds
+
+Reflection in the everyday sense is not a way of combining layers. It bends the space they are
+drawn in, before they are drawn, so it applies to all of them at once and costs almost nothing.
+
+- **Mirror.** Below a horizon line the picture is drawn upside down, dimmer, softer and gently
+  rippled, as on still water. This is Sea of Glass, and an option on Still Waters. The light is
+  mirrored with everything else, as it should be.
+- **Fold.** The frame is folded into equal wedges round a point, 6 to 12 of them, giving the
+  symmetry of a rose window. A fold that turns is a kaleidoscope and pulls the eye, so folds hold
+  still and only the light moves. Rose Window is the only preset that uses it.
+
+The Finish layer is never mirrored or folded: the text zone and the ceiling stay where they are.
 
 ## 5. Motion
 
@@ -272,7 +335,7 @@ each is independent of the others.
 section's label (Verse, Chorus, Bridge, Tag) maps to a level of light: a verse is held back, a
 chorus opens, a bridge goes furthest, a tag settles. On GO the level eases to its new value over
 about 4 seconds going up and 8 coming down. It changes brightness, how many particles are lit and
-how wide the rays spread. It never changes speed. In Count the Stars the chorus fills the sky; in
+how wide the rays spread, and it thins the Shade layer if there is one. It never changes speed. In Count the Stars the chorus fills the sky; in
 The Veil the bridge opens the seam. Sections with labels ordo does not recognise get the middle
 level, so an imported song never misbehaves; it only stays even.
 
@@ -332,18 +395,23 @@ type GeneratorSpec = {
   energy: number;             // 0..1
   ceiling: number;            // max relative luminance, default 0.18 (§7.1)
   textZone?: Box;             // logical 1920x1080 space; default: none
+  space?: { kind: 'mirror'; horizon: number } | { kind: 'fold'; wedges: number }; // §4.6
   graceNotes?: boolean;       // §5.5
   follow?: { swell?: boolean; sun?: boolean; makeRoom?: boolean }; // §5.7
   layers: {
     field: FieldLayer;        // always present
     flow?: FlowLayer;
     light?: LightLayer;
+    shade?: ShadeLayer;
     geometry?: GeometryLayer;
     particles?: ParticleLayer;
     symbol?: SymbolLayer;
   };
 };
 ```
+
+Each layer that has a choice carries a `blend` from its own short list in §4, and Geometry and
+Symbol carry `inverted` (§4.5). A value outside the list falls back to the layer's first one.
 
 With this, every place that points at a background keeps working: the presentation default, the
 per-slide override, the playlist item override, `keepBackground`, `clearBackground`, and
@@ -434,7 +502,8 @@ compositor goes on treating that layer as an ordinary texture source:
 ```
 every frame, before the main pass, if the background layer is drawn this frame:
   write this frame's phases into the generator's uniform array   (CPU, 64-bit, no allocation)
-  pass G: layers 1 to 6 → a reduced-size texture                 (one pass, one draw per layer)
+  pass G: layers 1 to 7 → a reduced-size texture                 (one pass, one draw per layer;
+                                                                  two passes with burn, §8.6)
   pass F: upscale + Finish → the background stack's texture      (full output size)
 main pass (unchanged): background samples its texture like a still image
 ```
@@ -465,10 +534,10 @@ recorded in an ADR when this is built (§13).
 
 ### 8.3 Nothing compiles or allocates at GO
 
-- The generator's pipelines (one per layer type, plus Finish) are compiled at startup with the
+- The generator's pipelines (one per allowed layer and mode, plus Finish: 14 in all) are compiled at startup with the
   others, before the window reports ready. A spec is data for those fixed shaders; no shader text
   is ever built from a spec.
-- The two reduced-size textures (one per stack), the uniform buffers and the bind groups are
+- The reduced-size textures (one per stack, and one shared for burn), the uniform buffers and the bind groups are
   created at startup or at arm.
 - Arming a generated background means clamping the spec and writing its constants into the armed
   stack's uniform buffer. There is no upload, so it is `ready` at once.
@@ -491,6 +560,38 @@ The same still is the fallback when a kill switch is on (§9) and the thumbnail 
 A rebuilt compositor recreates the generator's pipelines and textures with the rest. Because the
 picture is a function of time, the first frame after recovery is already correct.
 
+### 8.6 Blending on the GPU
+
+Four of the five modes are settings of the GPU's own blending hardware, so multiply and reveal
+cost the same as add:
+
+| Mode     | Result                       | Source factor | Destination factor |
+| -------- | ---------------------------- | ------------- | ------------------ |
+| Add      | `src + dst`                  | `one`         | `one`              |
+| Screen   | `src + dst x (1 - src)`      | `one`         | `one-minus-src`    |
+| Multiply | `src x dst`                  | `dst`         | `zero`             |
+| Reveal   | `src x dst + dst`            | `dst`         | `one`              |
+| Burn     | `1 - (1 - dst) / src`        | none: the shader has to read what is beneath |  |
+
+A WebGPU shader cannot read the texture it is drawing into. Burn therefore splits pass G in two:
+everything beneath is drawn to the shared texture, then the Shade draw reads it, writes the burned
+result into the stack's own texture, and the remaining layers continue on top. That is one more
+pass, which is why burn is limited to one place and one use. Overlay and soft light would need the
+same split.
+
+Three details that decide whether it looks right:
+
+- **Format.** The reduced-size textures are `rgba16float`. Multiply and burn stretch the darkest
+  tones, and in 8 bits that would show as the banding §7.4 is trying to hide.
+- **Light is linear, burn is not.** Layers combine in linear light, where multiply behaves like a
+  real shadow. Burn is worked out on display-encoded values, because that is the look designers
+  know by the name.
+- **Opacity.** A half-strength multiply is a source moved halfway to white, not a transparent one,
+  so each mode applies opacity in its own shader.
+
+A blend mode is part of a WebGPU pipeline, so each allowed pairing in §4 is its own pipeline.
+That is the reason for short lists per layer and not a free choice: 14 small pipelines at startup.
+
 ## 9. Performance
 
 The venue's presentation PC has an integrated GPU, and the container this project is built in has
@@ -502,6 +603,7 @@ What bounds the cost:
 - Pass G's size (a half or a third of the output).
 - The number of layers on.
 - Noise octaves in Field and Flow, and the neighbourhood searched in Particles.
+- Burn, which adds a pass (§8.6). The other modes cost the same as each other.
 - A crossfade between two generated backgrounds, which doubles everything for its duration.
 - More than one audience output on the same GPU, each running its own passes.
 
@@ -579,6 +681,8 @@ backgrounds. A user may replace an imported background with a generated one afte
 | Each layer and each preset   | Golden images at fixed times in the pinned container (SwiftShader), as for the compositor   |
 | Brightness ceiling           | For every preset at maximum energy, sampled times: no pixel over the ceiling                |
 | Flash limit                  | For every preset at maximum energy: regional mean luminance over time stays under the limit |
+| Modes                        | Multiply and burn never brighten any pixel; reveal leaves black black; opacity 0 changes nothing in any mode |
+| Mirror and fold              | No seam at the horizon or between wedges; the text zone does not move                       |
 | Swell                        | Section labels to levels, unknown labels included; ceiling and flash checks repeated while GO is pressed rapidly |
 | Grace notes, panorama        | Same slot gives the same note on every output; adjoining windows agree at a shared edge     |
 | Hot path                     | The existing lint rule on the per-frame code                                                |
@@ -594,9 +698,9 @@ Each phase ends in something the owner can look at and accept or stop.
 
 | Phase | What | Gate |
 | ----- | ---- | ---- |
-| G0 | A standalone prototype page, outside the renderer: Field, Light, Particles and Finish under the one-light rule, the four knobs, phases (§5.3), grace notes, three tiers. Three presets: First Light, Count the Stars, Pillar. Verse, Chorus and Bridge buttons to feel Swell | Owner judges the look. Frame times measured on the venue PC |
+| G0 | A standalone prototype page, outside the renderer: Field, Light, Shade, Particles and Finish under the one-light rule, a switch to compare the modes of §4.5 side by side, the four knobs, phases (§5.3), grace notes, three tiers. Three presets: First Light, Count the Stars, Pillar. Verse, Chorus and Bridge buttons to feel Swell | Owner judges the look. Frame times measured on the venue PC |
 | G1 | Domain kind and schema, clamps, passes G and F in the render worker, the Canvas 2D still, the kill switch, those three presets | Rehearsal with a generated background: zero missed frames |
-| G2 | Swell and One sun; Flow, Geometry and Symbol layers; the rest of the collection; the adjust panel and live thumbnails | Presets reviewed beside commercial examples by the worship team |
+| G2 | Swell and One sun; Flow, Geometry and Symbol layers; mirror and fold; the rest of the collection; the adjust panel and live thumbnails | Presets reviewed beside commercial examples by the worship team |
 | G3 | Panorama, Making room, Selah; morph between two generated backgrounds; follow tempo; uploaded symbol masks | Each is optional and decided on its own |
 
 G0 is deliberately throwaway. It answers the two questions that decide whether the rest is worth
@@ -646,6 +750,6 @@ subtle motion, speed matched to the song, dark and low-detail areas behind text,
 restart. Those sources are vendors and practitioners; none is a study of reading speed over
 moving backgrounds.
 
-The collection (§4.2), the found cross (§4.3), the pigment palettes (§4.4), grace notes (§5.5) and
+The collection (§4.2), the found cross (§4.3), the pigment palettes (§4.4), the choice of modes (§4.5), grace notes (§5.5) and
 the ideas in §5.7 are original to this proposal. They are design ideas and have not been tried on
 a screen.
