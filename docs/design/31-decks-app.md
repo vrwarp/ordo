@@ -519,15 +519,15 @@ Each has a default the plan assumes. None blocks A1.
 
 ## 7. Risks
 
-| Risk                                                                      | What limits it                                                                     |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request           |
-| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                         |
-| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                              |
-| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                              |
+| Risk                                                                      | What limits it                                                                                                |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request                                      |
+| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                    |
+| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                         |
+| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                         |
 | Anyone can edit or delete anyone's deck                                   | Accepted (§1.1, 6): revisions restore an edit; **Remove…** asks: Archive (restored from “Archived”) or Delete |
-| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there      |
-| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                              |
+| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                 |
+| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                         |
 
 ## 8. Documents to change with each phase (design/24)
 

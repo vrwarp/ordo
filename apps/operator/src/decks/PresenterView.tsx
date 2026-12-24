@@ -390,7 +390,6 @@ function Splitter(props: {
 }) {
   const dragging = useRef(false);
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a separator that moves is no <hr>
     <div
       className="presenter-split"
       role="separator"
