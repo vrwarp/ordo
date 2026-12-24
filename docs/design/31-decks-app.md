@@ -291,14 +291,20 @@ prevents loss, so a lock that fails never costs work.
   applies W3's deck look to the placeholder boxes. Size: 2.
 - **From Google Slides (J17).** The importer is the PowerPoint one. New: a folder for the whole drop, one summary
   for all the decks, and a short guide in Decks. No connection to a Google
-  account. Size: 1, and the fixes below: 2.
+  account. Size: 1.
   - **Checked (2026-12-24)** on twenty of the team's own exports (872 slides, 2023 to 2026; the decks stay out of the
     repository). Every slide imports as editable objects, none as a picture, in 1 to 4 s a deck on the test machine.
     The fonts Google embeds are used. All 791 shown slides were drawn in a show window and looked at.
-  - **To fix: titles far too small** on about eight slides. Google stores a shrink of 90 % and lets a last empty line
-    run out of the box; ordo does not accept that and fits every line in, down to a third of the size
-    (`storedFitHolds` and the autofit, `packages/renderer/src/text`). 28 boxes of 556 end in an empty line.
-  - **To fix: one word broken over two lines** on a slide that four decks share.
+  - **Two import issues, noted for the separate import effort; Decks does not fix them** (owner, 2026-12-24):
+    - _Titles far too small_, on about eight slides. The box has `<a:normAutofit fontScale="90000"/>` and ends in an
+      empty paragraph. Google lets that empty line run out of the box; ordo finds that the text does not fit at the
+      stored scale and shrinks all of it, the empty line included, to about a third. To reproduce: a title box
+      8520600 x 572700 EMU, insets 91425, 28 pt, one line of text and one empty paragraph. Without the empty
+      paragraph it draws at the right size. 28 of the 556 shrinking boxes with words end in an empty line. Where to
+      look: `storedFitHolds` (`packages/renderer/src/text/rich.ts`) and `autofit` (`text/office.ts`).
+    - _One word broken over two lines_, on a slide that four decks share: Oswald 28 pt, one word of 19 characters,
+      box 3374700 x 708000 EMU, `wrap="square"`, `noAutofit`. Cause not known: another deck has the same box, font
+      and size and keeps the word whole, so compare the Oswald faces the two decks embed first.
   - **Fonts the exports name and do not carry:** Proxima Nova (15 decks), Arial (14), Arima Madurai and Century
     Gothic (3 each), Comic Sans MS and Calibri. Drawn with a close or default font until matched or uploaded.
   - **Not checked:** against Google's own drawing (only against LibreOffice, which lacks the fonts), 26 animated GIFs
