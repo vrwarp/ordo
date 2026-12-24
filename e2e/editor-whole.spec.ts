@@ -434,7 +434,10 @@ test('(F) every node cache lies on the device pixel grid: the copy onto the laye
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   try {
-    await openEditor(page, PORT, await fullOf());
+    // A presentation of its own: the case before edited the shared one and its window was closed without a goodbye, so for a
+    // minute the hub rightly says someone offline holds that slide (design/31 W4), and the bar that says so, a moment after the
+    // canvas is drawn, makes the canvas smaller (whose whole drawings keep their density then, W8).
+    await openEditor(page, PORT, await create('Effects (the grid)', full()));
     await expect.poll(async () => (await wholeSettled(page))?.drawn, { timeout: 30_000 }).toBe(3);
     const grid = await page.evaluate(() => {
       const K = (window as unknown as { Konva: { stages: { getLayers(): unknown[] }[] } }).Konva;
