@@ -159,8 +159,11 @@ function SlideItem(props: {
             slide: props.slide,
             p: props.p,
             readOnly: props.readOnly,
+            count: pickedWith(props.slide.id).length,
             onCopy: () => {
-              if (copySlideSelection(undefined, props.slide.id)) toast('Slide copied.', 'ok');
+              const n = pickedWith(props.slide.id).length;
+              if (copySlideSelection(undefined, props.slide.id))
+                toast(n > 1 ? `${n} slides copied.` : 'Slide copied.', 'ok');
             },
             onCut: () => void cutSlideSelection(undefined, props.slide.id),
             onPaste: pasteSlideAfter,

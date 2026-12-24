@@ -433,6 +433,27 @@ describe('Editor context menu builders', () => {
     });
     expect(labels(cardMenu)).toContain('Reset to theme');
     expect(labels(cardMenu)).toContain('Hide slide');
+    // Several slides selected: the words say how many, and what is for one slide only is left out.
+    const many = labels(
+      buildSlideCardContextMenu({
+        slide: slideWithOverride,
+        p,
+        readOnly: false,
+        count: 3,
+        onCopy: noop,
+        onCut: noop,
+        onPaste: noop,
+        onDuplicate: noop,
+        onNewLike: noop,
+        onToggleHidden: noop,
+        onMoveUp: noop,
+        onResetToTheme: noop,
+        onDelete: noop,
+      }),
+    );
+    expect(many).toEqual(expect.arrayContaining(['Copy 3 slides', 'Hide 3 slides', 'Delete 3 slides']));
+    for (const one of ['Move slide up', 'New slide like this', 'Reset to theme'])
+      expect(many).not.toContain(one);
     // B4: 'Split reveal into slides' only when the panel passes it (SONG_TOOLS_ON and steps to make).
     expect(labels(cardMenu)).not.toContain('Split reveal into slides');
     const revealMenu = buildSlideCardContextMenu({
