@@ -191,11 +191,11 @@ The awaiting thread is taken off its CPU by the kernel. Nothing in the product b
 - **The same gaps appear with no prepare at all.** The test's heartbeat was run in a page that awaits only a 130 ms
   timer, beside workers that spin (`for(;;){}`), on the same 2 pinned CPUs:
 
-  | Beside the heartbeat          | Median of five longest gaps, three runs |
-  | ----------------------------- | --------------------------------------- |
-  | one CPU hog                   | 4.6, 4.4, 4.4 ms                        |
-  | one CPU hog, one spinning worker | 8.0, 8.1, 8.0 ms                     |
-  | two spinning workers, no hog  | 8.2, 8.0 ms                             |
+  | Beside the heartbeat             | Median of five longest gaps, three runs |
+  | -------------------------------- | --------------------------------------- |
+  | one CPU hog                      | 4.6, 4.4, 4.4 ms                        |
+  | one CPU hog, one spinning worker | 8.0, 8.1, 8.0 ms                        |
+  | two spinning workers, no hog     | 8.2, 8.0 ms                             |
 
   The loaded prepare-away runs measured 8.0 to 8.2 ms: the same number, with no prepare worker in the page.
 
@@ -247,11 +247,11 @@ what the rules above protect, and it is in a commit of its own so it can be drop
 
 Measured, 20 runs of the file each (a run fails when its median gap is 5 ms or more):
 
-| Machine                        | Spinning heartbeat          | Sleeping heartbeat                              |
-| ------------------------------ | --------------------------- | ----------------------------------------------- |
-| 2 pinned CPUs, one CPU hog     | 6 of 6 fail, medians 8.1 to 8.3 ms | **19 of 20 pass**, median of medians 0.3 ms |
-| 2 pinned CPUs, no extra load   | 0 of 20 fail (this document, above) | 20 of 20 pass, medians 0.2 to 4.5 ms    |
-| 4 CPUs, no extra load          | 20 of 20 pass, 15 single gaps of 6 to 9 ms | 20 of 20 pass, largest single gap 1.3 ms |
+| Machine                      | Spinning heartbeat                         | Sleeping heartbeat                          |
+| ---------------------------- | ------------------------------------------ | ------------------------------------------- |
+| 2 pinned CPUs, one CPU hog   | 6 of 6 fail, medians 8.1 to 8.3 ms         | **19 of 20 pass**, median of medians 0.3 ms |
+| 2 pinned CPUs, no extra load | 0 of 20 fail (this document, above)        | 20 of 20 pass, medians 0.2 to 4.5 ms        |
+| 4 CPUs, no extra load        | 20 of 20 pass, 15 single gaps of 6 to 9 ms | 20 of 20 pass, largest single gap 1.3 ms    |
 
 ### What is left
 
