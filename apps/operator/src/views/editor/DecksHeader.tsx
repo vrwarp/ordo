@@ -52,6 +52,7 @@ import {
   usePaint,
 } from './textCommands.ts';
 import type { AlignTo } from './placement.ts';
+import { openPanelSection } from './panelFolds.ts';
 
 type Entry = ContextMenuEntry | false | undefined;
 const LINE: Entry = { kind: 'separator' };
@@ -376,7 +377,10 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           label: 'Picture brightness and contrast',
           disabled: obj?.type !== 'image',
-          onSelect: () => h.onDrawer('object'),
+          onSelect: () => {
+            if (obj) openPanelSection(obj.id, 'content');
+            h.onDrawer('object');
+          },
         },
         {
           label: 'Description…',

@@ -71,4 +71,13 @@ describe('slide locks (design/31 W4)', () => {
     maria({ leave: true });
     expect(sam({ holds: 's2' })).toMatchObject({ holds: 's2', others: [] });
   });
+
+  it('a reloaded page frees the slide of the page it replaced, whose goodbye was lost', () => {
+    const { maria, sam } = deck();
+    maria({ holds: 's2' });
+    expect(sam({}).others).toMatchObject([{ client: 'm', slideId: 's2' }]);
+    expect(sam({ holds: 's2', was: 'm' })).toMatchObject({ holds: 's2', others: [] });
+    // Never itself.
+    expect(sam({ holds: 's2', was: 's' }).holds).toBe('s2');
+  });
 });

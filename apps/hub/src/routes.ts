@@ -466,6 +466,7 @@ const EditingBody = z
     handTo: EditingId.optional(),
     decline: EditingId.optional(),
     leave: z.boolean().optional(),
+    was: EditingId.optional(),
   })
   .strict();
 

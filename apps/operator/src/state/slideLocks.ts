@@ -58,6 +58,24 @@ export const useLocks = create<State>(() => ({
 }));
 
 const client = newId();
+/**
+ * The page this one replaced in its tab. A browser may drop the goodbye of a page being reloaded, and its slide would
+ * then look like someone else's for a minute. Only a page that went away left its id here: a duplicated tab, which
+ * starts with a copy of the storage, has a living one beside it.
+ */
+const GONE_KEY = 'ordo.goneEditor';
+let was = goneEditor();
+
+function goneEditor(): string | undefined {
+  try {
+    const id = sessionStorage.getItem(GONE_KEY) ?? undefined;
+    sessionStorage.removeItem(GONE_KEY);
+    return id;
+  } catch {
+    return undefined;
+  }
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastEdit = 0;
 let hooks: { onLost?: () => Promise<unknown> | void } = {};
@@ -87,6 +105,7 @@ async function ask(extra: Record<string, unknown> = {}): Promise<void> {
     name: s.name,
     holds: idle ? null : (s.holds ?? null),
     ...(s.asked ? { ask: s.asked } : {}),
+    ...(was ? { was } : {}),
     ...extra,
   };
   try {
@@ -94,6 +113,7 @@ async function ask(extra: Record<string, unknown> = {}): Promise<void> {
       method: 'POST',
       json: body,
     });
+    was = undefined;
     if (useLocks.getState().deckId !== deck || mine !== seq) return;
     apply(r);
   } catch (e) {
@@ -150,10 +170,21 @@ export function enterDeck(deckId: string, h: { onLost?: () => Promise<unknown> |
       body: JSON.stringify({ client, name: '', holds: null, leave: true }),
     }).catch(() => undefined);
   };
-  const onHide = () => bye();
+  const onHide = () => {
+    try {
+      sessionStorage.setItem(GONE_KEY, client);
+    } catch {
+      /* private mode */
+    }
+    bye();
+  };
+  // Back from the browser's page cache: this page lives on.
+  const onShow = () => void goneEditor();
   window.addEventListener('pagehide', onHide);
+  window.addEventListener('pageshow', onShow);
   return () => {
     window.removeEventListener('pagehide', onHide);
+    window.removeEventListener('pageshow', onShow);
     clearTimeout(timer);
     seq++;
     bye();

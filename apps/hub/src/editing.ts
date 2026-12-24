@@ -33,6 +33,8 @@ export type EditingReq = {
   decline?: string;
   /** The page is going away. */
   leave?: boolean;
+  /** The page this one replaced in its tab (a reload): it is gone, though its goodbye may never have come. */
+  was?: string;
 };
 
 export type EditingRes = {
@@ -85,6 +87,10 @@ export class Editing {
       d.asks.delete(r.client);
       if (!d.editors.size) this.decks.delete(deck);
       return { holds: null, others: [], asks: [] };
+    }
+    if (r.was && r.was !== r.client) {
+      d.editors.delete(r.was);
+      d.asks.delete(r.was);
     }
     let me = d.editors.get(r.client);
     if (!me) {

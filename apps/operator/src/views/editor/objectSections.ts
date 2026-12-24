@@ -141,6 +141,7 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     order: 760,
     applies: (o) => o.type !== 'text',
     Component: PictureLook,
+    group: 'content',
   },
 ];
 

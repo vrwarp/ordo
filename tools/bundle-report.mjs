@@ -237,8 +237,28 @@ function reportApp(name) {
   r.chartViolations = chartViolations(assets, js);
   if (name !== 'operator') return r;
 
-  // The regular total: every script but the workers (what the venue PC's full profile loads, preloaded).
-  const pageJs = js.filter((f) => !workerName(f));
+  // The regular total: every script but the workers (what the venue PC's full profile loads, preloaded). Decks
+  // (design/31) is built with it but opened by its own page: what only decks.html leads to, static imports and
+  // import() alike, is never loaded there and is counted beside it (`decksOnly`).
+  const reached = (file) => {
+    const seen = new Set();
+    if (!existsSync(join(dist, file))) return seen;
+    const queue = [...readFileSync(join(dist, file), 'utf8').matchAll(/assets\/([^"]+\.js)"/g)].map(
+      (m) => m[1],
+    );
+    while (queue.length) {
+      const f = queue.pop();
+      if (seen.has(f) || workerName(f) || !existsSync(join(assets, f))) continue;
+      seen.add(f);
+      const code = readFileSync(join(assets, f), 'utf8');
+      for (const m of code.matchAll(/["'`](?:\.\/|assets\/)([\w.-]+\.js)["'`]/g)) queue.push(m[1]);
+    }
+    return seen;
+  };
+  const booth = reached('index.html');
+  const decksOnly = [...reached('decks.html')].filter((f) => !booth.has(f));
+  r.decksOnly = { files: decksOnly.length, raw: decksOnly.reduce((n, f) => n + size(f), 0) };
+  const pageJs = js.filter((f) => !workerName(f) && !decksOnly.includes(f));
   r.regularTotal = {
     files: pageJs.length,
     raw: pageJs.reduce((n, f) => n + size(f), 0),
@@ -336,6 +356,10 @@ for (const [app, r] of Object.entries(report)) {
   if (r.regularTotal)
     console.log(
       `  regular total (every script but the workers): ${kb(r.regularTotal.raw)} (gzip ${kb(r.regularTotal.gzip)}) in ${r.regularTotal.files} files`,
+    );
+  if (r.decksOnly?.files)
+    console.log(
+      `  only Decks loads, not in that total: ${kb(r.decksOnly.raw)} in ${r.decksOnly.files} files`,
     );
   if (r.compact) {
     const c = r.compact;
