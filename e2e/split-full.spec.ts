@@ -2,7 +2,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
 import { budgetMs } from '../packages/domain/src/timing.test-util.ts';
-import { builtFiles, holds, operatorAssets } from './bundlefiles.ts';
+import { builtFiles, decksOnlyFiles, holds, operatorAssets } from './bundlefiles.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi, hubLive, liveService, login } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
@@ -187,13 +187,16 @@ const precached = (page: Page) =>
   });
 
 /** Every built file (no source maps) and index.html: what the venue PC's service worker precaches. */
-const everyBuiltFile = () =>
-  [
+/** But what only Decks' page opens (design/31): its own service worker set holds that. */
+const everyBuiltFile = () => {
+  const decks = decksOnlyFiles();
+  return [
     ...readdirSync(operatorAssets())
-      .filter((f) => !f.endsWith('.map'))
+      .filter((f) => !f.endsWith('.map') && !decks.has(f) && !/^decks-.*\.css$/.test(f))
       .map((f) => `assets/${f}`),
     'index.html',
   ].sort();
+};
 
 /** The pages that left the first load (B2 Q99.a, ADR 0018 "As built"): each built chunk named by its source. */
 const SPLIT_PAGES = [
@@ -212,7 +215,7 @@ function chunkOf(source: string): string {
   return `assets/${files[0]!.file}`;
 }
 
-test('(e) the service worker precaches every built file, as before', async ({ page }) => {
+test('(e) the service worker precaches every built file of the booth, as before', async ({ page }) => {
   await login(page, op);
   const expected = everyBuiltFile();
   await expect.poll(() => precached(page), { timeout: 30_000 }).toEqual(expected);

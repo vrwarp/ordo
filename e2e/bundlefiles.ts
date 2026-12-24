@@ -45,6 +45,28 @@ export function builtFiles(dir = operatorAssets()): Map<string, BuiltFile> {
   return files;
 }
 
+/**
+ * The built scripts only Decks' page leads to (design/31), by the imports written in the files: what Booth never opens,
+ * so its service worker leaves them out.
+ */
+export function decksOnlyFiles(dir = operatorAssets()): Set<string> {
+  const reached = (page: string) => {
+    const html = readFileSync(join(dir, '..', page), 'utf8');
+    const seen = new Set<string>();
+    const queue = [...html.matchAll(/assets\/([^"]+\.js)"/g)].map((m) => m[1]!);
+    while (queue.length) {
+      const f = queue.pop()!;
+      if (seen.has(f) || workerName(f) || !existsSync(join(dir, f))) continue;
+      seen.add(f);
+      const code = readFileSync(join(dir, f), 'utf8');
+      for (const m of code.matchAll(/["'`](?:\.\/|assets\/)([\w.-]+\.js)["'`]/g)) queue.push(m[1]!);
+    }
+    return seen;
+  };
+  const booth = reached('index.html');
+  return new Set([...reached('decks.html')].filter((f) => !booth.has(f)));
+}
+
 /** The built asset a request URL fetched, if it is one (`.../assets/<file>`, query and hash aside). */
 export function assetOf(url: string): BuiltFile | undefined {
   const m = /\/assets\/([^/?#]+)/.exec(new URL(url).pathname);

@@ -4,7 +4,7 @@
  * is not script, on a fake Rollup bundle.
  */
 import { describe, expect, it } from 'vitest';
-import { allFiles, compactFiles, type SetBundle } from '../src/sw/sets.ts';
+import { allFiles, boothFiles, compactFiles, type SetBundle } from '../src/sw/sets.ts';
 import { COMPACT_LAZY, COMPACT_START } from '../src/pageSets.ts';
 
 const ROOT = '/repo/apps/operator';
@@ -57,6 +57,27 @@ describe('precache sets', () => {
       'assets/a.js',
       'index.html',
     ]);
+  });
+
+  it('booth: every file as before, without what only the page of Decks leads to (design/31)', () => {
+    expect(boothFiles(bundle)).toEqual(allFiles(bundle));
+    const own = {
+      'decks.html': asset('decks.html'),
+      'assets/decks-a.css': asset('assets/decks-a.css'),
+      'assets/decks.js': {
+        ...chunk('assets/decks.js', ['assets/shared.js'], { entry: true, facade: 'decks.html' }),
+        dynamicImports: ['assets/EditorView.js', 'assets/print.js'],
+      },
+      'assets/print.js': chunk('assets/print.js', ['assets/zip.js'], { facade: 'src/decks/PrintPage.tsx' }),
+      'assets/zip.js': chunk('assets/zip.js', []),
+    };
+    const index = {
+      ...chunk('assets/index.js', ['assets/shared.js'], { entry: true, facade: 'index.html' }),
+      dynamicImports: ['assets/EditorView.js'],
+    };
+    const both: SetBundle = { ...bundle, ...own, 'assets/index.js': index };
+    expect(boothFiles(both)).toEqual(allFiles(bundle));
+    expect(allFiles(both)).toEqual(expect.arrayContaining(Object.keys(own)));
   });
 
   it('compact: the entry, the compact lazy modules, their imports, the compact workers and the rest', () => {

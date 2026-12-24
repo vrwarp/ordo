@@ -2,7 +2,8 @@ import { COMPACT_LAZY, COMPACT_START, COMPACT_WORKERS } from '../pageSets.ts';
 
 /**
  * The service worker's precache sets by device class (design/28 §3.1, design/17, ADR 0013 "Service worker
- * caching"): `all` is every built file (today's list, the venue PC, iPads and Android tablets); `compact` is
+ * caching"): `all` is every built file (Decks' page, design/31); `booth` is that without what only Decks' page
+ * leads to (today's list: the venue PC, iPads and Android tablets); `compact` is
  * what a phone can open: the entry and its static imports, each lazy module of the compact path (pageSets.ts
  * COMPACT_LAZY and COMPACT_START) with its static imports, the core and thumbnail workers with the files they
  * load, and every file that is not script (index.html, the stylesheet). Pure: vite.config.ts feeds it Rollup's
@@ -15,6 +16,7 @@ export type SetChunk = {
   isDynamicEntry: boolean;
   facadeModuleId: string | null;
   imports: readonly string[];
+  dynamicImports?: readonly string[];
 };
 export type SetAsset = { type: 'asset'; fileName: string; source: string | Uint8Array };
 export type SetBundle = Record<string, SetChunk | SetAsset>;
@@ -43,6 +45,33 @@ export function allFiles(bundle: SetBundle): string[] {
   return files.sort();
 }
 
+const DECKS_PAGE = /(^|\/)decks\.html$/;
+
+/** The venue PC's list: every file but Decks' page, its style and the chunks no import from Booth's page leads to. */
+export function boothFiles(bundle: SetBundle): string[] {
+  const chunks = Object.values(bundle).filter((b): b is SetChunk => b.type === 'chunk');
+  const byName = new Map(chunks.map((c) => [c.fileName, c]));
+  const reach = (from: SetChunk[]) => {
+    const seen = new Set<string>();
+    const queue = from.map((c) => c.fileName);
+    while (queue.length) {
+      const f = queue.pop()!;
+      const c = byName.get(f);
+      if (!c || seen.has(f)) continue;
+      seen.add(f);
+      queue.push(...c.imports, ...(c.dynamicImports ?? []));
+    }
+    return seen;
+  };
+  const isDecks = (c: SetChunk) => DECKS_PAGE.test(c.facadeModuleId ?? '');
+  const entries = chunks.filter((c) => c.isEntry);
+  const booth = reach(entries.filter((c) => !isDecks(c)));
+  const decks = reach(entries.filter(isDecks));
+  return allFiles(bundle).filter((f) =>
+    byName.has(f) ? booth.has(f) || !decks.has(f) : !/(^|\/)decks[-.]/.test(f),
+  );
+}
+
 /** The phone's list (see above). */
 export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
   const out = new Set<string>();
@@ -60,7 +89,7 @@ export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
   const wanted = new Set([...(opts.start ?? COMPACT_START), ...(opts.lazy ?? COMPACT_LAZY)]);
   for (const c of chunks) {
     // Decks' page (design/31) is another entry of the build: no phone of Booth's opens it.
-    if (c.isEntry && !/(^|\/)decks\.html$/.test(c.facadeModuleId ?? '')) closure(c);
+    if (c.isEntry && !DECKS_PAGE.test(c.facadeModuleId ?? '')) closure(c);
     else if (c.isDynamicEntry && c.facadeModuleId && wanted.has(rel(opts.root, c.facadeModuleId))) closure(c);
   }
   // Workers are emitted as assets (Vite builds them on their own): a compact worker and the sibling files it
