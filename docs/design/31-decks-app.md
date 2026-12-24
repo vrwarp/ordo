@@ -295,10 +295,19 @@ prevents loss, so a lock that fails never costs work.
   account. Size: 2, and what the check finds.
 - **Bible passage (J15).** A reference reader ("Jn 3:16-18", "Psalm 23"), a scripture layout, and a splitter that
   fills slides by what fits, at verse ends first. The same splitter takes a pasted passage. `Slide.scripture`
-  keeps the reference, so it can be changed later. The text comes from translations stored on the hub, so it works
-  without the internet. Only translations free to redistribute can come with ordo (such as the World English
-  Bible); others need the publisher's licence or a key to their service (§6, question 8). Size: 3 with a free
-  translation.
+  keeps the reference, so it can be changed later. The hub fetches the text when the slide is made and
+  the slide keeps it, so presenting needs no internet. Size: 4 with two services.
+  - **ESV** (the church's usual translation) from Crossway's own service, api.esv.org; API.Bible does not have it.
+  - **NIV, NLT and NIrV** from API.Bible's free plan: non-commercial, three copyrighted Bibles, 5,000 calls a month.
+    Its site lists NIV and NLT; NIrV is not confirmed. Tyndale's own NLT service closes on 2027-01-01.
+  - **Keys** are the church's own (neither service lets a key be shared), kept on the hub, never sent to a browser.
+  - **Duties.** The translation's initials on each passage; a credits page; API.Bible's usage report (FUMS), sent by
+    the hub; its cached text refreshed within 30 days; the words never changed by ordo.
+  - **To ask both before building:** whether text kept in saved slides counts as storage. ESV allows 500 verses
+    stored, API.Bible asks for a refresh every 30 days, and neither mentions projection software. Pasting a passage
+    works whatever they answer.
+  - Read on 2026-12-24: api.esv.org, api.bible/terms-and-conditions, care.api.bible (articles 378, 384, 396, 401,
+    405, 417), api.nlt.to.
 - **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
 - **Phone (J18, phase B).** The words of a slide's boxes, one field a box, saved by slide and under the slide
   locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
@@ -375,8 +384,8 @@ Each has a default the plan assumes. None blocks A1.
 5. **Update show: a button, or on every save?** _Default: a button._
 6. **Reveal on import: always, or asked?** _Default: always, with "Show all lines at once" per slide._
 7. **Presenting from an iPad.** _Default: edit and rehearse only._
-8. **Which Bible translations?** A licensed one (NIV, ESV and most others) needs the church's permission or a key.
-   _Default: a free translation comes with ordo, and pasting covers the rest._
+8. **Bible translations.** ESV first, then NLT, NIrV and NIV (owner, 2026-12-24), through two services (W12). Open:
+   the two publishers' answers on saved slides, and whether NIrV is offered.
 
 ## 7. Risks
 
