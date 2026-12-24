@@ -11,6 +11,7 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLockedIds } from '../../hooks.ts';
+import { movesNote } from '../../lib/generated.ts';
 import {
   isPresentationPicture,
   mediaInUseText,
@@ -379,6 +380,7 @@ export function MediaTab() {
                     <b className="ellipsis">{m.name}</b>
                     {m.state !== 'ready' && stateTag(m)}
                     {m.isBackground && <span className="tag">BG</span>}
+                    {m.generated && <span className="tag">Generated</span>}
                   </span>
                   <span className="muted" style={{ fontSize: 10.5 }}>
                     {m.kind}
@@ -448,6 +450,11 @@ export function MediaTab() {
             {svgNote(selected) && (
               <span className="muted" style={{ fontSize: 10.5 }} data-svg-note>
                 {svgNote(selected)}
+              </span>
+            )}
+            {selected.generated && (
+              <span className="muted" style={{ fontSize: 10.5 }} data-generated-note>
+                {movesNote(selected, lib.settings.motion)}
               </span>
             )}
           </div>

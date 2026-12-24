@@ -2362,6 +2362,37 @@ button.ed-vis-pill.is-hidden {
   background: var(--accent);
   color: #ffffff;
 }
+.generated-scenes {
+  gap: 12px;
+  max-height: min(560px, 62vh);
+  padding-right: 4px;
+  overflow: auto;
+}
+.generated-scenes h4 {
+  margin: 0;
+}
+.generated-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.generated-grid button.thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  min-height: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.generated-grid .img {
+  position: relative;
+  background-repeat: no-repeat;
+}
+.generated-grid .cap {
+  display: grid;
+  gap: 0;
+}
 .ed-video-badge {
   position: absolute;
   left: 6px;

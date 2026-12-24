@@ -1,4 +1,4 @@
-import { COMPACT_LAZY, COMPACT_START, COMPACT_WORKERS } from '../pageSets.ts';
+import { COMPACT_LAZY, COMPACT_LEFT_OUT, COMPACT_START, COMPACT_WORKERS } from '../pageSets.ts';
 
 /**
  * The service worker's precache sets by device class (design/28 §3.1, design/17, ADR 0013 "Service worker
@@ -6,7 +6,7 @@ import { COMPACT_LAZY, COMPACT_START, COMPACT_WORKERS } from '../pageSets.ts';
  * leads to (today's list: the venue PC, iPads and Android tablets); `compact` is
  * what a phone can open: the entry and its static imports, each lazy module of the compact path (pageSets.ts
  * COMPACT_LAZY and COMPACT_START) with its static imports, the core and thumbnail workers with the files they
- * load, and every file that is not script (index.html, the stylesheet). Pure: vite.config.ts feeds it Rollup's
+ * load, and every file that is not script (index.html, the stylesheet) but COMPACT_LEFT_OUT's. Pure: vite.config.ts feeds it Rollup's
  * bundle, the tests a fake one.
  */
 export type SetChunk = {
@@ -115,8 +115,10 @@ export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
       if (assets.has(sibling) || byName.has(sibling)) queue.push(sibling);
     }
   }
+  const leftOut = (f: string) =>
+    COMPACT_LEFT_OUT.some((n) => new RegExp(`(^|/)${n}(-[\\w-]+)?\\.\\w+$`).test(f));
   for (const f of Object.keys(bundle))
-    if (!f.endsWith('.js') && !f.endsWith('.map') && f !== 'sw.js' && !/(^|\/)decks[-.]/.test(f)) out.add(f);
+    if (!f.endsWith('.js') && !f.endsWith('.map') && f !== 'sw.js' && !leftOut(f)) out.add(f);
   out.add('index.html');
   return [...out].sort();
 }

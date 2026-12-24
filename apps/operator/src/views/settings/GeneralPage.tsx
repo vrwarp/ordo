@@ -1,5 +1,6 @@
 import { api } from '@ordo/client';
-import { useEffect, useState } from 'react';
+import type { MotionSettings } from '@ordo/domain';
+import { useState } from 'react';
 import { Check, NumberField, Select, TextField } from '../../components/fields.tsx';
 import { useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -13,6 +14,64 @@ function timeZones(): string[] {
   } catch {
     return ['UTC'];
   }
+}
+
+/** The two switches of generated backgrounds as drawn: the hub's values, or the ones being saved. */
+export function MotionSwitches(props: {
+  value: MotionSettings;
+  saving?: boolean;
+  onChange: (v: MotionSettings) => void;
+}) {
+  const { enabled, moving } = props.value;
+  return (
+    <div className="col" style={{ gap: 8 }} data-section="motion">
+      <h2>Generated backgrounds</h2>
+      <Check
+        label="Use generated backgrounds"
+        value={enabled}
+        disabled={props.saving}
+        onChange={(v) => props.onChange({ enabled: v, moving })}
+      />
+      <Check
+        label="Move them on the screens"
+        value={moving}
+        disabled={props.saving || !enabled}
+        onChange={(v) => props.onChange({ enabled, moving: v })}
+      />
+      <span className="muted small">
+        Abstract backgrounds that ordo draws itself and that never repeat: choose one under Generated wherever
+        a background is picked. With movement off, every one of them is a still picture, at once and also
+        during a service. A screen that cannot keep up shows the still by itself. Both switches apply as soon
+        as you click them.
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Generated backgrounds (`settings.motion`, design/31): saved on the click like the Phones switch, not with the
+ * page's Save, because the still switch is for the middle of a service.
+ */
+export function MotionSection() {
+  const stored = useLibrary((s) => s.data.settings.motion);
+  const [pending, setPending] = useState<MotionSettings | undefined>(undefined);
+  const save = async (next: MotionSettings) => {
+    setPending(next);
+    try {
+      await api('/settings/motion', { method: 'PUT', json: next });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setPending(undefined);
+    }
+  };
+  return (
+    <MotionSwitches
+      value={pending ?? { enabled: stored?.enabled === true, moving: stored?.moving !== false }}
+      saving={pending !== undefined}
+      onChange={(v) => void save(v)}
+    />
+  );
 }
 
 export function GeneralPage() {
@@ -88,7 +147,7 @@ export function GeneralPage() {
         onChange={(clientVideoTranscode) => setDraft({ ...draft, clientVideoTranscode })}
       />
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
-      <BibleKeysCard />
+      <MotionSection />
     </div>
   );
 }

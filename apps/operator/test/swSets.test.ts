@@ -99,6 +99,14 @@ describe('precache sets', () => {
     );
   });
 
+  it('leaves out the thumbnails of the generated backgrounds: a phone has no picker that shows them', () => {
+    const f = 'assets/generated-scenes-vqq2jVFX.webp';
+    const more: SetBundle = { ...bundle, [f]: asset(f), 'assets/logo.webp': asset('assets/logo.webp') };
+    expect(allFiles(more)).toContain(f);
+    expect(compactFiles(more, { root: ROOT })).not.toContain(f);
+    expect(compactFiles(more, { root: ROOT })).toContain('assets/logo.webp');
+  });
+
   it('never the editor, its Konva chunk, the live view or the import worker', () => {
     const c = compactFiles(bundle, { root: ROOT });
     for (const f of [
