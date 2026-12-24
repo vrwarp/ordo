@@ -1,7 +1,7 @@
 # Handoff: the prepare-away browser test's awaiting-thread gap goes over 5 ms on CI
 
-> **Known failure, handed off:** this failure is known and owned by the agent this document is given to.
-> Other agents: do not chase it; it is listed in PR 76's known failures.
+> **Resolved** (see "Resolution" at the end). The test blocks again: its `knownFailure` wrapper and its entry in
+> `e2e/known-failures.ts` are gone, and the 5 ms bound, the five runs and the median rule are unchanged.
 
 This document is self-contained. It was written at `702f8ae6` (the head of PR 76, vrwarp/ordo) on 2026-12-24.
 Nothing here needs the machine it was written on.
@@ -171,3 +171,70 @@ expect the test to stay sensitive after it.
   warn-and-pass the owner asked for comes off once this is fixed, and the test blocks again.
 - A fix is either a product change (on the prepare worker or on the awaiting thread) or a measured explanation the
   owner accepts. Show the before/after under one CPU hog on 2 pinned CPUs, head against main, x20 each, as above.
+
+## Resolution
+
+### What the gaps are
+
+The awaiting thread is taken off its CPU by the kernel. Nothing in the product blocks it.
+
+- **The gaps are scheduler ticks.** Under one CPU hog on 2 pinned CPUs, every gap over 1.5 ms in the five runs was
+  logged with its start time. They lasted 4.0, 4.1, 8.0, 8.1 or 12.1 ms and started on one 4 ms grid (the kernel's
+  250 Hz tick). A run of 120 to 150 ms had 13 to 17 of them, and at least one of 8 ms. A thread blocked by work
+  (a receipt, GC, a lock) would not start and stop on the tick.
+- **The thread was waiting for a CPU.** `/proc/<pid>/task/<tid>/schedstat` of the side worker, polled from a third
+  CPU, shows 60 to 79 ms of run-queue wait and 60 to 75 ms on the CPU in each run. The wait rises in the same
+  4 ms steps as the gaps.
+- **The reply is not in it.** The `prepared` message arrived 0.1 to 0.2 ms before the request resolved, in all five
+  runs. Receiving the 33 MB bitmap costs the awaiting thread nothing that shows.
+- **The same gaps appear with no prepare at all.** The test's heartbeat was run in a page that awaits only a 130 ms
+  timer, beside workers that spin (`for(;;){}`), on the same 2 pinned CPUs:
+
+  | Beside the heartbeat          | Median of five longest gaps, three runs |
+  | ----------------------------- | --------------------------------------- |
+  | one CPU hog                   | 4.6, 4.4, 4.4 ms                        |
+  | one CPU hog, one spinning worker | 8.0, 8.1, 8.0 ms                     |
+  | two spinning workers, no hog  | 8.2, 8.0 ms                             |
+
+  The loaded prepare-away runs measured 8.0 to 8.2 ms: the same number, with no prepare worker in the page.
+
+The heartbeat spins (about 30,000 beats in 130 ms), so to the kernel it is a CPU-bound thread like the hog. With
+more busy threads than CPUs it gets its share in slices and waits one or two ticks between them. One tick is 4 ms,
+two are 8 ms, and the 5 ms bound lies between them. A product change cannot move this: the control fails the same
+way with no product code running. The real asset worker awaits a message and does not spin, so this is a limit of
+the measurement on a loaded box, not a cost to a venue.
+
+On CI the load was the rest of the unit suite: `pnpm test` ran this file beside about 960 others on the runner's
+4 CPUs.
+
+### The fix
+
+`vitest.config.ts` now has two projects. `unit` runs every test file but this one, in parallel as before. `alone`
+runs the files listed in `ALONE` (this one) after `unit` has finished (`sequence.groupOrder`), one file at a time.
+`pnpm test` and the CI step are unchanged, and `npx vitest run apps/output/src/prepare.away.browser.test.ts` still
+runs the file.
+
+Measured on a 4-CPU machine with the new config:
+
+- The file alone, 20 runs: 20 of 20 pass. The median of the five longest gaps was 0.1 to 0.3 ms in every run.
+- The whole `pnpm test`: 962 files and 10,891 tests pass, the same tests as before the split. This file ran last
+  and alone, with gaps of 0.1, 0.1, 6.2, 0.1 and 0.2 ms (median 0.1 ms).
+- Not yet run on a GitHub runner: CI runs on pull requests only.
+
+One thing left open: 15 of those 20 runs had a single gap of 6.1 to 9.3 ms, in the last of the five runs 11 times.
+It is not a tick multiple and the box was idle, so it is the side worker's own work (a garbage collection is the
+likely cause, not confirmed). The median rule absorbs it, as it was written to.
+
+The test's heartbeat, beat-count check, control, run count, median rule and bound are unchanged. Only the wrapper
+came off.
+
+The opaque-pixel read on the prepare worker was removed in PR 76 (`picture.ts`, `opaqueScan`). Follow-up 1 (carry
+the opaque flag across workers) is still open and is not needed for this test.
+
+### What this does not do
+
+Under a CPU hog on 2 pinned CPUs the test still fails, at head and at main, as the control above does. The "x20
+under one hog" comparison this document asked for would show 20 of 20 failing on both sides, before and after. The
+owner should accept that explanation or ask for a different measurement (for example a paced heartbeat, which the
+rules above forbid changing without their say).
+

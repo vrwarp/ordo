@@ -31,22 +31,11 @@ export type KnownFailure = {
   decision: string;
 };
 
-const DECISION =
-  'Owner, 2026-12-24 (PR #76), told the trade-off: "do it anyway"; handed off to another agent right after the merge';
+/** Empty: every handed-off check blocks again. A new entry follows the rule above. */
+export const KNOWN_FAILURES: Record<string, KnownFailure> = {};
 
-export const KNOWN_FAILURES = {
-  'prepare-away-gap': {
-    test: 'prepares a 3840 target byte for byte as the asset thread does, without blocking the thread that awaits it',
-    file: 'apps/output/src/prepare.away.browser.test.ts',
-    check:
-      "the awaiting thread's median longest gap < 5 ms. The byte-for-byte checks, awayOk, beats and the band check still fail the test",
-    doc: 'docs/handoff-prepare-away-gap.md',
-    added: '2026-12-24',
-    decision: DECISION,
-  },
-} as const satisfies Record<string, KnownFailure>;
-
-export type KnownFailureId = keyof typeof KNOWN_FAILURES;
+/** An entry's id; one that is not in the registry is refused when `knownFailure` runs. */
+export type KnownFailureId = string;
 
 /** What `knownFailure` returns: 'failed' (warned and swallowed) or 'passed' (remove the entry). */
 export type KnownOutcome = { outcome: 'failed' | 'passed'; message?: string };

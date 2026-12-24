@@ -2,7 +2,6 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { knownFailure } from '../../../e2e/known-failures.ts';
 import { findChromium } from '../../../tools/find-chromium.ts';
 import type { BlockRun, BytesCase } from './prepare.away.side.test-util.ts';
 
@@ -109,9 +108,10 @@ describe.skipIf(!executablePath)('the prepare worker in headless Chromium (track
       expect(r.hereLongestBandMs).toBeGreaterThan(0);
     }
     // The awaiting thread is not blocked: its median longest gap over the runs is under 5 ms (one run's gap can be
-    // the OS's: three busy threads share two CPUs here).
+    // the OS's: three busy threads share two CPUs here). The heartbeat spins, so beside other busy processes the
+    // kernel takes it off its CPU for one or two scheduler ticks (4 or 8 ms) whatever the product does: this file
+    // runs alone, after the rest of the suite (vitest.config.ts `ALONE`; docs/handoff-prepare-away-gap.md).
     const gaps = runs.map((r) => r.awayGapMs).sort((a, b) => a - b);
-    // KNOWN FAILURE (owner, PR #76): this gap check alone warns instead of failing (e2e/known-failures.ts).
-    await knownFailure('prepare-away-gap', () => expect(gaps[Math.floor(gaps.length / 2)]).toBeLessThan(5));
+    expect(gaps[Math.floor(gaps.length / 2)]).toBeLessThan(5);
   }, 240_000);
 });
