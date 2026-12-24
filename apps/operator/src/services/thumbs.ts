@@ -1,4 +1,4 @@
-import { fileUrl, isControl, type Supervisor } from '@ordo/client';
+import { fileUrl, filesBase, isControl, type Supervisor } from '@ordo/client';
 import {
   type Font,
   type Look,
@@ -69,7 +69,7 @@ export function svgNote(m: Pick<Media, 'original' | 'delivery'> | undefined): st
   return 'SVG: Audience screens show it as a still picture (an animated one at its first frame); it moves in previews only.';
 }
 
-type Pending = { resolve: (url: string | undefined, keep: boolean) => void };
+type Pending = { resolve: (blob: Blob | undefined, keep: boolean) => void };
 
 /**
  * Which thumbnail worker this page runs (B3 WordArt; owner, 2026-12-15: "bent on desktop now"): 'bent' on a computer
@@ -162,11 +162,15 @@ class Thumbs {
       this.inWorker.delete(ev.data.id);
       this.busy = Math.max(0, this.busy - 1);
       // A warped text drawn flat for want of its painter (`flat`): shown, not kept, so the next request loads it again.
-      p.resolve(ev.data.blob ? URL.createObjectURL(ev.data.blob) : undefined, ev.data.flat !== true);
+      p.resolve(ev.data.blob, ev.data.flat !== true);
       this.pump();
     };
     // Geometry units only with a fine pointer: phones and tablets keep the legacy copies (design/27 §13).
-    w.postMessage({ t: 'init', finePointer: !capabilities().coarsePointer } satisfies ThumbIn);
+    w.postMessage({
+      t: 'init',
+      finePointer: !capabilities().coarsePointer,
+      files: filesBase(),
+    } satisfies ThumbIn);
     if (this.fontMsg) w.postMessage(this.fontMsg);
   }
 
@@ -284,7 +288,8 @@ class Thumbs {
     const id = this.nextId++;
     const p = new Promise<string | undefined>((resolve) => {
       this.waiting.set(id, {
-        resolve: (url, keep) => {
+        resolve: (blob, keep) => {
+          const url = blob && URL.createObjectURL(blob);
           this.inflight.delete(key);
           if (url && keep) {
             this.cache.set(key, url);
@@ -303,6 +308,17 @@ class Thumbs {
     this.queue.push({ id, job, key });
     this.pump();
     return p;
+  }
+
+  /** A picture of its own, not kept here: for print and the exports. */
+  draw(job: ThumbJob): Promise<Blob | undefined> {
+    if (!this.ensure()) return Promise.resolve(undefined);
+    const id = this.nextId++;
+    return new Promise((resolve) => {
+      this.waiting.set(id, { resolve });
+      this.queue.push({ id, job, key: '' });
+      this.pump();
+    });
   }
 
   private pump(): void {

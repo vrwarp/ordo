@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -255,6 +256,68 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
         return new Set(titles.map((o) => JSON.stringify(o.style!.color))).size;
       })
       .toBe(1);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a deck is handed out: on paper, as PowerPoint, and as a file another ordo opens', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const decks = async () => (await (await a.get('presentations')).json()) as Deck[];
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: '+ New deck' }).first().click();
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.locator('[data-notes-dock="expanded"] textarea').fill('Welcome <everyone> & all');
+    await page.getByLabel('Presentation title').fill('Hand out');
+
+    // PowerPoint: the unsaved words are in it. The file keeps its parts as they are, so they can be read here.
+    const download = page.getByRole('button', { name: /^Download/ });
+    await download.click();
+    const got = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: 'Download as PowerPoint' }).click();
+    const pptx = await got;
+    expect(pptx.suggestedFilename()).toBe('Hand out.pptx');
+    const bytes = readFileSync((await pptx.path())!);
+    const count = slidesOf((await decks())[0]!).length;
+    expect(bytes.includes(`ppt/slides/slide${count}.xml`)).toBe(true);
+    expect(bytes.includes('Welcome &lt;everyone&gt; &amp; all')).toBe(true);
+
+    // The deck file, opened again: the same slides under new ids.
+    await download.click();
+    const got2 = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: /deck file/ }).click();
+    const file = await got2;
+    expect(file.suggestedFilename()).toBe('Hand out.ordo');
+    await page.goto(`${DECKS}/#/import`);
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'Hand out.ordo',
+        mimeType: '',
+        buffer: readFileSync((await file.path())!),
+      });
+    await expect.poll(async () => (await decks()).length).toBe(2);
+    const [one, two] = await decks();
+    expect(slidesOf(two!).map((s) => s.notes)).toEqual(slidesOf(one!).map((s) => s.notes));
+    expect(two!.id).not.toBe(one!.id);
+    expect(slidesOf(two!)[0]!.id).not.toBe(slidesOf(one!)[0]!.id);
+
+    // Paper: a page for every slide, then with the notes as words.
+    await page.goto(`${DECKS}/#/print/${one!.id}`);
+    await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator('.print-page img')).toHaveCount(count);
+    const pages = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g)?.length;
+    expect(pages(await page.pdf({ preferCSSPageSize: true }))).toBe(count);
+    await page.getByLabel('With notes').check();
+    await expect(page.locator('.print-notes').first()).toContainText('Welcome <everyone> & all');
+    expect(pages(await page.pdf({ preferCSSPageSize: true }))).toBe(count);
   } finally {
     hub.kill();
   }

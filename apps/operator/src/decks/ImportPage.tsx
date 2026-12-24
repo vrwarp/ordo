@@ -6,6 +6,7 @@ import { useLibrary } from '../state/library.ts';
 import { DropZone } from '../views/library/mediaShared.tsx';
 import { ImportJobCard, UploadCard, useDocumentImport } from '../views/library/ImportTab.tsx';
 import { patchDeck } from './actions.ts';
+import { openDeckFiles } from './download.ts';
 
 type Started = { id: string; kind: string; title: string; folderId?: string };
 
@@ -65,11 +66,16 @@ export function ImportPage() {
       </label>
       {!serviceLive && (
         <DropZone
-          accept=".pptx,.ppsx,.potx,.pptm,.pdf"
-          touchAccept=".pptx,.ppsx,.potx,.pptm,.pdf"
-          label="Drop PowerPoint, Google Slides (.pptx) or PDF files here"
+          accept=".pptx,.ppsx,.potx,.pptm,.pdf,.ordo"
+          touchAccept=".pptx,.ppsx,.potx,.pptm,.pdf,.ordo"
+          label="Drop PowerPoint, Google Slides (.pptx), PDF or deck (.ordo) files here"
           touchLabel="Choose files"
-          onFiles={(f) => void documents(f)}
+          onFiles={(f) => {
+            const ours = [...f].filter((x) => /\.ordo$/i.test(x.name));
+            const rest = [...f].filter((x) => !ours.includes(x));
+            if (ours.length) void openDeckFiles(ours, folderId || undefined);
+            if (rest.length) void documents(rest);
+          }}
         />
       )}
       {started.length + uploads.length > 1 && (

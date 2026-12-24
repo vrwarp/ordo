@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { MenuItem } from './Menu.tsx';
 
 /**
  * Which app shows a shared view (design/31 W3): Booth (today's operator app) by default, or Decks, whose shell
@@ -8,6 +9,8 @@ export type AppMode = {
   decks: boolean;
   /** Present the deck, from a slide. Absent in Booth. */
   present?: (id: string, slideId?: string) => void;
+  /** The ways to hand the deck out: print, PowerPoint, a deck file. Absent in Booth. */
+  downloads?: (id: string) => MenuItem[];
 };
 
 export const AppModeContext = createContext<AppMode>({ decks: false });

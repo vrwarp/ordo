@@ -1157,6 +1157,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               {app.decks ? 'History' : `Version ${ed.base?.rev ?? p.rev}`}
             </button>
           </div>
+          {app.downloads && <Menu label="Download" items={app.downloads(p.id)} />}
 
           {p.kind === 'song' && (
             <div className="ed-mode-switch">

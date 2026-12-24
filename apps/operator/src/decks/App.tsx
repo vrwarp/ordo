@@ -20,6 +20,7 @@ import { useLibrary } from '../state/library.ts';
 import { capOf, logout, refreshSession, useSession } from '../state/session.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { LoginView } from '../views/auth/LoginView.tsx';
+import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
 import { PresentHost, startPresenting } from './PresentDialog.tsx';
 import { type DecksRoute, presentHash, useDecksRoute } from './route.ts';
@@ -28,6 +29,7 @@ const EditorView = lazy(() =>
   import('../views/editor/EditorView.tsx').then((m) => ({ default: m.EditorView })),
 );
 const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
+const PrintPage = lazy(() => import('./PrintPage.tsx').then((m) => ({ default: m.PrintPage })));
 const PresenterView = lazy(() => import('./PresenterView.tsx').then((m) => ({ default: m.PresenterView })));
 
 function Centre(props: { children: ReactNode }) {
@@ -122,7 +124,10 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   useEffect(() => {
     if (loaded && !signedOut && !phone) void checkStartupDraftRecovery('edit');
   }, [loaded, signedOut, phone]);
-  const mode = useMemo<AppMode>(() => ({ decks: true, present: startPresenting }), []);
+  const mode = useMemo<AppMode>(
+    () => ({ decks: true, present: startPresenting, downloads: downloadItems }),
+    [],
+  );
 
   let body: ReactNode;
   if (!attempted && !timedOut)
@@ -144,10 +149,11 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     );
   else if (route.name === 'edit') body = <EditorView key={route.id} id={route.id} />;
   else if (route.name === 'import') body = <ImportPage />;
+  else if (route.name === 'print') body = <PrintPage key={route.id} id={route.id} />;
   else if (route.name === 'present') body = <PresenterView id={route.id} />;
   else body = <Home phone={phone} />;
 
-  const full = route.name === 'edit' || route.name === 'present';
+  const full = route.name === 'edit' || route.name === 'present' || route.name === 'print';
   return (
     <AppModeContext.Provider value={mode}>
       <div className={`app decks at-${route.name}`}>

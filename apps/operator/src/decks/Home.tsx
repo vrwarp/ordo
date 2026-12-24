@@ -12,6 +12,7 @@ import { upsertLocal, useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { copyDeck, newDeck, patchDeck, copyForNextUse } from './actions.ts';
 import { ago, coverSlide, listDecks, slideCount } from './deckList.ts';
+import { downloadItems } from './download.ts';
 import { startPresenting } from './PresentDialog.tsx';
 import { editHash } from './route.ts';
 import { STARTERS } from './starters.ts';
@@ -75,6 +76,7 @@ function DeckCard({
                   if (t && t !== p.title) void patchDeck(p, { title: t });
                 },
               },
+              ...downloadItems(p.id),
               { label: 'Make a copy', onSelect: () => void copyDeck(p, `${p.title} (copy)`) },
               ...(p.folderId
                 ? [

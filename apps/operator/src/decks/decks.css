@@ -316,3 +316,76 @@
   max-height: 40vh;
   overflow: auto;
 }
+
+/* Print */
+.print {
+  background: #fff;
+  color: #000;
+  min-height: 100%;
+}
+.print-bar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 24px;
+  background: var(--bg2);
+  color: var(--fg);
+}
+.print-page {
+  margin: 20px auto;
+  width: min(900px, 92%);
+}
+.print-page img,
+.print-page .ph {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid #ccc;
+}
+.print-notes {
+  padding: 16px 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.print-notes p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+@media print {
+  html,
+  body,
+  #root,
+  .app.decks,
+  .app.decks > .page {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+  .app.decks > :not(.page),
+  .print-bar {
+    display: none;
+  }
+  .print-page {
+    margin: 0;
+    width: 100%;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .print-page:last-child {
+    break-after: auto;
+  }
+  .print-page img {
+    border: 0;
+  }
+  .with-notes .print-page {
+    box-sizing: border-box;
+    padding: 16mm;
+    break-inside: auto;
+  }
+  .with-notes .print-page img {
+    border: 1px solid #ccc;
+  }
+}
