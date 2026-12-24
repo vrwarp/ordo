@@ -249,7 +249,7 @@ Measured, 20 runs of the file each (a run fails when its median gap is 5 ms or m
 
 | Machine                        | Spinning heartbeat          | Sleeping heartbeat                              |
 | ------------------------------ | --------------------------- | ----------------------------------------------- |
-| 2 pinned CPUs, one CPU hog     | 6 of 6 fail, medians 8.0 to 8.7 ms | **19 of 20 pass**, median of medians 0.3 ms |
+| 2 pinned CPUs, one CPU hog     | 6 of 6 fail, medians 8.1 to 8.3 ms | **19 of 20 pass**, median of medians 0.3 ms |
 | 2 pinned CPUs, no extra load   | 0 of 20 fail (this document, above) | 20 of 20 pass, medians 0.2 to 4.5 ms    |
 | 4 CPUs, no extra load          | 20 of 20 pass, 15 single gaps of 6 to 9 ms | 20 of 20 pass, largest single gap 1.3 ms |
 
