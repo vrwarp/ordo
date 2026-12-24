@@ -80,6 +80,7 @@ import {
   pro7TooLarge,
 } from './imports.ts';
 import { Bible } from './bible.ts';
+import { googlePicture } from './googlePicture.ts';
 import { Editing } from './editing.ts';
 import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
@@ -1606,6 +1607,17 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   // ---------------- jobs ----------------
   route('GET', '/jobs', 'edit', 'full', async () => hub.jobs.list());
   route('GET', '/jobs/:id', 'edit', 'full', async (req) => hub.jobs.get(params(req).id!));
+
+  // A picture of slides copied in Google Slides (design/31 §4.6), for the browser that pastes them.
+  route('POST', '/import/google-picture', 'edit', 'full', async (req, reply) => {
+    const { url } = validate(z.object({ url: z.string().max(4000) }).strict(), req.body);
+    const p = await googlePicture(url);
+    return reply
+      .header('content-type', p.mime)
+      .header('content-disposition', 'attachment')
+      .header('cache-control', 'no-store')
+      .send(p.bytes);
+  });
 
   // ---------------- Bible passages (design/31 W12) ----------------
   route('GET', '/bible', 'edit', 'light', async () => ({

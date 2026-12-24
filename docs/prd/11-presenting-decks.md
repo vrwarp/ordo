@@ -403,9 +403,9 @@ arrive as editable decks, with a list of what looks different.
 
 **Done when.** Twenty decks come over in one sitting, and the team keeps using them without rebuilding a slide.
 
-**Today.** Several PowerPoint files can be imported at once, as editable slides, with a report per deck. Decks that
-Google exported have not been checked as a group, there is no folder choice, and links and most animations do not
-come over. Imports are refused while a service is live.
+**Today.** Several PowerPoint files are imported at once into a chosen folder, as editable slides, with a report per
+deck. In Chrome, slides or boxes copied in Google Slides can also be pasted straight into a deck; Safari does not pass
+them on. Most animations do not come over. Imports are refused while a service is live.
 
 ### J18. Fix a slide from a phone or an iPad
 

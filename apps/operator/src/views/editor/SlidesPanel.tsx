@@ -1,3 +1,4 @@
+import { googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { dressedDeck, parseSectionLabel, type Presentation, SONG_TOOLS_ON, type Slide } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -132,7 +133,11 @@ function SlideItem(props: {
           }
         : null;
       const pasted = tryPasteSlidesFromClipboard(readable, props.slide.id);
-      if (!pasted) toast('No copied slide on the clipboard.', 'warn');
+      if (!pasted)
+        toast(
+          googleLeftNothing(readable) ? googleHint(readable, false) : 'No copied slide on the clipboard.',
+          'warn',
+        );
     });
   };
 

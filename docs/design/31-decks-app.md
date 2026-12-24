@@ -464,20 +464,28 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
 - Both read the file as a deck that is archived from the start (`aside=1`) and deleted afterwards (`decks/slidesFrom.ts`). The
   fonts it brought along are given to the deck its slides joined (`POST /presentations/:id/fonts-from`).
 
-### 4.6 Pasting from Google Slides: what was found (2026-12-24, not built)
+### 4.6 Pasting from Google Slides (built 2026-12-24)
 
-Checked by copying all slides of Google's public sample deck in Chromium and pasting on another site.
+Slides copied in Google Slides and pasted in the editor come in after the open slide; copied boxes come in on the open slide.
+Both are ordinary, editable slides and objects. Only Chromium browsers can do this.
 
-- The clipboard's text and HTML are empty. Two formats of Google's own can be read by the page pasted into:
-  `application/x-vnd.google-docs-drawings-page+wrapped` (the slides and their master as numbered drawing commands: boxes, words,
-  styles, colours, theme, notes) and `application/x-vnd.google-docs-image-clip+wrapped` (an address for every picture, which
-  answers without a sign-in and allows other sites). Neither is documented, and Google may change them at any time. The document's id is not among them.
-- **WebKit 26.6 (Safari's engine) hides both from another site.** Only the empty text and HTML arrive; a private format of our own
-  test page is dropped the same way between two sites, and kept within one. So reading a paste can only work in Chromium
-  browsers. Firefox is untested.
-- A deck shared with "anyone with the link" can be downloaded as PowerPoint from `/presentation/d/<id>/export/pptx` without a
-  sign-in, also by other sites, in both Chromium and WebKit. The sample deck comes in whole through today's import.
-- ordo ignores such a paste today. Decks' `connect-src 'self'` would need the hub to fetch the files, from Google's hosts only.
+- **What is on the clipboard.** Copied slides leave no text and empty HTML. Two private formats have the content:
+  `application/x-vnd.google-docs-drawings-page+wrapped` (slides, layouts and master as numbered drawing commands; copied boxes use
+  `…drawings-object+wrapped`) and `…image-clip+wrapped` (an address at Google for every picture).
+- **How it is read** (`decks/googleSlides.ts`). The commands become a flat PowerPoint file in the browser, with what a slide inherits
+  worked out and written on it, and the hub reads that as it reads a dropped file (`slidesFrom`). So there is one importer, not two.
+- **Pictures.** Decks may ask nobody but the hub (`connect-src 'self'`), so `POST /import/google-picture` fetches them: only from
+  Google's picture addresses, checked at every redirect, only PNG, JPEG and GIF. The addresses need no sign-in and stop working
+  within about an hour of copying (fine after 20 minutes, refused after 63). Pictures that do not come are counted and reported.
+- **The format is Google's own, undocumented, and may change any day.** The numbers were read from 14 public decks (668 slides), each
+  beside Google's own PowerPoint export. Read back through the importer, all 6,582 objects are there at the same place, but for 75
+  slide numbers (left out: the number there is not the number here) and 5 Drive videos, which become a box with a link. A command
+  that is not known is skipped. If Google changes it, dropping a downloaded PowerPoint file still works.
+- **Left out**: animations, transitions, slide numbers, reflections. Fonts are treated as in any import.
+- **Safari hides both formats from another site** (WebKit 26.6). For copied slides nothing arrives, so the editor says so and names
+  the two ways that work. A copied text box, or words in one, arrives as formatted text and becomes a text box. Firefox is untested.
+- Paste in a menu cannot see Google's formats in any browser; it says to press Ctrl+V.
+- Not checked: copying while signed in to a restricted deck. A deck whose owner forbids copying seems to give nothing.
 
 ## 5. What changes for Booth
 

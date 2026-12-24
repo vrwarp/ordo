@@ -1,9 +1,15 @@
 import { createContext, useContext } from 'react';
 import type { Presentation } from '@ordo/domain';
+import type { GoogleCopy } from '../lib/googleClip.ts';
 import type { MenuItem } from './Menu.tsx';
 
 /** The slides of a file on this computer, as a deck to take them from; `close` when done with it. */
-export type FileSlides = { deck: Presentation; close: () => Promise<void> };
+export type FileSlides = {
+  deck: Presentation;
+  close: () => Promise<void>;
+  /** Pictures that could not be had. */
+  lost?: number;
+};
 
 /**
  * Which app shows a shared view (design/31 W3): Booth (today's operator app) by default, or Decks, whose shell
@@ -21,6 +27,8 @@ export type AppMode = {
   share?: (id: string) => void;
   /** Reads a PowerPoint, PDF or deck file for its slides. Absent in Booth. */
   slidesFrom?: (file: File, tell: (frac: number) => void) => Promise<FileSlides>;
+  /** Reads what was copied in Google Slides. Absent in Booth. */
+  googleSlides?: (copy: GoogleCopy, tell: (frac: number) => void) => Promise<FileSlides>;
 };
 
 export const AppModeContext = createContext<AppMode>({ decks: false });

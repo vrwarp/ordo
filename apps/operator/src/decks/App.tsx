@@ -140,6 +140,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
       downloads: downloadItems,
       share: shareDeck,
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
+      googleSlides: async (copy, tell) => (await import('./googlePaste.ts')).googleSlides(copy, tell),
       file: (p) => [
         { label: 'New deck', onSelect: () => void newDeck('blank', p.folderId) },
         { label: 'Import a deck…', onSelect: () => void (location.hash = '#/import') },

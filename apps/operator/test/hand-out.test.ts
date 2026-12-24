@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { familiesOf, readDeckJson, swapIds } from '../src/decks/deckFile.ts';
-import { pptxParts, xmlText } from '../src/decks/pptxExport.ts';
+import { pptxParts } from '../src/decks/pptxExport.ts';
+import { xmlText } from '../src/decks/pptxFile.ts';
 import { readZip, writeZip } from '../src/lib/zip.ts';
 
 describe('a ZIP written and read here', () => {

@@ -10,7 +10,8 @@ import { Menu } from '../../components/Menu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { BibleDialog } from './BibleDialog.tsx';
 import { DecksHeader } from './DecksHeader.tsx';
-import { insertFiles } from './fileSlides.ts';
+import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
+import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
 import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
 import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
@@ -439,6 +440,32 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   // An imported deck PowerPoint plays as a loop (`importReport` `loop`): its line on the stage.
   const loopDeck = p?.kind === 'loop' && p.source?.kind === 'pptx';
 
+  /** What was copied in Google Slides (Decks): its slides after the open one, its boxes on it. True when it was that. */
+  const pasteGoogle = useRef((_d: ClipboardReadable | null, _keys: boolean): boolean => false);
+  pasteGoogle.current = (d, keys) => {
+    const read = app.googleSlides;
+    const st = useEditor.getState();
+    if (!read || !st.draft || !st.slideId) return false;
+    if (googleLeftNothing(d)) {
+      toast(googleHint(d, keys), 'warn', 15_000);
+      return true;
+    }
+    const copy = googleCopy(d);
+    // In a text box, boxes give their words as any text does.
+    if (!copy || (copy.kind === 'boxes' && st.inlineEditingId)) return false;
+    if (copy.kind === 'slides' && layout) {
+      toast('Close the layouts first, then paste the slides.', 'warn');
+      return true;
+    }
+    if (copy.kind === 'slides') stopInlineEditing();
+    void insertSlides(
+      [{ name: 'Google Slides', read: (tell) => read(copy, tell), boxes: copy.kind === 'boxes' }],
+      st.slideId,
+      () => !readOnlyNow.current,
+    );
+    return true;
+  };
+
   const pasteClipboardPayload = useCallback(
     (
       data: ClipboardReadable | null,
@@ -825,6 +852,10 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       // Nothing is pasted onto the hidden canvas (a picture, objects or a new text box) or into its box or cell.
       if (studioRef.current) return;
       const plainOnly = consumePlainPaste();
+      if (!plainOnly && pasteGoogle.current(e.clipboardData, true)) {
+        e.preventDefault();
+        return;
+      }
       const items = [...(e.clipboardData?.items ?? [])];
       const imgItem = items.find((it) => it.kind === 'file' && it.type.startsWith('image/'));
       const rawFile =
@@ -862,6 +893,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             type === 'text/html' ? sys.html : type === 'text/plain' ? sys.plain : '',
         }
       : null;
+    if (!plainOnly && pasteGoogle.current(readable, false)) return;
     if (!pasteClipboardPayload(readable, sys?.imageFile ?? null, plainOnly) && !sys) {
       toast('Use Ctrl+V (⌘V on Mac) to paste from another app.', 'warn');
     }
@@ -878,6 +910,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     }
     const { decks, documents, pictures, other } = sortFiles(files);
     const slides = [...documents, ...decks];
+    const { slidesFrom } = app;
     if (readOnlyNow.current) {
       toast('This deck is locked, so nothing can be added to it now.', 'warn');
       return;
@@ -890,10 +923,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       );
     if (slides.length) {
       if (layout) toast('Close the layouts first, then drop the slides.', 'warn');
-      else if (app.slidesFrom)
-        void insertFiles(
-          app.slidesFrom,
-          slides,
+      else if (slidesFrom)
+        void insertSlides(
+          slides.map((f) => ({ name: f.name, read: (tell) => slidesFrom(f, tell) })),
           onto ?? useEditor.getState().slideId,
           () => !readOnlyNow.current,
         );
