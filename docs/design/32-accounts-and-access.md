@@ -4,6 +4,7 @@ Packages and apps involved:
 
 - `apps/hub`: Google sign-in, people, teams, shares, the booth computer, and one access rule applied to everything
   the hub sends.
+- `apps/demo`: sample people in place of Google (§8.1).
 - `apps/operator`: the sign-in page of both apps, People and Teams pages, the Share window, a library cache for
   each person.
 - `packages/protocol`, `packages/client`: who is signed in, what they may open, the new refusals.
@@ -275,8 +276,42 @@ and app, gets only what is shared with Booth or with everyone.
 
 Phase 3 is the largest. Phases 1 and 2 are useful without it: they already end shared PINs for work from home.
 
-Without the Google settings the hub stays as it is today, PINs only. The Pages demo, the soak runner and a venue that
-wants no accounts rely on that.
+Without the Google settings the hub has no accounts and stays as it is today, PINs only. A venue that wants no accounts,
+the soak runner and most of the tests rely on that.
+
+### 8.1 The Pages demo
+
+The demo ([design/26](26-pages-demo.md)) runs the real hub inside the visitor's browser, so most of this comes with it. It
+does not use Google: a static site has nowhere to keep a client secret, and a demo should not ask for a real identity. It
+also never shows a copy of Google's sign-in page. It has **sample people** instead.
+
+- **Two people at once.** Booth opens as the booth computer, and Decks as Maria, a speaker with Decks only. The rule shows
+  without any explanation: Maria's private deck is not in Booth, and after **Share with Booth** it is.
+- **Switch person**, in the demo dialog: Maria; Ben, who prepares playlists and leads the Youth team; Ruth, the admin, for the
+  People page. Signing out leads to the same choice, with a line saying that a church's own hub asks Google here.
+- **Sample content** (`apps/demo/scripts/seed.ts`): the sermon that exists, as Maria's and shared with Booth; a private draft of
+  Maria's; the team Youth with a shared folder; everything else stays Booth's.
+- **No way in is added to the real hub for this.** The demo has a root shell in its own machine. A new command,
+  `node main.js signin <address>`, prints a one-time sign-in link there, and the demo opens it when a person is first
+  chosen. Nothing about it can be reached over the network. A church has the same command on the NAS, for the day Google or
+  the only admin's account does not work. Ready-made sessions in the published demo would not do: they end after 90 days,
+  and the site may stay up for longer.
+- **One cookie jar for each person.** Today the demo has a single jar for Booth and Decks (`apps/demo/src/vm-host.ts`). Each
+  request has to say which app it is from, because the apps' workers make requests too and have no page address.
+- **The simple demo** (the service-worker hub, for browsers that cannot run the machine, and for pull request previews) keeps one
+  visitor who sees everything. Sharing with people and teams says "needs the full demo", as links to a deck say today. A
+  second copy of the access rule there would be one more place to get it wrong. So sharing cannot be tried in a pull request
+  preview, only in the full build or once merged.
+
+| Phase | The demo                                                                                                                                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | No change for a visitor. The `signin` command is built                                                                                                  |
+| 2     | The demo sets itself up as a booth computer at start; without that its own PIN sign-in stops working. "Lock now" can be tried, with the PIN on the page |
+| 3     | Maria, Ben and Ruth, the private draft, Share with Booth                                                                                                |
+| 4     | The team Youth and its folder                                                                                                                           |
+
+A new version of the demo starts afresh in each browser, as today, so no visitor's data has to be moved over.
+`e2e/pages-demo-vm.spec.ts` follows the draft: absent in Booth, shared in Decks, present in Booth.
 
 ## 9. What the church sets up once
 
@@ -309,22 +344,22 @@ Each has a default the plan assumes. None blocks phase 1.
 
 ## 11. Risks
 
-| Risk                                                  | What limits it                                                                                |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| A private deck shows up somewhere it was not expected | §6: one rule, closed unless opened, the stranger test, and nothing called private before      |
-| A sermon deck was not shared, and it is Sunday        | "Not shared with Booth" in the playlist and the readiness check; the service goes on          |
-| The booth cannot be opened                            | PIN without the internet; the church network switch; no timed lock during a service           |
-| Google closes or loses the client                     | People signed in stay in; the booth does not use Google; 90-day sessions keep the client used |
-| The only admin leaves                                 | `ORDO_ADMIN_EMAILS`; the last admin cannot be removed                                         |
-| Filtering for each person slows the hub               | Audiences computed once for each change; people with the same access share one message        |
-| Sharing becomes too much for volunteers               | Four choices in one window: a person, a team, Booth, everyone                                 |
+| Risk                                                  | What limits it                                                                                 |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| A private deck shows up somewhere it was not expected | §6: one rule, closed unless opened, the stranger test, and nothing called private before       |
+| A sermon deck was not shared, and it is Sunday        | "Not shared with Booth" in the playlist and the readiness check; the service goes on           |
+| The booth cannot be opened                            | PIN without the internet; the church network switch; no timed lock during a service            |
+| Google closes or loses the client                     | People signed in stay in; the booth does not use Google; 90-day sessions keep the client used  |
+| The only admin leaves or cannot sign in               | `ORDO_ADMIN_EMAILS`; the last admin cannot be removed; `node main.js signin` on the NAS (§8.1) |
+| Filtering for each person slows the hub               | Audiences computed once for each change; people with the same access share one message         |
+| Sharing becomes too much for volunteers               | Four choices in one window: a person, a team, Booth, everyone                                  |
 
 ## 12. Documents to change with each phase (design/24)
 
-| Phase | Documents                                                                                                   |
-| ----- | ----------------------------------------------------------------------------------------------------------- |
-| 1     | ADR 0023 (accounts with Google; supersedes 0010); prd/09; design/12, 13, 21, 22; `deploy/README.md`         |
-| 2     | A record for the booth computer; design/15, 17 and 21; design/31 W8                                         |
-| 3     | A record for owners and shares, amending 0022; prd/11; design/11, 12, 13 and 21; design/31 §1.1, W10 and §7 |
-| 4     | prd/11; design/11 and 21                                                                                    |
-| 5     | prd/09; design/21 and 28 §3.2                                                                               |
+| Phase | Documents                                                                                                       |
+| ----- | --------------------------------------------------------------------------------------------------------------- |
+| 1     | ADR 0023 (accounts with Google; supersedes 0010); prd/09; design/12, 13, 21, 22; `deploy/README.md`             |
+| 2     | A record for the booth computer; design/15, 17, 21 and 26; design/31 W8                                         |
+| 3     | A record for owners and shares, amending 0022; prd/11; design/11, 12, 13, 21 and 26; design/31 §1.1, W10 and §7 |
+| 4     | prd/11; design/11, 21 and 26                                                                                    |
+| 5     | prd/09; design/21 and 28 §3.2                                                                                   |
