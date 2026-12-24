@@ -34,6 +34,8 @@ export type HubConfig = {
   appsDir: string;
   /** Optional `operate[:edit]` PINs for unattended dev/test setup. */
   devPin?: string;
+  /** People's accounts (design/32); off: PINs only. */
+  accounts: AccountsConfig;
   /** Roots a `POST /import/pro7 { path }` may read from. */
   importRoots: string[];
   logLevel: string;
@@ -347,6 +349,55 @@ export function parseCidrList(v: string | undefined): string[] {
     .filter(Boolean);
 }
 
+export type GoogleConfig = {
+  clientId: string;
+  clientSecret: string;
+  /** Google's own addresses; a pretend Google's in the tests. */
+  authorize: string;
+  token: string;
+};
+export type AccountsConfig = {
+  on: boolean;
+  /** Absent with accounts on: only the demo and the tests (`ORDO_ACCOUNTS=on`). */
+  google?: GoogleConfig;
+  /** Admins at every sign-in, whatever People says (lower case). */
+  adminEmails: string[];
+  /** What is wrong with the settings, for the log. */
+  warning?: string;
+};
+
+/**
+ * ORDO_GOOGLE_CLIENT_ID and ORDO_GOOGLE_CLIENT_SECRET turn accounts on; ORDO_ACCOUNTS=on does without Google. One of the
+ * two alone is a mistake: no Google, and the log says so. ORDO_GOOGLE_TEST_URL is where the tests' pretend Google
+ * answers, and counts only on a hub whose domain is localhost: elsewhere it would let anyone name who signs in.
+ */
+export function accountsConfig(env: NodeJS.ProcessEnv): AccountsConfig {
+  const id = env.ORDO_GOOGLE_CLIENT_ID?.trim();
+  const secret = env.ORDO_GOOGLE_CLIENT_SECRET?.trim();
+  const local = (env.ORDO_DOMAIN ?? 'localhost').toLowerCase() === 'localhost';
+  const test = local ? env.ORDO_GOOGLE_TEST_URL?.replace(/\/+$/, '') : undefined;
+  return {
+    on: (!!id && !!secret) || env.ORDO_ACCOUNTS?.trim().toLowerCase() === 'on',
+    ...(id && secret
+      ? {
+          google: {
+            clientId: id,
+            clientSecret: secret,
+            authorize: test ? `${test}/auth` : 'https://accounts.google.com/o/oauth2/v2/auth',
+            token: test ? `${test}/token` : 'https://oauth2.googleapis.com/token',
+          },
+        }
+      : {}),
+    adminEmails: (env.ORDO_ADMIN_EMAILS ?? '')
+      .split(/[,;\s]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+    ...(!id !== !secret
+      ? { warning: 'ORDO_GOOGLE_CLIENT_ID and ORDO_GOOGLE_CLIENT_SECRET go together; Google sign-in is off' }
+      : {}),
+  };
+}
+
 export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
   overrides: Partial<HubConfig> = {},
@@ -363,6 +414,7 @@ export function loadConfig(
     allowedHosts: parseCidrList(env.ORDO_ALLOWED_HOSTS).map((h) => h.toLowerCase()),
     appsDir: resolve(env.ORDO_APPS_DIR ?? defaultAppsDir()),
     devPin: env.ORDO_DEV_PIN || undefined,
+    accounts: accountsConfig(env),
     importRoots: (env.ORDO_IMPORT_ROOTS
       ? env.ORDO_IMPORT_ROOTS.split(':')
       : [resolve(dataDir, 'import')]

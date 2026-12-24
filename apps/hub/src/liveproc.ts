@@ -21,6 +21,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth, type AuthStore } from './auth.ts';
 import { type HubConfig, loadConfig, logPrerender, movingOn } from './config.ts';
+import type { AccessNotice } from './access.ts';
 import { type DB, openLiveDb, openSharedDb } from './db.ts';
 import { forbidden, notFound } from './errors.ts';
 import { liveDiagOf } from './hub.ts';
@@ -167,7 +168,7 @@ export type LiveProcess = {
   setLibrary(url: string | undefined, state: ChildState): void;
   setStatus(p: ProcessStatus[]): void;
   /** Library changes relayed by the supervisor; `seq` is the library sequence after them. */
-  onLibraryChanges(changes: Change[], seq?: number): void;
+  onLibraryChanges(changes: Change[], seq?: number, access?: AccessNotice): void;
   /** The library's size, relayed by the supervisor for `GET /health` (design/27 §3.4). */
   setLibraryStats(s: LibraryStats): void;
   /** An event only the hub makes (`prerender.add`, relayed from the library process): applied if the service has it. */
@@ -224,7 +225,11 @@ export async function createLiveProcess(
     },
     getSetting: () => link.outputs(),
   };
-  const auth = new Auth(lazyDb, authStore, log, { shared: true });
+  const auth = new Auth(lazyDb, authStore, log, {
+    shared: true,
+    accounts: cfg.accounts.on,
+    live: () => live.state.mode === 'live',
+  });
 
   const live = new LiveService(liveDb, link, log, {
     snapshotIntervalMs: cfg.snapshotIntervalMs,
@@ -268,7 +273,7 @@ export async function createLiveProcess(
   // its config on the delta gets the new look (review 2026-11-04 item 4). Batches that arrive meanwhile
   // share that refresh.
   let appliedSeq = 0;
-  let pendingChanges: { changes: Change[]; seq?: number }[] = [];
+  let pendingChanges: { changes: Change[]; seq?: number; access?: AccessNotice }[] = [];
   let draining = false;
   let changeRefresh = false;
   const seqWaiters = new Set<{ seq: number; done: () => void }>();
@@ -292,6 +297,7 @@ export async function createLiveProcess(
         }
         for (const b of batch) {
           sockets.broadcastLibrary(b.changes, (ch) => link.forOutputs(ch));
+          if (b.access) sockets.accessChanged(b.access);
           if (b.seq !== undefined && b.seq > appliedSeq) appliedSeq = b.seq;
         }
         releaseWaiters();
@@ -406,7 +412,7 @@ export async function createLiveProcess(
   app.route({
     method: 'GET',
     url: '/api/v1/files/:hash',
-    config: { access: 'any', cap: 'view' },
+    config: { access: 'any', cap: 'view', guard: 'filtered' },
     handler: async (req, reply) => {
       const hash = (req.params as { hash: string }).hash;
       const f = /^[0-9a-f]{64}$/.test(hash) ? fileIndex().get(hash) : undefined;
@@ -425,7 +431,7 @@ export async function createLiveProcess(
   app.route({
     method: 'GET',
     url: '/internal/diag',
-    config: { access: 'public', cap: 'full' },
+    config: { access: 'public', cap: 'full', guard: 'none' },
     handler: async (req) => {
       if (req.headers[HEADER_INTERNAL] !== opts.secret) throw forbidden();
       const d = liveDiagOf(live, sockets);
@@ -447,7 +453,7 @@ export async function createLiveProcess(
   app.route({
     method: ['GET', 'HEAD'],
     url: '/*',
-    config: { access: 'public', cap: 'view' },
+    config: { access: 'public', cap: 'view', guard: 'none' },
     handler: (req, reply) => statics.serve(req, reply),
   });
   app.server.on('upgrade', (req, socket, head) => {
@@ -502,8 +508,8 @@ export async function createLiveProcess(
     setStatus(p) {
       status = p;
     },
-    onLibraryChanges(changes, seq) {
-      pendingChanges.push({ changes, seq });
+    onLibraryChanges(changes, seq, access) {
+      pendingChanges.push({ changes, seq, access });
       void drainChanges();
     },
     libraryApplied,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LiveCommand, LiveEvent, type LiveState, type ResolvedPlaylist, Id } from '@ordo/domain';
+import { type ItemAccess, OrdoApp } from './accounts.ts';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -143,6 +144,8 @@ export const Hello = z.object({
    * not a string reads as absent and a string of any shape is kept and only compared for equality.
    */
   resolvedId: z.string().optional().catch(undefined),
+  /** Which app the socket belongs to (design/32): what its library changes are chosen for. Absent: Booth. */
+  app: OrdoApp.optional().catch(undefined),
 });
 export const TimePing = z.object({
   t: z.literal('time.ping'),
@@ -248,7 +251,15 @@ export type LiveAck = { t: 'live.ack'; v: 1; id: string; seq?: number; rejected?
 export type LibraryDelta = {
   t: 'library.delta';
   v: 1;
-  changes: { kind: LibraryKind; id: string; rev?: number; entity?: unknown; deleted?: boolean }[];
+  changes: {
+    kind: LibraryKind;
+    id: string;
+    rev?: number;
+    entity?: unknown;
+    deleted?: boolean;
+    /** What the item is to whoever receives this (design/32); absent on a hub without accounts. */
+    access?: ItemAccess;
+  }[];
 };
 export type LibraryKind =
   | 'presentation'
@@ -400,4 +411,5 @@ export function roleHost(domain: string, role: 'op' | 'hub' | 'stage' | `out${nu
 
 export const HEADER_TOKEN = 'x-ordo-token';
 export const COOKIE_SESSION = 'ordo_session';
+export * from './accounts.ts';
 export * from './api.ts';

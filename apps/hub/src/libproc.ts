@@ -17,6 +17,7 @@ import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
+import { type AccessNotice, logAccounts } from './access.ts';
 import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
@@ -48,6 +49,9 @@ import {
   registerApiNotFound,
   registerLibraryApi,
 } from './routes.ts';
+import { registerAccountRoutes } from './routes-accounts.ts';
+import { registerBoothRoutes } from './routes-booth.ts';
+import { registerShareRoutes } from './routes-shares.ts';
 import { Store } from './store.ts';
 
 /** Every string value under a key ending in `mediaId` (any case), anywhere in a value. Never throws. */
@@ -110,7 +114,7 @@ export async function createLibraryProcess(
   overrides: Partial<HubConfig>,
   opts: {
     secret: string;
-    onChanges?: (changes: Change[], seq: number) => void;
+    onChanges?: (changes: Change[], seq: number, access?: AccessNotice) => void;
     /** The library's size for hub health (design/27 §3.4): at start, then after changes, every few seconds. */
     onStats?: (s: LibraryStats) => void;
     /** A picture accepted for a key of the running service, as the `prerender.add` event the live loop applies (step 7). */
@@ -137,7 +141,12 @@ export async function createLibraryProcess(
   // f-bar-1's lane (a service's pool tasks ahead of an import's) only with the embedded faces it is for: off, 0.13.0's order.
   cpuPool().serviceFirst = cfg.embeddedFonts.on;
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
-  const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
+  const lib = new Library(db, {
+    timeZone: cfg.timeZone,
+    embeddedFonts: cfg.embeddedFonts.on,
+    accounts: cfg.accounts.on,
+  });
+  logAccounts(cfg.accounts, lib, log);
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): only this process stores files, so only this process asks it.
@@ -147,7 +156,10 @@ export async function createLibraryProcess(
     minFreeBytes: cfg.minFreeBytes,
     warn: (m) => log.warn(m),
   });
-  const auth = new Auth(db, lib, log);
+  const auth = new Auth(db, lib, log, {
+    accounts: cfg.accounts.on,
+    live: () => liveView.mode() === 'live',
+  });
   if (cfg.devPin) await auth.devSetup(cfg.devPin);
   const phones = phonesSwitch(lib);
   const pacing = new JobPacing({ graceMs: cfg.paceGraceMs, enabled: phones.enabled() });
@@ -158,6 +170,7 @@ export async function createLibraryProcess(
     (job) => lib.emit([{ kind: 'job', id: job.id, entity: job }]),
     {
       pacing,
+      access: lib.access,
       notifyMany: (all) => lib.emit(all.map((job) => ({ kind: 'job' as const, id: job.id, entity: job }))),
     },
   );
@@ -236,6 +249,7 @@ export async function createLibraryProcess(
     auth: () => auth,
     behindLiveProxy: { secret: opts.secret },
     phonesEnabled: phones.enabled,
+    access: lib.access,
   });
   const app = http.app;
   const ctx: LibraryApiCtx = {
@@ -286,6 +300,9 @@ export async function createLibraryProcess(
     }),
   );
   registerLibraryApi(app, ctx);
+  registerAccountRoutes(app, ctx);
+  registerBoothRoutes(app, ctx);
+  registerShareRoutes(app, ctx);
   // Read-your-writes through the live process: every answer to a write carries the library sequence after
   // it, and the live proxy holds that answer until the live process has applied the changes up to it
   // (its context copy refreshed, the delta broadcast). A PUT /settings/looks followed at once by an
@@ -297,7 +314,7 @@ export async function createLibraryProcess(
   });
 
   const route = (url: string, handler: RouteHandlerMethod) =>
-    app.route({ method: 'GET', url, config: { access: 'public', cap: 'full' }, handler });
+    app.route({ method: 'GET', url, config: { access: 'public', cap: 'full', guard: 'none' }, handler });
   route('/internal/context', async () => {
     const settings = lib.getSettings();
     const logoId = settings.general.logoMediaId;
@@ -371,7 +388,7 @@ export async function createLibraryProcess(
   });
   registerApiNotFound(app);
 
-  lib.onChange((changes, seq) => opts.onChanges?.(changes, seq));
+  lib.onChange((changes, seq, access) => opts.onChanges?.(changes, seq, access));
   // Measured STATS_DELAY_MS after a change that is not only job progress, so an import or an editing session
   // costs one measurement every few seconds (a summed SQL scan of the stored JSON, no parsing).
   let statsTimer: NodeJS.Timeout | undefined;

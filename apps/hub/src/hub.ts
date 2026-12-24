@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
+import { logAccounts } from './access.ts';
 import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
@@ -36,6 +37,9 @@ import {
   registerLiveApi,
 } from './routes.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
+import { registerAccountRoutes } from './routes-accounts.ts';
+import { registerBoothRoutes } from './routes-booth.ts';
+import { registerShareRoutes } from './routes-shares.ts';
 import { StaticApps } from './static.ts';
 import { Store } from './store.ts';
 import { SocketHub } from './ws.ts';
@@ -121,7 +125,12 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   const log = createLogger({ level: cfg.logLevel, stdout: cfg.logToStdout, ring });
 
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
-  const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
+  const lib = new Library(db, {
+    timeZone: cfg.timeZone,
+    embeddedFonts: cfg.embeddedFonts.on,
+    accounts: cfg.accounts.on,
+  });
+  logAccounts(cfg.accounts, lib, log);
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): the routes that store a file ask it; measured now and every 30 s.
@@ -134,7 +143,10 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   void disk.state();
   const diskTimer = setInterval(() => void disk.state(), DISK_MEASURE_MS);
   diskTimer.unref();
-  const auth = new Auth(db, lib, log);
+  const auth = new Auth(db, lib, log, {
+    accounts: cfg.accounts.on,
+    live: () => live.state.mode === 'live',
+  });
   if (cfg.devPin) await auth.devSetup(cfg.devPin);
   // Phones (design/24 "Feature flags are settings"): cached here, followed on the settings change.
   const phones = phonesSwitch(lib);
@@ -146,6 +158,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     (job) => lib.emit([{ kind: 'job', id: job.id, entity: job }]),
     {
       pacing,
+      access: lib.access,
       notifyMany: (all) => lib.emit(all.map((job) => ({ kind: 'job' as const, id: job.id, entity: job }))),
     },
   );
@@ -185,7 +198,13 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   const revisionTitles = new RevisionTitleBackfill(lib.summaries, { live: () => live.state.mode, log });
   const statics = new StaticApps(cfg.appsDir, cfg.domain);
 
-  const http = await createHttpApp({ cfg, log, auth: () => auth, phonesEnabled: phones.enabled });
+  const http = await createHttpApp({
+    cfg,
+    log,
+    auth: () => auth,
+    phonesEnabled: phones.enabled,
+    access: lib.access,
+  });
   const app = http.app;
   const sockets = new SocketHub(auth, live, () => lib.getSetting('outputs'), log, {
     domain: cfg.domain,
@@ -194,12 +213,13 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     byRef: cfg.liveByRef,
   });
   // Outputs hear of what their config holds: settings, fonts and the logo media.
-  lib.onChange((changes) => {
+  lib.onChange((changes, _seq, access) => {
     // The media the settings name, read only for a batch that has a media change.
     const ids = changes.some((c) => c.kind === 'media')
       ? contextMediaIds({ general: lib.getSetting('general'), looks: lib.getSetting('looks') })
       : NO_MEDIA;
     sockets.broadcastLibrary(changes, (ch) => forOutputs(ch, ids));
+    if (access) sockets.accessChanged(access);
   });
 
   const prerenderKeys = new PrerenderKeys(lib, store, cpuPool, {
@@ -341,13 +361,16 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     },
   });
   registerLibraryApi(app, libCtx);
+  registerAccountRoutes(app, libCtx);
+  registerBoothRoutes(app, libCtx);
+  registerShareRoutes(app, libCtx);
   registerApiNotFound(app);
   // d/svc 11 (`BENCH_PAGE_ON`): the venue bench page, operate sessions only; off, no route.
   if (cfg.benchPage ?? BENCH_PAGE_ON) registerBenchPage(app);
   app.route({
     method: ['GET', 'HEAD'],
     url: '/*',
-    config: { access: 'public', cap: 'view' },
+    config: { access: 'public', cap: 'view', guard: 'none' },
     handler: (req, reply) => statics.serve(req, reply),
   });
   app.server.on('upgrade', (req, socket, head) => {

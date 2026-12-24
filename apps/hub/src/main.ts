@@ -84,7 +84,7 @@ async function runChild(name: string): Promise<void> {
       {},
       {
         secret,
-        onChanges: (changes, seq) => sendToParent({ t: 'changes', changes, seq }),
+        onChanges: (changes, seq, access) => sendToParent({ t: 'changes', changes, seq, access }),
         onStats: (library) => sendToParent({ t: 'stats', library }),
         onPrerenderAdd: (event) => sendToParent({ t: 'prerender.add', event }),
         initialLocks: parseLocks(process.env.ORDO_LIVE_LOCKS),
@@ -118,7 +118,7 @@ async function runChild(name: string): Promise<void> {
   process.on('message', (m) => {
     if (!isToChild(m)) return;
     if (m.t === 'library') p.setLibrary(m.url, m.state);
-    else if (m.t === 'changes') p.onLibraryChanges(m.changes, m.seq);
+    else if (m.t === 'changes') p.onLibraryChanges(m.changes, m.seq, m.access);
     else if (m.t === 'status') p.setStatus(m.processes);
     else if (m.t === 'stats') p.setLibraryStats(m.library);
     else if (m.t === 'prerender.add') p.applyHubEvent(m.event);

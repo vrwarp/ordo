@@ -19,6 +19,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { type Auth, capAtLeast, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
 import { errorMessage, HttpError } from './errors.ts';
+import type { AccessNotice } from './access.ts';
 import type { Change } from './library.ts';
 import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
 import { LiveRejection, type LiveService } from './live.ts';
@@ -742,6 +743,11 @@ export class SocketHub {
       else if (c.role === 'edit') this.send(c, strippedMsg());
       else if ((c.role === 'output' || c.role === 'stage') && toOutputs) this.send(c, toOutputs);
     }
+  }
+
+  /** Whose access changed (design/32): closes the sockets of those people and of ended sessions. */
+  accessChanged(_notice: AccessNotice): void {
+    // Filled in with the filtering of `broadcastLibrary` (this change's next step).
   }
 
   /**

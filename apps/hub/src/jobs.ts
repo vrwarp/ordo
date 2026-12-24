@@ -4,7 +4,8 @@ import type { Logger } from 'pino';
 import { type DB, nowIso } from './db.ts';
 import { errorMessage, notFound } from './errors.ts';
 import type { JobPacing } from './pacing.ts';
-import { inPacedScope, pacedScope } from './reqctx.ts';
+import type { AccessStore } from './access.ts';
+import { inPacedScope, type Maker, makerScope, pacedScope } from './reqctx.ts';
 
 export type JobClass = 'heavy' | 'light';
 export type JobCtx<P = unknown> = {
@@ -113,13 +114,15 @@ export class JobQueue {
   private announcedWaiting = new Set<string>();
   /** Jobs paced while live (design/28 §5.3); absent: nothing is ever held. */
   readonly pacing?: JobPacing;
+  /** Whose each job is (design/32). */
+  private access?: AccessStore;
   /** `notifyMany`: several job changes as one library change (default: `notify` for each). */
   constructor(
     db: DB,
     log: Logger,
     limits: { heavy: number; light: number },
     notify: (job: Job) => void,
-    opts: { pacing?: JobPacing; notifyMany?: (jobs: Job[]) => void } = {},
+    opts: { pacing?: JobPacing; notifyMany?: (jobs: Job[]) => void; access?: AccessStore } = {},
   ) {
     this.db = db;
     this.log = log;
@@ -131,6 +134,7 @@ export class JobQueue {
         for (const j of jobs) notify(j);
       });
     this.pacing = opts.pacing;
+    this.access = opts.access;
   }
 
   /** Tell clients about a job (and remember whether it was said to wait for the service). */
@@ -199,6 +203,9 @@ export class JobQueue {
     // Queued during a capped (phone) request, or by a job that was: held while live whatever Phones says
     // (design/28 §10 items 8 and 11). Every class is marked, so a light job's heavy children inherit it.
     if (inPacedScope()) this.db.prepare(`INSERT OR IGNORE INTO job_paced (job_id) VALUES (?)`).run(id);
+    // Whose it is: of whoever's request or job queued it. The hub's own jobs have no maker, are shown to nobody on a
+    // hub with accounts, and make nothing new unless they work on a deck (then it is the deck owner's).
+    if (makerScope.getStore()) this.access?.made('job', id);
     const job = this.get(id);
     this.notify(job);
     queueMicrotask(() => this.pump());
@@ -333,6 +340,8 @@ export class JobQueue {
     this.db
       .prepare(`DELETE FROM jobs WHERE state IN ('done','failed') AND updated_at < ?`)
       .run(new Date(Date.now() - 30 * 86400_000).toISOString());
+    for (const t of ['owners', 'shares'])
+      this.db.prepare(`DELETE FROM ${t} WHERE kind = 'job' AND id NOT IN (SELECT id FROM jobs)`).run();
   }
 
   async stop(): Promise<void> {
@@ -579,8 +588,13 @@ export class JobQueue {
     // never enters the scope at all (`getStore()` is undefined until a first `run`), so it never turns on the
     // process's promise tracking (Node 22; review of P0).
     const paced = this.paced(row.id);
-    const inScope = (fn: () => Promise<void>) =>
+    const inPace = (fn: () => Promise<void>) =>
       paced || pacedScope.getStore() !== undefined ? pacedScope.run(paced, fn) : fn();
+    // The same for whose the things are that it makes (`makerScope`); never the maker of the request that pumped.
+    const inScope = (fn: () => Promise<void>) =>
+      this.access?.on
+        ? makerScope.run(this.access.jobMaker(row.id, payload) as Maker, () => inPace(fn))
+        : inPace(fn);
     const done = inScope(async () => {
       await Promise.resolve();
       try {

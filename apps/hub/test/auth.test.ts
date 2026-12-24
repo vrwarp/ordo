@@ -121,7 +121,9 @@ describe('auth', () => {
     hub = await startHub();
     expect(hub.routes.length).toBeGreaterThan(40);
     for (const r of hub.routes)
-      expect(['public', 'edit', 'operate', 'token', 'live', 'any']).toContain(r.access);
+      expect(['public', 'decks', 'edit', 'operate', 'person', 'admin', 'token', 'live', 'any']).toContain(
+        r.access,
+      );
     expect(() => checkRouteAccess({ method: 'GET', url: '/x' })).toThrow(/does not declare/);
     // And its lowest cap (design/28 §3.2; phones-routes.test.ts has the table).
     for (const r of hub.routes) expect(['view', 'light', 'full']).toContain(r.cap);
@@ -132,7 +134,8 @@ describe('auth', () => {
       hub!.routes.find((r) => r.url === `/api/v1${u}` && r.method.includes(m));
     expect(byUrl('/live/events')?.access).toBe('operate');
     expect(byUrl('/actions')?.access).toBe('operate');
-    expect(byUrl('/presentations')?.access).toBe('edit');
+    expect(byUrl('/presentations')?.access).toBe('decks');
+    expect(byUrl('/playlists')?.access).toBe('edit');
     expect(byUrl('/files/:hash', 'GET')?.access).toBe('any');
   });
 

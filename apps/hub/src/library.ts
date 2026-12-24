@@ -27,9 +27,11 @@ import {
 } from '@ordo/domain';
 import type {
   Folder,
+  ItemAccess,
   LibraryKind,
   LibrarySnapshot,
   LibrarySnapshotDelta,
+  OrdoApp,
   RevisionInfo,
   Settings,
   SettingsKey,
@@ -38,13 +40,35 @@ import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import { type DB, nowIso } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
+import {
+  type AccessNotice,
+  AccessStore,
+  accessOf,
+  type Grants,
+  levelOf,
+  mayBooth,
+  type Viewer,
+} from './access.ts';
 import { HEX64, RefIndex } from './collect.ts';
 import { PrerenderIndex } from './prerenders.ts';
 import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
 import { RevisionSummaries } from './revisions.ts';
 import { validate } from './validate.ts';
 
-export type Change = { kind: LibraryKind; id: string; rev?: number; entity?: unknown; deleted?: boolean };
+export type Change = {
+  kind: LibraryKind;
+  id: string;
+  rev?: number;
+  entity?: unknown;
+  deleted?: boolean;
+  /**
+   * On a hub that checks access (design/32 §6), for a deck, folder, media item or job: what the item grants now (a
+   * deleted one: what it granted) and, when that changed, what it granted before. Between the hub's processes only:
+   * the socket hub chooses who hears of the change by them and never sends them on.
+   */
+  grants?: Grants;
+  was?: Grants;
+};
 
 /** How many library seqs of change history are kept for `snapshot({ since })`. */
 export const LIBRARY_CHANGES_KEEP = 20_000;
@@ -152,25 +176,35 @@ export function defaultOutputs(): Output[] {
 
 type Row = { id: string; rev: number; json: string; created_at: string; updated_at: string };
 
+/** What else happens when an entity is stored or goes, however it was: in the caller's transaction, if there is one. */
+type EntityHooks<T> = {
+  inserted?: (e: T) => void;
+  /** Before the row changes; `next` is what it becomes. */
+  updating?: (cur: T, next: T) => void;
+  /** Before the row goes. */
+  deleting?: (id: string) => void;
+  deleted?: (id: string) => void;
+};
+
 /** A JSON entity table with id/rev/json/created_at/updated_at plus optional indexed columns. */
 class EntityTable<T extends { id: string; rev?: number }> {
   private db: DB;
   private table: string;
   private schema: z.ZodType<T>;
   private columns: (e: T) => Record<string, string | number | null>;
-  private afterDelete?: (id: string) => void;
+  private hooks: EntityHooks<T>;
   constructor(
     db: DB,
     table: string,
     schema: z.ZodType<T>,
     columns: (e: T) => Record<string, string | number | null> = () => ({}),
-    afterDelete?: (id: string) => void,
+    hooks: EntityHooks<T> = {},
   ) {
     this.db = db;
     this.table = table;
     this.schema = schema;
     this.columns = columns;
-    this.afterDelete = afterDelete;
+    this.hooks = hooks;
   }
 
   private parse(r: Row): T {
@@ -201,7 +235,12 @@ class EntityTable<T extends { id: string; rev?: number }> {
     return !!this.db.prepare(`SELECT 1 FROM ${this.table} WHERE id = ?`).get(id);
   }
 
+  /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/32). */
   insert(input: T): T {
+    return this.db.transaction(() => this.insertRow(input))();
+  }
+
+  private insertRow(input: T): T {
     const now = nowIso();
     const e = validate(this.schema, { ...input, id: input.id || newId(), rev: 1 }) as T;
     const cols = this.columns(e);
@@ -210,6 +249,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
     this.db
       .prepare(`INSERT INTO ${this.table} (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`)
       .run(e.id, 1, JSON.stringify(stored), now, now, ...Object.values(cols));
+    this.hooks.inserted?.(stored as T);
     return { ...stored, rev: 1 } as T;
   }
 
@@ -227,6 +267,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
     const e = validate(this.schema, { ...input, id, rev }) as T;
     const stored = { ...e, rev, createdAt, updatedAt: now };
     const cols = this.columns(e);
+    this.hooks.updating?.(cur, stored as T);
     const sets = ['rev = ?', 'json = ?', 'updated_at = ?', ...Object.keys(cols).map((c) => `${c} = ?`)];
     this.db
       .prepare(`UPDATE ${this.table} SET ${sets.join(', ')} WHERE id = ?`)
@@ -235,9 +276,13 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
 
   delete(id: string): boolean {
-    const gone = this.db.prepare(`DELETE FROM ${this.table} WHERE id = ?`).run(id).changes > 0;
-    if (gone) this.afterDelete?.(id);
-    return gone;
+    return this.db.transaction(() => {
+      if (!this.has(id)) return false;
+      this.hooks.deleting?.(id);
+      this.db.prepare(`DELETE FROM ${this.table} WHERE id = ?`).run(id);
+      this.hooks.deleted?.(id);
+      return true;
+    })();
   }
 }
 
@@ -271,7 +316,7 @@ export class Library {
   readonly prerenderIndex: PrerenderIndex;
   /** What each presentation's saved versions name (intervals of revisions), for collection and `fileReferenced`. */
   readonly refs: RefIndex;
-  private listeners: ((changes: Change[], seq: number) => void)[] = [];
+  private listeners: ((changes: Change[], seq: number, access?: AccessNotice) => void)[] = [];
 
   private timeZone: string;
 
@@ -281,9 +326,13 @@ export class Library {
    * drawer or a key reads is today's (`listFonts`, the snapshot, deltas); the rows and their files stay.
    */
   readonly embeddedFonts: boolean;
-  constructor(db: DB, opts: { timeZone: string; embeddedFonts?: boolean }) {
+  /** Whose everything is and who may open it (design/32). */
+  readonly access: AccessStore;
+  constructor(db: DB, opts: { timeZone: string; embeddedFonts?: boolean; accounts?: boolean }) {
     this.db = db;
     this.timeZone = opts.timeZone;
+    this.access = new AccessStore(db, opts.accounts === true);
+    const access = this.access;
     this.embeddedFonts = opts.embeddedFonts ?? EMBEDDED_FONTS_ON;
     this.presentations = new EntityTable(
       db,
@@ -295,31 +344,72 @@ export class Library {
         folder_id: p.folderId ?? null,
         archived: p.archived ? 1 : 0,
       }),
-      // what a deleted presentation's versions named goes with it, whichever way it was deleted (the failures of
-      // its keys first: the key rows are their only link to it)
-      (id) => {
-        this.prerenderIndex.forgetFailures(id);
-        this.refs.forget(id);
+      {
+        inserted: (p) => access.made('presentation', p.id, p.kind === 'song'),
+        // moved to another folder, or made a song: other people may see it
+        updating: (cur, next) => {
+          if (cur.folderId !== next.folderId || cur.kind !== next.kind)
+            access.rememberTree('presentation', cur.id);
+        },
+        deleting: (id) => access.gone('presentation', id),
+        // what a deleted presentation's versions named goes with it, whichever way it was deleted (the failures of
+        // its keys first: the key rows are their only link to it)
+        deleted: (id) => {
+          this.prerenderIndex.forgetFailures(id);
+          this.refs.forget(id);
+        },
       },
     );
     this.playlists = new EntityTable(db, 'playlists', Playlist, (p) => ({ name: p.name }));
-    this.media = new EntityTable(db, 'media', Media, (m) => ({ name: m.name, kind: m.kind, state: m.state }));
+    this.media = new EntityTable(
+      db,
+      'media',
+      Media,
+      (m) => ({ name: m.name, kind: m.kind, state: m.state }),
+      {
+        inserted: (m) => {
+          access.made('media', m.id);
+          access.forgetFiles('media');
+        },
+        updating: () => access.forgetFiles('media'),
+        deleting: (id) => access.gone('media', id),
+        deleted: () => access.forgetFiles('media'),
+      },
+    );
     this.themes = new EntityTable(db, 'themes', Theme.extend({ rev: z.number().int().optional() }));
-    this.folders = new EntityTable(db, 'folders', FolderSchema.extend({ rev: z.number().int().optional() }));
+    this.folders = new EntityTable(
+      db,
+      'folders',
+      FolderSchema.extend({ rev: z.number().int().optional() }),
+      undefined,
+      {
+        inserted: (f) => access.made('folder', f.id),
+        updating: (cur, next) => {
+          if (cur.parentId !== next.parentId) access.rememberTree('folder', cur.id);
+        },
+        deleting: (id) => access.gone('folder', id),
+      },
+    );
     this.summaries = new RevisionSummaries(db);
     this.slideFiles = new SlideFileIndex(db);
     this.prerenderIndex = new PrerenderIndex(db);
     this.refs = new RefIndex(db);
     this.seed(opts.timeZone);
+    this.unowned = access.adopt();
+    access.indexNames();
   }
 
-  onChange(fn: (changes: Change[], seq: number) => void): void {
+  /** Items without an owner's record in a library with private decks: a fault, for the log. Nobody can open them. */
+  readonly unowned: number;
+
+  onChange(fn: (changes: Change[], seq: number, access?: AccessNotice) => void): void {
     this.listeners.push(fn);
   }
 
   /** Bump the library sequence and notify listeners (WebSocket broadcast). */
-  emit(batch: Change[]): number {
-    const changes = [...batch, ...this.matchesNamedBy(batch)];
+  emit(batch: Change[], notice?: AccessNotice): number {
+    if (batch.some((c) => c.kind === 'font')) this.access.forgetFiles('font');
+    const changes = this.withGrants([...batch, ...this.matchesNamedBy(batch)]);
     const seq = this.seq() + 1;
     this.db.transaction(() => {
       this.db.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('library_seq', ?)`).run(String(seq));
@@ -328,8 +418,52 @@ export class Library {
       if (seq % 1000 === 0)
         this.db.prepare(`DELETE FROM library_changes WHERE seq < ?`).run(seq - LIBRARY_CHANGES_KEEP);
     })();
-    for (const l of this.listeners) l(changes, seq);
+    for (const l of this.listeners) l(changes, seq, notice);
     return seq;
+  }
+
+  /**
+   * What a person or a team may open changed (design/32), or sessions ended: said to the open sockets by `notice`. A
+   * change of access is not told item by item, so every copy of the library made before now is read again in full
+   * (`changesSince`); a session's end alone changes nobody's copy.
+   */
+  accessChanged(notice: AccessNotice): number {
+    if (notice.reload?.length) this.access.bump();
+    return this.emit([], notice);
+  }
+
+  /**
+   * The grants of what changed, and the items whose grants changed with it (a folder shared: every deck inside; a deck
+   * that names a picture kept with it), so that whoever gains one gets it and whoever loses one is told.
+   */
+  private withGrants(changes: Change[]): Change[] {
+    const { access } = this;
+    if (!access.on) return changes;
+    const moved = new Map(access.drain().map((c) => [`${c.kind}:${c.id}`, c]));
+    const out = changes.map((c): Change => {
+      if (c.kind !== 'presentation' && c.kind !== 'folder' && c.kind !== 'media' && c.kind !== 'job')
+        return c;
+      const key = `${c.kind}:${c.id}`;
+      const m = moved.get(key);
+      moved.delete(key);
+      const grants = c.deleted ? access.goneGrants(c.kind, c.id) : access.grants(c.kind, c.id);
+      return { ...c, grants: grants ?? {}, ...(m && !c.deleted ? { was: m.was } : {}) };
+    });
+    for (const { kind, id, grants, was } of moved.values()) {
+      const entity = this.entity(kind, id, false) as { rev?: number } | undefined;
+      if (entity) out.push({ kind, id, rev: entity.rev, entity, grants, was });
+    }
+    // The faces a deck brought along go where the deck goes.
+    for (const c of out.filter((c) => c.kind === 'font')) {
+      const deck = (c.entity as Font | undefined)?.scope;
+      if (deck) c.grants = access.grants('presentation', deck) ?? {};
+    }
+    if (this.embeddedFonts)
+      for (const c of [...out])
+        if (c.kind === 'presentation' && c.was)
+          for (const f of this.scopedFonts(c.id))
+            out.push({ kind: 'font', id: f.id, entity: f, grants: c.grants, was: c.was });
+    return out;
   }
 
   /** The oldest seq the change log still covers (0 when it covers everything since the database was made). */
@@ -504,6 +638,7 @@ export class Library {
       // The summary the History list reads, written in the save that writes the revision (design/28 P2).
       this.summaries.record(saved.id, saved.rev, saved.title, opts.by ?? null, savedAt);
       this.refs.recordSave(saved.id, saved.rev, json);
+      this.access.recordNames(saved.id, saved.rev ?? 1, json);
       this.foldAuto(saved.id, saved.rev, opts.auto ? (opts.by ?? '') : undefined);
       if (opts.keys?.length) this.writeKeys(saved.id, saved.rev, opts.keys);
       this.pruneRevisions(saved.id);
@@ -1030,9 +1165,12 @@ export class Library {
    * The library since `since` as deltas, or undefined when the hub cannot answer with deltas (unknown or
    * pruned seq, or a seq ahead of the hub): callers then fall back to the full snapshot.
    */
-  changesSince(since: number, opts: { withTokens: boolean }): LibrarySnapshotDelta | undefined {
+  changesSince(since: number, opts: ReadAs): LibrarySnapshotDelta | undefined {
     const seq = this.seq();
     if (!Number.isInteger(since) || since < 0 || since > seq) return undefined;
+    const may = this.reader(opts);
+    // A copy from before someone lost something may hold what this reader lost: it is not patched, it is read again.
+    if (may && since < this.access.since()) return undefined;
     if (since === seq) return { seq, since, changes: [] };
     if (since < this.oldestChangeSeq()) return undefined;
     const rows = this.db
@@ -1047,15 +1185,59 @@ export class Library {
     }
     const changes: LibrarySnapshotDelta['changes'] = [];
     for (const { kind, id } of latest.values()) {
-      const entity = this.entity(kind, id, opts.withTokens);
+      let entity = this.entity(kind, id, opts.withTokens);
       if (entity === undefined) {
-        if (kind !== 'settings' && kind !== 'job') changes.push({ kind, id, deleted: true });
+        if (kind !== 'settings' && kind !== 'job' && (!may || may.had(kind, id)))
+          changes.push({ kind, id, deleted: true });
         continue;
       }
+      const access = may?.see(kind, id, entity);
+      if (may && !access) continue;
+      if (may && kind === 'settings') {
+        entity = settingFor(id as SettingsKey, entity, opts.viewer!);
+        if (entity === undefined) continue;
+      }
       const rev = (entity as { rev?: number }).rev;
-      changes.push({ kind: kind as LibrarySnapshotDelta['changes'][number]['kind'], id, rev, entity });
+      changes.push({
+        kind: kind as LibrarySnapshotDelta['changes'][number]['kind'],
+        id,
+        rev,
+        entity,
+        ...(access && access !== true ? { access } : {}),
+      });
     }
     return { seq, since, changes };
+  }
+
+  /**
+   * What one reader may have of the library (design/32 §6); undefined: everything, and nothing said about access (a hub
+   * without accounts). `see`: the item's access, `true` for a kind that has none, undefined when it is not theirs to
+   * know of. `had`: may they be told that a deleted item is gone?
+   */
+  private reader(opts: ReadAs):
+    | {
+        see(kind: LibraryKind, id: string, entity: unknown): ItemAccess | true | undefined;
+        had(kind: LibraryKind, id: string): boolean;
+      }
+    | undefined {
+    const { access } = this;
+    const v = opts.viewer ?? { kind: 'all' };
+    if (!access.on || v.kind === 'all') return undefined;
+    return {
+      see: (kind, id, entity) => {
+        if (kind === 'presentation' || kind === 'folder' || kind === 'media' || kind === 'job')
+          return accessOf(v, access.grants(kind, id), opts.app);
+        if (kind === 'playlist') return mayBooth(v) || undefined;
+        const deck = kind === 'font' ? (entity as Font).scope : undefined;
+        if (deck) return levelOf(v, access.grants('presentation', deck), opts.app) ? true : undefined;
+        return v.kind === 'none' ? undefined : true;
+      },
+      had: (kind, id) => {
+        if (kind === 'presentation' || kind === 'folder' || kind === 'media' || kind === 'job')
+          return !!levelOf(v, access.goneGrants(kind, id), opts.app);
+        return kind === 'playlist' ? mayBooth(v) : v.kind !== 'none';
+      },
+    };
   }
 
   private entity(kind: LibraryKind, id: string, withTokens: boolean): unknown {
@@ -1085,9 +1267,9 @@ export class Library {
     }
   }
 
-  snapshot(opts: { withTokens: boolean }): LibrarySnapshot {
-    const settings = this.getSettings();
-    return {
+  snapshot(opts: ReadAs): LibrarySnapshot {
+    const settings = opts.withTokens ? this.getSettings() : stripTokens(this.getSettings());
+    const all = {
       seq: this.seq(),
       presentations: this.presentations.list(),
       playlists: this.playlists.list(),
@@ -1095,7 +1277,27 @@ export class Library {
       fonts: this.listFonts(),
       themes: this.themes.list(),
       folders: this.folders.list(),
-      settings: opts.withTokens ? settings : stripTokens(settings),
+      settings,
+    };
+    const v = opts.viewer ?? { kind: 'all' };
+    const decks = this.access.visible(v, 'presentation', opts.app);
+    const folders = this.access.visible(v, 'folder', opts.app);
+    const media = this.access.visible(v, 'media', opts.app);
+    if (!decks || !folders || !media) return all;
+    return {
+      ...all,
+      presentations: all.presentations.filter((p) => decks.has(p.id)),
+      playlists: mayBooth(v) ? all.playlists : [],
+      media: all.media.filter((m) => media.has(m.id)),
+      fonts: all.fonts.filter((f) => !f.scope || decks.has(f.scope)),
+      themes: v.kind === 'none' ? [] : all.themes,
+      folders: all.folders.filter((f) => folders.has(f.id)),
+      settings: settingsFor(settings, v),
+      access: {
+        presentations: Object.fromEntries(decks),
+        folders: Object.fromEntries(folders),
+        media: Object.fromEntries(media),
+      },
     };
   }
 
@@ -1155,6 +1357,32 @@ function standInOf(json: string): Font | undefined {
 
 /** The entity tables a library snapshot lists in full. */
 const SNAPSHOT_TABLES = ['presentations', 'playlists', 'media', 'fonts', 'themes', 'folders'] as const;
+
+/** Who reads the library, and in which app; no viewer: the hub itself, everything. */
+export type ReadAs = { withTokens: boolean; viewer?: Viewer; app?: OrdoApp };
+
+/**
+ * The settings a reader gets. Someone who may not open Booth gets what drawing and editing a deck needs (the venue's
+ * general settings and looks) and Booth's own settings as they are out of the box: the outputs, the stage's surfaces and
+ * the shortcuts say how the booth is set up.
+ */
+export function settingsFor(s: Settings, v: Viewer): Settings {
+  if (mayBooth(v)) return s;
+  const out = {} as Record<SettingsKey, unknown>;
+  for (const k of SETTINGS_KEYS) out[k] = settingFor(k, s[k], v) ?? BOOTH_SETTINGS[k];
+  return out as Settings;
+}
+/** One of them; undefined: this reader is not told of it. */
+export function settingFor(key: SettingsKey, value: unknown, v: Viewer): unknown {
+  return mayBooth(v) || !(key in BOOTH_SETTINGS) ? value : undefined;
+}
+const BOOTH_SETTINGS: Partial<Settings> = {
+  outputs: [],
+  audio: DEFAULT_AUDIO,
+  keymap: DEFAULT_KEYMAP,
+  surfaces: DEFAULT_SURFACES,
+  phones: DEFAULT_PHONES,
+};
 
 export function stripTokens(s: Settings): Settings {
   return { ...s, outputs: s.outputs.map(({ token: _t, ...o }) => o) };

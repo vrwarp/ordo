@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { Output } from '@ordo/domain';
-import type { SessionCap } from '@ordo/protocol';
+import type { BoothLevel, OrdoApp, SessionCap } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { badRequest, HttpError } from './errors.ts';
@@ -20,8 +20,30 @@ export type SessionRole = 'operate' | 'edit';
  * (`capped_sessions`, a phone's sign-in) is 'light' or 'view' with role 'edit'.
  */
 export type Principal =
-  | { kind: 'session'; role: SessionRole; sessionId: string; cap: SessionCap }
+  | {
+      kind: 'session';
+      /** What they may do in Booth; 'decks': a person who may not open Booth (design/32 §4.1). */
+      role: SessionRole | 'decks';
+      sessionId: string;
+      cap: SessionCap;
+      /** Whose session it is; absent: a PIN's. */
+      person?: Person;
+      /** A PIN session on an enrolled booth computer. */
+      booth?: { id: string; name: string };
+    }
   | { kind: 'token'; role: 'output' | 'stage'; outputId: string; output: Output };
+
+/** A signed-in person, read with their session at each request, so a change to their access counts at once. */
+export type Person = {
+  id: string;
+  name: string;
+  email: string;
+  /** An admin may always open Decks (there is no other page for them to land on); it shows them no private deck. */
+  decks: boolean;
+  booth: BoothLevel;
+  admin: boolean;
+  teams: { id: string; name: string }[];
+};
 
 /** A cap below full: the ones a device may ask for at sign-in. */
 export type LowerCap = Exclude<SessionCap, 'full'>;
@@ -41,6 +63,9 @@ export function readCap(v: unknown): LowerCap {
 export const SESSION_MS = 3600_000;
 export const REMEMBERED_SESSION_MS = 12 * 3600_000;
 export const DEVICE_MS = 365 * 86400_000;
+/** A person's session: fixed, from the sign-in, not renewed by use (design/32 §3.3). */
+export const KEPT_PERSON_MS = 90 * 86400_000;
+export const PERSON_MS = 12 * 3600_000;
 export const RATE_WINDOW_MS = 15 * 60_000;
 export const RATE_PER_IP = 5;
 export const RATE_GLOBAL = 50;
@@ -65,7 +90,28 @@ type CappedRow = {
 /** A PIN attempt counted as a failure until it is settled (`Auth.beginAttempt`). */
 export type PinAttempt = { ip: string; id: number | bigint; global: number | bigint | undefined; at: number };
 /** A resolved session cookie. */
-export type SessionInfo = { id: string; role: SessionRole; cap: SessionCap };
+export type SessionInfo = {
+  id: string;
+  role: SessionRole | 'decks';
+  cap: SessionCap;
+  person?: Person;
+  booth?: { id: string; name: string };
+};
+type PersonSessionRow = {
+  id: string;
+  cap: string;
+  last_seen: number;
+  expires_at: number;
+  user_id: string;
+  name: string;
+  email: string;
+  decks: number;
+  booth: string;
+  admin: number;
+  state: string;
+};
+/** A stored Booth level; an unknown one is none. */
+export const readBooth = (v: unknown): BoothLevel => (v === 'run' || v === 'prepare' ? v : 'none');
 
 export function sha256(s: string): string {
   return createHash('sha256').update(s).digest('hex');
@@ -74,6 +120,14 @@ export function sha256(s: string): string {
 export function validPin(pin: unknown): pin is string {
   return typeof pin === 'string' && /^\d{6,12}$/.test(pin);
 }
+
+export type AuthOpts = {
+  shared?: boolean;
+  /** People's sessions count (design/32); a hub without accounts ignores any that are stored. */
+  accounts?: boolean;
+  /** A service is running: the session of a person who may run it does not end meanwhile. */
+  live?: () => boolean;
+};
 
 export class Auth {
   private db: DB;
@@ -84,8 +138,8 @@ export class Auth {
    * the sliding writes are best effort (skipped when the library process holds the write lock), so a
    * busy library can never stall or fail a request in the live process.
    */
-  private opts: { shared?: boolean };
-  constructor(db: DB, lib: AuthStore, log: Logger, opts: { shared?: boolean } = {}) {
+  private opts: AuthOpts;
+  constructor(db: DB, lib: AuthStore, log: Logger, opts: AuthOpts = {}) {
     this.db = db;
     this.lib = lib;
     this.log = log;
@@ -289,13 +343,85 @@ export class Auth {
           .run(now, now + ttl, id),
       );
     }
-    return { id, role: row.role, cap: 'full' };
+    return { id, role: row.role, cap: 'full', ...this.boothOf(id) };
+  }
+
+  // ---- people's sessions (design/32 §3.3) ----
+  /** A person's session cookie's token. `keep`: 90 days, else 12 hours, either way from now and never longer. */
+  createPersonSession(
+    userId: string,
+    o: { app: OrdoApp; cap: SessionCap; keep: boolean; device: string },
+    now = Date.now(),
+  ): { token: string; until: number } {
+    const token = randomBytes(32).toString('base64url');
+    const until = now + (o.keep ? KEPT_PERSON_MS : PERSON_MS);
+    this.db
+      .prepare(
+        `INSERT INTO user_sessions (id, user_id, app, cap, keep, device, created_at, last_seen, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(sha256(token), userId, o.app, o.cap, o.keep ? 1 : 0, o.device.slice(0, 100), now, now, until);
+    this.db.prepare(`DELETE FROM user_sessions WHERE expires_at < ?`).run(now - PERSON_MS);
+    return { token, until };
+  }
+
+  /** A person's running session: not ended, not suspended. */
+  private personSession(id: string, now: number): SessionInfo | null {
+    if (!this.opts.accounts) return null;
+    const r = this.db
+      .prepare(
+        `SELECT s.id, s.cap, s.last_seen, s.expires_at, s.user_id, u.name, u.email, u.decks, u.booth, u.admin, u.state
+         FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
+      )
+      .get(id) as PersonSessionRow | undefined;
+    if (!r || r.state !== 'active') return null;
+    const booth = readBooth(r.booth);
+    if (r.expires_at < now && !(booth === 'run' && this.opts.live?.())) return null;
+    if (now - r.last_seen > 30_000)
+      this.write(() => {
+        this.db.prepare(`UPDATE user_sessions SET last_seen = ? WHERE id = ?`).run(now, id);
+        this.db.prepare(`UPDATE users SET last_seen = ? WHERE id = ?`).run(now, r.user_id);
+      });
+    const teams = this.db
+      .prepare(
+        `SELECT t.id AS id, t.name AS name FROM team_members m JOIN teams t ON t.id = m.team_id
+         WHERE m.user_id = ? ORDER BY t.name`,
+      )
+      .all(r.user_id) as { id: string; name: string }[];
+    const cap: SessionCap = r.cap === 'full' ? 'full' : readCap(r.cap);
+    return {
+      id,
+      // A phone never runs a service, whoever holds it (design/28 §3.2).
+      role: booth === 'none' ? 'decks' : booth === 'run' && cap === 'full' ? 'operate' : 'edit',
+      cap,
+      person: {
+        id: r.user_id,
+        name: r.name,
+        email: r.email,
+        decks: !!r.decks || !!r.admin,
+        booth,
+        admin: !!r.admin,
+        teams,
+      },
+    };
+  }
+
+  /** The booth computer a PIN session was opened on. */
+  private boothOf(id: string): { booth?: { id: string; name: string } } {
+    if (!this.opts.accounts) return {};
+    const booth = this.db
+      .prepare(
+        `SELECT b.id AS id, b.name AS name FROM booth_sessions s JOIN booth_computers b ON b.id = s.booth_id
+         WHERE s.session_id = ?`,
+      )
+      .get(id) as { id: string; name: string } | undefined;
+    return booth ? { booth } : {};
   }
 
   /** A capped session (one hour, sliding as a `sessions` row does after 30 s); its role is always 'edit'. */
   private cappedSession(id: string, now: number): SessionInfo | null {
     const row = this.cappedRow(id);
-    if (!row) return null;
+    if (!row) return this.personSession(id, now);
     if (row.expires_at < now) {
       this.write(() => this.db.prepare(`DELETE FROM capped_sessions WHERE id = ?`).run(id));
       return null;
@@ -345,7 +471,14 @@ export class Auth {
       if (this.opts.shared) return true;
       throw e;
     }
-    if (!row) return false;
+    if (!row) {
+      try {
+        return !!this.personSession(id, now);
+      } catch (e) {
+        if (this.opts.shared) return true;
+        throw e;
+      }
+    }
     if (row.expires_at < now) {
       this.write(() => this.db.prepare(`DELETE FROM capped_sessions WHERE id = ?`).run(id));
       return false;
@@ -363,6 +496,8 @@ export class Auth {
     const id = sha256(token);
     this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
     this.db.prepare(`DELETE FROM capped_sessions WHERE id = ?`).run(id);
+    this.db.prepare(`DELETE FROM user_sessions WHERE id = ?`).run(id);
+    this.db.prepare(`DELETE FROM booth_sessions WHERE session_id = ?`).run(id);
   }
 
   // ---- remembered devices ----
@@ -414,8 +549,9 @@ export class Auth {
       if (!this.opts.shared) throw e;
       this.log.warn({ err: (e as Error).message }, 'sessions unreadable');
     }
-    if (s) return { kind: 'session', role: s.role, sessionId: s.id, cap: s.cap };
-    return null;
+    if (!s) return null;
+    const { id: sessionId, ...rest } = s;
+    return { kind: 'session', sessionId, ...rest };
   }
 }
 
@@ -435,22 +571,37 @@ function lockout(until: number, now: number, scope?: LockoutScope): HttpError {
   );
 }
 
-/** Access levels a route can declare. */
-export type Access = 'public' | 'edit' | 'operate' | 'token' | 'live' | 'any';
+/**
+ * Access levels a route can declare: who may call it at all. What it may then do with one deck, folder or media item is
+ * the route's guard (http.ts), another question.
+ *
+ * - `decks`: whoever may open Decks or Booth, by account or PIN.
+ * - `edit`: Booth, prepare or more (either PIN). `operate`: Booth, run.
+ * - `person`: a person's own session, whatever they may open. `admin`: an admin; on a hub without accounts, who has the
+ *   operate PIN.
+ * - `token`: an output's link. `live`: an output's link or `operate`. `any`: anyone signed in, or an output's link.
+ */
+export type Access = 'public' | 'decks' | 'edit' | 'operate' | 'person' | 'admin' | 'token' | 'live' | 'any';
 
-/** Does a principal satisfy an access level? `operate` includes `edit`. */
-export function allowed(access: Access, p: Principal | null): boolean {
+/** Does a principal satisfy an access level? `operate` includes `edit`, which includes `decks`. */
+export function allowed(access: Access, p: Principal | null, accounts = false): boolean {
   if (access === 'public') return true;
   if (!p) return false;
+  if (p.kind === 'token') return access === 'token' || access === 'live' || access === 'any';
   switch (access) {
+    case 'decks':
+      return p.role !== 'decks' || p.person?.decks === true;
     case 'edit':
-      return p.kind === 'session';
+      return p.role !== 'decks';
     case 'operate':
-      return p.kind === 'session' && p.role === 'operate';
-    case 'token':
-      return p.kind === 'token';
     case 'live':
-      return p.kind === 'token' || p.role === 'operate';
+      return p.role === 'operate';
+    case 'person':
+      return !!p.person;
+    case 'admin':
+      return accounts ? p.person?.admin === true : p.role === 'operate';
+    case 'token':
+      return false;
     case 'any':
       return true;
   }

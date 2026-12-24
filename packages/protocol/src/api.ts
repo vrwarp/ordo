@@ -22,6 +22,7 @@ import {
   type LiveState,
   type GeneralSettings as General,
 } from '@ordo/domain';
+import type { AccessMap, ItemAccess, MeAccounts, MeBoothComputer, MePerson } from './accounts.ts';
 import type { Role } from './index.ts';
 import { z } from 'zod';
 
@@ -55,6 +56,15 @@ export type AuthMeRes = {
   domain: string;
   cap?: 'light' | 'view';
   caps?: SessionCap[];
+  /** Accounts (design/32), absent on a hub that has none: PINs only, as before. */
+  accounts?: MeAccounts;
+  /**
+   * The person signed in. `role` is what they may do in Booth ('operate': run, 'edit': prepare) and `null` for one who
+   * may not open Booth: Decks asks `person.decks`.
+   */
+  person?: MePerson;
+  /** This browser is a booth computer, signed in or not. */
+  boothComputer?: MeBoothComputer;
 };
 export type SetupReq = { operatePin: string; editPin: string };
 
@@ -95,6 +105,8 @@ export type LibrarySnapshot = {
   themes: Theme[];
   folders: Folder[];
   settings: Settings;
+  /** What each deck, folder and media item is to the caller (design/32); absent on a hub without accounts. */
+  access?: AccessMap;
 };
 
 /**
@@ -112,6 +124,7 @@ export type LibrarySnapshotDelta = {
     rev?: number;
     entity?: unknown;
     deleted?: boolean;
+    access?: ItemAccess;
   }[];
 };
 
