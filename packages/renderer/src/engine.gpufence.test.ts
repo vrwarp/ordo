@@ -44,8 +44,9 @@ class Busy implements Compositor {
   }
   /** close-016 r12: polls of the GPU on frames that are not drawn (`Compositor.gpuPoll`). */
   polled = 0;
-  gpuPoll(): void {
+  gpuPoll(): boolean {
     this.polled++;
+    return this.busy;
   }
   adopt(c: StackContent<ImageBitmap>): void {
     this.adopted.push(c.key);
