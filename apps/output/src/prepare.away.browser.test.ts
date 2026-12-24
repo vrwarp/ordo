@@ -43,6 +43,9 @@ async function bundle(esbuild: Esbuild, entry: string, format: 'iife' | 'esm'): 
   return built.outputFiles[0]!.text;
 }
 
+/** How long the heartbeat's own check keeps the awaiting thread busy: the heartbeat must see all of it. */
+const BLOCK_CHECK_MS = 8;
+
 const executablePath = await findChromium();
 
 describe.skipIf(!executablePath)('the prepare worker in headless Chromium (track H, H2)', () => {
@@ -69,7 +72,7 @@ describe.skipIf(!executablePath)('the prepare worker in headless Chromium (track
       });
       await p.goto('https://away.test/');
       const r = await p.evaluate(
-        () =>
+        (blockMs) =>
           new Promise<{ bytes?: BytesCase[]; runs?: BlockRun[]; error?: string }>((ok) => {
             const prep = new Worker('/prepare.js', { type: 'module' });
             const side = new Worker('/side.js', { type: 'module' });
@@ -81,8 +84,9 @@ describe.skipIf(!executablePath)('the prepare worker in headless Chromium (track
               side.terminate();
             };
             side.onerror = (e) => ok({ error: e.message });
-            side.postMessage({ port: ch.port2, runs: 5 }, [ch.port2]);
+            side.postMessage({ port: ch.port2, runs: 5, blockMs }, [ch.port2]);
           }),
+        BLOCK_CHECK_MS,
       );
       expect(r.error).toBeUndefined();
       cases = r.bytes!;
@@ -100,17 +104,17 @@ describe.skipIf(!executablePath)('the prepare worker in headless Chromium (track
       expect(c.differing, c.name).toBe(0);
     }
     console.log(
-      `prepare away, the awaiting thread's longest gap: ${runs.map((r) => r.awayGapMs.toFixed(1)).join(', ')} ms (${runs.map((r) => r.awayBeats).join(', ')} beats); on the thread itself: first band ${runs.map((r) => r.hereFirstBandMs.toFixed(1)).join(', ')} ms, longest ${runs.map((r) => r.hereLongestBandMs.toFixed(1)).join(', ')} ms; one draw of the bitmap: away ${runs.map((r) => r.awayDrawMs.toFixed(1)).join(', ')} ms, here ${runs.map((r) => r.hereDrawMs.toFixed(1)).join(', ')} ms`,
+      `prepare away, the awaiting thread's longest gap: ${runs.map((r) => r.awayGapMs.toFixed(1)).join(', ')} ms (${runs.map((r) => r.awayBeats).join(', ')} beats; a ${BLOCK_CHECK_MS} ms task on it seen as ${runs.map((r) => r.seenBlockMs.toFixed(1)).join(', ')} ms); on the thread itself: first band ${runs.map((r) => r.hereFirstBandMs.toFixed(1)).join(', ')} ms, longest ${runs.map((r) => r.hereLongestBandMs.toFixed(1)).join(', ')} ms; one draw of the bitmap: away ${runs.map((r) => r.awayDrawMs.toFixed(1)).join(', ')} ms, here ${runs.map((r) => r.hereDrawMs.toFixed(1)).join(', ')} ms`,
     );
     for (const r of runs) {
       expect(r.awayOk).toBe(true);
       expect(r.awayBeats).toBeGreaterThan(10);
       expect(r.hereLongestBandMs).toBeGreaterThan(0);
+      // The heartbeat is not blind: it saw the whole of a task that kept its thread busy.
+      expect(r.seenBlockMs).toBeGreaterThanOrEqual(BLOCK_CHECK_MS);
     }
-    // The awaiting thread is not blocked: its median longest gap over the runs is under 5 ms (one run's gap can be
-    // the OS's: three busy threads share two CPUs here). The heartbeat spins, so beside other busy processes the
-    // kernel takes it off its CPU for one or two scheduler ticks (4 or 8 ms) whatever the product does: this file
-    // runs alone, after the rest of the suite (vitest.config.ts `ALONE`; docs/handoff-prepare-away-gap.md).
+    // The awaiting thread is not blocked: its median longest gap over the runs is under 5 ms. The heartbeat sleeps
+    // between beats (the side util's `heartbeat`), so a loaded machine's scheduler does not show as a gap.
     const gaps = runs.map((r) => r.awayGapMs).sort((a, b) => a - b);
     expect(gaps[Math.floor(gaps.length / 2)]).toBeLessThan(5);
   }, 240_000);

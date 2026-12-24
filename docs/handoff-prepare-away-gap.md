@@ -1,7 +1,8 @@
 # Handoff: the prepare-away browser test's awaiting-thread gap goes over 5 ms on CI
 
 > **Resolved** (see "Resolution" at the end). The test blocks again: its `knownFailure` wrapper and its entry in
-> `e2e/known-failures.ts` are gone, and the 5 ms bound, the five runs and the median rule are unchanged.
+> `e2e/known-failures.ts` are gone, and the 5 ms bound, the five runs and the median rule are unchanged. The
+> heartbeat was changed at the owner's request (2026-12-24, "attempt to fix the hog case"): see "The hog case".
 
 This document is self-contained. It was written at `702f8ae6` (the head of PR 76, vrwarp/ordo) on 2026-12-24.
 Nothing here needs the machine it was written on.
@@ -221,20 +222,51 @@ Measured on a 4-CPU machine with the new config:
   and alone, with gaps of 0.1, 0.1, 6.2, 0.1 and 0.2 ms (median 0.1 ms).
 - Not yet run on a GitHub runner: CI runs on pull requests only.
 
-One thing left open: 15 of those 20 runs had a single gap of 6.1 to 9.3 ms, in the last of the five runs 11 times.
-It is not a tick multiple and the box was idle, so it is the side worker's own work (a garbage collection is the
-likely cause, not confirmed). The median rule absorbs it, as it was written to.
-
-The test's heartbeat, beat-count check, control, run count, median rule and bound are unchanged. Only the wrapper
-came off.
+Those runs used the spinning heartbeat. The numbers with the sleeping heartbeat are under "The hog case".
 
 The opaque-pixel read on the prepare worker was removed in PR 76 (`picture.ts`, `opaqueScan`). Follow-up 1 (carry
 the opaque flag across workers) is still open and is not needed for this test.
 
-### What this does not do
+### The hog case
 
-Under a CPU hog on 2 pinned CPUs the test still fails, at head and at main, as the control above does. The "x20
-under one hog" comparison this document asked for would show 20 of 20 failing on both sides, before and after. The
-owner should accept that explanation or ask for a different measurement (for example a paced heartbeat, which the
-rules above forbid changing without their say).
+Running alone fixes CI but not a loaded machine: under one CPU hog on 2 pinned CPUs the spinning heartbeat failed
+every run. The owner asked for an attempt at that case. No product change can help (the control fails with no
+product code), so the change is to the heartbeat, in `prepare.away.side.test-util.ts`. This is the one change to
+what the rules above protect, and it is in a commit of its own so it can be dropped.
 
+- **The heartbeat sleeps 0.5 ms between beats** (`Atomics.wait`) instead of spinning. A beat is still a message the
+  thread posts to itself, and the gap is how long that message waited for the event loop. The sleep is not counted.
+  A thread that sleeps is not CPU-bound to the kernel, so it gets a CPU when it wakes, as the real asset worker does
+  while it awaits a prepare.
+- **Nothing is hidden by the sleep.** No task of the thread can run while it sleeps, so every task that runs while
+  the prepare is awaited still falls inside a measured gap.
+- **A new check proves that**, in every run: a task that keeps the awaiting thread busy for 8 ms must be seen as a
+  gap of 8 ms or more (`seenBlockMs`). It was seen as 8.0 to 14.9 ms in all 300 runs below.
+- The 5 ms bound, the five runs, the median rule, the beat-count check and the control are unchanged. A run now has
+  150 to 560 beats (the check asks for more than 10).
+
+Measured, 20 runs of the file each (a run fails when its median gap is 5 ms or more):
+
+| Machine                        | Spinning heartbeat          | Sleeping heartbeat                              |
+| ------------------------------ | --------------------------- | ----------------------------------------------- |
+| 2 pinned CPUs, one CPU hog     | 6 of 6 fail, medians 8.0 to 8.7 ms | **19 of 20 pass**, median of medians 0.3 ms |
+| 2 pinned CPUs, no extra load   | 0 of 20 fail (this document, above) | 20 of 20 pass, medians 0.2 to 4.5 ms    |
+| 4 CPUs, no extra load          | 20 of 20 pass, 15 single gaps of 6 to 9 ms | 20 of 20 pass, largest single gap 1.3 ms |
+
+### What is left
+
+On 2 CPUs the sleeping heartbeat still sees a single gap of 5 to 13 ms in about one run in five (22 of 100
+unloaded, 8 of 100 under the hog). The median absorbs it unless three of five runs have one, which happened once
+in 20 under the hog (gaps 0.2, 11.6, 12.7, 0.2, 12.5 ms). So expect about one failure in 20 on a 2-CPU machine.
+
+That gap is the kernel's too, and was measured:
+
+- It always starts as the request is sent. The `postMessage` of the `prepare` message itself took 4 to 10 ms on
+  the awaiting thread when the gap appeared, and 0 to 0.1 ms otherwise.
+- Three messages with the same Blob, posted to the same port just before it, took 0 to 0.2 ms each. So it is not
+  the Blob or the port.
+- Over each such gap the thread's run-queue wait (`schedstat`) was the gap: 7.3 of 7.6 ms, 6.0 of 6.4, 4.0 of 4.3,
+  5.1 of 6.1 and 9.7 of 10.0. The message wakes the prepare worker, the kernel runs it in place of the sender, and
+  on 2 CPUs the sender then waits for a free CPU.
+
+On 4 CPUs it did not appear in 100 runs. Not yet run on a GitHub runner with either heartbeat.
