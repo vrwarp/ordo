@@ -179,6 +179,7 @@ import { APP_VERSION } from './index.ts';
 // GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
 // ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
 // request's one bump, its last commit, covers it.
+// 0.17.0 for generated backgrounds (above). The digest is unchanged (it leaves the APP_VERSION line out).
 const RECORDED = {
   version: '0.17.0',
   digest: '98826d20655bf1bdb0ca267641ae22443aca3192b7daaaf5bfe71d2d15cbaff5',
