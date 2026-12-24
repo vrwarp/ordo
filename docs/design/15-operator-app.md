@@ -947,7 +947,9 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
 - **Canvas.** The canvas loads the renderer's table module with the first table on a slide (the editor's chunk
   holds no table code). A press on the table already selected alone selects the cell under it
   (`cellAtPoint`: `tablePoint` and `tableHit`); a double-click, or Enter, edits it, the caret where the click
-  landed (Enter: at its end); while a cell is edited, Tab and Shift+Tab go to the next or previous cell in
+  landed (Enter: at its end). A double-click (double-tap) on the canvas is two presses on it with no press elsewhere
+  on the page between them (`doublePress.ts`; Konva alone pairs any two clicks on one shape inside 400 ms, also
+  with a click on the panel between); while a cell is edited, Tab and Shift+Tab go to the next or previous cell in
   reading order (its text selected), and Tab in the last cell adds a row (`insertRow`, the last row's look, one
   undo step), as PowerPoint does. With a cell only selected (not edited), Tab and Shift+Tab select the next or
   previous cell and add no row (0.16.0, `TABLE_TAB_ROW_ON`: Tab in the last selected cell adds a row as typing does,

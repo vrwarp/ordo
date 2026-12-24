@@ -284,8 +284,9 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     expect(await stage.boundingBox()).toEqual(sb);
     await shot(page, 'editor-selected');
 
-    // The Arrange menu: 44 px items, closed by a tap outside.
-    await page.getByRole('button', { name: /^Arrange/ }).tap();
+    // The Arrange menu: 44 px items, closed by a tap outside. The toolbar's menu button: with OPTIONS_PANEL_ON the
+    // docked Object panel's Arrange group header is a button named "Arrange" too.
+    await toolbar.getByRole('button', { name: /^Arrange/ }).tap();
     const items = page.getByRole('menuitem');
     await expect(items).toHaveCount(9);
     for (const h of await items.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
@@ -293,6 +294,14 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     await shot(page, 'editor-arrange-menu');
     await page.locator('.ed-title').tap();
     await expect(items).toHaveCount(0);
+
+    // 0.16.0 OPTIONS_PANEL_ON (ed1 EO-2): the box's X, Y, W and H are in the docked panel's Arrange group, folded
+    // at first: open it to read them.
+    const arrange = page.locator('[data-options-panel] [data-fold-group="arrange"] > .fold-head');
+    if ((await arrange.getAttribute('aria-expanded')) !== 'true') await arrange.tap();
+    await expect(arrange).toHaveAttribute('aria-expanded', 'true');
+    // The stage did not move when the group opened.
+    expect(await stage.boundingBox()).toEqual(sb);
 
     // Move: drag the body 200 x 100 slide px.
     await fingerDrag(

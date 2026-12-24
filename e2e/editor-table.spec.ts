@@ -600,6 +600,83 @@ test('Split cell 2 x 2 on a single cell and on a merged cell', async ({ page }) 
 });
 
 /**
+ * A double-click is two clicks on the canvas with nothing pressed between them. Konva fires its dblclick for any
+ * two clicks on one shape inside its 400 ms window, also with a click on the panel between (the Split cell test's
+ * click on 'Time', Split cell…, Undo and a click on 'Time' again in under 400 ms on a fast CI runner: the last
+ * click opened the cell's text, so its arrow keys moved the caret, not the cell).
+ */
+test('a click on the cell, one on the panel and one on the cell again are not a double-click', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Presses',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Order',
+            short: 'O',
+            slides: [
+              {
+                id: 'order',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box: BOX,
+                    shape: 'rect',
+                    fill: white,
+                    opacity: 1,
+                    radius: 0,
+                    table: interTable(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    if ((await page.locator('.editor.drawer-open').count()) === 0)
+      await page.getByRole('button', { name: 'More object options' }).click();
+    const heading = page.locator('fieldset[aria-label="Table"] > h4');
+    await expect(heading).toBeVisible();
+    await frames(page);
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    // The panel moved the canvas: its point again. Three presses inside one double-click window.
+    const at = await canvasPoint(page, 210, 195);
+    const started = Date.now();
+    await page.mouse.click(at.x, at.y);
+    await heading.click();
+    await page.mouse.click(at.x, at.y);
+    const took = Date.now() - started;
+    await frames(page);
+    expect((await state(page)).inline).toBeUndefined();
+    await expect(page.locator('#ordo-text-editor')).not.toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => (await state(page)).cell).not.toBe(0);
+    // The three presses fell inside Konva's window (else this test shows nothing).
+    expect(took).toBeLessThan(400);
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
  * Deepen 1 (ET1, TABLE_MENUS_ON) on touch (Chromium with touch emulation: touch-type pointer events; not WebKit): a
  * tap selects the table, a second tap its cell ('Leader'), and a long press on that selected cell opens the table's
  * menu (Insert ▾ / Delete ▾ for that cell) where the finger is; lifting the finger neither closes it nor starts typing
