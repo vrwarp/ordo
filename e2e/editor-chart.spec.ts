@@ -96,7 +96,8 @@ async function openChartGallery(page: Page) {
   const btn = isl.getByRole('button', { name: 'Chart', exact: true });
   if (await btn.isVisible()) {
     await btn.click();
-    return page.getByRole('dialog', { name: 'Chart' });
+    // Exact: the chart's data dock is a dialog too ("Chart data", CHART_DOCK_ON), open as soon as a chart inserts.
+    return page.getByRole('dialog', { name: 'Chart', exact: true });
   }
   await isl.getByRole('button', { name: 'More…' }).click();
   const panel = page.getByRole('dialog', { name: 'Insert' });
