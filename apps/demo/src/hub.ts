@@ -637,6 +637,48 @@ function outputByToken(l: Lib, token: string | null) {
   return l.settings.outputs.find((o) => o.token && o.token === token);
 }
 
+type DeckComment = {
+  id: string;
+  slideId: string;
+  replyTo?: string;
+  name: string;
+  text: string;
+  at: string;
+  resolvedBy?: string;
+};
+
+/** A deck's comments, as the hub answers them: every write answers the whole list. */
+async function deckComments(req: Request, deck: string, id?: string): Promise<Res> {
+  const key = `comments:${deck}`;
+  let list = (await getDoc<DeckComment[]>(key)) ?? [];
+  if (req.method === 'GET') return json(list);
+  if (req.method === 'DELETE') list = list.filter((c) => c.id !== id && c.replyTo !== id);
+  else {
+    const b = (await req.json()) as Partial<DeckComment> & { resolved?: boolean };
+    const name = b.name || 'You';
+    if (req.method === 'POST')
+      list = [
+        ...list,
+        {
+          id: crypto.randomUUID(),
+          slideId: String(b.slideId),
+          ...(b.replyTo ? { replyTo: b.replyTo } : {}),
+          name,
+          text: String(b.text ?? ''),
+          at: new Date().toISOString(),
+        },
+      ];
+    else
+      list = list.map((c) => {
+        if (c.id !== id) return c;
+        const { resolvedBy: _r, ...open } = c;
+        return b.resolved ? { ...open, resolvedBy: name } : open;
+      });
+  }
+  await putDoc(key, list);
+  return json(list);
+}
+
 /** Route one API request (path after `/api/v1`). */
 export async function handle(req: Request): Promise<Res> {
   const url = new URL(req.url);
@@ -757,6 +799,19 @@ export async function handle(req: Request): Promise<Res> {
       if (!o) return fail(404, 'not_found', 'No such output');
       return json(o);
     }
+
+    // ---- Decks (design/31): one visitor, so a slide is always theirs; comments are kept; links need a server
+    if (path === '/bible') return json({ configured: { esv: false, apiBible: false }, translations: [] });
+    if (seg[0] === 'bible') return notInDemo('Looking up Bible passages');
+    if (seg[0] === 'shared') return notInDemo('A link to a deck');
+    if (seg[0] === 'presentations' && seg[2] === 'editing') {
+      const b = m === 'POST' ? ((await req.json()) as { holds?: string | null; ask?: string }) : {};
+      return json({ holds: b.ask ?? b.holds ?? null, others: [], asks: [] });
+    }
+    if (seg[0] === 'presentations' && seg[2] === 'links')
+      return m === 'GET' ? json([]) : notInDemo('A link to a deck');
+    if (seg[0] === 'presentations' && seg[1] && seg[2] === 'comments')
+      return deckComments(req, seg[1], seg[3]);
 
     if (seg[0] === 'presentations') {
       if (m === 'GET' && !seg[1]) return json(l.presentations);

@@ -338,3 +338,60 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   await expect(page.locator('[data-pptx-stage-pill]')).toContainText('Imported page 1');
   expect(errors).toEqual([]);
 });
+
+test('the Pages demo has Decks: a deck is changed, commented on and presented under /ordo/', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('ordo.myName', 'Maria');
+  });
+  await page.goto(`${BASE}?hub=legacy`);
+  await page.getByRole('link', { name: 'Decks' }).click({ timeout: 30_000 });
+  await expect(page.getByRole('searchbox', { name: 'Search decks' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Edit The Good Samaritan' }).click();
+  await expect(page.getByLabel('Presentation title')).toHaveValue('The Good Samaritan');
+  await page.getByRole('button', { name: 'New slide', exact: true }).click();
+  await page.getByRole('button', { name: 'Two columns' }).click();
+  await expect(page.locator('[data-slide-id]')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+  await page.getByRole('button', { name: 'Comments', exact: true }).click();
+  await page.getByLabel('Comment on this slide').fill('Hello');
+  await page.locator('[data-comments]').getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('.comment')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('[data-slide-id]')).toHaveCount(7);
+  await page.locator('[data-slide-id]').first().click();
+
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  const opened = page.context().waitForEvent('page');
+  await page.getByRole('button', { name: /A window for a video call/ }).click();
+  const show = await opened;
+  expect(new URL(show.url()).pathname).toBe('/ordo/output/');
+  await page.bringToFront();
+  await expect(page.locator('[data-count]')).toHaveText('1 / 7');
+  // The slide is on the audience's window: the Night background, not black.
+  await expect
+    .poll(
+      async () => {
+        const { width, data } = decodePng(await show.screenshot());
+        const at = (20 * width + 20) * 4;
+        return [...data.subarray(at, at + 3)].join();
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('17,24,39');
+  // Ended, and presented again: the demo's core is free for another show.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-count]')).toHaveText('2 / 7');
+  await page.getByRole('button', { name: 'End show' }).click();
+  await expect.poll(() => show.isClosed()).toBe(true);
+  // Present remembers where, and starts at the slide the show ended on.
+  const again = page.context().waitForEvent('page');
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await again;
+  await expect(page.locator('[data-count]')).toHaveText('2 / 7');
+  expect(errors).toEqual([]);
+});

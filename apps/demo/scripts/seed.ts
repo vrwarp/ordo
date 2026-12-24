@@ -17,6 +17,8 @@ import { join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { newId } from '@ordo/domain';
 import type { LibrarySnapshot } from '@ordo/protocol';
+import { LOOK_PRESETS, DEFAULT_LOOK } from '../../operator/src/views/editor/ops/deckLook.ts';
+import { type LayoutId, layoutSlide, type LayoutText } from '../../operator/src/views/editor/ops/layouts.ts';
 
 const out = resolve(process.argv[2] ?? 'site');
 const REPO = resolve(import.meta.dirname, '../../..');
@@ -457,6 +459,50 @@ async function main() {
         ]),
         { backgroundMediaId: amber.id, meta: { tags: ['scripture'] } },
       ),
+    });
+    // A sermon for Decks (design/31), made of its layouts with notes, as a speaker would have it.
+    const night = { ...DEFAULT_LOOK, ...LOOK_PRESETS.find((x) => x.name === 'Night')!.look };
+    const sermon: [LayoutId, LayoutText, string?][] = [
+      [
+        'title',
+        { title: 'Who is my neighbour?', subtitle: 'Luke 10 · Maria' },
+        'Welcome everyone. Ask: **who helped you this week?** Give them a minute.',
+      ],
+      ['quote', { body: verses[2]![0] as string, caption: `Luke 10:${verses[2]![1]} (WEB)` }],
+      [
+        'points',
+        {
+          title: 'He saw him',
+          body: 'Three people saw the same man\nTwo of them had good reasons\nOne of them stopped',
+        },
+        'Don’t make the first two villains. **We are them.**',
+      ],
+      [
+        'points',
+        {
+          title: 'He came close',
+          body: 'Oil and wine: what he had with him\nHis own beast: he walked\nThe inn: he stayed the night',
+        },
+      ],
+      ['points', { title: 'He paid for it', body: 'Two coins today\nThe rest when he comes back' }],
+      ['section', { title: 'Let’s pray' }],
+    ];
+    await api('presentations', {
+      method: 'POST',
+      json: {
+        ...slides('The Good Samaritan', 'slides', 'Slides', [], { meta: { tags: [], look: night } }),
+        sections: [
+          {
+            id: newId(),
+            label: 'Slides',
+            short: 'S',
+            slides: sermon.map(([id, words, notes]) => ({
+              ...layoutSlide(id, night, words),
+              ...(notes ? { notes } : {}),
+            })),
+          },
+        ],
+      },
     });
     const card = (kicker: string, title: string, body: string) => [
       {

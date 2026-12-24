@@ -316,7 +316,8 @@ export class CoreEngine {
     if (show) {
       this.log('warn', 'core restarted during a show: resuming it');
       this.core.resumeShow();
-    } else if (demoWithoutHub()) {
+    } else if (demoWithoutHub() && this.role === 'operate') {
+      // Booth runs its services itself; Decks leaves the core free for a show (startShow).
       this.core.activateFallback({ hold: true, quiet: true });
     } else if (seed && snap?.held && this.now() - snap.at < RESUME_HELD_MS) {
       // A service this PC started without the hub: the hub never had it, so take it back.

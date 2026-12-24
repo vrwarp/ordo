@@ -175,6 +175,13 @@ The service worker answers every `/api/v1/*` request from the pages and workers 
 - What needs the hub's server tools answers 501 with "needs the ordo hub on a server": media transcoding
   and its retry, adding fonts, backups, version history, NAS folder imports, changing the PINs.
 
+### Decks in the demo
+
+`decks.html` is on the site (design/31): Booth's top bar links to it in the demo only, and its menu links back. The
+service-worker hub answers what Decks asks: a slide is always the visitor's (`editing`), comments are kept in the
+browser, and links to share and Bible lookups say they need a server. A show runs in the page, so it works without a
+hub; the audience's window opens under the site's folder (`showWindowUrl`).
+
 ## The sample service
 
 `apps/demo/scripts/seed.ts` starts the real hub (`apps/hub/dist`) on a scratch directory, creates the
@@ -183,7 +190,7 @@ three public-domain hymns, Luke 10 (World English Bible) as a reading, a welcome
 demo, two backgrounds drawn by the script, the second hymn's moving aurora (an 8 s seamless loop the script
 draws frame by frame and encodes with ffmpeg, which the Pages job installs for the hub; its first frame as a
 still picture when ffmpeg cannot make it: an SVG would be a still on the screens), and a "Sample service"
-playlist. One audience output and the stage display are enabled.
+playlist; and for Decks a short sermon with notes, made of its layouts. One audience output and the stage display are enabled.
 
 ## Tests
 
@@ -199,7 +206,7 @@ uploaded with its still (and the "moves in previews only" note), persistence acr
 Launch outputs, a GO reaching the output window, the aurora moving on the Audience screen, End service,
 Reset demo; and a public deck of the golden corpus with a chart imported as editable slides (parsed in the
 import worker, its chart's slide hybrid with the chart listed missing and no overlay, the stage pill and
-the slide's PowerPoint panel) and another as pictures (the placeholder pages with their stage pill). CI
+the slide's PowerPoint panel) and another as pictures (the placeholder pages with their stage pill). A last test opens Decks from Booth, adds a slide, comments, reloads and presents twice. CI
 builds the site before the end-to-end suite; locally the spec skips when `site/` is missing.
 
 ## Limits

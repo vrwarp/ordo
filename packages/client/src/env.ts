@@ -1,3 +1,4 @@
+import { DEMO } from './demo.ts';
 /** Where am I? Role and output identity derived from hostname and query string. */
 export type AppEnv = {
   /** e.g. pres.example.synology.me, or '' in path/dev mode */
@@ -68,7 +69,8 @@ export function roleUrl(
  * is not one of the venue's outputs, so it never replaces one; everything it draws comes from its opener.
  */
 export function showWindowUrl(showId: string, base: string = location.href): string {
-  return new URL(`/output/?show=1&output=${encodeURIComponent(showId)}`, base).href;
+  // The demo's site may lie in a folder (GitHub Pages: /<repo>/); a hub serves the output app at its root.
+  return new URL(`${DEMO ? './' : '/'}output/?show=1&output=${encodeURIComponent(showId)}`, base).href;
 }
 
 /** Whether this window is the audience window of a show (`showWindowUrl`). */
