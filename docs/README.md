@@ -77,7 +77,7 @@ an ADR.
 | [design/28-mobile.md](design/28-mobile.md)                                   | Phones for the week: library and previews, light edits, capped sessions, readiness, offline, phases P0 to P3                              |
 | [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)       | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings; pictures on since 0.13.0 (ADR 0017) |
 | [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                         | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                        |
-| [design/31-present-mode.md](design/31-present-mode.md)                       | Proposed: Present mode. A show run by the PC that presents it, presenter layout, clicker keys, Update show; workstreams, phases A to E    |
+| [design/31-decks-app.md](design/31-decks-app.md)                             | Proposed: Decks, a second app for speakers beside the booth app, from the same hub: editor, Present, clicker; workstreams, phases A to D  |
 
 ## Glossary
 

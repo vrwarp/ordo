@@ -1,0 +1,305 @@
+# Design 31: Decks, a second app for speakers (plan)
+
+Packages and apps involved:
+
+- `apps/operator`: a second entry, Decks, beside today's app; the editor told which app it is in.
+- `apps/hub`: serves Decks on its own host name; later a Decks PIN, imports and saves during a service.
+- `apps/output`: an audience window fed by Decks instead of by the hub.
+- `packages/live-state`: a start slide and a carry-over on `goLive`, a blank that restores.
+- `packages/client`: `decks` as a role host.
+
+Status: proposed (2026-12-24), nothing built. The journeys J1 to J13 are in
+[prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
+this document, which put a Present mode inside the operator app.
+
+## 1. The shape
+
+One hub serves two apps. **Booth** is today's ordo, at the same address and with the same screens. **Decks** is
+new: a speaker writes a presentation and presents it. Both names are working names.
+
+```
+                 ┌────────────── hub ──────────────┐
+                 │ decks, songs, media, fonts,     │
+                 │ playlists, the live service     │
+                 └───────┬─────────────────┬───────┘
+             op.<venue>  │                 │  decks.<venue>
+                 ┌───────┴───────┐ ┌───────┴───────┐
+                 │     Booth     │ │     Decks     │
+                 │  run Sunday   │ │ write, present│
+                 └───────┬───────┘ └───────┬───────┘
+              the venue's screens    this computer's screens
+```
+
+|                                        | Booth                  | Decks                                      |
+| -------------------------------------- | ---------------------- | ------------------------------------------ |
+| Unit                                   | A playlist             | A deck                                     |
+| Puts on screen                         | A **service**: Go live | A **show**: Present                        |
+| Runs on                                | The hub                | The computer that presents                 |
+| Songs, playlists, looks, outputs, MIDI | Yes                    | Not shown                                  |
+| Editing a deck                         | The editor             | The same editor, fewer panels              |
+| Page Down                              | Next item              | Next slide                                 |
+| Sign-in                                | Operate or edit PIN    | The same PINs at first, its own later (W8) |
+
+### 1.1 Decided by the owner (2026-12-24)
+
+1. A show belongs to the PC that presents it, not to the hub.
+2. A speaker's own device may advance the slides of their part of a service.
+3. The church's hub serves everyone, also away from the church. No hub is built into a desktop app.
+4. Two apps, served by the same hub.
+5. The first version of Decks has the editor.
+6. Everyone who signs in to Decks sees every deck. No accounts and no private decks.
+
+### 1.2 Why the split is also the easier build
+
+- **A show never meets the service.** The hub sends live state only to operators and outputs (design/15 "Live
+  now"). Decks joins as an editor whatever PIN was used, so there is no service state to ignore, no hand-back
+  and no conflict dialog. Inside Booth, a show would have needed the hold of design/17 with the hub connected.
+- **Sessions do not mix.** The session cookie is set per host name (`cookieOpts`, `apps/hub/src/routes.ts`), so
+  signing in to Decks on a computer does not sign it in to Booth.
+- **Keys do not clash.** Decks has a key set of its own and Booth's is not touched.
+- **Little moves.** The editor is about 38,500 lines and imports around 50 other modules of `apps/operator`.
+  Decks is built from the same source tree, so none of it has to be extracted first.
+
+## 2. How it is built
+
+**One source tree, two entries.** `apps/operator` gets `decks.html` and `src/decks/` (its entry, shell, routes,
+home and presenter view), built with today's `index.html` in the same Vite build. The rule that keeps the two
+apart, checked by a test as `entry.test.ts` checks today's:
+
+- `src/decks/` may import the shared parts: the editor, `components/`, `state/`, `services/`, the core worker.
+- Nothing outside `src/decks/` imports from it.
+- Decks never loads the live view, Settings, Setup or the control surfaces: a `DECKS_FORBIDDEN` list beside
+  `COMPACT_FORBIDDEN` (`src/pageSets.ts`), enforced by `tools/bundle-report.mjs`.
+
+**Served by the hub.** `appFor` (`apps/hub/src/static.ts`) maps the host label `decks`, and the path `/decks/`
+where there is no domain (development, tests), to the operator's build with `decks.html` as its page. The host
+allow-list already takes any label under the venue domain. A venue adds one reverse proxy entry on the NAS and
+one hosts line (design/22); the wildcard certificate covers it.
+
+**The core worker, with a show.** Today an editor core dispatches nothing. Decks starts it as an editor that may
+run a show: `resolveLocal` (`core/engine.ts`) resolves a playlist value holding the one deck, and the shared
+reducer runs it in the worker. Nothing about a show is sent to the hub. The snapshot that lets a restarted core
+resume a service lets it resume a show.
+
+**The audience window is not one of the venue's outputs.** An output window signs in with that output's token,
+and a newer window of the same output closes the older one (`bye 'superseded'`, `apps/hub/src/ws.ts`). A show
+that used "Audience 1" from a living room would close the church's projector window. So Decks opens the output app
+in a new **show mode**:
+
+- No output id, no token and no hub socket. State, the Main look and the resolved deck come over the port the
+  opener already hands an output (`acceptPorts`, `packages/client/src/fallback.ts`).
+- Files come over that port too (`fallback.file`, as in degraded mode), or from the window's own cache.
+- It is served at `decks.<venue>/output/`, the same origin as Decks. Chrome may then run both in one process,
+  which the venue's outputs avoid on purpose (design/10). W4 measures it; if a busy presenter view costs frames,
+  the window gets a host name of its own.
+
+**What a show keeps of the engine:** the reducer, arm and GO, the compositor, the fonts, the media transport.
+**What it leaves out:** output telemetry on the hub, the program view, the stage, the lower-third looks and
+pictures of heavy slides made during a show.
+
+## 3. Workstreams
+
+Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are estimates.
+
+### W1. The second front door
+
+- `decks.html`, `src/decks/` with its shell and routes: `#/` (home), `#/edit/<id>`, `#/import`,
+  `#/present/<id>`. `decks` joins `ROLE_LABEL` in `packages/client/src/env.ts`.
+- Hub: `appFor`, the page's headers (the operator's, without HID and MIDI), the version guard as today.
+- A service worker of its own set (`sw.js?set=decks`, as the phone has `set=compact`).
+- Sign-in reuses `LoginView`. On a phone, Decks says it needs a computer or a tablet and links to Booth's phone
+  pages ([prd/10](../prd/10-mobile.md)).
+- design/22 and deploy/README.md: the host name.
+- **Tests.** Hub routing by host and by path; the import rule; an e2e that signs in to both on one machine.
+- **Size.** 3.
+
+### W2. Home and import (J1, J8)
+
+- Recent decks (this device's), folders and search. A deck is a presentation of kind `slides` or `loop`; songs
+  are not listed, and search does not find them.
+- New (W3's starting decks), Import (.pptx, .pdf), and per deck: Present, Edit, Duplicate, Move, Archive.
+- Import reuses the browser parse and the import card (design/15 "PowerPoint imports"), without its LibreOffice
+  and renderer choices.
+- **Known limit until W10.** The hub refuses every import while a service is live at the church, so nobody can
+  import into Decks during a Sunday service. The page says so and says when to try again.
+- **Size.** 2.
+
+### W3. The editor for speakers, and layouts (J8)
+
+- **Told which app it is in.** A context beside `EditorToolsContext` (`views/editor/editorTools.ts`). In Decks
+  the editor leaves out: Lyric Script and song tools, lyric box and lyric themes, MIDI and lighting cues, the
+  Bottom-Third Stream text, the stage lens and the four-screen tray. It gains Present. Booth's editor renders
+  exactly as before; its existing tests hold that.
+- **Layouts.** "New slide" offers Title, Title and points, Section, Quote or scripture, Picture with caption,
+  Two columns and Blank. A layout is a pure function returning ordinary objects, each marked in `origin` as a
+  placeholder, so "Apply to similar boxes…" works on a deck made in ordo. No schema change.
+- **Starting decks.** Blank, Sermon, Announcements and Lesson, shipped as JSON and read through the importers'
+  sanitize path.
+- **Notes** open by default under the slide.
+- **A deck in the live service** is read-only until End service, with a banner, as in Booth today (423).
+- **Size.** 4.
+
+### W4. The show (J1, J4, J13)
+
+- **Start.** `presentDeck(id, slideId?)` saves the draft, then starts the show in the core. The `goLive` event
+  gets an optional `start: { slideId }`, and the reducer arms that slide instead of the first.
+- **The audience window** (§2), three ways from the Present menu: on the other screen, fullscreen, when there is
+  one (the Window Management API); in a window, for a call, which never goes fullscreen by itself; on this
+  screen, fullscreen on the only one.
+- **On this screen** a click is Next; moving the mouse shows a bar that fades: previous, next, slide list, notes
+  in a window, end. Escape leaves fullscreen and offers "Back to the show" and "End show".
+- **Sound** plays from the audience window through the computer's default output, without the venue's channel
+  routing.
+- **End show** returns to the editor on the slide shown last and closes the audience window.
+- **From home** this works with the edit PIN: a show asks nothing of the hub but the library and its files.
+- **Browsers.** Chrome and Edge on a computer. Others can edit; presenting there waits for a real test.
+- **Tests.** An e2e with two browsers: a service on the hub and a show from Decks; the venue's outputs and the
+  live sequence number do not move. Present from slide 3. Kill the hub during a show: it goes on. A soak of a
+  show with the presenter view open.
+- **Size.** 5. The first session is the proof: an editor core running a show in one tokenless window.
+
+### W5. The presenter view (J2)
+
+- The current slide, large, drawn by the thumbnail worker; the next slide; notes with a size control; the time,
+  the time since Present, "12 / 40"; a strip of every slide, click to jump; Previous, Next, Black, media play and
+  time left, End show.
+- One line of health, only when something is wrong: the audience window was closed, a file is missing.
+- The notes formatting (`LiveSpeakerNotesCard`) and the slide tiles (`SlideThumb`) are shared with Booth.
+- **Size.** 2.
+
+### W6. Clicker and keys (J3)
+
+- Decks' own key set, a constant: Page Down, Right, Down, Space, Enter and N are Next; Page Up, Left, Up,
+  Backspace and P are Previous; `B` and a full stop are Black; Home and End are the first and last slide. F5 and
+  Escape do nothing during a show in two windows, so a remote's start button is harmless. In the editor F5
+  presents and Shift+F5 presents from this slide.
+- A number, then Enter, goes to that slide (`goToSlideItem`, an action that exists without a key).
+- **Black that comes back.** A new `toggleBlack` action: hides every layer, stops nothing that plays, and
+  pressed again shows the same picture. It is a new field of the live state, so every window updates with the
+  release. Booth can map it to a key; none is mapped by default.
+- **Keys from the audience window** go to Decks over the port. A venue's output ignores keys, as today.
+- **Size.** 2.
+
+### W7. Fix it while it is up (J5)
+
+- The deck stays editable during a show. The presenter view says "Deck changed" with **Update show**.
+- Update resolves the deck again and applies `goLive { resolved, keep: true }`. The reducer then carries the
+  layers, timers, sound and position onto the new cues (by slide), instead of starting empty.
+- The slide on screen never changes by itself: the new version is used at the next slide change, or on "Show the
+  new version now". A deleted slide stays up until the speaker moves on.
+- **Tests.** Property tests of the carry-over against `checkInvariants`; an e2e that updates mid-show and never
+  sees a clear frame.
+- **Size.** 3.
+
+### W8. A PIN for Decks, and shows without the internet (J13)
+
+- **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is
+  fine for the team and not for every group leader.
+- **A Decks PIN.** A third role: read and write decks and media, present, import; no songs, playlists, themes,
+  fonts to delete, settings or live routes. The hub enforces it on every route and leaves songs out of the
+  library it sends. It amends ADR 0010.
+- **Before leaving.** "Keep on this computer" for a deck: the offline download of design/17 (`offlineDownload`),
+  given one deck. The show then runs with no connection.
+- **Size.** 4 and the decision record.
+
+### W9. Better decks, rehearsal, paper (J8, J9, J10, J12)
+
+- **Reveal on import.** PowerPoint paragraph builds become progressive slides at import (the open round "B4-c1",
+  design/27 §9), each step recorded so a re-import does not double them. The slide list shows the steps as one
+  tile.
+- **Timed decks.** "Use slide timings" lets a `slides` deck advance by itself and stop at the end; today only a
+  loop does (`expandCues`).
+- **Deck look.** Fonts, colours and background changed in one place, applied to every placeholder box.
+- **Rehearse.** The presenter view with a timer and no audience window: total time and time per slide. Works on
+  an iPad.
+- **Print or PDF** through the browser's print dialog: slides, slides with notes, handouts. And "Download the
+  original" for an imported file.
+- **Size.** 10.
+
+### W10. Sunday (J5, J6, J7)
+
+- **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth already sees every deck, so
+  this is a shortcut and not a copy.
+- **Edits and late decks during a service.** An operate session may save a deck the live service uses, while the
+  service keeps its frozen copy; Booth then goes live again with W7's carry-over, prepared beside the running
+  service as today. Imports are accepted from a computer that runs no screens, with heavy jobs held until End
+  service. Amends ADR 0007 and ADR 0015.
+- **The speaker drives.** Booth marks an item "Speaker drives" and shows a short code; the speaker enters it in
+  Decks and gets the presenter view of W5 for that item. Decks sends "go to cue N, expecting M"; the venue PC
+  decides, as for a Stream Deck press, and drops anything late, repeated or outside the item. Booth's keys always
+  win, and one key takes the item back. Decks draws the slides from its own copy of the library, so it needs from
+  the hub only the item's position. Reverses a "Not now" of design/28 §11.
+- **Size.** 13 and two decision records.
+
+### W11. Together, and out of ordo (J11, J12, J13)
+
+- Decks save by themselves; someone else's save is merged into the open draft at once (the merge exists,
+  `views/editor/merge.ts`); who else is in the deck; comments by slide; a link to one deck, capped, revocable
+  and expiring (its own decision record and security review).
+- PowerPoint export, as full-slide pictures with notes first; a deck file (`.ordo`) with its media and fonts, for
+  a venue with its own hub.
+- **Size.** 12.
+
+## 4. Phases
+
+| Phase | Outcome                                      | Workstreams | Sessions | Gate                                                                                                                                                         |
+| ----- | -------------------------------------------- | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A     | Decks, first version: write, import, present | W1 to W6    | about 18 | A speaker new to ordo writes five slides, imports a deck and presents both with a clicker, without help; a service runs at the church meanwhile, undisturbed |
+| B     | Safe to hand out, and pleasant to use        | W7, W8, W9  | about 17 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                |
+| C     | Sunday                                       | W10         | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                            |
+| D     | Together, and elsewhere                      | W11         | about 12 | Two people finish a deck in one evening; an external scan of a deck link                                                                                     |
+
+**Phase A, task by task.** A1 comes first because the rest depends on it.
+
+| #   | Task                                                                                         | Implements |
+| --- | -------------------------------------------------------------------------------------------- | ---------- |
+| A1  | Proof: an editor core runs a show in a tokenless window, with a service live on the same hub | W4         |
+| A2  | The `decks` host and path, the second entry, the import rule and bundle list                 | W1         |
+| A3  | Shell, sign-in, service worker set, deployment docs                                          | W1         |
+| A4  | Home: recent, folders, search, deck actions                                                  | W2         |
+| A5  | Import in Decks                                                                              | W2         |
+| A6  | The editor told which app it is in; Booth's editor unchanged                                 | W3         |
+| A7  | Layouts and starting decks                                                                   | W3         |
+| A8  | Present, start slide, End show, the three window choices                                     | W4         |
+| A9  | The presenter view                                                                           | W5         |
+| A10 | Keys, number then Enter, `toggleBlack`, keys from the audience window                        | W6         |
+| A11 | Two-app e2e, soak of a show, the speaker's half-page card, a trial with a real speaker       | all        |
+
+## 5. What changes for Booth
+
+- Phase A: nothing a volunteer sees. The editor gets a context whose default is today's behaviour, and the live
+  state gets two optional fields (`start`, the blank).
+- Phase C: "Speaker drives" on an item, and going live again without clearing the screens.
+- A shared editor means an editor change ships to both apps. Booth's editor e2e suite stays the gate for each.
+
+## 6. Open questions
+
+Each has a default the plan assumes. None blocks A1.
+
+1. **Names.** _Default: Decks and Booth as working names; Booth keeps calling itself ordo on screen._
+2. **When the Decks PIN comes.** _Default: phase B. Until then only people who may have the edit PIN use Decks._
+3. **Announcement loops in Decks?** _Default: listed and presentable._
+4. **What End show leaves.** _Default: the audience window closes._
+5. **Update show: a button, or on every save?** _Default: a button._
+6. **Reveal on import: always, or asked?** _Default: always, with "Show all lines at once" per slide._
+7. **Presenting from an iPad.** _Default: edit and rehearse only._
+
+## 7. Risks
+
+| Risk                                                                      | What limits it                                                                     |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request           |
+| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                         |
+| Decks and its audience window share a process and drop frames             | Measured in W4; a host name of its own is the way out                              |
+| Anyone can edit or delete anyone's deck                                   | Accepted (§1.1, 6): revisions restore an edit; Decks offers Archive and not Delete |
+| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there      |
+| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                              |
+
+## 8. Documents to change with each phase (design/24)
+
+| Phase | Documents                                                                                                                             |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | A decision record (two apps, shows on the presenting PC, tokenless audience windows); design/10, 11, 14, 15, 22 and 24; prd/03 and 04 |
+| B     | A record amending ADR 0010; prd/05 and 09; design/12, 17, 21 and 27 §9                                                                |
+| C     | Records amending ADR 0007 and 0015, and for the hand-over; prd/01 (non-goals) and 02; design/12, 13 and 28 §11                        |
+| D     | A record for deck links; prd/05 and 09; design/20 and 21                                                                              |

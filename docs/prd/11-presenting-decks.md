@@ -1,13 +1,17 @@
 # PRD 11: Presenting a deck, the way PowerPoint and Google Slides work
 
 Status: proposed (2026-12-24). Nothing in this document is built. It records the journeys and what "done"
-means for each; the plan to close the gaps is [design/31](../design/31-present-mode.md).
+means for each; the plan to close the gaps is [design/31](../design/31-decks-app.md).
 
 ordo was written for the booth: a volunteer runs a playlist that someone else prepared, on every screen of
 the venue, and nothing may change under them. PowerPoint and Google Slides are used the other way round.
 One person owns a deck, opens it, presses Present and drives it themselves, changes it until the last
 minute, and sends it to other people afterwards. This PRD lists the critical user journeys (CUJs) of that
 way of working and says how far today's build carries each one.
+
+The answer is a second app (owner, 2026-12-24). **Decks** is for speakers: write a deck, present it. **Booth** is
+today's ordo, for the service. One hub serves both from one library, and everyone who signs in to Decks sees
+every deck. Both names are working names.
 
 ## Two ways of working
 
@@ -24,7 +28,7 @@ way of working and says how far today's build carries each one.
 | Screens                  | Every screen of the venue, each with its look     | One projector, a TV, or a window shared in a call |
 
 Both stay. A venue that runs services keeps the service exactly as it is; the deck way of working is added
-beside it and reuses the same engine (design/31 §1).
+beside it, in its own app, and reuses the same engine (design/31 §1).
 
 ## Who
 
@@ -41,21 +45,21 @@ beside it and reuses the same engine (design/31 §1).
 "Today" is the current build: **partly** (the pieces exist, the journey does not) or **blocked** (a rule
 of the product refuses it). None of them works from end to end.
 
-| #   | Journey                                    | Who                        | Today   | Phase (design/31 §4)  |
-| --- | ------------------------------------------ | -------------------------- | ------- | --------------------- |
-| J1  | Present this deck now                      | Speaker                    | Partly  | A                     |
-| J2  | Run my talk from a presenter view          | Speaker                    | Partly  | A                     |
-| J3  | Drive it with a clicker                    | Speaker                    | Partly  | A                     |
-| J4  | One screen, a mirrored TV or a video call  | Room leader, speaker       | Blocked | A                     |
-| J5  | Fix a slide and carry on                   | Speaker, collaborator      | Blocked | B (show), C (service) |
-| J6  | The speaker drives their part of a service | Speaker, booth volunteer   | Partly  | C                     |
-| J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | C                     |
-| J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | B                     |
-| J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | B                     |
-| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | B                     |
-| J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | D                     |
-| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | B (print), E (files)  |
-| J13 | Present away from the church               | Room leader, guest speaker | Blocked | B, E (deck file)      |
+| #   | Journey                                    | Who                        | Today   | Phase (design/31 §4)          |
+| --- | ------------------------------------------ | -------------------------- | ------- | ----------------------------- |
+| J1  | Present this deck now                      | Speaker                    | Partly  | A                             |
+| J2  | Run my talk from a presenter view          | Speaker                    | Partly  | A                             |
+| J3  | Drive it with a clicker                    | Speaker                    | Partly  | A                             |
+| J4  | One screen, a mirrored TV or a video call  | Room leader, speaker       | Blocked | A                             |
+| J5  | Fix a slide and carry on                   | Speaker, collaborator      | Blocked | B (show), C (service)         |
+| J6  | The speaker drives their part of a service | Speaker, booth volunteer   | Partly  | C                             |
+| J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | C                             |
+| J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | A, B (deck look)              |
+| J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | B                             |
+| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | B                             |
+| J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | D                             |
+| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | B (print), D (files)          |
+| J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, B (offline), D (deck file) |
 
 ## Presenting
 
@@ -67,21 +71,19 @@ before they speak, or at their desk with a second monitor.
 **The journey.**
 
 1. Press Present (F5), or "From this slide" (Shift+F5).
-2. That slide is on the screens within two seconds. If no screen window is open, the windows open in the
-   same click.
+2. That slide is on the audience's screen within two seconds. Its window opens in the same click.
 3. The presenter view (J2) takes the place of the editor on the speaker's own monitor.
-4. End show returns to the editor on the slide shown last. The screens go to black or to the logo (a
-   setting).
+4. End show returns to the editor on the slide shown last and closes the audience's window.
 
 **Done when.** One action takes a deck to its first slide on screen; no playlist is made by hand; a show
 starts on any slide; ending it lands on the same slide in the editor.
 
-**Today.** A deck reaches a screen only as an item of a playlist: `goLive(playlistId)` is the one way to
-start (`apps/operator/src/lib/startService.ts`). The library's row menu has Edit, Preview slides,
-Duplicate, Move to folder, Add to playlist, Archive and Delete; the editor's top bar has no Present. The steps are: add
-the deck to a playlist, open Playlists or Live, Go live, Launch outputs, press Space. A service starts with
-nothing on screen and its first slide armed (the reducer's `goLive`), so "from this slide" is a second
-action. Go live also locks the deck against editing until End service (ADR 0007).
+**Today.** A deck reaches a screen only as an item of a playlist: `goLive(playlistId)` is the one way to start
+(`apps/operator/src/lib/startService.ts`). The library's row menu has Edit, Preview slides, Duplicate, Move to
+folder, Add to playlist, Archive and Delete; the editor's top bar has no Present. The steps are: add the deck
+to a playlist, open Playlists or Live, Go live, Launch outputs, press Space. A service starts with nothing on
+screen and its first slide armed (the reducer's `goLive`), so "from this slide" is a second action. Go live
+also locks the deck against editing until End service (ADR 0007).
 
 ### J2. Run my talk from a presenter view
 
@@ -118,7 +120,7 @@ a keyboard.
 2. The blank button turns the screens black; pressed again, the same slide is back, its video where it
    was.
 3. The remote's other buttons do no harm.
-4. It works whichever ordo window has the keyboard focus.
+4. It works whether the presenter view or the audience's window has the keyboard focus.
 
 **Done when.** A common remote (Logitech R400 class: Page Down, Page Up, a full stop or `B` for blank, F5
 and Escape on its start button) works in a show without any setting.
@@ -356,15 +358,16 @@ whole library, and the importers read ProPresenter, SongSelect, PowerPoint and P
 
 ## What must hold for the booth
 
-1. A service as prd/02 describes it does not change unless the venue turns a part of this on: the same
-   keys, the same console, the same lock.
+1. A service as prd/02 describes it keeps the same keys, the same console and the same lock. What Sunday gains
+   (J5 to J7) is used only when the booth asks for it.
 2. Goals 1 to 3 of prd/01 hold for a show: zero missed frames, a GO within two frames across the outputs,
    and a show that continues without the WAN and without the hub.
 3. Nothing changes on a screen unless the person driving asked for it. An update never swaps the slide
    that is on screen.
 4. The computer that drives the screens decides. A second device asks; it never commands.
-5. One cue drives every output (ADR 0011). A show uses the venue's looks; a deck is not authored per
-   screen.
+5. One cue drives every output of a service (ADR 0011). A deck is not authored per screen, and a show has one
+   audience screen, with the Main look.
+6. A show never opens, closes or changes a window of the venue's outputs.
 
 ## Out of scope
 
@@ -384,5 +387,5 @@ whole library, and the importers read ProPresenter, SongSelect, PowerPoint and P
   no lost position (J5).
 - In a rehearsal service, a deck handed over after Go live is ready in the running service within two
   minutes, and the outputs' telemetry shows zero missed frames (J7).
-- The booth's rehearsal from the printed checklist passes with every part of this PRD off, and again with
-  it on.
+- The booth's rehearsal from the printed checklist passes unchanged, also while someone presents from Decks
+  elsewhere.
