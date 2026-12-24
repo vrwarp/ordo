@@ -505,7 +505,8 @@ function touchAnchor(anchor: Konva.Rect): void {
   anchor.hitStrokeWidth(18);
   anchor.hitFunc((ctx, shape) => {
     ctx.beginPath();
-    ctx.rect(0, 0, shape.width(), shape.height());
+    // Round: a square's corner would reach over the first cell of a small table.
+    ctx.arc(shape.width() / 2, shape.height() / 2, shape.width() / 2, 0, Math.PI * 2);
     ctx.closePath();
     ctx.fillStrokeShape(shape);
   });
