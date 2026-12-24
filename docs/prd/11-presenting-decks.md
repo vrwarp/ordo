@@ -45,21 +45,21 @@ beside it, in its own app, and reuses the same engine (design/31 §1).
 "Today" is the current build: **partly** (the pieces exist, the journey does not) or **blocked** (a rule
 of the product refuses it). None of them works from end to end.
 
-| #   | Journey                                    | Who                        | Today   | Phase (design/31 §4)          |
-| --- | ------------------------------------------ | -------------------------- | ------- | ----------------------------- |
-| J1  | Present this deck now                      | Speaker                    | Partly  | A                             |
-| J2  | Run my talk from a presenter view          | Speaker                    | Partly  | A                             |
-| J3  | Drive it with a clicker                    | Speaker                    | Partly  | A                             |
-| J4  | One screen, a mirrored TV or a video call  | Room leader, speaker       | Blocked | A                             |
-| J5  | Fix a slide and carry on                   | Speaker, collaborator      | Blocked | B (show), C (service)         |
-| J6  | The speaker drives their part of a service | Speaker, booth volunteer   | Partly  | C                             |
-| J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | C                             |
-| J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | A, B (deck look)              |
-| J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | B                             |
-| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | B                             |
-| J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | D                             |
-| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | B (print), D (files)          |
-| J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, B (offline), D (deck file) |
+| #   | Journey                                    | Who                        | Today   | Phase (design/31 §4)                  |
+| --- | ------------------------------------------ | -------------------------- | ------- | ------------------------------------- |
+| J1  | Present this deck now                      | Speaker                    | Partly  | A                                     |
+| J2  | Run my talk from a presenter view          | Speaker                    | Partly  | A (simple), B                         |
+| J3  | Drive it with a clicker                    | Speaker                    | Partly  | A, B (blank)                          |
+| J4  | One screen, a mirrored TV or a video call  | Room leader, speaker       | Blocked | A                                     |
+| J5  | Fix a slide and carry on                   | Speaker, collaborator      | Blocked | B (show), C (service)                 |
+| J6  | The speaker drives their part of a service | Speaker, booth volunteer   | Partly  | C                                     |
+| J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | C                                     |
+| J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | A                                     |
+| J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | B                                     |
+| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | B                                     |
+| J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, D (comments, links)                |
+| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), B (handouts), D (PowerPoint) |
+| J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, B (offline), D (deck file)         |
 
 ## Presenting
 
@@ -305,8 +305,9 @@ notes, next slide or timer.
 **The journey.**
 
 1. Send a link to this deck: to view, to comment or to edit.
-2. Both edit. Changes save by themselves and show on the other's screen within seconds. Each sees who
-   else is in the deck.
+2. Both edit. Changes save by themselves and show on the other's screen within seconds. One person edits a
+   slide at a time: the others see who, and can ask for it or take it over. If a connection drops and both
+   changed a slide, both versions are kept.
 3. The reviewer leaves a comment on slide 7; the author answers and resolves it.
 4. History lists named versions; a restore is one click.
 
@@ -376,7 +377,7 @@ whole library, and the importers read ProPresenter, SongSelect, PowerPoint and P
 - Hyperlinks, action buttons and web content inside a slide.
 - A laser pointer, a pen and zoom during a show.
 - Audience questions, polls and live captions.
-- Co-editing letter by letter. Changes meet every few seconds, by slide and by box.
+- Co-editing letter by letter, and two people in one slide.
 - Accounts, an ordo hosted for many venues, and an ordo that runs without a venue's hub.
 
 ## Acceptance
