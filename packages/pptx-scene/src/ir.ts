@@ -185,6 +185,8 @@ export interface Shadow {
 
 /** Effective character properties of a run, the whole chain resolved (design/27 §4 "Run properties"). */
 export interface RunStyle {
+  /** What a click on the words opens (`readLink`). */
+  link?: string;
   /** Points (`sz`/100), clamped to 1-4,000. */
   sizePt: number;
   bold: boolean;
@@ -382,6 +384,10 @@ export interface ElementBase {
   ph?: { type: string; idx?: string };
   /** Flattened group: a number shared by the members of one top-level group on the slide. */
   group?: number;
+  /** The picture's or shape's description for people who cannot see it (`cNvPr descr`). */
+  alt?: string;
+  /** What a click on the element opens (`readLink`). */
+  link?: string;
   /** `cNvPr hidden="1"`: kept for completeness, not drawn. */
   hidden?: boolean;
   support: Support;

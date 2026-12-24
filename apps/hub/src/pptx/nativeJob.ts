@@ -142,6 +142,7 @@ import {
   type SceneTaskInput,
   type SceneTaskOutput,
 } from './shared.ts';
+import { filedIn } from '../library.ts';
 
 // Steps 3-5 are the import core's (`@ordo/importers` `pptx-core.ts`), which the client's assembly shares:
 // re-exported for the hub's tests and tools.
@@ -2041,7 +2042,10 @@ class NativeImport {
     // whose follow-up lost its art and metafile plans.
     let loJobId: string | undefined;
     const saved = deps.lib.db.transaction(() => {
-      const v1 = deps.lib.savePresentation(parsed, { create: true, by: 'pptx-import' });
+      const v1 = deps.lib.savePresentation(
+        { ...parsed, ...filedIn(deps.lib, ctx.payload.into) },
+        { create: true, by: 'pptx-import' },
+      );
       let after: Job | undefined;
       // Without LibreOffice nothing is pending (`provenance`), so no follow-up is ever queued.
       if (lo.length && this.lo) {

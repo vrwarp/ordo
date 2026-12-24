@@ -236,7 +236,7 @@ describe('the Object panel sections (M9 render-seams)', () => {
       options: ALL_OPTIONS_OFF,
     });
     const unwrap = (m: string) =>
-      m.replace(/<div class="ed-section-anchor" data-ed-section="[A-Za-z]+">/g, '').replace(/<\/div>/g, '');
+      m.replace(/<div class="ed-section-anchor" data-ed-section="[A-Za-z-]+">/g, '').replace(/<\/div>/g, '');
     for (const o of useEditor.getState().draft!.sections[0]!.slides[0]!.objects) {
       const m = panel(o, false, on);
       expect(m).toContain('data-ed-section="heading"');
@@ -247,7 +247,13 @@ describe('the Object panel sections (M9 render-seams)', () => {
   it('lists the built-in sections in today’s order, each for the objects it served', () => {
     // The M9 section registered: a table's (design/15 "Table editing"), which applies to tables only; and track
     // E's two Effects sections, shown only with EFFECTS_EDIT_ON (`when`: without the switches, never).
-    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table', 'chart', 'picture-effects', 'shape-effects']);
+    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual([
+      'table',
+      'chart',
+      'picture-effects',
+      'shape-effects',
+      'picture-look',
+    ]);
     const ids = (o: SlideObject) => objectSectionsFor(o, BUILTIN_SECTIONS).map((x) => x.id);
     const [lyric, , photo, , , rect] = OBJECTS;
     expect(ids(lyric!)).toEqual([
@@ -260,8 +266,17 @@ describe('the Object panel sections (M9 render-seams)', () => {
       'textStyle',
       'slideOps',
     ]);
-    expect(ids(photo!)).toEqual(['heading', 'notes', 'box', 'opacity', 'picture', 'video', 'slideOps']);
-    expect(ids(rect!)).toEqual(['heading', 'notes', 'box', 'opacity', 'slideOps', 'shape']);
+    expect(ids(photo!)).toEqual([
+      'heading',
+      'notes',
+      'box',
+      'opacity',
+      'picture',
+      'picture-look',
+      'video',
+      'slideOps',
+    ]);
+    expect(ids(rect!)).toEqual(['heading', 'notes', 'box', 'opacity', 'picture-look', 'slideOps', 'shape']);
     for (const b of BUILTIN_SECTIONS) expect(b.order).toBe(OBJECT_SECTION_ORDER[b.id as 'heading']);
   });
 

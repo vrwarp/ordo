@@ -267,6 +267,8 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
     const { p } = await scopedFace(hub, 'Original');
     expect(hub.fonts.copyScoped(p.id, 'x')).toBe(1);
     expect(hub.fonts.copyScoped(p.id, 'x')).toBe(1);
+    // Slides joining a deck that has the family already leave its own face alone.
+    expect(hub.fonts.copyScoped(p.id, 'x', true)).toBe(0);
     expect(hub.lib.scopedFonts('x')).toHaveLength(1);
   });
 

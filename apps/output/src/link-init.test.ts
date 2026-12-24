@@ -45,6 +45,11 @@ describe('the link init', () => {
     });
   });
 
+  it('a show window says so; every other init carries no such key', () => {
+    expect('show' in linkInit({ ...base, picture: undefined, show: false })).toBe(false);
+    expect(linkInit({ ...base, picture: undefined, show: true }).show).toBe(true);
+  });
+
   it("?picture=off: the init carries picture 'off', on every generation", () => {
     expect(linkInit({ ...base, picture: 'off' }).picture).toBe('off');
     expect(linkInit({ ...base, generation: 3, picture: 'off' })).toMatchObject({

@@ -126,6 +126,9 @@ export function newToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
+/** Automatic saves of one person within this long are one revision in the history. */
+const AUTO_FOLD_MS = 10 * 60_000;
+
 export function defaultOutputs(): Output[] {
   const o = (name: string, hostIndex: number, lookId: string, extra: Partial<Output> = {}): Output => ({
     id: newId(),
@@ -242,6 +245,17 @@ export type FileRow = { hash: string; bytes: number; mime: string; path: string 
 
 /** One row of `prerender_keys` as a save writes it (design/29 §1.3): the slide, its key and stand-by id, and `sig`. */
 export type PrerenderKeyRow = { slideId: string; key: string; standbyId: string; sig: string };
+
+/** Where an import's deck goes; a folder deleted while the import ran is no folder. */
+export function filedIn(
+  lib: Library,
+  into: { folderId?: string; archived?: true } | undefined,
+): { folderId?: string; archived?: true } {
+  return {
+    ...(into?.folderId && lib.folders.get(into.folderId) ? { folderId: into.folderId } : {}),
+    ...(into?.archived ? { archived: true } : {}),
+  };
+}
 
 export class Library {
   readonly presentations: EntityTable<Presentation>;
@@ -462,7 +476,14 @@ export class Library {
   // ---- presentations with revisions ----
   savePresentation(
     p: Presentation,
-    opts: { expectedRev?: number; by?: string; create?: boolean; keys?: readonly PrerenderKeyRow[] },
+    opts: {
+      expectedRev?: number;
+      by?: string;
+      create?: boolean;
+      keys?: readonly PrerenderKeyRow[];
+      /** Decks saved by itself (design/31 W4): one person's within `AUTO_FOLD_MS` make one revision. */
+      auto?: boolean;
+    },
   ): Presentation {
     return this.db.transaction(() => {
       // The slide files a pre-rendered slide names must be the hub's (409 otherwise), and its `uses` and file
@@ -483,10 +504,37 @@ export class Library {
       // The summary the History list reads, written in the save that writes the revision (design/28 P2).
       this.summaries.record(saved.id, saved.rev, saved.title, opts.by ?? null, savedAt);
       this.refs.recordSave(saved.id, saved.rev, json);
+      this.foldAuto(saved.id, saved.rev, opts.auto ? (opts.by ?? '') : undefined);
       if (opts.keys?.length) this.writeKeys(saved.id, saved.rev, opts.keys);
       this.pruneRevisions(saved.id);
       return saved;
     })();
+  }
+
+  /** The running group of automatic saves of each presentation: whose, since when, its newest revision. */
+  private autoGroups = new Map<string, { by: string; since: number; rev: number }>();
+
+  /**
+   * An automatic save right after one by the same person, in a group under `AUTO_FOLD_MS` old, replaces it in the
+   * history: the older row goes. Any other save ends the group. In memory: a restart starts a new group.
+   */
+  private foldAuto(id: string, rev: number, by: string | undefined): void {
+    const g = this.autoGroups.get(id);
+    if (by === undefined) {
+      if (g) this.autoGroups.delete(id);
+      return;
+    }
+    const now = Date.now();
+    if (g && g.by === by && g.rev === rev - 1 && now - g.since < AUTO_FOLD_MS) {
+      // Its summary goes with it (the trigger `revision_summaries_delete`).
+      this.db
+        .prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ? AND rev = ?`)
+        .run(id, g.rev);
+      g.rev = rev;
+      return;
+    }
+    if (this.autoGroups.size > 1000) this.autoGroups.clear();
+    this.autoGroups.set(id, { by, since: now, rev });
   }
 
   /** The keys of a saved revision (`prerender_keys`): additive per revision, a row that exists is replaced. */

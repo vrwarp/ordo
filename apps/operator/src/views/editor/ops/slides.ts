@@ -583,7 +583,7 @@ function withoutKeys<T extends object>(o: T, keys: readonly string[]): Partial<T
  * alignment, ...); otherwise it has none and the engine fits its text again. `target`'s style itself when
  * it already matches.
  */
-function takeStyle(target: TextStyle, src: TextStyle): TextStyle {
+export function takeStyle(target: TextStyle, src: TextStyle): TextStyle {
   const want = withoutKeys(src, ['fitScale']) as TextStyle;
   if (same(withoutKeys(target, ['fitScale']), want)) return target;
   const neutral = [...LAYOUT_NEUTRAL, 'fitScale'];
@@ -605,7 +605,7 @@ function paraCount(text: string): number {
  * own numbering start; a paragraph of a level `src` lacks keeps its style. `target.paras` itself when
  * nothing changes.
  */
-function takeParas(target: TextObject, src: TextObject): (TextPara | null)[] | undefined {
+export function takeParas(target: TextObject, src: TextObject): (TextPara | null)[] | undefined {
   if (!src.paras?.length && !target.paras?.length) return target.paras;
   const byLevel = new Map<number, TextPara | null>();
   const n = paraCount(src.text);
@@ -706,7 +706,7 @@ export function applyStyleToSimilar(
  * is an accent, not the box's look, and is not kept; nor are fields a box has none of (highlight, strike,
  * raise, caps).
  */
-function typedStyle(o: TextObject): TextStyle {
+export function typedStyle(o: TextObject): TextStyle {
   const nl = o.text.indexOf('\n');
   const firstEnd = nl < 0 ? o.text.length : nl;
   const r: TextRun | undefined = o.runs?.find((x) => x.start === 0);

@@ -312,6 +312,8 @@ describe('Re-flow lyrics', () => {
       // 0.16.0 SO-3: a ProPresenter slide label and hot key are the slide's own too.
       label: { label: 'Intro' },
       hotKey: { hotKey: 'Q' },
+      layout: { layout: 'points' },
+      secondOf: { secondOf: { by: 'Sam', of: 'a' } },
     };
     const recut = new Set(['id', 'objects', 'lyricObjectId']);
     expect(

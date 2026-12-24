@@ -85,10 +85,11 @@ export function Dialog(props: {
         style={props.width ? { width: props.width } : undefined}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
         tabIndex={-1}
       >
         <header>
-          <h3>{props.title}</h3>
+          <h3 id={titleId}>{props.title}</h3>
           {onClose && (
             <button type="button" className="ghost small" onClick={onClose} aria-label="Close">
               ✕

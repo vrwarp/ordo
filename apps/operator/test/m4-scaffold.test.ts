@@ -152,8 +152,8 @@ describe('text op contracts already in place', () => {
     expect(editText(t, t.text)).toBe(t);
   });
 
-  it('CLEAR_FORMATTING removes every run field; a theme drops only the visual ones', () => {
-    expect(Object.keys(CLEAR_FORMATTING).sort()).toEqual([...RUN_FIELDS].sort());
+  it('CLEAR_FORMATTING removes every run field but a link; a theme drops only the visual ones', () => {
+    expect(Object.keys(CLEAR_FORMATTING).sort()).toEqual(RUN_FIELDS.filter((k) => k !== 'link').sort());
     expect(Object.values(CLEAR_FORMATTING).every((v) => v === undefined)).toBe(true);
     for (const k of VISUAL_RUN_FIELDS) expect(RUN_FIELDS).toContain(k);
     for (const k of ['fontWeight', 'fontStyle', 'underline', 'strike', 'baseline', 'caps'] as const)

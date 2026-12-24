@@ -1,3 +1,4 @@
+import { DEMO } from './demo.ts';
 /** Where am I? Role and output identity derived from hostname and query string. */
 export type AppEnv = {
   /** e.g. pres.example.synology.me, or '' in path/dev mode */
@@ -7,7 +8,7 @@ export type AppEnv = {
   hostIndex?: number;
 };
 
-const ROLE_LABEL = /^(op|hub|stage|out\d+)$/;
+const ROLE_LABEL = /^(op|hub|stage|decks|out\d+)$/;
 
 export function appEnv(loc: Location = location): AppEnv {
   const q = new URLSearchParams(loc.search);
@@ -63,12 +64,27 @@ export function roleUrl(
     : new URL(`output/?${q}&out=${opts.hostIndex}`, baseHref).href;
 }
 
+/**
+ * The audience window of a show (design/31): the output app on the opener's own origin, with no output token. It
+ * is not one of the venue's outputs, so it never replaces one; everything it draws comes from its opener.
+ */
+export function showWindowUrl(showId: string, base: string = location.href): string {
+  // The demo's site may lie in a folder (GitHub Pages: /<repo>/); a hub serves the output app at its root.
+  return new URL(`${DEMO ? './' : '/'}output/?show=1&output=${encodeURIComponent(showId)}`, base).href;
+}
+
+/** Whether this window is the audience window of a show (`showWindowUrl`). */
+export function isShowWindow(loc: Location = location): boolean {
+  return new URLSearchParams(loc.search).get('show') === '1';
+}
+
 export function originOf(url: string): string {
   return new URL(url).origin;
 }
 
 /** Origin of the operator window for a role window (used to verify fallback-bus messages). */
 export function operatorOrigin(env: AppEnv = appEnv()): string {
-  if (!env.domain) return location.origin;
+  // A show's window is opened by, and served from, the Decks host.
+  if (!env.domain || location.hostname.startsWith('decks.')) return location.origin;
   return `${location.protocol}//op.${env.domain}${location.port ? ':' + location.port : ''}`;
 }

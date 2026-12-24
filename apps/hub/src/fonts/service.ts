@@ -394,9 +394,12 @@ export class FontService {
    * Give presentation `to` (a duplicate of `from`) its own rows of `from`'s deck-embedded faces, on the same files (no
    * new bytes; each file stays while any row names it). Keys of the copy then count them as the source's do.
    */
-  copyScoped(from: string, to: string): number {
+  copyScoped(from: string, to: string, keepOwn = false): number {
     const made: Font[] = [];
+    // `keepOwn`: `to` is a deck that slides of `from` joined; a family it brought itself stays as it is.
+    const own = new Set(keepOwn ? this.lib.scopedFonts(to).map((f) => f.family.toLowerCase()) : []);
     for (const f of this.lib.scopedFonts(from)) {
+      if (own.has(f.family.toLowerCase())) continue;
       const { id: _id, ...rest } = f;
       made.push(this.lib.upsertFont({ ...rest, scope: to }));
     }

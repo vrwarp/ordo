@@ -2,6 +2,7 @@ import { hubNow } from '@ordo/client';
 import type { Media, Presentation } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLibrary } from './state/library.ts';
+import { isShowPlaylist } from './lib/show.ts';
 import { useVenueLive } from './lib/venueLive.ts';
 import { useLive } from './state/live.ts';
 
@@ -68,7 +69,7 @@ export function useLockedIds(): Set<string> {
   const venue = useVenueLive((s) => s.live);
   return useMemo(() => {
     const ids = new Set<string>(venue?.presentationIds);
-    if (!resolved) return ids;
+    if (!resolved || isShowPlaylist(resolved.playlist.id)) return ids;
     for (const it of resolved.playlist.items) if (it.kind === 'presentation') ids.add(it.presentationId);
     return ids;
   }, [resolved, venue]);
@@ -77,5 +78,5 @@ export function useLockedIds(): Set<string> {
 export function useLivePlaylistId(): string | undefined {
   const own = useLive((s) => (s.state.mode === 'live' ? s.state.resolved?.playlist.id : undefined));
   const venue = useVenueLive((s) => s.live?.playlistId);
-  return own ?? venue;
+  return isShowPlaylist(own) ? venue : (own ?? venue);
 }

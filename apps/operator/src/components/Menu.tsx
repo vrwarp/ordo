@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Icon, type IconName } from './Icons.tsx';
 import { usePopupOf } from './popupOf.ts';
 
 export type MenuItem = {
@@ -41,8 +42,11 @@ export function Menu({
   items,
   disabled,
   align = 'left',
+  icon,
 }: {
   label: string;
+  /** Drawn in place of the label, which stays its name. */
+  icon?: IconName;
   items: MenuItem[];
   disabled?: boolean;
   align?: 'left' | 'right';
@@ -210,13 +214,15 @@ export function Menu({
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={icon ? label : undefined}
+        title={icon ? label : undefined}
         disabled={disabled}
         className={open ? 'on' : ''}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKey}
         onBlur={onFocusLeave}
       >
-        {label} ▾
+        {icon ? <Icon name={icon} size={18} /> : `${label} ▾`}
       </button>
       {menuList && (typeof document !== 'undefined' ? createPortal(menuList, document.body) : menuList)}
     </span>

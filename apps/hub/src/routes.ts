@@ -12,6 +12,7 @@ import {
   MidiTrigger,
   newId,
   type Output,
+  parseBibleRef,
   Playlist,
   Presentation,
   remapSectionIds,
@@ -78,10 +79,14 @@ import {
   PPTX_MIME,
   pro7TooLarge,
 } from './imports.ts';
+import { Bible } from './bible.ts';
+import { googlePicture } from './googlePicture.ts';
+import { Editing } from './editing.ts';
+import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { NO_LIBREOFFICE_REFERENCE, NO_PDF_TOOLS } from './pptx/fallback.ts';
 import { planReimport } from './pptx/reimport.ts';
-import { mediaMotion, movingOn, type PptxImportOptions } from './pptx/shared.ts';
+import { type ImportInto, mediaMotion, movingOn, type PptxImportOptions } from './pptx/shared.ts';
 import { unpictureRefusal } from './pptx/unpicture.ts';
 import { replanOnSave } from './prerenderplan.ts';
 import { isActiveMime, sendFile } from './send.ts';
@@ -189,6 +194,8 @@ export type DocumentImportForm = {
   renderer: z.infer<typeof DocumentImportRenderer>;
   /** The native import's options; only the fields that were sent. */
   options: PptxImportOptions;
+  /** `folderId`, and `aside=1`: archived from the start, for a deck only its slides are wanted of. */
+  into?: ImportInto;
 };
 
 /**
@@ -261,7 +268,11 @@ export function documentImportForm(
     else if (v === '0' || v === 'false' || v === 'off') options[key] = false;
     else throw badRequest(`${key} must be 1 or 0`);
   }
-  return { renderer: renderer.data, options };
+  const into: ImportInto = {
+    ...(own('folderId') ? { folderId: own('folderId')!.slice(0, 200) } : {}),
+    ...(own('aside') === '1' ? { archived: true } : {}),
+  };
+  return { renderer: renderer.data, options, ...(Object.keys(into).length ? { into } : {}) };
 }
 
 import type { LiveView } from './liveview.ts';
@@ -443,6 +454,41 @@ function isCapped(p: Principal | null): boolean {
 const STAND_IN_STALE_WORDS =
   'The simple copy of a detailed slide was changed beside its full copy; reload the presentation. The shapes of a detailed slide cannot be edited, its notes and timing can.';
 
+/** `POST /presentations/:id/editing` (design/31 W4). */
+const EditingId = z.string().min(1).max(100);
+const EditingBody = z
+  .object({
+    client: EditingId,
+    name: z.string().max(40).default(''),
+    holds: EditingId.nullable(),
+    take: z.boolean().optional(),
+    ask: EditingId.optional(),
+    handTo: EditingId.optional(),
+    decline: EditingId.optional(),
+    leave: z.boolean().optional(),
+    was: EditingId.optional(),
+  })
+  .strict();
+
+/** Comments and links of a deck (design/31 W11). */
+/** The body of a request anyone may send without a PIN: read before the hub knows who asks. */
+const OPEN_BODY_LIMIT = 32 * 1024;
+const CommentBody = z
+  .object({
+    slideId: EditingId,
+    replyTo: EditingId.optional(),
+    name: z.string().max(100).default(''),
+    text: z.string().max(4000),
+  })
+  .strict();
+const LinkBody = z
+  .object({
+    can: z.enum(['view', 'comment']),
+    notes: z.boolean(),
+    days: z.number().int().min(1).max(LINK_DAYS_MAX),
+  })
+  .strict();
+
 /** Throw the per-field refusal for a capped session's save, if any. */
 function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined): void {
   if (!isCapped(req.principal)) return;
@@ -612,7 +658,23 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const { lib, auth, live, cfg } = hub;
   const route = routeFn(app, { paced: true });
 
-  const by = (req: FastifyRequest) => `${sessionRole(req.principal) ?? 'system'}@${req.ip}`;
+  /** Who saved: the name they gave in Decks (design/31 W4), if any, and the session. */
+  const by = (req: FastifyRequest) => {
+    const who = `${sessionRole(req.principal) ?? 'system'}@${req.ip}`;
+    const q = (req.query as Record<string, unknown> | undefined)?.by;
+    // Control characters and brackets out: the name can never read as one of the hub's own savers.
+    const name =
+      typeof q === 'string'
+        ? q
+            .replace(/[^\p{L}\p{N} .,'’-]/gu, '')
+            .trim()
+            .slice(0, 40)
+        : '';
+    return name ? `${name} (${who})` : who;
+  };
+  const editing = new Editing();
+  const sharing = new Sharing(lib);
+  const bible = new Bible(lib);
   const cookieOpts = (req: FastifyRequest, maxAgeS: number) => ({
     path: '/',
     httpOnly: true,
@@ -729,51 +791,76 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   };
 
   // ---------------- auth ----------------
-  route('POST', '/auth/setup', 'public', 'full', async (req, reply) => {
-    if (!auth.setupRequired()) throw new HttpError(409, 'already_setup', 'PINs are already set');
-    auth.checkRate(req.ip);
-    const b = validate(SetupBody, req.body);
-    await auth.setPins(b.operatePin, b.editPin);
-    hub.log.warn({ ip: req.ip }, 'first-run setup: PINs set');
-    startSession(req, reply, 'operate', false);
-    return { role: 'operate' };
-  });
+  route(
+    'POST',
+    '/auth/setup',
+    'public',
+    'full',
+    async (req, reply) => {
+      if (!auth.setupRequired()) throw new HttpError(409, 'already_setup', 'PINs are already set');
+      auth.checkRate(req.ip);
+      const b = validate(SetupBody, req.body);
+      await auth.setPins(b.operatePin, b.editPin);
+      hub.log.warn({ ip: req.ip }, 'first-run setup: PINs set');
+      startSession(req, reply, 'operate', false);
+      return { role: 'operate' };
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
 
-  route('POST', '/auth/pin', 'public', 'view', async (req, reply) => {
-    if (auth.setupRequired()) throw new HttpError(409, 'setup_required', 'Set the PINs first');
-    // Counted as a failure before the PIN is verified, in the tick that checks the buckets (Auth.beginAttempt):
-    // a burst of concurrent guesses gets at most the bucket's 5 verified.
-    const attempt = auth.beginAttempt(req.ip);
-    let b: z.infer<typeof PinBody>;
-    try {
-      b = validate(PinBody, req.body);
-    } catch (e) {
-      // A malformed body is not a guess.
-      auth.cancelAttempt(attempt);
-      throw e;
-    }
-    const role = await auth.matchPin(b.pin);
-    auth.settleAttempt(attempt, !!role);
-    if (!role) throw new HttpError(401, 'wrong_pin', 'Wrong PIN');
-    if (b.cap && b.cap !== 'full') {
-      startSession(req, reply, role, false, b.cap);
-      return { role: 'edit', cap: b.cap };
-    }
-    startSession(req, reply, role, !!b.remember);
-    return { role };
-  });
+  route(
+    'POST',
+    '/auth/pin',
+    'public',
+    'view',
+    async (req, reply) => {
+      if (auth.setupRequired()) throw new HttpError(409, 'setup_required', 'Set the PINs first');
+      // Counted as a failure before the PIN is verified, in the tick that checks the buckets (Auth.beginAttempt):
+      // a burst of concurrent guesses gets at most the bucket's 5 verified.
+      const attempt = auth.beginAttempt(req.ip);
+      let b: z.infer<typeof PinBody>;
+      try {
+        b = validate(PinBody, req.body);
+      } catch (e) {
+        // A malformed body is not a guess.
+        auth.cancelAttempt(attempt);
+        throw e;
+      }
+      const role = await auth.matchPin(b.pin);
+      auth.settleAttempt(attempt, !!role);
+      if (!role) throw new HttpError(401, 'wrong_pin', 'Wrong PIN');
+      if (b.cap && b.cap !== 'full') {
+        startSession(req, reply, role, false, b.cap);
+        return { role: 'edit', cap: b.cap };
+      }
+      startSession(req, reply, role, !!b.remember);
+      return { role };
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
 
-  route('POST', '/auth/logout', 'public', 'view', async (req, reply) => {
-    auth.endSession(req.cookies[COOKIE_SESSION]);
-    reply.clearCookie(COOKIE_SESSION, { path: '/' });
-    return reply.code(204).send();
-  });
+  route(
+    'POST',
+    '/auth/logout',
+    'public',
+    'view',
+    async (req, reply) => {
+      auth.endSession(req.cookies[COOKIE_SESSION]);
+      reply.clearCookie(COOKIE_SESSION, { path: '/' });
+      return reply.code(204).send();
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
 
   route('PUT', '/auth/pins', 'operate', 'full', async (req) => {
     const b = validate(PinsBody, req.body);
     const keep = req.principal?.kind === 'session' ? req.principal.sessionId : undefined;
     if (b.operatePin) await auth.changePin('operate', b.operatePin, keep);
-    if (b.editPin) await auth.changePin('edit', b.editPin, keep);
+    if (b.editPin) {
+      await auth.changePin('edit', b.editPin, keep);
+      // As it ends every phone: links to a deck are doors the edit PIN opened (ADR 0022).
+      sharing.endAllLinks();
+    }
     return { ok: true };
   });
 
@@ -835,7 +922,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const expectedRev = body.rev;
     const { saved, playlists } = lib.db.transaction(() => {
       const before = lib.presentations.get(id);
-      const saved = lib.savePresentation(planned, { expectedRev, by: by(req), keys });
+      const auto = (req.query as Record<string, unknown>).auto === '1';
+      const saved = lib.savePresentation(planned, { expectedRev, by: by(req), keys, auto });
       return { saved, playlists: remapServiceSections(before, saved) };
     })();
     lib.emit([
@@ -846,6 +934,110 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     hub.imports.pptx.followUp(saved);
     return saved;
   });
+  // Slides of deck `from` joined this one (Decks): the faces `from`'s file brought along come with them.
+  route('POST', '/presentations/:id/fonts-from', 'edit', 'light', async (req) => {
+    const id = params(req).id!;
+    const { from } = validate(z.object({ from: z.string().min(1).max(200) }).strict(), req.body);
+    assertPresentationUnlocked(id);
+    lib.presentations.mustExist(id);
+    lib.presentations.mustExist(from);
+    return { faces: from === id ? 0 : hub.fonts.copyScoped(from, id, true) };
+  });
+  // Slide locks (design/31 W4): who is in the deck and which slide each holds; every open editor asks every few seconds.
+  route('POST', '/presentations/:id/editing', 'edit', 'light', async (req) => {
+    const b = validate(EditingBody, req.body);
+    lib.presentations.mustExist(params(req).id!);
+    return editing.handle(params(req).id!, b);
+  });
+  // Comments (design/31 W11): beside the deck, never a save of it.
+  const deckOf = (req: FastifyRequest) => {
+    const id = params(req).id!;
+    lib.presentations.mustExist(id);
+    return id;
+  };
+  route('GET', '/presentations/:id/comments', 'edit', 'view', async (req) => sharing.comments(deckOf(req)));
+  route('POST', '/presentations/:id/comments', 'edit', 'light', async (req) =>
+    sharing.comment(deckOf(req), validate(CommentBody, req.body)),
+  );
+  route('PUT', '/presentations/:id/comments/:comment', 'edit', 'light', async (req) => {
+    const b = validate(z.object({ resolved: z.boolean(), name: z.string().max(100) }).strict(), req.body);
+    return sharing.resolve(deckOf(req), params(req).comment!, b.resolved ? b.name : undefined);
+  });
+  route('DELETE', '/presentations/:id/comments/:comment', 'edit', 'full', async (req) =>
+    sharing.removeComment(deckOf(req), params(req).comment!),
+  );
+  // Links to one deck (ADR 0022), made and ended by an editor.
+  route('GET', '/presentations/:id/links', 'edit', 'full', async (req) => sharing.links(deckOf(req)));
+  route('POST', '/presentations/:id/links', 'edit', 'full', async (req, reply) =>
+    reply.code(201).send(sharing.createLink(deckOf(req), validate(LinkBody, req.body))),
+  );
+  route('DELETE', '/presentations/:id/links/:link', 'edit', 'full', async (req, reply) => {
+    const q = req.query as Record<string, unknown>;
+    sharing.endLink(deckOf(req), params(req).link!, { comments: q.comments === '1' });
+    return reply.code(204).send();
+  });
+  /*
+   * What a link opens, without a PIN. The secret comes once, in a body (it is in the page's fragment, which no
+   * browser sends), and then as a cookie for this link's own path: never in a URL, so never in a log. Each request
+   * checks the link again, so ending one works at once.
+   */
+  const LINK_COOKIE = 'ordo_link';
+  const linkIn = (req: FastifyRequest) => sharing.open(params(req).link!, req.cookies[LINK_COOKIE]);
+  route(
+    'POST',
+    '/shared/:link/open',
+    'public',
+    'view',
+    async (req, reply) => {
+      const { secret } = validate(z.object({ secret: z.string().max(100) }).strict(), req.body);
+      const l = sharing.open(params(req).link!, secret);
+      reply.setCookie(LINK_COOKIE, secret, {
+        ...cookieOpts(req, Math.max(1, Math.floor((l.expires - Date.now()) / 1000))),
+        sameSite: 'strict',
+        path: `${API_PREFIX}/shared/${l.id}`,
+      });
+      return reply.code(204).send();
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
+  // `?rev=`: the deck the page has; 204 while it is still that one.
+  route('GET', '/shared/:link', 'public', 'view', async (req, reply) => {
+    const v = sharing.view(linkIn(req));
+    reply.header('Cache-Control', 'no-store');
+    if ((req.query as Record<string, unknown>).rev === String(v.deck.rev)) return reply.code(204).send();
+    return reply.type('application/json; charset=utf-8').send(v.json);
+  });
+  route('GET', '/shared/:link/files/:hash', 'public', 'view', async (req, reply) => {
+    const hash = params(req).hash!;
+    const f = sharing.file(linkIn(req), hash);
+    if (!f) throw notFound();
+    return sendFile(req, reply, hub.store.abs(f.path), {
+      mime: f.mime,
+      etag: `"${hash}"`,
+      cacheControl: 'private, max-age=3600',
+      download: isActiveMime(f.mime),
+    });
+  });
+  const commentLink = (req: FastifyRequest) => {
+    const l = linkIn(req);
+    if (l.can !== 'comment') throw new HttpError(403, 'view_only', 'This link shows the deck only');
+    return l;
+  };
+  route('GET', '/shared/:link/comments', 'public', 'view', async (req) =>
+    sharing.guestComments(commentLink(req)),
+  );
+  route(
+    'POST',
+    '/shared/:link/comments',
+    'public',
+    'view',
+    async (req) => {
+      const l = commentLink(req);
+      const b = validate(CommentBody, req.body);
+      return sharing.guestComment(l, b);
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
   route('DELETE', '/presentations/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
     assertPresentationUnlocked(id);
@@ -854,6 +1046,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     await hub.prerenders.forget(id);
     lib.emit([{ kind: 'presentation', id, deleted: true }]);
     await hub.fonts.dropScoped(id);
+    sharing.dropDeck(id);
     return reply.code(204).send();
   });
   route('GET', '/presentations/:id/revisions', 'edit', 'light', async (req) => {
@@ -1411,12 +1604,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       }
       return reply
         .code(202)
-        .send(hub.imports.pptx.queueNative(ref.hash, f.filename, form.options, sceneHash));
+        .send(hub.imports.pptx.queueNative(ref.hash, f.filename, form.options, sceneHash, form.into));
     }
     if (sceneFile) await rm(sceneFile.path, { force: true });
     // A PDF is always pictures: the PowerPoint choice does not apply to it.
     const renderer = form.renderer === 'native' ? 'libreoffice' : form.renderer;
-    return reply.code(202).send(hub.imports.queueDocument(ref.hash, f.filename, kind, renderer));
+    return reply.code(202).send(hub.imports.queueDocument(ref.hash, f.filename, kind, renderer, form.into));
   });
 
   // What this hub's server tools allow (design/27 M9: LibreOffice is optional): the operator offers only what
@@ -1429,6 +1622,43 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   // ---------------- jobs ----------------
   route('GET', '/jobs', 'edit', 'full', async () => hub.jobs.list());
   route('GET', '/jobs/:id', 'edit', 'full', async (req) => hub.jobs.get(params(req).id!));
+
+  // A picture of slides copied in Google Slides (design/31 §4.6), for the browser that pastes them.
+  route('POST', '/import/google-picture', 'edit', 'full', async (req, reply) => {
+    const { url } = validate(z.object({ url: z.string().max(4000) }).strict(), req.body);
+    const p = await googlePicture(url);
+    return reply
+      .header('content-type', p.mime)
+      .header('content-disposition', 'attachment')
+      .header('cache-control', 'no-store')
+      .send(p.bytes);
+  });
+
+  // ---------------- Bible passages (design/31 W12) ----------------
+  route('GET', '/bible', 'edit', 'light', async () => ({
+    configured: bible.configured(),
+    ...(await bible.translations()),
+  }));
+  route('GET', '/bible/passage', 'edit', 'light', async (req) => {
+    const q = validate(
+      z.object({ translation: z.string().max(20), ref: z.string().max(100) }).strict(),
+      req.query,
+    );
+    const ref = parseBibleRef(q.ref);
+    if (!ref) throw badRequest('That is not a passage ordo can read. Write it like “John 3:16-18”.');
+    return bible.passage(q.translation, ref);
+  });
+  // Write only: a key is never sent back to any browser.
+  route('PUT', '/bible/keys', 'operate', 'full', async (req) => {
+    const key = z
+      .string()
+      .max(500)
+      .regex(/^[\x21-\x7e\s]*$/)
+      .nullable()
+      .optional();
+    bible.setKeys(validate(z.object({ esv: key, apiBible: key }).strict(), req.body));
+    return { configured: bible.configured(), ...(await bible.translations()) };
+  });
 
   // ---------------- settings and outputs ----------------
   route('GET', '/settings', 'edit', 'view', async (req) => {

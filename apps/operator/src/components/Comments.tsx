@@ -1,0 +1,149 @@
+import { useState } from 'react';
+import { setMyName, useLocks } from '../state/slideLocks.ts';
+
+/** A comment on a slide, as the hub lists it (design/31 W11). */
+export type Comment = {
+  id: string;
+  slideId: string;
+  replyTo?: string;
+  name: string;
+  text: string;
+  at: string;
+  guest?: true;
+  resolvedBy?: string;
+};
+
+const when = (at: string) =>
+  new Date(at).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+/** A box to write in; it empties once the hub has the words, and keeps them when it has not. */
+export function CommentBox(props: {
+  label: string;
+  onSay: (text: string) => Promise<boolean>;
+  autoFocus?: boolean;
+}) {
+  const name = useLocks((s) => s.name);
+  // Asked under the first words someone without a name writes here.
+  const [naming, setNaming] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const say = async () => {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    if (await props.onSay(text)) setText('');
+    setBusy(false);
+  };
+  return (
+    <div className="comment-box">
+      <textarea
+        aria-label={props.label}
+        placeholder={props.label}
+        rows={2}
+        maxLength={2000}
+        autoFocus={props.autoFocus}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void say();
+        }}
+      />
+      {text && (!name || naming) && (
+        <input
+          aria-label="Your name"
+          placeholder="Your name"
+          maxLength={40}
+          defaultValue={name}
+          onFocus={() => setNaming(true)}
+          onBlur={(e) => setMyName(e.target.value)}
+          onKeyDown={(e) => e.stopPropagation()}
+        />
+      )}
+      <button
+        type="button"
+        className="small primary"
+        disabled={!text.trim() || busy}
+        onClick={() => void say()}
+      >
+        {busy ? 'Sending…' : 'Send'}
+      </button>
+    </div>
+  );
+}
+
+/** One comment and its answers. */
+export function CommentThread(props: {
+  first: Comment;
+  answers: Comment[];
+  onAnswer: (text: string) => Promise<boolean>;
+  onResolve?: (resolved: boolean) => void;
+  onDelete?: (c: Comment) => void;
+}) {
+  const [answering, setAnswering] = useState(false);
+  const { first, answers } = props;
+  return (
+    <div className={`comment ${first.resolvedBy ? 'done' : ''}`} data-comment={first.id}>
+      {[first, ...answers].map((c) => (
+        <div key={c.id} className="comment-one">
+          <div className="comment-who">
+            <b>{c.name}</b>
+            {c.guest && <span className="tag">by link</span>}
+            <span className="muted small">{when(c.at)}</span>
+            {props.onDelete && (
+              <button
+                type="button"
+                className="ghost small"
+                aria-label={`Delete the comment of ${c.name}`}
+                onClick={() => props.onDelete?.(c)}
+              >
+                Delete
+              </button>
+            )}
+          </div>
+          <p>{c.text}</p>
+        </div>
+      ))}
+      {first.resolvedBy && <span className="muted small">Resolved by {first.resolvedBy}</span>}
+      {answering ? (
+        <CommentBox
+          label="Answer"
+          autoFocus
+          onSay={async (t) => {
+            const ok = await props.onAnswer(t);
+            if (ok) setAnswering(false);
+            return ok;
+          }}
+        />
+      ) : (
+        <div className="row">
+          {!first.resolvedBy && (
+            <button type="button" className="small ghost" onClick={() => setAnswering(true)}>
+              Answer
+            </button>
+          )}
+          {props.onResolve && (
+            <button
+              type="button"
+              className="small ghost"
+              onClick={() => props.onResolve?.(!first.resolvedBy)}
+            >
+              {first.resolvedBy ? 'Open again' : 'Resolve'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** First comments with their answers, in the order they were written. */
+export function threads(list: readonly Comment[]): { first: Comment; answers: Comment[] }[] {
+  return list
+    .filter((c) => !c.replyTo)
+    .map((first) => ({ first, answers: list.filter((c) => c.replyTo === first.id) }));
+}

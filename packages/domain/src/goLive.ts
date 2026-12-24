@@ -1,3 +1,4 @@
+import { shownDeck } from './dressed.ts';
 import { expandCues } from './cues.ts';
 import { newId } from './ids.ts';
 import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlaylist } from './live.ts';
@@ -341,10 +342,12 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     if (raw === undefined || raw === null)
       throw new GoLiveRejection(`Presentation ${item.presentationId} in the playlist no longer exists`);
     const q = quarantinePresentation(raw, item.presentationId);
-    presentations[item.presentationId] = withSongTitleSlide(q.presentation, {
-      themes: inputs.themes,
-      ccliLicense: inputs.general.ccliLicense,
-    });
+    presentations[item.presentationId] = shownDeck(
+      withSongTitleSlide(q.presentation, {
+        themes: inputs.themes,
+        ccliLicense: inputs.general.ccliLicense,
+      }),
+    );
     problems.push(...q.problems);
   }
   const looks = inputs.looks;

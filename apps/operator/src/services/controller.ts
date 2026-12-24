@@ -28,6 +28,17 @@ export { APP_VERSION };
 /** GO lead: two frames at 60 Hz. */
 export const GO_LEAD_MS = 33;
 export const MUTE_DB = -96;
+/** What a show (design/31) takes from keys and buttons; the rest belongs to the booth's service. */
+const SHOW_ACTIONS: ReadonlySet<Action['id']> = new Set([
+  'go',
+  'next',
+  'prev',
+  'firstSlide',
+  'lastSlide',
+  'goToSlideItem',
+  'mediaPlayPause',
+  'mediaRestart',
+]);
 const SUPERVISION_MS = 500;
 
 type Hooks = {
@@ -248,7 +259,10 @@ export class Controller {
 
   /** Every key, Stream Deck and MIDI press and UI button: window and audio actions here, the rest to the core. */
   dispatch = (a: Action, source: Source = 'ui'): void => {
-    if (this.role !== 'operate') return;
+    if (this.role !== 'operate') {
+      if (SHOW_ACTIONS.has(a.id)) this.core.action(a, source); // the core drops it unless a show is up
+      return;
+    }
     switch (a.id) {
       case 'launchOutputs':
         this.hooks.launch?.();
@@ -275,6 +289,15 @@ export class Controller {
   private call(name: CallName, ...args: unknown[]): void {
     if (this.role !== 'operate') return;
     this.core.call(name, ...args);
+  }
+
+  // ---- a show (design/31): one deck presented from this computer ----
+
+  startShow(presentationId: string, slideId?: string): void {
+    if (this.role === 'edit') this.core.call('startShow', presentationId, slideId);
+  }
+  endShow(): void {
+    if (this.role === 'edit') this.core.call('endShow');
   }
 
   // ---- convenience commands for the UI ----
@@ -404,6 +427,8 @@ function installTestHooks(ctl: Controller): void {
     ...(w.__ordo ?? {}),
     ctl,
     controller: () => ctl,
+    /** A show's page side (design/31), before Decks has a Present button. */
+    show: () => import('./show.ts'),
     state: () => useLive.getState().state,
     logs: () => logLines(),
     /**

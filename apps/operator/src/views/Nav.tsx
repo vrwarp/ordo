@@ -496,6 +496,7 @@ export function Nav({
           link('#/setup', 'Setup', 'setup', route.name === 'setup' || route.name === 'checklist')}
         {role === 'operate' &&
           link('#/settings/outputs', 'Settings', 'settings', route.name === 'settings', settingsDirty)}
+        {DEMO && link(`./decks.html${location.search}`, 'Decks', 'slides', false)}
         <span className="spacer" />
         {role === 'operate' && route.name === 'live' && <div id="nav-live-slot" className="nav-live-slot" />}
         {role === 'operate' && route.name !== 'live' && <NavOutputLamps />}

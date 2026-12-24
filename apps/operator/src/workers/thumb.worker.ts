@@ -65,7 +65,7 @@ export type ThumbIn =
    * shapes past a slide's drawing budget (prepare/units.ts); with a coarse one (a phone, a tablet) it keeps their
    * legacy copies and makes none.
    */
-  | { t: 'init'; finePointer: boolean }
+  | { t: 'init'; finePointer: boolean; files?: string }
   | { t: 'fonts'; fonts: ThumbFont[] }
   | { t: 'render'; id: number; job: ThumbJob }
   | { t: 'decoded'; id: number; hash: string; bmp?: ImageBitmap };
@@ -82,7 +82,8 @@ export type ThumbOut =
 const scope = self as unknown as DedicatedWorkerGlobalScope & { fonts?: FontFaceSet };
 // No geometry units until the page says its pointer is fine (`init`).
 setGeometryUnits(false);
-const bitmaps = new Map<string, Promise<ImageBitmap | undefined>>();
+const smallBitmaps = new Map<string, Promise<ImageBitmap | undefined>>();
+const bigBitmaps = new Map<string, Promise<ImageBitmap | undefined>>();
 let decodeSeq = 1;
 const pendingDecodes = new Map<number, (bmp: ImageBitmap | undefined) => void>();
 
@@ -97,7 +98,10 @@ let fontsReady: Promise<unknown> = Promise.resolve();
 /** Where each font file is fetched from when the service-file cache does not have it. */
 const fontUrls = new Map<string, string>();
 
-async function fileBlob(hash: string, url = `/api/v1/files/${hash}`): Promise<Blob | undefined> {
+/** Where files are read from (`filesBase`, @ordo/client). */
+let filesFrom = '/api/v1/files/';
+
+async function fileBlob(hash: string, url = `${filesFrom}${hash}`): Promise<Blob | undefined> {
   try {
     const c = await caches.open('ordo-files');
     const hit = await c.match(`/__ordo_cache/${hash}`);
@@ -114,7 +118,12 @@ async function fileBlob(hash: string, url = `/api/v1/files/${hash}`): Promise<Bl
   return undefined;
 }
 
-function bitmap(hash: string): Promise<ImageBitmap | undefined> {
+/** The width a file is decoded at: a grid's thumbnail, or a slide drawn big (a presenter's view, an export). */
+const SMALL = 640;
+const BIG = 1920;
+
+function bitmap(hash: string, big = false): Promise<ImageBitmap | undefined> {
+  const bitmaps = big ? bigBitmaps : smallBitmaps;
   let p = bitmaps.get(hash);
   if (!p) {
     p = fileBlob(hash).then(async (b) => {
@@ -123,7 +132,10 @@ function bitmap(hash: string): Promise<ImageBitmap | undefined> {
         return undefined;
       }
       try {
-        return await createImageBitmap(b, { resizeWidth: 640, resizeQuality: 'medium' });
+        return await createImageBitmap(b, {
+          resizeWidth: big ? BIG : SMALL,
+          resizeQuality: big ? 'high' : 'medium',
+        });
       } catch {
         // If createImageBitmap failed in the worker (e.g. SVG in worker scope), delegate to main thread
         try {
@@ -137,7 +149,7 @@ function bitmap(hash: string): Promise<ImageBitmap | undefined> {
       }
     });
     bitmaps.set(hash, p);
-    if (bitmaps.size > 120) {
+    if (bitmaps.size > (big ? 8 : 120)) {
       const first = bitmaps.keys().next().value;
       if (first !== undefined) {
         void bitmaps.get(first)?.then((b) => b?.close());
@@ -201,16 +213,17 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
     { slides: jobSlides(job), scale, look: job.look, ...(job.fontScope ? { fontScope: job.fontScope } : {}) },
     { read: (hash) => fileBlob(hash), slice: async (fn) => fn(), check: () => {} },
   );
+  const big = job.width > SMALL;
   const ids = Object.entries(job.images);
   const bms = new Map<string, ImageBitmap>();
   await Promise.all(
     ids.map(async ([mediaId, hash]) => {
-      const b = await bitmap(hash);
+      const b = await bitmap(hash, big);
       if (b) bms.set(mediaId, b);
     }),
   );
   if (job.bg) {
-    const b = await bitmap(job.bg);
+    const b = await bitmap(job.bg, big);
     if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
   }
   // Read before the (synchronous) draw: a painter load the prepare step stopped waiting for (PAINTER_WAIT_MS) can
@@ -229,7 +242,7 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
   if (job.props && job.look) drawPropsOver(ctx, job.look, job.props, scale, (id) => bms.get(id));
   const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
-    : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 }));
+    : canvas.convertToBlob({ type: 'image/jpeg', quality: job.width > 1280 ? 0.93 : 0.82 }));
   return { blob, flat };
 }
 
@@ -260,6 +273,7 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
   if (!m || isControl(m)) return;
   if (m.t === 'init') {
     setGeometryUnits(m.finePointer === true);
+    if (m.files) filesFrom = m.files;
     return;
   }
   if (m.t === 'fonts') {

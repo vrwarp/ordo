@@ -21,6 +21,7 @@ import {
   localDigest,
   type ManifestFile,
   newId,
+  type Playlist,
   type ResolvedPlaylist,
   resolvePlaylist,
   type TimerSpec,
@@ -47,6 +48,7 @@ import { SharedDownloads } from '../lib/downloads.ts';
 import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '../lib/liveCore.ts';
+import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
 import { SearchIndex } from '../lib/search.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { diffLibrary, LibraryStore } from './libraryStore.ts';
@@ -87,6 +89,9 @@ export function savedCopyAgo(ms: number): string {
 
 /** Persisted core state (live state, authority, unconfirmed commands, processed action ids). */
 export const CORE_KEY = 'core';
+/** A show (design/31): its deck, stored once, and its state without the deck, stored at every change. */
+const SHOW_DECK_KEY = 'show-deck';
+const SHOW_STATE_KEY = 'show-state';
 const LEGACY_LIVE_KEY = 'live';
 const LIB_KEY = 'library';
 /** A window whose bus has been silent this long is offered a fresh port. */
@@ -286,6 +291,7 @@ export class CoreEngine {
     if (this.role === 'operate') snap = await this.loadSnapshot();
     for (const id of snap?.aids ?? []) this.remember(id);
     const seed = snap?.state.mode === 'live' ? snap.state : undefined;
+    const show = this.role === 'edit' ? await this.loadShow() : undefined;
     this.core = new LiveCore(
       {
         sendHub: (msg) => this.hub.send(msg as ClientMessageBody),
@@ -300,7 +306,7 @@ export class CoreEngine {
         onNotice: (n) => this.notice(n),
         resolveLocal: (playlistId) => this.resolveLocal(playlistId),
       },
-      seed,
+      seed ?? show,
     );
     void withTimeout(this.store.get<Record<string, OfflineEntry>>(OFFLINE_KEY), 1500)
       .then((o) => {
@@ -311,7 +317,11 @@ export class CoreEngine {
         }
       })
       .catch(() => undefined);
-    if (demoWithoutHub()) {
+    if (show) {
+      this.log('warn', 'core restarted during a show: resuming it');
+      this.core.resumeShow();
+    } else if (demoWithoutHub() && this.role === 'operate') {
+      // Booth runs its services itself; Decks leaves the core free for a show (startShow).
       this.core.activateFallback({ hold: true, quiet: true });
     } else if (seed && snap?.held && this.now() - snap.at < RESUME_HELD_MS) {
       // A service this PC started without the hub: the hub never had it, so take it back.
@@ -637,7 +647,7 @@ export class CoreEngine {
 
   /** The single dispatch every key, Stream Deck and MIDI press and UI button goes through. */
   dispatch(a: Action, source: Source, aid: string): void {
-    if (this.role !== 'operate' || !this.core) return;
+    if (!this.core || !this.drives()) return;
     if (source !== 'ui') this.log('info', `${source}: ${a.id}${a.arg !== undefined ? ` ${a.arg}` : ''}`);
     if (a.id === 'clearAll') {
       const now = this.now();
@@ -675,7 +685,11 @@ export class CoreEngine {
   }
 
   private call(name: CallName, args: unknown[], aid: string): void {
-    if (this.role !== 'operate') return;
+    if (name === 'startShow') {
+      this.startShow(String(args[0]), args[1] as string | undefined);
+      return;
+    }
+    if (!this.drives()) return;
     const n = (i: number) => Number(args[i]);
     const hubNow = this.hub.clock.now();
     switch (name) {
@@ -703,6 +717,9 @@ export class CoreEngine {
       case 'endService':
         this.endGoLivePrep();
         this.submit({ k: 'endService', at: this.at() }, aid);
+        return;
+      case 'endShow':
+        if (this.core.show) this.submit({ k: 'endService', at: this.at() }, aid);
         return;
       case 'sendMessage': {
         const t = String(args[0] ?? '').trim();
@@ -864,10 +881,41 @@ export class CoreEngine {
 
   // ------------------------------------------------------------------ going live without the hub
 
+  /** Whether presses act here: the operator's core always, an editor's only while it runs a show (design/31). */
+  private drives(): boolean {
+    return this.role === 'operate' || !!this.core?.show;
+  }
+
+  /**
+   * Present one deck from this computer (design/31): a service of one item, resolved from this computer's copy of
+   * the library. Nothing about it is sent to the hub. Only an editor core does it: an operator's core follows the
+   * venue's service.
+   */
+  private startShow(presentationId: string, slideId?: string): void {
+    if (this.role !== 'edit') return;
+    const deck = this.lib.data.presentations.find((p) => p.id === presentationId);
+    if (!deck) {
+      this.toast('This presentation is not on this computer yet. Try again in a moment.', 'warn');
+      return;
+    }
+    const playlist: Playlist = {
+      id: `${SHOW_PLAYLIST_PREFIX}${deck.id}`,
+      rev: 1,
+      name: deck.title,
+      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }],
+    };
+    try {
+      if (!this.core.startShow(this.resolveLocal(playlist.id, playlist), this.at(), slideId))
+        this.toast('A show is already running on this computer.', 'warn');
+    } catch (e) {
+      this.toast(`Could not present “${deck.title}”: ${(e as Error).message}`, 'error');
+    }
+  }
+
   /** The cached library as goLive inputs (the same validation the hub applies). */
-  private resolveLocal(playlistId: string): ResolvedPlaylist {
+  private resolveLocal(playlistId: string, given?: Playlist): ResolvedPlaylist {
     const d = this.lib.data;
-    const playlist = d.playlists.find((p) => p.id === playlistId);
+    const playlist = given ?? d.playlists.find((p) => p.id === playlistId);
     const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
     const pres = byId(d.presentations);
     const media = byId(d.media);
@@ -1132,6 +1180,48 @@ export class CoreEngine {
     this.afterChange();
     this.scheduleVm();
     if (this.role === 'operate') void this.persist();
+    else this.saveShow();
+  }
+
+  private showDeck?: ResolvedPlaylist;
+
+  /** Keep a show on this computer, so a core that restarts, or a page that reloads, goes on with it. */
+  private saveShow(): void {
+    if (!this.core?.show) {
+      if (!this.showDeck) return;
+      this.showDeck = undefined;
+      void this.store.set(SHOW_STATE_KEY, null).catch(() => undefined);
+      void this.store.set(SHOW_DECK_KEY, null).catch(() => undefined);
+      return;
+    }
+    const { resolved, cues, ...state } = this.core.view;
+    if (!resolved) return;
+    if (resolved !== this.showDeck) {
+      this.showDeck = resolved;
+      void this.store.set(SHOW_DECK_KEY, { resolved, cues }).catch(() => undefined);
+    }
+    void this.store.set(SHOW_STATE_KEY, { state, at: this.now() }).catch(() => undefined);
+  }
+
+  private async loadShow(): Promise<LiveState | undefined> {
+    try {
+      const got = await withTimeout(
+        Promise.all([
+          this.store.get<{ state: LiveState; at: number }>(SHOW_STATE_KEY),
+          this.store.get<{ resolved: ResolvedPlaylist; cues: Cue[] }>(SHOW_DECK_KEY),
+        ]),
+        3000,
+      );
+      const [s, d] = got ?? [];
+      if (!s || !d || this.now() - s.at > RESUME_HELD_MS) return undefined;
+      const state = { ...s.state, resolved: d.resolved, cues: d.cues };
+      if (!isLiveStateShape(state) || checkInvariants(state).length || state.mode !== 'live')
+        return undefined;
+      this.showDeck = d.resolved;
+      return state;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -1161,7 +1251,7 @@ export class CoreEngine {
   }
 
   private afterChange(): void {
-    if (this.role !== 'operate' || !this.core) return;
+    if (!this.core || !this.drives()) return;
     const view = this.core.view;
     const resolved = view.mode === 'live' ? view.resolved : undefined;
     // A locally resolved service has no hub to fetch from: the fill waits for the next welcome (and

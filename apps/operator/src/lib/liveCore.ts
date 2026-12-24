@@ -121,6 +121,11 @@ export class LiveCore {
    * unless the hub has gone on to another playlist meanwhile.
    */
   staleOnHub?: string;
+  /**
+   * The held service is a show (design/31): one deck this computer presents. The hub is never told of it, and
+   * nothing is handed over when it ends.
+   */
+  show = false;
   private heldNoticeGiven = false;
   /**
    * A held service ended and the authority has not yet returned to the hub: whatever the hub holds when it
@@ -401,6 +406,29 @@ export class LiveCore {
     this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name });
   }
 
+  /**
+   * Present a resolved deck from this computer (design/31), on `slideId` or its first shown slide. The hub may be
+   * connected and may run a service: this core is an editor, which is sent no live state. False: a show is up.
+   */
+  startShow(resolved: ResolvedPlaylist, at: number, slideId?: string): boolean {
+    if (this.view.mode === 'live' || this.authority === 'fallback') return false;
+    this.activateFallback({ hold: true, quiet: true });
+    this.held = true;
+    this.show = true;
+    this.applyLocal({ k: 'goLive', resolved }, this.deps.newId());
+    const from =
+      slideId === undefined ? undefined : this.local.cues.find((c) => c.slideId === slideId)?.index;
+    const cueIndex = from ?? this.local.armed;
+    if (cueIndex !== undefined) this.applyLocal({ k: 'go', cueIndex, at }, this.deps.newId());
+    return true;
+  }
+
+  /** Take a show back after a restart of its core, from the state it saved. */
+  resumeShow(): void {
+    this.show = true;
+    this.resumeHeld();
+  }
+
   dispose(): void {
     this.clearGrace();
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);
@@ -442,6 +470,11 @@ export class LiveCore {
    */
   private releaseHold(): void {
     this.held = false;
+    if (this.show) {
+      this.show = false;
+      this.leaveFallback(initialState(), true);
+      return;
+    }
     this.afterHeld = true;
     this.deps.fallback.setHold?.(false);
     this.deps.onNotice({ kind: 'held-ended', hubConnected: this.hubConnected });
@@ -592,7 +625,7 @@ export class LiveCore {
     this.deps.onChange();
   }
 
-  private leaveFallback(hub: LiveState): void {
+  private leaveFallback(hub: LiveState, quiet = false): void {
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);
     this.adoptTimer = undefined;
     if (this.autoTimer) this.deps.clearTimer(this.autoTimer);
@@ -605,7 +638,7 @@ export class LiveCore {
     this.opt.replace(hub);
     this.deps.setClockFallback(false);
     this.deps.fallback.deactivate();
-    this.deps.onNotice({ kind: 'fallback-off' });
+    if (!quiet) this.deps.onNotice({ kind: 'fallback-off' });
     for (const e of replay) this.submit(e);
     const deferred = this.deferredGoLive;
     this.deferredGoLive = undefined;

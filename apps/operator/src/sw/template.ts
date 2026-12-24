@@ -7,7 +7,8 @@
  * to the network.
  *
  * What it precaches depends on the device class it was registered for, decided once at startup (main.tsx):
- * `./sw.js` precaches every built file (FILES: the venue PC, iPads, Android tablets); `./sw.js?set=compact`
+ * `./sw.js` precaches every built file Booth opens (FILES_BOOTH: the venue PC, iPads, Android tablets);
+ * `./sw.js?set=decks` (Decks, design/31) every built file (FILES); `./sw.js?set=compact`
  * (a phone) only FILES_COMPACT, what a phone can open (src/sw/sets.ts), so it never downloads the editor, the
  * live view, Setup, the settings pages or the import worker (design/28 §3.1). Either way every app file is
  * handled cache-first when fetched, and the cache's name is the same.
@@ -21,18 +22,21 @@ export function swSource(
   version: string,
   navTimeoutMs = SW_NAV_TIMEOUT_MS,
   compactFiles: string[] = files,
+  boothFiles: string[] = files,
 ): string {
   return `/* ordo operator service worker ${version} (generated) */
 const VERSION = ${JSON.stringify(version)};
 const CACHE = 'ordo-shell-' + VERSION;
 const FILES = ${clean(files)};
 const FILES_COMPACT = ${clean(compactFiles)};
+const FILES_BOOTH = ${clean(boothFiles)};
 const NAV_TIMEOUT_MS = ${navTimeoutMs};
 const scopeUrl = new URL(self.registration ? self.registration.scope : './', self.location.href);
 const KNOWN = FILES.map((f) => new URL(f, scopeUrl).href);
 const COMPACT = new URL(self.location.href).searchParams.get('set') === 'compact';
-const PRECACHE = COMPACT ? FILES_COMPACT.map((f) => new URL(f, scopeUrl).href) : KNOWN;
-const SHELL = new URL('index.html', scopeUrl).href;
+const DECKS = new URL(self.location.href).searchParams.get('set') === 'decks';
+const PRECACHE = (COMPACT ? FILES_COMPACT : DECKS ? FILES : FILES_BOOTH).map((f) => new URL(f, scopeUrl).href);
+const SHELL = new URL(DECKS ? 'decks.html' : 'index.html', scopeUrl).href;
 
 function isNeverCached(url) {
   return url.pathname.includes('/api/') || url.pathname === '/ws' || url.pathname.startsWith('/ws/');

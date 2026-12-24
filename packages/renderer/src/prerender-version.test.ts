@@ -598,7 +598,10 @@ const RECORDED = {
   // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
   // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
   // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
-  digest: 'ccdf23ede0dc0ceadb0596a021fa340305f58f886ded95a828df48b3251ae3ce',
+  // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
+  // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
+  // never drawn. Every slide stored before draws the same pixels.
+  digest: 'd2e333be266e27b806cb630843f81cbda046ab1f3e5e37e34f29786bf37207a7',
 };
 
 /** The source without comments and layout. */

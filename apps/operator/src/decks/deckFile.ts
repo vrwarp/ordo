@@ -1,0 +1,394 @@
+import { api, ApiFailure, fileUrl, upload } from '@ordo/client';
+import {
+  drawnGeomRefs,
+  drawnMediaIds,
+  type Font,
+  type Media,
+  newId,
+  Presentation,
+  SLIDE_LINK,
+  type Slide,
+  slideContent,
+  slideMediaIds,
+} from '@ordo/domain';
+import { readZip, writeZip } from '../lib/zip.ts';
+import { drawSlide } from '../services/slidePictures.ts';
+import { uploadMedia } from '../services/upload.ts';
+
+/**
+ * A deck as one file, for a church with its own ordo (design/31 W11, J13): the deck, the media it uses and the
+ * library fonts it is set in. Opening one goes through the hub's ordinary uploads, so every file in it is checked as
+ * any upload is. The fonts a PowerPoint file brought along for one deck stay behind.
+ */
+const FORMAT = 'ordo-deck';
+const VERSION = 1;
+const MEDIA_MAX = 1000;
+const FONTS_MAX = 64;
+const DAMAGED = 'This is not a deck file from ordo, or it is damaged.';
+const TYPE = 'application/vnd.ordo.deck+zip';
+
+type FileMedia = {
+  id: string;
+  name: string;
+  kind: Media['kind'];
+  file: string;
+  fileName: string;
+  loop: boolean;
+  isBackground: boolean;
+};
+type FileFont = {
+  family: string;
+  weight: number;
+  style: 'normal' | 'italic';
+  file: string;
+  fileName: string;
+};
+type DeckFile = {
+  format: typeof FORMAT;
+  version: number;
+  title: string;
+  sections: Presentation['sections'];
+  backgroundMediaId?: string;
+  look?: Presentation['meta']['look'];
+  /** The deck's own layouts and guides. */
+  layouts?: Presentation['meta']['layouts'];
+  guides?: Presentation['meta']['guides'];
+  media: FileMedia[];
+  fonts: FileFont[];
+};
+
+/** Whether a slide's own objects are all of it: no file of its own on the hub (geometry, slide file, page picture). */
+const standsAlone = (s: Slide): boolean =>
+  !s.prerender && !drawnGeomRefs(s).length && !slideContent(s).pictureMediaId;
+
+const ext = (mime: string) =>
+  (
+    ({
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+      'image/svg+xml': 'svg',
+      'video/mp4': 'mp4',
+      'video/webm': 'webm',
+      'video/quicktime': 'mov',
+      'audio/mpeg': 'mp3',
+      'audio/mp4': 'm4a',
+      'audio/wav': 'wav',
+      'audio/ogg': 'ogg',
+      'font/ttf': 'ttf',
+      'font/otf': 'otf',
+      'font/woff': 'woff',
+      'font/woff2': 'woff2',
+    }) as Record<string, string>
+  )[mime] ?? 'bin';
+
+/** The families a deck's words are set in. */
+export function familiesOf(sections: Presentation['sections']): Set<string> {
+  const out = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) for (const x of v) walk(x);
+    else if (v && typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'fontFamily' && typeof x === 'string') out.add(x);
+        else walk(x);
+      }
+  };
+  walk(sections);
+  return out;
+}
+
+/** `v` with every string that is a key of `map` replaced: how a deck's media ids become this hub's. */
+export function swapIds<T>(v: T, map: ReadonlyMap<string, string>): T {
+  if (typeof v === 'string') {
+    // A link to a slide of the deck goes with the slide.
+    if (v.startsWith(SLIDE_LINK)) return (SLIDE_LINK + swapIds(v.slice(SLIDE_LINK.length), map)) as T;
+    return (map.get(v) ?? v) as T;
+  }
+  if (Array.isArray(v)) return v.map((x) => swapIds(x, map)) as T;
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swapIds(x, map)])) as T;
+  return v;
+}
+
+async function hubFile(hash: string): Promise<Blob> {
+  const r = await fetch(fileUrl(hash), { credentials: 'same-origin' });
+  if (!r.ok) throw new Error('A file of this deck could not be read from the hub.');
+  return r.blob();
+}
+
+export async function saveDeckFile(
+  p: Presentation,
+  media: (id: string) => Media | undefined,
+  fonts: readonly Font[],
+  onProgress: (frac: number) => void,
+): Promise<{ file: Blob; pictured: number }> {
+  const files = new Map<string, Blob>();
+  const list: FileMedia[] = [];
+  let pictured = 0;
+  const all = p.sections.flatMap((s) => s.slides);
+  const slides = new Map<string, Slide>();
+  let done = 0;
+  for (const s of all) {
+    if (standsAlone(s)) {
+      const { pptx: _p, imported: _i, digest: _d, ...keep } = s as Slide & { digest?: unknown };
+      slides.set(s.id, keep);
+    } else {
+      // Drawn: its detail lives in files only this hub has.
+      pictured++;
+      const id = newId();
+      const name = `picture-${id}`;
+      files.set(name, await drawSlide(s, p, media));
+      list.push({
+        id,
+        name: `${p.title} (slide)`,
+        kind: 'image',
+        file: name,
+        fileName: `${id}.jpg`,
+        loop: false,
+        isBackground: false,
+      });
+      slides.set(s.id, {
+        id: s.id,
+        ...(s.notes ? { notes: s.notes } : {}),
+        ...(s.hidden ? { hidden: true } : {}),
+        ...(s.layout ? { layout: s.layout } : {}),
+        objects: [
+          {
+            id: newId(),
+            type: 'image',
+            mediaId: id,
+            box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+            fit: 'contain',
+            opacity: 1,
+            radius: 0,
+          },
+        ],
+      } as Slide);
+    }
+    onProgress((++done / all.length) * 0.4);
+  }
+  const sections = p.sections.map((s) => ({ ...s, slides: s.slides.map((x) => slides.get(x.id)!) }));
+  const have = new Set(list.map((m) => m.id));
+  const wanted = new Set<string>(p.backgroundMediaId ? [p.backgroundMediaId] : []);
+  for (const s of [...sections.flatMap((x) => x.slides), ...(p.meta.layouts ?? []).map((l) => l.slide)]) {
+    if (s.backgroundMediaId) wanted.add(s.backgroundMediaId);
+    for (const id of [...drawnMediaIds(s), ...slideMediaIds(s)]) if (!have.has(id)) wanted.add(id);
+  }
+  done = 0;
+  for (const id of wanted) {
+    const m = media(id);
+    if (m) {
+      // A clip as the screens play it: its own cut, already converted.
+      const f = m.kind === 'video' ? (m.delivery ?? m.original) : m.original;
+      if (!files.has(f.hash)) files.set(f.hash, await hubFile(f.hash));
+      list.push({
+        id,
+        name: m.name,
+        kind: m.kind,
+        file: f.hash,
+        fileName: `${f.hash.slice(0, 12)}.${ext(f.mime)}`,
+        loop: m.loop,
+        isBackground: m.isBackground,
+      });
+    }
+    onProgress(0.4 + (++done / wanted.size) * 0.4);
+  }
+  const families = familiesOf([
+    ...sections,
+    { id: '', label: '', short: '', slides: (p.meta.layouts ?? []).map((l) => l.slide) },
+  ]);
+  const faces: FileFont[] = [];
+  for (const f of fonts) {
+    if (!families.has(f.family) || f.scope || f.standIn || f.source === 'bundled' || f.unicodeRange) continue;
+    if (!files.has(f.file.hash)) files.set(f.file.hash, await hubFile(f.file.hash));
+    faces.push({
+      family: f.family,
+      weight: f.weight,
+      style: f.style,
+      file: f.file.hash,
+      fileName: `${f.file.hash.slice(0, 12)}.${ext(f.file.mime)}`,
+    });
+  }
+  const deck: DeckFile = {
+    format: FORMAT,
+    version: VERSION,
+    title: p.title,
+    sections,
+    ...(p.backgroundMediaId ? { backgroundMediaId: p.backgroundMediaId } : {}),
+    ...(p.meta.look ? { look: p.meta.look } : {}),
+    ...(p.meta.layouts ? { layouts: p.meta.layouts } : {}),
+    ...(p.meta.guides ? { guides: p.meta.guides } : {}),
+    media: list,
+    fonts: faces,
+  };
+  const file = await writeZip(
+    [
+      { name: 'deck.json', data: JSON.stringify(deck) },
+      ...[...files].map(([name, data]) => ({ name: `files/${name}`, data })),
+    ],
+    TYPE,
+  );
+  onProgress(1);
+  return { file, pictured };
+}
+
+const str = (v: unknown, max = 300): string | undefined =>
+  typeof v === 'string' && v.length <= max ? v : undefined;
+
+/** `deck.json`, read defensively: the file came from someone else. The hub checks the slides again when they are saved. */
+export function readDeckJson(text: string): DeckFile {
+  const bad = new Error('This is not a deck file from ordo, or it is damaged.');
+  let v: Partial<DeckFile>;
+  try {
+    v = JSON.parse(text) as Partial<DeckFile>;
+  } catch {
+    throw bad;
+  }
+  if (!v || typeof v !== 'object' || v.format !== FORMAT || !Array.isArray(v.sections)) throw bad;
+  if (typeof v.version !== 'number' || v.version > VERSION)
+    throw new Error('This deck file comes from a newer ordo. Update this one first.');
+  const media = (Array.isArray(v.media) ? v.media : []).flatMap((m): FileMedia[] => {
+    const id = str(m?.id);
+    const file = str(m?.file);
+    const fileName = str(m?.fileName);
+    if (!id || !file || !fileName) return [];
+    return [
+      {
+        id,
+        file,
+        fileName,
+        name: str(m.name, 1000) ?? fileName,
+        kind: m.kind,
+        loop: m.loop === true,
+        isBackground: m.isBackground === true,
+      },
+    ];
+  });
+  const fonts = (Array.isArray(v.fonts) ? v.fonts : []).flatMap((f): FileFont[] => {
+    const family = str(f?.family);
+    const file = str(f?.file);
+    const fileName = str(f?.fileName);
+    if (!family || !file || !fileName || typeof f.weight !== 'number') return [];
+    return [{ family, file, fileName, weight: f.weight, style: f.style === 'italic' ? 'italic' : 'normal' }];
+  });
+  return {
+    format: FORMAT,
+    version: v.version,
+    title: str(v.title, 1000) || 'Untitled deck',
+    sections: v.sections,
+    ...(str(v.backgroundMediaId) ? { backgroundMediaId: v.backgroundMediaId } : {}),
+    ...(v.look ? { look: v.look } : {}),
+    ...(Array.isArray(v.layouts) ? { layouts: v.layouts } : {}),
+    ...(v.guides ? { guides: v.guides } : {}),
+    media,
+    fonts,
+  };
+}
+
+/** Open a deck file into this hub's library: its media, the fonts missing here, then the deck. */
+export async function openDeckFile(
+  file: Blob,
+  have: readonly Font[],
+  onProgress: (frac: number) => void,
+  folderId: string | undefined,
+  /** Asked before fonts of families this library lacks are added for every deck. */
+  addFonts: (families: string[]) => Promise<boolean>,
+  /** Archived from the start: only its slides are wanted. */
+  aside = false,
+): Promise<{ deck: Presentation; missing: number }> {
+  const zip = await readZip(file);
+  const json = zip.get('deck.json');
+  if (!json || json.size > 60_000_000)
+    throw new Error('This is not a deck file from ordo, or it is damaged.');
+  const d = readDeckJson(await json.text());
+  // The deck is checked before anything of it is uploaded.
+  const sections = Presentation.shape.sections.safeParse(d.sections);
+  if (!sections.success) throw new Error(DAMAGED);
+  d.sections = sections.data;
+  const own = Presentation.shape.meta.safeParse({ tags: [], layouts: d.layouts, guides: d.guides });
+  if (!own.success) throw new Error(DAMAGED);
+  const { layouts, guides } = own.data;
+  const used = JSON.stringify([d.sections, layouts ?? [], d.backgroundMediaId ?? '']);
+  const wanted = d.media.filter((m) => used.includes(JSON.stringify(m.id)));
+  if (wanted.length > MEDIA_MAX || d.fonts.length > FONTS_MAX) throw new Error(DAMAGED);
+  // A family the library has is never touched: another weight of it would change other decks.
+  const known = new Set(have.filter((f) => !f.scope && !f.standIn).map((f) => f.family.toLowerCase()));
+  let fonts = d.fonts.filter((f) => !known.has(f.family.toLowerCase()));
+  if (fonts.length && !(await addFonts([...new Set(fonts.map((f) => f.family))]))) fonts = [];
+  const map = new Map<string, string>();
+  const steps = wanted.length + fonts.length + 1;
+  const uploaded = new Map<string, string>();
+  let done = 0;
+  let missing = 0;
+  for (const m of wanted) {
+    const blob = zip.get(`files/${m.file}`);
+    const same = uploaded.get(m.file);
+    if (same) map.set(m.id, same);
+    else if (!blob) missing++;
+    else {
+      const f = new File([blob], m.fileName, { type: '' });
+      try {
+        const made = await uploadMedia(f, { isBackground: m.isBackground }, () => undefined);
+        map.set(m.id, made.id);
+        uploaded.set(m.file, made.id);
+        await api(`/media/${made.id}`, { method: 'PUT', json: { name: m.name, loop: m.loop } }).catch(
+          () => undefined,
+        );
+      } catch (e) {
+        // A file the hub will not have is left out; with no hub at all the opening stops.
+        if (!(e instanceof ApiFailure) || e.status < 400 || e.status >= 500) throw e;
+        missing++;
+      }
+    }
+    onProgress(++done / steps);
+  }
+  for (const f of fonts) {
+    const blob = zip.get(`files/${f.file}`);
+    if (blob) {
+      const form = new FormData();
+      form.append('family', f.family);
+      form.append('weight', String(f.weight));
+      form.append('style', f.style);
+      form.append('file', new File([blob], f.fileName));
+      await upload('/fonts/upload', form).catch(() => {
+        missing++;
+      });
+    }
+    onProgress(++done / steps);
+  }
+  // New ids for the slides and sections: the same file opened twice makes two decks.
+  for (const s of d.sections) {
+    if (typeof s?.id === 'string') map.set(s.id, newId());
+    for (const x of Array.isArray(s?.slides) ? s.slides : [])
+      if (typeof x?.id === 'string') map.set(x.id, newId());
+  }
+  for (const l of layouts ?? []) map.set(l.slide.id, newId());
+  const deck = await api<Presentation>('/presentations', {
+    method: 'POST',
+    json: {
+      ...(folderId ? { folderId } : {}),
+      ...swapIds(
+        {
+          id: newId(),
+          rev: 1,
+          title: d.title,
+          kind: 'slides',
+          meta: {
+            tags: [],
+            ...(d.look ? { look: d.look } : {}),
+            ...(layouts ? { layouts } : {}),
+            ...(guides ? { guides } : {}),
+          },
+          sections: d.sections,
+          ...(d.backgroundMediaId ? { backgroundMediaId: d.backgroundMediaId } : {}),
+          arrangements: [],
+          archived: aside,
+        },
+        map,
+      ),
+    },
+  });
+  onProgress(1);
+  return { deck, missing };
+}

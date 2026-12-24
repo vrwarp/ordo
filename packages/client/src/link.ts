@@ -78,6 +78,8 @@ export class OutputLink extends Emitter<{
    * one without it, by `hubUp` and whenever the window leaves the bus.
    */
   private hubRefused = false;
+  /** A show's window (design/31): it never connects to the hub, only its opener drives it. */
+  private readonly hubless: boolean;
 
   constructor(opts: {
     role: 'output' | 'stage';
@@ -90,8 +92,11 @@ export class OutputLink extends Emitter<{
     /** A Pulpit Lectern on the stage output's link (`HubConnectionOptions.view`). */
     view?: 'lectern';
     token?: string;
+    /** Never connect to the hub: the opener's bus is the only one (a show's audience window, design/31). */
+    hubless?: boolean;
   }) {
     super();
+    this.hubless = opts.hubless ?? false;
     const env = typeof location !== 'undefined' ? appEnv() : { domain: '' };
     this.outputId = opts.outputId ?? env.outputId ?? 'unknown';
     this.token = opts.token ?? env.token ?? '';
@@ -236,7 +241,7 @@ export class OutputLink extends Emitter<{
   }
 
   start(): void {
-    this.hub.start();
+    if (!this.hubless) this.hub.start();
     if (this.fallback && !this.watch) this.watch = setInterval(() => this.watchFallback(), WATCH_MS);
   }
 

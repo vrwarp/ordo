@@ -1,4 +1,4 @@
-import type { Presentation, Slide } from '@ordo/domain';
+import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import { firstText } from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
@@ -14,7 +14,7 @@ function StripSlide(props: { p: Presentation; slide: Slide; index: number; selec
   const [ref, visible] = useVisible<HTMLButtonElement>();
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
   const url = useThumb(
-    props.slide,
+    dressedSlide(props.p, props.slide),
     {
       isSong: props.p.kind === 'song',
       presentationId: props.p.id,

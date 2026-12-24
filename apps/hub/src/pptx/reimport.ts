@@ -44,6 +44,7 @@ import {
   DEFAULT_THEME,
   formatBytes,
   type ImageObject,
+  moveSlideLinks,
   newId,
   type Presentation,
   Presentation as PresentationSchema,
@@ -609,7 +610,6 @@ export function mergeReimport(
   const deck = deckOf(current);
   if (!deck) return { p: current, counts, lo: [] };
   const sets = requestSets(req);
-  const byIndex = new Map(fresh.slides.map((s) => [s.index, s]));
   const texts = new Map((fresh.texts ?? []).map((t) => [t.index, t.texts]));
   const places = new Map((fresh.texts ?? []).map((t) => [t.index, t.boxes ?? []]));
   const listed =
@@ -619,6 +619,16 @@ export function mergeReimport(
     [...texts].filter(([i]) => listed.some((r) => r.index === i && !r.hidden && r.shown !== undefined)),
   );
   const indexes = deckIndexes(current, listed, tags, names);
+  // A stored slide keeps its id: a fresh link to a slide leads to the stored one.
+  const stored = new Map([...indexes].map(([id, index]) => [index, id]));
+  const kept = new Map(fresh.slides.map((s) => [s.slide.id, stored.get(s.index)]));
+  const byIndex = new Map(
+    fresh.slides.map((s) => {
+      const slide = structuredClone(s.slide);
+      moveSlideLinks(slide, (id) => kept.get(id));
+      return [s.index, { ...s, slide }] as const;
+    }),
+  );
   const plans = new Map((fresh.lo ?? []).map((l) => [l.slideId, l]));
   const out = new Map<string, Slide>();
   /** Slides that took the fresh presentation's background as their own. */

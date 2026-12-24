@@ -1,3 +1,4 @@
+import { useAppMode } from '../../components/appMode.ts';
 import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
 import { useFieldTag } from '../../components/fieldTag.ts';
@@ -433,6 +434,8 @@ function PlacementSection(ctx: ObjectSectionContext) {
   const { readOnly } = ctx;
   const { area, bounds, place } = useSelectionPlacement(ctx);
   const tag = useFieldTag();
+  // Places on a church's screens: Booth's business.
+  if (useAppMode().decks) return null;
   return (
     <div className="col" style={{ gap: 6 }} data-action={tag('screen-placement')}>
       <span

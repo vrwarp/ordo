@@ -1,6 +1,6 @@
 import type { SlideObject, Theme } from '@ordo/domain';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Icon } from '../../components/Icons.tsx';
+import { Icon, type IconName } from '../../components/Icons.tsx';
 import type { EditorTools } from './editorTools.ts';
 import { InsertPanel } from './InsertPanel.tsx';
 import type { InsertColours } from './shapeInsert.ts';
@@ -44,8 +44,16 @@ export interface InsertIslandProps {
   /** Track S: new shape colours on this slide, read when a gallery opens. */
   readonly colours?: () => InsertColours | undefined;
   onInsert(objects: SlideObject[], kind: InsertKindId, opts?: { edit?: boolean }): void;
-  onBackground(): void;
+  /** Not given: no Background button (Decks has it elsewhere). */
+  onBackground?(): void;
+  /** Drawn as icons, their labels as names (Decks' toolbar). */
+  readonly icons?: boolean;
+  /** Only these entries; the rest are in Decks' Insert menu. */
+  readonly only?: readonly InsertKindId[];
 }
+
+/** The toolbar's pictures where the panel's tile has a plainer one. */
+const TOOL_ICON: Partial<Record<InsertKindId, IconName>> = { text: 'textBox', shape: 'shapes', line: 'line' };
 
 export function InsertIsland({
   tools,
@@ -57,8 +65,10 @@ export function InsertIsland({
   colours,
   onInsert,
   onBackground,
+  icons,
+  only,
 }: InsertIslandProps) {
-  const entries = insertEntries(tools);
+  const entries = insertEntries(tools).filter((k) => !only || only.includes(k.id));
   const [fold, setFold] = useState(initialFold ?? { shown: entries.length, more: false });
   const [open, setOpen] = useState<InsertKindId | 'more' | undefined>();
   const [free, setFree] = useState<number | undefined>();
@@ -167,9 +177,10 @@ export function InsertIsland({
             data-insert-kind={k.id}
             disabled={disabled}
             onClick={() => onAction(k.id)}
+            aria-label={icons ? k.label : undefined}
             title={blocked ?? k.title}
           >
-            {k.label}
+            {icons ? <Icon name={TOOL_ICON[k.id] ?? k.icon} size={18} /> : k.label}
           </button>
         ) : (
           <button
@@ -182,9 +193,10 @@ export function InsertIsland({
             aria-haspopup="dialog"
             aria-expanded={open === k.id}
             onClick={() => openFrom(k.id)}
+            aria-label={icons ? k.label : undefined}
             title={blocked ?? k.title}
           >
-            {k.label}
+            {icons ? <Icon name={TOOL_ICON[k.id] ?? k.icon} size={18} /> : k.label}
             <Icon name="chevronDown" size={12} />
           </button>
         ),
@@ -205,16 +217,18 @@ export function InsertIsland({
         </button>
       )}
       <InsertReason why={blocked} />
-      <button
-        ref={setAnchor('background')}
-        type="button"
-        className="small ghost"
-        disabled={backgroundDisabled ?? !!blocked}
-        onClick={onBackground}
-        title="Choose slide background media"
-      >
-        Background
-      </button>
+      {onBackground && (
+        <button
+          ref={setAnchor('background')}
+          type="button"
+          className="small ghost"
+          disabled={backgroundDisabled ?? !!blocked}
+          onClick={onBackground}
+          title="Choose slide background media"
+        >
+          Background
+        </button>
+      )}
       <InsertPopover
         anchor={anchorRef}
         open={!!open && !disabled}

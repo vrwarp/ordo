@@ -183,6 +183,14 @@ describe('precache sets by device class (design/28 §3.1)', () => {
     expect(await precached(src, `${ORIGIN}/sw.js?set=other`)).toEqual(all);
   });
 
+  it('./sw.js leaves out what only Decks opens; ./sw.js?set=decks precaches every file (design/31)', async () => {
+    const booth = ['index.html', 'assets/index.js', 'assets/EditorView.js'];
+    const both = swSource(all, 'v-decks', SW_NAV_TIMEOUT_MS, compact, booth);
+    expect(await precached(both, `${ORIGIN}/sw.js`)).toEqual(booth);
+    expect(await precached(both, `${ORIGIN}/sw.js?set=decks`)).toEqual(all);
+    expect(await precached(both, `${ORIGIN}/sw.js?set=compact`)).toEqual(compact);
+  });
+
   it('a phone’s worker still serves every app file cache-first when fetched', () => {
     expect(src).toContain('KNOWN.includes(clean)');
     expect(src).toContain("const CACHE = 'ordo-shell-' + VERSION;");

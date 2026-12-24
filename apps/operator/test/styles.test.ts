@@ -40,3 +40,45 @@ describe('operator styles (prd/02 usability)', () => {
     expect(contrast('#6f7886', '#0e1013')).toBeLessThan(4.5);
   });
 });
+
+describe('Decks’ look (design/31), light and dark', () => {
+  const look = readFileSync(new URL('../src/decks/look.css', import.meta.url), 'utf8');
+  const [light, dark] = [...look.matchAll(/:root\.decks-look \{([^}]*)\}/g)].map(
+    (m) => new Map([...m[1]!.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((x) => [x[1]!, x[2]!])),
+  );
+
+  it('sets the same colours in both', () => {
+    const colours = (m?: Map<string, string>) =>
+      [...(m?.keys() ?? [])].filter((k) => k !== 'bevel' && k !== 'radius');
+    expect(colours(dark)).toEqual(colours(light));
+  });
+
+  it.each([
+    ['light', light!],
+    ['dark', dark!],
+  ])('%s: words reach 4.5:1 on what they sit on', (_, t) => {
+    const low: string[] = [];
+    const check = (fg: string, bg: string) => {
+      const c = contrast(fg.startsWith('#') ? fg : t.get(fg)!, t.get(bg)!);
+      if (c < 4.5) low.push(`${fg} on ${bg}: ${c.toFixed(2)}`);
+    };
+    for (const fg of ['fg', 'fg2', 'fg3', 'muted', 'link'])
+      for (const bg of ['well', 'bg', 'bg2', 'bg3']) check(fg, bg);
+    for (const k of ['amber', 'red', 'blue', 'green']) check(`${k}-fg`, `${k}-bg`);
+    for (const k of ['amber', 'red', 'green']) check(k, 'bg2');
+    check('on-fg', 'on');
+    check('fg2', 'tag');
+    check('#ffffff', 'accent2');
+    expect(low).toEqual([]);
+  });
+
+  it('presenting is dark whatever the computer is set to: words read on every surface of its own', () => {
+    const at = new Map(
+      [...look.match(/\.decks-look \.at-present \{([^}]*)\}/)![1]!.matchAll(/--([\w-]+):\s*(#\w{6});/g)].map(
+        (x) => [x[1]!, x[2]!],
+      ),
+    );
+    for (const bg of ['bg', 'bg2', 'bg3', 'bg4', 'surface', 'surface-active', 'panel', 'well'])
+      expect(contrast(at.get('fg')!, at.get(bg)!), bg).toBeGreaterThanOrEqual(4.5);
+  });
+});

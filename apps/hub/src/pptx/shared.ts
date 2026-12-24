@@ -167,12 +167,16 @@ export type PptxNativeProgress = {
   clips?: [string, string][];
 };
 
+/** Where an imported deck goes: a folder, or set aside (archived) while someone takes slides out of it (Decks). */
+export type ImportInto = { folderId?: string; archived?: true };
+
 export type PptxNativePayload = {
   /** The stored deck: its SHA-256 (the `files` row), also `Slide.pptx.fileId`. */
   hash: string;
   /** The uploaded file name (the title comes from it). */
   name: string;
   options?: PptxImportOptions;
+  into?: ImportInto;
   /** Pre-parsed `PptxClientScene` JSON stored by SHA-256 when parsed on the client. */
   sceneHash?: string;
   /**

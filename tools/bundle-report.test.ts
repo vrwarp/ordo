@@ -392,6 +392,25 @@ describe('bundle report: the compact first load', () => {
     });
     expect(run(old, '--check').status).toBe(0);
   });
+
+  it('what only decks.html leads to is counted beside the regular total; what the booth shares stays in it', () => {
+    const plain = run(fakeRoot(tree('console.log(1);'), BASE)).report.operator;
+    const decks = {
+      'decks.html': '<script type="module" crossorigin src="./assets/decks-HHHHHHHH.js"></script>',
+      'assets/decks-HHHHHHHH.js':
+        'import "./shared-BBBBBBBB.js";\nimport("./EditorView-GGGGGGGG.js");import("./print-JJJJJJJJ.js");',
+      'assets/print-JJJJJJJJ.js': 'export const p = 2;',
+    };
+    const entry = 'import "./shared-BBBBBBBB.js";\nimport("./EditorView-GGGGGGGG.js");';
+    const before = run(fakeRoot(tree(entry), BASE)).report.operator;
+    const { report } = run(fakeRoot(tree(entry, decks), BASE));
+    expect(plain.decksOnly).toEqual({ files: 0, raw: 0 });
+    expect(report.operator.decksOnly).toEqual({
+      files: 2,
+      raw: decks['assets/decks-HHHHHHHH.js'].length + decks['assets/print-JJJJJJJJ.js'].length,
+    });
+    expect(report.operator.regularTotal).toEqual(before.regularTotal);
+  });
 });
 
 /*

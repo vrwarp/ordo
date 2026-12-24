@@ -50,6 +50,8 @@ export interface FloatingContextBarProps {
   readOnly: boolean;
   drawerOpen: boolean;
   onToggleDrawer: () => void;
+  /** In Decks' toolbar: arranging, duplicating and deleting are in its menus. */
+  docked?: boolean;
 }
 
 /**
@@ -61,7 +63,12 @@ export interface FloatingContextBarProps {
  * below (`BUILTIN_BARS`), the M9 tracks' (`OBJECT_BARS`) and any registered one, first by order among those
  * that apply to the primary object; every bar ends with the same tail actions.
  */
-export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: FloatingContextBarProps) {
+export function FloatingContextBar({
+  readOnly,
+  drawerOpen,
+  onToggleDrawer,
+  docked,
+}: FloatingContextBarProps) {
   const draft = useEditor((s) => s.draft);
   const slideId = useEditor((s) => s.slideId);
   const objectId = useEditor((s) => s.objectId);
@@ -119,7 +126,20 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
   // Ungroup whenever a selected object carries a group number).
   const groupCmd = tools.groupCmd && slide ? groupCommandFor(slide.objects, objectIds) : undefined;
   const ungroupShown = tools.groupCmd ? groupCmd === 'ungroup' || groupCmd === 'takeOut' : grouped;
-  const tailActions = (
+  const tailActions = docked ? (
+    <>
+      <span className="ed-fbar-sep" />
+      <button
+        type="button"
+        className={`small ghost${drawerOpen ? ' on' : ''}`}
+        aria-expanded={drawerOpen}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onToggleDrawer}
+      >
+        Format options
+      </button>
+    </>
+  ) : (
     <>
       <span className="ed-fbar-sep" />
       {!readOnly && groupCmd === 'group' && (

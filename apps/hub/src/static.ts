@@ -4,7 +4,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { notFound } from './errors.ts';
 import { sendFile } from './send.ts';
 
-export type AppName = 'operator' | 'output' | 'stage';
+export type AppName = 'operator' | 'output' | 'stage' | 'decks';
 
 /** Which app a request is for: by host label under the venue domain, else by path prefix. */
 export function appFor(
@@ -19,6 +19,9 @@ export function appFor(
   if (domain && hostname.endsWith(`.${domain}`)) {
     const label = hostname.slice(0, -domain.length - 1);
     if (label === 'op' || label === 'hub') return { app: 'operator', prefix: '', hostMode: true };
+    // Decks (design/31): the operator's build, and the output app for the audience window of a show, on one origin.
+    if (label === 'decks' && path !== '/output' && !path.startsWith('/output/'))
+      return { app: 'decks', prefix: '', hostMode: true };
     if (/^out\d+$/.test(label)) return { app: 'output', prefix: '', hostMode: true };
     if (label === 'stage') return { app: 'stage', prefix: '', hostMode: true };
   }
@@ -26,8 +29,13 @@ export function appFor(
     return { app: 'output', prefix: '/output', hostMode: false };
   if (path === '/stage' || path.startsWith('/stage/'))
     return { app: 'stage', prefix: '/stage', hostMode: false };
+  if (path === '/decks' || path.startsWith('/decks/'))
+    return { app: 'decks', prefix: '/decks', hostMode: false };
   return { app: 'operator', prefix: '', hostMode: false };
 }
+
+/** The page an app's navigations get: Decks is a second page of the operator's build (design/31 §2). */
+const pageOf = (app: AppName) => (app === 'decks' ? 'decks.html' : 'index.html');
 
 const HASHED =
   /[-.][A-Za-z0-9_-]{8,}\.(?:js|mjs|css|woff2?|ttf|otf|png|jpe?g|svg|webp|wasm|gif|avif|json|map)$/;
@@ -77,7 +85,12 @@ export function securityHeaders(
     "frame-ancestors 'none'",
   ].join('; ');
   h['X-Frame-Options'] = 'DENY';
-  if (app === 'operator') {
+  if (app === 'decks') {
+    // The operator's, without the control surfaces.
+    h['Cross-Origin-Opener-Policy'] = 'same-origin-allow-popups';
+    h['Permissions-Policy'] =
+      'window-management=(self), fullscreen=(self), microphone=(), hid=(), midi=(), camera=(), geolocation=(), payment=(), usb=()';
+  } else if (app === 'operator') {
     h['Cross-Origin-Opener-Policy'] = 'same-origin-allow-popups';
     h['Permissions-Policy'] =
       'hid=(self), midi=(self), window-management=(self), fullscreen=(self), microphone=(self), speaker-selection=(self), camera=(), geolocation=(), payment=(), usb=()';
@@ -111,7 +124,7 @@ export class StaticApps {
   }
 
   distOf(app: AppName): string {
-    return join(this.appsDir, app, 'dist');
+    return join(this.appsDir, app === 'decks' ? 'operator' : app, 'dist');
   }
 
   async serve(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -127,7 +140,8 @@ export class StaticApps {
       throw notFound();
     }
     const dist = this.distOf(app);
-    const distOk = await stat(join(dist, 'index.html')).then(
+    const page = pageOf(app);
+    const distOk = await stat(join(dist, page)).then(
       (s) => s.isFile(),
       () => false,
     );
@@ -137,7 +151,7 @@ export class StaticApps {
     }
     const norm = normalize(rel);
     if (norm.startsWith('..') || norm.includes(`${sep}..${sep}`) || norm.includes('\0')) throw notFound();
-    const candidate = rel === '' || rel.endsWith('/') ? join(dist, norm, 'index.html') : join(dist, norm);
+    const candidate = rel === '' || rel.endsWith('/') ? join(dist, norm, page) : join(dist, norm);
     const st = await stat(candidate).catch(() => undefined);
     if (st?.isFile()) return sendFile(req, reply, candidate, { cacheControl: cacheControlFor(norm) });
     if (st?.isDirectory()) {
@@ -153,8 +167,7 @@ export class StaticApps {
     // SPA fallback for navigations; real 404s for missing assets.
     const hasExt = /\.[a-z0-9]{1,8}$/i.test(norm);
     const wantsHtml = (req.headers.accept ?? '').includes('text/html');
-    if (!hasExt || wantsHtml)
-      return sendFile(req, reply, join(dist, 'index.html'), { cacheControl: 'no-cache' });
+    if (!hasExt || wantsHtml) return sendFile(req, reply, join(dist, page), { cacheControl: 'no-cache' });
     throw notFound();
   }
 }

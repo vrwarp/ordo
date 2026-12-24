@@ -470,3 +470,37 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
   expect(await venueName(page)).not.toBe('Booted on my disk');
   expect(errors).toEqual([]);
 });
+
+test('Decks in the Pages demo works on the real hub: a change, a comment and a show', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('ordo.myName', 'Maria');
+  });
+  await page.goto(BASE);
+  await vmUp(page);
+  await page.getByRole('link', { name: 'Decks' }).click();
+  await page.getByRole('link', { name: 'Edit The Good Samaritan' }).click({ timeout: 120_000 });
+  await expect(page.locator('[data-slide-id]')).toHaveCount(6, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'New slide', exact: true }).click();
+  await page.getByRole('button', { name: 'Two columns' }).click();
+  await expect(page.locator('[data-slide-id]')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Comments', exact: true }).click();
+  await page.getByLabel('Comment on this slide').fill('Hello');
+  await page.locator('[data-comments]').getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('.comment')).toHaveCount(1, { timeout: 30_000 });
+  await page.locator('[data-slide-id]').first().click();
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  const opened = page.context().waitForEvent('page');
+  await page.getByRole('button', { name: /A window for a video call/ }).click();
+  const show = await opened;
+  await page.bringToFront();
+  await expect(page.locator('[data-count]')).toHaveText('1 / 7', { timeout: 30_000 });
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-count]')).toHaveText('2 / 7');
+  await page.getByRole('button', { name: 'End show' }).click();
+  await expect.poll(() => show.isClosed()).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -109,6 +109,8 @@ export type MainToLink =
       goCounter?: SharedArrayBuffer;
       /** Track G `?arm=wait` (switches.ts): the GO path of 0.14.0; absent: `GO_ARM_STANDIN`. */
       arm?: 'wait';
+      /** The audience window of a show (design/31): no hub, no token; absent: one of the venue's outputs. */
+      show?: true;
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
   | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }

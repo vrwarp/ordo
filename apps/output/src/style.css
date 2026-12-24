@@ -127,3 +127,48 @@ body.not-fullscreen {
   border-color: rgba(255, 255, 255, 0.5);
   transform: scale(1.02);
 }
+
+/* A show on its only screen (design/31 W5): its controls while the mouse moves. */
+body.show-controls {
+  cursor: default;
+}
+.show-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(15, 18, 24, 0.86);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  z-index: 20;
+}
+body.show-controls .show-bar {
+  opacity: 1;
+  pointer-events: auto;
+}
+.show-bar button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 7px;
+  background: #2b323e;
+  color: #fff;
+  font:
+    600 16px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.show-bar button:hover {
+  background: #3b82f6;
+}
+
+/* The mouse is on a link of a show's slide. */
+body.on-link,
+body.on-link canvas {
+  cursor: pointer;
+}

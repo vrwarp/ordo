@@ -1,3 +1,4 @@
+import { deleteSlides, pickedWith, useSlidePicks } from './slidePicks.ts';
 import {
   type Box,
   cellBodyOf,
@@ -1551,15 +1552,16 @@ export function pasteIntoSelectedTableCell(
 
 // ---- Slide clipboard --------------------------------------------------------------------------------
 
-/** Copy the active slide (or `slideId`) to the clipboard (in-memory + system `data-ordo-slides`). */
+/** Copy the picked slides (`slideId`'s, or the open one) to the clipboard (in-memory + system `data-ordo-slides`). */
 export function copySlideSelection(clipboardData?: DataTransfer | null, slideId?: string): boolean {
   const st = useEditor.getState();
   const id = slideId ?? openSlide();
-  const slide = st.draft && id ? getSlide(st.draft, id) : undefined;
-  if (!slide || !st.draft) return false;
-  const { html, text } = serializeSlidesToHtml([slide], st.draft.id);
+  const of = new Set(id ? pickedWith(id) : []);
+  const slides = st.draft?.sections.flatMap((s) => s.slides).filter((s) => of.has(s.id)) ?? [];
+  if (!slides.length || !st.draft) return false;
+  const { html, text } = serializeSlidesToHtml(slides, st.draft.id);
   const clip = {
-    slides: [structuredClone(slide) as Slide],
+    slides: structuredClone(slides) as Slide[],
     sourcePresentationId: st.draft.id,
     plain: text,
     html,
@@ -1597,15 +1599,18 @@ export function cutSlideSelection(clipboardData?: DataTransfer | null, slideId?:
   const id = slideId ?? openSlide();
   if (!st.draft || !id) return false;
   const allSlides = st.draft.sections.flatMap((sec) => sec.slides);
-  if (allSlides.length <= 1) {
-    toast('Cannot cut the only slide in the presentation.', 'warn');
+  const ids = pickedWith(id);
+  if (allSlides.length <= ids.length) {
+    toast(
+      allSlides.length <= 1
+        ? 'Cannot cut the only slide in the presentation.'
+        : 'A deck keeps at least one slide.',
+      'warn',
+    );
     return false;
   }
   if (!copySlideSelection(clipboardData, id)) return false;
-  const idx = allSlides.findIndex((s) => s.id === id);
-  const nextSlide = allSlides[idx + 1] ?? allSlides[idx - 1];
-  change((p) => deleteSlide(p, id));
-  if (nextSlide) selectSlide(nextSlide.id);
+  deleteSlides(ids);
   return true;
 }
 
@@ -1631,6 +1636,7 @@ export function pasteCopiedSlides(slides?: readonly Slide[], afterSlideId?: stri
   });
   if (ids.length) {
     selectSlide(ids[0]);
+    if (ids.length > 1) useSlidePicks.setState({ ids });
   } else if (full) {
     toast(`A section holds at most ${MAX_SECTION_SLIDES} slides: the paste was not made.`, 'warn');
   }

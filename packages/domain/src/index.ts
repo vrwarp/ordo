@@ -35,3 +35,6 @@ export * from './liveBentPictures.ts';
 export * from './hotkeys.ts';
 export * from './textOverflow.ts';
 export * from './standins.ts';
+export * from './bibleRef.ts';
+export * from './dressed.ts';
+export * from './links.ts';

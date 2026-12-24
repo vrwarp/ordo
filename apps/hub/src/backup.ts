@@ -327,9 +327,22 @@ export async function restoreBackup(
   await rm(`${target}-wal`, { force: true });
   await rm(`${target}-shm`, { force: true });
   await copyFile(db, target);
+  endRestoredLinks(target, print);
   print(`restored ${basename(db)} to ${target}`);
   resetLiveCopies(dataDir, print);
   return { restored: db, verified, missing, mismatched };
+}
+
+/** Links to decks (ADR 0022) ended since the backup would work again: every link of the backup is ended instead. */
+function endRestoredLinks(file: string, print: (s: string) => void): void {
+  const db = new Database(file);
+  try {
+    if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'deck_links'`).get()) return;
+    const n = db.prepare(`DELETE FROM deck_links`).run().changes;
+    if (n) print(`ended ${n} links to decks: make new ones in Decks`);
+  } finally {
+    db.close();
+  }
 }
 
 /**

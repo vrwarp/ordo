@@ -514,6 +514,7 @@ function runDiff(
   if (!sameShadow(shadow, box.shadow)) d.shadow = shadow ?? null;
   const lang = cleanLang(s.lang);
   if (lang && primary(lang) !== primary(box.lang)) d.lang = lang;
+  if (s.link) d.link = s.link;
   for (const _ in d) return d;
   return undefined;
 }

@@ -1,0 +1,120 @@
+/**
+ * The audience window of a show (design/31 W5): what differs from a venue's output window, which takes no input.
+ * Keys and clicks go to the opener (Decks); on the only screen a bar with the few controls appears while the mouse
+ * moves; a window for a call never goes fullscreen by itself.
+ */
+export type ShowWhere = 'other' | 'here' | 'window';
+
+export const showWhere = (q: URLSearchParams): ShowWhere => {
+  const w = q.get('where');
+  return w === 'other' || w === 'window' ? w : 'here';
+};
+
+const KEYS: Readonly<Record<string, string>> = {
+  PageDown: 'next',
+  ArrowRight: 'next',
+  ArrowDown: 'next',
+  ' ': 'next',
+  Enter: 'next',
+  n: 'next',
+  PageUp: 'prev',
+  ArrowLeft: 'prev',
+  ArrowUp: 'prev',
+  Backspace: 'prev',
+  p: 'prev',
+  Home: 'firstSlide',
+  End: 'lastSlide',
+};
+
+/** What a key does in a show, or nothing (a clicker's start and blank buttons do no harm). */
+export function showKeyAction(
+  e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>,
+): string | undefined {
+  if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
+  return KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+}
+
+export function tellOpener(action: string, link?: string): void {
+  try {
+    (window.opener as Window | null)?.postMessage(
+      { t: 'ordo.show', action, ...(link ? { link } : {}) },
+      location.origin,
+    );
+  } catch {
+    /* Decks is gone: the picture stays */
+  }
+}
+
+type LinkArea = { x: number; y: number; w: number; h: number; link: string };
+
+/**
+ * The links on the slide (Decks sends where they are): a click on one opens it, a slide's link goes to that slide.
+ * Returns what a click at a point of the page does: true when it was a link's.
+ */
+export function installShowLinks(picture: HTMLElement): (e: MouseEvent) => boolean {
+  let areas: LinkArea[] = [];
+  const at = (e: MouseEvent): LinkArea | undefined => {
+    // The picture is 16:9 inside its element.
+    const r = picture.getBoundingClientRect();
+    const k = Math.min(r.width / 1920, r.height / 1080);
+    if (!k) return undefined;
+    const x = (e.clientX - r.left - (r.width - 1920 * k) / 2) / k;
+    const y = (e.clientY - r.top - (r.height - 1080 * k) / 2) / k;
+    return areas.findLast((a) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h);
+  };
+  window.addEventListener('message', (e) => {
+    const d = e.data as { t?: string; areas?: LinkArea[] } | null;
+    if (e.origin !== location.origin || e.source !== window.opener || d?.t !== 'ordo.links') return;
+    areas = Array.isArray(d.areas) ? d.areas : [];
+  });
+  window.addEventListener('pointermove', (e) => {
+    document.body.classList.toggle('on-link', !!at(e));
+  });
+  tellOpener('links');
+  return (e) => {
+    const link = at(e)?.link;
+    if (!link) return false;
+    if (link.startsWith('slide:')) tellOpener('slide', link);
+    else if (/^(https?|mailto|tel):/i.test(link)) window.open(link, '_blank', 'noopener');
+    return true;
+  };
+}
+
+/** The bar of a show on its only screen: shown while the mouse moves, gone after 2.5 s. */
+export function installShowBar(goFullscreen: () => void): void {
+  const bar = document.createElement('div');
+  bar.className = 'show-bar';
+  const button = (label: string, act: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      b.blur();
+      act();
+    });
+    bar.appendChild(b);
+    return b;
+  };
+  button('‹ Back', () => tellOpener('prev'));
+  button('Next ›', () => tellOpener('next'));
+  const fs = button('Full screen', goFullscreen);
+  button('End show', () => tellOpener('end'));
+  document.body.appendChild(bar);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const show = () => {
+    document.body.classList.add('show-controls');
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!bar.matches(':hover')) document.body.classList.remove('show-controls');
+    }, 2500);
+  };
+  window.addEventListener('pointermove', show);
+  const sync = () => {
+    fs.hidden = !!document.fullscreenElement;
+    // Leaving fullscreen (Escape) keeps the show: the bar says how to go back or end it.
+    if (!document.fullscreenElement) show();
+  };
+  document.addEventListener('fullscreenchange', sync);
+  sync();
+}
