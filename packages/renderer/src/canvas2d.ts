@@ -28,6 +28,7 @@ import {
   fitRect,
 } from './stacks.ts';
 import { type GpuFence, LEAD_MAX_MS } from './gpu-fence.ts';
+import { isStandInKey } from './picture-contract.ts';
 import type { GpuUpload } from './gpu-upload.ts';
 
 /**
@@ -225,8 +226,13 @@ export class Canvas2DCompositor implements Compositor {
     if (!u || this.gpuGone) return;
     // close-016 r14: only a picture of the uploader's size is copied (`GpuUpload.fits`: its canvas is never resized, a
     // resize waits on the GPU process); any other is held as it came (0.15.0), never queued for later.
+    // PR 76 nightly (arm L hook): a B1 stand-in is queued, never copied on arrival. A copy uploads the whole bitmap on
+    // the render worker, which waits there while the GPU is busy (44-46 ms each at 1920x1080 on 2 pinned CPUs, one after
+    // another), and the stand-in is what a GO's give-up waits for: its held report must not wait for uploads. Most are
+    // let go within a GO or two (the next stand-in takes the slot, the cue's slide comes) and are then never copied.
+    const urgent = isStandInKey(c.key);
     if (c.bitmap && u.fits(c.bitmap)) {
-      const g = u.ready() ? u.copy(c.bitmap) : null;
+      const g = !urgent && u.ready() ? u.copy(c.bitmap) : null;
       if (g) {
         this.keep(g, c.bitmap);
         c.bitmap = g;
