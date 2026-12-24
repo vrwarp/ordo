@@ -79,12 +79,12 @@ why none does. `?motion=force` (test mode) lets them move without a graphics car
 instead of passes in the render worker (§8.1 to §8.3, §8.6); a real still instead of a gradient on Canvas 2D (§8.4);
 no quality setting (§9); stills in the picker and the previews (§10.3).
 
-**Measured** (2026-12-24, the prototype in a browser at 1920 x 1080 on an NVIDIA T600 of the owner's, Direct3D 11): at
+**Measured** (2026-12-24, the prototype in a browser at 1920 x 1080 on the presentation PC, NVIDIA T600, Direct3D 11): at
 Medium the 74 scenes took 0.9 to 5.1 ms of GPU time a picture, and a crossfade of the two slowest 2.4 ms, against the
 guard's 14 ms. All kept the display's rate but one (Snow, 12 late pictures at a normal 4.5 ms).
 
 **Not built.** Following the song and the service (§5.7); a floor on brightness for dark words. **Not measured:** ordo
-itself with both projectors on, integrated graphics (§9), a mix heavier than the scenes, and the look on a projector.
+itself with both projectors on, a mix heavier than the scenes, and the look on a projector.
 
 **Tests.** `scenes.browser.test.ts` draws all 74 in a browser: each one draws, is dark enough, is the same picture
 for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ordo/renderer thumbs:generated` draws
@@ -734,7 +734,8 @@ as noise. All of it depends on the spec and the light's position, so the rule in
 
 The venue's presentation PC has an integrated GPU, and the container this project is built in has
 no GPU at all (design/14, "Measuring on venue machines"). So the cost is unknown until it is
-measured there, and this proposal makes no claim that it fits.
+measured there, and this proposal makes no claim that it fits. (Since measured: that PC has an NVIDIA T600, not
+integrated graphics, and the scenes fit with room to spare; see §0.)
 
 What bounds the cost:
 
