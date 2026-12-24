@@ -1,7 +1,9 @@
 # ordo hub on the Synology NAS (Container Manager → Project). See deploy/README.md.
 services:
   ordo-hub:
-    image: vrwarp/ordo-hub:v0.1.0
+    # A pinned build. Newer ones: the sha-<commit> tags at https://hub.docker.com/r/vrwarp/ordo-hub/tags
+    # (`edge` follows main and changes with every merge).
+    image: vrwarp/ordo-hub:sha-78cd411
     container_name: ordo-hub
     restart: unless-stopped
     # tini -> supervisor -> live + library processes; the supervisor stops both within 5 s of SIGTERM.
