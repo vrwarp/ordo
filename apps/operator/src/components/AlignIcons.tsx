@@ -1,4 +1,11 @@
-export function AlignIcon({ align }: { align: 'left' | 'center' | 'right' }) {
+export function AlignIcon({ align }: { align: 'left' | 'center' | 'right' | 'justify' | 'distribute' }) {
+  if (align === 'justify' || align === 'distribute') {
+    return (
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M2 3h12v2H2zm0 4h12v2H2zm0 4h12v2H2z" />
+      </svg>
+    );
+  }
   if (align === 'left') {
     return (
       <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
@@ -42,30 +49,20 @@ export function VAlignIcon({ valign }: { valign: 'top' | 'middle' | 'bottom' }) 
   );
 }
 
-const TO_PATHS = {
-  left: 'M3 2v12M14 8H6M9 5 6 8l3 3',
-  cx: 'M8 2v12M1 8h4M3.5 6 5.5 8l-2 2M15 8h-4M12.5 6l-2 2 2 2',
-  right: 'M13 2v12M2 8h8M7 5l3 3-3 3',
-  top: 'M2 3h12M8 14V6M5 9l3-3 3 3',
-  cy: 'M2 8h12M8 1v4M6 3.5l2 2 2-2M8 15v-4M6 12.5l2-2 2 2',
-  bottom: 'M2 13h12M8 2v8M5 7l3 3 3-3',
-} as const;
+const BOX_ALIGN = {
+  left: 'M1 1h1.5v14H1zM4 3.5h9v3.5H4zM4 9h6v3.5H4z',
+  cx: 'M7.25 1h1.5v14h-1.5zM3 3.5h10v3.5H3zM4.5 9h7v3.5h-7z',
+  right: 'M13.5 1H15v14h-1.5zM3 3.5h9v3.5H3zM6 9h6v3.5H6z',
+  top: 'M1 1h14v1.5H1zM3.5 4H7v9H3.5zM9 4h3.5v6H9z',
+  cy: 'M1 7.25h14v1.5H1zM3.5 3H7v10H3.5zM9 4.5h3.5v7H9z',
+  bottom: 'M1 13.5h14V15H1zM3.5 3H7v9H3.5zM9 6h3.5v6H9z',
+};
 
-/** The align bars' icons: drawn, as the arrow characters for the two centres are blots in a Mac's fonts. */
-export function AlignToIcon({ to }: { to: keyof typeof TO_PATHS }) {
+/** Objects against an edge or the middle of the slide (`AlignIcon` is lines of text in their box). */
+export function BoxAlignIcon({ to }: { to: keyof typeof BOX_ALIGN }) {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={TO_PATHS[to]} />
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d={BOX_ALIGN[to]} />
     </svg>
   );
 }

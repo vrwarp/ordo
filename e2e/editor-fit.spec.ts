@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
 import {
   ANNOUNCEMENT_TEXT,
   canvasPoint,
@@ -16,6 +16,7 @@ import {
   type PresentationRec,
   slidesOf,
   insertRectangle,
+  closePanel,
   ED1_OFF,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
@@ -135,14 +136,14 @@ test('the paint picker on None leaves the main thread idle; a dragged gradient p
   await openEditor(page, PORT, p.id, { edopts: ED1_OFF });
   await openSlide(page, 2);
   await insertRectangle(page);
-  const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
+  const fbar = page.getByRole('toolbar', { name: 'Object tools' });
   await fbar.getByRole('button', { name: 'Shape fill' }).click();
   const pop = page.getByRole('dialog', { name: 'Paint picker' });
   await expect(pop).toBeVisible();
   await page.waitForTimeout(300);
   const solid = await busySeconds(page, 2000);
   await pop.getByRole('tab', { name: 'None' }).click();
-  await expect(pop.getByText('No fill applied.')).toBeVisible();
+  await expect(pop.getByText('No color.')).toBeVisible();
   await page.waitForTimeout(300);
   const none = await busySeconds(page, 2000);
   test.info().annotations.push({ type: 'busy s per 2 s', description: `solid ${solid}, none ${none}` });
@@ -166,7 +167,7 @@ test('the paint picker on None leaves the main thread idle; a dragged gradient p
   const first = (await shapeGradient())[0]!.color;
   const pins = pop.locator('.grad-ramp-pins');
   const pb = (await pins.boundingBox())!;
-  const pin = (await pop.getByRole('button', { name: 'Select gradient stop 1' }).boundingBox())!;
+  const pin = (await pop.getByRole('button', { name: 'Select gradient color 1' }).boundingBox())!;
   await page.mouse.move(pin.x + pin.width / 2, pin.y + pin.height / 2);
   await page.mouse.down();
   await page.mouse.move(pb.x + pb.width * 0.8, pin.y + pin.height / 2, { steps: 12 });
@@ -176,9 +177,9 @@ test('the paint picker on None leaves the main thread idle; a dragged gradient p
   expect(after[1]!.color, 'the dragged stop is the one at 80 %').toEqual(first);
   expect(after[0]!.at).toBe(0.5);
   // The sliders and the hex field stay on the dragged stop.
-  await expect(pop.getByText('Stop 2')).toBeVisible();
+  await expect(pop.getByText('Color 2')).toBeVisible();
   const hex = `#${[first.r, first.g, first.b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-  await expect(pop.getByLabel('Active stop hex color')).toHaveValue(new RegExp(hex, 'i'));
+  await expect(pop.getByLabel('Gradient color', { exact: true })).toHaveValue(new RegExp(hex, 'i'));
 });
 
 test('every top-bar control can be clicked at 1024x768 and 1280x720, for a deck and a song', async ({
@@ -219,26 +220,36 @@ test('every top-bar control can be clicked at 1024x768 and 1280x720, for a deck 
     // The Slide and Presentation panels open from the top bar with nothing selected.
     const panels = page.getByRole('button', { name: 'Panels' });
     if (w < 1250) {
-      await expect(panels, 'the Panels menu replaces Slide, Presentation and Tune').toBeVisible({
+      await expect(panels, 'the Panels menu replaces Object, Slide and Presentation').toBeVisible({
         timeout: 5_000,
       });
+      const at = await panels.boundingBox();
       await panels.click();
       await page.getByRole('menuitem', { name: 'Slide' }).click();
-      await expect(page.getByLabel('Inspector drawer')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Tune', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Tune', exact: true }).click();
-      await expect(page.getByLabel('Inspector drawer')).toHaveCount(0);
+      await expect(page.getByLabel('Side panel')).toBeVisible();
+      // Open, the menu is still there and where it was, and the drawer shows the tabs itself.
+      expect(await panels.boundingBox(), 'the Panels menu moved when the drawer opened').toEqual(at);
+      await page.getByLabel('Side panel').getByRole('button', { name: 'Presentation', exact: true }).click();
+      await panels.click();
+      await page.getByRole('menuitem', { name: 'Close panel' }).click();
+      await expect(page.getByLabel('Side panel')).toHaveCount(0);
       await panels.click();
       await page.getByRole('menuitem', { name: 'Presentation' }).click();
-      await expect(page.getByLabel('Inspector drawer')).toBeVisible();
-      await page.getByRole('button', { name: 'Tune', exact: true }).click();
+      await expect(page.getByLabel('Side panel')).toBeVisible();
+      await closePanel(page);
     } else {
       await expect(panels).toBeHidden();
-      await page.getByRole('button', { name: 'Slide', exact: true }).click();
-      await expect(page.getByLabel('Inspector drawer')).toBeVisible();
-      await page.getByRole('button', { name: 'Tune', exact: true }).click();
+      // The same three tabs open or closed, where they were; the open panel's tab is pressed and closes it.
+      const tabs = page.getByRole('group', { name: 'Panels' });
+      const at = await tabs.boundingBox();
+      const slideTab = tabs.getByRole('button', { name: 'Slide', exact: true });
+      await slideTab.click();
+      await expect(page.getByLabel('Side panel')).toBeVisible();
+      await expect(slideTab).toHaveAttribute('aria-pressed', 'true');
+      expect(await tabs.boundingBox(), 'the tabs moved when the drawer opened').toEqual(at);
+      await slideTab.click();
     }
-    await expect(page.getByLabel('Inspector drawer')).toHaveCount(0);
+    await expect(page.getByLabel('Side panel')).toHaveCount(0);
 
     // A song in Slide Canvas mode: its mode switch is on the bar too; zoom and Find stay reachable.
     await page.evaluate((id) => {
@@ -307,7 +318,7 @@ test('the floating bar fits its pane with the drawer open, and never covers the 
     await openSlide(page, 2);
     await selectObject(page, note);
     await page.waitForTimeout(400);
-    // A word selected inline (the bar's Selection scope), then the Slide panel opened for the notes.
+    // A word selected inline (the bar's 'Selected characters' scope), then the Slide panel opened for the notes.
     const at = await canvasPoint(page, note.box.x + 60, note.box.y + 40);
     await page.mouse.dblclick(at.x, at.y);
     await page.waitForTimeout(300);
@@ -316,10 +327,10 @@ test('the floating bar fits its pane with the drawer open, and never covers the 
       await page.getByRole('button', { name: 'Panels' }).click({ timeout: 5_000 });
       await page.getByRole('menuitem', { name: 'Slide' }).click();
     } else await page.getByRole('button', { name: 'Slide', exact: true }).click();
-    await expect(page.getByLabel('Inspector drawer')).toBeVisible();
-    const bar = page.getByRole('toolbar', { name: 'Contextual format bar' });
+    await expect(page.getByLabel('Side panel')).toBeVisible();
+    const bar = page.getByRole('toolbar', { name: 'Object tools' });
     await expect(bar).toBeVisible();
-    await expect(bar.getByRole('button', { name: 'Selection ×' })).toBeVisible();
+    await expect(bar.getByText('Selected characters', { exact: true })).toBeAttached();
     await frames(page);
     const bad = [
       ...(await unreachable(page, '.ed-floating-bar')),
@@ -342,10 +353,24 @@ test('the floating bar fits its pane with the drawer open, and never covers the 
     expect.soft(sizes.bar[1]!, 'the bar ends inside the pane').toBeLessThanOrEqual(sizes.pane[1]!);
   }
 
+  // With no panel open the bar is one row, down to 1024 px.
+  await closePanel(page);
+  for (const [w, h] of [
+    [1024, 768],
+    [1280, 720],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await frames(page);
+    const row = await page.locator('.ed-floating-inner').boundingBox();
+    expect.soft(row!.height, `the text bar is one row at ${w}x${h}`).toBeLessThan(45);
+  }
+  await page.getByRole('button', { name: 'Slide', exact: true }).click();
+  await expect(page.getByLabel('Side panel')).toBeVisible();
+
   // At Fit, 75 % and 50 % (drawer open and closed) the bar never covers a handle of the selection.
   await page.setViewportSize({ width: 1280, height: 720 });
   for (const drawer of [true, false]) {
-    if (!drawer) await page.getByRole('button', { name: 'Tune', exact: true }).click();
+    if (!drawer) await closePanel(page);
     for (const zoom of ['fit', '0.75', '0.5']) {
       await page.getByLabel('Canvas zoom').selectOption(zoom);
       await frames(page);
@@ -363,6 +388,12 @@ test('the floating bar fits its pane with the drawer open, and never covers the 
   test.info().annotations.push({ type: 'floating bar', description: JSON.stringify(report) });
 });
 
+/** Choose a family in a font list. */
+async function pickFont(font: Locator, family: string): Promise<void> {
+  await font.click();
+  await font.page().getByRole('listbox').getByRole('option', { name: family, exact: true }).click();
+}
+
 test('the font select is named Font, and Font (mixed) showing Mixed for a mixed selection', async ({
   page,
 }) => {
@@ -372,15 +403,15 @@ test('the font select is named Font, and Font (mixed) showing Mixed for a mixed 
   await openEditor(page, PORT, p.id);
   await openSlide(page, 2);
   await selectObject(page, note);
-  const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
+  const fbar = page.getByRole('toolbar', { name: 'Object tools' });
   const font = fbar.getByRole('combobox', { name: 'Font', exact: true });
   await expect(font).toBeVisible();
-  const boxFont = await font.inputValue();
+  const boxFont = ((await font.textContent()) ?? '').trim();
 
   // "Potluck" in Georgia, then a selection over "Potluck lunch": two fonts.
   await selectByKeys(page, 0, 7);
-  await expect(fbar.getByRole('button', { name: 'Selection ×' })).toBeVisible();
-  await fbar.getByRole('combobox', { name: 'Font', exact: true }).selectOption('Georgia');
+  await expect(fbar.getByText('Selected characters', { exact: true })).toBeAttached();
+  await pickFont(font, 'Georgia');
   await expect
     .poll(async () => {
       const s = await editorState(page);
@@ -393,8 +424,7 @@ test('the font select is named Font, and Font (mixed) showing Mixed for a mixed 
   await selectByKeys(page, 0, 13);
   const mixed = fbar.getByRole('combobox', { name: 'Font (mixed)' });
   await expect(mixed).toBeVisible();
-  expect(await mixed.inputValue(), 'a mixed selection shows Mixed, not the box font').toBe('');
-  await expect(mixed.locator('option:checked')).toHaveText('Mixed');
+  await expect(mixed, 'a mixed selection shows Mixed, not the box font').toHaveText('Mixed');
 
   // The drawer's Typography card names it the same way.
   await fbar.getByRole('button', { name: 'More object options' }).click();
@@ -402,9 +432,9 @@ test('the font select is named Font, and Font (mixed) showing Mixed for a mixed 
   await expect(typo.getByRole('combobox', { name: /^Font( \(mixed\))?$/ })).toBeVisible();
 
   // Picking a font applies it to the whole selection: one font again.
-  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await page.getByRole('button', { name: 'Close panel' }).click();
   await selectByKeys(page, 0, 13);
-  await fbar.getByRole('combobox', { name: 'Font (mixed)' }).selectOption(boxFont);
+  await pickFont(fbar.getByRole('combobox', { name: 'Font (mixed)' }), boxFont);
   await selectByKeys(page, 0, 13);
-  await expect(fbar.getByRole('combobox', { name: 'Font', exact: true })).toHaveValue(boxFont);
+  await expect(fbar.getByRole('combobox', { name: 'Font', exact: true })).toHaveText(boxFont);
 });

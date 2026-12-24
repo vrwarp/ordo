@@ -10,8 +10,8 @@ import { portOf } from './ports.ts';
  *   edits, workspace modes, and 200-step undo stacks without blocking navigation;
  * - Non-editor views (`Library`, `Playlists`, `Previews`) keep showing the saved hub version with an `unsaved`
  *   badge/banner;
- * - The top Nav `● N unsaved ▾` pill opens a popover with Open / Save / Discard and Save all;
- * - Clicking `← Library` or `← Back to Themes` while dirty prompts Save / Discard / Keep draft;
+ * - The top Nav `N unsaved` pill opens a popover with Open / Save / Discard and Save all;
+ * - Clicking `Library` or `Back to Themes` while dirty prompts Save / Discard / Keep draft;
  * - Going live prompts Save & Go live / Discard & Go live / Cancel only for service-relevant drafts;
  * - Reloading the page offers "Restore unsaved drafts? [Restore] [Discard all]" from `ordo-drafts` IndexedDB.
  */
@@ -71,7 +71,7 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
     .getByRole('link', { name: /Library/ })
     .click();
   // Library still shows the saved hub title ("Amazing Grace") + an "unsaved" badge!
-  await expect(page.getByText('Amazing Grace', { exact: true })).toBeVisible();
+  await expect(page.locator('b').getByText('Amazing Grace', { exact: true })).toBeVisible();
   await expect(page.locator('.tag.amber', { hasText: 'unsaved' }).first()).toBeVisible();
 
   await page.getByRole('link', { name: /Themes/ }).click();
@@ -122,8 +122,8 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
   expect((await editorState(page)).dirty).toBe(true);
 
-  // Clicking "← Library" while dirty prompts Save / Discard / Keep draft -> Keep draft!
-  await page.getByRole('link', { name: '← Library' }).click();
+  // Clicking "Library" in the editor's bar while dirty prompts Save / Discard / Keep draft -> Keep draft!
+  await page.locator('.toolbar').getByRole('link', { name: 'Library' }).click();
   await expect(page.getByRole('dialog')).toContainText('Save changes to “Amazing Grace (Edited)”');
   await page.getByRole('button', { name: 'Keep draft' }).click();
   await expect(page).toHaveURL(/#\/library$/);

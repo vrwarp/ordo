@@ -11,8 +11,6 @@ export type Capabilities = {
   hid: boolean;
   midi: boolean;
   windowManagement: boolean;
-  /** A window opened by a gesture can go fullscreen (not a touch-first tablet or phone). */
-  fullscreenPopups: boolean;
   sinkId: boolean;
   opfs: boolean;
   webgpu: boolean;
@@ -28,10 +26,8 @@ export type Profile = 'full' | 'edit';
 export type CapabilityEnv = {
   navigator?: unknown;
   window?: unknown;
-  document?: unknown;
   matchMedia?: (query: string) => { matches: boolean };
   mediaElementProto?: unknown;
-  elementProto?: unknown;
 };
 
 function has(obj: unknown, key: string): boolean {
@@ -54,16 +50,10 @@ export function detectCapabilities(env: CapabilityEnv): Capabilities {
   const nav = env.navigator;
   const storage = has(nav, 'storage') ? (nav as { storage: unknown }).storage : undefined;
   const coarsePointer = media(env, '(pointer: coarse)') && media(env, '(hover: none)');
-  const fullscreenApi =
-    has(env.document, 'fullscreenEnabled') &&
-    (env.document as { fullscreenEnabled: unknown }).fullscreenEnabled === true &&
-    fn(env.elementProto, 'requestFullscreen');
   return {
     hid: has(nav, 'hid'),
     midi: fn(nav, 'requestMIDIAccess'),
     windowManagement: fn(env.window, 'getScreenDetails'),
-    // A touch-first device opens popups as tabs and has no screens to put them on fullscreen.
-    fullscreenPopups: fullscreenApi && !coarsePointer,
     sinkId: fn(env.mediaElementProto, 'setSinkId'),
     opfs: fn(storage, 'getDirectory'),
     webgpu: has(nav, 'gpu'),
@@ -109,10 +99,8 @@ export function browserEnv(): CapabilityEnv {
   return {
     navigator,
     window,
-    document,
     matchMedia: typeof window.matchMedia === 'function' ? (q) => window.matchMedia(q) : undefined,
     mediaElementProto: typeof HTMLMediaElement !== 'undefined' ? HTMLMediaElement.prototype : undefined,
-    elementProto: typeof Element !== 'undefined' ? Element.prototype : undefined,
   };
 }
 

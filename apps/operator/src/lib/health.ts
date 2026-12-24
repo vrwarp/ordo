@@ -4,6 +4,9 @@ import type { OutputHealthEntry } from '@ordo/protocol';
 
 export type Dot = 'green' | 'amber' | 'red' | 'grey';
 
+/** "1 screen", "3 screens". */
+export const screensText = (n: number) => `${n} screen${n === 1 ? '' : 's'}`;
+
 /** Overall health dot for an output in the top bar. */
 export function outputDot(h: OutputHealthEntry | undefined, now = Date.now()): Dot {
   if (!h?.connected) return 'red';
@@ -92,7 +95,7 @@ export function outputIssues(
       id: 'fontCoverage',
       level: 'note',
       label: 'Some letters or symbols are not in any font, so they may look different or show as boxes.',
-      detail: `${fc.count} character${fc.count === 1 ? '' : 's'} no font of this output has: ${[...fc.chars].join(' ')}${fc.count > [...fc.chars].length ? ' …' : ''} (scripts ${fc.scripts.join(', ')}). This computer's own fonts draw them. Upload a font that has them.`,
+      detail: `${fc.count} character${fc.count === 1 ? '' : 's'} no font of this screen has: ${[...fc.chars].join(' ')}${fc.count > [...fc.chars].length ? ' …' : ''} (scripts ${fc.scripts.join(', ')}). This computer's own fonts draw them. Upload a font that has them.`,
     });
   // W49 (design 29 §3, decided 2026-11-13): a GO never waits for drawing, so a slide shown before its slow parts
   // were ready showed them a moment later (they faded in). Nothing to do during a service.
@@ -101,7 +104,7 @@ export function outputIssues(
       id: 'unitsLate',
       level: 'note',
       label: `Parts of ${h.unitsLate} slide${h.unitsLate === 1 ? '' : 's'} appeared a moment late on this screen.`,
-      detail: `${h.unitsMade ?? 0} parts made ahead on this screen; ${h.unitsLate} slide(s) shown before all were ready, the rest faded in. Unit cache ${mb(h.unitCacheBytes ?? 0)} MB of ${mb(UNIT_CACHE_BYTES)} MB.`,
+      detail: `${h.unitsMade ?? 0} parts made ahead on this screen; ${h.unitsLate} slide${h.unitsLate === 1 ? '' : 's'} shown before all were ready, the rest faded in. Unit cache ${mb(h.unitCacheBytes ?? 0)} MB of ${mb(UNIT_CACHE_BYTES)} MB.`,
     });
   const alarms = new Set(h.alarms ?? []);
   const b = h.budgets;
@@ -153,7 +156,7 @@ function alarmed(h: OutputHealthEntry): OutputHealthEntry['rasterMs'] {
 function wholeText(h: OutputHealthEntry): string {
   const w = h.wholeUploads;
   return w?.count
-    ? ` Apart from these, ${w.count} frame(s) uploaded what was on screen whole (a slide drawn again, recovery after a GPU reset), up to ${w.maxMs} ms in the last minute: by design, not counted.`
+    ? ` Apart from these, ${w.count} frame${w.count === 1 ? '' : 's'} uploaded what was on screen whole (a slide drawn again, recovery after a GPU reset), up to ${w.maxMs} ms in the last minute: by design, not counted.`
     : '';
 }
 
@@ -202,10 +205,28 @@ export function cacheSummary(
   return { ready, total, frac: worst };
 }
 
-export function dotTitle(h: OutputHealthEntry | undefined, name: string): string {
-  if (!h) return `${name}: not connected`;
+/** One line for the screens list: what an operator needs to know; `dotTitle` has the figures. */
+export function screenStatus(h: OutputHealthEntry | undefined): string {
+  if (!h?.connected) return h?.error ? `Not open · ${h.error}` : 'Not open';
+  const parts = ['Connected'];
+  if (h.cache.total > 0 && h.cache.ready < h.cache.total)
+    parts.push(`getting files ${h.cache.ready} of ${h.cache.total}`);
+  if (h.gpuLost) parts.push('graphics restarted');
+  if (h.error) parts.push(h.error);
   return [
-    `${name}: ${h.connected ? 'connected' : 'disconnected'}${h.bus ? ` via ${h.bus}` : ''}`,
+    ...parts,
+    ...outputIssues(h)
+      .filter((i) => i.level === 'warn')
+      .map((i) => i.label),
+  ].join(' · ');
+}
+
+export function dotTitle(h: OutputHealthEntry | undefined, name: string): string {
+  // A closed window has no figures to report: its zeros would read as a measurement.
+  if (!h || !h.connected)
+    return [`${name}: not connected`, h?.error ? `error: ${h.error}` : ''].filter(Boolean).join('\n');
+  return [
+    `${name}: connected${h.bus ? ` via ${h.bus}` : ''}`,
     `frames ${h.presented}, missed ${h.missed}, long tasks ${h.longTasks}, late flips ${h.lateFlips ?? 0}`,
     `cache ${h.cache.ready}/${h.cache.total}`,
     h.fps !== undefined ? `fps ${h.fps.toFixed(1)}` : '',
@@ -234,7 +255,7 @@ export type CacheIntegrity = {
 };
 
 /**
- * Cache integrity per output window (prd/08 "A cache integrity check runs at Launch outputs"): compares
+ * Cache integrity per output window (prd/08 "A cache integrity check runs at Launch"): compares
  * what each window reports against the manifest size the hub gave it. Only outputs in `outputs` (the
  * enabled ones) are checked; the stage window has no media to cache but reports fonts the same way.
  */
@@ -264,15 +285,16 @@ export function cacheSettled(rows: CacheIntegrity[]): boolean {
 
 /**
  * Operator-facing summary of a cache check, or null when every window holds the whole manifest:
- * "Service cache: 3 missing on Audience 1 (41/44), Lobby not reporting".
+ * "3 files are not on Audience 1 yet, Lobby does not answer".
  */
 export function cacheIntegrityMessage(rows: CacheIntegrity[]): string | null {
   const parts: string[] = [];
   for (const r of rows) {
-    if (r.unknown) parts.push(`${r.name} not reporting`);
-    else if (r.missing > 0) parts.push(`${r.missing} missing on ${r.name} (${r.ready}/${r.total})`);
+    if (r.unknown) parts.push(`${r.name} does not answer`);
+    else if (r.missing > 0)
+      parts.push(`${r.missing} file${r.missing === 1 ? ' is' : 's are'} not on ${r.name} yet`);
   }
-  return parts.length ? `Service cache: ${parts.join(', ')}` : null;
+  return parts.length ? parts.join(', ') : null;
 }
 
 /**

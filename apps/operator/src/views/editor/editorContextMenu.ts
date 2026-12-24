@@ -1,6 +1,6 @@
 import { isBackdrop } from './ops/deckLook.ts';
 import {
-  type Box,
+  cellTextObject,
   type ImageObject,
   type Media,
   placeCells,
@@ -12,6 +12,7 @@ import {
   type SlideObject,
   TABLE_LIMITS,
   type TextObject,
+  type TextStyle,
   type Theme,
   textOverflowOf,
 } from '@ordo/domain';
@@ -25,7 +26,6 @@ import type { EditorTools018 } from './editorTools018.ts';
 import { runTableDelete, type TableCommands, tableCommands } from './tableCommands.ts';
 import {
   alignSelection,
-  applyToSimilar,
   canRowCol,
   copySelection,
   copySlideSelection,
@@ -48,7 +48,9 @@ import {
   refit,
   removeSlideBackground,
   reorderSelection,
+  ROW_COL_OPS,
   rowCol,
+  setCellStyle,
   setSlideHidden,
   setTableBandedRows,
   setTableHeaderRow,
@@ -60,22 +62,17 @@ import {
 import { startCrop } from './CropControl.tsx';
 import {
   change,
+  openChartGrid,
   selectCell,
   selectCellRange,
-  selectObject,
   selectObjects,
   useEditor,
 } from './editorStore.ts';
-import { makePlaying, playInPlace, posterOnly, setPlay } from './mediaOps.ts';
-import {
-  duplicateSlide,
-  markOverride,
-  newShape,
-  newText,
-  resetSlideToTheme,
-  updateObject,
-  updateSlide,
-} from './ops.ts';
+import { endChoices, loops, makePlaying, playInPlace, posterOnly, STARTS, setPlay } from './mediaOps.ts';
+import { ORDERS } from './ObjectActions.tsx';
+import { LOCKED_LABEL, shapeName } from './objectName.ts';
+import { applyToSimilarBoxes } from './ObjectSlideOps.tsx';
+import { markOverride, newShape, newText, resetSlideToTheme, updateObject, updateSlide } from './ops.ts';
 import {
   canMergeCells,
   canMoveCol,
@@ -91,19 +88,16 @@ import {
   normalizeRange,
   type TableRange,
 } from './ops/index.ts';
+import { FITS } from './ops/pictures.ts';
 import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
-import { coversSlide, slideBackground } from './ops/slides.ts';
+import { coversSlide, similarObjects } from './ops/slides.ts';
 import { writeObject } from './objectWrite.ts';
-import { type AlignTo, nearBox, placementArea, presetIn } from './placement.ts';
+import { type AlignTo, placementArea, presetIn } from './placement.ts';
+import { deleteSlideAction, duplicateSlideAction } from './slideActions.ts';
 import { fitTable } from './tableFit.ts';
-import { type ContrastMode, contrastChoice } from './TextControls.tsx';
-
-const PLACEMENT_PRESETS: readonly { id: string; label: string; box: Box }[] = [
-  { id: 'center', label: 'Center Screen', box: { x: 120, y: 140, w: 1680, h: 800, rotation: 0 } },
-  { id: 'lower-third', label: 'Lower Third', box: { x: 120, y: 720, w: 1680, h: 280, rotation: 0 } },
-  { id: 'bottom', label: 'Bottom Third', box: { x: 120, y: 640, w: 1680, h: 380, rotation: 0 } },
-  { id: 'top', label: 'Top Banner', box: { x: 120, y: 80, w: 1680, h: 280, rotation: 0 } },
-];
+import { withAlign } from './textFormat.ts';
+import { nearBox, PLACEMENTS } from '../../lib/placements.ts';
+import { CONTRAST_CHOICES, contrastChoice, contrastOf } from './TextControls.tsx';
 
 const ALIGN_ENTRIES: readonly [AlignTo, string][] = [
   ['left', 'Align left'],
@@ -114,17 +108,21 @@ const ALIGN_ENTRIES: readonly [AlignTo, string][] = [
   ['bottom', 'Align bottom'],
 ];
 
-const SHAPE_CHOICES: readonly [ShapeObject['shape'], string][] = [
-  ['rect', 'Rectangle'],
-  ['ellipse', 'Ellipse'],
-  ['line', 'Line'],
+/** Where a cell's text stands in its cell. */
+const CELL_ALIGNS: readonly { key: 'align' | 'valign'; to: string; label: string }[] = [
+  { key: 'align', to: 'left', label: 'Left' },
+  { key: 'align', to: 'center', label: 'Center' },
+  { key: 'align', to: 'right', label: 'Right' },
+  { key: 'valign', to: 'top', label: 'Top' },
+  { key: 'valign', to: 'middle', label: 'Middle' },
+  { key: 'valign', to: 'bottom', label: 'Bottom' },
 ];
 
-const CONTRAST_CHOICES: readonly [ContrastMode, string][] = [
-  ['clean', 'Clean (none)'],
-  ['shadow', 'Shadow'],
-  ['outline', 'Outline'],
-  ['heavy', 'Heavy (outline + shadow)'],
+/** The shapes one click away in 'Change shape'; the gallery of the Object panel has the rest. */
+const SHAPE_CHOICES: readonly [ShapeObject['shape'], string][] = [
+  ['rect', 'Rectangle'],
+  ['ellipse', 'Oval'],
+  ['line', 'Line'],
 ];
 
 export type CanvasContextMenuArgs = {
@@ -148,7 +146,6 @@ export type CanvasContextMenuArgs = {
   onAddObject: (o: SlideObject) => void;
   /** A deck's layout is open, not a slide: what hides, copies and cuts slides is left out. */
   layout?: boolean;
-  onToast?: (msg: string, tone?: 'ok' | 'warn' | 'error') => void;
   /** Track S (SHAPE_TOOLS_ON): Change shape on every plain shape through `withPreset`, and shape flips. */
   shapes?: boolean;
   /**
@@ -179,13 +176,44 @@ function arrangeSubmenu(disabled: boolean): ContextMenuEntry {
     kind: 'submenu',
     label: 'Arrange',
     disabled,
-    items: [
-      { label: 'Bring to front', disabled, onSelect: () => reorderSelection('front') },
-      { label: 'Bring forward', disabled, onSelect: () => reorderSelection('forward') },
-      { label: 'Send backward', disabled, onSelect: () => reorderSelection('backward') },
-      { label: 'Send to back', disabled, onSelect: () => reorderSelection('back') },
-    ],
+    items: ORDERS.map(([to, label]) => ({ label, disabled, onSelect: () => reorderSelection(to) })),
   };
+}
+
+/** Cut, Copy, Paste and Duplicate of the selected objects; `plain`: also the paste that takes no formatting. */
+function clipboardEntries(args: CanvasContextMenuArgs, plain = false): (ContextMenuEntry | false)[] {
+  const { readOnly } = args;
+  return [
+    { label: 'Cut', shortcut: fmtShortcut('X'), disabled: readOnly, onSelect: () => void cutSelection() },
+    { label: 'Copy', shortcut: fmtShortcut('C'), onSelect: () => void copySelection() },
+    { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => args.onPaste(false) },
+    plain && plainPaste(args),
+    {
+      label: 'Duplicate',
+      shortcut: fmtShortcut('D'),
+      disabled: readOnly,
+      onSelect: () => duplicateSelection(),
+    },
+  ];
+}
+
+const plainPaste = ({ readOnly, onPaste }: CanvasContextMenuArgs): ContextMenuEntry => ({
+  label: 'Paste as plain text',
+  shortcut: fmtShortcut('V', { shift: true }),
+  disabled: readOnly,
+  onSelect: () => onPaste(true),
+});
+
+/** 'Insert row above' … 'Insert column right' from cell `cell`; the cell it leaves selected. */
+function rowColEntries(o: ShapeObject, cell: number | undefined, readOnly: boolean): ContextMenuEntry[] {
+  return ROW_COL_OPS.filter(([op]) => !op.startsWith('delete')).map(([op, label]) => ({
+    label,
+    disabled: readOnly || !canRowCol(o.table!, op, cell),
+    onSelect: () => {
+      const next = rowCol(o.id, op, cell);
+      if (next !== undefined) selectCell(o.id, next);
+    },
+  }));
 }
 
 function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): ContextMenuEntry[] {
@@ -197,33 +225,19 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
       (!slide.lyricObjectId && slide.objects.find((x) => x.type === 'text')?.id === o.id));
   const themed = isLyric && !!p.themeId;
   const area = placementArea(p);
-  const currentContrast: ContrastMode =
-    o.style.outline && o.style.shadow
-      ? 'heavy'
-      : o.style.outline
-        ? 'outline'
-        : o.style.shadow
-          ? 'shadow'
-          : 'clean';
+  const contrast = contrastOf(o.style);
+  const similar = similarObjects(p, slide.id, o.id).length;
 
   return normalizeContextMenuEntries([
     { label: 'Edit text', shortcut: 'Enter', disabled: readOnly, onSelect: () => args.onEditText(o.id) },
     { kind: 'separator' },
-    { label: 'Cut', shortcut: fmtShortcut('X'), disabled: readOnly, onSelect: () => void cutSelection() },
-    { label: 'Copy', shortcut: fmtShortcut('C'), onSelect: () => void copySelection() },
-    { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => args.onPaste(false) },
-    {
-      label: 'Duplicate',
-      shortcut: fmtShortcut('D'),
-      disabled: readOnly,
-      onSelect: () => duplicateSelection(),
-    },
+    ...clipboardEntries(args, true),
     { kind: 'separator' },
     {
       kind: 'submenu',
       label: 'Screen placement',
       disabled: readOnly,
-      items: PLACEMENT_PRESETS.map((preset) => {
+      items: PLACEMENTS.map((preset) => {
         const targetBox = presetIn(preset.box, area);
         return {
           label: preset.label,
@@ -239,7 +253,7 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
       disabled: readOnly,
       items: CONTRAST_CHOICES.map(([mode, label]) => ({
         label,
-        checked: currentContrast === mode,
+        checked: contrast === mode,
         disabled: readOnly,
         onSelect: () => {
           const choice = contrastChoice(o.style, mode);
@@ -263,24 +277,18 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
     },
     isSong &&
       !isLyric && {
-        label: 'Set as lyric box',
+        label: 'Make lyric box',
         disabled: readOnly,
         onSelect: () => change((q) => updateSlide(q, slide.id, (s) => ({ ...s, lyricObjectId: o.id }))),
       },
-    {
-      label: 'Apply style to similar boxes',
+    similar > 0 && {
+      label: `Apply to ${similar} similar ${similar === 1 ? 'box' : 'boxes'}…`,
       disabled: readOnly,
-      onSelect: () => {
-        const n = applyToSimilar(o.id);
-        args.onToast?.(
-          n ? `Applied style to ${n} similar ${n === 1 ? 'box' : 'boxes'}.` : 'No other similar boxes found.',
-          n ? 'ok' : 'warn',
-        );
-      },
+      onSelect: () => void applyToSimilarBoxes(o.id),
     },
     { kind: 'separator' },
     arrangeSubmenu(readOnly),
-    { label: 'Open inspector', onSelect: () => args.onOpenInspector('object') },
+    { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     { label: 'Delete', shortcut: 'Del', danger: true, disabled: readOnly, onSelect: () => deleteSelection() },
   ]);
@@ -288,16 +296,11 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
 
 function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMenuEntry[] {
   const { slide, readOnly } = args;
+  const isChoice = !o.geom && SHAPE_CHOICES.some(([shape]) => shape === o.shape);
   return normalizeContextMenuEntries([
-    { label: 'Cut', shortcut: fmtShortcut('X'), disabled: readOnly, onSelect: () => void cutSelection() },
-    { label: 'Copy', shortcut: fmtShortcut('C'), onSelect: () => void copySelection() },
-    { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => args.onPaste(false) },
-    {
-      label: 'Duplicate',
-      shortcut: fmtShortcut('D'),
-      disabled: readOnly,
-      onSelect: () => duplicateSelection(),
-    },
+    !!o.chart && { label: 'Edit data', disabled: readOnly, onSelect: () => openChartGrid(o.id) },
+    !!o.chart && { kind: 'separator' },
+    ...clipboardEntries(args),
     { kind: 'separator' },
     !o.geom &&
       !args.shapes && {
@@ -319,12 +322,22 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
         kind: 'submenu',
         label: 'Change shape',
         disabled: readOnly,
-        items: SHAPE_CHOICES.map(([shape, label]) => ({
-          label,
-          checked: !o.geom && o.shape === shape,
-          disabled: readOnly,
-          onSelect: () => writeObject(slide.id, o.id, (x) => (x.type === 'shape' ? withPreset(x, shape) : x)),
-        })),
+        items: [
+          ...SHAPE_CHOICES.map(([shape, label]) => ({
+            label,
+            checked: isChoice && o.shape === shape,
+            disabled: readOnly,
+            onSelect: () =>
+              writeObject(slide.id, o.id, (x) => (x.type === 'shape' ? withPreset(x, shape) : x)),
+          })),
+          {
+            // Every other shape is in the gallery behind the Object panel's own 'Change shape'.
+            label: isChoice ? 'More shapes…' : `More shapes… (${shapeName(o)})`,
+            checked: !isChoice,
+            disabled: readOnly,
+            onSelect: () => args.onOpenInspector('object'),
+          },
+        ],
       },
     args.shapes &&
       !o.locked &&
@@ -349,7 +362,7 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
       },
     alignSubmenu(readOnly),
     arrangeSubmenu(readOnly),
-    { label: 'Open style inspector', onSelect: () => args.onOpenInspector('object') },
+    { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     { label: 'Delete', shortcut: 'Del', danger: true, disabled: readOnly, onSelect: () => deleteSelection() },
   ]);
@@ -357,112 +370,79 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
 
 function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): ContextMenuEntry[] {
   const { p, slide, readOnly, mediaLookup } = args;
-  const mediaItem = mediaLookup(o.mediaId);
-  const isVideoMedia = mediaItem?.kind === 'video' || !!o.play;
+  const { play } = o;
+  const clip = mediaLookup(play?.mediaId ?? o.mediaId);
   const currentPlaying = playingObject(slide);
-  const isThisPlaying = !!o.play && currentPlaying?.id === o.id;
-  const anotherPlaying = !!o.play && !!currentPlaying && currentPlaying.id !== o.id;
+  const anotherPlaying = !!play && !!currentPlaying && currentPlaying.id !== o.id;
+  const loop = !!play && loops(play, clip);
+  const edit = (fn: (x: SlideObject) => SlideObject) => change((q) => updateObject(q, slide.id, o.id, fn));
   const canUseAsBg = coversSlide(p, o) && !o.play;
 
-  const videoEntries: (ContextMenuEntry | false)[] = isVideoMedia
+  const videoEntries: (ContextMenuEntry | false)[] = play
     ? [
         { kind: 'separator' },
-        o.play
-          ? {
-              label: 'Use poster only',
-              disabled: readOnly,
-              onSelect: () => change((q) => updateObject(q, slide.id, o.id, posterOnly)),
-            }
-          : {
-              label: 'Play video in place',
-              disabled: readOnly,
-              onSelect: () => change((q) => updateObject(q, slide.id, o.id, playInPlace)),
-            },
+        { label: 'Use poster only', disabled: readOnly, onSelect: () => edit(posterOnly) },
         anotherPlaying && {
           label: 'Play this one instead',
           disabled: readOnly,
           onSelect: () => change((q) => makePlaying(q, slide.id, o.id)),
         },
-        !!o.play && {
+        {
           kind: 'submenu',
           label: 'Playback',
           disabled: readOnly,
           items: [
-            {
-              label: 'Auto-start with slide',
-              checked: o.play.start !== 'click',
+            ...STARTS.map((x) => ({
+              label: `Start: ${x.label}`,
+              checked: (play.start ?? 'auto') === x.value,
               disabled: readOnly,
-              onSelect: () =>
-                change((q) =>
-                  updateObject(q, slide.id, o.id, (x) =>
-                    setPlay(x, { start: o.play?.start === 'click' ? 'auto' : 'click' }),
-                  ),
-                ),
-            },
-            {
-              label: 'Loop',
-              checked: !!o.play.loop,
-              disabled: readOnly,
-              onSelect: () =>
-                change((q) => updateObject(q, slide.id, o.id, (x) => setPlay(x, { loop: !o.play?.loop }))),
-            },
-            {
-              label: 'Mute audio',
-              checked: !!o.play.muted,
-              disabled: readOnly,
-              onSelect: () =>
-                change((q) => updateObject(q, slide.id, o.id, (x) => setPlay(x, { muted: !o.play?.muted }))),
-            },
+              onSelect: () => edit((y) => setPlay(y, { start: x.value })),
+            })),
             { kind: 'separator' },
             {
-              label: 'Hold last frame on end',
-              checked: (o.play.onEnd ?? 'hold') === 'hold',
+              label: 'Loop',
+              checked: loop,
               disabled: readOnly,
-              onSelect: () =>
-                change((q) => updateObject(q, slide.id, o.id, (x) => setPlay(x, { onEnd: 'hold' }))),
+              onSelect: () => edit((x) => setPlay(x, { loop: !loop })),
             },
             {
-              label: 'Go black on end',
-              checked: o.play.onEnd === 'black',
+              label: 'Mute',
+              checked: !!play.muted,
               disabled: readOnly,
-              onSelect: () =>
-                change((q) => updateObject(q, slide.id, o.id, (x) => setPlay(x, { onEnd: 'black' }))),
+              onSelect: () => edit((x) => setPlay(x, { muted: !play.muted })),
             },
-            {
-              label: 'Advance slide on end',
-              checked: o.play.onEnd === 'advance',
-              disabled: readOnly,
-              onSelect: () =>
-                change((q) => updateObject(q, slide.id, o.id, (x) => setPlay(x, { onEnd: 'advance' }))),
-            },
+            { kind: 'separator' },
+            // A video that loops has no end.
+            ...endChoices(play).map((x) => ({
+              label: `At the end: ${x.label}`,
+              checked: !loop && (play.onEnd ?? 'hold') === x.value,
+              disabled: readOnly || loop,
+              onSelect: () => edit((y) => setPlay(y, { onEnd: x.value })),
+            })),
           ],
         },
-        isThisPlaying && { kind: 'label', label: 'Plays on this slide' },
       ]
-    : [];
+    : clip?.kind === 'video'
+      ? [
+          { kind: 'separator' },
+          { label: 'Play the video in the slide', disabled: readOnly, onSelect: () => edit(playInPlace) },
+        ]
+      : [];
 
   return normalizeContextMenuEntries([
-    { label: 'Cut', shortcut: fmtShortcut('X'), disabled: readOnly, onSelect: () => void cutSelection() },
-    { label: 'Copy', shortcut: fmtShortcut('C'), onSelect: () => void copySelection() },
-    { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => args.onPaste(false) },
-    {
-      label: 'Duplicate',
-      shortcut: fmtShortcut('D'),
-      disabled: readOnly,
-      onSelect: () => duplicateSelection(),
-    },
+    ...clipboardEntries(args),
     { kind: 'separator' },
-    !isVideoMedia && { label: 'Crop…', disabled: readOnly, onSelect: () => startCrop(o.id) },
-    !isVideoMedia &&
+    !play && { label: 'Crop', disabled: readOnly, onSelect: () => startCrop(o.id) },
+    !play &&
       !!o.crop && { label: 'Reset crop', disabled: readOnly, onSelect: () => cropPicture(o.id, undefined) },
     {
-      label: isVideoMedia ? 'Replace video…' : 'Replace image…',
+      label: play ? 'Replace video…' : 'Replace picture…',
       disabled: readOnly,
-      onSelect: () => (isVideoMedia ? args.onReplaceVideo(o.id) : args.onReplacePicture(o.id)),
+      onSelect: () => (play ? args.onReplaceVideo(o.id) : args.onReplacePicture(o.id)),
     },
-    !isVideoMedia && {
+    !play && {
       kind: 'submenu',
-      label: 'Mask',
+      label: 'Crop to shape',
       disabled: readOnly,
       items: [
         {
@@ -472,7 +452,7 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
           onSelect: () => maskPicture(o.id, undefined),
         },
         {
-          label: 'Rounded',
+          label: 'Rounded rectangle',
           checked: o.mask?.preset === 'roundRect',
           disabled: readOnly,
           onSelect: () => maskPicture(o.id, { preset: 'roundRect' }),
@@ -489,35 +469,12 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
       kind: 'submenu',
       label: 'Fit',
       disabled: readOnly,
-      items: [
-        {
-          label: 'Contain',
-          checked: (o.fit ?? 'contain') === 'contain',
-          disabled: readOnly,
-          onSelect: () =>
-            change((q) =>
-              updateObject(q, slide.id, o.id, (x) => (x.type === 'image' ? { ...x, fit: 'contain' } : x)),
-            ),
-        },
-        {
-          label: 'Cover',
-          checked: o.fit === 'cover',
-          disabled: readOnly,
-          onSelect: () =>
-            change((q) =>
-              updateObject(q, slide.id, o.id, (x) => (x.type === 'image' ? { ...x, fit: 'cover' } : x)),
-            ),
-        },
-        {
-          label: 'Stretch',
-          checked: o.fit === 'stretch',
-          disabled: readOnly,
-          onSelect: () =>
-            change((q) =>
-              updateObject(q, slide.id, o.id, (x) => (x.type === 'image' ? { ...x, fit: 'stretch' } : x)),
-            ),
-        },
-      ],
+      items: FITS.map(({ value, label }) => ({
+        label,
+        checked: (o.fit ?? 'contain') === value,
+        disabled: readOnly,
+        onSelect: () => edit((x) => (x.type === 'image' ? { ...x, fit: value } : x)),
+      })),
     },
     {
       kind: 'submenu',
@@ -539,7 +496,7 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
       ],
     },
     canUseAsBg && {
-      label: 'Use as slide background',
+      label: 'Use as background',
       disabled: readOnly,
       onSelect: () => pictureToBackground(o.id),
     },
@@ -547,7 +504,7 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
     { kind: 'separator' },
     alignSubmenu(readOnly),
     arrangeSubmenu(readOnly),
-    { label: 'Open inspector', onSelect: () => args.onOpenInspector('object') },
+    { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     { label: 'Delete', shortcut: 'Del', danger: true, disabled: readOnly, onSelect: () => deleteSelection() },
   ]);
@@ -633,8 +590,7 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
   const { readOnly, cell, cellRange } = args;
   const t = o.table!;
   const hasCell = cell !== undefined || !!cellRange;
-  const activeRange =
-    cellRange ?? (cell !== undefined ? normalizeRange(t, { r0: 0, c0: 0, r1: 0, c1: 0 }) : undefined);
+  const style = cell === undefined ? undefined : cellTextObject(o, cell)?.style;
   const canMerge = !!cellRange && canMergeCells(t, cellRange);
   const canSplit = cell !== undefined && canSplitCell(t, cell);
 
@@ -657,12 +613,7 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
         disabled: readOnly,
         onSelect: () => args.onPaste(false),
       },
-      {
-        label: 'Paste plain text',
-        shortcut: fmtShortcut('V', { shift: true }),
-        disabled: readOnly,
-        onSelect: () => args.onPaste(true),
-      },
+      plainPaste(args),
       {
         label: cellRange ? 'Clear cell contents' : 'Clear cell',
         shortcut: 'Del',
@@ -683,40 +634,27 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
         kind: 'submenu',
         label: 'Insert',
         disabled: readOnly,
-        items: [
-          {
-            label: 'Row above',
-            disabled: readOnly || !canRowCol(t, 'rowAbove', cell),
-            onSelect: () => {
-              const next = rowCol(o.id, 'rowAbove', cell);
-              if (next !== undefined) selectCell(o.id, next);
-            },
-          },
-          {
-            label: 'Row below',
-            disabled: readOnly || !canRowCol(t, 'rowBelow', cell),
-            onSelect: () => {
-              const next = rowCol(o.id, 'rowBelow', cell);
-              if (next !== undefined) selectCell(o.id, next);
-            },
-          },
-          {
-            label: 'Column left',
-            disabled: readOnly || !canRowCol(t, 'colLeft', cell),
-            onSelect: () => {
-              const next = rowCol(o.id, 'colLeft', cell);
-              if (next !== undefined) selectCell(o.id, next);
-            },
-          },
-          {
-            label: 'Column right',
-            disabled: readOnly || !canRowCol(t, 'colRight', cell),
-            onSelect: () => {
-              const next = rowCol(o.id, 'colRight', cell);
-              if (next !== undefined) selectCell(o.id, next);
-            },
-          },
-        ],
+        items: rowColEntries(o, cell, readOnly),
+      },
+      {
+        kind: 'submenu',
+        label: 'Align text',
+        disabled: readOnly,
+        items: CELL_ALIGNS.map(({ key, to, label }) => ({
+          label,
+          checked: style?.[key] === to,
+          disabled: readOnly,
+          onSelect: () =>
+            setCellStyle(
+              { objectId: o.id, cell },
+              (st) =>
+                key === 'align'
+                  ? withAlign(st, to as TextStyle['align'])
+                  : { ...st, valign: to as TextStyle['valign'] },
+              undefined,
+              cellRange,
+            ),
+        })),
       },
       !args.tools018?.tableMenus &&
         canMerge && {
@@ -736,14 +674,14 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
         disabled: readOnly,
         items: [
           {
-            label: 'Distribute columns evenly',
+            label: 'Distribute columns',
             disabled: readOnly,
-            onSelect: () => distributeTableCols(o.id, cellRange ?? activeRange),
+            onSelect: () => distributeTableCols(o.id, cellRange),
           },
           {
-            label: 'Distribute rows evenly',
+            label: 'Distribute rows',
             disabled: readOnly,
-            onSelect: () => distributeTableRows(o.id, cellRange ?? activeRange),
+            onSelect: () => distributeTableRows(o.id, cellRange),
           },
           { kind: 'separator' },
           {
@@ -781,7 +719,7 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
       },
       { kind: 'separator' },
       { label: 'Select entire table', shortcut: 'Esc', onSelect: () => selectCell(o.id, undefined) },
-      { label: 'Open table inspector', onSelect: () => args.onOpenInspector('object') },
+      { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     ]);
   }
 
@@ -802,12 +740,12 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
     },
     { kind: 'separator' },
     {
-      label: 'Distribute columns evenly',
+      label: 'Distribute columns',
       disabled: readOnly,
       onSelect: () => distributeTableCols(o.id),
     },
     {
-      label: 'Distribute rows evenly',
+      label: 'Distribute rows',
       disabled: readOnly,
       onSelect: () => distributeTableRows(o.id),
     },
@@ -826,7 +764,7 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
     { kind: 'separator' },
     alignSubmenu(readOnly),
     arrangeSubmenu(readOnly),
-    { label: 'Open table inspector', onSelect: () => args.onOpenInspector('object') },
+    { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     {
       label: 'Delete table',
@@ -846,7 +784,6 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
 
   // Empty canvas (no object selected)
   if (!primary || selectedObjs.length === 0) {
-    const hasOwnBg = !!slide.backgroundMediaId || !!slideBackground(p, slide);
     const hasThemeOverrides = !!p.themeId && (slide.overrides?.length ?? 0) > 0;
     return normalizeContextMenuEntries([
       { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => args.onPaste(false) },
@@ -869,11 +806,11 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
             }))
           : [
               { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
-              { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
+              { label: 'Picture…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
               { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
               { kind: 'separator' },
               { label: 'Rectangle', disabled: readOnly, onSelect: () => args.onAddObject(newShape('rect')) },
-              { label: 'Ellipse', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
+              { label: 'Oval', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
               { label: 'Line', disabled: readOnly, onSelect: () => args.onAddObject(newShape('line')) },
               { kind: 'separator' },
               {
@@ -885,12 +822,12 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
       },
       { kind: 'separator' },
       {
-        label: 'Change background…',
+        label: 'Slide background…',
         disabled: readOnly,
         onSelect: () => args.onOpenBackgroundPicker(),
       },
-      hasOwnBg && {
-        label: p.backgroundMediaId ? 'Use presentation background' : 'Remove background',
+      !!slide.backgroundMediaId && {
+        label: p.backgroundMediaId ? 'Use the default background' : 'No background',
         disabled: readOnly,
         onSelect: () => removeSlideBackground(slide.id),
       },
@@ -900,7 +837,7 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
         onSelect: () => setSlideHidden(slide.id, !slide.hidden),
       },
       hasThemeOverrides && {
-        label: 'Reset slide to theme',
+        label: 'Reset to theme',
         disabled: readOnly,
         onSelect: () => change((q) => updateSlide(q, slide.id, (s) => resetSlideToTheme(s, theme))),
       },
@@ -918,7 +855,7 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
             {
               label: 'Duplicate slide',
               disabled: readOnly,
-              onSelect: () => change((q) => duplicateSlide(q, slide.id)),
+              onSelect: () => void duplicateSlideAction(slide.id),
             },
           ]),
       { kind: 'separator' },
@@ -930,7 +867,14 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
             slide.objects[slide.objects.length - 1]?.id,
           ),
       },
-      { label: 'Open slide inspector', onSelect: () => args.onOpenInspector('slide') },
+      { label: 'Open the Slide panel', onSelect: () => args.onOpenInspector('slide') },
+      { kind: 'separator' },
+      {
+        label: 'Delete slide',
+        danger: true,
+        disabled: readOnly,
+        onSelect: () => void deleteSlideAction(slide.id),
+      },
     ]);
   }
 
@@ -964,7 +908,7 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
         disabled: readOnly,
         onSelect: () => ungroupSelection(),
       },
-      { label: 'Open inspector', onSelect: () => args.onOpenInspector('object') },
+      { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
       { kind: 'separator' },
       {
         label: `Delete ${selectedObjs.length} objects`,
@@ -979,17 +923,12 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
   // Locked PowerPoint art / SmartArt
   if (isLocked(primary)) {
     return normalizeContextMenuEntries([
-      { kind: 'label', label: 'Locked imported object' },
-      { label: 'Copy', shortcut: fmtShortcut('C'), onSelect: () => void copySelection() },
-      {
-        label: 'Duplicate',
-        shortcut: fmtShortcut('D'),
-        disabled: readOnly,
-        onSelect: () => duplicateSelection(),
-      },
+      { kind: 'label', label: LOCKED_LABEL },
+      ...clipboardEntries(args),
       { kind: 'separator' },
+      alignSubmenu(readOnly),
       arrangeSubmenu(readOnly),
-      { label: 'Open inspector', onSelect: () => args.onOpenInspector('object') },
+      { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
       { kind: 'separator' },
       {
         label: 'Delete',
@@ -1019,13 +958,11 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
     const groupEntries: ContextMenuEntry[] = [
       { kind: 'separator' },
       {
-        label: args.tools018?.groupCmd
-          ? `Select the group (${members.length})`
-          : `Select entire group (${members.length})`,
+        label: `Select the group (${members.length})`,
         onSelect: () => selectObjects(members, primary.id),
       },
       {
-        label: 'Take out of group',
+        label: 'Take out of the group',
         disabled: readOnly,
         onSelect: () => ungroupSelection(),
       },
@@ -1096,7 +1033,7 @@ export function buildTableRailContextMenu(args: {
         onSelect: () => void moveTableRow(o.id, index, index + 1),
       },
       {
-        label: 'Distribute rows evenly',
+        label: 'Distribute rows',
         disabled: readOnly,
         onSelect: () => distributeTableRows(o.id),
       },
@@ -1164,7 +1101,7 @@ export function buildTableRailContextMenu(args: {
       onSelect: () => void moveTableCol(o.id, index, index + 1),
     },
     {
-      label: 'Distribute columns evenly',
+      label: 'Distribute columns',
       disabled: readOnly,
       onSelect: () => distributeTableCols(o.id),
     },
@@ -1270,7 +1207,6 @@ export function buildSlideCardContextMenu(args: {
 export function buildSectionHeaderContextMenu(args: {
   section: Section;
   index: number;
-  totalSections: number;
   readOnly: boolean;
   onAddSlide: () => void;
   onDuplicateSection: () => void;
@@ -1281,7 +1217,7 @@ export function buildSectionHeaderContextMenu(args: {
 }): ContextMenuEntry[] {
   const { readOnly } = args;
   return normalizeContextMenuEntries([
-    { label: 'Add slide to section', disabled: readOnly, onSelect: args.onAddSlide },
+    { label: 'Add slide', disabled: readOnly, onSelect: args.onAddSlide },
     { label: 'Duplicate section', disabled: readOnly, onSelect: args.onDuplicateSection },
     { label: 'Rename section', disabled: readOnly, onSelect: args.onRename },
     { kind: 'separator' },
@@ -1291,6 +1227,3 @@ export function buildSectionHeaderContextMenu(args: {
     { label: 'Delete section…', danger: true, disabled: readOnly, onSelect: args.onDelete },
   ]);
 }
-
-/** Keep `selectObject` referenced for helper callers if needed. */
-export { selectObject };

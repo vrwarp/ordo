@@ -6,7 +6,7 @@ import { json, SONG, shot, signInByTapping, startHub, tabletSlot } from './ipadh
 /**
  * Track W on a tablet (design-editor-tools §2.3, §2.5, §3.1, P3, P6; 0.16.0 TEXT_EFFECTS_MENU_ON and
  * OPTIONS_PANEL_ON): Add → Text inserts an unbent box in one tap and closes the panel; the docked Object panel shows
- * the Text look with the focus in it, audited; its Style ▾ opens the eight looks, every tile a 44 px target (the
+ * the Text look with the focus in it, audited; its Style opens the eight looks, every tile a 44 px target (the
  * touch audit, e2e/touchaudit.ts, with the tiles open), and a tap gives the box the look; All bends opens in the Bend row (audited) and, a style gallery, stays open after a tap on a
  * bend. Runs in the webkit-ipad projects and as an Android tablet (chromium-tablet). Port row 'ipad-wordart'.
  */
@@ -42,9 +42,9 @@ test('Add → Text inserts in one tap; the Text look, its Style looks and All be
     const except = TABLET_EXCEPTIONS.map(([s]) => s);
 
     // ed1 EO-8 (TEXT_EFFECTS_MENU_ON, an owner-approved flip of this release): WordArt is a text box with effects,
-    // so Insert has no WordArt tile; on a tablet Add → Text inserts one tap's box and the Look group's Style ▾
+    // so Insert has no WordArt tile; on a tablet Add → Text inserts one tap's box and the Look group's Style
     // holds the same eight looks (OPTIONS_PANEL_ON cut 4: the Style row is one button opening the tiles).
-    await page.getByRole('button', { name: /^Add/ }).tap();
+    await page.getByRole('button', { name: 'Add', exact: true }).tap();
     const panel = page.getByRole('dialog', { name: 'Insert' });
     await expect(panel).toBeVisible();
     await expect(panel.locator('[data-insert-tile="wordart"]')).toHaveCount(0);
@@ -68,7 +68,7 @@ test('Add → Text inserts in one tap; the Text look, its Style looks and All be
     expect(await auditTargets(page, 'text look', '[data-text-look]', except)).toEqual([]);
     await shot(page, 'wordart-text-look');
 
-    // Style ▾: the eight looks, every tile 44 px; a tap gives the box the look and closes the tiles.
+    // Style: the eight looks, every tile 44 px; a tap gives the box the look and closes the tiles.
     await look.locator('[data-look-style-open]').tap();
     const styles = page.getByRole('dialog', { name: 'Style' });
     await expect(styles.locator('[data-look]')).toHaveCount(8);
@@ -85,7 +85,7 @@ test('Add → Text inserts in one tap; the Text look, its Style looks and All be
       .toBe(true);
 
     // All bends: its own view, audited; a tap bends and the view stays open (a style gallery on touch).
-    // 0.16.0 OPTIONS_PANEL_ON: the Bend row is one "Bend: None ▾" button opening All bends (None first).
+    // 0.16.0 OPTIONS_PANEL_ON: the Bend row is one "Bend: None" button opening All bends (None first).
     await look.locator('[data-look-bend-open]').tap();
     const all = page.locator('[data-look-view="all-bends"]');
     await expect(all.locator('[data-bend]:not([data-bend="none"])')).toHaveCount(40);
@@ -97,7 +97,7 @@ test('Add → Text inserts in one tap; the Text look, its Style looks and All be
       .toBe('textWave1');
     await expect(all).toBeVisible();
     await shot(page, 'wordart-all-bends');
-    await all.getByRole('button', { name: '← Back' }).tap();
+    await all.getByRole('button', { name: 'Back', exact: true }).tap();
     await expect(all).toHaveCount(0);
   } finally {
     hub.kill();

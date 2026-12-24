@@ -7,7 +7,12 @@ function l(p: Partial<HubStatusInput> = {}): HubStatusInput {
 
 describe('hub status line', () => {
   it('reads the hub link in hub mode', () => {
-    expect(hubStatus(l())).toMatchObject({ text: 'Hub', dot: 'green', fallback: false, refused: false });
+    expect(hubStatus(l())).toMatchObject({
+      text: 'Hub connected',
+      dot: 'green',
+      fallback: false,
+      refused: false,
+    });
     expect(hubStatus(l({ hubConnected: false })).text).toBe('Hub reconnecting…');
     expect(hubStatus(l({ hubConnected: false, everConnected: false })).text).toBe('Connecting…');
     expect(hubStatus(l({ hubConnected: false })).dot).toBe('red');
@@ -15,10 +20,10 @@ describe('hub status line', () => {
 
   it('a refusal in hub mode: the outputs stay on the hub', () => {
     const s = hubStatus(l({ hubConnected: false, hubRefused: 'unauthorized' }));
-    expect(s.text).toBe('Session ended: sign in again (outputs stay on the hub)');
+    expect(s.text).toBe('Session ended: sign in again (the screens stay on the hub)');
     expect(s).toMatchObject({ dot: 'amber', refused: true, fallback: false });
     // Connected again (signed in): the refusal no longer shows even if the flag lags a tick.
-    expect(hubStatus(l({ hubConnected: true, hubRefused: 'unauthorized' })).text).toBe('Hub');
+    expect(hubStatus(l({ hubConnected: true, hubRefused: 'unauthorized' })).text).toBe('Hub connected');
   });
 
   it('a refusal while the operator is the fallback authority: the outputs run from this PC', () => {
@@ -27,7 +32,7 @@ describe('hub status line', () => {
     expect(s.text).not.toMatch(/stay on the hub/);
     expect(s).toMatchObject({ dot: 'amber', refused: true, fallback: true });
     expect(hubStatus(l({ authority: 'fallback', hubConnected: false })).text).toBe(
-      'Hub lost: running from this PC',
+      'Hub not reachable: running from this PC',
     );
   });
 

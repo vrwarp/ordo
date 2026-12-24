@@ -1,7 +1,6 @@
 import { LOOK_MAIN, type Media, type Presentation, type Slide, slideContent } from '@ordo/domain';
 import { CONTENT_CASES, type ContentCase, contentCase } from '@ordo/domain/content.test-util.ts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { previewMedia } from '../src/lib/preview.ts';
 import { slideImages } from '../src/services/thumbs.ts';
 import { canvasContent } from '../src/views/editor/canvasContent.ts';
 import { lookPreviewJob } from '../src/views/editor/LookPreviews.tsx';
@@ -9,8 +8,8 @@ import type { ThumbIn, ThumbJob, ThumbOut } from '../src/workers/thumb.worker.ts
 
 /**
  * The operator's drawers follow the outputs' one fallback rule (design/27 §5 "One rule for every drawer",
- * §7.4): thumbnails (the job's pictures and the worker's drawing), look previews, the editor canvas and
- * previews sent to an output, for every slide class and show mode of the shared fixtures.
+ * §7.4): thumbnails (the job's pictures and the worker's drawing), look previews and the editor canvas, for
+ * every slide class and show mode of the shared fixtures.
  */
 
 const picture = (id: string): Media => ({
@@ -42,7 +41,7 @@ const deck = (slides: Slide[]): Presentation => ({
   backgroundMediaId: 'bg',
 });
 
-describe('thumbnails, look previews, the editor canvas and previews draw what the screens draw', () => {
+describe('thumbnails, look previews and the editor canvas draw what the screens draw', () => {
   for (const c of CONTENT_CASES)
     it(c.name, () => {
       // Thumbnail jobs carry exactly the pictures the slide draws.
@@ -63,11 +62,6 @@ describe('thumbnails, look previews, the editor canvas and previews draw what th
       expect(canvas.pictureHash).toBe(c.picture ? `${c.picture}-file` : undefined);
       expect(canvas.objects).toEqual(slideContent(c.slide).objects);
       expect(canvas.objects.flatMap((o) => (o.type === 'text' ? [o.text] : []))).toEqual(c.texts);
-      // A preview sends the presentation's background and the pictures the slide draws.
-      expect(previewMedia(deck([c.slide]), c.slide.id, media).map((m) => m.id)).toEqual([
-        'bg',
-        ...c.pictures,
-      ]);
     });
 
   it('the editor canvas shows no picture whose file the library does not have', () => {

@@ -446,7 +446,6 @@ describe('Layer 4: Whole-slide copy, cut & paste', () => {
   it('copies and pastes a slide through actions, and cuts a slide while refusing to cut the only slide', async () => {
     const clip = mockClipboardData();
     expect(actions.copySlideSelection(clip.data, 's1')).toBe(true);
-    expect(actions.hasCopiedSlides()).toBe(true);
 
     selectSlide('s2');
     const pastedIds = await actions.tryPasteSlidesFromClipboard(clip.data);
@@ -463,7 +462,7 @@ describe('Layer 4: Whole-slide copy, cut & paste', () => {
     expect(actions.cutSlideSelection(null, 's2')).toBe(true);
     expect(useEditor.getState().draft!.sections[0]!.slides).toHaveLength(1);
     expect(actions.cutSlideSelection(null, 's1')).toBe(false);
-    expect(useToasts.getState().list.at(-1)?.text).toMatch(/Cannot cut the only slide/);
+    expect(useToasts.getState().list.at(-1)?.text).toBe('A presentation keeps at least one slide.');
   });
 });
 

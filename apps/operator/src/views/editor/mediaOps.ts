@@ -4,6 +4,7 @@ import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   type Media,
+  type MediaOnEnd,
   type Play,
   playingObject,
   type Presentation,
@@ -65,6 +66,28 @@ export function addVideo(
   const o = newVideo(video);
   return { p: addObject(p, slideId, o), id: o.id, ...(playing ? { playing } : {}) };
 }
+
+/** When a slide's video or sound starts, as the panel and the right-click menu name it. */
+export const STARTS: readonly { value: 'auto' | 'click'; label: string }[] = [
+  { value: 'auto', label: 'Automatically' },
+  { value: 'click', label: 'On click (F8)' },
+];
+
+/** What a video does at its end: rewinding shows its poster, or nothing when it hides while not playing. */
+export function endChoices(play: Play): { value: MediaOnEnd; label: string }[] {
+  return [
+    { value: 'hold', label: 'Hold the last frame' },
+    {
+      value: 'black',
+      label: play.showWhenStopped === false ? 'Rewind and hide the video' : 'Rewind to the poster',
+    },
+    { value: 'advance', label: 'Go to the next slide' },
+  ];
+}
+
+/** Whether a video or a sound loops here: its own choice, else the one its file has in the media library. */
+export const loops = (own: { loop?: boolean }, file: Pick<Media, 'loop'> | undefined): boolean =>
+  own.loop ?? file?.loop ?? false;
 
 /** The play options an edit may change (the clip itself changes with `replaceVideo`). */
 export type PlayPatch = Partial<Omit<Play, 'mediaId'>>;

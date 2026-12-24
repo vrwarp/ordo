@@ -254,9 +254,29 @@ describe('Editor context menu builders', () => {
     expect(l).toContain('Paste');
     expect(l).toContain('Paste as plain text');
     expect(l).toContain('Insert >');
-    expect(l).toContain('Change background…');
+    expect(l).toContain('Slide background…');
     expect(l).toContain('Duplicate slide');
     expect(l).toContain('Select all objects');
+    expect(l.slice(-3)).toEqual(['Open the Slide panel', '---', 'Delete slide']);
+  });
+
+  it('offers to clear a background only when the slide has one of its own', () => {
+    const { p, slide } = makeDeck();
+    const at = (own: string | undefined, all: string | undefined) =>
+      labels(
+        buildCanvasContextMenu(
+          makeCanvasArgs({
+            p: { ...p, backgroundMediaId: all },
+            slide: { ...slide, backgroundMediaId: own },
+            objectIds: [],
+          }),
+        ),
+      );
+    // The presentation's default shows, and there is nothing of the slide's to clear.
+    expect(at(undefined, 'bg')).not.toContain('Use the default background');
+    expect(at(undefined, 'bg')).not.toContain('No background');
+    expect(at('own', 'bg')).toContain('Use the default background');
+    expect(at('own', undefined)).toContain('No background');
   });
 
   it('with the Insert surface on, the empty-canvas Insert submenu is the registry, through the shared insert path', () => {
@@ -289,10 +309,10 @@ describe('Editor context menu builders', () => {
     );
     expect(labels(sub.items)).toEqual([
       'Text',
-      'Image…',
+      'Picture…',
       'Video…',
       'Shape…',
-      'Line/Arrow…',
+      'Line…',
       'Table…',
       'WordArt…',
       'Progress…',
@@ -315,11 +335,11 @@ describe('Editor context menu builders', () => {
     if (sub?.kind !== 'submenu') throw new Error('no Insert submenu');
     expect(labels(sub.items)).toEqual([
       'Text box',
-      'Image…',
+      'Picture…',
       'Video…',
       '---',
       'Rectangle',
-      'Ellipse',
+      'Oval',
       'Line',
       '---',
       'Table (3×3)',
@@ -337,12 +357,12 @@ describe('Editor context menu builders', () => {
     expect(l[l.length - 1]).toBe('Delete');
   });
 
-  it('builds image menu with Crop, Replace image, Mask, Fit, Flip', () => {
+  it('builds the picture menu with Crop, Replace picture, Crop to shape, Fit, Flip', () => {
     const entries = buildCanvasContextMenu(makeCanvasArgs({ objectIds: ['img-1'], primaryId: 'img-1' }));
     const l = labels(entries);
-    expect(l).toContain('Crop…');
-    expect(l).toContain('Replace image…');
-    expect(l).toContain('Mask >');
+    expect(l).toContain('Crop');
+    expect(l).toContain('Replace picture…');
+    expect(l).toContain('Crop to shape >');
     expect(l).toContain('Fit >');
     expect(l).toContain('Flip >');
     expect(l).not.toContain('Playback >');
@@ -378,7 +398,20 @@ describe('Editor context menu builders', () => {
     expect(l).toContain('Replace video…');
     expect(l).toContain('Use poster only');
     expect(l).toContain('Playback >');
-    expect(l).not.toContain('Crop…');
+    expect(l).not.toContain('Crop');
+  });
+
+  it('a picture showing the poster of a video that does not play has the picture entries, and offers to play it', () => {
+    const base = makeCanvasArgs({ objectIds: ['vid-1'], primaryId: 'vid-1' });
+    const still = base.slide.objects.map((o) =>
+      o.id === 'vid-1' && o.type === 'image' ? { ...o, play: undefined } : o,
+    );
+    const l = labels(buildCanvasContextMenu({ ...base, slide: { ...base.slide, objects: still } }));
+    expect(l).toContain('Crop');
+    expect(l).toContain('Replace picture…');
+    expect(l).toContain('Play the video in the slide');
+    expect(l).not.toContain('Replace video…');
+    expect(l).not.toContain('Playback >');
   });
 
   it('builds table cell menu and whole-table menu distinctly', () => {
@@ -490,7 +523,6 @@ describe('Editor context menu builders', () => {
     const secMenu = buildSectionHeaderContextMenu({
       section: p.sections[0]!,
       index: 0,
-      totalSections: 2,
       readOnly: false,
       onAddSlide: noop,
       onDuplicateSection: noop,
@@ -499,7 +531,7 @@ describe('Editor context menu builders', () => {
       onDelete: noop,
     });
     expect(labels(secMenu)).toEqual([
-      'Add slide to section',
+      'Add slide',
       'Duplicate section',
       'Rename section',
       '---',
@@ -520,7 +552,7 @@ describe('duplicateSection', () => {
     expect(next.sections.length).toBe(p.sections.length + 1);
     const cloned = next.sections[1]!;
     expect(cloned.id).not.toBe(origSec.id);
-    expect(cloned.label).toBe(`${origSec.label} (copy)`);
+    expect(cloned.label).toBe(`${origSec.label} copy`);
     expect(cloned.slides.length).toBe(origSec.slides.length);
     expect(cloned.slides[0]!.id).not.toBe(origSlide.id);
     expect(cloned.slides[0]!.objects[0]!.id).not.toBe(origSlide.objects[0]!.id);

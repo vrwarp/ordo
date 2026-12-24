@@ -41,12 +41,12 @@ test('a lyric deck that PowerPoint loops: the report explains it and "Treat as s
   await expect(line.getByRole('button', { name: 'Treat as slides' })).toBeVisible();
   // The import report, in the Presentation panel: what a loop does on the screens, and the switch.
   await line.getByRole('button', { name: 'Import report' }).click();
-  const report = page.getByRole('region', { name: 'Imported from PowerPoint' });
+  const report = page.getByRole('region', { name: 'Import report' });
   await expect(report).toBeVisible();
   const loop = report.locator('[data-loop]');
   await expect(loop).toContainText('PowerPoint plays this deck as a loop');
   await expect(loop).toContainText(
-    'the Stage shows “Service Starting Soon” and the Bottom-Third Stream shows nothing',
+    'the Stage screen shows “Service Starting Soon” and the Bottom-third stream shows nothing',
   );
   await loop.getByRole('button', { name: 'Treat as slides' }).click();
   await expect

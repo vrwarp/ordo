@@ -3,65 +3,53 @@ import {
   LOOK_STAGE,
   type Look,
   type PropBox,
-  type PropsRule,
   type Rgba,
   type StageNotesScale,
-  stageNotesEnabled,
   type StagePreset,
   type TextStyle,
 } from '@ordo/domain';
-import { BoxEditor, Check } from '../../components/fields.tsx';
+import { BoxEditor, PropertyRow, SegmentedControl } from '../../components/fields.tsx';
 import { TextStyleEditor } from '../../components/TextStyleEditor.tsx';
+import { withNotesSize, withProps, withStageLayout } from './lookParts.ts';
 
 /*
- * The stage look's notes region in the look editor (design/27 §11 item 13; design/16): 'Notes' shows the
- * live slide's notes (`Slide.notes`) on the stage screen for the preacher, in `props.style['notes']`, or,
- * while the look gives none, in the stage's adaptive layout (Preacher Split on sermon/slide decks, amber
- * Band Cue strip on songs). `notesDefault` reflects the unadapted `stageLayout` fallback box so unit tests
- * verify agreement with `apps/stage/src/model.ts`.
+ * How a look shows the live slide's notes (`Slide.notes`) on a stage screen (design/16): in one of the stage's
+ * layouts, which fits them beside or under the words, or in the look's own box (`props.style['notes']`).
+ * `notesDefault` is the box the stage itself falls back to (`apps/stage/src/model.ts`); tests check that they agree.
  */
 
 const STAGE_H = 1080;
 const NOTES_GAP = 12;
 const NOTES_MARGIN = 16;
 
-export const STAGE_PRESET_CARDS: readonly {
-  id: StagePreset;
-  title: string;
-  badge: string;
-  desc: string;
-}[] = [
+const LAYOUTS: readonly { value: StagePreset; label: string; desc: string }[] = [
   {
-    id: 'auto',
-    title: 'Auto Adaptive',
-    badge: 'Recommended',
-    desc: 'Lyrics + band cue on songs; 35/65 Preacher Split on sermon slides.',
+    value: 'auto',
+    label: 'Automatic',
+    desc: 'Words first for songs, side by side for other slides with notes.',
   },
   {
-    id: 'split',
-    title: 'Preacher Split',
-    badge: '35 / 65',
-    desc: 'Current & next slide cards on left, large 58pt speaker notes on right.',
+    value: 'split',
+    label: 'Side by side',
+    desc: 'This slide and the next one on the left, large notes on the right.',
   },
   {
-    id: 'prompter',
-    title: 'Full Prompter',
-    badge: '90% Notes',
-    desc: 'Giant 64pt teleprompter manuscript across the stage screen.',
+    value: 'prompter',
+    label: 'Full notes',
+    desc: 'The notes over the whole screen, with this slide in one line above them.',
   },
   {
-    id: 'worship',
-    title: 'Worship Band',
-    badge: 'Lyrics First',
-    desc: '72pt lyrics + next slide + bottom amber chord & cue strip.',
+    value: 'worship',
+    label: 'Words first',
+    desc: 'The words large, then the next slide, with the notes in a strip at the bottom.',
   },
 ];
 
-export const NOTES_SCALES: readonly { id: StageNotesScale; label: string; px: string }[] = [
-  { id: 'sm', label: 'S', px: '42pt' },
-  { id: 'md', label: 'M', px: '50pt' },
-  { id: 'lg', label: 'L', px: '58pt' },
-  { id: 'xl', label: 'XL', px: '68pt' },
+const NOTES_SIZES: readonly { value: StageNotesScale; label: string }[] = [
+  { value: 'sm', label: 'S' },
+  { value: 'md', label: 'M' },
+  { value: 'lg', label: 'L' },
+  { value: 'xl', label: 'XL' },
 ];
 
 /** The notes' text when the look styles none (the stage's `defaultNotesStyle`). */
@@ -117,114 +105,86 @@ export function notesOverLyrics(look: Look): boolean {
 }
 
 /**
- * The 'Stage screen' card of the look editor: the 'Notes' toggle, adaptive layout presets, text scale,
- * and custom box/typography overrides. Props only: the page applies `onChange` to its draft.
+ * How a stage screen lays out the slide and its notes, on Screens and on Looks. A look with its own notes box has no
+ * layout: choosing one replaces the box.
  */
-export function StageNotesOptions(props: { look: Look; onChange: (props: PropsRule) => void }) {
+export function StageLayoutRows(props: { look: Look; onChange: (look: Look) => void }) {
   const pr = props.look.layers.props;
-  const on = stageNotesEnabled(props.look);
-  const styled = pr.style.notes;
-  const preset: StagePreset = pr.stagePreset ?? 'auto';
-  const scale: StageNotesScale = pr.notesScale ?? 'lg';
-  const n = notesOf(props.look);
+  const own = Boolean(pr.style.notes);
+  const preset = pr.stagePreset ?? 'auto';
+  return (
+    <>
+      <PropertyRow label="Layout" align="start">
+        <div className="col" style={{ gap: 6 }}>
+          <SegmentedControl<StagePreset | 'own'>
+            ariaLabel="Layout"
+            value={own ? 'own' : preset}
+            options={LAYOUTS.map((l) => ({ value: l.value, label: l.label, title: l.desc }))}
+            onChange={(v) => v !== 'own' && props.onChange(withStageLayout(props.look, v))}
+          />
+          <span className="muted small">
+            {own
+              ? 'This look has its own notes box. A layout takes its place.'
+              : LAYOUTS.find((l) => l.value === preset)!.desc}
+          </span>
+        </div>
+      </PropertyRow>
+      <PropertyRow label="Notes size">
+        <SegmentedControl
+          ariaLabel="Notes size"
+          value={pr.notesScale ?? 'lg'}
+          options={NOTES_SIZES.map((s) => ({
+            ...s,
+            disabled: own,
+            title: own ? 'Set the size in the notes text, under Looks' : undefined,
+          }))}
+          onChange={(v) => props.onChange(withNotesSize(props.look, v))}
+        />
+      </PropertyRow>
+    </>
+  );
+}
 
-  const setNotes = (notes: PropBox | undefined) => {
-    const { notes: _old, ...rest } = pr.style;
-    props.onChange({ ...pr, style: notes ? { ...rest, notes } : rest });
-  };
+/** The look editor's 'Speaker notes' section, for a look that shows them: the layout, or an own box and text. */
+export function StageNotesOptions(props: { look: Look; onChange: (look: Look) => void }) {
+  const { look, onChange } = props;
+  const own = look.layers.props.style.notes;
+  const setNotes = (notes: PropBox) =>
+    onChange(withProps(look, { style: { ...look.layers.props.style, notes } }));
 
   return (
-    <div className="card col" data-stage-notes style={{ gap: 10 }}>
-      <h4>Stage screen</h4>
-      <Check
-        label="Notes: show the live slide’s notes, for the preacher"
-        value={on}
-        onChange={(notes) => props.onChange({ ...pr, notes })}
-      />
-      {on && (
+    <div className="prop-section col" data-stage-notes style={{ gap: 12, padding: '18px 0 20px' }}>
+      <h4>Speaker notes</h4>
+      <StageLayoutRows look={look} onChange={onChange} />
+      <span className="muted small">
+        Long notes are cut to their box. They never cover the current words.
+      </span>
+      {own ? (
         <>
-          <div className="col" style={{ gap: 6 }}>
-            <span className="small" style={{ fontWeight: 600, color: 'var(--fg2)' }}>
-              Stage layout preset
-            </span>
-            <div className="grid2" style={{ gap: 8 }}>
-              {STAGE_PRESET_CARDS.map((c) => {
-                const active = !styled && preset === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    data-stage-preset={c.id}
-                    className={`stage-preset-card${active ? ' on' : ''}`}
-                    onClick={() => {
-                      const { notes: _drop, ...rest } = pr.style;
-                      props.onChange({
-                        ...pr,
-                        stagePreset: c.id === 'auto' ? undefined : c.id,
-                        style: rest,
-                      });
-                    }}
-                  >
-                    <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
-                      <strong>{c.title}</strong>
-                      <span className="tag" style={{ fontSize: 10 }}>
-                        {c.badge}
-                      </span>
-                    </div>
-                    <span className="muted small" style={{ textAlign: 'left', lineHeight: 1.3 }}>
-                      {c.desc}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {!styled && (
-            <div
-              className="row wrap"
-              style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
-            >
-              <span className="small" style={{ fontWeight: 600, color: 'var(--fg2)' }}>
-                Speaker notes text scale
-              </span>
-              <div className="ed-seg-bar" role="group" aria-label="Speaker notes text scale">
-                {NOTES_SCALES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className={`small ${scale === s.id ? 'on' : ''}`}
-                    onClick={() => props.onChange({ ...pr, notesScale: s.id === 'lg' ? undefined : s.id })}
-                  >
-                    {s.label} · {s.px}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <span className="muted small">
-            Long notes are cut to their box. They never cover the current lyrics.
-          </span>
           <fieldset className="col" style={{ gap: 6, border: 0, margin: 0, padding: 0 }}>
             <legend className="small" style={{ padding: 0, marginBottom: 4, color: 'var(--fg2)' }}>
-              {styled ? 'Notes box' : 'Notes box (default: under the next slide)'}
+              Notes box
             </legend>
-            <BoxEditor value={n.box} rotation={false} onChange={(box) => setNotes({ ...n, box })} />
+            <BoxEditor value={own.box} rotation={false} onChange={(box) => setNotes({ ...own, box })} />
           </fieldset>
-          {notesOverLyrics(props.look) && (
+          {notesOverLyrics(look) && (
             <div className="banner" role="status">
-              The notes box overlaps the current lyrics: the stage shows only the part of it beside them.
+              The notes box overlaps the current words: the stage shows only the part of it beside them.
             </div>
           )}
           <h4>Notes text</h4>
-          <TextStyleEditor value={n} onChange={(style) => setNotes({ ...style, box: n.box })} />
-          {styled && (
-            <button type="button" className="small" onClick={() => setNotes(undefined)}>
-              Use the default box and text
-            </button>
-          )}
+          <TextStyleEditor value={own} onChange={(style) => setNotes({ ...style, box: own.box })} />
         </>
+      ) : (
+        <button
+          type="button"
+          className="small"
+          style={{ alignSelf: 'flex-start' }}
+          title="Place the notes yourself. They start under the next slide."
+          onClick={() => setNotes(notesDefault(look))}
+        >
+          Use my own notes box and text
+        </button>
       )}
     </div>
   );

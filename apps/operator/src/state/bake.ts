@@ -5,18 +5,18 @@ import { create } from 'zustand';
  * sub-wave 3 (bake-worker)"; design/15 "Pictures of heavy slides: the bake service").
  *
  * THIS FILE IS A CONTRACT. The bake service (services/bake.ts) writes it; in this release it is read by tests and
- * `window.__ordo.bake` (the editor's line and the Go-live check are the picture card's, not shipped). It imports zustand and TYPES only (a test reads the
- * file's import lines), so any layout, the phone's compact one included, may import it. After the contract commit
- * the type names, the selectors and the action signatures change only by an ADDITIVE field, recorded in ADR 0017.
+ * `window.__ordo.bake` (the editor's line and the Go-live check are the picture card's, not shipped). It imports
+ * zustand and TYPES only (a test reads the file's import lines), so any layout, the phone's compact one included, may import it. After the contract commit
+ * the type names and the action signatures change only by an ADDITIVE field, recorded in ADR 0017.
  *
- * Reading: `useBake((s) => pictureOf(s, presentationId, slideId))` (never undefined), `progressOf(s, ids?)` for
- * "5 of 12", `useBake((s) => s.gate)` for the words about this device, `s.hold` for why nothing is being made now.
+ * Reading: `s.slides[bakeId(presentationId, slideId)]` (absent: `none`), `s.gate` for the words about this device,
+ * `s.hold` for why nothing is being made now.
  * The actions (refresh, makeNow, makeAgain, focus) are in services/bakeBoot.ts, which loads the service on demand;
  * their TYPES are here so a reader can type them without importing the boot module.
  *
  * Seams for Q24.c (plates): a plate is keyed `${presentationId}/${slideId}#plate:<n>` (`bakeId`), and every entry
- * whose key holds a `#` is left out of `totals`, of the presentations' counts and of `progressOf`, so a reader of
- * slide pictures keeps reading slide pictures.
+ * whose key holds a `#` is left out of `totals` and of the presentations' counts, so a reader of slide pictures
+ * keeps reading slide pictures.
  */
 
 /** The seven states of a slide's picture. `none`: no record, or not scanned yet. */
@@ -325,36 +325,6 @@ export function resetBake(): void {
   useBake.setState(initial(), true);
 }
 
-// ---- selectors ----
-
-/** The picture of one slide. Never undefined: a slide the store does not hold is `none`. */
-export function pictureOf(s: Pick<BakeStore, 'slides'>, presentationId: string, slideId: string): SlideBake {
-  return (
-    s.slides[bakeId(presentationId, slideId)] ?? { presentationId, slideId, kind: 'slide', state: 'none' }
-  );
-}
-
-export type BakeProgress = { total: number; done: number; making: number; queued: number; failed: number };
-
-/**
- * "5 of 12" over the slides that have a record, of the presentations named (all when omitted): `total` counts the
- * entries whose state is not `none`, `done` the ready ones.
- */
-export function progressOf(s: Pick<BakeStore, 'slides'>, ids?: readonly string[]): BakeProgress {
-  const want = ids ? new Set(ids) : undefined;
-  const p: BakeProgress = { total: 0, done: 0, making: 0, queued: 0, failed: 0 };
-  for (const [id, e] of Object.entries(s.slides)) {
-    if (!countsAsSlide(id) || e.state === 'none') continue;
-    if (want && !want.has(e.presentationId)) continue;
-    p.total++;
-    if (e.state === 'ready') p.done++;
-    else if (e.state === 'making') p.making++;
-    else if (e.state === 'queued') p.queued++;
-    else if (e.state === 'failed') p.failed++;
-  }
-  return p;
-}
-
 // ---- reasons ----
 
 /** What the hub keeps of a failure: one line of at most this many characters (apps/hub routes: 1 to 200). */
@@ -385,11 +355,6 @@ const FIX: Record<BakeCode, BakeFix> = {
   profile: 'ordo',
   kind: 'ordo',
 };
-
-/** The fix class of a code. */
-export function fixOf(code: BakeCode): BakeFix {
-  return FIX[code];
-}
 
 const CODES: ReadonlySet<string> = new Set(BAKE_CODES);
 

@@ -1,7 +1,7 @@
 /**
  * What this hub's server tools allow (design/27 M9 "LibreOffice optional"; the hub's `GET /capabilities`):
  * the import screen, the import card and the editor's PowerPoint card offer only what works. LibreOffice is
- * optional on the hub, so 'Pictures (LibreOffice)', LibreOffice reference pictures ('Show original') and the
+ * optional on the hub, so 'Pictures (LibreOffice)', LibreOffice reference pictures ('Compare with PowerPoint') and the
  * LibreOffice art of what ordo cannot draw may be missing; PDF import and PowerPoint's own PDF as reference
  * pictures need poppler-utils.
  *

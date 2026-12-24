@@ -68,7 +68,7 @@ describe('performance and fonts in the diagnostics view', () => {
     // GPU memory is shown against its budget, never in amber (no alarm: a fixed allocation).
     expect(a).toContain('<td>412.4 MB');
     expect(a).toContain('(≤ 400 MB)');
-    expect(a).toContain('1 character(s) without a font');
+    expect(a).toContain('1 character without a font');
     // Q105.d: a 4K screen's alarm is a note here (the figure cell stays amber), never a top-bar alarm
     expect(a).toContain('data-issue="upload" data-level="note"');
     expect(a).toContain('<span>This computer is slow to send new slides');

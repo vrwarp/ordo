@@ -81,11 +81,7 @@ function bandLines(img: Pixels): number {
 }
 
 async function inDrawer(page: Page, tab: 'Slide' | 'Presentation') {
-  await page
-    .getByRole('group', { name: 'Inspector panels' })
-    .first()
-    .getByRole('button', { name: tab })
-    .click();
+  await page.getByRole('group', { name: 'Panels' }).first().getByRole('button', { name: tab }).click();
 }
 
 test('Split reveal, Convert to song and the bilingual band, end to end', async ({ page, context }) => {

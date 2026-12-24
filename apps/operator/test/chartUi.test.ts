@@ -2,7 +2,7 @@
  * Track K's editor surfaces (spec-K D6), server-rendered: the Chart insert entry (last in the registry, so the island,
  * the coarse Insert panel and the Ctrl/Cmd+K palette all list it) only with `CHART_ON` (injected both ways), the chart
  * gallery's five tiles, the Object panel's Chart section in place of the shape fields for a chart shape (and the
- * 0.14.0 shape section with charts off), the data grid's markup (series header, category column, + Row, + Series,
+ * 0.14.0 shape section with charts off), the data grid's markup (series header, category column, Add row, Add series,
  * removal, everything disabled under the lock) and the post-insert focus section. Red first.
  */
 import { DEFAULT_THEME, Presentation, Slide as SlideSchema, type SlideObject } from '@ordo/domain';
@@ -156,8 +156,8 @@ describe('the data grid', () => {
     expect(m).toContain('value="Series 1"');
     for (const c of ['First', 'Second', 'Third']) expect(m).toContain(`value="${c}"`);
     expect(m).toContain('value="7"');
-    expect(m).toContain('+ Row');
-    expect(m).toContain('+ Series');
+    expect(m).toContain('Add row');
+    expect(m).toContain('Add series');
     expect(m).toContain('Remove row 1');
     expect(m).toContain('data-cell="1:1"');
     expect(m).toContain('inputMode="decimal"');
@@ -192,6 +192,6 @@ describe('the data grid', () => {
     const inputs = [...m.matchAll(/<input[^>]*>/g)].map((x) => x[0]);
     expect(inputs.length).toBeGreaterThan(4);
     for (const i of inputs) expect(i).toContain('disabled');
-    expect(m).toMatch(/<button[^>]*disabled[^>]*>\+ Row/);
+    expect(m).toMatch(/<button[^>]*disabled[^>]*>(<svg.*?<\/svg>)? ?Add row/);
   });
 });

@@ -16,7 +16,7 @@ import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import type { Controller } from './controller.ts';
 import { log } from './log.ts';
-import { launchedEarlier, markLaunched } from './reacquire.ts';
+import { launchedEarlier, markLaunched, missingHandles } from './reacquire.ts';
 
 type ScreenDetailed = ScreenInfo & { availLeft?: number; availTop?: number };
 type WindowWithScreens = Window & {
@@ -35,6 +35,7 @@ function readSimulated(): boolean {
 export type LaunchStore = {
   /** Outputs that opened on the primary screen because their saved screen was not found. */
   unmatched: Placement[];
+  /** The displays of this computer, as last found (only this one without the browser's permission). */
   screens: ScreenInfo[];
   open: Record<string, boolean>;
   busy: boolean;
@@ -61,19 +62,36 @@ export const useLaunch = create<LaunchStore>((set) => ({
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** What Launch outputs says when pressed before the library (and so the outputs) has loaded. */
+/** What Launch says when pressed before the library (and so the screens) has loaded. */
 export const LAUNCH_LOADING_TEXT =
-  'The library is still loading, so ordo does not know the outputs yet. Press Launch outputs again in a moment.';
+  'The library is still loading, so ordo does not know the screens yet. Press Launch again in a moment.';
 /**
  * What it says when the library could not be loaded at all: the hub did not answer and this computer has no
  * saved copy. The library loads again when the hub connects (core/engine.ts, on welcome).
  */
 export const LAUNCH_UNLOADED_TEXT =
-  "Can't load the library: ordo did not answer, and this computer has no saved copy, so the outputs are not known. Press Launch outputs again once ordo is connected.";
+  "Can't load the library: ordo did not answer, and this computer has no saved copy, so the screens are not known. Press Launch again once ordo is connected.";
+export const LAUNCH_ALL_OFF_TEXT = 'Every screen is turned off. Turn one on in Settings → Screens.';
 
-/** Opens, tracks and relaunches the output and stage windows (design/15, Launching outputs). */
+/** Whether an address shows the same output page (the page itself may add to its query, as the lectern view does). */
+function samePage(at: string, url: string): boolean {
+  try {
+    const a = new URL(at);
+    const b = new URL(url);
+    const same = (k: string) => a.searchParams.get(k) === b.searchParams.get(k);
+    return (
+      a.origin === b.origin && a.pathname === b.pathname && same('output') && same('token') && same('out')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Opens, tracks and relaunches the screens' windows (design/15, Launching screens). */
 export class OutputWindows {
   private windows = new Map<string, Window>();
+  /** The address each window was opened with; none for one taken back by its name. */
+  private urls = new Map<string, string>();
   private watch?: ReturnType<typeof setInterval>;
   readonly probeTracker: LocalWindowTracker;
 
@@ -152,8 +170,7 @@ export class OutputWindows {
             setTimeout(() => reject(new Error('permission prompt pending')), 4000),
           ),
         ]);
-        useLaunch.setState({ permission: 'granted' });
-        return d.screens.map((s) => ({
+        const screens = d.screens.map((s) => ({
           label: s.label,
           left: s.left ?? s.availLeft ?? 0,
           top: s.top ?? s.availTop ?? 0,
@@ -161,6 +178,8 @@ export class OutputWindows {
           height: s.height,
           isPrimary: s.isPrimary,
         }));
+        useLaunch.setState({ permission: 'granted', screens });
+        return screens;
       } catch (e) {
         log('warn', `getScreenDetails: ${String(e)}`);
         useLaunch.setState({ permission: 'denied' });
@@ -179,8 +198,30 @@ export class OutputWindows {
     ];
   }
 
-  /** Launch every enabled output on its remembered screen. Must run inside a user gesture. */
+  /**
+   * Launch: open every enabled output that has no window yet, on its remembered display. A window that is
+   * open and shows its page is only brought to the front, so pressing Launch again never blacks a screen
+   * (Relaunch is what loads them again). Must run inside a user gesture.
+   */
   async launch(): Promise<void> {
+    await this.openAll(true);
+  }
+
+  /**
+   * After a reload of this tab during a service: take the windows this browser session opened back by name,
+   * so Launch leaves them as they are.
+   */
+  private async takeBack(): Promise<void> {
+    if (!launchedEarlier()) return;
+    const { ids } = missingHandles();
+    if (!ids.length) return;
+    await sleep(0); // off the click's own dispatch, as in relaunch()
+    const found = this.canProbe ? await this.probeLocal(ids, 40) : new Set(ids);
+    // The blank window a name without a window opened closes first, or it would take the new page with it.
+    if (this.reacquire(found) < found.size) await sleep(100);
+  }
+
+  private async openAll(keep: boolean): Promise<void> {
     const isSim = useLaunch.getState().simulated;
     // An edit-profile device (an iPad) has no screens to put outputs on, unless simulating windows.
     if (this.ctl.role !== 'operate' && !isSim) return;
@@ -194,15 +235,24 @@ export class OutputWindows {
         // that none are configured (a Launch pressed as the live view appears, seen on a loaded machine). Once
         // the core has tried both and has neither, say that, not that it is still loading.
         const lib = useLibrary.getState();
-        if (lib.loaded) toast('No outputs configured. Add outputs in Settings → Outputs.', 'warn');
+        if (lib.loaded) toast('No screens yet. Add one in Settings → Screens.', 'warn');
         else if (lib.attempted) toast(LAUNCH_UNLOADED_TEXT, 'warn');
         else toast(LAUNCH_LOADING_TEXT, 'info');
         return;
       }
+      if (keep) await this.takeBack();
       const screens = await this.screens();
       const plan = planLaunch(outputs, screens);
-      let idx = 0;
-      for (const p of plan) this.openOne(p.output, p.screen, idx++);
+      if (!plan.length) {
+        toast(LAUNCH_ALL_OFF_TEXT, 'warn');
+        return;
+      }
+      let opened = 0;
+      let kept = 0;
+      plan.forEach((p, i) => {
+        if (this.focusOpen(p.output)) kept++;
+        else if (this.openOne(p.output, p.screen, i)) opened++;
+      });
       const updates = placementUpdates(plan);
       if (updates.length) {
         const byId = new Map(updates.map((o) => [o.id, o]));
@@ -213,17 +263,11 @@ export class OutputWindows {
       }
       const unmatched = plan.filter((p) => !p.matched);
       useLaunch.setState({ unmatched, screens });
-      log('info', `launched ${plan.length} windows (${unmatched.length} need placement)`);
-      if (plan.length) {
-        markLaunched(true);
-        if (!isSim) {
-          toast(
-            'Outputs launched. If a window did not enter full screen automatically, click anywhere on it to full screen.',
-            'info',
-            5000,
-          );
-        }
-      }
+      log('info', `launched ${opened} windows, ${kept} already open (${unmatched.length} need placement)`);
+      if (opened || kept) markLaunched(true);
+      if (opened && !isSim) toast('If a screen is not full screen, click it once.', 'info', 5000);
+      else if (kept === plan.length)
+        toast(kept === 1 ? 'The screen is already open.' : 'Every screen is already open.', 'info');
     } finally {
       useLaunch.setState({ busy: false });
       this.refreshOpen();
@@ -231,11 +275,12 @@ export class OutputWindows {
   }
 
   /**
-   * Close every window, wait 500 ms, reopen (prd/02 Relaunch outputs). Windows this page did not open
+   * Close every window, wait 500 ms, reopen (prd/02 "Relaunch screens"). Windows this page did not open
    * (an earlier tab's) are first re-acquired by name so they can be closed; when that fails the user is
    * told, and opening by name still navigates the existing window of that name.
    */
   async relaunch(): Promise<void> {
+    if (useLaunch.getState().busy) return;
     // Off the click's own dispatch: opening and closing probe windows (reacquire) inside the input event
     // can leave Chromium's input pipeline waiting (an automated click never completes). Still within the
     // gesture's transient activation, so window.open keeps working.
@@ -255,14 +300,14 @@ export class OutputWindows {
       log('info', `relaunch: re-acquired ${n} of ${before.length} windows without a handle`);
       if (still.length)
         toast(
-          `Relaunch: ${still.length} output window${still.length === 1 ? '' : 's'} could not be reached from this tab (${still.map((o) => o.name).join(', ')}): opened by another tab or another computer. Opening new windows; the old ones close themselves once the new ones connect to the hub.`,
+          `${still.length} screen${still.length === 1 ? '' : 's'} could not be reached from this tab (${still.map((o) => o.name).join(', ')}): opened by another tab or another computer. Opening new windows; the old ones close themselves once the new ones connect to the hub.`,
           'warn',
           12_000,
         );
     }
     this.closeAll();
     await sleep(500);
-    await this.launch();
+    await this.openAll(false);
   }
 
   /** Enabled outputs this page holds no WindowProxy for. */
@@ -270,21 +315,43 @@ export class OutputWindows {
     return settings().outputs.filter((o) => o.enabled && !!o.token && !this.windows.has(o.id));
   }
 
+  /** Bring an output's window to the front when it is open and shows its page; null when it has to be loaded. */
+  private focusOpen(o: Output): Window | null {
+    const w = this.windows.get(o.id);
+    const url = this.urlFor(o);
+    if (!w || w.closed || !url) return null;
+    let at = this.urls.get(o.id);
+    try {
+      at = w.location.href;
+    } catch {
+      // Another origin (domain mode): the address it was opened with has to do. On this origin a page that
+      // cannot be read is the browser's own error page.
+      if (!appEnv().domain) return null;
+    }
+    if (at && !samePage(at, url)) return null;
+    w.focus();
+    return w;
+  }
+
+  /** Open one output's window, or bring it to the front when it is open already. */
   openOne(o: Output, screen: ScreenInfo, index = 0): Window | null {
+    const held = this.focusOpen(o);
+    if (held) return held;
     this.ensureBroadcastRelays();
     const url = this.urlFor(o);
     if (!url) {
-      toast(`${o.name}: no token. Rotate its token in Settings → Outputs.`, 'error');
+      toast(`${o.name}: it has no link. Reset its link in Settings → Screens.`, 'error');
       return null;
     }
     const isSim = useLaunch.getState().simulated;
     const feats = isSim ? simulatedWindowFeatures(index, screen) : windowFeatures(screen);
     const w = window.open(url, windowName(o.id), feats);
     if (!w) {
-      toast(`Browser blocked the window for ${o.name}. Allow pop-ups for this site.`, 'error', 10000);
+      toast(`The browser blocked the window for ${o.name}. Allow pop-ups for this site.`, 'error', 10000);
       return null;
     }
     this.windows.set(o.id, w);
+    this.urls.set(o.id, url);
     this.ctl.core.attachWindow(o.id, w, originOf(url));
     try {
       w.focus();
@@ -353,6 +420,7 @@ export class OutputWindows {
       /* gone */
     }
     this.windows.delete(id);
+    this.urls.delete(id);
     this.ctl.core.detachWindow(id);
   }
 
@@ -398,6 +466,7 @@ export class OutputWindows {
         continue;
       }
       this.windows.set(o.id, w);
+      this.urls.delete(o.id);
       this.ctl.core.attachWindow(o.id, w, originOf(url));
       n++;
     }

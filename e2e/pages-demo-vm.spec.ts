@@ -226,7 +226,7 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
   await page
     .locator('input[type=file][accept*=".zip"]')
     .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
-  await expect(page.getByText(/^done$/).first()).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText(/^Done$/).first()).toBeVisible({ timeout: 180_000 });
   await page.evaluate(() => {
     location.hash = '#/library';
   });
@@ -257,7 +257,7 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
       { timeout: 180_000 },
     )
     .toBe('live');
-  await page.getByRole('button', { name: 'Launch outputs' }).click();
+  await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
   const outs = () => context.pages().filter((p) => !p.isClosed() && p.url().includes('/ordo/output/'));
   await expect.poll(() => outs().length, { timeout: 30_000 }).toBe(1);
   const out = outs()[0]!;
@@ -387,7 +387,7 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
       location.hash = '#/live';
     });
     await expect(page.locator('[data-degraded]')).toContainText('no picture yet', { timeout: 30_000 });
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     await expect.poll(() => outs().length, { timeout: 30_000 }).toBe(1);
     const heavyOut = outs()[0]!;
     const outErrors: string[] = [];

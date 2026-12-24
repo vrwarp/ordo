@@ -18,6 +18,7 @@ import fc from 'fast-check';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import * as actions from '../src/views/editor/actions.ts';
 import {
   currentObjects,
@@ -33,9 +34,9 @@ import {
   GroupNoteView,
   LockedNote,
   ObjectBoxView,
-  objectLabel,
   withAspect,
 } from '../src/views/editor/GroupPanel.tsx';
+import { objectLabel } from '../src/views/editor/objectName.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { getSlide, type ZOrder } from '../src/views/editor/ops.ts';
 import {
@@ -671,13 +672,13 @@ describe('the Object panel on a selection', () => {
   it('names objects by kind and text', () => {
     expect(objectLabel(pairText())).toBe('Text “Coffee after the service”');
     expect(objectLabel({ ...pairText(), text: '  ' })).toBe('Text (empty)');
-    expect(objectLabel(pairShape())).toBe('Shape (rectangle)');
-    expect(objectLabel(art())).toBe('PowerPoint art');
+    expect(objectLabel(pairShape())).toBe('Rounded rectangle');
+    expect(objectLabel(art())).toBe('Picture (from PowerPoint)');
     expect(objectLabel(photo())).toBe('Picture');
     // In a sentence only the kind word is lowercased: the volunteer's text keeps its letters.
     expect(objectLabel(pairText(), { inSentence: true })).toBe('text “Coffee after the service”');
-    expect(objectLabel(art(), { inSentence: true })).toBe('PowerPoint art');
-    expect(objectLabel(pairShape(), { inSentence: true })).toBe('shape (rectangle)');
+    expect(objectLabel(art(), { inSentence: true })).toBe('picture (from PowerPoint)');
+    expect(objectLabel(pairShape(), { inSentence: true })).toBe('rounded rectangle');
   });
 
   it('the group note: what moves together, Select one (Alt-click), Ungroup', () => {
@@ -693,7 +694,7 @@ describe('the Object panel on a selection', () => {
       }),
     );
     expect(text(html)).toContain('2 objects selected, a group from PowerPoint');
-    expect(text(html)).toContain('Alt-click an object (a long press on touch)');
+    expect(html).toMatch(/title="[^"]*Alt-click an object \(a long press on touch\)/);
     expect(html).toMatch(/<label class="field"><span>Select one<\/span><select/);
     expect(html).toContain('<option value="tx" selected="">Text “Coffee after the service”</option>');
     expect(inputs(html).find((b) => b.startsWith('<button'))).not.toContain('disabled');
@@ -713,7 +714,7 @@ describe('the Object panel on a selection', () => {
       }),
     );
     expect(text(one)).toContain('one of a group of 2 objects');
-    expect(text(one)).toContain('Select the group');
+    expect(text(one)).toContain('Select the group (2)');
     expect(inputs(one)[1]).toContain('disabled');
     const gathered = renderToStaticMarkup(
       createElement(GroupNoteView, {
@@ -726,7 +727,7 @@ describe('the Object panel on a selection', () => {
         onUngroup: noop,
       }),
     );
-    expect(text(gathered)).toContain('2 objects selected:');
+    expect(text(gathered)).toContain('2 objects selected.');
     expect(text(gathered)).not.toContain('Ungroup');
     const alone = createElement(GroupNoteView, {
       primary: photo(),
@@ -740,7 +741,7 @@ describe('the Object panel on a selection', () => {
     expect(renderToStaticMarkup(alone)).toBe('');
   });
 
-  it("the box editors: a locked object's has no Rotation, art keeps its aspect, a group's has Turn by", () => {
+  it("the box editors: a locked object's has no Rotation, art keeps its aspect, a group's has Rotate by", () => {
     const free = renderToStaticMarkup(
       createElement(ObjectBoxView, { o: photo(), readOnly: false, onChange: noop }),
     );
@@ -750,6 +751,11 @@ describe('the Object panel on a selection', () => {
     );
     expect(text(locked)).not.toContain('Rotation');
     expect(locked).not.toContain('disabled');
+    // A table does not turn on the canvas, so its panel offers no Rotation either.
+    const table = { ...pairShape(), table: m9Table() } as SlideObject;
+    expect(
+      text(renderToStaticMarkup(createElement(ObjectBoxView, { o: table, readOnly: false, onChange: noop }))),
+    ).not.toContain('Rotation');
     expect(withAspect(B(0, 0, 600, 300), B(0, 0, 300, 300))).toEqual(B(0, 0, 300, 150));
     expect(withAspect(B(0, 0, 600, 300), B(0, 0, 600, 600))).toEqual(B(0, 0, 1200, 600));
     expect(withAspect(B(0, 0, 600, 300), B(9, 9, 600, 300))).toEqual(B(9, 9, 600, 300));
@@ -761,7 +767,7 @@ describe('the Object panel on a selection', () => {
         onChange: noop,
       }),
     );
-    expect(text(group)).toContain('Turn by');
+    expect(text(group)).toContain('Rotate by');
     expect(text(group)).not.toContain('Rotation');
     expect(group).toContain('value="300"');
     const noTurn = renderToStaticMarkup(
@@ -772,7 +778,7 @@ describe('the Object panel on a selection', () => {
         onChange: noop,
       }),
     );
-    expect(text(noTurn)).not.toContain('Turn by');
+    expect(text(noTurn)).not.toContain('Rotate by');
     expect(noTurn).toMatch(/^<fieldset disabled=""/);
   });
 
@@ -834,14 +840,24 @@ describe('the Object panel on a selection', () => {
     expect(html).not.toContain('data-group-note');
     expect(html.match(/<textarea[^>]*>/)![0]).not.toContain('disabled');
     expect(text(html)).toContain('Rotation');
-    // UnifiedTypography operates in 'Whole Box' scope by default (editable even with a collapsed caret),
-    // while ParagraphStrip's Level − and Indent − wait for a level or an indent to take away; the object's
-    // own fields are all editable.
+    // UnifiedTypography operates in 'Whole box' scope by default (editable even with a collapsed caret),
+    // what only characters have waits for a selection, and ParagraphStrip's Decrease level and Decrease indent for a level or an
+    // indent to take away; the object's own fields are all editable.
     const strip = html.indexOf('aria-label="Paragraph"');
-    const fields = html.slice(0, strip) + html.slice(html.indexOf('<section>', strip));
-    expect(html).toContain('Whole Box');
+    const chars = /<details class="ed-collapsible"><summary>More for selected characters.*?<\/details>/s;
+    const fields = (html.slice(0, strip) + html.slice(html.indexOf('<section>', strip))).replace(chars, '');
+    expect(html).toContain('Whole box');
     expect(fields).not.toMatch(/<fieldset[^>]*disabled/);
-    expect(inputs(fields).filter((i) => i.includes('disabled'))).toEqual([]);
+    const off = inputs(fields).filter((i) => i.includes('disabled'));
+    const names = off.map((i) => /aria-label="([^"]*)"/.exec(i)?.[1] ?? /title="([^"]*)"/.exec(i)?.[1] ?? '');
+    expect(names).toEqual([
+      'Select some characters first',
+      'Strikethrough',
+      'Superscript',
+      'Subscript',
+      'Highlight color',
+      '', // the highlight's value, a button named by its word
+    ]);
     // The live lock still makes everything read-only, the box included.
     const live = renderToStaticMarkup(
       panel015(createElement(ObjectPanel, { o: pairText(), readOnly: true })),

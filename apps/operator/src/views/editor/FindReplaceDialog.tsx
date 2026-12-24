@@ -1,5 +1,6 @@
 import { type Presentation, slideContent } from '@ordo/domain';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Icon } from '../../components/Icons.tsx';
 import { findAndReplace } from './actions.ts';
 import { composing } from './editorKeys.ts';
 import { getSlide } from './ops.ts';
@@ -13,12 +14,20 @@ import {
   useEditor,
 } from './editorStore.ts';
 import { type FindOptions, findText, type TextMatch } from './ops/slides.ts';
+import { scriptTarget } from './songScript.ts';
 
 /*
- * Non-modal floating 'Find & replace' bar (Ctrl+F): floats cleanly in the top-right of the editor without
- * blocking the slide stage, stepping through matches (`↑` / `↓`) and highlighting matched words live on
- * `SlideCanvas`, then replacing all in one undo step (`findReplace`).
+ * The non-modal 'Find and replace' card (Ctrl+F) at the top right of the editor: typing and stepping through the
+ * matches (the arrows, Enter) open each match's slide and highlight its words, a match's row opens it for editing, and
+ * Replace all is one undo step (`findReplace`).
  */
+
+/** What the card holds; its parent keeps it, so it survives a change of the editor's view. */
+export type FindQuery = { find: string; repl: string; opts: FindOptions };
+export const NO_QUERY: FindQuery = { find: '', repl: '', opts: {} };
+
+/** What the editor shows beside the card: the slide canvas, a song's Lyric Script or the Speaker Notes view. */
+export type FindView = 'canvas' | 'script' | 'notes';
 
 /** The matches the dialog lists at most (the count above the list stays exact up to `COUNT_LIMIT`). */
 export const LIST_LIMIT = 200;
@@ -163,6 +172,8 @@ export type FindReplaceViewProps = {
   activeIndex?: number;
   /** After Replace all: what was replaced. */
   done?: string;
+  /** Where the card looks, when the view beside it could say otherwise. */
+  scope?: string;
   readOnly: boolean;
   onFind: (v: string) => void;
   onRepl: (v: string) => void;
@@ -218,12 +229,12 @@ export function FindReplaceView(props: FindReplaceViewProps) {
               }
             }}
           >
-            ↑
+            <Icon name="arrowUp" size={13} />
           </button>
           <button
             type="button"
             className="small ghost"
-            aria-label="Find Next"
+            aria-label="Next match"
             title="Next match (Enter)"
             disabled={!props.rows.length}
             onClick={() => {
@@ -231,7 +242,7 @@ export function FindReplaceView(props: FindReplaceViewProps) {
               else if (props.rows[0]) props.onGo(props.rows[0], 0);
             }}
           >
-            ↓
+            <Icon name="arrowDown" size={13} />
           </button>
           <button
             type="button"
@@ -240,7 +251,7 @@ export function FindReplaceView(props: FindReplaceViewProps) {
             title="Close (Esc)"
             onClick={props.onClose}
           >
-            ✕
+            <Icon name="close" size={13} />
           </button>
         </div>
       </div>
@@ -253,7 +264,7 @@ export function FindReplaceView(props: FindReplaceViewProps) {
             value={props.find}
             autoFocus
             spellCheck={false}
-            placeholder="Search deck text…"
+            placeholder="Search the slides…"
             onChange={(e) => props.onFind(e.target.value)}
             onKeyDown={(e) => {
               // Enter that confirms an input method's candidate is not 'next match'.
@@ -273,7 +284,6 @@ export function FindReplaceView(props: FindReplaceViewProps) {
             value={props.repl}
             spellCheck={false}
             disabled={props.readOnly}
-            placeholder="Replacement…"
             onChange={(e) => props.onRepl(e.target.value)}
             data-replace-input
           />
@@ -316,6 +326,7 @@ export function FindReplaceView(props: FindReplaceViewProps) {
         <span id={`${id}-count`} role="status" aria-live="polite" className="small muted" data-find-count>
           {props.summary}
         </span>
+        {props.scope && <span className="small muted">{props.scope}</span>}
 
         {props.done && (
           <div className="banner small" role="status" data-find-done>
@@ -340,6 +351,7 @@ export function FindReplaceView(props: FindReplaceViewProps) {
                   type="button"
                   className="small ghost"
                   aria-label={`Open slide ${r.slide}: ${r.before}${r.match}${r.after}`}
+                  title="Open the slide with these words selected"
                   onClick={() => props.onGo(r, idx)}
                 >
                   Slide {r.slide}
@@ -373,11 +385,10 @@ export function FindReplaceView(props: FindReplaceViewProps) {
 }
 
 /**
- * A match row's click (or ↑/↓ and Enter in the card): its slide opens and the match is selected. Where the
- * volunteer can edit it (not live-locked, a box the canvas draws and does not lock), inline editing starts on
- * the canvas with the match selected, so what is typed or deleted next shows there; before, the focus went
- * to the canvas-first editor's hidden text field and edited the match with no caret on screen. Otherwise
- * the match is only highlighted. Whether inline editing started.
+ * A match row's click on the canvas: its slide opens and the match is selected. Where the volunteer can edit it (not
+ * live-locked, a box the canvas draws and does not lock), inline editing starts with the match selected, so what is
+ * typed or deleted next shows there. Otherwise the match is only highlighted, as stepping through the matches with
+ * the arrows and Enter does (the focus stays in the card). Whether inline editing started.
  */
 export function goToMatch(r: FindRow, readOnly: boolean): boolean {
   selectSlide(r.slideId);
@@ -400,14 +411,42 @@ export function goToMatch(r: FindRow, readOnly: boolean): boolean {
 }
 
 /**
- * Floating non-modal Find & Replace bound to the editor: highlights matches live on `SlideCanvas` as you
- * type or step through matches without blocking the stage.
+ * A match row's click in the Lyric Script: its slide opens, and where the match is in the words the script shows, the
+ * slide's field takes the focus with the match selected. Whether it did.
  */
-export function FindReplaceDialog({ readOnly, onClose }: { readOnly: boolean; onClose: () => void }) {
+export function goToMatchInScript(r: FindRow): boolean {
+  selectSlide(r.slideId);
+  const st = useEditor.getState();
+  const slide = st.draft && getSlide(st.draft, r.slideId);
+  if (!slide || r.cell !== undefined || scriptTarget(slide)?.id !== r.objectId) return false;
+  const field = document.querySelector<HTMLTextAreaElement>(
+    `textarea[data-reflow-slide="${CSS.escape(r.slideId)}"]`,
+  );
+  if (!field) return false;
+  field.focus();
+  field.setSelectionRange(r.start, r.end);
+  return true;
+}
+
+/**
+ * The card bound to the editor. The Lyric Script and the Speaker Notes view do not show the canvas: a match opens its
+ * slide there, and nothing is selected or typed into behind them.
+ */
+export function FindReplaceDialog({
+  readOnly,
+  query,
+  onQuery,
+  view,
+  onClose,
+}: {
+  readOnly: boolean;
+  query: FindQuery;
+  onQuery: (q: FindQuery) => void;
+  view: FindView;
+  onClose: () => void;
+}) {
   const draft = useEditor((s) => s.draft);
-  const [find, setFind] = useState('');
-  const [repl, setRepl] = useState('');
-  const [opts, setOpts] = useState<FindOptions>({});
+  const { find, repl, opts } = query;
   const [activeIdx, setActiveIdx] = useState(0);
   const [done, setDone] = useState<string>();
   const back = useRef<Element | null>(null);
@@ -424,36 +463,37 @@ export function FindReplaceDialog({ readOnly, onClose }: { readOnly: boolean; on
   const matches = useMemo(() => (draft ? findText(draft, find, opts, COUNT_LIMIT) : []), [draft, find, opts]);
   const rows = useMemo(() => (draft ? findRows(draft, matches) : []), [draft, matches]);
 
-  const highlightMatchOnStage = (r: FindRow) => {
+  const highlightMatch = (r: FindRow) => {
     selectSlide(r.slideId);
+    if (view !== 'canvas') return;
     if (r.cell === undefined) selectObject(r.objectId);
     else selectCell(r.objectId, r.cell);
     setTextRange({ start: r.start, end: r.end, caret: r.end });
   };
 
-  // Auto-preview the first match live on the stage when typing!
-  // biome-ignore lint/correctness/useExhaustiveDependencies: jump to first match when query changes
+  // Typing shows the first match. A card that opens with words already in it moves nothing.
+  const asked = JSON.stringify([find, !!opts.case, !!opts.wholeWord]);
+  const shown = useRef(asked);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only what is searched for moves to the first match
   useEffect(() => {
+    if (shown.current === asked) return;
+    shown.current = asked;
     setActiveIdx(0);
-    if (rows[0]) {
-      highlightMatchOnStage(rows[0]);
-    }
-  }, [find, opts.case, opts.wholeWord]);
+    if (rows[0]) highlightMatch(rows[0]);
+  }, [asked]);
 
   if (!draft) return null;
 
-  const edit =
-    <T,>(set: (v: T) => void) =>
-    (v: T) => {
-      set(v);
-      setDone(undefined);
-    };
+  const edit = (patch: Partial<FindQuery>) => {
+    onQuery({ ...query, ...patch });
+    setDone(undefined);
+  };
 
   const stepMatch = (delta: -1 | 1) => {
     if (!rows.length) return;
     const next = (activeIdx + delta + rows.length) % rows.length;
     setActiveIdx(next);
-    highlightMatchOnStage(rows[next]!);
+    highlightMatch(rows[next]!);
   };
 
   return (
@@ -466,10 +506,11 @@ export function FindReplaceDialog({ readOnly, onClose }: { readOnly: boolean; on
       summary={matchSummary(find, matches)}
       activeIndex={activeIdx}
       done={done}
+      scope={view === 'notes' ? 'Looks in the words on the slides, not in the notes.' : undefined}
       readOnly={readOnly}
-      onFind={edit(setFind)}
-      onRepl={edit(setRepl)}
-      onOpts={edit(setOpts)}
+      onFind={(v) => edit({ find: v })}
+      onRepl={(v) => edit({ repl: v })}
+      onOpts={(v) => edit({ opts: v })}
       onReplace={() => {
         if (readOnly) return;
         const slides = new Set(matches.map((m) => m.slideId)).size;
@@ -480,8 +521,9 @@ export function FindReplaceDialog({ readOnly, onClose }: { readOnly: boolean; on
       onStep={stepMatch}
       onGo={(r, idx) => {
         if (idx !== undefined) setActiveIdx(idx);
-        // The focus leaves the card for the canvas: closing the card later must not pull it back.
-        if (goToMatch(r, readOnly)) restore.current = false;
+        // The focus leaves the card for the words: closing the card later must not pull it back.
+        if (view === 'notes') selectSlide(r.slideId);
+        else if (view === 'script' ? goToMatchInScript(r) : goToMatch(r, readOnly)) restore.current = false;
       }}
       onClose={onClose}
     />

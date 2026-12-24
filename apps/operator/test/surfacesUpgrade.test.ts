@@ -4,7 +4,7 @@ import { withDefaults } from '../src/core/libraryStore.ts';
 
 /**
  * MIDI after an upgrade (review 2026-11-13): an operator that starts from a library copy cached before MIDI
- * became opt-in reads its surfaces as the hub does, so the pedals start without a click on Enable Web MIDI.
+ * became opt-in reads its surfaces as the hub does, so the pedals start without a click on Turn on MIDI.
  */
 describe('surfaces of a cached library copy', () => {
   const { midiEnabled: _, ...old } = DEFAULT_SURFACES;

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
+import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
 import { useLibrary } from '../../state/library.ts';
 
 /** "Sun 22 Nov · 6 items" (just the count for a plan without a date). */
@@ -12,15 +13,9 @@ function planMeta(p: Playlist): string {
   return p.serviceDate ? t('plans.rowMeta', { date: formatDate(p.serviceDate), items }) : items;
 }
 
-/** The plans, newest service first (the venue PC's order: PlaylistsView). */
+/** The plans in the venue PC's order (PlaylistsView): the next service first, past ones after and marked. */
 function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string | undefined }) {
-  const sorted = useMemo(
-    () =>
-      [...playlists].sort(
-        (a, b) => (b.serviceDate ?? '').localeCompare(a.serviceDate ?? '') || a.name.localeCompare(b.name),
-      ),
-    [playlists],
-  );
+  const sorted = useMemo(() => sortPlaylistsUpcoming(playlists), [playlists]);
   if (!sorted.length)
     return (
       <div className="compact-body" data-compact-plans>
@@ -37,7 +32,11 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
                 <span className="compact-row-title" dir="auto">
                   {p.name}
                 </span>
-                <span className="compact-row-meta">{planMeta(p)}</span>
+                <span className="compact-row-meta">
+                  {p.id !== liveId && isPastServiceDate(p.serviceDate)
+                    ? t('plans.past', { meta: planMeta(p) })
+                    : planMeta(p)}
+                </span>
                 {p.id === liveId && (
                   <span className="compact-live" data-plan-live>
                     <span className="dot red sm" aria-hidden="true" /> {t('plans.live')}
@@ -53,18 +52,13 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
 }
 
 /** One plan: its items in order; a presentation opens its previews. */
-function PlanDetail({ plan, live }: { plan: Playlist; live: boolean }) {
+function PlanDetail({ plan }: { plan: Playlist }) {
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
   const op = useMemo(() => ({ presentation, media }), [presentation, media]);
   const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
   return (
     <div className="compact-body" data-compact-plan>
-      {live && (
-        <p className="compact-banner" data-plan-live role="status">
-          <span className="dot red sm" aria-hidden="true" /> {t('plans.liveBanner')}
-        </p>
-      )}
       <p className="compact-note">{planMeta(plan)}</p>
       {!plan.items.length ? (
         <p className="compact-empty">{t('plans.noItems')}</p>
@@ -117,8 +111,8 @@ function PlanDetail({ plan, live }: { plan: Playlist; live: boolean }) {
 
 /**
  * The Plans tab in P0 (design/28 §2.2; P1's Plans and Plan with readiness replace it): the plans with their date
- * and item count and the one live at the venue marked; a plan's detail lists its items, numbered, and says when
- * it is live (locked until the service ends). Read-only: plans are made and changed on a computer or an iPad.
+ * and item count and the one live at the venue marked; a plan's detail lists its items, numbered (the Live
+ * now strip above says when it runs). Read-only: plans are made and changed on a computer or an iPad.
  */
 export function PlansP0({ id }: { id?: string }) {
   const playlists = useLibrary((s) => s.data.playlists);
@@ -140,5 +134,5 @@ export function PlansP0({ id }: { id?: string }) {
         <p className="compact-empty">{t('plans.missing')}</p>
       </div>
     );
-  return <PlanDetail plan={plan} live={plan.id === liveId} />;
+  return <PlanDetail plan={plan} />;
 }

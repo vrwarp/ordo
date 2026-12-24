@@ -71,8 +71,10 @@ test('outputs leave the fallback bus when the operator tab closes, and a new tab
     // A new operator tab: it holds no handles, says so, and its Relaunch takes the windows over.
     const page2 = await context.newPage();
     await login(page2, op);
-    await expect(page2.locator('[data-fallback-link]')).toHaveText('fallback link 0/2', { timeout: 10_000 });
-    const outs2 = await launchOutputs(page2, context, 2, 'Relaunch');
+    await expect(page2.locator('[data-fallback-link]')).toHaveText('2 screens not reachable: reconnect', {
+      timeout: 10_000,
+    });
+    const outs2 = await launchOutputs(page2, context, 2, 'Relaunch screens');
     // The old windows cannot be reached by name from another tab; the hub tells them they are superseded.
     await expect.poll(() => outs.filter((p) => !p.isClosed()).length, { timeout: 15_000 }).toBe(0);
     await expect(page2.locator('[data-fallback-link]')).toHaveCount(0);

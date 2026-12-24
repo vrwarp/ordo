@@ -13,7 +13,8 @@
  */
 import { Presentation, Slide as SlideSchema, type SlideObject } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFxWriter, writeFx } from '../src/views/editor/Effects.tsx';
+import { writeFx } from '../src/views/editor/Effects.tsx';
+import { createSliderWriter } from '../src/views/editor/sliderWriter.ts';
 import { FX_CONTROLS, fxKey } from '../src/views/editor/effects.ts';
 import { change, openPresentation, selectSlide, undo, useEditor } from '../src/views/editor/editorStore.ts';
 import { setLiveLocked } from '../src/views/editor/lockedWrite.ts';
@@ -91,7 +92,7 @@ function manualFrames() {
 
 /** A Glow size slider's writer (the panel's wiring: the control's key, the gesture's key while dragged). */
 function glowSlider(f: ReturnType<typeof manualFrames>, onWrite?: () => void) {
-  return createFxWriter(
+  return createSliderWriter(
     () => 'r',
     (v, key) => {
       onWrite?.();
@@ -207,12 +208,12 @@ describe('each Options control has its own undo key', () => {
   });
   it('Softness then Distance within 800 ms are two undo steps', () => {
     const f = manualFrames();
-    const soft = createFxWriter(
+    const soft = createSliderWriter(
       () => 'r',
       (v, key) => writeFx(set, 'shadow', { ...obj().shadow!, blur: v }, key),
       { schedule: f.schedule, undoKey: fxKey('r', 'shadow', 'softness') },
     );
-    const dist = createFxWriter(
+    const dist = createSliderWriter(
       () => 'r',
       (v, key) => writeFx(set, 'shadow', { ...obj().shadow!, dx: v, dy: v }, key),
       { schedule: f.schedule, undoKey: fxKey('r', 'shadow', 'distance') },

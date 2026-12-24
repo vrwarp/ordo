@@ -73,6 +73,7 @@ export async function preloadEditorParts(): Promise<void> {
 registerBarAction({
   id: 'crop-to-shape',
   kind: 'picture',
+  group: 'main',
   order: 100,
   Component: function CropToShapeSlot(c: ObjectBarContext) {
     return useEditorTools().shapes ? <PictureBarCropToShape {...c} /> : null;
@@ -81,6 +82,7 @@ registerBarAction({
 registerBarAction({
   id: 'bend',
   kind: 'text',
+  group: 'look',
   order: 100,
   Component: function BendSlot(c: ObjectBarContext) {
     const t = useEditorTools();
@@ -93,6 +95,7 @@ registerBarAction({
 registerBarAction({
   id: 'effects',
   kind: 'text',
+  group: 'look',
   order: 300,
   Component: function TextEffectsSlot(c: ObjectBarContext) {
     const t = useEditorTools();
@@ -105,5 +108,5 @@ registerBarAction({
 function EffectsSlot(c: ObjectBarContext) {
   return useEditorTools().effects ? <EffectsBarAction {...c} /> : null;
 }
-registerBarAction({ id: 'effects', kind: 'shape', order: 300, Component: EffectsSlot });
-registerBarAction({ id: 'effects', kind: 'picture', order: 300, Component: EffectsSlot });
+registerBarAction({ id: 'effects', kind: 'shape', group: 'look', order: 300, Component: EffectsSlot });
+registerBarAction({ id: 'effects', kind: 'picture', group: 'look', order: 300, Component: EffectsSlot });

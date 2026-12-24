@@ -1,7 +1,6 @@
 import type { Rgba } from '@ordo/domain';
 import type { ReactNode } from 'react';
 import { ColorPill } from './ColorPicker.tsx';
-import type { ColorSwatch } from './colorMath.ts';
 import { Field } from './fields.tsx';
 
 /**
@@ -9,22 +8,19 @@ import { Field } from './fields.tsx';
  * paint stops, colour maths and deck swatches, which the number and text fields of every dialog do not need
  * (design/28 §3.1 "Code split").
  */
-export function ColorField(props: {
-  label?: ReactNode;
-  value: Rgba;
-  onChange: (c: Rgba) => void;
-  alpha?: boolean;
-  disabled?: boolean;
-  swatches?: readonly ColorSwatch[];
-}) {
+export function ColorField(props: { label?: ReactNode; value: Rgba; onChange: (c: Rgba) => void }) {
   const el = (
     <ColorPill
       value={props.value}
       onChange={props.onChange}
-      alpha={props.alpha}
-      disabled={props.disabled}
-      swatches={props.swatches}
+      ariaLabel={typeof props.label === 'string' ? props.label : undefined}
     />
   );
-  return props.label ? <Field label={props.label}>{el}</Field> : el;
+  return props.label ? (
+    <Field group label={props.label}>
+      {el}
+    </Field>
+  ) : (
+    el
+  );
 }

@@ -1,22 +1,25 @@
 import type { SlideObject } from '@ordo/domain';
 import { useState } from 'react';
-import { ColorPill, PaintPill, type PaintValue } from '../../components/ColorPicker.tsx';
+import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
+import { fmtShortcut } from '../../components/ContextMenu.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import {
   alignSelection,
-  deleteSelection,
-  duplicateSelection,
+  groupCommandFor,
+  groupSelection,
   pictureToBackground,
-  reorderSelection,
   replacePictureWith,
   ungroupSelection,
-  groupSelection,
-  groupCommandFor,
 } from './actions.ts';
+import { useLibrary } from '../../state/library.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
+import { BarGroup } from './BarGroup.tsx';
 import { endCrop, startCrop, useCropMode } from './CropControl.tsx';
-import { change, useEditor } from './editorStore.ts';
-import { geomInfo, shapeName, withDash, withFill, withGradient } from './ObjectShapeFields.tsx';
+import { change, openChartGrid, useEditor } from './editorStore.ts';
+import { loops, replaceVideo, setPlay } from './mediaOps.ts';
+import { ObjectActions } from './ObjectActions.tsx';
+import { LOCKED_LABEL, objectName, shapeName } from './objectName.ts';
+import { DASHES, DashSample, geomInfo, OutlinePill, ShapeFillPill, withDash } from './ObjectShapeFields.tsx';
 import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
 import { hasGroup, isLocked } from './ops/group.ts';
 import { useEditorTools } from './editorTools.ts';
@@ -34,30 +37,34 @@ import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
 // Tracks S, W and E register `Crop to shape ▾`, `Bend ▾` and `Effects ▾` on the bars (bar slot registry) in
 // editorParts.tsx, imported above; each action's module loads on first use.
 
-export { type ContrastMode, contrastChoice } from './TextControls.tsx';
-
-/** The multi-selection bar's Align menu: where, what it says, its accessible name. */
-const ALIGN_ITEMS: readonly [AlignTo, string, string][] = [
-  ['left', 'Align left', 'Align left'],
-  ['cx', 'Center horizontally', 'Center horizontally'],
-  ['right', 'Align right', 'Align right'],
-  ['top', 'Align top', 'Align top'],
-  ['cy', 'Center vertically', 'Center vertically'],
-  ['bottom', 'Align bottom', 'Align bottom'],
+/** The multi-selection bar's Align menu: where, and what it says. */
+const ALIGN_ITEMS: readonly [AlignTo, string][] = [
+  ['left', 'Align left'],
+  ['cx', 'Center horizontally'],
+  ['right', 'Align right'],
+  ['top', 'Align top'],
+  ['cy', 'Center vertically'],
+  ['bottom', 'Align bottom'],
 ];
 
 export interface FloatingContextBarProps {
   readOnly: boolean;
-  drawerOpen: boolean;
   onToggleDrawer: () => void;
   /** In Decks' toolbar: arranging, duplicating and deleting are in its menus. */
   docked?: boolean;
+  /** The Object panel is open (the docked bar's button is pressed then). */
+  drawerOpen?: boolean;
 }
 
 /**
  * Proposal B ("Canvas-First") Floating Contextual Formatting & Action Bar:
  * Floats cleanly above the selected object on the stage so 90% of formatting happens in-context
  * without a permanent right sidebar, while `More…` opens the focused Slide-Over Tune Drawer.
+ *
+ * Every bar is built alike (design/15 "Object bars"): groups with a line between them (`BarGroup`), first what the object
+ * is or holds, then how it looks, then the same tail; flat buttons of one height; a box only around what is typed or
+ * picked in place (the font, the size); words where a picture would not do. A bar too long for its pane goes on in a
+ * second row by whole groups.
  *
  * Which bar shows is the bar registry's choice (objectBars.ts, design/15 "Object bars"): the built-in bars
  * below (`BUILTIN_BARS`), the M9 tracks' (`OBJECT_BARS`) and any registered one, first by order among those
@@ -109,26 +116,15 @@ export function FloatingContextBar({
     }, key);
   };
 
-  const layerMenu = (
-    <Menu
-      label="Layer"
-      disabled={readOnly}
-      items={[
-        { label: 'Bring to front', name: 'Front', onSelect: () => reorderSelection('front') },
-        { label: '↑ Bring forward', name: 'Forward', onSelect: () => reorderSelection('forward') },
-        { label: '↓ Send backward', name: 'Backward', onSelect: () => reorderSelection('backward') },
-        { label: 'Send to back', name: 'Back', onSelect: () => reorderSelection('back') },
-      ]}
-    />
-  );
-
   // 0.18 ES2 (`GROUP_CMD_ON`): what the group command offers; a group of one offers nothing (off: 0.15.0's
   // Ungroup whenever a selected object carries a group number).
-  const groupCmd = tools.groupCmd && slide ? groupCommandFor(slide.objects, objectIds) : undefined;
-  const ungroupShown = tools.groupCmd ? groupCmd === 'ungroup' || groupCmd === 'takeOut' : grouped;
+  const groupCmd = tools.groupCmd
+    ? slide && groupCommandFor(slide.objects, objectIds)
+    : grouped
+      ? 'ungroup'
+      : undefined;
   const tailActions = docked ? (
-    <>
-      <span className="ed-fbar-sep" />
+    <BarGroup>
       <button
         type="button"
         className={`small ghost${drawerOpen ? ' on' : ''}`}
@@ -138,65 +134,41 @@ export function FloatingContextBar({
       >
         Format options
       </button>
-    </>
+    </BarGroup>
   ) : (
     <>
-      <span className="ed-fbar-sep" />
-      {!readOnly && groupCmd === 'group' && (
+      {groupCmd && !readOnly && (
+        <BarGroup>
+          <button
+            type="button"
+            className="small ghost"
+            title={
+              groupCmd === 'group'
+                ? `Group the selected objects (${fmtShortcut('G')})`
+                : `Take the group apart (${fmtShortcut('G', { shift: true })})`
+            }
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => (groupCmd === 'group' ? groupSelection() : ungroupSelection())}
+          >
+            {groupCmd === 'group' ? 'Group' : groupCmd === 'takeOut' ? 'Take out of group' : 'Ungroup'}
+          </button>
+        </BarGroup>
+      )}
+      <BarGroup>
+        <ObjectActions readOnly={readOnly} inBar />
+      </BarGroup>
+      <BarGroup>
         <button
           type="button"
           className="small ghost"
-          onClick={() => groupSelection()}
-          title="Group the selection (Ctrl+G)"
+          aria-label="More object options"
+          title="Every setting of this object, in the panel"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onToggleDrawer}
         >
-          Group
+          More…
         </button>
-      )}
-      {ungroupShown && !readOnly && (
-        <button
-          type="button"
-          className="small ghost"
-          onClick={() => ungroupSelection()}
-          title={tools.groupCmd ? 'Ungroup selection (Ctrl+Shift+G)' : 'Ungroup selection'}
-        >
-          {tools.groupCmd && objectIds.length === 1 ? 'Take out of group' : 'Ungroup'}
-        </button>
-      )}
-      {layerMenu}
-      <button
-        type="button"
-        className="small ghost ed-fbar-icon"
-        disabled={readOnly}
-        aria-label="Duplicate object"
-        title="Duplicate (Ctrl+D)"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => duplicateSelection()}
-      >
-        ⧉
-      </button>
-      <button
-        type="button"
-        className="small ghost danger ed-fbar-icon"
-        disabled={readOnly}
-        aria-label="Delete object"
-        title="Delete (Del)"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => deleteSelection()}
-      >
-        🗑
-      </button>
-      <span className="ed-fbar-sep" />
-      <button
-        type="button"
-        className={`small ed-fbar-more${drawerOpen ? ' on' : ''}`}
-        aria-label="More object options"
-        aria-expanded={drawerOpen}
-        title="Open fine-tune inspector drawer"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onToggleDrawer}
-      >
-        More…
-      </button>
+      </BarGroup>
     </>
   );
 
@@ -214,8 +186,8 @@ export function FloatingContextBar({
   const ctx: ObjectBarContext = tools.insert
     ? {
         ...base,
-        slotsFor: (kind) => {
-          const acts = barActionsFor(kind);
+        slotsFor: (kind, group) => {
+          const acts = barActionsFor(kind, group);
           return acts.length ? acts.map((a) => <a.Component key={a.id} {...base} />) : null;
         },
       }
@@ -228,16 +200,23 @@ export function FloatingContextBar({
 function MultiBar({ readOnly, count, tailActions }: ObjectBarContext) {
   return (
     <div className="ed-floating-inner">
-      <span className="ed-scope-pill">{count} selected</span>
-      <Menu
-        label="Align"
-        disabled={readOnly}
-        items={ALIGN_ITEMS.map(([to, label, name]) => ({
-          label,
-          name,
-          onSelect: () => alignSelection(to),
-        }))}
-      />
+      <BarGroup>
+        <span className="ed-fbar-name">{count} selected</span>
+        <Menu
+          label="Align"
+          title="Move them together to an edge or the middle of the slide"
+          disabled={readOnly}
+          items={ALIGN_ITEMS.map(([to, label]) => ({
+            label: (
+              <>
+                <BoxAlignIcon to={to} /> {label}
+              </>
+            ),
+            name: label,
+            onSelect: () => alignSelection(to),
+          }))}
+        />
+      </BarGroup>
       {tailActions}
     </div>
   );
@@ -245,188 +224,171 @@ function MultiBar({ readOnly, count, tailActions }: ObjectBarContext) {
 
 function TextBar({ o, range, off, setObj, tailActions, slotsFor }: ObjectBarContext) {
   if (o.type !== 'text') return null;
-  const slots = slotsFor?.('text');
   return (
     <TextFloatingControls
       o={o}
       range={range}
       off={off}
       setStyle={textObjectStyle(o.id, setObj)}
-      tailActions={
-        slots ? (
-          <>
-            {slots}
-            {tailActions}
-          </>
-        ) : (
-          tailActions
-        )
-      }
+      look={slotsFor?.('text', 'look')}
+      tailActions={tailActions}
     />
   );
 }
 
-/** A plain shape (no table, chart or decoration, unlocked): its geometry, fill and stroke. */
+/** The opacities one pick away; the panel has every percent. */
+const OPACITIES = [100, 75, 50, 25];
+
+/** How see-through the object is. */
+function OpacityMenu({ o, off, setObj }: ObjectBarContext) {
+  const now = Math.round(o.opacity * 100);
+  return (
+    <Menu
+      label="Opacity"
+      title={`Opacity: ${now}%`}
+      disabled={off}
+      items={OPACITIES.map((pct) => ({
+        label: `${pct}%`,
+        checked: now === pct,
+        onSelect: () => setObj((x) => ({ ...x, opacity: pct / 100 }), `opacity:${o.id}`),
+      }))}
+    />
+  );
+}
+
+/** A plain shape (no table, chart or decoration, unlocked): its geometry, fill, outline and opacity. */
 function ShapeBar(ctx: ObjectBarContext) {
   const { o, off, setObj, tailActions, slotsFor } = ctx;
   // Track S: one Change shape v for every plain shape, replacing the legacy select and the name pill (§3.2).
   const shapes = useEditorTools().shapes;
   if (o.type !== 'shape') return null;
   const info = geomInfo(o);
-  const paintVal: PaintValue = o.gradient
-    ? { kind: 'gradient', gradient: o.gradient }
-    : o.fill
-      ? { kind: 'solid', color: o.fill }
-      : { kind: 'none' };
-  const curDash = o.dash ?? 'solid';
-  const nextDash = curDash === 'solid' ? 'dash' : curDash === 'dash' ? 'sysDot' : 'solid';
-
+  const line = o.shape === 'line';
   return (
     <div className="ed-floating-inner">
-      {shapes ? (
-        <ShapeBarChangeShape {...ctx} />
-      ) : !info ? (
-        <select
-          aria-label="Shape geometry"
-          value={o.shape}
-          disabled={off}
-          className="ed-fbar-select"
-          onChange={(e) =>
-            setObj((x) => (x.type === 'shape' ? { ...x, shape: e.target.value as typeof o.shape } : x))
-          }
-        >
-          <option value="rect">Rect</option>
-          <option value="ellipse">Ellipse</option>
-          <option value="line">Line</option>
-        </select>
-      ) : (
-        <span className="ed-scope-pill">{shapeName(o)}</span>
-      )}
-
-      {o.shape !== 'line' && (
-        <PaintPill
-          value={paintVal}
-          modes={['none', 'solid', 'linear', 'radial']}
-          disabled={off}
-          compact
-          ariaLabel="Shape fill"
-          onChange={(next) => {
-            if (next.kind === 'none') setObj((x) => (x.type === 'shape' ? withFill(x, false) : x));
-            else if (next.kind === 'solid')
-              setObj((x) => {
-                if (x.type !== 'shape') return x;
-                const { gradient: _g, ...rest } = x;
-                return { ...rest, fill: next.color };
-              }, `shape:${o.id}:fill`);
-            else
-              setObj((x) => (x.type === 'shape' ? withGradient(x, next.gradient) : x), `shape:${o.id}:grad`);
-          }}
-        />
-      )}
-
-      <span className="ed-fbar-sep" />
-      {o.stroke ? (
-        <>
-          <ColorPill
-            value={o.stroke.color}
+      <BarGroup>
+        {shapes ? (
+          <ShapeBarChangeShape {...ctx} />
+        ) : !info ? (
+          <select
+            aria-label="Shape geometry"
+            value={o.shape}
             disabled={off}
-            compact
-            ariaLabel="Stroke color"
-            onChange={(color) =>
-              setObj((x) => (x.type === 'shape' && x.stroke ? { ...x, stroke: { ...x.stroke, color } } : x))
+            className="ed-fbar-select"
+            onChange={(e) =>
+              setObj((x) => (x.type === 'shape' ? { ...x, shape: e.target.value as typeof o.shape } : x))
             }
-          />
-          <button
-            type="button"
-            className="small ghost"
-            disabled={off}
-            title={`Dash: ${curDash} (click to cycle)`}
-            aria-label="Cycle stroke dash"
-            onClick={() => setObj((x) => (x.type === 'shape' ? withDash(x, nextDash) : x))}
           >
-            {curDash === 'solid' ? '───' : curDash === 'dash' ? '- -' : '•••'}
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          className="small ghost"
-          disabled={off}
-          onClick={() =>
-            setObj((x) =>
-              x.type === 'shape'
-                ? { ...x, stroke: { width: 4, color: { r: 255, g: 255, b: 255, a: 1 } } }
-                : x,
-            )
-          }
-        >
-          + Stroke
-        </button>
-      )}
-      {slotsFor?.('shape')}
+            <option value="rect">Rectangle</option>
+            <option value="ellipse">Oval</option>
+            <option value="line">Line</option>
+          </select>
+        ) : (
+          <span className="ed-fbar-name">{shapeName(o)}</span>
+        )}
+      </BarGroup>
+      <BarGroup>
+        {!line && <ShapeFillPill o={o} disabled={off} set={setObj} word="Fill" />}
+        <OutlinePill o={o} disabled={off} set={setObj} word={line ? 'Color' : 'Outline'} />
+        <Menu
+          label="Dash"
+          face={<DashSample dash={o.dash ?? 'solid'} />}
+          title={o.stroke ? 'Dash' : 'Dash: give the shape an outline first'}
+          disabled={off || !o.stroke}
+          items={DASHES.map((d) => ({
+            label: (
+              <>
+                <DashSample dash={d.value} /> {d.label}
+              </>
+            ),
+            name: d.label,
+            checked: (o.dash ?? 'solid') === d.value,
+            onSelect: () => setObj((x) => (x.type === 'shape' ? withDash(x, d.value) : x)),
+          }))}
+        />
+      </BarGroup>
+      <BarGroup>
+        <OpacityMenu {...ctx} />
+        {slotsFor?.('shape', 'look')}
+      </BarGroup>
       {tailActions}
     </div>
   );
 }
 
-/** A picture or a video: crop, replace, use as background, loop. */
-function PictureBar({ o, off, setObj, tailActions, draft, slotsFor }: ObjectBarContext) {
+/** A picture or a video: crop, replace, use as background, loop, opacity. */
+function PictureBar(ctx: ObjectBarContext) {
+  const { o, off, setObj, tailActions, draft, slotsFor } = ctx;
+  const clipId = o.type === 'image' ? o.play?.mediaId : undefined;
+  const clip = useLibrary((s) => (clipId ? s.data.media.find((m) => m.id === clipId) : undefined));
   const croppingId = useCropMode((s) => s.objectId);
   const [replacingMedia, setReplacingMedia] = useState(false);
   if (o.type !== 'image') return null;
   const isCropping = croppingId === o.id;
   const canBg = coversSlide(draft, o);
+  const loop = !!o.play && loops(o.play, clip);
 
   return (
     <div className="ed-floating-inner">
-      <button
-        type="button"
-        className={`small${isCropping ? ' on' : ''}`}
-        disabled={off}
-        aria-pressed={isCropping}
-        onClick={() => (isCropping ? endCrop() : startCrop(o.id))}
-      >
-        {isCropping ? 'Done crop' : 'Crop'}
-      </button>
-      <button type="button" className="small ghost" disabled={off} onClick={() => setReplacingMedia(true)}>
-        Replace
-      </button>
-      {canBg && (
+      <BarGroup>
+        <button
+          type="button"
+          className={`small ghost${isCropping ? ' on' : ''}`}
+          disabled={off}
+          aria-pressed={isCropping}
+          title={isCropping ? 'Done cropping' : 'Crop on the slide'}
+          onClick={() => (isCropping ? endCrop() : startCrop(o.id))}
+        >
+          Crop
+        </button>
+        {slotsFor?.('picture', 'main')}
         <button
           type="button"
           className="small ghost"
           disabled={off}
-          onClick={() => pictureToBackground(o.id)}
-          title="Move image to slide background"
+          title={o.play ? 'Replace the video' : 'Replace the picture'}
+          onClick={() => setReplacingMedia(true)}
         >
-          Use as BG
+          Replace…
         </button>
-      )}
-      {o.play && (
-        <button
-          type="button"
-          className={`small ghost${o.play.loop ? ' on' : ''}`}
-          disabled={off}
-          title="Toggle video loop"
-          onClick={() =>
-            setObj((x) =>
-              x.type === 'image' && x.play ? { ...x, play: { ...x.play, loop: !x.play.loop } } : x,
-            )
-          }
-        >
-          {o.play.loop ? '↻ Loop' : '1× Play'}
-        </button>
-      )}
-      {slotsFor?.('picture')}
+        {canBg && (
+          <button
+            type="button"
+            className="small ghost"
+            disabled={off}
+            onClick={() => pictureToBackground(o.id)}
+            title="Move the picture to the slide’s background"
+          >
+            Use as background
+          </button>
+        )}
+      </BarGroup>
+      <BarGroup>
+        {o.play && (
+          <button
+            type="button"
+            className={`small ghost${loop ? ' on' : ''}`}
+            disabled={off}
+            aria-pressed={loop}
+            title={loop ? 'The video plays again and again' : 'The video plays once'}
+            onClick={() => setObj((x) => setPlay(x, { loop: !loop }))}
+          >
+            Loop
+          </button>
+        )}
+        <OpacityMenu {...ctx} />
+        {slotsFor?.('picture', 'look')}
+      </BarGroup>
       {tailActions}
       {replacingMedia && !off && (
         <MediaPickerDialog
-          title={o.play ? 'Choose a poster image' : 'Choose an image'}
-          kinds={['image']}
-          needsSize={o.fit !== 'contain' && o.fit !== 'cover'}
+          title={o.play ? 'Choose a video' : 'Choose a picture'}
+          kinds={[o.play ? 'video' : 'image']}
+          needsSize={!o.play && o.fit !== 'contain' && o.fit !== 'cover'}
           onClose={() => setReplacingMedia(false)}
           onPick={(m) => {
-            replacePictureWith(o.id, m);
+            if (o.play) setObj((x) => replaceVideo(x, m));
+            else replacePictureWith(o.id, m);
             setReplacingMedia(false);
           }}
         />
@@ -435,33 +397,23 @@ function PictureBar({ o, off, setObj, tailActions, draft, slotsFor }: ObjectBarC
   );
 }
 
-/** What an object is, as the neutral bar's scope pill says it. */
-export function objectLabel(o: SlideObject): string {
-  const what =
-    o.type === 'text'
-      ? 'Text box'
-      : o.type === 'image'
-        ? o.play
-          ? 'Video'
-          : 'Image'
-        : o.table
-          ? 'Table'
-          : o.chart
-            ? 'Chart'
-            : o.decor
-              ? 'Decoration'
-              : shapeName(o);
-  return isLocked(o) ? `${what} (locked)` : what;
-}
-
 /**
- * Every object no other bar claims (a chart, a decoration, a locked shape): what it is, then the tail
- * actions (Layer, Duplicate, Delete, More…). Its fields are edited in the drawer, or not at all.
+ * Every object no other bar claims (a chart, a decoration, anything PowerPoint drew that ordo cannot edit): what
+ * it is, then the tail actions (Arrange, Duplicate, Delete, More…). Its fields are edited in the panel, or not at all.
  */
-function NeutralBar({ o, tailActions }: ObjectBarContext) {
+function NeutralBar({ o, off, tailActions }: ObjectBarContext) {
+  const { charts } = useEditorTools();
   return (
     <div className="ed-floating-inner">
-      <span className="ed-scope-pill">{objectLabel(o)}</span>
+      <BarGroup>
+        <span className="ed-fbar-name">{objectName(o)}</span>
+        {isLocked(o) && <span className="muted small ed-fbar-note">{LOCKED_LABEL}</span>}
+        {charts && !isLocked(o) && o.type === 'shape' && o.chart && (
+          <button type="button" className="small ghost" disabled={off} onClick={() => openChartGrid(o.id)}>
+            Edit data
+          </button>
+        )}
+      </BarGroup>
       {tailActions}
     </div>
   );
@@ -474,8 +426,13 @@ const B = OBJECT_BAR_ORDER;
 /** The floating bar's own bars; M9's are added by objectBars.ts. */
 export const BUILTIN_BARS: readonly ObjectBar[] = [
   { id: 'multi', order: B.multi, selection: 'many', applies: () => true, Component: MultiBar },
-  { id: 'text', order: B.text, applies: (o) => o.type === 'text', Component: TextBar },
+  { id: 'text', order: B.text, applies: (o) => o.type === 'text' && !isLocked(o), Component: TextBar },
   { id: 'shape', order: B.shape, applies: plainShape, Component: ShapeBar },
-  { id: 'picture', order: B.picture, applies: (o) => o.type === 'image', Component: PictureBar },
+  {
+    id: 'picture',
+    order: B.picture,
+    applies: (o) => o.type === 'image' && !isLocked(o),
+    Component: PictureBar,
+  },
   { id: 'neutral', order: B.neutral, applies: () => true, Component: NeutralBar },
 ];

@@ -16,7 +16,6 @@ import {
   preloadSet,
   REGULAR_FULL,
   REGULAR_PAGES,
-  retryChunks,
   retryOrReload,
   setState,
   VENUE_CRITICAL,
@@ -54,9 +53,7 @@ describe('chunk', () => {
     expect((c.error() as Error).message).toBe('offline');
     expect(setState([c])).toMatchObject({ ready: false });
     expect(setState([c]).error).toBeInstanceOf(Error);
-    retryChunks([c]);
-    await flush();
-    await flush();
+    await c.load();
     expect(calls).toBe(2);
     expect(c.get()).toBe('ok');
     expect(c.error()).toBeUndefined();
@@ -77,7 +74,7 @@ describe('chunk', () => {
     expect(setState([c])).toEqual({ ready: true });
   });
 
-  it('a failed chunk is not reloaded by the hook (only by Retry)', async () => {
+  it('a failed chunk is not reloaded by the hook (only by Try again)', async () => {
     let calls = 0;
     const c = chunk('./x.ts', async () => {
       calls++;
@@ -92,7 +89,7 @@ describe('chunk', () => {
 
 /**
  * The venue PC's gate (review of P0): one failed Import tab fetch showed the error card instead of the live view,
- * and in Chromium Retry could never succeed (a failed dynamic import stays failed for the document).
+ * and in Chromium Try again could never succeed (a failed dynamic import stays failed for the document).
  */
 describe('the venue PC’s gate', () => {
   const loaded = (v = 1) => {
@@ -153,7 +150,7 @@ describe('the venue PC’s gate', () => {
     expect(nextGate(false, all, critical)).toEqual({ ready: false });
   });
 
-  it('Retry loads again; when that fails it reloads the page, only if the hub answers and it is safe', async () => {
+  it('Try again loads again; when that fails it reloads the page, only if the hub answers and it is safe', async () => {
     let tries = 0;
     const flaky = chunk('./flaky.ts', async () => {
       tries++;

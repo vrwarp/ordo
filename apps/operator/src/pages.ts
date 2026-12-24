@@ -85,7 +85,7 @@ export function useChunk<T>(c: Chunk<T>, enabled = true): ChunkState<T> {
 const noSubscribe = () => () => undefined;
 
 /**
- * A chunk's status, loading it if idle ('loaded' for none): the regular layout's "Loading library…" gate waits
+ * A chunk's status, loading it if idle ('loaded' for none): the regular layout's "Getting the library…" gate waits
  * on the page's module, so the page itself must be what starts it when no preload did.
  */
 export function useChunkStatus(c: Chunk<unknown> | undefined): ChunkState<unknown>['status'] {
@@ -100,7 +100,7 @@ export function useChunkStatus(c: Chunk<unknown> | undefined): ChunkState<unknow
   return status;
 }
 
-/** useChunk's effect: start the load of an idle chunk, only while enabled (a failed one waits for Retry). */
+/** useChunk's effect: start the load of an idle chunk, only while enabled (a failed one waits for Try again). */
 export function loadIfEnabled(c: Chunk<unknown>, enabled: boolean): void {
   if (enabled && c.state().status === 'idle') void c.load().catch(() => undefined);
 }
@@ -275,7 +275,7 @@ export function gateState(
 /**
  * Load the failed chunks again; if one still fails and reloading is safe, reload the page. Chromium (the venue
  * PC's browser) up to at least 153 keeps a failed dynamic import for the life of the document and never fetches it
- * again, so a Retry that only imports again can never succeed there (review of P0, measured; WebKit and Chromium 158
+ * again, so a Try again that only imports again can never succeed there (review of P0, measured; WebKit and Chromium 158
  * fetch again, and the import itself then succeeds: e2e/split-full.spec.ts (g)). The
  * reload happens only when the hub answers (`reachable`: a reload while it is down would leave the browser's
  * own error page) and `safe` says so (no service runs from this page). 'held': a chunk still fails and a
@@ -346,11 +346,6 @@ export function useGate(
   const g = nextGate(opened.current, chunks, critical);
   if (g.ready) opened.current = true;
   return g;
-}
-
-/** Load every failed chunk of a set again (the error card's Retry). */
-export function retryChunks(chunks: readonly Chunk<unknown>[]): void {
-  for (const c of chunks) if (c.state().status === 'failed') void c.load().catch(() => undefined);
 }
 
 /** The registry's state for the end-to-end specs: `window.__ordo.pages()`. */

@@ -1,5 +1,14 @@
 import { type Gradient, hexToRgba, type Rgba, rgbaCss, rgbaHex } from '@ordo/domain';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   type ColorSwatch,
@@ -9,9 +18,10 @@ import {
   recordRecentColor,
   rgbaCssString,
   rgbaToHsv,
+  typedColor,
 } from './colorMath.ts';
-import { usePopupOf } from './popupOf.ts';
 import { useDeckSwatches } from './deckSwatches.ts';
+import { Icon } from './Icons.tsx';
 import {
   activeColorOf,
   addStop,
@@ -30,8 +40,9 @@ import {
   syncHsv,
   paintTabs,
 } from './paintStops.ts';
+import { usePopupOf } from './popupOf.ts';
 
-export type { PaintMode, PaintValue } from './paintStops.ts';
+export type { PaintValue } from './paintStops.ts';
 
 const POPOVER_WIDTH = 296;
 const POPOVER_EST_HEIGHT = 360;
@@ -55,6 +66,7 @@ export interface PaintPopoverProps {
   alpha?: boolean;
   swatches?: readonly ColorSwatch[];
   preserveFocus?: boolean;
+  /** The colour "Solid" starts from when there is none. */
   defaultSolid?: Rgba;
   inline?: boolean;
   onChange: (next: PaintValue) => void;
@@ -65,8 +77,8 @@ export interface PaintPopoverProps {
  * Unified Paint + Gradient Popover (Proposal A full realization):
  * - Top segmented mode bar (`Solid | Linear | Radial`, plus optional `None`)
  * - 2D HSV Saturation/Brightness canvas + Hue + Checkerboard Alpha sliders (bound to solid color OR active gradient stop!)
- * - Live `Deck & Theme Swatches` (`1-tap` squircles) + `Recent`
- * - Interactive `Gradient Ramp` + Angle presets (`0°`, `90°`, `135°`, `180°` + custom `°`) + single active-stop bar (`Stop N [#hex] [pos%] [+ / ×]`)
+ * - The deck's and theme's colors, then `Recent`
+ * - The gradient's ramp, angle chips (`0°`, `90°`, `135°`) and angle field, and one row for the selected color (`Color N [#hex] [pos%] [add] [remove]`)
  * Every paint and stop edit is one of paintStops.ts's pure functions (stops kept sorted, the stop being
  * edited kept active, a mode switch keeping `center` and `scaled`); the sliders follow the colour shown by
  * its value (`syncHsv`), so an unchanged colour never renders the popover again.
@@ -104,17 +116,15 @@ export function PaintPopover({
   const activeColor: Rgba = activeColorOf(value, clampedStopIdx, defaultSolid);
 
   const [hsv, setHsv] = useState(() => rgbaToHsv(activeColor));
-  const [hexText, setHexText] = useState(() => rgbaHex(activeColor));
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
 
-  // Sync the sliders and the hex field from the colour shown, keyed on its value: a caller's (or the
+  // Sync the sliders from the colour shown, keyed on its value: a caller's (or the
   // default's) new object of the same colour changes nothing, and syncHsv returns the same state when the
   // colour is unchanged, so this never renders again by itself.
   const { r: cr, g: cg, b: cb, a: ca } = activeColor;
   useEffect(() => {
     const c = { r: cr, g: cg, b: cb, a: ca };
     setHsv((prev) => syncHsv(prev, c));
-    setHexText(rgbaHex(c));
   }, [cr, cg, cb, ca]);
 
   // Reposition whenever mode changes (since gradient ramp adds height).
@@ -179,7 +189,6 @@ export function PaintPopover({
     (next: { h: number; s: number; v: number; a: number }, record = false) => {
       setHsv(next);
       const rgba = hsvToRgba(next.h, next.s, next.v, alpha ? next.a : 1);
-      setHexText(rgbaHex(rgba));
       if (record) recordRecentColor(rgba);
       emitColor(rgba);
     },
@@ -220,17 +229,6 @@ export function PaintPopover({
     }
   };
 
-  const commitHex = () => {
-    const parsed = parseHexInput(hexText);
-    if (!parsed) {
-      setHexText(rgbaHex(activeColor));
-      return;
-    }
-    const next: Rgba = { ...parsed, a: alpha ? hsv.a : 1 };
-    recordRecentColor(next);
-    emitColor(next);
-  };
-
   /** Store a gradient edit (stops sorted) and keep its stop active. */
   const applyStopEdit = (edit: { gradient: Gradient; active: number }) => {
     setActiveStopIdx(edit.active);
@@ -256,6 +254,31 @@ export function PaintPopover({
 
   const modeLabel = (m: PaintMode) =>
     m === 'none' ? 'None' : m === 'solid' ? 'Solid' : m === 'linear' ? 'Linear' : 'Radial';
+
+  /** The deck's and theme's colors, one tap each; also with no paint yet, where a tap gives it one. */
+  const deckColors = swatches.length > 0 && (
+    <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+      <span className="muted small">Deck and theme colors</span>
+      <div className="color-swatch-grid">
+        {swatches.map((s) => (
+          <button
+            key={`${s.name}-${rgbaHex(s.color)}`}
+            type="button"
+            className="color-swatch-btn color-checkerboard"
+            title={s.name}
+            aria-label={s.name}
+            onClick={() => {
+              const next = alpha ? s.color : { ...s.color, a: 1 };
+              recordRecentColor(next);
+              emitColor(next);
+            }}
+          >
+            <span className="color-swatch-fill" style={{ background: rgbaCssString(s.color) }} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   const content = (
     <div
@@ -285,9 +308,12 @@ export function PaintPopover({
       )}
 
       {currentMode === 'none' ? (
-        <div className="muted small" style={{ padding: '12px 4px', textAlign: 'center' }}>
-          No fill applied. Choose Solid, Linear, or Radial above.
-        </div>
+        <>
+          <div className="muted small" style={{ padding: '12px 4px', textAlign: 'center' }}>
+            No color.
+          </div>
+          {deckColors}
+        </>
       ) : (
         <>
           {/* 2D Saturation / Brightness Box */}
@@ -360,25 +386,12 @@ export function PaintPopover({
           {/* Solid Hex + Alpha + Eyedropper (in gradient mode the active-stop bar below holds hex + pos%) */}
           {value.kind !== 'gradient' && (
             <div className="row" style={{ gap: 6 }}>
-              <input
-                type="text"
-                value={hexText}
-                maxLength={7}
-                aria-label="Hex color value"
+              <HexInput
+                color={activeColor}
+                alpha={alpha}
+                ariaLabel="Hex color value"
                 className="color-hex-box mono"
-                onMouseDown={(e) => e.stopPropagation()}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setHexText(v);
-                  const parsed = parseHexInput(v);
-                  if (parsed && v.replace(/^#/, '').length === 6) {
-                    emitColor({ ...parsed, a: alpha ? hsv.a : 1 });
-                  }
-                }}
-                onBlur={commitHex}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitHex();
-                }}
+                onColor={emitColor}
               />
               {alpha && (
                 <label className="color-pct-box" title="Opacity percentage">
@@ -411,37 +424,9 @@ export function PaintPopover({
             </div>
           )}
 
-          {/* Deck & Theme Swatches */}
-          {swatches.length > 0 && (
-            <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="muted small">Deck &amp; Theme Swatches</span>
-                <span className="muted" style={{ fontSize: 10 }}>
-                  1-tap
-                </span>
-              </div>
-              <div className="color-swatch-grid">
-                {swatches.map((s) => (
-                  <button
-                    key={`${s.name}-${rgbaHex(s.color)}`}
-                    type="button"
-                    className="color-swatch-btn color-checkerboard"
-                    title={s.name}
-                    aria-label={s.name}
-                    onClick={() => {
-                      const next = alpha ? s.color : { ...s.color, a: 1 };
-                      recordRecentColor(next);
-                      emitColor(next);
-                    }}
-                  >
-                    <span className="color-swatch-fill" style={{ background: rgbaCssString(s.color) }} />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          {deckColors}
 
-          {/* Interactive Gradient Ramp + Single Selected-Stop Bar */}
+          {/* The gradient's ramp and the selected color's row */}
           {value.kind === 'gradient' && (
             <div
               className="col paint-grad-section"
@@ -450,7 +435,7 @@ export function PaintPopover({
             >
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                 <span className="small" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                  Gradient Ramp
+                  Gradient
                 </span>
                 {value.gradient.kind === 'linear' && (
                   <div className="row" style={{ gap: 3, alignItems: 'center' }}>
@@ -493,7 +478,7 @@ export function PaintPopover({
               <div className="grad-ramp-wrap">
                 <div
                   className="grad-ramp-bar color-checkerboard"
-                  title="Click gradient track to add a stop"
+                  title="Click to add a color"
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     if (r.width <= 0) return;
@@ -516,7 +501,7 @@ export function PaintPopover({
                       key={i}
                       type="button"
                       className={`grad-ramp-pin${i === clampedStopIdx ? ' active' : ''}`}
-                      aria-label={`Select gradient stop ${i + 1}`}
+                      aria-label={`Select gradient color ${i + 1}`}
                       aria-pressed={i === clampedStopIdx}
                       style={{ left: `${s.at * 100}%`, background: rgbaCss(s.color) }}
                       onClick={(e) => {
@@ -555,41 +540,28 @@ export function PaintPopover({
                 </div>
               </div>
 
-              {/* Single Active-Stop Control Row: Stop N [■ #hex] [pos%] [+] [×] */}
+              {/* The selected color: Color N [■ #hex] [pos%] [add] [remove] */}
               <div className="row paint-stop-bar" style={{ gap: 4, alignItems: 'center' }}>
                 <span className="muted small" style={{ whiteSpace: 'nowrap', minWidth: 38 }}>
-                  Stop {clampedStopIdx + 1}
+                  Color {clampedStopIdx + 1}
                 </span>
                 {/* A label, so a tap anywhere on the box (its swatch too) focuses the hex field. */}
                 <label className="paint-stop-hex-wrap">
                   <span className="paint-stop-swatch" style={{ background: rgbaCssString(activeColor) }} />
-                  <input
-                    type="text"
-                    value={hexText}
-                    maxLength={7}
-                    aria-label="Active stop hex color"
+                  <HexInput
+                    color={activeColor}
+                    alpha={alpha}
+                    ariaLabel="Gradient color"
                     className="paint-stop-hex mono"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setHexText(v);
-                      const parsed = parseHexInput(v);
-                      if (parsed && v.replace(/^#/, '').length === 6) {
-                        emitColor({ ...parsed, a: alpha ? hsv.a : 1 });
-                      }
-                    }}
-                    onBlur={commitHex}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitHex();
-                    }}
+                    onColor={emitColor}
                   />
                 </label>
-                <label className="color-pct-box paint-stop-pct" title="Stop position percentage">
+                <label className="color-pct-box paint-stop-pct" title="Where this color sits in the gradient">
                   <input
                     type="number"
                     min={0}
                     max={100}
-                    aria-label="Active stop position"
+                    aria-label="Position in the gradient"
                     value={Math.round((value.gradient.stops[clampedStopIdx]?.at ?? 0) * 100)}
                     className="mono"
                     onMouseDown={(e) => e.stopPropagation()}
@@ -603,22 +575,22 @@ export function PaintPopover({
                 <button
                   type="button"
                   className="small paint-icon-btn"
-                  aria-label="Add stop"
-                  title="Add gradient stop"
+                  aria-label="Add a color"
+                  title="Add a color"
                   disabled={value.gradient.stops.length >= MAX_GRAD_STOPS}
                   onClick={() => addStopAt()}
                 >
-                  +
+                  <Icon name="plus" size={11} />
                 </button>
                 <button
                   type="button"
                   className="small paint-icon-btn"
-                  aria-label="Remove stop"
-                  title="Remove selected stop"
+                  aria-label="Remove this color"
+                  title="Remove this color"
                   disabled={value.gradient.stops.length <= MIN_GRAD_STOPS}
                   onClick={removeActiveStop}
                 >
-                  ✕
+                  <Icon name="close" size={11} />
                 </button>
               </div>
             </div>
@@ -655,40 +627,48 @@ export function PaintPopover({
   return createPortal(content, document.body);
 }
 
-export interface ColorPopoverProps {
-  anchor: HTMLElement | null;
-  value: Rgba;
-  alpha?: boolean;
-  swatches?: readonly ColorSwatch[];
-  preserveFocus?: boolean;
-  onChange: (c: Rgba) => void;
-  onClose: () => void;
-}
-
-/**
- * Anchored Solid Color Popover (backed by `PaintPopover` with live `Deck & Theme Swatches`).
- */
-export function ColorPopover({
-  anchor,
-  value,
-  alpha = true,
-  swatches,
-  preserveFocus = false,
-  onChange,
-  onClose,
-}: ColorPopoverProps) {
+/** The hex field of a colour: a full colour typed applies at once, a short one on Enter or when the field is left. */
+function HexInput(props: {
+  color: Rgba;
+  alpha: boolean;
+  ariaLabel: string;
+  className: string;
+  disabled?: boolean;
+  onColor: (c: Rgba) => void;
+}) {
+  const { color, alpha } = props;
+  const hex = rgbaHex(color);
+  const [text, setText] = useState(hex);
+  const typed = useRef(false);
+  useEffect(() => setText(hex), [hex]);
+  const commit = () => {
+    if (!typed.current) return;
+    typed.current = false;
+    const next = typedColor(text, color, alpha);
+    if (next) props.onColor(next);
+    else setText(hex);
+    if (parseHexInput(text)) recordRecentColor(next ?? color);
+  };
   return (
-    <PaintPopover
-      anchor={anchor}
-      value={{ kind: 'solid', color: value }}
-      modes={['solid']}
-      alpha={alpha}
-      swatches={swatches}
-      preserveFocus={preserveFocus}
-      onChange={(next) => {
-        if (next.kind === 'solid') onChange(next.color);
+    <input
+      type="text"
+      value={text}
+      maxLength={7}
+      disabled={props.disabled}
+      aria-label={props.ariaLabel}
+      className={props.className}
+      onMouseDown={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        const v = e.target.value;
+        typed.current = true;
+        setText(v);
+        const next = v.replace(/^#/, '').length === 6 ? typedColor(v, color, alpha) : undefined;
+        if (next) props.onColor(next);
       }}
-      onClose={onClose}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+      }}
     />
   );
 }
@@ -700,10 +680,19 @@ export interface PaintPillProps {
   alpha?: boolean;
   disabled?: boolean;
   swatches?: readonly ColorSwatch[];
+  /** The colour "Solid" starts from when there is none. */
+  defaultSolid?: Rgba;
   ariaLabel?: string;
   compact?: boolean;
   swatchOnly?: boolean;
+  face?: PaintFace;
 }
+
+/**
+ * The floating bar's paint button: flat, as the buttons beside it, with what it paints in a word before its colour
+ * ("Fill") or a sign over it (the "A" of the text's colour). `why`: what it is off for, in its tooltip.
+ */
+export type PaintFace = ({ word: string } | { sign: ReactNode }) & { why?: string };
 
 /**
  * Unified inline Paint Pill supporting Solid (`[Swatch] [#hex] [opacity%]`), Gradient (`[GradSwatch] [Linear · 90°]`), and `None`.
@@ -715,30 +704,14 @@ export function PaintPill({
   alpha = true,
   disabled,
   swatches,
+  defaultSolid,
   ariaLabel,
   compact = false,
   swatchOnly = false,
+  face,
 }: PaintPillProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const solidColor = value.kind === 'solid' ? value.color : undefined;
-  const [hexText, setHexText] = useState(() => (solidColor ? rgbaHex(solidColor) : '#3b82f6'));
-
-  useEffect(() => {
-    if (solidColor) setHexText(rgbaHex(solidColor));
-  }, [solidColor]);
-
-  const commitHex = () => {
-    if (!solidColor) return;
-    const parsed = parseHexInput(hexText);
-    if (!parsed) {
-      setHexText(rgbaHex(solidColor));
-      return;
-    }
-    const next = { ...parsed, a: alpha ? solidColor.a : 1 };
-    recordRecentColor(next);
-    onChange({ kind: 'solid', color: next });
-  };
 
   const swatchBg =
     value.kind === 'solid'
@@ -753,8 +726,44 @@ export function PaintPill({
       : value.kind === 'gradient'
         ? value.gradient.kind === 'linear'
           ? `Linear · ${Math.round(value.gradient.angle ?? 90)}°`
-          : `Radial · ${value.gradient.stops.length}`
+          : 'Radial'
         : rgbaHex(value.color);
+
+  const popover = open && !disabled && (
+    <PaintPopover
+      anchor={triggerRef.current}
+      value={value}
+      modes={modes}
+      alpha={alpha}
+      swatches={swatches}
+      defaultSolid={defaultSolid}
+      onChange={onChange}
+      onClose={() => setOpen(false)}
+    />
+  );
+
+  if (face)
+    return (
+      <>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`small ghost paint-face${'sign' in face ? ' sign' : ''}`}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={`${ariaLabel} (${summaryText})${face.why ? `: ${face.why}` : ''}`}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {'sign' in face ? face.sign : face.word}
+          <span className={`paint-face-chip${value.kind === 'none' ? ' none' : ' color-checkerboard'}`}>
+            {value.kind !== 'none' && <span className="color-pill-fill" style={{ background: swatchBg }} />}
+          </span>
+        </button>
+        {popover}
+      </>
+    );
 
   return (
     <span
@@ -774,25 +783,13 @@ export function PaintPill({
       </button>
       {swatchOnly ? null : value.kind === 'solid' && !compact ? (
         <>
-          <input
-            type="text"
-            value={hexText}
-            maxLength={7}
+          <HexInput
+            color={value.color}
+            alpha={alpha}
             disabled={disabled}
-            aria-label="Hex color"
+            ariaLabel="Hex color"
             className="color-pill-hex mono"
-            onChange={(e) => {
-              const v = e.target.value;
-              setHexText(v);
-              const parsed = parseHexInput(v);
-              if (parsed && v.replace(/^#/, '').length === 6) {
-                onChange({ kind: 'solid', color: { ...parsed, a: alpha ? value.color.a : 1 } });
-              }
-            }}
-            onBlur={commitHex}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') commitHex();
-            }}
+            onColor={(color) => onChange({ kind: 'solid', color })}
           />
           {alpha && (
             <span className="color-pill-alpha" title="Opacity percentage">
@@ -823,17 +820,7 @@ export function PaintPill({
           {summaryText}
         </button>
       )}
-      {open && !disabled && (
-        <PaintPopover
-          anchor={triggerRef.current}
-          value={value}
-          modes={modes}
-          alpha={alpha}
-          swatches={swatches}
-          onChange={onChange}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {popover}
     </span>
   );
 }
@@ -847,6 +834,7 @@ export interface ColorPillProps {
   ariaLabel?: string;
   compact?: boolean;
   swatchOnly?: boolean;
+  face?: PaintFace;
 }
 
 /**
@@ -861,6 +849,7 @@ export function ColorPill({
   ariaLabel,
   compact,
   swatchOnly,
+  face,
 }: ColorPillProps) {
   return (
     <PaintPill
@@ -872,6 +861,7 @@ export function ColorPill({
       ariaLabel={ariaLabel ?? 'Open color picker'}
       compact={compact}
       swatchOnly={swatchOnly}
+      face={face}
       onChange={(next) => {
         if (next.kind === 'solid') onChange(next.color);
       }}

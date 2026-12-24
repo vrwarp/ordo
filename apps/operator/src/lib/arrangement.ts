@@ -1,4 +1,4 @@
-import { type Arrangement, newId, type Presentation } from '@ordo/domain';
+import { type Arrangement, newId, parseSectionLabel, type Presentation } from '@ordo/domain';
 
 /** Pure arrangement editing operations. Every function returns a new arrangement. */
 
@@ -31,16 +31,36 @@ export function moveAt(a: Arrangement, from: number, to: number): Arrangement {
   return { ...a, sectionIds: moveItem(a.sectionIds, from, to) };
 }
 
-export function duplicateAt(a: Arrangement, index: number): Arrangement {
-  const id = a.sectionIds[index];
-  return id === undefined ? a : insertSection(a, id, index + 1);
-}
-
 /** Drop references to sections that no longer exist. */
 export function pruneArrangement(a: Arrangement, p: Pick<Presentation, 'sections'>): Arrangement {
   const ids = new Set(p.sections.map((s) => s.id));
   const sectionIds = a.sectionIds.filter((id) => ids.has(id));
   return sectionIds.length === a.sectionIds.length ? a : { ...a, sectionIds };
+}
+
+/**
+ * A section's code, what the arrangement's order is typed with: "V1" for "Verse 1". A label that names no known kind of
+ * section keeps the code it had, or starts with its first three letters.
+ */
+export function sectionCode(label: string, had?: string): string {
+  return parseSectionLabel(label)?.short ?? (had || label.trim().slice(0, 3).toUpperCase());
+}
+
+/** A song's Blank section, if it has one: one is enough, an arrangement repeats it. */
+export function blankSection<S extends { label: string; short: string }>(p: {
+  sections: S[];
+}): S | undefined {
+  return p.sections.find((s) => s.label.toLowerCase() === 'blank' || s.short.toLowerCase() === 'blk');
+}
+
+/** `code`, or its next free number when a section has it already ("C" beside "C" and "C2" is "C3"). */
+export function freeCode(code: string, p: Pick<Presentation, 'sections'>): string {
+  const taken = new Set(p.sections.map((s) => s.short.toLowerCase()));
+  if (!taken.has(code.toLowerCase())) return code;
+  const base = code.replace(/\d+[a-z]?$/i, '') || code;
+  let n = 2;
+  while (taken.has(`${base}${n}`.toLowerCase())) n++;
+  return `${base}${n}`;
 }
 
 /** Short labels in arrangement order, e.g. "V1 C V2 C B C". */

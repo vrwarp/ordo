@@ -3,6 +3,7 @@ import { FONTS_LIVE_MESSAGE } from '@ordo/protocol';
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { useAppMode } from '../../components/appMode.ts';
 import { JobProgress } from '../../components/JobProgress.tsx';
+import { useLivePlaylistId } from '../../hooks.ts';
 import {
   type FontStand,
   fontKey,
@@ -22,7 +23,6 @@ import {
   useMayMatch,
 } from '../../services/fontMatches.ts';
 import { useLibrary } from '../../state/library.ts';
-import { useLive } from '../../state/live.ts';
 import { KeepFocus } from './FollowFocus.tsx';
 
 /** What adding a match changes, said before the click: it is never only this import. */
@@ -91,7 +91,7 @@ export type MissingFontRowsProps = {
  */
 export function MissingFontRows(props: MissingFontRowsProps) {
   const fonts = useLibrary((s) => s.data.fonts);
-  const live = useLive((s) => s.state.mode === 'live');
+  const live = useLivePlaylistId() !== undefined;
   const { entries, batch } = useFontMatches();
   const may = useMayMatch();
   useMatchJobs(may);

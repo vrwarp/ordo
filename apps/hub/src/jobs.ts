@@ -2,7 +2,7 @@ import { newId } from '@ordo/domain';
 import { FONT_MATCH_JOB, type Job } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import { type DB, nowIso } from './db.ts';
-import { errorMessage, notFound } from './errors.ts';
+import { errorMessage, gone } from './errors.ts';
 import type { JobPacing } from './pacing.ts';
 import { inPacedScope, pacedScope } from './reqctx.ts';
 
@@ -232,7 +232,7 @@ export class JobQueue {
 
   get(id: string): Job {
     const r = this.db.prepare(`SELECT * FROM jobs WHERE id = ?`).get(id) as JobRow | undefined;
-    if (!r) throw notFound(`job ${id}`);
+    if (!r) throw gone('job');
     return toJob(r, this.heldNow(r));
   }
 

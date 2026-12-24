@@ -14,7 +14,8 @@ import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createFxWriter, EffectsSection, writeFx } from '../src/views/editor/Effects.tsx';
+import { EffectsSection, writeFx } from '../src/views/editor/Effects.tsx';
+import { createSliderWriter } from '../src/views/editor/sliderWriter.ts';
 import { fxKey, INNER_SHADOW_TILES, REFLECTION_ON, SHADOW_TILES } from '../src/views/editor/effects.ts';
 import {
   change,
@@ -137,10 +138,7 @@ describe('switch off: the 0.14.0 editor for this track', () => {
     for (const o of [rect('r'), pic('p')]) {
       open([o]);
       const bar = html(
-        withTools(
-          OFF,
-          createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-        ),
+        withTools(OFF, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })),
       );
       expect(bar).toContain('ed-floating');
       expect(bar).not.toContain('data-bar-action="effects"');
@@ -155,11 +153,11 @@ describe('switch off: the 0.14.0 editor for this track', () => {
 });
 
 describe('switch on: the Effects sections', () => {
-  it('picture-effects comes after Picture (and before Video), shape-effects after Shape', () => {
+  it('picture-effects comes after Picture (Video before both), shape-effects after Shape', () => {
     open([rect('r'), pic('p')]);
     const p = sectionOrder(panel(ON, objOf('p')));
     expect(p.indexOf('picture-effects')).toBe(p.indexOf('picture') + 1);
-    expect(p.indexOf('video')).toBeGreaterThan(p.indexOf('picture-effects'));
+    expect(p.indexOf('video')).toBe(p.indexOf('picture') - 1);
     const s = sectionOrder(panel(ON, objOf('r')));
     expect(s.indexOf('shape-effects')).toBe(s.indexOf('shape') + 1);
     expect(s).not.toContain('picture-effects');
@@ -171,22 +169,22 @@ describe('switch on: the Effects sections', () => {
     expect(tilesOf(h, 'Soft edges')).toEqual(['none*', 'small', 'medium', 'large']);
     expect(tilesOf(h, 'Reflection')).toEqual(['none*', 'on']);
     expect(h).toContain('>Off<');
-    // Level 2 under one Options disclosure: shadow softness, distance, four direction chips, colour; inner shadow;
+    expect(tilesOf(h, 'Inner shadow')).toEqual(['none*', 'soft', 'strong']);
+    // Level 2 under one Options disclosure: shadow softness, distance, four direction chips, colour;
     // reflection size and gap; soft edge size. No glow on pictures (Q5); no angle field.
     const opts = h.slice(h.indexOf('fx-options'));
     for (const label of [
       'Softness',
       'Distance',
       'Shadow direction',
-      'Shadow colour',
-      'Inner shadow',
+      'Shadow color',
       'Reflection size',
       'Reflection gap',
       'Soft edge size',
     ])
       expect(opts, label).toContain(label);
     expect([...opts.matchAll(/data-dir="(\w+)"/g)].map((m) => m[1])).toEqual(['br', 'bl', 'tr', 'tl']);
-    expect(tilesOf(opts, 'Inner shadow')).toEqual(['none*', 'soft', 'strong']);
+    expect(opts).not.toContain('Inner shadow');
     expect(h).not.toContain('Glow');
     expect(h.toLowerCase()).not.toContain('angle');
   });
@@ -225,7 +223,7 @@ describe('switch on: the Effects sections', () => {
     const r = panel(ON, objOf('r'));
     expect(tilesOf(r, 'Shadow')).toEqual(['none', 'subtle', 'strong']);
     expect(tilesOf(r, 'Glow')).toEqual(['none', 'small', 'medium*', 'large']);
-    expect(r).toContain('aria-label="Glow colour"');
+    expect(r).toContain('aria-label="Glow color"');
   });
   it('bounds on load: a stored value past a slider shows at its end; the readout shows the value', () => {
     open([pic('p', { shadow: { ...SHADOW_TILES.subtle, blur: 120 } })]);
@@ -296,10 +294,7 @@ describe('the bar: Effects ▾ on shapes and pictures (desktop)', () => {
     ] as const) {
       open([o]);
       const bar = html(
-        withTools(
-          ON,
-          createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-        ),
+        withTools(ON, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })),
       );
       expect(bar.includes('data-bar-action="effects"'), o.id).toBe(want);
     }
@@ -307,10 +302,7 @@ describe('the bar: Effects ▾ on shapes and pictures (desktop)', () => {
   it('is disabled under the live lock', () => {
     open([rect('r')]);
     const bar = html(
-      withTools(
-        ON,
-        createElement(FloatingContextBar, { readOnly: true, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
+      withTools(ON, createElement(FloatingContextBar, { readOnly: true, onToggleDrawer: () => {} })),
     );
     expect(bar).toMatch(/data-bar-action="effects"[^>]*disabled=""/);
   });
@@ -348,7 +340,7 @@ describe('writes: one undo step per tile, one per drag, nothing under the lock',
     open([rect('r', { glow: { radius: 10, color: { r: 255, g: 255, b: 255, a: 0.8 } } })]);
     const f = manualFrames();
     const set = setOf('r');
-    const w = createFxWriter(
+    const w = createSliderWriter(
       () => 'r',
       (v) =>
         writeFx(set, 'glow', { radius: v, color: { r: 255, g: 255, b: 255, a: 0.8 } }, fxKey('r', 'glow')),
@@ -368,7 +360,7 @@ describe('writes: one undo step per tile, one per drag, nothing under the lock',
     open([pic('p', { softEdge: 12 })]);
     const f = manualFrames();
     const set = setOf('p');
-    const w = createFxWriter(
+    const w = createSliderWriter(
       () => 'p',
       (v) => writeFx(set, 'softEdge', v, fxKey('p', 'softEdge')),
       {
@@ -393,7 +385,7 @@ describe('writes: one undo step per tile, one per drag, nothing under the lock',
     open([rect('a'), rect('b')]);
     const f = manualFrames();
     let current = 'a';
-    const w = createFxWriter(
+    const w = createSliderWriter(
       () => current,
       (v) => writeFx(setOf(current), 'softEdge', v),
       { schedule: f.schedule },
@@ -409,7 +401,7 @@ describe('writes: one undo step per tile, one per drag, nothing under the lock',
   it('pixel-heavy sliders write at most once per 100 ms', async () => {
     open([pic('p')]);
     let writes = 0;
-    const w = createFxWriter(
+    const w = createSliderWriter(
       () => 'p',
       () => writes++,
       { heavy: true },

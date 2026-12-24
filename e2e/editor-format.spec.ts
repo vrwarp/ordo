@@ -25,7 +25,7 @@ import { hubApi } from './linkhelpers.ts';
 import { VERSE_TEXT } from './pptxdecks.ts';
 
 /**
- * The format bar, the paragraph strip and the text box options (M4 item C; design/27 §11 items 2-4, §15 M4
+ * The text controls, the paragraph strip and the text box options (M4 item C; design/27 §11 items 2-4, §15 M4
  * exit), in the real editor on the imported church deck, each ending in Save and a reload with the
  * presentation JSON identical (`saveAndReload`):
  * - add a verse with a superscript number (the bar's Superscript, after which the text field has its
@@ -115,11 +115,22 @@ test('add a verse with a superscript number', async ({ page }) => {
   await page.keyboard.type(`\n18 ${VERSE_18}`);
   const at = end + 1;
   await select(page, at, at + 2);
-  const sup = page.getByRole('button', { name: 'Superscript' });
+  const formats = page.getByRole('button', { name: 'More text formats' });
+  const sup = page.getByRole('menuitemcheckbox', { name: 'Superscript' });
+  await formats.click();
   await expect(sup).toBeEnabled();
-  await expect(sup).toHaveAttribute('aria-pressed', 'false');
+  await expect(sup).toHaveAttribute('aria-checked', 'false');
   await sup.click();
-  await expect(sup).toHaveAttribute('aria-pressed', 'true');
+  await formats.click();
+  await expect(sup).toHaveAttribute('aria-checked', 'true');
+  await formats.click();
+  await expect(sup).toHaveCount(0);
+  await select(page, at, at + 2);
+  await formats.click();
+  await sup.click();
+  await formats.click();
+  await expect(sup, 'off again').toHaveAttribute('aria-checked', 'false');
+  await sup.click();
   // The text field has its focus and its selection back.
   expect(await fieldSelection(page)).toEqual({ id: 'ordo-text-editor', start: at, end: at + 2 });
   // Ctrl+I in the text field: 'not judged' in italics.
@@ -160,7 +171,8 @@ test('number verses starting at 17', async ({ page }) => {
   await page.getByRole('button', { name: 'More object options' }).click();
   await page.locator('summary', { hasText: 'Lists, indents & paragraph spacing' }).click();
   await select(page, 0, NUMBERED.join('\n').length);
-  await page.getByLabel('List').selectOption('auto:arabicPeriod');
+  await page.getByRole('combobox', { name: 'List', exact: true }).click();
+  await page.getByRole('option', { name: 'Numbers 1. 2. 3.', exact: true }).click();
   const startAt = page.getByLabel('Start at');
   await expect(startAt).toHaveValue('1');
   await startAt.fill('17');
@@ -311,7 +323,7 @@ test('a 4:3 deck shows its area on the canvas, the bars outside it shaded', asyn
   await expect.poll(() => guides(page, 'deck-area')).toEqual([]);
 });
 
-test('inline canvas text editing selects words on the canvas and formats them via FormatBar without losing focus', async ({
+test('inline canvas text editing selects words on the canvas and formats them from the bar without losing focus', async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -341,14 +353,14 @@ test('inline canvas text editing selects words on the canvas and formats them vi
       end: 'Potluck'.length,
     });
 
-  // Format the selected canvas word using FormatBar (Italic + Size +) without dismissing inline editing.
+  // Format the selected canvas word from the bar (Italic, a larger size) without dismissing inline editing.
   const italicBtn = page.getByRole('button', { name: 'Italic' });
   await expect(italicBtn).toBeEnabled();
   await italicBtn.click();
   await expect(italicBtn).toHaveAttribute('aria-pressed', 'true');
   await expect(inlineOverlay).toBeVisible();
 
-  const sizePlusBtn = page.getByRole('button', { name: 'Size + (larger text)' });
+  const sizePlusBtn = page.getByRole('button', { name: 'Increase font size' });
   await sizePlusBtn.click();
   await expect(inlineOverlay).toBeVisible();
 
@@ -380,7 +392,8 @@ test('rich copy and paste preserves Ordo runs, converts external scripture HTML,
   const end = start + 'Potluck'.length;
   await select(page, start, end);
   await page.getByRole('button', { name: 'Bold', exact: true }).click();
-  await page.getByRole('button', { name: 'Superscript' }).click();
+  await page.getByRole('button', { name: 'More text formats' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Superscript' }).click();
 
   await page.evaluate(
     ([s, e]) => {
@@ -454,36 +467,36 @@ test('canvas-first floating bar, unified PaintPopover gradients, and stage outpu
   await openEditor(page, PORT, p.id);
   await openSlide(page, 1);
 
-  // 1. Canvas-first starts with the inspector drawer closed; inserting a shape shows the floating context bar.
-  await expect(page.getByLabel('Inspector drawer')).toHaveCount(0);
+  // 1. Canvas-first starts with the side panel closed; inserting a shape shows the floating context bar.
+  await expect(page.getByLabel('Side panel')).toHaveCount(0);
   await insertRectangle(page);
 
-  const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
+  const fbar = page.getByRole('toolbar', { name: 'Object tools' });
   await expect(fbar).toBeVisible();
 
   // 2. Open the unified PaintPopover from Shape fill, switch Solid -> Linear, and inspect gradient stops.
   await fbar.getByRole('button', { name: 'Shape fill' }).click();
   const pop = page.getByRole('dialog', { name: 'Paint picker' });
   await expect(pop).toBeVisible();
-  await expect(pop.getByText('Deck & Theme Swatches')).toBeVisible();
+  await expect(pop.getByText('Deck and theme colors')).toBeVisible();
   await pop.getByRole('tab', { name: 'Linear' }).click();
-  await expect(pop.getByText('Gradient Ramp')).toBeVisible();
-  await expect(pop.getByText('Stop 1')).toBeVisible();
+  await expect(pop.getByText('Gradient', { exact: true })).toBeVisible();
+  await expect(pop.getByText('Color 1')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
 
-  // 3. Click 'More…' on the floating bar to slide open the Tune drawer, and verify the floating bar steps aside.
+  // 3. Click 'More…' on the floating bar to open the Object panel, and verify the floating bar steps aside.
   await fbar.getByRole('button', { name: 'More object options' }).click();
-  await expect(page.getByLabel('Inspector drawer')).toBeVisible();
+  await expect(page.getByLabel('Side panel')).toBeVisible();
   await expect(fbar).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close inspector' }).click();
-  await expect(page.getByLabel('Inspector drawer')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close panel' }).click();
+  await expect(page.getByLabel('Side panel')).toHaveCount(0);
 
-  // 4. Switch the bottom Stage view lens to Livestream (key) and verify simulated camera backdrop.
+  // 4. The pill under the canvas shows the slide on the Livestream (key), over a made-up camera picture.
   const lens = page.getByRole('tablist', { name: 'Stage view lens' });
   await lens.getByRole('tab', { name: /Livestream/ }).click();
   await expect(page.locator('.ed-stage-lens')).toBeVisible();
-  await expect(page.getByText('SIMULATED CAMERA FEED', { exact: true })).toBeVisible();
-  await lens.getByRole('tab', { name: 'Canvas' }).click();
+  await expect(page.locator('.ed-stage-lens .look-camera-sim')).toBeVisible();
+  await lens.getByRole('tab', { name: 'Editing' }).click();
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
 });

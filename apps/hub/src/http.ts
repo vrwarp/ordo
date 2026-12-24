@@ -15,7 +15,7 @@ import type { HubConfig } from './config.ts';
 import { errorMessage, forbidden, HttpError, unauthorized } from './errors.ts';
 import { redactUrl } from './log.ts';
 import { hostAllowed, hostnameOf, ipInAny, normaliseIp, originAllowed } from './net.ts';
-import { appFor, securityHeaders } from './static.ts';
+import { appFor, errorPage, securityHeaders } from './static.ts';
 import { MAX_UPLOAD_BYTES } from './store.ts';
 
 declare module 'fastify' {
@@ -149,7 +149,11 @@ export async function createHttpApp(opts: {
     // stray DNS name or an IP scan never gets an app page or a session cookie scoped to it.
     if (!hostOk(host)) {
       log.warn({ host, ip: req.ip }, 'request for an unknown host refused');
-      throw new HttpError(421, 'misdirected', `This hub does not serve ${host || 'an empty Host'}`);
+      throw new HttpError(
+        421,
+        'misdirected',
+        `This hub does not answer at ${host || 'an empty address'}. Check the address.`,
+      );
     }
     const xfp = String(req.headers['x-forwarded-proto'] ?? '')
       .split(',')[0]
@@ -159,7 +163,7 @@ export async function createHttpApp(opts: {
     if (xfp === 'http' && trusted(peer) && cfg.domain !== 'localhost') {
       if (req.method === 'GET' || req.method === 'HEAD')
         return reply.redirect(`https://${host || cfg.domain}${req.url}`, 308);
-      throw forbidden('HTTPS required');
+      throw forbidden('Open ordo with https:// in the address');
     }
     const sec = securityHeaders(isApi ? 'api' : appFor(host, req.url.split('?')[0]!, cfg.domain).app, {
       https: req.protocol === 'https',
@@ -180,7 +184,8 @@ export async function createHttpApp(opts: {
     const access = config?.access ?? 'public';
     if (!allowed(access, req.principal)) {
       if (token && !req.principal) log.warn({ url: redactUrl(req.url), ip: req.ip }, 'invalid output token');
-      throw req.principal ? forbidden(`This needs the ${access} role`) : unauthorized();
+      if (!req.principal) throw unauthorized();
+      throw forbidden(access === 'operate' ? 'Sign in with the operate PIN to do this' : undefined);
     }
     // Writes (design/28 §4): a present Origin must be this host or a role host of the domain (the socket
     // upgrade's rule; `null` refused); a session's write needs `x-ordo` when it is capped, and when Phones is on
@@ -221,6 +226,8 @@ export async function createHttpApp(opts: {
       if (err.status === 429) reply.header('Retry-After', String(err.extra?.retryAfterS ?? 900));
       else if (err.status === 503 && typeof err.extra?.retryAfterS === 'number')
         reply.header('Retry-After', String(err.extra.retryAfterS));
+      if (!req.url.startsWith(API_PREFIX) && req.headers.accept?.includes('text/html'))
+        return reply.code(err.status).type('text/html; charset=utf-8').send(errorPage(err));
       return reply.code(err.status).send({ error: { code: err.code, message: err.message, ...err.extra } });
     }
     const e = err as { statusCode?: number; code?: string; message: string };

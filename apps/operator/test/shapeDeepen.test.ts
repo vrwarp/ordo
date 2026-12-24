@@ -8,7 +8,6 @@
  *   shape already is changes nothing (no empty undo step); a line changed to a closed shape gets a box it can be
  *   seen in and its colour as fill.
  * - Progress bar and lines over a picture or video: a dark shadow (§3.2); the label shrinks to one line.
- * - Recents: the Line/Arrow gallery opens on its own row, not on a recent copy of its first tile.
  */
 import { DEFAULT_THEME, ImageObject, type Rgba, ShapeObject, TextObject } from '@ordo/domain';
 import { legacyGeometry, presetGeometry, storedGeometry } from '@ordo/renderer/geom/index.ts';
@@ -17,7 +16,7 @@ import { Group } from 'konva/lib/Group.js';
 import { describe, expect, it } from 'vitest';
 import { newArrow, newPresetShape, newProgressBar, withPreset } from '../src/views/editor/ops/insert.ts';
 import { withAdjPairs } from '../src/views/editor/ops/shapes.ts';
-import { insertSize, SHAPE_ROWS } from '../src/views/editor/shapeCatalog.ts';
+import { insertSize } from '../src/views/editor/shapeCatalog.ts';
 import {
   canvasHandles,
   dragHandle,
@@ -26,7 +25,7 @@ import {
   shapeHandles,
 } from '../src/views/editor/shapeHandles.ts';
 import { insertColours } from '../src/views/editor/shapeInsert.ts';
-import { currentTile, openTileIndex, shapeInsert } from '../src/views/editor/ShapeTools.tsx';
+import { currentTile, shapeInsert } from '../src/views/editor/ShapeTools.tsx';
 
 const AT = { cx: 960, cy: 540 };
 const BLUE: Rgba = { r: 40, g: 90, b: 200, a: 1 };
@@ -251,18 +250,5 @@ describe('legibility over a picture or video', () => {
     // Two lines never fit the label's box at 64 px, one does: shrinking settles on one line.
     expect(label.box.h).toBeLessThan(2 * label.style.fontSizePx);
     expect(label.box.h).toBeGreaterThanOrEqual(label.style.fontSizePx * (label.style.lineHeight ?? 1.2));
-  });
-});
-
-describe('recents', () => {
-  it('Line/Arrow opens on its own row, not on a recent copy of its first tile', () => {
-    const lines = SHAPE_ROWS.find((r) => r.id === 'lines')!;
-    const sections = [
-      { id: 'recent', label: 'Recent', tiles: ['star5', lines.tiles[0]!] },
-      ...SHAPE_ROWS.map((r) => ({ id: r.id, label: r.label, tiles: r.tiles })),
-    ];
-    expect(openTileIndex(sections, 'lines')).toBe(2);
-    expect(openTileIndex(sections, undefined)).toBe(0);
-    expect(openTileIndex([], 'lines')).toBe(0);
   });
 });

@@ -81,8 +81,8 @@ Setup, Screens and the Banner belong to the venue PC.
 As built in P0 (the phone's side): a phone (a device whose shorter screen side is under 600 px, so Safari's
 "Request Desktop Website" still counts) signs in with the keypad and no "Remember this device"; the request
 asks the hub for the capped `light` session when the hub offers it, and the sign-in names the venue ("ordo at
-op.church.example") and says "On a phone you can look at everything and make small changes. Services run from
-the venue PC." In Safari it adds that the home-screen app signs in on its own. Too many wrong PINs give the time
+op.church.example") and says "On a phone you can look at everything. Changes are made on a computer or iPad."
+In Safari it adds that the home-screen app signs in on its own. Too many wrong PINs give the time
 the wait ends, and say when everyone on the same Wi-Fi may share it. A phone that signed in before this release
 is signed out once, with "Phones now sign in for an hour at a time. Enter the PIN again." A phone never sees the
 first-run setup: "ordo is not set up yet. Set it up on the venue PC: it sets the PINs." When a phone's hour is up
@@ -94,7 +94,7 @@ says "Waiting for the service to end". The venue PC, iPads and Android tablets s
 With the hub's side in place (P0 integrated, 2026-11-14), that sign-in gets a session of at most an hour that is
 never remembered, and the hub refuses a phone everything a phone must never do (running or changing the
 service, deleting, settings, fonts, themes, imports, a slide's lighting cues), with a line the phone shows. The
-venue PC's **Phones are used during services** (Settings → PINs, off by default) is turned on for the rehearsal
+venue PC's **Phones are used during services** (Settings → PINs and phones, off by default) is turned on for the rehearsal
 service with phones that is P0's gate; until then nothing changes on the venue PC.
 
 ## Accessibility and languages

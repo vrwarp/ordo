@@ -9,6 +9,8 @@ type LecternFlow = 'slide' | 'manuscript';
 const LS_FONT = 'ordo.lectern.fontPx';
 const LS_THEME = 'ordo.lectern.theme';
 const LS_FLOW = 'ordo.lectern.flow';
+const FONT_MIN = 18;
+const FONT_MAX = 56;
 
 function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -23,7 +25,7 @@ function readStored<T extends string>(key: string, allowed: readonly T[], fallba
 function readFontPx(): number {
   try {
     const n = Number(localStorage.getItem(LS_FONT));
-    if (Number.isFinite(n) && n >= 18 && n <= 56) return n;
+    if (Number.isFinite(n) && n >= FONT_MIN && n <= FONT_MAX) return n;
   } catch {
     /* private mode */
   }
@@ -80,6 +82,43 @@ export function FormattedNotes(props: { text: string; className?: string }) {
   );
 }
 
+/** An arrow beside a button's word (the stage app has no icon set). */
+function Chevron(props: { to: 'left' | 'right' }) {
+  return (
+    <svg className="lectern-chevron" viewBox="0 0 20 20" aria-hidden="true">
+      <path d={props.to === 'left' ? 'M12.5 5l-5 5 5 5' : 'M7.5 5l5 5-5 5'} />
+    </svg>
+  );
+}
+
+/** Full screen only when the reader asks (main.tsx never forces it on this page); absent where it cannot work. */
+function FullScreenButton() {
+  const [on, setOn] = useState(() => !!document.fullscreenElement);
+  useEffect(() => {
+    const sync = () => setOn(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  if (!document.fullscreenEnabled) return null;
+  return (
+    <button
+      type="button"
+      className={`lectern-btn${on ? ' on' : ''}`}
+      aria-pressed={on}
+      onClick={() =>
+        void (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(
+          () => undefined,
+        )
+      }
+    >
+      Full screen
+    </button>
+  );
+}
+
+const NO_NOTES = 'No speaker notes on this slide.';
+const NO_WORDS = '(no words on this slide)';
+
 export default function LecternView(props: {
   view: StageView;
   shownMessages: ShownMessage[];
@@ -88,7 +127,8 @@ export default function LecternView(props: {
 }) {
   const { view: v, shownMessages, linkDown, onExitLectern } = props;
   const slides: LecternSlide[] = v.lecternSlides ?? [];
-  const liveIndex = slides.findIndex((s) => s.slideId === v.activeSlideId);
+  // By cue, not by slide: a chorus that comes back is the same slide again.
+  const liveIndex = slides.findIndex((s) => s.cueIndex === v.activeCueIndex);
 
   const [theme, setTheme] = useState<LecternTheme>(() =>
     readStored(LS_THEME, ['dark', 'paper', 'light'] as const, 'dark'),
@@ -110,7 +150,7 @@ export default function LecternView(props: {
   }, [followLive, liveIndex]);
 
   // Scroll smoothly when the live slide changes while following live
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on activeSlideId or flow change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on a new live slide or flow change
   useEffect(() => {
     if (!followLive) return;
     if (flow === 'manuscript' && liveCardRef.current) {
@@ -118,11 +158,11 @@ export default function LecternView(props: {
     } else if (bodyRef.current) {
       bodyRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [v.activeSlideId, followLive, flow]);
+  }, [v.activeCueIndex, followLive, flow]);
 
   const changeFont = (delta: number) => {
     setFontPx((prev) => {
-      const next = Math.max(18, Math.min(56, prev + delta));
+      const next = Math.max(FONT_MIN, Math.min(FONT_MAX, prev + delta));
       try {
         localStorage.setItem(LS_FONT, String(next));
       } catch {
@@ -150,18 +190,24 @@ export default function LecternView(props: {
     }
   };
 
-  const shownIdx = followLive
-    ? liveIndex >= 0
-      ? liveIndex
-      : 0
-    : Math.min(peekIndex, Math.max(0, slides.length - 1));
+  const shownIdx = followLive ? Math.max(0, liveIndex) : Math.min(peekIndex, Math.max(0, slides.length - 1));
   const activeSlide = slides[shownIdx];
   const nextSlide = slides[shownIdx + 1];
+  const atLive = liveIndex >= 0 && shownIdx === liveIndex;
+  // What follows the live slide in the service is not what follows a slide the reader only looks at.
+  const upNext = nextSlide
+    ? {
+        label: `Up next · Slide ${nextSlide.number}`,
+        text: nextSlide.text || NO_WORDS,
+        notes: nextSlide.notes,
+      }
+    : v.next && (atLive || !slides.length)
+      ? { label: v.next.label ?? 'Up next', text: v.next.text, notes: v.nextNotes }
+      : null;
 
   const stepPeek = (delta: number) => {
     if (!slides.length) return;
-    const base = followLive ? (liveIndex >= 0 ? liveIndex : 0) : shownIdx;
-    const target = Math.max(0, Math.min(slides.length - 1, base + delta));
+    const target = Math.max(0, Math.min(slides.length - 1, shownIdx + delta));
     setPeekIndex(target);
     setFollowLive(target === liveIndex);
     bodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -171,7 +217,7 @@ export default function LecternView(props: {
 
   return (
     <div className={`lectern lectern-${theme}`} data-lectern-view data-lectern-theme={theme}>
-      {/* Sticky Pulpit Telemetry & Controls Header */}
+      {/* Clock, timers and controls */}
       <header className="lectern-hdr">
         <div className="lectern-telemetry">
           {v.clock ? <span className="lectern-clock">{v.clock}</span> : null}
@@ -186,61 +232,69 @@ export default function LecternView(props: {
             </span>
           ) : null}
           {(v.bus === 'none' || linkDown) && (
-            <span className="lectern-offline" title="Disconnected from hub">
+            <span className="lectern-offline" title="Not connected to the hub">
               Offline
             </span>
           )}
         </div>
 
         <div className="lectern-controls">
-          {!followLive && liveIndex >= 0 ? (
-            <button
-              type="button"
-              className="lectern-btn lectern-return-live"
-              onClick={() => setFollowLive(true)}
-            >
-              ● Return to Live (Slide {liveIndex + 1})
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`lectern-btn${followLive ? ' on' : ''}`}
-              aria-pressed={followLive}
-              onClick={() => setFollowLive((x) => !x)}
-              title="Automatically follow the live slide from the booth"
-            >
-              {followLive ? '● Following Live' : 'Follow Paused'}
-            </button>
-          )}
+          <button
+            type="button"
+            className={`lectern-btn${followLive ? ' on' : ' lectern-return-live'}`}
+            aria-pressed={followLive}
+            onClick={() => setFollowLive((x) => !x)}
+            title={
+              followLive
+                ? 'This page follows the live slide. Press to stay on one slide.'
+                : 'Go back to the live slide and follow it'
+            }
+          >
+            Follow live
+          </button>
 
-          <div className="lectern-seg" role="group" aria-label="Manuscript view mode">
+          <div className="lectern-seg" role="group" aria-label="Which notes to show">
             <button
               type="button"
               className={flow === 'slide' ? 'on' : ''}
               onClick={() => chooseFlow('slide')}
             >
-              Current Slide
+              Current slide
             </button>
             <button
               type="button"
               className={flow === 'manuscript' ? 'on' : ''}
               onClick={() => chooseFlow('manuscript')}
             >
-              Full Manuscript
+              All notes
             </button>
           </div>
 
-          <div className="lectern-seg" role="group" aria-label="Notes text size">
-            <button type="button" aria-label="Decrease notes font size" onClick={() => changeFont(-4)}>
+          <div className="lectern-seg" role="group" aria-label="Text size">
+            <button
+              type="button"
+              aria-label="Smaller text"
+              title="Smaller text"
+              disabled={fontPx <= FONT_MIN}
+              onClick={() => changeFont(-4)}
+            >
               A−
             </button>
-            <span className="lectern-px">{fontPx}</span>
-            <button type="button" aria-label="Increase notes font size" onClick={() => changeFont(4)}>
+            <span className="lectern-px" title="Text size">
+              {fontPx} px
+            </span>
+            <button
+              type="button"
+              aria-label="Larger text"
+              title="Larger text"
+              disabled={fontPx >= FONT_MAX}
+              onClick={() => changeFont(4)}
+            >
               A+
             </button>
           </div>
 
-          <div className="lectern-seg" role="group" aria-label="Reading theme">
+          <div className="lectern-seg" role="group" aria-label="Page colors">
             <button
               type="button"
               className={theme === 'dark' ? 'on' : ''}
@@ -264,46 +318,49 @@ export default function LecternView(props: {
             </button>
           </div>
 
+          <FullScreenButton />
+
           <button
             type="button"
             className="lectern-btn"
             onClick={onExitLectern}
-            title="Switch to passive 16:9 Stage TV view"
+            title="Show the stage screen in this window"
           >
-            TV View
+            Stage screen
           </button>
         </div>
       </header>
 
-      {/* Booth Stage Whisper Alert Banner */}
+      {/* Stage messages */}
       {activeWhispers.length > 0 && (
         <div className="lectern-whispers" role="status" aria-live="assertive">
           {activeWhispers.map((m) => (
             <div key={m.id} className="lectern-whisper-pill">
-              <span className="lectern-whisper-tag">BOOTH MESSAGE</span>
+              <span className="lectern-whisper-tag">MESSAGE</span>
               <span>{m.text}</span>
             </div>
           ))}
         </div>
       )}
 
-      {/* Slide Stepper / Peek Bar */}
+      {/* Look at another slide without changing the live one */}
       {slides.length > 0 && (
-        <nav className="lectern-stepper" aria-label="Slide peek navigation">
+        <nav className="lectern-stepper" aria-label="Look at another slide">
           <button
             type="button"
             className="lectern-step-btn"
             disabled={shownIdx <= 0}
             onClick={() => stepPeek(-1)}
           >
-            ◀ Peek Prev
+            <Chevron to="left" />
+            Peek back
           </button>
           <div className="lectern-step-meta">
-            <strong>{v.presentationTitle ?? 'Active Presentation'}</strong>
+            <strong>{v.presentationTitle ?? 'Presentation'}</strong>
             <span>
               Slide {shownIdx + 1} of {slides.length}
               {activeSlide?.section ? ` · ${activeSlide.section}` : ''}
-              {!followLive && liveIndex >= 0 ? ` (Live is ${liveIndex + 1})` : ''}
+              {!atLive && liveIndex >= 0 ? ` (live: slide ${liveIndex + 1})` : ''}
             </span>
           </div>
           <button
@@ -312,17 +369,17 @@ export default function LecternView(props: {
             disabled={shownIdx >= slides.length - 1}
             onClick={() => stepPeek(1)}
           >
-            Peek Next ▶
+            Peek ahead
+            <Chevron to="right" />
           </button>
         </nav>
       )}
 
-      {/* Main Scrollable Pulpit Manuscript Area */}
+      {/* The notes, scrollable */}
       <main ref={bodyRef} className="lectern-body" style={{ fontSize: `${fontPx}px` }}>
         {!slides.length && !v.current && !v.notes ? (
           <div className="lectern-empty">
-            Waiting for a live slide… When the booth goes live, your speaker notes and slide cues appear here
-            automatically.
+            Nothing is on the screens. When a slide comes on, its words and your speaker notes appear here.
           </div>
         ) : flow === 'manuscript' && slides.length > 0 ? (
           <div className="lectern-manuscript" data-lectern-manuscript>
@@ -330,7 +387,7 @@ export default function LecternView(props: {
               const isLive = idx === liveIndex;
               return (
                 <article
-                  key={sl.slideId}
+                  key={sl.cueIndex}
                   ref={isLive ? liveCardRef : undefined}
                   className={`lectern-card${isLive ? ' is-live' : ''}`}
                   onClick={() => {
@@ -340,7 +397,8 @@ export default function LecternView(props: {
                 >
                   <div className="lectern-card-head">
                     <span className="lectern-badge">
-                      {isLive ? '● ON SCREEN NOW · ' : ''}Slide {sl.number}
+                      {isLive ? (v.audienceBlank ? 'Audience blank · ' : 'On screen now · ') : ''}Slide{' '}
+                      {sl.number}
                       {sl.section ? ` · ${sl.section}` : ''}
                     </span>
                     {sl.text ? (
@@ -350,7 +408,7 @@ export default function LecternView(props: {
                   {sl.notes ? (
                     <FormattedNotes text={sl.notes} className="lectern-notes" />
                   ) : (
-                    <p className="lectern-no-notes">No speaker notes on this slide.</p>
+                    <p className="lectern-no-notes">{NO_NOTES}</p>
                   )}
                 </article>
               );
@@ -358,21 +416,25 @@ export default function LecternView(props: {
           </div>
         ) : (
           <div className="lectern-single">
-            {/* Compact On-Screen Slide Reference Card */}
-            {(activeSlide?.text || v.current?.text) && (
+            {/* The slide's words */}
+            {(activeSlide || v.current?.text) && (
               <section className="lectern-onscreen-ref">
                 <div className="lectern-ref-label">
-                  {followLive
-                    ? 'ON AUDIENCE SCREEN NOW'
-                    : `PEEKING SLIDE ${shownIdx + 1} (AUDIENCE UNCHANGED)`}
+                  {activeSlide && !atLive
+                    ? liveIndex >= 0
+                      ? `Looking at slide ${activeSlide.number} · slide ${liveIndex + 1} is live`
+                      : `Slide ${activeSlide.number} · not on the screens yet`
+                    : v.audienceBlank
+                      ? 'Audience blank · they do not see these words'
+                      : 'On the audience screen now'}
                 </div>
                 <div className="lectern-ref-text" dir="auto">
-                  {activeSlide?.text ?? v.current?.text}
+                  {(activeSlide ? activeSlide.text : v.current?.text) || NO_WORDS}
                 </div>
               </section>
             )}
 
-            {/* Primary Speaker Notes Prompter */}
+            {/* The slide's notes */}
             <section className="lectern-primary-notes" data-lectern-notes>
               {(activeSlide ? activeSlide.notes : v.notes) ? (
                 <FormattedNotes
@@ -380,25 +442,22 @@ export default function LecternView(props: {
                   className="lectern-notes"
                 />
               ) : (
-                <p className="lectern-no-notes">No speaker notes written for this slide.</p>
+                <p className="lectern-no-notes">{NO_NOTES}</p>
               )}
             </section>
 
-            {/* Next Slide Look-Ahead */}
-            {(nextSlide || v.next) && (
+            {/* What comes next */}
+            {upNext && (
               <section className="lectern-upnext">
-                <div className="lectern-ref-label">
-                  UP NEXT{' '}
-                  {nextSlide ? `· SLIDE ${nextSlide.number}` : v.next?.label ? `· ${v.next.label}` : ''}
-                </div>
-                {(nextSlide?.text || v.next?.text) && (
+                <div className="lectern-ref-label">{upNext.label}</div>
+                {upNext.text && (
                   <div className="lectern-upnext-slide" dir="auto">
-                    {nextSlide?.text ?? v.next?.text}
+                    {upNext.text}
                   </div>
                 )}
-                {(nextSlide?.notes || v.nextNotes) && (
+                {upNext.notes && (
                   <div className="lectern-upnext-notes" dir="auto">
-                    {formatStageNotesPlain(nextSlide?.notes ?? v.nextNotes ?? '').slice(0, 280)}
+                    {formatStageNotesPlain(upNext.notes).slice(0, 280)}
                   </div>
                 )}
               </section>

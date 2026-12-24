@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { confirmDialog } from './Confirm.tsx';
 import { commandRegistry } from '../commands/commandRegistry.ts';
 import { createPortal } from 'react-dom';
 import type { Profile } from '../lib/capabilities.ts';
-import { controller } from '../services/controller.ts';
+import { keyOf } from '../lib/keyLabel.ts';
+import { itemCountLabel, serviceDateLabel, sortPlaylistsUpcoming } from '../lib/playlists.ts';
+import { EDIT_PROFILE_SETTINGS } from '../lib/route.ts';
+import { SETTINGS_PAGES } from '../lib/settingsPages.ts';
+import { dispatch } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { toast } from '../state/toasts.ts';
 import { navigate } from '../useRoute.ts';
 import { Icon, type IconName } from './Icons.tsx';
 
 type PaletteItem = {
   id: string;
-  group: 'Insert' | 'Navigate' | 'Playlists' | 'Library' | 'Settings' | 'Live Controls';
+  group: 'Insert' | 'Navigate' | 'Playlists' | 'Library' | 'Settings' | 'Live';
   title: string;
   subtitle?: string;
   icon: IconName;
@@ -24,25 +28,11 @@ type PaletteItem = {
   disabled?: () => string | false;
 };
 
-const SETTINGS_ENTRIES: readonly [string, string, IconName][] = [
-  ['outputs', 'Screens & Outputs', 'monitor'],
-  ['looks', 'Looks (Advanced)', 'layers'],
-  ['audio', 'Audio Routing', 'audio'],
-  ['keys', 'Keyboard Shortcuts', 'keyboard'],
-  ['streamdeck', 'Stream Deck', 'streamdeck'],
-  ['midi', 'MIDI & Lighting', 'midi'],
-  ['messages', 'Stage Messages', 'message'],
-  ['general', 'General Preferences', 'settings'],
-  ['pins', 'PINs & Access', 'shield'],
-  ['backups', 'Backups & Snapshots', 'backup'],
-  ['diagnostics', 'Diagnostics & Logs', 'activity'],
-];
-
 /**
  * Global desktop Command Palette (⌘K / Ctrl+K).
- * Searches routes, playlists, songs/presentations, settings pages, and explicit Live controls.
- * Safe while ON AIR: selecting a song or playlist opens/previews without interrupting outputs
- * unless an explicit Live Control command is chosen.
+ * Searches routes, playlists, songs/presentations, settings pages and the live commands.
+ * Safe while ON AIR: choosing a song or playlist opens it without touching the screens; only the Live group
+ * (offered during a service) acts on them.
  */
 export function CommandPalette({
   role,
@@ -60,6 +50,7 @@ export function CommandPalette({
 
   const playlists = useLibrary((s) => s.data.playlists);
   const presentations = useLibrary((s) => s.data.presentations);
+  const keymap = useLibrary((s) => s.data.settings.keymap);
   const isLive = useLive((s) => s.state.mode === 'live');
   const canOperate = role === 'operate' && profile === 'full';
   // Commands the open page registered (the editor's Insert group, track I): listed first while it is mounted.
@@ -91,47 +82,47 @@ export function CommandPalette({
         id: 'nav-playlists',
         group: 'Navigate',
         title: 'Playlists',
-        subtitle: 'Build and organize services',
+        subtitle: 'Build and plan services',
         icon: 'playlists',
         run: () => navigate({ name: 'playlists' }),
       },
       {
         id: 'nav-library',
         group: 'Navigate',
-        title: 'Library — Presentations & Songs',
-        subtitle: 'Browse and edit songs and decks',
+        title: 'Library: Presentations',
+        subtitle: 'Songs, slides and loops',
         icon: 'library',
         run: () => navigate({ name: 'library', tab: 'presentations' }),
       },
       {
         id: 'nav-media',
         group: 'Navigate',
-        title: 'Library — Media Bin',
-        subtitle: 'Videos, backgrounds, and images',
+        title: 'Library: Media',
+        subtitle: 'Pictures, videos and sound',
         icon: 'video',
         run: () => navigate({ name: 'library', tab: 'media' }),
       },
       {
         id: 'nav-themes',
         group: 'Navigate',
-        title: 'Library — Lyric Themes',
-        subtitle: 'Typography and placement templates',
+        title: 'Library: Themes',
+        subtitle: 'How lyrics look',
         icon: 'theme',
         run: () => navigate({ name: 'library', tab: 'themes' }),
       },
       {
         id: 'nav-fonts',
         group: 'Navigate',
-        title: 'Library — Fonts',
-        subtitle: 'Hub font families and Google Fonts',
+        title: 'Library: Fonts',
+        subtitle: 'Typefaces, also from Google Fonts',
         icon: 'font',
         run: () => navigate({ name: 'library', tab: 'fonts' }),
       },
       {
         id: 'nav-import',
         group: 'Navigate',
-        title: 'Library — Import',
-        subtitle: 'ProPresenter 7, SongSelect, PowerPoint & PDF',
+        title: 'Library: Import',
+        subtitle: 'ProPresenter, SongSelect, PowerPoint, PDF',
         icon: 'import',
         run: () => navigate({ name: 'library', tab: 'import' }),
       },
@@ -142,8 +133,8 @@ export function CommandPalette({
         {
           id: 'nav-live',
           group: 'Navigate',
-          title: 'Live Console',
-          subtitle: isLive ? 'Return to active ON AIR service' : 'Open operator switcher',
+          title: 'Live',
+          subtitle: isLive ? 'Back to the service' : 'Run a service',
           icon: 'live',
           badge: isLive ? 'ON AIR' : undefined,
           run: () => navigate({ name: 'live' }),
@@ -151,20 +142,20 @@ export function CommandPalette({
         {
           id: 'nav-setup',
           group: 'Navigate',
-          title: 'Device Setup & Hardware Patchbay',
-          subtitle: 'Display permissions, MIDI, and Stream Deck',
+          title: 'Setup',
+          subtitle: 'Screens, MIDI and Stream Deck on this computer',
           icon: 'setup',
           run: () => navigate({ name: 'setup' }),
         },
       );
     }
 
-    for (const pl of playlists) {
+    for (const pl of sortPlaylistsUpcoming(playlists)) {
       items.push({
         id: `pl-${pl.id}`,
         group: 'Playlists',
         title: pl.name,
-        subtitle: `${pl.items.length} items${pl.serviceDate ? ` · ${pl.serviceDate}` : ''}`,
+        subtitle: `${itemCountLabel(pl.items.length)}${pl.serviceDate ? ` · ${serviceDateLabel(pl.serviceDate)}` : ''}`,
         icon: 'playlists',
         keywords: pl.serviceDate ?? '',
         run: () => navigate({ name: 'playlists', id: pl.id }),
@@ -178,7 +169,7 @@ export function CommandPalette({
         id: `pres-${p.id}`,
         group: 'Library',
         title: p.title,
-        subtitle: `${p.kind} · ${slideCount} slides${isLive ? ' (opens safely in editor)' : ''}`,
+        subtitle: `${slideCount} ${slideCount === 1 ? 'slide' : 'slides'}`,
         icon: p.kind === 'loop' ? 'loop' : p.kind === 'slides' ? 'slides' : 'music',
         keywords: `${p.meta.tags.join(' ')} ${p.meta.ccli ?? ''}`,
         run: () => navigate({ name: 'edit', id: p.id }),
@@ -186,12 +177,12 @@ export function CommandPalette({
     }
 
     if (role === 'operate') {
-      for (const [page, label, icon] of SETTINGS_ENTRIES) {
-        if (profile === 'edit' && !['looks', 'messages', 'general', 'pins'].includes(page)) continue;
+      for (const [page, label, icon] of SETTINGS_PAGES) {
+        if (profile === 'edit' && !EDIT_PROFILE_SETTINGS.includes(page)) continue;
         items.push({
           id: `set-${page}`,
           group: 'Settings',
-          title: `Settings → ${label}`,
+          title: `Settings: ${label}`,
           icon,
           keywords: `preferences ${page}`,
           run: () => navigate({ name: 'settings', page }),
@@ -199,64 +190,72 @@ export function CommandPalette({
       }
     }
 
-    if (canOperate) {
+    // The same actions as the keys and buttons of the live view, so a key's name here does what the key does.
+    if (canOperate && isLive) {
       items.push(
         {
           id: 'live-clear-slide',
-          group: 'Live Controls',
-          title: 'Clear Slide Layer',
-          subtitle: 'Clears foreground slide text while keeping background',
+          group: 'Live',
+          title: 'Blank slide',
+          subtitle: 'Hides the words and keeps the background',
           icon: 'slideLayer',
-          badge: 'F1',
-          run: () => {
-            controller()?.clear('slide');
-            toast('Cleared slide layer.', 'info', 2500);
-          },
+          badge: keyOf(keymap, 'clearSlide'),
+          keywords: 'clear hold show',
+          run: () => dispatch({ id: 'clearSlide' }),
         },
         {
           id: 'live-clear-lower',
-          group: 'Live Controls',
-          title: 'Clear Banner / Lower Third',
+          group: 'Live',
+          title: 'Clear banner',
           icon: 'bannerLayer',
-          badge: 'F3',
-          run: () => {
-            controller()?.clear('lowerThird');
-            toast('Cleared banner layer.', 'info', 2500);
-          },
+          badge: keyOf(keymap, 'clearLowerThird'),
+          keywords: 'lower third',
+          run: () => dispatch({ id: 'clearLowerThird' }),
         },
         {
           id: 'live-clear-props',
-          group: 'Live Controls',
-          title: 'Clear Props & Timers',
+          group: 'Live',
+          title: 'Clear props',
+          subtitle: 'The logo and the countdown',
           icon: 'propsLayer',
-          badge: 'F4',
-          run: () => {
-            controller()?.clear('props');
-            toast('Cleared props layer.', 'info', 2500);
-          },
+          badge: keyOf(keymap, 'clearProps'),
+          run: () => dispatch({ id: 'clearProps' }),
         },
         {
           id: 'live-clear-all',
-          group: 'Live Controls',
-          title: 'Clear All Layers to Black',
-          subtitle: 'Immediately clears background, slide, media, banner, and props',
+          group: 'Live',
+          title: 'Clear all to black…',
+          subtitle: 'Every screen goes black',
           icon: 'power',
-          badge: 'LIVE',
+          badge: keyOf(keymap, 'clearAll'),
           danger: true,
-          run: () => {
-            controller()?.clear('all');
-            toast('Cleared all layers.', 'warn', 3000);
-          },
+          run: () =>
+            void confirmDialog('Clear all to black', 'Turn every screen black now?', 'Clear all', true).then(
+              (ok) => {
+                if (!ok) return;
+                // The dialog was the confirmation the engine's double press asks for.
+                if (useLive.getState().clearAllUntil === undefined) dispatch({ id: 'clearAll' });
+                dispatch({ id: 'clearAll' });
+              },
+            ),
         },
       );
     }
 
     return items;
-  }, [registered, playlists, presentations, canOperate, role, profile, isLive]);
+  }, [registered, playlists, presentations, keymap, canOperate, role, profile, isLive]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return allItems.slice(0, 24);
+    if (!q) {
+      // Every group shows before anything is typed: a few of the long lists, all of the short ones.
+      const shown = new Map<string, number>();
+      return allItems.filter((it) => {
+        const n = (shown.get(it.group) ?? 0) + 1;
+        shown.set(it.group, n);
+        return n <= (it.group === 'Playlists' || it.group === 'Library' ? 5 : Number.POSITIVE_INFINITY);
+      });
+    }
     const terms = q.split(/\s+/);
     return allItems
       .filter((it) => {
@@ -322,13 +321,13 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIdx(0);
             }}
-            placeholder="Jump to song, playlist, setting, or live command…"
+            placeholder="Find a song, playlist, setting or command…"
           />
           <span className="kbd">Esc</span>
         </div>
         <div ref={listRef} className="cmd-list">
           {filtered.length === 0 ? (
-            <div className="cmd-empty muted">No matching commands or items.</div>
+            <div className="cmd-empty muted">Nothing found.</div>
           ) : (
             filtered.map((item, idx) => {
               const showGroup = item.group !== lastGroup;

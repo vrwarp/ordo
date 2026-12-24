@@ -31,15 +31,15 @@ test('a command sent during a short socket blip is not lost', async ({ context, 
     // are cut: the operator reconnects well inside the 5 s grace.
     proxy.blackhole();
     await go(page);
-    await expect(page.locator('body')).toContainText('1 pending', { timeout: 5000 });
+    await expect(page.locator('body')).toContainText('Sending…', { timeout: 5000 });
     await page.waitForTimeout(2000);
     expect(await hubLive(a)).toBe(0);
     proxy.thaw();
 
     await expect.poll(() => hubLive(a), { timeout: 10_000 }).toBe(1);
     await expectCue(outs, 1);
-    await expect(page.locator('body')).not.toContainText('pending', { timeout: 10_000 });
-    await expect(page.locator('body')).not.toContainText('running from this PC');
+    await expect(page.locator('body')).not.toContainText('Sending…', { timeout: 10_000 });
+    await expect(page.locator('body')).not.toContainText(/running from this PC/i);
     await expect(page.locator('body')).not.toContainText(/refused|rejected/i);
 
     // Applied exactly once: the next GO lands on cue 2.

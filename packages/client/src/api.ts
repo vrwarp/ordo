@@ -1,5 +1,8 @@
 import { API_PREFIX, type ApiError, HEADER_CLIENT } from '@ordo/protocol';
 
+/** A request that got no answer at all, in place of the browser's own words ("Failed to fetch", "Load failed"). */
+export const NO_ANSWER = 'No connection. Check the network and try again.';
+
 export class ApiFailure extends Error {
   public status: number;
   public code: string;
@@ -104,7 +107,7 @@ export function upload<T>(path: string, form: FormData, onProgress?: (frac: numb
         );
       }
     };
-    xhr.onerror = () => reject(new ApiFailure(0, 'network', 'Network error'));
+    xhr.onerror = () => reject(new ApiFailure(0, 'network', NO_ANSWER));
     xhr.send(form);
   });
 }

@@ -50,7 +50,7 @@
   (design/18 "Gain staging").
 - Media have a name, tags, duration, loop flag, and a "background" flag for use in the
   background picker. Video and audio items also support non-destructive start/end trimming
-  from the Media Inspector (`PUT /media/:id/trim`), re-processed from `original`.
+  from the media's details (`PUT /media/:id/trim`), re-processed from `original`.
 - The media detail view shows the transcoding state. A media item is not selectable in
   a playlist until transcoding is done.
 

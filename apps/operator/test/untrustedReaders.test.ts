@@ -2,7 +2,7 @@
  * #24's readers of slide objects that never wait for a panel to open (design/21: a pasted object is untrusted
  * input): the floating bar reads `o.style` and `o.text` as soon as an object is selected, the hidden backing
  * text field reads `o.text`, the deck swatches read every text and shape colour whenever a paint picker
- * opens, and the Tune drawer's Object panel reads every field. Every object the paste keeps (`pastedObject`:
+ * opens, and the side panel's Object panel reads every field. Every object the paste keeps (`pastedObject`:
  * the slide object schema, the importers' sanitizer and the render clamp) out of thousands of mutated
  * objects (8,000 mutations of text with runs and lists, shapes with gradients and geometry, pictures, video, M9 tables, charts
  * and decorations) renders through all four without throwing.
@@ -173,7 +173,6 @@ describe('every object the paste keeps renders through the readers that need no 
             o,
             createElement(FloatingContextBar, {
               readOnly: false,
-              drawerOpen: false,
               onToggleDrawer: () => {},
             }),
           ),
@@ -193,7 +192,6 @@ describe('every object the paste keeps renders through the readers that need no 
               o,
               createElement(FloatingContextBar, {
                 readOnly: false,
-                drawerOpen: false,
                 onToggleDrawer: () => {},
               }),
               range,

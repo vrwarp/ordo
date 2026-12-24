@@ -108,11 +108,3 @@ export function applyLibraryDelta(
   }
   return { data: out, refetchSettings };
 }
-
-/** Ids of presentations referenced by a playlist (used for the live lock). */
-export function playlistPresentationIds(p: Playlist | undefined): Set<string> {
-  const ids = new Set<string>();
-  if (!p) return ids;
-  for (const it of p.items) if (it.kind === 'presentation') ids.add(it.presentationId);
-  return ids;
-}

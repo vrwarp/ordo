@@ -18,6 +18,7 @@ import {
   selectText,
   slidesOf,
   stored,
+  openPanel,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -88,8 +89,8 @@ async function editorAt(page: Page, rev: number): Promise<void> {
 
 /** Open the Presentation panel and re-import from PowerPoint, keeping the slides numbered in `keep`. */
 async function reimportInEditor(page: Page, keep: number[] = []): Promise<void> {
-  await page.getByRole('button', { name: 'Presentation', exact: true }).click();
-  const report = page.getByRole('region', { name: 'Imported from PowerPoint' });
+  await openPanel(page, 'Presentation');
+  const report = page.getByRole('region', { name: 'Import report' });
   await expect(report).toBeVisible();
   await report.getByRole('button', { name: 'Re-import from PowerPoint…' }).click();
   const dialog = page.getByRole('dialog');
@@ -102,9 +103,9 @@ async function reimportInEditor(page: Page, keep: number[] = []): Promise<void> 
 /** A small edit after the re-import (the exit check saves and reloads): the slide's notes. */
 async function editNotes(page: Page, n: number, notes: string): Promise<void> {
   await openSlide(page, n);
-  await page.getByRole('button', { name: 'Slide', exact: true }).click();
-  const field = page.locator('label.field', { hasText: 'Notes' }).locator('textarea');
-  await field.fill(notes);
+  const collapsed = page.locator('[data-notes-dock="collapsed"]');
+  if (await collapsed.count()) await collapsed.getByRole('button').first().click();
+  await page.locator('[data-notes-dock="expanded"] textarea').fill(notes);
   await expect.poll(async () => (await editorState(page)).dirty).toBe(true);
 }
 
@@ -255,7 +256,7 @@ test("'Reset slide from PowerPoint' brings back an edited slide, keeping what wa
       opacity: 1,
       radius: 0,
     };
-    // Slide settings set in ordo: the Bottom-Third Stream text and an outgoing MIDI cue (the lights).
+    // Slide settings set in ordo: the Bottom-third stream text and an outgoing MIDI cue (the lights).
     const strap = 'Sign up at the welcome desk';
     const midiCue = { id: 'lights-up', channel: 1, type: 'noteOn', number: 64, value: 127 };
     const p = await apiJson<PresentationRec>(a, `presentations/${imported.id}`, {
@@ -286,8 +287,8 @@ test("'Reset slide from PowerPoint' brings back an edited slide, keeping what wa
       ANNOUNCEMENT_TEXT.replace('Sunday 12 May', 'Sunday 26 May'),
     ]);
 
-    await page.getByRole('button', { name: 'Slide', exact: true }).click();
-    const card = page.getByRole('region', { name: 'From PowerPoint' });
+    await openPanel(page, 'Slide');
+    const card = page.getByRole('region', { name: 'PowerPoint options' });
     await expect(card.getByText('Edited in ordo since the import.')).toBeVisible();
     await card.getByRole('button', { name: 'Reset slide from PowerPoint' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Reset slide' }).click();
@@ -306,7 +307,7 @@ test("'Reset slide from PowerPoint' brings back an edited slide, keeping what wa
     );
     // The other slides are as they were.
     for (const [i, x] of slidesOf(reset).entries()) if (i !== 1) expect(x).toEqual(slidesOf(edited)[i]);
-    await expect(card.getByText('Nothing to reset: the slide is as it was imported.')).toBeVisible();
+    await expect(card.locator('[data-reset]')).toHaveCount(0);
 
     await editNotes(page, 2, 'Mention the sign-up sheet and the date.');
     await saveAndReload(page, a, p.id);

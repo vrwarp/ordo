@@ -1,6 +1,16 @@
 import { dressing, SVG_HEAD_BYTES, slideNumber, type SlideObject } from '@ordo/domain';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FindReplaceDialog } from './FindReplaceDialog.tsx';
+import {
+  lazy,
+  type MouseEvent,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { type FindQuery, FindReplaceDialog, NO_QUERY } from './FindReplaceDialog.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { ErrorBoundary, PaneError } from '../../components/ErrorBoundary.tsx';
 import { DeckSwatchesSource, deckColorCounts, type SwatchSource } from '../../components/deckSwatches.ts';
@@ -69,8 +79,8 @@ import { uploadFiles } from '../library/mediaShared.tsx';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
 import { buildCanvasContextMenu } from './editorContextMenu.ts';
-import { choiceDialog } from '../../components/Confirm.tsx';
-import { canEditorClipboard, historyKey, keyPlace, slideNavKey, stepSlide, keyLetter } from './editorKeys.ts';
+import { choiceDialog, confirmDialog } from '../../components/Confirm.tsx';
+import { canEditorClipboard, historyKey, keyLetter, keyPlace, slideNavKey, stepSlide } from './editorKeys.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import { LookPreviews, SingleLookStagePreview } from './LookPreviews.tsx';
 import { addVideo, newVideo, replaceVideo } from './mediaOps.ts';
@@ -79,7 +89,9 @@ import {
   change,
   currentObject,
   discardPresentationById,
+  type EditorUiState,
   enterPresentation,
+  panelForSelection,
   parkActivePresentation,
   redo,
   reloadLatest,
@@ -100,13 +112,21 @@ import './inspect.ts';
 import { navigate } from '../../useRoute.ts';
 import { ObjectPanel } from './ObjectPanel.tsx';
 import { getSlide, newImage, newShape, newText, themeOf, updateObject, type ZOrder } from './ops.ts';
-import { hasGroup, htmlToRichText, newTable, parseTableClipboard, pasteRichText } from './ops/index.ts';
+import { themeNow } from './slideActions.ts';
+import {
+  hasGroup,
+  htmlToRichText,
+  newTable,
+  parseTableClipboard,
+  pasteRichText,
+  sizeWords,
+} from './ops/index.ts';
 import { CommentsButton, CommentsPanel } from './CommentsPanel.tsx';
 import { SpeakerNotesDock } from './SpeakerNotesDock.tsx';
 
 const DeckNotesEditor = lazy(() => import('./DeckNotesEditor.tsx'));
 import { PresentationPanel } from './PresentationPanel.tsx';
-import { LoopDeckBanner } from './PptxReport.tsx';
+import { keepLoopDeck, keptLoopDecks, LoopDeckBanner } from './PptxReport.tsx';
 import { insertBox, svgDeclared } from './insertBox.ts';
 import { RevisionsDialog } from './RevisionsDialog.tsx';
 import { SlideCanvas } from './SlideCanvas.tsx';
@@ -189,6 +209,133 @@ function storedLooksOpen(): boolean | null {
 
 const setTab = (next: 'object' | 'slide' | 'presentation') => setEditorUi({ tab: next });
 const setDrawerOpen = (next: boolean) => setEditorUi({ drawerOpen: next });
+/** The drawer's panels, in the one order the top bar's tabs, its Panels menu and the drawer's own tabs use. */
+const PANEL_TABS = [
+  {
+    id: 'object',
+    label: 'Object',
+    title: 'Fine-tune the selected object',
+    offTitle: 'Select an object on the slide first',
+  },
+  {
+    id: 'slide',
+    label: 'Slide',
+    title: 'Slide background, sound and lighting',
+    offTitle: 'Choose a slide first',
+  },
+  { id: 'presentation', label: 'Presentation', title: 'Presentation settings', offTitle: '' },
+] as const;
+
+/** The touch bar's nudge buttons: the name, the way it moves, and the arrow's turn. */
+const NUDGES = [
+  ['Left', -1, 0, -90],
+  ['Up', 0, -1, 0],
+  ['Down', 0, 1, 180],
+  ['Right', 1, 0, 90],
+] as const;
+
+/** Why the canvas's tools are off in the Lyric Script and the Speaker Notes view. */
+const OPEN_CANVAS = 'Open the slide canvas first';
+
+/**
+ * The views of a presentation, the same two buttons in the same place on every bar: a song's Lyric Script or a
+ * deck's Speaker Notes (every slide in one list), and the slide canvas.
+ */
+function ModeSwitch({
+  song,
+  script,
+  onPick,
+}: {
+  song: boolean;
+  script: boolean;
+  onPick(script: boolean): void;
+}) {
+  const list = song
+    ? { label: 'Script', name: 'Lyric Script', title: "Lyric Script: every slide's words in one list" }
+    : { label: 'Notes', name: 'Speaker Notes', title: "Speaker Notes: every slide's notes in one list" };
+  // After a click the keys are the view's again (Tab, Delete and the arrows on the canvas), not the button's.
+  const pick = (script: boolean) => (e: MouseEvent<HTMLButtonElement>) => {
+    if (e.detail > 0) e.currentTarget.blur();
+    onPick(script);
+  };
+  return (
+    <div className="ed-mode-switch" role="group" aria-label="View">
+      <button
+        type="button"
+        className={`small ${script ? 'on' : 'ghost'}`}
+        aria-label={list.name}
+        aria-pressed={script}
+        title={list.title}
+        onClick={pick(true)}
+      >
+        {list.label}
+      </button>
+      <button
+        type="button"
+        className={`small ${script ? 'ghost' : 'on'}`}
+        aria-label="Slide Canvas"
+        aria-pressed={!script}
+        title="Slide Canvas: one slide at a time"
+        onClick={pick(false)}
+      >
+        Canvas
+      </button>
+    </div>
+  );
+}
+
+/** Take the version someone else saved; unsaved edits are lost with it, so that asks first. */
+async function reloadTheirs(): Promise<void> {
+  if (
+    useEditor.getState().dirty &&
+    !(await confirmDialog(
+      'Discard your unsaved changes?',
+      'The version someone else saved takes their place.',
+      'Reload theirs',
+      true,
+    ))
+  )
+    return;
+  await reloadLatest();
+}
+
+/** The lines above the editor's work area: the live lock, and a version someone else saved meanwhile. */
+function EditorBanners(props: {
+  readOnly: boolean;
+  /** An edit-only sign-in (at home): the lock is the venue's. */
+  remote: boolean;
+  /** The version someone else saved, or undefined. */
+  theirs: number | undefined;
+  dirty: boolean;
+  onKeepEditing: () => void;
+}) {
+  const style = { margin: '8px 12px 0' };
+  return (
+    <>
+      {props.readOnly && (
+        <div className="banner" style={style} data-locked-banner>
+          {props.remote
+            ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
+            : 'This presentation is in the live playlist. Editing is locked until End service.'}
+        </div>
+      )}
+      {props.theirs !== undefined && (
+        <div className="banner blue row" style={style}>
+          <span className="grow">
+            Someone else saved this presentation (version {props.theirs}) since you opened it. Saving combines
+            your changes with theirs.
+          </span>
+          <button type="button" className="small" onClick={() => void reloadTheirs()}>
+            {props.dirty ? 'Reload theirs (discard mine)' : 'Reload theirs'}
+          </button>
+          <button type="button" className="small" onClick={props.onKeepEditing}>
+            Keep editing
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 const setStageLens = (next: 'canvas' | string) => setEditorUi({ stageLens: next });
 
 /** Track I: the centre of the part of the slide in view on the canvas (zoom and scroll aware, §2.5). */
@@ -225,7 +372,6 @@ function focusSectionSoon(section: string, triesLeft = FOCUS_TRIES): void {
 }
 /** How many times (two frames each) the post-insert focus looks for its section's first control: about 2 s. */
 const FOCUS_TRIES = 60;
-const setKeepLoop = (next: boolean) => setEditorUi({ keepLoop: next });
 const setSongMode = (next: 'reflow' | 'canvas' | null) => setEditorUi({ songMode: next });
 const setDeckMode = (next: 'canvas' | 'notes') => setEditorUi({ deckMode: next });
 const setNotesDockOpen = (next: boolean | null | ((prev: boolean | null) => boolean | null)) =>
@@ -265,10 +411,12 @@ export function EditorView({
   useEffect(() => () => setEditorFontScope(undefined), []);
   const libP = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
   const themes = useLibrary((s) => s.data.themes);
+  const general = useLibrary((s) => s.data.settings.general);
   const allLooks = useLibrary((s) => s.data.settings.looks);
   const locked = useLockedIds();
   const media = useMediaLookup();
-  const { tab, drawerOpen, stageLens, keepLoop, songMode, deckMode, notesDockOpen, zoom } = ed.ui;
+  const { tab, drawerOpen, stageLens, songMode, deckMode, notesDockOpen, zoom } = ed.ui;
+  const [keptLoops, setKeptLoops] = useState(keptLoopDecks);
   const [bgPick, setBgPick] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   // The paint pickers' deck swatches: components/deckSwatches.ts reads the deck from this context, so the
@@ -281,46 +429,44 @@ export function EditorView({
     [ed.draft, themes],
   );
 
+  // The whole page goes full screen, not the editor's element: a browser draws only what is inside the full-screen
+  // element, and menus, dialogs, pickers and toasts are drawn on the page's body.
   const toggleFullScreen = async () => {
     try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-        setFocusMode(false);
-      } else {
-        const rootEl = root.current;
-        if (rootEl?.requestFullscreen) {
-          await rootEl.requestFullscreen();
-          setFocusMode(true);
-        } else {
-          setFocusMode((v) => !v);
-        }
-      }
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
     } catch {
       setFocusMode((v) => !v);
     }
   };
 
   useEffect(() => {
-    const onFsChange = () => {
-      setFocusMode(!!document.fullscreenElement);
-    };
+    const onFsChange = () => setFocusMode(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
   }, []);
   const [revisions, setRevisions] = useState(false);
   const [imagePick, setImagePick] = useState(false);
   const [videoPick, setVideoPick] = useState(false);
   // 'Find…' (Ctrl+F outside a text field): find and replace across the presentation (M4 item E).
   const [finding, setFinding] = useState(false);
+  // What the Find card holds, kept while the card moves between the canvas and the script views.
+  const [findQuery, setFindQuery] = useState<FindQuery>(NO_QUERY);
   // The window key handler reads it without re-binding (its effect depends on readOnly only).
   const findingRef = useRef(false);
   findingRef.current = finding;
   // Whether the Speaker Notes Dock is shown (`effectiveNotesDockOpen`, below): Alt+N flips what is on screen, which
   // is not `notesDockOpen` while the dock opened by itself.
   const notesDockShownRef = useRef(false);
-  // The Presenter Notes Studio or the Lyric Script is shown instead of the slide canvas (set where the render
-  // decides it, below): the window's handlers then leave the canvas's selection alone.
+  // The all-slides Speaker Notes view or the Lyric Script is shown instead of the slide canvas (set where the render
+  // decides it, below).
   const studioRef = useRef(false);
+  // What the canvas has selected is not on the page: one of those views is shown, or a screen's preview stands in the
+  // canvas's place with an object selected. The window's handlers then leave that selection alone.
+  const hiddenRef = useRef(false);
   const [dismissedRev, setDismissedRev] = useState(0);
   // The newest revision found saved by someone else (not only by the hub's PowerPoint jobs): the banner's.
   const [otherRev, setOtherRev] = useState(0);
@@ -376,8 +522,15 @@ export function EditorView({
     void enterPresentation(id, libP);
     return () => parkActivePresentation();
   }, [id]);
+  // The side panel follows the selection (Object while something is selected) and goes back to the panel the user had
+  // open. Stepping through Find's matches selects their boxes and leaves the panel alone.
+  const backTab = useRef<EditorUiState['tab'] | undefined>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the selection moves the panel
   useEffect(() => {
-    if (ed.objectId) setTab('object');
+    if (ed.objectId && document.activeElement?.closest('.ed-find-floating')) return;
+    const next = panelForSelection(tab, backTab.current, !!ed.objectId);
+    backTab.current = next.back;
+    if (next.tab !== tab) setTab(next.tab);
   }, [ed.objectId]);
 
   const p = ed.id === id ? ed.draft : undefined;
@@ -588,14 +741,14 @@ export function EditorView({
       // 5. Tabular spreadsheet data pasted onto the slide -> create a new Table.
       const html = data?.getData('text/html') ?? '';
       const plain = data?.getData('text/plain') ?? '';
-      const booth = themeOf(st.draft, useLibrary.getState().data.themes);
+      const booth = themeNow(st.draft);
       const curTheme = deckKeys.current ? deckTheme(booth, st.draft, currentSlide()) : booth;
       if (!plainOnly) {
         const pastedMatrix = parseTableClipboard(html, plain);
         if (pastedMatrix) {
           addToSlide(st.slideId, newTable(curTheme, { cells: pastedMatrix }));
           toast(
-            `Inserted ${pastedMatrix.length}×${Math.max(...pastedMatrix.map((r) => r.length))} table from clipboard`,
+            `Inserted a table of ${sizeWords(pastedMatrix.length, Math.max(...pastedMatrix.map((r) => r.length)))}`,
             'ok',
           );
           return true;
@@ -640,7 +793,14 @@ export function EditorView({
       }
       if (e.altKey && !ctrl && keyLetter(e) === 'n' && place !== 'dialog') {
         e.preventDefault();
-        setNotesDockOpen((prev) => (prev === null ? !notesDockShownRef.current : !prev));
+        // The dock is on the canvas's page only.
+        if (!studioRef.current)
+          setNotesDockOpen((prev) => (prev === null ? !notesDockShownRef.current : !prev));
+        return;
+      }
+      if (ctrl && !e.altKey && e.key.toLowerCase() === 'f' && place !== 'dialog') {
+        e.preventDefault();
+        setFinding(true);
         return;
       }
       const mine = deckKeys.current;
@@ -666,11 +826,6 @@ export function EditorView({
         closeChartGrid();
         return;
       }
-      if (ctrl && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setFinding(true);
-        return;
-      }
       const step = historyKey(e);
       if (step) {
         e.preventDefault();
@@ -678,18 +833,17 @@ export function EditorView({
         return;
       }
       const st = useEditor.getState();
-      // In the Presenter Notes Studio or the Lyric Script the canvas is not shown, and the focus is often on the
-      // page, which reads as the canvas (`keyPlace`): the button that opened the studio is gone, and a click
-      // outside the Lyric Script's text leaves the focus there. What the canvas had selected (an object, a
-      // table's cell, or a text box or cell being typed in) is hidden there: no key acts on it (no nudge,
-      // Delete, Enter, Tab, Escape, table key, duplicate, copy or cut), and Up and Down move between slides,
-      // which the studio shows.
-      const studio = studioRef.current;
-      const o = studio ? undefined : currentObject();
+      // In the all-slides Speaker Notes view, the Lyric Script or a screen's preview the canvas is not shown, and the
+      // focus is often on the page, which reads as the canvas (`keyPlace`): a click outside the Lyric Script's text
+      // leaves the focus there. What the canvas had selected (an object, a table's cell, or a text box or cell being
+      // typed in) is hidden there: no key acts on it (no nudge, Delete, Enter, Tab, Escape, table key, duplicate,
+      // copy or cut), and Up and Down move between slides, which those views show.
+      const hidden = hiddenRef.current;
+      const o = hidden ? undefined : currentObject();
 
       // When nothing has focus (no object is selected on the canvas, and focus is not in a field or dialog),
       // Up/Down arrows and PageUp/PageDown navigate to the previous / next slide.
-      if (mine && !o && !st.inlineEditingId && !studio) {
+      if (mine && !o && !st.inlineEditingId && !hidden) {
         const all = ctrl && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
         if (all === 'a' && (inSlides.current || mine.grid) && !mine.layouts) {
           e.preventDefault();
@@ -719,7 +873,7 @@ export function EditorView({
           return;
         }
       }
-      if (!o && (studio || !st.inlineEditingId) && st.draft) {
+      if (!o && (hidden || !st.inlineEditingId) && st.draft) {
         const delta =
           mine?.grid && !ctrl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
             ? e.key === 'ArrowLeft'
@@ -743,7 +897,7 @@ export function EditorView({
 
       // Copy/Cut/Plain-paste shortcuts apply on both canvas and UI controls (like Ctrl+D/Z/Y/F),
       // unless the user highlighted text in UI chrome. Ctrl+C also works in read-only presentations.
-      if (!studio && !st.inlineEditingId && ctrl && !e.altKey) {
+      if (!hidden && !st.inlineEditingId && ctrl && !e.altKey) {
         const k = e.key.toLowerCase();
         if (k === 'v' && e.shiftKey && canEditorClipboard(place, 'paste')) {
           armPlainPaste();
@@ -776,7 +930,7 @@ export function EditorView({
         tools,
         place,
         inlineEditing: !!st.inlineEditingId,
-        studio: !!studio,
+        studio: !!studioRef.current,
         readOnly,
       });
       if (shortcut === 'selectAll') {
@@ -848,8 +1002,8 @@ export function EditorView({
       if (e.defaultPrevented) return;
       const place = keyPlace(e.target);
       if (!canEditorClipboard(place, 'copy')) return;
-      // The studio's own fields copy as fields do; the hidden canvas's selection is not copied (onKey).
-      if (studioRef.current) return;
+      // The script views' own fields copy as fields do; the hidden canvas's selection is not copied (onKey).
+      if (hiddenRef.current) return;
       const st = useEditor.getState();
       // A text box or a table's cell edited on the canvas (`inlineText`).
       const inline = st.inlineEditingId && st.draft && st.slideId ? inlineText() : undefined;
@@ -881,7 +1035,7 @@ export function EditorView({
       if (e.defaultPrevented || readOnly) return;
       const place = keyPlace(e.target);
       if (!canEditorClipboard(place, 'cut')) return;
-      if (studioRef.current) return;
+      if (hiddenRef.current) return;
       const st = useEditor.getState();
       const inline = st.inlineEditingId && st.draft && st.slideId ? inlineText() : undefined;
       if (inline) {
@@ -923,7 +1077,7 @@ export function EditorView({
       const place = keyPlace(e.target);
       if (!canEditorClipboard(place, 'paste')) return;
       // Nothing is pasted onto the hidden canvas (a picture, objects or a new text box) or into its box or cell.
-      if (studioRef.current) return;
+      if (hiddenRef.current) return;
       const plainOnly = consumePlainPaste();
       if (!plainOnly && pasteGoogle.current(e.clipboardData, true)) {
         e.preventDefault();
@@ -1069,7 +1223,7 @@ export function EditorView({
       </div>
     );
   if (!p) return <div className="center muted">Loading…</div>;
-  const theme = app.decks ? deckTheme(themeOf(p, themes), p, slide) : themeOf(p, themes);
+  const theme = app.decks ? deckTheme(themeOf(p, themes, general), p, slide) : themeOf(p, themes, general);
   const saveWord = ed.saving
     ? 'Saving…'
     : ed.dirty
@@ -1079,6 +1233,12 @@ export function EditorView({
           : 'Offline: not saved yet'
         : 'Save'
       : 'Saved';
+  // A song in the Lyric Script or a deck in the Speaker Notes view has no stage pane.
+  const song = p.kind === 'song';
+  const reflow = song && (songMode ?? (coarse ? 'canvas' : 'reflow')) === 'reflow';
+  const deckNotesStudio = !song && deckMode === 'notes';
+  const scriptStudio = reflow || deckNotesStudio;
+  studioRef.current = scriptStudio;
   const changedElsewhere =
     !app.decks &&
     !!libP &&
@@ -1087,6 +1247,15 @@ export function EditorView({
     !ed.saving &&
     otherRev >= libP.rev &&
     libP.rev !== dismissedRev;
+  const banners = (
+    <EditorBanners
+      readOnly={deckLocked}
+      remote={profile === 'edit'}
+      theirs={changedElsewhere ? libP.rev : undefined}
+      dirty={ed.dirty}
+      onKeepEditing={() => setDismissedRev(libP?.rev ?? 0)}
+    />
+  );
   const z = (zz: ZOrder) => obj && reorderSelection(zz);
   // 'Ungroup' applies while a selected object belongs to a group (a PowerPoint group, a shape with its text).
   const grouped = !!slide && hasGroup(slide.objects.filter((o) => ed.objectIds.includes(o.id)));
@@ -1097,12 +1266,14 @@ export function EditorView({
     addToSlide(slide.id, o);
   };
   // Track I (design-editor-tools §2.5): every insert of the registry's entries.
-  const insertWhy = insertBlocked({ readOnly, slide });
+  const insertWhy = scriptStudio ? OPEN_CANVAS : insertBlocked({ readOnly, slide });
   const insertWhyNow = () =>
-    insertBlocked({
-      readOnly: readOnlyNow.current || useEditor.getState().liveLocked,
-      slide: currentSlide(),
-    });
+    studioRef.current
+      ? OPEN_CANVAS
+      : insertBlocked({
+          readOnly: readOnlyNow.current || useEditor.getState().liveLocked,
+          slide: currentSlide(),
+        });
   const insertObjects = (objs: SlideObject[], opts?: { edit?: boolean }) => {
     const sl = currentSlide();
     const first = objs[0];
@@ -1175,6 +1346,8 @@ export function EditorView({
       setDrawerOpen(true);
     }
   };
+  /** What the import could not bring across on this slide (the Slide panel's PowerPoint card has the detail). */
+  const pptxMissing = ((slide?.pptx as { missing?: string[] } | undefined)?.missing ?? []).filter(Boolean);
   const shownLooks = previewLooks(allLooks);
   const activeLensLook = stageLens === 'canvas' ? undefined : shownLooks.find((l) => l.id === stageLens);
   const duplicate = () => {
@@ -1184,29 +1357,42 @@ export function EditorView({
     if (obj && slide) deleteSelection();
   };
   const looksShown = looksOpen ?? touchLandscape;
-  // A song in the Lyric Script or a deck in Presenter Notes Studio has no stage pane: Find floats there.
-  const reflow = p.kind === 'song' && (songMode ?? (coarse ? 'canvas' : 'reflow')) === 'reflow';
-  const deckNotesStudio = p.kind !== 'song' && deckMode === 'notes';
-  const scriptStudio = reflow || deckNotesStudio;
-  studioRef.current = scriptStudio;
-  const findDocked = !scriptStudio;
+  hiddenRef.current = scriptStudio || (!!activeLensLook && !!obj);
+  const find = finding && (
+    <FindReplaceDialog
+      readOnly={readOnly}
+      query={findQuery}
+      onQuery={setFindQuery}
+      view={reflow ? 'script' : deckNotesStudio ? 'notes' : 'canvas'}
+      onClose={() => setFinding(false)}
+    />
+  );
+  const modeSwitch = (
+    <ModeSwitch
+      song={song}
+      script={scriptStudio}
+      onPick={(script) =>
+        song ? setSongMode(script ? 'reflow' : 'canvas') : setDeckMode(script ? 'notes' : 'canvas')
+      }
+    />
+  );
+  const showProps = coarse || drawerOpen;
+  /** A panel's tab, the same on the top bar and in the panel: pressed while open, off with nothing to show. */
+  const panelTabs = PANEL_TABS.map((t) => {
+    const on = showProps && tab === t.id;
+    const off = !on && (t.id === 'object' ? !obj : t.id === 'slide' ? !slide : false);
+    return { ...t, on, off };
+  });
   // Touch: the keyboard-only actions as buttons, floating by the selected object (SlideCanvas places them).
   const objectTools =
     coarse && obj && !readOnly ? (
       <>
         <span className="ed-nudge">
-          <button type="button" aria-label="Left" onClick={() => nudge(-step, 0)}>
-            ←
-          </button>
-          <button type="button" aria-label="Up" onClick={() => nudge(0, -step)}>
-            ↑
-          </button>
-          <button type="button" aria-label="Down" onClick={() => nudge(0, step)}>
-            ↓
-          </button>
-          <button type="button" aria-label="Right" onClick={() => nudge(step, 0)}>
-            →
-          </button>
+          {NUDGES.map(([label, dx, dy, turn]) => (
+            <button key={label} type="button" aria-label={label} onClick={() => nudge(dx * step, dy * step)}>
+              <Icon name="arrowUp" style={{ transform: `rotate(${turn}deg)` }} />
+            </button>
+          ))}
           <select
             aria-label="Nudge step"
             value={step}
@@ -1230,18 +1416,11 @@ export function EditorView({
       </>
     ) : undefined;
 
-  const showProps = coarse || drawerOpen;
-  const effectiveNotesDockOpen =
-    notesDockOpen !== null
-      ? notesDockOpen
-      : app.decks
-        ? !coarse && tallViewport
-        : deckHasNotes && !showProps && !coarse && tallViewport;
+  const effectiveNotesDockOpen = notesDockOpen ?? ((app.decks || deckHasNotes) && !coarse && tallViewport);
   notesDockShownRef.current = effectiveNotesDockOpen;
   /** Decks on a computer: the layout people know from Google Slides (DecksHeader). */
   const plainDecks = app.decks && !coarse;
   const showGrid = plainDecks && grid && !layout;
-  const stageLookId = shownLooks.find((l) => l.kind === 'stage')?.id;
 
   const page = (
     <div
@@ -1293,7 +1472,7 @@ export function EditorView({
       {coarse ? (
         <div className="toolbar ed-toolbar-touch">
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            {app.decks ? '← Decks' : '← Library'}
+            <Icon name="chevronLeft" size={13} /> {app.decks ? 'Decks' : 'Library'}
           </a>
           {app.decks ? (
             <input
@@ -1307,35 +1486,7 @@ export function EditorView({
             <b className="ellipsis ed-title">{p.title}</b>
           )}
           {app.decks && <PeopleHere />}
-          {p.kind === 'song' && (
-            <div
-              className="row"
-              style={{
-                background: 'var(--bg)',
-                borderRadius: 6,
-                padding: 2,
-                border: '1px solid var(--line)',
-                margin: '0 4px',
-              }}
-            >
-              <button
-                type="button"
-                className={`small ${(songMode ?? 'canvas') === 'reflow' ? 'on' : 'ghost'}`}
-                style={{ fontWeight: 600 }}
-                onClick={() => setSongMode('reflow')}
-              >
-                Script
-              </button>
-              <button
-                type="button"
-                className={`small ${(songMode ?? 'canvas') === 'canvas' ? 'on' : 'ghost'}`}
-                style={{ fontWeight: 600 }}
-                onClick={() => setSongMode('canvas')}
-              >
-                Canvas
-              </button>
-            </div>
-          )}
+          {(!app.decks || scriptStudio) && modeSwitch}
           <button
             type="button"
             className={!app.decks && (ed.dirty || ed.saving) ? 'primary' : 'ed-saved-pill'}
@@ -1346,11 +1497,23 @@ export function EditorView({
           >
             {saveWord}
           </button>
-          <button type="button" disabled={readOnly || !ed.canUndo} onClick={undo} title="Undo (Ctrl+Z)">
-            ↶<span className="touch-label">Undo</span>
+          <button
+            type="button"
+            aria-label="Undo"
+            disabled={readOnly || !ed.canUndo}
+            onClick={undo}
+            title="Undo (Ctrl+Z)"
+          >
+            <Icon name="undo" size={16} />
           </button>
-          <button type="button" disabled={readOnly || !ed.canRedo} onClick={redo} title="Redo (Ctrl+Y)">
-            ↷<span className="touch-label">Redo</span>
+          <button
+            type="button"
+            aria-label="Redo"
+            disabled={readOnly || !ed.canRedo}
+            onClick={redo}
+            title="Redo (Ctrl+Y)"
+          >
+            <Icon name="redo" size={16} />
           </button>
           {tools.insert ? (
             <>
@@ -1364,46 +1527,47 @@ export function EditorView({
                 title={insertWhy}
                 onClick={() => setInsertPanel((v) => (v ? undefined : {}))}
               >
-                Add ▾
+                Add
+                <Icon name="chevronDown" size={12} />
               </button>
               <InsertReason why={insertWhy} />
             </>
           ) : (
             <Menu
               label="Add"
-              disabled={readOnly || !slide}
+              disabled={!!insertWhy}
+              title={insertWhy}
               items={[
                 { label: 'Text', onSelect: () => add(newText(theme)) },
-                { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
+                { label: 'Picture…', name: 'Picture', onSelect: () => setImagePick(true) },
                 { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
-                { label: 'Rectangle', name: 'Rect', onSelect: () => add(newShape('rect')) },
-                { label: 'Ellipse', onSelect: () => add(newShape('ellipse')) },
+                { label: 'Rectangle', onSelect: () => add(newShape('rect')) },
+                { label: 'Oval', onSelect: () => add(newShape('ellipse')) },
                 { label: 'Line', onSelect: () => add(newShape('line')) },
               ]}
             />
           )}
           <Menu
-            label="Arrange"
-            disabled={readOnly || !slide}
+            label="Edit"
+            disabled={readOnly || !slide || scriptStudio}
+            title={scriptStudio ? OPEN_CANVAS : undefined}
             items={[
               ...(obj
                 ? [
-                    { label: '✂ Cut', name: 'Cut', onSelect: () => void cutSelection() },
-                    { label: '⎘ Copy', name: 'Copy', onSelect: () => void copySelection() },
+                    { label: 'Cut', onSelect: () => void cutSelection() },
+                    { label: 'Copy', onSelect: () => void copySelection() },
                   ]
                 : []),
-              { label: '📋 Paste', name: 'Paste', onSelect: () => void pasteFromUi(false) },
+              { label: 'Paste', onSelect: () => void pasteFromUi(false) },
               ...(obj
                 ? [
-                    { label: '⤒ Bring to front', name: 'Front', onSelect: () => z('front') },
-                    { label: '↑ Bring forward', name: 'Forward', onSelect: () => z('forward') },
-                    { label: '↓ Send backward', name: 'Backward', onSelect: () => z('backward') },
-                    { label: '⤓ Send to back', name: 'Back', onSelect: () => z('back') },
-                    { label: '⧉ Duplicate', name: 'Duplicate', onSelect: duplicate },
-                    { label: '🗑 Delete', name: 'Delete', danger: true, onSelect: remove },
-                    ...(tools.groupCmd && canGroup
-                      ? [{ label: 'Group', name: 'Group', onSelect: groupSelection }]
-                      : []),
+                    { label: 'Bring to front', onSelect: () => z('front') },
+                    { label: 'Bring forward', onSelect: () => z('forward') },
+                    { label: 'Send backward', onSelect: () => z('backward') },
+                    { label: 'Send to back', onSelect: () => z('back') },
+                    { label: 'Duplicate', onSelect: duplicate },
+                    { label: 'Delete', danger: true, onSelect: remove },
+                    ...(tools.groupCmd && canGroup ? [{ label: 'Group', onSelect: groupSelection }] : []),
                     ...(grouped ? [{ label: 'Ungroup', onSelect: ungroupSelection }] : []),
                   ]
                 : []),
@@ -1420,7 +1584,7 @@ export function EditorView({
                   { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
                   ...(app.downloads?.(p.id) ?? []),
                   { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
-                  { label: 'History', onSelect: () => setRevisions(true) },
+                  { label: 'Version history', onSelect: () => setRevisions(true) },
                 ]}
               />
             </>
@@ -1429,8 +1593,13 @@ export function EditorView({
               <button type="button" onClick={() => setFinding((v) => !v)} title="Find and replace (Ctrl+F)">
                 Find…
               </button>
-              <button type="button" onClick={() => setRevisions(true)}>
-                History
+              <button
+                type="button"
+                aria-label={`Version ${ed.base?.rev ?? p.rev}, version history`}
+                title="Version history"
+                onClick={() => setRevisions(true)}
+              >
+                Version {ed.base?.rev ?? p.rev}
               </button>
             </>
           )}
@@ -1497,10 +1666,10 @@ export function EditorView({
           onFullScreen={() => void toggleFullScreen()}
         />
       ) : (
-        <div className={`toolbar ed-toolbar-calm${p.kind === 'song' || deckNotesStudio ? ' has-modes' : ''}`}>
-          {/* Left Zone: Back, Inline-Editable Title, Unified Save + Revision History Pill, Undo/Redo */}
+        <div className="toolbar ed-toolbar-calm">
+          {/* Left: the way back, the title, Save with the version, the views, Undo and Redo. */}
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            ← Library
+            <Icon name="chevronLeft" size={13} /> Library
           </a>
           <input
             aria-label="Presentation title"
@@ -1523,55 +1692,15 @@ export function EditorView({
             <button
               type="button"
               className="small ghost ed-rev-btn"
-              aria-label="History"
-              title="Open visual revision history"
+              aria-label={`Version ${ed.base?.rev ?? p.rev}, version history`}
+              title="Version history"
               onClick={() => setRevisions(true)}
             >
               {`Version ${ed.base?.rev ?? p.rev}`}
             </button>
           </div>
 
-          {p.kind === 'song' && (
-            <div className="ed-mode-switch">
-              <button
-                type="button"
-                className={`small ${(songMode ?? 'reflow') === 'reflow' ? 'on' : 'ghost'}`}
-                style={{ fontWeight: 600 }}
-                onClick={() => setSongMode('reflow')}
-              >
-                Lyric Script
-              </button>
-              <button
-                type="button"
-                className={`small ${(songMode ?? 'reflow') === 'canvas' ? 'on' : 'ghost'}`}
-                style={{ fontWeight: 600 }}
-                onClick={() => setSongMode('canvas')}
-              >
-                Slide Canvas
-              </button>
-            </div>
-          )}
-
-          {deckNotesStudio && (
-            <div className="ed-mode-switch">
-              <button
-                type="button"
-                className="small on"
-                style={{ fontWeight: 600 }}
-                onClick={() => setDeckMode('notes')}
-              >
-                Presenter Notes
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                style={{ fontWeight: 600 }}
-                onClick={() => setDeckMode('canvas')}
-              >
-                Slide Canvas
-              </button>
-            </div>
-          )}
+          {modeSwitch}
 
           <button
             type="button"
@@ -1582,7 +1711,6 @@ export function EditorView({
             aria-label="Undo"
           >
             <Icon name="undo" size={14} />
-            <span className="touch-label">Undo</span>
           </button>
           <button
             type="button"
@@ -1593,12 +1721,11 @@ export function EditorView({
             aria-label="Redo"
           >
             <Icon name="redo" size={14} />
-            <span className="touch-label">Redo</span>
           </button>
 
           <span className="spacer" />
 
-          {/* Center Zone: Clean Creation Island */}
+          {/* Centre: what can be put on the slide. */}
           {!scriptStudio && tools.insert && (
             <InsertIsland
               tools={tools}
@@ -1638,7 +1765,7 @@ export function EditorView({
                   setImagePick(true);
                 }}
               >
-                + Image
+                + Picture
               </button>
               <button
                 type="button"
@@ -1658,15 +1785,13 @@ export function EditorView({
                 items={[
                   {
                     label: 'Rectangle',
-                    name: 'Rectangle',
                     onSelect: () => {
                       setStageLens('canvas');
                       add(newShape('rect'));
                     },
                   },
                   {
-                    label: 'Ellipse',
-                    name: 'Ellipse',
+                    label: 'Oval',
                     onSelect: () => {
                       setStageLens('canvas');
                       add(newShape('ellipse'));
@@ -1674,7 +1799,6 @@ export function EditorView({
                   },
                   {
                     label: 'Line',
-                    name: 'Line',
                     onSelect: () => {
                       setStageLens('canvas');
                       add(newShape('line'));
@@ -1704,25 +1828,65 @@ export function EditorView({
 
           <span className="spacer" />
 
-          {/* Right Zone: Zoom, Find, the drawer triggers (folded into one Panels menu on a narrow window),
-              Full screen. One unit: when the bar does not fit it wraps to a second row, kept at the right. */}
+          {/* Right: the canvas's zoom and panel tabs (folded into one Panels menu on a narrow window), then Find and
+              Full screen, which every view has, at the same place. One unit: when the bar does not fit it wraps to a
+              second row, kept at the right. */}
           <div className="ed-zone-right">
+            {/* The same three tabs, in the panel's order, whether it is open or closed: the open panel's tab is
+                pressed (pressing it again closes the panel) and nothing on the bar moves. */}
             {!scriptStudio && (
-              <select
-                aria-label="Canvas zoom"
-                className="ed-zoom-select"
-                value={String(zoom)}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setZoom(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
-                }}
-                title="Canvas zoom"
-              >
-                <option value="fit">Fit</option>
-                <option value="0.5">50%</option>
-                <option value="0.75">75%</option>
-                <option value="1">100%</option>
-              </select>
+              <>
+                <select
+                  aria-label="Canvas zoom"
+                  className="ed-zoom-select"
+                  value={String(zoom)}
+                  disabled={!!activeLensLook}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setZoom(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
+                  }}
+                  title={activeLensLook ? 'Go back to editing to zoom the canvas' : 'Canvas zoom'}
+                >
+                  <option value="fit">Fit</option>
+                  <option value="0.5">50%</option>
+                  <option value="0.75">75%</option>
+                  <option value="1">100%</option>
+                </select>
+                <div className="ed-drawer-triggers ed-panels-wide" role="group" aria-label="Panels">
+                  {panelTabs.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`small ${t.on ? 'on' : 'ghost'}`}
+                      aria-pressed={t.on}
+                      disabled={t.off}
+                      onClick={() => openDrawerTab(t.id)}
+                      title={t.on ? `Close the ${t.label} panel` : t.off ? t.offTitle : t.title}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                {/* Below ~1,250 px the three tabs are one menu (styles.css), so the bar keeps one calm row on a
+                    1024 px booth PC (e2e/editor-fit.spec.ts); the panel then shows the tabs itself. */}
+                <div className="ed-drawer-triggers ed-panels-menu">
+                  <Menu
+                    label="Panels"
+                    align="right"
+                    items={[
+                      ...panelTabs.map((t) => ({
+                        label: t.label,
+                        disabled: t.off,
+                        onSelect: () => {
+                          setTab(t.id);
+                          setDrawerOpen(true);
+                        },
+                      })),
+                      ...(drawerOpen ? [{ label: 'Close panel', onSelect: () => setDrawerOpen(false) }] : []),
+                    ]}
+                  />
+                </div>
+              </>
             )}
             <button
               type="button"
@@ -1732,77 +1896,14 @@ export function EditorView({
             >
               Find…
             </button>
-            {!scriptStudio &&
-              (!drawerOpen ? (
-                <>
-                  <div
-                    className="ed-drawer-triggers ed-panels-wide"
-                    role="group"
-                    aria-label="Inspector panels"
-                  >
-                    <button
-                      type="button"
-                      className="small ghost"
-                      disabled={!slide}
-                      onClick={() => openDrawerTab('slide')}
-                      title="Slide cues, background, and notes"
-                    >
-                      Slide
-                    </button>
-                    <button
-                      type="button"
-                      className="small ghost"
-                      onClick={() => openDrawerTab('presentation')}
-                      title="Deck theme, arrangements, and PowerPoint settings"
-                    >
-                      Presentation
-                    </button>
-                    <button
-                      type="button"
-                      className="small ghost"
-                      onClick={() => openDrawerTab(obj ? 'object' : 'slide')}
-                      title="Open fine-tune inspector drawer"
-                    >
-                      Tune
-                    </button>
-                  </div>
-                  {/* Below ~1,250 px (~1,450 px with a song's mode switch) the three triggers are one menu
-                      (styles.css), so the bar keeps one calm row on a 1024 px booth PC (e2e/editor-fit.spec.ts). */}
-                  <div className="ed-drawer-triggers ed-panels-menu">
-                    <Menu
-                      label="Panels"
-                      align="right"
-                      items={[
-                        { label: 'Slide', disabled: !slide, onSelect: () => openDrawerTab('slide') },
-                        { label: 'Presentation', onSelect: () => openDrawerTab('presentation') },
-                        { label: 'Tune', onSelect: () => openDrawerTab(obj ? 'object' : 'slide') },
-                      ]}
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="ed-drawer-triggers" role="group" aria-label="Inspector panels">
-                  <button
-                    type="button"
-                    className="small on"
-                    aria-label="Tune"
-                    aria-pressed={true}
-                    onClick={() => setDrawerOpen(false)}
-                    title="Close fine-tune inspector drawer"
-                  >
-                    Tune ✕
-                  </button>
-                </div>
-              ))}
             <button
               type="button"
               className={`small ghost ${focusMode ? 'on' : ''}`}
               onClick={() => void toggleFullScreen()}
-              title="Toggle full screen canvas (hide side panels)"
-              aria-label={focusMode ? 'Exit Full Screen' : 'Full Screen'}
+              title={focusMode ? 'Exit full screen' : 'Full screen'}
+              aria-label={focusMode ? 'Exit full screen' : 'Full screen'}
             >
               <Icon name={focusMode ? 'minimize' : 'maximize'} size={14} />
-              {focusMode && <span>Exit</span>}
             </button>
           </div>
         </div>
@@ -1818,70 +1919,22 @@ export function EditorView({
             readOnly={readOnly}
             selectedSlideId={slide?.id}
             onSwitchToCanvas={() => setSongMode('canvas')}
-            banners={
-              <>
-                {readOnly && (
-                  <div className="banner" style={{ margin: '8px 16px 0' }} data-locked-banner>
-                    {profile === 'edit'
-                      ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-                      : 'This presentation is in the live playlist. Editing is locked until End service.'}
-                  </div>
-                )}
-                {changedElsewhere && (
-                  <div className="banner blue row" style={{ margin: '8px 16px 0' }}>
-                    <span className="grow">
-                      Someone else saved this presentation (rev {libP.rev}) since you opened it. Saving
-                      combines your changes with theirs.
-                    </span>
-                    <button type="button" className="small" onClick={() => void reloadLatest()}>
-                      Reload theirs
-                    </button>
-                    <button type="button" className="small" onClick={() => setDismissedRev(libP.rev)}>
-                      Keep editing
-                    </button>
-                  </div>
-                )}
-              </>
-            }
+            banners={banners}
           />
         </ErrorBoundary>
       ) : deckNotesStudio ? (
         <ErrorBoundary
-          name="editor Presenter Notes Studio"
+          name="editor Speaker Notes"
           resetKey={p}
-          fallback={(retry) => <PaneError what="Presenter Notes Studio" retry={retry} undo={undo} />}
+          fallback={(retry) => <PaneError what="Speaker Notes" retry={retry} undo={undo} />}
         >
-          <Suspense fallback={<div className="center muted">Opening Presenter Notes Studio…</div>}>
+          <Suspense fallback={<div className="center muted">Opening the speaker notes…</div>}>
             <DeckNotesEditor
               presentation={p}
               readOnly={readOnly}
               selectedSlideId={slide?.id}
               onSwitchToCanvas={() => setDeckMode('canvas')}
-              banners={
-                <>
-                  {deckLocked && (
-                    <div className="banner" style={{ margin: '8px 16px 0' }} data-locked-banner>
-                      {profile === 'edit'
-                        ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-                        : 'This presentation is in the live playlist. Editing is locked until End service.'}
-                    </div>
-                  )}
-                  {changedElsewhere && (
-                    <div className="banner blue row" style={{ margin: '8px 16px 0' }}>
-                      <span className="grow">
-                        Someone else saved this presentation (rev {libP.rev}) since you opened it. Saving
-                        combines your changes with theirs.
-                      </span>
-                      <button type="button" className="small" onClick={() => void reloadLatest()}>
-                        Reload theirs
-                      </button>
-                      <button type="button" className="small" onClick={() => setDismissedRev(libP.rev)}>
-                        Keep editing
-                      </button>
-                    </div>
-                  )}
-                </>
-              }
+              banners={banners}
             />
           </Suspense>
         </ErrorBoundary>
@@ -1898,8 +1951,11 @@ export function EditorView({
             <SlidesPanel
               p={p}
               readOnly={deckLocked}
-              onSwitchToReflow={p.kind === 'song' ? () => setSongMode('reflow') : undefined}
-              onOpenDeckNotes={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
+              onOpenDeckNotes={!song && !app.decks ? () => setDeckMode('notes') : undefined}
+              onOpenSongInfo={() => {
+                setTab('presentation');
+                setDrawerOpen(true);
+              }}
               onDeckTool={app.decks && coarse ? setDeckTool : undefined}
               onAllNotes={app.decks ? () => setDeckMode('notes') : undefined}
               plain={app.decks}
@@ -1908,19 +1964,11 @@ export function EditorView({
             />
           )}
           <div className="stagewrap">
-            {/* Docked in the stage pane: it never covers the slide list or the open Tune drawer's tabs. */}
-            {finding && findDocked && (
-              <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />
-            )}
+            {/* Docked in the stage pane: it never covers the slide list or the open panel's tabs. */}
+            {find}
             <LockBar slideId={slide?.id} />
-            {deckLocked && (
-              <div className="banner" style={{ margin: 8 }} data-locked-banner>
-                {profile === 'edit'
-                  ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-                  : 'This presentation is in the live playlist. Editing is locked until End service.'}
-              </div>
-            )}
-            {loopDeck && !keepLoop && (
+            {banners}
+            {loopDeck && !keptLoops.includes(p.id) && (
               <LoopDeckBanner
                 readOnly={readOnly}
                 onTreatAsSlides={() => change(treatAsSlides, 'kind')}
@@ -1928,27 +1976,19 @@ export function EditorView({
                   setTab('presentation');
                   setDrawerOpen(true);
                 }}
-                onKeep={() => setKeepLoop(true)}
+                onKeep={() => setKeptLoops(keepLoopDeck(p.id))}
               />
             )}
-            {changedElsewhere && (
-              <div className="banner blue row" style={{ margin: 8 }}>
-                <span className="grow">
-                  Someone else saved this presentation (rev {libP.rev}) since you opened it. Saving combines
-                  your changes with theirs.
-                </span>
-                <button type="button" className="small" onClick={() => void reloadLatest()}>
-                  Reload theirs
-                </button>
-                <button type="button" className="small" onClick={() => setDismissedRev(libP.rev)}>
-                  Keep editing
-                </button>
-              </div>
-            )}
-            {(slide?.pptx || slide?.imported) && !showProps && stageLens === 'canvas' && (
+            {/* Only when there is something to say or do: a page that came in as a picture (nothing on it
+                can be selected until it is made editable), or PowerPoint content that did not come across.
+                An ordinary imported slide has no strip; its PowerPoint card is in the Slide panel, which a touch
+                device always shows. Opening a panel or a screen's preview leaves the strip where it is. */}
+            {slide && (slide.imported || pptxMissing.length > 0) && !coarse && (
               <div className="ed-pptx-stage-pill" data-pptx-stage-pill>
                 <span className="small muted">
-                  {slide.imported ? `Imported page ${slide.imported.page}` : 'Imported PowerPoint slide'}
+                  {slide.imported
+                    ? `Imported as a picture (page ${slide.imported.page})`
+                    : `Not imported from PowerPoint: ${pptxMissing.join(', ')}`}
                 </span>
                 {slide.imported?.textBoxes?.length && !readOnly ? (
                   <button
@@ -1967,7 +2007,7 @@ export function EditorView({
                     setDrawerOpen(true);
                   }}
                 >
-                  PowerPoint options ▸
+                  {slide.pptx ? 'PowerPoint options' : 'Open the Slide panel'}
                 </button>
               </div>
             )}
@@ -1978,12 +2018,7 @@ export function EditorView({
                 fallback={(retry) => <PaneError what="This slide" retry={retry} undo={undo} />}
               >
                 {activeLensLook ? (
-                  <SingleLookStagePreview
-                    look={activeLensLook}
-                    presentation={p}
-                    slideId={slide.id}
-                    onBackToCanvas={() => setStageLens('canvas')}
-                  />
+                  <SingleLookStagePreview look={activeLensLook} presentation={p} slideId={slide.id} />
                 ) : (
                   <SlideCanvas
                     slide={slide}
@@ -2012,7 +2047,6 @@ export function EditorView({
                         <ErrorBoundary name="editor floating bar" resetKey={obj} fallback={() => null}>
                           <FloatingContextBar
                             readOnly={readOnly}
-                            drawerOpen={drawerOpen && tab === 'object'}
                             onToggleDrawer={() => openDrawerTab('object')}
                           />
                         </ErrorBoundary>
@@ -2056,7 +2090,6 @@ export function EditorView({
                               }
                             : {}),
                           layout: !!layout,
-                          onToast: (msg, tone) => toast(msg, tone),
                         }),
                         { ariaLabel: 'Canvas actions' },
                       );
@@ -2065,7 +2098,9 @@ export function EditorView({
                 )}
               </ErrorBoundary>
             ) : (
-              <div className="center muted">Add a slide to start.</div>
+              <div className="center muted">
+                {p.sections.some((s) => s.slides.length) ? 'Choose a slide.' : 'Add a slide to start.'}
+              </div>
             )}
 
             {/* 0.18 ET5 (CHART_DOCK_ON): the chart's data docked above the speaker notes */}
@@ -2078,7 +2113,7 @@ export function EditorView({
               />
             )}
 
-            {/* Proposal A Docked Speaker Notes Bar right under the slide canvas */}
+            {/* The slide's speaker notes, docked under the canvas. */}
             {slide && !coarse && !layout && (
               <SpeakerNotesDock
                 slide={slide}
@@ -2086,16 +2121,10 @@ export function EditorView({
                 readOnly={readOnly}
                 open={effectiveNotesDockOpen}
                 onToggleOpen={(open) => setNotesDockOpen(open)}
-                onOpenStudio={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
-                onPreviewStage={
-                  stageLookId && !app.decks
-                    ? () => setStageLens(stageLens === stageLookId ? 'canvas' : stageLookId)
-                    : undefined
-                }
               />
             )}
 
-            {/* Proposal B Bottom Stage Bar: Floating Output View Lens + Optional 4-Up Strip */}
+            {/* What the pane above shows (the canvas, or the slide on one screen), and every screen in a tray. */}
             {slide && !app.decks && (
               <div className="ed-lens-dock">
                 <div className="ed-lens-pills" role="tablist" aria-label="Stage view lens">
@@ -2106,7 +2135,7 @@ export function EditorView({
                     className={`ed-lens-pill${stageLens === 'canvas' ? ' on' : ''}`}
                     onClick={() => setStageLens('canvas')}
                   >
-                    Canvas
+                    Editing
                   </button>
                   {shownLooks.map((look) => (
                     <button
@@ -2135,7 +2164,8 @@ export function EditorView({
                     }
                   }}
                 >
-                  {looksShown ? 'Hide 4-screen tray ▾' : 'All 4 screens ▴'}
+                  All {shownLooks.length} screens
+                  <Icon name={looksShown ? 'chevronDown' : 'chevronRight'} size={12} />
                 </button>
               </div>
             )}
@@ -2143,9 +2173,9 @@ export function EditorView({
             {looksShown && !app.decks && (
               <div className="ed-looks" data-looks-tray>
                 <ErrorBoundary
-                  name="editor 4-screen tray"
+                  name="editor screen previews"
                   resetKey={slide}
-                  fallback={(retry) => <PaneError what="The 4-screen tray" retry={retry} />}
+                  fallback={(retry) => <PaneError what="The screen previews" retry={retry} />}
                 >
                   <LookPreviews
                     presentation={p}
@@ -2158,39 +2188,35 @@ export function EditorView({
             )}
           </div>
           {showProps && (
-            <aside className={coarse ? 'props' : 'props ed-slideover-drawer'} aria-label="Inspector drawer">
+            <aside className={coarse ? 'props' : 'props ed-slideover-drawer'} aria-label="Side panel">
               <div className="row ed-drawer-hdr">
-                <div className="ed-seg-bar" style={{ flex: 1 }}>
-                  <button
-                    type="button"
-                    className={`small ${tab === 'object' ? 'on' : ''}`}
-                    disabled={!obj}
-                    onClick={() => setTab('object')}
-                  >
-                    Object
-                  </button>
-                  <button
-                    type="button"
-                    className={`small ${tab === 'slide' ? 'on' : ''}`}
-                    disabled={!slide}
-                    onClick={() => setTab('slide')}
-                  >
-                    Slide
-                  </button>
-                  <button
-                    type="button"
-                    className={`small ${tab === 'presentation' ? 'on' : ''}`}
-                    onClick={() => setTab('presentation')}
-                  >
-                    Presentation
-                  </button>
+                {/* With the top bar's tabs showing (a wide window) it names its panel; else its own tabs. */}
+                {!coarse && (
+                  <strong className="ed-drawer-title grow">
+                    {PANEL_TABS.find((t) => t.id === tab)?.label}
+                  </strong>
+                )}
+                <div className="ed-seg-bar ed-drawer-tabs" style={{ flex: 1 }}>
+                  {panelTabs.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`small ${t.on ? 'on' : ''}`}
+                      aria-pressed={t.on}
+                      disabled={t.off}
+                      title={t.off ? t.offTitle : t.title}
+                      onClick={() => setTab(t.id)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
                 {!coarse && (
                   <button
                     type="button"
                     className="small ghost icon-btn"
-                    aria-label="Close inspector"
-                    title="Close inspector drawer"
+                    aria-label="Close panel"
+                    title="Close panel"
                     onClick={() => setDrawerOpen(false)}
                   >
                     <Icon name="close" size={13} />
@@ -2205,8 +2231,10 @@ export function EditorView({
               >
                 {tab === 'object' && obj && <ObjectPanel o={obj} readOnly={readOnly} />}
                 {tab === 'object' && !obj && <span className="muted">Select an object on the slide.</span>}
-                {tab === 'slide' && slide && <SlidePanel slide={slide} p={p} readOnly={readOnly} />}
-                {tab === 'presentation' && <PresentationPanel p={p} readOnly={readOnly} />}
+                {tab === 'slide' && slide && (
+                  <SlidePanel slide={slide} p={p} readOnly={readOnly} notes={coarse} />
+                )}
+                {tab === 'presentation' && <PresentationPanel p={p} readOnly={readOnly} title={coarse} />}
               </ErrorBoundary>
             </aside>
           )}
@@ -2253,10 +2281,10 @@ export function EditorView({
       )}
       {app.decks && <NameDialog />}
       {revisions && <RevisionsDialog id={p.id} readOnly={readOnly} onClose={() => setRevisions(false)} />}
-      {finding && !findDocked && <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />}
+      {scriptStudio && find}
       {bgPick && slide && !readOnly && (
         <MediaPickerDialog
-          title="Choose slide background"
+          title="Slide background"
           kinds={['image', 'video']}
           backgroundsFirst
           needsSize
@@ -2270,9 +2298,9 @@ export function EditorView({
           }}
         />
       )}
-      {imagePick && (
+      {imagePick && !readOnly && (
         <MediaPickerDialog
-          title="Insert an image"
+          title="Insert picture"
           kinds={['image']}
           onClose={() => setImagePick(false)}
           onPick={(m) => {
@@ -2285,9 +2313,9 @@ export function EditorView({
           }}
         />
       )}
-      {videoPick && (
+      {videoPick && !readOnly && (
         <MediaPickerDialog
-          title="Add a video to the slide"
+          title="Insert video"
           kinds={['video']}
           onClose={() => setVideoPick(false)}
           onPick={(m) => {
@@ -2311,7 +2339,7 @@ export function EditorView({
       )}
       {replacePicId && !readOnly && (
         <MediaPickerDialog
-          title="Replace image"
+          title="Replace picture"
           kinds={['image']}
           needsSize
           onClose={() => setReplacePicId(null)}

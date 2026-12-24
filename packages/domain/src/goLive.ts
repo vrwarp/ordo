@@ -320,6 +320,16 @@ export function screenFiles(
   return resolved.files.filter((f) => !out.has(f.hash));
 }
 
+/** What a missing required file belongs to, in the playlist's words: its media, as a rule, has no name left. */
+function userOf(id: string, playlist: Playlist, presentations: Record<string, Presentation>): string {
+  const i = playlist.items.findIndex((it) =>
+    referencedMediaIds({ ...playlist, items: [it] }, presentations).has(id),
+  );
+  const item = playlist.items[i];
+  if (item?.kind === 'presentation') return `a file "${presentations[item.presentationId]?.title}" uses`;
+  return item ? `the file of item ${i + 1}` : 'a file of the playlist';
+}
+
 /**
  * Resolve a playlist into the frozen copy a goLive carries. Every presentation is validated against the
  * schema; what fails is quarantined and listed in `degraded`, and the service still goes live. Missing
@@ -329,18 +339,18 @@ export function screenFiles(
  * GoLiveRejection.
  */
 export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: string, opts: ResolveOptions) {
-  if (!inputs) throw new GoLiveRejection(`Playlist ${playlistId} not found`);
+  if (!inputs) throw new GoLiveRejection('This playlist no longer exists. Reload the page.');
   const { playlist, problems } = validatePlaylist(inputs.playlist);
   if (inputs.cachedCopy) {
     problems.unshift({ reason: inputs.cachedCopy.slice(0, 500) });
     opts.warn?.('goLive from a cached copy of the playlist', { playlistId, takenAt: inputs.takenAt });
   }
   const presentations: Record<string, Presentation> = {};
-  for (const item of playlist.items) {
+  for (const [i, item] of playlist.items.entries()) {
     if (item.kind !== 'presentation' || presentations[item.presentationId]) continue;
     const raw = inputs.presentation(item.presentationId);
     if (raw === undefined || raw === null)
-      throw new GoLiveRejection(`Presentation ${item.presentationId} in the playlist no longer exists`);
+      throw new GoLiveRejection(`Item ${i + 1} of the playlist was deleted from the library`);
     const q = quarantinePresentation(raw, item.presentationId);
     presentations[item.presentationId] = shownDeck(
       withSongTitleSlide(q.presentation, {
@@ -366,8 +376,9 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
       // nor does a reference picture, optional like a look's holding slide (design/27 §5).
       if (plays) for (const play of plays) problems.push(unplayable(play, id, m, presentations));
       else if (optional.has(id)) continue;
-      else if (!m) missing.push(`media ${id} is missing`);
-      else missing.push(`"${m.name}" is ${m.state === 'failed' ? 'failed' : 'still processing'}`);
+      else if (!m) missing.push(`${userOf(id, playlist, presentations)} is missing`);
+      else
+        missing.push(`"${m.name}" ${m.state === 'failed' ? 'could not be prepared' : 'is still processing'}`);
       continue;
     }
     media[id] = m;

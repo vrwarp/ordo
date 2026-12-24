@@ -15,7 +15,7 @@ const WAVE = { adj1: 'Wave height', adj2: 'Wave shift' } as const;
 export const SHAPE_ADJ_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   bentConnector3: { adj1: 'Bend position' },
   curvedConnector3: { adj1: 'Bend position' },
-  roundRect: { adj: 'Corner roundness' },
+  roundRect: { adj: 'Corner radius' },
   triangle: { adj: 'Top point position' },
   hexagon: { adj: 'Side slant' },
   octagon: { adj: 'Corner cut' },

@@ -14,6 +14,7 @@ import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Kbd, PropertyRow, SegmentedControl, Select } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useHubNow } from '../../hooks.ts';
+import { keyOf } from '../../lib/keyLabel.ts';
 import { navigate } from '../../useRoute.ts';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -73,8 +74,8 @@ export function LiveSpeakerNotesCard() {
   return (
     <div className="col" data-live-speaker-notes style={{ gap: 6 }}>
       <div className="prop-section-title" style={{ margin: 0 }}>
-        <span>Current Slide Notes</span>
-        {hasCue && <span className="tag notes">Has Cue</span>}
+        <span>This slide</span>
+        {hasCue && <span className="tag notes">Has a cue</span>}
       </div>
       {liveNotes ? (
         <div className="live-notes-body" dir="auto">
@@ -115,11 +116,11 @@ export function LiveSpeakerNotesCard() {
           })()}
         </div>
       ) : (
-        <div className="muted small">No speaker notes on current live slide.</div>
+        <div className="muted small">No notes on this slide.</div>
       )}
       {nextNotes && (
         <div className="live-notes-next" dir="auto">
-          <span className="live-notes-next-lbl">UP NEXT:</span>{' '}
+          <span className="live-notes-next-lbl">Next:</span>{' '}
           <span>{formatStageNotesPlain(nextNotes).replace(/\s+/g, ' ').slice(0, 140)}</span>
         </div>
       )}
@@ -127,11 +128,48 @@ export function LiveSpeakerNotesCard() {
   );
 }
 
+/** The two buttons of a timer, both always there. Start begins at the beginning: a stopped timer does not go on. */
+function StartStop({
+  running,
+  startAgain = false,
+  blocked,
+  hook,
+  onStart,
+  onStop,
+}: {
+  running: boolean;
+  /** Start also works while it runs. */
+  startAgain?: boolean;
+  /** Why it cannot start. */
+  blocked?: string;
+  hook?: Record<`data-${string}`, boolean>;
+  onStart: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        className="primary small"
+        disabled={!!blocked || (running && !startAgain)}
+        title={blocked}
+        onClick={onStart}
+        {...hook}
+      >
+        <Icon name="play" size={11} /> Start
+      </button>
+      <button type="button" className="small" disabled={!running} onClick={onStop}>
+        <Icon name="stop" size={11} /> Stop
+      </button>
+    </>
+  );
+}
+
 type StageTab = 'msg' | 'timers' | 'overlays' | 'notes';
 
 /**
  * Flush tabbed Stage Tools dock for Live's right rail (design/30 §5.1):
- * Stage Msg | Timers | Banner | Notes — fits cleanly below ProgramView with zero outer scroll.
+ * Message | Timers | Banner | Notes — fits cleanly below ProgramView with zero outer scroll.
  */
 export function StageTools() {
   const now = useHubNow(500);
@@ -139,12 +177,19 @@ export function StageTools() {
   const state = useLive((s) => s.state);
   const general = useLibrary((s) => s.data.settings.general);
   const presets = useLibrary((s) => s.data.settings.surfaces.messagePresets);
+  const keymap = useLibrary((s) => s.data.settings.keymap);
+  const bannerKey = keyOf(keymap, 'clearLowerThird');
+  const logoKey = keyOf(keymap, 'logo');
   const { recentMessages, messageTtlMs } = useUi();
   const [tab, setTab] = useState<StageTab>('msg');
   const [text, setText] = useState('');
   const [countTo, setCountTo] = useState('10:00');
   const [lower, setLower] = useState('');
+  /** The same words sent again take the place of the message that is up, with a new duration. */
   const send = (t: string) => {
+    for (const m of active) {
+      if (m.text === t.trim()) ctl?.dismissMessage(m.id);
+    }
     ctl?.sendMessage(t, messageTtlMs || undefined);
     setText('');
   };
@@ -178,7 +223,7 @@ export function StageTools() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'msg', label: 'Stage Msg', badge: active.length > 0 },
+            { value: 'msg', label: 'Message', badge: active.length > 0 },
             { value: 'timers', label: 'Timers', badge: anyTimerRunning },
             { value: 'overlays', label: 'Banner', badge: anyOverlayActive },
             { value: 'notes', label: 'Notes', badge: hasNotes },
@@ -201,7 +246,7 @@ export function StageTools() {
             >
               <input
                 className="grow"
-                placeholder="Message to the platform…"
+                placeholder="Message to the stage…"
                 maxLength={500}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -233,7 +278,7 @@ export function StageTools() {
                     e,
                     [
                       { label: 'Dismiss message', onSelect: () => ctl?.dismissMessage(m.id) },
-                      { label: 'Re-send with current duration', onSelect: () => send(m.text) },
+                      { label: 'Send again', onSelect: () => send(m.text) },
                       { kind: 'separator' },
                       {
                         label: 'Copy message text',
@@ -260,7 +305,7 @@ export function StageTools() {
             {(recentMessages.length > 0 || presets.length > 0) && (
               <div className="col" style={{ gap: 4 }}>
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Quick Presets
+                  Recent and saved
                 </span>
                 <div className="row wrap" style={{ gap: 4 }}>
                   {[...new Set([...recentMessages, ...presets])].slice(0, 10).map((m) => (
@@ -279,7 +324,7 @@ export function StageTools() {
                             { kind: 'separator' },
                             { label: 'Copy text', onSelect: () => void navigator.clipboard?.writeText?.(m) },
                             {
-                              label: 'Manage message presets…',
+                              label: 'Saved messages in Settings…',
                               onSelect: () => navigate('#/settings/messages'),
                             },
                           ],
@@ -299,34 +344,23 @@ export function StageTools() {
         {tab === 'timers' && (
           <>
             <div className="prop-section-title" style={{ margin: 0 }}>
-              <span>Elapsed Sermon / Set</span>
+              <span>Elapsed</span>
               <b className="mono" style={{ color: 'var(--fg)', fontSize: 13 }}>
                 {elapsed ? timerText(elapsed, now, general.timeZone) : '00:00'}
               </b>
             </div>
             <div className="row" style={{ gap: 6 }}>
-              {elapsed?.running ? (
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => ctl?.timerStop(MANUAL_ELAPSED_TIMER_ID)}
-                >
-                  <Icon name="pause" size={11} /> Stop
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="primary small"
-                  onClick={() =>
-                    ctl?.timerStart(MANUAL_ELAPSED_TIMER_ID, { kind: 'elapsed', label: 'Elapsed' })
-                  }
-                >
-                  <Icon name="play" size={11} /> Start
-                </button>
-              )}
+              <StartStop
+                running={!!elapsed?.running}
+                onStart={() =>
+                  ctl?.timerStart(MANUAL_ELAPSED_TIMER_ID, { kind: 'elapsed', label: 'Elapsed' })
+                }
+                onStop={() => ctl?.timerStop(MANUAL_ELAPSED_TIMER_ID)}
+              />
               <button
                 type="button"
                 className="small"
+                disabled={!elapsed?.running && !elapsed?.elapsedMs}
                 onClick={() => ctl?.timerReset(MANUAL_ELAPSED_TIMER_ID)}
               >
                 <Icon name="restart" size={11} /> Reset
@@ -338,7 +372,7 @@ export function StageTools() {
               style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8, marginTop: 2 }}
             >
               <div className="prop-section-title" style={{ margin: 0 }}>
-                <span>Service Countdown</span>
+                <span>Countdown to service</span>
                 <b className="mono" style={{ color: 'var(--fg)', fontSize: 13 }}>
                   {countdown ? timerText(countdown, now, general.timeZone) : '--:--'}
                 </b>
@@ -348,40 +382,31 @@ export function StageTools() {
                   type="time"
                   value={countTo}
                   onChange={(e) => setCountTo(e.target.value)}
-                  style={{ width: 96 }}
+                  style={{ width: 118 }}
                 />
-                <button
-                  type="button"
-                  className="primary small"
-                  disabled={!countToValid}
-                  title={countToValid ? undefined : 'Set the time the service starts first'}
-                  data-countdown-start
-                  onClick={() =>
-                    countToValid &&
+                <StartStop
+                  running={!!countdown?.running}
+                  // Start with another time moves a countdown that runs.
+                  startAgain
+                  blocked={countToValid ? undefined : 'Set the time the service starts first'}
+                  hook={{ 'data-countdown-start': true }}
+                  onStart={() =>
                     ctl?.timerStart(SERVICE_COUNTDOWN_TIMER_ID, {
                       kind: 'countdownTo',
                       timeOfDay: countTo,
                       label: 'Service starts in',
                     })
                   }
-                >
-                  Start
-                </button>
-                <button
-                  type="button"
-                  className="small"
-                  disabled={!countdown?.running}
-                  onClick={() => ctl?.timerStop(SERVICE_COUNTDOWN_TIMER_ID)}
-                >
-                  Stop
-                </button>
+                  onStop={() => ctl?.timerStop(SERVICE_COUNTDOWN_TIMER_ID)}
+                />
               </div>
+              <span className="muted small">Shows on the audience screens too.</span>
             </div>
 
             {others.length > 0 && (
               <div className="col" style={{ gap: 5, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Playlist Timers
+                  Timers in the playlist
                 </span>
                 {others.map((t) => (
                   <div key={t.id} className="row" style={{ gap: 6 }}>
@@ -390,15 +415,11 @@ export function StageTools() {
                         (t.spec.kind === 'elapsed' ? 'Elapsed' : `Countdown ${t.spec.timeOfDay}`)}
                     </span>
                     <b className="mono small">{timerText(t, now, general.timeZone)}</b>
-                    {t.running ? (
-                      <button type="button" className="small" onClick={() => ctl?.timerStop(t.id)}>
-                        Stop
-                      </button>
-                    ) : (
-                      <button type="button" className="small" onClick={() => ctl?.timerStart(t.id, t.spec)}>
-                        Start
-                      </button>
-                    )}
+                    <StartStop
+                      running={t.running}
+                      onStart={() => ctl?.timerStart(t.id, t.spec)}
+                      onStop={() => ctl?.timerStop(t.id)}
+                    />
                   </div>
                 ))}
               </div>
@@ -409,7 +430,7 @@ export function StageTools() {
         {tab === 'overlays' && (
           <>
             <span className="prop-section-title" style={{ margin: 0 }}>
-              Lower-Third Banner
+              Name banner
             </span>
             <form
               className="row"
@@ -423,7 +444,7 @@ export function StageTools() {
             >
               <input
                 className="grow"
-                placeholder="Name or title banner…"
+                placeholder="Name and title…"
                 maxLength={2000}
                 value={lower}
                 onChange={(e) => setLower(e.target.value)}
@@ -433,23 +454,14 @@ export function StageTools() {
               </button>
             </form>
             {state.layers.lowerThird.content && (
-              <div
-                className="row"
-                style={{
-                  padding: '5px 8px',
-                  borderRadius: 3,
-                  background: '#10261a',
-                  border: '1px solid #16a34a',
-                  alignItems: 'center',
-                }}
-              >
+              <div className="row stage-banner-on">
                 <span className="small ellipsis grow">{state.layers.lowerThird.content.text}</span>
                 <button
                   type="button"
                   className="ghost small"
                   onClick={() => ctl?.dispatch({ id: 'clearLowerThird' })}
                 >
-                  Clear <Kbd>F3</Kbd>
+                  Clear {bannerKey && <Kbd>{bannerKey}</Kbd>}
                 </button>
               </div>
             )}
@@ -462,14 +474,17 @@ export function StageTools() {
                 marginTop: 2,
               }}
             >
-              <span className="small">Church Logo Slate</span>
+              <span className="small">House logo</span>
               <button
                 type="button"
                 className={state.props.logo ? 'on small' : 'small'}
                 onClick={() => ctl?.dispatch({ id: 'logo' })}
-                title="Toggle Logo (F5)"
+                aria-pressed={state.props.logo}
               >
-                Logo {state.props.logo ? 'ON' : 'OFF'} <Kbd>F5</Kbd>
+                <span className="steady-label" data-widest="Show logo">
+                  {state.props.logo ? 'Hide logo' : 'Show logo'}
+                </span>{' '}
+                {logoKey && <Kbd>{logoKey}</Kbd>}
               </button>
             </div>
           </>

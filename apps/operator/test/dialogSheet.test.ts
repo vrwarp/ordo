@@ -9,9 +9,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Dialog } from '../src/components/Dialog.tsx';
 import { openerFor, openSheetCount, registerSheet, trackPresses } from '../src/components/dialogEscape.ts';
+import { Icon } from '../src/components/Icons.tsx';
 import { applyLayout, resetLayoutForTests } from '../src/lib/layout.ts';
 
 const render = (props: Parameters<typeof Dialog>[0]) => renderToStaticMarkup(createElement(Dialog, props));
+const CROSS = renderToStaticMarkup(createElement(Icon, { name: 'close', size: 14 }));
 const confirmLike = () =>
   render({
     title: 'Delete media',
@@ -27,7 +29,7 @@ describe('Dialog', () => {
   it('regular layout: the markup is today’s, byte for byte, named by its title', () => {
     resetLayoutForTests();
     expect(confirmLike()).toBe(
-      '<div class="backdrop" data-keys="off"><div class="dialog" style="width:760px" role="dialog" aria-modal="true" aria-labelledby="_R_0_" tabindex="-1"><header><h3 id="_R_0_">Delete media</h3><button type="button" class="ghost small" aria-label="Close">✕</button></header><div class="body">Body text</div><footer><button type="button">OK</button></footer></div></div>',
+      `<div class="backdrop" data-keys="off"><div class="dialog" style="width:760px" role="dialog" aria-modal="true" aria-labelledby="_R_0_" tabindex="-1"><header><h3 id="_R_0_">Delete media</h3><button type="button" class="ghost small" aria-label="Close">${CROSS}</button></header><div class="body">Body text</div><footer><button type="button">OK</button></footer></div></div>`,
     );
     expect(render({ title: 'Plain', children: 'x' })).toBe(
       '<div class="backdrop" data-keys="off"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="_R_0_" tabindex="-1"><header><h3 id="_R_0_">Plain</h3></header><div class="body">x</div></div></div>',

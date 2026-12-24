@@ -46,7 +46,7 @@ export type LiveStore = {
   localGoLive?: string;
   /** Wall-clock offset/rtt for diagnostics. */
   clock: { offset: number; rtt: number };
-  /** Result of the last cache integrity check after Launch outputs (prd/08). */
+  /** Result of the last cache integrity check after Launch (prd/08). */
   cacheCheck?: { at: number; message: string | null; rows: CacheIntegrity[] };
   // ---- isolation (design/25) ----
   /** The core worker is restarting or has missed heartbeats: the UI shows "recovering". */

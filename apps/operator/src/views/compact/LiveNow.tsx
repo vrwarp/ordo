@@ -44,8 +44,8 @@ export function useOnline(): boolean {
 }
 
 /**
- * The Live now strip (design/28 §2.2, decision 12): "Live at the venue: Sunday Service · 6 locked" while a
- * service runs, "Live status unknown: offline" or "... can't reach ordo" when the phone cannot know; hidden
+ * The Live now strip (design/28 §2.2, decision 12): "Live at the venue: Sunday Service · 6 presentations
+ * locked" while a service runs, "Live status unknown" when the phone cannot know; hidden
  * otherwise. Its text comes from lib/liveStrip.ts, fed the plan's name and locked ids only, never the cue
  * label the iPad's chip shows. P0's source is the 8 s `/live/summary` poll (lib/venueLive.ts), polled at once
  * on `pageshow` and `online`; P1 swaps in the venue push behind the same input. A dot, a word and a colour;
@@ -73,6 +73,11 @@ export function LiveNowStrip() {
     online,
     sessionOffline,
   });
+  // The service ended while the sheet was open: nothing is left to say.
+  const hidden = strip.kind === 'hidden';
+  useEffect(() => {
+    if (hidden) setOpen(false);
+  }, [hidden]);
   return (
     <div className="compact-strip-slot" aria-live="polite">
       {strip.kind !== 'hidden' && (
@@ -87,8 +92,11 @@ export function LiveNowStrip() {
           <span className="compact-strip-text">{strip.text}</span>
         </button>
       )}
-      {open && (
-        <Dialog title={t('live.sheetTitle')} onClose={() => setOpen(false)}>
+      {open && !hidden && (
+        <Dialog
+          title={t(strip.kind === 'live' ? 'live.sheetTitle' : 'live.unknown')}
+          onClose={() => setOpen(false)}
+        >
           <p className="compact-sheet-text" data-live-sheet>
             {liveSheetText(strip)}
           </p>

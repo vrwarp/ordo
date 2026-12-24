@@ -4,7 +4,7 @@ import { same } from '../lib/jsonEqual.ts';
 import { type JournalEntry, journalClearAll, journalReadAll, journalRemove } from './draftJournal.ts';
 import { useLibrary } from './library.ts';
 import { restorePlaylistDraftFromJournal } from './playlistOutbox.ts';
-import { restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
+import { PAGE_LABELS, restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
 import { restoreThemeDraftFromJournal } from './themeDrafts.ts';
 import { toast } from './toasts.ts';
 
@@ -37,18 +37,6 @@ function playlistContent(p: Playlist) {
   return rest;
 }
 
-const SETTINGS_LABELS: Record<string, string> = {
-  outputs: 'Screens settings',
-  looks: 'Looks settings',
-  audio: 'Audio settings',
-  keys: 'Keyboard settings',
-  streamdeck: 'Stream Deck settings',
-  midi: 'MIDI settings',
-  messages: 'Stage messages settings',
-  general: 'General settings',
-  pins: 'PINs settings',
-};
-
 function describeEntry(entry: JournalEntry): string {
   switch (entry.kind) {
     case 'presentation':
@@ -56,7 +44,7 @@ function describeEntry(entry: JournalEntry): string {
     case 'theme':
       return `Theme: ${entry.draft.name || 'Untitled'}`;
     case 'settings':
-      return SETTINGS_LABELS[entry.page ?? ''] ?? `${entry.key} settings`;
+      return PAGE_LABELS[entry.page ?? ''] ?? `${entry.key} settings`;
     case 'playlist':
       return `Playlist: ${entry.draft.name || 'Untitled'}`;
   }

@@ -67,12 +67,12 @@ const bar = () =>
       { value: ON },
       createElement(FloatingContextBar, {
         readOnly: false,
-        drawerOpen: false,
         onToggleDrawer: () => {},
       }) as ReactElement,
     ),
   );
-const buttons = (h: string) => [...h.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]!.trim());
+const buttons = (h: string) =>
+  [...h.matchAll(/<button[^>]*>([^<]*)(?:<svg.*?<\/svg>)?<\/button>/g)].map((m) => m[1]!.trim());
 const table = () => useEditor.getState().draft!.sections[0]!.slides[0]!.objects[0] as ShapeObject;
 const open = () => {
   openPresentation(deck());
@@ -107,16 +107,16 @@ const menu = () => {
 const labels = (es: ReturnType<typeof menu>) => es.flatMap((e) => ('label' in e && e.label ? [e.label] : []));
 
 describe('table bar with the command model', () => {
-  it('one cell: Insert and Delete menus, no Merge, Unmerge or Distribute, no Rows & columns', () => {
+  it('one cell: Insert and Delete menus, no Merge, Unmerge or Distribute, no Table menu', () => {
     open();
     selectCell('table', 9);
     seed();
     const b = buttons(bar());
-    expect(b.some((x) => x.startsWith('Insert'))).toBe(true);
-    expect(b.some((x) => x.startsWith('Delete'))).toBe(true);
+    expect(b).toContain('Insert');
+    expect(b).toContain('Delete');
     for (const no of ['Merge', 'Unmerge', 'Distribute rows', 'Distribute columns'])
       expect(b).not.toContain(no);
-    expect(bar()).not.toContain('Rows &amp; columns');
+    expect(bar()).not.toContain('Rows, columns and merging cells');
   });
   it('a 2x2 range: Merge and both Distribute', () => {
     open();
@@ -190,9 +190,9 @@ describe('the revised Table section (TABLE_PANEL_ON)', async () => {
     expect(h).toContain('aria-label="Rows"');
     expect(h).toMatch(/>5<\/span>/);
     expect(h).toMatch(/>4<\/span>/);
-    expect(h).toContain('Split cell…');
+    expect(h).toContain('>Split</button>');
     // The Insert / Delete menus replace the six buttons.
-    expect(h).not.toContain('>Row above</button>');
+    expect(h).not.toContain('>Insert row above</button>');
     rowCol('table', 'rowBelow', undefined);
     expect(table().table!.rows).toHaveLength(6);
   });
@@ -203,7 +203,7 @@ describe('the revised Table section (TABLE_PANEL_ON)', async () => {
     selectCell('table', merged);
     seed();
     const h = panel(toolsOf({ tablePanel: true, tableMenus: true }));
-    const btn = h.match(/<button[^>]*>Split cell…<\/button>/)![0];
+    const btn = h.match(/<button[^>]*>Split<\/button>/)![0];
     expect(btn).not.toContain('disabled');
   });
   it('off: 0.15.0 section (no counts)', () => {
@@ -212,6 +212,6 @@ describe('the revised Table section (TABLE_PANEL_ON)', async () => {
     seed();
     const h = panel(toolsOf(TOOLS_018_OFF));
     expect(h).not.toContain('data-table-counts');
-    expect(h).toContain('>Row above</button>');
+    expect(h).toContain('>Insert row above</button>');
   });
 });

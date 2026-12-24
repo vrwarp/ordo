@@ -36,7 +36,7 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     await expect(page.locator('.canvasbox .konvajs-content')).toBeVisible({ timeout: 20_000 });
     const except = TABLET_EXCEPTIONS.map(([s]) => s);
 
-    await page.getByRole('button', { name: /^Add/ }).tap();
+    await page.getByRole('button', { name: 'Add', exact: true }).tap();
     const panel = page.getByRole('dialog', { name: 'Insert' });
     await panel.locator('[data-insert-tile="chart"]').tap();
     await expect(panel.getByRole('gridcell', { name: 'Progress', exact: true })).toBeVisible();
@@ -50,7 +50,7 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     const grid = page.getByRole('dialog', { name: 'Chart data' });
     await expect(grid).toBeVisible();
     expect(await auditTargets(page, 'chart data', '.chart-data-dock', except)).toEqual([]);
-    // ux-8 (P6): 8 px between adjacent targets of the grid (cells, × buttons, + Row, + Series, Done).
+    // ux-8 (P6): 8 px between adjacent targets of the grid (cells, remove buttons, Add row, Add series, Done).
     expect(await auditGaps(page, 'chart data', '.chart-data-dock', except)).toEqual([]);
     await grid.locator('[data-cell="1:1"]').fill('21');
     await expect.poll(async () => (await chartOf(page))?.groups[0]?.series[0]?.values[0]).toBe(21);

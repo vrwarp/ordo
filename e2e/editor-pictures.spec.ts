@@ -128,7 +128,7 @@ test('crop the church photo numerically and with the handles, mask, flip and rep
     expect(distortion(now, media.width, media.height)).toBeLessThan(1e-3);
 
     // ---- With the handles: the picture scaled from its south-east corner and moved, the box fixed.
-    const mode = panel.getByRole('button', { name: 'Crop on the slide' });
+    const mode = panel.getByRole('button', { name: 'Crop', exact: true });
     await mode.click();
     await expect(mode).toHaveAttribute('aria-pressed', 'true');
     await frames(page);
@@ -166,7 +166,7 @@ test('crop the church photo numerically and with the handles, mask, flip and rep
     await expect(mode).toHaveAttribute('aria-pressed', 'false');
     expect((await editorState(page)).objectId).toBe(photo.id);
 
-    // ---- Mask and flip.
+    // ---- Crop to shape and flip.
     // Track S (SHAPE_TOOLS_ON): Crop to shape (the Oval tile) beside Crop; the flips are in Arrange.
     await panel.locator('[data-shape-action="crop-to-shape"]').click();
     await page
@@ -186,9 +186,10 @@ test('crop the church photo numerically and with the handles, mask, flip and rep
     await expect(panel.getByLabel('Left')).toHaveValue(String(Math.round(now.crop!.r * 1000) / 10));
 
     // ---- Replace with a portrait picture: cover-cropped to the box, undistorted; mask and flip kept.
-    // The Object panel's image section (a fieldset, so a locked picture disables it at once).
-    const image = page.locator('fieldset', { has: page.locator('h4', { hasText: /^Image$/ }) });
-    await image.getByRole('button', { name: 'Replace', exact: true }).click();
+    await page
+      .locator('[data-ed-section="picture"]')
+      .getByRole('button', { name: 'Replace…', exact: true })
+      .click();
     await page.getByRole('dialog').locator('.thumb', { hasText: 'portrait-3x5' }).click();
     await expect.poll(async () => (await photoNow(page, 3, photo.id)).mediaId).toBe(tall.id);
     now = await photoNow(page, 3, photo.id);

@@ -42,7 +42,7 @@ export async function hubLive(a: APIRequestContext): Promise<number | undefined>
 export async function login(page: Page, op: string): Promise<void> {
   await page.goto(op + '/');
   const pin = page.locator('input.pin');
-  const launch = page.getByRole('button', { name: 'Launch outputs' });
+  const launch = page.getByRole('button', { name: 'Launch screens', exact: true });
   await expect(pin.or(launch)).toBeVisible({ timeout: 20_000 });
   if (await pin.isVisible()) {
     await pin.fill('246810');
@@ -65,11 +65,11 @@ export async function launchOutputs(
   page: Page,
   context: BrowserContext,
   n: number,
-  button: 'Launch outputs' | 'Relaunch' = 'Launch outputs',
+  button: 'Launch screens' | 'Relaunch screens' = 'Launch screens',
 ): Promise<Page[]> {
   const before = new Set(outputPages(context));
   await expect(page.locator('.program .pv').first()).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: button }).click();
+  await page.getByRole('button', { name: button, exact: true }).click();
   await expect
     .poll(() => outputPages(context).filter((p) => !before.has(p)).length, { timeout: 20_000 })
     .toBe(n);

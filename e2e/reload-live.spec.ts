@@ -58,8 +58,10 @@ test('reloaded with the hub down, the operator drives the screens again from its
     await page.bringToFront();
     page.once('dialog', (d) => void d.accept());
     await page.reload();
-    await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('[data-fallback-link]')).toHaveText('fallback link 0/1', { timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator('[data-fallback-link]')).toHaveText('1 screen not reachable: reconnect', {
+      timeout: 20_000,
+    });
 
     // the first key re-acquires the window (the gesture), and the keys move the screen again
     await go(page);
@@ -106,7 +108,7 @@ test('reloaded during a service with a draft unsaved, the restore prompt waits f
     await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(0);
     page.once('dialog', (d) => void d.accept());
     await page.reload();
-    await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 30_000 });
     const thumbs = page.locator('[data-playlist-item-index="0"] .thumb');
     await expect(thumbs.nth(0)).toHaveClass(/live/, { timeout: 15_000 });
     // the library and the live state have both arrived: give a prompt that wanted to open every chance to

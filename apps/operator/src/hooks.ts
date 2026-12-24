@@ -1,10 +1,19 @@
 import { hubNow } from '@ordo/client';
 import type { Media, Presentation } from '@ordo/domain';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLibrary } from './state/library.ts';
+import { thisIsPhone } from './lib/layout.ts';
+import { mediaUsedIn } from './lib/mediaUse.ts';
 import { isShowPlaylist } from './lib/show.ts';
 import { useVenueLive } from './lib/venueLive.ts';
 import { useLive } from './state/live.ts';
+import { capOf, useSession } from './state/session.ts';
+
+/** A phone (on either layout) or a capped session: it opens only the pages `compactRedirect` leaves it. */
+export function useRestricted(): boolean {
+  const cap = useSession((s) => capOf(s.me));
+  return thisIsPhone() || cap !== 'full';
+}
 
 /** Re-render every `ms` and return hub time. */
 export function useHubNow(ms = 1000): number {
@@ -14,6 +23,22 @@ export function useHubNow(ms = 1000): number {
     return () => clearInterval(id);
   }, [ms]);
   return hubNow();
+}
+
+/** Whether the browser says this device has a network. */
+export function useOnline(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      window.addEventListener('online', changed);
+      window.addEventListener('offline', changed);
+      return () => {
+        window.removeEventListener('online', changed);
+        window.removeEventListener('offline', changed);
+      };
+    },
+    () => navigator.onLine,
+    () => true,
+  );
 }
 
 /** True once the element has scrolled into view (stays true). */
@@ -73,6 +98,26 @@ export function useLockedIds(): Set<string> {
     for (const it of resolved.playlist.items) if (it.kind === 'presentation') ids.add(it.presentationId);
     return ids;
   }, [resolved, venue]);
+}
+
+/**
+ * The media the live playlist uses (backgrounds, items, audio): the hub refuses to trim or delete it. An iPad
+ * knows only which documents are live, and reads the media out of those.
+ */
+export function useLiveMediaIds(): Set<string> {
+  const resolved = useLive((s) => (s.state.mode === 'live' ? s.state.resolved : undefined));
+  const venue = useVenueLive((s) => s.live);
+  const { media, playlists, presentations } = useLibrary((s) => s.data);
+  return useMemo(() => {
+    if (resolved || !venue) return new Set(Object.keys(resolved?.media ?? {}));
+    const ids = new Set(venue.presentationIds);
+    return new Set(
+      mediaUsedIn(media, [
+        ...playlists.filter((p) => p.id === venue.playlistId),
+        ...presentations.filter((p) => ids.has(p.id)),
+      ]),
+    );
+  }, [resolved, venue, media, playlists, presentations]);
 }
 
 export function useLivePlaylistId(): string | undefined {

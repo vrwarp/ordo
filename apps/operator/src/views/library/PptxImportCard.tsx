@@ -1,8 +1,8 @@
 import type { Presentation } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
-import { useState } from 'react';
 import { useAppMode } from '../../components/appMode.ts';
 import { JobProgress } from '../../components/JobProgress.tsx';
+import { IMPORT_STATE_LABEL } from '../../lib/jobText.ts';
 import {
   approximatedSlides,
   classCounts,
@@ -45,7 +45,6 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
   const fallbackJob = useJob(fallback?.jobId);
   const pid = result?.presentationId;
   const presentation = useLibrary((s) => (pid ? s.data.presentations.find((p) => p.id === pid) : undefined));
-  const [showLog, setShowLog] = useState(false);
   const deviceCanBake = useDeviceCanBake();
   return (
     <PptxImportCardView
@@ -57,8 +56,6 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
       lo={lo}
       presentation={presentation}
       deviceCanBake={deviceCanBake}
-      showLog={showLog}
-      onToggleLog={() => setShowLog(!showLog)}
       onOpen={(p) => navigate({ name: 'edit', id: p })}
     />
   );
@@ -74,25 +71,18 @@ export function PptxImportCardView(props: {
   presentation?: Pick<Presentation, 'sections'>;
   /** W2: false when this device cannot make the pictures of the slides kept whole (the line says where they are made). */
   deviceCanBake?: boolean;
-  showLog: boolean;
-  onToggleLog(): void;
   onOpen(presentationId: string): void;
 }) {
   const { job, result, fallback, fallbackJob } = props;
   const state = job?.state ?? 'queued';
   const pid = result?.presentationId ?? jobResultPresentationId(fallbackJob);
   return (
-    <section
-      className="card col"
-      style={{ gap: 6 }}
-      aria-label={`PowerPoint import: ${props.title}`}
-      data-pptx-import
-    >
+    <section className="import-row" aria-label={`PowerPoint import: ${props.title}`} data-pptx-import>
       <div className="row">
         <b className="grow ellipsis">{props.title}</b>
-        <span className={`tag ${stateTone(state)}`}>{state}</span>
+        <span className={`tag ${stateTone(state)}`}>{IMPORT_STATE_LABEL[state]}</span>
       </div>
-      <JobProgress value={job?.progress ?? 0} label="Import progress" />
+      {state !== 'done' && <JobProgress value={job?.progress ?? 0} label="Import progress" />}
       {job?.error && (
         <div className="banner red small" role="alert">
           {job.error}
@@ -111,24 +101,30 @@ export function PptxImportCardView(props: {
           The slides could not be made editable here
           {fallback.reason ? ` (${fallback.reason})` : ''}: they are imported as pictures with LibreOffice
           instead
-          {fallbackJob ? ` (${fallbackJob.state}).` : '.'}
+          {fallbackJob ? ` (${IMPORT_STATE_LABEL[fallbackJob.state].toLowerCase()}).` : '.'}
           {fallbackJob?.error ? ` ${fallbackJob.error}` : ''}
         </div>
       )}
-      <div className="row wrap">
-        {pid && (
+      {pid && (
+        <div className="row">
           <button type="button" className="small primary" onClick={() => props.onOpen(pid)}>
-            Open presentation
+            Edit
           </button>
-        )}
-        {job?.log.length ? (
-          <button type="button" className="small" aria-expanded={props.showLog} onClick={props.onToggleLog}>
-            {props.showLog ? 'Hide log' : `Log (${job.log.length} lines)`}
-          </button>
-        ) : null}
-      </div>
-      {props.showLog && job && <div className="logbox">{job.log.join('\n')}</div>}
+        </div>
+      )}
+      <JobLog job={job} />
     </section>
+  );
+}
+
+/** What the hub wrote down while it imported. */
+export function JobLog({ job }: { job: Job | undefined }) {
+  if (!job?.log.length) return null;
+  return (
+    <details>
+      <summary>Log</summary>
+      <div className="logbox">{job.log.join('\n')}</div>
+    </details>
   );
 }
 
@@ -180,13 +176,15 @@ function NativeSummary(props: {
           aria-label="Slides by kind"
           style={{ listStyle: 'none', margin: 0, padding: 0, gap: 6 }}
         >
-          {classCounts(r).map((c) => (
-            <li key={c.cls}>
-              <span className={`tag ${c.count ? c.tone : ''}`} data-class={c.cls}>
-                {c.text}
-              </span>
-            </li>
-          ))}
+          {classCounts(r)
+            .filter((c) => c.count > 0)
+            .map((c) => (
+              <li key={c.cls}>
+                <span className={`tag ${c.count ? c.tone : ''}`} data-class={c.cls}>
+                  {c.text}
+                </span>
+              </li>
+            ))}
         </ul>
       </div>
       {r.split ? (
@@ -230,8 +228,8 @@ function NativeSummary(props: {
       )}
       {hidden > 0 && (
         <span className="muted small" data-hidden-count>
-          {plural(hidden, 'hidden slide')}: Next skips them during the service and a click in the slide grid
-          shows them, as in PowerPoint.
+          {plural(hidden, 'hidden slide')}: Next skips {hidden === 1 ? 'it' : 'them'}, a click in the slide
+          grid still shows {hidden === 1 ? 'it' : 'them'}.
         </span>
       )}
       {r.compact > 0 && (

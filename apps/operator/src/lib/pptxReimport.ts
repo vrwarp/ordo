@@ -12,11 +12,9 @@ import type {
   PptxReimportPlanSlide,
   PptxReimportReq,
   PptxReimportResult,
+  PptxUnpictured,
 } from '@ordo/protocol';
 import { unpictureMessage } from './pptxRaster.ts';
-
-/** The job kind (its revisions are saved by it too). */
-export const PPTX_REIMPORT_JOB = 'pptx-reimport';
 
 /** What a re-import would do (nothing is written). */
 export async function reimportPlan(presentationId: string): Promise<PptxReimportPlan | undefined> {
@@ -56,12 +54,25 @@ export function readReimportPlan(v: unknown): PptxReimportPlan | undefined {
   return { presentationId, fileId, slides };
 }
 
+/** The answer to 'Make shapes editable': the shapes it brought back, or why the picture stays. */
+function readUnpictured(v: unknown): PptxUnpictured | undefined {
+  if (!isObj(v)) return undefined;
+  if (typeof v.refused === 'string')
+    return { refused: v.refused as Extract<PptxUnpictured, { refused: string }>['refused'] };
+  if (typeof v.shapes !== 'number') return undefined;
+  return {
+    shapes: count(v.shapes),
+    placed: v.placed === 'imported' || v.placed === 'moved' ? v.placed : 'same',
+  };
+}
+
 /** The job's numbers, or undefined when the result is not one. */
 export function readReimportResult(v: unknown): PptxReimportResult | undefined {
   if (!isObj(v)) return undefined;
   const presentationId = id(v.presentationId);
   if (!presentationId) return undefined;
   const rev = typeof v.rev === 'number' && Number.isInteger(v.rev) && v.rev > 0 ? v.rev : undefined;
+  const unpictured = readUnpictured(v.unpictured);
   return {
     presentationId,
     ...(rev ? { rev } : {}),
@@ -69,6 +80,7 @@ export function readReimportResult(v: unknown): PptxReimportResult | undefined {
     keptEdited: count(v.keptEdited),
     replaced: count(v.replaced),
     userObjects: count(v.userObjects),
+    ...(unpictured ? { unpictured } : {}),
   };
 }
 
@@ -109,8 +121,24 @@ export function planSummary(plan: PptxReimportPlan): PlanSummary {
   return out;
 }
 
-/** What asked for a re-import: the Presentation panel, 'Reset slide' or 'Make editable'. */
+/** What asked for a re-import: the Presentation panel, 'Reset slide', 'Make editable' or 'Make shapes editable'. */
 export type ReimportWhat = 'reimport' | 'reset' | 'make-editable' | 'unpicture';
+
+/** What the editor says when one fails, before the reason. */
+export const REIMPORT_FAILED: Readonly<Record<ReimportWhat, string>> = {
+  reimport: 'Could not re-import from PowerPoint',
+  reset: 'Could not reset the slide from PowerPoint',
+  'make-editable': 'Could not make the slide editable',
+  unpicture: 'Could not make the shapes editable',
+};
+
+/** What the slide's card says while its own runs. */
+export const REIMPORT_RUNNING: Readonly<Record<ReimportWhat, string>> = {
+  reimport: 'Re-importing from PowerPoint',
+  reset: 'Resetting the slide from the PowerPoint file',
+  'make-editable': 'Rebuilding the slide from the PowerPoint file',
+  unpicture: 'Making the shapes editable',
+};
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 

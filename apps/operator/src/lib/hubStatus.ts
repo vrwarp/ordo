@@ -22,7 +22,7 @@ export type HubStatus = {
 
 /**
  * The top bar's hub line (design/15 "Session expiry"). The authority comes first: while this PC runs the
- * outputs, a session refusal must not read as "outputs stay on the hub" (they do not), and the hand-back
+ * outputs, a session refusal must not read as "the screens stay on the hub" (they do not), and the hand-back
  * phases keep their wording because they are what the volunteer waits for after signing in.
  */
 export function hubStatus(l: HubStatusInput): HubStatus {
@@ -32,16 +32,16 @@ export function hubStatus(l: HubStatusInput): HubStatus {
   let text: string;
   if (fallback && l.held) {
     text = l.hubConnected
-      ? 'Live from this PC (hub back; takes over after End service)'
-      : 'Live from this PC (hub unreachable)';
+      ? 'Running from this PC (hub back; takes over after End service)'
+      : 'Running from this PC (hub not reachable)';
   } else if (fallback) {
     if (l.reconcile === 'conflict') text = 'Hub back: choose which service to keep';
     else if (l.reconcile === 'adopting' || l.reconcile === 'awaitState' || l.hubConnected)
       text = 'Hub back: handing over…';
     else if (refused) text = 'Running from this PC — session ended; sign in to hand back to the hub';
-    else text = 'Hub lost: running from this PC';
-  } else if (refused) text = 'Session ended: sign in again (outputs stay on the hub)';
-  else if (l.hubConnected) text = 'Hub';
+    else text = 'Hub not reachable: running from this PC';
+  } else if (refused) text = 'Session ended: sign in again (the screens stay on the hub)';
+  else if (l.hubConnected) text = 'Hub connected';
   else if (l.everConnected) text = 'Hub reconnecting…';
   else text = 'Connecting…';
   return { text, dot, fallback, refused };
@@ -50,6 +50,6 @@ export function hubStatus(l: HubStatusInput): HubStatus {
 /** The sign-in overlay's banner: what the outputs are doing meanwhile, and what signing in does. */
 export function sessionEndedMessage(fallback: boolean): string {
   return fallback
-    ? 'Your session ended while this PC is running the outputs. They keep running from this PC, and the keys, Stream Deck and MIDI keep working. Sign in (between songs) to hand the service back to the hub.'
-    : 'Your session ended. Sign in again to keep operating. The outputs keep showing the service from the hub.';
+    ? 'Your session ended while this PC is running the screens. They keep running from this PC, and the keys, Stream Deck and MIDI keep working. Sign in (between songs) to hand the service back to the hub.'
+    : 'Your session ended. Sign in again to keep operating. The screens keep showing the service from the hub.';
 }

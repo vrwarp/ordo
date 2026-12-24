@@ -14,7 +14,6 @@ import {
   nextLayout,
   onLayoutChange,
   resetLayoutForTests,
-  signInCap,
   startLayout,
   thisIsPhone,
 } from '../src/lib/layout.ts';
@@ -30,15 +29,12 @@ function viewport(w: number, h: number, other: Record<string, boolean> = {}) {
 const venuePc: CapabilityEnv = {
   navigator: { hid: {}, requestMIDIAccess: () => undefined },
   window: { getScreenDetails: () => undefined },
-  document: { fullscreenEnabled: true },
   matchMedia: viewport(1280, 720, { '(pointer: fine)': true, '(hover: hover)': true }),
-  elementProto: { requestFullscreen: () => undefined },
 };
 const touch = { '(pointer: coarse)': true, '(hover: none)': true };
 const phoneEnv: CapabilityEnv = {
   navigator: {},
   window: {},
-  document: {},
   matchMedia: viewport(390, 844, touch),
 };
 
@@ -113,7 +109,7 @@ describe('nextLayout', () => {
   });
 });
 
-describe('isPhone and signInCap (§3.2: the screen, never the viewport)', () => {
+describe('isPhone (§3.2: the screen, never the viewport)', () => {
   it('an edit-capability device with a screen under 600 on its shorter side is a phone', () => {
     expect(isPhone('edit', { width: 390, height: 844 })).toBe(true);
     expect(isPhone('edit', { width: 844, height: 390 })).toBe(true);
@@ -128,12 +124,6 @@ describe('isPhone and signInCap (§3.2: the screen, never the viewport)', () => 
     expect(isPhone('edit', undefined)).toBe(false);
     expect(isPhone('edit', { width: 0, height: 0 })).toBe(false);
     expect(isPhone('edit', { width: Number.NaN, height: 300 })).toBe(false);
-  });
-
-  it('a phone asks for the light cap; every other device asks for none', () => {
-    expect(signInCap('edit', { width: 390, height: 844 })).toBe('light');
-    expect(signInCap('edit', { width: 834, height: 1194 })).toBeUndefined();
-    expect(signInCap('full', { width: 390, height: 844 })).toBeUndefined();
   });
 });
 

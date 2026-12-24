@@ -395,7 +395,12 @@ export function useThumb(
   const [url, setUrl] = useState<string | undefined>(() => (key ? thumbs.peek(key) : undefined));
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional dependency list
   useEffect(() => {
-    if (!job || !visible) return;
+    if (!job) {
+      // No slide any more (a media cue took the tile): the last slide's picture is not this one's.
+      setUrl(undefined);
+      return;
+    }
+    if (!visible) return;
     const hit = thumbs.peek(key);
     if (hit) {
       setUrl(hit);
@@ -414,5 +419,5 @@ export function useThumb(
       if (timer) clearTimeout(timer);
     };
   }, [key, visible]);
-  return url;
+  return job ? url : undefined;
 }

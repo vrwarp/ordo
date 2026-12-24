@@ -21,7 +21,6 @@ import {
   undo,
   useEditor,
 } from '../src/views/editor/editorStore.ts';
-import { FormatBar } from '../src/views/editor/FormatBar.tsx';
 import { mergeThreeWay, theirsOf } from '../src/views/editor/merge.ts';
 import { applyTheme, getSlide } from '../src/views/editor/ops.ts';
 import {
@@ -57,6 +56,7 @@ import {
   withSlide,
 } from '../src/views/editor/ops/index.ts';
 import { ParagraphStrip } from '../src/views/editor/ParagraphStrip.tsx';
+import { UnifiedTypography } from '../src/views/editor/UnifiedTypography.tsx';
 
 const box = { x: 100, y: 100, w: 800, h: 300, rotation: 0 };
 /** "Potluck on Sunday 12 May": the date bold and coloured. */
@@ -268,12 +268,19 @@ describe('the selection (design/27 §11 item 5)', () => {
 });
 
 describe('the mounted components', () => {
-  it('item C: the format bar and the paragraph strip mount; the guides draw nothing on an empty 16:9 slide', () => {
+  it('item C: the text controls and the paragraph strip mount; the guides draw nothing on an empty 16:9 slide', () => {
     // formatUi.test.ts tests them.
     const range = { start: 0, end: 4 };
     expect(
-      renderToStaticMarkup(createElement(FormatBar, { o: announcement(), range, readOnly: false })),
-    ).toContain('aria-label="Text format"');
+      renderToStaticMarkup(
+        createElement(UnifiedTypography, {
+          o: announcement(),
+          range,
+          readOnly: false,
+          setStyle: () => undefined,
+        }),
+      ),
+    ).toContain('aria-label="Typography"');
     expect(
       renderToStaticMarkup(createElement(ParagraphStrip, { o: announcement(), range, readOnly: false })),
     ).toContain('aria-label="Paragraph"');

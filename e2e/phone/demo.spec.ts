@@ -70,7 +70,6 @@ test('the Pages demo on a phone: the compact frame, and the demo’s About and R
   await page.locator('nav.tabbar').getByRole('button', { name: 'More' }).tap();
   const more = page.locator('.dialog.sheet');
   await expect(more.getByRole('button', { name: 'About the demo' })).toBeVisible();
-  await expect(more.getByRole('button', { name: 'Reset the demo' })).toBeVisible();
   expect(await layoutChecks(page, 'demo More', { root: '.dialog.sheet' })).toEqual([]);
   await more.getByRole('button', { name: 'About the demo' }).tap();
   const about = page.getByRole('dialog', { name: /demo/ }).last();
@@ -78,11 +77,14 @@ test('the Pages demo on a phone: the compact frame, and the demo’s About and R
   expect(await layoutChecks(page, 'demo About', { root: '.dialog.sheet' })).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('link', { name: /Source on GitHub/ })).toHaveCount(0);
-  // Reset asks first (a sheet too); Cancel keeps the demo as it is.
-  await more.getByRole('button', { name: 'Reset the demo' }).tap();
+  // Reset, in the About sheet, asks first (a sheet too); Cancel keeps the demo as it is.
+  await more.getByRole('button', { name: 'About the demo' }).tap();
+  await about.getByRole('button', { name: 'Reset demo' }).tap();
   const confirm = page.locator('.dialog.sheet').filter({ hasText: 'Remove your songs' });
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Cancel' }).tap();
+  // More is still open under the About sheet that closed.
+  await page.keyboard.press('Escape');
   await expect(page.locator('.dialog.sheet')).toHaveCount(0);
   await expect(page.getByText('Amazing Grace', { exact: true }).first()).toBeVisible();
 });

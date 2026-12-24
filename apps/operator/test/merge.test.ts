@@ -19,15 +19,14 @@ import {
 } from '../src/views/editor/merge.ts';
 import {
   addSection,
-  deleteObject,
   deleteSection,
   deleteSlide,
   moveSlide,
   renameSection,
-  reorderObject,
   updateObject,
   updateSlide,
 } from '../src/views/editor/ops.ts';
+import { deleteObjects, reorderObjects } from '../src/views/editor/ops/group.ts';
 
 const box = { x: 100, y: 100, w: 800, h: 300, rotation: 0 };
 const text = (id: string, t: string): TextObject => ({
@@ -262,7 +261,7 @@ describe('conflicts, by slide number', () => {
 
   it('an object deleted on one side and changed on the other', () => {
     const base = deck();
-    const mine = deleteObject(base, 's2', 'place');
+    const mine = deleteObjects(base, 's2', ['place']);
     const theirs = saved(setText(base, 's2', 'place', 'In the church hall'));
     expect(whats(base, mine, theirs)).toEqual([
       'Slide 2: you deleted the text box “In the hall” and they changed it',
@@ -306,8 +305,8 @@ describe('conflicts, by slide number', () => {
     const mine = moveSlide(base, 's3', 'sec1', 0);
     const theirs = saved(moveSlide(base, 's1', 'sec1', 2));
     expect(whats(base, mine, theirs)).toEqual(['Section “Welcome”: both changed the order of its slides']);
-    const zMine = reorderObject(base, 's2', 'date', 'front');
-    const zTheirs = saved(reorderObject(base, 's2', 'logo', 'back'));
+    const zMine = reorderObjects(base, 's2', ['date'], 'front');
+    const zTheirs = saved(reorderObjects(base, 's2', ['logo'], 'back'));
     expect(
       whats(base, setText(zMine, 's2', 'place', 'x'), saved(setText(zTheirs, 's2', 'date', 'y'))),
     ).toEqual(['Slide 2: both changed which object is in front of which']);
@@ -408,7 +407,7 @@ describe('structure', () => {
     const base = deck();
     const out = merged(
       base,
-      reorderObject(base, 's2', 'date', 'front'),
+      reorderObjects(base, 's2', ['date'], 'front'),
       saved(setText(base, 's2', 'logo', 'Our logo')),
     );
     expect(slideOf(out, 's2')!.objects.map((o) => `${o.id}:${(o as TextObject).text}`)).toEqual([
@@ -421,7 +420,7 @@ describe('structure', () => {
   it('clears a lyric box that went', () => {
     const base = deck();
     const mine = updateSlide(base, 's2', (s) => ({ ...s, lyricObjectId: 'place' }));
-    const theirs = saved(deleteObject(base, 's2', 'place'));
+    const theirs = saved(deleteObjects(base, 's2', ['place']));
     const s2 = slideOf(merged(base, mine, theirs), 's2')!;
     expect(s2.objects.map((o) => o.id)).toEqual(['date', 'logo']);
     expect(s2.lyricObjectId).toBeUndefined();
@@ -585,7 +584,7 @@ function apply(
         if (sl) p = updateSlide(p, sl.id, (s) => ({ ...s, objects: [...s.objects, text(fresh(), side)] }));
         break;
       case 'deleteObject':
-        if (sl && obj) p = deleteObject(p, sl.id, obj.id);
+        if (sl && obj) p = deleteObjects(p, sl.id, [obj.id]);
         break;
       case 'addSlide': {
         if (!p.sections.length) break;
@@ -610,7 +609,7 @@ function apply(
           p = moveSlide(p, sl.id, p.sections[e.section % p.sections.length]!.id, e.at);
         break;
       case 'front':
-        if (sl && obj) p = reorderObject(p, sl.id, obj.id, 'front');
+        if (sl && obj) p = reorderObjects(p, sl.id, [obj.id], 'front');
         break;
       case 'rename':
         if (!only && p.sections.length) {

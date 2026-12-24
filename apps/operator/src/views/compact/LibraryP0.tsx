@@ -23,7 +23,7 @@ function rowMeta(p: Presentation): string {
 export function LibraryP0() {
   const [q, setQ] = useState('');
   const presentations = useLibrary((s) => s.data.presentations);
-  // Nothing from the phone's copy or the hub yet (an offline start without a copy): not "No songs yet".
+  // Nothing from the phone's copy or the hub yet (an offline start without a copy): not "Nothing in the library yet."
   const loaded = useLibrary((s) => s.loaded);
   const hits = useSearch(q, { kind: 'presentation' });
   const locked = useLockedIds();

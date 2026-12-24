@@ -1,12 +1,13 @@
 /**
- * The stage look's notes options in the look editor (design/27 §11 item 13, M4 item G): the 'Notes' toggle,
- * the box and text style it shows while on, and the defaults it shows, which must be the stage's own.
+ * The stage look's notes options in the look editor (design/27 §11 item 13, M4 item G): the layouts,
+ * the look's own box and text, and the box it starts from, which must be the stage's own.
  */
 import { DEFAULT_LOOKS, LOOK_MAIN, LOOK_STAGE, type Look, type PropsRule } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { stageLayout } from '../../stage/src/model.ts';
+import { withStageLayout } from '../src/views/settings/lookParts.ts';
 import {
   notesDefault,
   notesOf,
@@ -38,7 +39,7 @@ function withBands(look: Look, band: ReturnType<typeof box>, next?: ReturnType<t
   };
 }
 
-const render = (look: Look, onChange: (p: PropsRule) => void = () => undefined) =>
+const render = (look: Look, onChange: (l: Look) => void = () => undefined) =>
   renderToStaticMarkup(createElement(StageNotesOptions, { look, onChange }));
 
 describe('the notes defaults the look editor shows', () => {
@@ -74,59 +75,40 @@ describe('the notes defaults the look editor shows', () => {
   });
 });
 
-describe('the Stage screen card', () => {
-  it('offers Notes, on by default for the default stage look', () => {
+describe('the Speaker notes section of a look', () => {
+  it('offers the layouts and the size, and no box of its own', () => {
     const html = render(LOOK_STAGE);
-    expect(text(html)).toContain('Stage screen');
-    const check = html.match(/<label class="check"><input type="checkbox"[^>]*>/)![0];
-    expect(check).toContain('checked');
-    expect(text(html)).toContain('Notes: show the live slide’s notes, for the preacher');
-    expect(text(html)).toContain('Stage layout preset');
-    expect(text(html)).toContain('Auto Adaptive');
-    expect(text(html)).toContain('Preacher Split');
-    expect(text(html)).toContain('Full Prompter');
-    expect(text(html)).toContain('Worship Band');
-    expect(text(html)).toContain('Speaker notes text scale');
-    // While the notes are on, shows notes box and notes text options.
-    expect(text(html)).toContain('Notes box (default: under the next slide)');
-    expect(text(html)).toContain('Notes text');
+    for (const word of [
+      'Speaker notes',
+      'Automatic',
+      'Side by side',
+      'Full notes',
+      'Words first',
+      'Notes size',
+    ])
+      expect(text(html)).toContain(word);
+    expect(text(html)).toContain('Long notes are cut to their box. They never cover the current words.');
+    expect(text(html)).toContain('Use my own notes box and text');
+    expect(html).not.toContain('type="number"');
   });
 
-  it('turns the notes on and off without touching the other props', () => {
-    let got: PropsRule | undefined;
-    const props = LOOK_STAGE.layers.props;
-    const el = StageNotesOptions({ look: LOOK_STAGE, onChange: (p) => (got = p) });
-    // The toggle is the card's Check: find its onChange in the element tree.
-    const check = (
-      el.props.children as { props: { label?: string; onChange?: (v: boolean) => void } }[]
-    ).find((c) => typeof c?.props?.label === 'string' && c.props.label.startsWith('Notes'))!;
-    check.props.onChange!(false);
-    expect(got).toEqual({ ...props, notes: false });
-  });
-
-  it('shows the default box and text while the notes are on, and the reset once styled', () => {
-    const on = withProps(LOOK_STAGE, { notes: true });
-    const html = render(on);
-    expect(html.match(/<input type="checkbox"[^>]*>/)![0]).toContain('checked');
-    expect(text(html)).toContain('Notes box (default: under the next slide)');
-    expect(text(html)).toContain('Long notes are cut to their box. They never cover the current lyrics.');
-    // The box editor without rotation, holding the default box's numbers.
-    const d = notesDefault(on).box;
+  it('shows an own box and its text, which a layout then takes the place of', () => {
+    const own = { ...notesDefault(LOOK_STAGE), box: box(60, 400, 1800, 400) };
+    const styled = withProps(LOOK_STAGE, { style: { notes: own } });
+    const html = render(styled);
     const values = [...html.matchAll(/<input type="number"[^>]*value="([^"]*)"/g)].map((m) => m[1]);
-    for (const v of [d.x, d.y, d.w, d.h]) expect(values).toContain(String(v));
+    for (const v of [60, 400, 1800]) expect(values).toContain(String(v));
     expect(text(html)).not.toContain('Rotation');
     expect(text(html)).toContain('Notes text');
-    expect(text(html)).not.toContain('Use the default box and text');
-    expect(html).not.toContain('class="banner"');
+    expect(text(html)).toContain('This look has its own notes box. A layout takes its place.');
+    // Over the lyrics: said in words (a status, not only a color).
+    expect(html).toContain('class="banner" role="status"');
+    expect(text(html)).toContain('The notes box overlaps the current words');
 
-    const styled = withProps(on, { style: { notes: { ...notesDefault(on), box: box(60, 400, 1800, 400) } } });
-    const h2 = render(styled);
-    expect(text(h2)).toContain('Notes box');
-    expect(text(h2)).not.toContain('(default: under the next slide)');
-    expect(text(h2)).toContain('Use the default box and text');
-    // Over the lyrics: said in words (a status, not only a colour).
-    expect(h2).toContain('class="banner" role="status"');
-    expect(text(h2)).toContain('The notes box overlaps the current lyrics');
+    const next = withStageLayout(styled, 'split').layers.props;
+    expect(next.style.notes).toBeUndefined();
+    expect(next.stagePreset).toBe('split');
+    expect(withStageLayout(styled, 'auto').layers.props.stagePreset).toBeUndefined();
   });
 
   it('is on the look page for the stage look, and for another look only once its notes are on', async () => {
@@ -144,5 +126,8 @@ describe('the Stage screen card', () => {
     expect(page([LOOK_STAGE, LOOK_MAIN])).toContain('data-stage-notes');
     expect(page([LOOK_MAIN, LOOK_STAGE])).not.toContain('data-stage-notes');
     expect(page([withProps(LOOK_MAIN, { notes: true }), LOOK_STAGE])).toContain('data-stage-notes');
+    // The switch itself is there for every look.
+    for (const looks of [[LOOK_MAIN, LOOK_STAGE], [withProps(LOOK_STAGE, { notes: false })]])
+      expect(text(page(looks))).toContain('Speaker notes');
   });
 });

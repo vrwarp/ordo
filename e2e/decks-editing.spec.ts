@@ -335,8 +335,8 @@ test('hands: a box drawn around part of the objects picks them, and Undo is wher
     await page.keyboard.press('Escape');
     await press(page, top.x + 60, top.y + top.h / 2);
     await menu(page, 'Format', 'Format options');
-    const panel = page.getByRole('complementary', { name: 'Inspector drawer' });
-    await panel.getByRole('button', { name: /^Arrange/ }).click();
+    const panel = page.getByRole('complementary', { name: 'Side panel' });
+    await panel.locator('.fold-head', { hasText: 'Arrange' }).click();
     const turn = panel.locator('.ed-box-grid').getByRole('slider', { name: 'Rotation' });
     await turn.focus();
     await page.keyboard.press('ArrowRight');

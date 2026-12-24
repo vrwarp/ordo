@@ -71,9 +71,9 @@ const WEB_PREFS = {
   backgroundThrottling: false,
 } as const;
 
-function showConnect(error?: string): void {
+function showConnect(opts: { error?: string; detail?: string; cancel?: boolean } = {}): void {
   if (!mainWin) return;
-  const html = connectPage({ hub: config?.hub, ip: config?.ip, error });
+  const html = connectPage({ hub: config?.hub, ip: config?.ip, ...opts });
   void mainWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 }
 
@@ -82,7 +82,10 @@ function connect(hub: string, ip: string): void {
   const nextSite = hubSite(next.hub);
   if (!nextSite) {
     config = next;
-    showConnect('That is not a hub address. Use a name or an IP address, with a port if the hub has one.');
+    showConnect({
+      error: 'That is not a hub address. Use a name or an IP address, with a port if the hub has one.',
+      cancel: !!site,
+    });
     return;
   }
   writeConfig(next);
@@ -113,7 +116,10 @@ function createMain(): void {
   win.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
     // -3 is ERR_ABORTED (a navigation replaced by another). A hub that cannot be reached brings the form back.
     if (isMainFrame && code !== -3 && isHubUrl(url, site))
-      showConnect(`Could not reach ${url} (${description}).`);
+      showConnect({
+        error: `Could not reach ${new URL(url).origin}. Check the address and that the hub is on.`,
+        detail: description,
+      });
   });
   if (site) void win.loadURL(site.operator);
   else showConnect();
@@ -156,7 +162,10 @@ function guardNavigation(wc: WebContents, e: { preventDefault(): void }, url: st
     // Only the shell's own form may name a hub, never a page a hub served.
     if (wc === mainWin?.webContents && wc.getURL().startsWith('data:')) {
       const q = new URL(url).searchParams;
-      connect(q.get('hub') ?? '', q.get('ip') ?? '');
+      if (q.get('cancel') && site) {
+        config = readConfig();
+        void mainWin.loadURL(site.operator);
+      } else connect(q.get('hub') ?? '', q.get('ip') ?? '');
     }
     return;
   }
@@ -204,7 +213,7 @@ function installMenu(): void {
       {
         label: 'ordo',
         submenu: [
-          { label: 'Change hub…', click: () => (mainWin ? showConnect() : createMain()) },
+          { label: 'Change hub…', click: () => (mainWin ? showConnect({ cancel: !!site }) : createMain()) },
           {
             label: 'Reload this window',
             click: (_i, w) => (w as BrowserWindow | undefined)?.webContents.reload(),

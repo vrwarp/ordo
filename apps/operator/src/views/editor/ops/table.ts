@@ -252,6 +252,20 @@ export function targetCellIndices(
   return t.cells.map((_, i) => i);
 }
 
+/** 'Row 2, column 4' of cell `cell` alone as a range: a merged cell's is every row and column it covers. */
+export function cellRangeOf(
+  t: Pick<TableData, 'rows' | 'cols' | 'cells'>,
+  cell: number,
+): TableRange | undefined {
+  const a = placeCells(t).anchors[cell];
+  return a && { r0: a.row, c0: a.col, r1: a.row + a.rows - 1, c1: a.col + a.cols - 1 };
+}
+
+/** A table's size in words, rows first: '2 rows, 4 columns'. */
+export function sizeWords(rows: number, cols: number): string {
+  return `${rows} ${rows === 1 ? 'row' : 'rows'}, ${cols} ${cols === 1 ? 'column' : 'columns'}`;
+}
+
 /** Human-readable scope pill label for a table, single cell, row, column, or multi-cell range. */
 export function rangeScopeLabel(
   t: Pick<TableData, 'rows' | 'cols' | 'cells'>,
@@ -275,7 +289,7 @@ export function rangeScopeLabel(
       if (fullRows && norm.c0 === norm.c1) return `Column ${norm.c0 + 1} (${cells.length} cells)`;
       if (fullRows) return `Columns ${norm.c0 + 1}–${norm.c1 + 1} (${cells.length} cells)`;
       const rPart = norm.r0 === norm.r1 ? `Row ${norm.r0 + 1}` : `Rows ${norm.r0 + 1}–${norm.r1 + 1}`;
-      const cPart = norm.c0 === norm.c1 ? `col ${norm.c0 + 1}` : `col ${norm.c0 + 1}–${norm.c1 + 1}`;
+      const cPart = norm.c0 === norm.c1 ? `column ${norm.c0 + 1}` : `columns ${norm.c0 + 1}–${norm.c1 + 1}`;
       return `${rPart}, ${cPart} (${cells.length} cells)`;
     }
   }
@@ -1047,77 +1061,85 @@ export function moveCol(o: ShapeObject, from: number, to: number): ShapeObject {
   return { ...o, table: gcTable({ ...encodeGrid({ ...g, cells, h }, t), cols }) };
 }
 
-// ── Header row & Alternating row bands ─────────────────────────────────────────────────────────────────
+// ── Header row & banded rows ───────────────────────────────────────────────────────────────────────────
+//
+// Neither choice is stored: its tick is on while the row carries the fill the tick paints, so the tick always
+// follows the click, and taking it off removes that fill (and the tick's bold) and nothing else.
 
-/** Detect whether row 0 is currently styled as a header row (distinct fill or bold weight). */
+const paintedWith = (t: TableData, cell: number, want: TableFill): boolean => {
+  const k = t.cells[cell]?.fill;
+  const f = k === undefined ? undefined : t.fills?.[k];
+  return !!f && !f.gradient && JSON.stringify(f.color) === JSON.stringify(want.color);
+};
+const rowCells = (t: TableData, r: number): number[] =>
+  cellsInRange(t, { r0: r, c0: 0, r1: r, c1: placeCells(t).C - 1 });
+/** The band fill of the `n`th row under the header. */
+const bandFill = (n: number): TableFill => (n % 2 === 0 ? BAND_EVEN_FILL : BAND_ODD_FILL);
+
+/** Whether row 1 is painted as 'Header row' paints it. */
 export function hasHeaderRow(t: TableData): boolean {
-  const p = placeCells(t);
-  if (!p.R || !p.C) return false;
-  const row0 = cellsInRange(t, { r0: 0, c0: 0, r1: 0, c1: p.C - 1 });
-  if (!row0.length) return false;
-  const allBold = row0.every((i) => {
+  return rowCells(t, 0).some((i) => paintedWith(t, i, HEADER_FILL));
+}
+
+/** Whether row 1 looks like a header, the tick's or one made elsewhere (bold over a body that is not): no band. */
+function headerLike(t: TableData): boolean {
+  if (hasHeaderRow(t)) return true;
+  const row0 = rowCells(t, 0);
+  const bold = (i: number) => {
     const st = cellStyleEntry(t, t.cells[i]);
     return (st?.fontWeight ?? t.base.fontWeight ?? 400) >= 600;
-  });
-  if (allBold) return true;
-  if (p.R < 2) return false;
-  const f0 = t.cells[row0[0]!]?.fill;
-  const row1 = cellsInRange(t, { r0: 1, c0: 0, r1: 1, c1: p.C - 1 });
-  const f1 = row1.length ? t.cells[row1[0]!]?.fill : undefined;
-  if (f0 === undefined || f0 === f1) return false;
-  if (p.R >= 3) {
-    const row2 = cellsInRange(t, { r0: 2, c0: 0, r1: 2, c1: p.C - 1 });
-    const f2 = row2.length ? t.cells[row2[0]!]?.fill : undefined;
-    if (f0 === f2) return false;
-  }
-  return row0.every((i) => t.cells[i]?.fill === f0);
-}
-
-/** Detect whether body rows have alternating row band fills. */
-export function hasBandedRows(t: TableData): boolean {
-  const p = placeCells(t);
-  const startRow = hasHeaderRow(t) ? 1 : 0;
-  if (p.R - startRow < 2) return false;
-  const firstFillOf = (r: number) => {
-    const k = p.slots[r * p.C]!;
-    return k >= 0 ? t.cells[k]?.fill : undefined;
   };
-  const a = firstFillOf(startRow);
-  const b = firstFillOf(startRow + 1);
-  if (a === b) return false;
-  for (let r = startRow; r < p.R; r++) {
-    const want = (r - startRow) % 2 === 0 ? a : b;
-    if (firstFillOf(r) !== want) return false;
-  }
-  return true;
+  return row0.length > 0 && row0.every(bold) && !rowCells(t, 1).every(bold);
 }
 
-/** Toggle header row styling (bold + accent header fill) on row 0. */
+/** Whether the body rows are painted as 'Banded rows' paints them. */
+export function hasBandedRows(t: TableData): boolean {
+  const { R } = placeCells(t);
+  return [0, 1].some((start) => {
+    if (R <= start) return false;
+    for (let r = start; r < R; r++)
+      if (!rowCells(t, r).some((i) => paintedWith(t, i, bandFill(r - start)))) return false;
+    return true;
+  });
+}
+
+/** 'Header row' on: row 1 bold on the header fill; off: without them. */
 export function toggleHeaderRow(o: ShapeObject, on: boolean): ShapeObject {
   const t = tableOf(o);
   if (!t) return o;
-  const p = placeCells(t);
-  if (!p.R || !p.C) return o;
-  const wasBanded = hasBandedRows(t);
-  const row0 = cellsInRange(t, { r0: 0, c0: 0, r1: 0, c1: p.C - 1 });
-  let cur = setCellsStyle(o, row0, (s) => ({ ...s, fontWeight: on ? 700 : 400 }));
-  cur = setCellsPaint(cur, row0, on ? HEADER_FILL : null);
-  if (wasBanded) cur = toggleBandedRows(cur, true);
-  return cur;
+  const banded = hasBandedRows(t);
+  const row0 = rowCells(t, 0);
+  if (!row0.length) return o;
+  let cur: ShapeObject;
+  if (on) {
+    cur = setCellsStyle(o, row0, (s) => ({ ...s, fontWeight: 700 }));
+    cur = setCellsPaint(cur, row0, HEADER_FILL);
+  } else {
+    cur = setCellsStyle(o, row0, (s) => (s.fontWeight === 700 ? { ...s, fontWeight: 400 } : s));
+    cur = setCellsPaint(
+      cur,
+      row0.filter((i) => paintedWith(t, i, HEADER_FILL)),
+      null,
+    );
+  }
+  // The bands start under the header, so they move by a row with it.
+  return banded ? toggleBandedRows(toggleBandedRows(cur, false), true) : cur;
 }
 
-/** Toggle alternating row bands across body rows (preserving header row when active). */
+/** 'Banded rows' on: the rows under the header painted in turn; off: without those fills. */
 export function toggleBandedRows(o: ShapeObject, on: boolean): ShapeObject {
   const t = tableOf(o);
   if (!t) return o;
-  const p = placeCells(t);
-  const startRow = hasHeaderRow(t) ? 1 : 0;
-  if (startRow >= p.R) return o;
+  const { R } = placeCells(t);
+  const start = headerLike(t) && R > 1 ? 1 : 0;
   let cur = o;
-  for (let r = startRow; r < p.R; r++) {
-    const rowCells = cellsInRange(cur.table!, { r0: r, c0: 0, r1: r, c1: p.C - 1 });
-    const fill = on ? ((r - startRow) % 2 === 0 ? BAND_EVEN_FILL : BAND_ODD_FILL) : null;
-    cur = setCellsPaint(cur, rowCells, fill);
+  for (let r = on ? start : 0; r < R; r++) {
+    const cells = rowCells(cur.table!, r);
+    if (on) cur = setCellsPaint(cur, cells, bandFill(r - start));
+    else {
+      const ours = cells.filter((i) => [0, 1].some((n) => paintedWith(cur.table!, i, bandFill(n))));
+      if (ours.length) cur = setCellsPaint(cur, ours, null);
+    }
   }
   return cur;
 }

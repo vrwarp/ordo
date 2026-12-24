@@ -43,10 +43,11 @@ export function DegradedBanner() {
         ))}
         {groups.map((g) => {
           const rows = sum.cues.filter((c) => c.group === g.kind);
-          if (!rows.length) return null;
+          const n = sum.counts[g.kind];
+          if (!n) return null;
           return (
             <div key={g.kind} data-degraded-kind={g.kind}>
-              <b>{bannerTitle(g.kind, rows.length)}</b>
+              <b>{bannerTitle(g.kind, n)}</b>
               <ul style={{ margin: '2px 0 4px', paddingLeft: 18 }}>
                 {rows.map((c) => (
                   <li key={`${c.cueIndex}:${c.reason}`}>
@@ -54,6 +55,7 @@ export function DegradedBanner() {
                     {g.kind === 'empty' ? '' : ` — ${c.reason}`}
                   </li>
                 ))}
+                {n > rows.length && <li>and {n - rows.length} more</li>}
               </ul>
               {g.after}
             </div>
