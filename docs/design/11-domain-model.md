@@ -246,7 +246,7 @@ type Media = {
   isBackground: boolean;
   audio?: { pairId?: Id; gainDb: number; loudnessLufs?: number }; // loudness: audio files and video soundtracks
   trim?: { startMs: number; endMs: number }; // kept part of the original, baked into delivery; imports dedup on hash + trim
-  generated?: GeneratedSpec; // a generated background's recipe; original is its still (design/31 §0, ADR 0020)
+  generated?: GeneratedSpec; // a generated background's recipe; original is its still (design/31 §0, ADR 0021)
 };
 type FileRef = { hash: string; bytes: number; mime: string; path: string }; // hash = sha256, content addressed
 

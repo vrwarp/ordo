@@ -1,8 +1,8 @@
 # Design 31: Motion background generator
 
-Status: **the first version is built (0.17.0), off by default;** the rest is a proposal. §0 says what
+Status: **the first version is built (0.18.0), off by default;** the rest is a proposal. §0 says what
 exists and where it departs from the text below, which is kept as it was proposed.
-[ADR 0020](../adr/0020-generated-backgrounds.md) records the decisions.
+[ADR 0021](../adr/0021-generated-backgrounds.md) records the decisions.
 
 Packages and apps the proposal would touch:
 
@@ -33,19 +33,19 @@ moving picture (`views/editor/MotionPreview.tsx`, the same worker as the still, 
 _Generated_ tab (a scene, one of the venue's own mixes, or _Make your own_) and from _Adjust_ beside a chosen generated
 background.
 
-| Part               | Choices | Its own controls                                                                                      |
-| ------------------ | ------- | ----------------------------------------------------------------------------------------------------- |
-| Colours            | 60      | Three colours of one's own                                                                            |
-| Backdrop           | 10      |                                                                                                       |
-| Light              | 107     | Where the light stands                                                                                |
-| Shadow             | 202     | How it blends (26 ways, in five families)                                                             |
-| Pattern            | 107     | How it blends                                                                                         |
-| Particles          | 57      | How it blends                                                                                         |
-| Symbol             | 22      | How it appears, size and place; on the plain, its shadow (none, along the ground, in the air as well) |
-| Passing moment     | 20      | _Show it now_                                                                                         |
-| Mirror             | 10      |                                                                                                       |
-| Finish             | 15      |                                                                                                       |
-| Movement and place |         | How lively, where the middle is, and another variation (the seed)                                     |
+| Part               | Choices | Its own controls                                                                                                                |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Colours            | 60      | Three colours of one's own                                                                                                      |
+| Ground             | 20      |                                                                                                                                 |
+| Light              | 107     | Where the light stands                                                                                                          |
+| Shadow             | 202     | How it blends (26 ways, in five families)                                                                                       |
+| Pattern            | 107     | How it blends                                                                                                                   |
+| Particles          | 57      | How it blends                                                                                                                   |
+| Symbol             | 76      | 19 figures, four of each. How it appears, size and place; on the plain, its shadow (none, along the ground, in the air as well) |
+| Grace note         | 100     | _Show it now_                                                                                                                   |
+| Mirror             | 20      |                                                                                                                                 |
+| Finish             | 15      |                                                                                                                                 |
+| Movement and place |         | How lively, where the middle is, and another variation (the seed)                                                               |
 
 The names are `packages/renderer/src/motion/catalog.ts`; `catalog.test.ts` holds them to the shaders. Options keep
 each other sensible: the plain's sun brings its ground, on which a symbol stands with a shadow; without it the symbol

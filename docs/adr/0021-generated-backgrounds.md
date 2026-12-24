@@ -1,4 +1,4 @@
-# ADR 0020: Generated backgrounds, first version (0.17.0)
+# ADR 0021: Generated backgrounds, first version (0.18.0)
 
 Status: accepted. Date: 2026-12-24. Accepts the first step of
 [design/31](../design/31-motion-background-generator.md) and departs from it where this record says so. Adds one

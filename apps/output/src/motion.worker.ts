@@ -4,7 +4,7 @@ import type { MainToMotion, MotionToMain } from './motion-host.ts';
 import { MotionPlayer } from './motion-player.ts';
 
 /**
- * Motion worker (design/31 "Screens", ADR 0020): draws the generated backgrounds of the live, leaving and next cue
+ * Motion worker (design/31 "Screens", ADR 0021): draws the generated backgrounds of the live, leaving and next cue
  * with WebGL on a canvas of its own and hands each picture to the render worker as a video frame, on a channel of
  * their own. It is not needed for a service: everything it draws lies over a still the render worker holds, so when
  * it is slow, refused or gone the screens show the still and nothing else changes.

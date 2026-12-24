@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
- * Generated backgrounds in the operator (design/31, ADR 0020): the picker offers them only where the venue uses them
+ * Generated backgrounds in the operator (design/31, ADR 0021): the picker offers them only where the venue uses them
  * and a background is picked; a scene or a mix of one's own opens in the mixer (its rules: mixer.test.ts), is drawn
  * once and is kept as a picture with its recipe; Settings has the two
  * switches. The drawing itself is checked in a browser (packages/renderer scenes.browser.test.ts, e2e).

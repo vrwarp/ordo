@@ -40,7 +40,7 @@ export function drawStill(spec: GeneratedSpec): Promise<Blob> {
 
 /**
  * The library's item for a generated background: the one made from the same recipe before, else its still drawn
- * here and uploaded with the recipe (design/31, ADR 0020). `onStep` tells the page what it waits for.
+ * here and uploaded with the recipe (design/31, ADR 0021). `onStep` tells the page what it waits for.
  */
 export async function generatedBackground(
   name: string,
