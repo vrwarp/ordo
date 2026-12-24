@@ -14,6 +14,10 @@ The window follows design/25: a main thread that hosts and three supervised work
 | Render worker | WebGPU device, `OffscreenCanvas`, the frame loop, layer stacks, transitions, uniform buffers                                                                                                                                                                                                                  | Fetching, decoding, allocation inside the loop                                  |
 | Asset worker  | OPFS reads, picture decoding (`createImageBitmap`, `ImageDecoder` for scaled JPEG decodes; an SVG without a still is drawn by the window), font loading (`self.fonts`), layer rasterization to a software-backed `OffscreenCanvas` 2D, in raster lanes                                                        | Touching the GPU device except to upload prepared bitmaps via the render worker |
 
+With generated backgrounds on (`settings.motion`, "Generated backgrounds" below), the host also starts a **motion
+worker** with the first one a cue needs: it draws them with WebGL 2 and hands `VideoFrame`s to the render worker. It is
+outside the supervisor, because nothing waits for it: when it dies, the background's still stays.
+
 Topology. The host creates the three workers and three `MessageChannel`s (asset↔render, link↔render,
 link↔asset) and hands the ends over with a `ports` message (`packages/renderer/src/messages.ts`), again
 after any worker restart. Arming runs link → asset → render (jobs, bitmaps, flips) without the main
@@ -875,6 +879,17 @@ renderer presents at most `MAX_VIDEO_SLOTS` (4) video slots, two newest frames e
   every GPU (design/27 §7.2), which is why a video in a slide's box never relies on it (a
   "video present" bit decides) and why an alpha clip is checked by eye on each venue GPU
   ("Measuring on venue machines"); where alpha is dropped the clip covers the layers under it.
+
+## Generated backgrounds
+
+A generated background ([design/31](31-motion-background-generator.md) §0, [ADR 0020](../adr/0020-generated-backgrounds.md))
+is a picture with a recipe. Its still goes the way of every picture. While `settings.motion.enabled`, the asset worker
+answers its job with a scene instead of a bitmap: the still as the base, and a full-frame plane for frame slot 4, 5 or 6
+(`MOTION_SLOT_FIRST`, `MOTION_SLOTS`; `MAX_VIDEO_SLOTS` is 7), drawn only while a frame of the matching generation is
+there. The motion worker sends those frames straight to the render worker, which takes none until a plain-coloured
+test frame has come back in the right colour (`RenderEngine.testMotionFrame`), again after a lost device: a frame the
+device cannot import would fail the whole draw, words included. The engine's own layers are enlarged from a third of
+the size; that is the one exception to the one-to-one rule above, and no text or picture passes through it.
 
 ## Text
 

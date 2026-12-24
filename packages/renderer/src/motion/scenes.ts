@@ -6,8 +6,6 @@ import type { GeneratedSpec } from '@ordo/domain';
  */
 export type MotionPreset = {
   name: string;
-  /** The verse it was made for, or the thought. */
-  ref: string;
   family: string;
   about: string;
   spec: Omit<GeneratedSpec, 'v' | 'preset'>;
@@ -78,7 +76,6 @@ export function presetSpec(p: MotionPreset): GeneratedSpec {
 export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'First Light',
-    ref: 'Genesis 1:3',
     family: 'Sky',
     about: 'Near black, and one low edge of light whose source is never seen.',
     spec: {
@@ -94,7 +91,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Over the Waters',
-    ref: 'Genesis 1:2',
     family: 'Water',
     about: 'Dark swells with mist lying on them, before there was anything else.',
     spec: {
@@ -111,7 +107,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Dust of the Ground',
-    ref: 'Genesis 2:7',
     family: 'Quiet',
     about: 'Dust hanging in a slow breath of light.',
     spec: {
@@ -129,7 +124,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Bow in the Clouds',
-    ref: 'Genesis 9:13',
     family: 'Sky',
     about: 'A wide faint bow with cloud passing over it.',
     spec: {
@@ -146,7 +140,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Count the Stars',
-    ref: 'Genesis 15:5',
     family: 'Sky',
     about: 'Stars at four depths. The chorus brings out more, until there are too many to count.',
     spec: {
@@ -163,7 +156,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: "Jacob's Ladder",
-    ref: 'Genesis 28:12',
     family: 'Made',
     about: 'A ladder of light rising out of sight, with sparks going up and down.',
     spec: {
@@ -181,7 +173,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Burning Bush',
-    ref: 'Exodus 3:2',
     family: 'Fire',
     about: 'Bare branches inside a light that does not consume them.',
     spec: {
@@ -203,7 +194,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Pillar',
-    ref: 'Exodus 13:21',
     family: 'Fire',
     about: 'One tall soft column, off centre: cloud in the pale palettes, fire in the warm ones.',
     spec: {
@@ -221,7 +211,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Parted Sea',
-    ref: 'Exodus 14:21-22',
     family: 'Water',
     about: 'Two dark walls of water and a way through. The bridge opens it wider.',
     spec: {
@@ -238,7 +227,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Manna',
-    ref: 'Exodus 16:14',
     family: 'Quiet',
     about: 'Small pale flakes settling, thin as frost.',
     spec: {
@@ -255,7 +243,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Seven Lamps',
-    ref: 'Exodus 25:31-37',
     family: 'Fire',
     about: 'Seven small flames, and the gold just under them.',
     spec: {
@@ -272,7 +259,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Tent of Meeting',
-    ref: 'Exodus 33:7',
     family: 'Cloth',
     about: 'Tents under a pillar of light at dusk.',
     spec: {
@@ -290,7 +276,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Shield of Stars',
-    ref: 'Job 38:31',
     family: 'Sky',
     about: 'Stars joined by the faintest lines: the bands of Orion.',
     spec: {
@@ -308,7 +293,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Heavens Declare',
-    ref: 'Psalm 19:1',
     family: 'Sky',
     about: 'A slow bright cloud of colour among stars.',
     spec: {
@@ -325,7 +309,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Sweeter than Honey',
-    ref: 'Psalm 19:10',
     family: 'Made',
     about: 'Cells of honeycomb that fill and empty with light.',
     spec: {
@@ -342,7 +325,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Still Waters',
-    ref: 'Psalm 23:2',
     family: 'Water',
     about: 'Rings open from off the screen and pass through one another.',
     spec: {
@@ -359,7 +341,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Harp and Lyre',
-    ref: 'Psalm 33:2',
     family: 'Made',
     about: 'Tall strings. Now and then one is touched.',
     spec: {
@@ -376,7 +357,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Deep Calls to Deep',
-    ref: 'Psalm 42:7',
     family: 'Water',
     about: 'Far below the surface, with the light a long way up.',
     spec: {
@@ -395,7 +375,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Be Still',
-    ref: 'Psalm 46:10',
     family: 'Quiet',
     about: 'One soft light that swells and settles about as slowly as a resting breath.',
     spec: {
@@ -411,7 +390,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Shadow of Wings',
-    ref: 'Psalm 63:7',
     family: 'Wings',
     about: 'Two great soft shadows, slowly breathing. The words sit in their shade.',
     spec: {
@@ -430,7 +408,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Garment of Light',
-    ref: 'Psalm 104:2',
     family: 'Sky',
     about: 'Curtains of light drawn across the sky.',
     spec: {
@@ -447,7 +424,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Stilled Storm',
-    ref: 'Psalm 107:29',
     family: 'Water',
     about: 'A storm front pulling back from the light.',
     spec: {
@@ -466,7 +442,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Path of the Just',
-    ref: 'Proverbs 4:18',
     family: 'Land',
     about: 'A winding path that shines brighter as the song goes on.',
     spec: {
@@ -484,7 +459,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'I Lift My Eyes',
-    ref: 'Psalm 121:1',
     family: 'Land',
     about: 'Ridge behind ridge, with dawn coming from behind the last.',
     spec: {
@@ -501,7 +475,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Watchmen',
-    ref: 'Psalm 130:6',
     family: 'Sky',
     about: 'The hour before morning, over rolling hills.',
     spec: {
@@ -519,7 +492,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Knit Together',
-    ref: 'Psalm 139:13',
     family: 'Made',
     about: 'Fine threads crossing and recrossing.',
     spec: {
@@ -536,7 +508,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Like Incense',
-    ref: 'Psalm 141:2',
     family: 'Quiet',
     about: 'Smoke curling up through a beam.',
     spec: {
@@ -553,7 +524,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Snow',
-    ref: 'Isaiah 1:18',
     family: 'Quiet',
     about: 'Slow snow at four distances.',
     spec: {
@@ -570,7 +540,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Bruised Reed',
-    ref: 'Isaiah 42:3',
     family: 'Growing',
     about: 'Reeds bending against low light.',
     spec: {
@@ -589,7 +558,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Streams in the Desert',
-    ref: 'Isaiah 43:19',
     family: 'Water',
     about: 'A river of light winding to the horizon.',
     spec: {
@@ -605,7 +573,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Rain on Dry Ground',
-    ref: 'Isaiah 44:3',
     family: 'Water',
     about: 'Rain with the light coming through it.',
     spec: {
@@ -622,7 +589,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: "Potter's Wheel",
-    ref: 'Jeremiah 18:3-4',
     family: 'Made',
     about: 'Turning rings of clay, slightly out of true.',
     spec: {
@@ -639,7 +605,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'New Every Morning',
-    ref: 'Lamentations 3:23',
     family: 'Sky',
     about: 'Bands of mist lifting off a low sun.',
     spec: {
@@ -656,7 +621,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Wheel in a Wheel',
-    ref: 'Ezekiel 1:16',
     family: 'Made',
     about: 'Rings of light turning inside one another.',
     spec: {
@@ -674,7 +638,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Whirlwind',
-    ref: '2 Kings 2:11',
     family: 'Fire',
     about: 'A turning wind of fire.',
     spec: {
@@ -691,7 +654,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Still Small Voice',
-    ref: '1 Kings 19:12',
     family: 'Quiet',
     about: 'Almost nothing: one tone and a few motes of dust.',
     spec: {
@@ -708,7 +670,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: "Refiner's Fire",
-    ref: 'Malachi 3:2-3',
     family: 'Fire',
     about: 'Dark metal with bright seams moving under the surface.',
     spec: {
@@ -726,7 +687,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Healing in Its Wings',
-    ref: 'Malachi 4:2',
     family: 'Wings',
     about: 'The sun coming up beneath sheltering wings.',
     spec: {
@@ -743,7 +703,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Star in the East',
-    ref: 'Matthew 2:2',
     family: 'Sky',
     about: 'One star over dark hills.',
     spec: {
@@ -761,7 +720,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Descending Dove',
-    ref: 'Matthew 3:16',
     family: 'Wings',
     about: 'A dove coming down a beam of light, with rings on the water below.',
     spec: {
@@ -783,7 +741,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'City on a Hill',
-    ref: 'Matthew 5:14',
     family: 'Land',
     about: 'Small windows lit on a dark hill.',
     spec: {
@@ -801,7 +758,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Lilies of the Field',
-    ref: 'Matthew 6:28',
     family: 'Growing',
     about: 'Lilies in shadow, with petals coming down.',
     spec: {
@@ -820,7 +776,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Mustard Seed',
-    ref: 'Matthew 13:31-32',
     family: 'Growing',
     about: 'Points set at the golden angle, the way a seed head grows. The song opens it outward.',
     spec: {
@@ -837,7 +792,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Out on the Water',
-    ref: 'Matthew 14:29',
     family: 'Water',
     about: 'A dark sliver of a boat, and light broken up on the water.',
     spec: {
@@ -858,7 +812,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Transfigured',
-    ref: 'Matthew 17:2',
     family: 'Sky',
     about: 'A brightness with rays, and cloud closing round it.',
     spec: {
@@ -876,7 +829,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'The Veil',
-    ref: 'Matthew 27:51',
     family: 'Cloth',
     about: 'Heavy folds with light behind them. Press Bridge and a seam opens from the top down.',
     spec: {
@@ -893,7 +845,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'The Net',
-    ref: 'Luke 5:6',
     family: 'Made',
     about: 'A net hanging in water, bright at the knots.',
     spec: {
@@ -910,7 +861,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'The Hill',
-    ref: 'Luke 23:33',
     family: 'Cross',
     about:
       'A cross half lost in low light, and its long shadow. Move the place in the service and the shadow swings.',
@@ -930,7 +880,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'The Sixth Hour',
-    ref: 'Luke 23:44',
     family: 'Cross',
     about: 'Three crosses almost swallowed by the dark.',
     spec: {
@@ -951,7 +900,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'The Sun Went Dark',
-    ref: 'Luke 23:45',
     family: 'Cross',
     about: 'A ring of light with nothing in the middle.',
     spec: {
@@ -968,7 +916,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Stone Rolled Away',
-    ref: 'Luke 24:2',
     family: 'Cross',
     about: 'Inside, looking out. The song rolls the stone further.',
     spec: {
@@ -988,7 +935,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Wind',
-    ref: 'John 3:8',
     family: 'Quiet',
     about: 'Nothing but what the wind is carrying.',
     spec: {
@@ -1005,7 +951,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'White for Harvest',
-    ref: 'John 4:35',
     family: 'Growing',
     about: 'Standing wheat against the end of the day.',
     spec: {
@@ -1024,7 +969,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Living Water',
-    ref: 'John 7:38',
     family: 'Water',
     about: 'Light through moving water, seen from beneath.',
     spec: {
@@ -1042,7 +986,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Hosanna',
-    ref: 'John 12:13',
     family: 'Growing',
     about: 'Palm branches reaching in from the sides.',
     spec: {
@@ -1061,7 +1004,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Lifted Up',
-    ref: 'John 12:32',
     family: 'Cross',
     about: 'Two beams that swing slowly until, now and then, they meet at right angles.',
     spec: {
@@ -1079,7 +1021,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Many Rooms',
-    ref: 'John 14:2',
     family: 'Made',
     about: 'A row of arches with light falling through.',
     spec: {
@@ -1099,7 +1040,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Vine and Branches',
-    ref: 'John 15:5',
     family: 'Growing',
     about: 'A vine across the top and bottom, with fruit.',
     spec: {
@@ -1117,7 +1057,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Crown of Thorns',
-    ref: 'John 19:2',
     family: 'Cross',
     about: 'As much of it as one low light can find.',
     spec: {
@@ -1134,7 +1073,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Tongues of Fire',
-    ref: 'Acts 2:3',
     family: 'Fire',
     about: 'Many small separate flames, no two moving together.',
     spec: {
@@ -1151,7 +1089,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Upper Room',
-    ref: 'Acts 1:13',
     family: 'Cross',
     about: 'Light through a window. Where the bars meet there is a cross.',
     spec: {
@@ -1171,7 +1108,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Fan into Flame',
-    ref: '2 Timothy 1:6',
     family: 'Fire',
     about: 'Embers lifting from a fire just out of sight.',
     spec: {
@@ -1188,7 +1124,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Cloud of Witnesses',
-    ref: 'Hebrews 12:1',
     family: 'Quiet',
     about: 'A great many soft lamps, none in focus.',
     spec: {
@@ -1205,7 +1140,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Living Stones',
-    ref: '1 Peter 2:5',
     family: 'Made',
     about: 'Stones of colour, each lit in turn.',
     spec: {
@@ -1222,7 +1156,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Sea of Glass',
-    ref: 'Revelation 15:2',
     family: 'Water',
     about: 'A still horizon, with fire above it and the same fire, dimmer, below.',
     spec: {
@@ -1240,7 +1173,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Street of Gold',
-    ref: 'Revelation 21:21',
     family: 'Made',
     about: 'Light lying on gold, broken by the faintest joints.',
     spec: {
@@ -1259,7 +1191,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Tree of Life',
-    ref: 'Revelation 22:2',
     family: 'Growing',
     about: 'One tree, lit from behind, dropping leaves.',
     spec: {
@@ -1281,7 +1212,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Morning Star',
-    ref: 'Revelation 22:16',
     family: 'Sky',
     about: 'One bright star over mist.',
     spec: {
@@ -1298,7 +1228,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Rose Window',
-    ref: 'Cathedral glass',
     family: 'Made',
     about: 'Panes of colour that stay still while the light behind them moves.',
     spec: {
@@ -1314,7 +1243,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Gothic Light',
-    ref: 'Cathedral glass',
     family: 'Made',
     about: 'A tall pointed window and the dust in its light.',
     spec: {
@@ -1333,7 +1261,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Ribbons',
-    ref: 'Plain',
     family: 'Plain',
     about: 'Soft ribbons, for when a background should only be a background.',
     spec: {
@@ -1349,7 +1276,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Colour Haze',
-    ref: 'Plain',
     family: 'Plain',
     about: 'Slow colour and nothing else.',
     spec: {
@@ -1365,7 +1291,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Neon Grid',
-    ref: 'Plain',
     family: 'Plain',
     about: 'For the loud one.',
     spec: {
@@ -1382,7 +1307,6 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   },
   {
     name: 'Lamp to My Feet',
-    ref: 'Psalm 119:105',
     family: 'Fire',
     about: 'Light enough for the next step, and the rest of the way in the dark.',
     spec: {

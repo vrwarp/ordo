@@ -1,9 +1,10 @@
-# Design 31: Motion background generator (proposal)
+# Design 31: Motion background generator
 
-Status: **proposal, not accepted.** Nothing here is built. It needs an owner decision on the
-questions in §13 and a look at a prototype (§12, phase G0) before any renderer work starts.
+Status: **the first version is built (0.17.0), off by default;** the rest is a proposal. §0 says what
+exists and where it departs from the text below, which is kept as it was proposed.
+[ADR 0020](../adr/0020-generated-backgrounds.md) records the decisions.
 
-Packages and apps this would touch:
+Packages and apps the proposal would touch:
 
 - `packages/domain`: a generated background as a kind of media, and its spec schema.
 - `packages/renderer`: the generator passes, their pipelines, the spec clamps, the Canvas 2D still.
@@ -11,6 +12,54 @@ Packages and apps this would touch:
   like any other.
 - `apps/operator`: a picker with curated presets, a small set of knobs, stills for thumbnails.
 - `tools` and `packages/renderer/bench`: goldens at fixed times, a GPU cost bench for venue machines.
+
+## 0. The first version, as built
+
+**What it does.** With _Use generated backgrounds_ on (Settings → General, `settings.motion.enabled`), the
+background picker has a tab _Generated_ with the 74 scenes of §12.2, by family, with a search over
+name and description. (The verses of §4.2 are not shown: the owner found them clutter.) A chosen scene works like any background, for a song, a slide or a playlist
+item. It moves on the Audience screens. _Move them on the screens_ (`settings.motion.moving`) makes every
+one of them a still, at once.
+
+**The item.** An ordinary picture (`kind: 'image'`) whose `original` is the recipe's first moment, 1920 x 1080
+PNG, drawn by the operator's browser (`apps/operator/src/workers/generatedStill.worker.ts`), with the recipe in
+`Media.generated` (`GeneratedSpec`, packages/domain). The upload carries the recipe as the field `generated`.
+The same recipe chosen again uses the same item.
+
+**The drawing.** `packages/renderer/src/motion`: the scenes (`scenes.ts`), the options of each layer (`fields`,
+`lights`, `shades`, `shapes`, `dusts`), the shader of a scene put together from its options (`program.ts`) and the
+WebGL 2 engine (`engine.ts`), which only knows a scene and a time. The operator's still, the screens' movement and
+the tests all use this engine. Quality is the prototype's Medium: layers at a third of the size, the last pass full.
+The haze layers use the cheaper of the prototype's two forms.
+
+**On a screen.**
+
+| Part                                                   | Does                                                                                                                                                                                                     |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Link worker (`link-core.ts`, `motion-slots.ts`)        | Finds the generated backgrounds on air, armed or fading out, gives each one of three slots and a generation, and tells the host which should move and from what moment                                   |
+| Asset worker (`asset.worker.ts`)                       | Decodes the still like any picture and answers a scene: the still, and over it a full-frame place for the slot's frames                                                                                  |
+| Host (`motion-host.ts`)                                | Starts the motion worker with the first background that needs it, connects it to the render worker, starts it again after 2, 4 and 6 s when it dies, then gives up until the switch is turned off and on |
+| Motion worker (`motion.worker.ts`, `motion-player.ts`) | Draws about 30 pictures a second per background on air, one slot a turn, at most two waiting to be shown; holds the first picture of an armed one; stops one that is too slow                            |
+| Render worker (`render.worker.ts`)                     | Takes no frame until a test frame has come back in the right colour; then draws a slot's frame while its generation matches, as it does a video's                                                        |
+
+**Time.** `MOTION_START` plus the time since the background went live, on the hub's clock. The still is the picture
+at `MOTION_START`, so a screen that starts to move starts from the still under it, and all screens agree.
+
+**Seen in the diagnostics.** The row `generated`: how many move or wait, pictures a second, the time each takes, or
+why none does. `?motion=force` (test mode) lets them move without a graphics card and on the Canvas 2D compositor.
+
+**Different from the proposal.** A picture with a recipe instead of a media kind (§6.1); WebGL 2 in its own worker
+instead of passes in the render worker (§8.1 to §8.3, §8.6); a real still instead of a gradient on Canvas 2D (§8.4);
+no quality setting (§9); stills in the picker and the previews (§10.3).
+
+**Not built.** Following the song and the service (§5.7), grace notes as a choice, own mixtures of the parts
+(§10.2). **Not measured:** the presentation PC with its projectors (§9), and the look on them.
+
+**Tests.** `scenes.browser.test.ts` draws all 74 in a browser: each one draws, is dark enough, is the same picture
+for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ordo/renderer thumbs:generated` draws
+the thumbnails again after a change). `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the
+rules above with fakes; `e2e/generated-backgrounds.spec.ts` goes from the picker to a moving screen and back to a
+still, on both compositors.
 
 ## 1. Summary
 
@@ -36,19 +85,19 @@ being sung.
 
 ## 2. Why generate instead of play
 
-| Concern                 | Video loop today                                   | Generated                                              |
-| ----------------------- | -------------------------------------------------- | ------------------------------------------------------ |
-| Repetition              | Repeats every 10 to 60 s; the restart can show     | No restart, no visible repeat                          |
-| Lyric legibility        | Depends on the clip being dark in the right place  | A brightness ceiling the generator enforces (§7)       |
-| Song changes            | Crossfade between two unrelated clips              | Crossfade now; later, the colours and motion can morph |
-| Service cache           | A delivery file per clip, cached in OPFS           | No file; a few hundred bytes in the library            |
-| Main thread             | A `<video>` element and frame transfers (ADR 0005) | None; all in the render worker                         |
-| Resolution              | Fixed by the file                                  | Drawn for the output's size                            |
-| Hub down, WAN down      | Needs the file to be cached already                | Nothing to fetch                                       |
-| Matching the song       | Pick another clip                                  | Turn energy or palette                                 |
-| Photographic content    | Yes                                                | No, by design (§3)                                     |
-| GPU cost                | Close to nothing                                   | Real, and unmeasured on the venue PC (§9)              |
-| Looks good by default   | Made by a motion designer                          | Only as good as the presets we curate (§10)            |
+| Concern               | Video loop today                                   | Generated                                              |
+| --------------------- | -------------------------------------------------- | ------------------------------------------------------ |
+| Repetition            | Repeats every 10 to 60 s; the restart can show     | No restart, no visible repeat                          |
+| Lyric legibility      | Depends on the clip being dark in the right place  | A brightness ceiling the generator enforces (§7)       |
+| Song changes          | Crossfade between two unrelated clips              | Crossfade now; later, the colours and motion can morph |
+| Service cache         | A delivery file per clip, cached in OPFS           | No file; a few hundred bytes in the library            |
+| Main thread           | A `<video>` element and frame transfers (ADR 0005) | None; all in the render worker                         |
+| Resolution            | Fixed by the file                                  | Drawn for the output's size                            |
+| Hub down, WAN down    | Needs the file to be cached already                | Nothing to fetch                                       |
+| Matching the song     | Pick another clip                                  | Turn energy or palette                                 |
+| Photographic content  | Yes                                                | No, by design (§3)                                     |
+| GPU cost              | Close to nothing                                   | Real, and unmeasured on the venue PC (§9)              |
+| Looks good by default | Made by a motion designer                          | Only as good as the presets we curate (§10)            |
 
 The last two rows are the risks. The rest are gains.
 
@@ -83,16 +132,16 @@ Non-goals:
 Eight layer types, always composited in this order. A background turns each one on or off. Order
 matters: a layer that darkens or reveals acts only on what is beneath it (§4.5).
 
-| # | Layer     | Family it covers          | How it is drawn                                                    | Combines by       |
-| - | --------- | ------------------------- | ------------------------------------------------------------------ | ----------------- |
-| 1 | Field     | Gradients, colour haze    | Low-frequency noise, warped by a second noise, mapped to palette   | Replace           |
-| 2 | Flow      | Fluid waves, ribbons      | Soft bands displaced by summed sines and noise                     | Screen, multiply  |
-| 3 | Light     | Rays, leaks, flares       | Radial or directional streaks from a point, noise along the angle  | Add, reveal       |
-| 4 | Shade     | Shadow over all of them   | A slow shadow pattern: cloud, folds, wings or a window lattice     | Multiply, burn    |
-| 5 | Geometry  | Circles, grids, triangles | Distance functions: concentric rings, a grid, a tiling; soft edges | Add, multiply     |
-| 6 | Particles | Particles, bokeh          | One soft disc per grid cell, position hashed from the cell (§5.2)  | Add, reveal       |
-| 7 | Symbol    | Cross and other imagery   | A distance field of the symbol: soft fill, glow, light from behind | Add, multiply     |
-| 8 | Finish    | All                       | Brightness ceiling, text zone, vignette, grain (§7)                | Final             |
+| #   | Layer     | Family it covers          | How it is drawn                                                    | Combines by      |
+| --- | --------- | ------------------------- | ------------------------------------------------------------------ | ---------------- |
+| 1   | Field     | Gradients, colour haze    | Low-frequency noise, warped by a second noise, mapped to palette   | Replace          |
+| 2   | Flow      | Fluid waves, ribbons      | Soft bands displaced by summed sines and noise                     | Screen, multiply |
+| 3   | Light     | Rays, leaks, flares       | Radial or directional streaks from a point, noise along the angle  | Add, reveal      |
+| 4   | Shade     | Shadow over all of them   | A slow shadow pattern: cloud, folds, wings or a window lattice     | Multiply, burn   |
+| 5   | Geometry  | Circles, grids, triangles | Distance functions: concentric rings, a grid, a tiling; soft edges | Add, multiply    |
+| 6   | Particles | Particles, bokeh          | One soft disc per grid cell, position hashed from the cell (§5.2)  | Add, reveal      |
+| 7   | Symbol    | Cross and other imagery   | A distance field of the symbol: soft fill, glow, light from behind | Add, multiply    |
+| 8   | Finish    | All                       | Brightness ceiling, text zone, vignette, grain (§7)                | Final            |
 
 Per-layer settings are few and bounded:
 
@@ -137,23 +186,23 @@ Most catalogue loops are named for what they look like. These are named for an i
 scripture and designed from it, so choosing one is a decision about the song and not only its
 colour.
 
-| Preset            | From               | What is on the screen                                                                          | Layers                             | Energy   |
-| ----------------- | ------------------ | ---------------------------------------------------------------------------------------------- | ---------------------------------- | -------- |
-| First Light       | Genesis 1:3        | Near black, and one low edge of light whose source is never seen                               | Field, Light                       | Very low |
-| Count the Stars   | Genesis 15:5       | Stars at four depths. More come out as the song grows, until there are too many to count       | Field, Particles                   | Low      |
-| Pillar            | Exodus 13:21       | One tall soft column, off centre: cloud in the pale palettes, fire in the warm ones            | Field, Light, Particles            | Medium   |
-| Still Small Voice | 1 Kings 19:12      | Almost nothing: one tone, fine grain, a single mote of dust                                    | Field, Particles                   | Very low |
-| Still Waters      | Psalm 23:2         | Rings open from a point off screen and pass through one another                                | Field, Geometry (rings)            | Low      |
-| Potter's Wheel    | Jeremiah 18:3-4    | Turning rings of clay, slightly out of true                                                    | Field, Geometry (rings)            | Medium   |
-| Refiner's Fire    | Malachi 3:2-3      | Dark metal with bright seams moving under the surface, and a few embers                        | Field, Flow, Shade, Particles      | High     |
-| Mustard Seed      | Matthew 13:31-32   | Points set at the golden angle, the way a seed head grows, slowly opening outward              | Field, Geometry (spiral)           | Low      |
-| The Veil          | Matthew 27:51      | Heavy folds of cloth with light behind them. At the song's peak a seam opens from the top down | Field, Light, Shade (folds)        | Medium   |
-| Wind              | John 3:8           | Dust hanging in the air. A gust crosses, and only what it moves shows that it was there        | Field, Particles                   | Low      |
-| Tongues of Fire   | Acts 2:3           | Many small separate flames, no two moving together                                             | Field, Particles                   | High     |
-| Rose Window       | Cathedral glass    | Panes of colour that stay still while the light behind them moves                              | Field, Light, Geometry (glass)     | Low      |
-| Sea of Glass      | Revelation 15:2    | A still horizon, with fire above it and the same fire, dimmer and softer, below                | Field, Light, Particles            | Low      |
-| Shadow of Wings   | Psalm 63:7         | Two great soft shadows reach in from the sides, slowly breathing. The words sit in their shade | Field, Light, Shade (wings)        | Low      |
-| The Hill          | Luke 23:33         | A low bright horizon, a small cross against it, and its long shadow reaching toward the room   | Field, Light, Symbol               | Low      |
+| Preset            | From             | What is on the screen                                                                          | Layers                         | Energy   |
+| ----------------- | ---------------- | ---------------------------------------------------------------------------------------------- | ------------------------------ | -------- |
+| First Light       | Genesis 1:3      | Near black, and one low edge of light whose source is never seen                               | Field, Light                   | Very low |
+| Count the Stars   | Genesis 15:5     | Stars at four depths. More come out as the song grows, until there are too many to count       | Field, Particles               | Low      |
+| Pillar            | Exodus 13:21     | One tall soft column, off centre: cloud in the pale palettes, fire in the warm ones            | Field, Light, Particles        | Medium   |
+| Still Small Voice | 1 Kings 19:12    | Almost nothing: one tone, fine grain, a single mote of dust                                    | Field, Particles               | Very low |
+| Still Waters      | Psalm 23:2       | Rings open from a point off screen and pass through one another                                | Field, Geometry (rings)        | Low      |
+| Potter's Wheel    | Jeremiah 18:3-4  | Turning rings of clay, slightly out of true                                                    | Field, Geometry (rings)        | Medium   |
+| Refiner's Fire    | Malachi 3:2-3    | Dark metal with bright seams moving under the surface, and a few embers                        | Field, Flow, Shade, Particles  | High     |
+| Mustard Seed      | Matthew 13:31-32 | Points set at the golden angle, the way a seed head grows, slowly opening outward              | Field, Geometry (spiral)       | Low      |
+| The Veil          | Matthew 27:51    | Heavy folds of cloth with light behind them. At the song's peak a seam opens from the top down | Field, Light, Shade (folds)    | Medium   |
+| Wind              | John 3:8         | Dust hanging in the air. A gust crosses, and only what it moves shows that it was there        | Field, Particles               | Low      |
+| Tongues of Fire   | Acts 2:3         | Many small separate flames, no two moving together                                             | Field, Particles               | High     |
+| Rose Window       | Cathedral glass  | Panes of colour that stay still while the light behind them moves                              | Field, Light, Geometry (glass) | Low      |
+| Sea of Glass      | Revelation 15:2  | A still horizon, with fire above it and the same fire, dimmer and softer, below                | Field, Light, Particles        | Low      |
+| Shadow of Wings   | Psalm 63:7       | Two great soft shadows reach in from the sides, slowly breathing. The words sit in their shade | Field, Light, Shade (wings)    | Low      |
+| The Hill          | Luke 23:33       | A low bright horizon, a small cross against it, and its long shadow reaching toward the room   | Field, Light, Symbol           | Low      |
 
 Plain presets (Colour Haze, Ribbon, Neon Grid) ship beside these for anyone who wants a
 background to be only a background. The collection adds two Geometry patterns to the list above,
@@ -200,13 +249,13 @@ If every layer adds light, a picture with four layers on is a pale haze, and the
 ceiling then flattens what is left. Painters and lighting designers work the other way as well:
 they put shadow in. So layers combine in five ways, not one.
 
-| Mode         | What it does                                               | Where it earns its place                                                                          |
-| ------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **Add**      | Light on top of light                                      | Rays, stars, embers                                                                               |
-| **Screen**   | Adds, but levels off instead of blowing out                | Ribbons that overlap                                                                              |
-| **Multiply** | Shadow: darkens what is beneath and keeps its hue          | Folds in The Veil, grooves in Potter's Wheel, lead lines in Rose Window, cloud passing over light |
-| **Burn**     | Shadow that also deepens colour and swallows the darks     | Refiner's Fire: dark metal closing over bright seams                                              |
-| **Reveal**   | Brightens only what is already lit; black stays black      | Dust that can be seen only inside the beam: Pillar, First Light                                   |
+| Mode         | What it does                                           | Where it earns its place                                                                          |
+| ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| **Add**      | Light on top of light                                  | Rays, stars, embers                                                                               |
+| **Screen**   | Adds, but levels off instead of blowing out            | Ribbons that overlap                                                                              |
+| **Multiply** | Shadow: darkens what is beneath and keeps its hue      | Folds in The Veil, grooves in Potter's Wheel, lead lines in Rose Window, cloud passing over light |
+| **Burn**     | Shadow that also deepens colour and swallows the darks | Refiner's Fire: dark metal closing over bright seams                                              |
+| **Reveal**   | Brightens only what is already lit; black stays black  | Dust that can be seen only inside the beam: Pillar, First Light                                   |
 
 **Multiply is the workhorse; burn is the spice.** On the Lapis body colour `#1F3A8A`, an 80 % grey
 multiplies to `#192E6E`, the same blue in shadow. The same grey burns to `#00096D`: just as deep a
@@ -224,13 +273,13 @@ up mostly by thinning it (§5.7).
 
 What is left out, and why:
 
-| Effect                         | Why not                                                                                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Invert, on the picture         | The Lapis ground `#070B1F` becomes `#F8F4E0`, near white behind white lyrics. It leaves the palette, and switching it on or off is a flash                     |
-| Difference, exclusion          | Partial inversions: they make colours nobody chose                                                                                                            |
-| Subtract                       | Clips to flat black holes and shifts hue (take blue from white and it turns yellow). Multiply gives the shadow without either                                 |
-| Reflect, as a blend mode       | Blows highlights out, and the ceiling would flatten them again. Reveal covers the useful part                                                                 |
-| Overlay, soft light            | Good modes, but they must read the picture beneath as burn does (§8.6), for a look that multiply and reveal together come close to. Revisit after the prototype |
+| Effect                   | Why not                                                                                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invert, on the picture   | The Lapis ground `#070B1F` becomes `#F8F4E0`, near white behind white lyrics. It leaves the palette, and switching it on or off is a flash                      |
+| Difference, exclusion    | Partial inversions: they make colours nobody chose                                                                                                              |
+| Subtract                 | Clips to flat black holes and shifts hue (take blue from white and it turns yellow). Multiply gives the shadow without either                                   |
+| Reflect, as a blend mode | Blows highlights out, and the ceiling would flatten them again. Reveal covers the useful part                                                                   |
+| Overlay, soft light      | Good modes, but they must read the picture beneath as burn does (§8.6), for a look that multiply and reveal together come close to. Revisit after the prototype |
 
 The second prototype includes these modes so that they can be judged by eye (§12.2).
 
@@ -257,12 +306,12 @@ The Finish layer is never mirrored or folded: the text zone and the ceiling stay
 Light is only half of what makes a place look real. With one light in the picture there is one
 answer to where every shadow falls, and four kinds of shadow to draw:
 
-| Shadow         | What it is                                                            | Where it is used                               |
-| -------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
-| **Passing**    | Something unseen moves between the light and the scene                | The Shade layer (§4.5): cloud, folds, lattice  |
-| **Form**       | The side of a shape that is turned from the light                     | Ridges in Potter's Wheel, panes in Rose Window |
-| **On ground**  | A shape's shadow lying along a floor, longer as the light gets lower  | The Hill, the cross out of frame               |
-| **In the air** | Dark shafts streaming from a shape that stands in front of the light  | The Hill in haze, Pillar with a symbol         |
+| Shadow         | What it is                                                           | Where it is used                               |
+| -------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
+| **Passing**    | Something unseen moves between the light and the scene               | The Shade layer (§4.5): cloud, folds, lattice  |
+| **Form**       | The side of a shape that is turned from the light                    | Ridges in Potter's Wheel, panes in Rose Window |
+| **On ground**  | A shape's shadow lying along a floor, longer as the light gets lower | The Hill, the cross out of frame               |
+| **In the air** | Dark shafts streaming from a shape that stands in front of the light | The Hill in haze, Pillar with a symbol         |
 
 Three rules:
 
@@ -397,13 +446,13 @@ changed.
 drops to a third; the same key brings it back. The field is slow enough to read as stillness. The
 picture does not freeze, because a stopped clock would be state.
 
-| Idea        | What it needs beyond §8                                                    | Cost   | Recommendation                  |
-| ----------- | -------------------------------------------------------------------------- | ------ | ------------------------------- |
+| Idea        | What it needs beyond §8                                                    | Cost   | Recommendation                        |
+| ----------- | -------------------------------------------------------------------------- | ------ | ------------------------------------- |
 | Swell       | The link worker sends a level with each flip; a label-to-level table       | Small  | First: it is the reason to build this |
-| One sun     | The playlist position, sent the same way                                   | Small  | With Swell                      |
-| Panorama    | An offset and gap per output; the prd/04 change                            | Small  | Next, where a venue has two screens |
-| Making room | The slide sprite's box passed to pass G; shader work in Flow and Particles | Medium | Try in the prototype first      |
-| Selah       | A new action, a live-state field, a reducer event, key and Stream Deck     | Medium | Last; ask the worship team      |
+| One sun     | The playlist position, sent the same way                                   | Small  | With Swell                            |
+| Panorama    | An offset and gap per output; the prd/04 change                            | Small  | Next, where a venue has two screens   |
+| Making room | The slide sprite's box passed to pass G; shader work in Flow and Particles | Medium | Try in the prototype first            |
+| Selah       | A new action, a live-state field, a reducer event, key and Stream Deck     | Medium | Last; ask the worship team            |
 
 Swell and Making room ease from wherever they were when GO was pressed, so for those few seconds
 the render worker does remember one value. An output relaunched in the middle of an ease shows the
@@ -426,18 +475,18 @@ type Media = {
 
 type GeneratorSpec = {
   v: 1;
-  preset?: string;            // the curated preset this started from, for display
-  seed: number;               // uint32
+  preset?: string; // the curated preset this started from, for display
+  seed: number; // uint32
   seedFrom?: 'fixed' | 'service'; // 'service' mixes in the service date (§5.6); default 'fixed'
-  palette: Rgb[];             // 2 to 4 colours
-  energy: number;             // 0..1
-  ceiling: number;            // max relative luminance, default 0.18 (§7.1)
-  textZone?: Box;             // logical 1920x1080 space; default: none
+  palette: Rgb[]; // 2 to 4 colours
+  energy: number; // 0..1
+  ceiling: number; // max relative luminance, default 0.18 (§7.1)
+  textZone?: Box; // logical 1920x1080 space; default: none
   space?: { kind: 'mirror'; horizon: number } | { kind: 'fold'; wedges: number }; // §4.6
-  graceNotes?: boolean;       // §5.5
+  graceNotes?: boolean; // §5.5
   follow?: { swell?: boolean; sun?: boolean; makeRoom?: boolean }; // §5.7
   layers: {
-    field: FieldLayer;        // always present
+    field: FieldLayer; // always present
     flow?: FlowLayer;
     light?: LightLayer;
     shade?: ShadeLayer;
@@ -604,13 +653,13 @@ picture is a function of time, the first frame after recovery is already correct
 Four of the five modes are settings of the GPU's own blending hardware, so multiply and reveal
 cost the same as add:
 
-| Mode     | Result                       | Source factor | Destination factor |
-| -------- | ---------------------------- | ------------- | ------------------ |
-| Add      | `src + dst`                  | `one`         | `one`              |
-| Screen   | `src + dst x (1 - src)`      | `one`         | `one-minus-src`    |
-| Multiply | `src x dst`                  | `dst`         | `zero`             |
-| Reveal   | `src x dst + dst`            | `dst`         | `one`              |
-| Burn     | `1 - (1 - dst) / src`        | none: the shader has to read what is beneath |  |
+| Mode     | Result                  | Source factor                                | Destination factor |
+| -------- | ----------------------- | -------------------------------------------- | ------------------ |
+| Add      | `src + dst`             | `one`                                        | `one`              |
+| Screen   | `src + dst x (1 - src)` | `one`                                        | `one-minus-src`    |
+| Multiply | `src x dst`             | `dst`                                        | `zero`             |
+| Reveal   | `src x dst + dst`       | `dst`                                        | `one`              |
+| Burn     | `1 - (1 - dst) / src`   | none: the shader has to read what is beneath |                    |
 
 A WebGPU shader cannot read the texture it is drawing into. Burn therefore splits pass G in two:
 everything beneath is drawn to the shared texture, then the Shade draw reads it, writes the burned
@@ -698,12 +747,12 @@ playlist item works exactly as choosing a video does today.
 
 "Duplicate and adjust" opens a small panel with a live preview:
 
-| Knob         | Control                                    | What it changes                               |
-| ------------ | ------------------------------------------ | --------------------------------------------- |
-| Palette      | Swatches from a curated list, or 2-4 picks | Colour of every layer                         |
-| Energy       | One slider                                 | Speed, density and contrast together (§5.4)   |
-| Variation    | A "shuffle" button                         | The seed: same style, different arrangement   |
-| Brightness   | One slider, capped                         | The ceiling (§7.1), downward from the default |
+| Knob       | Control                                    | What it changes                               |
+| ---------- | ------------------------------------------ | --------------------------------------------- |
+| Palette    | Swatches from a curated list, or 2-4 picks | Colour of every layer                         |
+| Energy     | One slider                                 | Speed, density and contrast together (§5.4)   |
+| Variation  | A "shuffle" button                         | The seed: same style, different arrangement   |
+| Brightness | One slider, capped                         | The ceiling (§7.1), downward from the default |
 
 Beside the knobs is one switch, **Follows the song**, for Swell and One sun. It is on in the
 presets designed for it, and turning it off gives an even background.
@@ -732,23 +781,23 @@ backgrounds. A user may replace an imported background with a generated one afte
 
 ## 11. Testing
 
-| What                         | How                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| Spec schema and clamps       | Unit tests and a fuzz test: any input clamps to a spec within bounds, never throws          |
-| Phases                       | Unit tests: continuity across each wrap, 64-bit hub times in, values in 0..1 out            |
-| Determinism                  | Same spec and time twice, across a simulated restart: identical uniforms                    |
-| Each layer and each preset   | Golden images at fixed times in the pinned container (SwiftShader), as for the compositor   |
-| Brightness ceiling           | For every preset at maximum energy, sampled times: no pixel over the ceiling                |
-| Flash limit                  | For every preset at maximum energy: regional mean luminance over time stays under the limit |
-| Modes                        | Multiply and burn never brighten any pixel; reveal leaves black black; opacity 0 changes nothing in any mode |
-| Shadows                      | They fall away from the light at every One sun position; an off-screen shape still casts; step counts are fixed |
-| Mirror and fold              | No seam at the horizon or between wedges; the text zone does not move                       |
-| Swell                        | Section labels to levels, unknown labels included; ceiling and flash checks repeated while GO is pressed rapidly |
-| Grace notes, panorama        | Same slot gives the same note on every output; adjoining windows agree at a shared edge     |
-| Hot path                     | The existing lint rule on the per-frame code                                                |
-| Canvas 2D still              | Unit test of the drawn bitmap; e2e specs see it on every Canvas 2D output                   |
-| Crossfades                   | Compositor fakes: generated to video, to still, to generated; both stacks' passes run       |
-| Cost                         | The venue bench (§9); the soak run with a generated background on every audience output     |
+| What                       | How                                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Spec schema and clamps     | Unit tests and a fuzz test: any input clamps to a spec within bounds, never throws                               |
+| Phases                     | Unit tests: continuity across each wrap, 64-bit hub times in, values in 0..1 out                                 |
+| Determinism                | Same spec and time twice, across a simulated restart: identical uniforms                                         |
+| Each layer and each preset | Golden images at fixed times in the pinned container (SwiftShader), as for the compositor                        |
+| Brightness ceiling         | For every preset at maximum energy, sampled times: no pixel over the ceiling                                     |
+| Flash limit                | For every preset at maximum energy: regional mean luminance over time stays under the limit                      |
+| Modes                      | Multiply and burn never brighten any pixel; reveal leaves black black; opacity 0 changes nothing in any mode     |
+| Shadows                    | They fall away from the light at every One sun position; an off-screen shape still casts; step counts are fixed  |
+| Mirror and fold            | No seam at the horizon or between wedges; the text zone does not move                                            |
+| Swell                      | Section labels to levels, unknown labels included; ceiling and flash checks repeated while GO is pressed rapidly |
+| Grace notes, panorama      | Same slot gives the same note on every output; adjoining windows agree at a shared edge                          |
+| Hot path                   | The existing lint rule on the per-frame code                                                                     |
+| Canvas 2D still            | Unit test of the drawn bitmap; e2e specs see it on every Canvas 2D output                                        |
+| Crossfades                 | Compositor fakes: generated to video, to still, to generated; both stacks' passes run                            |
+| Cost                       | The venue bench (§9); the soak run with a generated background on every audience output                          |
 
 SwiftShader checks correctness, not speed. No figure from CI says anything about the venue PC.
 
@@ -756,12 +805,12 @@ SwiftShader checks correctness, not speed. No figure from CI says anything about
 
 Each phase ends in something the owner can look at and accept or stop.
 
-| Phase | What | Gate |
-| ----- | ---- | ---- |
-| G0 | A standalone prototype page, outside the renderer: Field, Light, Shade, Particles and Finish under the one-light rule, a switch to compare the modes of §4.5 side by side, the four knobs, phases (§5.3), grace notes, three tiers. Three presets: First Light, Count the Stars, Pillar. Verse, Chorus and Bridge buttons to feel Swell | Owner judges the look. Frame times measured on the venue PC |
-| G1 | Domain kind and schema, clamps, passes G and F in the render worker, the Canvas 2D still, the kill switch, those three presets | Rehearsal with a generated background: zero missed frames |
-| G2 | Swell and One sun; Flow, Geometry and Symbol layers; mirror and fold; form and cast shadows; the rest of the collection; the adjust panel and live thumbnails | Presets reviewed beside commercial examples by the worship team |
-| G3 | Panorama, Making room, Selah; morph between two generated backgrounds; follow tempo; uploaded symbol masks | Each is optional and decided on its own |
+| Phase | What                                                                                                                                                                                                                                                                                                                                    | Gate                                                            |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| G0    | A standalone prototype page, outside the renderer: Field, Light, Shade, Particles and Finish under the one-light rule, a switch to compare the modes of §4.5 side by side, the four knobs, phases (§5.3), grace notes, three tiers. Three presets: First Light, Count the Stars, Pillar. Verse, Chorus and Bridge buttons to feel Swell | Owner judges the look. Frame times measured on the venue PC     |
+| G1    | Domain kind and schema, clamps, passes G and F in the render worker, the Canvas 2D still, the kill switch, those three presets                                                                                                                                                                                                          | Rehearsal with a generated background: zero missed frames       |
+| G2    | Swell and One sun; Flow, Geometry and Symbol layers; mirror and fold; form and cast shadows; the rest of the collection; the adjust panel and live thumbnails                                                                                                                                                                           | Presets reviewed beside commercial examples by the worship team |
+| G3    | Panorama, Making room, Selah; morph between two generated backgrounds; follow tempo; uploaded symbol masks                                                                                                                                                                                                                              | Each is optional and decided on its own                         |
 
 G0 is deliberately throwaway. It answers the two questions that decide whether the rest is worth
 building: does it look good enough to choose over a purchased loop, and can the venue PC afford
@@ -794,19 +843,19 @@ The owner liked the first page and asked for ten times as many variations of eve
 (2026-12-24), then for much larger lists of shadows, shapes, lights and particles. The page has
 them, still outside the repository:
 
-| Option                    | First page | Now |
-| ------------------------- | ---------- | --- |
-| Scenes                    | 6          | 74  |
-| Palettes                  | 6          | 60  |
-| Shadow patterns           | 4          | 202 |
-| Blend modes, any layer    | 2          | 26  |
-| Particles                 | 2          | 57  |
-| Grace notes               | 2          | 20  |
-| Symbols                   | 1          | 22, each in 13 styles |
-| Lights, as a choice       | None       | 107 |
-| Grounds, shapes, mirrors  | None       | 10, 107, 10 |
-| Finishes                  | None       | 15  |
-| Song sections, hymns      | 4, 1       | 10, 10 |
+| Option                   | First page | Now                   |
+| ------------------------ | ---------- | --------------------- |
+| Scenes                   | 6          | 74                    |
+| Palettes                 | 6          | 60                    |
+| Shadow patterns          | 4          | 202                   |
+| Blend modes, any layer   | 2          | 26                    |
+| Particles                | 2          | 57                    |
+| Grace notes              | 2          | 20                    |
+| Symbols                  | 1          | 22, each in 13 styles |
+| Lights, as a choice      | None       | 107                   |
+| Grounds, shapes, mirrors | None       | 10, 107, 10           |
+| Finishes                 | None       | 15                    |
+| Song sections, hymns     | 4, 1       | 10, 10                |
 
 Quality tiers stay at three, and so do the shadows a symbol casts (none, ground, ground and air).
 
@@ -869,18 +918,18 @@ before G1.
 
 ## 14. Risks
 
-| Risk                                            | Why it matters                                           | Mitigation                                                  |
-| ----------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
-| It looks like a screensaver                     | The feature is pointless if nobody chooses it            | G0 gate; curated presets and palettes; few exposed knobs    |
-| The integrated GPU cannot afford it             | A missed frame is a failed requirement                   | G0 measurement; tiers; kill switch; still fallback          |
-| Light leaks and smoke look synthetic            | These are the most organic of the families               | Ship them last; drop the preset if it does not convince     |
-| Per-layer repetition is noticeable              | Undermines the "does not loop" claim                     | Judge in G0; longer periods or a second phase per layer     |
-| Outputs on different GPUs differ slightly       | Two projectors side by side                              | Soft content hides rounding; check by eye at the venue      |
-| `Media` change ripples through hub and importers | More migration work than the feature itself              | Audit readers of `Media.original` before G1 starts          |
-| Swell draws attention to itself                 | The screen starts leading the song                       | Judge in G0 with real songs; slow eases; one switch to turn off |
-| Section labels are missing or odd in imports    | Swell does nothing useful for those songs                | Middle level for unknown labels; the song stays even        |
-| The scripture images turn into kitsch           | Worse than a plain gradient                              | Art direction rules (§4.1); worship team review; plain presets ship too |
-| Scope grows toward a shader editor              | Unbounded GPU cost and support burden                    | Non-goal (§3); fixed shaders, bounded spec                  |
+| Risk                                             | Why it matters                                | Mitigation                                                              |
+| ------------------------------------------------ | --------------------------------------------- | ----------------------------------------------------------------------- |
+| It looks like a screensaver                      | The feature is pointless if nobody chooses it | G0 gate; curated presets and palettes; few exposed knobs                |
+| The integrated GPU cannot afford it              | A missed frame is a failed requirement        | G0 measurement; tiers; kill switch; still fallback                      |
+| Light leaks and smoke look synthetic             | These are the most organic of the families    | Ship them last; drop the preset if it does not convince                 |
+| Per-layer repetition is noticeable               | Undermines the "does not loop" claim          | Judge in G0; longer periods or a second phase per layer                 |
+| Outputs on different GPUs differ slightly        | Two projectors side by side                   | Soft content hides rounding; check by eye at the venue                  |
+| `Media` change ripples through hub and importers | More migration work than the feature itself   | Audit readers of `Media.original` before G1 starts                      |
+| Swell draws attention to itself                  | The screen starts leading the song            | Judge in G0 with real songs; slow eases; one switch to turn off         |
+| Section labels are missing or odd in imports     | Swell does nothing useful for those songs     | Middle level for unknown labels; the song stays even                    |
+| The scripture images turn into kitsch            | Worse than a plain gradient                   | Art direction rules (§4.1); worship team review; plain presets ship too |
+| Scope grows toward a shader editor               | Unbounded GPU cost and support burden         | Non-goal (§3); fixed shaders, bounded spec                              |
 
 ## 15. Background
 

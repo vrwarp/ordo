@@ -5,22 +5,29 @@ import sprite from '../../assets/generated-scenes.webp';
 import { generatedBackground } from '../../services/generated.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 
-/** The sprite of every scene's still, eight to a row in the list's order (tools/generated-thumbs.ts draws it). */
-const PER_ROW = 8;
-const ROWS = Math.ceil(MOTION_SCENES.length / PER_ROW);
+/** The sheet of every scene's still, eight to a row in the list's order (`thumbs:generated` of packages/renderer). */
+const SHEET = { perRow: 8, width: 240, height: 135 };
+/** What is left out at each edge of a still: the compressed sheet mixes a little of the neighbours in there. */
+const EDGE = 3;
 function thumb(i: number) {
-  const col = i % PER_ROW;
-  const row = Math.floor(i / PER_ROW);
+  const w = SHEET.width - 2 * EDGE;
+  const h = (w * SHEET.height) / SHEET.width;
+  const all = {
+    w: SHEET.perRow * SHEET.width,
+    h: Math.ceil(MOTION_SCENES.length / SHEET.perRow) * SHEET.height,
+  };
+  const x = (i % SHEET.perRow) * SHEET.width + EDGE;
+  const y = Math.floor(i / SHEET.perRow) * SHEET.height + (SHEET.height - h) / 2;
   return {
     backgroundImage: `url(${sprite})`,
-    backgroundSize: `${PER_ROW * 100}% ${ROWS * 100}%`,
-    backgroundPosition: `${(col / (PER_ROW - 1)) * 100}% ${(row / (ROWS - 1)) * 100}%`,
+    backgroundSize: `${(all.w / w) * 100}% ${(all.h / h) * 100}%`,
+    backgroundPosition: `${(x / (all.w - w)) * 100}% ${(y / (all.h - h)) * 100}%`,
   };
 }
 
-const words = (p: MotionPreset) => `${p.name} ${p.ref} ${p.family} ${p.about}`.toLowerCase();
+const words = (p: MotionPreset) => `${p.name} ${p.family} ${p.about}`.toLowerCase();
 
-/** The scenes that have every word of `q` in their name, verse, family or description. */
+/** The scenes that have every word of `q` in their name, family or description. */
 export function scenesFor(q: string): { scene: MotionPreset; at: number }[] {
   const want = q.toLowerCase().split(/\s+/).filter(Boolean);
   return MOTION_SCENES.map((scene, at) => ({ scene, at })).filter(({ scene }) => {
@@ -88,7 +95,6 @@ export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: 
                 </div>
                 <div className="cap">
                   <span className="ellipsis">{scene.name}</span>
-                  <span className="muted ellipsis">{scene.ref}</span>
                 </div>
               </button>
             ))}

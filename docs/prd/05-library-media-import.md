@@ -35,7 +35,12 @@
   3840 px wide), and an SVG from a library made before that is drawn by the output itself. An
   animated SVG shows its first frame on the screens; it moves only in the operator's previews
   (the media library, pickers, background swatches), and those places say so ("moves in
-  previews only"). A moving background should be a video.
+  previews only"). A moving background should be a video or a generated one.
+- Generated backgrounds, off until a venue turns them on (Settings → General): 74 abstract scenes
+  that the Audience screens draw themselves, slowly moving and never repeating, chosen under
+  _Generated_ wherever a background is picked. One switch makes every one of them a still picture
+  at once, also during a service. A screen that cannot draw them, or not fast enough, shows the
+  still by itself (design/31 §0).
 - An uploaded file opened from its link never runs as a page: SVGs download, and every hub API
   response is a sandboxed document that may load nothing (design/21).
 - Audio files are normalised to a delivery format (AAC 256 kbps stereo). Audio files and

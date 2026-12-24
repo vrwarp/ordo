@@ -77,11 +77,11 @@ describe('the scene list', () => {
     }
   });
 
-  it('is searched by name, verse, family and description, every word', () => {
+  it('is searched by name, family and description, every word', () => {
     expect(scenesFor('')).toHaveLength(74);
     expect(scenesFor('the hill').map((s) => s.scene.name)).toContain('The Hill');
-    expect(scenesFor('PSALM 23').every((s) => /psalm 23/i.test(s.scene.ref))).toBe(true);
-    expect(scenesFor('PSALM 23').length).toBeGreaterThan(0);
+    expect(scenesFor('CROSS').length).toBeGreaterThanOrEqual(7);
+    expect(scenesFor('dark water').every((s) => /dark/i.test(JSON.stringify(s.scene)))).toBe(true);
     expect(scenesFor('zebra')).toEqual([]);
     // The place in the thumbnail sheet is the place in the whole list, whatever is filtered out.
     const one = scenesFor('first light')[0]!;

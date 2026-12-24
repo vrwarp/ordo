@@ -2363,7 +2363,7 @@ button.ed-vis-pill.is-hidden {
   color: #ffffff;
 }
 .generated-scenes {
-  gap: 12px;
+  gap: 18px;
   max-height: min(560px, 62vh);
   padding-right: 4px;
   overflow: auto;
@@ -2374,7 +2374,7 @@ button.ed-vis-pill.is-hidden {
 .generated-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 8px;
+  gap: 12px;
 }
 .generated-grid button.thumb {
   display: block;
@@ -2388,10 +2388,6 @@ button.ed-vis-pill.is-hidden {
 .generated-grid .img {
   position: relative;
   background-repeat: no-repeat;
-}
-.generated-grid .cap {
-  display: grid;
-  gap: 0;
 }
 .ed-video-badge {
   position: absolute;

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { m9Slide } from './m9.test-util.ts';
 import { richSlide, richText } from './rich.test-util.ts';
-import { Font, FontStandIn, ImageObject, PlaylistItem, Slide, TextObject } from './schemas.ts';
+import {
+  Font,
+  FontStandIn,
+  GeneratedSpec,
+  ImageObject,
+  Media,
+  MotionSettings,
+  PlaylistItem,
+  Slide,
+  TextObject,
+} from './schemas.ts';
 import * as prevR from './schemas.prev.test-util.ts';
 import * as prev from './schemas.prev05.test-util.ts';
 
@@ -311,5 +321,74 @@ describe('a chart (track K: ShapeObject.chart, no new field)', () => {
     const old = prev.Slide.parse({ id: 's', objects: [editorChart] }) as unknown as Slide;
     expect(old.objects[0]).not.toHaveProperty('chart');
     expect(old.objects[0]).toMatchObject({ type: 'shape', shape: 'rect', box: editorChart.box });
+  });
+});
+
+/*
+ * A generated background's recipe (design/31, ADR 0020): `Media.generated`, additive. 0.16.1 and older strip it and
+ * show the item's still, an ordinary picture.
+ */
+describe('Media.generated', () => {
+  const generated: GeneratedSpec = {
+    v: 1,
+    preset: 'The Hill',
+    field: 'fall',
+    symbol: 'cross',
+    colors: ['#0b1020', '#23345c', '#ffe9c4'],
+    energy: 0.2,
+    sun: 0.4,
+    x: 0.25,
+    seed: 7,
+  };
+  const still = {
+    id: 'm1',
+    name: 'The Hill',
+    kind: 'image' as const,
+    original: { hash: 'h1', bytes: 10, mime: 'image/png', path: 'files/h1' },
+    state: 'ready' as const,
+    isBackground: true,
+    width: 1920,
+    height: 1080,
+  };
+
+  it('keeps the recipe; an item without one is unchanged', () => {
+    expect(Media.parse({ ...still, generated }).generated).toEqual(generated);
+    expect(Media.parse(still)).not.toHaveProperty('generated');
+  });
+
+  it('drops a recipe that does not read and keeps the picture', () => {
+    for (const bad of [
+      'x',
+      null,
+      {},
+      { ...generated, field: 'Not a word' },
+      { ...generated, light: '../x' },
+      { ...generated, energy: 1.5 },
+      { ...generated, colors: ['#0b1020', '#23345c'] },
+      { ...generated, seed: 0.5 },
+    ]) {
+      const m = Media.parse({ ...still, generated: bad });
+      expect(m.generated, JSON.stringify(bad)).toBeUndefined();
+      expect(m).toMatchObject(still);
+      // An upload with such a recipe is refused instead.
+      expect(GeneratedSpec.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('keeps an option of a later version by name, for the screen to refuse', () => {
+    const later = { ...generated, v: 2, field: 'a-later-field' };
+    expect(Media.parse({ ...still, generated: later }).generated).toEqual(later);
+  });
+
+  it('older releases strip it and read the picture', () => {
+    for (const M of [prev.Media, prevR.Media]) {
+      const old = M.parse({ ...still, generated });
+      expect(old).not.toHaveProperty('generated');
+      expect(Media.parse(old)).toEqual(Media.parse(still));
+    }
+  });
+
+  it('the switches are off and moving when nothing is stored', () => {
+    expect(MotionSettings.parse({})).toEqual({ enabled: false, moving: true });
   });
 });
