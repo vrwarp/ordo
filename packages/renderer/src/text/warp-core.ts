@@ -730,6 +730,21 @@ function offCanvas(ctx: Ctx2D, map: LineMap, x0: number, x1: number, pad: number
   return maxX + m < 0 || minX - m > cw || maxY + m < 0 || minY - m > ch;
 }
 
+/**
+ * Judge-40 D on a hinting machine (CI run 51530483735): a grapheme of an envelope run is drawn in slices, each under its
+ * own stretch, while its even outline (and with `WARP_OUTLINE_ON` its fill) is its glyph outline mapped point by point.
+ * Chromium hints fillText from the machine's fontconfig (the Ubuntu default asks for slight hinting): the hinted
+ * letter's edges moved up to a pixel past the unhinted outline's and stretched with the slice, so a 2 px outline was
+ * cut there. Drawn with `textRendering = 'geometricPrecision'` (no hinting in Chromium), the slices follow the glyph
+ * outline whatever the machine asks; where the context has no such property (another browser, a test double), as before.
+ * Each grapheme is placed at its own measured place, so its advance is never read back from the unhinted draw; a run
+ * drawn whole (an affine preset, a coarse run) keeps its hinting, its graphemes placed by the canvas.
+ * Set inside the painter's `save()` (the caller's `restore()` puts it back).
+ */
+function unhinted(ctx: Ctx2D): void {
+  if ('textRendering' in ctx) (ctx as { textRendering: string }).textRendering = 'geometricPrecision';
+}
+
 /** One run drawn warped (see the module comment), or false when it cannot be (the caller draws it plain). */
 function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): boolean {
   const map = lineMap(ctx, wp, g.line);
@@ -737,6 +752,8 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const coarse = wp.graphemes > WARP_LIMITS.graphemes || wp.runs > WARP_LIMITS.runs;
   // An affine area is exact with one matrix a run (and costs what plain text costs).
   const whole = coarse || wp.arcs.mode === 'affine';
+  // CI run 51530483735: a grapheme drawn in slices (an envelope) is drawn unhinted, as its glyph outline is mapped.
+  if (!whole && !map.path) unhinted(ctx);
   const full = ctx.measureText(g.text).width;
   if (!whole && (g.dir === 'rtl' || JOINING.test(g.text))) {
     drawWords(ctx, g, pass, map, full);
