@@ -97,7 +97,12 @@ export class Surfaces {
     this.ctl = ctl;
     const s = useLibrary.getState().data.settings;
     // No live key acts while a modal dialog is open (design/15 "Dialogs"); the Stream Deck and MIDI still do.
-    this.keyboard = new KeyboardDriver(s.keymap, ctl.dispatch, { blocked: modalOpen });
+    // While a service is live only a field one types in keeps the keys (a clicked checkbox or slider never takes
+    // GO); with none live those controls are ordinary again (`KeyboardOptions.live`).
+    this.keyboard = new KeyboardDriver(s.keymap, ctl.dispatch, {
+      blocked: modalOpen,
+      live: () => useLive.getState().state.mode === 'live',
+    });
     this.deck = new StreamDeckDriver(ctl.dispatch);
     this.midi = new MidiDriver(ctl.dispatch);
     this.midi.setMappings(s.surfaces.midi);

@@ -133,9 +133,16 @@ import { APP_VERSION } from './index.ts';
 // 0.16.0 for ProPresenter import fidelity and font matches (the two entries above), that pull request's one bump, its
 // last commit. A tab still running 0.15.0 reloads on the hub's bye version. The digest is unchanged (it leaves the
 // APP_VERSION line out).
+// 0.16.1 for the fixes from the stress test of 0.15.0 and 0.16.0: live-state arms the default cue again after
+// item.skip, item.hideSlides and item.arrange unless the operator picked one; a video or image item's GO clears the
+// slide layer; slide.editText edits with the domain's editText (runs and paragraph styles follow) and, for the slide
+// on air, waits in the new state.pendingTextEdits (live.ts, invariants.ts) until the slide has left; plan.ts adds a
+// signature of the slide's words to the slide key, so a screen draws a fixed slide again; the protocol's
+// health.summary gains the optional hub.unsaved (ADR 0019). A tab still running 0.16.0 would arm, layer and key
+// differently from the hub on the same events, so it must reload on the hub's bye version.
 const RECORDED = {
-  version: '0.16.0',
-  digest: '0414f4542a5b80dc6295281fe305639944e45cc017f4465eabbd3a682e529cd5',
+  version: '0.16.1',
+  digest: '24e44568453d02499ab253321411e3453bfbcd6517658d198f7a0762d55a00fe',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -15,12 +15,44 @@ import { outputWindows } from './outputs.ts';
  * (op./outN./stage. hosts, the venue setup) every output has its own origin and the probe sees nothing: a
  * gesture then re-acquires the outputs this browser session launched that the hub reports connected, and an
  * explicit request (the fallback link, Relaunch, Diagnostics) every output launched or connected; a name
- * with no window behind it opens a blank window that is closed at once.
+ * with no window behind it opens a blank window that is closed at once. While this PC runs the service
+ * (`hubSilent`: the hub is down, so nothing reports a window connected) a gesture asks for every output this
+ * browser session launched: those windows hear nobody but this tab, and without a handle they stood still at
+ * every key until Outputs was clicked.
  * Each output is tried at most once per RETRY_MS, unless forced.
  */
 export const RETRY_MS = 60_000;
 
 const attempted = new Map<string, number>();
+
+type LiveSlice = Pick<ReturnType<typeof useLive.getState>, 'state' | 'authority' | 'hubConnected' | 'health'>;
+
+/**
+ * A service is live and no hub reports which windows are connected: this PC runs the service (the fallback
+ * authority), or the hub's socket is down and it is about to. What the hub said last is then no guide, and after a
+ * reload of this tab there is nothing at all: the outputs this browser session launched are taken to be there.
+ */
+export function hubSilent(s: LiveSlice = useLive.getState()): boolean {
+  return s.state.mode === 'live' && (s.authority === 'fallback' || !s.hubConnected);
+}
+
+/**
+ * The top bar's "fallback link held/known" (the warning shows while held < known): the enabled output windows this
+ * tab holds a handle for, out of those known to exist: held, reported connected by the hub, or, while no hub
+ * reports (`hubSilent`), launched from this browser session. The same reading as a gesture's (`missingHandles`).
+ */
+export function fallbackLink(
+  outputs: readonly { id: string; enabled: boolean }[],
+  open: Record<string, boolean | undefined>,
+  s: LiveSlice = useLive.getState(),
+): { held: number; known: number } {
+  const enabled = outputs.filter((o) => o.enabled);
+  const assumed = hubSilent(s) && launchedEarlier();
+  return {
+    held: enabled.filter((o) => open[o.id]).length,
+    known: enabled.filter((o) => open[o.id] || s.health[o.id]?.connected || assumed).length,
+  };
+}
 
 /**
  * Enabled outputs that need a handle: known to exist (connected, launched earlier, or confirmed local) and
@@ -34,12 +66,13 @@ export function missingHandles(now = Date.now(), explicit = false): { ids: strin
   const launched = launchedEarlier();
   const health = useLive.getState().health;
   const probe = ow.canProbe;
+  const silent = hubSilent();
   const ids = ow
     .missing()
     .filter((o) => {
       const connected = !!health[o.id]?.connected;
       if (probe) return launched || connected || ow.isConfirmedLocal(o.id);
-      return explicit ? launched || connected : launched && connected;
+      return explicit || silent ? launched || connected : launched && connected;
     })
     .map((o) => o.id);
   const due = ids.filter((id) => now - (attempted.get(id) ?? 0) >= RETRY_MS);

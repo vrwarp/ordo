@@ -36,18 +36,18 @@ stripped `library.delta` an edit socket gets; never `live.state`, `live.delta`, 
 
 ## Hub to client
 
-| `t`              | Payload                                         | Notes                                                                                              |
-| ---------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `welcome`        | `{ hubMs, seq, role, outputs: OutputRegistry }` | Followed by `live.state`                                                                           |
-| `live.state`     | `{ seq, state: LiveState }`                     | Full state; sent on connect, resync, overflow                                                      |
-| `live.delta`     | `{ seq, fromSeq, event: LiveEvent, at: hubMs }` | One applied event. Clients apply via the shared reducer; a gap in `fromSeq` triggers `live.resync` |
-| `live.ack`       | `{ id, seq                                      | rejected: reason }`                                                                                | Reply to the operator's `live.event`  |
-| `library.delta`  | `{ seq, changes: [{ kind, id, rev, entity       | deleted }] }`                                                                                      | Library changes for cache maintenance |
-| `cache.manifest` | `ManifestRef`                                   | New live manifest                                                                                  |
-| `health.summary` | `{ outputs: Record<Id, OutputHealth> }`         | To the operator, once per second                                                                   |
-| `rtc.signal`     | as above                                        | Relayed                                                                                            |
-| `time.pong`      | `{ c, s }`                                      |                                                                                                    |
-| `bye`            | `{ reason }`                                    | Before the hub closes a socket                                                                     |
+| `t`              | Payload                                         | Notes                                                                                                                                     |
+| ---------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `welcome`        | `{ hubMs, seq, role, outputs: OutputRegistry }` | Followed by `live.state`                                                                                                                  |
+| `live.state`     | `{ seq, state: LiveState }`                     | Full state; sent on connect, resync, overflow                                                                                             |
+| `live.delta`     | `{ seq, fromSeq, event: LiveEvent, at: hubMs }` | One applied event. Clients apply via the shared reducer; a gap in `fromSeq` triggers `live.resync`                                        |
+| `live.ack`       | `{ id, seq                                      | rejected: reason }`                                                                                                                       | Reply to the operator's `live.event`  |
+| `library.delta`  | `{ seq, changes: [{ kind, id, rev, entity       | deleted }] }`                                                                                                                             | Library changes for cache maintenance |
+| `cache.manifest` | `ManifestRef`                                   | New live manifest                                                                                                                         |
+| `health.summary` | `{ outputs: Record<Id, OutputHealth>, hub? }`   | To the operator, once per second; `hub.unsaved.since` while the hub cannot save the live state (ADR 0019), sent at once when that changes |
+| `rtc.signal`     | as above                                        | Relayed                                                                                                                                   |
+| `time.pong`      | `{ c, s }`                                      |                                                                                                                                           |
+| `bye`            | `{ reason }`                                    | Before the hub closes a socket                                                                                                            |
 
 ## Live events (reducer input)
 
@@ -160,6 +160,11 @@ type LiveState += {
   arrives.
 - Operator optimistic events carry `clientSeq`; the operator keeps a pending list and
   rebases pending events on top of each hub delta. Rejections roll back the one event.
+- Every `live.event` with an id is answered. One the hub cannot parse (a field outside the schema: a countdown
+  without a time of day, a banner past 2,000 characters) gets `live.ack { rejected: 'invalid command: …' }`; it
+  used to be dropped, and the operator kept it pending, applied on its own screen, for good. The operator's core
+  runs the same parse (`LiveCommand`) before it applies or sends a command, and drops a kept pending command that
+  fails it, so the refusal normally happens on the PC (`invalidCommand`, `lib/liveCore.ts`).
 
 ## Fallback bus
 

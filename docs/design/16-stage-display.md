@@ -55,6 +55,9 @@ of `defaultNotes`); the Text rules hold for every notes box:
   vertical alignment (`justify-content: safe …`) and the last line fades out when something is cut.
 - Notes show for every slide that has them, non-song slides included when the look shows no non-song
   text; a slide without notes, or a cleared slide layer, shows no notes box.
+- While a video or image item of the playlist is on the media layer it is the current cue: the centre shows no
+  lyric (the reducer clears the slide layer with the item's GO, design/11) and "Next" is what follows the item,
+  never "Next: <the video>" while it plays.
 - The look editor's 'Stage screen' card turns them on and sets their box and text (design/15 "Settings"); the
   Outputs page's stage card picks the preset and the notes size.
 - **The same look on an output.** An Audience window given a stage look draws its slides with the renderer's

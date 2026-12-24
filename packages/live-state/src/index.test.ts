@@ -115,7 +115,7 @@ describe('reduce', () => {
     ]);
     expect(s.live).toBe(3);
     expect(s.layers.media.content?.mediaId).toBe('vid');
-    expect(s.layers.slide.content?.cueIndex).toBe(2); // slide stays under the video
+    expect(s.layers.slide.content).toBeNull(); // the video item takes the screen: no slide stays under it
     s = reduce(s, { k: 'next', at: 500 });
     expect(s.layers.media.content).toBeNull();
     expect(s.layers.background.content?.mediaId).toBe('bg2');

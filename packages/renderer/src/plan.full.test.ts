@@ -124,7 +124,11 @@ describe('SlideDesc.full', () => {
       const desc = planFrame(stateOf(s), LOOK_MAIN).slide.desc!;
       expect(desc.full, s.id).toBeUndefined();
       expect('full' in desc, s.id).toBe(false);
-      const digest = createHash('sha256').update(JSON.stringify(desc)).digest('hex').slice(0, 16);
+      // Since 0.16.1 the key ends with the signature of the slide's words (plan.ts `wordsSig`); the base planner's
+      // key is the rest, and everything else of the descriptor is still compared with what the base build planned.
+      expect(desc.key, s.id).toMatch(/\|[0-9a-z]+$/);
+      const based = { ...desc, key: desc.key.replace(/\|[0-9a-z]+$/, '') };
+      const digest = createHash('sha256').update(JSON.stringify(based)).digest('hex').slice(0, 16);
       expect(digest, s.id).toBe(BASE_DESCRIPTORS[i]);
     });
   });

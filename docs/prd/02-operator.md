@@ -88,7 +88,8 @@ and MIDI keep working meanwhile.
 ### Media items
 
 - A video item goes live on GO, plays once or loops per its setting, and reports remaining
-  time to the operator. At the end of a non-looping video the output holds the last frame
+  time to the operator. The slide that was up leaves every screen with that GO (the Stage and the lobby
+  included); it does not come back when the video ends. At the end of a non-looping video the output holds the last frame
   until the next GO (configurable: hold, black, or advance).
 - An image item behaves like a one-slide presentation.
 - An audio item plays through the audio engine with no visual change

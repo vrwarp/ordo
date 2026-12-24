@@ -103,6 +103,16 @@ const EMPTY_HEALTH: OutputHealth = {
   videoDropped: 0,
 };
 
+/** The id of a `live.event` whose message did not parse, when it has a usable one. */
+function commandId(raw: string): string | undefined {
+  try {
+    const id = (JSON.parse(raw) as { id?: unknown }).id;
+    return typeof id === 'string' && id.length > 0 && id.length <= 200 ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** All WebSocket clients: hello, live fan-out, library deltas, health, signalling. */
 export class SocketHub {
   readonly wss: WebSocketServer;
@@ -178,6 +188,8 @@ export class SocketHub {
 
   start(): void {
     this.healthTimer = setInterval(() => this.sendHealth(), this.opts.healthIntervalMs);
+    // The operator hears at once that the hub stopped saving the service, and that it saves again.
+    this.live.onStorage(() => this.sendHealth());
     this.healthTimer.unref();
     this.pingTimer = setInterval(() => {
       for (const c of this.clients) {
@@ -451,6 +463,14 @@ export class SocketHub {
         /* ignore */
       }
       this.log.debug({ err: m.error }, 'bad ws message');
+      // A live command that does not parse (a countdown without a time, a banner past the length the schema
+      // takes) is answered, never dropped: its sender holds it as pending, applied on its own screen, until it
+      // hears (stress test of 0.15.0: "1 pending" for ever, and a Live page that could not be drawn).
+      if (t === 'live.event' && c.role) {
+        const id = commandId(raw);
+        if (id !== undefined)
+          this.send(c, { t: 'live.ack', v: 1, id, rejected: `invalid command: ${m.error}`.slice(0, 300) });
+      }
       return;
     }
     if (m.t !== 'hello' && !c.role) return;
@@ -724,7 +744,14 @@ export class SocketHub {
   }
 
   private sendHealth(target?: Client): void {
-    const raw = JSON.stringify({ t: 'health.summary', v: PROTOCOL_VERSION, outputs: this.healthTable() });
+    // `hub.unsaved`: the live state could not be saved (ADR 0019); the operator's top bar says so.
+    const st = this.live.storage();
+    const raw = JSON.stringify({
+      t: 'health.summary',
+      v: PROTOCOL_VERSION,
+      outputs: this.healthTable(),
+      ...(st.ok ? {} : { hub: { unsaved: { since: st.since } } }),
+    });
     if (target) {
       if (target.role === 'operate') this.send(target, raw);
       return;
