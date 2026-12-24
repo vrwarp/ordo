@@ -369,6 +369,16 @@ test('the Pages demo has Decks: a deck is changed, commented on and presented un
   };
   await drop();
   await expect(corner).toContainText('Imported 1 file', { timeout: 30_000 });
+  // In plain words; how each slide was made, the notes and the log are under Details.
+  const about = corner.locator('[data-deck-import="done"]');
+  await expect(about).toContainText('Dropped');
+  await expect(about).not.toContainText(/editable|Log|notes/);
+  if (process.env.ORDO_SHOTS) await corner.screenshot({ path: `${process.env.ORDO_SHOTS}/import-card.png` });
+  await about.getByRole('button', { name: 'Details' }).click();
+  await expect(about.locator('[data-import-details]')).toContainText('editable');
+  if (process.env.ORDO_SHOTS)
+    await corner.screenshot({ path: `${process.env.ORDO_SHOTS}/import-details.png` });
+  await about.getByRole('button', { name: 'Hide details' }).click();
   await corner.getByRole('button', { name: 'Close' }).click();
   await expect(corner).toHaveCount(0);
   // Closed while it runs: it goes on, and says when it is done.

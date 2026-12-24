@@ -401,6 +401,16 @@ test('a blank deck: its + and Layout, the selection on blue, and Remove', async 
     const top = await at(page, title.x + title.w / 4, title.y);
     await expect.poll(() => white(Math.round(top.x), Math.round(top.y))).toBeGreaterThan(0);
     await shot(page, 'selected-blue');
+    // The colour stays inside its button.
+    const pill = page.locator('.gs-tools').getByRole('button', { name: 'Text color' });
+    const [out, fill] = [
+      (await pill.boundingBox())!,
+      (await pill.locator('.color-pill-fill').boundingBox())!,
+    ];
+    expect(out.height).toBeLessThanOrEqual(33);
+    expect(fill.y).toBeGreaterThan(out.y + out.height / 2);
+    expect(fill.y + fill.height).toBeLessThan(out.y + out.height);
+    if (SHOTS) await page.locator('.gs-tools').screenshot({ path: `${SHOTS}/toolbar.png` });
 
     await menu(page, 'File', 'Remove…');
     await shot(page, 'remove');

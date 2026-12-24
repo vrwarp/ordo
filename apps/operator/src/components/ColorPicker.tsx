@@ -703,6 +703,8 @@ export interface PaintPillProps {
   ariaLabel?: string;
   compact?: boolean;
   swatchOnly?: boolean;
+  /** What a letter on the button stands for, where the toolbar shows one (Decks): the words' colour, or behind them. */
+  mark?: 'text' | 'highlight';
 }
 
 /**
@@ -718,6 +720,7 @@ export function PaintPill({
   ariaLabel,
   compact = false,
   swatchOnly = false,
+  mark,
 }: PaintPillProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -764,6 +767,7 @@ export function PaintPill({
         ref={triggerRef}
         type="button"
         className="color-pill-chip color-checkerboard"
+        data-mark={mark}
         disabled={disabled}
         aria-label={ariaLabel ?? 'Open paint picker'}
         aria-expanded={open}
@@ -847,6 +851,8 @@ export interface ColorPillProps {
   ariaLabel?: string;
   compact?: boolean;
   swatchOnly?: boolean;
+  /** What a letter on the button stands for, where the toolbar shows one (Decks): the words' colour, or behind them. */
+  mark?: 'text' | 'highlight';
 }
 
 /**
@@ -861,6 +867,7 @@ export function ColorPill({
   ariaLabel,
   compact,
   swatchOnly,
+  mark,
 }: ColorPillProps) {
   return (
     <PaintPill
@@ -872,6 +879,7 @@ export function ColorPill({
       ariaLabel={ariaLabel ?? 'Open color picker'}
       compact={compact}
       swatchOnly={swatchOnly}
+      mark={mark}
       onChange={(next) => {
         if (next.kind === 'solid') onChange(next.color);
       }}

@@ -1,5 +1,5 @@
 import type { Job } from '@ordo/protocol';
-import { readNativeResult } from '../lib/pptxImport.ts';
+import { loFailed, type NativeImportResult, plural, readNativeResult } from '../lib/pptxImport.ts';
 import { jobResultPresentationId } from '../services/jobs.ts';
 
 export type ImportedDeck = {
@@ -9,6 +9,46 @@ export type ImportedDeck = {
   slides: number;
   approximated: number;
 };
+
+export const deckTitle = (file: string): string => file.replace(/\.(pptx|ppsx|potx|pptm|pdf)$/i, '');
+
+/** What someone should look at in a deck just imported, in a few plain sentences; none when it came over whole. */
+export function worthALook(
+  r: NativeImportResult | undefined,
+  more: {
+    /** The slides could not be made editable. */
+    asPictures: boolean;
+    /** Slides something was approximated on, and slides with something left out. */
+    differ: number;
+    missing: number;
+    /** The job that still draws parts of some slides. */
+    drawing?: Pick<Job, 'state' | 'result'>;
+  },
+): string[] {
+  const out: string[] = [];
+  if (more.asPictures) out.push('The slides came in as pictures, so their words cannot be edited.');
+  if (!r) return out;
+  if (r.finishLater) out.push('Some slides show only their words for now. The rest is added later.');
+  const drawing = more.drawing?.state;
+  if (r.pending && drawing !== 'done' && drawing !== 'failed')
+    out.push('Some pictures are still being drawn. You can open the deck now.');
+  const undrawn = drawing === 'failed' ? r.pending : drawing === 'done' ? loFailed(more.drawing) : 0;
+  const missing = Math.max(more.missing, undrawn);
+  if (missing) out.push(`Something is missing on ${plural(missing, 'slide')}.`);
+  const whole = r.picture + r.compact;
+  if (whole)
+    out.push(
+      r.libreoffice === false
+        ? `${plural(whole, 'slide')} kept only the words.`
+        : `${plural(whole, 'slide')} came in as ${whole === 1 ? 'a picture' : 'pictures'}, so the words cannot be edited.`,
+    );
+  const differ = [
+    ...(more.differ ? [plural(more.differ, 'slide')] : []),
+    ...(r.missingFonts.length ? ['some fonts'] : []),
+  ];
+  if (differ.length) out.push(`${differ.join(' and ').replace(/^s/, 'S')} may look a little different.`);
+  return out;
+}
 
 /** What a drop of files came to: one summary for all of them (design/31 W12). Reads job results defensively. */
 export function importReport(
@@ -37,7 +77,7 @@ export function importReport(
     done.push({
       jobId: s.id,
       deckId,
-      title: s.title.replace(/\.(pptx|ppsx|potx|pptm|pdf)$/i, ''),
+      title: deckTitle(s.title),
       slides: r?.slides ?? 0,
       approximated: r ? r.hybrid + r.picture + r.compact + (r.missing ?? 0) : 0,
     });

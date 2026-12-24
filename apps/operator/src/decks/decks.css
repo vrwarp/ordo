@@ -885,6 +885,19 @@
   flex-direction: column;
   gap: 10px;
 }
+.import-card {
+  gap: 8px;
+}
+.import-look {
+  margin: 0;
+  padding-left: 18px;
+}
+.import-details {
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
 .import-corner {
   position: fixed;
   right: 16px;

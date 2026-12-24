@@ -270,6 +270,7 @@ export function TextFloatingControls({
           compact
           swatchOnly
           ariaLabel="Text color"
+          mark="text"
           onChange={(c) => {
             if (hasSelection) applyRun(valuePatch.color(o, c), false);
             else setBox('color', c);
@@ -285,6 +286,7 @@ export function TextFloatingControls({
             compact
             swatchOnly
             ariaLabel="Highlight color"
+            mark="highlight"
             onChange={(c) => applyRun(valuePatch.highlight(c), false)}
           />
         )}
