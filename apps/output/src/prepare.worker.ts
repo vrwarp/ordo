@@ -1,8 +1,7 @@
 /// <reference lib="webworker" />
-import { preparePictureSteps } from '@ordo/renderer/picture.ts';
-import { createDecoder, type Decoder } from './decode.ts';
 import { PrepareServer, type ToPrepare } from './prepare-away.ts';
 import type { MainToPrepare } from './prepare-host.ts';
+import { prepareWorkerDeps } from './prepare-worker-deps.ts';
 
 /**
  * The prepare worker (track H, H2; prepare-away.ts): large picture targets prepared off the asset thread, with the
@@ -14,9 +13,6 @@ import type { MainToPrepare } from './prepare-host.ts';
  */
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
-
-/** Each decode's decoder (its `prepareSteps` knows where a scaled or cropped decode lies in its picture). */
-const decoders = new WeakMap<object, Decoder>();
 
 /** A task without timer clamping: a message on a channel of its own. */
 const ch = new MessageChannel();
@@ -40,18 +36,11 @@ function serve(p: MessagePort): void {
   }
   port = p;
   const s = new PrepareServer<ImageBitmap>({
-    async decode(blob, t) {
-      const d = createDecoder({
-        read: async () => ({ blob, source: 'opfs' }),
-        createImageBitmap: (...a: unknown[]) =>
-          (createImageBitmap as (...b: unknown[]) => Promise<ImageBitmap>)(...a),
-        ImageDecoder: typeof ImageDecoder === 'undefined' ? undefined : ImageDecoder,
-      });
-      const src = await d.decode('away', { targets: [t] });
-      decoders.set(src, d);
-      return src;
-    },
-    steps: (src, t) => decoders.get(src)?.prepareSteps?.(src, t) ?? preparePictureSteps(src, t),
+    ...prepareWorkerDeps({
+      createImageBitmap: (...a: unknown[]) =>
+        (createImageBitmap as (...b: unknown[]) => Promise<ImageBitmap>)(...a),
+      ImageDecoder: typeof ImageDecoder === 'undefined' ? undefined : ImageDecoder,
+    }),
     turn,
     post: (m, transfer) => p.postMessage(m, transfer ?? []),
   });
