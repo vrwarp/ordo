@@ -471,10 +471,12 @@ Checked by copying all slides of Google's public sample deck in Chromium and pas
 - The clipboard's text and HTML are empty. Two formats of Google's own can be read by the page pasted into:
   `application/x-vnd.google-docs-drawings-page+wrapped` (the slides and their master as numbered drawing commands: boxes, words,
   styles, colours, theme, notes) and `application/x-vnd.google-docs-image-clip+wrapped` (an address for every picture, which
-  answers without a sign-in and allows other sites). Neither is documented, and Google may change them at any time. Whether
-  Safari and Firefox pass them on is not known. The document's id is not among them.
+  answers without a sign-in and allows other sites). Neither is documented, and Google may change them at any time. The document's id is not among them.
+- **WebKit 26.6 (Safari's engine) hides both from another site.** Only the empty text and HTML arrive; a private format of our own
+  test page is dropped the same way between two sites, and kept within one. So reading a paste can only work in Chromium
+  browsers. Firefox is untested.
 - A deck shared with "anyone with the link" can be downloaded as PowerPoint from `/presentation/d/<id>/export/pptx` without a
-  sign-in, also by other sites. The sample deck comes in whole through today's import.
+  sign-in, also by other sites, in both Chromium and WebKit. The sample deck comes in whole through today's import.
 - ordo ignores such a paste today. Decks' `connect-src 'self'` would need the hub to fetch the files, from Google's hosts only.
 
 ## 5. What changes for Booth
