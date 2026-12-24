@@ -32,8 +32,8 @@ test('All bends scrolls with its tiles drawing lazily (fps, report only)', async
     const count = (await draft()).sections[0]!.slides[0]!.objects.length;
     await page.getByRole('button', { name: /^Add/ }).tap();
     const panel = page.getByRole('dialog', { name: 'Insert' });
-    await panel.locator('[data-insert-tile="wordart"]').tap();
-    await panel.locator('[data-look="both"]').tap();
+    // ed1 EO-8 (TEXT_EFFECTS_MENU_ON, owner-approved): no WordArt tile; Text inserts the box, the Look group opens.
+    await panel.locator('[data-insert-tile="text"]').tap();
     await expect.poll(async () => (await draft()).sections[0]!.slides[0]!.objects.length).toBe(count + 1);
     const look = page.locator('[data-text-look]');
     await expect(look).toBeVisible();
