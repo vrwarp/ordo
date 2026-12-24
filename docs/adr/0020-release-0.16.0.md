@@ -377,3 +377,8 @@ timeout.
   list by reference); `FIT_HOLD_SUBSTITUTES_ON` with the real faces; `HOTKEYS_ON` after a keyboard and venue check;
   `FINISH_LATER_ON` after its review; deleting pptx-preview's code (needs the owner's sign-off).
 - The edit layer at 2x pixel density and on more slides; its memory.
+- Envelope bent text on a machine whose fontconfig hints (CI's runners, Chromium 153): since the even-outline fix
+  draws envelope slices unhinted (letters measured hinted), each letter sits within ±0.4 px of its old hinted place
+  (no drift along the line; the outline edge moved in 12 px of the golden). The owner accepted the golden `wordart`
+  as drawn (2026-12-24). To investigate later: snap each envelope slice's origin to where the hinted draw put it, so
+  the unhinted fill lands on the same pixel grid.
