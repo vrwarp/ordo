@@ -276,7 +276,7 @@ function TopBar({
               const h = location.hostname;
               if (h.startsWith('decks.'))
                 location.href = `${location.protocol}//op.${h.slice(6)}:${location.port}/`;
-              else location.href = DEMO ? './' : '/';
+              else location.href = DEMO ? `./${location.search}` : '/';
             },
           },
         ]}

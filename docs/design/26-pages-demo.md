@@ -198,7 +198,8 @@ playlist; and for Decks a short sermon with notes, made of its layouts. One audi
 snapshot signed in with the hub socket connected; the hub's diagnostics export, the VM logs download (its
 files checked) and the hub console running a command; a ProPresenter bundle goes through the relay into the real hub; the
 save and a reload that resumes it; Go live on the hub, Launch outputs, the output on the hub's socket showing the slide,
-End service; a change made just before a reload that boots the machine on the visitor's disk and keeps it; Reset demo.
+End service; a change made just before a reload that boots the machine on the visitor's disk and keeps it; Reset demo; and Decks opened from Booth: a
+slide added, a comment, and a show.
 
 `e2e/pages-demo.spec.ts` drives the service-worker hub (`?hub=legacy`, pictures off), served under `/ordo/` exactly as Pages does
 (anything outside answers 404): the sample library, a ProPresenter bundle imported with its background, an SVG
