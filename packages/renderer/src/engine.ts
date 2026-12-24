@@ -12,7 +12,7 @@ import { GPU_FENCE_ON, type GpuFence, makeGpuFence } from './gpu-fence.ts';
 import { GPU_UPLOAD_ON, type GpuUpload, makeGpuUpload, uploadSize } from './gpu-upload.ts';
 import { type GpuInit, createGpuCompositor } from './gpu.ts';
 import type { RenderTelemetry } from './health.ts';
-import type { HeldKeys } from './messages.ts';
+import { type HeldKeys, MOTION_TEST_RGB } from './messages.ts';
 import { LAYERS, LAYER_INDEX, LayerStack, type StackContent } from './stacks.ts';
 import { FrameClock, flipDue } from './timing.ts';
 
@@ -687,6 +687,18 @@ export class RenderEngine {
   setVideoFrame(slot: number, frame: VideoFrame | null, gen = -1, startedAt = Number.NaN, loopMs = 0): void {
     if (frame) this.videoRing.push(slot, frame, gen, startedAt, loopMs, this.hubNow(), this.clock.frameMs);
     else this.videoRing.clear(slot);
+  }
+
+  /**
+   * Whether the compositor draws the motion worker's test frame as it is (`MOTION_TEST_RGB`); null when there is no
+   * compositor to ask (starting, or rebuilding after a device loss). The frame stays the caller's.
+   */
+  async testMotionFrame(frame: VideoFrame): Promise<boolean | null> {
+    const c = this.compositor;
+    if (!c) return null;
+    const got = await c.sampleFrame?.(frame).catch(() => null);
+    if (this.compositor !== c) return null;
+    return !!got && MOTION_TEST_RGB.every((v, i) => Math.abs(v - (got[i] ?? -1)) <= 16);
   }
 
   /**

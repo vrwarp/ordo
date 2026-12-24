@@ -122,6 +122,17 @@ const UP_WHOLE = 0;
 const UP_STRIPS = 1;
 const UP_DUE = 2;
 
+/** Draws the middle of a video frame onto one pixel (`sampleFrame`). */
+const SAMPLE_FRAME = /* wgsl */ `
+@group(0) @binding(0) var smp: sampler;
+@group(0) @binding(1) var tex: texture_external;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(select(-1., 3., i == 1u), select(-1., 3., i == 2u), 0., 1.);
+}
+@fragment fn fs() -> @location(0) vec4f {
+  return vec4f(textureSampleBaseClampToEdge(tex, smp, vec2f(.5)).rgb, 1.);
+}`;
+
 const COMMON = /* wgsl */ `
 struct U {
   rectA: vec4f,
@@ -967,6 +978,62 @@ export class GpuCompositor implements Compositor {
   private extFor(slot: number, f: FrameInputs): GPUExternalTexture {
     /* @hot */
     return this.importExt(slot, f.video.frames[slot]!);
+  }
+
+  /** See Compositor.sampleFrame. Off the frame loop, on its own pipeline and a one-pixel target. */
+  async sampleFrame(frame: VideoFrame): Promise<readonly number[] | null> {
+    const d = this.device;
+    d.pushErrorScope('validation');
+    let read: GPUBuffer | undefined;
+    let pixel: GPUTexture | undefined;
+    try {
+      const module = d.createShaderModule({ code: SAMPLE_FRAME, label: 'sample-frame' });
+      const pipeline = d.createRenderPipeline({
+        label: 'sample-frame',
+        layout: 'auto',
+        vertex: { module, entryPoint: 'vs' },
+        fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+      });
+      pixel = d.createTexture({
+        size: [1, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+      });
+      read = d.createBuffer({ size: 256, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = d.createCommandEncoder();
+      const pass = enc.beginRenderPass({
+        colorAttachments: [{ view: pixel.createView(), loadOp: 'clear', storeOp: 'store' }],
+      });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(
+        0,
+        d.createBindGroup({
+          layout: pipeline.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: this.sampler },
+            { binding: 1, resource: d.importExternalTexture({ source: frame }) },
+          ],
+        }),
+      );
+      pass.draw(3);
+      pass.end();
+      enc.copyTextureToBuffer({ texture: pixel }, { buffer: read, bytesPerRow: 256 }, [1, 1]);
+      d.queue.submit([enc.finish()]);
+    } catch {
+      await d.popErrorScope();
+      return null;
+    }
+    const error = await d.popErrorScope();
+    try {
+      if (error) return null;
+      await read.mapAsync(GPUMapMode.READ);
+      return [...new Uint8Array(read.getMappedRange(0, 4)).subarray(0, 3)];
+    } catch {
+      return null;
+    } finally {
+      read.destroy();
+      pixel.destroy();
+    }
   }
 
   private importExt(i: number, frame: VideoFrame): GPUExternalTexture {

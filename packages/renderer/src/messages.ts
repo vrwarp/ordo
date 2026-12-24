@@ -95,9 +95,26 @@ export type ToRender =
   /** A fresh canvas, sent in answer to `needCanvas`. */
   | { t: 'canvas'; canvas: OffscreenCanvas }
   /** (main → render) New channel ends after a (re)start: bitmaps from the asset worker, commands from the link. */
-  | { t: 'ports'; asset?: MessagePort; link?: MessagePort }
+  | { t: 'ports'; asset?: MessagePort; link?: MessagePort; motion?: MessagePort }
   /** B1 pictures (`picture-contract.ts`): a cue's flip on one frame, its armed targets, the flip ring. */
   | ToRenderPicture;
+
+// ---- motion -> render and back (via MessagePort; design/31 "Screens") ----
+export type MotionToRender =
+  /** One frame of plain MOTION_TEST_RGB: nothing else is sent before the render worker answers that it draws it. */
+  | { t: 'test'; frame: VideoFrame }
+  /** The newest picture of a motion slot, tagged with the link's generation (`AssetJob` image `motion.gen`). */
+  | { t: 'vframe'; slot: number; frame: VideoFrame; gen: number }
+  | { t: 'vclear'; slot: number };
+export type RenderToMotion =
+  /** null: there is no compositor just now; ask again. */
+  | { t: 'test'; ok: boolean | null }
+  /** A frame of this slot was taken: the motion worker keeps few on their way. */
+  | { t: 'ack'; slot: number }
+  /** The compositor was rebuilt: it needs the test frame, then the pictures, again. */
+  | { t: 'again' };
+/** The colour of the test frame: each channel its own, none of them near black. */
+export const MOTION_TEST_RGB: readonly number[] = [204, 102, 51];
 
 // ---- asset -> render (via MessagePort) ----
 export type AssetToRender = {
@@ -252,7 +269,21 @@ export type AssetJob =
        */
       pictureShared?: boolean;
     }
-  | { kind: 'image'; layer: number; key: string; hash: string; fit: 'contain' | 'cover'; cueIndex?: number }
+  | {
+      kind: 'image';
+      layer: number;
+      key: string;
+      hash: string;
+      fit: 'contain' | 'cover';
+      cueIndex?: number;
+      /**
+       * A generated background's still (design/31): the worker answers SRC_SCENE, the still as its base and the
+       * motion worker's `slot` drawn over the whole frame while it holds a picture of generation `gen`.
+       */
+      motion?: { slot: number; gen: number };
+      /** Re-draw of a key the renderer holds: it replaces the held copy in place (no flip). */
+      refresh?: boolean;
+    }
   | { kind: 'lowerThird'; layer: number; key: string; text: string; look: Look }
   | {
       kind: 'props';

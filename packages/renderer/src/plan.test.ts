@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LYRIC_STYLE,
+  type GeneratedSpec,
   LOOK_LOWER_THIRD,
   LOOK_MAIN,
   LOOK_STAGE,
@@ -55,6 +56,38 @@ describe('look visibility rules', () => {
     expect(p.background.desc?.holding).toBe(true);
     const black = planFrame({ ...slideLive(0), black: true }, look);
     expect(black.background.key).toBe('');
+  });
+
+  it('a generated background carries its recipe, live and in the preview; a video of that name does not', () => {
+    const spec = { v: 1 as const, field: 'haze', colors: ['#000000', '#111111', '#ffffff'] as const };
+    const generated = {
+      ...spec,
+      colors: [...spec.colors],
+      energy: 0,
+      sun: 0,
+      x: 0,
+      seed: 1,
+    } as GeneratedSpec;
+    const show = (id: string) => {
+      const s = slideLive(0);
+      s.resolved = {
+        ...s.resolved!,
+        media: { ...s.resolved!.media, [id]: { ...s.resolved!.media[id]!, generated } },
+      };
+      s.layers.background = { content: { kind: 'background', mediaId: id }, at: 5, seq: 2 };
+      return s;
+    };
+    const p = planFrame(show('bgi'), LOOK_MAIN).background;
+    // The still's own key: a screen of an earlier version shows the same picture.
+    expect(p.key).toBe('bg|bgi|i1');
+    expect(p.desc?.generated).toEqual(generated);
+    expect(planFrame(show('bgv'), LOOK_MAIN).background.desc).not.toHaveProperty('generated');
+    const look: Look = { ...LOOK_LOWER_THIRD, holdingMediaId: 'bgi' };
+    expect(planFrame(show('bgi'), look).background.desc).toMatchObject({ holding: true, generated });
+    const s = show('bgi');
+    const song = { ...s.resolved!.presentations.song!, backgroundMediaId: 'bgi' };
+    const pv = planPreview(song, 's1', LOOK_MAIN, { media: (id) => s.resolved!.media[id] });
+    expect(pv.background.desc?.generated).toEqual(generated);
   });
 
   it('stream look uses the key colour and never shows media', () => {

@@ -175,17 +175,10 @@ import { APP_VERSION } from './index.ts';
 // edits with #74's editText and waits for the slide on air, and also drops the import mark (`withoutFitHold`) from
 // the edited box; nothing else of either side changes. The roadmap release's bump to 0.17.0, the last commit of its
 // pull request, covers both.
-// Decks (design/31), recorded on its branch at the UNCHANGED version 0.16.0: schemas.ts adds the optional Slide.secondOf and
-// Presentation.meta.look (`.catch(undefined)`). A 0.16.0 build strips them on a re-save: a second version of a slide loses
-// its note of whose it is, and a deck's look is read from its boxes again; nothing drawn changes. The pull request's one
-// bump, its last commit, covers it: a tab still running 0.16.0 must reload.
-// Everyday editing in Decks (design/31 W13), recorded on its branch at the UNCHANGED version 0.16.0: schemas.ts adds the
-// optional TextRun.link, `link` and `alt` of an object, ImageObject.adjust, Slide.layout and Presentation.meta.layouts and
-// .guides (`.catch(undefined)`). A 0.16.0 build strips them on a re-save: links, descriptions, a picture's brightness and a
-// deck's own layouts are lost there, nothing else. The pull request's one bump, its last commit, covers it.
-// 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
-// only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
-// A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
+// Generated backgrounds (design/31, ADR 0020), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
+// GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
+// ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
+// request's one bump, its last commit, covers it.
 const RECORDED = {
   version: '0.17.0',
   digest: '98826d20655bf1bdb0ca267641ae22443aca3192b7daaaf5bfe71d2d15cbaff5',

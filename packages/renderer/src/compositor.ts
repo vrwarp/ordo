@@ -120,6 +120,12 @@ export interface Compositor {
    * device loss), since the compositor was created, and the longest of the last minute in ms.
    */
   wholeUploads?(): { count: number; maxMs: number };
+  /**
+   * The colour (0-255 each) in the middle of `frame` as this compositor would draw it, or null when it cannot draw
+   * it. The motion worker's test frame goes through here before any of its pictures is shown (design/31 "Screens"):
+   * a frame the GPU cannot take would fail the whole draw, the words with it.
+   */
+  sampleFrame?(frame: VideoFrame): Promise<readonly number[] | null>;
 }
 
 /**
@@ -261,7 +267,13 @@ export class UploadMeter {
   }
 }
 
-export const MAX_VIDEO_SLOTS = 4;
+/**
+ * The slots whose frames a layer may draw: 0-3 are the host's media elements (two for backgrounds, two for media
+ * videos), then the MOTION_SLOTS of the motion worker (generated backgrounds, design/31).
+ */
+export const MOTION_SLOT_FIRST = 4;
+export const MOTION_SLOTS = 3;
+export const MAX_VIDEO_SLOTS = MOTION_SLOT_FIRST + MOTION_SLOTS;
 
 /**
  * Whether a scene stack draws its video this frame (design/27 §7.2): its slot holds a frame loaded under

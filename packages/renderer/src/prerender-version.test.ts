@@ -29,6 +29,8 @@ import { describe, expect, it } from 'vitest';
 const root = new URL('../../../', import.meta.url).pathname;
 const src = join(root, 'packages/renderer/src');
 
+const MOTION = 'a generated background (design/31): a slide only ever draws its still, a file like any other';
+
 /**
  * Files under packages/renderer/src that no picture reads, each with its reason (checked: guards (b) and (c)). Not
  * listed, although they look like presentation, because the drawer modules the bake loads reach them by an import
@@ -53,6 +55,18 @@ const NOT_PIXELS: Record<string, string> = {
   'timing.ts': 'timing helpers',
   'cache-policy.ts': 'cache policy of the live caches',
   'bitmap-cache.ts': 'a cache of decoded bitmaps',
+  'motion/common.ts': MOTION,
+  'motion/dusts.ts': MOTION,
+  'motion/engine.ts': MOTION,
+  'motion/fields.ts': MOTION,
+  'motion/index.ts': MOTION,
+  'motion/lights.ts': MOTION,
+  'motion/program.ts': MOTION,
+  'motion/scenes.ts': MOTION,
+  'motion/shades.ts': MOTION,
+  'motion/shapes.ts': MOTION,
+  'motion/size.ts': MOTION,
+  'motion/spec.ts': MOTION,
   'plan.ts': 'the live planner: what a screen draws and when, not how a picture is drawn',
   'prescale.ts': 'the scale-once of a received B1 picture or stand-in to the window on a screen (O28)',
   'props.ts': 'props on a live layer',
@@ -598,10 +612,9 @@ const RECORDED = {
   // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
   // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
   // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
-  // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
-  // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
-  // never drawn. Every slide stored before draws the same pixels.
-  digest: 'd2e333be266e27b806cb630843f81cbda046ab1f3e5e37e34f29786bf37207a7',
+  // Generated backgrounds (design/31, ADR 0020; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
+  // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
+  digest: 'ccdf23ede0dc0ceadb0596a021fa340305f58f886ded95a828df48b3251ae3ce',
 };
 
 /** The source without comments and layout. */
