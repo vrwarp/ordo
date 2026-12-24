@@ -795,15 +795,16 @@ The owner liked the first page and asked for ten times as many variations of eve
 
 | Option                    | First page | Now |
 | ------------------------- | ---------- | --- |
-| Scenes                    | 6          | 73  |
+| Scenes                    | 6          | 75  |
 | Palettes                  | 6          | 60  |
 | Shadow patterns           | 4          | 48  |
 | Blend modes, any layer    | 2          | 26  |
 | Particles                 | 2          | 23  |
 | Grace notes               | 2          | 20  |
-| Symbols                   | 1          | 17, each in 10 styles |
-| Lights, as a choice       | None       | 31  |
+| Symbols                   | 1          | 22, each in 13 styles |
+| Lights, as a choice       | None       | 34  |
 | Grounds, shapes, mirrors  | None       | 10, 20, 10 |
+| Finishes                  | None       | 14  |
 | Song sections, hymns      | 4, 1       | 10, 10 |
 
 Quality tiers stay at three, and so do the shadows a symbol casts (none, ground, ground and air).
@@ -821,9 +822,20 @@ What it adds to the design:
 - **All 26 modes can be made safe, but not all are useful.** The modes rejected in §4.5 are there to
   be judged. The burns and the contrast modes had to be weakened, or they crushed the picture to
   black. Invert acts only inside the shape.
+- **Realism is the wrong target.** The owner found the literal scenes (the crosses, the crown, the
+  boat, the ground) too much like CGI. Adding timber, briar and rough ground made better CGI, not a
+  better background. Two things worked. One is to draw less: soft edges, no visible ground surface,
+  shapes half lost in the light. The other is a **finish**, a last pass that redraws the whole
+  picture in a few tones, as cut paper, ink wash or a woodcut would. A picture that is plainly made
+  does not have to pass for real.
+- **A finish needs whole shapes.** A cross drawn to fade into haze breaks up when it is cut into flat
+  tones, so shapes must know when a finish is on. The finish runs after the layers and before the
+  grain, and it keeps to the luminance ceiling.
+- **Nothing should turn faster than about once in 20 seconds,** even at full energy. The potter's
+  wheel took 13 seconds a turn and felt hurried; it now takes 46.
 - **The rules hold across the lists.** With each option at full light, the highest luminance sampled
   was 0.177 against the ceiling of 0.18. The same moment always gave the same picture, and no phase
-  wrap changed more than the moments beside it. At verse level, 69 of the 73 scenes are at least
+  wrap changed more than the moments beside it. At verse level, 71 of the 75 scenes are at least
   two-thirds dark; Living Water is the brightest, at 59 %.
 
 These checks sampled each option by itself, not every combination. **Both G0 gates are still
