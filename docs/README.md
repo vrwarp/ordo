@@ -39,6 +39,7 @@ an ADR.
 | [prd/08-reliability.md](prd/08-reliability.md)                           | Zero dropped frames, offline continuation, health, recovery, ProPresenter fallback  |
 | [prd/09-security-and-remote-prep.md](prd/09-security-and-remote-prep.md) | Public exposure, PINs, output tokens, editing from home, live lock                  |
 | [prd/10-mobile.md](prd/10-mobile.md)                                     | Phones outside the service: viewing the library, light changes, safety, access      |
+| [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | Proposed: a deck presented by its author, as in PowerPoint and Google Slides (CUJs) |
 
 ### Technical design
 
@@ -76,6 +77,7 @@ an ADR.
 | [design/28-mobile.md](design/28-mobile.md)                                   | Phones for the week: library and previews, light edits, capped sessions, readiness, offline, phases P0 to P3                              |
 | [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)       | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings; pictures on since 0.13.0 (ADR 0017) |
 | [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                         | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                        |
+| [design/31-present-mode.md](design/31-present-mode.md)                       | Proposed: Present mode. A show run by the PC that presents it, presenter layout, clicker keys, Update show; workstreams, phases A to E    |
 
 ## Glossary
 

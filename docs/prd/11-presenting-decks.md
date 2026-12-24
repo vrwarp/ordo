@@ -1,0 +1,386 @@
+# PRD 11: Presenting a deck, the way PowerPoint and Google Slides work
+
+Status: proposed (2026-12-24). Nothing in this document is built. It records the journeys and what "done"
+means for each; the plan to close the gaps is [design/31](../design/31-present-mode.md).
+
+ordo was written for the booth: a volunteer runs a playlist that someone else prepared, on every screen of
+the venue, and nothing may change under them. PowerPoint and Google Slides are used the other way round.
+One person owns a deck, opens it, presses Present and drives it themselves, changes it until the last
+minute, and sends it to other people afterwards. This PRD lists the critical user journeys (CUJs) of that
+way of working and says how far today's build carries each one.
+
+## Two ways of working
+
+|                          | A service (today, [prd/02](02-operator.md))       | A deck (this PRD)                                 |
+| ------------------------ | ------------------------------------------------- | ------------------------------------------------- |
+| Unit                     | A playlist of songs, media and decks              | One deck                                          |
+| Who drives               | A booth volunteer, for other people               | The person who wrote it                           |
+| Start                    | Build the playlist, Go live, Launch outputs       | Present                                           |
+| What the driver looks at | The operator console: rundown, slide grid, layers | This slide, the next slide, my notes, the time    |
+| Control                  | Space and arrows, Stream Deck, MIDI               | A clicker, the arrows, a click                    |
+| Change                   | Locked while live                                 | Fix it and carry on                               |
+| Content arrives          | Before the service                                | Whenever, also five minutes before                |
+| Where a deck lives       | In the venue's library on the hub                 | A file or a link that travels                     |
+| Screens                  | Every screen of the venue, each with its look     | One projector, a TV, or a window shared in a call |
+
+Both stay. A venue that runs services keeps the service exactly as it is; the deck way of working is added
+beside it and reuses the same engine (design/31 §1).
+
+## Who
+
+| Person          | Who they are                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| Speaker         | Pastor, guest preacher, teacher, the person giving the announcements: writes the deck and presents it |
+| Collaborator    | An admin or co-author who reviews, fixes and comments                                                 |
+| Booth volunteer | Still runs the service, and hands one part of it to the speaker                                       |
+| Room leader     | Leads a class or small group with a laptop and a TV: no booth, perhaps no hub                         |
+| Remote audience | People on a video call who see the slides through a shared window                                     |
+
+## The journeys at a glance
+
+"Today" is the current build: **partly** (the pieces exist, the journey does not) or **blocked** (a rule
+of the product refuses it). None of them works from end to end.
+
+| #   | Journey                                    | Who                        | Today   | Phase (design/31 §4)  |
+| --- | ------------------------------------------ | -------------------------- | ------- | --------------------- |
+| J1  | Present this deck now                      | Speaker                    | Partly  | A                     |
+| J2  | Run my talk from a presenter view          | Speaker                    | Partly  | A                     |
+| J3  | Drive it with a clicker                    | Speaker                    | Partly  | A                     |
+| J4  | One screen, a mirrored TV or a video call  | Room leader, speaker       | Blocked | A                     |
+| J5  | Fix a slide and carry on                   | Speaker, collaborator      | Blocked | B (show), C (service) |
+| J6  | The speaker drives their part of a service | Speaker, booth volunteer   | Partly  | C                     |
+| J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | C                     |
+| J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | B                     |
+| J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | B                     |
+| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | B                     |
+| J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | D                     |
+| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | B (print), E (files)  |
+| J13 | No venue hub, and a deck that travels      | Room leader, guest speaker | Blocked | E                     |
+
+## Presenting
+
+### J1. Present this deck now
+
+**Who and when.** The speaker, with the deck open in the editor or selected in the library: five minutes
+before they speak, or at their desk with a second monitor.
+
+**The journey.**
+
+1. Press Present (F5), or "From this slide" (Shift+F5).
+2. That slide is on the screens within two seconds. If no screen window is open, the windows open in the
+   same click.
+3. The presenter view (J2) takes the place of the editor on the speaker's own monitor.
+4. End show returns to the editor on the slide shown last. The screens go to black or to the logo (a
+   setting).
+
+**Done when.** One action takes a deck to its first slide on screen; no playlist is made by hand; a show
+starts on any slide; ending it lands on the same slide in the editor.
+
+**Today.** A deck reaches a screen only as an item of a playlist: `goLive(playlistId)` is the one way to
+start (`apps/operator/src/lib/startService.ts`). The library's row menu has Edit, Preview slides,
+Duplicate, Move to folder, Add to playlist, Archive and Delete; the editor's top bar has no Present. The steps are: add
+the deck to a playlist, open Playlists or Live, Go live, Launch outputs, press Space. A service starts with
+nothing on screen and its first slide armed (the reducer's `goLive`), so "from this slide" is a second
+action. Go live also locks the deck against editing until End service (ADR 0007).
+
+### J2. Run my talk from a presenter view
+
+**Who and when.** The speaker at a lectern with a laptop; the projector is the second screen.
+
+**The journey.**
+
+1. The laptop shows the slide that is on screen, large; the next slide, or the next line that will appear;
+   this slide's notes at a size the speaker sets; the time of day and the time spent; "slide 12 of 40".
+2. A strip of every slide allows a jump: click a slide, or type its number and Enter.
+3. A slide with a video shows its play control and the time left.
+4. Health is still there, small: the screen is connected, something is missing.
+
+**Done when.** A speaker who knows PowerPoint's Presenter View finds current, next, notes and clock
+without help; the notes read from one metre; nothing in the view is about playlists, layers or looks
+unless something is wrong.
+
+**Today.** The Live view is the operator console: the rundown, the slide grid, a 320x180 monitor per
+output at 10 frames a second, the stage tools and the layer bar (prd/02). Notes are the fourth tab of the
+stage tools (`LiveSpeakerNotesCard` in `apps/operator/src/views/live/StageTools.tsx`: this slide's notes
+and 140 characters of the next slide's); the elapsed timer is in the Timers tab; there is no "12 of 40".
+The Stage display and the Pulpit Lectern (`/stage?view=lectern`) show notes and the slides' words, not
+their pictures: the stage app is DOM and CSS with no media (design/16), so a slide that is a chart or a
+photograph shows as its first text box or as the deck's title.
+
+### J3. Drive it with a clicker
+
+**Who and when.** The speaker, walking, with a USB or Bluetooth presentation remote. To the computer it is
+a keyboard.
+
+**The journey.**
+
+1. Forward and back move one slide (or one line of a reveal).
+2. The blank button turns the screens black; pressed again, the same slide is back, its video where it
+   was.
+3. The remote's other buttons do no harm.
+4. It works whichever ordo window has the keyboard focus.
+
+**Done when.** A common remote (Logitech R400 class: Page Down, Page Up, a full stop or `B` for blank, F5
+and Escape on its start button) works in a show without any setting.
+
+**Today.** The default key map (`DEFAULT_KEYMAP`, `packages/domain/src/defaults.ts`) is the booth's:
+
+- Page Down and Page Up are Next item and Previous item. In a service the forward button leaves the deck
+  for the next playlist item.
+- F5 is Logo and Escape is Clear slide, so a remote's start button puts the logo up and then clears the
+  slide.
+- A full stop and `B` are not mapped, and no action blanks the whole picture and puts it back: Clear all
+  (F2 twice, or held) empties every layer and nothing restores them; Blank text (Shift+F1) restores the
+  slide but leaves the background showing.
+- Keys act only while the operator window has the focus ([prd/07](07-control-surfaces.md)), and an output
+  window takes every key and ignores it (`apps/output/src/main.ts`).
+- The digits jump within the current section, at once. "12, Enter" is not there, though its action exists
+  without a key (`goToSlideItem`), as do `firstSlide` and `lastSlide`.
+
+The key map can be edited (Settings, Keyboard), so a venue can remap Page Up and Page Down by hand, for the
+booth as well.
+
+### J4. One screen, a mirrored TV, or a video call
+
+**Who and when.** A room leader whose laptop is mirrored to a TV; a speaker presenting to a call.
+
+**The journey.**
+
+1. With one screen: Present fills it with the slide. The arrows, Space, a click and the clicker work on
+   it. Moving the mouse shows a small bar: previous, next, the slide list, notes in their own window, end.
+2. For a call: "Present in a window" opens the audience's picture as an ordinary window or tab. The
+   speaker shares that window in Meet, Zoom or Teams, with its sound, and keeps the presenter view to
+   themselves.
+
+**Done when.** A show runs on a computer with one display; exactly one audience window opens; no setup
+page was visited.
+
+**Today.** Launch opens every enabled output, and a fresh hub has five (Audience 1, Audience 2, Lobby,
+Stream, Stage: `defaultOutputs` in `apps/hub/src/library.ts`). With one screen they all open on it
+(`planLaunch`, `apps/operator/src/lib/screens.ts`), fullscreen above the operator, and they take no keys.
+Setup has "Windowed Preview Mode" (960x540 floating windows, `ordo.simulatedWindows`), which a call can
+share today; it is a switch per device, it opens every output, and each window shows "Enter full screen"
+and goes fullscreen on a click or a key.
+
+### J5. Fix a slide and carry on
+
+**Who and when.** The speaker or a helper, with the show up or about to start.
+
+**The journey.**
+
+1. Open the deck, on this computer or another. Fix the typo, add a slide, swap a picture. Save.
+2. The presenter view says the deck changed and offers Update show.
+3. The audience keeps seeing the slide that is on screen. The new version is used from the next slide
+   change; the slide on screen never changes by itself.
+4. The position, the timer and playing sound stay as they are.
+
+**Done when.** No black frame and no lost position; a change whose files are on the hub is usable within
+five seconds of Update; an update is applied whole or not at all.
+
+**Today.** A deck in the live playlist is locked: the hub refuses a save with 423
+(`apps/hub/src/routes.ts`, ADR 0007). ADR 0015 lets the booth fix the words of a slide that is not on
+screen, skip slides and items and reorder a song's sections; not a new slide, a picture or a layout. For
+anything else: End service (every screen clears), edit, Go live again. Pressing Go live again during a
+service is supported and is prepared beside the running one (design/17 "Going live beside the running
+service"), but it starts over: the reducer's `goLive` begins from an empty state, so the screens clear and
+the position is lost.
+
+### J6. The speaker drives their part of a service
+
+**Who and when.** The preacher, in a service the booth runs.
+
+**The journey.**
+
+1. The booth hands the sermon item to the speaker.
+2. The speaker moves through it from the pulpit, with a clicker or with a tablet or laptop that shows the
+   slide, the next slide, the notes and the time.
+3. The booth sees who has control and takes it back with one key. The booth's own keys always win. The
+   hand-over ends with the item.
+
+**Done when.** The speaker cannot reach anything outside their item; a late or repeated press never moves
+two slides; the booth's override is immediate.
+
+**Today.** Only as a keyboard on the venue PC: a clicker whose receiver is plugged into it, in range, with
+the operator window focused, and with J3's keys. From any other device nothing: the Lectern follows the
+service and changes nothing on the hub (design/16). Live control from a second device is a non-goal of
+[prd/01](01-overview.md) and a "Not now" of design/28 §11, which already names what it would need (requests
+relayed to the venue PC's core, absolute, short-lived, scoped to one item).
+
+### J7. A deck arrives late
+
+**Who and when.** A guest speaker with a .pptx on a stick or in their mail. The service has started, or
+the booth went live an hour ago for the rehearsal.
+
+**The journey.**
+
+1. The guest, on their own laptop or phone, or the booth, drops the file in.
+2. It is imported as editable slides while the service runs. The screens are not disturbed.
+3. The booth adds it to the running service after the current item. It shows as ready once its files are
+   on the screens' PC.
+4. A missing font or a video still being converted is said in plain words; the deck can be shown anyway.
+
+**Done when.** A 40-slide deck without video is ready in the running service within two minutes of the
+drop; the outputs report zero missed frames meanwhile; nothing on a screen clears.
+
+**Today.** The hub refuses imports while a playlist is live (`assertNotLive` in `apps/hub/src/routes.ts`:
+"Imports are disabled while a playlist is live; end the service first"), and the browser does not parse a
+deck meanwhile either (design/15 "PowerPoint imports"). The live playlist takes no new item, presentation,
+media or font until End service and Go live again (ADR 0015). Fonts cannot be added or matched during a
+service ([prd/05](05-library-media-import.md)).
+
+## Preparing
+
+### J8. Start a deck and build it with layouts
+
+**Who and when.** A speaker writing a new talk in ordo, not importing one.
+
+**The journey.**
+
+1. New deck: pick a starting point (blank, sermon, announcements, lesson, photo story).
+2. New slide: pick a layout (title; title and points; section; quote or scripture; picture with caption;
+   two columns; blank) and type into its boxes.
+3. Change the deck's look in one place (fonts, colours, background); every slide follows.
+4. Reorder, duplicate, hide, group into sections; bring slides over from another deck.
+
+**Done when.** A ten-slide talk with one consistent look is written without touching a position or a font
+field, and a change of look needs no work slide by slide.
+
+**Today.** "New slides" makes a deck of one section with one empty slide (`createPresentation`,
+`apps/operator/src/views/library/PresentationsTab.tsx`). A theme is the lyric box and two text styles, for
+songs (`Theme`, `packages/domain/src/schemas.ts`); a deck made in ordo has no layouts and no placeholders.
+"New slide like this" copies the selected slide's boxes without their words, and "Apply to similar
+boxes…" restyles boxes that came from a PowerPoint placeholder. The rest is there: text, pictures, video,
+shapes, tables, WordArt, charts and effects (design/15); the slide list reorders, duplicates and hides;
+slides copy between decks. A deck is 16:9, and 4:3 only as imported.
+
+### J9. My PowerPoint behaves as it did
+
+**Who and when.** A speaker who imports a deck they have presented before.
+
+**The journey.**
+
+1. Import the .pptx.
+2. The points appear one click at a time, as they were built. Slides with timings move on by themselves.
+   Hidden slides stay hidden. Notes, sections, videos and sounds are there.
+3. Whatever was approximated is listed, slide by slide.
+
+**Done when.** A deck with paragraph builds, a timed photo sequence and a click-to-play video runs in a
+show as it did in PowerPoint, with the same number of clicks.
+
+**Today.** Most of it: the editable import keeps notes, sections, hidden slides, fades, and video and
+sound in place with a click or an automatic start, and lists what it approximated (design/27). Missing:
+
+- Builds are drawn in their final state. "Split reveal into slides" is an editor action for one slide at a
+  time, and the import option is an open round (design/27 §9, "B4-c1").
+- A slide's timing (`advTm`) is stored as `durationMs`, but only a loop deck moves on by itself
+  (`packages/domain/src/cues.ts`: `autoAdvanceMs` for `kind === 'loop'`).
+- Transitions other than a fade become a crossfade or a cut; exit, emphasis and motion effects are dropped;
+  hyperlinks are not imported as links.
+
+### J10. Rehearse without taking the screens
+
+**Who and when.** The speaker, at home or in the office the day before, on a laptop or an iPad.
+
+**The journey.**
+
+1. Rehearse opens the presenter view with a timer.
+2. The speaker steps through the deck. At the end: the total time and the time on each slide, and a
+   choice to keep those as the slides' timings.
+3. No screen at the venue changes, nothing is locked, and nobody else notices.
+
+**Done when.** A rehearsal runs on an iPad with the edit PIN while a service is live at the venue.
+
+**Today.** The only way to run a deck is Go live, and a hub has one live service. Go live from a desktop
+Chrome signed in with the operate PIN, wherever it is, takes the venue's live state and locks the deck; the
+edit PIN, and an iPad, Safari or Firefox with either PIN (the edit profile), cannot go live at all
+(design/15 "The edit profile"). The Previews page steps through the slides under each look and has no
+notes, next slide or timer.
+
+### J11. Work on a deck together
+
+**Who and when.** The speaker and a co-author; a pastor who reviews on a phone.
+
+**The journey.**
+
+1. Send a link to this deck: to view, to comment or to edit.
+2. Both edit. Changes save by themselves and show on the other's screen within seconds. Each sees who
+   else is in the deck.
+3. The reviewer leaves a comment on slide 7; the author answers and resolves it.
+4. History lists named versions; a restore is one click.
+
+**Done when.** Two people finish a deck in one evening without a "someone else saved" dialog, and a
+reviewer who has no PIN for the library has read and commented on it.
+
+**Today.** Every save is a revision with a one-click restore, and a save over someone else's is merged by
+slide and by box, with a dialog only when both changed the same box
+(`apps/operator/src/views/editor/merge.ts`). Missing: saving is a button (playlists save by themselves,
+decks do not); presence is a "Not now" (design/28 §11); there are no comments; access is the edit PIN,
+which opens the whole library (ADR 0010: two PINs, no accounts), so there is no link to one deck. A phone
+shows previews ([prd/10](10-mobile.md)).
+
+## Afterwards and elsewhere
+
+### J12. Hand the deck out
+
+**Who and when.** The speaker or an admin after the service; a translator before it.
+
+**The journey.** Download the deck as a PDF (slides, slides with notes, or handouts), as a PowerPoint
+file, or as pictures; or get back the PowerPoint file that was imported.
+
+**Done when.** A deck made in ordo opens in PowerPoint and in a PDF reader looking as the screens showed
+it, and its notes are readable text.
+
+**Today.** There is no export: prd/05 puts PPTX export out of scope, and the hub's only export route is the
+diagnostics bundle. The imported file is kept on the hub (`Slide.pptx.fileId`), but the app offers no
+download of it.
+
+### J13. No venue hub, and a deck that travels
+
+**Who and when.** A room leader whose venue has no NAS; a speaker who visits other venues.
+
+**The journey.**
+
+1. Install or open ordo on a laptop. The decks live on the laptop.
+2. Save a deck as one file, with its pictures, clips and fonts. Open it in another ordo, such as the hub
+   of the venue visited.
+
+**Done when.** A deck written on a laptop with no hub is presented at a venue whose hub has never seen
+it, with the same fonts and media.
+
+**Today.** ordo needs a hub: a container on a NAS (design/22). Two things come close and are not a
+personal install: the Pages demo runs the real hub inside the browser tab (design/26), and the Electron
+shell loads the client from a hub (`apps/shell`). A deck has no file form of its own: backups are
+snapshots of the whole library, and the importers read ProPresenter, SongSelect, PowerPoint and PDF.
+
+## What must hold for the booth
+
+1. A service as prd/02 describes it does not change unless the venue turns a part of this on: the same
+   keys, the same console, the same lock.
+2. Goals 1 to 3 of prd/01 hold for a show: zero missed frames, a GO within two frames across the outputs,
+   and a show that continues without the WAN and without the hub.
+3. Nothing changes on a screen unless the person driving asked for it. An update never swaps the slide
+   that is on screen.
+4. The computer that drives the screens decides. A second device asks; it never commands.
+5. One cue drives every output (ADR 0011). A show uses the venue's looks; a deck is not authored per
+   screen.
+
+## Out of scope
+
+- Animation beyond a reveal by paragraph: motion paths, emphasis and exit effects, triggers.
+- Transitions other than cut and crossfade.
+- Hyperlinks, action buttons and web content inside a slide.
+- A laser pointer, a pen and zoom during a show.
+- Audience questions, polls and live captions.
+- Co-editing letter by letter. Changes meet every few seconds, by slide and by box.
+- Accounts, and an ordo hosted for many venues.
+
+## Acceptance
+
+- A speaker who has never seen ordo presents an imported 30-slide deck from a laptop with one projector
+  and a clicker, from a half-page card, without help (J1 to J4, J9).
+- With a show up, a typo fixed in the editor is used from the next slide change, with no black frame and
+  no lost position (J5).
+- In a rehearsal service, a deck handed over after Go live is ready in the running service within two
+  minutes, and the outputs' telemetry shows zero missed frames (J7).
+- The booth's rehearsal from the printed checklist passes with every part of this PRD off, and again with
+  it on.
