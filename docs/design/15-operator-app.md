@@ -878,21 +878,21 @@ window with `?edopts=all` (or a comma list of names) on the operator page (`wind
 that switch off for the window (the off path of a switch shipped on, e.g. `?edopts=-editLayer`); no real window passes
 it.
 
-| switch                 | where                                      | item   | value   | off (0.15.0)                                                        |
-| ---------------------- | ------------------------------------------ | ------ | ------- | ------------------------------------------------------------------- |
-| `SLIDER_FIELDS_ON`     | operator `views/editor/editorOptions.ts`   | EO-1   | on      | number fields for rotation, opacity, corner radius, stroke width    |
-| `OPTIONS_PANEL_ON`     | operator `views/editor/editorOptions.ts`   | EO-2   | on      | the 0.15.0 section list                                             |
-| `SHADOW_ANGLE_ON`      | operator `views/editor/editorOptions.ts`   | EO-3   | on      | four direction chips                                                |
-| `THEME_RESET_ON`       | operator `views/editor/editorOptions.ts`   | EO-4   | on      | slide-level Reset to theme only                                     |
-| `MULTI_PANEL_ON`       | operator `views/editor/editorOptions.ts`   | EO-5   | on      | the selection box view only                                         |
-| `KIND_RULES_ON`        | operator `views/editor/editorOptions.ts`   | EO-6   | on      | rotation on tables, glow/soft edge on lines, disabled locked fields |
-| `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts`   | EO-7   | on      | clipped alpha field, cut tile label, no per-selection spacing/lang  |
-| `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`   | EO-8   | on      | separate Bend and contrast menus; WordArt in Insert                 |
-| `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | on      | paint pills as 0.15.0                                               |
-| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1   | on      | every edit redraws the whole objects layer                          |
-| `GRID_BATCH_ON`        | operator `views/editor/editorOptions.ts`   | EP-2   | **off** | the chart grid writes the store once a keystroke                    |
-| `EDITOR_CSS_LAZY_ON`   | (removed in 0.16.0: no measured gain)      | EP-3   | removed | editor-tools CSS in the entry CSS (right after styles.css)          |
-| `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | on      | scratch canvases dropped without `width = 0`                        |
+| switch                 | where                                    | item | value   | off (0.15.0)                                                        |
+| ---------------------- | ---------------------------------------- | ---- | ------- | ------------------------------------------------------------------- |
+| `SLIDER_FIELDS_ON`     | operator `views/editor/editorOptions.ts` | EO-1 | on      | number fields for rotation, opacity, corner radius, stroke width    |
+| `OPTIONS_PANEL_ON`     | operator `views/editor/editorOptions.ts` | EO-2 | on      | the 0.15.0 section list                                             |
+| `SHADOW_ANGLE_ON`      | operator `views/editor/editorOptions.ts` | EO-3 | on      | four direction chips                                                |
+| `THEME_RESET_ON`       | operator `views/editor/editorOptions.ts` | EO-4 | on      | slide-level Reset to theme only                                     |
+| `MULTI_PANEL_ON`       | operator `views/editor/editorOptions.ts` | EO-5 | on      | the selection box view only                                         |
+| `KIND_RULES_ON`        | operator `views/editor/editorOptions.ts` | EO-6 | on      | rotation on tables, glow/soft edge on lines, disabled locked fields |
+| `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts` | EO-7 | on      | clipped alpha field, cut tile label, no per-selection spacing/lang  |
+| `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts` | EO-8 | on      | separate Bend and contrast menus; WordArt in Insert                 |
+| `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts` | EO-9 | on      | paint pills as 0.15.0                                               |
+| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts` | EP-1 | on      | every edit redraws the whole objects layer                          |
+| `GRID_BATCH_ON`        | operator `views/editor/editorOptions.ts` | EP-2 | **off** | the chart grid writes the store once a keystroke                    |
+| `EDITOR_CSS_LAZY_ON`   | (removed in 0.16.0: no measured gain)    | EP-3 | removed | editor-tools CSS in the entry CSS (right after styles.css)          |
+| `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`             | EP-4 | on      | scratch canvases dropped without `width = 0`                        |
 
 0.16.0 ships EO-1 to EO-9 on (owner 2026-12-21: `OPTIONS_PANEL_ON` and `THEME_RESET_ON` after the six Look cuts, the
 others as the track recommended); `EDIT_LAYER_ON` ships on after its close-016 rebuild (owner 2026-12-21: on only if
