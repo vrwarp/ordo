@@ -190,3 +190,10 @@ export function inLookOf(slides: readonly Slide[], from: Presentation, to: Prese
   const now = lookOf(to);
   return slides.map((s) => dress(s, was, now));
 }
+
+/** A slide as its own deck shows it: the background it takes from that deck goes with it to another one. */
+export function withItsBackground(s: Slide, deck: Pick<Presentation, 'backgroundMediaId'>): Slide {
+  return s.backgroundMediaId || !deck.backgroundMediaId
+    ? s
+    : { ...s, backgroundMediaId: deck.backgroundMediaId };
+}

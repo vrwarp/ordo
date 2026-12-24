@@ -13,7 +13,7 @@ import { toast } from '../../state/toasts.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { pasteSlides } from './ops/clipboard.ts';
-import { applyDeckLook, inLookOf, LOOK_PRESETS, lookOf } from './ops/deckLook.ts';
+import { applyDeckLook, inLookOf, withItsBackground, LOOK_PRESETS, lookOf } from './ops/deckLook.ts';
 import { addLayoutSlide, type LayoutId, LAYOUTS, layoutSlide } from './ops/layouts.ts';
 
 /** What each layout looks like, with words in it, for its tile. */
@@ -226,7 +226,9 @@ export function SlideFinder({ p, onClose }: { p: Presentation; onClose: () => vo
     let ids: string[] = [];
     let full = false;
     change((d) => {
-      const slides = picked.flatMap((h) => (ours ? inLookOf([h.slide], h.deck, d) : [h.slide]));
+      const slides = picked.flatMap((h) =>
+        ours ? inLookOf([h.slide], h.deck, d) : [withItsBackground(h.slide, h.deck)],
+      );
       const r = pasteSlides(d, useEditor.getState().slideId, slides);
       ids = r.ids;
       full = !!r.full;
