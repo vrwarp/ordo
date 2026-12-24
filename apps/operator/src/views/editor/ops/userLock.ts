@@ -1,0 +1,156 @@
+import type { Presentation, Slide, SlideObject } from '@ordo/domain';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
+
+/*
+ * The user's object lock (follow-up 0.17.0, docs/design/followup-0.17.0.md "Data change", items 1 and 2): Lock
+ * (`lock: 'all'`) and Lock position only (`'position'`), stored on the object. Not the live lock of a presentation on
+ * air (`lockedWrite.ts`), and not `locked`, the content mark on imported art (move, resize, delete and z-order only),
+ * which stays separate: an object can carry both. Pure: every reader takes its switches as an injected default.
+ */
+
+/** The effective user lock of an object: Lock, Lock position only, or none (undefined). */
+export type UserLock = 'all' | 'position';
+
+/** What a `change()` may pass by a lock: the Background controls, whole-slide operations, deck-wide commands. */
+export type LockExempt = 'background' | 'slide' | 'deck';
+
+/** The guard's words (the toast), one place. */
+export const LOCK_REFUSAL = 'Locked. Unlock it to change it.';
+
+type LockFields = Pick<SlideObject, 'lock' | 'origin'>;
+
+/**
+ * The effective lock of `o`: its stored `lock`, and an imported background (`origin.role 'bg'`) with none is locked
+ * (`'all'`), so decks imported before 0.17.0 are covered and no importer writes the field. `'none'` is an unlocked
+ * background. With OBJECT_LOCK_ON off: none for every object (no `lock` is read).
+ */
+export function userLockOf(
+  o: LockFields,
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
+): UserLock | undefined {
+  if (!tools.objectLock) return undefined;
+  if (o.lock === 'all' || o.lock === 'position') return o.lock;
+  if (o.lock === undefined && o.origin?.role === 'bg') return 'all';
+  return undefined;
+}
+
+/**
+ * Whether `o` is a fixed background (item 1, BG_FIXED_ON): an imported background the canvas does not hit and no path
+ * selects, changed only through the Background controls. Every role 'bg' object counts, whatever its type and
+ * whatever `locked` says; with OBJECT_LOCK_ON on, only while its effective lock is `'all'` (an unlocked background,
+ * `'none'`, or a position-only one behaves as an ordinary object). With BG_FIXED_ON off: never (0.16.1).
+ */
+export function fixedBackground(
+  o: LockFields,
+  tools: Pick<EditorTools018, 'bgFixed' | 'objectLock'> = tools018Of(),
+): boolean {
+  if (!tools.bgFixed || o.origin?.role !== 'bg') return false;
+  return tools.objectLock ? userLockOf(o, tools) === 'all' : true;
+}
+
+/** Structural equality of two JSON-like values; a key whose value is undefined counts as absent, and `skip` is ignored at the top. */
+function same(a: unknown, b: unknown, skip?: string): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => same(v, b[i]));
+  }
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  const keys = (r: Record<string, unknown>) => Object.keys(r).filter((k) => k !== skip && r[k] !== undefined);
+  const ka = keys(ra);
+  if (ka.length !== keys(rb).length) return false;
+  return ka.every((k) => same(ra[k], rb[k]));
+}
+
+const flips = (o: SlideObject): [boolean, boolean] =>
+  'flipH' in o || 'flipV' in o
+    ? [!!(o as { flipH?: boolean }).flipH, !!(o as { flipV?: boolean }).flipV]
+    : [false, false];
+
+/** Whether `o`'s box, rotation (in the box) and flips are as they were in `prev`. */
+function samePlace(prev: SlideObject, o: SlideObject): boolean {
+  const [h0, v0] = flips(prev);
+  const [h1, v1] = flips(o);
+  return same(prev.box, o.box) && h0 === h1 && v0 === v1;
+}
+
+/** The ids below `id` in `objects` that are also in `common`: its place in the stack among the objects kept. */
+function below(objects: readonly SlideObject[], id: string, common: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  for (const o of objects) {
+    if (o.id === id) break;
+    if (common.has(o.id)) out.add(o.id);
+  }
+  return out;
+}
+
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && [...a].every((x) => b.has(x));
+
+function slidesById(p: Presentation): Map<string, Slide> {
+  const out = new Map<string, Slide>();
+  for (const sec of p.sections) for (const s of sec.slides) if (!out.has(s.id)) out.set(s.id, s);
+  return out;
+}
+
+/** Whether a change of `prev` to `next` (a slide, by id; undefined when it is gone) breaks a lock of `prev`. */
+function slideBreaks(
+  prev: Slide,
+  next: Slide | undefined,
+  exempt: LockExempt | undefined,
+  tools: Pick<EditorTools018, 'objectLock'>,
+): boolean {
+  if (prev === next) return false;
+  const after = new Map<string, SlideObject>();
+  for (const o of next?.objects ?? []) if (!after.has(o.id)) after.set(o.id, o);
+  let common: Set<string> | undefined;
+  for (const o of prev.objects) {
+    const lock = userLockOf(o, tools);
+    if (!lock) continue;
+    // The Background controls change, replace and remove an imported background; nothing else they pass.
+    if (exempt === 'background' && o.origin?.role === 'bg') continue;
+    const now = after.get(o.id);
+    if (!now) return true; // deleted (or its slide)
+    if (lock === 'position') {
+      if (!samePlace(o, now)) return true;
+      continue;
+    }
+    // 'all': the object as it was, `lock` itself aside (locking and unlocking change only that) ...
+    if (!same(o, now, 'lock')) return true;
+    // ... and in the same place in the stack among the objects there before and after (no Bring forward or Send
+    // backward; objects added or removed around it do not move it).
+    common ??= new Set(prev.objects.filter((x) => after.has(x.id)).map((x) => x.id));
+    if (!sameSet(below(prev.objects, o.id, common), below(next?.objects ?? [], o.id, common))) return true;
+  }
+  return false;
+}
+
+/**
+ * The change guard (item 2), the single backstop `change()` runs after `fileFormGuard`: LOCK_REFUSAL when `next`
+ * changes a locked object of `prev`, else undefined. Per slide (by id; object ids repeat across slides), for every
+ * object with an effective lock before the change:
+ * - `'all'`: still present, deep-equal (`lock` aside) and in the same place in the stack among the kept objects;
+ * - `'position'`: still present, with the same box (rotation included) and flips; content and z-order are free.
+ *
+ * The lock before the change governs, so a lock or an unlock alone (only `lock` changes) always passes, and an
+ * unlock with a move in one change does not. `exempt`: `'background'` passes role 'bg' objects (the Background
+ * controls), `'slide'` (whole-slide operations) and `'deck'` (deck-wide commands) pass everything. Slides added,
+ * duplicated or reordered break nothing; a slide removed with a locked object needs `'slide'`. Costs one walk of
+ * the changed slides; nothing with OBJECT_LOCK_ON off.
+ */
+export function lockGuard(
+  prev: Presentation | undefined,
+  next: Presentation,
+  exempt?: LockExempt,
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
+): string | undefined {
+  if (!tools.objectLock || !prev || prev === next || exempt === 'slide' || exempt === 'deck')
+    return undefined;
+  const after = slidesById(next);
+  for (const [id, slide] of slidesById(prev)) {
+    if (slideBreaks(slide, after.get(id), exempt, tools)) return LOCK_REFUSAL;
+  }
+  return undefined;
+}

@@ -1,0 +1,641 @@
+/**
+ * Follow-up 0.17.0 (docs/design/followup-0.17.0.md, "Data change", items 1 and 2): the pure lock helpers of
+ * `ops/userLock.ts`. `userLockOf` reads the user's lock (`lock`, with an imported background locked when it has
+ * none), `fixedBackground` names the backgrounds the canvas does not hit (BG_FIXED_ON), and `lockGuard` is the single
+ * backstop `change()` runs (OBJECT_LOCK_ON). Every case injects its switches; the build's own are pinned last.
+ */
+import { Presentation, type SlideObject, type TextObject } from '@ordo/domain';
+import { describe, expect, it } from 'vitest';
+import { BG_FIXED_ON, OBJECT_LOCK_ON } from '../src/views/editor/editorTools018.ts';
+import {
+  fixedBackground,
+  LOCK_REFUSAL,
+  type LockExempt,
+  lockGuard,
+  userLockOf,
+} from '../src/views/editor/ops/userLock.ts';
+
+const white = { r: 255, g: 255, b: 255, a: 1 };
+const red = { r: 255, g: 0, b: 0, a: 1 };
+const LOCKS = [undefined, 'all', 'position', 'none'] as const;
+const ON = { objectLock: true, bgFixed: true };
+const OFF = { objectLock: false, bgFixed: false };
+
+const box = (x = 100, y = 100, w = 400, h = 200, rotation = 0) => ({ x, y, w, h, rotation });
+
+function text(id: string, extra: Record<string, unknown> = {}): SlideObject {
+  return {
+    id,
+    type: 'text',
+    box: box(),
+    text: 'Words',
+    opacity: 1,
+    style: {
+      fontFamily: 'Inter',
+      fontWeight: 400,
+      fontStyle: 'normal',
+      fontSizePx: 40,
+      color: white,
+      align: 'center',
+      valign: 'middle',
+      lineHeight: 1.2,
+      letterSpacing: 0,
+      padding: 0,
+    },
+    ...extra,
+  } as SlideObject;
+}
+
+function shape(id: string, extra: Record<string, unknown> = {}): SlideObject {
+  return {
+    id,
+    type: 'shape',
+    box: box(),
+    shape: 'rect',
+    fill: red,
+    opacity: 1,
+    radius: 0,
+    ...extra,
+  } as SlideObject;
+}
+
+function image(id: string, extra: Record<string, unknown> = {}): SlideObject {
+  return {
+    id,
+    type: 'image',
+    box: box(),
+    mediaId: 'm1',
+    fit: 'contain',
+    opacity: 1,
+    radius: 0,
+    ...extra,
+  } as SlideObject;
+}
+
+const bg = { src: 'pptx', role: 'bg' } as const;
+
+/** One deck of the given slides (each an id and its objects). */
+function deck(...slides: [string, SlideObject[]][]): Presentation {
+  return Presentation.parse({
+    id: 'deck',
+    title: 'Deck',
+    kind: 'slides',
+    sections: [
+      { id: 'sec', label: 'Main', short: 'M', slides: slides.map(([id, objects]) => ({ id, objects })) },
+    ],
+  });
+}
+
+/** `p` with the objects of slide `slideId` replaced by `fn` of them. */
+function edit(p: Presentation, slideId: string, fn: (objects: SlideObject[]) => SlideObject[]): Presentation {
+  return {
+    ...p,
+    sections: p.sections.map((sec) => ({
+      ...sec,
+      slides: sec.slides.map((s) => (s.id === slideId ? { ...s, objects: fn(s.objects) } : s)),
+    })),
+  };
+}
+
+/** `p` with object `id` of slide `slideId` patched. */
+function patch(
+  p: Presentation,
+  slideId: string,
+  id: string,
+  fn: (o: SlideObject) => SlideObject,
+): Presentation {
+  return edit(p, slideId, (objects) => objects.map((o) => (o.id === id ? fn(o) : o)));
+}
+
+const moved = (o: SlideObject): SlideObject => ({ ...o, box: { ...o.box, x: o.box.x + 10 } });
+
+describe('userLockOf (the table of "Data change")', () => {
+  it('reads each stored value, on a background and not, with OBJECT_LOCK_ON on', () => {
+    const want: Record<string, [string | undefined, string | undefined]> = {
+      // stored lock: [on a role 'bg' object, on any other]
+      undefined: ['all', undefined],
+      all: ['all', 'all'],
+      position: ['position', 'position'],
+      none: [undefined, undefined],
+    };
+    for (const lock of LOCKS) {
+      const [onBg, other] = want[String(lock)] as [string | undefined, string | undefined];
+      for (const make of [text, shape, image]) {
+        expect(userLockOf(make('o', { lock, origin: bg }), ON), `${lock} bg`).toBe(onBg);
+        expect(userLockOf(make('o', { lock }), ON), `${lock}`).toBe(other);
+        expect(
+          userLockOf(make('o', { lock, origin: { src: 'pptx', role: 'body' } }), ON),
+          `${lock} body`,
+        ).toBe(other);
+      }
+    }
+  });
+  it('is none for every object with OBJECT_LOCK_ON off (no `lock` is read)', () => {
+    for (const lock of LOCKS) {
+      for (const origin of [undefined, bg]) {
+        expect(userLockOf(shape('o', { lock, origin }), { objectLock: false })).toBeUndefined();
+        expect(userLockOf(shape('o', { lock, origin }), OFF)).toBeUndefined();
+      }
+    }
+  });
+  it('is independent of `locked`, the content mark on imported art', () => {
+    expect(userLockOf(shape('o', { locked: true }), ON)).toBeUndefined();
+    expect(userLockOf(shape('o', { locked: true, lock: 'position' }), ON)).toBe('position');
+    expect(userLockOf(shape('o', { locked: false, origin: bg }), ON)).toBe('all');
+  });
+});
+
+describe('fixedBackground (item 1)', () => {
+  /** Every role 'bg' kind the importers and `unplace` write. */
+  const KINDS: [string, SlideObject[]][] = [
+    ['solid rect', [shape('bg', { origin: bg })]],
+    [
+      'gradient rect',
+      [
+        shape('bg', {
+          origin: bg,
+          gradient: {
+            kind: 'linear',
+            angle: 90,
+            stops: [
+              { at: 0, color: red },
+              { at: 1, color: white },
+            ],
+          },
+        }),
+      ],
+    ],
+    [
+      'extended-frame pair',
+      [shape('bg1', { origin: bg }), shape('bg2', { origin: bg, box: box(-100, 0, 100, 1080) })],
+    ],
+    [
+      'white rect plus picture',
+      [
+        shape('w', { origin: bg, fill: white }),
+        image('pic', { origin: bg, crop: { l: 0.1, t: 0, r: 0, b: 0 } }),
+      ],
+    ],
+    ['video poster', [image('poster', { origin: bg, play: { mediaId: 'clip' } })]],
+    ['Pro7 backdrop', [shape('bd', { origin: { src: 'pro7', role: 'bg' } })]],
+  ];
+
+  it('with BG_FIXED_ON and OBJECT_LOCK_ON off: every role bg object, whatever `locked` and `lock` say', () => {
+    const tools = { bgFixed: true, objectLock: false };
+    for (const [name, objects] of KINDS) {
+      for (const o of objects) {
+        for (const locked of [undefined, true, false]) {
+          for (const lock of LOCKS) {
+            expect(
+              fixedBackground({ ...o, locked, lock } as SlideObject, tools),
+              `${name} ${locked} ${lock}`,
+            ).toBe(true);
+          }
+        }
+      }
+    }
+  });
+  it('with both on: the role bg objects whose effective lock is all (absent or all), never position or none', () => {
+    for (const [name, objects] of KINDS) {
+      for (const o of objects) {
+        for (const locked of [undefined, true, false]) {
+          const at = (lock: (typeof LOCKS)[number]) =>
+            fixedBackground({ ...o, locked, lock } as SlideObject, ON);
+          expect([at(undefined), at('all'), at('position'), at('none')], `${name} ${locked}`).toEqual([
+            true,
+            true,
+            false,
+            false,
+          ]);
+        }
+      }
+    }
+  });
+  it('with BG_FIXED_ON off: never (a click on the backdrop selects it, as in 0.16.1), whatever OBJECT_LOCK_ON says', () => {
+    for (const objectLock of [false, true]) {
+      for (const [, objects] of KINDS) {
+        for (const o of objects) {
+          for (const lock of LOCKS) {
+            expect(fixedBackground({ ...o, lock } as SlideObject, { bgFixed: false, objectLock })).toBe(
+              false,
+            );
+          }
+        }
+      }
+    }
+  });
+  it('is never true for an object that is not a background, locked or not', () => {
+    for (const tools of [ON, { bgFixed: true, objectLock: false }]) {
+      for (const lock of LOCKS) {
+        for (const o of [
+          shape('s', { lock }),
+          shape('s', { lock, locked: true, origin: { src: 'pptx', role: 'decor' } }),
+          image('i', { lock, origin: { src: 'pptx', role: 'picture' } }),
+          text('t', { lock, origin: { src: 'pptx', role: 'title' } }),
+        ]) {
+          expect(fixedBackground(o, tools)).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe('lockGuard (item 2, the change guard)', () => {
+  const base = (lock?: 'all' | 'position' | 'none', extra: Record<string, unknown> = {}) =>
+    deck(['s1', [shape('under'), text('L', { lock, ...extra }), shape('over', { box: box(600, 100) })]]);
+
+  describe("refused for 'all'", () => {
+    const p = base('all');
+    const cases: [string, Presentation][] = [
+      ['box', patch(p, 's1', 'L', moved)],
+      ['rotation', patch(p, 's1', 'L', (o) => ({ ...o, box: { ...o.box, rotation: 15 } }))],
+      ['text', patch(p, 's1', 'L', (o) => ({ ...o, text: 'Other' }) as SlideObject)],
+      [
+        'runs',
+        patch(
+          p,
+          's1',
+          'L',
+          (o) => ({ ...(o as TextObject), runs: [{ start: 0, end: 5, fontWeight: 700 }] }) as TextObject,
+        ),
+      ],
+      [
+        'style',
+        patch(
+          p,
+          's1',
+          'L',
+          (o) => ({ ...o, style: { ...(o as { style: object }).style, fontSizePx: 60 } }) as SlideObject,
+        ),
+      ],
+      [
+        'fill',
+        patch(
+          p,
+          's1',
+          'L',
+          (o) =>
+            ({
+              ...o,
+              style: { ...(o as { style: object }).style, fill: { color: red, radius: 0 } },
+            }) as SlideObject,
+        ),
+      ],
+      [
+        'effects',
+        patch(
+          p,
+          's1',
+          'L',
+          (o) =>
+            ({
+              ...o,
+              style: { ...(o as { style: object }).style, shadow: { dx: 2, dy: 2, blur: 4, color: red } },
+            }) as SlideObject,
+        ),
+      ],
+      ['opacity', patch(p, 's1', 'L', (o) => ({ ...o, opacity: 0.5 }))],
+      ['delete', edit(p, 's1', (objects) => objects.filter((o) => o.id !== 'L'))],
+      ['bring forward', edit(p, 's1', ([a, l, b]) => [a, b, l] as SlideObject[])],
+      ['send backward', edit(p, 's1', ([a, l, b]) => [l, a, b] as SlideObject[])],
+      ['delete of its slide', deck(['s2', []])],
+    ];
+    for (const [name, after] of cases) {
+      it(name, () => {
+        expect(lockGuard(p, after, undefined, ON)).toBe(LOCK_REFUSAL);
+      });
+    }
+    it('a shape: fill, outline and flip', () => {
+      const q = deck(['s1', [shape('L', { lock: 'all' })]]);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'L', (o) => ({ ...o, fill: white })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'L', (o) => ({ ...o, stroke: { width: 2, color: white } })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'L', (o) => ({ ...o, flipH: true })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+    });
+    it('an imported background with no `lock` is locked: moving or recolouring it is refused', () => {
+      const q = deck(['s1', [shape('bg', { origin: bg }), text('t')]]);
+      expect(lockGuard(q, patch(q, 's1', 'bg', moved), undefined, ON)).toBe(LOCK_REFUSAL);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'bg', (o) => ({ ...o, fill: white })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+    });
+    it('unlocking and moving in one change is refused: the lock before the change governs', () => {
+      expect(
+        lockGuard(
+          p,
+          patch(p, 's1', 'L', (o) => moved({ ...o, lock: undefined })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+    });
+  });
+
+  describe("for 'position'", () => {
+    const p = base('position');
+    const refused: [string, Presentation][] = [
+      ['box', patch(p, 's1', 'L', moved)],
+      ['resize', patch(p, 's1', 'L', (o) => ({ ...o, box: { ...o.box, w: 10 } }))],
+      ['rotation', patch(p, 's1', 'L', (o) => ({ ...o, box: { ...o.box, rotation: 90 } }))],
+      ['delete', edit(p, 's1', (objects) => objects.filter((o) => o.id !== 'L'))],
+    ];
+    for (const [name, after] of refused) {
+      it(`refuses ${name}`, () => {
+        expect(lockGuard(p, after, undefined, ON)).toBe(LOCK_REFUSAL);
+      });
+    }
+    it('refuses flips', () => {
+      const q = deck([
+        's1',
+        [image('L', { lock: 'position' }), shape('S', { lock: 'position', flipV: true })],
+      ]);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'L', (o) => ({ ...o, flipH: true })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'L', (o) => ({ ...o, flipV: true })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'S', (o) => ({ ...o, flipV: undefined })),
+          undefined,
+          ON,
+        ),
+      ).toBe(LOCK_REFUSAL);
+    });
+    const allowed: [string, Presentation][] = [
+      ['text', patch(p, 's1', 'L', (o) => ({ ...o, text: 'Other' }) as SlideObject)],
+      [
+        'runs',
+        patch(
+          p,
+          's1',
+          'L',
+          (o) => ({ ...(o as TextObject), runs: [{ start: 0, end: 5, fontStyle: 'italic' }] }) as TextObject,
+        ),
+      ],
+      [
+        'style',
+        patch(
+          p,
+          's1',
+          'L',
+          (o) => ({ ...o, style: { ...(o as { style: object }).style, color: red } }) as SlideObject,
+        ),
+      ],
+      ['opacity', patch(p, 's1', 'L', (o) => ({ ...o, opacity: 0.4 }))],
+      ['bring forward', edit(p, 's1', ([a, l, b]) => [a, b, l] as SlideObject[])],
+      ['send backward', edit(p, 's1', ([a, l, b]) => [l, a, b] as SlideObject[])],
+    ];
+    for (const [name, after] of allowed) {
+      it(`allows ${name}`, () => {
+        expect(lockGuard(p, after, undefined, ON)).toBeUndefined();
+      });
+    }
+    it('allows a picture crop and replace inside the box', () => {
+      const q = deck(['s1', [image('L', { lock: 'position' })]]);
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'L', (o) => ({ ...o, crop: { l: 0.2, t: 0, r: 0, b: 0 } })),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      expect(
+        lockGuard(
+          q,
+          patch(q, 's1', 'L', (o) => ({ ...o, mediaId: 'm2' }) as SlideObject),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('allowed', () => {
+    it('the lock and unlock themselves (they change only `lock`)', () => {
+      const p = base();
+      expect(
+        lockGuard(
+          p,
+          patch(p, 's1', 'L', (o) => ({ ...o, lock: 'all' })),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      expect(
+        lockGuard(
+          p,
+          patch(p, 's1', 'L', (o) => ({ ...o, lock: 'position' })),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      const all = base('all');
+      expect(
+        lockGuard(
+          all,
+          patch(all, 's1', 'L', ({ lock: _, ...o }) => o as SlideObject),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      expect(
+        lockGuard(
+          all,
+          patch(all, 's1', 'L', (o) => ({ ...o, lock: 'position' })),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      const pos = base('position');
+      expect(
+        lockGuard(
+          pos,
+          patch(pos, 's1', 'L', (o) => ({ ...o, lock: 'all' })),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      // Unlock background: 'none' on a role bg object.
+      const q = deck(['s1', [shape('bg', { origin: bg }), image('pic', { origin: bg })]]);
+      const unlocked = edit(q, 's1', (objects) => objects.map((o) => ({ ...o, lock: 'none' as const })));
+      expect(lockGuard(q, unlocked, undefined, ON)).toBeUndefined();
+      // And once unlocked it is an ordinary object.
+      expect(lockGuard(unlocked, patch(unlocked, 's1', 'bg', moved), undefined, ON)).toBeUndefined();
+    });
+    it("'background': the Background controls change role bg objects, not other locked ones", () => {
+      const q = deck([
+        's1',
+        [shape('bg', { origin: bg }), image('pic', { origin: bg }), text('L', { lock: 'all' })],
+      ]);
+      const recoloured = patch(q, 's1', 'bg', (o) => ({ ...o, fill: white }));
+      expect(lockGuard(q, recoloured, 'background', ON)).toBeUndefined();
+      const removed = edit(q, 's1', (objects) => objects.filter((o) => o.origin?.role !== 'bg'));
+      expect(lockGuard(q, removed, 'background', ON)).toBeUndefined();
+      expect(lockGuard(q, patch(q, 's1', 'L', moved), 'background', ON)).toBe(LOCK_REFUSAL);
+      // A locked object that is not a background stays guarded even when its slide's background changes with it.
+      expect(lockGuard(q, patch(recoloured, 's1', 'L', moved), 'background', ON)).toBe(LOCK_REFUSAL);
+    });
+    it("'slide' and 'deck': whole-slide and deck-wide operations change anything", () => {
+      const p = base('all');
+      const changes = [
+        deck(['s2', []]),
+        edit(p, 's1', () => [text('L', { lock: 'all', text: 'Re-imported' })]),
+        patch(
+          p,
+          's1',
+          'L',
+          (o) => ({ ...o, style: { ...(o as { style: object }).style, fontFamily: 'Other' } }) as SlideObject,
+        ),
+      ];
+      for (const exempt of ['slide', 'deck'] satisfies LockExempt[]) {
+        for (const after of changes) expect(lockGuard(p, after, exempt, ON)).toBeUndefined();
+      }
+    });
+    it('whole-slide moves without an exemption: reordering, duplicating and adding slides', () => {
+      const p = deck(['s1', [text('L', { lock: 'all' })]], ['s2', []]);
+      const reordered = deck(['s2', []], ['s1', [text('L', { lock: 'all' })]]);
+      expect(lockGuard(p, reordered, undefined, ON)).toBeUndefined();
+      const dup = deck(
+        ['s1', [text('L', { lock: 'all' })]],
+        ['s1b', [text('L', { lock: 'all' })]],
+        ['s2', []],
+      );
+      expect(lockGuard(p, dup, undefined, ON)).toBeUndefined();
+    });
+  });
+
+  describe('never refused', () => {
+    it('unlocked objects: any change, delete or reorder', () => {
+      const p = base('all');
+      expect(lockGuard(p, patch(p, 's1', 'over', moved), undefined, ON)).toBeUndefined();
+      expect(
+        lockGuard(
+          p,
+          patch(p, 's1', 'under', (o) => ({ ...o, fill: white })),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      expect(
+        lockGuard(
+          p,
+          edit(p, 's1', (objects) => objects.filter((o) => o.id !== 'over')),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      // Objects added above or below a locked one leave its place among the others as it was.
+      expect(
+        lockGuard(
+          p,
+          edit(p, 's1', (objects) => [shape('new'), ...objects]),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      expect(
+        lockGuard(
+          p,
+          edit(p, 's1', (objects) => [...objects, shape('new2')]),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+      // Two unlocked objects below it swapping places do not move it.
+      const q = deck(['s1', [shape('a'), shape('b'), text('L', { lock: 'all' })]]);
+      expect(
+        lockGuard(
+          q,
+          edit(q, 's1', ([a, b, l]) => [b, a, l] as SlideObject[]),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+    });
+    it('an id that repeats on another slide is guarded on its own slide only', () => {
+      const p = deck(['s1', [text('L', { lock: 'all' })]], ['s2', [text('L')]]);
+      expect(lockGuard(p, patch(p, 's2', 'L', moved), undefined, ON)).toBeUndefined();
+      expect(lockGuard(p, patch(p, 's1', 'L', moved), undefined, ON)).toBe(LOCK_REFUSAL);
+    });
+    it('`locked` alone (the content mark) is not the guard’s business', () => {
+      const p = deck(['s1', [shape('art', { locked: true })]]);
+      expect(
+        lockGuard(
+          p,
+          patch(p, 's1', 'art', (o) => ({ ...o, fill: white })),
+          undefined,
+          ON,
+        ),
+      ).toBeUndefined();
+    });
+    it('no deck before, or the same deck', () => {
+      const p = base('all');
+      expect(lockGuard(undefined, p, undefined, ON)).toBeUndefined();
+      expect(lockGuard(p, p, undefined, ON)).toBeUndefined();
+    });
+    it('with OBJECT_LOCK_ON off: nothing, whatever `lock` says (0.16.1)', () => {
+      for (const lock of LOCKS) {
+        const p = base(lock);
+        for (const after of [
+          patch(p, 's1', 'L', moved),
+          edit(p, 's1', (objects) => objects.filter((o) => o.id !== 'L')),
+          deck(['s2', []]),
+        ]) {
+          expect(lockGuard(p, after, undefined, { objectLock: false })).toBeUndefined();
+        }
+      }
+      const q = deck(['s1', [shape('bg', { origin: bg })]]);
+      expect(lockGuard(q, patch(q, 's1', 'bg', moved), undefined, OFF)).toBeUndefined();
+    });
+  });
+});
+
+describe("the build's switches", () => {
+  it('are the injected defaults of every helper', () => {
+    const locked = shape('o', { lock: 'all' });
+    const backdrop = shape('bg', { origin: bg });
+    expect(userLockOf(locked)).toBe(OBJECT_LOCK_ON ? 'all' : undefined);
+    expect(fixedBackground(backdrop)).toBe(BG_FIXED_ON);
+    const p = deck(['s1', [locked]]);
+    expect(lockGuard(p, patch(p, 's1', 'o', moved))).toBe(OBJECT_LOCK_ON ? LOCK_REFUSAL : undefined);
+  });
+});

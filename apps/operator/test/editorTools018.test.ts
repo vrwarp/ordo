@@ -19,6 +19,8 @@ const FIELDS: [keyof sw.EditorTools018, boolean][] = [
   ['groupCmd', sw.GROUP_CMD_ON],
   ['groupInside', sw.GROUP_INSIDE_ON],
   ['groupScale', sw.GROUP_SCALE_ON],
+  ['bgFixed', sw.BG_FIXED_ON],
+  ['objectLock', sw.OBJECT_LOCK_ON],
 ];
 
 describe('0.18 editor switches', () => {
@@ -40,5 +42,8 @@ describe('0.18 editor switches', () => {
     // The 0.15.0 fields are untouched by the 0.18 ones.
     expect(t.charts).toBe(toolsOf().charts);
     expect(t.insert).toBe(toolsOf().insert);
+  });
+  it('the follow-up 0.17.0 lock switches ship off until their items land (BG_FIXED_ON, OBJECT_LOCK_ON)', () => {
+    expect([sw.BG_FIXED_ON, sw.OBJECT_LOCK_ON]).toEqual([false, false]);
   });
 });
