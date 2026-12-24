@@ -248,9 +248,33 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   await previewShown(page);
   await layer(page, 'Particles');
   await mixer(page).getByRole('button', { name: 'No particles' }).click();
+  // The X, Cancel and Escape all ask, in a dialog on top of the mixer that takes the clicks.
+  const own = page.getByRole('dialog', { name: 'Make your own background' });
+  const question = page.getByRole('dialog', { name: 'Leave without keeping this mix?' });
+  await own.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(question).toBeVisible();
+  await expect(question.getByRole('button', { name: 'Keep mixing' })).toBeFocused();
+  await page.screenshot({ path: test.info().outputPath('leave.png') });
+  await question.getByRole('button', { name: 'Keep mixing' }).click();
+  await expect(question).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(mixer(page).getByRole('alert')).toHaveText('Leave without keeping this mix?');
-  await mixer(page).getByRole('button', { name: 'Keep mixing' }).click();
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(mixer(page).getByRole('button', { name: /^Particles/ })).toBeVisible();
+  await own.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Leave without keeping' }).click();
+  await expect(own).toHaveCount(0);
+  await page.getByRole('button', { name: 'Make your own', exact: true }).click();
+  await previewShown(page);
+  // As it was opened there is nothing to lose: the X closes it at once.
+  await own.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(own).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+  await page.getByRole('button', { name: 'Make your own', exact: true }).click();
+  await previewShown(page);
+  await layer(page, 'Particles');
+  await mixer(page).getByRole('button', { name: 'No particles' }).click();
   await layer(page, 'Pattern');
   await mixer(page).getByRole('button', { name: 'Rings on water', exact: true }).click();
   await mixer(page).getByLabel('How it blends').selectOption({ label: 'Screen' });

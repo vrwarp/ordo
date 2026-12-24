@@ -150,7 +150,6 @@ export default function GeneratedMixer(props: {
   }, [layer]);
 
   const change = (next: GeneratedSpec, tag?: string) => {
-    setLeaving(false);
     setHistory((h) => ({
       spec: asOwn(next, start),
       before: tag && tag === h.tag ? h.before : [...h.before, h.spec].slice(-UNDO_STEPS),
@@ -170,12 +169,17 @@ export default function GeneratedMixer(props: {
   /** As it was opened: using it uses the library's item, and there is nothing new to name. */
   const asIs = start.from !== 'new' && !changed;
   const name = asIs ? start.name : (typed ?? suggestedName(spec, start, names));
-  /** Closes, after a question when a mix would be lost. */
+  /** Closes, after a question when a mix would be lost (one that is being made is in the library soon: `use`). */
   const leave = () => {
-    if (busy) return;
-    if (changed) setLeaving(true);
-    else props.onClose();
+    if (busy || !changed) props.onClose();
+    else setLeaving(true);
   };
+  const stay = () => setLeaving(false);
+  // Not `autoFocus`: this dialog holds the focus until the question's own is up (`registerModal`).
+  const stayButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (leaving) stayButton.current?.focus();
+  }, [leaving]);
 
   const use = async () => {
     setBusy('drawing');
@@ -439,19 +443,7 @@ export default function GeneratedMixer(props: {
   );
 
   const still = motion?.moving === false ? movesNote({ generated: spec }, motion) : undefined;
-  const footer = leaving ? (
-    <>
-      <span className="grow" role="alert" style={{ alignSelf: 'center' }}>
-        Leave without keeping this mix?
-      </span>
-      <button type="button" onClick={() => setLeaving(false)}>
-        Keep mixing
-      </button>
-      <button type="button" className="danger" onClick={props.onClose}>
-        Leave
-      </button>
-    </>
-  ) : (
+  const footer = (
     <>
       {changed && start.from !== 'new' && (
         <button type="button" className="ghost" disabled={!!busy} onClick={() => change(start.spec)}>
@@ -467,7 +459,7 @@ export default function GeneratedMixer(props: {
           <input value={name} maxLength={80} disabled={!!busy} onChange={(e) => setTyped(e.target.value)} />
         </label>
       )}
-      <button type="button" disabled={!!busy} onClick={leave}>
+      <button type="button" onClick={leave}>
         Cancel
       </button>
       <button type="button" className="primary" disabled={!!busy} onClick={() => void use()}>
@@ -476,14 +468,38 @@ export default function GeneratedMixer(props: {
     </>
   );
   const dialog = (
-    <Dialog
-      title={asIs ? start.name : start.from === 'new' ? 'Make your own background' : `Adjust ${start.name}`}
-      width={1180}
-      onClose={leave}
-      footer={footer}
-    >
-      {body}
-    </Dialog>
+    <>
+      <Dialog
+        title={asIs ? start.name : start.from === 'new' ? 'Make your own background' : `Adjust ${start.name}`}
+        width={1180}
+        onClose={leave}
+        footer={footer}
+      >
+        {body}
+      </Dialog>
+      {leaving && (
+        // Here and not with `confirmDialog`: that one is drawn in the page, behind this dialog.
+        <Dialog
+          title="Leave without keeping this mix?"
+          width={440}
+          onClose={stay}
+          footer={
+            <>
+              <button type="button" ref={stayButton} onClick={stay}>
+                Keep mixing
+              </button>
+              <button type="button" className="danger" onClick={props.onClose}>
+                Leave without keeping
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>
+            What you changed is lost if you leave now. To keep it, go back and press “Use this background”.
+          </p>
+        </Dialog>
+      )}
+    </>
   );
   // Out of the page's fields: a click on a label round the picker would press the picker's first button.
   return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body);
