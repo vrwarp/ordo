@@ -42,7 +42,7 @@ function upsert<T extends { id: string }>(
   return out;
 }
 
-/** The settings keys a `library.delta` carries by value (`phones`: read as `settings.phones?.enabled === true`). */
+/** The settings keys a `library.delta` carries by value (`phones` and `motion`: read as `settings.phones?.enabled === true`). */
 export const SETTINGS_KEYS = [
   'general',
   'looks',
@@ -51,6 +51,7 @@ export const SETTINGS_KEYS = [
   'keymap',
   'surfaces',
   'phones',
+  'motion',
 ] as const;
 
 /**

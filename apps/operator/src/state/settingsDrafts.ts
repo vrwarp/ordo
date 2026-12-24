@@ -29,6 +29,7 @@ const DEFAULT_PAGE: Record<keyof Settings, string> = {
   surfaces: 'messages',
   general: 'general',
   phones: 'pins',
+  motion: 'general',
 };
 
 const PAGE_LABELS: Record<string, string> = {

@@ -9,6 +9,7 @@ import {
   type LiveState,
   type Media,
   MediaTrim,
+  GeneratedSpec,
   MidiTrigger,
   newId,
   type Output,
@@ -125,6 +126,16 @@ const MediaPatch = z
       .optional(),
   })
   .strict();
+/** The field "generated" of an upload: a `GeneratedSpec` as JSON. */
+function generatedField(text: string): GeneratedSpec {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw badRequest('The field "generated" is not JSON');
+  }
+  return validate(GeneratedSpec, raw, 'generated');
+}
 const MediaTrimPatch = z
   .object({
     trim: MediaTrim.nullable(),
@@ -1275,6 +1286,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       if (!files.length) throw badRequest('No file in the upload (field "file")');
       if (rasters.length && (rasters.length > 1 || files.length > 1))
         throw badRequest('A still picture (field "raster") comes with exactly one file');
+      // The recipe of a generated background comes with its still, so the item never exists without it.
+      const generated = fields.generated === undefined ? undefined : generatedField(fields.generated);
+      if (generated && files.length > 1)
+        throw badRequest('A generated background (field "generated") comes with exactly one file');
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
         const raster = rasters[0];
@@ -1289,6 +1304,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
                   .filter(Boolean)
               : [],
             ...(raster ? { raster } : {}),
+            ...(generated ? { generated } : {}),
           }),
         );
         files[i] = { ...f, path: '' };

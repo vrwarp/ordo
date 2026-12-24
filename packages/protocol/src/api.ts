@@ -13,6 +13,7 @@ import {
   Look,
   type Media,
   Output,
+  MotionSettings,
   PhoneSettings,
   type Playlist,
   type Presentation,
@@ -128,6 +129,8 @@ export type Settings = {
    * (off). This hub always sends it.
    */
   phones?: PhoneSettings;
+  /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.motion?.enabled`). */
+  motion?: MotionSettings;
 };
 export type SettingsKey = keyof Settings;
 
@@ -144,6 +147,7 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
   keymap: KeyMap,
   surfaces: SurfaceSettings.strict(),
   phones: PhoneSettings.strict(),
+  motion: MotionSettings.strict(),
 };
 
 export type RevisionInfo = { rev: number; savedAt: string; savedBy?: string; title: string };
@@ -239,6 +243,8 @@ export type OutputConfigRes = {
   general: General;
   logo?: Media;
   fonts: Font[];
+  /** Generated backgrounds: absent from an older hub, which reads as off. */
+  motion?: MotionSettings;
 };
 
 /**

@@ -1,5 +1,5 @@
 import { readFile, rm, stat, writeFile } from 'node:fs/promises';
-import type { FileRef, Media, MediaTrim } from '@ordo/domain';
+import type { FileRef, GeneratedSpec, Media, MediaTrim } from '@ordo/domain';
 import {
   isSvgMime,
   newId,
@@ -83,6 +83,8 @@ export type IngestOpts = {
   isBackground?: boolean;
   tags?: string[];
   loop?: boolean;
+  /** The picture is the still of a generated background (design/31): its recipe, kept on an image only. */
+  generated?: GeneratedSpec;
   checkExtension?: boolean;
   /**
    * Keep only [startMs, endMs] of a video or audio source (PowerPoint's p14:trim, design/27 §8 "Hub"). It is
@@ -239,6 +241,7 @@ export class MediaService {
       isBackground: opts.isBackground ?? false,
       ...(kind === 'audio' ? { audio: { gainDb: 0 } } : {}),
       ...(trim ? { trim } : {}),
+      ...(kind === 'image' && opts.generated ? { generated: opts.generated } : {}),
     });
     this.lib.emit([{ kind: 'media', id: media.id, rev: media.rev, entity: media }]);
     if (opts.queue !== false) this.queue(media.id);
