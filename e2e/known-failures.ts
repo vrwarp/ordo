@@ -45,16 +45,6 @@ export const KNOWN_FAILURES = {
     added: '2026-12-24',
     decision: DECISION,
   },
-  'arm-l-hook-lost-go': {
-    test: 'arm L: rapid GOs: none lost, the residue against ?picture=off bounded @nightly (both hubs)',
-    file: 'e2e/prerender-arms.ts',
-    check:
-      'the hooked window\'s lost-GO verdict at 1920 ("hook: N lost GOs", "arm L hook pictures: N/13 lost"). ' +
-      "Windows w0-w2, the residues, the hooked window's other checks, arm L 3840 and every other arm still fail",
-    doc: 'docs/handoff-arm-l-hook.md',
-    added: '2026-12-24',
-    decision: DECISION,
-  },
   'prepare-away-gap': {
     test: 'prepares a 3840 target byte for byte as the asset thread does, without blocking the thread that awaits it',
     file: 'apps/output/src/prepare.away.browser.test.ts',

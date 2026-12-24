@@ -26,6 +26,11 @@ class Recorder implements Compositor {
   adopted: [string, boolean][] = [];
   /** Per frame: whether a flip was due when the queued copies were asked for. */
   copyCalls: boolean[] = [];
+  /** Keys whose bitmaps still wait for their GPU copy (`copyWaits`). */
+  waiting = new Set<string>();
+  copyWaits(b: ImageBitmap): boolean {
+    return this.waiting.has((b as unknown as { name: string }).name);
+  }
   draw(_f: FrameInputs): void {}
   adopt(c: StackContent<ImageBitmap>, later?: boolean): void {
     this.adopted.push([c.key, later === true]);
@@ -134,5 +139,47 @@ describe('RenderEngine: no GPU copy of other content while a flip is due (close-
     e.flip(SLIDE, 'B', clock.now + 500, 0, 2);
     e.adopt(content('C'));
     expect(c().adopted).toEqual([['C', false]]);
+  });
+});
+
+describe("RenderEngine: the stand-in's frame does not wait for its cue's picture (PR 76 nightly, arm L hook)", () => {
+  async function standInDue() {
+    const x = await engine();
+    const { e, frames } = x;
+    e.offer(SLIDE, content('old'));
+    e.flip(SLIDE, 'old', 0, 0, 1);
+    frames(2);
+    const si = content('si:9');
+    e.adopt(si);
+    expect(e.offerStandIn(SLIDE, si, 9)).toBe(true);
+    e.flipStandIn(SLIDE, 0);
+    // The cue's picture arrives before the stand-in's frame, and its flip is asked for at once.
+    const pic = content('pic:9');
+    e.adopt(pic);
+    e.offer(SLIDE, pic);
+    e.flip(SLIDE, 'pic:9', 0, 300, 9);
+    return x;
+  }
+
+  it('holds the picture one frame while it waits for its GPU copy: the stand-in is shown first', async () => {
+    const { e, c, frames } = await standInDue();
+    expect(c().adopted.at(-1)).toEqual(['pic:9', true]);
+    c().waiting.add('pic:9');
+    frames();
+    const ls = e.layers[SLIDE]!;
+    expect(ls.liveStack.key, "the stand-in's frame shows the stand-in").toBe('si:9');
+    expect(ls.flipPending, 'the picture flips on a later frame').toBe(true);
+    c().waiting.delete('pic:9'); // copied before the next frame (`copyPending`)
+    frames();
+    expect(ls.liveStack.key).toBe('pic:9');
+    expect(ls.fading, 'over a stand-in that was shown: a fade, as for a picture that comes later').toBe(true);
+  });
+
+  it('flips a picture that needs no copy on the stand-in frame, as a cut (GateFix16)', async () => {
+    const { e, frames } = await standInDue();
+    frames();
+    const ls = e.layers[SLIDE]!;
+    expect(ls.liveStack.key).toBe('pic:9');
+    expect(ls.fading).toBe(false);
   });
 });

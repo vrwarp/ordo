@@ -1,7 +1,38 @@
 # Handoff: arm L's hooked window loses 1 or 2 of 13 GOs on CI
 
-> **Known failure, handed off:** this failure is known and owned by the agent this document is given to.
-> Other agents: do not chase it; it is listed in PR 76's known failures.
+> **Fixed (2026-12-24), pending confirmation on CI's runner.** The lost-GO verdict blocks again: the
+> `arm-l-hook-lost-go` entry and its `knownFailure()` wrapper are removed. The cause and the fix are in "Resolution"
+> below; the rest of this document is the handoff as it was written, kept as the record.
+
+## Resolution
+
+**Cause.** Read from the two failing CI traces of run 51633999719 (`702f8ae6`, both hubs). Every lost GO has the same
+shape, and no GO that was shown has it:
+
+- The give-up asks for the stand-in's flip at +151 to +153 ms.
+- The cue's own picture is held 11 to 12 ms later (+162 to +165 ms), before the stand-in's frame is drawn, and its
+  flip is asked for at once. The first one or two GOs of the window are the ones where the picture lane is free, so
+  the hooked 150 ms decode ends just after the give-up. That is why GO 0 and GO 1 were the ones lost.
+- The stand-in's frame then flipped both (GateFix16: the picture as a cut). Since the copy-hold fix, `copyPending`
+  uploaded the picture on that frame, as "what the due flip shows". On CI's runner an upload holds the render worker
+  30 to 45 ms.
+- The frame ended after the next GO (+180 to +184 ms), and the GO guard (O46) took the whole frame back. Neither the
+  stand-in nor the picture was ever drawn: `unseen`.
+
+A second route to the same loss showed up locally under one CPU hog on 2 pinned CPUs: with the GPU behind, no earlier
+frame had copied the stand-in, so its own flip's frame made the copy (5 of 76 stand-in frames, 11 to 29 ms each).
+
+**Fix.** The frame a stand-in flips on uploads nothing.
+
+- `LayerStack.flipShowsBitmap` is false while a stand-in's flip is pending, so `copyPending` copies neither the
+  stand-in nor the cue's picture on that frame. The stand-in is drawn as it came and copied on a later frame.
+- A real flip due on the same frame, whose content still waits for its GPU copy (`Compositor.copyWaits`), is held one
+  frame (`LayerStack.flipBehindStandIn`, `RenderEngine.tickLayers`). The picture is copied and flips on the next
+  frame, over a stand-in that was shown. A picture that needs no copy still flips on the stand-in's frame as a cut.
+- Tests, red before the fix: `canvas2d.copy-hold.test.ts` (two cases) and `engine.copy-hold.test.ts` (two cases).
+
+**Measured** (LibreOffice hub, 2 pinned CPUs, one CPU hog, 6 runs each): stand-in frames carrying an upload went from
+5 of 76 to 0 of 76. No rule in "Rules" was changed.
 
 This document is self-contained. It was written at `702f8ae6` (the head of PR 76, vrwarp/ordo) on 2026-12-24.
 Nothing here needs the machine it was written on: every log line that matters is quoted, and the instrumentation
