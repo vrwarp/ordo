@@ -50,6 +50,7 @@ import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
 import { inNodeFrame } from './effects.ts';
+import { doublePress } from './doublePress.ts';
 import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools.ts';
 import { BurstTracker, splitEditLayer } from './editLayer.ts';
 import { type SplitLayer, SplitDraw, splitDeps } from './editLayerDraw.ts';
@@ -219,6 +220,9 @@ function loadTableKit(): Promise<void> {
   );
   return tableKitLoading;
 }
+
+/** Every press on the page, on the canvas or elsewhere: a double-click is two on the canvas in a row. */
+const canvasPresses = doublePress();
 
 /** Whether the canvas's table kit has loaded (the editor's inspect hook reports it to the e2e specs). */
 export { tableKitLoaded };
@@ -846,6 +850,8 @@ function ObjectNode(props: {
       onPointerCancel={on.pressEnd}
       onDblClick={(e) => {
         e.cancelBubble = true;
+        // Two clicks on the canvas, not one on each side of a press on the panel (doublePress.ts).
+        if (!canvasPresses.isDouble()) return;
         if (!props.readOnly && o.type === 'text' && !props.coarse && props.selected) {
           const pos = e.target.getStage()?.getPointerPosition();
           const idx = pos ? hitTestObjectOffset(o, pos.x / props.scale, pos.y / props.scale) : o.text.length;
@@ -866,6 +872,7 @@ function ObjectNode(props: {
       }}
       onDblTap={(e) => {
         e.cancelBubble = true;
+        if (!canvasPresses.isDouble()) return;
         // A table: the cell under the finger is the one its panel edits.
         if (isTable(o)) {
           const pos = e.target.getStage()?.getPointerPosition();
@@ -1704,6 +1711,13 @@ export function SlideCanvas(props: {
     [drawn.objects],
   );
   const stageContainerRef = useRef<HTMLDivElement>(null);
+  // Every press on the page, so a click on the panel between two on the canvas parts them (doublePress.ts).
+  useEffect(() => {
+    const onPress = (e: PointerEvent) =>
+      canvasPresses.press(!!box.current?.contains(e.target as Node | null));
+    document.addEventListener('pointerdown', onPress, true);
+    return () => document.removeEventListener('pointerdown', onPress, true);
+  }, []);
   // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
   const marqueeOn = useEditorTools().marquee;
   // Deepen 2: the dashed box is fed to `MarqueeBox` alone, so a pointer move re-renders that one Rect, not the
