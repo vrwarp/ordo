@@ -751,8 +751,42 @@ class Side {
     this.settle(500);
     this.frame(1000);
     const now = 1000 + (k.progress ?? 1) * 1000;
-    this.frame(now);
+    await this.shownAt(now);
     return now;
+  }
+
+  /**
+   * Draw the frame that reaches the screen at hub time `now`. WebGPU (and Canvas 2D without a GPU fence) draws a frame
+   * for its own time, so that is the frame drawn at `now`. Under GPU_FENCE_ON (on in this release) a Canvas 2D output
+   * draws no frame while the GPU still runs the last one (only a flip frame is drawn at once, owner 2026-12-23T02:38Z),
+   * and draws a crossfade `fadeLeadMs` ahead of its frame's time, the time it reaches the screen (close-016 r12). So, as
+   * its frame loop does, wait for the GPU, then draw the frame at `now` less that lead: it shows the weight of `now`,
+   * which the reference and the WebGPU side show. Drawing at `now` straight after the flip frame showed the flip frame
+   * (held), drawn LEAD_MAX_MS ahead: CI run 51528698534, 2d 8-57% off on every crossfade case.
+   */
+  private async shownAt(now: number): Promise<void> {
+    // The engine's compositor (as `overBytes` is read below): Canvas2DCompositor has both, the WebGPU one neither.
+    const c = (
+      this.engine as unknown as { compositor: { fadeLeadMs?(): number; gpuPoll?(): boolean } | null }
+    ).compositor;
+    if (!c?.fadeLeadMs || !c.gpuPoll) {
+      this.frame(now);
+      return;
+    }
+    for (let i = 0; c.gpuPoll(); i++) {
+      // The fence gives a frame up after FENCE_GIVE_UP_MS; polled every few ms, as frames poll it (its lag is measured).
+      if (i > 5000) throw new Error('the GPU fence never signalled');
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    const lead = c.fadeLeadMs();
+    const at = now - lead;
+    if (at < this.now) throw new Error(`the lead (${lead} ms) reaches before the last frame (${this.now})`);
+    // A frame that shows what the last drawn one shows may be skipped (GateFix9); none may be held for the GPU.
+    const held = this.engine.framesGpuHeld;
+    this.frame(at);
+    if (this.engine.framesGpuHeld !== held) throw new Error('the frame to read was held for the GPU');
+    if (c.fadeLeadMs() !== lead)
+      throw new Error(`the lead moved while the frame was drawn (${lead} ms before)`);
   }
 
   /** The image the last read took, and the engine's `framesDrawn` when it took it. */
