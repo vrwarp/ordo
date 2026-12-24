@@ -837,7 +837,7 @@ export const MOTION_CATALOG = {
         ['threerugged', 'Three rugged crosses'],
         ['threeruggedlean', 'Three rugged crosses, leaning'],
         ['threeruggedrise', 'Three rugged crosses on a rise'],
-        ['threeruggedcloth', 'Three rugged crosses, one with a cloth'],
+        ['threeruggedcloth', 'Three rugged, one with a cloth'],
       ],
     ],
     [

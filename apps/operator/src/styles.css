@@ -2537,6 +2537,21 @@ button.ed-vis-pill.is-hidden {
   padding: 3px 6px 3px 3px;
   overflow: auto;
 }
+/* Four of one kind differ at the end of their names: two lines hold them whole. */
+.mixer-tray button.thumb {
+  display: flex;
+  gap: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  background: var(--bg3);
+}
+.mixer-tray .cap .ellipsis {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 @media (max-width: 900px) {
   .mixer {
     display: flex;
