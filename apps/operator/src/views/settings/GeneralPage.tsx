@@ -1,8 +1,7 @@
-import { api } from '@ordo/client';
 import type { MotionSettings } from '@ordo/domain';
 import { useState } from 'react';
 import { Check, NumberField, Select, TextField } from '../../components/fields.tsx';
-import { useLibrary } from '../../state/library.ts';
+import { saveSettings, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { SaveBar, useSettingsDraft } from './useSettingsDraft.tsx';
@@ -58,7 +57,7 @@ export function MotionSection() {
   const save = async (next: MotionSettings) => {
     setPending(next);
     try {
-      await api('/settings/motion', { method: 'PUT', json: next });
+      await saveSettings('motion', next);
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
