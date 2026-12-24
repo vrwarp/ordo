@@ -5,11 +5,11 @@
   },
   "apps": {
     "operator": {
-      "initial": 583056,
-      "initialGzip": 185433,
-      "css": 115172,
-      "regularTotal": 2714807,
-      "regularTotalGzip": 905280
+      "initial": 603236,
+      "initialGzip": 194208,
+      "css": 120110,
+      "regularTotal": 2958087,
+      "regularTotalGzip": 999726
     },
     "output": {
       "initial": 195796,
