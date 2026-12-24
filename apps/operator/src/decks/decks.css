@@ -477,3 +477,10 @@
 .shared-notes {
   white-space: pre-wrap;
 }
+/* The slide moves over for the comments instead of going under them. */
+@media (width >= 1000px) {
+  .editor.canvas-first:has(> .comments-panel),
+  .editor.drawer-open:has(> .comments-panel) {
+    grid-template-columns: 224px minmax(0, 1fr) 340px;
+  }
+}

@@ -1,0 +1,39 @@
+# ADR 0020: A link opens one deck to someone without a PIN
+
+Amends [ADR 0010](0010-security-public-hub.md), which let in PINs and output tokens only.
+
+## Context
+
+A pastor reviews a deck on a phone, or a guest speaker reads it, and neither should get the edit PIN, which opens the
+whole library (prd/11 J11). The hub is on the internet, so a link is a door from outside into a hub that also runs the
+service.
+
+## Decision
+
+1. **An editor makes a link to one deck** (role `edit`, cap `full`): to look, or to look and comment. It ends by itself
+   after 1 to 90 days (two weeks unless changed) and anyone with a PIN can end it sooner. A deck has at most 20.
+   Editing by link is not offered: whoever edits uses a PIN.
+2. **The secret is 32 random bytes, kept on the hub as a hash and shown once.** It stands in the address after `#`, which
+   browsers send to nobody. The page hands it over once in a request body and gets it back as a cookie (`HttpOnly`,
+   `SameSite=Strict`, the path of that link only), so it is in no log and no `Referer`.
+3. **A link is not a session.** It gives no principal: every other route answers its holder 401 as it answers anyone. Its
+   own routes (`/shared/:link…`, access `public`) check the link on every request. A wrong secret and a link that ended,
+   or never was, get the same 404.
+4. **What it shows is a copy built field by field** (`sharing.ts`, `sharedSlide`): a field added to a slide later stays
+   private until someone lists it. Left out: hidden slides and kept second versions, with their files and comments; the
+   speaker's notes, unless the person who shares ticks them; the imported PowerPoint file, which holds all of these.
+   A file is served only when that copy names it. A clip shows as its still picture.
+5. **Comments are a table of their own.** A comment never saves the deck, so nothing a guest writes reaches a save, a
+   revision or the live service. One link writes at most 30 in ten minutes, a deck holds 500, and a guest's comment is
+   marked as coming by link.
+6. **Changing the edit PIN ends every link**, as it ends every phone. Archiving or deleting the deck closes its links.
+
+## Consequences
+
+- Whoever has the link has the deck: it can be forwarded. The dialog says so, and says that a commenter reads the other
+  comments.
+- The name on a comment is what its writer typed. Nothing proves it.
+- The page draws the slides in the guest's browser, so it hands over the slides' words, pictures and the fonts they use.
+- An older build ignores both tables: after a rollback links answer 404, and come back with the newer build if they
+  have not ended.
+- The live service does not depend on any of it: these routes run in the library process.

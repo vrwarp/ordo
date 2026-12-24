@@ -9,7 +9,8 @@ Packages and apps involved:
 - `packages/live-state`: a carry-over on `goLive`, a blank that restores (phase C).
 - `packages/client`: `decks` as a role host.
 
-Status: proposed (2026-12-24). Built so far: A1, the proof (§4.1), with no screens of its own. The journeys J1 to J18 are in
+Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
+no check in PowerPoint itself. Phases C and D are proposed. The journeys J1 to J18 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -388,6 +389,31 @@ That test runs two browsers on one hub: a service on an audience output, and a s
 Found on the way: "present from this slide" needs no new field on `goLive`; the core sends a GO to that slide
 right after it. Left for A8: a core restart loses the show, the audience window's own keys, and the frame cost of
 sharing an origin (nothing here measures it: the test machine has no GPU).
+
+### 4.2 Phases A and B, as built (2026-12-24)
+
+What differs from §3, and why:
+
+- **W1.** `src/decks/` is kept apart by a source test (`apps/operator/test/decks-entry.test.ts`: Decks does not load the
+  live view, Settings or Setup, and nothing outside imports Decks), not by a `DECKS_FORBIDDEN` bundle list.
+- **W4, saves.** No route that saves one slide. A save sends the deck as before; one that meets another merges by slide
+  and box (`merge.ts`) and, where both changed the same slide, keeps both versions (`ops/keepBoth.ts`). Automatic saves of
+  one person within ten minutes fold into one revision on the hub (`?auto=1`).
+- **W4, locks.** Over HTTP (`POST /presentations/:id/editing`, every 2 s, or 5 s alone in a deck), not over the socket: they
+  run in the library process, so they cannot delay the live one. `apps/hub/src/editing.ts`, `state/slideLocks.ts`.
+- **W5.** A show survives a reload of Decks: the core keeps its deck and state and takes the open window up again.
+- **W6.** `#/print/<id>`: a page a slide, or a portrait page with the notes as text.
+- **W11.** Comments and links: `apps/hub/src/sharing.ts`, [ADR 0020](../adr/0020-links-to-one-deck.md). A link looks or
+  comments; it does not edit. PowerPoint export writes its own small package (`decks/pptxExport.ts`): a JPEG a slide, with
+  the words as the picture's description and the notes as notes; a clip is its still picture. A deck file is a ZIP
+  (`decks/deckFile.ts`) opened through the hub's ordinary uploads. A slide whose detail lives in files only this hub
+  has (geometry files, slide files, page pictures) goes into it as a picture, and Decks says how many. Fonts a
+  PowerPoint file brought for one deck are not passed on.
+- **W12, Bible.** No credits page: the translation's initials are on the slide, and the copyright line and the API.Bible link
+  in the passage dialog. The cache holds at most 400 verses for 13 days.
+
+Not checked: the Bible services with a real key; an iPad (the test machine has no WebKit); an exported file in PowerPoint
+itself (LibreOffice and python-pptx open it); more than two people in a deck.
 
 ## 5. What changes for Booth
 

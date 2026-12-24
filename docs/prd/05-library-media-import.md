@@ -100,7 +100,7 @@
   package XML. Converting an image slide to an editable slide uses these to create text
   boxes over the rendered image. Fonts will not match PowerPoint exactly; the editor says so.
 - `PptxGenJS` is a PPTX writer, not a reader, and is not used for import. Export to
-  PPTX is not in scope.
+  PPTX is not in scope here; Decks exports PowerPoint files with picture slides (prd/11 J12).
 
 ## Acceptance
 

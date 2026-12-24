@@ -27,19 +27,19 @@ an ADR.
 
 ### Product requirements
 
-| Doc                                                                      | Covers                                                                              |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| [prd/01-overview.md](prd/01-overview.md)                                 | Goals, venue, users, success criteria, scope                                        |
-| [prd/02-operator.md](prd/02-operator.md)                                 | Operator view: playlists, going live, GO, clear, timers, messages, health           |
-| [prd/03-editor.md](prd/03-editor.md)                                     | Presentation editor: slides, text boxes, images, shapes, sections, arrangements     |
-| [prd/04-outputs-and-looks.md](prd/04-outputs-and-looks.md)               | Audience screens, lobby and overflow, stream output, stage display, looks           |
-| [prd/05-library-media-import.md](prd/05-library-media-import.md)         | Library, media, transcoding, fonts, ProPresenter 7, SongSelect, PPTX and PDF import |
-| [prd/06-audio.md](prd/06-audio.md)                                       | Multichannel audio routing, video audio, audio cues, operator preview               |
-| [prd/07-control-surfaces.md](prd/07-control-surfaces.md)                 | Keyboard, Stream Deck, MIDI with learn                                              |
-| [prd/08-reliability.md](prd/08-reliability.md)                           | Zero dropped frames, offline continuation, health, recovery, ProPresenter fallback  |
-| [prd/09-security-and-remote-prep.md](prd/09-security-and-remote-prep.md) | Public exposure, PINs, output tokens, editing from home, live lock                  |
-| [prd/10-mobile.md](prd/10-mobile.md)                                     | Phones outside the service: viewing the library, light changes, safety, access      |
-| [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | Proposed: a deck presented by its author, as in PowerPoint and Google Slides (CUJs) |
+| Doc                                                                      | Covers                                                                                          |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| [prd/01-overview.md](prd/01-overview.md)                                 | Goals, venue, users, success criteria, scope                                                    |
+| [prd/02-operator.md](prd/02-operator.md)                                 | Operator view: playlists, going live, GO, clear, timers, messages, health                       |
+| [prd/03-editor.md](prd/03-editor.md)                                     | Presentation editor: slides, text boxes, images, shapes, sections, arrangements                 |
+| [prd/04-outputs-and-looks.md](prd/04-outputs-and-looks.md)               | Audience screens, lobby and overflow, stream output, stage display, looks                       |
+| [prd/05-library-media-import.md](prd/05-library-media-import.md)         | Library, media, transcoding, fonts, ProPresenter 7, SongSelect, PPTX and PDF import             |
+| [prd/06-audio.md](prd/06-audio.md)                                       | Multichannel audio routing, video audio, audio cues, operator preview                           |
+| [prd/07-control-surfaces.md](prd/07-control-surfaces.md)                 | Keyboard, Stream Deck, MIDI with learn                                                          |
+| [prd/08-reliability.md](prd/08-reliability.md)                           | Zero dropped frames, offline continuation, health, recovery, ProPresenter fallback              |
+| [prd/09-security-and-remote-prep.md](prd/09-security-and-remote-prep.md) | Public exposure, PINs, output tokens, editing from home, live lock                              |
+| [prd/10-mobile.md](prd/10-mobile.md)                                     | Phones outside the service: viewing the library, light changes, safety, access                  |
+| [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | A deck presented by its author, as in PowerPoint and Google Slides (CUJs); partly built (Decks) |
 
 ### Technical design
 
@@ -77,7 +77,7 @@ an ADR.
 | [design/28-mobile.md](design/28-mobile.md)                                   | Phones for the week: library and previews, light edits, capped sessions, readiness, offline, phases P0 to P3                              |
 | [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)       | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings; pictures on since 0.13.0 (ADR 0017) |
 | [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                         | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                        |
-| [design/31-decks-app.md](design/31-decks-app.md)                             | Proposed: Decks, a second app for speakers beside the booth app, from the same hub: editor, Present, clicker; workstreams, phases A to D  |
+| [design/31-decks-app.md](design/31-decks-app.md)                             | Decks, a second app for speakers beside the booth app, from the same hub: phases A and B built (§4.1, §4.2), C and D proposed             |
 
 ## Glossary
 

@@ -319,12 +319,9 @@ notes, next slide or timer.
 **Done when.** Two people finish a deck in one evening without a "someone else saved" dialog, and a
 reviewer who has no PIN for the library has read and commented on it.
 
-**Today.** Every save is a revision with a one-click restore, and a save over someone else's is merged by
-slide and by box, with a dialog only when both changed the same box
-(`apps/operator/src/views/editor/merge.ts`). Missing: saving is a button (playlists save by themselves,
-decks do not); presence is a "Not now" (design/28 §11); there are no comments; access is the edit PIN,
-which opens the whole library (ADR 0010: two PINs, no accounts), so there is no link to one deck. A phone
-shows previews ([prd/10](10-mobile.md)).
+**Today (Decks).** Saves by itself, slide locks with Ask and Take over, both versions kept after a lost connection,
+comments with answers, and a link to look or to comment ([ADR 0020](../adr/0020-links-to-one-deck.md)). Missing: a link
+that edits (that takes a PIN), and names for versions. A phone shows previews ([prd/10](10-mobile.md)).
 
 ## Afterwards and elsewhere
 
@@ -338,9 +335,9 @@ file, or as pictures; or get back the PowerPoint file that was imported.
 **Done when.** A deck made in ordo opens in PowerPoint and in a PDF reader looking as the screens showed
 it, and its notes are readable text.
 
-**Today.** There is no export: prd/05 puts PPTX export out of scope, and the hub's only export route is the
-diagnostics bundle. The imported file is kept on the hub (`Slide.pptx.fileId`), but the app offers no
-download of it.
+**Today (Decks).** Print or PDF, slides or slides with notes; a PowerPoint file whose slides are pictures and whose
+notes are text. Missing: handouts, separate pictures, editable PowerPoint slides, and the file that was imported
+(it is kept on the hub, `Slide.pptx.fileId`, but the app offers no download of it).
 
 ### J13. Present away from the church
 

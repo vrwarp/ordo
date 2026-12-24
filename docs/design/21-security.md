@@ -55,6 +55,10 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
 - `operate` includes `edit`.
 - Live events over WebSocket are accepted only from `operate` sessions. Edit sessions'
   sockets receive `library.delta` only.
+- A link to one deck (ADR 0020) is no principal. Its routes (`/shared/:link`, `/open`, `/files/:hash`, `/comments`) are
+  `public` and check the link's secret themselves, on every request; they serve the shared copy of that deck, the files
+  the copy names and, for a commenting link, the comments on the slides it shows. `apps/hub/test/sharing.test.ts` holds
+  what a guest cannot reach.
 - Output tokens authorise `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
   WebSocket as role `output`, nothing else.
 
