@@ -166,12 +166,28 @@ export class Canvas2DCompositor implements Compositor {
 
   /**
    * close-016 r12: poll the fences on a frame the engine does not draw (the canvas already shows it), so a frame's GPU
-   * time (`GpuFence.lagMs`) is measured between idle redraws too, before a GO. Holds nothing.
+   * time (`GpuFence.lagMs`) is measured between idle redraws too, before a GO. Holds nothing (no held count); returns
+   * whether the GPU still runs the last marked frame.
    */
-  gpuPoll(): void {
+  gpuPoll(): boolean {
     /* @hot */
-    this.assist.fence?.running();
-    this.assist.side?.running();
+    // Both polled: a signalled sync is let go at once.
+    const a = this.assist.fence?.running() === true;
+    const b = this.assist.side?.running() === true;
+    return a || b;
+  }
+
+  /**
+   * close-016 r12: how far ahead of its time the next frame's crossfades are drawn (`lead`): the fence's measured GPU
+   * lag of fade frames, at most LEAD_MAX_MS; LEAD_MAX_MS until one is measured; 0 without a live fence (0.15.0). The
+   * compositor golden asks it to draw the frame that reaches the screen at a given time (golden/compositor-page.ts).
+   */
+  fadeLeadMs(): number {
+    /* @hot */
+    const fence = this.assist.fence;
+    // The lag is that of frames that draw a flip or a fade (`GpuFence.fadeLagMs`): an idle redraw's is far shorter.
+    if (fence?.alive !== true) return 0;
+    return fence.fadeMeasured === false ? LEAD_MAX_MS : Math.min(fence.fadeLagMs, LEAD_MAX_MS);
   }
 
   /**
@@ -353,14 +369,8 @@ export class Canvas2DCompositor implements Compositor {
     /* @hot */
     this.held = f.layers;
     const fence = this.assist.fence;
-    // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes. The lag is
-    // that of frames that draw a flip or a fade (`GpuFence.fadeLagMs`): an idle redraw's is far shorter.
-    this.lead =
-      fence?.alive === true
-        ? fence.fadeMeasured === false
-          ? LEAD_MAX_MS
-          : Math.min(fence.fadeLagMs, LEAD_MAX_MS)
-        : 0;
+    // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes.
+    this.lead = this.fadeLeadMs();
     const ctx = this.ctx;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';

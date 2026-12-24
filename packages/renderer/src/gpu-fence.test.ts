@@ -463,9 +463,34 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
     ] as const) {
       alphas.length = 0;
       const { f, ls } = fading();
-      new Canvas2DCompositor(rcanvas, W, H, assist).draw(f);
+      const c = new Canvas2DCompositor(rcanvas, W, H, assist);
+      // The lead the next frame is drawn with, as the compositor golden asks it before drawing the frame that is to
+      // reach the screen at a given time (golden/compositor-page.ts): the one `draw` uses.
+      expect(c.fadeLeadMs()).toBe(at - 110);
+      c.draw(f);
       expect(alphas.at(-1)).toBeCloseTo(ls.weight(at), 6);
     }
+  });
+
+  it('gpuPoll: reports whether the GPU still runs the last marked frame, holding no frame (no held count)', () => {
+    let running = true;
+    let held = 0;
+    const f = {
+      mark: () => undefined,
+      busy: () => {
+        held++;
+        return running;
+      },
+      running: () => running,
+      alive: true,
+    } as unknown as GpuFence;
+    const c = new Canvas2DCompositor(canvas, W, H, { fence: f, upload: null, side: null });
+    c.draw(inputs());
+    expect(c.gpuPoll()).toBe(true);
+    running = false;
+    expect(c.gpuPoll()).toBe(false);
+    expect(held).toBe(0);
+    expect(new Canvas2DCompositor(canvas, W, H, NO_ASSIST).gpuPoll()).toBe(false);
   });
 
   it('holds GPU copies of a picture and a scene base and over, the memory bitmaps kept behind them; keeps one it cannot copy', () => {
