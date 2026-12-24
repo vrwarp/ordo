@@ -45,7 +45,10 @@ async function storedByVersion1() {
   const ed = await login(hub.url, EDIT_PIN);
   const f = fullOf(bigSlide());
   await uploadSlideFile(ed, f.pages);
-  const p = await ed.json<Presentation>('/presentations', { method: 'POST', json: presentationOf([f.standIn]) });
+  const p = await ed.json<Presentation>('/presentations', {
+    method: 'POST',
+    json: presentationOf([f.standIn]),
+  });
   const src = pictureSource(f.full, f.standIn.prerender!.live, inputs());
   const v1 = prerenderKey(src, 1);
   hub.db.prepare(`DELETE FROM prerender_keys`).run();
@@ -108,7 +111,11 @@ describe('a picture stored under PRERENDER_VERSION 1 is stale under the raised v
       json: { ...cur, title: 'Renamed' },
     });
     expect(saved.rev).toBeGreaterThan(cur.rev);
-    expect(rows(p.id).filter((r) => r.rev === saved.rev).map((r) => r.key)).toEqual([now]);
+    expect(
+      rows(p.id)
+        .filter((r) => r.rev === saved.rev)
+        .map((r) => r.key),
+    ).toEqual([now]);
   });
 
   it('the new key takes the remade picture; a Go live then serves it as the own picture', async () => {

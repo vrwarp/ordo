@@ -90,7 +90,7 @@ const LIMITS = { LOGICAL_WIDTH, LOGICAL_HEIGHT, TABLE_LIMITS, DECOR_LIMITS };
  * branch and says so in its notes.
  */
 const RECORDED = {
-  version: 1,
+  version: 2,
   // shape-raster-2 (same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampOrigin` copies the optional provenance field `raster` of
   // an object's origin; an origin is never drawn, so no pixel moves (the renderer, text and clamp tests pass unchanged). The
   // branch's own recorded value yielded to the integrator's at the merge; the integrator records the merged digest right after.
@@ -579,6 +579,13 @@ const RECORDED = {
   // pixel counts before and after. On a Linux machine whose fontconfig hints (Ubuntu's default, slight), such a
   // grapheme of a picture stored before draws up to about a pixel apart from a fresh draw; runs drawn whole (affine
   // presets), path presets and flat text are as before. Recorded on d/outline.
+  // PRERENDER_VERSION 2 (owner 2026-12-24, "Raise it to 2"; the digest is the one above, no source changed): the
+  // even-outline fix (e0b618ea, merged in b8c4b7ea; the two entries above) moves the pixels of an envelope run's
+  // graphemes by up to about 1 px on a Linux machine whose fontconfig hints, so a picture stored before the fix no longer
+  // matches a fresh draw there. The version is raised instead of keyed: every stored slide picture is stale once after
+  // the update and is drawn again (its stand-by id holds no version, so it stands by, W39, until remade). The hub's key
+  // rows carry the version in their sig past 1 (apps/hub/src/prerenderkeys.ts), so a row a version-1 build wrote is
+  // neither copied at a save nor kept by the start-up fill (apps/hub/test/prerender-keys-version.test.ts).
   digest: 'ffcb4bf9cfa2598a3042abc909909d3e170b134d4a97807d8a68be8a9592bd9b',
 };
 
