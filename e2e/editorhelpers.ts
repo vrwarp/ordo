@@ -310,6 +310,7 @@ export const ED1_OFF = [
   'shadowAngle',
   'themeReset',
   'multiPanel',
+  'multiSelectOne',
   'kindRules',
   'fixes',
   'textEffectsMenu',

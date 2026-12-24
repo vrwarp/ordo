@@ -9,7 +9,7 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
-import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
+import { openPresentation, selectObjects, useEditor } from '../src/views/editor/editorStore.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
@@ -77,5 +77,54 @@ describe('the build’s Object panel (OPTIONS_PANEL_ON, THEME_RESET_ON on)', () 
     expect(h).not.toContain('data-options-panel');
     expect(h).not.toContain('data-fold-group');
     expect(h).not.toContain('data-theme-reset');
+  });
+});
+
+describe('the build’s multi-selection panel (MULTI_SELECT_ONE_ON on, follow-up 0.17.0 item 3)', () => {
+  const two = Presentation.parse({
+    id: 'deck',
+    title: 'Deck',
+    kind: 'slides',
+    sections: [
+      {
+        id: 'sec',
+        label: 'M',
+        short: 'M',
+        slides: [
+          {
+            id: 's1',
+            objects: ['p', 'q'].map((id, i) => ({
+              id,
+              type: 'shape',
+              shape: 'rect',
+              box: { x: i * 300, y: 0, w: 100, h: 100, rotation: 0 },
+              opacity: 1,
+              radius: 0,
+            })),
+          },
+        ],
+      },
+    ],
+  });
+  beforeEach(() => {
+    openPresentation(two);
+    seed({ draft: useEditor.getState().draft!, slideId: 's1', objectId: 'p', objectIds: ['p'] });
+    selectObjects(['p', 'q'], 'p');
+    seed({ objectId: 'p', objectIds: ['p', 'q'] });
+  });
+
+  it('the build (no switch injected): Select one under the heading; injected off, none', () => {
+    const h = built();
+    expect(h).toContain('data-multi-panel');
+    expect(h).toMatch(/<b>2 objects<\/b><label class="field"><span>Select one<\/span>/);
+    const offOne = html(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: toolsOf({ options: { multiSelectOne: false } }) },
+        createElement(ObjectPanel, { o: o(), readOnly: false }),
+      ),
+    );
+    expect(offOne).toContain('data-multi-panel');
+    expect(offOne).not.toContain('Select one');
   });
 });

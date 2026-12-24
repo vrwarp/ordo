@@ -1,9 +1,10 @@
 import type { SlideObject } from '@ordo/domain';
 import { useState } from 'react';
-import { SliderNumberField } from '../../components/fields.tsx';
+import { Select, SliderNumberField } from '../../components/fields.tsx';
 import { moveSelectionUnits, placeSelection, setSelectionOpacity } from './actions.ts';
-import { useEditor } from './editorStore.ts';
-import { SelectionBox } from './GroupPanel.tsx';
+import { selectObject, useEditor } from './editorStore.ts';
+import { useEditorTools } from './editorTools.ts';
+import { objectLabel, SelectionBox } from './GroupPanel.tsx';
 import { gestureKey } from './history.ts';
 import { selectionActionsList } from './objectSections.ts';
 import {
@@ -20,6 +21,7 @@ import {
  * other (the selection's bounds), align to the slide (as the one-object bar), distribute horizontally / vertically
  * (3+ units: a group counts as one), the selection's box; Opacity applied to all, showing "Mixed" until moved; and
  * the actions other tracks register (`registerSelectionAction`: d/ed2's Group). Each action is one undo step.
+ * Follow-up 0.17.0 item 3 (`MULTI_SELECT_ONE_ON`): under the heading, "Select one" (the group note's control).
  */
 
 const ALIGNS: readonly [AlignTo, string, string][] = [
@@ -32,6 +34,23 @@ const ALIGNS: readonly [AlignTo, string, string][] = [
 ];
 
 let drags = 0;
+
+/**
+ * Follow-up 0.17.0 item 3 (`MULTI_SELECT_ONE_ON`): the selected objects in z order by their labels; picking one
+ * selects it alone (a group member then opens inside its group, as Alt-click does). Locked objects are listed and
+ * can be picked; a fixed background is never in a selection. On a touch screen it is the native Select (44 px).
+ */
+export function MultiSelectOne({ objects }: { objects: readonly SlideObject[] }) {
+  const primary = objects[objects.length - 1]!;
+  return (
+    <Select
+      label="Select one"
+      value={primary.id}
+      options={objects.map((o) => ({ value: o.id, label: objectLabel(o) }))}
+      onChange={(id) => selectObject(id)}
+    />
+  );
+}
 
 export function MultiPanel({
   objects,
@@ -51,9 +70,11 @@ export function MultiPanel({
   const [drag, setDrag] = useState<number | undefined>(undefined);
   const primary = objects[objects.length - 1]!;
   const shown = free[free.length - 1] ?? primary;
+  const selectOne = useEditorTools().options?.multiSelectOne === true;
   return (
     <div className="col multi-panel" style={{ gap: 10 }} data-multi-panel>
       <b>{objects.length} objects</b>
+      {selectOne && <MultiSelectOne objects={objects} />}
       <section className="col" style={{ gap: 8 }}>
         <h4>Arrange</h4>
         <div className="ed-align-bar" role="group" aria-label="Align to each other">
