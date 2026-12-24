@@ -593,7 +593,12 @@ const RECORDED = {
   // the update and is drawn again (its stand-by id holds no version, so it stands by, W39, until remade). The hub's key
   // rows carry the version in their sig past 1 (apps/hub/src/prerenderkeys.ts), so a row a version-1 build wrote is
   // neither copied at a save nor kept by the start-up fill (apps/hub/test/prerender-keys-version.test.ts).
-  digest: '18b9e45e831439309be8e65faf7e653f7d09d2f4a92149e848cc5a1a68a91d6c',
+  // PR 76 prepare fix (same pixels, PRERENDER_VERSION 2 unchanged): picture.ts preparePictureSteps takes `opaqueScan`
+  // (default true) and, false, skips FX1's opaque read; apps/output decode.ts passes `DecoderDeps.opaqueScan`, false on
+  // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
+  // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
+  // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
+  digest: 'ccdf23ede0dc0ceadb0596a021fa340305f58f886ded95a828df48b3251ae3ce',
 };
 
 /** The source without comments and layout. */
