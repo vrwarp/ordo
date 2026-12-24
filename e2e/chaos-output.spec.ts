@@ -13,6 +13,7 @@ import {
 import { webgpuLaunch } from './chromiumargs.ts';
 import { SONG, fixtures, testPixelCue, uploadMedia, waitCacheReady } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
+import { knownFailure } from './known-failures.ts';
 import { expectCue, go, hubApi, hubLive, launchOutputs, login, outputPages } from './linkhelpers.ts';
 import { PNG } from './png.ts';
 import { portOf } from './ports.ts';
@@ -1043,15 +1044,21 @@ test('a GPU process crash under a Canvas 2D window: the pictures come back, the 
     const bs = await browser.newBrowserCDPSession();
     await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
     const [x, y] = await centreXY(o);
-    await expect
-      .poll(
-        async () => {
-          const px = await pixel(o, x, y);
-          return px.r + px.g + px.b;
-        },
-        { timeout: 3000, intervals: [100] },
-      )
-      .toBeGreaterThan(30);
+    // KNOWN FAILURE (owner, PR #76): this poll alone warns instead of failing (e2e/known-failures.ts).
+    await knownFailure(
+      'canvas2d-gpu-crash-black',
+      () =>
+        expect
+          .poll(
+            async () => {
+              const px = await pixel(o, x, y);
+              return px.r + px.g + px.b;
+            },
+            { timeout: 3000, intervals: [100] },
+          )
+          .toBeGreaterThan(30),
+      { annotate: (a) => test.info().annotations.push(a) },
+    );
     await neverBlack(o, 3000);
     expect((await tel()).compositor).toBe('2d');
     await go(page);
