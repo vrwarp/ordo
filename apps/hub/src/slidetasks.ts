@@ -169,6 +169,38 @@ export type PrerenderKeysTaskInput = {
   charts?: false;
   adjWide?: false;
   warpOutline?: true;
+  /**
+   * 0.16.0 BT1/BT2: false keys bent text drawn without its letter spacing / Boxed look (`WARP_SPACING_ON`,
+   * `WARP_BOX_ON` off; both on in 0.16.0). Absent: the build's.
+   */
+  warpSpacing?: false;
+  warpBox?: false;
+  /** Judge-40 B: false keys a glow cast from the fill alone (`GLOW_AROUND_OUTLINE_ON` off). Absent: the build's. */
+  glowOutline?: false;
+  /** Judge-40 D: false keys bent text's outline as 0.16.0 stroked it (`EVEN_BENT_OUTLINE_ON` off). Absent: the build's. */
+  evenOutline?: false;
+  /** Judge-40 check gochk-2: false keys a glow blurred at full resolution (`GLOW_REDUCED_BLUR_ON` off). Absent: the build's. */
+  glowBlur?: false;
+  /** 0.18 ET6: false keys a chart without its own shadow (`PROGRESS_LOOK_ON` off). Absent: the build's. */
+  progressLook?: false;
+  /** 0.16.0 HD-2: false keys turned table cells drawn flat (`TABLE_VERT_ON` off; on in 0.16.0). Absent: the build's. */
+  tableVert?: false;
+  /**
+   * 0.16.0 N4, N8 and the fit floor: false keys a text as 0.16.0 drew it before them (`STORED_FIT_HOLD_ON`,
+   * `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON` off). Absent: the build's.
+   */
+  fitHold?: false;
+  /**
+   * Owner answer "Keep stored scale": true keys a held box at its stored scale on a substituted face too
+   * (`FIT_HOLD_SUBSTITUTES_ON` on; off in 0.16.0, owner answer "Turn it off"). Absent: the build's.
+   */
+  fitHoldSubstitutes?: true;
+  insetAnchor?: false;
+  fitFloor?: false;
+  /** N7: false keys a chart laid out as before PowerPoint's look (`CHART_LOOK_ON` off). Absent: the build's. */
+  chartLook?: false;
+  /** The drawing version of the keys (tests write an older build's rows). Absent: the build's `PRERENDER_VERSION`. */
+  version?: number;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -213,9 +245,21 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.charts === false ? { charts: false } : {}),
         ...(input.adjWide === false ? { adjWide: false } : {}),
         ...(input.warpOutline === true ? { warpOutline: true } : {}),
+        ...(input.warpSpacing === false ? { warpSpacing: false } : {}),
+        ...(input.warpBox === false ? { warpBox: false } : {}),
+        ...(input.glowOutline === false ? { glowOutline: false } : {}),
+        ...(input.evenOutline === false ? { evenOutline: false } : {}),
+        ...(input.glowBlur === false ? { glowBlur: false } : {}),
+        ...(input.progressLook === false ? { progressLook: false } : {}),
+        ...(input.tableVert === false ? { tableVert: false } : {}),
+        ...(input.fitHold === false ? { fitHold: false } : {}),
+        ...(input.fitHoldSubstitutes === true ? { fitHoldSubstitutes: true } : {}),
+        ...(input.insetAnchor === false ? { insetAnchor: false } : {}),
+        ...(input.fitFloor === false ? { fitFloor: false } : {}),
+        ...(input.chartLook === false ? { chartLook: false } : {}),
       };
       const src = pictureSource(full, live, inputs);
-      out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });
+      out.push({ slideId: s.slideId, key: prerenderKey(src, input.version), standbyId: standbyId(src) });
     } catch (e) {
       out.push({ slideId: s.slideId, error: e instanceof Error ? e.message : String(e) });
     }

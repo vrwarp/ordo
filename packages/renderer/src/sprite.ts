@@ -26,6 +26,7 @@ import { rotatedBounds } from './scene.ts';
 import { clampShapeObject, look3dRegistered, shapeDrawerReach, shapeGeometry } from './shape.ts';
 import { hasStrongRtl } from './text/bidi.ts';
 import { currentFontEnv } from './text/fonts.ts';
+import { glowAroundOutline } from './text/glowOutline.ts';
 import { measurerFor } from './text/measure.ts';
 import {
   DIRECT_TARGET,
@@ -398,7 +399,14 @@ export function richLayoutBounds(m: Measurer, c: TextObject, l: RichLayout): Ric
   for (const g of plan.glyphs) fx = Math.max(fx, effectReach(g));
   for (const g of plan.bullets) fx = Math.max(fx, effectReach(g));
   for (const d of plan.decorations) fx = Math.max(fx, effectReach(d));
-  if (plan.glow) fx = Math.max(fx, 2 * num(plan.glow.radius, 0, CLAMP.maxEffectPx, 0));
+  if (plan.glow) {
+    // Judge-40 B (`GLOW_AROUND_OUTLINE_ON`): the glow is cast from the outlined letter, its outline's width further.
+    let around = 0;
+    if (glowAroundOutline())
+      for (const g of [...plan.glyphs, ...plan.bullets])
+        if (g.outline) around = Math.max(around, num(g.outline.width, 0, CLAMP.maxEffectPx, 0));
+    fx = Math.max(fx, 2 * num(plan.glow.radius, 0, CLAMP.maxEffectPx, 0) + around);
+  }
   if (!(x1 >= x0 && y1 >= y0)) return null;
   const over = em * (OVERHANG_EM + shift);
   x0 -= over;

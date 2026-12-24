@@ -7,6 +7,7 @@ import {
   paraLabels,
   SYMBOL_TO_UNICODE,
   symbolFontChar,
+  symbolFontCode,
   WEBDINGS_TO_UNICODE,
   WINGDINGS_2_TO_UNICODE,
   WINGDINGS_3_TO_UNICODE,
@@ -300,5 +301,34 @@ describe('paraLabels on any input', () => {
         });
       }),
     );
+  });
+});
+
+describe('0.16.0 N5: the Symbol double arrows', () => {
+  const codes = ['\u{f0db}', '\u{f0dc}', '\u{f0dd}', '\u{f0de}', '\u{f0df}'];
+  it('maps 0xDB-0xDF to ⇔ ⇐ ⇑ ⇒ ⇓ with the arrows on', () => {
+    expect(codes.map((c) => symbolFontChar('Symbol', c, { arrows: true }))).toEqual([
+      '\u{21d4}',
+      '\u{21d0}',
+      '\u{21d1}',
+      '\u{21d2}',
+      '\u{21d3}',
+    ]);
+    expect(symbolFontChar('Symbol', '\u{de}', { arrows: true })).toBe('\u{21d2}');
+  });
+  it('keeps 0.15.0 (a bullet) with the arrows off, and the table of 0.15.0 unchanged', () => {
+    expect(codes.map((c) => symbolFontChar('Symbol', c, { arrows: false }))).toEqual(
+      codes.map(() => '\u{2022}'),
+    );
+    for (let c = 0xdb; c <= 0xdf; c++) expect(SYMBOL_TO_UNICODE.has(c)).toBe(false);
+  });
+  it('symbolFontCode knows a code only when its table does', () => {
+    expect(symbolFontCode('Symbol', 0xde, { arrows: true })).toBe('\u{21d2}');
+    expect(symbolFontCode('Symbol', 0xde, { arrows: false })).toBeUndefined();
+    expect(symbolFontCode('Symbol', 0x61)).toBe('\u{3b1}');
+    expect(symbolFontCode('Symbol', 0x3d)).toBe('=');
+    expect(symbolFontCode('Wingdings 3', 0xad)).toBeUndefined();
+    expect(symbolFontCode('Monotype Sorts', 0x75)).toBeUndefined();
+    expect(symbolFontCode('Calibri', 0x61)).toBeUndefined();
   });
 });

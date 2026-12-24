@@ -1,6 +1,8 @@
 import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
-import { type ClipboardEvent, memo, type ReactNode, useRef, useState } from 'react';
+import { type ClipboardEvent, memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { change, openChartGrid } from './editorStore.ts';
+import { useEditorOptions } from './editorTools.ts';
+import { createGridBatch } from './gridBatch.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { lockedWrite } from './lockedWrite.ts';
@@ -28,7 +30,12 @@ import {
   withKind,
   withoutCategory,
   withoutSeries,
+  hasProgressLook,
+  progressPrefixOf,
+  withProgressLook,
+  PROGRESS_SHADOW,
 } from './ops/chart.ts';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 
 /*
  * Track K (design-editor-tools §3.6, spec-K D6): the chart gallery behind the Chart insert entry (Column, Bar, Line,
@@ -86,12 +93,93 @@ function KindIcon({ kind }: { kind: ChartKind }) {
   );
 }
 
+/** A number typed in a field: finite, 0 to 1e12, else undefined. */
+function amountOf(s: string): number | undefined {
+  const v = Number(String(s).replace(/[,\s]/g, '').slice(0, 20));
+  return Number.isFinite(v) && v >= 0 && v <= 1e12 ? v : undefined;
+}
+
+/**
+ * 0.18 ET7: the progress chart's form (the shape bar's fields and defaults, ShapeTools ProgressGallery): Goal, Raised
+ * and the characters before the numbers, then Insert.
+ */
+export function ProgressForm({
+  onInsert,
+}: {
+  onInsert(f: { goal: number; raised: number; prefix: string }): void;
+}) {
+  const [goal, setGoal] = useState('100000');
+  const [raised, setRaised] = useState('40000');
+  const [prefix, setPrefix] = useState('$');
+  const g = amountOf(goal);
+  const r = amountOf(raised);
+  const why =
+    g === undefined || g <= 0 ? 'Enter a goal above 0' : r === undefined ? 'Enter the amount raised' : '';
+  return (
+    <form
+      className="ins-gallery prog-gallery"
+      data-gallery="progress-chart"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!why && g !== undefined && r !== undefined) onInsert({ goal: g, raised: r, prefix });
+      }}
+    >
+      <label className="prog-field">
+        <span>Goal</span>
+        <input inputMode="decimal" value={goal} maxLength={20} onChange={(e) => setGoal(e.target.value)} />
+      </label>
+      <label className="prog-field">
+        <span>Raised</span>
+        <input
+          inputMode="decimal"
+          value={raised}
+          maxLength={20}
+          onChange={(e) => setRaised(e.target.value)}
+        />
+      </label>
+      <label className="prog-field">
+        <span>Before numbers</span>
+        <input value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value)} />
+      </label>
+      <span className="muted small" role="status">
+        {why || 'A progress chart: change Goal and Raised later with Edit data.'}
+      </span>
+      <button type="submit" className="small primary" disabled={!!why}>
+        Insert progress
+      </button>
+    </form>
+  );
+}
+
 /** The Chart insert gallery: one tile a kind; a tap or Enter inserts (closes after one insert, P3). */
-export function ChartGallery({ theme, colours, onInsert }: GalleryProps) {
+export function ChartGallery({ theme, colours, onInsert, tools }: GalleryProps) {
   const [at, setAt] = useState(0);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const done = useRef(false);
+  // 0.18 ET7 (`PROGRESS_CHART_ONLY_ON`): the Progress tile asks Goal / Raised / Prefix first.
+  const [asking, setAsking] = useState(false);
+  if (asking)
+    return (
+      <ProgressForm
+        onInsert={(f) => {
+          if (done.current) return;
+          done.current = true;
+          const c = colours ? { fill: colours.fill, ink: colours.ink } : DEFAULT_COLOURS;
+          onInsert([
+            newChart('progress', c, theme.textBoxDefaults.fontFamily || theme.text.fontFamily, {
+              ...f,
+              // Over a picture or video, a shadow (only where this build draws a chart's shadow).
+              ...(PROGRESS_LOOK_ON && colours?.shadow ? { shadow: colours.shadow } : {}),
+            }),
+          ]);
+        }}
+      />
+    );
   const insert = (kind: ChartKind) => {
+    if (kind === 'progress' && tools?.progressChartOnly) {
+      setAsking(true);
+      return;
+    }
     if (done.current) return;
     done.current = true;
     const c = colours ? { fill: colours.fill, ink: colours.ink } : DEFAULT_COLOURS;
@@ -229,7 +317,56 @@ export function ChartSection(c: ObjectSectionContext) {
           />
         </label>
       )}
+      {hasProgressLook(d) && <ProgressLookFields c={c} d={d} />}
     </fieldset>
+  );
+}
+
+/**
+ * 0.18 ET6: a progress chart's Prefix (written into its label format) and, while `PROGRESS_LOOK_ON`, its Shadow (the
+ * chart shape's own `shadow`, never stored by a build that would not draw it). Goal and Raised are the data grid's.
+ */
+function ProgressLookFields({ c, d }: { c: ObjectSectionContext; d: ChartData }) {
+  const id = c.o.id;
+  const shadowed = c.o.type === 'shape' && !!c.o.shadow;
+  return (
+    <div className="col" style={{ gap: 6 }} data-progress-look="">
+      <label className="chart-title-field">
+        <span className="small muted">Prefix</span>
+        <input
+          value={progressPrefixOf(d)}
+          maxLength={8}
+          aria-label="Before numbers"
+          onChange={(e) => {
+            const prefix = e.target.value;
+            c.set(
+              withChart((x) => withProgressLook(x, prefix)),
+              `chart:${id}:prefix`,
+            );
+          }}
+        />
+      </label>
+      {PROGRESS_LOOK_ON && (
+        <label className="chart-check">
+          <input
+            type="checkbox"
+            checked={shadowed}
+            data-chart-element="shadow"
+            onChange={(e) =>
+              c.set((o) => {
+                if (o.type !== 'shape') return o;
+                if (!e.target.checked) {
+                  const { shadow: _gone, ...rest } = o;
+                  return rest as typeof o;
+                }
+                return { ...o, shadow: PROGRESS_SHADOW };
+              })
+            }
+          />
+          <span>Shadow</span>
+        </label>
+      )}
+    </div>
   );
 }
 
@@ -282,11 +419,14 @@ export function ChartDataGrid({
   o,
   readOnly,
   onClose,
+  docked,
 }: {
   slideId: string;
   o: ShapeObject;
   readOnly: boolean;
   onClose(): void;
+  /** 0.18 ET5 (`CHART_DOCK_ON`): drawn inside the editor's dock (chartGrid.tsx), not floating. */
+  docked?: boolean;
 }) {
   const d = o.chart!;
   const grid = gridOf(d);
@@ -298,19 +438,29 @@ export function ChartDataGrid({
   const setGrid = (g: ChartGrid, key?: string) => write((x) => withGrid(x, g), key);
   const cellKey = (r: number, c: number) => `${r}:${c}`;
   const shown = (r: number, c: number, v: string) => text[cellKey(r, c)] ?? v;
+  // ed1 EP-2 (GRID_BATCH_ON, read from EDIT_LAYER_ON before close-016 ed2-rebuild): typing writes the store once a
+  // frame (gridBatch.ts); off, once a keystroke (0.15.0).
+  const batched = useEditorOptions().gridBatch;
+  const setGridNow = useRef(setGrid);
+  setGridNow.current = setGrid;
+  const batch = useMemo(() => createGridBatch((g, key) => setGridNow.current(g, key)), []);
+  useEffect(() => () => batch.dispose(), [batch]);
   const edit = (r: number, c: number, value: string) => {
     setText((t) => ({ ...t, [cellKey(r, c)]: value }));
+    const from = batched ? batch.base(grid) : grid;
     const g: ChartGrid = {
-      categories: [...grid.categories],
-      series: grid.series.map((s) => ({ ...s, values: [...s.values] })),
+      categories: [...from.categories],
+      series: from.series.map((s) => ({ ...s, values: [...s.values] })),
     };
     if (r === 0) g.series[c - 1]!.name = value;
     else if (c === 0) g.categories[r - 1] = value;
     else g.series[c - 1]!.values[r - 1] = numberOf(value);
-    setGrid(g, `chart:${o.id}:cell:${r}:${c}`);
+    if (batched) batch.push(g, `chart:${o.id}:cell:${r}:${c}`);
+    else setGrid(g, `chart:${o.id}:cell:${r}:${c}`);
   };
   const blur = (r: number, c: number) =>
     setText((t) => {
+      if (batched) batch.flush();
       const { [cellKey(r, c)]: _gone, ...rest } = t;
       return rest;
     });
@@ -338,6 +488,8 @@ export function ChartDataGrid({
     blur: (r, c) => now.current.blur(r, c),
     edit: (r, c, value) => now.current.edit(r, c, value),
   }).current;
+  // Deepen 1: a progress chart in the look writes its one row label itself (the goal text of "$X of $Y"): not typed.
+  const lookRow = hasProgressLook(d);
   const input = (r: number, c: number, value: string, label: string, numeric: boolean): ReactNode => (
     <GridInput
       r={r}
@@ -346,13 +498,13 @@ export function ChartDataGrid({
       label={label}
       numeric={numeric}
       maxLength={Math.max(CHART_GRID.label, value.length)}
-      disabled={readOnly}
+      disabled={readOnly || (lookRow && c === 0 && r > 0)}
       h={handlers}
     />
   );
   return (
     <div
-      className="chart-data-dock"
+      className={docked ? 'chart-data-dock docked' : 'chart-data-dock'}
       role="dialog"
       // Non-modal (review finding ux-1): the canvas keeps undo, save, delete and its other shortcuts while the dock
       // is open (editorKeys.ts), as with Find & replace; Escape closes it (P7).

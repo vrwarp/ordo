@@ -1,0 +1,24 @@
+{
+  "Café Über Test.pro": [
+    "info||ProPresenter 7 proto greyshirtguy/ProPresenter7-Proto@1c019ab18972",
+    "info|Café Über Test.pro|imported \"Café Über Test\": 1 section(s), 1 slide(s), 1 arrangement(s)"
+  ],
+  "RestBildExportFromPP.probundle": [
+    "info||ProPresenter 7 proto greyshirtguy/ProPresenter7-Proto@1c019ab18972",
+    "info|TestBild.pro|foreground media sample-media.png imported as the slide background",
+    "info|TestBild.pro|skipped slide labels (1)",
+    "info|TestBild.pro|imported \"TestBild\": 1 section(s), 1 slide(s), 1 arrangement(s)"
+  ],
+  "Rock Of Ages (Toplady).pro": [
+    "info||ProPresenter 7 proto greyshirtguy/ProPresenter7-Proto@1c019ab18972",
+    "info|Rock Of Ages (Toplady).pro|imported \"Rock Of Ages (Toplady)\": 4 section(s), 12 slide(s), 1 arrangement(s)"
+  ],
+  "TestPlaylist.proplaylist": [
+    "info||ProPresenter 7 proto greyshirtguy/ProPresenter7-Proto@1c019ab18972",
+    "info|Embedded Song One.pro|imported \"Embedded Song One\": 2 section(s), 2 slide(s), 1 arrangement(s)",
+    "info|Embedded Song Two.pro|imported \"Embedded Song Two\": 1 section(s), 1 slide(s), 1 arrangement(s)",
+    "info|data|playlist \"TestPlaylist\": header \"Songs\" before item 1 not imported",
+    "info|data|playlist \"TestPlaylist\": skipped placeholders (1)",
+    "info|data|imported 1 playlist(s)"
+  ]
+}

@@ -24,7 +24,7 @@ import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { moveItem } from '../../lib/arrangement.ts';
 import { deviceProfile } from '../../lib/capabilities.ts';
-import { itemTitle } from '../../lib/playlistItems.ts';
+import { itemNumbers, itemTitle, renamedHeader } from '../../lib/playlistItems.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
@@ -238,6 +238,7 @@ export function PlaylistEditor(props: {
   const outboxEntry = usePlaylistOutbox((s) => s.entries[props.playlist.id]);
   const unsavedItems = useUnsaved((s) => s.items);
   const draft = outboxEntry ? outboxEntry.draft : props.playlist;
+  const numbers = useMemo(() => itemNumbers(draft.items), [draft.items]);
   const saving = outboxEntry ? outboxEntry.status : 'idle';
   const [sel, setSel] = useState<string | undefined>(draft.items[0]?.id);
   const [showBrowser, setShowBrowser] = useState<boolean>(() => {
@@ -462,6 +463,7 @@ export function PlaylistEditor(props: {
         {draft.items.map((it, i) => (
           <div
             key={it.id}
+            data-kind={it.kind}
             {...sort.item(i)}
             {...sort.mouseArea(i)}
             data-playlist-item={it.id}
@@ -482,18 +484,23 @@ export function PlaylistEditor(props: {
                         { kind: 'separator' as const },
                       ]
                     : []),
-                  {
-                    label: it.skipped ? 'Include item' : 'Skip item',
-                    disabled: locked,
-                    onSelect: () =>
-                      setItem(it.id, (x) => {
-                        if (x.skipped) {
-                          const { skipped: _s, ...rest } = x;
-                          return rest;
-                        }
-                        return { ...x, skipped: true };
-                      }),
-                  },
+                  ...(it.kind === 'header'
+                    ? []
+                    : [
+                        {
+                          label: it.skipped ? 'Include item' : 'Skip item',
+                          disabled: locked,
+                          onSelect: () =>
+                            setItem(it.id, (x) => {
+                              if (x.kind === 'header') return x;
+                              if (x.skipped) {
+                                const { skipped: _s, ...rest } = x;
+                                return rest;
+                              }
+                              return { ...x, skipped: true };
+                            }),
+                        },
+                      ]),
                   {
                     label: 'Duplicate item',
                     disabled: locked,
@@ -565,9 +572,16 @@ export function PlaylistEditor(props: {
             <PlaylistItemRowContent
               item={it}
               index={i}
+              number={numbers[i]}
               lookup={op}
               presets={lib.settings.surfaces.midiPresets}
               unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
+              {...(it.kind === 'header' && !props.locked
+                ? {
+                    onRenameHeader: (title: string) =>
+                      setItem(it.id, (x) => (x.kind === 'header' ? (renamedHeader(x, title) ?? x) : x)),
+                  }
+                : {})}
               leading={<DragHandle label="Drag to reorder" disabled={props.locked} {...sort.handle(i)} />}
               trailing={
                 !props.locked && (

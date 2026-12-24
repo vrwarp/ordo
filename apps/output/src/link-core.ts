@@ -26,6 +26,7 @@ import {
   visibleFonts,
 } from '@ordo/domain';
 import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
+import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
 import { checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
@@ -220,6 +221,8 @@ export type LinkCoreDeps = {
    * `GO_ARM_STANDIN`; false with `?arm=wait` (0.14.0's path).
    */
   armStandin?: boolean;
+  /** d/svc 7 (W46): the health carries `framesOver` and `framesOverCue` (`FRAMES_OVER_NOTICE_ON`). */
+  framesOverNotice?: boolean;
   /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
   fetchHealth?: () => Promise<{ prerender?: unknown }>;
 };
@@ -339,6 +342,15 @@ export class LinkCore {
   private unitCacheBytes = 0;
   /** The asset worker's underlay frames (renderer `frame.ts`): dropped past their time budget, bytes in progress. */
   private framesOver = 0;
+  /**
+   * d/svc 7 (W46): the slide key of the job whose done reported the last frame dropped past its budget ('': none).
+   * The health names the live cue only while that slide is live (review live-5: an armed, warm-up or late job's drop
+   * is never blamed on the cue live at the time).
+   */
+  private framesOverKey = '';
+  /** W46 (review live-6): the playlist copy (`manifestId`) live when that frame was dropped. */
+  private framesOverManifest = '';
+  private readonly framesOverNotice: boolean;
   private framesMade = 0;
   private frameWorkBytes = 0;
   /** Per-lane timing of the asset worker's jobs, and the jobs cancelled as superseded. */
@@ -518,6 +530,7 @@ export class LinkCore {
   private flipQuiet: { key: string; at: number; until: number } | undefined;
   constructor(deps: LinkCoreDeps) {
     this.armStandin = deps.armStandin ?? GO_ARM_STANDIN;
+    this.framesOverNotice = deps.framesOverNotice ?? FRAMES_OVER_NOTICE_ON;
     this.trace = new LinkTrace(
       { now: Date.now, mono: monoNow },
       { enabled: deps.testMode, strict: deps.testMode },
@@ -1046,6 +1059,11 @@ export class LinkCore {
       }
     }
     this.assetInflight.clear();
+    // d/svc deepen 2 (stand-in 3b): a job the old asset worker had not finished whose key the renderer holds showed
+    // only part of its slide: a cold jump's stand-in (`JUMP_STANDIN_ON`: its words, the full copy still to come) or a
+    // track G stand-in. Its full copy went with the worker; below, the new worker makes its parts again and it is
+    // drawn again (`remake`, as a slide held with parts left late), instead of the stand-in staying until the next GO.
+    const cutShort = assetChanged && !firstStart ? [...this.inflight] : [];
     // Content travelling through the old channels is lost: forget what was in flight and arm again.
     this.inflight.clear();
     this.inflightRole.clear();
@@ -1091,7 +1109,7 @@ export class LinkCore {
         void this.verifyCache(true);
         // A slide held with parts left late, or made and not drawn in yet: the new worker makes them again first
         // (`remake`), with or without a refresh pending; drawn again now, its parts would be its stand-ins.
-        for (const k of new Set([...this.lateParts, ...this.unitRefresh])) {
+        for (const k of new Set([...this.lateParts, ...this.unitRefresh, ...cutShort])) {
           this.unitRefresh.delete(k);
           if (!this.has(k)) continue;
           this.remake.add(k);
@@ -1449,6 +1467,12 @@ export class LinkCore {
     if (!this.persistedRead) return;
     if (this.deps.restarted && !this.link.mirror.ready && !this.cachedState && !this.preview) return;
     const state = this.state();
+    // W46 (review live-6): End service, or another playlist copy live, forgets the last dropped frame's slide.
+    if (
+      this.framesOverKey &&
+      (state.mode !== 'live' || (state.resolved?.manifestId ?? '') !== this.framesOverManifest)
+    )
+      this.framesOverKey = '';
     const look = this.look;
     const planOpts = { lookSig: this.lookSig, media: this.mediaById };
     if (state.mode === 'live' && this.preview) this.preview = undefined;
@@ -3051,6 +3075,10 @@ export class LinkCore {
         }
         if (m.unitCacheBytes !== undefined) this.unitCacheBytes = m.unitCacheBytes;
         if (m.frames) {
+          if (m.frames.over > this.framesOver) {
+            this.framesOverKey = m.key;
+            this.framesOverManifest = this.state().resolved?.manifestId ?? '';
+          }
           if (m.frames.over > this.framesOver)
             this.diagLog(
               `${m.key.slice(0, 60)}: a frame past its time budget was dropped (${m.frames.over} so far): the slide keeps the part it draws at once`,
@@ -3392,8 +3420,20 @@ export class LinkCore {
       unitsMade: this.unitsMade || undefined,
       unitsLate: this.unitsLate || undefined,
       unitCacheBytes: this.unitCacheBytes || undefined,
+      ...(this.framesOverNotice && this.framesOver
+        ? {
+            framesOver: this.framesOver,
+            ...(this.framesOverCueNow() >= 0 ? { framesOverCue: this.framesOverCueNow() } : {}),
+          }
+        : {}),
     };
     return out;
+  }
+
+  /** W46: the live cue while its slide is the one whose job dropped the last frame past its budget, else -1. */
+  private framesOverCueNow(): number {
+    const live = this.state().live;
+    return this.framesOverKey && this.livePlan?.slide.key === this.framesOverKey && live != null ? live : -1;
   }
 
   private sendHealth(): void {

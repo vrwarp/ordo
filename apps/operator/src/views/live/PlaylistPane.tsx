@@ -9,7 +9,7 @@ import { PlaylistReadinessStrip } from '../../components/PlaylistReadinessStrip.
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { moveItem } from '../../lib/arrangement.ts';
-import { KIND_ICON, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
+import { itemNumbers, itemSubtitle, itemTitle, KIND_ICON } from '../../lib/playlistItems.ts';
 import { duplicatePlaylistPayload, nextSundayIso } from '../../lib/playlists.ts';
 import { itemGoTarget } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
@@ -38,6 +38,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
   const [showAdd, setShowAdd] = useState(false);
 
   const items = op.playlist?.items ?? [];
+  const numbers = itemNumbers(items);
   const liveItem = live.live !== undefined ? live.cues[live.live]?.itemIndex : undefined;
   const firstCueOf = (itemIndex: number) => (op.live ? itemGoTarget(op.cues, itemIndex) : undefined);
 
@@ -92,51 +93,62 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
     openContextMenu(
       e,
       [
-        ...(op.live
-          ? [
-              {
-                label: it.skipped ? 'Go to first cue (unskips item)' : 'Go to first cue',
-                disabled: first === undefined,
-                onSelect: () => {
-                  if (first !== undefined) controller()?.go(first);
+        ...(it.kind === 'header'
+          ? op.live
+            ? []
+            : [
+                {
+                  label: 'Remove from playlist',
+                  danger: true,
+                  onSelect: () =>
+                    updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) })),
                 },
-              },
-              {
-                label: 'Arm first cue',
-                disabled: first === undefined,
-                onSelect: () => {
-                  if (first !== undefined) controller()?.select(first);
+              ]
+          : op.live
+            ? [
+                {
+                  label: it.skipped ? 'Go to first cue (unskips item)' : 'Go to first cue',
+                  disabled: first === undefined,
+                  onSelect: () => {
+                    if (first !== undefined) controller()?.go(first);
+                  },
                 },
-              },
-              {
-                label: it.skipped ? 'Include item in service' : 'Skip item in service',
-                disabled: !it.skipped && active,
-                onSelect: () => controller()?.skipItem(it.id, !it.skipped),
-              },
-            ]
-          : [
-              {
-                label: it.skipped ? 'Include item' : 'Skip item',
-                onSelect: () =>
-                  updatePreview((p) => ({
-                    ...p,
-                    items: p.items.map((x) => {
-                      if (x.id !== it.id) return x;
-                      if (it.skipped) {
-                        const { skipped: _s, ...rest } = x;
-                        return rest;
-                      }
-                      return { ...x, skipped: true };
-                    }),
-                  })),
-              },
-              {
-                label: 'Remove from playlist',
-                danger: true,
-                onSelect: () =>
-                  updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) })),
-              },
-            ]),
+                {
+                  label: 'Arm first cue',
+                  disabled: first === undefined,
+                  onSelect: () => {
+                    if (first !== undefined) controller()?.select(first);
+                  },
+                },
+                {
+                  label: it.skipped ? 'Include item in service' : 'Skip item in service',
+                  disabled: !it.skipped && active,
+                  onSelect: () => controller()?.skipItem(it.id, !it.skipped),
+                },
+              ]
+            : [
+                {
+                  label: it.skipped ? 'Include item' : 'Skip item',
+                  onSelect: () =>
+                    updatePreview((p) => ({
+                      ...p,
+                      items: p.items.map((x) => {
+                        if (x.id !== it.id || x.kind === 'header') return x;
+                        if (it.skipped) {
+                          const { skipped: _s, ...rest } = x;
+                          return rest;
+                        }
+                        return { ...x, skipped: true };
+                      }),
+                    })),
+                },
+                {
+                  label: 'Remove from playlist',
+                  danger: true,
+                  onSelect: () =>
+                    updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) })),
+                },
+              ]),
         {
           label: 'Scroll to item',
           onSelect: () => requestScrollToPlaylistItem(i),
@@ -276,12 +288,14 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
               <PlaylistItemRowContent
                 item={it}
                 index={i}
+                number={numbers[i]}
                 lookup={op}
                 presets={presets}
                 isLive={i === liveItem}
                 unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
                 trailing={
-                  !active && (
+                  !active &&
+                  it.kind !== 'header' && (
                     <button
                       type="button"
                       className={`ghost small${it.skipped ? '' : ' row-hover-actions'}`}
@@ -317,6 +331,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
               <PlaylistItemRowContent
                 item={it}
                 index={i}
+                number={numbers[i]}
                 lookup={op}
                 presets={presets}
                 unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}

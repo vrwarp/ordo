@@ -1,3 +1,4 @@
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import {
   type Box,
   type CellStyle,
@@ -67,6 +68,17 @@ export function cellStyleIndex(m: TableModel, i: number): number {
 export function cellIsVertical(m: TableModel, i: number): boolean {
   const v = cellStyleEntry(m.t, m.t.cells[i])?.vert;
   return v !== undefined && v !== 'horz';
+}
+
+/**
+ * 0.16.0 HD-2 (`TABLE_VERT_ON`): the quarter turn cell `i`'s text is drawn with: 90 for `vert` (top to bottom), -90
+ * for `vert270` (bottom to top); undefined for every other cell, and for all with the switch off (0.15.0: drawn
+ * horizontally). `eaVert` stays horizontal (LibreOffice 24.2 draws it so).
+ */
+export function cellTurn(m: TableModel, i: number, on: boolean = TABLE_VERT_ON): 90 | -90 | undefined {
+  if (!on) return undefined;
+  const v = cellStyleEntry(m.t, m.t.cells[i])?.vert;
+  return v === 'vert' ? 90 : v === 'vert270' ? -90 : undefined;
 }
 
 /**

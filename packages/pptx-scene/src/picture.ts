@@ -4,6 +4,8 @@
  * - The blip's part is resolved through the relationships of the part that holds the XML (slide, layout,
  *   master or theme). `a:blip r:embed` is the raster: an `asvg:svgBlip` beside it is ignored (its PNG
  *   fallback is drawn) and an `a14:imgProps` layer is PowerPoint's already-corrected result, drawn as is.
+ *   0.16.0 N6 (`SVG_BLIP_ON`): a blip with no raster draws its `asvg:svgBlip` part, the SVG itself (carried as
+ *   `image/svg+xml`, drawn as design/14 "Pictures" draws an SVG; nothing is baked into it).
  * - Linked (External) pictures are never fetched: logged with their host only.
  * - EMF/WMF are residual (LibreOffice converts them in M3); other formats a browser cannot decode are noted.
  * - A picture's pixel size is read from its header (PNG, JPEG, GIF, BMP, WebP) when its bytes are present,
@@ -18,6 +20,7 @@
  *
  * Owned by work item C (inherit-emit).
  */
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { type BlipReader, type ColorCtx, readColor } from './color.ts';
 import { partOf, type SlideCtx, type Source } from './context.ts';
 import { chainOf, geometryOf } from './inherit.ts';
@@ -78,7 +81,9 @@ export function readBlipFill(
   color: ColorCtx = ctx.color,
 ): PictureFill | undefined {
   const blip = child(blipFill, 'a:blip');
-  const id = blip?.attrs['r:embed'] ?? blip?.attrs['r:link'];
+  let id = blip?.attrs['r:embed'] ?? blip?.attrs['r:link'];
+  // 0.16.0 N6: no raster, but an SVG (PowerPoint 2016's `asvg:svgBlip`, church#24 has no PNG fallback).
+  if (blip && id === undefined && (ctx.svgBlip ?? SVG_BLIP_ON)) id = svgBlipId(blip);
   if (!blip || !id) return undefined;
   const rel = ctx.pkg.rel(source, id);
   if (!rel || rel.external || !ctx.pkg.has(rel.target)) {
@@ -114,6 +119,16 @@ export function readBlipFill(
   const px = bytes?.length ? pictureSize(bytes) : ctx.pictureSize?.(rel.target);
   if (px) out.px = px;
   return out;
+}
+
+/** The relationship id of a blip's `asvg:svgBlip` extension, if it has one (0.16.0 N6). */
+export function svgBlipId(blip: XNode): string | undefined {
+  for (const ext of child(blip, 'a:extLst')?.children ?? []) {
+    const svg = ext.name === 'a:ext' ? child(ext, 'asvg:svgBlip') : undefined;
+    const id = svg?.attrs['r:embed'] ?? svg?.attrs['r:link'];
+    if (id) return id;
+  }
+  return undefined;
 }
 
 /** Effects kept per blip (names only). */
@@ -261,7 +276,8 @@ export function readPicture(
   if (geom !== 'custom' && !knownPreset(geom)) reasons.push(`mask:${geom.slice(0, 30)}`);
   // M6: duotone, clrChange, grayscl, biLevel and lum are baked into a derived picture; anything else is not
   // drawn (the picture without it).
-  if (picture.effects?.length && !recolorBaked(picture)) reasons.push('recolor');
+  if (picture.effects?.length && ((ext === 'svg' && (ctx.svgBlip ?? SVG_BLIP_ON)) || !recolorBaked(picture)))
+    reasons.push('recolor');
   if (reasons.length) {
     out.support = 'approx';
     out.reasons = reasons;

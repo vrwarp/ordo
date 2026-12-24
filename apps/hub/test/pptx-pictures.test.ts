@@ -824,6 +824,60 @@ describe('ready pictures and the media hash index', () => {
     expect(hubLog[2]!.err).toContain('unscaled.png');
   });
 
+  /**
+   * 0.16.0 N6 (pptweb findings): an SVG picture of a deck (an `asvg:svgBlip` without a raster, church#24/1) is stored
+   * as an SVG media item, kept as it is and never decoded (as an SVG upload without its still: outputs draw it through
+   * an `<img>`, design/14 "Pictures"); one over `SVG_SCREEN_MAX_BYTES` is refused, as screens do not draw it. Off
+   * (`svg: false`): 0.15.0, a metafile for LibreOffice.
+   */
+  it('N6: stores an SVG picture as image/svg+xml, ready and undecoded, sized as an output draws it', async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100"/></svg>';
+    const items = [
+      { part: 'ppt/media/image2.svg', file: file('n6.svg', Buffer.from(svg)), need: 3840 },
+      {
+        part: 'ppt/media/big.svg',
+        file: file(
+          'n6-big.svg',
+          Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${' '.repeat(2 * 1024 * 1024)}</svg>`),
+        ),
+        need: 3840,
+      },
+    ];
+    const jobs = mediaJobs();
+    const base = {
+      ...opts(),
+      done: [] as [string, string][],
+      save: () => {},
+      name: (part: string) => part,
+      tags: ['pptx'],
+      log: () => {},
+    };
+    const res = await storePictures(deps, items, base);
+    expect(res.metafiles).toEqual([]);
+    expect(res.failed.map(([part]) => part)).toEqual(['ppt/media/big.svg']);
+    const m = hub.lib.media.must(res.media.get('ppt/media/image2.svg')!);
+    expect(m).toMatchObject({ kind: 'image', state: 'ready', hasAlpha: true, width: 1920, height: 960 });
+    expect(m.original.mime).toBe('image/svg+xml');
+    expect(m.delivery).toBeUndefined();
+    expect(mediaJobs()).toBe(jobs);
+    expect(readFileSync(hub.store.abs(m.original.path), 'utf8')).toBe(svg);
+    // The same SVG again is the same item.
+    const again = await storePictures(deps, [{ ...items[0]!, file: file('n6b.svg', Buffer.from(svg)) }], {
+      ...base,
+      done: [],
+    });
+    expect(again.media.get('ppt/media/image2.svg')).toBe(m.id);
+    // Off: a metafile, as before.
+    const off = await storePictures(deps, [{ ...items[0]!, file: file('n6c.svg', Buffer.from(svg)) }], {
+      ...base,
+      done: [],
+      svg: false,
+    });
+    expect(off.metafiles).toEqual(['ppt/media/image2.svg']);
+    expect(off.media.size).toBe(0);
+  });
+
   it('mediaForFile reuses an item with the same content and ingests anything else', async () => {
     const copy = (name: string) => {
       const p = join(dir, name);

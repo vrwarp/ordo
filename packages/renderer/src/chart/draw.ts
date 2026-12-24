@@ -21,8 +21,97 @@ export interface ChartHost {
   readonly rgbaCss: (c: Rgba | undefined) => string;
   readonly num: (v: unknown, lo: number, hi: number, dflt: number) => number;
   readonly dash: Readonly<Record<LineDash, readonly number[]>>;
-  /** `chartLive` (live.ts): whether the drawer draws this chart. */
-  readonly live: (d: ChartData) => boolean;
+  /**
+   * `chartLive` (live.ts): whether the drawer draws this chart; `shadowed` (0.16.0 ET6): drawn with its shape's own
+   * shadow, which counts double.
+   */
+  readonly live: (d: ChartData, shadowed?: boolean) => boolean;
+  /**
+   * d/svc 5a (`CHARTS_AHEAD_ON`, warm.ts): the memo of layouts made ahead, when on; absent, every draw lays its chart
+   * out (0.15.0).
+   */
+  readonly layouts?: () => ChartLayouts | undefined;
+  /**
+   * 0.18 ET6 (`PROGRESS_LOOK_ON`, `@ordo/domain/progressLook.ts`): whether the shape's own `shadow` is drawn under the
+   * chart's marks. Absent or false: not drawn, as 0.15.0.
+   */
+  readonly shadow?: boolean;
+  /**
+   * N7 (`CHART_LOOK_ON`, `@ordo/domain` fx016.ts): lay charts out as PowerPoint does (`layout.ts` `LayoutOptions`).
+   * Absent or false: 0.16.0's layout.
+   */
+  readonly look?: boolean;
+}
+
+/** Memoised layouts by clamped chart data: the box size, font generation and font strings they were made with. */
+export type ChartLayouts = WeakMap<
+  ChartData,
+  { w: number; h: number; gen: number; fonts: string; marks: Mark[] | undefined }
+>;
+
+/** Layouts computed (`layoutChart` calls by the drawer): a count the warm tests read; never read by drawing. */
+export const chartLayoutCount = { n: 0 };
+
+/**
+ * The marks of `d` in a `w` x `h` box, measured on `ctx` with `font` (the drawer's measure), from the memo when it has
+ * them for this size, font generation and fonts, else laid out (and kept when the host has a memo).
+ */
+export function chartMarks(
+  h: ChartHost,
+  ctx: Ctx2D,
+  d: ChartData,
+  w: number,
+  hh: number,
+  env: FontEnv,
+  font: (style: number) => string,
+): Mark[] | undefined {
+  const memo = h.layouts?.();
+  let fonts = '';
+  if (memo) {
+    for (let i = 0; i < d.texts.length; i++) fonts += `${font(i)}\n`;
+    const hit = memo.get(d);
+    if (hit && hit.w === w && hit.h === hh && hit.gen === env.generation && hit.fonts === fonts)
+      return hit.marks;
+  }
+  chartLayoutCount.n++;
+  const marks = layoutChart(
+    d,
+    w,
+    hh,
+    (text, style) => {
+      ctx.font = font(style);
+      return ctx.measureText(text).width;
+    },
+    h.look ? { look: true } : {},
+  );
+  memo?.set(d, { w, h: hh, gen: env.generation, fonts, marks });
+  return marks;
+}
+
+/** The drawer's per-draw font strings by style (memoised for the one draw). */
+function fontsOf(h: ChartHost, d: ChartData, env: FontEnv): (style: number) => string {
+  const fonts = new Map<number, string>();
+  return (style: number) => {
+    let f = fonts.get(style);
+    if (f === undefined) {
+      f = fontOf(h, d, style, env);
+      fonts.set(style, f);
+    }
+    return f;
+  };
+}
+
+/** d/svc 5a: lay a chart shape out into the memo ahead of its draw (warm.ts `chartWarmers`); nothing when not drawn. */
+export function warmChartWith(h: ChartHost, ctx: Ctx2D, o: ShapeObject, env: FontEnv): void {
+  const d = o.chart;
+  if (!d || !h.live(d, shadowOf(h, o) !== undefined) || !h.layouts?.()) return;
+  chartMarks(h, ctx, d, o.box.w, o.box.h, env, fontsOf(h, d, env));
+}
+
+/** The shape's own shadow when the drawer draws it (the host's switch and a shadow of some alpha), else undefined. */
+function shadowOf(h: ChartHost, o: ShapeObject): ShapeObject['shadow'] {
+  const sh = h.shadow ? o.shadow : undefined;
+  return sh && sh.color.a > 0 ? sh : undefined;
 }
 
 function fontOf(h: ChartHost, d: ChartData, style: number, env: FontEnv): string {
@@ -93,21 +182,11 @@ export function drawChartWith(
   env: FontEnv,
 ): boolean {
   const d = o.chart;
-  if (!d || !h.live(d)) return false;
+  const sh = shadowOf(h, o);
+  if (!d || !h.live(d, sh !== undefined)) return false;
   const box = o.box;
-  const fonts = new Map<number, string>();
-  const font = (style: number) => {
-    let f = fonts.get(style);
-    if (f === undefined) {
-      f = fontOf(h, d, style, env);
-      fonts.set(style, f);
-    }
-    return f;
-  };
-  const marks = layoutChart(d, box.w, box.h, (text, style) => {
-    ctx.font = font(style);
-    return ctx.measureText(text).width;
-  });
+  const font = fontsOf(h, d, env);
+  const marks = chartMarks(h, ctx, d, box.w, box.h, env, font);
   if (!marks) return false;
   const opacity = h.num(o.opacity, 0, 1, 1);
   if (opacity <= 0) return true;
@@ -123,6 +202,13 @@ export function drawChartWith(
   ctx.translate(box.x * s, box.y * s);
   ctx.scale(s, s);
   ctx.globalAlpha *= opacity;
+  // 0.18 ET6: the shape's shadow under every mark (device px: a canvas shadow is not transformed); reset by restore.
+  if (sh) {
+    ctx.shadowColor = h.rgbaCss(sh.color);
+    ctx.shadowBlur = h.num(sh.blur, 0, 1000, 0) * s;
+    ctx.shadowOffsetX = h.num(sh.dx, -1000, 1000, 0) * s;
+    ctx.shadowOffsetY = h.num(sh.dy, -1000, 1000, 0) * s;
+  }
   for (const m of marks) {
     if (m.k !== 'text') {
       paint(h, ctx, d, m);

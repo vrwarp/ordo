@@ -74,6 +74,41 @@ describe('the resolver’s glyph outlines (C3 X2b)', () => {
     expect(r.outlineFor(bold, H)!.face).not.toBe(hit.face);
   });
 
+  // Judge-40 check gochk-1: a draw made before the outlines were read (an affine run's outline stroked as 0.16.0 did)
+  // is kept by the editor's raster cache unless something it keys on changes: the resolver counts settled reads and
+  // tells its listeners, without a new `generation` (layouts stay valid).
+  it('counts the outline reads that settle and tells its listeners, the generation kept', async () => {
+    const h = host({ sans: SANS });
+    const r = new FontResolver(h.host);
+    await r.sync([file('Golden', 'sans')]);
+    const font = r.font(req('Golden'));
+    const gen = r.generation;
+    const before = r.outlineReads;
+    const scoped = r.scoped('deck');
+    let told = 0;
+    const off = r.onOutlinesRead(() => told++);
+    await r.outlines(font);
+    expect(r.outlineReads).toBeGreaterThan(before);
+    expect(scoped.outlineReads).toBe(r.outlineReads);
+    expect(told).toBe(1);
+    expect(r.generation).toBe(gen);
+    // Asked again once read: nothing more settles.
+    const after = r.outlineReads;
+    await r.outlines(font);
+    expect(r.outlineReads).toBe(after);
+    expect(told).toBe(1);
+    off();
+  });
+
+  it('counts a read that finds no outlines (settled as unreadable) too', async () => {
+    const h = host({ sans: SANS, junk: new Uint8Array([1, 2, 3, 4]) });
+    const r = new FontResolver(h.host);
+    await r.sync([file('Golden', 'sans'), file('Junk', 'junk')]);
+    const before = r.outlineReads;
+    await r.outlines(r.font(req('Junk')));
+    expect(r.outlineReads).toBe(before + 1);
+  });
+
   it('no exact weight or style (synthetic bold, oblique) or small caps: none', async () => {
     const h = host({ sans: SANS });
     const r = new FontResolver(h.host);

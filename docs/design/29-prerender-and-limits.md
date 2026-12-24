@@ -316,8 +316,8 @@ key       = sha256(canonicalJson({ v: PRERENDER_VERSION, source }))
 face of its own is drawn in the default face and listed (`standIns`, Q31.c, the default; `standIns: 'abort'` makes it no
 picture), and a character no loaded face has is no picture (Q31.d, the default: this is stricter than the W30 text below,
 which makes the picture and reports the miss). _The version guard._ `packages/renderer/src/prerender-version.test.ts`
-records `PRERENDER_VERSION` (1) and a digest of every non-test source of the renderer except 13 files no picture reads,
-the output's decoders and picture provider, the domain files whose code decides pixels, the domain limits the drawing
+records `PRERENDER_VERSION` (1 then; 2 since the even-outline fix, owner 2026-12-24) and a digest of every non-test
+source of the renderer except 13 files no picture reads, the output's decoders and picture provider, the domain files whose code decides pixels, the domain limits the drawing
 reads and the renderer's dependencies: a change of the drawing code fails it until the digest is recorded at the same
 version (the same pixels) or `PRERENDER_VERSION` is raised and both recorded (different pixels). A guard proves that no
 excluded file is imported by the bake's closure; guard (c) found that scene.ts, raster.ts and the table's edit.ts and
@@ -344,7 +344,9 @@ from the row it checked); a page is at most 500 objects and 256 KiB, a head at m
 objects (`SLIDE_FILE_LIMITS`, the clamp); the keys of a revision are computed in the pool **before** the save is
 written and stored with a signature (`prerender_keys.sig`: a SHA-256 of the text of the slide's inputs in the library's
 own key order, taken natively because every save looks at every stand-in; the same inputs in another order cost one
-recompute, never a wrong key), so a presentation PUT adds one pool call only when a pre-rendered slide changed; pictures are `prerenders` rows (first upload wins, the operator's replaces, a live
+recompute, never a wrong key; past version 1 it also holds `PRERENDER_VERSION`, so a row an older renderer's build
+wrote is neither copied at a save nor kept by the start-up fill, and the new key's row becomes the slide's newest), so
+a presentation PUT adds one pool call only when a pre-rendered slide changed; pictures are `prerenders` rows (first upload wins, the operator's replaces, a live
 service pauses all but its own keys: 503 `paused_during_service`), and the goLive bundle lists them
 (`slideHeads`, `prerenders`, `prerenderKeys`, design/12 "HTTP API").
 
@@ -1302,8 +1304,14 @@ Import:
   "1 GB" on 2026-11-20; the browser keeps 64 MiB, its zip reader being asynchronous).
 - **X3 Finish later**: version 1 with rescued slides, the rest converted when the hub is idle, never during a
   service; P0's pacing (`pacing.ts` on `p0/integrate`) is reused for "never during a service". B14, B24.
-  import-scale.
-- **X4 Split long decks** into presentations of at most 2,000 slides. B13. import-scale.
+  import-scale. 0.16.0: built behind `FINISH_LATER_ON` (off): the `pptx-finish` job (design/20 "Long decks and slow
+  imports"), W8 on the import card; W42 not yet.
+- **X4 Split long decks** into presentations of at most 2,000 slides. B13. import-scale. 0.16.0: built behind `PPTX_SPLIT_ON`
+  (on in 0.16.0): parts of 2,000 titled "(part k of n)", each part's scan its own window, its budgets what the parts before it leave of the import's, W7 on the import
+  card.
+- B22 status (0.16.0): the atlas is planned by the converter and `PPTX_SHEETS` stays off; sheets are not stored yet
+  (the hub's placeholder check, `sheets.ts` `resolveSheets`, is built and tested). A slide past 16 pictures is kept whole
+  and pre-rendered as before.
 - **X5 Shape files as their own parts**, never inside the pool message or the scene. A26, A27. import-scale.
 - **X6 One plan for every importer**: the ProPresenter, PDF, song and scripture imports and every hub writer run
   `pictureUnits` and write slide files and stand-ins as the PowerPoint import does. E8. hub-writers.
@@ -1755,6 +1763,10 @@ differs from the text above:
   golive-prepare's worker, which would add a `cuesId` to the worker's result) and a storm of 20 screens saying hello at
   once holds it at p99 9-13 ms (the gate is 5 ms; pacing the state sends a few sockets a turn is the option, OQ-LBR6).
   A rollback to the version before this part does not restore a service that was running (OQ-LBR1).
+  0.16.0 (d/svc 10) builds both options behind switches: `CUES_IN_WORKER_ON` (the goLive worker returns the cue
+  list's bytes and SHA-256; the live_cues row is byte-identical) and `HELLO_PACING_ON` (hello and resync states sent
+  four a loop turn, no delta before a socket's state); `bench:live` measures the take-over's hold. Measured figures
+  against the gates: not yet (the 0.16.0 performance round).
 - **r2b.10 The underlay frame (live-frame, R1).** The frame is a z-prefix of the slide made under the live raster
   (design/14 "The underlay frame"), not a part of the live set; it travels as a separate descriptor field
   (`SlideDesc.full`, the slide before the live clamp's cut, only for a slide past a count) and no protocol field; c(2)
@@ -1763,7 +1775,10 @@ differs from the text above:
   overlap it are cut at 200, E9); D12's cost figure comes from a synthetic bench, not a venue PC. R1's "the stand-in
   shows with W46" is not built: a frame past its time budget is dropped, one diagnostics line is written and the
   `framesOver` health counter counts it (design/14), and no line in owner words says so on the operator's screen yet
-  (W46 is open: part 4).
+  (W46 is open: part 4). 0.16.0 (d/svc 7, `FRAMES_OVER_NOTICE_ON`): the output's health carries `framesOver` and the
+  cue it last happened on (`framesOverCue`), and the operator's top bar says "Slide N of '<item>' was too slow to
+  draw, so a simpler version of it is shown." while that cue is live (a warning, so the top bar shows it; the table's
+  "critical" maps to the top bar).
 - **r2b.11 Hub storage (prerender-store).** The collection's rule is "unnamed by every presentation, saved version,
   running service and queued job for 30 days, the clock starting the first night the hub sees it unnamed" (30 days, built as 31:
   the backups' retention and the night after it, so a restore never lacks a file) and the collector ships in report mode (OQ-PS2); keys are

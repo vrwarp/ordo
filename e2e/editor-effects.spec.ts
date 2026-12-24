@@ -9,9 +9,11 @@ import {
   frames,
   type Obj,
   openEditor,
+  openPanelGroup,
   type PresentationRec,
   saveAndReload,
   slidesOf,
+  ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
 import { uploadMedia } from './helpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -165,7 +167,7 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   test.setTimeout(240_000);
   const p = await deck();
   await page.setViewportSize({ width: 1600, height: 900 });
-  await openEditor(page, PORT, p.id);
+  await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   await frames(page);
 
   // Baselines (nothing selected): white right of the picture, black below it and beside the shape.
@@ -227,6 +229,8 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   // ---- Shape glow: the panel's Glow Large (white on the black slide).
   await select(page, { id: 'shape', box: SHAPE });
   await openPanel(page);
+  // 0.16.0 OPTIONS_PANEL_ON: the Effects sit in the Look group (folded for a shape made here).
+  await openPanelGroup(page, 'look');
   const shapeFx = page.locator('[data-ed-section="shape-effects"]');
   await shapeFx.getByRole('group', { name: 'Glow' }).locator('[data-tile="large"]').click();
   await expect
@@ -243,7 +247,8 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   // ---- Options: five key presses on Distance are one undo step; then Undo removes the glow.
   await select(page, { id: 'shape', box: SHAPE });
   await openPanel(page);
-  await shapeFx.locator('summary', { hasText: 'Options' }).click();
+  await openPanelGroup(page, 'look');
+  // 0.16.0 OPTIONS_PANEL_ON: no Options disclosure; Shadow's sliders show under its row once it is on.
   await shapeFx.getByRole('group', { name: 'Shadow' }).locator('[data-tile="subtle"]').click();
   await expect.poll(async () => (await objOf(page, 'shape')).shadow?.blur).toBe(8);
   const distance = shapeFx.getByRole('slider', { name: 'Distance' });
@@ -283,6 +288,7 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
   await select(page, { id: 'pic', box: PIC });
   await openPanel(page);
+  await openPanelGroup(page, 'look');
   const before = (await editorState(page)).draft;
   await expect(
     page.locator('[data-ed-section="picture-effects"] [data-tile="subtle"]').first(),

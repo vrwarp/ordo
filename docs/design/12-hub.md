@@ -739,6 +739,10 @@ same bytes, each verified against the id and its length on every read. Everythin
   in its hello or resync which copy it holds, or was written the copy, is sent the state without it (as big as the
   cue list); every other gets it whole once. The goLive delta stays whole (the copy is encoded once, from the
   prepared text). A resync that names nothing is always answered whole.
+  0.16.0 (d/svc 10b, `HELLO_PACING_ON`): the states hellos and resyncs ask for are sent four a loop turn; a socket
+  whose state is queued is sent no delta before it (its state is built when sent and holds them). d/svc 10a
+  (`CUES_IN_WORKER_ON`): the goLive worker also returns the cue list's bytes and SHA-256, so the live loop writes the
+  cue list's row without serialising or hashing it (the same bytes and id).
 - **Roll-back**: a hub from before this reads a snapshot without its copy as invalid and starts idle, so rolling the
   hub back while a service runs does not bring that service back; update and roll back between services (the older
   hub opens the folder cleanly, it ignores the new table). `ORDO_LIVE_BYREF=off` writes and sends the whole forms for
@@ -886,6 +890,14 @@ time`. The live process's own code has no such wait, but in the two-process hub 
 library process says it is ready (the library's wait is before that), so a whole-hub restart in the middle of a service
 delays the live process, and the screens' reconnect, by that wait too: about 50 to 70 ms, up to `ORDO_FONTS_WAIT_MS`
 after an image with new fonts or on a fresh data folder (the technician can set it to 0).
+
+`ORDO_BENCH_PAGE` (0.16.0, d/svc 11): `on` serves the venue bench page (`/bench/venue`, operate sessions only,
+design/14 "Measuring on venue machines") whatever `BENCH_PAGE_ON` says, `off` never serves it; unset or any other
+value follows the build constant (on in 0.16.0, owner 2026-12-21). Read once at start.
+
+`ORDO_PPTX_PREVIEW_RETIRED` (0.16.0 HD-6): `on` or `off` overrides `PPTX_PREVIEW_RETIRED` (on in 0.16.0) for one hub;
+`off` imports a `renderer=pptx-preview` request with pptx-preview as 0.15.0 did, else such a request imports natively.
+Unset or any other value follows the build constant. Read once at start.
 
 <!-- prerender-store:floor -->
 `ORDO_MIN_FREE_GB` (r2b sub-wave 2, design/29 §1.3 A25, W44): the free-space floor of the data volume, a whole

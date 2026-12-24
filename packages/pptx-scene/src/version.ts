@@ -5,9 +5,19 @@
  * stores it can only agree or tell that they do not.
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  STORED_FIT_HOLD_ON,
+  SVG_BLIP_ON,
+  SYMBOL_RUNS_ON,
+} from '@ordo/domain/pptxWeb016.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { ALL_M9_FIELDS, type M9Field } from './emit-ctx.ts';
 
@@ -22,7 +32,63 @@ export type ConverterSwitches = {
   pictureShadow: boolean;
   /** Track K (0.15.0): chart frames read into `ShapeObject.chart` (`chart.ts` `readChart`). */
   charts: boolean;
+  /**
+   * 0.16.0 HD-2: tables with `vert`/`vert270` cells kept as the table object (`TABLE_VERT_ON`). Optional so the
+   * callers of 0.15.0 keep their numbers; absent = off.
+   */
+  tableVert?: boolean;
+  /** 0.16.0 HD-3: pictures drawn from stored sheets (`PPTX_SHEETS`). Optional; absent = off. */
+  sheets?: boolean;
+  /** 0.16.0 N1: a placeholder's own `p:style` before inherited `p:spPr` (`OWN_STYLE_FIRST_ON`). Optional; absent = off. */
+  ownStyleFirst?: boolean;
+  /** 0.16.0 N3: placeholders leave out defaultTextStyle (`PLACEHOLDER_NO_DEFAULT_TEXT_ON`). Optional; absent = off. */
+  placeholderNoDefaultText?: boolean;
+  /** 0.16.0 N2: useBgFill shapes filled with a gradient or picture background (`BG_FILL_WINDOW_ON`). Optional; absent = off. */
+  bgFillWindow?: boolean;
+  /** 0.16.0 N5: symbol-font characters in runs mapped to Unicode (`SYMBOL_RUNS_ON`). Optional; absent = off. */
+  symbolRuns?: boolean;
+  /** 0.16.0 N6: a blip without a raster draws its svgBlip part (`SVG_BLIP_ON`). Optional; absent = off. */
+  svgBlip?: boolean;
+  /** 0.16.0 N4: shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Optional; absent = off. */
+  fitHold?: boolean;
+  /**
+   * 0.16.0 N7 (d): a line series without its own width stored at its chart style's (`CHART_LINE_STYLE_ON`). Optional;
+   * absent = off.
+   */
+  chartLineStyle?: boolean;
+  /** N7 check: a value axis's own major unit and crossing read (`CHART_AXIS_READ_ON`). Optional; absent = off. */
+  chartAxisRead?: boolean;
 };
+
+/**
+ * The version bits of the 0.16.0 converter switches. Provisional: the integrator assigns the next free powers of
+ * two across tracks; tests read these names, never a literal.
+ */
+export const VERSION_BIT_TABLE_VERT = 32;
+export const VERSION_BIT_SHEETS = 64;
+/** 0.16.0 N1 (pptweb findings): an own `p:style` before inherited `p:spPr` (`OWN_STYLE_FIRST_ON`). Provisional too. */
+export const VERSION_BIT_OWN_STYLE_FIRST = 128;
+/** 0.16.0 N3 (pptweb findings): placeholders leave out defaultTextStyle (`PLACEHOLDER_NO_DEFAULT_TEXT_ON`). Provisional. */
+export const VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT = 256;
+/** 0.16.0 N2 (pptweb findings): useBgFill shapes filled with a gradient or picture background (`BG_FILL_WINDOW_ON`). Provisional. */
+export const VERSION_BIT_BG_FILL_WINDOW = 512;
+/** 0.16.0 N5 (pptweb findings): symbol-font characters in runs mapped to Unicode (`SYMBOL_RUNS_ON`). Provisional. */
+export const VERSION_BIT_SYMBOL_RUNS = 1024;
+/** 0.16.0 N6 (pptweb findings): a blip without a raster draws its svgBlip part (`SVG_BLIP_ON`). Provisional. */
+export const VERSION_BIT_SVG_BLIP = 2048;
+/**
+ * 0.16.0 N4 (pptweb findings): shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Provisional. Past the chart
+ * track's bits (d/fx: 4096 `CHART_LINE_STYLE_ON`, 8192 `CHART_AXIS_READ_ON`): two switches on one bit would give two
+ * converters one version.
+ */
+export const VERSION_BIT_FIT_HOLD = 16384;
+/**
+ * N7 (d), `CHART_LINE_STYLE_ON`. Past the importer track's bits (d/imp: 128 own style first, 256, 512, 1024 and 2048),
+ * so the two tracks merge without sharing a bit: two switches on one bit would give two converters one version.
+ */
+export const VERSION_BIT_CHART_LINE_STYLE = 4096;
+/** N7 check, `CHART_AXIS_READ_ON`: the next free bit past every track's. */
+export const VERSION_BIT_CHART_AXIS_READ = 8192;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -38,9 +104,28 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.songTools ? 2 : 0) +
     (f.pictureFx ? 4 : 0) +
     (f.pictureShadow ? 8 : 0) +
-    (f.charts ? 16 : 0)
+    (f.charts ? 16 : 0) +
+    (f.tableVert ? VERSION_BIT_TABLE_VERT : 0) +
+    (f.sheets ? VERSION_BIT_SHEETS : 0) +
+    (f.ownStyleFirst ? VERSION_BIT_OWN_STYLE_FIRST : 0) +
+    (f.placeholderNoDefaultText ? VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT : 0) +
+    (f.bgFillWindow ? VERSION_BIT_BG_FILL_WINDOW : 0) +
+    (f.symbolRuns ? VERSION_BIT_SYMBOL_RUNS : 0) +
+    (f.svgBlip ? VERSION_BIT_SVG_BLIP : 0) +
+    (f.fitHold ? VERSION_BIT_FIT_HOLD : 0) +
+    (f.chartLineStyle ? VERSION_BIT_CHART_LINE_STYLE : 0) +
+    (f.chartAxisRead ? VERSION_BIT_CHART_AXIS_READ : 0)
   );
 }
+
+/**
+ * Whether an import draws pictures from sheets (`EmitOptions.sheets`: `pptxmedia:sheet<n>` composites and
+ * atlases), on the hub and in a client parse. False until `decor-sheets` stores sheets on both paths: an
+ * unresolved sheet placeholder would drop its pictures without a word. Without sheets every picture is its
+ * own object, and the slide budgets leave the topmost past the render clamp's 16 out and list them
+ * (`budget.ts` `BudgetOptions`).
+ */
+export const PPTX_SHEETS = false;
 
 /**
  * The converter version written to `Slide.pptx.version`, `source.native.version` and a client scene
@@ -57,6 +142,16 @@ export const CONVERTER_VERSION = converterVersion({
   pictureFx: PICTURE_FX_ON,
   pictureShadow: PICTURE_SHADOW_ON,
   charts: CHART_ON,
+  tableVert: TABLE_VERT_ON,
+  sheets: PPTX_SHEETS,
+  ownStyleFirst: OWN_STYLE_FIRST_ON,
+  placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  bgFillWindow: BG_FILL_WINDOW_ON,
+  symbolRuns: SYMBOL_RUNS_ON,
+  svgBlip: SVG_BLIP_ON,
+  fitHold: STORED_FIT_HOLD_ON,
+  chartLineStyle: CHART_LINE_STYLE_ON,
+  chartAxisRead: CHART_AXIS_READ_ON,
 });
 
 /**
@@ -103,13 +198,12 @@ export const M9_WRITES: ReadonlySet<M9Field> = new Set(
 );
 
 /**
- * Whether an import draws pictures from sheets (`EmitOptions.sheets`: `pptxmedia:sheet<n>` composites and
- * atlases), on the hub and in a client parse. False until `decor-sheets` stores sheets on both paths: an
- * unresolved sheet placeholder would drop its pictures without a word. Without sheets every picture is its
- * own object, and the slide budgets leave the topmost past the render clamp's 16 out and list them
- * (`budget.ts` `BudgetOptions`).
+ * 0.16.0 HD-4 (design/29 B13, X4): a deck of 2,001-10,000 listed slides imports as ceil(n/2000) presentations
+ * "Title (part k of N)", each an ordinary import of one 2,000-slide part. Off: 0.15.0 (the first 2,000 slides).
+ * Changes no slide the converter writes, so no version bit. On in 0.16.0 (owner 2026-12-21T08:40Z, the track's
+ * recommendation; part 1 peaks about 33 MB more heap, a named follow-up).
  */
-export const PPTX_SHEETS = false;
+export const PPTX_SPLIT_ON = true;
 
 /**
  * B3 embedded fonts (EOT/MTX/ODTTF faces stored in a deck, decoded at import on the CPU pool and used for that deck

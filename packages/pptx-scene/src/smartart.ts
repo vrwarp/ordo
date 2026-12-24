@@ -100,6 +100,22 @@ interface Renamed {
  */
 export const DIAGRAM_NODE_BUDGET = 2_000_000;
 const spent = new WeakMap<object, number>();
+
+/**
+ * Counts of SmartArt drawings read (d/svc item 2): the drawings walked (`reads`) and their elements (`elements`,
+ * the budget's unit), and the renamed copies made (`renames`, cache misses of `renamed`). A test seam only: the
+ * import's output never reads them; production adds three integers per drawing read.
+ */
+export const smartArtReads = {
+  reads: 0,
+  elements: 0,
+  renames: 0,
+  reset(): void {
+    this.reads = 0;
+    this.elements = 0;
+    this.renames = 0;
+  },
+};
 const sizeCache = new WeakMap<XNode, number>();
 
 /** The elements of a tree (iterative, memoised per root). */
@@ -128,6 +144,7 @@ const renamedCache = new WeakMap<XNode, { font: XNode | undefined; v: Renamed }>
 function renamed(tree: XNode, font?: XNode): Renamed {
   const known = renamedCache.get(tree);
   if (known && known.font === font) return known.v;
+  smartArtReads.renames++;
   const shapes = new Map<number, { node: XNode; top: boolean }>();
   const copy = (n: XNode, attrs: Record<string, string> = n.attrs): XNode => ({
     name: `p:${n.name.slice(4)}`,
@@ -392,6 +409,8 @@ export function readSmartArt(
     return false;
   }
   spent.set(ctx.pkg, cost);
+  smartArtReads.reads++;
+  smartArtReads.elements += sizeOf(drawing.tree);
   const source = partOf(ctx, from)!;
   const { tree, shapes } = renamed(drawing.tree, nodeTextColor(ctx, source, frame));
   // The drawing's own child space, when it states one; else the frame's coordinates at scale 1.

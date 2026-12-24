@@ -164,3 +164,6 @@ export function stepSlide(
   if (curIdx < 0) return slideIds[0];
   return slideIds[slideIds.length - 1];
 }
+
+/** 0.16.0 SO-3: the editor's shortcut combos a ProPresenter hot key may never take (one list, in @ordo/domain). */
+export { EDITOR_SHORTCUT_COMBOS } from '@ordo/domain/hotkeys.ts';

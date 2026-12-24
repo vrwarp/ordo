@@ -1,0 +1,58 @@
+{
+  "hebrew": [
+    {
+      "text": "שלום עליכם",
+      "dir": "rtl"
+    },
+    {
+      "text": "ברוכים הבאים",
+      "dir": "rtl"
+    }
+  ],
+  "arabic": [
+    {
+      "text": "السلام عليكم",
+      "dir": "rtl"
+    }
+  ],
+  "english-rtl": [
+    {
+      "text": "Hello world!",
+      "dir": "rtl"
+    }
+  ],
+  "mixed": [
+    {
+      "text": "Peace be with you",
+      "dir": "auto"
+    },
+    {
+      "text": "שלום עליכם!",
+      "dir": "rtl"
+    },
+    {
+      "text": "Amen",
+      "dir": "auto"
+    }
+  ],
+  "verses": [
+    {
+      "text": "1. In the beginning",
+      "dir": "auto"
+    },
+    {
+      "text": "2. בראשית ברא",
+      "dir": "rtl"
+    }
+  ],
+  "plain": [
+    {
+      "text": "No marks here",
+      "dir": "auto"
+    },
+    {
+      "text": "None",
+      "dir": "auto"
+    }
+  ]
+}

@@ -18,8 +18,8 @@ import { Kbd } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
 import { armDot, waitingForLive } from '../../lib/health.ts';
-import { formatLoopSeconds, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
-import { sectionTone } from '../../lib/sectionColors.ts';
+import { formatLoopSeconds, itemNumbers, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
+import { sectionColorTone, sectionTone } from '../../lib/sectionColors.ts';
 import { type CueGroup, groupCues, sectionGoTarget } from '../../lib/sections.ts';
 import { slideMediaTags } from '../../lib/slideMedia.ts';
 import { controller, dispatch } from '../../services/controller.ts';
@@ -165,6 +165,7 @@ function SlideTextHotfixCard({
 function PlaylistItemSection({
   item,
   itemIndex,
+  number,
   op,
   cues,
   liveHere,
@@ -185,6 +186,8 @@ function PlaylistItemSection({
 }: {
   item: PlaylistItem;
   itemIndex: number;
+  /** The shown number (0.16.0 SO-1: headers do not count); absent: itemIndex + 1. */
+  number?: number;
   op: OperatorPlaylist;
   cues: Cue[];
   liveHere: boolean;
@@ -262,7 +265,7 @@ function PlaylistItemSection({
       <div className={`playlist-item-head ${isLiveItem ? 'live-item' : ''}`}>
         <div className="row" style={{ alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
           <span className="muted small" style={{ minWidth: 16, fontVariantNumeric: 'tabular-nums' }}>
-            {itemIndex + 1}
+            {number ?? itemIndex + 1}
           </span>
           <span className="kind-badge" title={item.kind}>
             <Icon name={playlistItemIconName(item.kind, presentation?.kind)} size={12} />
@@ -395,7 +398,9 @@ function PlaylistItemSection({
         style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${thumbSize}px, 1fr))` }}
       >
         {groups.flatMap((g) => {
-          const tone = g.pos >= 0 ? sectionTone(g.label, g.short) : undefined;
+          // 0.16.0 SO-3: a section's own colour (kept from ProPresenter) before the label's tone.
+          const ownColor = presentation?.sections.find((sec) => sec.id === g.cues[0]?.sectionId)?.color;
+          const tone = g.pos >= 0 ? (sectionColorTone(ownColor) ?? sectionTone(g.label, g.short)) : undefined;
           const jumpToSection = () => {
             const i = sectionGoTarget(g);
             if (!liveHere || i === undefined) return;
@@ -478,7 +483,7 @@ function PlaylistItemSection({
                   isSong={isSong}
                   bgMediaId={c.backgroundMediaId}
                   media={op.media}
-                  label={c.label}
+                  label={own?.label ? `${own.label} · ${c.label}` : c.label}
                   number={(c.slideIndexInSection ?? 0) + 1}
                   marks={marks}
                   width={thumbSize}
@@ -670,6 +675,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
   const ctl = controller();
   const liveHere = op.live;
   const items = op.playlist?.items ?? [];
+  const numbers = useMemo(() => itemNumbers(items), [items]);
 
   const [arrangingOpenCount, setArrangingOpenCount] = useState(0);
   const [hotfix, setHotfix] = useState<HotfixTarget | null>(null);
@@ -949,32 +955,56 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
             onClose={() => setHotfix(null)}
           />
         )}
-        {items.map((it, itemIdx) => (
-          <PlaylistItemSection
-            key={it.id}
-            item={it}
-            itemIndex={itemIdx}
-            op={op}
-            cues={cuesByItem.get(itemIdx) ?? []}
-            liveHere={liveHere}
-            clickToGo={clickToGo}
-            thumbSize={thumbSize}
-            isLiveItem={op.live && liveItem === itemIdx}
-            isLooping={op.live && liveItem === itemIdx && activeAutoAdvance !== null}
-            isActiveItem={activeItemIndices.has(itemIdx)}
-            slideOf={slideOf}
-            marksFor={marksFor}
-            onClick={onClick}
-            onDouble={onDouble}
-            onUpdatePreviewItem={(fn) => updatePreviewItem(it.id, fn)}
-            onSaveArrangement={saveArrangement}
-            onArrangeOpenChange={handleArrangeOpenChange}
-            onStartHotfix={setHotfix}
-            headerRef={(el) => {
-              itemRefs.current[itemIdx] = el;
-            }}
-          />
-        ))}
+        {items.map((it, itemIdx) =>
+          it.kind === 'header' ? (
+            // 0.16.0 SO-1: a header is a divider in the grid: its title and colour, no slides.
+            <div
+              key={it.id}
+              className="playlist-item-section playlist-header-divider"
+              data-playlist-item-index={itemIdx}
+              data-playlist-header={it.id}
+              ref={(el) => {
+                itemRefs.current[itemIdx] = el;
+              }}
+              style={{
+                padding: '6px 8px',
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: 0.6,
+                fontSize: 11,
+                borderBottom: `2px solid ${it.color ? `rgba(${it.color.r},${it.color.g},${it.color.b},${it.color.a})` : 'var(--border, #555)'}`,
+              }}
+            >
+              {itemTitle(it, op)}
+            </div>
+          ) : (
+            <PlaylistItemSection
+              key={it.id}
+              item={it}
+              itemIndex={itemIdx}
+              number={numbers[itemIdx]}
+              op={op}
+              cues={cuesByItem.get(itemIdx) ?? []}
+              liveHere={liveHere}
+              clickToGo={clickToGo}
+              thumbSize={thumbSize}
+              isLiveItem={op.live && liveItem === itemIdx}
+              isLooping={op.live && liveItem === itemIdx && activeAutoAdvance !== null}
+              isActiveItem={activeItemIndices.has(itemIdx)}
+              slideOf={slideOf}
+              marksFor={marksFor}
+              onClick={onClick}
+              onDouble={onDouble}
+              onUpdatePreviewItem={(fn) => updatePreviewItem(it.id, fn)}
+              onSaveArrangement={saveArrangement}
+              onArrangeOpenChange={handleArrangeOpenChange}
+              onStartHotfix={setHotfix}
+              headerRef={(el) => {
+                itemRefs.current[itemIdx] = el;
+              }}
+            />
+          ),
+        )}
       </div>
       <div className="slides-util-bar">
         <span className="muted small ellipsis" style={{ maxWidth: 220, fontWeight: 500 }}>

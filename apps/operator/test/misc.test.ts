@@ -15,6 +15,8 @@ import {
   topBarNotes,
 } from '../src/lib/health.ts';
 import { deckView } from '../src/lib/deckView.ts';
+import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
+import type { LiveState } from '@ordo/domain';
 import { applyLibraryDelta, type LibraryData } from '../src/lib/libraryData.ts';
 import { swSource } from '../src/sw/template.ts';
 
@@ -435,5 +437,53 @@ describe('RecoveringGate (review item 29)', () => {
     expect(g.judge(t, false, 600)).toBe(false);
     t += 500;
     expect(g.judge(t, false, 1100)).toBe(true);
+  });
+});
+
+describe('W46: a slide too slow to draw (d/svc item 7, FRAMES_OVER_NOTICE_ON)', () => {
+  // The operator's own resolved state names the item and the slide (the output sends only the cue index).
+  const cues = [
+    { index: 0, itemIndex: 0, kind: 'slide' },
+    { index: 1, itemIndex: 1, kind: 'slide' },
+    { index: 2, itemIndex: 1, kind: 'slide' },
+    { index: 3, itemIndex: 1, kind: 'slide' },
+  ];
+  const state = (live: number) =>
+    ({
+      live,
+      cues,
+      resolved: {
+        playlist: {
+          items: [
+            { id: 'a', kind: 'presentation', presentationId: 'p0' },
+            { id: 'b', kind: 'presentation', presentationId: 'p1' },
+          ],
+        },
+        presentations: { p0: { title: 'Welcome' }, p1: { title: 'Easter' } },
+      },
+    }) as unknown as LiveState;
+
+  it('is on in this build', () => {
+    expect(FRAMES_OVER_NOTICE_ON).toBe(true);
+  });
+
+  it('names the item and the slide while that cue is live, as a warning the top bar shows', () => {
+    const h = entry({ framesOver: 1, framesOverCue: 3 });
+    const issues = outputIssues(h, state(3));
+    const w46 = issues.find((i) => i.id === 'framesOver');
+    expect(w46).toMatchObject({
+      level: 'warn',
+      label: "Slide 3 of 'Easter' was too slow to draw, so a simpler version of it is shown.",
+    });
+    expect(topBarNotes([{ id: 'o', name: 'Main screen' }], { o: h }, state(3))).toContain(
+      "Main screen: Slide 3 of 'Easter' was too slow to draw, so a simpler version of it is shown.",
+    );
+  });
+
+  it('says nothing once that cue is no longer live, without a state, or with the switch off', () => {
+    const h = entry({ framesOver: 1, framesOverCue: 3 });
+    expect(outputIssues(h, state(2)).some((i) => i.id === 'framesOver')).toBe(false);
+    expect(outputIssues(h).some((i) => i.id === 'framesOver')).toBe(false);
+    expect(outputIssues(h, state(3), false).some((i) => i.id === 'framesOver')).toBe(false);
   });
 });

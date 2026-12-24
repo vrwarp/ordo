@@ -1,3 +1,4 @@
+import { FieldHome, useFieldTag } from '../../components/fieldTag.ts';
 import { autoNumberLabel, type TextObject, type TextPara } from '@ordo/domain';
 import { setParagraphs } from './actions.ts';
 import { Radios } from '../../components/Radios.tsx';
@@ -270,6 +271,8 @@ export function ParagraphStripView(props: {
   const indent = mixed('indentPx') ? undefined : (sel.para.indentPx ?? 0);
   const num = (k: 'spaceBeforePx' | 'spaceAfterPx' | 'lineSpacing' | 'lineSpacingPx', dflt?: number) =>
     mixed(k) ? undefined : (sel.para[k] ?? dflt);
+  // ed1 EO-2: inside the options panel each control names the paragraph field it writes.
+  const tag = useFieldTag();
   return (
     <div className="col" role="group" aria-label="Paragraph" style={{ gap: 6 }}>
       <fieldset
@@ -285,12 +288,13 @@ export function ParagraphStripView(props: {
             label="Align"
             value={alignOf(o, sel) as Align | undefined}
             options={ALIGNS}
+            field={tag('paras.align')}
             disabled={props.readOnly}
             onChange={(a) => props.onParas(alignPatch(o, a), 'align')}
           />
         </div>
         <div className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
-          <label className="field">
+          <label className="field" data-field={tag('paras.bullet')}>
             <span>List</span>
             <select
               value={list}
@@ -322,6 +326,7 @@ export function ParagraphStripView(props: {
           {numbered && (
             <MixedNumber
               label="Start at"
+              field={tag('paras.bullet.startAt')}
               value={sel.para.bullet?.startAt ?? 1}
               min={1}
               max={32_767}
@@ -330,26 +335,31 @@ export function ParagraphStripView(props: {
           )}
         </div>
         <div className="row wrap" style={{ gap: 4 }}>
-          <BarButton onPress={() => props.onStep('level', -1)} disabled={level === 0}>
-            Level −
-          </BarButton>
-          <span className="small" aria-live="polite">
-            {level === undefined ? 'Levels mixed' : `Level ${level + 1}`}
-          </span>
-          <BarButton onPress={() => props.onStep('level', 1)} disabled={level === MAX_LEVEL}>
-            Level +
-          </BarButton>
-          <BarButton onPress={() => props.onStep('indentPx', -INDENT_STEP)} disabled={indent === 0}>
-            Indent −
-          </BarButton>
-          <span className="small" aria-live="polite">
-            {indent === undefined ? 'Indents mixed' : `Indent ${Math.round(indent)} px`}
-          </span>
-          <BarButton onPress={() => props.onStep('indentPx', INDENT_STEP)}>Indent +</BarButton>
+          <FieldHome field={tag('paras.level')}>
+            <BarButton onPress={() => props.onStep('level', -1)} disabled={level === 0}>
+              Level −
+            </BarButton>
+            <span className="small" aria-live="polite">
+              {level === undefined ? 'Levels mixed' : `Level ${level + 1}`}
+            </span>
+            <BarButton onPress={() => props.onStep('level', 1)} disabled={level === MAX_LEVEL}>
+              Level +
+            </BarButton>
+          </FieldHome>
+          <FieldHome field={tag('paras.indentPx')}>
+            <BarButton onPress={() => props.onStep('indentPx', -INDENT_STEP)} disabled={indent === 0}>
+              Indent −
+            </BarButton>
+            <span className="small" aria-live="polite">
+              {indent === undefined ? 'Indents mixed' : `Indent ${Math.round(indent)} px`}
+            </span>
+            <BarButton onPress={() => props.onStep('indentPx', INDENT_STEP)}>Indent +</BarButton>
+          </FieldHome>
         </div>
         <div className="grid3">
           <MixedNumber
             label="Space before"
+            field={tag('paras.spaceBeforePx')}
             value={num('spaceBeforePx', 0)}
             min={0}
             max={MAX_SPACE}
@@ -359,6 +369,7 @@ export function ParagraphStripView(props: {
           />
           <MixedNumber
             label="Space after"
+            field={tag('paras.spaceAfterPx')}
             value={num('spaceAfterPx', 0)}
             min={0}
             max={MAX_SPACE}
@@ -368,7 +379,7 @@ export function ParagraphStripView(props: {
           />
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
-          <label className="field grow" style={{ minWidth: 140 }}>
+          <label className="field grow" style={{ minWidth: 140 }} data-field={tag('paras.lineSpacingMode')}>
             <span>Line spacing</span>
             <select
               value={mode}
@@ -388,6 +399,7 @@ export function ParagraphStripView(props: {
         {mode === 'multiple' && (
           <MixedNumber
             label="Line spacing (× single)"
+            field={tag('paras.lineSpacing')}
             value={num('lineSpacing')}
             min={0}
             max={13.2}
@@ -398,6 +410,7 @@ export function ParagraphStripView(props: {
         {mode === 'exact' && (
           <MixedNumber
             label="Line spacing (exactly)"
+            field={tag('paras.lineSpacingPx')}
             value={num('lineSpacingPx')}
             min={0}
             max={MAX_SPACE}
@@ -413,6 +426,7 @@ export function ParagraphStripView(props: {
             label="Direction"
             value={dirOf(sel)}
             options={DIRS}
+            field={tag('paras.rtl')}
             disabled={props.readOnly}
             onChange={(d) => props.onParas(dirPatch(d), 'rtl')}
           />

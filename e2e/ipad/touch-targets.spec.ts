@@ -79,6 +79,12 @@ test('every control of the editor is a 44 px touch target, apart from the named 
     await page.getByRole('button', { name: /^Add/ }).first().tap();
     await page.locator('[data-insert-tile="shape"]').tap();
     await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).tap();
+    // 0.16.0 OPTIONS_PANEL_ON (owner-approved): the fill is in the docked panel's Look group, folded for a shape made
+    // here; open it (audited open below with the picker).
+    const lookHead = page.locator('[data-options-panel] [data-fold-group="look"] > .fold-head');
+    await expect(lookHead).toBeVisible();
+    if ((await lookHead.getAttribute('aria-expanded')) !== 'true') await lookHead.tap();
+    misses.push(...(await audit(page, 'shape look', '.editor > .props')));
     const pill = page.getByRole('button', { name: 'Shape fill' }).first();
     await pill.scrollIntoViewIfNeeded();
     await pill.tap();

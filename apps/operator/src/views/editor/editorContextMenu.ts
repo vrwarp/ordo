@@ -20,6 +20,8 @@ import {
   normalizeContextMenuEntries,
 } from '../../components/ContextMenu.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
+import type { EditorTools018 } from './editorTools018.ts';
+import { runTableDelete, type TableCommands, tableCommands } from './tableCommands.ts';
 import {
   alignSelection,
   applyToSimilar,
@@ -51,6 +53,8 @@ import {
   setTableHeaderRow,
   splitTableCell,
   ungroupSelection,
+  groupSelection,
+  groupCommandFor,
 } from './actions.ts';
 import { startCrop } from './CropControl.tsx';
 import {
@@ -150,6 +154,8 @@ export type CanvasContextMenuArgs = {
    * runs), as the island and the palette are (P1, P8, §2.5; review finding ux-2). Absent: 0.14.0's submenu.
    */
   insert?: { entries: readonly InsertKind[]; act: (kind: InsertKindId) => void };
+  /** The 0.18 switches (editorTools018.ts); absent: all off, 0.15.0's menus. */
+  tools018?: Partial<EditorTools018>;
 };
 
 function alignSubmenu(disabled: boolean): ContextMenuEntry {
@@ -544,6 +550,82 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
   ]);
 }
 
+/**
+ * 0.18 ET1 (`TABLE_MENUS_ON`): a table cell's right-click entries from the command model (tableCommands.ts):
+ * Insert ▸, Delete ▸, and Merge / Unmerge / Distribute only when they apply, then Header row and Banded rows.
+ */
+function tableModelEntries(o: ShapeObject, args: CanvasContextMenuArgs): (ContextMenuEntry | false)[] {
+  const { readOnly, cell, cellRange } = args;
+  const t = o.table!;
+  const cmds = tableCommands(t, cell, cellRange);
+  const range = (r: TableCommands['distributeRows']) => (r === 'table' ? undefined : r);
+  return [
+    {
+      kind: 'submenu',
+      label: 'Insert',
+      disabled: readOnly,
+      items: cmds.insert.map((i) => ({
+        label: i.label,
+        disabled: readOnly || !i.enabled,
+        onSelect: () => {
+          const next = rowCol(o.id, i.op, cell);
+          if (next !== undefined) selectCell(o.id, next);
+        },
+      })),
+    },
+    {
+      kind: 'submenu',
+      label: 'Delete',
+      disabled: readOnly,
+      items: cmds.remove.map((d) => ({
+        label: d.label,
+        danger: true,
+        disabled: readOnly || !d.enabled,
+        onSelect: () => runTableDelete(o, d),
+      })),
+    },
+    !!cmds.merge && {
+      label: 'Merge cells',
+      disabled: readOnly,
+      onSelect: () => void mergeTableCells(o.id, cmds.merge!),
+    },
+    cmds.unmerge !== undefined && {
+      label: 'Unmerge cells',
+      disabled: readOnly,
+      onSelect: () => void splitTableCell(o.id, cmds.unmerge!),
+    },
+    !!cmds.distributeRows && {
+      label: 'Distribute rows',
+      disabled: readOnly,
+      onSelect: () => distributeTableRows(o.id, range(cmds.distributeRows)),
+    },
+    !!cmds.distributeCols && {
+      label: 'Distribute columns',
+      disabled: readOnly,
+      onSelect: () => distributeTableCols(o.id, range(cmds.distributeCols)),
+    },
+    {
+      kind: 'submenu',
+      label: 'Table options',
+      disabled: readOnly,
+      items: [
+        {
+          label: 'Header row',
+          checked: hasHeaderRow(t),
+          disabled: readOnly,
+          onSelect: () => setTableHeaderRow(o.id, !hasHeaderRow(t)),
+        },
+        {
+          label: 'Banded rows',
+          checked: hasBandedRows(t),
+          disabled: readOnly,
+          onSelect: () => setTableBandedRows(o.id, !hasBandedRows(t)),
+        },
+      ],
+    },
+  ];
+}
+
 function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMenuEntry[] {
   const { readOnly, cell, cellRange } = args;
   const t = o.table!;
@@ -593,7 +675,8 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
         },
       },
       { kind: 'separator' },
-      {
+      ...(args.tools018?.tableMenus ? tableModelEntries(o, args) : []),
+      !args.tools018?.tableMenus && {
         kind: 'submenu',
         label: 'Insert',
         disabled: readOnly,
@@ -632,17 +715,19 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
           },
         ],
       },
-      canMerge && {
-        label: 'Merge cells',
-        disabled: readOnly,
-        onSelect: () => void mergeTableCells(o.id, cellRange!),
-      },
-      canSplit && {
-        label: 'Split cell',
-        disabled: readOnly,
-        onSelect: () => void splitTableCell(o.id, cell!),
-      },
-      {
+      !args.tools018?.tableMenus &&
+        canMerge && {
+          label: 'Merge cells',
+          disabled: readOnly,
+          onSelect: () => void mergeTableCells(o.id, cellRange!),
+        },
+      !args.tools018?.tableMenus &&
+        canSplit && {
+          label: 'Split cell',
+          disabled: readOnly,
+          onSelect: () => void splitTableCell(o.id, cell!),
+        },
+      !args.tools018?.tableMenus && {
         kind: 'submenu',
         label: 'Table options',
         disabled: readOnly,
@@ -672,8 +757,8 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
           },
         ],
       },
-      { kind: 'separator' },
-      {
+      !args.tools018?.tableMenus && { kind: 'separator' },
+      !args.tools018?.tableMenus && {
         label: 'Delete row',
         danger: true,
         disabled: readOnly || !canRowCol(t, 'deleteRow', cell),
@@ -682,7 +767,7 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
           selectCell(o.id, next);
         },
       },
-      {
+      !args.tools018?.tableMenus && {
         label: 'Delete column',
         danger: true,
         disabled: readOnly || !canRowCol(t, 'deleteCol', cell),
@@ -859,7 +944,19 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
       { kind: 'separator' },
       alignSubmenu(readOnly),
       arrangeSubmenu(readOnly),
-      grouped && { label: 'Ungroup', disabled: readOnly, onSelect: () => ungroupSelection() },
+      args.tools018?.groupCmd &&
+        groupCommandFor(slide.objects, args.objectIds) === 'group' && {
+          label: 'Group',
+          shortcut: fmtShortcut('G'),
+          disabled: readOnly,
+          onSelect: () => groupSelection(),
+        },
+      grouped && {
+        label: 'Ungroup',
+        shortcut: args.tools018?.groupCmd ? fmtShortcut('G', { shift: true }) : undefined,
+        disabled: readOnly,
+        onSelect: () => ungroupSelection(),
+      },
       { label: 'Open inspector', onSelect: () => args.onOpenInspector('object') },
       { kind: 'separator' },
       {
@@ -915,7 +1012,9 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
     const groupEntries: ContextMenuEntry[] = [
       { kind: 'separator' },
       {
-        label: `Select entire group (${members.length})`,
+        label: args.tools018?.groupCmd
+          ? `Select the group (${members.length})`
+          : `Select entire group (${members.length})`,
         onSelect: () => selectObjects(members, primary.id),
       },
       {

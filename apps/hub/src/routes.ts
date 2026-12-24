@@ -178,6 +178,13 @@ const PptxReimportBody = z
  * the stored `PptxRenderer` is not widened, and native imports record `source.native` instead.
  */
 export const DocumentImportRenderer = z.enum(['native', 'libreoffice', 'pptx-preview']);
+/**
+ * 0.16.0 HD-6 (design/27 M8 exit): a 'pptx-preview' request imports natively. The retirement gate (native >=
+ * pptx-preview on every worship feature row and >= 95% native class) was met in deepen 2 (99.9 % native); on in 0.16.0
+ * (owner 2026-12-21T08:40Z, the track's recommendation), switch only: the pptx-preview code and dependency stay. Off =
+ * 0.15.0 (a hub's `HubConfig.pptxPreviewRetired`, tests only).
+ */
+export const PPTX_PREVIEW_RETIRED = true;
 export type DocumentImportForm = {
   renderer: z.infer<typeof DocumentImportRenderer>;
   /** The native import's options; only the fields that were sent. */
@@ -237,10 +244,15 @@ export function documentKind(
 }
 
 /** `POST /import/document`'s form fields; an unknown value is refused (400), absent fields are defaults. */
-export function documentImportForm(fields: Readonly<Record<string, string>>): DocumentImportForm {
+export function documentImportForm(
+  fields: Readonly<Record<string, string>>,
+  retired: boolean = PPTX_PREVIEW_RETIRED,
+): DocumentImportForm {
   const own = (k: string) => (Object.hasOwn(fields, k) ? fields[k] : undefined);
   const renderer = DocumentImportRenderer.safeParse(own('renderer') || 'native');
   if (!renderer.success) throw badRequest('renderer must be native, libreoffice or pptx-preview');
+  // HD-6: retired, a 'pptx-preview' request (an old client's) is still accepted and imports natively.
+  if (retired && renderer.data === 'pptx-preview') renderer.data = 'native';
   const options: PptxImportOptions = {};
   for (const key of ['extendBackgrounds', 'transitionSounds'] as const) {
     const v = own(key);
@@ -1355,7 +1367,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // How a PowerPoint is imported (optional form fields): editable slides unless pictures are asked for.
     let form: DocumentImportForm;
     try {
-      form = documentImportForm(fields);
+      form = documentImportForm(fields, hub.cfg.pptxPreviewRetired ?? PPTX_PREVIEW_RETIRED);
     } catch (e) {
       await cleanupFiles();
       throw e;

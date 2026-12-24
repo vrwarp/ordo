@@ -20,6 +20,7 @@ import {
   prevShownCue,
   sectionsOfItem,
   songTitleSlide,
+  withoutFitHold,
 } from '@ordo/domain';
 
 const MAX_MESSAGES = 10;
@@ -356,6 +357,8 @@ function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): LiveStat
   if (itemIndex < 0) return s;
   if (skipped && isItemActive(s, itemIndex)) return s;
   const cur = items[itemIndex]!;
+  // 0.16.0 SO-1: a header has no cue to skip.
+  if (cur.kind === 'header') return s;
   if (Boolean(cur.skipped) === skipped) return s;
   const nextItem = skipped ? { ...cur, skipped: true } : { ...cur, skipped: undefined };
   if (!skipped) delete nextItem.skipped;
@@ -549,8 +552,10 @@ function editTextNow(s: LiveState, e: TextEdit): LiveState {
       const objects = sl.objects.map((o, idx) => {
         if (idx !== objIdx || o.type !== 'text') return o;
         const next = editText(o, text);
-        if (next !== o) found = true;
-        return next;
+        if (next === o) return o;
+        found = true;
+        // 0.16.0 N4: an edited box loses its import mark (`fitHold`) and is fitted again (design/27 §11).
+        return withoutFitHold(next);
       });
       if (!found) return sl;
       secChanged = true;
@@ -601,7 +606,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
   if (cue.skipped && base.resolved) {
     const items = base.resolved.playlist.items;
     const cur = items[cue.itemIndex];
-    if (cur?.skipped) {
+    if (cur && cur.kind !== 'header' && cur.skipped) {
       const unskipped = { ...cur, skipped: undefined };
       delete unskipped.skipped;
       const nextResolved: ResolvedPlaylist = {

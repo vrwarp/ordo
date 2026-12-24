@@ -361,7 +361,20 @@ type ScriptureRef = {
 type ScriptureSlideSource = { ref: ScriptureRef; text: string; fetchedAt: string; provider: string };
 // A slides presentation may carry `scripture?: ScriptureSlideSource` on each slide; a later
 // milestone adds a provider interface (API.Bible, ESV) in the hub that creates such presentations.
+// 0.16.0 (milestone 3.9 stub, `SCRIPTURE_PROVIDERS_ON`): packages/domain/src/scripture.ts names the interface
+// `ScriptureProvider { id; name; translations(); passage(ref, signal) }`, `parseReference('John 3:16-18')` and
+// `slidesFromPassage(ref, text, { linesPerSlide })`; the registry `scriptureProviders()` is empty (no provider ships).
 ```
+
+### 0.16.0 service order fields (all optional; 0.15.0 strips them or skips the item)
+
+- `PlaylistItem` kind `'header'` `{ id, title ≤200, color?, note? ≤500 }` (`PLAYLIST_HEADERS_ON`): a divider, never a cue
+  (`expandCues` emits nothing; `goToItem n` counts the items that are not headers). 0.15.0's `validatePlaylist` skips
+  it with one line; a 0.15.0 hub refuses to save a playlist that still holds one (rollback note).
+- `PlaylistItem.showMedia?` (presentation, media) and `Look.layers.media.itemMedia?` (`ITEM_MEDIA_ON`): a look whose
+  media layer is hidden shows the item's media when both say so (`serviceOrder.mediaShown`).
+- `Section.color?`, `Section.hotKey?`, `Slide.label?`, `Slide.hotKey?` (`PRO7_KEEP_ON`, `HOTKEYS_ON`): kept from
+  ProPresenter; `HotKey` is the keymap's combo form, malformed dropped.
 
 <!-- m9:schema -->
 ### M9 fields: what ordo draws instead of LibreOffice (design/27 M9)
@@ -525,7 +538,7 @@ file: notes, timing, transition, cues, sound and provenance stay on the stand-in
 **The model** (`prerender.ts`, pure, no drawing; the hub cannot import the renderer, so what needs it is passed
 in):
 
-- `PRERENDER_ON` (true since B1, 0.13.0): the one switch every pre-render path reads (design/29 §4); `PRERENDER_VERSION` (1) and
+- `PRERENDER_ON` (true since B1, 0.13.0): the one switch every pre-render path reads (design/29 §4); `PRERENDER_VERSION` (2 since the even-outline fix, owner 2026-12-24; 1 before) and
   `FALLBACK_FACES_DIGEST` (the default face and the script fallbacks) are part of every key. Two more constants
   (sub-wave 3, both false): `PRERENDER_ANCHORED` is the one gate Q24.a flips (a heavy slide with something that
   moves in it: `easyPlan` then ignores anchors and `planRecord` writes `liveSet`), and `PRERENDER_FILES` is the one

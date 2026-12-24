@@ -37,6 +37,18 @@ const PURE_DOMAIN = [
   'charts.ts',
   'adjWide.ts',
   'chartCost.ts',
+  // 0.16.0: the SO switches (read by defaults.ts for the lower-third look) and HD-2's switch (read by version.ts and
+  // the converter): constants and one pure function each, no imports.
+  'serviceOrder.ts',
+  'tableVert.ts',
+  // 0.16.0 ET6 deepen 1: the progress look's switch, which chartCost.ts reads as its default (`chartShapeCost`):
+  // one constant, no imports.
+  'progressLook.ts',
+  // 0.16.0 pptweb findings: the converter's fix switches (read by version.ts and the converter): constants, no imports.
+  'pptxWeb016.ts',
+  // 0.16.0 N7 (d): the 0.16.0 fix switches (`CHART_LINE_STYLE_ON`, read by version.ts and the converter): constants
+  // only, no imports.
+  'fx016.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

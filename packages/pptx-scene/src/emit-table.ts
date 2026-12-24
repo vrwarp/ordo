@@ -384,8 +384,8 @@ function boundCell(rich: RichText, room: number): RichText {
 
 /** A box style without its fit: a cell grows its row and never shrinks its text. */
 function withoutFit(s: TextStyle): TextStyle {
-  if (s.autofit === undefined && s.fitScale === undefined) return s;
-  const { autofit: _a, fitScale: _f, ...rest } = s;
+  if (s.autofit === undefined && s.fitScale === undefined && s.fitHold === undefined) return s;
+  const { autofit: _a, fitScale: _f, fitHold: _h, ...rest } = s;
   return rest;
 }
 

@@ -181,6 +181,8 @@ export async function createLibraryProcess(
     log,
     (id) => liveView.locks().presentations.has(id),
     disk,
+    // 0.16.0 HD-5: the finish-later job waits while a service is live or in its grace (as hub.ts; review live-3).
+    () => pacing.holding(),
   );
   const timeZone = () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone);
   const backups = new Backups(db, lib, { dataDir: cfg.dataDir, timeZone }, log);

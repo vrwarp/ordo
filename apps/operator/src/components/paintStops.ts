@@ -36,6 +36,23 @@ export function paintMode(v: PaintValue): PaintMode {
   return v.kind === 'none' ? 'none' : v.kind === 'solid' ? 'solid' : v.gradient.kind;
 }
 
+/**
+ * ed1 EO-9 (`PAINT_TABS_ON`): the popover's tabs and the one shown. With `solidFirst`: Solid, Linear, Radial,
+ * then None; a gradient opens on its own tab, anything else on Solid (a none value shows Solid without writing:
+ * the first colour picked writes a solid). Off: the modes as given and the value's own tab (0.15.0).
+ */
+export function paintTabs(
+  modes: readonly PaintMode[],
+  v: PaintValue,
+  solidFirst: boolean,
+): { order: PaintMode[]; shown: PaintMode } {
+  const own = paintMode(v);
+  if (!solidFirst) return { order: [...modes], shown: own };
+  const order = [...modes.filter((m) => m !== 'none'), ...modes.filter((m) => m === 'none')];
+  const shown = own === 'none' && modes.includes('solid') ? 'solid' : own;
+  return { order, shown };
+}
+
 /** An index into `stops`, clamped (0 for an empty list). */
 export function clampStop(stops: Stops, i: number): number {
   if (stops.length === 0) return 0;

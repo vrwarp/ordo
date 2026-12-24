@@ -27,10 +27,10 @@ import { body, buildDeck, type DeckSpec, grpSp, para, run, sp } from './test-uti
 import { child, path, type XNode } from './xml.ts';
 import { budgetMs } from '@ordo/domain/timing.test-util.ts';
 
-function ctxOf(spec: DeckSpec, i = 0): SlideCtx {
+function ctxOf(spec: DeckSpec, i = 0, extra: { placeholderNoDefaultText?: boolean } = {}): SlideCtx {
   const pkg = openPackage(buildDeck(spec));
   const deck = readDeck(pkg);
-  return slideContext(pkg, deck, frameOf(deck.size.cx, deck.size.cy), deck.slides[i]!, () => {});
+  return slideContext(pkg, deck, frameOf(deck.size.cx, deck.size.cy), deck.slides[i]!, () => {}, extra);
 }
 
 /** The slide's own shape-tree elements, in order. */
@@ -220,16 +220,20 @@ describe('paragraph-property chain', () => {
   const sizes = (ctx: SlideCtx, n: XNode, level = 0) =>
     paraChain(ctx, chainOf(ctx, n, 'slide'), level).map((p) => child(p, 'a:defRPr')?.attrs.sz);
 
-  it('runs own lstStyle → layout → master placeholder → txStyles → defaultTextStyle for placeholders', () => {
-    const ctx = ctxOf(
-      spec(
-        sp({
-          id: 2,
-          ph: 'idx="1"',
-          txBody: body(para(run('x')), '', '<a:lvl1pPr><a:defRPr sz="2000"/></a:lvl1pPr>'),
-        }),
-      ),
-    );
+  const bodyPh = sp({
+    id: 2,
+    ph: 'idx="1"',
+    txBody: body(para(run('x')), '', '<a:lvl1pPr><a:defRPr sz="2000"/></a:lvl1pPr>'),
+  });
+
+  it('runs own lstStyle → layout → master placeholder → txStyles for placeholders (0.16.0 N3: no defaultTextStyle)', () => {
+    const ctx = ctxOf(spec(bodyPh));
+    expect(sizes(ctx, own(ctx)[0]!)).toEqual(['2000', '3000', '2800']);
+    expect(sizes(ctx, own(ctx)[0]!, 1)).toEqual(['2400']);
+  });
+
+  it('N3 off: 0.15.0, a placeholder reads defaultTextStyle after txStyles', () => {
+    const ctx = ctxOf(spec(bodyPh), 0, { placeholderNoDefaultText: false });
     expect(sizes(ctx, own(ctx)[0]!)).toEqual(['2000', '3000', '2800', '1900', '1800']);
     expect(sizes(ctx, own(ctx)[0]!, 1)).toEqual(['2400', '1800']);
   });
@@ -250,15 +254,20 @@ describe('paragraph-property chain', () => {
   });
 
   it('uses titleStyle for titles and otherStyle for footers, and splits local styles from the rest', () => {
-    const ctx = ctxOf(
-      spec(sp({ id: 2, ph: 'type="ctrTitle"' }) + sp({ id: 3, ph: 'type="sldNum" idx="12"' })),
-    );
+    const shapes = sp({ id: 2, ph: 'type="ctrTitle"' }) + sp({ id: 3, ph: 'type="sldNum" idx="12"' });
+    const ctx = ctxOf(spec(shapes));
     const [title, num] = own(ctx);
-    expect(sizes(ctx, title!)).toEqual(['4400', '1900', '1800']);
-    expect(sizes(ctx, num!)).toEqual(['1000', '1900', '1800']);
+    expect(sizes(ctx, title!)).toEqual(['4400']);
+    expect(sizes(ctx, num!)).toEqual(['1000']);
     const parts = paraChainParts(ctx, chainOf(ctx, title!, 'slide'), 0);
     expect(parts.local).toEqual([]);
-    expect(parts.styles).toHaveLength(3);
+    expect(parts.styles).toHaveLength(1);
+    // N3 off: 0.15.0, defaultTextStyle after the master's style.
+    const off = ctxOf(spec(shapes), 0, { placeholderNoDefaultText: false });
+    const [offTitle, offNum] = own(off);
+    expect(sizes(off, offTitle!)).toEqual(['4400', '1900', '1800']);
+    expect(sizes(off, offNum!)).toEqual(['1000', '1900', '1800']);
+    expect(paraChainParts(off, chainOf(off, offTitle!, 'slide'), 0).styles).toHaveLength(3);
   });
 });
 

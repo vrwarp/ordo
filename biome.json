@@ -9,6 +9,8 @@
       "!tools/fixtures/out",
       "!reference",
       "!tools/corpus_manifest_input.json",
+      "!reference/3p-pptx-goldens-corpus/manifest.json",
+      "!reference/3p-pptx-goldens-corpus/sources/soundteaching-links.json",
       "!tools/pptx-fidelity/golden-census-baseline.json",
       "!**/proto/*.json",
       "!test-results",

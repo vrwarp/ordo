@@ -25,6 +25,8 @@ export type CapField =
   | 'countdownTimer'
   | 'item.action'
   | 'item.timer'
+  | 'item.header'
+  | 'showMedia'
   | 'loop'
   | 'onEnd'
   | 'audio'
@@ -47,6 +49,8 @@ export const FIELD_MESSAGES: Record<CapField, string> = {
   countdownTimer: "A phone can't change an item's countdown.",
   'item.action': "A phone can't add, change or remove an action item.",
   'item.timer': "A phone can't add, change or remove a timer item.",
+  'item.header': "A phone can't add, change or remove a header.",
+  showMedia: "A phone can't change whether an item's video shows on lower thirds.",
   loop: "A phone can't change whether a video loops.",
   onEnd: "A phone can't change what happens when a video ends.",
   audio: "A phone can't change a video's sound settings.",
@@ -148,6 +152,11 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
     if (!same(old, it)) return { field: 'item.timer', itemId };
     return undefined;
   }
+  // 0.16.0 SO-1: a header is added, renamed, coloured or removed on the operator only (fail closed).
+  if (it.kind === 'header' || old?.kind === 'header') {
+    if (!same(old, it)) return { field: 'item.header', itemId };
+    return undefined;
+  }
   if (it.kind === 'presentation') {
     const o = old?.kind === 'presentation' ? old : undefined;
     if ((o?.keepBackground === true) !== (it.keepBackground === true))
@@ -155,10 +164,12 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
     if (!same(o?.audioMediaId, it.audioMediaId)) return { field: 'audioMediaId', itemId };
     if (!same(o?.countdownTimer, it.countdownTimer)) return { field: 'countdownTimer', itemId };
     if (!same(o?.midi, it.midi)) return { field: 'midi', itemId };
+    if (!same(o?.showMedia, it.showMedia)) return { field: 'showMedia', itemId };
     return undefined;
   }
   const o = old?.kind === 'media' ? old : undefined;
   if (!same(o?.midi, it.midi)) return { field: 'midi', itemId };
+  if (!same(o?.showMedia, it.showMedia)) return { field: 'showMedia', itemId };
   if (!same(o?.loop, it.loop)) return { field: 'loop', itemId };
   if (!same(o?.onEnd, it.onEnd)) return { field: 'onEnd', itemId };
   if (!same(o?.audio, it.audio)) return { field: 'audio', itemId };
@@ -183,6 +194,7 @@ export function playlistRefusal(stored: Playlist | undefined, next: Playlist): F
     if (ids.has(id)) continue;
     if (it.kind === 'action') return { field: 'item.action', itemId: id };
     if (it.kind === 'timer') return { field: 'item.timer', itemId: id };
+    if (it.kind === 'header') return { field: 'item.header', itemId: id };
   }
   return undefined;
 }

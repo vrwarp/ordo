@@ -48,6 +48,8 @@ export type RenderInit = {
   goCounter?: SharedArrayBuffer;
   /** 'wait' (`?arm=wait`, track G): the stacks let an armed newcomer go as in 0.14.0 (`LayerStack.armQueue` false). */
   arm?: 'wait';
+  /** 'raf' (`?flip=raf`, d/svc 4c): frames only on rAF (no frame timer for a due flip), as 0.15.0. */
+  flip?: 'raf';
 };
 
 export type ToRender =
@@ -85,6 +87,11 @@ export type ToRender =
   | { t: 'bitmapCounts'; id: number }
   /** Main-thread watchdog tick (every 250 ms); the worker reports the longest gap as mainThreadStallMs. */
   | { t: 'tick' }
+  /**
+   * (main → render) Review live-8: the window was hidden or shown (`document.visibilityState`); sent at each change
+   * and after each (re)start of the render worker. A hidden window draws no frame from the flip timer.
+   */
+  | { t: 'visibility'; hidden: boolean }
   /** A fresh canvas, sent in answer to `needCanvas`. */
   | { t: 'canvas'; canvas: OffscreenCanvas }
   /** (main → render) New channel ends after a (re)start: bitmaps from the asset worker, commands from the link. */
@@ -168,7 +175,14 @@ export type FromRender =
    * (render → main) B1 test mode: this worker's bitmap counters (all zero outside test mode) and
    * `held`, the bitmaps its stacks and stand-in slots hold, counted by walking them.
    */
-  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; held: number }
+  | {
+      t: 'bitmapCounts';
+      id: number;
+      counts: BitmapCountsMsg;
+      held: number;
+      /** close-016 leak: bitmaps the Canvas 2D GPU assist made and closed (GPU copies, fence crops; counted above too). */
+      gpu?: { copies: number; crops: number };
+    }
   | { t: 'lost'; reason: string }
   | { t: 'restored'; compositor: 'webgpu' | '2d' }
   | { t: 'fatal'; error: string }
@@ -287,6 +301,37 @@ export type DrawingSwitches = {
    * pictures themselves (`LIVE_BENT_PICTURES_ON` otherwise); ignored outside test mode.
    */
   liveBent?: boolean;
+  /**
+   * 'gpu' (`?standin=gpu`, d/svc item 3): the stand-in's own canvas keeps 0.15.0's plain (GPU-backed) context.
+   * Absent: a CPU-backed context when `STANDIN_CPU_CANVAS_ON` is on (apps/output standin-canvas.ts).
+   */
+  standin?: 'gpu';
+  /**
+   * 'whole' (`?jump=whole`, d/svc item 4b): a GO to a cold cue draws once, whole, as 0.15.0. 'standin' (`?jump=standin`,
+   * test mode only, close-016): a stand-in first whatever the build (the on path of a switch shipped off). Absent: a
+   * stand-in first when `JUMP_STANDIN_ON` is on (apps/output jump-standin.ts; off in 0.16.0).
+   */
+  jump?: 'whole' | 'standin';
+  /**
+   * 'raf' (`?flip=raf`, d/svc item 4c): the render worker draws frames only on rAF, as 0.15.0. Absent: a due flip whose
+   * rAF is withheld is drawn from a timer when `FLIP_TIMER_ON` is on (apps/output flip-timer.ts).
+   */
+  flip?: 'raf';
+  /**
+   * 'inturn' (`?charts=inturn`, d/svc item 5): charts are laid out in the draw turn, as 0.15.0. Absent: laid out ahead
+   * in warm steps of their own when `CHARTS_AHEAD_ON` is on (renderer chart/warm.ts).
+   */
+  charts?: 'inturn';
+  /**
+   * Test mode only (`?frameBudgetMs=`, d/svc deepen1): the turn time an underlay frame may take before it is dropped
+   * (`FRAME_BUDGET_MS` otherwise), so the e2e can drop one and see the W46 line (frame.ts `FrameMakeOptions.budgetMs`).
+   */
+  frameBudgetMs?: number;
+  /**
+   * Test mode only (`?standinHoldMs=`, d/svc deepen2): after a cold jump's stand-in is sent (`JUMP_STANDIN_ON`), the
+   * job waits this long before it draws its full copy, so the e2e can hold the stand-in as the live content.
+   */
+  standinHoldMs?: number;
 };
 
 /**

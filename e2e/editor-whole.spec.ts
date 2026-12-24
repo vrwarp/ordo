@@ -12,6 +12,7 @@ import {
   openEditor,
   opOrigin,
   wholeSettled,
+  ED1_OFF,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -345,7 +346,8 @@ test('(C) while a service is live the editor keeps the lighter drawing, and draw
 test('(D) the technician switch ?editor=light keeps the lighter drawing', async ({ page }) => {
   test.setTimeout(180_000);
   const ref = await referenceOf(page);
-  await openAt(page, `${opOrigin(PORT)}/?editor=light`, await fullOf());
+  // 0.15.0's Object panel (its box grid unfolded): the ed1 switches off for this window (0.16.0 ships them on).
+  await openAt(page, `${opOrigin(PORT)}/?editor=light&edopts=${ED1_OFF}`, await fullOf());
   await expect
     .poll(async () => (await editorState(page)).whole, { timeout: 30_000 })
     .toMatchObject({ light: true, drawn: 0, pending: 0 });

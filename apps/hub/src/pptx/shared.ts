@@ -78,6 +78,12 @@ export const PPTX_LIMITS = {
   importPoolMs: 15 * 60_000,
 } as const;
 
+/**
+ * 0.16.0 HD-5 (design/29 B14, X3 "finish later"): when an import's pool time runs out, the rescued slides are
+ * converted later by a low-priority `pptx-finish` job, held while a playlist is live. Off: 0.15.0 (they keep their text).
+ */
+export const FINISH_LATER_ON = false;
+
 /** The options of a native import: form fields of `POST /import/document`, kept in the job payload. */
 export type PptxImportOptions = {
   /** 'Extend plain backgrounds to 16:9' (default on): solid backgrounds cover the whole 1920x1080 frame. */
@@ -96,6 +102,11 @@ export type PptxDeps = {
   log: Logger;
   /** Whether a presentation is frozen in the live session (ADR 0007): no pptx job writes it then. */
   locked(presentationId: string): boolean;
+  /**
+   * 0.16.0 HD-5: whether a service is live or in its pacing grace after End service (`JobPacing.holding`, whatever
+   * Phones says): the finish-later job waits while it is. Absent: never (the presentation lock still holds it).
+   */
+  holding?: () => boolean;
   /**
    * The server tools and what they allow (design/27 M9, `tools.ts`): LibreOffice is optional. Jobs that need
    * a tool await `tools.ready`, then never run one whose state is not 'available'.
@@ -127,12 +138,19 @@ export const PPTX_JOBS = {
   textRepair: 'pptx-text-repair',
   /** 'Re-import from PowerPoint': the native import again, merged into the presentation (M4 item F). */
   reimport: 'pptx-reimport',
+  /** 0.16.0 HD-5 (`FINISH_LATER_ON`): the slides an import ran out of time for, re-imported after the service. */
+  finish: 'pptx-finish',
 } as const;
 
 /** Resume points of a native import (`ctx.setPayload` after each step), so a re-queued job never repeats one. */
 export type PptxNativeProgress = {
   /** Picture parts already stored: [source part, media id] pairs. */
   media: [string, string][];
+  /**
+   * 0.16.0 HD-4: the part the first job of a split deck took (it queued the others once): a resumed run keeps it and
+   * queues nothing again.
+   */
+  part?: { from: number; to: number; k: number; n: number };
   /**
    * The presentation's id, chosen before version 1 is saved (it exists once saved): a re-run saves under the
    * same id or finds it saved, never a second presentation.
@@ -163,6 +181,11 @@ export type PptxNativePayload = {
    */
   deferrals?: number;
   done?: PptxNativeProgress;
+  /**
+   * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): the part of a deck over 2,000 slides this job imports: listed slides [from, to),
+   * saved as "Title (part k of n)". The first part's job queues the others. Absent: the whole deck (0.15.0).
+   */
+  part?: { from: number; to: number; k: number; n: number };
 };
 
 /** The `pptx-native` result, which the import card shows (item H). */
@@ -207,6 +230,16 @@ export type PptxNativeResult = {
    * (a hub that cannot draw them still says so). Absent from older hubs' results and for a deck with none.
    */
   rasters?: RasterCounts;
+  /**
+   * 0.16.0 HD-4 (W7, `PPTX_SPLIT_ON`): the first import of a deck over 2,000 slides: the slides it lists and the title of
+   * every part it imports as ("Title (part k of n)"). Absent otherwise and from older hubs.
+   */
+  split?: { listed: number; titles: string[] };
+  /**
+   * 0.16.0 HD-5 (W8, `FINISH_LATER_ON`): the deck slide numbers (1-based, first and last) the import ran out of
+   * conversion time for: they keep their text and the finish-later job converts them after the service. Absent otherwise.
+   */
+  finishLater?: { from: number; to: number };
 };
 
 /**
@@ -355,8 +388,20 @@ export type PptxJobPayloads = {
   'pptx-reference': PptxReferencePayload;
   'pptx-text-repair': TextRepairPayload;
   'pptx-reimport': PptxReimportPayload;
+  'pptx-finish': PptxFinishPayload;
 };
 export type PptxJobKind = keyof PptxJobPayloads;
+
+/** 0.16.0 HD-5: how long a held finish job (or the re-import it queued) waits before it asks again. */
+export const FINISH_HOLD_MS = 60_000;
+
+/** 0.16.0 HD-5: the finish-later job's payload (`finishJob.ts`). */
+export type PptxFinishPayload = {
+  presentationId: string;
+  hash: string;
+  queuedAt: number;
+  deferrals?: number;
+};
 
 /**
  * The queue each job runs on. The import is light (it parses on the pool and stores prepared pictures), so
@@ -369,6 +414,7 @@ export const PPTX_JOB_CLASS: { readonly [K in PptxJobKind]: JobClass } = {
   'pptx-reference': 'heavy',
   'pptx-text-repair': 'light',
   'pptx-reimport': 'light',
+  'pptx-finish': 'light',
 };
 
 /** Enqueue a pptx job on its class with a typed payload. */
@@ -402,6 +448,13 @@ export type SceneTaskInput = {
    * reads (`SceneTaskOutput.scan`): referenced pictures, metafiles, notes, the show's loop flag.
    */
   scan?: boolean;
+  /**
+   * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): with `scan`, the window of listed slides this run of a split deck imports
+   * (`scanWindow`): when the deck lists more than 2,000 slides, the scan reads only these and takes what the parts
+   * before it left of the import's picture and clip counts (`partShare`, `SceneTaskOutput.partMedia`). Ignored for a
+   * deck of 2,000 or fewer and with the switch off.
+   */
+  scanWindow?: { from: number; to: number };
   /**
    * Whether each spilled clip is a video or a sound, sniffed from its bytes: [part, kind] pairs
    * (`ParseOptions.mediaKind`; pptxgenjs writes sounds under `a:videoFile`).
@@ -456,6 +509,12 @@ export type SceneTaskOutput = {
   heapMb: number;
   /** With `SceneTaskInput.scan`. */
   scan?: SceneScan;
+  /**
+   * 0.16.0 HD-4, with `SceneTaskInput.scanWindow` on a deck over 2,000 slides: the picture and clip parts each part
+   * before this run's takes (in part order, each within what was left of the import's counts). The job reads their
+   * sizes for this part's share of the spill bytes (`partShare`). Absent for part 1 and an unsplit deck.
+   */
+  partMedia?: string[][];
   /** Per converted slide, what `convertDeck` does not read (`transition.ts`). */
   extras?: SceneSlideExtra[];
   /**

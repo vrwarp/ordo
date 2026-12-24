@@ -683,7 +683,7 @@ export function applyStyleToSimilar(
       changed++;
       if (o.id === lyricId)
         for (const k of new Set([...Object.keys(o.style), ...Object.keys(style)]) as Set<keyof TextStyle>)
-          if (k !== 'fitScale' && !same(o.style[k], style[k])) marks.push(`style.${k}`);
+          if (k !== 'fitScale' && k !== 'fitHold' && !same(o.style[k], style[k])) marks.push(`style.${k}`);
       const out: TextObject = { ...o, style };
       if (paras === undefined) delete out.paras;
       else out.paras = paras;

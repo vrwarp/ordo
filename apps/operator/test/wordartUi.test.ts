@@ -32,9 +32,11 @@ import { AllBends, TextLookSection, WordArtGallery } from '../src/views/editor/T
 import { TextStyleEditor } from '../src/components/TextStyleEditor.tsx';
 import { applyLook, INSERT_LOOK_ORDER, TEXT_LOOKS } from '../src/views/editor/textLooks.ts';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
-const ON = toolsOf({ insert: true, wordart: true });
-const OFF = toolsOf({ insert: true, wordart: false });
+// ed1: the 0.15.0 panel these pins were written for (the build ships OPTIONS_PANEL_ON on).
+const ON = toolsOf({ insert: true, wordart: true, options: ALL_OPTIONS_OFF });
+const OFF = toolsOf({ insert: true, wordart: false, options: ALL_OPTIONS_OFF });
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const box = { x: 100, y: 100, w: 800, h: 200, rotation: 0 };
 const dark = { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } } as const;
@@ -371,5 +373,46 @@ describe('no static import of the warp painter or its tables (track W, §4.6)', 
       ),
     );
     expect(bad).toEqual([]);
+  });
+});
+
+describe('ed1 EO-8 (TEXT_EFFECTS_MENU_ON): one Effects menu on the text bar; WordArt found as Text', () => {
+  const FX = toolsOf({ insert: true, wordart: true, options: { textEffectsMenu: true } });
+  const barFor = (tools: typeof ON) => {
+    open([text('t')]);
+    return html(
+      withTools(
+        tools,
+        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      ),
+    );
+  };
+  it('on: exactly one Effects action, no Bend and no contrast menu', () => {
+    const m = barFor(FX);
+    expect([...m.matchAll(/data-bar-action="effects"/g)]).toHaveLength(1);
+    expect(m).not.toContain('data-bar-action="bend"');
+    expect(m).not.toContain('Clean text (no shadow)');
+    expect(m).not.toMatch(/>(Clean|Shadow|Outline|Heavy)<\/button>/);
+  });
+  it('off: Bend ▾ and the contrast menu as 0.15.0', () => {
+    const m = barFor(ON);
+    expect(m).toContain('data-bar-action="bend"');
+    expect(m).not.toContain('data-bar-action="effects"');
+  });
+  it('Insert: no WordArt entry; Text found by "wordart" means effects', async () => {
+    const { insertEntries, INSERT_KINDS, paletteKeywords, wantsTextEffects } = await import(
+      '../src/views/editor/insertKinds.ts'
+    );
+    expect(insertEntries(FX).map((k) => k.id)).not.toContain('wordart');
+    expect(insertEntries(ON).map((k) => k.id)).toContain('wordart');
+    const t = INSERT_KINDS.find((k) => k.id === 'text')!;
+    expect(paletteKeywords(t, FX)).toContain('wordart');
+    expect(paletteKeywords(t, ON)).not.toContain('wordart');
+    expect(paletteKeywords(t)).toBe(paletteKeywords(t, ON));
+    expect(wantsTextEffects('WordArt', FX)).toBe(true);
+    expect(wantsTextEffects('word art', FX)).toBe(true);
+    expect(wantsTextEffects('text', FX)).toBe(false);
+    expect(wantsTextEffects('', FX)).toBe(false);
+    expect(wantsTextEffects('wordart', ON)).toBe(false);
   });
 });

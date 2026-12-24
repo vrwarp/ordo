@@ -1,11 +1,12 @@
-import { type Presentation, editText } from '@ordo/domain';
+import { type Presentation, editText, withoutFitHold } from '@ordo/domain';
 
 /**
  * The sections of `stored` with the words of the live copy `live` (ADR 0015: End service saves the typo hotfixes
  * made during the service), or null when no text differs. Each stored text object whose words changed is edited as
  * typing the change would edit it (`editText`): its runs and paragraph styles follow, so a fix beside a coloured
  * word leaves the colour on its word, and numbering and bullets stay. The stored object is the one edited (not
- * the live copy taken whole), so nothing else the library holds is replaced.
+ * the live copy taken whole), so nothing else the library holds is replaced. The edited box loses its import mark
+ * (`fitHold`, 0.16.0 N4) as the live state's edit does.
  */
 export function hotfixedSections(stored: Presentation, live: Presentation): Presentation['sections'] | null {
   const liveText = new Map<string, string>();
@@ -22,7 +23,8 @@ export function hotfixedSections(stored: Presentation, live: Presentation): Pres
         const t = liveText.get(`${sl.id}:${obj.id}`);
         if (t === undefined || t === obj.text) return obj;
         slChanged = true;
-        return editText(obj, t);
+        // 0.16.0 N4: the live text fix is an edit: the box loses its import mark (`fitHold`) as in the live state.
+        return withoutFitHold(editText(obj, t));
       });
       if (!slChanged) return sl;
       secChanged = true;

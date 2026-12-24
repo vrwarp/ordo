@@ -309,6 +309,9 @@ describe('Re-flow lyrics', () => {
       prerender: { prerender: {} as Slide['prerender'] },
       draw: { draw: 'live' },
       cut: { cut: ['line'] },
+      // 0.16.0 SO-3: a ProPresenter slide label and hot key are the slide's own too.
+      label: { label: 'Intro' },
+      hotKey: { hotKey: 'Q' },
     };
     const recut = new Set(['id', 'objects', 'lyricObjectId']);
     expect(

@@ -15,6 +15,8 @@ export function Radios<T extends string>(props: {
   disabled?: boolean;
   bar?: boolean;
   onChange: (v: T) => void;
+  /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const at = props.options.findIndex((o) => o.value === props.value);
@@ -38,6 +40,7 @@ export function Radios<T extends string>(props: {
       className={props.bar ? 'segmented-bar' : 'row wrap'}
       role="radiogroup"
       aria-label={props.label}
+      data-field={props.field}
       style={props.bar ? undefined : { gap: 4 }}
     >
       {props.options.map((o, i) => (

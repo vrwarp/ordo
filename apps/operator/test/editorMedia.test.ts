@@ -30,6 +30,7 @@ import {
   setSlideSound,
   videoBox,
 } from '../src/views/editor/mediaOps.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { getSlide, newImage, updateObject, updateSlide } from '../src/views/editor/ops.ts';
 
 // ---- fixtures ----
@@ -435,14 +436,25 @@ describe('the editor panels with the stores', () => {
     const still = html(createElement(ObjectPanel, { o: pic, readOnly: false }));
     expect(still).toContain('<b class="grow">Image</b>');
     expect(still).not.toContain('Replace video');
-    // A locked picture (a SmartArt picture, the art): move, resize, delete and z-order only.
+    // A locked picture (a SmartArt picture, the art): move, resize, delete and z-order only. With KIND_RULES_ON
+    // off (injected; 0.16.0 ships it on) as 0.15.0: its sections shown disabled.
     const replace = (markup: string) => /<button[^>]*>Replace<\/button>/.exec(markup)?.[0] ?? '';
     expect(replace(still)).not.toContain('disabled');
-    const locked = html(createElement(ObjectPanel, { o: { ...pic, locked: true }, readOnly: false }));
+    const locked = html(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: toolsOf({ options: { kindRules: false } }) },
+        createElement(ObjectPanel, { o: { ...pic, locked: true }, readOnly: false }),
+      ),
+    );
     expect(replace(locked)).toContain('disabled');
     expect((locked.match(/disabled=""/g) ?? []).length).toBeGreaterThan(
       (still.match(/disabled=""/g) ?? []).length + 1,
     );
+    // The build's (KIND_RULES_ON on): a summary and the box, no Replace.
+    const built = html(createElement(ObjectPanel, { o: { ...pic, locked: true }, readOnly: false }));
+    expect(built).toContain('data-locked-summary');
+    expect(replace(built)).toBe('');
   });
 
   it('SlidePanel: the slide sound section', async () => {

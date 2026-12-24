@@ -1,7 +1,7 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset } from '@ordo/domain';
 import { richTextReach } from '../sprite.ts';
 import { spriteCache } from '../spritecache.ts';
-import { LEGACY_FONT_ENV } from './fonts.ts';
+import { installFontEnv, LEGACY_FONT_ENV } from './fonts.ts';
 import { drawRichText } from './rich.ts';
 import { drawWithoutMakingPictures, lastWarpPicture, warpPicturesMade } from './pictures.ts';
 import { outlineFace } from './sfnt/glyf.ts';
@@ -28,6 +28,10 @@ export type PictureCase = {
   readonly canvas: { w: number; h: number };
   /** Outline, shadow, glow and a gradient fill. */
   readonly effects?: boolean;
+  /** The outline's width (with `effects`, default 3; without, an outline alone when given). */
+  readonly outlineWidth?: number;
+  /** Letter spacing (px) of the whole text. */
+  readonly spacing?: number;
 };
 
 export type PictureResult = {
@@ -66,9 +70,10 @@ function textObject(c: PictureCase): TextObject {
       padding: 0,
       insets: { l: 0, t: 0, r: 0, b: 0 },
       wrap: false,
+      ...(c.spacing ? { letterSpacing: c.spacing } : {}),
       ...(c.effects
         ? {
-            outline: { width: 3, color: { r: 20, g: 20, b: 90, a: 1 } },
+            outline: { width: c.outlineWidth ?? 3, color: { r: 20, g: 20, b: 90, a: 1 } },
             shadow: { dx: 9, dy: 12, blur: 14, color: { r: 0, g: 0, b: 0, a: 0.7 } },
             glow: { radius: 10, color: { r: 255, g: 80, b: 80, a: 0.6 } },
             paint: {
@@ -80,7 +85,9 @@ function textObject(c: PictureCase): TextObject {
               ],
             },
           }
-        : { outline: undefined, shadow: undefined }),
+        : c.outlineWidth !== undefined
+          ? { outline: { width: c.outlineWidth, color: { r: 20, g: 20, b: 90, a: 1 } }, shadow: undefined }
+          : { outline: undefined, shadow: undefined }),
     },
     opacity: 1,
     warp: { preset: c.preset },
@@ -107,19 +114,19 @@ function pm(d: Uint8ClampedArray, i: number): [number, number, number, number] {
   return [(d[i]! * a) / 255, (d[i + 1]! * a) / 255, (d[i + 2]! * a) / 255, a];
 }
 
-function run(c: PictureCase): PictureResult {
+function run(c: PictureCase, env: FontEnv = LEGACY_FONT_ENV): PictureResult {
   spriteCache.clear('warp');
   const made0 = warpPicturesMade();
-  const first = drawOnce(c);
-  const second = drawOnce(c);
-  const third = drawOnce(c);
+  const first = drawOnce(c, undefined, env);
+  const second = drawOnce(c, undefined, env);
+  const third = drawOnce(c, undefined, env);
   const made = warpPicturesMade() - made0;
   const r = made ? lastWarpPicture()! : { x0: 0, y0: 0, x1: c.canvas.w, y1: c.canvas.h };
   const made3 = warpPicturesMade();
-  drawOnce(c, { x: 37, y: 11, w: c.canvas.w - 37, h: c.canvas.h - 11 });
+  drawOnce(c, { x: 37, y: 11, w: c.canvas.w - 37, h: c.canvas.h - 11 }, env);
   const shifted = warpPicturesMade() - made3;
   spriteCache.clear('warp');
-  const own = drawOnce(c, { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 });
+  const own = drawOnce(c, { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 }, env);
   const reach = richTextReach(new OffscreenCanvas(1, 1).getContext('2d')!, textObject(c));
   const k = c.scale;
   const rr = reach
@@ -177,7 +184,38 @@ async function pictures(fontBase64: string, cases: PictureCase[]): Promise<Pictu
   const face = new FontFace('Liberation Sans', bytes.buffer);
   await face.load();
   document.fonts.add(face);
-  return cases.map(run);
+  return cases.map((c) => run(c));
+}
+
+/**
+ * Judge-pilot fix 1 (0.16.0): `pictures` with the glyph outline painter (`makeWarpPainter({ outline: true })`, C3 X2,
+ * `WARP_OUTLINE_ON`) in a font environment whose Liberation Sans outlines are in (installed, so the reach is bounded in
+ * it too): the bent outline pass is a stroked path, which the picture's rect and the reach must hold.
+ */
+async function outlinePictures(fontBase64: string, cases: PictureCase[]): Promise<PictureResult[]> {
+  const bytes = Uint8Array.from(atob(fontBase64), (ch) => ch.charCodeAt(0));
+  const face = new FontFace('Liberation Sans', bytes.buffer);
+  await face.load();
+  document.fonts.add(face);
+  const glyphs = outlineFace(bytes)!;
+  const env: FontEnv = {
+    ...LEGACY_FONT_ENV,
+    outlines: () => Promise.resolve(),
+    outlinesSettled: () => true,
+    outlineFor: (font, cp) => {
+      const gid = font.includes('"Liberation Sans"') ? glyphs.glyphId(cp) : 0;
+      return gid ? { face: glyphs, gid } : undefined;
+    },
+  };
+  const off = registerWarpPainter(true, makeWarpPainter({ outline: true }));
+  installFontEnv(env);
+  try {
+    return cases.map((c) => run(c, env));
+  } finally {
+    installFontEnv(LEGACY_FONT_ENV);
+    off();
+    spriteCache.clear('warp');
+  }
 }
 
 /**
@@ -256,3 +294,5 @@ async function variant(fontBase64: string, c: PictureCase): Promise<VariantResul
 
 (window as unknown as { __warpPictures: typeof pictures }).__warpPictures = pictures;
 (window as unknown as { __warpVariant: typeof variant }).__warpVariant = variant;
+(window as unknown as { __warpOutlinePictures: typeof outlinePictures }).__warpOutlinePictures =
+  outlinePictures;

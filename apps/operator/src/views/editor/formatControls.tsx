@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { keepFocus } from '../../components/Radios.tsx';
 
 /*
@@ -37,10 +37,13 @@ export function Toggle(props: {
   disabled?: boolean;
   onPress: () => void;
   children: ReactNode;
+  /** ed1 EO-2: the stored path the toggle writes (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   return (
     <button
       type="button"
+      data-field={props.field}
       className={`small${props.pressed === true ? ' on' : ''}`}
       aria-label={props.label}
       aria-pressed={props.pressed}
@@ -59,11 +62,14 @@ export function BarButton(props: {
   disabled?: boolean;
   onPress: () => void;
   children: ReactNode;
+  /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   return (
     <button
       type="button"
       className="small"
+      data-field={props.field}
       aria-label={props.label}
       disabled={props.disabled}
       onMouseDown={keepFocus}
@@ -95,6 +101,8 @@ export function MixedNumber(props: {
   disabled?: boolean;
   width?: number;
   commit?: 'change' | 'blur';
+  /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   const shown = props.value === undefined ? '' : fmt(props.value);
   const [text, setText] = useState(shown);
@@ -115,7 +123,7 @@ export function MixedNumber(props: {
     if (v !== undefined && v !== props.value) props.onChange(v);
   };
   return (
-    <label className="field">
+    <label className="field" data-field={props.field}>
       <span>{props.label}</span>
       <span className="row" style={{ gap: 4 }}>
         <input

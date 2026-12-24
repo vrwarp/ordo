@@ -4,7 +4,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { expect, type Page, test } from '@playwright/test';
 import type { ShapeObject, SlideObject } from '../packages/domain/src/index.ts';
 import { uploadMedia } from './helpers.ts';
-import { hubApi } from './linkhelpers.ts';
+import { hubApi, login } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
 import { portOf } from './ports.ts';
 import {
@@ -22,6 +22,12 @@ import {
   telemetryOf,
 } from './pptxlive.ts';
 import { TAG_3840 } from './wide.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
+
+// Audience composites with WebGPU through SwiftShader: the browser keeps the GL switches the WebGPU canvas needs
+// (chromiumargs.ts `webgpuLaunch`), as CI's does; without them every WebGPU device is lost at its first present
+// and the window ends on Canvas 2D (deepen2-FLK).
+test.use({ launchOptions: webgpuLaunch() });
 
 /**
  * The underlay frame end to end (r2b sub-wave 2, design 29 R1, design/14 "The underlay frame"): a slide with more
@@ -285,6 +291,16 @@ type State = { units: { made: number; late: number; framesMade: number }; log: s
 const stateOf = (p: Page) =>
   p.evaluate(() => (window as unknown as { __ordo: { state(): unknown } }).__ordo.state()) as Promise<State>;
 
+/**
+ * d/svc item 1 / deepen1 item 5: a WebGPU window still composites with WebGPU at the end of a test, and lost no device
+ * meanwhile (an early poll passed while a window ended on Canvas 2D after its devices were lost: deepen2-FLK).
+ */
+async function endsOnWebGpu(w: Page, what: string): Promise<void> {
+  const end = await telemetryOf(w);
+  expect(end.compositor, `${what}: the WebGPU window ends on WebGPU`).toBe('webgpu');
+  expect(end.gpuLost ?? 0, `${what}: no WebGPU device lost`).toBe(0);
+}
+
 async function hubWithoutLibreOffice(port: number) {
   return liteHub(port, 'on');
 }
@@ -385,6 +401,13 @@ test('(A) a crowded slide is drawn whole on both Audience screens', { tag: TAG_3
     expect((await telemetryOf(w)).error ?? '').toBe('');
   }
   console.log(`crowded slide on the Audience screens: ${lines.join('; ')}`);
+  // d/svc item 1: still WebGPU at the end, and no device lost meanwhile (an early poll passed while a window
+  // ended on Canvas 2D after its devices were lost: deepen2-FLK).
+  {
+    const end = await telemetryOf(hd);
+    expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
+    expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
+  }
   await hd.close();
   await uhd.close();
 });
@@ -445,6 +468,7 @@ test('(B) a jump to it shows its direct part at once and the frame fades in once
   expect(lateLine, 'the slide was shown with its frame drawn late').toBeDefined();
   expect(st.units.framesMade, 'the frame was made by this window').toBeGreaterThanOrEqual(1);
   expect((await telemetryOf(w)).error ?? '').toBe('');
+  await endsOnWebGpu(w, 'late');
   await w.close();
 });
 
@@ -466,6 +490,7 @@ test('(C) ?frame=off and ?effects=base give the cut drawing back', { tag: TAG_38
     expect(shown(img), `${sw}: the first 200 objects only, as before the frame`).toEqual(CUT);
     expect((await stateOf(w)).units.framesMade, `${sw}: no frame was made`).toBe(0);
     expect((await stateOf(w)).log.join('\n')).toMatch(sw === 'frame=off' ? /frame=off/ : /effects=base/);
+    await endsOnWebGpu(w, sw);
     await w.close();
   }
 });
@@ -503,6 +528,13 @@ test('(D) shadows past one frame of units are all drawn', { tag: TAG_3840 }, asy
       ).toBeGreaterThanOrEqual(SHADOW_DARKER);
   }
   console.log(`effects on the Audience screens: ${lines.join('; ')}`);
+  // d/svc item 1: still WebGPU at the end, and no device lost meanwhile (an early poll passed while a window
+  // ended on Canvas 2D after its devices were lost: deepen2-FLK).
+  {
+    const end = await telemetryOf(hd);
+    expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
+    expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
+  }
   await hd.close();
   await uhd.close();
 });
@@ -532,10 +564,59 @@ test('(E) an ordinary slide is drawn as it always was, with the frame on or off,
     shots.push(await capture(w, join(OUT, `ordinary-${k}.png`)));
     delta.push((await stateOf(w)).units.framesMade - before);
     expect((await telemetryOf(w)).error ?? '').toBe('');
+    await endsOnWebGpu(w, sw);
     await w.close();
     // The next window opens on cue 1 again.
     await liveEvent(a, { k: 'go', cueIndex: 1, at: Date.now() });
   }
   expect(diffShare(shots[0]!, shots[1]!, 1), 'the same pixels with the frame on and off').toBe(0);
   expect(delta, 'a GO onto an ordinary slide makes no frame').toEqual([0, 0]);
+});
+
+test('(F) W46: a frame dropped past its time budget is named in the operator, top bar and Diagnostics, while that slide is live', async ({
+  context,
+  page,
+}) => {
+  // d/svc deepen1 (FRAMES_OVER_NOTICE_ON): the test hook `?frameBudgetMs=1` drops the crowded slide's frame after
+  // its first turn (FRAME_BUDGET_MS, ten seconds, otherwise); the window reports framesOver and the live cue, and the
+  // operator says which slide was too slow to draw. The line goes when another cue is live.
+  test.setTimeout(300_000);
+  const port = portOf('live-frame', 0);
+  await liveEvent(a, { k: 'go', cueIndex: 1, at: Date.now() });
+  await login(page, `http://op.localhost:${port}`);
+  const w = await roleWindow(
+    context,
+    port,
+    audience1,
+    { width: 1920, height: 1080 },
+    'test=1&renderer=webgpu&warm=off&frameBudgetMs=1',
+  );
+  await cacheReady(w);
+  await go(w, 1);
+  await go(w, 0);
+  const line = "Slide 1 of 'Crowded' was too slow to draw, so a simpler version of it is shown.";
+  const notes = page.locator('[data-output-notes]');
+  await expect
+    .poll(async () => (await notes.getAttribute('title', { timeout: 1000 }).catch(() => null)) ?? '', {
+      timeout: 30_000,
+    })
+    .toContain(`: ${line}`);
+  const h = (await telemetryOf(w)) as { framesOver?: number };
+  console.log(
+    `W46: framesOver ${h.framesOver}; top bar: ${await notes.getAttribute('title', { timeout: 1000 })}`,
+  );
+  await page.getByRole('button', { name: 'Diagnostics' }).click();
+  const issue = page.locator('[data-performance] [data-issue="framesOver"]');
+  await expect(issue).toHaveAttribute('data-level', 'warn');
+  await expect(issue.locator('b')).toHaveText(line);
+  // Another cue live: the line is gone from both (the window's count stays; other screen checks may remain).
+  await go(w, 1);
+  await expect(issue).toHaveCount(0, { timeout: 15_000 });
+  await expect
+    .poll(async () => (await notes.getAttribute('title', { timeout: 1000 }).catch(() => null)) ?? '', {
+      timeout: 15_000,
+    })
+    .not.toContain(line);
+  await endsOnWebGpu(w, 'W46');
+  await w.close();
 });

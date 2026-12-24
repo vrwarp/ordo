@@ -44,6 +44,7 @@ import {
   withStop,
 } from '../src/views/editor/ObjectShapeFields.tsx';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
 // ---- fixtures ------------------------------------------------------------------------------------------
 
@@ -625,7 +626,17 @@ describe('the Object panel', () => {
     return html(
       createElement(
         EditorToolsContext.Provider,
-        { value: toolsOf({ insert: false, wordart: false, shapes: false, effects: false, ...tools }) },
+        {
+          value: toolsOf({
+            insert: false,
+            wordart: false,
+            shapes: false,
+            effects: false,
+            // ed1: the 0.15.0 panel (the build ships OPTIONS_PANEL_ON on).
+            options: ALL_OPTIONS_OFF,
+            ...tools,
+          }),
+        },
         createElement(ObjectPanel, { o, readOnly }),
       ),
     );

@@ -35,6 +35,7 @@ import {
   registerLibraryApi,
   registerLiveApi,
 } from './routes.ts';
+import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
 import { Store } from './store.ts';
 import { SocketHub } from './ws.ts';
@@ -160,6 +161,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     log,
     (id) => live.locks().presentations.has(id),
     disk,
+    () => pacing.holding(),
   );
   // the picture keys job is made below; the source asks it at goLive
   let keysJob: PrerenderKeys | undefined;
@@ -340,6 +342,8 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   });
   registerLibraryApi(app, libCtx);
   registerApiNotFound(app);
+  // d/svc 11 (`BENCH_PAGE_ON`): the venue bench page, operate sessions only; off, no route.
+  if (cfg.benchPage ?? BENCH_PAGE_ON) registerBenchPage(app);
   app.route({
     method: ['GET', 'HEAD'],
     url: '/*',

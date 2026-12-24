@@ -44,7 +44,7 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 ## Recovery UX
 
 - Relaunch outputs: one action, under 10 s, keeps last frame where possible.
-- Health dots and a Diagnostics panel with per-output counters and the last 50 log
+- Health dots and a Diagnostics panel with per-output counters and the last 20 log
   lines from each window (carried in the window's health report), exportable as a file for
   bug reports together with the operator's own log.
 - A printed one-page runbook, generated from the docs, with: start of service steps, what

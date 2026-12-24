@@ -10,7 +10,7 @@
  * the file each drawn picture decodes and the faces of the slide's font chain (the families its head names, the
  * default face and the script fallbacks), and a drawn-part switch (`WORDART_ON`, `PICTURE_FX_ON`, `CHART_ON`,
  * `ADJ_WIDE_ON`) while it is off, or `WARP_OUTLINE_ON` while on (plan §4.2 fix 6), and the marks those switches put on
- * the slide's drawn part (`sigMarks`, 0.15.0). Rows are additive per revision: a font or media change adds the new key
+ * the slide's drawn part (`sigMarks`, 0.15.0), and the drawing version (`PRERENDER_VERSION`) once it is past 1. Rows are additive per revision: a font or media change adds the new key
  * beside the old one, so a bake that started before the change still lands. The jobs (a font or picture change, a
  * writer that saved without keys, a library that starts with slides lacking rows) are paced one slide at a time
  * and never run while a service is live.
@@ -30,7 +30,23 @@ import {
 } from '@ordo/domain';
 import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
-import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
+import {
+  FIT_HOLD_SUBSTITUTES_ON,
+  FIT_LINE_FLOOR_ON,
+  INSET_ANCHOR_ON,
+  STORED_FIT_HOLD_ON,
+} from '@ordo/domain/pptxWeb016.ts';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
+import { drawnPart, PRERENDER_VERSION, slideUses } from '@ordo/domain/prerender.ts';
+import {
+  CHART_LOOK_ON,
+  EVEN_BENT_OUTLINE_ON,
+  GLOW_AROUND_OUTLINE_ON,
+  GLOW_REDUCED_BLUR_ON,
+  WARP_BOX_ON,
+  WARP_SPACING_ON,
+} from '@ordo/domain/fx016.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import type { Logger } from 'pino';
 import type { Change, Library, PrerenderKeyRow } from './library.ts';
@@ -65,6 +81,11 @@ export type KeysOptions = {
    * meanwhile left without rows. Absent: always open.
    */
   open?: () => boolean;
+  /**
+   * The drawing version the keys are computed at (default `PRERENDER_VERSION`). Injected by tests only, to write the
+   * rows a build of an older version wrote: at 1 the sig is the one such a build computed.
+   */
+  version?: number;
   /** The bytes of pages one pool task may be given (tests lower it; default `KEYS_PAGES_BYTES_MAX`). */
   pagesBytesMax?: number;
   /**
@@ -90,10 +111,78 @@ export type KeysOptions = {
   charts?: boolean;
   adjWide?: boolean;
   warpOutline?: boolean;
+  /**
+   * 0.16.0 BT1/BT2: letter spacing and the Boxed look on bent text (defaults `WARP_SPACING_ON`, `WARP_BOX_ON`, both
+   * on in 0.16.0): in the sig while off, as charts; a slide whose drawn part they mark carries the marks in its sig.
+   * Injected by tests only.
+   */
+  warpSpacing?: boolean;
+  warpBox?: boolean;
+  /**
+   * Judge-40 B: whether a glow is cast from the outlined letter (default `GLOW_AROUND_OUTLINE_ON`, on): in the sig while
+   * off, as charts; a slide with a glowing outlined text carries the `glowOutline` mark. Injected by tests only.
+   */
+  glowOutline?: boolean;
+  /**
+   * Judge-40 D: whether bent text's outline is stroked at an even width (default `EVEN_BENT_OUTLINE_ON`, on): in the
+   * sig while off; a slide with an outlined bent text carries the `warpStroke` mark. Injected by tests only.
+   */
+  evenOutline?: boolean;
+  /**
+   * Judge-40 check gochk-2: whether a glow cast around an outline is blurred at a reduced resolution (default
+   * `GLOW_REDUCED_BLUR_ON`, on): in the sig while off; a slide with a glowing outlined text carries the `glowBlur` mark.
+   * Injected by tests only.
+   */
+  glowBlur?: boolean;
+  /**
+   * 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`); in the sig while off, passed to the
+   * pool's key task; a chart with a shadow carries the `chartShadow` mark in its sig. Injected by tests only.
+   */
+  progressLook?: boolean;
+  /**
+   * 0.16.0 HD-2 (review tests-1): whether `vert` / `vert270` table cells are drawn turned (default `TABLE_VERT_ON`,
+   * on in 0.16.0): in the sig while off, as the Boxed look; a slide with such a cell carries the `tableVert` mark.
+   * Tests only.
+   */
+  tableVert?: boolean;
+  /**
+   * 0.16.0 N4, N8 and the fit floor (defaults `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, on): in the
+   * sig while off, as glowOutline; a slide with a text they draw otherwise carries the `fitHold`, `insetAnchor` or
+   * `fitFloor` mark. Injected by tests only. `fitHoldSubstitutes` (owner answer "Keep stored scale", default
+   * `FIT_HOLD_SUBSTITUTES_ON`, off in 0.16.0 by owner answer "Turn it off"): in the sig while on, as warpOutline, so a
+   * build with it off keeps 0bd4be3b's sigs; a slide with a `fitHold` text carries the `fitHoldFace` mark while it and
+   * `fitHold` are on.
+   */
+  fitHold?: boolean;
+  fitHoldSubstitutes?: boolean;
+  insetAnchor?: boolean;
+  fitFloor?: boolean;
+  /**
+   * N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`, on): in the sig while off; a chart
+   * with axes carries the `chartLook` mark. Injected by tests only.
+   */
+  chartLook?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
-type DrawSwitches = { wordart?: boolean; charts?: boolean; adjWide?: boolean; warpOutline?: boolean };
+type DrawSwitches = {
+  wordart?: boolean;
+  charts?: boolean;
+  adjWide?: boolean;
+  warpOutline?: boolean;
+  warpSpacing?: boolean;
+  warpBox?: boolean;
+  glowOutline?: boolean;
+  evenOutline?: boolean;
+  glowBlur?: boolean;
+  progressLook?: boolean;
+  tableVert?: boolean;
+  fitHold?: boolean;
+  fitHoldSubstitutes?: boolean;
+  insetAnchor?: boolean;
+  fitFloor?: boolean;
+  chartLook?: boolean;
+};
 
 /**
  * The marks 0.15.0's drawn-part switches put on a slide's drawn part (`drawnPart`: `chartDraw` for a chart, `adjDraw`
@@ -108,12 +197,71 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const charts = sw.charts ?? CHART_ON;
   const adjWide = sw.adjWide ?? ADJ_WIDE_ON;
   const warpOutline = wordart && (sw.warpOutline ?? WARP_OUTLINE_ON);
-  if (!charts && !adjWide && !warpOutline) return {};
+  const warpSpacing = wordart && (sw.warpSpacing ?? WARP_SPACING_ON);
+  const warpBox = wordart && (sw.warpBox ?? WARP_BOX_ON);
+  const glowOutline = sw.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
+  const evenOutline = wordart && (sw.evenOutline ?? EVEN_BENT_OUTLINE_ON);
+  const glowBlur = glowOutline && (sw.glowBlur ?? GLOW_REDUCED_BLUR_ON);
+  const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
+  const tableVert = sw.tableVert ?? TABLE_VERT_ON;
+  const fitHold = sw.fitHold ?? STORED_FIT_HOLD_ON;
+  const fitHoldSubstitutes = sw.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON;
+  const insetAnchor = sw.insetAnchor ?? INSET_ANCHOR_ON;
+  const fitFloor = sw.fitFloor ?? FIT_LINE_FLOOR_ON;
+  const chartLook = charts && (sw.chartLook ?? CHART_LOOK_ON);
+  if (
+    !charts &&
+    !adjWide &&
+    !warpOutline &&
+    !warpSpacing &&
+    !warpBox &&
+    !glowOutline &&
+    !tableVert &&
+    !fitHold &&
+    !insetAnchor &&
+    !fitFloor
+  )
+    return {};
   const pre = slide.prerender;
   if (pre?.file) return { drawn: ['file'] };
   const marks = new Set<string>();
-  for (const o of drawnPart(slide, pre?.live ?? [], { wordart, charts, adjWide, warpOutline }).objects)
-    for (const k of ['adjDraw', 'chartDraw', 'warpDraw'] as const) if (o[k] !== undefined) marks.add(k);
+  const part = drawnPart(slide, pre?.live ?? [], {
+    wordart,
+    charts,
+    adjWide,
+    warpOutline,
+    warpSpacing,
+    warpBox,
+    glowOutline,
+    evenOutline,
+    glowBlur,
+    progressLook,
+    tableVert,
+    fitHold,
+    fitHoldSubstitutes,
+    insetAnchor,
+    fitFloor,
+    chartLook,
+  });
+  for (const o of part.objects)
+    for (const k of [
+      'adjDraw',
+      'chartDraw',
+      'chartLook',
+      'chartShadow',
+      'fitFloor',
+      'fitHold',
+      'fitHoldFace',
+      'glowBlur',
+      'glowOutline',
+      'insetAnchor',
+      'tableVert',
+      'warpBox',
+      'warpDraw',
+      'warpSpacing',
+      'warpStroke',
+    ] as const)
+      if (o[k] !== undefined) marks.add(k);
   return marks.size ? { drawn: [...marks].sort() } : {};
 }
 
@@ -295,10 +443,27 @@ export class PrerenderKeys {
       charts: off.charts ?? true,
       adjWide: off.adjWide ?? true,
       warpOutline: off.warpOutline === true,
+      warpSpacing: off.warpSpacing ?? true,
+      warpBox: off.warpBox ?? true,
+      glowOutline: off.glowOutline ?? true,
+      evenOutline: off.evenOutline ?? true,
+      glowBlur: off.glowBlur ?? true,
+      progressLook: off.progressLook ?? true,
+      tableVert: off.tableVert ?? true,
+      fitHold: off.fitHold ?? true,
+      fitHoldSubstitutes: off.fitHoldSubstitutes === true,
+      insetAnchor: off.insetAnchor ?? true,
+      fitFloor: off.fitFloor ?? true,
+      chartLook: off.chartLook ?? true,
     });
+    // The drawing version (owner 2026-12-24, PRERENDER_VERSION 2): a row a build of another version computed is never
+    // copied at a save nor kept by the jobs, so every stored picture is stale once after the update (its stand-by id
+    // holds no version: it stands by, W39, until remade). At 1 nothing is added: the sigs a version-1 build wrote.
+    const version = this.version();
     const sig = createHash('sha256')
       .update(
         JSON.stringify({
+          ...(version !== 1 ? { v: version } : {}),
           slide: stable,
           media,
           faces,
@@ -309,6 +474,10 @@ export class PrerenderKeys {
       )
       .digest('hex');
     return { slide, scope, head, media, sig, ...(kind ? { kind } : {}) };
+  }
+
+  private version(): number {
+    return this.opts.version ?? PRERENDER_VERSION;
   }
 
   private movingOn(): boolean {
@@ -329,6 +498,18 @@ export class PrerenderKeys {
     charts?: false;
     adjWide?: false;
     warpOutline?: true;
+    warpSpacing?: false;
+    warpBox?: false;
+    glowOutline?: false;
+    evenOutline?: false;
+    glowBlur?: false;
+    progressLook?: false;
+    tableVert?: false;
+    fitHold?: false;
+    fitHoldSubstitutes?: true;
+    insetAnchor?: false;
+    fitFloor?: false;
+    chartLook?: false;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -336,6 +517,20 @@ export class PrerenderKeys {
       ...((this.opts.charts ?? CHART_ON) ? {} : { charts: false as const }),
       ...((this.opts.adjWide ?? ADJ_WIDE_ON) ? {} : { adjWide: false as const }),
       ...((this.opts.warpOutline ?? WARP_OUTLINE_ON) ? { warpOutline: true as const } : {}),
+      ...((this.opts.warpSpacing ?? WARP_SPACING_ON) ? {} : { warpSpacing: false as const }),
+      ...((this.opts.warpBox ?? WARP_BOX_ON) ? {} : { warpBox: false as const }),
+      ...((this.opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON) ? {} : { glowOutline: false as const }),
+      ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
+      ...((this.opts.glowBlur ?? GLOW_REDUCED_BLUR_ON) ? {} : { glowBlur: false as const }),
+      ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
+      ...((this.opts.tableVert ?? TABLE_VERT_ON) ? {} : { tableVert: false as const }),
+      ...((this.opts.fitHold ?? STORED_FIT_HOLD_ON) ? {} : { fitHold: false as const }),
+      ...((this.opts.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON)
+        ? { fitHoldSubstitutes: true as const }
+        : {}),
+      ...((this.opts.insetAnchor ?? INSET_ANCHOR_ON) ? {} : { insetAnchor: false as const }),
+      ...((this.opts.fitFloor ?? FIT_LINE_FLOOR_ON) ? {} : { fitFloor: false as const }),
+      ...((this.opts.chartLook ?? CHART_LOOK_ON) ? {} : { chartLook: false as const }),
     };
   }
 
@@ -409,6 +604,7 @@ export class PrerenderKeys {
       fonts: this.faces(),
       ...(this.movingOn() ? { moving: true } : {}),
       ...this.switchesOff(),
+      ...(this.version() !== PRERENDER_VERSION ? { version: this.version() } : {}),
     });
     const sigs = new Map(works.map((w) => [w.slide.id, w.sig]));
     const rows: PrerenderKeyRow[] = [];

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Canvas2DCompositor } from './canvas2d.ts';
 import type { Compositor, FrameInputs } from './compositor.ts';
 import { RenderEngine, isFallbackAdapter } from './engine.ts';
 
@@ -119,5 +120,25 @@ describe('RenderEngine on a software adapter', () => {
     await fire();
     expect(events).toEqual(['needCanvas', 'createGpu', 'restored:webgpu']);
     expect(engine.kind).toBe('webgpu');
+  });
+
+  it('Canvas 2D gives the memory bitmaps of its GPU copies back before WebGPU takes the layers (close-016 leak check)', async () => {
+    const { engine, events, fire } = makeEngine([SOFTWARE, HARDWARE]);
+    const give = vi.spyOn(Canvas2DCompositor.prototype, 'giveBack').mockImplementation(() => {
+      events.push('giveBack');
+    });
+    const draw = vi.spyOn(FakeGpu.prototype, 'draw').mockImplementation(() => {
+      events.push('gpuDraw');
+    });
+    try {
+      await engine.start();
+      expect(engine.kind).toBe('2d');
+      await fire();
+      expect(events.slice(0, 4)).toEqual(['needCanvas', 'createGpu', 'giveBack', 'gpuDraw']);
+      expect(events).toContain('restored:webgpu');
+    } finally {
+      give.mockRestore();
+      draw.mockRestore();
+    }
   });
 });

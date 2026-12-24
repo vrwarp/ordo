@@ -1,5 +1,6 @@
 import { ApiFailure, api } from '@ordo/client';
 import type { Presentation, SlideObject } from '@ordo/domain';
+import { releaseFitHolds } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { create } from 'zustand';
 import { deviceProfile } from '../../lib/capabilities.ts';
@@ -527,7 +528,8 @@ export function chartGridOpen(s: EditorState = useEditor.getState()): string | u
 export function change(fn: (p: Presentation) => Presentation, key?: string): void {
   const s = useEditor.getState();
   if (!s.draft) return;
-  const next = fn(s.draft);
+  // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
+  const next = releaseFitHolds(s.draft, fn(s.draft));
   if (next === s.draft) return;
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
   const refusal = fileFormGuard(s.draft, next);

@@ -24,9 +24,17 @@ export type FrameInputs = {
   clear: Float32Array;
   /** RGB 0..255 of the test pixel, or r < 0 for none. */
   testPixel: Int32Array;
+  /**
+   * close-016 r12: this frame flips a layer or the cue marker (drawn whatever the GPU's state, owner 2026-12-23T02:38Z):
+   * a Canvas 2D compositor fences it in place of an older frame still running (`GpuFence.mark` renew).
+   */
+  flipFrame?: boolean;
 };
 
 /** A compositor draws the two stacks of every layer, back to front, over the clear colour. */
+/** close-016 leak: bitmaps a Canvas 2D compositor's GPU assist made and closed itself (test-mode accounting). */
+export type GpuAssistCounts = { copies: number; crops: number };
+
 export interface Compositor {
   readonly kind: 'webgpu' | '2d';
   readonly width: number;
@@ -47,6 +55,41 @@ export interface Compositor {
    * its last rows are in. Returns true when it made any stack ready. A compositor without uploads has none.
    */
   uploadDue?(f: FrameInputs, now: number, frameMs: number): boolean;
+  /**
+   * close-016 leak: whether the GPU is still running the last drawn frame (Canvas 2D: gpu-fence.ts). The engine draws
+   * no new frame while it is (the canvas keeps the last one), never past IDLE_REDRAW_MS. None: every due frame is drawn.
+   */
+  gpuBusy?(): boolean;
+  /**
+   * close-016 r12: poll the GPU on a frame the engine does not draw (the canvas already shows it), holding nothing, so
+   * the GPU time of the last drawn frame is known before the next GO (Canvas 2D: `GpuFence.lagMs`). Returns whether the
+   * GPU still runs it (as `gpuBusy`, counting no held frame). None: nothing.
+   */
+  gpuPoll?(): boolean;
+  /**
+   * close-016 leak: content from the asset worker, as this compositor wants it held: Canvas 2D replaces its memory
+   * bitmaps with GPU copies (gpu-upload.ts), closing the originals. None: the content is held as it came.
+   * close-016 hold: `later` (a flip of other content is due on the next frame): the copy is not made now but once no
+   * flip waits (`copyPending`), so the render worker reaches the flip's frame without waiting on the upload.
+   */
+  adopt?(c: StackContent<ImageBitmap>, later?: boolean): void;
+  /**
+   * close-016 leak: copy one picture that arrived while the uploader was busy (Canvas 2D; once a frame). True when the
+   * frame on the screen must be drawn again (close-016 leak check: a lost GPU put the memory bitmaps back).
+   * close-016 hold: `flipComing` (a flip is due on this frame or the next): only a picture that flip shows is copied.
+   */
+  copyPending?(f: FrameInputs, flipComing?: boolean): boolean;
+  /**
+   * close-016 leak check: before another compositor takes the layers, put back the memory bitmaps of the GPU copies
+   * they hold (Canvas 2D), so what the layers hold survives a GPU loss under the next compositor too.
+   */
+  giveBack?(f: FrameInputs): void;
+  /** close-016 leak check, test mode: memory bitmaps this compositor keeps behind GPU copies (held, not in stacks). */
+  keptOriginals?(): number;
+  /** close-016 leak: fence the work another canvas of the thread queued to make `b` (Canvas 2D; prescale). */
+  fenceOn?(b: ImageBitmap): void;
+  /** close-016 leak, test mode: the GPU copies made (`adopt`) and the fence's crops taken so far. */
+  gpuCounts?(): GpuAssistCounts;
   /** Forget uploaded textures (after a rebuild everything is re-uploaded from the stacks' bitmaps). */
   destroy(): void;
   /**

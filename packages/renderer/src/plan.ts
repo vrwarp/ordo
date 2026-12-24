@@ -1,3 +1,4 @@
+import { mediaShown } from '@ordo/domain/serviceOrder.ts';
 import {
   type LiveState,
   type Look,
@@ -418,7 +419,8 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
         // A slide's own clip never draws full-frame on the media layer: the slide layer plays it in its box
         // (inSlide), or, in lyric-only and hidden slide modes, nothing draws it and the audio master plays
         // its sound as for a media layer this look hides.
-        key: look.layers.media.visible && !c.objectId ? key : '',
+        // 0.16.0 SO-2: a look that hides media may show an item's own (`mediaShown`; off: `visible`).
+        key: mediaShown(look, cue) && !c.objectId ? key : '',
         desc: {
           layer: 'media',
           key,

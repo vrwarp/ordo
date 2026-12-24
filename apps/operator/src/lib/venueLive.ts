@@ -27,10 +27,45 @@ export type VenueLive = {
  */
 export type VenueLiveStatus = 'unknown' | 'ok' | 'failing';
 
-export const useVenueLive = create<{ live?: VenueLive; seq: number; status: VenueLiveStatus }>(() => ({
+/**
+ * d/svc 9a (0.16.0 track RB): while the hub is unreachable the poll backs off: after each failed poll the next waits
+ * twice as long (16, 32, then 60 s, `VENUE_POLL_MAX_MS`); a success returns to `VENUE_POLL_MS`; a poll asked for
+ * (`pollVenueLiveNow`: pageshow, online) or on becoming visible runs at once. The status rule is unchanged ('failing'
+ * after `VENUE_FAILS` failures in a row). Off: every `VENUE_POLL_MS` forever (0.15.0). A compile-time constant read as
+ * an injected default (`watchVenueLive`'s `backoff`) and tested both ways; a test never edits it.
+ */
+export const VENUE_POLL_BACKOFF_ON = true;
+export const VENUE_POLL_MAX_MS = 60_000;
+
+/**
+ * d/svc 9b: the iPad's chip shows the last known plan marked as not current ("last seen 10:05") while the status is
+ * 'failing'. Off: no mark (0.15.0). A compile-time constant read as an injected default (`venueChip`).
+ */
+export const LIVE_STALE_MARK_ON = true;
+
+export const useVenueLive = create<{
+  live?: VenueLive;
+  seq: number;
+  status: VenueLiveStatus;
+  /** d/svc 9b: when the last poll was answered (ms, this device's clock); in memory only. */
+  okAt?: number;
+}>(() => ({
   seq: -1,
   status: 'unknown',
 }));
+
+/** The iPad chip's words (Nav.tsx `LiveChip`): the venue's plan, and its stale mark while the hub is not answering. */
+export function venueChip(
+  s: { live?: VenueLive; status: VenueLiveStatus; okAt?: number },
+  staleOn: boolean = LIVE_STALE_MARK_ON,
+): { text: string; stale?: string } {
+  if (!s.live) return { text: '' };
+  const text = `Live now: ${s.live.playlistName}${s.live.cueLabel ? `, ${s.live.cueLabel}` : ''}`;
+  if (!staleOn || s.status !== 'failing' || s.okAt === undefined) return { text };
+  const d = new Date(s.okAt);
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return { text, stale: `last seen ${hhmm}` };
+}
 
 /** Polls in a row that must fail before the status reads 'failing'. */
 export const VENUE_FAILS = 2;
@@ -101,10 +136,11 @@ export async function fetchVenueLive(
 export function watchVenueLive(
   role: 'operate' | 'edit',
   intervalMs = VENUE_POLL_MS,
-  opts: { onRefused?: () => void } = {},
+  opts: { onRefused?: () => void; backoff?: boolean } = {},
 ): () => void {
   const onRefused =
     opts.onRefused ?? (currentLayout() === 'compact' ? () => void refreshSession() : undefined);
+  const backoff = opts.backoff ?? VENUE_POLL_BACKOFF_ON;
   let stopped = false;
   let busy = false;
   let fails = 0;
@@ -116,12 +152,15 @@ export function watchVenueLive(
       if (stopped) return;
       fails = 0;
       const st = useVenueLive.getState();
+      // d/svc 9b: the time of the answer, for the chip's stale mark (not kept with the mark off: 0.15.0's store).
+      const at = LIVE_STALE_MARK_ON ? { okAt: Date.now() } : {};
       if (seq === st.seq) {
-        if (st.status !== 'ok') useVenueLive.setState({ status: 'ok' });
+        if (st.status !== 'ok') useVenueLive.setState({ status: 'ok', ...at });
+        else if (LIVE_STALE_MARK_ON) useVenueLive.setState(at);
         return;
       }
-      if (same(live, st.live)) useVenueLive.setState({ seq, status: 'ok' });
-      else useVenueLive.setState({ seq, live, status: 'ok' });
+      if (same(live, st.live)) useVenueLive.setState({ seq, status: 'ok', ...at });
+      else useVenueLive.setState({ seq, live, status: 'ok', ...at });
     } catch (e) {
       if (stopped) return;
       if (onRefused && (e as { status?: number }).status === 401) {
@@ -136,19 +175,40 @@ export function watchVenueLive(
       busy = false;
     }
   };
-  pollNow = () => void poll();
-  void poll();
-  const t = setInterval(() => void poll(), intervalMs);
+  // 0.15.0: a fixed interval. d/svc 9a: a chained timer, its gap doubled per failure in a row (capped).
+  let interval: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const gap = () => (fails ? Math.min(VENUE_POLL_MAX_MS, intervalMs * 2 ** fails) : intervalMs);
+  const run = async () => {
+    await poll();
+    if (stopped) return;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => void run(), gap());
+  };
+  const now = () => {
+    if (!backoff) return void poll();
+    if (busy || stopped) return;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    void run();
+  };
+  pollNow = now;
+  if (backoff) void run();
+  else {
+    void poll();
+    interval = setInterval(() => void poll(), intervalMs);
+  }
   // Back from a suspension: look at once rather than at the next tick.
   const onVisible = () => {
-    if (!document.hidden) void poll();
+    if (!document.hidden) now();
   };
   document.addEventListener('visibilitychange', onVisible);
   return () => {
     stopped = true;
-    clearInterval(t);
+    if (interval !== undefined) clearInterval(interval);
+    if (timer !== undefined) clearTimeout(timer);
     document.removeEventListener('visibilitychange', onVisible);
     pollNow = undefined;
-    useVenueLive.setState({ live: undefined, seq: -1, status: 'unknown' });
+    useVenueLive.setState({ live: undefined, seq: -1, status: 'unknown', okAt: undefined });
   };
 }

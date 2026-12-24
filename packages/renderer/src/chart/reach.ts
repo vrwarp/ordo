@@ -1,4 +1,5 @@
 import type { ShapeObject } from '@ordo/domain';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import type { Ctx2D } from '../ctx.ts';
 import { chartLive } from './live.ts';
 
@@ -10,10 +11,14 @@ import { chartLive } from './live.ts';
 export function chartReach(
   _ctx: Ctx2D,
   o: ShapeObject,
+  shadow = PROGRESS_LOOK_ON,
 ): { x: number; y: number; w: number; h: number } | undefined {
   if (!o.chart || !chartLive(o.chart)) return undefined;
   const b = o.box;
-  const grow = Math.min(b.w, b.h) * 0.1 + 8;
+  // 0.18 ET6: a chart drawn with its own shadow reaches past it by the offset and 1.5 x the blur.
+  const sh = shadow ? o.shadow : undefined;
+  const shadowGrow = sh ? Math.max(Math.abs(sh.dx), Math.abs(sh.dy)) + sh.blur * 1.5 : 0;
+  const grow = Math.min(b.w, b.h) * 0.1 + 8 + shadowGrow;
   const a = (b.rotation * Math.PI) / 180;
   const c = Math.abs(Math.cos(a));
   const s = Math.abs(Math.sin(a));

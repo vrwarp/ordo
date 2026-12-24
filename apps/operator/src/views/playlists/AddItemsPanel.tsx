@@ -6,6 +6,7 @@ import { PropertyRow, SegmentedControl, Select } from '../../components/fields.t
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { SlidePreviewRoll, slidePreviewRollHeight } from '../../components/SlidePreviewRoll.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
+import { headerAddEntry, newHeader } from '../../lib/playlistItems.ts';
 import { navigate } from '../../useRoute.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
@@ -36,6 +37,7 @@ export function AddItemsPanel({ onAdd }: { onAdd: (items: PlaylistItem[]) => voi
   const [time, setTime] = useState('10:00');
   const [label, setLabel] = useState('');
   const [action, setAction] = useState<ActionId>('clearAll');
+  const [headerTitle, setHeaderTitle] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pickerPresId, setPickerPresId] = useState<string | null>(null);
   const pres = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
@@ -159,6 +161,34 @@ export function AddItemsPanel({ onAdd }: { onAdd: (items: PlaylistItem[]) => voi
               </button>
             </div>
           </div>
+
+          {headerAddEntry() && (
+            <div className="prop-section">
+              <div className="prop-section-title">Header</div>
+              <PropertyRow label="Title">
+                <input
+                  placeholder="Worship, Message, Response…"
+                  aria-label="Header title"
+                  value={headerTitle}
+                  maxLength={200}
+                  onChange={(e) => setHeaderTitle(e.target.value)}
+                  style={{ width: '100%' }}
+                />
+              </PropertyRow>
+              <div>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => {
+                    onAdd([newHeader(headerTitle.trim() || 'Header')]);
+                    setHeaderTitle('');
+                  }}
+                >
+                  Add header
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="prop-section">
             <div className="prop-section-title">Action Cue</div>

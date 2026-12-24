@@ -38,7 +38,10 @@ export default defineConfig({
   // Track K, deepen 2 (BND): the chart drawer's core in one `chartcore` chunk for the page build and every worker
   // build (the asset, link and prepare workers each built the whole drawer, three ~14 kB copies);
   // tools/bundle-report.mjs --check fails if it is built twice.
-  worker: { format: 'es', rollupOptions: { output: { manualChunks: chartChunks } } },
+  worker: {
+    format: 'es',
+    rollupOptions: { output: { manualChunks: chartChunks } },
+  },
   build: {
     target: 'es2022',
     sourcemap: true,

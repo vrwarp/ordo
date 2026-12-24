@@ -296,6 +296,58 @@ export function withShadowSoftness(s: Shadow, b: number): Shadow {
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000 || 0;
 
+// ---- ed1 EO-3: the shadow as distance + angle ------------------------------------------------------------------
+
+/**
+ * A shadow's distance (px) and angle (degrees clockwise from +x in slide space, y down: PowerPoint's `dir`,
+ * dx = d·cos θ, dy = d·sin θ; 0 ≤ θ < 360), derived from the stored dx/dy, never stored. No shadow (`null` on a
+ * lyric override, or none) is distance 0, angle 0.
+ */
+export function shadowPolar(s: Shadow | null | undefined): { distance: number; angle: number } {
+  if (!s || !fin(s.dx) || !fin(s.dy)) return { distance: 0, angle: 0 };
+  const distance = Math.hypot(s.dx, s.dy);
+  if (distance === 0) return { distance: 0, angle: 0 };
+  let angle = (Math.atan2(s.dy, s.dx) * 180) / Math.PI;
+  if (angle < 0) angle += 360;
+  if (angle >= 360) angle -= 360;
+  return { distance, angle };
+}
+
+/**
+ * `s` with a new distance and/or angle (bounded, rounded as 0.15.0's writes). A value equal to the derived one
+ * changes nothing (`s` itself is returned when both are); a distance-only edit keeps the stored direction
+ * (`withShadowDistance`); an angle edit keeps the distance.
+ */
+export function withShadowPolar(s: Shadow, p: { distance?: number; angle?: number }): Shadow {
+  const now = shadowPolar(s);
+  const sameD = p.distance === undefined || p.distance === now.distance;
+  const sameA = p.angle === undefined || p.angle === now.angle;
+  if (sameD && sameA) return s;
+  if (sameA) return withShadowDistance(s, p.distance!);
+  const d = within(p.distance ?? now.distance, 0, MAX_EFFECT_PX, 0);
+  const rad = (within(p.angle, -1e6, 1e6, 0) * Math.PI) / 180;
+  return boundShadow({ ...s, dx: round3(d * Math.cos(rad)), dy: round3(d * Math.sin(rad)) });
+}
+
+/**
+ * Review editor-4: the Distance control's write. A shadow at 0 px has no direction (dx = dy = 0); taken back above 0
+ * it falls at `remembered` (the last angle the controls showed) instead of `withShadowDistance`'s down right, so a
+ * drag through 0 keeps the angle. Otherwise `withShadowPolar` with the distance alone.
+ */
+export function shadowDistanceWrite(s: Shadow, v: number, remembered: number | undefined): Shadow {
+  if (v > 0 && remembered !== undefined && shadowPolar(s).distance === 0)
+    return withShadowPolar(s, { distance: v, angle: remembered });
+  return withShadowPolar(s, { distance: v });
+}
+
+/** The four diagonal quick chips of the angle (shortcuts): degrees. */
+export const ANGLE_CHIPS: readonly { id: ShadowDirection; angle: number; label: string; arrow: string }[] = [
+  { id: 'br', angle: 45, label: 'Down right', arrow: '↘' },
+  { id: 'bl', angle: 135, label: 'Down left', arrow: '↙' },
+  { id: 'tl', angle: 225, label: 'Up left', arrow: '↖' },
+  { id: 'tr', angle: 315, label: 'Up right', arrow: '↗' },
+];
+
 // ---- which rows show: the edit switch and the draw switches ---------------------------------------------------
 
 /** The switches a row depends on: E's edit switch and the drawers' (a control appears only if both are on). */
@@ -305,6 +357,10 @@ export interface EffectSwitches {
   readonly pictureShadow?: boolean;
   /** `PICTURE_FX_ON`: a picture's reflection and inner shadow are drawn. */
   readonly pictureFx?: boolean;
+  /** ed1 EO-6 (`KIND_RULES_ON`): lines and open outlines take a shadow only. */
+  readonly kindRules?: boolean;
+  /** Whether a shape's outline is open (ObjectShapeFields `hasOpenOutline`). */
+  readonly openOutline?: (o: Extract<SlideObject, { type: 'shape' }>) => boolean;
 }
 
 /**
@@ -312,8 +368,16 @@ export interface EffectSwitches {
  * edge need `EFFECTS_EDIT_ON && PICTURE_SHADOW_ON`, reflection and inner shadow `EFFECTS_EDIT_ON && PICTURE_FX_ON`,
  * shape effects only `EFFECTS_EDIT_ON`.
  */
-export function effectRows(target: 'picture' | 'shape', sw: EffectSwitches): EffectName[] {
+export function effectRows(target: 'picture' | 'shape', sw: EffectSwitches, o?: SlideObject): EffectName[] {
   if (!sw.effects) return [];
+  // ed1 EO-6 (KIND_RULES_ON): a line or an open outline takes a shadow only (no glow, no soft edge).
+  if (
+    target === 'shape' &&
+    sw.kindRules &&
+    o?.type === 'shape' &&
+    (o.shape === 'line' || sw.openOutline?.(o))
+  )
+    return ['shadow'];
   if (target === 'shape') return [...SHAPE_EFFECTS];
   const shadow = sw.pictureShadow ?? PICTURE_SHADOW_ON;
   const fx = sw.pictureFx ?? PICTURE_FX_ON;
@@ -399,5 +463,23 @@ export function inNodeFrame<T extends SlideObject>(o: T): T {
     ...(offset(inner) ? { innerShadow: unturn(inner, deg) } : {}),
   } as T;
   framed.set(o, out);
+  return out;
+}
+
+/** ed1 EO-2: the effects an object has, in words, for the Look group's header ("Shadow", "Glow 18 px"). */
+export function effectsSummary(o: SlideObject): string[] {
+  const x = o as {
+    shadow?: unknown;
+    glow?: { radius: number };
+    softEdge?: number;
+    reflection?: unknown;
+    innerShadow?: unknown;
+  };
+  const out: string[] = [];
+  if (x.shadow) out.push('Shadow');
+  if (x.glow) out.push(`Glow ${Math.round(x.glow.radius)} px`);
+  if (x.softEdge && x.softEdge > 0) out.push('Soft edges');
+  if (x.reflection) out.push('Reflection');
+  if (x.innerShadow) out.push('Inner shadow');
   return out;
 }

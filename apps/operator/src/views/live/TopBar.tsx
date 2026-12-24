@@ -144,7 +144,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
   const linkMissing = isLive && held < known;
   // Performance alarms on the screens, in plain words; the diagnostics view has the figures, and the fonts
   // (nothing a volunteer can do during the service: notes for the tech, not here).
-  const notes = topBarNotes(enabled, live.health);
+  const notes = topBarNotes(enabled, live.health, live.state);
   const red = currentRedState(live);
   // Peak main-thread stall of the last minute as the core worker saw it (250 ms watchdog tick; design/25).
   const stall = live.core?.mainThreadStallMaxMs ?? 0;

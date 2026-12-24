@@ -68,6 +68,7 @@ import type {
 } from '@ordo/protocol';
 import { errorMessage, HttpError, notFound } from '../errors.ts';
 import { digestMatches, importDigest } from './digest.ts';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { type JobCtx, JobDeferred, type JobHandler } from '../jobs.ts';
 import type { Library } from '../library.ts';
 import { deferDelay } from './fallback.ts';
@@ -77,6 +78,7 @@ import { logSafe, SOURCE_LOG_CHARS } from './report.ts';
 import {
   CONVERTER_VERSION,
   enqueuePptx,
+  FINISH_HOLD_MS,
   PPTX_JOBS,
   type PptxDeps,
   type PptxImportOptions,
@@ -226,7 +228,7 @@ function actionOf(
  * text box (text boxes that repeat the deck's text are replaced, which only the deck tells: at least these).
  */
 function userCount(sl: Slide, kind: PptxReimportKind): number {
-  if (kind === 'native') return sl.objects.filter((o) => !o.origin).length;
+  if (kind === 'native') return sl.objects.filter((o) => !importedObject(o)).length;
   if (kind === 'page') return sl.objects.length;
   if (kind === 'made-editable') return sl.objects.slice(1).filter((o) => o.type !== 'text').length;
   return 0;
@@ -649,7 +651,7 @@ export function mergeReimport(
           !cp.failed
         )
           continue;
-        keep = sl.objects.filter((o) => !o.origin);
+        keep = sl.objects.filter((o) => !importedObject(o));
       } else if (kind === 'page') keep = [...sl.objects];
       else {
         const deckTexts = new Set((texts.get(f.index) ?? []).map(norm));
@@ -658,7 +660,7 @@ export function mergeReimport(
         // another text, which the volunteer corrected (a typo fixed, a date changed).
         const fromImport = (o: SlideObject) =>
           o.type === 'text' &&
-          o.origin === undefined &&
+          !importedObject(o) &&
           (deckTexts.has(norm(o.text)) || at.some((b) => samePlace(o.box, b.box)));
         const corrected = sl.objects
           .slice(1)
@@ -1053,6 +1055,12 @@ export function reimportJob(deps: PptxDeps, env: UnpictureEnv = {}): JobHandler<
     const p0 = deps.lib.presentations.get(pl.presentationId);
     if (!p0) throw notFound('The presentation is gone');
     if (deps.locked(p0.id)) deferWhileLocked(ctx);
+    // 0.16.0 HD-5 (review live-4): the re-import a finish-later job queued is held, as that job was, while a service
+    // is live or in its grace: a service that started after the finish job ran still holds its conversion.
+    if (pl.by === PPTX_JOBS.finish && deps.holding?.()) {
+      ctx.setPayload({ ...pl, deferrals: (pl.deferrals ?? 0) + 1 });
+      throw new JobDeferred(FINISH_HOLD_MS, 'waiting: a service is live; the import finishes after it');
+    }
     // M9: a follow-up on a hub without LibreOffice only clears `pending` (it may be what queued this job): the
     // re-import never waits for it.
     // A 'broken' LibreOffice may answer later: its follow-up still runs (`fallback.ts` `loJob`).

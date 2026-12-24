@@ -18,7 +18,8 @@ type PaletteItem = {
   badge?: string;
   danger?: boolean;
   keywords?: string;
-  run: () => void;
+  /** `query`: what was typed when it was chosen (ed1 EO-8: Text found by "WordArt"). */
+  run: (query?: string) => void;
   /** A registered command (the editor's Insert group): why it cannot run now, read at call time, or false. */
   disabled?: () => string | false;
 };
@@ -82,7 +83,7 @@ export function CommandPalette({
           subtitle: c.subtitle,
           icon: 'plus',
           keywords: c.keywords,
-          run: () => commandRegistry.run(c.id),
+          run: (q?: string) => commandRegistry.run(c.id, q),
           disabled: c.disabled,
         }),
       ),
@@ -275,7 +276,7 @@ export function CommandPalette({
   const execute = (item: PaletteItem | undefined) => {
     if (!item || item.disabled?.()) return;
     onClose();
-    item.run();
+    item.run(query);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {

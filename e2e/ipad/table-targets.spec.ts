@@ -9,8 +9,10 @@ import { json, shot, signInByTapping, startHub, tabletSlot } from './ipadhelpers
 /**
  * A table's tools are 44 px touch targets on a tablet (design/15 "Touch" and "Table editing"), in the three
  * tablet projects (webkit-ipad, webkit-ipad-portrait, chromium-tablet): a table tapped, then a cell of it, the
- * docked Object panel shows the Table section (the cell's text, its format, Cell fill, Rows & columns), and every
- * visible control of the editor is audited (e2e/touchaudit.ts, with the iPad audit's named exceptions).
+ * docked Object panel shows the Table section (the cell's text, its format, Cell fill; with the 0.16.0 switches
+ * TABLE_MENUS_ON / TABLE_PANEL_ON the Insert ▾ and Delete ▾ menus, the Rows and Columns steppers and Split cell…;
+ * off, Rows & columns), the canvas the lettered and numbered handles with the edge add buttons (TABLE_HANDLES_ON),
+ * and every visible control of the editor is audited (e2e/touchaudit.ts, with the iPad audit's named exceptions).
  */
 const white = { r: 255, g: 255, b: 255, a: 1 };
 
@@ -71,7 +73,16 @@ test("a table's cell tools are 44 px touch targets", async ({ page }) => {
     await stage.tap({ position: leader });
     await expect(tools.getByLabel('Cell text')).toBeVisible();
     expect((await editorState(page)).cell).toBe(2);
-    await expect(tools.getByRole('button', { name: 'Row below' })).toBeVisible();
+    const tools018 = await page.evaluate(() => !!document.querySelector('[data-table-counts]'));
+    if (tools018) {
+      await expect(tools.getByRole('button', { name: /^Insert/ })).toBeVisible();
+      await expect(tools.getByRole('button', { name: /^Delete/ })).toBeVisible();
+      await expect(tools.getByRole('button', { name: 'Add a row at the end' })).toBeVisible();
+      await expect(tools.getByRole('button', { name: 'Split cell…' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Row 1', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add row', exact: true })).toBeVisible();
+    } else await expect(tools.getByRole('button', { name: 'Row below' })).toBeVisible();
     await tools.scrollIntoViewIfNeeded();
     misses.push(
       ...(await auditTargets(

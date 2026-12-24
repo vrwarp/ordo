@@ -42,6 +42,15 @@ import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SVG_BLIP_ON,
+  SYMBOL_RUNS_ON,
+} from '@ordo/domain/pptxWeb016.ts';
+import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
 export type { BlipReader, ColorCtx } from './color.ts';
 export type { SlideCtx, Source } from './context.ts';
@@ -182,6 +191,52 @@ export interface ParseOptions {
    * import writes 'chart' too. False: every chart stays residual (LibreOffice's art), as in 0.14.0. Tests inject it.
    */
   charts?: boolean;
+  /**
+   * 0.16.0 HD-2: whether a table with `vert`/`vert270` cells is kept as the table object (default `TABLE_VERT_ON`).
+   * False: residual (LibreOffice's art), as 0.15.0. Tests inject it.
+   */
+  tableVert?: boolean;
+  /**
+   * 0.16.0 N1: whether an element's own `p:style` is read before the inherited (layout, master) `p:spPr` for its fill,
+   * outline and effects (default `OWN_STYLE_FIRST_ON`). False: 0.15.0's order. Tests inject it.
+   */
+  ownStyleFirst?: boolean;
+  /**
+   * 0.16.0 N3: whether a placeholder's paragraph chain leaves out the presentation's defaultTextStyle (default
+   * `PLACEHOLDER_NO_DEFAULT_TEXT_ON`). False: 0.15.0, placeholders read it after the master's style. Tests inject it.
+   */
+  placeholderNoDefaultText?: boolean;
+  /**
+   * 0.16.0 N2: whether a `useBgFill` shape over a gradient or picture background is filled with it, as a window onto
+   * it (default `BG_FILL_WINDOW_ON`). False: 0.15.0, such a shape draws no fill. Tests inject it.
+   */
+  bgFillWindow?: boolean;
+  /**
+   * 0.16.0 N5: whether a run's U+F020-U+F0FF characters in a symbol face (its `a:sym`, else its Latin one) are
+   * mapped to Unicode, and Symbol's double arrows too (default `SYMBOL_RUNS_ON`). False: 0.15.0, they stay as they
+   * are. Tests inject it.
+   */
+  symbolRuns?: boolean;
+  /**
+   * 0.16.0 N6: whether a picture whose blip names no raster draws its `asvg:svgBlip` part (default `SVG_BLIP_ON`).
+   * False: 0.15.0, such a picture is missing. Tests inject it.
+   */
+  svgBlip?: boolean;
+  /**
+   * N7 (d): whether a line series without its own width takes its chart style's (default `CHART_LINE_STYLE_ON`).
+   * False: 2.25 pt, as before. Tests inject it.
+   */
+  chartLineStyle?: boolean;
+  /**
+   * N7 check: whether a value axis's own major unit and crossing are read (default `CHART_AXIS_READ_ON`). False:
+   * neither, as before. Tests inject it.
+   */
+  chartAxisRead?: boolean;
+  /**
+   * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
+   * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
+   */
+  listMax?: number;
   /**
    * M9: whether pictures are drawn from sheets (`EmitOptions.sheets`, the same flag). Read here too: without
    * sheets no composite or atlas is planned (`BudgetOptions.sheets`).
@@ -360,7 +415,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
     opts.log?.(msg);
   };
   const pkg = openPackage(src, log);
-  const deck = readDeck(pkg);
+  const deck = readDeck(pkg, opts.listMax !== undefined ? { listMax: opts.listMax } : {});
   const frame = frameOf(deck.size.cx, deck.size.cy);
   const pictureSize = pictureSizes(opts.pictureSize);
   const mediaKind = mediaKinds(opts.mediaKind);
@@ -394,6 +449,14 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
         ...((opts.charts ?? CHART_ON) && (opts.m9Writes ?? ALL_M9_FIELDS).has('chart')
           ? { charts: true }
           : {}),
+        ...((opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true } : {}),
+        ownStyleFirst: opts.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
+        placeholderNoDefaultText: opts.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: opts.bgFillWindow ?? BG_FILL_WINDOW_ON,
+        symbolRuns: opts.symbolRuns ?? SYMBOL_RUNS_ON,
+        svgBlip: opts.svgBlip ?? SVG_BLIP_ON,
+        ...((opts.chartLineStyle ?? CHART_LINE_STYLE_ON) ? { chartLineStyle: true } : {}),
+        ...((opts.chartAxisRead ?? CHART_AXIS_READ_ON) ? { chartAxisRead: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

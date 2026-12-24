@@ -14,6 +14,7 @@ import {
   openSlide,
   saveAndReload,
   slidesOf,
+  openPanelGroup,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { uploadMedia } from './helpers.ts';
@@ -173,6 +174,8 @@ test('crop the church photo numerically and with the handles, mask, flip and rep
       .getByRole('gridcell', { name: 'Oval', exact: true })
       .click();
     await expect(page.getByRole('dialog', { name: 'Crop to shape' })).toHaveCount(0);
+    // 0.16.0 OPTIONS_PANEL_ON: the flips are in the Arrange group.
+    await openPanelGroup(page, 'arrange');
     const flip = page.locator('[data-arrange-flip]').getByRole('button', { name: 'Flip horizontal' });
     await flip.click();
     await expect(flip).toHaveAttribute('aria-pressed', 'true');

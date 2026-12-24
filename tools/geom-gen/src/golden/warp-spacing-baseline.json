@@ -1,0 +1,65 @@
+{
+  "libreoffice": "LibreOffice 24.2.7.2 420(Build:2)",
+  "tolerancePx": 2,
+  "text": "WordArt Ag",
+  "presets": ["textArchUpPour", "textDeflate", "textInflate", "textPlain", "textSlantUp", "textWave1"],
+  "boxes": {
+    "360x240": { "w": 360, "h": 240, "cols": 3, "rows": 2 },
+    "600x120": { "w": 600, "h": 120, "cols": 2, "rows": 3 },
+    "240x300": { "w": 240, "h": 300, "cols": 3, "rows": 2 }
+  },
+  "ink": {
+    "1200": {
+      "360x240": {
+        "textArchUpPour": [3, 0, 341, 120],
+        "textDeflate": [-1, 9, 360, 229],
+        "textInflate": [-1, 0, 360, 213],
+        "textPlain": [-1, 0, 360, 240],
+        "textSlantUp": [-1, 22, 360, 211],
+        "textWave1": [-1, 8, 360, 231]
+      },
+      "600x120": {
+        "textArchUpPour": [5, 0, 569, 60],
+        "textDeflate": [0, 4, 600, 114],
+        "textInflate": [0, 0, 600, 107],
+        "textPlain": [0, 0, 600, 120],
+        "textSlantUp": [0, 11, 600, 106],
+        "textWave1": [0, 4, 600, 115]
+      },
+      "240x300": {
+        "textArchUpPour": [2, 1, 228, 150],
+        "textDeflate": [0, 11, 240, 289],
+        "textInflate": [0, 0, 240, 265],
+        "textPlain": [0, -1, 240, 300],
+        "textSlantUp": [0, 28, 240, 264],
+        "textWave1": [0, 10, 240, 288]
+      }
+    },
+    "-600": {
+      "360x240": {
+        "textArchUpPour": [3, 0, 341, 120],
+        "textDeflate": [-1, 9, 360, 229],
+        "textInflate": [-1, 0, 360, 213],
+        "textPlain": [-1, 0, 360, 240],
+        "textSlantUp": [-1, 22, 360, 211],
+        "textWave1": [-1, 8, 360, 231]
+      },
+      "600x120": {
+        "textArchUpPour": [5, 0, 569, 60],
+        "textDeflate": [0, 4, 600, 114],
+        "textInflate": [0, 0, 600, 107],
+        "textPlain": [0, 0, 600, 120],
+        "textSlantUp": [0, 11, 600, 106],
+        "textWave1": [0, 4, 600, 115]
+      },
+      "240x300": {
+        "textArchUpPour": [2, 1, 228, 150],
+        "textDeflate": [0, 11, 240, 289],
+        "textInflate": [0, 0, 240, 265],
+        "textPlain": [0, -1, 240, 300],
+        "textSlantUp": [0, 28, 240, 264],
+        "textWave1": [0, 10, 240, 288]
+      }
+    }
+  }
+}

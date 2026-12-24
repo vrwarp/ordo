@@ -68,3 +68,25 @@ describe('the picture key and the chart switch (track K)', () => {
     expect(s.objects[0]).not.toHaveProperty('chartDraw');
   });
 });
+
+describe('the picture key and CHART_LOOK_ON (N7: the chart drawn as PowerPoint draws it)', () => {
+  type L = { chartLook?: boolean; charts?: boolean };
+  const lKey = (s: Slide, sw: L) =>
+    prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], ...sw }));
+  const lPart = (s: Slide, sw: L) => drawnPart(s, [], sw).objects[0];
+  const bars = slide(shape({ chart: data }));
+  const pie = slide(
+    shape({ chart: { ...data, groups: [{ kind: 'pie', vary: true, series: [{ values: [3, 5, 2] }] }] } }),
+  );
+
+  it('a chart with axes keys anew with the switch on (its order, axis and legend keys change)', () => {
+    expect(lKey(bars, { chartLook: true })).not.toBe(lKey(bars, { chartLook: false }));
+    expect(lPart(bars, { chartLook: true })).toMatchObject({ chartDraw: 1, chartLook: 1 });
+    expect(lPart(bars, { chartLook: false })).not.toHaveProperty('chartLook');
+  });
+
+  it('a pie keeps its key; with charts off nothing is marked', () => {
+    expect(lKey(pie, { chartLook: true })).toBe(lKey(pie, { chartLook: false }));
+    expect(lPart(bars, { charts: false, chartLook: true })).not.toHaveProperty('chartLook');
+  });
+});

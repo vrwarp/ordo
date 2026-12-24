@@ -19,6 +19,22 @@ import {
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
+import {
+  FIT_HOLD_SUBSTITUTES_ON,
+  FIT_LINE_FLOOR_ON,
+  INSET_ANCHOR_ON,
+  STORED_FIT_HOLD_ON,
+} from './pptxWeb016.ts';
+import {
+  CHART_LOOK_ON,
+  EVEN_BENT_OUTLINE_ON,
+  GLOW_AROUND_OUTLINE_ON,
+  GLOW_REDUCED_BLUR_ON,
+  WARP_BOX_ON,
+  WARP_SPACING_ON,
+} from './fx016.ts';
+import { TABLE_VERT_ON } from './tableVert.ts';
+import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
 import { WORDART_ON } from './wordart.ts';
 import { jsonBytes, minimalSlide, SIZE_BUDGETS } from './size.ts';
@@ -52,7 +68,7 @@ export const PRERENDER_ON = true;
  * differently makes every picture stale at once (stand-bys cover the gap, `standbyId`). The renderer's digest
  * test over its drawing sources forces the bump (design/29 §1.2).
  */
-export const PRERENDER_VERSION = 1;
+export const PRERENDER_VERSION = 2;
 
 /** The frame every picture is drawn at, and the reference every plan is judged at (design/29 §1.1). */
 export const PRERENDER_FRAME = { width: 3840, height: 2160, scale: 2 } as const;
@@ -890,6 +906,94 @@ function hasAdjWide(g: unknown): boolean {
   return Array.isArray(wide) && wide.length > 0;
 }
 
+/** BT1: whether a text's style or any of its runs sets a non-zero letter spacing. */
+function spacedText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  if (typeof style.letterSpacing === 'number' && style.letterSpacing !== 0) return true;
+  return (Array.isArray(o.runs) ? o.runs : []).some(
+    (r) => isObj(r) && typeof r.letterSpacing === 'number' && r.letterSpacing !== 0,
+  );
+}
+
+/** BT2: whether a text has the Boxed look (`style.fill`) and something to draw. */
+function boxedText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  return isObj(style.fill) && typeof o.text === 'string' && o.text.trim() !== '';
+}
+
+/** Judge-40 B: whether a text has a glow and an outline (its style's or a run's), which the glow is cast around. */
+function glowOutlinedText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  if (!isObj(style.glow)) return false;
+  if (isObj(style.outline)) return true;
+  return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
+}
+
+/** 0.16.0 N4: a shrink-to-fit text still carrying its import's mark (`TextStyle.fitHold`). */
+function heldFit(o: Record<string, unknown>): boolean {
+  return isObj(o.style) && o.style.autofit === 'shrink' && o.style.fitHold === true;
+}
+
+/**
+ * A shrink-to-fit text in the office line model with a proportional spacing other than single (a paragraph's
+ * `lineSpacing`, else the box's `lineHeight` / 1.2): the lines the fit floor keeps (renderer `officeLine`).
+ */
+function shrinkText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  if (style.autofit !== 'shrink' || style.lineModel !== 'office') return false;
+  const single = (p: unknown) => typeof p !== 'number' || p <= 0 || Math.abs(p - 1) <= 1e-9;
+  const box = typeof style.lineHeight === 'number' ? style.lineHeight / 1.2 : 1;
+  const paras = Array.isArray(o.paras) ? o.paras : [];
+  const text = typeof o.text === 'string' ? o.text : '';
+  let count = 1;
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) count++;
+  for (let i = 0; i < count; i++) {
+    const p = paras[i];
+    const own = isObj(p) && typeof p.lineSpacing === 'number' ? p.lineSpacing : undefined;
+    if (!single(own ?? box)) return true;
+  }
+  return false;
+}
+
+/**
+ * 0.16.0 N8: a text whose box is shorter than its top and bottom insets (`insets`, else `padding` on each side) and
+ * that is not top-anchored: its anchor is placed with the inner height as it is (below 1 px).
+ */
+function insetOverflow(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  const box = isObj(o.box) ? o.box : {};
+  if (style.valign === 'top' || typeof box.h !== 'number') return false;
+  const pad = typeof style.padding === 'number' ? style.padding : 0;
+  const ins = isObj(style.insets) ? style.insets : undefined;
+  const t = ins && typeof ins.t === 'number' ? ins.t : pad;
+  const b = ins && typeof ins.b === 'number' ? ins.b : pad;
+  return box.h - t - b < 1;
+}
+
+/**
+ * Judge-40 check gochk-3: whether a table's cells glow around an outline. A cell is painted with the table's base
+ * style (`cellTextStyle` keeps its glow and outline; a cell style sets neither), its runs with the run styles, so the
+ * base's glow is cast around the base's outline or a run style's.
+ */
+function glowOutlinedTable(t: unknown): boolean {
+  if (!isObj(t) || !isObj(t.base) || !isObj(t.base.glow)) return false;
+  if (isObj(t.base.outline)) return true;
+  return (Array.isArray(t.runStyles) ? t.runStyles : []).some((r) => isObj(r) && isObj(r.outline));
+}
+
+/** Judge-40 D: whether a text has an outline (its style's or a run's). */
+function outlinedText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  if (isObj(style.outline)) return true;
+  return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
+}
+
+/** N7: whether a chart has a group the PowerPoint look lays out otherwise (any but a pie or doughnut). */
+function lookedChart(chart: unknown): boolean {
+  const groups = isObj(chart) && Array.isArray(chart.groups) ? chart.groups : [];
+  return groups.some((g) => isObj(g) && g.kind !== 'pie' && g.kind !== 'doughnut');
+}
+
 /** What the picture draws: the slide's picture under its objects (`slideContent`), and the objects not live. */
 export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] };
 
@@ -907,6 +1011,19 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * With `adjWide` drawn (`opts.adjWide`, default `ADJ_WIDE_ON`, track S) a shape whose `geom`, or a picture whose `mask`,
  * holds `adjWide` pairs carries `adjDraw: 1`: such a geometry is drawn at the wide angle, not at the clamped one in
  * `adj` that 0.14.0 (or the switch off) drew, so neither build's picture matches the other's key.
+ * 0.16.0 BT1/BT2 (key, not version): with WordArt on, a warped text with a non-zero letter spacing carries
+ * `warpSpacing: 1` while `opts.warpSpacing` (default `WARP_SPACING_ON`) is on, and a warped Boxed text with non-blank
+ * text carries `warpBox: 1` while `opts.warpBox` (default `WARP_BOX_ON`) is on.
+ * Judge-40 B (key, not version; a fix that defaults on): a text with a glow and an outline (its style's or a run's),
+ * flat or bent, and a table whose base glows around its base's or a run style's outline (its cells are painted with the
+ * base), carry `glowOutline: 1` while `opts.glowOutline` (default `GLOW_AROUND_OUTLINE_ON`) is on: its glow is
+ * cast from the outlined letter, so a picture drawn before the fix (or with the switch off) never matches. Judge-40 D
+ * (the same): with WordArt on, a warped text with an outline carries `warpStroke: 1` while `opts.evenOutline` (default
+ * `EVEN_BENT_OUTLINE_ON`) is on: its outline is stroked at an even width. Judge-40 check gochk-2 (the same): such a
+ * glowing outlined text or table carries `glowBlur: 1` too while `opts.glowBlur` (default `GLOW_REDUCED_BLUR_ON`) is on:
+ * its glow is blurred at a reduced resolution and enlarged.
+ * N7 (the same): with charts on, a chart shape with a group other than a pie or doughnut carries `chartLook: 1` while
+ * `opts.chartLook` (default `CHART_LOOK_ON`) is on: its bars, axis and legend keys are laid out as PowerPoint does.
  */
 export function drawnPart(
   full: Slide,
@@ -917,6 +1034,28 @@ export function drawnPart(
     warpOutline?: boolean;
     charts?: boolean;
     adjWide?: boolean;
+    warpSpacing?: boolean;
+    warpBox?: boolean;
+    /** Judge-40 B: whether a glow is cast from the outlined letter (default `GLOW_AROUND_OUTLINE_ON`). */
+    glowOutline?: boolean;
+    /** Judge-40 D: whether bent text's outline is stroked at an even width (default `EVEN_BENT_OUTLINE_ON`). */
+    evenOutline?: boolean;
+    /** Judge-40 check gochk-2: whether a glow cast around an outline is blurred reduced (default `GLOW_REDUCED_BLUR_ON`). */
+    glowBlur?: boolean;
+    /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`). */
+    progressLook?: boolean;
+    /** 0.16.0 HD-2: whether a `vert` / `vert270` table cell is drawn turned (default `TABLE_VERT_ON`). */
+    tableVert?: boolean;
+    /** 0.16.0 N4: whether a `fitHold` box is drawn at its stored scale (default `STORED_FIT_HOLD_ON`). */
+    fitHold?: boolean;
+    /** Owner answer "Keep stored scale": a `fitHold` box keeps its scale on a substituted face (`FIT_HOLD_SUBSTITUTES_ON`, off). */
+    fitHoldSubstitutes?: boolean;
+    /** 0.16.0 N8: whether text overflows from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). */
+    insetAnchor?: boolean;
+    /** 0.16.0 N4 note: whether ordo's fit keeps lines at or above single spacing (`FIT_LINE_FLOOR_ON`). */
+    fitFloor?: boolean;
+    /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`). */
+    chartLook?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -928,6 +1067,18 @@ export function drawnPart(
   const plainPictures = !(opts.pictureFx ?? PICTURE_FX_ON);
   const charts = opts.charts ?? CHART_ON;
   const adjWide = opts.adjWide ?? ADJ_WIDE_ON;
+  const warpSpacing = !flatWarps && (opts.warpSpacing ?? WARP_SPACING_ON);
+  const warpBox = !flatWarps && (opts.warpBox ?? WARP_BOX_ON);
+  const glowOutline = opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
+  const evenOutline = !flatWarps && (opts.evenOutline ?? EVEN_BENT_OUTLINE_ON);
+  const glowBlur = glowOutline && (opts.glowBlur ?? GLOW_REDUCED_BLUR_ON);
+  const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
+  const tableVert = opts.tableVert ?? TABLE_VERT_ON;
+  const fitHold = opts.fitHold ?? STORED_FIT_HOLD_ON;
+  const fitHoldFace = fitHold && (opts.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON);
+  const insetAnchor = opts.insetAnchor ?? INSET_ANCHOR_ON;
+  const fitFloor = opts.fitFloor ?? FIT_LINE_FLOOR_ON;
+  const chartLook = charts && (opts.chartLook ?? CHART_LOOK_ON);
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -940,7 +1091,33 @@ export function drawnPart(
       )
         out[k] = v;
     if (outlined && o.type === 'text' && o.warp !== undefined) out.warpDraw = 2;
+    if (warpSpacing && o.type === 'text' && o.warp !== undefined && spacedText(o)) out.warpSpacing = 1;
+    if (warpBox && o.type === 'text' && o.warp !== undefined && boxedText(o)) out.warpBox = 1;
+    if (glowOutline && o.type === 'text' && glowOutlinedText(o)) out.glowOutline = 1;
+    if (glowOutline && o.type === 'shape' && glowOutlinedTable((o as { table?: unknown }).table))
+      out.glowOutline = 1;
+    // Judge-40 check gochk-2: the glow cast around an outline blurred at a reduced resolution (only such a cast is).
+    if (glowBlur && out.glowOutline === 1) out.glowBlur = 1;
+    if (evenOutline && o.type === 'text' && o.warp !== undefined && outlinedText(o)) out.warpStroke = 1;
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
+    // N7: a chart laid out as PowerPoint does; off, the layout of before, so the keys differ.
+    if (chartLook && o.type === 'shape' && lookedChart(o.chart)) out.chartLook = 1;
+    // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
+    if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
+      out.chartShadow = 1;
+    // 0.16.0 HD-2 (review tests-1): a table with a turned cell; off, its text is drawn horizontally, so the keys differ.
+    if (tableVert && o.type === 'shape' && turnedTable((o as { table?: unknown }).table)) out.tableVert = 1;
+    // 0.16.0 N4, N8 and the fit floor: a text these switches draw otherwise; off, the keys are 0.16.0's before them.
+    if (o.type === 'text') {
+      const held = fitHold && heldFit(o);
+      if (held) out.fitHold = 1;
+      // Owner answer "Keep stored scale": a held box keeps its stored scale on a substituted face too. Whether its face
+      // is substituted is the drawer's to know (`metricMatch`), so every held box keys anew; off (0.16.0's default,
+      // owner answer "Turn it off"), the keys of before.
+      if (held && fitHoldFace) out.fitHoldFace = 1;
+      if (insetAnchor && insetOverflow(o)) out.insetAnchor = 1;
+      if (fitFloor && !held && shrinkText(o)) out.fitFloor = 1;
+    }
     if (
       adjWide &&
       (hasAdjWide(o.type === 'shape' ? o.geom : undefined) || hasAdjWide((o as { mask?: unknown }).mask))
@@ -949,6 +1126,27 @@ export function drawnPart(
     objects.push(out);
   }
   return { ...(c.pictureMediaId ? { picture: c.pictureMediaId } : {}), objects };
+}
+
+/**
+ * 0.16.0 HD-2: whether a table has a cell whose style entry is `vert` or `vert270` (the cells TABLE_VERT_ON turns,
+ * renderer `cellTurn`; `eaVert` stays horizontal). Defensive: the stored table is not parsed here.
+ */
+function turnedTable(t: unknown): boolean {
+  if (!t || typeof t !== 'object') return false;
+  const { cells, styles } = t as { cells?: unknown; styles?: unknown };
+  if (!Array.isArray(cells) || !Array.isArray(styles) || !styles.length) return false;
+  const turned = new Set<number>();
+  styles.forEach((st, i) => {
+    const v = st && typeof st === 'object' ? (st as { vert?: unknown }).vert : undefined;
+    if (v === 'vert' || v === 'vert270') turned.add(i);
+  });
+  if (!turned.size) return false;
+  for (const c of cells) {
+    const i = c && typeof c === 'object' ? (c as { style?: unknown }).style : undefined;
+    if (typeof i === 'number' && turned.has(i)) return true;
+  }
+  return false;
 }
 
 /** What a picture's key is computed from besides the slide: the library's files and faces. */
@@ -978,6 +1176,30 @@ export type PictureInputs = {
   charts?: boolean;
   /** Track S: whether `adjWide` is drawn by name (default `ADJ_WIDE_ON`; `drawnPart`). Tests only. */
   adjWide?: boolean;
+  /** 0.16.0 BT1: letter spacing on bent text (default `WARP_SPACING_ON`; `drawnPart`). Tests only. */
+  warpSpacing?: boolean;
+  /** 0.16.0 BT2: the Boxed look on bent text (default `WARP_BOX_ON`; `drawnPart`). Tests only. */
+  warpBox?: boolean;
+  /** Judge-40 B: a glow cast from the outlined letter (default `GLOW_AROUND_OUTLINE_ON`; `drawnPart`). Tests only. */
+  glowOutline?: boolean;
+  /** Judge-40 D: bent text's outline at an even width (default `EVEN_BENT_OUTLINE_ON`; `drawnPart`). Tests only. */
+  evenOutline?: boolean;
+  /** Judge-40 check gochk-2: the glow blurred reduced (default `GLOW_REDUCED_BLUR_ON`; `drawnPart`). Tests only. */
+  glowBlur?: boolean;
+  /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`; `drawnPart`). Tests only. */
+  progressLook?: boolean;
+  /** 0.16.0 HD-2: whether turned table cells are drawn turned (default `TABLE_VERT_ON`; `drawnPart`). Tests only. */
+  tableVert?: boolean;
+  /** 0.16.0 N4: a `fitHold` box at its stored scale (default `STORED_FIT_HOLD_ON`; `drawnPart`). Tests only. */
+  fitHold?: boolean;
+  /** Owner answer "Keep stored scale": a `fitHold` box's scale on any face (`FIT_HOLD_SUBSTITUTES_ON`, off). Tests only. */
+  fitHoldSubstitutes?: boolean;
+  /** 0.16.0 N8: overflow from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). Tests only. */
+  insetAnchor?: boolean;
+  /** 0.16.0 N4 note: the fit's single-spacing floor (default `FIT_LINE_FLOOR_ON`; `drawnPart`). Tests only. */
+  fitFloor?: boolean;
+  /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`; `drawnPart`). Tests only. */
+  chartLook?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1045,6 +1267,18 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.warpOutline === undefined ? {} : { warpOutline: inputs.warpOutline }),
     ...(inputs.charts === undefined ? {} : { charts: inputs.charts }),
     ...(inputs.adjWide === undefined ? {} : { adjWide: inputs.adjWide }),
+    ...(inputs.warpSpacing === undefined ? {} : { warpSpacing: inputs.warpSpacing }),
+    ...(inputs.warpBox === undefined ? {} : { warpBox: inputs.warpBox }),
+    ...(inputs.glowOutline === undefined ? {} : { glowOutline: inputs.glowOutline }),
+    ...(inputs.evenOutline === undefined ? {} : { evenOutline: inputs.evenOutline }),
+    ...(inputs.glowBlur === undefined ? {} : { glowBlur: inputs.glowBlur }),
+    ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
+    ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
+    ...(inputs.fitHold === undefined ? {} : { fitHold: inputs.fitHold }),
+    ...(inputs.fitHoldSubstitutes === undefined ? {} : { fitHoldSubstitutes: inputs.fitHoldSubstitutes }),
+    ...(inputs.insetAnchor === undefined ? {} : { insetAnchor: inputs.insetAnchor }),
+    ...(inputs.fitFloor === undefined ? {} : { fitFloor: inputs.fitFloor }),
+    ...(inputs.chartLook === undefined ? {} : { chartLook: inputs.chartLook }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

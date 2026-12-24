@@ -28,6 +28,7 @@
  * failure makes one (M9, plan decision 3; the before-hub gate of decision 2 for hubs with LibreOffice).
  */
 import { easyPlan, planRecord } from '@ordo/domain/prerender.ts';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import {
   type Box,
   compactSlideBytes,
@@ -1454,7 +1455,7 @@ export function fontFamilies(slides: readonly Slide[]): string[] {
 
 /** The digest of the import's objects of a slide: those with an `origin`, in their order (`digest.ts`). */
 export function importDigest(objects: readonly SlideObject[]): string {
-  return digestOf(objects.filter((o) => o.origin));
+  return digestOf(objects.filter((o) => importedObject(o)));
 }
 
 /** Whether `digest` (a stored `Slide.pptx.digest` or a follow-up's) still matches the slide's objects. */

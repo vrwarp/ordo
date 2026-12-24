@@ -31,9 +31,12 @@ import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import type { ObjectSectionContext } from '../src/views/editor/objectSections.ts';
 import { getSlide, updateObject } from '../src/views/editor/ops.ts';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
-const ON = toolsOf({ insert: true, effects: true });
-const OFF = toolsOf({ insert: true, effects: false });
+// ed1: the 0.15.0 panel these pins were written for (the build ships OPTIONS_PANEL_ON on); EO-2c below injects it.
+const ON = toolsOf({ insert: true, effects: true, options: ALL_OPTIONS_OFF });
+const OFF = toolsOf({ insert: true, effects: false, options: ALL_OPTIONS_OFF });
 const box = { x: 100, y: 100, w: 800, h: 400, rotation: 0 };
 const rect = (id: string, over: object = {}): SlideObject =>
   ({
@@ -145,7 +148,7 @@ describe('switch off: the 0.14.0 editor for this track', () => {
   });
   it('with track I off too, no section anchors and no section either', () => {
     open([pic('p')]);
-    const h = panel(toolsOf({ insert: false, effects: false }), objOf('p'));
+    const h = panel(toolsOf({ insert: false, effects: false, options: ALL_OPTIONS_OFF }), objOf('p'));
     expect(h).not.toContain('data-ed-section');
     expect(h).not.toContain('Effects');
   });
@@ -270,7 +273,7 @@ describe('shown only when drawn: the edit and draw switches together', () => {
     [false, true, true],
     [false, false, false],
   ])('effects=%s pictureShadow=%s pictureFx=%s', (effects, pictureShadow, pictureFx) => {
-    const tools = toolsOf({ insert: true, effects });
+    const tools = toolsOf({ insert: true, effects, options: ALL_OPTIONS_OFF });
     const p = render(tools, pic('p'), { pictureShadow, pictureFx });
     const has = (l: string) => p.includes(`aria-label="${l}"`);
     expect(has('Shadow'), 'shadow').toBe(effects && pictureShadow);
@@ -418,5 +421,37 @@ describe('writes: one undo step per tile, one per drag, nothing under the lock',
     await new Promise((r) => setTimeout(r, 120));
     expect(writes).toBe(1);
     w.dispose();
+  });
+});
+
+describe('ed1 EO-2c (OPTIONS_PANEL_ON): effects as rows, their sliders under the row when on', () => {
+  const ROWS = toolsOf({ insert: true, effects: true, options: { panel: true } });
+  // Server rendering reads a store's initial state: seed the open group there too.
+  const lookOpen = (id: string) => {
+    setFoldOpen(id, 'look', true);
+    Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+  };
+  it('a shape with glow shows the glow sliders without any <details>', () => {
+    open([rect('r', { glow: { radius: 18, color: { r: 255, g: 255, b: 255, a: 0.6 } } })]);
+    lookOpen('r');
+    const h = panel(ROWS, objOf('r'));
+    const fx = h.slice(h.indexOf('data-fx-section'));
+    expect(fx).not.toContain('<details');
+    expect(fx).toContain('data-fx-options="glow"');
+    expect(fx).toMatch(/data-fx-row="glow"[\s\S]*data-fx-options="glow"/);
+  });
+  it('a shape without glow shows exactly one glow row and no glow slider', () => {
+    open([rect('r')]);
+    lookOpen('r');
+    const h = panel(ROWS, objOf('r'));
+    expect([...h.matchAll(/data-fx-row="glow"/g)]).toHaveLength(1);
+    expect(h).not.toContain('data-fx-options="glow"');
+    expect(h).not.toContain('<details class="preset-options fx-options"');
+  });
+  it('off, the Options disclosure as 0.15.0', () => {
+    open([rect('r', { glow: { radius: 18, color: { r: 255, g: 255, b: 255, a: 0.6 } } })]);
+    const h = panel(ON, objOf('r'));
+    expect(h).toContain('<details class="preset-options fx-options"');
+    expect(h).not.toContain('data-fx-row');
   });
 });

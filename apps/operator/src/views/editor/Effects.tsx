@@ -32,10 +32,13 @@ import {
   withShadowSoftness,
 } from './effects.ts';
 import { setEditorUi, useEditor } from './editorStore.ts';
-import { useEditorTools } from './editorTools.ts';
+import { useEditorOptions, useEditorTools } from './editorTools.ts';
+import { ShadowAngleControls } from './ShadowAngle.tsx';
+import { hasOpenOutline } from './ObjectShapeFields.tsx';
+import { openPanelSection } from './panelFolds.ts';
 import { InsertPopover } from './InsertPopover.tsx';
-import { gestureKey } from './history.ts';
-import { createFrameWriter, everyMs, lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
+import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
+import { createSliderWriter } from './sliderWriter.ts';
 import type { ObjectBarContext } from './objectBars.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import type { InsertBackground } from './ops/insert.ts';
@@ -238,47 +241,11 @@ function InnerShadowRow({ o, disabled, set }: RowProps) {
 
 // ---- level 2: sliders through the frame writer -----------------------------------------------------------------
 
-/** Pointer drags of every Options slider, numbered: a drag's writes share one undo key (`gestureKey`). */
-let gestures = 0;
-
 /**
- * A slider's writer: one write per frame (or per 100 ms for pixel-heavy edits, `heavy`) plus one on release
- * (`flush`), each through `lockedWrite`; the lock engaging drops a pending value. A value pushed for one object is
- * never written to another: it carries the object's id and is dropped unless `currentId()` is still that id when it
- * is written. `write` gets the undo key: `undoKey` for keys pressed (they merge within 800 ms), and between `begin`
- * (pointer down) and `end` (pointer up, cancel or blur) the drag's own `gestureKey(undoKey, n)`, so a drag is one
- * undo step however long it rests and the next drag is its own (deepen E).
+ * The Options sliders' writer: `createSliderWriter` (sliderWriter.ts, ed1 EO-1 shares it with the panel's
+ * slider fields), under its 0.15.0 name.
  */
-export function createFxWriter(
-  currentId: () => string,
-  write: (v: number, key: string | undefined) => void,
-  opts: { heavy?: boolean; schedule?: (fn: () => void) => () => void; undoKey?: string } = {},
-) {
-  const w = createFrameWriter<{ id: string; v: number; key: string | undefined }>(
-    (p) => {
-      if (p.id === currentId()) write(p.v, p.key);
-    },
-    { schedule: opts.schedule ?? (opts.heavy ? everyMs(100) : undefined) },
-  );
-  let gesture: number | undefined;
-  const keyNow = () =>
-    opts.undoKey === undefined || gesture === undefined ? opts.undoKey : gestureKey(opts.undoKey, gesture);
-  return {
-    /** A pointer drag starts: its writes are one undo step. */
-    begin: () => {
-      gesture = ++gestures;
-    },
-    push: (v: number) => w.push({ id: currentId(), v, key: keyNow() }),
-    flush: () => w.flush(),
-    /** The drag ends: what is pending is written (under the drag's key), and later keys pressed merge as keys. */
-    end: () => {
-      w.flush();
-      gesture = undefined;
-    },
-    cancel: () => w.cancel(),
-    dispose: () => w.dispose(),
-  };
-}
+export const createFxWriter = createSliderWriter;
 
 /** `createFxWriter` for a slider of `o`; the pending value is also dropped when the object or slide changes. */
 function useFxWriter(
@@ -376,6 +343,27 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
   // A slider on an object with no shadow starts from Subtle's.
   const base = () => o.shadow ?? SHADOW_TILES.subtle;
   const dir = shadowDirection(s);
+  // ed1 EO-3: distance + angle in place of the four direction chips.
+  if (useEditorOptions().shadowAngle)
+    return (
+      <div className="fx-group" data-fx-options="shadow">
+        <b className="small">{EFFECT_LABEL.shadow}</b>
+        <ShadowAngleControls
+          id={o.id}
+          slideId={slideId}
+          shadow={o.shadow}
+          base={base}
+          disabled={disabled}
+          undoKey={(c) =>
+            c === 'angle'
+              ? `${fxKey(o.id, 'shadow')}:angle`
+              : fxKey(o.id, 'shadow', c === 'softness' ? 'softness' : c)
+          }
+          write={(v, k) => writeFx(set, 'shadow', v, k)}
+          softnessMax={RANGES.shadowSoftness[1]}
+        />
+      </div>
+    );
   return (
     <div className="fx-group" data-fx-options="shadow">
       <b className="small">{EFFECT_LABEL.shadow}</b>
@@ -521,7 +509,12 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
   const tools = useEditorTools();
   const target = effectsTarget(obj);
   if (!target) return null;
-  const rows = effectRows(target, { effects: tools.effects, ...drawn });
+  const kindRules = !!tools.options?.kindRules;
+  const rows = effectRows(
+    target,
+    { effects: tools.effects, kindRules, openOutline: hasOpenOutline, ...drawn },
+    obj,
+  );
   if (!rows.length) return null;
   const o = obj as FxObject;
   const has = (e: EffectName) => rows.includes(e);
@@ -537,6 +530,29 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
     has('reflection') && <ReflectionOptions key="reflection" {...p} />,
     has('softEdge') && <SoftEdgeOptions key="softEdge" {...p} />,
   ].filter(Boolean);
+  // ed1 EO-2c (OPTIONS_PANEL_ON): one row per effect (its tiles, None first = off), its sliders right under
+  // the row while the effect is on; no Options disclosure.
+  if (tools.options?.panel) {
+    const on = (e: EffectName) =>
+      e === 'softEdge' ? !!o.softEdge && o.softEdge > 0 : !!(o as Record<string, unknown>)[e];
+    const row = (e: EffectName, tiles: ReactNode, opts: ReactNode) =>
+      has(e) && (
+        <div key={e} className="fx-row col" data-fx-row={e} data-field={e}>
+          {tiles}
+          {on(e) && opts}
+        </div>
+      );
+    return (
+      <fieldset className="col fx-section" disabled={readOnly} data-fx-section={target}>
+        {row('shadow', <ShadowRow {...p} />, <ShadowOptions {...p} />)}
+        {row('glow', <GlowRow {...p} />, <GlowOptions {...p} />)}
+        {row('softEdge', <SoftEdgeRow {...p} />, <SoftEdgeOptions {...p} />)}
+        {row('reflection', <ReflectionRow {...p} />, <ReflectionOptions {...p} />)}
+        {row('innerShadow', <InnerShadowRow {...p} />, <div data-fx-options="innerShadow" />)}
+        {kindRules && <ImportedEffects o={o} rows={rows} set={set} disabled={readOnly} />}
+      </fieldset>
+    );
+  }
   return (
     <fieldset className="col fx-section" disabled={readOnly} data-fx-section={target}>
       <h4>Effects</h4>
@@ -554,6 +570,45 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
   );
 }
 
+/**
+ * ed1 EO-6: an effect the object has but no longer offers (an imported glow or soft edge on a line): still drawn,
+ * named in a summary line with Remove, so it stays reachable.
+ */
+function ImportedEffects(props: {
+  o: FxObject;
+  rows: readonly EffectName[];
+  set: Setter;
+  disabled: boolean;
+}) {
+  const { o } = props;
+  const extra = (['glow', 'softEdge', 'reflection', 'innerShadow'] as const).filter(
+    (e) => !props.rows.includes(e) && (e === 'softEdge' ? !!o.softEdge : !!(o as Record<string, unknown>)[e]),
+  );
+  return (
+    <>
+      {extra.map((e) => (
+        <div
+          key={e}
+          className="row fx-imported"
+          data-fx-imported={e}
+          data-field={e}
+          style={{ gap: 8, alignItems: 'center' }}
+        >
+          <span className="grow small">{EFFECT_LABEL[e]} (imported)</span>
+          <button
+            type="button"
+            className="small"
+            disabled={props.disabled}
+            onClick={() => writeFx(props.set, e, undefined)}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** The section ids, for the bar's "More effects…" and the focus after an insert. */
 export const effectsSectionId = (o: SlideObject): string | undefined => {
   const t = effectsTarget(o);
@@ -563,6 +618,8 @@ export const effectsSectionId = (o: SlideObject): string | undefined => {
 /** Open the Object panel at the object's Effects section (the bar's "More effects…"). */
 function openEffectsSection(o: SlideObject): void {
   setEditorUi({ drawerOpen: true, tab: 'object' });
+  // ed1 EO-2: the options panel's Look group holds the Effects (unused with OPTIONS_PANEL_ON off).
+  openPanelSection(o.id, 'look');
   const id = effectsSectionId(o);
   if (!id || typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() =>
@@ -591,9 +648,11 @@ export function EffectsBarAction(props: ObjectBarContext & { drawn?: DrawSwitche
   const slide = useEditor((s) => s.draft?.sections.flatMap((x) => x.slides).find((x) => x.id === slideId));
   const target = effectsTarget(obj);
   if (!target) return null;
-  const rows = effectRows(target, { effects: tools.effects, ...drawn }).filter((e) =>
-    BAR_ROWS[target].includes(e),
-  );
+  const rows = effectRows(
+    target,
+    { effects: tools.effects, kindRules: !!tools.options?.kindRules, openOutline: hasOpenOutline, ...drawn },
+    obj,
+  ).filter((e) => BAR_ROWS[target].includes(e));
   if (!rows.length) return null;
   const o = obj as FxObject;
   const p: RowProps = {

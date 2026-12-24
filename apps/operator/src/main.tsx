@@ -7,6 +7,8 @@ import { preloadFor } from './pages.ts';
 import { installGlobalErrorLog } from './services/log.ts';
 import { browserSwEnv, registerServiceWorker } from './sw/register.ts';
 import './styles.css';
+// The editor tools' CSS, right after styles.css (its 0.15.0 place and cascade order).
+import './views/editor/editorTools.css';
 import './ipad.css';
 import './pro-ui.css';
 // The compact layout's rules, every one under html[data-layout="compact"] (inert on the venue PC and the iPad).

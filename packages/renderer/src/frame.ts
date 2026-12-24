@@ -1,3 +1,4 @@
+import { releaseCanvas } from './canvas-release.ts';
 import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -553,7 +554,14 @@ export function frameProgress(key: string): { done: number; ms: number } | undef
 
 /** Let go of the frame in progress under `key` (its slide left, its job ended, its key was replaced). */
 export function dropFrameWork(key: string): void {
+  releaseWork(key);
+}
+
+/** ed1 EP-4: forget the work under `key` and release its scratch canvas (with RELEASE_CANVASES_ON). */
+function releaseWork(key: string): void {
+  const w = works.get(key);
   works.delete(key);
+  if (w) releaseCanvas(w.canvas);
 }
 
 /** Forget every frame in progress and every incomplete mark (tests, a cold measurement). */
@@ -682,7 +690,7 @@ export async function makeFrame(
       missing: new Set(),
     };
     works.set(key, w);
-    while (works.size > FRAME_WORK_MAX) works.delete(works.keys().next().value!);
+    while (works.size > FRAME_WORK_MAX) releaseWork(works.keys().next().value!);
   }
   const work = w;
   const scale = split.scale;
@@ -696,7 +704,7 @@ export async function makeFrame(
   while (work.index < steps.length) {
     run.check();
     if (work.ms > (opts.budgetMs ?? FRAME_BUDGET_MS)) {
-      works.delete(key);
+      releaseWork(key);
       stats.over++;
       stats.longestTurn = Math.max(stats.longestTurn, work.longestTurn);
       stats.longestStep = Math.max(stats.longestStep, work.longestStep);
@@ -775,7 +783,7 @@ export async function makeFrame(
   run.check();
   // Done: the scratch is the frame (the whole frame at its scale: nothing to copy), its bitmap taken from it.
   const bitmap = work.canvas.transferToImageBitmap();
-  works.delete(key);
+  releaseWork(key);
   const close = () => {
     const b = bitmap as { close?: () => void };
     if (typeof b.close === 'function') b.close();
@@ -972,7 +980,7 @@ export function awaitedFiles(split: FrameSplit): readonly number[] {
  * at once for a key that is in the cache).
  */
 export function forgetFrame(key: string): void {
-  works.delete(key);
+  releaseWork(key);
   incomplete.delete(key);
   clearUnitUnmade(key);
   unitCache.delete('unit', key);

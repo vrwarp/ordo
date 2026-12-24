@@ -2,6 +2,7 @@ import { fileUrl } from '@ordo/client';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
+  isBackdrop,
   isGeomFileRef,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -16,7 +17,6 @@ import {
   drawImageFit,
   drawObject,
   drawTextEditingOverlay,
-  drawTextObject,
   geomPending,
   hitTestText,
   isRichText,
@@ -45,12 +45,15 @@ import {
 } from 'react';
 import { Layer, Line, Rect, Shape, Stage, Transformer } from 'react-konva';
 import { useCoarsePointer } from '../../components/pointer.ts';
-import { onFontsChanged } from '../../services/fonts.ts';
+import { onFontsChanged, onOutlinesRead } from '../../services/fonts.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
 import { inNodeFrame } from './effects.ts';
-import { EFFECTS_EDIT_ON, useEditorTools } from './editorTools.ts';
+import { doublePress } from './doublePress.ts';
+import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools.ts';
+import { BurstTracker, splitEditLayer } from './editLayer.ts';
+import { type SplitLayer, SplitDraw, splitDeps } from './editLayerDraw.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -86,14 +89,36 @@ import {
   typeText,
 } from './actions.ts';
 import { updateObject } from './ops.ts';
-import { boxFromCorner, clickSelection, groupBox, groupMembers, isLocked, keepsAspect } from './ops/group.ts';
+import {
+  boxFromCorner,
+  clickSelection,
+  groupBox,
+  groupMembers,
+  groupOutline,
+  isLocked,
+  keepsAspect,
+  releaseSelection,
+} from './ops/group.ts';
 import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
 import { snapBox } from './snapping.ts';
 import { TableCanvasOverlay } from './TableCanvasOverlay.tsx';
 import { markTableKitLoaded, tableKitLoaded } from './tableKitState.ts';
-import { flatWhileEditing, TEXT_MARGIN, textDensity, textRasterKey } from './textRaster.ts';
+import {
+  backgroundPress,
+  type MarqueeDrag,
+  marqueeBox,
+  marqueeRectAttrs,
+  marqueeRelease,
+} from './marquee.ts';
+import {
+  flatWhileEditing,
+  paintTextRaster,
+  type TextMargins,
+  textRasterFrame,
+  textRasterKey,
+} from './textRaster.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
 import { alignCacheRect, useWholeDraw } from './wholeDraw.ts';
@@ -195,6 +220,9 @@ function loadTableKit(): Promise<void> {
   );
   return tableKitLoading;
 }
+
+/** Every press on the page, on the canvas or elsewhere: a double-click is two on the canvas in a row. */
+const canvasPresses = doublePress();
 
 /** Whether the canvas's table kit has loaded (the editor's inspect hook reports it to the e2e specs). */
 export { tableKitLoaded };
@@ -337,18 +365,20 @@ function useImageTick(): number {
     fonts?.addEventListener?.('loadingdone', fn);
     // Canvas text resolves through the page's font resolver: redraw once its faces change.
     const offFonts = onFontsChanged(fn);
+    // Judge-40 check gochk-1: a font's glyph outlines read: a text raster drawn before them is drawn again.
+    const offOutlines = onOutlinesRead(fn);
     return () => {
       imageListeners.delete(fn);
       fonts?.removeEventListener?.('loadingdone', fn);
       offFonts();
+      offOutlines();
     };
   }, []);
   return n;
 }
 
 // ---- text raster cache: the shared rasterizer into an offscreen canvas (WYSIWYG with outputs) ----
-const MARGIN = TEXT_MARGIN;
-type TextRaster = { key: string; canvas: HTMLCanvasElement; density: number };
+type TextRaster = { key: string; canvas: HTMLCanvasElement; density: number; margins: TextMargins };
 const textCache = new WeakMap<TextObject, TextRaster>();
 /** A rich object as its raster draws it: unrotated (Konva rotates the node), memoised per stored object. */
 const unrotated = new WeakMap<TextObject, TextObject>();
@@ -436,28 +466,18 @@ export function caretOnSlide(o: TextObject, offset: number): { x: number; y: num
  * edited (`editing`) a box that clips its text shows it whole.
  */
 function textCanvas(o: TextObject, tick: number, screen: number, editing = false): TextRaster {
-  const density = textDensity(o, screen);
-  const key = textRasterKey(o, tick, density, editing);
+  const painted = isRichText(o) ? unrotatedFor(o) : o;
+  const f = textRasterFrame(painted, screen);
+  const key = textRasterKey(o, tick, f.density, f.margins, editing);
   const hit = textCache.get(o);
   if (hit && hit.key === key) return hit;
   const c = hit?.canvas ?? document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil((o.box.w + 2 * MARGIN) * density));
-  c.height = Math.max(1, Math.ceil((o.box.h + 2 * MARGIN) * density));
+  c.width = f.width;
+  c.height = f.height;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
-  if (isRichText(o)) {
-    const localObj = unrotatedFor(o);
-    ctx.save();
-    ctx.translate((MARGIN - o.box.x) * density, (MARGIN - o.box.y) * density);
-    drawTextObject(ctx, localObj, density, { clip: !editing });
-    ctx.restore();
-  } else
-    drawTextObject(
-      ctx,
-      { ...o, box: { x: MARGIN, y: MARGIN, w: o.box.w, h: o.box.h, rotation: 0 } },
-      density,
-    );
-  const out = { key, canvas: c, density };
+  paintTextRaster(ctx, painted, f, editing);
+  const out = { key, canvas: c, density: f.density, margins: f.margins };
   textCache.set(o, out);
   return out;
 }
@@ -571,7 +591,7 @@ export function drawLockBadge(ctx: CanvasRenderingContext2D, w: number, size: nu
 type NodeHandlers = {
   press: (o: SlideObject, e: Konva.KonvaEventObject<Event>, kind: 'pointer' | 'mouse' | 'tap') => void;
   pressMove: (e: Konva.KonvaEventObject<Event>) => void;
-  pressEnd: () => void;
+  pressEnd: (e?: Konva.KonvaEventObject<Event>) => void;
   dragStart: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>) => void;
   dragMove: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>, others: Box[]) => void;
   dragEnd: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>) => void;
@@ -626,6 +646,16 @@ export function nodeCacheRect(
   return { x: x0, y: y0, width, height };
 }
 
+/** Run `f` when the page is idle (within 1 s), or 200 ms on where there is no requestIdleCallback; returns a cancel. */
+function whenIdle(f: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(f, { timeout: 1000 });
+    return () => cancelIdleCallback(id);
+  }
+  const t = setTimeout(f, 200);
+  return () => clearTimeout(t);
+}
+
 /** How long a node rests after its last change before it is cached again (a burst of changes draws it live). */
 export const CACHE_SETTLE_MS = 250;
 
@@ -670,7 +700,14 @@ function ObjectNode(props: {
   onEditText?: () => void;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
+  /** 0.18 ES1: the slide's backdrop while a press on it starts a box select: not dragged itself. */
+  marqueeFrom?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
+  /**
+   * close-016 ed2-rebuild (`EDIT_LAYER_ON` only): told after a commit that changed what the node draws (its object,
+   * what it draws instead, its cache or its density), so a snapshot of it is not used (editLayerDraw.ts).
+   */
+  onDrawn?: (id: string) => void;
 }) {
   const { o, tick, on } = props;
   const b = o.box;
@@ -715,6 +752,23 @@ function ObjectNode(props: {
     });
     if (props.whole) noteWholeDraw(o.id, performance.now() - from);
   }, [fo, fd, props.cacheDensity, props.media, props.height, tick, settled]);
+  const { onDrawn } = props;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every input sceneFunc and the cache above read
+  useLayoutEffect(() => {
+    onDrawn?.(o.id);
+  }, [
+    o,
+    props.drawAs,
+    props.density,
+    props.cacheDensity,
+    props.badge,
+    props.isEditingInline,
+    props.media,
+    props.height,
+    tick,
+    settled,
+    onDrawn,
+  ]);
   return (
     <Shape
       ref={(n) => {
@@ -730,7 +784,7 @@ function ObjectNode(props: {
       offsetX={b.w / 2}
       offsetY={b.h / 2}
       rotation={b.rotation ?? 0}
-      draggable={!props.readOnly && !props.isEditingInline}
+      draggable={!props.readOnly && !props.isEditingInline && !props.marqueeFrom}
       perfectDrawEnabled={false}
       sceneFunc={(context) => {
         const ctx = context._context as CanvasRenderingContext2D;
@@ -750,7 +804,13 @@ function ObjectNode(props: {
             props.density,
             !!props.isEditingInline,
           );
-          ctx.drawImage(t.canvas, -MARGIN, -MARGIN, t.canvas.width / t.density, t.canvas.height / t.density);
+          ctx.drawImage(
+            t.canvas,
+            -t.margins.l,
+            -t.margins.t,
+            t.canvas.width / t.density,
+            t.canvas.height / t.density,
+          );
         } else if (o.type === 'image') {
           const img = imageFor(stillHash(props.media(o.mediaId)));
           // Flips and the mask as every drawer applies them (design/27 §3.1); what the slide's drawing budget
@@ -790,6 +850,8 @@ function ObjectNode(props: {
       onPointerCancel={on.pressEnd}
       onDblClick={(e) => {
         e.cancelBubble = true;
+        // Two clicks on the canvas, not one on each side of a press on the panel (doublePress.ts).
+        if (!canvasPresses.isDouble()) return;
         if (!props.readOnly && o.type === 'text' && !props.coarse && props.selected) {
           const pos = e.target.getStage()?.getPointerPosition();
           const idx = pos ? hitTestObjectOffset(o, pos.x / props.scale, pos.y / props.scale) : o.text.length;
@@ -810,6 +872,7 @@ function ObjectNode(props: {
       }}
       onDblTap={(e) => {
         e.cancelBubble = true;
+        if (!canvasPresses.isDouble()) return;
         // A table: the cell under the finger is the one its panel edits.
         if (isTable(o)) {
           const pos = e.target.getStage()?.getPointerPosition();
@@ -828,6 +891,39 @@ function ObjectNode(props: {
 
 /** The inline editor's caret blink (ms per phase). */
 const CARET_BLINK_MS = 530;
+
+type MarqueeFeed = (drag: MarqueeDrag | undefined) => void;
+
+/**
+ * 0.18 ES1 (`MARQUEE_ON`), deepen 2: the box select's dashed box, in its place among the handles. SlideCanvas feeds
+ * it each pointer move (`feed`); only this component re-renders, and react-konva redraws its layer, so a drag over
+ * a slide of many objects no longer re-renders the canvas and every object node per move. The same Rect, the same
+ * attributes, at the same place in the layer as before: the same pixels.
+ */
+function MarqueeBox(props: { feed: RefObject<MarqueeFeed | undefined>; scale: number }) {
+  const [drag, setDrag] = useState<MarqueeDrag | undefined>(undefined);
+  const { feed, scale } = props;
+  useLayoutEffect(() => {
+    const f = feed as { current: MarqueeFeed | undefined };
+    f.current = setDrag;
+    return () => {
+      if (f.current === setDrag) f.current = undefined;
+    };
+  }, [feed]);
+  const shown = drag ? marqueeBox(drag, scale) : undefined;
+  if (!shown) return null;
+  return (
+    <Rect
+      name="marquee"
+      {...marqueeRectAttrs(shown)}
+      stroke="#3b82f6"
+      strokeWidth={1 / scale}
+      dash={[6 / scale, 4 / scale]}
+      fill="rgba(59,130,246,0.08)"
+      listening={false}
+    />
+  );
+}
 
 /**
  * The text editing overlay (design/15 "Canvas drawing"): the selection highlight and the blinking caret of
@@ -1094,12 +1190,160 @@ export function SlideCanvas(props: {
   useEffect(() => {
     if (drawn.objects.some(isTable)) void loadTableKit();
   }, [drawn.objects]);
+  // 0.18 ES4 (`GROUP_SCALE_ON`): a whole group (2+ members of one group) resizes from its corners only, keeping
+  // its aspect, and its content scales with it; a temporary multi-selection keeps 0.15.0's free resize.
+  const groupScale = useEditorTools().groupScale;
+  const wholeGroup =
+    groupScale &&
+    selected.length > 1 &&
+    selected[0]!.origin?.group !== undefined &&
+    selected.every((o) => o.origin?.group === selected[0]!.origin?.group) &&
+    groupMembers({ objects: drawn.objects }, selected[0]!.id).length === selected.length;
   // A locked art picture alone keeps its aspect: corner anchors only.
-  const aspect = selected.length === 1 && keepsAspect(selected[0]!);
+  const aspect = (selected.length === 1 && keepsAspect(selected[0]!)) || wholeGroup;
   // Past the slide's drawing budget, stored geometries draw as their legacy shapes and effects are left out,
   // as on the outputs (worked out again when a geometry file arrives: `tick`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick changes when a geometry file is read
   const budget = useMemo(() => slideBudget(drawn.objects), [drawn.objects, tick]);
+  // ed1 EP-1/EP-2 (EDIT_LAYER_ON), rebuilt in close-016 ed2-rebuild: while objects are in an edit burst, the objects
+  // layer draws the objects under and over the burst from two snapshots and the burst's objects (and the handles)
+  // live (editLayerDraw.ts). The React tree is the one of the switch off: no object moves between layers, so none
+  // is remounted entering or leaving a burst. Off: no snapshots (0.15.0).
+  const editLayerOn = useEditorOptions().editLayer;
+  const bursts = useRef<BurstTracker | null>(null);
+  let hot: ReadonlySet<string> = new Set();
+  if (editLayerOn) {
+    bursts.current ??= new BurstTracker();
+    hot = bursts.current.update(drawn.objects, performance.now());
+  }
+  // The burst run: the objects in burst (with the selection), and those between them in z order.
+  const editIds = editLayerOn ? splitEditLayer(drawn.objects, hot, objectIds).edit.map((o) => o.id) : [];
+  const objectsLayer = useRef<Konva.Layer | null>(null);
+  const split = useRef<SplitDraw | null>(null);
+  const splitIds = useRef<ReadonlySet<string>>(new Set());
+  // The burst settled (no change for CACHE_SETTLE_MS): the layer drawn whole again, without a React render of the
+  // canvas (its scheduler task was the settle's extra cost: 2-10 ms measured; the edited node re-caches itself,
+  // ObjectNode). The tracker reads the burst as over at the next render.
+  // While no burst is on: the snapshots the selection's first burst will use, drawn when the editor is idle (so that
+  // burst's first frame copies them instead of drawing every other object), with the ids whose drawing does not make
+  // them stale (the selection's run). Asked again after a selection change, a burst, or another object drawn anew.
+  const latest = useRef({ ids: objectIds, objects: drawn.objects });
+  latest.current = { ids: objectIds, objects: drawn.objects };
+  const prebuiltIds = useRef<ReadonlySet<string>>(new Set());
+  const prebuildAsked = useRef(false);
+  const askPrebuild = useCallback(() => {
+    if (prebuildAsked.current) return;
+    prebuildAsked.current = true;
+    whenIdle(() => {
+      prebuildAsked.current = false;
+      const s = split.current;
+      if (!s || splitIds.current.size > 0) return;
+      const { ids, objects } = latest.current;
+      const run = new Set(splitEditLayer(objects, new Set(ids), ids).edit.map((o) => o.id));
+      prebuiltIds.current = run;
+      s.prebuild(run, new Set(objects.map((o) => o.id)), (id) => nodes.current.get(id));
+    });
+  }, []);
+  const endBurst = useCallback(() => {
+    const s = split.current;
+    if (!s || splitIds.current.size === 0) return;
+    splitIds.current = new Set();
+    s.setBurst(undefined, new Set(), () => undefined);
+    objectsLayer.current?.batchDraw();
+    // Made again for the next burst if the canvas changed size meanwhile.
+    whenIdle(() => {
+      if (split.current === s) s.prepare();
+    });
+    askPrebuild();
+  }, [askPrebuild]);
+  const settleAt = bursts.current?.settleAt();
+  useEffect(() => {
+    if (settleAt === undefined) return;
+    const t = setTimeout(endBurst, Math.max(0, settleAt - performance.now()) + 1);
+    return () => clearTimeout(t);
+  }, [settleAt, endBurst]);
+  useLayoutEffect(() => {
+    const layer = objectsLayer.current;
+    if (!editLayerOn || !measured || !layer) return;
+    const s = new SplitDraw(
+      layer as unknown as SplitLayer,
+      splitDeps(() => tr.current),
+    );
+    split.current = s;
+    // The snapshot canvases made while the editor is idle, not in a burst's first frame.
+    const idle = whenIdle(() => s.prepare());
+    askPrebuild();
+    return () => {
+      idle();
+      s.dispose();
+      if (split.current === s) split.current = null;
+      layer.batchDraw();
+    };
+  }, [editLayerOn, measured, askPrebuild]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new selection asks for its snapshots
+  useEffect(() => {
+    if (split.current) askPrebuild();
+  }, [objectIds, askPrebuild]);
+  // After each commit (the nodes are mounted): the burst run, every object, their nodes; none (a burst over before
+  // its settle timer, a selection change): as at the settle.
+  useLayoutEffect(() => {
+    const s = split.current;
+    if (!s) return;
+    if (editIds.length === 0) {
+      endBurst();
+      return;
+    }
+    splitIds.current = new Set(editIds);
+    s.setBurst(splitIds.current, new Set(drawn.objects.map((o) => o.id)), (id) => nodes.current.get(id));
+  });
+  // An object outside the burst run (or, between bursts, outside the selection's run) drawn anew (ObjectNode
+  // `onDrawn`): the snapshots are stale; between bursts they are drawn again when idle.
+  const onDrawn = useCallback(
+    (id: string) => {
+      const inBurst = splitIds.current.size > 0;
+      if ((inBurst ? splitIds.current : prebuiltIds.current).has(id)) return;
+      split.current?.invalidate();
+      if (!inBurst) askPrebuild();
+    },
+    [askPrebuild],
+  );
+  const renderNode = (o: SlideObject) => {
+    const isInline = inlineEditingId === o.id;
+    const isPrimarySelected = selectedId === o.id && selectedCount === 1;
+    return (
+      <ObjectNode
+        key={o.id}
+        o={o}
+        media={props.media}
+        others={othersFor(o.id)}
+        tick={tick}
+        density={density}
+        scale={scale}
+        drawAs={whole.drawAs(o)}
+        cacheDensity={whole.density(o)}
+        whole={whole.isWhole(o)}
+        height={drawnHeight(o)}
+        readOnly={props.readOnly}
+        selected={isPrimarySelected}
+        coarse={coarse}
+        badge={22 / scale}
+        on={on}
+        isEditingInline={isInline}
+        marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
+        onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
+        onEditText={
+          (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
+            ? () => props.onEditText?.(o.id)
+            : undefined
+        }
+        registerNode={(id, n) => {
+          if (n) nodes.current.set(id, n);
+          else nodes.current.delete(id);
+        }}
+        onDrawn={editLayerOn ? onDrawn : undefined}
+      />
+    );
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach the transformer when the slide re-renders, and once the nodes mount (`measured`)
   useEffect(() => {
     const t = tr.current;
@@ -1134,10 +1378,38 @@ export function SlideCanvas(props: {
     const st = useEditor.getState();
     return st.objectIds.length > 1 && st.objectIds.includes(id);
   };
+  // 0.18 ES3 (`GROUP_INSIDE_ON`): the press a release may narrow to one member (click again, `releaseSelection`).
+  const groupInside = useEditorTools().groupInside;
+  const release = useRef<
+    | { id: string; before: string[]; x: number; y: number; alt: boolean; shift: boolean; moved: boolean }
+    | undefined
+  >(undefined);
   const on: NodeHandlers = {
     press(o, e, kind) {
       const ev = e.evt as MouseEvent;
       const mods = { alt: !!ev.altKey, shift: !!ev.shiftKey };
+      // 0.18 ES1: a press on the slide's backdrop object starts a box select, as empty space does.
+      if (marqueeOn && isBackdrop(o) && !mods.alt && !useEditor.getState().objectIds.includes(o.id)) {
+        const touchPress = kind === 'pointer' && (e.evt as PointerEvent).pointerType === 'touch';
+        if (kind === 'mouse' || touchPress)
+          pressEmpty(e as Konva.KonvaEventObject<MouseEvent>, touchPress, () => selectObjects([o.id], o.id));
+        return;
+      }
+      if (kind === 'pointer') {
+        const pe = e.evt as PointerEvent;
+        release.current =
+          groupInside && pe.button === 0
+            ? {
+                id: o.id,
+                before: [...useEditor.getState().objectIds],
+                x: pe.clientX,
+                y: pe.clientY,
+                alt: mods.alt,
+                shift: mods.shift,
+                moved: false,
+              }
+            : undefined;
+      }
       // Shift toggles, so it acts once per press: on its pointer event (a mouse press fires mousedown too).
       if (mods.shift && kind !== 'pointer') return;
       const st = useEditor.getState();
@@ -1194,10 +1466,21 @@ export function SlideCanvas(props: {
       const p = press.current;
       const pe = e.evt as PointerEvent;
       if (p && Math.hypot(pe.clientX - p.x, pe.clientY - p.y) > 10) endPress();
+      const r = release.current;
+      if (r && Math.hypot(pe.clientX - r.x, pe.clientY - r.y) > (pe.pointerType === 'touch' ? 10 : 4))
+        r.moved = true;
     },
-    pressEnd: endPress,
+    pressEnd(e) {
+      endPress();
+      const r = release.current;
+      release.current = undefined;
+      if (!r || e?.type === 'pointercancel') return;
+      const sel = releaseSelection({ objects: drawn.objects }, { ids: r.before }, r.id, r);
+      if (sel) selectObjects(sel.ids, sel.primary);
+    },
     dragStart(o) {
       endPress();
+      if (release.current) release.current.moved = true;
       if (!inGroup(o.id)) return;
       const d = drag.current;
       if (d && nodes.current.get(d.leader)?.isDragging()) return;
@@ -1345,8 +1628,10 @@ export function SlideCanvas(props: {
   const inlineEditingCell = useEditor((s) => s.inlineEditingCell);
   const selectedCell = useEditor((s) => s.cell);
   const selectedCellRange = useEditor((s) => s.cellRange);
+  const tableHandles = useEditorTools().tableHandles;
   const selectedTable =
-    !coarse &&
+    // 0.18 ET2 (`TABLE_HANDLES_ON`): the handles show under a finger too.
+    (!coarse || tableHandles) &&
     !props.readOnly &&
     !inlineEditingId &&
     selected.length === 1 &&
@@ -1426,6 +1711,189 @@ export function SlideCanvas(props: {
     [drawn.objects],
   );
   const stageContainerRef = useRef<HTMLDivElement>(null);
+  // Every press on the page, so a click on the panel between two on the canvas parts them (doublePress.ts).
+  useEffect(() => {
+    const onPress = (e: PointerEvent) =>
+      canvasPresses.press(!!box.current?.contains(e.target as Node | null));
+    document.addEventListener('pointerdown', onPress, true);
+    return () => document.removeEventListener('pointerdown', onPress, true);
+  }, []);
+  // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
+  const marqueeOn = useEditorTools().marquee;
+  // Deepen 2: the dashed box is fed to `MarqueeBox` alone, so a pointer move re-renders that one Rect, not the
+  // canvas and every object on it (300 objects, 1600x900, 2 CPUs: p50 about 25-31 ms a move before, 13-14 ms
+  // after; see MarqueeBox).
+  const marqueeFeed = useRef<MarqueeFeed | undefined>(undefined);
+  const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
+  useEffect(() => () => marqueeRef.current?.stop(), []);
+  const pressEmpty = (
+    e: Konva.KonvaEventObject<MouseEvent | TouchEvent>,
+    touch: boolean,
+    // A press on the slide's backdrop object (`isBackdrop`) starts a box select too; without a drag it selects
+    // the backdrop as a click always did.
+    backdrop?: () => void,
+  ) => {
+    if (!backdrop && e.target !== e.target.getStage() && e.target.name() !== 'bg') return;
+    const touches = touch ? ((e.evt as TouchEvent).touches?.length ?? 1) : 1;
+    if (marqueeRef.current) {
+      // A second finger (pinch) cancels the box select.
+      marqueeRef.current.stop();
+      return;
+    }
+    const ev = e.evt as MouseEvent;
+    if (!touch && ev.button !== 0) return void selectObject(undefined);
+    const what = backgroundPress(marqueeOn, {
+      inlineEditing: !!useEditor.getState().inlineEditingId,
+      touches,
+    });
+    const pos = e.target.getStage()?.getPointerPosition();
+    if (what === 'clear' || !pos) return void (backdrop ? backdrop() : selectObject(undefined));
+    const host = stageContainerRef.current;
+    const at = (cx: number, cy: number) => {
+      const r = host?.getBoundingClientRect();
+      return r ? { x: cx - r.left, y: cy - r.top } : pos;
+    };
+    const drag: MarqueeDrag = { start: pos, now: pos, touch, shift: !touch && !!ev.shiftKey };
+    const move = (x: number, y: number) => {
+      const m = marqueeRef.current;
+      if (!m) return;
+      m.drag = { ...m.drag, now: at(x, y) };
+      marqueeFeed.current?.(marqueeBox(m.drag, scale) ? m.drag : undefined);
+    };
+    const onMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY);
+    const onTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length > 1) return stop();
+      const t = ev.touches[0];
+      if (t) move(t.clientX, t.clientY);
+    };
+    const onUp = () => {
+      const m = marqueeRef.current;
+      stop();
+      if (!m) return;
+      const st = useEditor.getState();
+      const out = marqueeRelease(
+        drawn.objects,
+        m.drag,
+        scale,
+        { ids: st.objectIds, primary: st.objectId },
+        drawnBox,
+      );
+      if (out === 'clear' && backdrop) backdrop();
+      else if (out === 'clear') selectObject(undefined);
+      else if (out !== 'keep') {
+        if (out.select) selectObjects(out.select.ids, out.select.primary);
+        else selectObject(undefined);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') stop();
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onUp);
+      window.removeEventListener('keydown', onKey, true);
+      marqueeRef.current = undefined;
+      marqueeFeed.current?.(undefined);
+    };
+    marqueeRef.current = { drag, stop };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('touchmove', onTouchMove);
+    window.addEventListener('touchend', onUp);
+    window.addEventListener('keydown', onKey, true);
+  };
+  // 0.18 ES3: a member selected alone shows its group's box dashed (hidden while it is dragged or resized).
+  const outline =
+    groupInside && !liveBox && !props.readOnly
+      ? groupOutline({ objects: drawn.objects }, objectIds, drawnBox)
+      : undefined;
+  // The guides, crop and adjust handles, the Transformer, the group outline and the marquee: in the objects layer, over
+  // the objects (with EDIT_LAYER_ON drawn live after the snapshots, editLayerDraw.ts).
+  const handles = (
+    <>
+      {guides.x.map((x) => (
+        <Line
+          key={`gx${x}`}
+          points={[x, 0, x, LOGICAL_HEIGHT]}
+          stroke="#f0f"
+          strokeWidth={2 / scale}
+          listening={false}
+        />
+      ))}
+      {guides.y.map((y) => (
+        <Line
+          key={`gy${y}`}
+          points={[0, y, LOGICAL_WIDTH, y]}
+          stroke="#f0f"
+          strokeWidth={2 / scale}
+          listening={false}
+        />
+      ))}
+      <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
+      <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+      <Transformer
+        ref={tr}
+        rotateEnabled={!lockedSel && !tableSel}
+        keepRatio={aspect}
+        enabledAnchors={aspect ? CORNER_ANCHORS : ALL_ANCHORS}
+        onTransformStart={() => {
+          const t = tr.current;
+          transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
+        }}
+        onTransformEnd={() => {
+          const t = tr.current;
+          const from = transformFrom.current;
+          transformFrom.current = undefined;
+          if (!t || !from || t.nodes().length < 2) return;
+          const to = trBox(t);
+          // The nodes back as the store has them (Konva scaled and turned them as a preview); the members'
+          // new boxes come with the next render. Re-attaching resets the Transformer's own rotation.
+          for (const o of selected) {
+            const b = o.box;
+            nodes.current.get(o.id)?.setAttrs({
+              x: b.x + b.w / 2,
+              y: b.y + b.h / 2,
+              rotation: b.rotation ?? 0,
+              scaleX: 1,
+              scaleY: 1,
+              skewX: 0,
+              skewY: 0,
+            });
+          }
+          t.nodes(t.nodes());
+          transformSelection(from, to, { scaleContent: wholeGroup });
+        }}
+        onTransform={overlayFollow}
+        rotationSnaps={[0, 90, 180, 270]}
+        boundBoxFunc={(oldB, newB) => (newB.width < 8 || newB.height < 8 ? oldB : newB)}
+        anchorSize={coarse ? TOUCH_ANCHOR : 10}
+        rotateAnchorOffset={coarse ? TOUCH_ROTATE_OFFSET : 50}
+        rotateAnchorAngle={rotAngle}
+        anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
+        anchorStyleFunc={coarse ? touchAnchor : undefined}
+        borderStroke="#3b82f6"
+        anchorStroke="#3b82f6"
+      />
+      {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
+      <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+      {outline && (
+        <Rect
+          name="group-outline"
+          x={outline.x}
+          y={outline.y}
+          width={outline.w}
+          height={outline.h}
+          stroke="#3b82f6"
+          strokeWidth={1 / scale}
+          dash={[6 / scale, 4 / scale]}
+          listening={false}
+        />
+      )}
+      <MarqueeBox feed={marqueeFeed} scale={scale} />
+    </>
+  );
   return (
     <div
       ref={box}
@@ -1442,118 +1910,16 @@ export function SlideCanvas(props: {
           width={size.w}
           height={size.h}
           style={{ background: '#000', boxShadow: '0 0 0 1px #333' }}
-          onMouseDown={(e) => {
-            if (e.target === e.target.getStage() || e.target.name() === 'bg') selectObject(undefined);
-          }}
-          onTouchStart={(e) => {
-            if (e.target === e.target.getStage() || e.target.name() === 'bg') selectObject(undefined);
-          }}
+          onMouseDown={(e) => pressEmpty(e, false)}
+          onTouchStart={(e) => pressEmpty(e, true)}
         >
           <Layer scaleX={scale} scaleY={scale} listening={false}>
             <Shape name="bg" sceneFunc={drawBackground} />
           </Layer>
-          <Layer scaleX={scale} scaleY={scale}>
+          <Layer scaleX={scale} scaleY={scale} ref={objectsLayer}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
-            {(measured ? drawn.objects : []).map((o) => {
-              const isInline = inlineEditingId === o.id;
-              const isPrimarySelected = selectedId === o.id && selectedCount === 1;
-              return (
-                <ObjectNode
-                  key={o.id}
-                  o={o}
-                  media={props.media}
-                  others={othersFor(o.id)}
-                  tick={tick}
-                  density={density}
-                  scale={scale}
-                  drawAs={whole.drawAs(o)}
-                  cacheDensity={whole.density(o)}
-                  whole={whole.isWhole(o)}
-                  height={drawnHeight(o)}
-                  readOnly={props.readOnly}
-                  selected={isPrimarySelected}
-                  coarse={coarse}
-                  badge={22 / scale}
-                  on={on}
-                  isEditingInline={isInline}
-                  onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
-                  onEditText={
-                    (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
-                      ? () => props.onEditText?.(o.id)
-                      : undefined
-                  }
-                  registerNode={(id, n) => {
-                    if (n) nodes.current.set(id, n);
-                    else nodes.current.delete(id);
-                  }}
-                />
-              );
-            })}
-            {guides.x.map((x) => (
-              <Line
-                key={`gx${x}`}
-                points={[x, 0, x, LOGICAL_HEIGHT]}
-                stroke="#f0f"
-                strokeWidth={2 / scale}
-                listening={false}
-              />
-            ))}
-            {guides.y.map((y) => (
-              <Line
-                key={`gy${y}`}
-                points={[0, y, LOGICAL_WIDTH, y]}
-                stroke="#f0f"
-                strokeWidth={2 / scale}
-                listening={false}
-              />
-            ))}
-            <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
-            <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
-            <Transformer
-              ref={tr}
-              rotateEnabled={!lockedSel && !tableSel}
-              keepRatio={aspect}
-              enabledAnchors={aspect ? CORNER_ANCHORS : ALL_ANCHORS}
-              onTransformStart={() => {
-                const t = tr.current;
-                transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
-              }}
-              onTransformEnd={() => {
-                const t = tr.current;
-                const from = transformFrom.current;
-                transformFrom.current = undefined;
-                if (!t || !from || t.nodes().length < 2) return;
-                const to = trBox(t);
-                // The nodes back as the store has them (Konva scaled and turned them as a preview); the members'
-                // new boxes come with the next render. Re-attaching resets the Transformer's own rotation.
-                for (const o of selected) {
-                  const b = o.box;
-                  nodes.current.get(o.id)?.setAttrs({
-                    x: b.x + b.w / 2,
-                    y: b.y + b.h / 2,
-                    rotation: b.rotation ?? 0,
-                    scaleX: 1,
-                    scaleY: 1,
-                    skewX: 0,
-                    skewY: 0,
-                  });
-                }
-                t.nodes(t.nodes());
-                transformSelection(from, to);
-              }}
-              onTransform={overlayFollow}
-              rotationSnaps={[0, 90, 180, 270]}
-              boundBoxFunc={(oldB, newB) => (newB.width < 8 || newB.height < 8 ? oldB : newB)}
-              anchorSize={coarse ? TOUCH_ANCHOR : 10}
-              rotateAnchorOffset={coarse ? TOUCH_ROTATE_OFFSET : 50}
-              rotateAnchorAngle={rotAngle}
-              anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
-              anchorStyleFunc={coarse ? touchAnchor : undefined}
-              borderStroke="#3b82f6"
-              anchorStroke="#3b82f6"
-            />
-            {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
-            <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+            {(measured ? drawn.objects : []).map(renderNode)}
+            {handles}
           </Layer>
           <TextEditingOverlay
             objects={drawn.objects}
@@ -1589,6 +1955,8 @@ export function SlideCanvas(props: {
             scale={scale}
             cellRange={selectedCellRange}
             liveBox={liveBox ?? undefined}
+            handles={tableHandles}
+            coarse={coarse}
           />
         )}
         {!props.hasExternalTextEditor && backing && (

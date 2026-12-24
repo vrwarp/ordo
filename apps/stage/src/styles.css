@@ -54,6 +54,15 @@ body,
   unicode-bidi: plaintext;
 }
 
+/*
+ * 0.16.0 SO-4 (STAGE_RTL_ON): a paragraph the slide marks right to left is drawn right to left. `plaintext` takes the
+ * direction from the first strong character and ignores `dir`, so an English line marked rtl stayed ltr ("!" at its
+ * right end, e2e/stage-rtl.spec.ts); `isolate` keeps it a paragraph of its own and honours `dir="rtl"`.
+ */
+.para[dir="rtl"] {
+  unicode-bidi: isolate;
+}
+
 .para:empty::before {
   content: "\200b";
 }

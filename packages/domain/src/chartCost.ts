@@ -1,3 +1,4 @@
+import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import type { ChartData } from './schemas.ts';
 
 /*
@@ -38,4 +39,30 @@ export function chartDrawCost(d: ChartData | undefined): number {
     }
   }
   return cost;
+}
+
+/**
+ * 0.16.0 ET6 (`PROGRESS_LOOK_ON`): a chart drawn with its shape's own shadow costs this many times its marks (the
+ * canvas draws each mark's blurred shadow copy too, about the work of the mark again).
+ */
+export const CHART_SHADOW_WEIGHT = 2;
+
+type Shadowish = { color?: { a?: unknown } | null } | null | undefined;
+
+/** Whether the drawer draws this chart shape's own shadow: the look on and a shadow of some alpha (`chart/draw.ts`). */
+export function chartShadowed(o: { shadow?: Shadowish }, look: boolean = PROGRESS_LOOK_ON): boolean {
+  const a = look ? o?.shadow?.color?.a : undefined;
+  return typeof a === 'number' && a > 0;
+}
+
+/**
+ * A chart shape's drawing cost (`chartDrawCost` of its data), times `CHART_SHADOW_WEIGHT` when it is drawn with its
+ * shadow (`chartShadowed`). Pure, never throws.
+ */
+export function chartShapeCost(
+  o: { chart?: ChartData | null; shadow?: Shadowish },
+  look: boolean = PROGRESS_LOOK_ON,
+): number {
+  const c = chartDrawCost(o?.chart ?? undefined);
+  return chartShadowed(o, look) ? c * CHART_SHADOW_WEIGHT : c;
 }

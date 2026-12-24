@@ -11,6 +11,7 @@ import {
   withRevealStep,
 } from '@ordo/domain';
 import { findSlide, lyricObject, splitSlidePieces, type TextPiece } from '../ops.ts';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 
 /*
  * B4 song tools in the editor (spec-b4-songs.md §3, §4.2, §5.1; plan §4.2 fix 3; owner OQ3/OQ4, narrow scope):
@@ -131,7 +132,7 @@ export function showAllLines(p: Presentation, slideId: string): Presentation {
 /** The text boxes the translation select lists: imported ones (with an origin), never the lyric box. */
 export function translationChoices(slide: Slide): TextObject[] {
   const lyric = lyricObject(slide);
-  return slide.objects.filter((o): o is TextObject => o.type === 'text' && !!o.origin && o !== lyric);
+  return slide.objects.filter((o): o is TextObject => o.type === 'text' && importedObject(o) && o !== lyric);
 }
 
 /**
@@ -151,7 +152,7 @@ export function setTranslationBox(
   if (objectId !== undefined && !allowed.has(objectId)) return p;
   let changed = false;
   const objects = slide.objects.map((o) => {
-    if (o.type !== 'text' || !o.origin) return o;
+    if (o.type !== 'text' || !o.origin || !importedObject(o)) return o;
     const want = o.id === objectId;
     const is = o.origin.role === TRANSLATION_ROLE;
     if (want === is) return o;
@@ -195,7 +196,10 @@ function ownSettings(s: Slide): boolean {
     s.clearBackground !== undefined ||
     s.draw !== undefined ||
     s.cut?.length ||
-    s.scripture
+    s.scripture ||
+    // 0.16.0 SO-3: a ProPresenter label and hot key are the slide's own (absent unless PRO7_KEEP_ON imported them).
+    s.label !== undefined ||
+    s.hotKey !== undefined
   );
 }
 

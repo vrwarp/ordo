@@ -486,3 +486,61 @@ test('the screen holds through library and live process crashes, a stall, a corr
     hub.kill();
   }
 });
+
+/**
+ * d/svc item 8d (design/23 "Not covered end to end"): the library process stalls (SIGSTOP). The supervisor's watchdog
+ * (shortened to 8 s for this hub by `ORDO_STALL_LIBRARY_MS`, a config knob; the default stays 60 s) kills and restarts
+ * it; the audience screen holds and GO keeps working through it (the live process is separate), and the library's
+ * routes come back.
+ */
+test('a stalled library process is restarted by its watchdog while the screen holds and GO works', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const port = portOf('chaos-hub', 1);
+  const hub = HubProcess.fresh(port);
+  hub.env.ORDO_STALL_LIBRARY_MS = '8000';
+  await hub.start();
+  try {
+    const a = await hubApi(port);
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const outsAll = (await (await a.get('settings/outputs')).json()) as { kind: string; hostIndex: number }[];
+    expect(
+      (
+        await a.put('settings/outputs', {
+          data: outsAll.map((o) => ({ ...o, enabled: o.kind !== 'stage' && o.hostIndex <= 1 })),
+        })
+      ).ok(),
+    ).toBe(true);
+    const pl = await (
+      await a.post('playlists', {
+        data: { name: 'Stall', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
+      })
+    ).json();
+    expect(
+      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+    ).toBe(true);
+    await login(page, `http://op.localhost:${port}`);
+    const [out] = await launchOutputs(page, context, 1);
+    await go(page);
+    await expectCue([out!], 0);
+    const restarts0 = hub.children().library.restarts;
+    hub.stopChild('library');
+    // GO keeps working while the library is frozen (the live process serves it).
+    await go(page);
+    await expectCue([out!], 1, 30_000);
+    await expect.poll(() => hubLive(a), { timeout: 10_000 }).toBe(1);
+    // The watchdog replaces the library within its stall time plus a restart.
+    await expect.poll(() => hub.children().library.restarts, { timeout: 60_000 }).toBeGreaterThan(restarts0);
+    await expect.poll(() => hub.children().library.state, { timeout: 30_000 }).toBe('up');
+    // The library's routes answer again, and GO still works.
+    await expect
+      .poll(async () => (await a.get('playlists').catch(() => undefined))?.ok() ?? false, { timeout: 30_000 })
+      .toBe(true);
+    await go(page);
+    await expectCue([out!], 2, 30_000);
+  } finally {
+    hub.kill();
+  }
+});

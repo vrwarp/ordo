@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useShadowSkip } from './effects.ts';
 import {
   type ImageObject,
   LOOK_LOWER_THIRD,
@@ -433,12 +434,19 @@ describe('preparePictureSteps: a large target in bands (design/27 §7.5)', () =>
   it('draws a 4K target in four bands of whole rows at 2^21 px a step, then takes the bitmap', () => {
     const made = stubOffscreen();
     const t = pictureTarget({ box: box(0, 0, 1920, 1080), fit: 'cover' }, 2)!;
+    // FX1's opaque scan off (injected; 0.16.0 ships SHADOW_SKIP_OPAQUE_ON on, and its read steps follow these bands:
+    // picture.steps.test.ts).
+    const skip = useShadowSkip(false);
     const steps = preparePictureSteps(source(6000, 4000), t, undefined, TURNED_STEP_PIXELS);
     let n = 0;
     let r = steps.next();
-    while (!r.done) {
-      n++;
-      r = steps.next();
+    try {
+      while (!r.done) {
+        n++;
+        r = steps.next();
+      }
+    } finally {
+      skip();
     }
     expect(n).toBe(3); // four bands: three yields between them
     expect(r.value).toBe(made[0]!.bmp);

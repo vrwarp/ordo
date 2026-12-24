@@ -28,13 +28,16 @@ function bundle(mib = 6): Uint8Array {
 
 type Svc = { db: DB; file: string; live: LiveService; bundles: Record<string, Uint8Array> };
 const open: LiveService[] = [];
-function service(opts: { byRef?: boolean; file?: string; bundles?: Record<string, Uint8Array> } = {}): Svc {
+function service(
+  opts: { byRef?: boolean; file?: string; bundles?: Record<string, Uint8Array>; cuesInWorker?: boolean } = {},
+): Svc {
   const file = opts.file ?? join(tempDir(), 'live.db');
   const db = openLiveDb(file);
   const bundles = opts.bundles ?? { pl: bundle() };
   const live = new LiveService(db, bundleSource(bundles), quiet, {
     snapshotIntervalMs: 60_000,
     ...(opts.byRef === undefined ? {} : { byRef: opts.byRef }),
+    ...(opts.cuesInWorker === undefined ? {} : { cuesInWorker: opts.cuesInWorker }),
   });
   open.push(live);
   return { db, file, live, bundles };
@@ -616,3 +619,52 @@ describe('the snapshots retained', () => {
 function bigBundleBytes(mib: number, playlistId: string): Uint8Array {
   return bundleBytes(bigBundle(mib, playlistId));
 }
+
+describe('d/svc 10a: the cue list serialised and hashed in the goLive worker (CUES_IN_WORKER_ON)', () => {
+  /** A cue list as the reducer builds it (what JSON.stringify of `state.cues` is given). */
+  const isCueList = (a: object) =>
+    Array.isArray(a) && a.length > 0 && typeof (a[0] as { itemIndex?: unknown })?.itemIndex === 'number';
+
+  it('on: the goLive and its snapshot stringify no cue list on the loop; the row is the bytes the loop would write', async () => {
+    const s = service({ cuesInWorker: true });
+    const spy = stringifySpy(isCueList);
+    await goLive(s.live);
+    s.live.snapshot(true);
+    spy.restore();
+    expect(spy.count()).toBe(0);
+    const row = cueRows(s.db)[0]!;
+    expect(row.json.toString('utf8')).toBe(JSON.stringify(s.live.state.cues));
+    expect(row.cues_id).toBe(sha(row.json));
+  });
+
+  it('off: the loop serialises the cue list itself (0.15.0), and writes the same row', async () => {
+    const on = service({ cuesInWorker: true });
+    await goLive(on.live);
+    on.live.snapshot(true);
+    const off = service({ cuesInWorker: false });
+    const spy = stringifySpy(isCueList);
+    await goLive(off.live);
+    off.live.snapshot(true);
+    spy.restore();
+    expect(spy.count()).toBeGreaterThan(0);
+    expect(cueRows(off.db)[0]!.cues_id).toBe(cueRows(on.db)[0]!.cues_id);
+  });
+
+  it('a prepared cue list that does not match the reducer’s is not used: the loop serialises its own', async () => {
+    const s = service({ cuesInWorker: true });
+    await goLive(s.live);
+    const resolved = s.live.state.resolved!;
+    const json = Buffer.from(JSON.stringify(resolved));
+    const wrong = Buffer.from('[]');
+    s.live.apply({ k: 'endService', at: Date.now() });
+    s.live.apply({ k: 'goLive', resolved }, 'x', {
+      id: sha(json),
+      json,
+      cues: { id: sha(wrong), json: wrong, count: 0 },
+    });
+    s.live.snapshot(true);
+    const ids = cueRows(s.db).map((r) => r.cues_id);
+    expect(ids).not.toContain(sha(wrong));
+    expect(ids).toContain(sha(Buffer.from(JSON.stringify(s.live.state.cues))));
+  });
+});

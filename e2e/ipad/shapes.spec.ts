@@ -44,26 +44,20 @@ test('Add → Shape, Line/Arrow and Progress are 44 px galleries; a star inserts
     const tiles = await panel
       .locator('[data-insert-tile]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
-    // With track W on, WordArt sits between Table and Progress, and with track K Chart comes last (registry order).
-    expect(tiles).toEqual([
-      'text',
-      'image',
-      'video',
-      'shape',
-      'line',
-      'table',
-      'wordart',
-      'progress',
-      'chart',
-    ]);
+    // Chart comes last (registry order). No WordArt tile (ed1 EO-8 TEXT_EFFECTS_MENU_ON) and no Progress tile (0.18
+    // ET7 PROGRESS_CHART_ONLY_ON: Progress is the Chart gallery's form); both owner-approved flips of this release.
+    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart']);
 
-    // Line/Arrow and Progress, audited open, then Back.
+    // Line/Arrow and Progress (Chart → Progress, its Goal / Raised form), audited open, then Back.
     await panel.locator('[data-insert-tile="line"]').tap();
     await expect(panel.getByRole('gridcell', { name: 'Arrow', exact: true })).toBeVisible();
     expect(await auditTargets(page, 'line gallery', '.ins-pop', except)).toEqual([]);
     await panel.getByRole('button', { name: 'Back' }).first().tap();
-    await panel.locator('[data-insert-tile="progress"]').tap();
-    await expect(panel.getByRole('button', { name: 'Insert progress bar' })).toBeVisible();
+    await panel.locator('[data-insert-tile="chart"]').tap();
+    await panel.getByRole('gridcell', { name: 'Progress', exact: true }).tap();
+    await expect(
+      panel.locator('[data-gallery="progress-chart"]').getByRole('button', { name: 'Insert progress' }),
+    ).toBeVisible();
     expect(await auditTargets(page, 'progress gallery', '.ins-pop', except)).toEqual([]);
     await panel.getByRole('button', { name: 'Back' }).first().tap();
 
@@ -90,11 +84,15 @@ test('Add → Shape, Line/Arrow and Progress are 44 px galleries; a star inserts
     expect(o.geom?.preset).toBe('star5');
     expect(after.objectId).toBe(o.id);
 
-    // The docked Object panel at the Shape section: Change shape and Point depth, 44 px.
-    const section = page.locator('[data-ed-section="shape"]');
+    // The docked Object panel at the Shape section: Change shape and Point depth, 44 px. 0.16.0 OPTIONS_PANEL_ON
+    // (owner-approved): the shape's geometry is section shapeContent in the Content group the insert opens, and the
+    // flips are in the Arrange group, opened here.
+    const section = page.locator('[data-ed-section="shapeContent"]');
     await expect(section.locator('[data-shape-action="change-shape"]')).toBeVisible();
     await expect(section.getByRole('slider', { name: 'Point depth' })).toBeVisible();
-    expect(await auditTargets(page, 'shape section', '[data-ed-section="shape"]', except)).toEqual([]);
+    expect(await auditTargets(page, 'shape section', '[data-ed-section="shapeContent"]', except)).toEqual([]);
+    const arrangeHead = page.locator('[data-options-panel] [data-fold-group="arrange"] > .fold-head');
+    if ((await arrangeHead.getAttribute('aria-expanded')) !== 'true') await arrangeHead.tap();
     await expect(page.locator('[data-arrange-flip]')).toBeVisible();
     expect(await auditTargets(page, 'arrange flips', '[data-arrange-flip]', except)).toEqual([]);
 

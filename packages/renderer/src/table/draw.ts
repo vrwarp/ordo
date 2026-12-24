@@ -212,7 +212,14 @@ export function drawTable(
   for (const c of l.cells) {
     if (!c.text.text) continue;
     ctx.save();
-    ctx.translate((box.x + c.box.x) * s, (box.y + c.box.y + c.dy) * s);
+    if (c.turn) {
+      // 0.16.0 HD-2: turned a quarter about the cell's centre; laid across the cell's height, anchored by `dy`.
+      const cx = (box.x + c.box.x + c.box.w / 2) * s;
+      const cy = (box.y + c.box.y + c.box.h / 2) * s;
+      ctx.translate(cx, cy);
+      ctx.rotate((c.turn * Math.PI) / 180);
+      ctx.translate((-c.box.h / 2) * s, (-c.box.w / 2 + c.dy) * s);
+    } else ctx.translate((box.x + c.box.x) * s, (box.y + c.box.y + c.dy) * s);
     paintRich(ctx, opacity === 1 ? c.text : { ...c.text, opacity }, c.layout, s, env, CELL_PAINT);
     ctx.restore();
   }

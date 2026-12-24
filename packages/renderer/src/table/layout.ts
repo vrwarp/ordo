@@ -3,7 +3,14 @@ import { CLAMP, num } from '../clamp.ts';
 import { insetsOf } from '../text/lines.ts';
 import { clampTextObject, layoutRich } from '../text/rich.ts';
 import type { FontEnv, Measurer, RichLayout } from '../text/types.ts';
-import { type TableModel, cellIsVertical, cellStyleIndex, cellText, tableModelOf } from './model.ts';
+import {
+  type TableModel,
+  cellIsVertical,
+  cellStyleIndex,
+  cellText,
+  cellTurn,
+  tableModelOf,
+} from './model.ts';
 
 /*
  * A table's layout (design/27 M9 tables, tables-object.md §4.5), in table-local logical px: from the table
@@ -40,6 +47,11 @@ export type TableCellLayout = {
   layout: RichLayout;
   /** How far down the laid text moves within the cell for its vertical anchor (negative: it overflows up). */
   dy: number;
+  /**
+   * 0.16.0 HD-2 (`cellTurn`): the text is laid out across the cell's height and drawn turned a quarter about the
+   * cell's centre; `dy` then anchors it across the cell's width. Absent: horizontal, as 0.15.0.
+   */
+  turn?: 90 | -90;
   /** The laid text's height (its lines), without the insets. */
   textHeight: number;
   /**
@@ -104,6 +116,19 @@ function cachedView(key: string, make: () => TextObject): TextObject {
     cachedChars -= oldest.value.length;
   }
   return v;
+}
+
+/**
+ * HD-2: the width a turned cell of a growing row is first laid at, so each paragraph is one line (its length is the
+ * row's demand); within the text box bounds the clamp keeps.
+ */
+const TURNED_RUN = 16_000;
+
+/** The longest laid line's content width (logical px). */
+function longestLine(layout: RichLayout): number {
+  let w = 0;
+  for (const ln of layout.lines) if (ln.w > w) w = ln.w;
+  return Math.ceil(w);
 }
 
 /** Cell `i` laid out at width `w` (logical px), its text at the top: the cached view, its layout and height. */
@@ -225,9 +250,21 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
     const a = anchors[i];
     if (!a) continue;
     const w = left[a.col + a.cols]! - left[a.col]!;
-    const laid = laidCell(meas, env, m, i, w);
+    // HD-2: a turned cell's text runs along its rows. In a fixed row (every imported table: the deck's row heights,
+    // which PowerPoint grew for the turned text) it is laid across the rows' height and grows none. In a growing row
+    // it is laid in one line per paragraph and its rows grow to that length plus its insets, as PowerPoint grows a
+    // row for turned text, so it never overflows the cell; it is laid again at the final height below.
+    const turn = cellTurn(m, i);
+    let turnedW = 0;
+    if (turn) for (let r = a.row; r < a.row + a.rows; r++) turnedW += rowMin[r]!;
+    const grows = turn !== undefined && t.rowRule !== 'fixed';
+    const laid = laidCell(meas, env, m, i, turn ? (grows ? TURNED_RUN : Math.max(1, turnedW)) : w);
     const ins = insetsOf(laid.text.style);
-    need[i] = laid.height + ins.t + ins.b;
+    need[i] = turn
+      ? grows
+        ? Math.max(ins.t + ins.b, longestLine(laid.layout) + ins.l + ins.r)
+        : ins.t + ins.b
+      : laid.height + ins.t + ins.b;
     cellAt[i] = cells.length;
     cells.push({
       index: i,
@@ -238,6 +275,7 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
       dy: 0,
       textHeight: laid.height,
       need: need[i]!,
+      ...(turn ? { turn } : {}),
     });
   }
   const rowH = Float64Array.from(rowMin);
@@ -260,9 +298,18 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
     const y = rowY[c.row]!;
     const h = rowY[c.row + c.rows]! - y;
     c.box = { x, y, w: c.box.w, h, rotation: 0 };
+    // HD-2 (review live-9): a turned cell in a row another cell grew is laid again across the final height, so its
+    // alignment and wrapping fill the cell the drawer turns about (laid across the rows' minimum heights above).
+    if (c.turn && Math.max(1, h) !== c.text.box.w) {
+      const laid = laidCell(meas, env, m, c.index, Math.max(1, h));
+      c.text = laid.text;
+      c.layout = laid.layout;
+      c.textHeight = laid.height;
+    }
     // As `layoutBox` anchors a box's text in its inner height (lines.ts), from the top inset the layout has.
     const ins = insetsOf(c.text.style);
-    const innerH = Math.max(1, h - ins.t - ins.b);
+    // HD-2: a turned cell anchors its text across its width (the turned text's height runs along it).
+    const innerH = Math.max(1, (c.turn ? c.box.w : h) - ins.t - ins.b);
     const valign = m.styles[cellStyleIndex(m, c.index)]!.valign;
     c.dy = valign === 'top' ? 0 : valign === 'bottom' ? innerH - c.textHeight : (innerH - c.textHeight) / 2;
   }

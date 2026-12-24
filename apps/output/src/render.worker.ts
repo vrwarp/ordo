@@ -6,6 +6,7 @@ import { GoCounterReader } from '@ordo/renderer/go-counter.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
 import { pictureFits, SRC_BITMAP, type StackContent } from '@ordo/renderer/stacks.ts';
+import { type FlipTimer, flipTimerOn } from './flip-timer.ts';
 import { assetContent, assetLiveRole, frameLoop } from './render-frame.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
@@ -76,6 +77,21 @@ const rafNative =
     ? (cb: (ts: number) => void) => scope.requestAnimationFrame!(cb)
     : (cb: (ts: number) => void) => setTimeout(() => cb(performance.now()), 16) as unknown as number;
 
+/**
+ * d/svc 4c (`FLIP_TIMER_ON`; `?flip=raf` off, read at init): a due flip whose rAF is withheld is drawn from a timer.
+ * Off until init says otherwise, so no frame runs from a timer before the window's switches are known.
+ */
+/** Review live-8: the window is hidden (the host's `visibility` message); no timer frame then. */
+let hidden = false;
+const flipTimer: FlipTimer = {
+  on: false,
+  hidden: () => hidden,
+  due: () => engine?.flipDueNow() ?? false,
+  frameMs: () => engine?.clock.frameMs ?? 1000 / 60,
+  setTimer: (cb, ms) => setTimeout(cb, ms),
+  clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+};
+
 /** The engine's frame loop, followed by the B1 cue flip's frame step (render-frame.ts). */
 const raf = frameLoop(
   () => engine,
@@ -83,6 +99,7 @@ const raf = frameLoop(
   rafNative,
   performance.timeOrigin,
   monoNow,
+  flipTimer,
 );
 
 /** The engine's wall clock is the contract's monotonic clock (timeOrigin + now). */
@@ -134,6 +151,7 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
       ...(goGuard ? { goGuard } : {}),
     },
   );
+  flipTimer.on = flipTimerOn({ ...(m.flip === 'raf' ? { flip: 'raf' as const } : {}) });
   // Track G `?arm=wait`: the stacks let an armed newcomer go while the GO's content waits for its flip (0.14.0's O84).
   if (m.arm === 'wait') for (const ls of e.layers) ls.armQueue = false;
   if (m.assetPort) attachAsset(m.assetPort);
@@ -186,7 +204,10 @@ function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMe
     cueFlips!.refuse(layer, c, monoNow());
     return;
   }
-  cueFlips!.offer(layer, meta.what !== undefined ? prescaleContent(c, scaleOnce) : c, monoNow(), meta);
+  const offered = meta.what !== undefined ? prescaleContent(c, scaleOnce) : c;
+  // close-016 leak: a picture scaled here was drawn on this worker's scaling canvas: the frames wait for that work too.
+  if (offered !== c && offered.bitmap) e.fenceOn(offered.bitmap);
+  cueFlips!.offer(layer, offered, monoNow(), meta);
 }
 
 function attachAsset(port: MessagePort): void {
@@ -207,6 +228,8 @@ function attachAsset(port: MessagePort): void {
     bitmaps.received(a.bitmap);
     bitmaps.received(a.over);
     const c = assetContent(a);
+    // close-016 leak: a Canvas 2D output holds the pictures as GPU images (gpu-upload.ts), made once, here.
+    engine?.adopt(c);
     // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1); content
     // with `standIn` goes to the layer's stand-in slot, never the stacks (contract D2, D3: CueFlips decides).
     const meta: OfferMeta = { what: a.what, job: a.job, cue: a.cueIndex, standIn: a.standIn, gen: a.gen };
@@ -285,6 +308,7 @@ function handle(m: ToRender): void {
     case 'ring':
       cueFlips!.postRing();
       return;
+    case 'visibility':
     case 'tick':
     case 'bitmapCounts':
     case 'init':
@@ -313,9 +337,23 @@ scope.onmessage = (ev) => {
     case 'init':
       void init(m);
       return;
-    case 'bitmapCounts':
-      postMain({ t: 'bitmapCounts', id: m.id, counts: bitmaps.counts(), held: heldBitmaps() });
+    // Review live-8: kept whether or not the engine runs yet (the flip timer reads it).
+    case 'visibility':
+      hidden = m.hidden;
       return;
+    case 'bitmapCounts': {
+      // close-016 leak check: the memory bitmaps kept behind GPU copies are held too (by the compositor); read first,
+      // as it closes those whose copies were let go since the last frame.
+      const kept = engine?.keptOriginals() ?? 0;
+      postMain({
+        t: 'bitmapCounts',
+        id: m.id,
+        counts: bitmaps.counts(),
+        held: heldBitmaps() + kept,
+        ...(engine ? { gpu: engine.gpuAssistCounts() } : {}),
+      });
+      return;
+    }
     default:
       handle(m);
   }

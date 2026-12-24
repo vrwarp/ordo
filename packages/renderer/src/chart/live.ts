@@ -1,5 +1,5 @@
 import type { ChartData } from '@ordo/domain';
-import { CHART_DRAW_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
+import { CHART_DRAW_COST, CHART_SHADOW_WEIGHT, chartDrawCost } from '@ordo/domain/chartCost.ts';
 import { chartDrawable } from './layout.ts';
 
 /**
@@ -8,6 +8,7 @@ import { chartDrawable } from './layout.ts';
  * draws its legacy rect, and the converter leaves such a chart to LibreOffice's picture. Kept out of the chart core
  * set (`core.test.ts`), which imports nothing outside itself.
  */
-export function chartLive(d: ChartData): boolean {
-  return chartDrawable(d) && chartDrawCost(d) <= CHART_DRAW_COST;
+export function chartLive(d: ChartData, shadowed = false): boolean {
+  // 0.16.0 ET6: drawn with its shape's shadow, it counts `CHART_SHADOW_WEIGHT` times (domain `chartShapeCost`).
+  return chartDrawable(d) && chartDrawCost(d) * (shadowed ? CHART_SHADOW_WEIGHT : 1) <= CHART_DRAW_COST;
 }

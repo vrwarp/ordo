@@ -106,6 +106,12 @@ export const OutputHealth = z.object({
   unitsLate: z.number().int().min(0).max(1e9).optional(),
   /** Bytes the asset worker's unit cache holds now (at most 192 MiB). */
   unitCacheBytes: z.number().min(0).max(1e12).optional(),
+  /**
+   * d/svc 7 (W46, `FRAMES_OVER_NOTICE_ON`): frames past their time budget this window dropped (the slide kept the part
+   * it draws at once), and the cue the last one was on. Absent from an older output (an older hub's parse strips them).
+   */
+  framesOver: z.number().int().min(0).max(1e9).optional(),
+  framesOverCue: z.number().int().min(0).max(1e6).optional(),
 });
 export type OutputHealth = z.infer<typeof OutputHealth>;
 export type OutputHealthEntry = OutputHealth & {

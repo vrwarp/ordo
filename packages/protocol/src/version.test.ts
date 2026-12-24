@@ -123,6 +123,30 @@ import { APP_VERSION } from './index.ts';
 // bump, its last commit. No shared source changed (charts use the existing ShapeObject.chart); a tab still running
 // 0.14.0 from its cache reloads on the hub's bye version rather than go on without 0.15.0's drawers, the prepare
 // worker or the key rows' new switch marks. The digest is unchanged (it leaves the APP_VERSION line out).
+// d/svc item 7 (W46, `FRAMES_OVER_NOTICE_ON`), recorded at the UNCHANGED version 0.15.0 (the 0.13.0 precedent for
+// unitsMade/unitsLate): protocol index.ts adds OutputHealth's optional framesOver and framesOverCue, which a 0.15.0
+// output never sends and a 0.15.0 hub's parse strips; a 0.15.0 operator ignores them. The release's one bump to 0.16.0,
+// the last commit of its pull request, covers it; the integrator records the merged digest after each merge.
+// d/imp (SO-1 playlist headers, SO-2 item media, SO-3 ProPresenter hot keys), recorded by the 0.16.0 integrator at the
+// UNCHANGED version 0.15.0 (the track left the record to the merge): schemas.ts adds the PlaylistItem kind 'header'
+// (a 0.15.0 build's validatePlaylist skips such an item with one line), the optional PlaylistItem.showMedia,
+// Slide.label and hotKey, Section.color and hotKey, and Look.layers.media.itemMedia (`.catch(undefined)` or optional:
+// a 0.15.0 build strips them on a re-save); cues.ts makes no cue of a header and copies hotKey, sectionHotKey and
+// showMedia onto Cue (live.ts); live-state steps over headers in skipNextItem, item.skip and goTo's unskip, counts
+// goToItem's n over the items that are not headers (the same index when there is none), and adds hotKeyAction (read
+// only under HOTKEYS_ON); plan.ts shows an item's media on a look that hides the layer but allows it (`mediaShown`,
+// only under ITEM_MEDIA_ON). A playlist with no header and no new field computes as 0.15.0 does. The digest is
+// d/svc's and d/imp's changes together (d/fx, d/ed1 and d/ed2 change no shared source); the release's one bump to
+// 0.16.0, the last commit of its pull request, covers both.
+// d/imp's pptweb N4 (`STORED_FIT_HOLD_ON`), recorded by the 0.16.0 integrator at the UNCHANGED version 0.15.0 (the
+// track left the record to the merge): schemas.ts adds the optional TextStyle.fitHold (an older build strips it on a
+// re-save and fits the box as before), and live-state's slide.editText drops it from the edited box (`withoutFitHold`;
+// a box without the mark is unchanged). d/fx changes no shared source. The release's one bump to 0.16.0, the last
+// commit of its pull request, covers it.
+// 0.16.0 for the whole 0.16.0 roadmap (ADR 0020), that pull request's one bump, its last commit: it covers d/svc's and
+// d/imp's shared changes recorded above at 0.15.0. A tab still running 0.15.0 from its cache reloads on the hub's bye
+// version rather than go on without playlist headers, item media, hot keys, stored fit holds or the frames-over notice.
+// The digest is unchanged (it leaves the APP_VERSION line out).
 // ProPresenter 7 import fidelity, recorded on its branch at the UNCHANGED version 0.15.0: schemas.ts adds the optional
 // TextStyle.outline.join and .cast (a run's outline too), TextStyle.paintSpan and TextStyle.overflow. A 0.15.0 build strips
 // them on a re-save and draws round corners, the glyphs' own shadow, a gradient over the box and unclipped text; nothing
@@ -133,6 +157,11 @@ import { APP_VERSION } from './index.ts';
 // 0.16.0 for ProPresenter import fidelity and font matches (the two entries above), that pull request's one bump, its
 // last commit. A tab still running 0.15.0 reloads on the hub's bye version. The digest is unchanged (it leaves the
 // APP_VERSION line out).
+// The merge of main's #73 (ProPresenter import fidelity and font matches, shipped as 0.16.0) into the roadmap release
+// (both entries above, each recorded at 0.16.0 on its own side), recorded by the integrator at the UNCHANGED version
+// 0.16.0: both sides changed shared sources (schemas.ts, cues.ts, live-state, plan.ts and index.ts here; #73's TextStyle
+// outline.join/.cast, paintSpan, overflow and Font.standIn there), so neither side's digest is the merged sources'. The
+// roadmap release's bump to 0.17.0, the last commit of its pull request, covers both.
 // 0.16.1 for the fixes from the stress test of 0.15.0 and 0.16.0: live-state arms the default cue again after
 // item.skip, item.hideSlides and item.arrange unless the operator picked one; a video or image item's GO clears the
 // slide layer; slide.editText edits with the domain's editText (runs and paragraph styles follow) and, for the slide
@@ -140,9 +169,15 @@ import { APP_VERSION } from './index.ts';
 // signature of the slide's words to the slide key, so a screen draws a fixed slide again; the protocol's
 // health.summary gains the optional hub.unsaved (ADR 0019). A tab still running 0.16.0 would arm, layer and key
 // differently from the hub on the same events, so it must reload on the hub's bye version.
+// The merge of main's #74 (0.16.1, the entry above) into the roadmap release, recorded by the integrator at main's
+// version 0.16.1: both sides changed shared sources (live-state index.ts and invariants.ts, domain live.ts, protocol
+// index.ts and plan.ts on both sides), so neither side's digest is the merged sources'. live-state's slide.editText
+// edits with #74's editText and waits for the slide on air, and also drops the import mark (`withoutFitHold`) from
+// the edited box; nothing else of either side changes. The roadmap release's bump to 0.17.0, the last commit of its
+// pull request, covers both.
 const RECORDED = {
   version: '0.16.1',
-  digest: '24e44568453d02499ab253321411e3453bfbcd6517658d198f7a0762d55a00fe',
+  digest: 'f8d950532c5ffe58b82043ec222c2cb297b23545fd2dabb6cb009274ebe0d991',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -15,6 +15,24 @@ export const WARP_TEXT = 'WordArt Ag';
 export const WARP_FONT = 'Liberation Sans';
 export const WARP_SIZE = 4000;
 
+/**
+ * 0.16.0 BT1 (letter spacing on bent text): the character spacings (`a:rPr spc`, hundredths of a point) of the spacing
+ * leg (`golden:warps --spc`, warp-spacing-baseline.json) and the six presets it draws, none of them a LibreOffice
+ * exception (warp-exceptions.ts): Plain Text, two envelopes, a wave, a slant (affine) and a path that LibreOffice draws
+ * as ECMA-376 does (Arch Up Pour).
+ */
+export const WARP_SPACINGS = [1200, -600] as const;
+export const SPACING_PRESETS = [
+  'textArchUpPour',
+  'textDeflate',
+  'textInflate',
+  'textPlain',
+  'textSlantUp',
+  'textWave1',
+] as const;
+/** Spacing `spc` (hundredths of a point) in px at the probe's 144 dpi. */
+export const spcPx = (spc: number): number => (spc / 100) * (144 / 72);
+
 /** One box shape of the probe: its size in px and the grid of cells it sits in on a 1920 x 1080 px slide. */
 export interface WarpBox {
   readonly key: string;
@@ -64,8 +82,11 @@ function attr(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 }
 
-/** The p:sp of one probe shape: a text box with its warp, `WARP_TEXT` in `WARP_FONT`, no fill and no outline. */
-export function warpShapeXml(s: ProbeShape, id: number): string {
+/**
+ * The p:sp of one probe shape: a text box with its warp, `WARP_TEXT` in `WARP_FONT`, no fill and no outline; `spc` its
+ * character spacing (hundredths of a point; 0 writes no attribute).
+ */
+export function warpShapeXml(s: ProbeShape, id: number, spc = 0): string {
   const e = (px: number) => String(Math.round(px * EMU_PER_PX));
   return (
     `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${attr(s.name)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
@@ -73,12 +94,15 @@ export function warpShapeXml(s: ProbeShape, id: number): string {
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>' +
     '<p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="ctr">' +
     `<a:prstTxWarp prst="${attr(s.name)}"><a:avLst/></a:prstTxWarp><a:noAutofit/></a:bodyPr><a:lstStyle/>` +
-    `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${WARP_SIZE}" b="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>` +
+    `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${WARP_SIZE}"${spc ? ` spc="${Math.round(spc)}"` : ''} b="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>` +
     `<a:latin typeface="${WARP_FONT}"/></a:rPr><a:t>${WARP_TEXT}</a:t></a:r></a:p></p:txBody></p:sp>`
   );
 }
 
-/** The deck (.pptx bytes) of `names` at a box: seven slides for the 40 warps, the same bytes every time. */
-export function warpDeck(names: readonly string[], box: WarpBox): Uint8Array {
-  return probeDeck(warpLayout(names, box), warpShapeXml);
+/**
+ * The deck (.pptx bytes) of `names` at a box: seven slides for the 40 warps, the same bytes every time. `spc` (0.16.0
+ * BT1): every run's character spacing, hundredths of a point (0: none, the deck of warp-baseline.json).
+ */
+export function warpDeck(names: readonly string[], box: WarpBox, spc = 0): Uint8Array {
+  return probeDeck(warpLayout(names, box), (s, id) => warpShapeXml(s, id, spc));
 }

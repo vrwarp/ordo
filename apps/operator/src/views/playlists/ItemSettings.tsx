@@ -1,3 +1,4 @@
+import { ITEM_MEDIA_ON } from '@ordo/domain/serviceOrder.ts';
 import { api } from '@ordo/client';
 import {
   type ActionId,
@@ -145,6 +146,9 @@ export function ItemSettings(props: {
     setPrevId(it.id);
     setEditing(null);
   }
+
+  if (it.kind === 'header')
+    return <HeaderSettings item={it} disabled={props.disabled} onChange={props.onChange} />;
 
   if (it.kind === 'presentation') {
     const p = lib.presentations.find((x) => x.id === it.presentationId);
@@ -306,6 +310,18 @@ export function ItemSettings(props: {
                   props.onChange({ ...it, keepBackground: keepBackground || undefined })
                 }
               />
+              {ITEM_MEDIA_ON && (
+                // 0.16.0 SO-2: the item's media on looks that hide media but allow an item's choice.
+                <Check
+                  label="Show its video on lower-third screens too"
+                  value={it.showMedia === true}
+                  disabled={props.disabled}
+                  onChange={(on) => {
+                    const { showMedia: _s, ...rest } = it;
+                    props.onChange(on ? { ...rest, showMedia: true } : rest);
+                  }}
+                />
+              )}
             </div>
           </PropertyRow>
 
@@ -486,6 +502,20 @@ export function ItemSettings(props: {
               value={it.loop ?? m.loop}
               disabled={props.disabled}
               onChange={(loop) => props.onChange({ ...it, loop })}
+            />
+          </PropertyRow>
+        )}
+        {ITEM_MEDIA_ON && m && m.kind !== 'audio' && (
+          // 0.16.0 SO-2.
+          <PropertyRow label="Lower thirds">
+            <Check
+              label="Show on lower-third screens too"
+              value={it.showMedia === true}
+              disabled={props.disabled}
+              onChange={(on) => {
+                const { showMedia: _s, ...rest } = it;
+                props.onChange(on ? { ...rest, showMedia: true } : rest);
+              }}
             />
           </PropertyRow>
         )}
@@ -681,6 +711,81 @@ export function ItemSettings(props: {
           disabled={props.disabled}
           options={ACTIONS}
           onChange={(action: ActionId) => props.onChange({ ...it, action })}
+        />
+      </PropertyRow>
+    </div>
+  );
+}
+
+/** 0.16.0 SO-1: the header colours offered (a small fixed set: no colour picker in the playlist editor's load). */
+const HEADER_COLORS: readonly { label: string; c: { r: number; g: number; b: number; a: number } }[] = [
+  { label: 'Red', c: { r: 220, g: 60, b: 60, a: 1 } },
+  { label: 'Orange', c: { r: 230, g: 140, b: 40, a: 1 } },
+  { label: 'Green', c: { r: 60, g: 170, b: 90, a: 1 } },
+  { label: 'Blue', c: { r: 60, g: 120, b: 220, a: 1 } },
+  { label: 'Purple', c: { r: 150, g: 90, b: 210, a: 1 } },
+];
+
+/** 0.16.0 SO-1: a header row's settings: its title, colour and note. */
+function HeaderSettings(props: {
+  item: Extract<PlaylistItem, { kind: 'header' }>;
+  disabled: boolean;
+  onChange: (it: PlaylistItem) => void;
+}) {
+  const it = props.item;
+  const same = (c?: { r: number; g: number; b: number }) =>
+    c && it.color && c.r === it.color.r && c.g === it.color.g && c.b === it.color.b;
+  return (
+    <div className="prop-section">
+      <div className="prop-section-title">Header</div>
+      <PropertyRow label="Title">
+        <TextField
+          value={it.title}
+          disabled={props.disabled}
+          commitOnBlur
+          placeholder="Worship"
+          onChange={(title) => props.onChange({ ...it, title: title.slice(0, 200) })}
+        />
+      </PropertyRow>
+      <PropertyRow label="Colour">
+        <span className="row" style={{ gap: 4 }} role="radiogroup" aria-label="Header colour">
+          <button
+            type="button"
+            className={`small ${it.color ? '' : 'sel'}`}
+            disabled={props.disabled}
+            aria-pressed={!it.color}
+            onClick={() => {
+              const { color: _c, ...rest } = it;
+              props.onChange(rest);
+            }}
+          >
+            None
+          </button>
+          {HEADER_COLORS.map((h) => (
+            <button
+              key={h.label}
+              type="button"
+              className={`small ${same(h.c) ? 'sel' : ''}`}
+              disabled={props.disabled}
+              aria-pressed={Boolean(same(h.c))}
+              aria-label={h.label}
+              title={h.label}
+              style={{ width: 22, background: `rgb(${h.c.r},${h.c.g},${h.c.b})` }}
+              onClick={() => props.onChange({ ...it, color: h.c })}
+            />
+          ))}
+        </span>
+      </PropertyRow>
+      <PropertyRow label="Note">
+        <TextField
+          value={it.note ?? ''}
+          disabled={props.disabled}
+          commitOnBlur
+          placeholder="Optional"
+          onChange={(note) => {
+            const { note: _n, ...rest } = it;
+            props.onChange(note.trim() ? { ...rest, note: note.slice(0, 500) } : rest);
+          }}
         />
       </PropertyRow>
     </div>

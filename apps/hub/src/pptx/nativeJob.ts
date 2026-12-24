@@ -65,6 +65,9 @@
  * A scene the check refuses makes the job parse the deck itself; the scene file is released once version 1 is
  * saved or the import fails.
  */
+import { MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
+import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
+import { queueFinish } from './finishJob.ts';
 import { open, rm, stat } from 'node:fs/promises';
 import { type Box, drawnShapeFileRefs, type Font, newId, type Presentation, type Slide } from '@ordo/domain';
 import {
@@ -102,7 +105,14 @@ import { type CpuPool, cpuPool, transferables, WorkerStartError } from '../pool.
 import { type BakeItem, bakeMapKey, storeBakes } from './bakes.ts';
 import type { ClientSceneTaskOutput } from './clientScene.ts';
 import { type ClipFile, ClipImport, spillClips } from './clips.ts';
-import { type DeckXml, readDeckXml, readSlideParts, spillDeckParts, XmlTotalError } from './deckParts.ts';
+import {
+  type DeckXml,
+  mediaSizes,
+  readDeckXml,
+  readSlideParts,
+  spillDeckParts,
+  XmlTotalError,
+} from './deckParts.ts';
 import { dropScopedFaces, type StagedFaces, stageEmbeddedFonts } from './embeddedFonts.ts';
 import { sceneFontFiles } from './faces.ts';
 import { SCRIPT_NAMES, type SystemScriptFace, systemOnlyScripts } from './systemFaces.ts';
@@ -111,6 +121,7 @@ import { displayNeeds, PictureBudget, type PictureItem, storePictures } from './
 import { anyServiceLive, rasterOffReason, type RasterMaker, rastersFor } from './rasters.ts';
 import { deferForService, RASTER_KEY_PREFIX, rasterMapKey, storeRasters } from './rasterStore.ts';
 import { importResult, logSafe } from './report.ts';
+import { partShare, planPart, scanWindow } from './splitPart.ts';
 import {
   batchEnds,
   CONVERTER_VERSION,
@@ -119,6 +130,7 @@ import {
   PPTX_LIMITS,
   type PptxDeps,
   movingOn,
+  FINISH_LATER_ON,
   prerenderOn,
   type PptxImportOptions,
   type PptxLoSlide,
@@ -412,6 +424,13 @@ async function runNative(
       await rm(scratch, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
     await releaseScene(deps, pl.sceneHash);
+    // 0.16.0 HD-5 (W8): slides past the pool-time budget kept their text; they are finished later, after the service.
+    if (FINISH_LATER_ON && job.timedOut) {
+      queueFinish(deps, result.presentationId, pl.hash);
+      ctx.log(
+        'some slides ran out of conversion time: they keep their text now and are finished after the service',
+      );
+    }
     return result;
   } catch (e) {
     // Every way a run stops before version 1 (the deck gone, no scratch folder, a failed step, a cancel):
@@ -450,7 +469,8 @@ class NativeImport {
   /** The import core's steps 3-5 and their state (`@ordo/importers` `pptx-core.ts`): `source.log` and outline files. */
   private readonly core: ImportCore;
   private readonly options: PptxImportOptions;
-  private readonly title: string;
+  /** The presentation's title (0.16.0 HD-4: a part's "Title (part k of n)" once the deck is listed). */
+  private title: string;
   private readonly deps: PptxDeps;
   private readonly pool: Pick<CpuPool, 'run'>;
   private readonly limits: Limits;
@@ -461,6 +481,17 @@ class NativeImport {
   private readonly save: () => void;
   private readonly only: NativeJobEnv['only'];
   private poolMs = 0;
+  /** 0.16.0 HD-5: whether some slide kept only its text because the import's pool time ran out. */
+  timedOut = false;
+  /** HD-5 (W8): the first and last listed positions the pool time ran out for (-1: none). */
+  private late = { lo: -1, hi: -1 };
+  /** HD-4 (W7): the first import of a split deck: how many slides the deck lists and every part's title. */
+  private split: { listed: number; titles: string[] } | undefined;
+
+  private markLate(i: number): void {
+    if (this.late.lo < 0 || i < this.late.lo) this.late.lo = i;
+    if (i > this.late.hi) this.late.hi = i;
+  }
   /** The largest worker heap a pool call reported (the §13 budget: ≤ 256 MB). */
   private heapMb = 0;
   private jobLines = new Map<string, number>();
@@ -473,6 +504,8 @@ class NativeImport {
    */
   private staged: StagedFaces | undefined;
   private stageFaces = false;
+  /** HD-4 (review live-2): a rebuild of a stored presentation (`buildOnly`), never a first import of a split deck. */
+  private rebuild = false;
   /** The stored deck the calls' slides are read from. */
   private deck = '';
   /** The slide parts of the deck read slide by slide (`readDeckXml` 'deferred'), with their declared sizes. */
@@ -547,6 +580,89 @@ class NativeImport {
       reserve,
       heavyReserve,
     });
+  }
+
+  /**
+   * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): a deck listing more than 2,000 slides imports as parts of 2,000 (`splitParts`):
+   * this job imports its part (the first when the payload names none, which then queues the others, once), titled
+   * "Title (part k of n)". A rebuild of a stored part (`buildOnly`: Re-import, Reset slide, the HD-5 finish job)
+   * takes the part its stored slides came from and queues and renames nothing (`planPart`, review live-2). The wanted
+   * set is the part's window, within what `only` asked. Off, or a deck of 2,000 or fewer: `only`'s answer unchanged.
+   */
+  private partWant(
+    listed: readonly SlideRef[],
+    want: ReadonlySet<number> | undefined,
+  ): ReadonlySet<number> | undefined {
+    if (!PPTX_SPLIT_ON || listed.length <= MAX_SLIDES) return want;
+    const pl = this.ctx.payload;
+    const given = pl.part ?? this.done.part;
+    const plan = planPart(listed.length, this.title, given, this.storedIndexes());
+    const part = plan.part;
+    if (!given && !this.rebuild) {
+      for (const p of plan.queue)
+        this.deps.jobs.enqueue(
+          'pptx-native',
+          { hash: pl.hash, name: pl.name, ...(pl.options ? { options: pl.options } : {}), part: p },
+          'light',
+        );
+      this.done.part = part;
+      this.save();
+      this.split = {
+        listed: listed.length,
+        titles: splitParts(listed.length, this.title).map((x) => x.title),
+      };
+      this.log.add('info', `${listed.length} slides: imported as ${plan.queue.length + 1} presentations`);
+    }
+    this.title = plan.title;
+    const out = new Set<number>();
+    for (const r of listed)
+      if (r.index >= part.from && r.index < part.to && (!want || want.has(r.index))) out.add(r.index);
+    return out;
+  }
+
+  /** HD-4: a rebuild's stored slides' deck indexes (`planPart`, `scanWindow`); undefined for a first import. */
+  private storedIndexes(): { indexes: number[] } | undefined {
+    if (!this.rebuild) return undefined;
+    const stored = this.done.presentationId
+      ? this.deps.lib.presentations.get(this.done.presentationId)
+      : undefined;
+    const indexes: number[] = [];
+    if (stored)
+      for (const sec of stored.sections)
+        for (const sl of sec.slides) if (typeof sl.pptx?.index === 'number') indexes.push(sl.pptx.index);
+    return { indexes };
+  }
+
+  /**
+   * HD-4: the window the scan reads (`SceneTaskInput.scanWindow`), known before the deck is listed: the pool task uses it
+   * only for a deck over 2,000 slides. Off: none (0.15.0's call).
+   */
+  private scanWindow(): { from: number; to: number } | undefined {
+    if (!PPTX_SPLIT_ON) return undefined;
+    return scanWindow(this.ctx.payload.part ?? this.done.part, this.title, this.storedIndexes());
+  }
+
+  /**
+   * The bytes this run may extract (pictures, then clips): the import's `spillBytes`, or (HD-4) for a later part of a split
+   * deck what the parts before it leave of them (`partShare` over their picture and clip bytes, `partMedia`, review
+   * imp-d1-split-share), so the parts of one deck never extract more than the one import would and a part keeps what the
+   * others do not use.
+   */
+  private async spillBudget(deck: string, partMedia: readonly string[][] | undefined): Promise<number> {
+    if (!PPTX_SPLIT_ON || !partMedia?.length) return PPTX_LIMITS.spillBytes;
+    let sizes: Map<string, number>;
+    try {
+      sizes = await mediaSizes(deck, this.ctx.signal, partMedia.flat());
+    } catch (e) {
+      this.checkCancelled();
+      throw new Error(`The deck's pictures could not be read: ${logSafe(errorMessage(e))}`);
+    }
+    const need = partMedia.map((names) => {
+      let bytes = 0;
+      for (const n of new Set(names)) bytes += sizes.get(n) ?? 0;
+      return bytes;
+    });
+    return partShare(PPTX_LIMITS.spillBytes, need);
   }
 
   /** `source.log` (the core's). */
@@ -702,6 +818,7 @@ class NativeImport {
    */
   async buildOnly(deck: string, scratch: string): Promise<NativeBuild> {
     this.stageFaces = true;
+    this.rebuild = true;
     try {
       const b = await this.guard(() => this.steps(deck, scratch));
       return this.staged ? { ...b, faces: this.staged } : b;
@@ -788,6 +905,7 @@ class NativeImport {
 
     // 2a. The scan: deck facts, referenced pictures, notes.
     let first: SceneTaskOutput;
+    const window = this.scanWindow();
     try {
       first = await this.scene({
         parts,
@@ -795,6 +913,7 @@ class NativeImport {
         range: { from: 0, to: 0 },
         options: this.options,
         scan: true,
+        ...(window ? { scanWindow: window } : {}),
       });
     } catch (e) {
       this.checkCancelled();
@@ -811,7 +930,8 @@ class NativeImport {
     ctx.progress(0.1);
 
     // 2b. Referenced pictures spilled, their sizes read; then the clips, within what the pictures left.
-    const spilled = await this.spillPictures(deck, scratch, scan);
+    const budget = await this.spillBudget(deck, first.partMedia);
+    const spilled = await this.spillPictures(deck, scratch, scan, budget);
     const pictureSizes: [string, PictureHeader][] = [];
     let spilledBytes = 0;
     for (const [part, path] of spilled) {
@@ -822,12 +942,12 @@ class NativeImport {
         () => 0,
       );
     }
-    const clipFiles = await this.spillClips(deck, scratch, scan, PPTX_LIMITS.spillBytes - spilledBytes);
+    const clipFiles = await this.spillClips(deck, scratch, scan, budget - spilledBytes);
     const mediaKinds: [string, 'video' | 'audio'][] = [];
     for (const [part, f] of clipFiles) if (f.kind) mediaKinds.push([part, f.kind]);
 
-    // 2c. The slides, in batches (a re-import: only those it asks for).
-    const want = this.only?.(listed);
+    // 2c. The slides, in batches (a re-import: only those it asks for; HD-4: only this part's).
+    const want = this.partWant(listed, this.only?.(listed));
     const converted = await this.convert(parts, listed, pictureSizes, mediaKinds, want);
     parts.clear();
     ctx.log(
@@ -915,6 +1035,15 @@ class NativeImport {
       return undefined;
     }
     const raw = checked.scene;
+    // HD-4: a browser lists at most 2,000 slides; a scene at that bound may stand for a longer deck, which the hub
+    // imports in parts from the file (the browser hands such a deck over: `pptx-client.ts`).
+    if (PPTX_SPLIT_ON && raw.listed.length >= MAX_SLIDES) {
+      ctx.log(
+        'the scene parsed in the browser lists 2,000 slides: parsed here, in parts if the deck is longer',
+      );
+      this.log.add('info', 'the scene parsed in the browser was not used: the hub parsed the deck');
+      return undefined;
+    }
     ctx.log('the deck was parsed in the browser: the hub checked its scene and builds from it');
     if (embedded?.length) ctx.log(`${embedded.length} embedded face(s) matched`);
 
@@ -1117,7 +1246,12 @@ class NativeImport {
   }
 
   /** Step 2b: the referenced pictures spilled under generated names, within the spill budget. */
-  private async spillPictures(deck: string, scratch: string, scan: SceneScan): Promise<Map<string, string>> {
+  private async spillPictures(
+    deck: string,
+    scratch: string,
+    scan: SceneScan,
+    bytes: number = PPTX_LIMITS.spillBytes,
+  ): Promise<Map<string, string>> {
     if (scan.picturesOver)
       this.warn(
         'picture',
@@ -1126,7 +1260,13 @@ class NativeImport {
     if (!scan.pictures.length) return new Map();
     let spilled: Awaited<ReturnType<typeof spillDeckParts>>;
     try {
-      spilled = await spillDeckParts(deck, scratch, scan.pictures, this.ctx.signal);
+      spilled = await spillDeckParts(
+        deck,
+        scratch,
+        scan.pictures,
+        this.ctx.signal,
+        bytes < PPTX_LIMITS.spillBytes ? { bytes } : {},
+      );
     } catch (e) {
       this.checkCancelled();
       throw new Error(`The deck's pictures could not be read: ${logSafe(errorMessage(e))}`);
@@ -1241,7 +1381,11 @@ class NativeImport {
           'batch',
           `slides ${from + 1}-${to} were not converted: the import used its ${Math.round(this.limits.importPoolMs / 60_000)} minutes of conversion time, so only their text is kept`,
         );
-        for (const i of wanted) failed.add(i);
+        for (const i of wanted) {
+          failed.add(i);
+          this.markLate(i);
+        }
+        this.timedOut = true;
         continue;
       }
       const mine = await call.own(Array.from({ length: to - from }, (_, j) => from + j));
@@ -1371,6 +1515,8 @@ class NativeImport {
       this.checkCancelled();
       if (this.poolMs > this.limits.importPoolMs) {
         failed.add(i);
+        this.markLate(i);
+        this.timedOut = true;
         continue;
       }
       try {
@@ -1930,6 +2076,10 @@ class NativeImport {
       }),
       libreoffice: this.lo,
       ...(b.rasters ? { rasters: b.rasters } : {}),
+      ...(this.split ? { split: this.split } : {}),
+      ...(FINISH_LATER_ON && this.timedOut && this.late.lo >= 0
+        ? { finishLater: { from: this.late.lo + 1, to: this.late.hi + 1 } }
+        : {}),
     };
   }
 }

@@ -1172,12 +1172,14 @@ export function paintRich(ctx: Ctx2D, o: TextObject, l: RichLayout, scale: numbe
     - Use `fitScale` while the text fits at that scale, when the box is drawn with the face PowerPoint fitted it with or a metric-compatible one.
       - PowerPoint computed the scale with the box family's own widths, so it holds only for those widths: the family's own face, or a metric substitute (Carlito, Caladea, Liberation, Gelasio and the other metric clones of `METRIC_FAMILIES` in `text/fonts.ts`). There PowerPoint's scale is what PowerPoint draws, and ordo keeps it even where LibreOffice, which fits again, draws differently.
       - The font environment decides (`FontEnv.metricMatch` of the box's `fontFamily` and `fallbackFonts`, §10). A box drawn with another face (Aptos, Corbel, Calibri Light or Gill Sans MT drawn with Inter: §10 "Non-metric families") is laid out without `fitScale` (`storedFitHolds` in `rich.ts`) and fitted from full size, as LibreOffice fits every box.
+      - 0.16.0: this rule applies to marked boxes too (`fitHold`, imported ones nobody has edited): `FIT_HOLD_SUBSTITUTES_ON` ships off by owner answer "Turn it off" (§11 "Unedited imported boxes", "Substituted faces"). A marked box drawn with its own face or a metric clone keeps N4's stored scale; drawn with another face, it is fitted from full size with the mark and the scale left out, as at 0bd4be3b. On (owner answer "Keep stored scale", kept for a release with the real faces), a marked box keeps its stored scale whatever face draws it, and this rule is for unmarked boxes only (imported before N4, or edited).
       - Why: kept, PowerPoint's 92.5 % font and 90 % spacing for an Aptos body still fits when drawn with the wider Inter (717 of 733 px), but every line breaks elsewhere than in PowerPoint and in LibreOffice, whose search ends at 37 pt and 100 % spacing instead of 41 pt and 90 %. On the sermon decks this lifted the three slides it touches from 0.734, 0.594 and 0.594 to 0.956, 0.899 and 0.899 (ordo's way 0.932 → 0.942). On worship shards 0 and 2 it changed 39 slides, each now drawn as LibreOffice's way draws it but for the other policies: 38 rose and one fell to its LibreOffice-way score; LibreOffice's way did not change anywhere.
       - The object keeps `fitScale`: uploading the real family brings PowerPoint's scale back (the font generation changes). The converter cannot decide this, because only the drawer knows which faces it has.
     - Otherwise run LibreOffice's search (`page.ts:355-402`): 10 bisection steps on the font %, quantised `floor(18·mid/100·10)/10/18·100`, spacing tries 100/90/80%, 0.5 mm slack, run size `max(1, round(round(pt)·font%))`. Because the text overflows at the stored scale, the result can only be smaller, so an edit never makes text jump larger. A box whose stored scale does not hold has none, so its size follows the search alone, as in LibreOffice.
     - During the search, widths scale linearly from one measure at the base size. Only the final size is re-measured.
     - Points are 2 logical px (both standard deck sizes). The `'ordo'` model scales run sizes exactly and has no spacing scale.
     - Text edits keep `fitScale`; only 'Re-fit text' clears it (§11).
+    - 0.16.0: an imported box nobody has edited (`fitHold`) is drawn at `fitScale` even when it overflows, and the search keeps lines at or above single spacing (§11 "Unedited imported boxes").
 11. **Bullets.**
     - Character bullets use their own font and size. Wingdings/Symbol PUA codes are mapped to Unicode at import (0x6C→●, 0x6E→■, 0xA7→▪, 0xD8→➢, 0xFC→✓, 0x71→❑, 0x76→❖, Symbol 0xB7→•; U+F0xx offset stripped). So are the Office themes' Wingdings 2, Wingdings 3 and Webdings bullets (Wingdings 2 0x97→●, 0x96→•, 0x9A→○, 0xA0→▪; Wingdings 3 0x75→▶, 0x7D→▸; Webdings 0x34→▸), from LibreOffice's fontcvt tables where they name a standard character and as the nearest common shape where they map into OpenSymbol's private-use area. An unknown code, a code of another symbol font (Marlett, MT Extra, Monotype Sorts, Zapf Dingbats…) and any other private-use character become '•' in the text's font: no output font draws them.
     - Automatic numbers keep a counter per level, keyed by type:startAt (`annotate.ts:2122-2137`). Labels: arabic, roman, alpha and circled ①-⑳, in period, ParenR, ParenBoth and plain forms; `(17)` for verse numbers. The same counter code serves `readableText`.
@@ -1504,7 +1506,7 @@ _As built (M2, `packages/renderer/src/text/fonts.ts`):_
 - `FontLoad.unicodeRange` carries the range to the asset worker.
 
 **Non-metric families.** Century Gothic, Tahoma, Aptos, Gill Sans and Trebuchet are named in the import card: "Upload Tahoma for exact line breaks" (Century Gothic has a font match too, below). Uploading the real font fixes it automatically, because the family stays first in the stack.
-- Until then, a shrunk box in such a family is drawn with another face's widths, so PowerPoint's stored autofit scale is not used: the box is fitted again from full size, as LibreOffice fits it (§6 step 10). The resolver's `metricMatch(family, fallbacks)` decides: true when the family's own faces have loaded and are not a stand-in (`FontFile.substitute`: another family's face registered under its name, as the fidelity harness registers fontconfig's choice), or when the first loaded `fallbackFonts` entry is a metric clone of the family (`METRIC_FAMILIES`: fontconfig's metric aliases and the bundled substitutes above; Calibri Light has none). Once the real font is uploaded, the stored scale is used again.
+- Until then, a shrunk box in such a family is drawn with another face's widths, so PowerPoint's stored autofit scale is not used for an edited box or one imported before 0.16.0 N4 (no `fitHold` mark): the box is fitted again from full size, as LibreOffice fits it (§6 step 10). So is an unedited imported box (marked `fitHold`) in 0.16.0: `FIT_HOLD_SUBSTITUTES_ON`, which keeps its stored scale on the substitute as PowerPoint for the web draws it (owner answer "Keep stored scale"), ships off by owner answer "Turn it off", because the wider stand-ins overflowed (§11 "Substituted faces"); turning it on needs the real faces. The resolver's `metricMatch(family, fallbacks)` decides: true when the family's own faces have loaded and are not a stand-in (`FontFile.substitute`: another family's face registered under its name, as the fidelity harness registers fontconfig's choice), or when the first loaded `fallbackFonts` entry is a metric clone of the family (`METRIC_FAMILIES`: fontconfig's metric aliases and the bundled substitutes above; Calibri Light has none). Once the real font is uploaded, the stored scale is used again.
 - **Font matches** (design/20 "Font matches"): Avenir, Futura, Comic Sans MS, Apple SD Gothic Neo, Georgia, Century Gothic,
   Yu Gothic UI, TeX Gyre Adventor and Bebas Neue Book (not Bebas Neue, which Google Fonts has) can be drawn with a free font registered under the family's own name.
   - The resolver's order is unchanged: the match is the family's face (step 1), so it comes before `fallbackFonts`, on
@@ -1664,6 +1666,85 @@ The extensions, in priority order (M4 unless noted):
 **Themes.** `applyTheme` replaces the lyric object's box style. Unless they are overridden, it drops the runs' visual overrides (fontFamily, color, sizeScale, letterSpacing, outline, shadow, highlight). It keeps structural formatting (fontWeight, fontStyle, underline, strike, baseline, caps) and `paras`, so verse superscripts, emphasis and numbering survive a theme change.
 
 **Not built:** animation timelines, chart/SmartArt/WordArt/3D editing, master and layout editing, table row and column editing, custom path editing, gradient editors, hyperlinks and actions, PPTX export (prd/05), real-time co-editing, on-canvas rich text editing.
+
+### Unedited imported boxes (0.16.0 N4 and N8, owner decision "Match PowerPoint fully")
+
+This amends §6 step 10 and item 1 above for imported boxes nobody has edited. PowerPoint, and PowerPoint for the web,
+draw a file they open at the `normAutofit` scale stored in it (`fontScale`, `lnSpcReduction`), even when the text
+overflows there; they fit a box again only after it is edited. ordo kept the stored scale only while the text fit at
+it, and otherwise ran LibreOffice's search from full size. A one-line overflow (church#31/9: 1 % past the bottom inset)
+then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb findings N4 and N8).
+
+- **How "unedited" is represented.** The converter marks every shrink-to-fit text box it writes with
+  `TextStyle.fitHold: true` (`@ordo/pptx-scene` `richtext.ts`; not in the harness's `--lo-compat` policy, never in a
+  table cell). The renderer draws a marked box at `fitScale`, else at full size, without its fit check
+  (`text/office.ts` `autofit`). The mark is a stored field of the box style, so it survives save and load, a Re-import
+  writes it again, and it travels to the outputs with the slide on the wire like `fitScale`. An older build strips the
+  unknown field and fits the box as before (§3.2).
+- **Who clears it.** Any edit that can move the box's lines clears it: its text, a run's face, size or spacing, its
+  paragraph styles, its width or height, or a box style field that is not paint-only. The editor runs every change
+  through `@ordo/domain` `releaseFitHolds`, which compares each marked box with the state before the edit. The live
+  text fix clears it too (`live-state` `slide.editText`, and the controller when it saves the fix). The engine then
+  fits the box as an edited box is fitted (the stored scale while the text fits at it, else the search). A move, a
+  turn, a recolour, a run colour or highlight, an anchor or alignment change, or the opacity keeps the mark. A copy of
+  an unedited box keeps the mark, as PowerPoint keeps the stored scale on a duplicate: a box new to its slide (a
+  duplicated slide's, a pasted one) keeps it when a marked box of the state before lays out as it does. Otherwise the
+  mark is never given: a new box no marked box matches, or one that takes another box's style, has none. Undo brings
+  the mark back with the text. 'Re-fit text' clears the stored scale and with it the mark. A marked box that stores
+  no scale (drawn at full size, overflowing or not) is offered 'Re-fit text' too, which drops the mark
+  (`REFIT_HELD_ON`, `@ordo/domain` `canRefit`; off, the button is offered only for a stored scale and such a box can
+  only be re-fitted by an edit). The panel says such a box is drawn at full size as PowerPoint draws the file, and its
+  overflow note names 'Re-fit text', only while the mark holds with the editor's faces (operator
+  `components/fitHeld.ts` `heldAtStoredFit`: its own face or a metric clone while `FIT_HOLD_SUBSTITUTES_ON` is
+  off); on a stand-in the engine fits the box, so the panel says it is shrunk as far as the text needs and the note is
+  the shrunk box's. The button
+  stays offered there: dropping the mark makes the box fit on every screen, one with the real face included.
+- **Substituted faces (owner answer "Keep stored scale"; ships off in 0.16.0, owner answer "Turn it off").**
+  0.16.0 ships `FIT_HOLD_SUBSTITUTES_ON` off: a marked box drawn with a substituted face (no metric match, §10) is
+  fitted again from full size with the mark and the scale left out, as at 0bd4be3b, with 0bd4be3b's pixels, picture
+  keys and hub sigs. The owner turned it off after a re-score against PowerPoint for the web (pptweb, native engine,
+  whole corpus): with it on, 99 slides changed, all on substituted faces, 71 by more than 0.01 (48 down, 23 up), and 42
+  of those 71 showed new overflow or collisions, the stand-in faces being wider than the faces PowerPoint fitted with
+  (most of them store no scale, `<a:normAutofit/>`, so they were drawn at full size); the kept mean (blur) went
+  0.8835 → 0.8816, church 0.8701 → 0.8675. The code, the switch and its tests stay. Turning it on in a later release
+  needs the boxes' real faces (uploaded fonts), so the stored scale is drawn with the widths it was computed with;
+  the rule it holds is the one below. With the switch on, a marked box is drawn at its stored scale, else full size,
+  whatever face draws it: its own, a metric clone, or a substitute with other widths (no metric match, §10).
+  `storedFitHolds` returns true for it; only an edit, which drops the mark, fits it again. This is PowerPoint's rule
+  (it draws a file it opens at the stored scale), and the owner chose it over LibreOffice's re-fit after check F5,
+  knowing the cost measured on the pptweb corpus: the normAutofitScaled row went 0.8560 → 0.8551 (blur), with large
+  losses (church#8, church#17/4 −0.12, church#3/7 −0.05) against some gains (church#6, church#5). Under a wider
+  substitute such a box can overflow its bottom inset or break its lines elsewhere than PowerPoint; uploading the real
+  family brings PowerPoint's line breaks back. The rule covers marked boxes only: an unmarked box with a stored scale
+  (imported before N4, so no mark, or edited) keeps §6 step 10's metric rule and is fitted again from full size on a
+  substituted face. That rule predates N4 and is about a scale ordo keeps across edits, not about drawing an unedited
+  file as PowerPoint does, so the answer does not reach it. `FIT_HOLD_SUBSTITUTES_ON` (`@ordo/domain` `pptxWeb016.ts`,
+  off in 0.16.0; injected in the renderer through `text/fitSwitches.ts` as `fitHoldSubstitutes`, tests of the rule
+  inject it on) holds the rule. Off keeps the re-fit of before: a marked box drawn with a substituted face is fitted
+  from full size with the mark and the scale left out, with the pixels and keys of before. It has no effect while `STORED_FIT_HOLD_ON` is off.
+- **The search's floor.** When ordo's own fit runs (an edited box, an old stored box, or a marked box with a
+  substituted face while `FIT_HOLD_SUBSTITUTES_ON` is off), its spacing scale k never takes a proportionally spaced
+  line below the smaller of single spacing and the paragraph's own spacing (`officeLine`). An 80 % paragraph stays at
+  80 %, and a 150 % one comes down to 100 % at most. LibreOffice's k multiplied every proportional spacing, so 80 % became 64 % and descenders ran into the next
+  line (church#14/6). PowerPoint's own stored reduction is drawn as before (p − r, single spacing included). The
+  harness's `--lo-compat` drawing of such boxes moves away from LibreOffice by this floor.
+- **N8, boxes shorter than their insets.** ordo never grows a box (a `spAutoFit` box imports at its stored, already
+  grown extent; item 4 above). The anchor now takes the inner height as it is, negative included (`text/lines.ts`),
+  so text in a box shorter than its top and bottom insets overflows from the box's own anchor as PowerPoint draws it.
+  edge-cases#96/1 has a 29-paragraph box stored with `cy="0"`, one-inch insets and `anchor="ctr"`. It is now centred
+  on the box, partly above the slide. Before, the inner height was taken as 1 px, which moved the text down by about
+  half its insets. This holds for every box, edited or not, because no box grows.
+- **Switches and keys.** `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON` and `FIT_LINE_FLOOR_ON` (`@ordo/domain`
+  `pptxWeb016.ts`, all on) are injected in the renderer (`text/fitSwitches.ts`). Off, each gives 0.16.0's drawing
+  before it. The converter writes the mark under converter version bit 16384 (`VERSION_BIT_FIT_HOLD`), so a Re-import
+  rebuilds stored slides with it. A slide without the mark (imported before) keeps the earlier fit until then. The
+  picture key adds `fitHold: 1`, `insetAnchor: 1` and `fitFloor: 1` to the texts these switches draw otherwise
+  (`drawnPart`, hub `sigMarks`), so no picture drawn before is reused for them. `FIT_HOLD_SUBSTITUTES_ON` (off in
+  0.16.0, owner answer "Turn it off") adds `fitHoldFace: 1` to every marked text while it and `STORED_FIT_HOLD_ON` are
+  on: whether the face is substituted is known only to the drawer, so every marked text keys anew once, including
+  those whose pixels do not change. Unlike the three switches above (on by default, in the hub sig while off), it is
+  in the hub sig while on, as `WARP_OUTLINE_ON`, and the pool's key task takes it as `true`: off, every picture key,
+  pixel and hub sig is the one of 0bd4be3b. `PRERENDER_VERSION` is unchanged.
 
 ### Round trip and migration
 
@@ -3596,7 +3677,11 @@ on a hub with it (0.947), nothing on one without (0.490, the table listed missin
 - **Tables with `vert`, `vert270`, `wordArtVert`, `wordArtVertRtl` or `mongolianVert` cells stay LibreOffice's art**
   (owner question Q1c-5, default yes): `vert`/`vert270` are LibreOffice's vertical writing (upright CJK, turned Latin);
   the other three LibreOffice draws horizontally too (probe A), so they could follow eaVert later, but no measured
-  deck has one (rule 4).
+  deck has one (rule 4). 0.16.0 HD-2 (`TABLE_VERT_ON`, domain `tableVert.ts`, on in 0.16.0 by the owner's answer of
+  2026-12-21): `vert`, `vert270` and `mongolianVert` cells are kept as the table object and drawn turned a quarter;
+  the converter version carries bit 32, so a slide stored as LibreOffice's art becomes the table object on Re-import,
+  and its picture key carries `tableVert: 1` (in the hub sig while off, the pool's key task takes `tableVert: false`).
+  Off, the rule above holds as in 0.15.0.
 - **Not copied:** LibreOffice garbles a pure-Hangul paragraph that wraps inside an eaVert cell (the diagnosis' probe A
   slide 2); ordo draws it plainly; no measured cell is one. PowerPoint draws eaVert as upright stacked characters; a
   later vertical text engine would depart from LibreOffice 24.2 there (an owner decision then); the stored `vert`
@@ -3663,6 +3748,12 @@ on a hub with it (0.947), nothing on one without (0.490, the table listed missin
 - `makeEditable`'s theme-styled boxes over a picture that still contains the text, replaced by the native converter for that slide.
 
 The `PptxRenderer` enum values stay forever, so stored presentations validate. A 'pptx-preview' request maps to native.
+
+Status in 0.16.0 (HD-6): retired by switch only. The switch `PPTX_PREVIEW_RETIRED` (hub `routes.ts`, on in 0.16.0 by
+the owner's answer of 2026-12-21, the track's recommendation after the deepen-2 gate: native at or above pptx-preview on
+every worship feature row, 99.9 % native class) maps a 'pptx-preview' request to native, keeping the enum; nothing is
+deleted (removing pptx-preview's code and dependency needs a separate owner sign-off). Off (the build constant, or
+`ORDO_PPTX_PREVIEW_RETIRED=off` for one hub, design/12), a request imports with pptx-preview as in 0.15.0.
 
 **Kept:**
 - the LibreOffice tools: the hub's bounded `sofficeToPdf` (`pptx/fallback.ts`, with the executable `tools.ts` found; M9: optional), `pdfToPngs` (gains page ranges and 288 dpi), `fitPage`, `addReadyImage`, used for fallbacks, art, references and metafiles; the unbounded `pptxToPdf` moved to the fidelity harness in M9 (`tools/pptx-fidelity/src/libreoffice.ts`), its only user;

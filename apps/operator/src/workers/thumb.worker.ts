@@ -7,6 +7,7 @@ import {
   drawSlide2D,
   fillColor,
   installFontEnv,
+  rasterProps,
   withFontScope,
 } from '@ordo/renderer';
 import { glyphPaintersWanted } from '@ordo/renderer/text/painterLoaders.ts';
@@ -14,6 +15,7 @@ import { glyphPaintersWanted } from '@ordo/renderer/text/painterLoaders.ts';
 import { jobSlides, prepareSlides } from '../../../output/src/prepare/index.ts';
 import '../../../output/src/prepare/tables.ts';
 import { setGeometryUnits } from '../../../output/src/prepare/units.ts';
+import { type PropsSample, samplePropsModel } from '../lib/lookPropsSample.ts';
 import { createScopedFaces } from '../lib/scopedFaces.ts';
 
 /** Thumbnail worker (design/15): the shared 2D rasterizer on an OffscreenCanvas; the main thread never rasterizes. */
@@ -35,6 +37,11 @@ export type ThumbJob = {
   nextSlide?: Slide;
   /** The presentation whose deck-embedded faces draw the slide (B3; set when one of them is listed). */
   fontScope?: string;
+  /**
+   * 0.16.0 SO-5 (look previews with `LOOK_PROPS_ON`): draw the look's props layer over the slide at this sample
+   * instant (`lib/lookPropsSample.ts`). Absent (every ordinary thumbnail): drawn exactly as before.
+   */
+  props?: PropsSample;
 };
 export type ThumbFont = {
   family: string;
@@ -219,10 +226,31 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
       nextSlide: job.nextSlide,
     }),
   );
+  if (job.props && job.look) drawPropsOver(ctx, job.look, job.props, scale, (id) => bms.get(id));
   const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
     : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 }));
   return { blob, flat };
+}
+
+/**
+ * SO-5: the look's props as an output draws its props layer: rasterised on their own transparent layer (a logo fills
+ * the layer first) and drawn over the slide.
+ */
+function drawPropsOver(
+  ctx: OffscreenCanvasRenderingContext2D,
+  look: Look,
+  sample: PropsSample,
+  scale: number,
+  images: (id: string) => ImageBitmap | undefined,
+): void {
+  const model = samplePropsModel(look, sample);
+  if (model.empty) return;
+  const layer = new OffscreenCanvas(ctx.canvas.width, ctx.canvas.height);
+  const lctx = layer.getContext('2d');
+  if (!lctx) return;
+  rasterProps(lctx, model, scale, images, { r: 0, g: 0, b: 0, a: 0 });
+  ctx.drawImage(layer, 0, 0);
 }
 
 startHeartbeat(scope);

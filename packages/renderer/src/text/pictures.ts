@@ -4,6 +4,7 @@ import { digest } from '../digest.ts';
 import { noteHeavyDraw } from '../effects.ts';
 import { spriteCache } from '../spritecache.ts';
 import type { PaintPlan } from './paint.ts';
+import { glyphPaintersGeneration } from './painterLoaders.ts';
 import type { FontEnv } from './types.ts';
 
 /*
@@ -28,7 +29,8 @@ import type { FontEnv } from './types.ts';
  *   clips are not invariant under a whole-pixel translation, so against the direct draw at the object's own place a
  *   few slice-seam pixels differ (at most 0.05 % of the ink, all 40 warps).
  * - **Where** (`paintedBounds`): the paint run once on a context that draws nothing and bounds what each call would
- *   paint, on the device (glyph ink from `measureText`, grown by its outline and `INK_PAD_EM`; paths' points; clips;
+ *   paint, on the device (glyph ink from `measureText`, grown by its outline and `INK_PAD_EM`; paths' points, a
+ *   stroked path's grown as a stroked text's; clips;
  *   shadows by their offset and three blur radii). A call it does not know leaves the object unpictured (drawn
  *   directly).
  * - **Key**: a digest of what the object draws (its fields but id, origin and lock), the plan's font strings and the
@@ -240,16 +242,28 @@ const TEXT_STATE = [
   'textBaseline',
 ];
 
+/** `p` cut to `clip`. */
+function cut(p: Bounds, clip: Bounds): Bounds {
+  return {
+    x0: Math.max(p.x0, clip.x0),
+    y0: Math.max(p.y0, clip.y0),
+    x1: Math.min(p.x1, clip.x1),
+    y1: Math.min(p.y1, clip.y1),
+  };
+}
+
 /**
  * Where `paint` would draw on a canvas of `canvas`'s size (none: anywhere) under the device transform `t`, in device
  * px (whole px, cut to the canvas, grown by `AA_PX`): null when it draws nothing there, undefined when a call is not known (the
- * caller then draws directly). `measure` measures text (its font and text state are set, then restored).
+ * caller then draws directly). `measure` measures text (its font and text state are set, then restored). `parts`, when
+ * given, collects each call's device rect (its shape's, cut to the clip: no shadow, not cut to the canvas, unpadded).
  */
 export function paintedBounds(
   measure: Ctx2D,
   t: { a: number; b: number; c: number; d: number; e: number; f: number },
   canvas: { width: number; height: number } | undefined,
   paint: (c: Ctx2D) => void,
+  parts?: Bounds[],
 ): Bounds | null | undefined {
   let m = [t.a, t.b, t.c, t.d, t.e, t.f];
   // The context: the state as plain fields (read and assigned by the drawers directly) and the calls it bounds.
@@ -282,23 +296,18 @@ export function paintedBounds(
   const add = (b: Bounds, pad = 0) => {
     if (!(b.x1 >= b.x0) || !(b.y1 >= b.y0)) return;
     const r = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-    const parts = state.shadowOnly ? [] : [r];
+    // Only its shadow stays where only the shadow is drawn (stroke.ts `shadowAlone`): no part, no reach of its own.
+    if (!state.shadowOnly) parts?.push(clip ? cut(r, clip) : r);
+    const reach = state.shadowOnly ? [] : [r];
     const blur = Number(state.shadowBlur) || 0;
     const ox = Number(state.shadowOffsetX) || 0;
     const oy = Number(state.shadowOffsetY) || 0;
     if (blur > 0 || ox || oy) {
       const k = 1.5 * blur + 1;
-      parts.push({ x0: r.x0 + ox - k, y0: r.y0 + oy - k, x1: r.x1 + ox + k, y1: r.y1 + oy + k });
+      reach.push({ x0: r.x0 + ox - k, y0: r.y0 + oy - k, x1: r.x1 + ox + k, y1: r.y1 + oy + k });
     }
-    for (const p of parts) {
-      const q = clip
-        ? {
-            x0: Math.max(p.x0, clip.x0),
-            y0: Math.max(p.y0, clip.y0),
-            x1: Math.min(p.x1, clip.x1),
-            y1: Math.min(p.y1, clip.y1),
-          }
-        : p;
+    for (const p of reach) {
+      const q = clip ? cut(p, clip) : p;
       if (!(q.x1 > q.x0) || !(q.y1 > q.y0)) continue;
       out.x0 = Math.min(out.x0, q.x0);
       out.y0 = Math.min(out.y0, q.y0);
@@ -335,7 +344,9 @@ export function paintedBounds(
     if (!tm) {
       for (const k of TEXT_STATE) {
         const v = state[k as keyof typeof state];
-        if (k in r && r[k] !== v) r[k] = v;
+        // A field the paint never set (word spacing, kerning) is left as it is: assigning undefined is ignored by the
+        // context, but costs a failed parse each time.
+        if (v !== undefined && k in r && r[k] !== v) r[k] = v;
       }
       tm = measure.measureText(s);
       if (metrics.size < 4096) metrics.set(at, tm);
@@ -391,6 +402,10 @@ export function paintedBounds(
     lineTo: (x: number, y: number) => grow(path, x, y),
     rect: (x: number, y: number, w: number, h: number) => quad(path, x, y, x + w, y + h),
     fill: () => add(path),
+    // Judge-pilot fix 1 (0.16.0): a stroked path (only a bent text's outline pass drawn from its glyph outlines,
+    // warp-core.ts `drawOutline`, `WARP_OUTLINE_ON`, strokes one) reaches past its points as stroked text does. Before,
+    // the call threw inside the warp painter, which then bounded that run's outline flat, and the picture cut it.
+    stroke: () => add(path, strokePad()),
     clip: () => {
       const p = { ...path };
       clip = clip
@@ -533,7 +548,10 @@ function pictureOf(
   const ox = Math.floor(t.e);
   const oy = Math.floor(t.f);
   if (!Number.isFinite(ox) || !Number.isFinite(oy)) return early;
-  const base = `${drawnKey(o, plan, env)}${variant}|${scale}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e - ox} ${t.f - oy}`;
+  // The glyph painters' generation (judge-40 check gochk-2): a picture one registered painter made never serves another
+  // (a test or the fx-combos harness registers one a switch setting; an outlined slant text is pictured too, and the
+  // outline painter, C3 X2b, takes its line box from the glyphs' boxes). One painter a realm in a build: one value.
+  const base = `${drawnKey(o, plan, env)}${variant}|p${glyphPaintersGeneration()}|${scale}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e - ox} ${t.f - oy}`;
   // The bounds (relative to the whole-pixel origin) are the costly part of a key: memoised by what fixes them.
   let b = boundsMemo.get(base);
   const keyOf = (r: Bounds) => `${base}|${r.x0} ${r.y0} ${r.x1 - r.x0} ${r.y1 - r.y0}`;

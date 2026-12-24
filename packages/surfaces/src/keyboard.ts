@@ -1,4 +1,4 @@
-import type { KeyMap } from '@ordo/domain';
+import type { ActionId, KeyMap } from '@ordo/domain';
 import type { Dispatch } from './types.ts';
 
 type ComboEvent = Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
@@ -48,6 +48,11 @@ export type KeyboardOptions = {
    */
   blocked?: () => boolean;
   /**
+   * 0.16.0 SO-3: asked for a key the keymap does not map (hot keys of the live item); its action is dispatched
+   * like a mapped one. Never asked for a text input, a dialog or while blocked.
+   */
+  fallback?: (combo: string) => { id: ActionId; arg?: number | string } | null;
+  /**
    * Whether a service is live (default: always). While one is, only a field one types in keeps its keys: a
    * checkbox, radio or slider that has the focus because it was just clicked does not, so Space after ticking
    * "Click = GO" is still GO and the arrows after the Size slider still step (the control keeps its value: the key's
@@ -88,11 +93,13 @@ export class KeyboardDriver {
   private map: KeyMap;
   private dispatch: Dispatch;
   private blocked?: () => boolean;
+  private fallback?: KeyboardOptions['fallback'];
   private live?: () => boolean;
   constructor(map: KeyMap, dispatch: Dispatch, opts: KeyboardOptions = {}) {
     this.map = map;
     this.dispatch = dispatch;
     this.blocked = opts.blocked;
+    this.fallback = opts.fallback;
     this.live = opts.live;
     this.now = opts.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
     this.repeatIntervalMs = opts.repeatIntervalMs ?? KEY_REPEAT_INTERVAL_MS;
@@ -121,7 +128,7 @@ export class KeyboardDriver {
     if (t && (keysOff || keepsKeys(t, this.live?.() ?? true))) return;
     if (isModifierOnly(e)) return;
     const combo = normalizeCombo(e);
-    const a = this.map[combo];
+    const a = this.map[combo] ?? (e.repeat ? undefined : this.fallback?.(combo));
     if (!a) return;
     if (e.repeat) {
       if (!REPEATABLE.test(e.code)) {

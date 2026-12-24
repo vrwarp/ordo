@@ -14,10 +14,12 @@
  *   `convertDeck` does not read.
  */
 import type { ConvertResult, SlideRef } from '@ordo/pptx-scene';
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { readNotes } from '@ordo/pptx-scene/notes.ts';
 import { MAX_XML_PART_BYTES, type Package, relType } from '@ordo/pptx-scene/opc.ts';
-import { extensionOf, METAFILE_EXTENSIONS } from '@ordo/pptx-scene/picture.ts';
+import { extensionOf, METAFILE_EXTENSIONS, svgBlipId } from '@ordo/pptx-scene/picture.ts';
 import { readSlideTransition, showLoops } from '@ordo/pptx-scene/transition.ts';
+import type { XNode } from '@ordo/pptx-scene/xml.ts';
 
 const MiB = 1024 * 1024;
 
@@ -56,7 +58,8 @@ export const MAX_METAFILES_PER_SLIDE = 50;
 /** What the first `pptx-scene` call (or the client parse) reads for the whole deck (`scanDeck`). */
 export type SceneScan = {
   /**
-   * Picture parts (image relationships, metafiles and SVG left out) of the listed slides, their layouts,
+   * Picture parts (image relationships, metafiles and SVG left out, but the SVG of a blip without a raster, 0.16.0
+   * N6) of the listed slides, their layouts,
    * masters and themes: what the job spills and prepares. Stored part names, at most
    * `PPTX_IMPORT_LIMITS.pictures`.
    */
@@ -107,7 +110,11 @@ export const CLIP_CANDIDATES = 4 * PPTX_IMPORT_LIMITS.clips + 1_000;
  * posters), at most `PPTX_IMPORT_LIMITS.clips`: those a `p14:media` or video relationship names first, then
  * sounds (transition and animation sounds are sound relationships too, and are usually not imported).
  */
-export function clipParts(pkg: Package, listed: readonly SlideRef[]): { clips: string[]; over: number } {
+export function clipParts(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  max: number = PPTX_IMPORT_LIMITS.clips,
+): { clips: string[]; over: number } {
   const best = new Map<string, number>();
   for (const ref of listed)
     for (const r of pkg.rels(ref.part)) {
@@ -121,12 +128,40 @@ export function clipParts(pkg: Package, listed: readonly SlideRef[]): { clips: s
       if (was === undefined || rank < was) best.set(stored, rank);
     }
   const ranked = [...best].sort((a, b) => a[1] - b[1]).map(([part]) => part);
-  const max = PPTX_IMPORT_LIMITS.clips;
   return { clips: ranked.slice(0, max), over: Math.max(0, ranked.length - max) };
 }
 
-/** What the import needs of the whole deck before its batches (see the module comment). */
-export function scanDeck(pkg: Package, listed: readonly SlideRef[]): SceneScan {
+/** The image relationships of a deck's parts by kind, read once per part (layouts and masters are shared). */
+type ImageIndex = (part: string, drawings?: boolean) => Images;
+
+/**
+ * 0.16.0 N6 (`SVG_BLIP_ON`): the relationship ids of the SVG parts a part draws, those of its blips that name no raster
+ * (only an `asvg:svgBlip`, as `picture.ts` `readBlipFill` reads them). Read only for a part relating an SVG.
+ */
+function svgOnlyIds(pkg: Package, part: string): Set<string> {
+  const out = new Set<string>();
+  let root: XNode | undefined;
+  try {
+    root = pkg.xml(part);
+  } catch {
+    return out; // the parse says what is wrong with the part
+  }
+  const stack: XNode[] = root ? [root] : [];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if (n.name === 'a:blip') {
+      if (n.attrs['r:embed'] === undefined && n.attrs['r:link'] === undefined) {
+        const id = svgBlipId(n);
+        if (id) out.add(id);
+      }
+      continue;
+    }
+    for (const c of n.children) stack.push(c);
+  }
+  return out;
+}
+
+function imageIndex(pkg: Package, svgBlip: boolean = SVG_BLIP_ON): ImageIndex {
   const images = new Map<string, Images>();
   /**
    * The image relationships of one part, by kind (cached: layouts and masters are shared), with those of the
@@ -136,6 +171,7 @@ export function scanDeck(pkg: Package, listed: readonly SlideRef[]): SceneScan {
     let v = images.get(part);
     if (v) return v;
     v = { pictures: [], metafiles: [] };
+    let svgOnly: Set<string> | undefined;
     for (const r of pkg.rels(part)) {
       if (drawings && !r.external && relType(r.type) === 'diagramDrawing' && pkg.has(r.target)) {
         const d = imagesOf(pkg.find(r.target) ?? r.target, false);
@@ -147,46 +183,95 @@ export function scanDeck(pkg: Package, listed: readonly SlideRef[]): SceneScan {
       const stored = pkg.find(r.target) ?? r.target;
       const ext = extensionOf(stored);
       if (METAFILE_EXTENSIONS.has(ext)) v.metafiles.push(stored);
-      // Raw SVG is never used: the blip's PNG fallback is its own relationship (design/27 §4).
+      // Raw SVG is used only by a blip without a raster (0.16.0 N6): else the blip's PNG fallback is its own
+      // relationship (design/27 §4).
       else if (ext !== 'svg') v.pictures.push(stored);
+      else if (svgBlip && (svgOnly ??= svgOnlyIds(pkg, part)).has(r.id)) v.pictures.push(stored);
     }
     images.set(part, v);
     return v;
   };
-  const max = PPTX_IMPORT_LIMITS.pictures;
+  return imagesOf;
+}
+
+/** A listed slide's part with its layout, master and theme (each undefined when the deck names none). */
+function slideChain(
+  pkg: Package,
+  ref: SlideRef,
+): [string, string | undefined, string | undefined, string | undefined] {
+  const layout = pkg.relOfType(ref.part, 'slideLayout')?.target;
+  const master = layout === undefined ? undefined : pkg.relOfType(layout, 'slideMaster')?.target;
+  const theme = master === undefined ? undefined : pkg.relOfType(master, 'theme')?.target;
+  return [ref.part, layout, master, theme];
+}
+
+/**
+ * The picture parts (`SceneScan.pictures`) of the listed slides, their layouts, masters and themes, in the order the
+ * slides first use them: at most `max` (never above `PPTX_IMPORT_LIMITS.pictures`), the rest counted in `over`. It is
+ * what `scanDeck` extracts; 0.16.0 HD-4 also reads it for the parts of a split deck before the one a run imports, to
+ * know what of the import's budget they take.
+ */
+export function listedPictures(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  max: number = PPTX_IMPORT_LIMITS.pictures,
+  imagesOf: ImageIndex = imageIndex(pkg),
+): { pictures: string[]; over: number } {
+  const cap = Math.max(0, Math.min(max, PPTX_IMPORT_LIMITS.pictures));
   const pictures = new Set<string>();
   let picturesOver = 0;
   const over = new Set<string>();
-  const metafiles: [number, string[]][] = [];
-  const notes: [number, string][] = [];
-  for (const ref of listed) {
-    const layout = pkg.relOfType(ref.part, 'slideLayout')?.target;
-    const master = layout === undefined ? undefined : pkg.relOfType(layout, 'slideMaster')?.target;
-    const theme = master === undefined ? undefined : pkg.relOfType(master, 'theme')?.target;
-    const shown = new Set<string>();
-    for (const part of [ref.part, layout, master, theme]) {
+  for (const ref of listed)
+    for (const part of slideChain(pkg, ref)) {
       if (part === undefined) continue;
-      const own = imagesOf(part);
-      for (const p of own.pictures) {
+      for (const p of imagesOf(part).pictures) {
         if (pictures.has(p) || over.has(p)) continue;
-        if (pictures.size < max) pictures.add(p);
-        else if (over.size < max) {
+        if (pictures.size < cap) pictures.add(p);
+        else if (over.size < PPTX_IMPORT_LIMITS.pictures) {
           over.add(p);
           picturesOver++;
         } else picturesOver++;
       }
+    }
+  return { pictures: [...pictures], over: picturesOver };
+}
+
+/**
+ * What the import needs of the whole deck before its batches (see the module comment). `limits` (0.16.0 HD-4, one part
+ * of a split deck): what the parts before it left of the import's picture and clip counts; never above them.
+ */
+export function scanDeck(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  limits: { pictures?: number; clips?: number } = {},
+  opts: { svgBlip?: boolean } = {},
+): SceneScan {
+  const imagesOf = imageIndex(pkg, opts.svgBlip ?? SVG_BLIP_ON);
+  const pics = listedPictures(pkg, listed, limits.pictures ?? PPTX_IMPORT_LIMITS.pictures, imagesOf);
+  const metafiles: [number, string[]][] = [];
+  const notes: [number, string][] = [];
+  for (const ref of listed) {
+    const chain = slideChain(pkg, ref);
+    const theme = chain[3];
+    const shown = new Set<string>();
+    for (const part of chain) {
+      if (part === undefined) continue;
       // Theme parts hold no drawn shape: their metafiles are fills the parser does not draw either.
       if (part !== theme)
-        for (const m of own.metafiles) if (shown.size < MAX_METAFILES_PER_SLIDE) shown.add(m);
+        for (const m of imagesOf(part).metafiles) if (shown.size < MAX_METAFILES_PER_SLIDE) shown.add(m);
     }
     if (shown.size) metafiles.push([ref.index, [...shown]]);
     const text = readNotes(pkg, ref.part);
     if (text) notes.push([ref.index, text]);
   }
-  const clips = clipParts(pkg, listed);
+  const clips = clipParts(
+    pkg,
+    listed,
+    Math.max(0, Math.min(limits.clips ?? PPTX_IMPORT_LIMITS.clips, PPTX_IMPORT_LIMITS.clips)),
+  );
   return {
-    pictures: [...pictures],
-    picturesOver,
+    pictures: pics.pictures,
+    picturesOver: pics.over,
     metafiles,
     notes,
     loop: showLoops(pkg),

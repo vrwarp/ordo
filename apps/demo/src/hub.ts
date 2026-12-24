@@ -33,6 +33,7 @@ import {
   remapMediaIds,
   zipSource,
 } from '@ordo/importers';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { initialState } from '@ordo/live-state';
 import { pro7FontReport } from '../../hub/src/pro7Fonts.ts';
 import { clearAll, deleteFile, getDoc, getFile, putDoc, putFile } from './store.ts';
@@ -592,9 +593,9 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
 /**
  * The deck's scene: the one the operator's import worker sent (`clientScene`) when it is of this converter,
  * its stored fields and parsed without LibreOffice (the demo has none), else parsed here. A scene that is not
- * readable is never used.
+ * readable is never used. Never a split hand-over (HD-4): the demo has no split-part import.
  */
-async function demoParse(
+export async function demoParse(
   file: File,
   sent: FormDataEntryValue | null,
   extendBackgrounds: boolean,
@@ -608,7 +609,8 @@ async function demoParse(
       // not a usable scene: parsed here
     }
   }
-  const parse = await parsePptxScene(file, { extendBackgrounds, libreoffice: false });
+  // HD-4: the demo has no split-part import, so a deck over 2,000 slides imports its first 2,000 (0.15.0's import).
+  const parse = await parsePptxScene(file, { extendBackgrounds, libreoffice: false, split: false });
   return { scene: parse.scene, zip: parse.zip, fromClient: false };
 }
 
@@ -927,7 +929,7 @@ export async function handle(req: Request): Promise<Res> {
                 number: i + 1,
                 kind: sl.pptx ? 'native' : 'other',
                 action: 'regenerate',
-                userObjects: sl.objects.filter((o) => !o.origin).length,
+                userObjects: sl.objects.filter((o) => !importedObject(o)).length,
               })),
             ),
           });

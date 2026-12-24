@@ -10,6 +10,8 @@ import {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
+import { TOOLS_018_OFF } from '../src/views/editor/editorTools018.ts';
 import {
   applyTableBorders,
   distributeTableCols,
@@ -370,8 +372,13 @@ describe('spreadsheet clipboard paste, keyboard range ops & UI rendering', () =>
     expect(barHtml).toContain('aria-label="Borders"');
     expect(barHtml).toContain('>Merge</button>');
 
+    // The 0.15.0 section (0.18 TABLE_PANEL_ON / TABLE_MENUS_ON off; the revised one: tableTools018.test.ts).
     const panelHtml = renderToStaticMarkup(
-      createElement(ObjectPanel, { o: currentTable(tbl.id), readOnly: false }),
+      createElement(
+        EditorToolsContext.Provider,
+        { value: toolsOf(TOOLS_018_OFF) },
+        createElement(ObjectPanel, { o: currentTable(tbl.id), readOnly: false }),
+      ),
     );
     expect(panelHtml).toContain('aria-label="Horizontal alignment"');
     expect(panelHtml).toContain('aria-label="Vertical alignment"');

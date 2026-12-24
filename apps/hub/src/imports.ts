@@ -172,6 +172,8 @@ export class ImportService {
     log: Logger,
     locked: (presentationId: string) => boolean,
     disk?: Pick<DiskFloor, 'assertRoom'>,
+    /** 0.16.0 HD-5: a service is live or in its grace (`JobPacing.holding`). */
+    holding?: () => boolean,
   ) {
     this.lib = lib;
     this.store = store;
@@ -193,6 +195,7 @@ export class ImportService {
       cfg,
       log,
       locked,
+      ...(holding ? { holding } : {}),
       tools: this.tools,
       systemFaces: this.systemFaces,
       // Q53: the picture step asks the free-space floor before each picture it stores.

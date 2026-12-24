@@ -742,7 +742,169 @@ switch on is served by a build with it off.
 `WARP_OUTLINE_ON` stays off in 0.15.0 by owner decision (2026-12-18): turning it on moves two measured text bounds by
 1 px (`textInflate` 12 vs 11, `textStop` 31 vs 30). It is a named follow-up (B3a-c2: recover them by a real line-box or
 rasterisation fix, or the owner revisits the 1 px re-baseline then); do not turn it on without that. Off, warped text
-keys and draws as in 0.14.0.
+keys and draws as in 0.14.0. 0.16.0 tried B3a-c2 (owner 2026-12-19: on only if all six presets meet their bounds
+unchanged) and keeps it off: the product's rule still gives Inflate 12 (bound 11) and Stop 31 (bound 30); an
+experimental "inner" line-box rule met all six bounds but moved 47 of 105 ink boxes the wrong way, by up to 4 px, and
+was rejected. Judging it against PowerPoint's own pictures is a 0.17.0 follow-up (ADR 0020).
+
+### 0.16.0 switches
+
+Each 0.16.0 behaviour has its own compile-time switch, read as an injected default and tested both ways (a test
+never edits one). With every switch below at its off value the app behaves as 0.15.0. Where a switch changes what an
+output or the operator does at run time, a per-window URL override gives its off path on one build, so a measurement
+compares on and off without a second build.
+
+| switch                     | where                                                               | track | value   | off (0.15.0)                                                         |
+| -------------------------- | ------------------------------------------------------------------- | ----- | ------- | -------------------------------------------------------------------- |
+| `STANDIN_CPU_CANVAS_ON`    | output `standin-canvas.ts` (asset worker)                           | SS    | on      | the stand-in on a GPU-backed canvas (also `?standin=gpu`)            |
+| `JUMP_STANDIN_ON`          | output `jump-standin.ts` (asset worker)                             | SS    | **off** | a GO to a cold cue draws once, whole (also `?jump=whole`)            |
+| `FLIP_TIMER_ON`            | output `flip-timer.ts` (render worker frame loop)                   | SS    | on      | frames only on rAF (also `?flip=raf`)                                |
+| `CHARTS_AHEAD_ON`          | renderer `chart/warm.ts` (asset worker warm steps)                  | SS    | on      | charts laid out and painted in the draw turn (also `?charts=inturn`) |
+| `FRAMES_OVER_NOTICE_ON`    | domain `framesOverNotice.ts` (output health + operator `health.ts`) | SS    | on      | no framesOver fields, no W46 line in the top bar                     |
+| `VENUE_POLL_BACKOFF_ON`    | operator `lib/venueLive.ts`                                         | RB    | on      | the venue summary polled every 8 s, also while unreachable           |
+| `LIVE_STALE_MARK_ON`       | operator `lib/venueLive.ts` (`views/Nav.tsx` chip)                  | RB    | on      | no stale mark on the iPad's Live now chip                            |
+| `CUES_IN_WORKER_ON`        | hub `golive-worker.ts`                                              | RB    | on      | the cue list serialised and hashed on the live loop                  |
+| `HELLO_PACING_ON`          | hub `hello-pacing.ts` (`ws.ts`)                                     | RB    | on      | every hello's state sent in its own turn                             |
+| `BENCH_PAGE_ON`            | hub `benchPage.ts` (`ORDO_BENCH_PAGE=on` per hub)                   | RB    | on      | no bench route, no bench assets served, no Diagnostics link          |
+| `GPU_LOSS_FRESH_CANVAS_ON` | renderer `engine.ts` (render worker)                                | RB    | on      | a lost device rebuilt on the same canvas (black after a GPU crash)   |
+| `HOLD_CPU_CANVAS_ON`       | output `hold-canvas.ts` (main thread)                               | RB    | on      | the hold copy on a GPU-backed canvas (blank after a GPU crash)       |
+| `GPU_FENCE_ON`             | renderer `gpu-fence.ts` (Canvas 2D compositor)                      | MEM   | on      | every Canvas 2D frame drawn, GPU queue unbounded (arm N growth)      |
+| `GPU_UPLOAD_ON`            | renderer `gpu-upload.ts` (render worker)                            | MEM   | on      | pictures drawn from memory, kept in the 2D image cache               |
+
+`JUMP_STANDIN_ON` ships off in 0.16.0 (owner 2026-12-20, "wait": a GO to a cold cue waits for the full slide, as
+0.15.0); its code stays, and a test-mode window turns it on with `?jump=standin` (refused outside test mode), which the
+asset-lanes browser test and the chaos-output stand-in spec use.
+
+`GPU_FENCE_ON` and `GPU_UPLOAD_ON` (close-016, owner 2026-12-22T02:09Z "the leak still needs to be fixed") bound what
+a Canvas 2D output queues on its GPU: the fence holds idle and fade frames while the GPU still runs the last drawn
+frame (never past 250 ms, never a frame that flips a layer or the cue marker: owner 2026-12-23T02:38Z "Draw GO frames
+at once"), and each arriving picture is copied once into a GPU image so the 2D context's image cache does not keep it.
+The uploader's WebGL canvas is made once at the size the window's full pictures arrive at (the window's own size up to
+1920 wide, 1920 wide beyond it, the stand-ins' rule) and is never resized: a picture of any other size (a strip over a
+video, a sprite) is not copied and is held as it came, as in 0.15.0 (close-016 r14: a resize waited 1.1-2.1 s on the
+GPU process while a video played, past the render worker's 3 s heartbeat, so a Canvas 2D window never showed a
+video-background slide). Off, neither the fence nor the copies exist and Canvas 2D draws as in 0.15.0 (unit tests pin
+both ways; WebGPU outputs are not affected). Evidence (ADR 0020), arm N 1080 against the 680 MB ceiling: 1075-1414 MB
+before the fix; after the GO-frame change and before the uploader rule 595.7-685.3 MB without LibreOffice (12 runs, 2
+over the ceiling) and 608.9-664.1 MB with it (5 runs); with the uploader rule (6242e178) 592.5-613.0 MB without (11
+runs) and 594.9-619.2 MB with it (9 runs; a tenth ended on the O11 warm beat check, 162.4 ms), 0 of 222 GOs lost each,
+margin 60.8-87.5 MB. With both off the GPU process grew 134 to 2659 MB in one run. Arm N 3840 stays over its 950 MB
+ceiling (known limit, owner 2026-12-22T15:24Z): 1197.4-1280.9 MB, 6-78 of 222 GOs late or unseen.
+
+### 0.16.0 editor switches (roadmap 0.18: tables, charts, selection, grouping)
+
+The same rules as the 0.15.0 switches: each a compile-time constant read as an injected default, tested both ways;
+with every one off the editor is 0.15.0's. The operator ones are in `views/editor/editorTools018.ts` (fields of
+`EditorTools`, `toolsOf`); `PROGRESS_LOOK_ON` changes pixels, so it is in `@ordo/domain` and the hub's key rows follow it
+(`chartShadow` in `sigMarks`, ADR 0006 compat row).
+
+| switch                   | where                                     | value | off (0.15.0)                                                |
+| ------------------------ | ----------------------------------------- | ----- | ----------------------------------------------------------- |
+| `MARQUEE_ON`             | operator `views/editor/editorTools018.ts` | on    | a press on empty space only clears the selection            |
+| `SELECT_ALL_ON`          | operator `views/editor/editorTools018.ts` | on    | Ctrl/Cmd+A does nothing on the canvas                       |
+| `GROUP_CMD_ON`           | operator `views/editor/editorTools018.ts` | on    | no Group command; 0.15.0 group wording                      |
+| `GROUP_INSIDE_ON`        | operator `views/editor/editorTools018.ts` | on    | no click-again, Escape clears, no dashed group outline      |
+| `GROUP_SCALE_ON`         | operator `views/editor/editorTools018.ts` | on    | a group's resize scales boxes only, side handles shown      |
+| `TABLE_MENUS_ON`         | operator `views/editor/editorTools018.ts` | on    | Rows & columns menu; Split and Distribute always shown      |
+| `TABLE_HANDLES_ON`       | operator `views/editor/editorTools018.ts` | on    | `⠿` rails, mouse only                                       |
+| `TABLE_TAB_ROW_ON`       | operator `views/editor/editorTools018.ts` | on    | Tab past the last selected cell leaves the canvas           |
+| `TABLE_PANEL_ON`         | operator `views/editor/editorTools018.ts` | on    | 0.15.0 Table section                                        |
+| `CHART_DOCK_ON`          | operator `views/editor/editorTools018.ts` | on    | the chart data floats over the canvas (full sheet on touch) |
+| `PROGRESS_CHART_ONLY_ON` | operator `views/editor/editorTools018.ts` | on    | both Progress paths in Insert (shape bar and chart)         |
+| `PROGRESS_LOOK_ON`       | domain `progressLook.ts`                  | on    | a chart shape's own shadow is not drawn                     |
+
+- **Selection** (`MARQUEE_ON`, `SELECT_ALL_ON`): a drag from empty space (the slide's backdrop counts as empty) draws a
+  dashed box; the release selects every object wholly inside it (`marqueeSelection`: drawn bounds, a table at its grown
+  height; a group only when all of it is inside; a locked object alone and the backdrop are skipped); Shift adds. A
+  press without a drag clears, as before; a second finger or Escape cancels. Under a finger the same one-finger drag
+  (10 px threshold): the canvas never scrolls (`overflow: hidden; touch-action: none`), so nothing clashes; a drag that
+  starts on an object still moves it. Ctrl/Cmd+A on the canvas selects all (`selectAllIds`, same skip rules); in a
+  field it is the field's.
+- **Group** (`GROUP_CMD_ON`): Group on the floating bar, the multi-selection's right-click menu and the More menu, and
+  Ctrl/Cmd+G, for two units or more (a unit: a group or a single object); Ctrl/Cmd+Shift+G ungroups a whole group or
+  takes a member selected alone out of it. Stored flat as imported groups are: one fresh `origin.group` number on every
+  member (`src: 'ordo'` for an object with no origin; an imported origin keeps its shapeId, ph and role), the members
+  gathered into one block at the topmost member's place. No schema change. The panel reads "Group of N" (with "(from
+  PowerPoint)" when every member is imported), "N objects selected" for a temporary multi-selection, and "Inside a
+  group of N" for a member selected alone. With the multi-selection panel (`MULTI_PANEL_ON`, ed1 EO-5) the same
+  command is the panel's Group action (`groupSelectionAction.tsx`, through `registerSelectionAction`): Group for two
+  units or more, Ungroup for exactly one whole group, as the floating bar offers for that selection (`groupCommandFor`);
+  nothing without `GROUP_CMD_ON` or while read-only; one undo step.
+- **Inside a group** (`GROUP_INSIDE_ON`): a click on a member of the selected group (no drag, no modifier) selects that
+  member alone; a double-click on a text member types into it (the first click narrows, the double-click edits);
+  Escape goes up a level (member to group, group to nothing); a member selected alone shows its group's box dashed.
+- **Group resize** (`GROUP_SCALE_ON`): a whole group resizes from its corners only, keeping its aspect, and its
+  content scales with it (`ops/groupScale.ts`: font sizes to 1 px and never below 12 px, insets, outline and stroke
+  widths, shadows, glows, soft edges, radii, table cell text and lines, chart texts and lines; imported groups too,
+  owner 2026-12-19). A temporary multi-selection keeps the free resize of boxes only. The panel's W/H fields on a whole
+  group do the same: the side typed leads, the other keeps the group's aspect, and the content scales (`GroupPanel.tsx`
+  `selectionBoxWrite`, `setSelectionBox` with `scaleContent`), with a note under the fields; on a temporary
+  multi-selection they resize the boxes only, as before.
+
+### 0.16.0 switches (imp: service order and heavy decks)
+
+Each flip was decided at release close (owner 2026-12-21, the tracks' recommendations): `PLAYLIST_HEADERS_ON`,
+`ITEM_MEDIA_ON`, `PRO7_KEEP_ON`, `LOOK_PROPS_ON` and `PPTX_SPLIT_ON` ship on in 0.16.0 (with `STAGE_RTL_ON`, design/16);
+`HOTKEYS_ON` and `FINISH_LATER_ON` stay off. Off, the operator is 0.15.0's (each reader tested with its switch
+injected off). The look rows (`e2e/item-media.spec.ts`, `e2e/look-props.spec.ts`) run on the plain build; the TEST-ONLY
+build override that turned these two on for them before the close (`ORDO_E2E_SWITCHES`) is gone.
+
+- `PLAYLIST_HEADERS_ON` (domain `serviceOrder.ts`): "Add header" in the playlist editor. A stored header always shows as a
+  divider row (no number, no Skip entry) in the playlist editor, the live playlist pane, the slide grid and the compact
+  plan. Its title is renamed in place (double-click the title in the playlist editor; Enter or leaving keeps it, Escape
+  does not; not while the playlist is locked) or in its settings (title, one of five colours, a note). Headers are not
+  items: the shown numbers, `goToItem`, the readiness check ("Playlist is empty" for a playlist of headers only) and the
+  compact plan's item count leave them out.
+- `ITEM_MEDIA_ON`: an item's "Show media" checkbox and a look's "item media" sub-toggle (lower-third looks).
+- `PRO7_KEEP_ON` / `HOTKEYS_ON`: ProPresenter slide labels, hot keys and group colours are kept; the slide grid shows the
+  label and a section's own colour, the editor's slide panel shows the label and hot key read only, and a slide's hot key
+  acts during a service (mapped keys win; inputs and dialogs never reach it).
+- `LOOK_PROPS_ON`: look previews draw the look's props (clock, countdown "5:00", elapsed, a sample message when the look
+  shows messages, the venue logo when it shows the logo) over the slide at a fixed sample instant; the thumbnail key
+  carries the logo's picture, so a new logo re-renders the preview.
+- `PPTX_SPLIT_ON` / `FINISH_LATER_ON` (hub): the import card says design/29 W7 ("This file has 4,100 slides. ordo
+  imported it as 3 presentations: ...") when a deck over 2,000 slides is split, and W8 ("Slides 4 to 12 show only their
+  text for now; ordo finishes them when the hub is not busy (never during a service).") when its conversion time ran
+  out. W8 is critical, so it is the card's first line, as a banner (design/29 §1.10). A hub with the switches off sends
+  neither field, so the card is unchanged.
+
+### 0.16.0 switches (ed1: editor options and editor speed)
+
+Each item of the editor-options and editor-speed track has its own compile-time switch, read as an injected default
+(`toolsOf(...).options`, `useEditorOptions()`) and tested both ways; a test never edits one. With every switch below
+off the editor behaves as 0.15.0 (`toolsOf({ options: ALL_OPTIONS_OFF })` is 0.15.0's value exactly; the characterisation digests of
+`test/ObjectPanel.test.ts` and `test/objectBars.test.ts` stay green). An end-to-end spec turns them on for its own
+window with `?edopts=all` (or a comma list of names) on the operator page (`windowOptions`); `-name` in the list turns
+that switch off for the window (the off path of a switch shipped on, e.g. `?edopts=-editLayer`); no real window passes
+it.
+
+| switch                 | where                                    | item | value   | off (0.15.0)                                                        |
+| ---------------------- | ---------------------------------------- | ---- | ------- | ------------------------------------------------------------------- |
+| `SLIDER_FIELDS_ON`     | operator `views/editor/editorOptions.ts` | EO-1 | on      | number fields for rotation, opacity, corner radius, stroke width    |
+| `OPTIONS_PANEL_ON`     | operator `views/editor/editorOptions.ts` | EO-2 | on      | the 0.15.0 section list                                             |
+| `SHADOW_ANGLE_ON`      | operator `views/editor/editorOptions.ts` | EO-3 | on      | four direction chips                                                |
+| `THEME_RESET_ON`       | operator `views/editor/editorOptions.ts` | EO-4 | on      | slide-level Reset to theme only                                     |
+| `MULTI_PANEL_ON`       | operator `views/editor/editorOptions.ts` | EO-5 | on      | the selection box view only                                         |
+| `KIND_RULES_ON`        | operator `views/editor/editorOptions.ts` | EO-6 | on      | rotation on tables, glow/soft edge on lines, disabled locked fields |
+| `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts` | EO-7 | on      | clipped alpha field, cut tile label, no per-selection spacing/lang  |
+| `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts` | EO-8 | on      | separate Bend and contrast menus; WordArt in Insert                 |
+| `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts` | EO-9 | on      | paint pills as 0.15.0                                               |
+| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts` | EP-1 | on      | every edit redraws the whole objects layer                          |
+| `GRID_BATCH_ON`        | operator `views/editor/editorOptions.ts` | EP-2 | **off** | the chart grid writes the store once a keystroke                    |
+| `EDITOR_CSS_LAZY_ON`   | (removed in 0.16.0: no measured gain)    | EP-3 | removed | editor-tools CSS in the entry CSS (right after styles.css)          |
+| `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`             | EP-4 | on      | scratch canvases dropped without `width = 0`                        |
+
+0.16.0 ships EO-1 to EO-9 on (owner 2026-12-21: `OPTIONS_PANEL_ON` and `THEME_RESET_ON` after the six Look cuts, the
+others as the track recommended); `EDIT_LAYER_ON` ships on after its close-016 rebuild (owner 2026-12-21: on only if
+the slider's worst frame and frames over 16 ms are no worse than off and nothing else regresses, measured with every JS
+entry timed): no object changes layer any more, the objects layer draws a burst's other objects from two snapshots
+(`views/editor/editLayerDraw.ts`), drawn while idle for the selection. During a burst the split frame equals the whole
+draw only up to rounding at the edges of see-through, shadowed or turned snapshot objects (at most 10 levels measured);
+the settled stage is exact. The chart grid's batched writes (EP-2) are their own switch, `GRID_BATCH_ON`, off.
+`EDITOR_CSS_LAZY_ON` (the editor tools' CSS with the editor chunk, build env `ORDO_EDITOR_CSS_LAZY`) was removed in
+0.16.0 (no measured gain: 11 kB less entry CSS, the same bytes fetched before the editor opens since its chunk is
+prefetched at idle); `RELEASE_CANVASES_ON` ships on (same pixels, drawing digest re-recorded at version 1). Each
+flipped in a commit of its own; `?edopts=-name` is a window's off path.
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 
@@ -785,10 +947,14 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
 - **Canvas.** The canvas loads the renderer's table module with the first table on a slide (the editor's chunk
   holds no table code). A press on the table already selected alone selects the cell under it
   (`cellAtPoint`: `tablePoint` and `tableHit`); a double-click, or Enter, edits it, the caret where the click
-  landed (Enter: at its end); while a cell is edited, Tab and Shift+Tab go to the next or previous cell in
+  landed (Enter: at its end). A double-click (double-tap) on the canvas is two presses on it with no press elsewhere
+  on the page between them (`doublePress.ts`; Konva alone pairs any two clicks on one shape inside 400 ms, also
+  with a click on the panel between); while a cell is edited, Tab and Shift+Tab go to the next or previous cell in
   reading order (its text selected), and Tab in the last cell adds a row (`insertRow`, the last row's look, one
   undo step), as PowerPoint does. With a cell only selected (not edited), Tab and Shift+Tab select the next or
-  previous cell and add no row, and the arrow keys select the cell beside it as drawn (`cellBeside`: past a
+  previous cell and add no row (0.16.0, `TABLE_TAB_ROW_ON`: Tab in the last selected cell adds a row as typing does,
+  one undo step, and selects its first cell; Shift+Tab, a range, a locked or read-only table keep the rule below),
+  and the arrow keys select the cell beside it as drawn (`cellBeside`: past a
   merged cell's span; a right-to-left table's left is its next column; at an edge the cell stays selected);
   Tab past the last or first cell, and Tab with the whole table selected, are not the table's, so focus
   leaves the canvas (review of r2b sub-wave 1). A press on the selected table before the table module has
@@ -822,8 +988,22 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   six row and column ops as buttons, all 44 px under a finger (`.ed-cell-format`;
   `e2e/ipad/table-targets.spec.ts`). On a tablet a tap on the selected table selects the cell, and a
   double-tap opens the panel on its text; the section's hint then reads 'Tap a cell, then double-tap to
-  type.' ('Click a cell to edit its text (double-click on the slide).' with a mouse). Not built: merging and splitting cells, borders, column widths,
-  table styles.
+  type.' ('Click a cell to edit its text (double-click on the slide).' with a mouse). Merging and unmerging cells,
+  borders and column widths are built (the bar, the right-click menu and the section); table styles are not.
+- **0.16.0 table tools** (`TABLE_MENUS_ON`, `TABLE_HANDLES_ON`, `TABLE_PANEL_ON`): one command model
+  (`tableCommands.ts`) serves the bar, the right-click menu, the handles and the section: Insert ▾ (row above/below,
+  column left/right as drawn) and Delete ▾ (the selected rows, columns, or the table; never the last row or column),
+  and Merge, Unmerge (a merged cell) and Distribute rows/columns (a selection over 2+ rows/columns) only when they
+  apply. The rails show column letters and row numbers (A, B, ... AA; 1, 2, ...); a click selects the row or column
+  (Shift extends) and opens its menu; they and the edge add buttons show under a finger too, 44 px, outside the table
+  box; a finger held on a handle for the long press (300 ms, as a list's drag handle) and then dragged reorders, a
+  quicker swipe does nothing and a tap opens the handle's menu (deepen 1). With `TABLE_HANDLES_ON` off the `⠿`
+  rails keep 0.15.0's drag: a finger past 5 px reorders at once, as a mouse. In a right-to-left table the letters still
+  run A, B, C across the screen, and Insert left / right are as drawn. The section adds Rows and Columns steppers
+  (+ adds at the end, − takes the last away unless a merged cell reaches into it) and "Split cell…" with counts (`splitCellInto`: lines inserted inside
+  the cell, its row height and column width shared, crossing cells spanning over them; a merged cell into its own grid
+  is Unmerge, into other counts its area is cut into equal bands as PowerPoint's Split Cells does, using the table's
+  own lines where a band edge falls on one and drawing a new line through that row or column where not).
 - **Rows follow the text on an edit** (sub-wave 1b, tables-form; `tableFit.ts`). An imported table stores
   LibreOffice's rows, fixed (`rowRule: 'fixed'`, design/27 §15 "The stored form"), so the drawer does not grow
   them; every op that commits a table change grows them instead, in the same undo step: an edit of a cell
@@ -881,6 +1061,18 @@ charts, decorations and videos take none; picture glow is not in the schema. Tes
 `e2e/ipad/effects.spec.ts` (touch audit with Options open).
 
 ### Charts (0.15.0, track K)
+
+0.16.0 (`CHART_DOCK_ON`): the data grid is docked in the editor's centre column above the speaker notes, so the canvas
+pane shrinks and the slide refits above it; its toggle collapses it to one line and its top edge resizes it (120 px
+to 60% of the column), both remembered per viewer (localStorage, private mode tolerated); a narrow window gets a
+bottom sheet. 0.16.0 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening, superseding the R3 "keep both entries"
+default): Progress is the chart only in Insert (the shape bar's entry is gone; bars already on slides are untouched);
+its tile asks Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
+a prefix-escaped `#,##0` format and the goal in the one category's text joined by the label separator ' of ', fields
+0.15.0 draws the same way), the Goal track is outlined, and over a picture or video the chart takes a shadow, drawn by
+the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The Chart section of such a chart shows Prefix and
+Shadow.
+
 
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the

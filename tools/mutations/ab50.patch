@@ -4,10 +4,10 @@ Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job 
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2\) > the shared canvas is used only inside draw turns: a slide, a scene and a lower third side by side, and every job of this file before them
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index 3104681..d89d329 100644
+index f03ca73..ebca3e6 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -385,20 +385,12 @@ async function runStandIn(
+@@ -457,21 +457,12 @@ async function runStandIn(
      const drawStartAt = monoNow();
      const { slide, empty } = standInSlide(job.slide);
      if (empty) return { ok: true as const, empty: true as const, drawStartAt, drawEndAt: monoNow() };
@@ -16,7 +16,8 @@ index 3104681..d89d329 100644
 -      standInCanvas.width = w;
 -      standInCanvas.height = h;
 -    }
--    const c = standInCanvas.getContext('2d');
+-    // d/svc item 3 (`STANDIN_CPU_CANVAS_ON`, `?standin=gpu` off): CPU-backed, as the shared surface.
+-    const c = standInContext(standInCanvas, drawing);
 -    if (!c) throw new Error('2D context unavailable');
 -    c.setTransform(1, 0, 0, 1, 0, 0);
 -    c.clearRect(0, 0, w, h);

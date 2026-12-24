@@ -32,17 +32,18 @@ test('All bends scrolls with its tiles drawing lazily (fps, report only)', async
     const count = (await draft()).sections[0]!.slides[0]!.objects.length;
     await page.getByRole('button', { name: /^Add/ }).tap();
     const panel = page.getByRole('dialog', { name: 'Insert' });
-    await panel.locator('[data-insert-tile="wordart"]').tap();
-    await panel.locator('[data-look="both"]').tap();
+    // ed1 EO-8 (TEXT_EFFECTS_MENU_ON, owner-approved): no WordArt tile; Text inserts the box, the Look group opens.
+    await panel.locator('[data-insert-tile="text"]').tap();
     await expect.poll(async () => (await draft()).sections[0]!.slides[0]!.objects.length).toBe(count + 1);
     const look = page.locator('[data-text-look]');
     await expect(look).toBeVisible();
 
     const runs: { fps: number; frames: number; ms: number; worstGapMs: number; drawn: number }[] = [];
     for (let k = 0; k < 5; k++) {
-      await look.getByRole('button', { name: 'All bends…' }).tap();
+      // 0.16.0 OPTIONS_PANEL_ON: All bends opens from the Look group's "Bend: … ▾" button (None first).
+      await look.locator('[data-look-bend-open]').tap();
       const all = page.locator('[data-look-view="all-bends"]');
-      await expect(all.locator('[data-bend]')).toHaveCount(40);
+      await expect(all.locator('[data-bend]:not([data-bend="none"])')).toHaveCount(40);
       runs.push(
         await page.evaluate(async () => {
           const root = document.querySelector<HTMLElement>('[data-look-view="all-bends"]')!;

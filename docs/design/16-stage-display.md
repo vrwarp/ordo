@@ -30,7 +30,9 @@ PowerPoint paragraph too) is its own block with `dir="auto"` and `unicode-bidi: 
 first strong character, whatever the look's style says: a Hebrew or Arabic line reads right to left with
 its punctuation at its left end, next to an English line that reads left to right, and a line with no
 strong character is left to right. Alignment stays the look's (`left` is left in a right-to-left line, as
-on the outputs). The explicit paragraph directions of the slide (`paras[i].rtl`) are not applied here.
+on the outputs). The explicit paragraph directions of the slide (`paras[i].rtl`) are applied with 0.16.0's `STAGE_RTL_ON`
+(on in 0.16.0; `model.ts` `slideRtl`, `paragraphDirs`): a paragraph marked right to left is drawn `dir="rtl"`; the others keep
+`dir="auto"` (an explicit `false` included). Off, none is applied (0.15.0).
 
 **Notes region** (design/27 §11 item 13, M4; PR #28). A look shows the displayed slide's `Slide.notes` when
 its notes are on (`stageNotesEnabled`, `@ordo/domain` `stageNotes.ts`): for a stage look (`kind === 'stage'`)

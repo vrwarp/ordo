@@ -1121,3 +1121,106 @@ for (const variant of ['silent hub', 'core killed after the hand-back'] as const
     }
   });
 }
+
+/**
+ * d/svc item 8c (design/23 "Not covered end to end"): the operator's IndexedDB is slow (every database open answers
+ * 1.5 s late; an init script, test-only), then failing (every open errors). The operator still opens, GO reaches the
+ * hub and the screen, and no command is lost.
+ */
+for (const [i, mode] of [
+  [7, 'slow'],
+  [8, 'failing'],
+] as const)
+  test(`${mode} IndexedDB on the operator: it opens, GO works and no command is lost`, async ({
+    context,
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const PORT = portOf('chaos-operator', i);
+    const hub = HubProcess.fresh(PORT);
+    await hub.start();
+    try {
+      const a = await hubApi(PORT);
+      await pictureService(a, 1);
+      // The wrapper goes into the page (an init script, before the app starts) and into the core worker, where the
+      // live state's IndexedDB is (core.worker.ts `JsonStore('ordo-operator')`). Init scripts reach the page only, so
+      // once the core runs the wrapper is installed in it (Playwright's worker evaluate) and the page deletes that
+      // database: the core's connection closes on the version change (cache JsonStore `onversionchange`) and every
+      // later open goes through the wrapper, mid-service. Each wrapped open is reported on a BroadcastChannel, so the
+      // test sees the core's opens were slowed or failed.
+      const install = ({ mode, where }: { mode: string; where: string }) => {
+        const seen = new BroadcastChannel('ordo-test-idb');
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (this: IDBFactory, ...args: Parameters<IDBFactory['open']>) {
+          seen.postMessage(`${where}:${String(args[0])}`);
+          if (mode === 'failing') throw new DOMException('test: IndexedDB unavailable', 'UnknownError');
+          const req = open.apply(this, args);
+          // Hold the success back 1.5 s: listeners added now or later see it then.
+          const add = req.addEventListener.bind(req);
+          let onsuccess: ((e: Event) => void) | null = null;
+          Object.defineProperty(req, 'onsuccess', {
+            get: () => onsuccess,
+            set: (fn) => {
+              onsuccess = fn;
+            },
+          });
+          add('success', (e: Event) => {
+            e.stopImmediatePropagation();
+            setTimeout(() => {
+              onsuccess?.call(req, e);
+              req.dispatchEvent(new Event('ordo-late-success'));
+            }, 1500);
+          });
+          req.addEventListener = ((type: string, fn: EventListener, o?: unknown) =>
+            add(type === 'success' ? 'ordo-late-success' : type, fn, o as AddEventListenerOptions)) as never;
+          return req;
+        };
+      };
+      await page.addInitScript(install, { mode, where: 'page' });
+      await page.addInitScript(() => {
+        const opened: string[] = [];
+        (window as unknown as { __idbOpens: string[] }).__idbOpens = opened;
+        new BroadcastChannel('ordo-test-idb').onmessage = (e) => opened.push(String(e.data));
+      });
+      await testMode(page);
+      await login(page, opUrl(PORT));
+      const core = page.workers().find((w) => /core\.worker/.test(w.url()));
+      expect(
+        core,
+        page
+          .workers()
+          .map((w) => w.url())
+          .join(', '),
+      ).toBeTruthy();
+      await core!.evaluate(install, { mode, where: 'core' });
+      expect(
+        await page.evaluate(
+          () =>
+            new Promise<string>((done) => {
+              const r = indexedDB.deleteDatabase('ordo-operator');
+              r.onsuccess = () => done('deleted');
+              r.onerror = () => done(`error ${r.error}`);
+              r.onblocked = () => done('blocked');
+            }),
+        ),
+      ).toBe('deleted');
+      const o = await launchWatchedOutput(page, context);
+      await go(page);
+      await expectCue([o], 0, 30_000);
+      await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(0);
+      await go(page);
+      await go(page);
+      await expectCue([o], 2, 30_000);
+      await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(2);
+      // Nothing waits in the outbox.
+      await expect.poll(async () => (await opLive(page)).unacknowledged, { timeout: 10_000 }).toBe(0);
+      // The core's live-state database was opened again through the wrapper (slowed or failing), not only the page's.
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as { __idbOpens: string[] }).__idbOpens), {
+          timeout: 10_000,
+        })
+        .toContain('core:ordo-operator');
+    } finally {
+      hub.kill();
+    }
+  });
