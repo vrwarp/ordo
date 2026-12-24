@@ -48,23 +48,23 @@ of the product refuses it). None of them works from end to end.
 | #   | Journey                                    | Who                        | Today   | Phase (design/31 §4)                  |
 | --- | ------------------------------------------ | -------------------------- | ------- | ------------------------------------- |
 | J1  | Present this deck now                      | Speaker                    | Partly  | A                                     |
-| J2  | Run my talk from a presenter view          | Speaker                    | Partly  | A (simple), B                         |
-| J3  | Drive it with a clicker                    | Speaker                    | Partly  | A, B (blank)                          |
+| J2  | Run my talk from a presenter view          | Speaker                    | Partly  | A (simple), C                         |
+| J3  | Drive it with a clicker                    | Speaker                    | Partly  | A, C (blank)                          |
 | J4  | One screen, a mirrored TV or a video call  | Room leader, speaker       | Blocked | A                                     |
-| J5  | Fix a slide and carry on                   | Speaker, collaborator      | Blocked | B (show), C (service)                 |
-| J6  | The speaker drives their part of a service | Speaker, booth volunteer   | Partly  | C                                     |
-| J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | C                                     |
+| J5  | Fix a slide and carry on                   | Speaker, collaborator      | Blocked | C (show), D (service)                 |
+| J6  | The speaker drives their part of a service | Speaker, booth volunteer   | Partly  | D                                     |
+| J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | D                                     |
 | J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | A                                     |
-| J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | B                                     |
-| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | B                                     |
-| J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, D (comments, links)                |
-| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), B (handouts), D (PowerPoint) |
-| J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, B (offline), D (deck file)         |
+| J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | C                                     |
+| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | C                                     |
+| J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, B (comments, links)                |
+| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), C (handouts), B (PowerPoint) |
+| J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, C (offline), B (deck file)         |
 | J14 | Reuse last week's deck                     | Speaker, collaborator      | Partly  | A                                     |
 | J15 | Add a Bible passage                        | Speaker                    | Partly  | A                                     |
 | J16 | Find a slide I made before                 | Speaker, collaborator      | Partly  | A                                     |
 | J17 | Bring over our Google Slides               | Collaborator               | Partly  | A                                     |
-| J18 | Fix a slide from a phone or an iPad        | Speaker, collaborator      | Partly  | A (iPad), B (phone)                   |
+| J18 | Fix a slide from a phone or an iPad        | Speaker, collaborator      | Partly  | A (iPad), C (phone)                   |
 
 ## Presenting
 

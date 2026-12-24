@@ -6,7 +6,7 @@ Packages and apps involved:
 - `apps/hub`: serves Decks on its own host name; saves by slide and slide locks; later a Decks PIN, imports and
   saves during a service.
 - `apps/output`: an audience window fed by Decks instead of by the hub.
-- `packages/live-state`: a carry-over on `goLive`, a blank that restores (phase B).
+- `packages/live-state`: a carry-over on `goLive`, a blank that restores (phase C).
 - `packages/client`: `decks` as a role host.
 
 Status: proposed (2026-12-24). Built so far: A1, the proof (§4.1), with no screens of its own. The journeys J1 to J18 are in
@@ -332,20 +332,21 @@ prevents loss, so a lock that fails never costs work.
   - Read on 2026-12-24: api.esv.org, api.bible/terms-and-conditions, care.api.bible (articles 378, 384, 396, 401,
     405, 417), api.nlt.to.
 - **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
-- **Phone (J18, phase B).** The words of a slide's boxes, one field a box, saved by slide and under the slide
+- **Phone (J18, phase C).** The words of a slide's boxes, one field a box, saved by slide and under the slide
   locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
 
 ## 4. Phases
 
 Phase A is a small Google Slides for the church's own team: write a deck, alone or together, and present it
-simply (owner, 2026-12-24).
+simply (owner, 2026-12-24). What reaches beyond the team (B) comes before the better speaking tool (C), also
+by the owner's choice.
 
 | Phase | Outcome                                     | Workstreams             | Sessions | Gate                                                                                                                                                                      |
 | ----- | ------------------------------------------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A     | A small Google Slides                       | W1 to W6, W12           | about 35 | Two people who use Google Slides make a deck together in Decks, one of them presents it with a clicker, without help; a service runs at the church meanwhile, undisturbed |
-| B     | A good tool to speak with, safe to hand out | W7, W8, W9, W12 (phone) | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
-| C     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
-| D     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
+| B     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
+| C     | A good tool to speak with, safe to hand out | W7, W8, W9, W12 (phone) | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
+| D     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
 
 **Phase A, task by task.** It splits in two, so people can use it after the first half.
 
@@ -392,8 +393,8 @@ sharing an origin (nothing here measures it: the test machine has no GPU).
 
 - Phase A: the editor shows who holds a slide in Decks and does not let two people edit it. The live view, the
   outputs and the keys do not change.
-- Phase B: an optional blank in the live state, with no key in Booth by default.
-- Phase C: "Speaker drives" on an item, and going live again without clearing the screens.
+- Phase C: an optional blank in the live state, with no key in Booth by default.
+- Phase D: "Speaker drives" on an item, and going live again without clearing the screens.
 - A shared editor means an editor change ships to both apps. Booth's editor e2e suite stays the gate for each.
 
 ## 6. Open questions
@@ -401,7 +402,7 @@ sharing an origin (nothing here measures it: the test machine has no GPU).
 Each has a default the plan assumes. None blocks A1.
 
 1. **Names.** _Default: Decks and Booth as working names; Booth keeps calling itself ordo on screen._
-2. **When the Decks PIN comes.** _Default: phase B. Until then only people who may have the edit PIN use Decks._
+2. **When the Decks PIN comes.** _Default: phase C. Until then only people who may have the edit PIN use Decks._
 3. **Announcement loops in Decks?** _Default: listed and presentable._
 4. **What End show leaves.** _Default: the audience window closes._
 5. **Update show: a button, or on every save?** _Default: a button._
@@ -412,7 +413,7 @@ Each has a default the plan assumes. None blocks A1.
 9. **Shared slides.** Should the welcome, rules and gospel slides be kept in one place, so a change shows in every
    deck? _Default: no; "Slide from another deck" first._
 10. **Highlighting a verse step by step** without copying the slide? _Default: with the reveal steps of W9._
-11. **A countdown on a slide**, in place of the web page the decks link to? _Default: yes, in phase B._
+11. **A countdown on a slide**, in place of the web page the decks link to? _Default: yes, in phase C._
 
 ## 7. Risks
 
@@ -431,6 +432,6 @@ Each has a default the plan assumes. None blocks A1.
 | Phase | Documents                                                                                                                                                                        |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A     | Decision records (two apps, shows on the presenting PC, tokenless audience windows; saves by slide and slide locks); design/10, 11, 12, 13, 14, 15, 22 and 24; prd/03, 04 and 05 |
-| B     | A record amending ADR 0010; prd/09; design/12, 17, 19, 21 and 27 §9                                                                                                              |
-| C     | Records amending ADR 0007 and 0015, and for the hand-over; prd/01 (non-goals) and 02; design/12, 13 and 28 §11                                                                   |
-| D     | A record for deck links; prd/05 and 09; design/20 and 21                                                                                                                         |
+| B     | A record for deck links; prd/05 and 09; design/20 and 21                                                                                                                         |
+| C     | A record amending ADR 0010; prd/09; design/12, 17, 19, 21 and 27 §9                                                                                                              |
+| D     | Records amending ADR 0007 and 0015, and for the hand-over; prd/01 (non-goals) and 02; design/12, 13 and 28 §11                                                                   |
