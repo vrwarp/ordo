@@ -4,14 +4,15 @@
  * formulas, read next to their picture.
  *
  * `p` is the place on the picture: 0,0 the middle, y -.5 to .5, x wider by the frame's shape. `uPh` are the eight
- * phases (0 to 1, engine.ts `PERIODS`): every movement goes round with one of them and closes on itself.
+ * phases (0 to 1, engine.ts `PERIODS`): every movement goes round with one of them and closes on itself. `uMirror`
+ * is the place of the scene's mirror in `MIRRORS` (spec.ts).
  */
 export const COMMON = `precision highp float;
 precision highp int;
 uniform vec2 uRes;
-uniform float uPh[8], uLev, uDepth, uCx;
+uniform float uPh[8], uLev, uDepth, uCx, uFlat;
 uniform vec3 uP0, uP1, uP2, uSun, uSym;
-uniform int uSeed, uWater, uCast;
+uniform int uSeed, uMirror, uCast;
 out vec4 o;
 #define TAU 6.2831853
 #define PI 3.14159265
@@ -21,6 +22,7 @@ out vec4 o;
 #define P4 uPh[4]
 #define P5 uPh[5]
 #define P6 uPh[6]
+#define P7 uPh[7]
 #define S(x) sin(TAU*(x))
 uvec3 pcg(uvec3 v) {
   v = v*1664525u+1013904223u;
@@ -108,6 +110,12 @@ vec3 lin(vec3 c) {
   return max(vec3(0), vec3(4.0767416621*l-3.3077115913*m+.2309699292*s, -1.2684380046*l+2.6097574011*m
       -.3413193965*s, -.0041960863*l-.7034186147*m+1.707614701*s));
 }
+vec3 toLab(vec3 c) {
+  vec3 q = pow(max(vec3(.4122214708*c.r+.5363325363*c.g+.0514459929*c.b, .2119034982*c.r+.6806995451*c.g
+      +.1073969566*c.b, .0883024619*c.r+.2817188376*c.g+.6299787005*c.b), 1e-7), vec3(1./3.));
+  return vec3(.2104542553*q.x+.793617785*q.y-.0040720468*q.z, 1.9779984951*q.x-2.428592205*q.y
+      +.4505937099*q.z, .0259040371*q.x+.7827717662*q.y-.808675766*q.z);
+}
 vec3 pal(float t) {
   t = clamp(t, 0., 1.);
   return lin(t < .5 ? mix(uP0, uP1, t*2.) : mix(uP1, uP2, t*2.-1.));
@@ -119,12 +127,34 @@ vec2 raw() {
 }
 vec2 pos() {
   vec2 p = raw();
-  if (uWater == 1 && p.y < -.16) {
-    float d = -.16-p.y;
-    p.x += (.004+.05*d)*sin(d*90./(1.+d*4.)+TAU*P5*9.);
-    p.y = -.32-p.y;
-  }
+  if (uMirror == 1 || uMirror == 4) {
+    if (p.y < -.16) {
+      float d = -.16-p.y;
+      p.x += (.004+.05*d)*sin(d*90./(1.+d*4.)+TAU*P5*9.);
+      p.y = -.32-p.y;
+    }
+    if (uMirror == 4) p.x = abs(p.x);
+  } else if (uMirror == 2) p.x = abs(p.x);
+  else if (uMirror == 3) p = abs(p);
+  else if (uMirror >= 5 && uMirror <= 7) {
+    float n = uMirror == 5 ? 6. : uMirror == 6 ? 8. : 12., a = atan(p.y, p.x), r = length(p), w = TAU/n;
+    a = abs(mod(a+w*.5, w)-w*.5);
+    p = r*vec2(cos(a), sin(a));
+  } else if (uMirror == 8) p += .016*vec2(sin(p.y*17.+TAU*P5*5.), sin(p.x*15.+TAU*P6*5.));
+  else if (uMirror == 9) {
+    float r = length(p);
+    p *= .72+.42*r*r;
+  } else if (uMirror == 10) p = rot(.22)*p*.94;
   return p;
+}
+vec3 enc(vec3 c) {
+  return pow(clamp(c, 0., 1.), vec3(1./2.2));
+}
+vec3 dec(vec3 c) {
+  return pow(clamp(c, 0., 1.), vec3(2.2));
+}
+float cross_(vec2 p, float h) {
+  return min(box(p-vec2(0, h*.5), vec2(.05*h, h*.5)), box(p-vec2(0, h*.68), vec2(.29*h, .05*h)));
 }
 float tree(vec2 q, float len, float an, float th) {
   float d = 9., s = 1.;

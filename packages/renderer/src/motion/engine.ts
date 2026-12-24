@@ -1,6 +1,9 @@
+import { BLENDS } from './blends.ts';
+import { FINISHES } from './finishes.ts';
 import { LIGHTS } from './lights.ts';
 import { programKeys, programSource } from './program.ts';
 import { SHADE_FADE, SHADES } from './shades.ts';
+import { SYMBOL_STYLES } from './shapes.ts';
 import { MOTION_DIVIDE, MOTION_HEIGHT, MOTION_WIDTH } from './size.ts';
 import type { MotionScene } from './spec.ts';
 
@@ -78,6 +81,13 @@ function hash(a: number, b: number): number {
   h ^= h >>> 12;
   h = Math.imul(h, 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/** When the next passing thing of `seed` sets out after `time` (ms), to show one on purpose: the mixer, tests. */
+export function nextGrace(seed: number, time: number): number {
+  let slot = Math.floor(time / GRACE_SLOT_MS) + 1;
+  while (hash(slot, seed) >= GRACE_ODDS) slot++;
+  return (slot + 0.3) * GRACE_SLOT_MS;
 }
 
 /** The parts of EXT_disjoint_timer_query_webgl2 used here. */
@@ -194,8 +204,9 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     return { texture, buffer };
   }
-  const layers = target();
-  const softened = target();
+  /** The picture so far, and the other one a pass that reads it draws into; they change places after it. */
+  let layers = target();
+  let other = target();
   gl.bindFramebuffer(gl.FRAMEBUFFER, layers.buffer);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost())
     return undefined;
@@ -226,18 +237,32 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     if (u.uDepth) gl.uniform1f(u.uDepth, depth);
     if (u.uCx) gl.uniform1f(u.uCx, s.x);
     if (u.uSeed) gl.uniform1i(u.uSeed, s.seed);
-    if (u.uWater) gl.uniform1i(u.uWater, s.water ? 1 : 0);
-    if (u.uCast) gl.uniform1i(u.uCast, s.shadow ? 1 : 0);
+    if (u.uMirror) gl.uniform1i(u.uMirror, s.mirror);
+    if (u.uCast) gl.uniform1i(u.uCast, s.shadow);
+    if (u.uFlat) gl.uniform1f(u.uFlat, s.finish && FINISHES[s.finish]!.flat ? 1 : 0);
     return u;
   }
 
-  /** How a layer meets the picture under it. */
+  /** How the graphics card itself puts a layer on the picture under it (blends.ts `gpu`). */
   function blend(mode: string): void {
     /* @hot */
     gl.enable(gl.BLEND);
+    gl.blendEquation(mode === 'sub' ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD);
     if (mode === 'mul') gl.blendFunc(gl.DST_COLOR, gl.ZERO);
     else if (mode === 'reveal') gl.blendFunc(gl.DST_COLOR, gl.ONE);
+    else if (mode === 'screen') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     else gl.blendFunc(gl.ONE, gl.ONE);
+  }
+
+  /** The next pass reads the picture so far and draws the whole of the other. */
+  function swap(): void {
+    /* @hot */
+    const below = layers;
+    layers = other;
+    other = below;
+    gl.disable(gl.BLEND);
+    onto(layers.buffer, layerW, layerH);
+    gl.bindTexture(gl.TEXTURE_2D, below.texture);
   }
 
   function onto(buffer: WebGLFramebuffer | null, w: number, h: number): void {
@@ -306,32 +331,29 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     onto(layers.buffer, layerW, layerH);
     gl.bindTexture(gl.TEXTURE_2D, null);
     for (const k of ks) {
-      const u = k === 'haze' || k === 'finish' ? undefined : use(k, s);
-      if (!u) continue;
-      if (k.startsWith('field/')) gl.disable(gl.BLEND);
-      else if (k.startsWith('shade/')) blend('mul');
-      else if (k.startsWith('symbol/')) blend(s.symbolStyle === 'glow' ? 'add' : 'mul');
-      else if (k.startsWith('dust/')) {
-        blend(s.dustBlend);
+      if (k.startsWith('finish')) break;
+      if (k.startsWith('grace/') && !grace[3]) continue;
+      let mode: string | undefined;
+      if (k.startsWith('shade/')) mode = s.shadeBlend;
+      else if (k.startsWith('shape/')) mode = s.shapeBlend;
+      else if (k.startsWith('dust/')) mode = s.dustBlend;
+      const gpu = mode ? BLENDS[mode]!.gpu : undefined;
+      // A blend that reads the picture below, and the haze over all of it.
+      const reads = (mode && !gpu) || k.startsWith('haze/');
+      if (reads) swap();
+      else if (k.startsWith('field/')) gl.disable(gl.BLEND);
+      else blend(gpu ?? (k.startsWith('symbol/') ? SYMBOL_STYLES[s.symbolStyle!]!.blend : 'add'));
+      const u = use(k, s)!;
+      if (k.startsWith('dust/'))
         gl.uniform1f(u.uDens ?? null, (0.18 + 0.85 * LEVEL) * (0.7 + 0.3 * s.energy));
-      } else if (k.startsWith('shape/')) blend(s.shapeBlend);
-      else blend('add');
-      if (k.startsWith('grace/')) {
-        if (!grace[3]) continue;
-        gl.uniform4fv(u.uGr ?? null, grace);
-      }
+      else if (k.startsWith('grace/')) gl.uniform4fv(u.uGr ?? null, grace);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (reads) gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.disable(gl.BLEND);
-    if (s.haze) {
-      onto(softened.buffer, layerW, layerH);
-      gl.bindTexture(gl.TEXTURE_2D, layers.texture);
-      use('haze', s);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }
     onto(null, width, height);
-    gl.bindTexture(gl.TEXTURE_2D, s.haze ? softened.texture : layers.texture);
-    const u = use('finish', s)!;
+    gl.bindTexture(gl.TEXTURE_2D, layers.texture);
+    const u = use(ks[ks.length - 1]!, s)!;
     gl.uniform1f(u.uCeil ?? null, CEILING * 0.955);
     gl.uniform1f(u.uZone ?? null, 1);
     gl.uniform1f(u.uGrain ?? null, Math.floor(time / 40) % 4096);

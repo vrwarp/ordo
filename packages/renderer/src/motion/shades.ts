@@ -1,7 +1,11 @@
+import { MORE_SHADES } from './library/shades.ts';
+
 /** The shadows: how much light gets through at `p`, 1 all of it to 0 none (`program.ts` SHADE multiplies the picture by it). */
 export type ShadeOption = {
   /** How much of the shadow a strong light takes away, 0 to 1 (absent: `SHADE_FADE`). */
   fade?: number;
+  /** It uses library/shared.ts. */
+  lib?: true;
   helpers?: string;
   glsl: string;
 };
@@ -10,6 +14,7 @@ export type ShadeOption = {
 export const SHADE_FADE = 0.42;
 
 export const SHADES: Record<string, ShadeOption> = {
+  ...MORE_SHADES,
   // Drifting cloud
   cloud: {
     glsl: `

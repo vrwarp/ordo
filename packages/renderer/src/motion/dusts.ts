@@ -1,10 +1,13 @@
+import { MORE_DUSTS, MORE_GRACES, MORE_SPECKS } from './library/dusts.ts';
+
 /**
  * The drifting specks: four sheets of cells at different depths, near ones large and few. Every cell holds one
  * speck, so a sheet that moves by whole cells in a period closes on itself.
  */
 export type DustOption = {
   speck: string;
-  drift: 'still' | 'up' | 'down' | 'across';
+  /** 'turn' goes round the middle; 'out' and 'in' stream from the light and into it. */
+  drift: 'still' | 'up' | 'down' | 'across' | 'turn' | 'out' | 'in';
   /** Cells across the picture's height, far sheet first. */
   scales: readonly [number, number, number, number];
   /** The smallest and the largest speck, in cells. */
@@ -15,9 +18,18 @@ export type DustOption = {
   sway?: number;
   spin?: number;
   speed?: number;
+  /** How many of the cells hold a speck, 1 the usual number. */
+  density?: number;
+  /** The way they fall leans by this angle. */
+  tilt?: number;
+  /** Off most of the time, like a firefly. */
+  blink?: true;
+  /** In the lower part of the picture only. */
+  low?: true;
 };
 
 export const DUSTS: Record<string, DustOption> = {
+  ...MORE_DUSTS,
   // Stars
   stars: {
     speck: 'star',
@@ -161,6 +173,7 @@ export const DUSTS: Record<string, DustOption> = {
 
 /** One speck: `d` is the distance from its middle in radii, `v` the way, `m` the answer. */
 export const SPECKS: Record<string, string> = {
+  ...MORE_SPECKS,
   star: `
   m = (exp(-d*d*2.6)+.10*exp(-d*1.1)*sm(.9, .0, length(f-ctr)*2.))*(.10+1.6*pow(g.z, 4.))*(k == 0 ? .75 :
       k == 1 ? 1. : k == 2 ? 1.6 : 2.2);
@@ -223,8 +236,9 @@ export const SPECKS: Record<string, string> = {
 `,
 };
 
-/** A rare small thing that passes once: `v` is how far it has come (0 to 1), `b` a random number, `m` the answer. */
+/** A rare small thing that passes once: `v` is how far it has come (0 to 1), `a` and `b` random numbers, `m` the answer. */
 export const GRACES: Record<string, string> = {
+  ...MORE_GRACES,
   // An ember crosses
   ember: `
   vec2 q = p-at(.9, .34);

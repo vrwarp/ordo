@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { findChromium } from '../../../../tools/find-chromium.ts';
+import { canOpenPages, openPages, ROOT } from './pages.test-util.ts';
 import { MOTION_SCENES } from './scenes.ts';
 import type { checkScenes, SceneCheck } from './scenes.page.test-util.ts';
 
@@ -13,54 +11,24 @@ import type { checkScenes, SceneCheck } from './scenes.page.test-util.ts';
  * moved, and its thumbnail shows it.
  */
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, '../../../..');
-
-type Esbuild = { build(o: Record<string, unknown>): Promise<{ outputFiles: { text: string }[] }> };
-
-/** esbuild is not a dependency of this package; vite (apps/output) depends on it, so resolve it through vite. */
-async function loadEsbuild(): Promise<Esbuild> {
-  const fromOutput = createRequire(join(root, 'apps/output/package.json'));
-  return (await import(createRequire(fromOutput.resolve('vite')).resolve('esbuild'))) as Esbuild;
-}
-
-const executablePath = await findChromium();
 /** Pages at a time, each with its share of the list. */
 const PAGES = 2;
 
-describe.skipIf(!executablePath)('the generated scenes in headless Chromium', () => {
+describe.skipIf(!canOpenPages)('the generated scenes in headless Chromium', () => {
   let rows: SceneCheck[] = [];
   let closeAll = async () => {};
 
   beforeAll(async () => {
-    const built = await (await loadEsbuild()).build({
-      entryPoints: [join(here, 'scenes.page.test-util.ts')],
-      bundle: true,
-      write: false,
-      format: 'iife',
-      target: 'es2022',
-      absWorkingDir: root,
-      logLevel: 'silent',
-    });
-    const file = readFileSync(join(root, 'apps/operator/src/assets/generated-scenes.webp'));
+    const file = readFileSync(join(ROOT, 'apps/operator/src/assets/generated-scenes.webp'));
     const sheet = `data:image/webp;base64,${file.toString('base64')}`;
-    const { chromium } = await import('@playwright/test');
-    const browser = await chromium.launch({
-      headless: true,
-      executablePath,
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-    });
-    closeAll = () => browser.close();
-    const run = async (from: number) => {
-      const page = await browser.newPage();
-      await page.setContent('<!doctype html><html><body></body></html>');
-      await page.addScriptTag({ content: built.outputFiles[0]!.text });
-      type Run = { __checkScenes: typeof checkScenes };
-      return page.evaluate(
+    const { page, close } = await openPages();
+    closeAll = close;
+    type Run = { __checkScenes: typeof checkScenes };
+    const run = async (from: number) =>
+      (await page()).evaluate(
         ([f, n, s]) => (window as unknown as Run).__checkScenes(f as number, n as number, s as string),
         [from, PAGES, sheet] as const,
       );
-    };
     rows = (await Promise.all(Array.from({ length: PAGES }, (_, i) => run(i)))).flat();
   }, 180_000);
   afterAll(() => closeAll());

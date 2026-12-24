@@ -1,4 +1,5 @@
 import { createMotionEngine, MOTION_SCENES, MOTION_START, motionScene, presetSpec } from './index.ts';
+import { checkOptions, drawOptions } from './options.page.test-util.ts';
 
 /**
  * The page of `scenes.browser.test.ts` and of `golden/generated-thumbs.ts`: draws the picker's scenes with the engine
@@ -26,7 +27,7 @@ export type SceneCheck = {
 const W = 960;
 const H = 540;
 
-function setup() {
+export function setup() {
   const canvas = document.createElement('canvas');
   const errors: string[] = [];
   const engine = createMotionEngine(canvas, {
@@ -141,4 +142,9 @@ export function drawSheet(quality: number): string {
   return sheet.toDataURL('image/webp', quality);
 }
 
-Object.assign(window, { __checkScenes: checkScenes, __drawSheet: drawSheet });
+Object.assign(window, {
+  __checkScenes: checkScenes,
+  __drawSheet: drawSheet,
+  __checkOptions: checkOptions,
+  __drawOptions: drawOptions,
+});

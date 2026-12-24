@@ -1,10 +1,18 @@
+import { MORE_SHAPES, MORE_SYMBOL_STYLES, MORE_SYMBOLS } from './library/shapes.ts';
+
 /** The patterns drawn in light: `G(p, c, e, b)` answers the light to add at `p`. */
-export type ShapeOption = { helpers?: string; glsl: string };
+export type ShapeOption = {
+  /** It uses library/shared.ts. */
+  lib?: true;
+  helpers?: string;
+  glsl: string;
+};
 
 /** How a symbol is drawn: `d` is the distance to its edge (negative inside), `q` the place from its foot, `m` the answer. */
-export type SymbolStyle = { blend: 'mul' | 'add'; glsl: string };
+export type SymbolStyle = { blend: 'mul' | 'add' | 'reveal'; glsl: string };
 
 export const SHAPES: Record<string, ShapeOption> = {
+  ...MORE_SHAPES,
   // Rings on water
   rings: {
     glsl: `
@@ -243,6 +251,7 @@ export const SHAPES: Record<string, ShapeOption> = {
 
 /** The symbols: the distance from `p` to a figure `h` high that stands at 0,0. */
 export const SYMBOLS: Record<string, string> = {
+  ...MORE_SYMBOLS,
   // Dove
   dove: `
   vec2 q = (p-vec2(-.02*h, .34*h))/h;
@@ -293,11 +302,12 @@ export const SYMBOLS: Record<string, string> = {
 };
 
 export const SYMBOL_STYLES: Record<string, SymbolStyle> = {
+  ...MORE_SYMBOL_STYLES,
   // Silhouette
   stand: {
     blend: 'mul',
     glsl: `
-  m = vec3(mix(.04+sm(.012, .0, -d)*sm(.5, .0, abs(p.x-uSun.x))*.25, 1., sm(-a, a, d)));
+  m = vec3(mix(.04+sm(.012, .0, -d)*sm(.5, .0, abs(p.x-uSun.x))*EDGE, 1., sm(-a, a, d)));
 `,
   },
   // Half lost in the light
@@ -311,6 +321,7 @@ export const SYMBOL_STYLES: Record<string, SymbolStyle> = {
   float D = sym(wq, h);
   float sg = (.95-.62*ne)*(.62+.38*sm(.75, .35, fo));
   m = vec3(1.-sg*sm(so, -so*.85, D)-.16*sg*exp(-max(D, 0.)*26.)*(1.-sm(so, -so, D)));
+  m = mix(m, vec3(1.-.985*sm(.004, -.003, sym(q+(vn(p*22., 0., 3).xy-.5)*.004, h))), uFlat);
 `,
   },
   // Afloat, with a reflection
@@ -319,14 +330,14 @@ export const SYMBOL_STYLES: Record<string, SymbolStyle> = {
     glsl: `
   vec2 u = rot(.020*S(P6*9.))*(q-vec2(0, .016*h*S(P5*11.)));
   float wy = h*(.018*S(q.x/h*1.3+P5*13.)+.010*S(q.x/h*2.9-P6*17.));
-  float fg = .80-.30*vn(vec2(p.x*3., p.y*9.), P5, 7).x,
+  float fg = mix(.80-.30*vn(vec2(p.x*3., p.y*9.), P5, 7).x, 1., uFlat),
     ab = sm(-.0035, .0055, sym(u, h)),
     up = sm(-.012*h, .016*h, q.y-wy),
     dn = max(wy-q.y, 0.)/h;
   float ri = (vn(vec2(p.x*7., q.y*70./(1.+dn)), P4, 83).x-.5)*h*(.05+.42*dn);
   float re = 1.-sm(-.03*h, (.03+.10*dn)*h, sym(vec2(q.x+ri, (wy-q.y)*1.25+.01*h), h));
   re *= exp(-dn*2.4)*(.35+.8*vn(vec2(p.x*11., q.y*120.), P5, 97).y);
-  m = vec3(mix(1.-.86*clamp(re, 0., 1.), 1.-(1.-ab)*(1.03-.42*sm(.0, .9, q.y/h))*fg*1.12, up));
+  m = vec3(mix(1.-.86*clamp(re, 0., 1.), 1.-(1.-ab)*(1.03-.42*(1.-uFlat)*sm(.0, .9, q.y/h))*fg*1.12, up));
 `,
   },
   // Soft glow

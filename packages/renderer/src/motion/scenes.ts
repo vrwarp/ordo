@@ -1,4 +1,5 @@
 import type { GeneratedSpec } from '@ordo/domain';
+import { PALETTE } from './palettes.ts';
 
 /**
  * The generated backgrounds the picker offers (design/31 "The first list"). An item keeps its own copy of the
@@ -10,63 +11,6 @@ export type MotionPreset = {
   about: string;
   spec: Omit<GeneratedSpec, 'v' | 'preset'>;
 };
-
-/** Ground, body and light. */
-const PALETTE = {
-  adventRose: ['#14060e', '#8a3558', '#ffc6cf'],
-  amber: ['#150902', '#9c4a08', '#ffb14a'],
-  amethyst: ['#0c0718', '#5a3e9e', '#d9cbff'],
-  azurite: ['#03101c', '#14628c', '#bfe7ec'],
-  beeswax: ['#120c05', '#8a5a1f', '#f6dfa6'],
-  bone: ['#0f0d0a', '#6a604f', '#fbf2dc'],
-  brass: ['#0e0c06', '#6f6326', '#e9db8c'],
-  cinnabar: ['#150402', '#a52a14', '#ffb07a'],
-  clay: ['#110b08', '#6e4c3a', '#ebcdb4'],
-  cobalt: ['#040b1c', '#0f4c9a', '#8fd0ff'],
-  coral: ['#10060a', '#9a3f3a', '#ffd3b8'],
-  emerald: ['#02120b', '#0c6b3e', '#ffe59a'],
-  fig: ['#0f0710', '#4e2a4a', '#e6b9a0'],
-  frankincense: ['#0f0c08', '#6b5540', '#f3e3c3'],
-  frost: ['#070d14', '#3c6e8f', '#eaf7ff'],
-  galilee: ['#03131a', '#1b6a7a', '#f1dda8'],
-  goldLeaf: ['#100a02', '#9a6a10', '#ffd97a'],
-  heather: ['#0d0912', '#5c4a6e', '#e2cfe0'],
-  honey: ['#140b02', '#a85f0c', '#ffc861'],
-  hyacinth: ['#07081a', '#3b3fa0', '#f0c8e8'],
-  indigo: ['#080618', '#2c2a78', '#b9b4f2'],
-  iris: ['#0a0618', '#46309a', '#ffd98c'],
-  iron: ['#08090b', '#333b47', '#b8c6d8'],
-  jasper: ['#07100c', '#2f6b4c', '#f5c6a5'],
-  jordan: ['#041012', '#1f6460', '#d6f0dc'],
-  lapis: ['#070b1f', '#1f3a8a', '#e0b354'],
-  linen: ['#0f0e0c', '#5e584c', '#f4eedf'],
-  malachite: ['#03110a', '#12694a', '#bdf0c8'],
-  midnight: ['#05070f', '#16264f', '#9db7e8'],
-  moonstone: ['#0a0e16', '#46587a', '#e6ecf5'],
-  moss: ['#080d05', '#3f5522', '#d9e3a8'],
-  murex: ['#10051a', '#5b1f86', '#e3b5ff'],
-  ochre: ['#120b05', '#8c5524', '#e8c48c'],
-  oilLamp: ['#0e0704', '#7a3b12', '#ffd08a'],
-  olive: ['#0b0e04', '#55601e', '#e6e0a0'],
-  pearl: ['#0c0c11', '#5b5b70', '#f5f1f6'],
-  rust: ['#100604', '#6e3014', '#e8a86c'],
-  sackcloth: ['#0e0b09', '#4a3b30', '#cdb79c'],
-  saffron: ['#160802', '#b8480a', '#ffbe4d'],
-  sage: ['#0a0f0c', '#4b6656', '#e1ead6'],
-  scarlet: ['#160203', '#a0121c', '#ffc9b0'],
-  silver: ['#090b0e', '#4c5b68', '#edf4fa'],
-  smalt: ['#060d18', '#234b74', '#c7d9e6'],
-  stone: ['#0c0d0e', '#4a5056', '#dadfe2'],
-  sunset: ['#12050f', '#93304a', '#ffbe73'],
-  terracotta: ['#130805', '#8a4228', '#f0c2a0'],
-  tidepool: ['#03110f', '#0e6a66', '#ffd9b0'],
-  tyrian: ['#12030f', '#6a1646', '#f0a6c4'],
-  vermilion: ['#140604', '#8c2a12', '#f2a03d'],
-  vigil: ['#0e0718', '#4b2a6b', '#c9a9d6'],
-  wheat: ['#110d06', '#7e6532', '#f2e2b0'],
-  wine: ['#12040a', '#6e1230', '#f2b38a'],
-  woad: ['#070b14', '#2f4a6d', '#d8c9a4'],
-} satisfies Record<string, GeneratedSpec['colors']>;
 
 /** A scene of the list as a media item's recipe. */
 export function presetSpec(p: MotionPreset): GeneratedSpec {
@@ -870,7 +814,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
       symbol: 'rugged',
       symbolStyle: 'lost',
       grace: 'ember',
-      shadow: true,
+      shadow: 'ground',
       colors: PALETTE.vermilion,
       energy: 0.2,
       sun: 0.22,
@@ -890,7 +834,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
       symbolStyle: 'lost',
       grace: 'ember',
       finish: 'thin',
-      shadow: true,
+      shadow: 'ground',
       colors: PALETTE.sackcloth,
       energy: 0.3,
       sun: 0.3,
@@ -1163,7 +1107,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
       light: 'flames',
       dust: 'embers',
       grace: 'ember',
-      water: true,
+      mirror: 'water',
       colors: PALETTE.cinnabar,
       energy: 0.3,
       sun: 0.22,

@@ -1,13 +1,18 @@
+import { MORE_LIGHTS } from './library/lights.ts';
+
 /** The lights: a light adds `s`, linear colour, to the picture. `c` is the palette's pale end, `e` its warm middle,
  * `b` its body, `d` and `r` the way and the distance from the light, `L` its strength (`program.ts` LIGHT). */
 export type LightOption = {
   /** Where the light stands for a place `x` (-1 left to 1 right) of the light on its arc; `a` is how high it is, `cx` the symbol's x. */
   sun: (x: number, a: number, cx: number) => readonly [number, number, number];
+  /** It uses library/shared.ts. */
+  lib?: true;
   helpers?: string;
   glsl: string;
 };
 
 export const LIGHTS: Record<string, LightOption> = {
+  ...MORE_LIGHTS,
   // Horizon of a world
   horizon: {
     sun: (x) => [x * 0.62, -0.4, 0],
@@ -69,7 +74,16 @@ export const LIGHTS: Record<string, LightOption> = {
     N = vn(vec2(p.x*1.7+uCx, p.y*5.)+2., P5, 5).x*.65+vn(vec2(p.x*4., p.y*13.), P6, 5).y*.35,
     hn = vn(vec2(p.x*2.6, 3.), 0., 3).x-.5;
   float gl = exp(-abs(d.x)*2.)*(.05+1.*exp(min(up, 0.)*8.5))*(.45+1.10*N);
-  if (uCast == 1 && gz < Lz-.1) {
+  if (uCast == 2) {
+    float jt = vec3(pcg(uvec3(gl_FragCoord.xy, 3))).x/4294967295., m = 1.;
+    for (int i = 1; i <= 12; i++) {
+      float t = (float(i)-jt)/13.;
+      vec2 q = mix(p, uSun.xy, t);
+      m = min(m, sm(-.004, .012+.05*t*r, symS(q-cs, HH*HF/6.)));
+    }
+    sky *= mix(.18, 1., m);
+  }
+  if (uCast > 0 && gz < Lz-.1) {
     float of = clamp((6.-gz)*.6, 0., 1.);
     gz += ((n1-.5)*.9+(n2-.5)*.4)*of;
     gx += ((n2-.5)*.30+(n1-.5)*.24)*of;
@@ -338,7 +352,7 @@ vec3 bc(float t, float K) {
   vec3 bg = e*exp(-length((p-mix(ce, uSun.xy, .35)+vec2(0, .10))*vec2(1., 2.1))*3.)*.105*(1.
       -.72*exp(-rg*rg*700.))+b*exp(-r*1.8)*.10;
   float fd = clamp(dot(normalize(q*vec2(1., 1.6)+1e-4), normalize(Ld.xy+vec2(0, -.35)))*.5+.5, 0., 1.);
-  fd = .025+pow(fd, 2.6)*1.15*(.55+.75*vn(p*3.4, P4, 7).x);
+  fd = mix(.025+pow(fd, 2.6)*1.15*(.55+.75*vn(p*3.4, P4, 7).x), .42+.75*fd, uFlat);
   s = mix(bg*(1.-.35*mk), bg*.25+co*2.7*fd, mk*sm(.0, .25, fd))*L;
 `,
   },

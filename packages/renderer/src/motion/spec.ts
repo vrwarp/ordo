@@ -1,15 +1,33 @@
 import type { GeneratedSpec } from '@ordo/domain';
+import { BLENDS } from './blends.ts';
 import { DUSTS, GRACES } from './dusts.ts';
 import { FIELDS } from './fields.ts';
+import { FINISHES, HAZES } from './finishes.ts';
 import { LIGHTS } from './lights.ts';
 import { SHADES } from './shades.ts';
 import { SHAPES, SYMBOL_STYLES, SYMBOLS } from './shapes.ts';
+
+/** The mirrors, in the order the shaders number them (common.ts `pos`); the first is none. */
+export const MIRRORS = [
+  'none',
+  'water',
+  'sides',
+  'quarters',
+  'both',
+  'six',
+  'eight',
+  'twelve',
+  'glass',
+  'lens',
+  'tilt',
+] as const;
 
 /** A generated background as the engine draws it: every option known to this build, every number in its range. */
 export type MotionScene = {
   field: string;
   light?: string;
   shade?: string;
+  shadeBlend: string;
   shape?: string;
   shapeBlend: string;
   dust?: string;
@@ -17,10 +35,14 @@ export type MotionScene = {
   symbol?: string;
   symbolStyle?: string;
   grace?: string;
-  /** The finished layers softened (`finish: 'thin'`). */
-  haze: boolean;
-  water: boolean;
-  shadow: boolean;
+  /** The finished layers softened: one of `HAZES`, given as the recipe's finish. */
+  haze?: string;
+  /** Any other finish (`FINISHES`). */
+  finish?: string;
+  /** The place in `MIRRORS`. */
+  mirror: number;
+  /** The symbol's long shadow: 0 none, 1 on the ground, 2 in the air too. */
+  shadow: number;
   /** The symbol stands on the plain's low hill (light 'hill'), whose program draws its shadow. */
   onHill: boolean;
   /** Ground, body and light in Oklab, three numbers each. */
@@ -71,28 +93,36 @@ export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
     !has(GRACES, spec.grace)
   )
     return undefined;
+  const shadeBlend = spec.shadeBlend ?? 'mul';
   const shapeBlend = spec.shapeBlend ?? 'add';
   const dustBlend = spec.dustBlend ?? 'add';
-  if (shapeBlend !== 'add' && shapeBlend !== 'reveal') return undefined;
-  if (dustBlend !== 'add' && dustBlend !== 'reveal') return undefined;
-  if (spec.finish !== undefined && spec.finish !== 'thin') return undefined;
+  if (!has(BLENDS, shadeBlend) || !has(BLENDS, shapeBlend) || !has(BLENDS, dustBlend)) return undefined;
+  const mirror = (MIRRORS as readonly string[]).indexOf(spec.mirror ?? 'none');
+  const shadow = ['none', 'ground', 'air'].indexOf(spec.shadow ?? 'none');
+  if (mirror < 0 || shadow < 0) return undefined;
+  const haze = has(HAZES, spec.finish) ? spec.finish : undefined;
+  const finish = haze ? undefined : spec.finish;
+  if (!has(FINISHES, finish)) return undefined;
+  if (spec.symbolStyle && !spec.symbol) return undefined;
   const onHill = spec.light === 'hill';
-  if ((onHill || spec.symbolStyle) && !spec.symbol) return undefined;
   if (!spec.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c))) return undefined;
   const scene: MotionScene = {
     field: spec.field,
     light: spec.light,
     shade: spec.shade,
+    shadeBlend,
     shape: spec.shape,
     shapeBlend,
     dust: spec.dust,
     dustBlend,
-    symbol: spec.symbol,
+    // The plain's program holds a symbol for its shadow, also when none is shown.
+    symbol: spec.symbol ?? (onHill ? 'cross' : undefined),
     symbolStyle: spec.symbolStyle,
     grace: spec.grace,
-    haze: spec.finish === 'thin',
-    water: spec.water === true,
-    shadow: spec.shadow === true && spec.symbolStyle !== undefined,
+    haze,
+    finish,
+    mirror,
+    shadow: spec.symbolStyle ? shadow : 0,
     onHill,
     palette: [oklab(spec.colors[0]), oklab(spec.colors[1]), oklab(spec.colors[2])],
     energy: clamp(spec.energy, 0, 1),

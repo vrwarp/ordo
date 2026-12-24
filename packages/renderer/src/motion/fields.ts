@@ -10,6 +10,8 @@ export const FIELDS: Record<string, string> = {
   fall: `.015+.42*sm(-.40, .62, p.y)*(.5+v)+.04*g`,
   // Milky band
   milky: `.015+.50*(.25+v)*pow(sm(.40, .0, abs(p.y*.86+p.x*.40-.04+w.z*.30)), 1.6)*(.5+n)+.04*g`,
+  // Marble
+  marble: `.03+.34*sm(.35, 1., 1.-abs(2.*vn(p*1.5+w.xy*2., P2, 7).z-1.))*(.35+v)+.10*v`,
   // Open plain
   plain: `mix(.015+.03*v, .05+.20*exp(-max(p.y-HY(p.x), 0.)*3.4)*(.30+g)+.10*v, sm(-.05, .04, p.y-HY(p.x)))`,
   // Below a horizon

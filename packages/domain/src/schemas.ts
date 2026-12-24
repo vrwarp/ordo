@@ -1365,6 +1365,7 @@ export const GeneratedSpec = z.object({
   field: MotionOption,
   light: MotionOption.optional(),
   shade: MotionOption.optional(),
+  shadeBlend: MotionOption.optional(),
   shape: MotionOption.optional(),
   shapeBlend: MotionOption.optional(),
   dust: MotionOption.optional(),
@@ -1373,10 +1374,10 @@ export const GeneratedSpec = z.object({
   symbolStyle: MotionOption.optional(),
   grace: MotionOption.optional(),
   finish: MotionOption.optional(),
-  /** Mirrored in water below. */
-  water: z.boolean().optional(),
-  /** The symbol throws a long shadow over the ground. */
-  shadow: z.boolean().optional(),
+  /** The picture mirrored: in water below, from side to side and so on. */
+  mirror: MotionOption.optional(),
+  /** The symbol on the plain throws a long shadow: over the 'ground', or through the 'air' too. */
+  shadow: MotionOption.optional(),
   /** Ground, body and light. */
   colors: z.tuple([MotionColor, MotionColor, MotionColor]),
   /** How lively: 0 barely moves, 1 moves fastest. */
