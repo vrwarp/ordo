@@ -277,7 +277,8 @@ and app, gets only what is shared with Booth or with everyone.
 Phase 3 is the largest. Phases 1 and 2 are useful without it: they already end shared PINs for work from home.
 
 Without the Google settings the hub has no accounts and stays as it is today, PINs only. A venue that wants no accounts,
-the soak runner and most of the tests rely on that.
+the soak runner and most of the tests rely on that. `ORDO_ACCOUNTS=on` turns accounts on without Google; only the demo and
+the tests use it.
 
 ### 8.1 The Pages demo
 
@@ -293,7 +294,7 @@ also never shows a copy of Google's sign-in page. It has **sample people** inste
   Maria's; the team Youth with a shared folder; everything else stays Booth's.
 - **No way in is added to the real hub for this.** The demo has a root shell in its own machine. A new command,
   `node main.js signin <address>`, prints a one-time sign-in link there, and the demo opens it when a person is first
-  chosen. Nothing about it can be reached over the network. A church has the same command on the NAS, for the day Google or
+  chosen. Making a link takes that shell and cannot be asked for over the network; the link works once, for ten minutes. A church has the same command on the NAS, for the day Google or
   the only admin's account does not work. Ready-made sessions in the published demo would not do: they end after 90 days,
   and the site may stay up for longer.
 - **One cookie jar for each person.** Today the demo has a single jar for Booth and Decks (`apps/demo/src/vm-host.ts`). Each
