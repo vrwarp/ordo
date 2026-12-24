@@ -430,11 +430,12 @@ export const SYMBOLS: Record<string, string> = {
   float x = q.x-.02, y = .165+.42*x*x+.10*x*x*x, o = 9.;
   float d = max(length((q-vec2(.02, .70))*vec2(.90, 1.))-.70, q.y-y);
   // the plank below the edge, and a seat's height of shade
-  d = max(d, .0055-abs(q.y-y+.052));
+  float g = max((x+.67)*(.69-x)/.46, 0.);
+  d = max(d, .0050*min(g*4., 1.)-abs(q.y-y+.050*g));
   for (int i = 0; i < 2; i++) {
     vec2 k = q-vec2(.25-.40*float(i), y*0.);
     o = min(o, seg(k, vec2(.155, .375), vec2(-.150, -.010))-.0095);
-    o = min(o, taper(k, vec2(-.140, .002), vec2(-.215, -.092), .013, .027));
+    o = min(o, taper(k, vec2(-.125, .020), vec2(-.236, -.118), .0090, .026));
   }
   // the oars pass in front, with a little light round them
   return min(max(d, .013-o), o)*h*1.28;
@@ -526,12 +527,12 @@ export const SYMBOLS: Record<string, string> = {
   vec2 b = rot(1.12*g*pow(min(length(q), .80), 1.35))*q*.88;
   for (int k = 0; k < 5; k++) {
     float K = float(k), A = -.40+.30*K+.05*sin(K*4.1), L = .250-.012*K, s = 1.;
-    vec2 u = rot(-A)*(b-vec2(.016*(K-2.), 0.));
+    vec2 u = rot(-A)*(b-vec2(.013*(2.-K), .004*abs(K-2.)));
     for (int i = 0; i < 5; i++) {
       float I = float(i);
-      d = min(d, (length(u-vec2(0, clamp(u.y, 0., L)))-.0190*(1.-.35*u.y/L))/s);
+      d = min(d, (length(u-vec2(0, clamp(u.y, 0., L)))-.0175*(1.-.30*clamp(u.y/L, 0., 1.)))/s);
       u.y -= L*(.84+.10*sin(I*3.+K));
-      u.x = abs(u.x+.014*sin(K+I*2.));
+      u.x = abs(u.x+.004*sin(K+I*2.));
       u = rot(.34+.07*sin(K*1.9+I*1.3))*u;
       u *= 1.42;
       s *= 1.42;
