@@ -304,7 +304,7 @@ function effectShape(o: SlideObject): boolean {
 }
 
 /** A field a unit's key leaves out: what names or places the object in the editor, never what it draws. */
-const NOT_DRAWN = new Set(['id', 'origin', 'locked']);
+const NOT_DRAWN = new Set(['id', 'origin', 'locked', 'lock']);
 
 /**
  * What an object draws, for its unit's key: its fields but `NOT_DRAWN` (a geometry file by its hash,

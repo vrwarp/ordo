@@ -175,9 +175,13 @@ import { APP_VERSION } from './index.ts';
 // edits with #74's editText and waits for the slide on air, and also drops the import mark (`withoutFitHold`) from
 // the edited box; nothing else of either side changes. The roadmap release's bump to 0.17.0, the last commit of its
 // pull request, covers both.
+// Follow-up 0.17.0 object lock, recorded on its branch at the UNCHANGED version 0.16.1: schemas.ts adds the optional
+// object `lock` ('all', 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. A 0.16.1 tab strips
+// it on a re-save (the user's locks are lost) and draws the same. The bump to 0.17.0, the last commit of this pull
+// request, covers it.
 const RECORDED = {
   version: '0.16.1',
-  digest: 'f8d950532c5ffe58b82043ec222c2cb297b23545fd2dabb6cb009274ebe0d991',
+  digest: 'a57d0642e722ea9bc1294a74efc0aa1f73289c5521674033ff7c3932f1cc710e',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

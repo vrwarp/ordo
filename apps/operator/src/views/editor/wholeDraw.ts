@@ -114,7 +114,7 @@ export interface WholePlan {
 // ---- stability (W7) ------------------------------------------------------------------------------------
 
 /** Fields that are not what an object draws: who it is, where it came from, whether it is locked. */
-const NOT_DRAWN = new Set(['id', 'origin', 'locked']);
+const NOT_DRAWN = new Set(['id', 'origin', 'locked', 'lock']);
 /** Two values equal by identity, or, if they are plain data, by what they hold (to a depth no stored field has). */
 function sameValue(a: unknown, b: unknown, depth: number): boolean {
   if (Object.is(a, b)) return true;

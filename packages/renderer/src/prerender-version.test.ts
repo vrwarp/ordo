@@ -598,7 +598,11 @@ const RECORDED = {
   // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
   // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
   // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
-  digest: 'ccdf23ede0dc0ceadb0596a021fa340305f58f886ded95a828df48b3251ae3ce',
+  // Follow-up 0.17.0 object lock (same pixels, PRERENDER_VERSION unchanged: `lock` is never drawn): units.ts `NOT_DRAWN`,
+  // sprite.ts `KNOWN` (each type) and text/pictures.ts `NOT_DRAWN` list the optional user lock `lock` beside `locked`, so a
+  // locked object keys, reaches and pictures as it does unlocked (units.key, sprite and pictures tests). Recorded on
+  // claude/followup-0-17-0.
+  digest: 'de2d5c149eec77b56c7e006dec05f2579848164f703e5e9cb8e69c51f3874d05',
 };
 
 /** The source without comments and layout. */

@@ -436,6 +436,7 @@ function plainBackground(o: Extract<SlideObject, { type: 'shape' }>): SlideObjec
     radius: 0,
     ...(o.origin ? { origin: o.origin } : {}),
     ...(o.locked ? { locked: true } : {}),
+    ...(o.lock ? { lock: o.lock } : {}),
   };
 }
 

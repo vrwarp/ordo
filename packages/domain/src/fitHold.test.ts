@@ -81,6 +81,8 @@ describe('releaseFitHolds: an edit that moves no line keeps it', () => {
       (o: TextObject) => ({ ...o, runs: [{ ...o.runs![0]!, color: { r: 9, g: 9, b: 9, a: 1 } }] }),
     ],
     ['the opacity', (o: TextObject) => ({ ...o, opacity: 0.5 })],
+    ['a lock (0.17.0)', (o: TextObject) => ({ ...o, lock: 'all' }) as TextObject],
+    ['a position lock (0.17.0)', (o: TextObject) => ({ ...o, lock: 'position' }) as TextObject],
   ] as const)('%s', (_name, fn) => {
     expect(after(fn as (o: TextObject) => TextObject).style.fitHold).toBe(true);
   });

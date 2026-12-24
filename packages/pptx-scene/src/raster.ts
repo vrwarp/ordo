@@ -221,10 +221,10 @@ export interface RasterPath {
   cont?: true;
 }
 
-/** The stored shape the emitter would write for a member, without its geometry, id, origin and locked. */
-export type RasterShape = Omit<ShapeObject, 'id' | 'geom' | 'origin' | 'locked'>;
-/** The stored text object of a text-bearing member, without its id, origin and locked. */
-export type RasterText = Omit<TextObject, 'id' | 'origin' | 'locked'>;
+/** The stored shape the emitter would write for a member, without its geometry, id, origin, locked and lock. */
+export type RasterShape = Omit<ShapeObject, 'id' | 'geom' | 'origin' | 'locked' | 'lock'>;
+/** The stored text object of a text-bearing member, without its id, origin, locked and lock. */
+export type RasterText = Omit<TextObject, 'id' | 'origin' | 'locked' | 'lock'>;
 
 /** One shape of a run, in z order. */
 export interface RasterMember {
