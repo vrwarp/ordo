@@ -1,4 +1,4 @@
-import type { Presentation, Slide, SlideObject } from './schemas.ts';
+import type { Presentation, ShapeObject, Slide, SlideObject } from './schemas.ts';
 
 /*
  * A deck's layouts on its slides (design/31 W13). A slide stores only what is its own; what its layout and the
@@ -11,6 +11,15 @@ export const EVERY_LAYOUT = 'every';
 export const NUMBER_MARK = '#';
 /** `origin.role` of a slide-number box. */
 export const NUMBER_ROLE = 'slideNumber';
+
+/** A layout's empty place for a picture; the picture that fills it is an ordinary one. */
+export const isPictureFrame = (o: SlideObject): o is ShapeObject =>
+  o.type === 'shape' && o.origin?.role === 'picture';
+
+/** A slide without its empty picture places: only an editor shows them. */
+export function withoutFrames(s: Slide): Slide {
+  return s.objects.some(isPictureFrame) ? { ...s, objects: s.objects.filter((o) => !isPictureFrame(o)) } : s;
+}
 
 /** A full-slide shape or picture: what a layout's things are drawn over, not under. */
 function backs(o: SlideObject): boolean {
@@ -109,7 +118,13 @@ export function dressedSlide(p: Pick<Presentation, 'meta' | 'sections'>, s: Slid
 
 /** What a screen is given of a deck: its slides as they are shown, without what only its editors need. */
 export function shownDeck(p: Presentation): Presentation {
-  if (!p.meta.layouts && !p.meta.guides) return p;
+  const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(isPictureFrame)));
+  if (!p.meta.layouts && !p.meta.guides && !frames) return p;
   const { layouts: _l, guides: _g, ...meta } = p.meta;
-  return { ...dressedDeck(p), meta };
+  const { sections } = dressedDeck(p);
+  return {
+    ...p,
+    meta,
+    sections: frames ? sections.map((sec) => ({ ...sec, slides: sec.slides.map(withoutFrames) })) : sections,
+  };
 }

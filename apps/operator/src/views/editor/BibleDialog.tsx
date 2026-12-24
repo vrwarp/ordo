@@ -7,7 +7,7 @@ import { SlidePic } from './DeckTools.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { type Measure, overQuoted, passageSlides, pastedVerses, QUOTE } from './ops/bible.ts';
 import { pasteSlides } from './ops/clipboard.ts';
-import { lookOf } from './ops/deckLook.ts';
+import { newSlideLook } from './ops/deckLook.ts';
 
 type Status = {
   configured: { esv: boolean; apiBible: boolean };
@@ -64,7 +64,7 @@ export function BibleDialog({ p, onClose }: { p: Presentation; onClose: () => vo
     );
   }, []);
   const ref = useMemo(() => parseBibleRef(typed), [typed]);
-  const look = useMemo(() => lookOf(p), [p]);
+  const look = useMemo(() => newSlideLook(p), [p]);
   const by = status?.translations.find((t) => t.id === translation)?.by;
 
   const lookUp = async () => {

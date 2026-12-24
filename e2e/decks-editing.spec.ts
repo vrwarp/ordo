@@ -377,6 +377,7 @@ test('a blank deck: its + and Layout, the selection on blue, and Remove', async 
     back.fill = { r: 59, g: 130, b: 246, a: 1 };
     expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
     await page.reload();
+    await expect(cards(page)).toHaveCount(2, { timeout: 30_000 });
     await cards(page).nth(1).click();
     const from = await at(page, 15, 300);
     const to = await at(page, 75, 700);

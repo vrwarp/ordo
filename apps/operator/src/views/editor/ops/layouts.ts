@@ -14,7 +14,7 @@ import {
   type TextPara,
   type TextStyle,
 } from '@ordo/domain';
-import { backdrop, isTitleBox, lookOf, plainBackdrop } from './deckLook.ts';
+import { backdrop, isTitleBox, newSlideLook, plainBackdrop } from './deckLook.ts';
 
 /**
  * Slide layouts (design/31 W3): each a pure function returning ordinary objects in the deck's look, their text
@@ -165,7 +165,7 @@ const WORDS: Record<string, keyof LayoutText> = {
 /** A slide of the deck's layout `id`, with `words` where given. */
 export function slideOf(p: Presentation, id: string, words: LayoutText = {}): Slide {
   const own = p.meta.layouts?.find((l) => l.id === id);
-  if (!own) return layoutSlide(LAYOUTS.find((l) => l.id === id)?.id ?? 'blank', lookOf(p), words);
+  if (!own) return layoutSlide(LAYOUTS.find((l) => l.id === id)?.id ?? 'blank', newSlideLook(p), words);
   const from = own.slide;
   return {
     id: newId(),
@@ -198,7 +198,7 @@ const boxesOf = (s: Slide) =>
 /** The deck with layouts of its own to edit, its slides matched to the layout they were made with. */
 export function withLayouts(p: Presentation): Presentation {
   if (p.meta.layouts?.length) return p;
-  const look = lookOf(p);
+  const look = newSlideLook(p);
   const layouts: DeckLayout[] = [
     { id: EVERY_LAYOUT, name: 'Every slide', slide: { id: newId(), objects: [backdrop(look.background)] } },
     ...LAYOUTS.map((l) => ({ id: l.id, name: l.name, slide: layoutSlide(l.id, look) })),
@@ -235,7 +235,7 @@ export function addLayout(p: Presentation, id: string): { p: Presentation; slide
   const from = layouts.find((l) => l.id === id && id !== EVERY_LAYOUT);
   const slide = from
     ? { ...from.slide, id: newId(), objects: from.slide.objects.map((o) => ({ ...o, id: newId() })) }
-    : layoutSlide('blank', lookOf(p));
+    : layoutSlide('blank', newSlideLook(p));
   const made: DeckLayout = {
     id: newId(),
     name: from ? `${from.name} copy`.slice(0, 200) : 'New layout',
@@ -263,7 +263,7 @@ export const hasNumbers = (p: Presentation): boolean =>
 /** The number of each slide in its corner, or gone from there. */
 export function setNumbers(p: Presentation, on: boolean): Presentation {
   if (on === hasNumbers(p)) return p;
-  const look = lookOf(p);
+  const look = newSlideLook(p);
   return updateLayout(withLayouts(p), EVERY_LAYOUT, (l) => {
     const objects = l.slide.objects.filter((o) => !isNumber(o));
     if (on) {

@@ -4074,6 +4074,14 @@ tr.rev-row-selected td {
   font-size: 11px;
   font-weight: 700;
 }
+.ed-prompt.picture {
+  align-items: center;
+  justify-content: center;
+}
+.ed-prompt.picture button {
+  pointer-events: auto;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
 .ed-prompt {
   position: absolute;
   display: flex;

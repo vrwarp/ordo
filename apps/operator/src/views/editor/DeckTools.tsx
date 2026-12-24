@@ -17,7 +17,7 @@ import { bringFonts, joinSlides, type ReadSlides } from './fileSlides.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { change, selectObject, selectSlide, useEditor } from './editorStore.ts';
 import { updateSlide } from './ops.ts';
-import { applyDeckLook, LOOK_PRESETS, lookOf } from './ops/deckLook.ts';
+import { applyDeckLook, LOOK_PRESETS, newSlideLook } from './ops/deckLook.ts';
 import { addLayoutSlide, deckLayouts, layoutSlide, layoutTile, relayoutSlide } from './ops/layouts.ts';
 
 /** What each layout looks like, with words in it, for its tile. */
@@ -176,7 +176,7 @@ async function wholeDeckOk(): Promise<boolean> {
 
 /** "Deck look…": fonts, colours and background in one place. */
 export function DeckLookDialog({ p, onClose }: { p: Presentation; onClose: () => void }) {
-  const [look, setLook] = useState<DeckLook>(() => lookOf(p));
+  const [look, setLook] = useState<DeckLook>(() => newSlideLook(p));
   const set = (patch: Partial<DeckLook>) => setLook((l) => ({ ...l, ...patch }));
   const colour = (label: string, key: 'title' | 'body' | 'background') => (
     <ColorField label={label} value={look[key]} onChange={(c: Rgba) => set({ [key]: { ...c, a: 1 } })} />

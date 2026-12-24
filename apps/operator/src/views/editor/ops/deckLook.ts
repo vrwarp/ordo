@@ -11,6 +11,7 @@ import {
   type TextObject,
   type TextRun,
 } from '@ordo/domain';
+import { contrastRatio } from '../pickDeckColour.ts';
 
 /**
  * The deck look (design/31 W3): fonts, colours and background changed in one place. Pure. A box follows the look
@@ -97,8 +98,8 @@ export const LOOK_PRESETS: readonly {
   },
 ];
 
-/** The most used value, by its JSON. */
-function usual<T>(values: readonly T[]): T | undefined {
+/** The values, the most used first; the same by their JSON. */
+function byUse<T>(values: readonly T[]): T[] {
   const n = new Map<string, { v: T; n: number }>();
   for (const v of values) {
     const k = JSON.stringify(v);
@@ -106,8 +107,9 @@ function usual<T>(values: readonly T[]): T | undefined {
     e.n++;
     n.set(k, e);
   }
-  return [...n.values()].sort((a, b) => b.n - a.n)[0]?.v;
+  return [...n.values()].sort((a, b) => b.n - a.n).map((e) => e.v);
 }
+const usual = <T>(values: readonly T[]): T | undefined => byUse(values)[0];
 
 /** What a box's words look like: its first run's font and colour where that run covers the first line. */
 function shown(o: TextObject): { font: string; color: Rgba } {
@@ -131,6 +133,27 @@ export function lookOf(p: Presentation): DeckLook {
     body: usual(bodies.map((x) => x.color)) ?? DEFAULT_LOOK.body,
     background: usual(slides.flatMap((s) => plainBackdrop(s)?.fill ?? [])) ?? DEFAULT_LOOK.background,
   };
+}
+
+const DARK: Rgba = { r: 17, g: 17, b: 17, a: 1 };
+
+/**
+ * The look for a new slide: the deck's, on a background its words can be read on. An imported deck's light words are
+ * often on its photographs, which are no colour, while its few plain slides are white: the look is guessed from both.
+ * A look someone chose (`meta.look`) is kept unless the words would all but vanish.
+ */
+export function newSlideLook(p: Presentation): DeckLook {
+  const look = lookOf(p);
+  const least = p.meta.look ? 1.5 : 3;
+  const reads = (c: Rgba, bg: Rgba) => contrastRatio(c, bg) >= least;
+  if (reads(look.title, look.background) && reads(look.body, look.background)) return look;
+  const plain = byUse(p.sections.flatMap((s) => s.slides.flatMap((x) => plainBackdrop(x)?.fill ?? [])));
+  const all = [look.background, ...plain, DEFAULT_LOOK.background, DARK];
+  const background =
+    all.find((bg) => reads(look.title, bg) && reads(look.body, bg)) ??
+    all.find((bg) => reads(look.body, bg)) ??
+    look.background;
+  return { ...look, background, title: reads(look.title, background) ? look.title : look.body };
 }
 
 function restyle(

@@ -25,6 +25,8 @@ import {
   slideContent,
   type TextOverflow,
   withTextOverflow,
+  isPictureFrame,
+  type ShapeObject,
 } from '@ordo/domain';
 import {
   change,
@@ -92,6 +94,7 @@ import {
   reorderObjects,
   replaceBackground,
   replaceBackgroundOf,
+  fillFrame,
   replacePicture,
   resizeColDivider,
   resizeRange,
@@ -127,7 +130,16 @@ import {
 import { groupObjects, selectAllIds } from './ops/group.ts';
 import { TABLE_TAB_ROW_ON } from './editorTools018.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
-import { addObject, deleteSlide, getSlide, markOverride, updateSlide, type ZOrder } from './ops.ts';
+import {
+  addObject,
+  deleteSlide,
+  getSlide,
+  markOverride,
+  updateObject,
+  updateSlide,
+  type ZOrder,
+} from './ops.ts';
+import { openLayout } from './ops/layouts.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
 import { type AlignTo, alignedBox, movedBy, placeObjects, placementArea } from './placement.ts';
 import { lockedWrite } from './lockedWrite.ts';
@@ -1771,8 +1783,30 @@ export function flipPicture(objectId: string, flip: PictureFlip): void {
   onImage(objectId, (o) => setFlip(o, flip));
 }
 
+/**
+ * Puts a picture in an empty picture place of a slide: the selected one, else the topmost one `fits` allows. False when
+ * there is none, and the picture is then added on its own.
+ */
+export function fillPictureFrame(
+  slideId: string,
+  media: PictureSize,
+  fits: (o: ShapeObject) => boolean = () => true,
+): boolean {
+  const s = useEditor.getState();
+  const slide = s.draft && getSlide(s.draft, slideId);
+  if (!slide || s.liveLocked || openLayout(s.draft, slideId)) return false;
+  const free = slide.objects.filter(isPictureFrame).filter((o) => !o.locked && fits(o));
+  const frame = free.find((o) => s.objectIds.includes(o.id)) ?? free.at(-1);
+  if (!frame) return false;
+  change((p) => updateObject(p, slideId, frame.id, (o) => (isPictureFrame(o) ? fillFrame(o, media) : o)));
+  if (s.slideId === slideId) selectObject(frame.id);
+  return true;
+}
+
 /** 'Replace' a picture (aspect-preserving re-crop). */
 export function replacePictureWith(objectId: string, media: PictureSize): void {
+  const s = useEditor.getState();
+  if (s.slideId && fillPictureFrame(s.slideId, media, (o) => o.id === objectId)) return;
   onImage(objectId, (o) => replacePicture(o, media));
 }
 

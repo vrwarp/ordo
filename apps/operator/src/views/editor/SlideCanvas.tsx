@@ -1,4 +1,5 @@
 import { fileUrl } from '@ordo/client';
+import { Icon } from '../../components/Icons.tsx';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
@@ -11,6 +12,7 @@ import {
   type Slide,
   type SlideObject,
   type TextObject,
+  isPictureFrame,
 } from '@ordo/domain';
 import {
   caretPosition,
@@ -722,6 +724,7 @@ function ObjectNode(props: {
   badge: number;
   on: NodeHandlers;
   onEditText?: () => void;
+  onPickPicture?: (objectId: string) => void;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
   /** The slide's plain background: a press on it is a press beside everything. */
@@ -879,6 +882,7 @@ function ObjectNode(props: {
         e.cancelBubble = true;
         // Two clicks on the canvas, not one on each side of a press on the panel (doublePress.ts).
         if (!canvasPresses.isDouble()) return;
+        if (!props.readOnly && isPictureFrame(o)) props.onPickPicture?.(o.id);
         if (!props.readOnly && o.type === 'text' && !props.coarse && props.selected) {
           const pos = e.target.getStage()?.getPointerPosition();
           const idx = pos ? hitTestObjectOffset(o, pos.x / props.scale, pos.y / props.scale) : o.text.length;
@@ -1305,6 +1309,8 @@ export function SlideCanvas(props: {
   deckGuides?: Guides;
   onGuides?: (g: Guides) => void;
   /** Decks: picture files dropped on the slide, at a place on it. */
+  /** Decks: chooses the picture for an empty picture place. */
+  onPickPicture?: (objectId: string) => void;
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
@@ -1524,6 +1530,7 @@ export function SlideCanvas(props: {
         marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
         still={decks && isDeckBackdrop(props.slide, o)}
         onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
+        onPickPicture={props.onPickPicture}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
             ? () => props.onEditText?.(o.id)
@@ -2221,6 +2228,25 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {slide.objects.filter(isPictureFrame).map((o) => (
+          <div
+            key={o.id}
+            className="ed-prompt picture"
+            style={{
+              left: o.box.x * scale,
+              top: o.box.y * scale,
+              width: o.box.w * scale,
+              height: o.box.h * scale,
+              transform: o.box.rotation ? `rotate(${o.box.rotation}deg)` : undefined,
+            }}
+          >
+            {props.onPickPicture && !props.readOnly && !o.locked && (
+              <button type="button" onClick={() => props.onPickPicture?.(o.id)}>
+                <Icon name="image" size={16} /> Add a picture
+              </button>
+            )}
+          </div>
+        ))}
         {slide.objects.map((o) =>
           o.type === 'text' &&
           !o.text &&

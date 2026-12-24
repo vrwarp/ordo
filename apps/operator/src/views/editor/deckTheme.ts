@@ -1,11 +1,11 @@
 import type { Presentation, Slide, Theme } from '@ordo/domain';
-import { lookOf } from './ops/deckLook.ts';
+import { newSlideLook } from './ops/deckLook.ts';
 import { contrastRatio } from './pickDeckColour.ts';
 import { inkOn, insertBackground } from './shapeInsert.ts';
 
 /** The theme as Decks inserts with it: a new text box is in the deck's look and can be read on the slide. */
 export function deckTheme(theme: Theme, p: Presentation, slide: Slide | undefined): Theme {
-  const look = lookOf(p);
+  const look = newSlideLook(p);
   const { outline: _o, shadow: _s, ...style } = theme.textBoxDefaults;
   const bg = slide && insertBackground(p, slide);
   const reads = !bg || (bg.kind === 'solid' && contrastRatio(look.body, bg.color) >= 4.5);

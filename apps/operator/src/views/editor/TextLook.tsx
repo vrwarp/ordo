@@ -109,7 +109,14 @@ export function lookSampleStyle(s: TextStyle, px = 0.25): CSSProperties {
     out.borderRadius = Math.min(8, s.fill.radius * px);
     out.padding = '0 6px';
   }
-  if (shadows.length) out.textShadow = shadows.join(', ');
+  if (s.paint) {
+    // A text shadow and an outline would be drawn over the clipped gradient, not behind it.
+    out.WebkitTextStroke = undefined;
+    const edge = s.outline && css(s.outline.color);
+    const edges = edge ? [`1px 0 0 ${edge}`, `-1px 0 0 ${edge}`, `0 1px 0 ${edge}`, `0 -1px 0 ${edge}`] : [];
+    const all = [...edges, ...shadows];
+    if (all.length) out.filter = all.map((x) => `drop-shadow(${x})`).join(' ');
+  } else if (shadows.length) out.textShadow = shadows.join(', ');
   return out;
 }
 
@@ -285,13 +292,24 @@ function enqueue(job: Job) {
   drain();
 }
 
-/** The object a bend tile draws: the first word at the object's aspect, bent by `preset`. */
-function previewObject(o: TextObject, preset: string): TextObject {
+/**
+ * The object a bend tile draws: the first word in the object's face, bent by `preset`. Large in a box of the tile's own
+ * shape and in the panel's text colour: the object's own box and colours can make it too small or too dark to see.
+ */
+function previewObject(o: TextObject, preset: string, w: number, h: number, color: Rgba): TextObject {
+  const { fontFamily, fontWeight, fontStyle } = o.style;
+  // Letters that stand on a curve reach outside the box.
+  const along = /^text(Arch|Circle|Button)/.test(preset);
+  const pad = along ? h * 0.5 : 8;
+  const word = previewWord(o.text);
+  const size = Math.min(h * (along ? 2.6 : 4), ((w - pad) * 13) / [...word].length);
   return {
     ...o,
     id: `bend-preview-${preset}`,
-    text: previewWord(o.text),
-    box: { x: 0, y: 0, w: o.box.w, h: o.box.h, rotation: 0 },
+    text: word,
+    box: { x: 0, y: 0, w: (w - pad) * 10, h: (h - pad) * 10, rotation: 0 },
+    style: { ...SAMPLE_BASE, fontFamily, fontWeight, fontStyle, fontSizePx: size, color },
+    opacity: 1,
     runs: undefined,
     paras: undefined,
     warp: { preset: preset as NonNullable<TextObject['warp']>['preset'] },
@@ -311,12 +329,13 @@ export function BendTile({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const word = previewWord(o.text);
-  const key = `${word}|${o.box.w}x${o.box.h}|${JSON.stringify(o.style)}`;
+  const key = `${word}|${o.style.fontFamily}|${o.style.fontWeight}|${o.style.fontStyle}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when the object's look or words change (key)
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || typeof IntersectionObserver !== 'function') return;
-    const obj = previewObject(o, preset);
+    const [r = 255, g = 255, b = 255] = (getComputedStyle(canvas).color.match(/[\d.]+/g) ?? []).map(Number);
+    const obj = previewObject(o, preset, w, h, { r, g, b, a: 1 });
     let dead = false;
     const draw: Job = () => {
       if (dead) return;
@@ -335,7 +354,7 @@ export function BendTile({
       const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      const scale = Math.min((w - 8) / Math.max(1, obj.box.w), (h - 8) / Math.max(1, obj.box.h));
+      const scale = 0.1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       ctx.translate((w - obj.box.w * scale) / 2, (h - obj.box.h * scale) / 2);

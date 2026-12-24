@@ -1,4 +1,4 @@
-import { dressedSlide, type Presentation } from '@ordo/domain';
+import { dressedSlide, type Presentation, withoutFrames } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { useMediaLookup } from '../hooks.ts';
 import { drawSlide, plainNotes, shownSlides } from '../services/slidePictures.ts';
@@ -30,7 +30,9 @@ function Pages({ deck: now }: { deck: Presentation }) {
     const made: string[] = [];
     void (async () => {
       for (const s of slides) {
-        const url = URL.createObjectURL(await drawSlide(dressedSlide(deck, s), deck, media, 1600));
+        const url = URL.createObjectURL(
+          await drawSlide(withoutFrames(dressedSlide(deck, s)), deck, media, 1600),
+        );
         if (!alive) {
           URL.revokeObjectURL(url);
           return;

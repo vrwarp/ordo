@@ -21,6 +21,7 @@ type Deck = {
   archived?: boolean;
   sections: { slides: { id: string }[] }[];
 };
+type Spot = { type: string; box: { w: number; h: number }; origin?: { role?: string } };
 const slidesOf = (d: Deck) => d.sections.flatMap((s) => s.slides);
 
 async function maria(browser: Browser): Promise<Page> {
@@ -159,6 +160,50 @@ test('editor: a dropped file brings its slides in, and the dialog takes some of 
         ((await (await a.get('presentations')).json()) as Deck[]).filter((d) => d.title === 'Guest'),
       )
       .toEqual([]);
+  });
+});
+
+test('editor: the picture place of a layout is filled by a dropped picture, or one picked', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await onHub(async (a) => {
+    const page = await maria(browser);
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
+    const spots = async () =>
+      (
+        (await (await a.get(`presentations/${id}`)).json()) as {
+          sections: { slides: { objects: Spot[] }[] }[];
+        }
+      ).sections
+        .flatMap((s) => s.slides.flatMap((x) => x.objects))
+        .filter((o) => o.type === 'image' || o.origin?.role === 'picture')
+        .map((o) => ({ type: o.type, w: o.box.w, h: o.box.h }));
+    const add = async () => {
+      await page.getByRole('button', { name: 'New slide', exact: true }).click();
+      await page.getByRole('button', { name: 'Picture with caption' }).click();
+      await expect(page.getByRole('button', { name: 'Add a picture' })).toBeVisible();
+    };
+    await add();
+    await shot(page, 'picture-place');
+    await expect.poll(spots).toHaveLength(1);
+    const [place] = await spots();
+    const png = readFileSync('apps/operator/public/icon-192.png');
+    await drag(page, '.canvasbox canvas', [{ name: 'photo.png', type: 'image/png', data: png }]);
+    await expect(page.getByRole('button', { name: 'Add a picture' })).toHaveCount(0);
+    await expect.poll(spots).toEqual([{ ...place, type: 'image' }]);
+    await shot(page, 'picture-filled');
+    // Another one, with the picture picked from the deck's pictures.
+    await add();
+    await page.getByRole('button', { name: 'Add a picture' }).click();
+    const picker = page.getByRole('dialog', { name: 'Add a picture' });
+    await picker.getByRole('button', { name: /photo/ }).first().click();
+    await expect.poll(spots).toEqual([
+      { ...place, type: 'image' },
+      { ...place, type: 'image' },
+    ]);
   });
 });
 

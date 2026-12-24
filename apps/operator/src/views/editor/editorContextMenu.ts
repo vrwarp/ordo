@@ -1,3 +1,4 @@
+import { openLayout } from './ops/layouts.ts';
 import { isBackdrop } from './ops/deckLook.ts';
 import {
   type Box,
@@ -14,6 +15,7 @@ import {
   type TextObject,
   type Theme,
   textOverflowOf,
+  isPictureFrame,
 } from '@ordo/domain';
 import {
   type ContextMenuEntry,
@@ -299,6 +301,12 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
       onSelect: () => duplicateSelection(),
     },
     { kind: 'separator' },
+    isPictureFrame(o) &&
+      !openLayout(useEditor.getState().draft, slide.id) && {
+        label: 'Add a picture…',
+        disabled: readOnly,
+        onSelect: () => args.onReplacePicture(o.id),
+      },
     !o.geom &&
       !args.shapes && {
         kind: 'submenu',
