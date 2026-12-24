@@ -88,7 +88,7 @@ matters: a layer that darkens or reveals acts only on what is beneath it (§4.5)
 | 1 | Field     | Gradients, colour haze    | Low-frequency noise, warped by a second noise, mapped to palette   | Replace           |
 | 2 | Flow      | Fluid waves, ribbons      | Soft bands displaced by summed sines and noise                     | Screen, multiply  |
 | 3 | Light     | Rays, leaks, flares       | Radial or directional streaks from a point, noise along the angle  | Add, reveal       |
-| 4 | Shade     | Shadow over all of them   | A slow shadow pattern: cloud, folds or a window lattice            | Multiply, burn    |
+| 4 | Shade     | Shadow over all of them   | A slow shadow pattern: cloud, folds, wings or a window lattice     | Multiply, burn    |
 | 5 | Geometry  | Circles, grids, triangles | Distance functions: concentric rings, a grid, a tiling; soft edges | Add, multiply     |
 | 6 | Particles | Particles, bokeh          | One soft disc per grid cell, position hashed from the cell (§5.2)  | Add, reveal       |
 | 7 | Symbol    | Cross and other imagery   | A distance field of the symbol: soft fill, glow, light from behind | Add, multiply     |
@@ -99,10 +99,11 @@ Per-layer settings are few and bounded:
 - **Field:** scale, warp amount, drift direction, how many palette stops it uses.
 - **Flow:** band count, width, amplitude, direction.
 - **Light:** origin (a point, may be off-screen), spread, ray count, softness.
-- **Shade:** pattern (cloud, folds, lattice), scale, depth, drift direction.
-- **Geometry:** pattern (rings, grid, triangles), scale, line weight, rotation rate.
+- **Shade:** pattern (cloud, folds, wings, lattice), scale, depth, drift direction.
+- **Geometry:** pattern (rings, grid, triangles), scale, line weight, rotation rate,
+  relief (§4.7).
 - **Particles:** density, size range, depth blur, drift direction, stretch.
-- **Symbol:** which symbol, position, size, glow radius. Built-in symbols first: a Latin cross and
+- **Symbol:** which symbol, position, size, glow radius, how it casts a shadow (§4.7). Built-in symbols first: a Latin cross and
   a circle. An uploaded mask comes later (§12, phase G3).
 - **Finish:** not optional. Every generated background ends with it.
 
@@ -118,7 +119,8 @@ What separates a background from a screensaver is restraint applied consistently
 preset follows six rules, and the shaders are built to make them the easy path:
 
 1. **One light.** A picture has a single light source, and every layer knows where it is. The
-   field glows toward it, particles brighten as they drift near it, a symbol is lit from its side.
+   field glows toward it, particles brighten as they drift near it, a symbol is lit from its side,
+   and every shadow falls away from it (§4.7).
    This costs one shared uniform, and it is what makes separate layers look like one place.
 2. **Darkness is the material.** At least two thirds of the picture stays near the darkest palette
    colour. Light is spent, not spread.
@@ -150,6 +152,8 @@ colour.
 | Tongues of Fire   | Acts 2:3           | Many small separate flames, no two moving together                                             | Field, Particles                   | High     |
 | Rose Window       | Cathedral glass    | Panes of colour that stay still while the light behind them moves                              | Field, Light, Geometry (glass)     | Low      |
 | Sea of Glass      | Revelation 15:2    | A still horizon, with fire above it and the same fire, dimmer and softer, below                | Field, Light, Particles            | Low      |
+| Shadow of Wings   | Psalm 63:7         | Two great soft shadows reach in from the sides, slowly breathing. The words sit in their shade | Field, Light, Shade (wings)        | Low      |
+| The Hill          | Luke 23:33         | A low bright horizon, a small cross against it, and its long shadow reaching toward the room   | Field, Light, Symbol               | Low      |
 
 Plain presets (Colour Haze, Ribbon, Neon Grid) ship beside these for anyone who wants a
 background to be only a background. The collection adds two Geometry patterns to the list above,
@@ -170,7 +174,10 @@ appear:
 - **Shadow.** The Shade layer's lattice is a window frame. Its bars fall across the light as a
   shadow, and where two of them meet there is a cross.
 
-All four stay dim enough to lie behind words, which also solves the placement problem in §7.2.
+- **Out of frame.** The cross stands somewhere past the top of the screen. Only its shadow falls
+  into the picture (§4.7).
+
+All five stay dim enough to lie behind words, which also solves the placement problem in §7.2.
 
 ### 4.4 Pigments, not swatches
 
@@ -242,6 +249,34 @@ drawn in, before they are drawn, so it applies to all of them at once and costs 
   still and only the light moves. Rose Window is the only preset that uses it.
 
 The Finish layer is never mirrored or folded: the text zone and the ceiling stay where they are.
+
+### 4.7 Shadows
+
+Light is only half of what makes a place look real. With one light in the picture there is one
+answer to where every shadow falls, and four kinds of shadow to draw:
+
+| Shadow         | What it is                                                            | Where it is used                               |
+| -------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
+| **Passing**    | Something unseen moves between the light and the scene                | The Shade layer (§4.5): cloud, folds, lattice  |
+| **Form**       | The side of a shape that is turned from the light                     | Ridges in Potter's Wheel, panes in Rose Window |
+| **On ground**  | A shape's shadow lying along a floor, longer as the light gets lower  | The Hill, the cross out of frame               |
+| **In the air** | Dark shafts streaming from a shape that stands in front of the light  | The Hill in haze, Pillar with a symbol         |
+
+Three rules:
+
+1. **A shadow is light that did not arrive.** Cast shadows are not painted on top. The Light layer
+   works out where it is blocked and adds nothing there, so the field's own colour shows through.
+   Shadows are therefore deep blue in Lapis and deep violet in Vigil, and never a grey smear.
+2. **Edges soften with distance.** A shadow is crisp where it leaves the shape and dissolves as it
+   gets further away.
+3. **Shadow is where the words go.** Legibility needs a dark, quiet area behind the lyrics (§7.2),
+   and a shadow is one that has a reason to be there. Shadow of Wings is built round this: the text
+   zone is the shade itself. "I sing in the shadow of your wings" is the psalm's line, and it is
+   also the layout.
+
+**The sundial.** With One sun on (§5.7), the light crosses the sky during the service, so the
+shadow in The Hill swings the other way: long to the right in the first song, short at the middle
+of the service, long to the left by the last. Nobody has to notice it for it to work.
 
 ## 5. Motion
 
@@ -343,6 +378,7 @@ level, so an imported song never misbehaves; it only stays even.
 crossed to the right by the last, following the position in the playlist. When two backgrounds
 crossfade, the light is in the same place in both, so the room feels like it has a window. Nobody
 will notice it happening. They may notice that the end of the service does not feel like the start.
+Cast shadows turn with it (§4.7).
 
 **Making room.** Drifting particles and ribbons bend around the lyrics as water goes round a
 stone. The slide layer's sprite already has a tight bounding box in the render worker (design/14,
@@ -411,7 +447,8 @@ type GeneratorSpec = {
 ```
 
 Each layer that has a choice carries a `blend` from its own short list in §4, and Geometry and
-Symbol carry `inverted` (§4.5). A value outside the list falls back to the layer's first one.
+Symbol carry `inverted` (§4.5). Geometry carries `relief` from 0 to 1, and Symbol carries `cast`:
+`'none'`, `'ground'` or `'air'` (§4.7). A value outside the list falls back to the layer's first one.
 
 With this, every place that points at a background keeps working: the presentation default, the
 per-slide override, the playlist item override, `keepBackground`, `clearBackground`, and
@@ -592,6 +629,25 @@ Three details that decide whether it looks right:
 A blend mode is part of a WebGPU pipeline, so each allowed pairing in §4 is its own pipeline.
 That is the reason for short lists per layer and not a free choice: 14 small pipelines at startup.
 
+### 8.7 Casting shadows
+
+Every shape is a distance function computed from the spec, so the Light layer can evaluate the
+symbol's shape itself. It does not need the Symbol layer to have been drawn, and there is no
+shadow map, no extra texture and no extra pass.
+
+- **Form.** The slope of the distance function gives the direction a surface faces. Compared with
+  the direction of the light, that is the shading. It costs next to nothing.
+- **On ground.** For a point on the floor, the line back to the light crosses the upright plane the
+  shape stands in at one place, found with a short formula. The point is in shadow if the shape
+  covers that place. One evaluation of the shape per pixel, and it works when the shape is off
+  screen. The distance along the line sets how soft the edge is.
+- **In the air.** The shader takes a fixed number of steps from the pixel toward the light and
+  keeps the closest it came to the shape, which also gives a soft edge. This is the only costly
+  one: 16, 12 or 8 steps by quality tier (§9), and only in the Light layer.
+
+Only the Symbol casts. Particles do not: hundreds of small shadows would cost a great deal and read
+as noise. All of it depends on the spec and the light's position, so the rule in §5.1 holds.
+
 ## 9. Performance
 
 The venue's presentation PC has an integrated GPU, and the container this project is built in has
@@ -604,6 +660,7 @@ What bounds the cost:
 - The number of layers on.
 - Noise octaves in Field and Flow, and the neighbourhood searched in Particles.
 - Burn, which adds a pass (§8.6). The other modes cost the same as each other.
+- Shadows in the air, which take up to 16 steps per pixel (§8.7). The other shadows are cheap.
 - A crossfade between two generated backgrounds, which doubles everything for its duration.
 - More than one audience output on the same GPU, each running its own passes.
 
@@ -682,6 +739,7 @@ backgrounds. A user may replace an imported background with a generated one afte
 | Brightness ceiling           | For every preset at maximum energy, sampled times: no pixel over the ceiling                |
 | Flash limit                  | For every preset at maximum energy: regional mean luminance over time stays under the limit |
 | Modes                        | Multiply and burn never brighten any pixel; reveal leaves black black; opacity 0 changes nothing in any mode |
+| Shadows                      | They fall away from the light at every One sun position; an off-screen shape still casts; step counts are fixed |
 | Mirror and fold              | No seam at the horizon or between wedges; the text zone does not move                       |
 | Swell                        | Section labels to levels, unknown labels included; ceiling and flash checks repeated while GO is pressed rapidly |
 | Grace notes, panorama        | Same slot gives the same note on every output; adjoining windows agree at a shared edge     |
@@ -700,7 +758,7 @@ Each phase ends in something the owner can look at and accept or stop.
 | ----- | ---- | ---- |
 | G0 | A standalone prototype page, outside the renderer: Field, Light, Shade, Particles and Finish under the one-light rule, a switch to compare the modes of §4.5 side by side, the four knobs, phases (§5.3), grace notes, three tiers. Three presets: First Light, Count the Stars, Pillar. Verse, Chorus and Bridge buttons to feel Swell | Owner judges the look. Frame times measured on the venue PC |
 | G1 | Domain kind and schema, clamps, passes G and F in the render worker, the Canvas 2D still, the kill switch, those three presets | Rehearsal with a generated background: zero missed frames |
-| G2 | Swell and One sun; Flow, Geometry and Symbol layers; mirror and fold; the rest of the collection; the adjust panel and live thumbnails | Presets reviewed beside commercial examples by the worship team |
+| G2 | Swell and One sun; Flow, Geometry and Symbol layers; mirror and fold; form and cast shadows; the rest of the collection; the adjust panel and live thumbnails | Presets reviewed beside commercial examples by the worship team |
 | G3 | Panorama, Making room, Selah; morph between two generated backgrounds; follow tempo; uploaded symbol masks | Each is optional and decided on its own |
 
 G0 is deliberately throwaway. It answers the two questions that decide whether the rest is worth
@@ -750,6 +808,6 @@ subtle motion, speed matched to the song, dark and low-detail areas behind text,
 restart. Those sources are vendors and practitioners; none is a study of reading speed over
 moving backgrounds.
 
-The collection (§4.2), the found cross (§4.3), the pigment palettes (§4.4), the choice of modes (§4.5), grace notes (§5.5) and
+The collection (§4.2), the found cross (§4.3), the pigment palettes (§4.4), the choice of modes (§4.5), shadows (§4.7), grace notes (§5.5) and
 the ideas in §5.7 are original to this proposal. They are design ideas and have not been tried on
 a screen.
