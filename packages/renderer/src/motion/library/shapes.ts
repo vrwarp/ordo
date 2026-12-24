@@ -1459,137 +1459,6 @@ export const MORE_SHAPES: Record<string, ShapeOption> = {
   },
 };
 
-export const MORE_SYMBOLS: Record<string, string> = {
-  // Cross
-  cross: `
-  return cross_(p, h);
-`,
-  // Three crosses
-  three: `
-  return min(cross_(p, h), min(cross_(p-vec2(.78*h, .02*h), .74*h),
-      cross_(p+vec2(.78*h, -.02*h), .74*h)));
-`,
-  // Celtic cross
-  celtic: `
-  return min(cross_(p, h), abs(length(p-vec2(0, .68*h))-.185*h)-.032*h);
-`,
-  // Equal-armed cross
-  greek: `
-  p.y -= .5*h;
-  return min(box(p, vec2(.075*h, .46*h)), box(p, vec2(.46*h, .075*h)));
-`,
-  // Tau
-  tau: `
-  return min(box(p-vec2(0, h*.45), vec2(.055*h, h*.45)), box(p-vec2(0, h*.93), vec2(.34*h, .06*h)));
-`,
-  // Chi-Rho
-  chirho: `
-  float d = box(p-vec2(0, .5*h), vec2(.035*h, .5*h));
-  vec2 q = p-vec2(.035*h, .80*h);
-  d = min(d, max(abs(length(q)-.155*h)-.035*h, -q.x));
-  q = p-vec2(0, .42*h);
-  d = min(d, min(box(rot(.72)*q, vec2(.035*h, .44*h)), box(rot(-.72)*q, vec2(.035*h, .44*h))));
-  return d;
-`,
-  // Anchor
-  anchor: `
-  float d = box(p-vec2(0, .45*h), vec2(.035*h, .42*h));
-  d = min(d, abs(length(p-vec2(0, .93*h))-.07*h)-.025*h);
-  d = min(d, box(p-vec2(0, .74*h), vec2(.20*h, .032*h)));
-  vec2 q = p-vec2(0, .36*h);
-  d = min(d, max(abs(length(q)-.32*h)-.038*h, q.y+.06*h));
-  vec2 k = vec2(abs(q.x)-.33*h, q.y+.04*h);
-  return min(d, max(abs(k.x)+k.y*.55-.055*h, -k.y-.09*h));
-`,
-  // Ichthys
-  fish: `
-  vec2 q = p-vec2(0, .5*h);
-  float a = .62*h, R = .86*h;
-  float d = min(abs(length(q-vec2(0, -a))-R), abs(length(q-vec2(0, a))-R))-.022*h;
-  d = max(d, abs(q.y)-.25*h);
-  return max(d, max(-q.x-.605*h, q.x-.80*h));
-`,
-  // Flame
-  flame: `
-  vec2 q = (p-vec2(0, .30*h))/h;
-  q.x += .05*sin(q.y*7.+TAU*P4*9.);
-  float w = .27*sqrt(max(1.-pow(q.y/.30, 2.), 0.));
-  if (q.y > 0.) w = .27*pow(max(1.-q.y/.68, 0.), 1.25);
-  float d = abs(q.x)-w;
-  d = max(d, max(-q.y-.30, q.y-.68));
-  float iw = .10*pow(max(1.-max(q.y+.05, 0.)/.34, 0.), 1.2)*sm(-.28, -.10, q.y);
-  return d*h*.7;
-`,
-  // Star of Bethlehem
-  star: `
-  vec2 q = (p-vec2(0, .62*h))/h;
-  float a = .018/(abs(q.x)+.022)-.0,
-    d = min(max(abs(q.x)-.045*max(1.-abs(q.y)/(q.y < 0. ? .62 : .38), 0.), abs(q.y)
-        -(q.y < 0. ? .62 : .38)), max(abs(q.y)-.045*max(1.-abs(q.x)/.30, 0.), abs(q.x)-.30));
-  q = rot(.785)*q;
-  d =
-      min(d, min(max(abs(q.x)-.035*max(1.-abs(q.y)/.17, 0.), abs(q.y)-.17),
-      max(abs(q.y)-.035*max(1.-abs(q.x)/.17, 0.), abs(q.x)-.17)));
-  return d*h*.9;
-`,
-  // Trinity knot
-  trinity: `
-  vec2 q = (p-vec2(0, .42*h))/h;
-  float d = 9.;
-  for (int i = 0; i < 3; i++) {
-    vec2 k = rot(TAU*float(i)/3.)*q;
-    d = min(d, abs(max(length(k-vec2(.26, .13))-.42, length(k-vec2(-.26, .13))-.42))-.020);
-  }
-  return min(d, abs(length(q)-.30)-.014)*h;
-`,
-  // Crown
-  crown: `
-  vec2 q = p/h;
-  float x = abs(q.x);
-  float t = abs(fract(q.x*2.5+.5)*2.-1.);
-  float top = .30+.42*(1.-t)*(1.-.0*x);
-  float d = max(max(x-.60-.10*q.y, q.y-top), .10-q.y);
-  for (int i = -1; i <= 1; i++) d = min(d, length(q-vec2(float(i)*.40, .78))-.045);
-  return min(d, max(abs(x)-.56, abs(q.y-.04)-.035))*h*.55;
-`,
-  // Boat
-  boat: `
-  vec2 q = p/h;
-  float d = max(length(q-vec2(0, .62))-.60, q.y-.22);
-  d = max(d, abs(q.x)-.50+.0);
-  d = min(d, box(q-vec2(-.03, .58), vec2(.012, .40)));
-  vec2 s_ = q-vec2(.01, .28);
-  d = min(d, max(max(-s_.x, -s_.y), s_.x*1.45+s_.y-.64)*.6);
-  vec2 t = vec2(-q.x-.07, q.y-.28);
-  return min(d, max(max(-t.x, -t.y), t.x*2.1+t.y-.50)*.5)*h;
-`,
-  // Lampstand
-  lampstand: `
-  return lampstand(p, h);
-`,
-  // Cup
-  chalice: `
-  vec2 q = p/h;
-  float d = max(length((q-vec2(0, .86))*vec2(1., .82))-.32, q.y-.88);
-  d = min(d, box(q-vec2(0, .33), vec2(.032, .25)));
-  d = min(d, length((q-vec2(0, .36))*vec2(1., 1.5))-.075);
-  return min(d, max(length((q-vec2(0, -.02))*vec2(1., 2.2))-.26, -q.y))*h;
-`,
-  // Crown of thorns
-  thorns: `
-  vec2 q = (p-vec2(0, .5*h))/h;
-  q.y *= 1.55;
-  float a = atan(q.y, q.x), r = length(q), d = 9.;
-  for (int i = 0; i < 4; i++) {
-    float I = float(i), R = .42+.036*sin(a*(4.+I)+I*2.1), N = 5.+I;
-    d = min(d, abs(r-R)-.0105);
-    float f = (fract(a*N/TAU+I*.29)-.5)*TAU/N*r, s = i%2 == 0 ? 1. : -1., u = (r-R)*s;
-    d = min(d, max(abs(f-u*.35)-.016*(1.-u/.12), max(-u, u-.12)));
-  }
-  return d*h*.65;
-`,
-};
-
 export const MORE_SYMBOL_STYLES: Record<string, SymbolStyle> = {
   // Weathered wood
   timber: {
@@ -1651,7 +1520,8 @@ export const MORE_SYMBOL_STYLES: Record<string, SymbolStyle> = {
     blend: 'add',
     glsl: `
   m = vec3(0);
-  for (int i = 0; i < 6; i++) {
+  // The flames reach no further than this from the figure.
+  for (int i = 0; i < 6 && d < .20; i++) {
     float I = float(i),
       n = vr(vec2(p.x*17.+I*.4, p.y*6.), P4, 130).x,
       k = vr(vec2(p.x*31., p.y*10.+I), P3, 200).y;

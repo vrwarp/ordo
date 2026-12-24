@@ -136,15 +136,36 @@ vec2 pos() {
     if (uMirror == 4) p.x = abs(p.x);
   } else if (uMirror == 2) p.x = abs(p.x);
   else if (uMirror == 3) p = abs(p);
-  else if (uMirror >= 5 && uMirror <= 7) {
-    float n = uMirror == 5 ? 6. : uMirror == 6 ? 8. : 12., a = atan(p.y, p.x), r = length(p), w = TAU/n;
+  else if (uMirror >= 5 && uMirror <= 7 || uMirror == 11 || uMirror == 12) {
+    float n = uMirror == 5 ? 6. : uMirror == 6 ? 8. : uMirror == 7 ? 12. : uMirror == 11 ? 3. : 5.,
+      a = atan(p.x, p.y), r = length(p), w = TAU/n;
+    if (uMirror < 11) a = PI/2.-a;
     a = abs(mod(a+w*.5, w)-w*.5);
-    p = r*vec2(cos(a), sin(a));
+    p = uMirror < 11 ? r*vec2(cos(a), sin(a)) : r*vec2(sin(a), cos(a));
   } else if (uMirror == 8) p += .016*vec2(sin(p.y*17.+TAU*P5*5.), sin(p.x*15.+TAU*P6*5.));
   else if (uMirror == 9) {
     float r = length(p);
     p *= .72+.42*r*r;
   } else if (uMirror == 10) p = rot(.22)*p*.94;
+  else if (uMirror == 13) {
+    float u = max(p.y-.15, 0.);
+    p.x += .05*u*sin(u*60./(1.+u*4.)-TAU*P5*7.);
+    p.y -= 2.*u;
+  } else if (uMirror == 14) {
+    const vec2 n = vec2(-.42262, .90631);
+    p -= 2.*min(dot(p, n), 0.)*n;
+  } else if (uMirror == 15) p.x = 1.7*(abs(mod(p.x+.22, .88)-.44)-.22);
+  else if (uMirror == 16) {
+    float x = p.x/.058, i = floor(x)+.5;
+    p.x = .058*(i-2.4*(x-i));
+  } else if (uMirror == 17) {
+    float r = length(p);
+    p += p/(r+.03)*.017*sin(r*46.-TAU*P5*11.)*sm(.0, .12, r);
+  } else if (uMirror == 18) p = rot(1.7*exp(-dot(p, p)*6.))*p;
+  else if (uMirror == 19) {
+    float r = length(p)/.44;
+    if (r < 1.) p *= .34+.66*pow(r, 2.2);
+  } else if (uMirror == 20) p *= vec2(.27, 1.08);
   return p;
 }
 vec3 enc(vec3 c) {

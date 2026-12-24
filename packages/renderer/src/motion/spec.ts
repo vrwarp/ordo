@@ -1,11 +1,13 @@
 import type { GeneratedSpec } from '@ordo/domain';
 import { BLENDS } from './blends.ts';
-import { DUSTS, GRACES } from './dusts.ts';
+import { DUSTS } from './dusts.ts';
 import { FIELDS } from './fields.ts';
 import { FINISHES, HAZES } from './finishes.ts';
+import { GRACES } from './library/graces.ts';
+import { SYMBOLS } from './library/symbols.ts';
 import { LIGHTS } from './lights.ts';
 import { SHADES } from './shades.ts';
-import { SHAPES, SYMBOL_STYLES, SYMBOLS } from './shapes.ts';
+import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
 
 /** The mirrors, in the order the shaders number them (common.ts `pos`); the first is none. */
 export const MIRRORS = [
@@ -20,6 +22,16 @@ export const MIRRORS = [
   'glass',
   'lens',
   'tilt',
+  'three',
+  'five',
+  'overhead',
+  'slant',
+  'screen',
+  'reeded',
+  'ripples',
+  'swirl',
+  'drop',
+  'wide',
 ] as const;
 
 /** A generated background as the engine draws it: every option known to this build, every number in its range. */

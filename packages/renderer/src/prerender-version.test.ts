@@ -64,10 +64,12 @@ const NOT_PIXELS: Record<string, string> = {
   'motion/finishes.ts': MOTION,
   'motion/index.ts': MOTION,
   'motion/library/dusts.ts': MOTION,
+  'motion/library/graces.ts': MOTION,
   'motion/library/lights.ts': MOTION,
   'motion/library/shades.ts': MOTION,
   'motion/library/shapes.ts': MOTION,
   'motion/library/shared.ts': MOTION,
+  'motion/library/symbols.ts': MOTION,
   'motion/lights.ts': MOTION,
   'motion/palettes.ts': MOTION,
   'motion/program.ts': MOTION,
@@ -621,9 +623,9 @@ const RECORDED = {
   // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
   // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
   // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
-  // Generated backgrounds (design/31, ADR 0020; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
+  // Generated backgrounds (design/31, ADR 0021; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
   // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
-  digest: 'ccdf23ede0dc0ceadb0596a021fa340305f58f886ded95a828df48b3251ae3ce',
+  digest: '4fb2bd729b2b7d4693985938ea0cea6fefea439db338a3b708f2ff0c94e654a4',
 };
 
 /** The source without comments and layout. */

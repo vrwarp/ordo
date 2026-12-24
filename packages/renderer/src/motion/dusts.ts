@@ -1,4 +1,4 @@
-import { MORE_DUSTS, MORE_GRACES, MORE_SPECKS } from './library/dusts.ts';
+import { MORE_DUSTS, MORE_SPECKS } from './library/dusts.ts';
 
 /**
  * The drifting specks: four sheets of cells at different depths, near ones large and few. Every cell holds one
@@ -233,15 +233,5 @@ export const SPECKS: Record<string, string> = {
       .46*pow(max(1.-(q_.y+.35)/1.55, 0.), 1.2);
   float e_ = abs(q_.x)-w;
   m = (sm(.05, -.30, e_)*.95+exp(-d*1.6)*.10)*(k == 3 ? .55 : 1.);
-`,
-};
-
-/** A rare small thing that passes once: `v` is how far it has come (0 to 1), `a` and `b` random numbers, `m` the answer. */
-export const GRACES: Record<string, string> = {
-  ...MORE_GRACES,
-  // An ember crosses
-  ember: `
-  vec2 q = p-at(.9, .34);
-  m = c*(exp(-dot(q, q)*9000.)*2.2+exp(-length(q)*34.)*.22);
 `,
 };

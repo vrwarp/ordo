@@ -78,8 +78,10 @@ export const LIGHTS: Record<string, LightOption> = {
     float jt = vec3(pcg(uvec3(gl_FragCoord.xy, 3))).x/4294967295., m = 1.;
     for (int i = 1; i <= 12; i++) {
       float t = (float(i)-jt)/13.;
-      vec2 q = mix(p, uSun.xy, t);
-      m = min(m, sm(-.004, .012+.05*t*r, symS(q-cs, HH*HF/6.)));
+      vec2 q = mix(p, uSun.xy, t)-cs;
+      // No figure is further than this from its own middle.
+      if (length(q-vec2(0, HH*HF/12.)) < HH*HF/4.2)
+        m = min(m, sm(-.004, .012+.05*t*r, symS(q, HH*HF/6.)));
     }
     sky *= mix(.18, 1., m);
   }

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BLENDS } from './blends.ts';
 import { MOTION_CATALOG, type MotionFamilies, optionName } from './catalog.ts';
-import { DUSTS, GRACES, SPECKS } from './dusts.ts';
+import { DUSTS, SPECKS } from './dusts.ts';
 import { FIELDS } from './fields.ts';
 import { FINISHES, HAZES } from './finishes.ts';
+import { GRACES } from './library/graces.ts';
+import { SYMBOLS } from './library/symbols.ts';
 import { LIGHTS } from './lights.ts';
 import { PALETTE, PALETTE_GROUPS, paletteName } from './palettes.ts';
 import { SHADES } from './shades.ts';
-import { SHAPES, SYMBOL_STYLES, SYMBOLS } from './shapes.ts';
+import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
 import { MIRRORS } from './spec.ts';
 
 const drawn = {

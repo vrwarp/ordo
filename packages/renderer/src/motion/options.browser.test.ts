@@ -9,7 +9,7 @@ import { canOpenPages, openPages } from './pages.test-util.ts';
  */
 
 /** Pages at a time, each with its share of the options. */
-const PAGES = 2;
+const PAGES = 3;
 
 describe.skipIf(!canOpenPages)('the options of the mixer in headless Chromium', () => {
   let checks: ReturnType<typeof checkOptions>[] = [];
@@ -25,7 +25,7 @@ describe.skipIf(!canOpenPages)('the options of the mixer in headless Chromium', 
         [from, PAGES] as const,
       );
     checks = await Promise.all(Array.from({ length: PAGES }, (_, i) => run(i)));
-  }, 180_000);
+  }, 360_000);
   afterAll(() => closeAll());
 
   it('draws every one, light enough to see and dark enough for words', () => {

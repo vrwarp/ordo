@@ -1,4 +1,4 @@
-import { MORE_SHAPES, MORE_SYMBOL_STYLES, MORE_SYMBOLS } from './library/shapes.ts';
+import { MORE_SHAPES, MORE_SYMBOL_STYLES } from './library/shapes.ts';
 
 /** The patterns drawn in light: `G(p, c, e, b)` answers the light to add at `p`. */
 export type ShapeOption = {
@@ -247,58 +247,6 @@ export const SHAPES: Record<string, ShapeOption> = {
       +1.2*vn(normalize(q)*3.+9., P3, 5).x);
 `,
   },
-};
-
-/** The symbols: the distance from `p` to a figure `h` high that stands at 0,0. */
-export const SYMBOLS: Record<string, string> = {
-  ...MORE_SYMBOLS,
-  // Dove
-  dove: `
-  vec2 q = (p-vec2(-.02*h, .34*h))/h;
-  q = rot(-.16)*q;
-  const int N = 35;
-  vec2 V[N] = vec2[N](vec2(-.47, -.01), vec2(-.41, .05), vec2(-.35, .085), vec2(-.28, .07),
-      vec2(-.24, .10), vec2(-.285, .20), vec2(-.295, .31), vec2(-.25, .44), vec2(-.205, .35),
-      vec2(-.155, .25), vec2(-.10, .36), vec2(-.01, .46), vec2(.13, .55), vec2(.135, .465),
-      vec2(.205, .475), vec2(.19, .385), vec2(.255, .375), vec2(.22, .29), vec2(.275, .26),
-      vec2(.21, .185), vec2(.19, .085), vec2(.29, .065), vec2(.43, .135), vec2(.455, .085),
-      vec2(.50, .075), vec2(.495, .02), vec2(.52, -.015), vec2(.475, -.05), vec2(.40, -.065),
-      vec2(.26, -.045), vec2(.13, -.115), vec2(-.03, -.145), vec2(-.18, -.12), vec2(-.30, -.06),
-      vec2(-.40, -.035));
-  float d = dot(q-V[0], q-V[0]), s = 1.;
-  for (int i = 0, j = N-1; i < N; j = i, i++) {
-    vec2 e = V[j]-V[i], w = q-V[i], b = w-e*clamp(dot(w, e)/dot(e, e), 0., 1.);
-    d = min(d, dot(b, b));
-    bvec3 c = bvec3(q.y >= V[i].y, q.y < V[j].y, e.x*w.y > e.y*w.x);
-    if (all(c) || all(not(c))) s = -s;
-  }
-  return (s*sqrt(d)-.008)*h;
-`,
-  // Fishing boat
-  fishing: `
-  vec2 q = p/h;
-  float x = q.x, sh = .085+.40*x*x+.10*x*x*x;
-  float d = max(q.y-sh, max(abs(x+.01)-.52-.40*q.y, -q.y-.16))*.85;
-  d = min(d, seg(q, vec2(.03, .05), vec2(.075, .98))-.016*(1.15-.6*q.y));
-  return min(d, (seg(q, vec2(-.27, .78), vec2(.40, .86))-.016-.010*rn(x*9., 3.))*.7)*h;
-`,
-  // Tree of life
-  tree: `
-  return tree(p, .30*h, .56+.02*S(P5), .020*h);
-`,
-  // Thorn bush
-  bush: `
-  return bush(p, h);
-`,
-  // Rugged cross
-  rugged: `
-  return timber(p, h, 1.);
-`,
-  // Three rugged crosses
-  threerugged: `
-  return min(timber(p, 1.04*h, 1.), min(timber(p-vec2(.85*h, .025*h), .80*h, 2.6),
-      timber(p+vec2(.74*h, -.010*h), .86*h, 4.3)));
-`,
 };
 
 export const SYMBOL_STYLES: Record<string, SymbolStyle> = {

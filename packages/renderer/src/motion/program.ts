@@ -1,12 +1,14 @@
 import { BLENDS, type BlendOption } from './blends.ts';
 import { COMMON } from './common.ts';
-import { DUSTS, type DustOption, GRACES, SPECKS } from './dusts.ts';
-import { FIELDS } from './fields.ts';
+import { DUSTS, type DustOption, SPECKS } from './dusts.ts';
+import { FIELD_LIBRARY, FIELDS } from './fields.ts';
 import { FINISHES, HAZES } from './finishes.ts';
+import { GRACE_LIBRARY, GRACES } from './library/graces.ts';
 import { LIBRARY, LIGHT_LIBRARY, SHADE_LIBRARY, SHAPE_LIBRARY } from './library/shared.ts';
+import { SYMBOL_LIBRARY, SYMBOLS } from './library/symbols.ts';
 import { LIGHTS } from './lights.ts';
 import { SHADES } from './shades.ts';
-import { SHAPES, SYMBOL_STYLES, SYMBOLS } from './shapes.ts';
+import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
 import type { MotionScene } from './spec.ts';
 
 /**
@@ -56,11 +58,24 @@ function lightOut(k: string): string {
 }
 
 const symbolFn = (k: string, name = 'sym') => `float ${name}(vec2 p, float h) {${SYMBOLS[k]}}\n`;
-/** The shadow in the air asks a symbol twelve times a pixel: the hewn crosses throw that of the plain ones. */
-const PLAIN: Record<string, string> = { rugged: 'cross', threerugged: 'three' };
+/** The shadow in the air asks a symbol twelve times a pixel: those that take long throw that of a plainer one. */
+const PLAIN: Record<string, string> = {
+  rugged: 'cross',
+  ruggedcloth: 'cross',
+  ruggedlean: 'cross',
+  branches: 'cross',
+  threerugged: 'three',
+  threeruggedcloth: 'three',
+  threeruggedlean: 'three',
+  threeruggedrise: 'three',
+  dovebranch: 'dove',
+  treeroots: 'tree',
+  lamplit: 'lampstand',
+};
 
 function field(k: string): string {
-  return `void main() {
+  return `${FIELD_LIBRARY}
+void main() {
   vec2 p = pos();
   float d = length(p-uSun.xy);
   vec3 w = vn(p*1.15+3., uPh[0], 5)-.5;
@@ -73,8 +88,8 @@ function field(k: string): string {
 
 function light(k: string, symbol: string | undefined): string {
   const o = LIGHTS[k]!;
-  const symbols = symbol ? symbolFn(symbol) + symbolFn(PLAIN[symbol] ?? symbol, 'symS') : '';
-  return `${symbols}${o.lib ? LIBRARY + LIGHT_LIBRARY : ''}${o.helpers ?? ''}
+  const symbols = symbol ? SYMBOL_LIBRARY + symbolFn(symbol) + symbolFn(PLAIN[symbol] ?? symbol, 'symS') : '';
+  return `${o.lib || symbol ? LIBRARY : ''}${o.lib ? LIGHT_LIBRARY : ''}${symbols}${o.helpers ?? ''}
 float rays(vec2 d, float f) {
   vec2 u = normalize(d);
   return sm(.28, .95, vn(u*f+20., P3, 5).x*.62+vn(u*f*2.3+40., P4, 7).y*.5);
@@ -224,9 +239,9 @@ void main() {${HEAD}
 }
 
 function symbol(k: string, style: string): string {
-  // EDGE: how bright the light shines round a silhouette. The bush is all edges and would be one light patch.
-  return `#define EDGE ${k === 'bush' ? '0.' : '.25'}
-${symbolFn(k)}
+  // EDGE: how bright the light shines round a silhouette. A bush is all edges and would be one light patch.
+  return `#define EDGE ${k.startsWith('bush') || k === 'bramble' ? '0.' : '.25'}
+${LIBRARY}${SYMBOL_LIBRARY}${symbolFn(k)}
 void main() {${HEAD}
   float h = uSym.z;
   vec2 q = p-uSym.xy;
@@ -246,6 +261,7 @@ function grace(k: string): string {
 vec2 at(float w, float h) {
   return vec2(mix(-w, w, uGr.z)*(uGr.x < .5 ? 1. : -1.), mix(-h, h, uGr.y)+.16*uGr.z);
 }
+${GRACE_LIBRARY}
 void main() {${HEAD}
   vec3 m = vec3(0), b_ = b;
   float a = uGr.x, v = uGr.z;
