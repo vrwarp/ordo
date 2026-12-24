@@ -73,7 +73,7 @@ the repository's own.
   `clamp.ts` does NOT copy `lock`: the renderer never needs it.
 - **Copied:** `packages/domain/src/size.ts` `plainBackground` (l.425-440) copies `lock` with `locked`.
 - **Re-import (`importDigest` / `digestMatches`, `packages/importers/src/pptx-core.ts` l.1457-1466):** hash the objects
-  with `lock` left out, in both branches. A lock is not an edit (see Open questions Q3), so locking an imported object
+  with `lock` left out, in both branches. A lock is not an edit (see Owner decisions Q3), so locking an imported object
   does not make its slide read as edited. The digests of every existing slide are unchanged, since an absent key is
   not stringified.
 - **Clipboard:** `pastedObject` keeps `lock` through the schema (see the copy rules in item 2). `pastedSlide` also keeps
@@ -463,20 +463,20 @@ the content tools without the position ones.
 Steps 3 and 4-10 are independent and can run in parallel worktrees. Merge them in this order. Every commit passes
 typecheck, biome and the unit suites it touches.
 
-## Open questions
+## Owner decisions (2026-12-24)
 
-- **Q1. Copying a locked object.** Should an object Copy, Paste or Duplicate (not a slide copy) keep the lock?
-  **Recommended:** no, the copy is unlocked, so it can be moved off the original. Slide copies keep locks, as asked.
-- **Q2. Deck-wide commands on locked objects.** Apply theme, Replace on all slides (background), replace a font
-  everywhere: should they change locked objects? **Recommended:** yes. They are deck-wide, not edits of one object, so
-  they pass the `'deck'` exemption. Find & replace skips locked objects, as it skips `locked` art.
-- **Q3. Re-import of a PowerPoint slide.** **Recommended:** locking is not an edit (the slide still reads as unedited),
-  and a re-import carries `lock` over to the new object with the same `origin.shapeId`. Otherwise the lock is lost.
-- **Q4. Z-order.** **Recommended:** Lock refuses Bring forward and Send backward. Lock position only allows them.
-- **Q5. Delete under Lock position only.** **Recommended:** refused (it "stays put").
-- **Q6. Shortcut.** **Recommended:** Alt+Shift+L (Canva's), which toggles Lock. It is free in the editor and in the
-  browsers. ChromeOS uses it for the shelf.
-- **Q7. Opaque flag across prepare workers.** The owner handed this to the follow-up PR on 2026-12-24T18:2xZ. It
-  changes 3840 shadows, but it is not in the six-item list. **Recommended:** include it as its own switch and commit
-  after step 10, measured at 3840 against 0.16.1, with the renderer digest and `PRERENDER_VERSION` handled by the
-  pixel rule.
+The owner answered every open question on 2026-12-24. These answers are current; the items above follow them.
+
+- **Q1. Copying a locked object.** An object Copy, Paste or Duplicate (not a slide copy) is unlocked: the copy drops
+  `lock`, so it can be moved off the original. Slide copies keep locks.
+- **Q2. Deck-wide commands on locked objects.** Apply theme, Replace on all slides (background) and replace a font
+  everywhere change locked objects: they are deck-wide, not edits of one object, so they pass the `'deck'` exemption.
+  Find & replace skips locked objects, as it skips `locked` art.
+- **Q3. Re-import of a PowerPoint slide.** Locking is not an edit (the slide still reads as unedited), and a re-import
+  carries `lock` over to the new object with the same `origin.shapeId`.
+- **Q4. Z-order.** Lock refuses Bring forward and Send backward. Lock position only allows them.
+- **Q5. Delete under Lock position only.** Refused (it "stays put").
+- **Q6. Shortcut.** Alt+Shift+L (Canva's) toggles Lock. ChromeOS uses it for the shelf.
+- **Q7. Opaque flag across prepare workers (3840 shadows).** Left for later: not in this PR. It stays a named
+  follow-up for a later release (carry the opaque flag across prepare workers, measured at 3840 against 0.16.1, with
+  the renderer digest and `PRERENDER_VERSION` handled by the pixel rule).
