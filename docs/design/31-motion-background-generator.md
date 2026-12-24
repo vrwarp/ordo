@@ -765,6 +765,27 @@ G0 is deliberately throwaway. It answers the two questions that decide whether t
 building: does it look good enough to choose over a purchased loop, and can the venue PC afford
 it. If either answer is no, the work stops there at small cost.
 
+### 12.1 What the prototype showed
+
+A first G0 page exists, outside the repository (2026-12-24). It has six scenes: the three planned,
+plus Shadow of Wings, The Veil and The Hill, so that shadows could be judged too. It is written in
+WebGL 2 so that it opens on any device; the passes and blend modes are those of §8. **Neither gate
+is met yet:** the owner has not judged the look, and nothing has been measured on the venue PC.
+
+Findings that change the design:
+
+- **The ceiling dulls colour.** Gold held to a luminance of 0.18 turns khaki. The Finish layer has
+  to add a little saturation as it compresses.
+- **Grain can break the ceiling.** Noise added after the ceiling took the brightest pixels to 0.185.
+  The ceiling needs to sit about 5 % lower to leave room for it; with that, the highest value
+  sampled was 0.177.
+- **Burn is harsher than §4.5 suggests.** On The Veil it turned violet into blue on black, close to
+  subtract. It should stay off unless the scene under it is bright.
+- **Phase wraps are not visible.** With grain held still, the picture changes no more across a wrap
+  than in the same interval elsewhere.
+- **Wings must be a fan.** Separate hanging feathers looked like fingers. Three rows of feathers
+  spread from each lower corner read as wings at once.
+
 ## 13. Decisions needed from the owner
 
 1. **Media kind or separate entity** (§6.1). Recommended: a media kind, accepting the schema
