@@ -7,7 +7,8 @@ export function Toasts({ all = false }: { all?: boolean }) {
   const coarse = useCoarsePointer();
   // On desktop (fine pointer), routine ok/info confirmations render inline in StatusBar;
   // floating HUD alerts are reserved for warnings, errors, and sticky notices.
-  const visible = coarse || all ? list : list.filter((t) => t.kind === 'warn' || t.kind === 'error' || t.sticky);
+  const visible =
+    coarse || all ? list : list.filter((t) => t.kind === 'warn' || t.kind === 'error' || t.sticky);
   if (visible.length === 0) return null;
   return (
     <div className="toasts no-print">
