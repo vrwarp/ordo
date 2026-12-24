@@ -316,6 +316,33 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
     return all.filter((m) => m.generated).map((m) => m.name);
   });
   expect(stored).toEqual(['First Light']);
+
+  // On air: the demo has no stream from the screens, so Program draws the live slide itself, over the playlist's
+  // choice (it showed the song's own background). The lowest quarter has no words; the timer's ring is at its right.
+  await page.getByRole('button', { name: 'Go live', exact: true }).click();
+  await expect(page.locator('[data-hub-status]').first()).toContainText('Demo · Live', { timeout: 20_000 });
+  await page
+    .getByText(/^Amazing grace! How sweet the sound/i)
+    .first()
+    .dblclick();
+  const program = page.getByAltText('Program preview').first();
+  await expect(program).toBeVisible({ timeout: 20_000 });
+  const apart = () =>
+    program.evaluate(async (img: HTMLImageElement) => {
+      type Item = { generated?: unknown; original: { hash: string }; delivery?: { hash: string } };
+      const all = (await (await fetch('api/v1/media')).json()) as Item[];
+      const m = all.find((x) => x.generated)!;
+      const still = await (await fetch(`api/v1/files/${(m.delivery ?? m.original).hash}`)).blob();
+      const pixels = (source: ImageBitmap) => {
+        const g = new OffscreenCanvas(64, 36).getContext('2d')!;
+        g.drawImage(source, 0, 0, 64, 36);
+        return g.getImageData(0, 27, 40, 9).data;
+      };
+      const a = pixels(await createImageBitmap(img));
+      const b = pixels(await createImageBitmap(still));
+      return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / (a.length * 0.75);
+    });
+  await expect.poll(apart, { message: 'Program against the chosen scene, levels apart' }).toBeLessThan(6);
   expect(errors).toEqual([]);
 });
 
