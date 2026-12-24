@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Output } from '@ordo/domain';
 import {
   matchScreen,
   placementUpdates,
   planLaunch,
+  popupsAllowed,
   type ScreenInfo,
   windowFeatures,
 } from '../src/lib/screens.ts';
@@ -96,5 +97,62 @@ describe('screen matching', () => {
     const upd = placementUpdates(planLaunch(outputs, [primary, proj]));
     expect(upd[0]?.screen?.label).toBe('EPSON PJ');
     expect(windowFeatures(proj)).toBe('popup,fullscreen,left=2560,top=0,width=1920,height=1080');
+  });
+});
+
+describe('pop-up test', () => {
+  /** A browser that lets one click open at most `limit` windows. */
+  function browser(limit: number) {
+    const wins: { name: string; closed: boolean; close: () => void }[] = [];
+    const open = (name: string) => {
+      if (wins.length >= limit) return null;
+      const w = {
+        name,
+        closed: false,
+        close: () => {
+          w.closed = true;
+        },
+      };
+      wins.push(w);
+      return w;
+    };
+    return { wins, open };
+  }
+
+  it('is allowed when one click may open several windows, and closes them after the click', () => {
+    vi.useFakeTimers();
+    try {
+      const b = browser(5);
+      expect(popupsAllowed(b.open)).toBe(true);
+      // Two windows of different names: the same name would reuse the first and prove nothing.
+      expect(new Set(b.wins.map((w) => w.name)).size).toBe(2);
+      expect(b.wins.some((w) => w.closed)).toBe(false);
+      vi.runAllTimers();
+      expect(b.wins.every((w) => w.closed)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is blocked when the browser opens only the first window of a click, as Chrome does by default', () => {
+    vi.useFakeTimers();
+    try {
+      const b = browser(1);
+      expect(popupsAllowed(b.open)).toBe(false);
+      vi.runAllTimers();
+      expect(b.wins).toHaveLength(1);
+      expect(b.wins[0]?.closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is blocked when no window opens or open throws', () => {
+    expect(popupsAllowed(browser(0).open)).toBe(false);
+    expect(
+      popupsAllowed(() => {
+        throw new Error('blocked');
+      }),
+    ).toBe(false);
   });
 });

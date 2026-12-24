@@ -124,3 +124,31 @@ export function simulatedWindowFeatures(index = 0, screen?: ScreenInfo): string 
 
   return `popup=yes,left=${left},top=${top},width=${w},height=${h},menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=no`;
 }
+
+/** The part of a Window the pop-up test uses. */
+type TestWindow = Pick<Window, 'close' | 'closed'>;
+
+/**
+ * Whether this site may open several windows from one click, as Launch does (one per enabled output). A single
+ * window proves nothing: with pop-ups blocked Chrome still lets a click open one, and blocks the rest. So the
+ * test opens two, and only the second one answers the question. Must run inside a user gesture.
+ */
+export function popupsAllowed(open: (name: string, features: string) => TestWindow | null): boolean {
+  const opened: TestWindow[] = [];
+  try {
+    for (let i = 1; i <= 2; i++) {
+      const w = open(`ordo-popup-test-${i}`, `popup,width=300,height=200,left=${i * 40},top=${i * 40}`);
+      if (!w || w.closed) return false;
+      opened.push(w);
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    // Closed after this task: closing a popup right after creating it can leave the renderer waiting on the
+    // browser process (services/outputs.ts, reacquire).
+    setTimeout(() => {
+      for (const w of opened) w.close();
+    }, 0);
+  }
+}
