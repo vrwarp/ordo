@@ -741,14 +741,22 @@ describe('copies made only when the uploader is ready (close-016 leak)', () => {
     const f = inputs();
     const ls = f.layers[LAYER_INDEX.slide]!;
     const a = bm('si-a');
-    const ca: StackContent<ImageBitmap> = { key: 'si:a', kind: SRC_BITMAP, bitmap: a as unknown as ImageBitmap };
+    const ca: StackContent<ImageBitmap> = {
+      key: 'si:a',
+      kind: SRC_BITMAP,
+      bitmap: a as unknown as ImageBitmap,
+    };
     c.adopt(ca);
     expect(st.copies, 'no copy on arrival').toEqual([]);
     expect(ca.bitmap).toBe(a);
     expect(ls.putStandIn(ca, 1)).toBe(true);
     // The next stand-in takes the slot before a frame: the first is let go, never copied.
     const b = bm('si-b');
-    const cb: StackContent<ImageBitmap> = { key: 'si:b', kind: SRC_BITMAP, bitmap: b as unknown as ImageBitmap };
+    const cb: StackContent<ImageBitmap> = {
+      key: 'si:b',
+      kind: SRC_BITMAP,
+      bitmap: b as unknown as ImageBitmap,
+    };
     c.adopt(cb);
     expect(st.copies).toEqual([]);
     expect(ls.putStandIn(cb, 2)).toBe(true);
