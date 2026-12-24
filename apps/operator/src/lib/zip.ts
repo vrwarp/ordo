@@ -87,6 +87,7 @@ export async function readZip(zip: Blob, maxFiles = 10_000): Promise<Map<string,
   if (count > maxFiles || size > 50_000_000 || start + size > zip.size) throw new Error(NOT_OURS);
   const dir = await view(start, start + size);
   const out = new Map<string, Blob>();
+  const ranges: [number, number][] = [];
   const dec = new TextDecoder();
   let o = 0;
   for (let i = 0; i < count; i++) {
@@ -102,8 +103,12 @@ export async function readZip(zip: Blob, maxFiles = 10_000): Promise<Map<string,
     if (local.byteLength < 30 || local.getUint32(0, true) !== 0x04034b50) throw new Error(NOT_OURS);
     const from = at + 30 + local.getUint16(26, true) + local.getUint16(28, true);
     if (from + bytes > start) throw new Error(NOT_OURS);
+    ranges.push([at, from + bytes]);
     out.set(name, zip.slice(from, from + bytes));
     o += 46 + nameLen + rest;
   }
+  // Files that share bytes would make a small file unpack into a huge one.
+  ranges.sort((a, b) => a[0] - b[0]);
+  if (ranges.some((r, i) => i > 0 && r[0] < ranges[i - 1]![1])) throw new Error(NOT_OURS);
   return out;
 }

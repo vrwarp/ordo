@@ -484,3 +484,11 @@
     grid-template-columns: 224px minmax(0, 1fr) 340px;
   }
 }
+
+/* A finger needs 44 px both ways; the shared small buttons give the height only. */
+@media (pointer: coarse) {
+  .dialog button,
+  [role="dialog"] button {
+    min-width: 44px;
+  }
+}

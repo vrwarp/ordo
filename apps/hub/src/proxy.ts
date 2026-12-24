@@ -98,6 +98,9 @@ export function forwardHeaders(
 
 export function createProxy(opts: ProxyOpts): Proxy {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 128, keepAliveMsecs: 10_000 });
+  // What anyone may ask without a PIN (sign-in, a link to a deck): slots of its own, so requests a stranger leaves
+  // unfinished cannot take the ones the team works with.
+  const open = new http.Agent({ keepAlive: true, maxSockets: 24, keepAliveMsecs: 10_000 });
   const stats = { forwarded: 0, unavailable: 0, failed: 0 };
   const proxy = ((req: IncomingMessage, res: ServerResponse) => {
     const target = opts.target();
@@ -108,7 +111,7 @@ export function createProxy(opts: ProxyOpts): Proxy {
     }
     const url = new URL(target);
     const preq = http.request({
-      agent,
+      agent: /^\/api\/v1\/(?:shared|auth)\//.test(req.url ?? '') ? open : agent,
       host: url.hostname,
       port: url.port,
       method: req.method,
@@ -161,6 +164,9 @@ export function createProxy(opts: ProxyOpts): Proxy {
     req.pipe(preq);
   }) as Proxy;
   proxy.stats = stats;
-  proxy.close = () => agent.destroy();
+  proxy.close = () => {
+    agent.destroy();
+    open.destroy();
+  };
   return proxy;
 }

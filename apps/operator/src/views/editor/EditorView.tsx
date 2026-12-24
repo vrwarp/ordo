@@ -1011,7 +1011,18 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
             {app.decks ? '← Decks' : '← Library'}
           </a>
-          <b className="ellipsis ed-title">{p.title}</b>
+          {app.decks ? (
+            <input
+              aria-label="Presentation title"
+              className="ed-title"
+              value={p.title}
+              disabled={deckLocked}
+              onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
+            />
+          ) : (
+            <b className="ellipsis ed-title">{p.title}</b>
+          )}
+          {app.decks && <PeopleHere />}
           {p.kind === 'song' && (
             <div
               className="row"
@@ -1112,12 +1123,30 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             ]}
           />
           <span className="spacer" />
-          <button type="button" onClick={() => setFinding((v) => !v)} title="Find and replace (Ctrl+F)">
-            Find…
-          </button>
-          <button type="button" onClick={() => setRevisions(true)}>
-            History
-          </button>
+          {app.decks ? (
+            <>
+              <CommentsButton deckId={p.id} open={comments} onClick={() => setComments((v) => !v)} />
+              <Menu
+                label="More"
+                align="right"
+                items={[
+                  { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
+                  ...(app.downloads?.(p.id) ?? []),
+                  { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
+                  { label: 'History', onSelect: () => setRevisions(true) },
+                ]}
+              />
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={() => setFinding((v) => !v)} title="Find and replace (Ctrl+F)">
+                Find…
+              </button>
+              <button type="button" onClick={() => setRevisions(true)}>
+                History
+              </button>
+            </>
+          )}
           {app.present && (
             <button type="button" className="primary" onClick={() => app.present?.(p.id, slide?.id)}>
               Present

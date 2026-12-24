@@ -194,6 +194,23 @@ describe('a link to one deck', () => {
   });
 });
 
+describe('what a stranger can ask of the hub', () => {
+  it('a body without a PIN is small', async () => {
+    const c = client(hub.url);
+    const big = { secret: 'x'.repeat(40_000) };
+    expect(await status(c, '/shared/nothing/open', { method: 'POST', json: big })).toBe(413);
+    expect(await status(c, '/shared/nothing/comments', { method: 'POST', json: big })).toBe(413);
+    expect(await status(c, '/auth/pin', { method: 'POST', json: { pin: 'x'.repeat(40_000) } })).toBe(413);
+  });
+  it('a link is read so often a minute and no more', async () => {
+    const l = await link(await deck([{}]));
+    const g = await guest(l);
+    const seen = new Set<number>();
+    for (let i = 0; i < 201; i++) seen.add(await status(g, `/shared/${l.id}?rev=1`));
+    expect([...seen]).toEqual([204, 429]);
+  });
+});
+
 describe('comments', () => {
   it('a guest comments, an editor answers and resolves; the deck is not saved', async () => {
     const p = await deck([{}, { hidden: true }]);
@@ -264,6 +281,20 @@ describe('time and pace', () => {
     expect(() => s.open(l.id, l.secret)).toThrow(/has ended/);
     expect(s.links('d')).toEqual([]);
   });
+  it('guests cannot fill a deck for the people who work on it; ending a link can take its comments', () => {
+    const { s, pass } = shop();
+    const l = s.createLink('d', { can: 'comment', notes: false, days: 9 });
+    for (let i = 0; i < 200; i++) {
+      s.comment('d', { slideId: 's', name: 'x', text: 'y' }, l.id);
+      pass(60_000);
+    }
+    expect(() => s.comment('d', { slideId: 's', name: 'x', text: 'y' }, l.id)).toThrow(/no room/);
+    const [first] = s.comment('d', { slideId: 's', name: 'Maria', text: 'ours' });
+    s.comment('d', { slideId: 's', replyTo: first!.id, name: 'Maria', text: 'an answer' });
+    expect(s.links('d')[0]!.comments).toBe(200);
+    s.endLink('d', l.id, { comments: true });
+    expect(s.comments('d').map((c) => c.text)).toEqual(['ours']);
+  });
   it('one link cannot flood a deck with comments', () => {
     const { s, pass } = shop();
     const say = () => s.comment('d', { slideId: 's', name: 'x', text: 'y' }, 'l');
@@ -272,6 +303,29 @@ describe('time and pace', () => {
     pass(10 * 60_000);
     expect(say()).toHaveLength(31);
   });
+});
+
+it('a shared object leaves out where it came from and what is not drawn', () => {
+  const text = (o: object) => ({ id: 't', type: 'text', text: 'Shown\nNot yet', ...o });
+  const [a] = sharedSlide(
+    {
+      id: 's',
+      objects: [text({ origin: { src: 'pptx', role: 'body' }, paras: [null, { hidden: true }] })],
+    } as unknown as Slide,
+    false,
+  ).objects as unknown as Record<string, unknown>[];
+  expect(a!.origin).toBeUndefined();
+  expect(a!.text).toBe('Shown\nxxx xxx');
+  // Shown as its PowerPoint picture: only what someone put over it.
+  const pictured = sharedSlide(
+    {
+      id: 's',
+      objects: [text({ origin: { src: 'pptx' } }), text({ id: 'own' })],
+      pptx: { fileId: 'f', index: 0, class: 'native', version: 1, show: 'picture', refMediaId: 'm' },
+    } as unknown as Slide,
+    false,
+  );
+  expect(pictured.objects.map((o) => o.id)).toEqual(['own']);
 });
 
 it('a shared slide holds only the fields listed for it', () => {

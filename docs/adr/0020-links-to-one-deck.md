@@ -24,9 +24,12 @@ service.
    speaker's notes, unless the person who shares ticks them; the imported PowerPoint file, which holds all of these.
    A file is served only when that copy names it. A clip shows as its still picture.
 5. **Comments are a table of their own.** A comment never saves the deck, so nothing a guest writes reaches a save, a
-   revision or the live service. One link writes at most 30 in ten minutes, a deck holds 500, and a guest's comment is
-   marked as coming by link.
-6. **Changing the edit PIN ends every link**, as it ends every phone. Archiving or deleting the deck closes its links.
+   revision or the live service. One link writes at most 30 in ten minutes; a deck holds 500, of which 200 by link, so
+   guests never fill it for the team. A guest's comment is marked as such, and ending a link can delete them.
+6. **Changing the edit PIN ends every link**, as it ends every phone. Archiving or deleting the deck closes its links (an
+   archived deck brought back has them again until they expire). Restoring a backup ends every link in it.
+7. **Strangers get little of the hub.** A request without a PIN has a body of 32 KB at most, a link has a number of reads
+   a minute, and the live process forwards such requests over connections of their own (`proxy.ts`).
 
 ## Consequences
 
@@ -34,6 +37,7 @@ service.
   comments.
 - The name on a comment is what its writer typed. Nothing proves it.
 - The page draws the slides in the guest's browser, so it hands over the slides' words, pictures and the fonts they use.
+  Words laid out but not drawn are made unreadable first, except on a slide kept in a slide file (design/29).
 - An older build ignores both tables: after a rollback links answer 404, and come back with the newer build if they
   have not ended.
 - The live service does not depend on any of it: these routes run in the library process.

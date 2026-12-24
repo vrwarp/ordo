@@ -15,6 +15,8 @@ import {
   newId,
   type Presentation,
   type Slide,
+  slideContent,
+  type SlideObject,
   stillFile,
   visibleFonts,
 } from '@ordo/domain';
@@ -26,10 +28,14 @@ import type { Library } from './library.ts';
 export const LINK_DAYS_MAX = 90;
 const LINKS_PER_DECK = 20;
 const COMMENTS_PER_DECK = 500;
+/** Of those, the ones that came by link: guests can never fill the deck for the people who work on it. */
+const GUEST_COMMENTS = 200;
 const COMMENT_MAX = 2000;
 /** What one link may write in ten minutes: whoever holds it is a stranger to the hub. */
 const LINK_COMMENTS = 30;
 const LINK_WINDOW_MS = 10 * 60_000;
+/** What one link may read in a minute, all its guests together (a page asks four times, and once for each file). */
+const READS: Record<'view' | 'comments' | 'file', number> = { view: 200, comments: 400, file: 3000 };
 /** A built view is kept this long: a clip's still may finish without the deck changing. */
 const VIEW_MS = 20_000;
 const VIEWS_KEPT = 8;
@@ -52,6 +58,8 @@ export type DeckLink = {
   notes: boolean;
   createdAt: string;
   expiresAt: string;
+  /** Comments that came by it. */
+  comments: number;
 };
 /** What a link's page draws the deck from. */
 export type SharedDeck = {
@@ -85,7 +93,13 @@ type CommentRow = {
   link_id: string | null;
   resolved_by: string | null;
 };
-type View = { rev: number; at: number; deck: SharedDeck; files: Map<string, FileRef | undefined> };
+type View = {
+  rev: number;
+  at: number;
+  deck: SharedDeck;
+  json: string;
+  files: Map<string, FileRef | undefined>;
+};
 
 const hash = (s: string) => createHash('sha256').update(s).digest();
 /** One answer for a link that never was, ended, or was given the wrong secret. */
@@ -97,12 +111,29 @@ const cleanName = (s: string) =>
     .trim()
     .slice(0, 40) || 'Someone';
 
+/** The objects a drawing needs: without where they came from, and with the words it leaves out made unreadable. */
+function sharedObjects(objects: SlideObject[]): SlideObject[] {
+  return objects.map((o) => {
+    const { origin: _from, ...rest } = o;
+    const out = rest as SlideObject;
+    const paras = 'paras' in out ? out.paras : undefined;
+    if (!('text' in out) || typeof out.text !== 'string' || !paras?.some((p) => p?.hidden)) return out;
+    // Laid out but not drawn (`TextPara.hidden`): the same length, so the runs still fit.
+    const text = out.text
+      .split('\n')
+      .map((line, i) => (paras[i]?.hidden ? line.replace(/\S/g, 'x') : line))
+      .join('\n');
+    return { ...out, text } as SlideObject;
+  });
+}
+
 /** A slide as a link shows it: listed field by field, so a new field stays private until someone adds it here. */
 export function sharedSlide(s: Slide, notes: boolean): Slide {
   const ref = s.pptx?.show === 'picture' ? s.pptx.refMediaId : undefined;
   return {
     id: s.id,
-    objects: s.objects,
+    // A slide shown as its PowerPoint picture sends only what is drawn over that picture.
+    objects: sharedObjects(slideContent(s).objects),
     ...(s.backgroundMediaId ? { backgroundMediaId: s.backgroundMediaId } : {}),
     ...(s.clearBackground ? { clearBackground: true } : {}),
     ...(s.prerender ? { prerender: s.prerender } : {}),
@@ -158,11 +189,12 @@ export class Sharing {
     c: { slideId: string; replyTo?: string; name: string; text: string },
     link?: string,
   ): Comment[] {
-    const text = c.text.replace(/[^\P{Cc}\n]/gu, '').trim();
+    // Control characters and the marks that turn the reading direction around; joiners stay (emoji, some scripts).
+    const text = c.text.replace(/[^\P{Cc}\n]|[\u202a-\u202e\u2066-\u2069]/gu, '').trim();
     if (!text) throw badRequest('Write something first', 'empty');
     if (text.length > COMMENT_MAX) throw badRequest(`A comment holds ${COMMENT_MAX} characters`, 'too_long');
     const have = this.comments(deck);
-    if (have.length >= COMMENTS_PER_DECK)
+    if (have.length >= COMMENTS_PER_DECK || (link && have.filter((x) => x.guest).length >= GUEST_COMMENTS))
       throw new HttpError(409, 'comments_full', 'This deck has no room for more comments. Delete old ones.');
     // An answer sits under the first comment, on its slide, whatever the caller said.
     const parent = c.replyTo ? have.find((x) => x.id === c.replyTo && !x.replyTo) : undefined;
@@ -241,7 +273,15 @@ export class Sharing {
     return { ...this.linkOf(row), secret };
   }
 
-  endLink(deck: string, id: string): void {
+  /** Ends a link; with `comments`, what came by it goes too, with its answers. */
+  endLink(deck: string, id: string, o: { comments?: boolean } = {}): void {
+    if (o.comments)
+      this.lib.db
+        .prepare(
+          `DELETE FROM deck_comments WHERE presentation_id = @deck AND (link_id = @id OR reply_to IN
+           (SELECT id FROM deck_comments WHERE presentation_id = @deck AND link_id = @id))`,
+        )
+        .run({ deck, id });
     this.lib.db.prepare(`DELETE FROM deck_links WHERE id = ? AND presentation_id = ?`).run(id, deck);
     this.views.delete(id);
   }
@@ -268,13 +308,15 @@ export class Sharing {
     return { ...this.linkOf(r), deck: r.presentation_id, expires: r.expires_at };
   }
 
-  view(l: DeckLink & { deck: string }): SharedDeck {
-    return this.viewOf(l).deck;
+  view(l: DeckLink & { deck: string }): { deck: SharedDeck; json: string } {
+    this.paceRead(l.id, 'view');
+    return this.viewOf(l);
   }
 
   /** The comments on the slides a link shows: one on a hidden slide would tell what is there. */
   guestComments(l: DeckLink & { deck: string }): Comment[] {
-    const shown = new Set(this.view(l).slides.map((s) => s.id));
+    this.paceRead(l.id, 'comments');
+    const shown = new Set(this.viewOf(l).deck.slides.map((s) => s.id));
     return this.comments(l.deck).filter((c) => shown.has(c.slideId));
   }
 
@@ -283,7 +325,7 @@ export class Sharing {
     c: { slideId: string; replyTo?: string; name: string; text: string },
   ): Comment[] {
     const seen = this.guestComments(l);
-    if (!this.view(l).slides.some((s) => s.id === c.slideId)) throw notFound('That slide is gone');
+    if (!this.viewOf(l).deck.slides.some((s) => s.id === c.slideId)) throw notFound('That slide is gone');
     if (c.replyTo && !seen.some((x) => x.id === c.replyTo)) throw notFound('That comment is gone');
     this.comment(l.deck, c, l.id);
     return this.guestComments(l);
@@ -291,6 +333,7 @@ export class Sharing {
 
   /** A file of the shared copy; undefined for any other. */
   file(l: DeckLink & { deck: string }, name: string): FileRef | undefined {
+    this.paceRead(l.id, 'file');
     const v = this.viewOf(l);
     return v.files.has(name) ? this.lib.getFile(name) : undefined;
   }
@@ -353,7 +396,7 @@ export class Sharing {
       pictures,
       fonts,
     };
-    return { rev: p.rev, at: this.now(), deck, files };
+    return { rev: p.rev, at: this.now(), deck, json: JSON.stringify(deck), files };
   }
 
   private linkOf(r: LinkRow): DeckLink {
@@ -363,7 +406,28 @@ export class Sharing {
       notes: r.notes === 1,
       createdAt: r.created_at,
       expiresAt: new Date(r.expires_at).toISOString(),
+      comments: (
+        this.lib.db.prepare(`SELECT COUNT(*) n FROM deck_comments WHERE link_id = ?`).get(r.id) as {
+          n: number;
+        }
+      ).n,
     };
+  }
+
+  private reads = new Map<string, { since: number; n: number }>();
+  private paceRead(link: string, what: keyof typeof READS): void {
+    const now = this.now();
+    const key = `${what}:${link}`;
+    let r = this.reads.get(key);
+    if (!r || now - r.since >= 60_000) {
+      if (this.reads.size > 1000) this.reads.clear();
+      r = { since: now, n: 0 };
+      this.reads.set(key, r);
+    }
+    if (++r.n > READS[what])
+      throw new HttpError(429, 'too_many_requests', 'This link is asked for too often. Wait a minute.', {
+        retryAfterS: Math.ceil((r.since + 60_000 - now) / 1000),
+      });
   }
 
   private pace(link: string): void {

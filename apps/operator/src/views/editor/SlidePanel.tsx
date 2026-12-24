@@ -325,7 +325,9 @@ export function SlidePanel({
  */
 export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
   const step = revealInfo(slide);
-  const choices = translationChoices(slide);
+  // Lower thirds and the stream are the booth's.
+  const { decks } = useAppMode();
+  const choices = decks ? [] : translationChoices(slide);
   const marked = choices.find((o) => o.origin?.role === 'translation');
   const canSplit = canSplitReveal(slide);
   if (!step && !choices.length && !canSplit) return null;

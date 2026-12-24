@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import JSZip from 'jszip';
 import { afterEach, describe, expect, it } from 'vitest';
 import { restoreBackup } from '../src/backup.ts';
+import { Sharing } from '../src/sharing.ts';
 import { fixtures } from './fixtures.ts';
 import { EDIT_PIN, login, OPERATE_PIN, song, startHub, type TestHub, tempDir } from './helpers.ts';
 
@@ -23,6 +24,8 @@ describe('backups', () => {
     await ed.fetch('/media', { method: 'POST', body: fd });
     await hub.jobs.idle();
     hub.lib.savePresentation(song('Before backup'), { create: true });
+    // A link of the backup may have been ended since: a restore brings none back (ADR 0020).
+    new Sharing(hub.lib).createLink('any', { can: 'view', notes: false, days: 30 });
     expect((await ed.fetch('/backup/run', { method: 'POST' })).status).toBe(403);
     const { file } = await op.json<{ file: string }>('/backup/run', { method: 'POST' });
     expect(file).toMatch(/^ordo-\d{4}-\d{2}-\d{2}-\d{6}\.db$/);
@@ -68,6 +71,7 @@ describe('backups', () => {
     const titles = (restored.prepare(`SELECT title FROM presentations`).all() as { title: string }[]).map(
       (t) => t.title,
     );
+    expect((restored.prepare(`SELECT COUNT(*) n FROM deck_links`).get() as { n: number }).n).toBe(0);
     restored.close();
     expect(titles).toEqual(['Before backup']);
     expect(readdirSync(join(copy, 'backups')).some((f) => f.startsWith('ordo-pre-restore-'))).toBe(true);

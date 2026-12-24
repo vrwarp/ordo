@@ -8,7 +8,14 @@ import { savedDeck } from './download.ts';
 import { sharedUrl } from './route.ts';
 
 /** Links to one deck for people without a PIN (ADR 0020). */
-type Link = { id: string; can: 'view' | 'comment'; notes: boolean; createdAt: string; expiresAt: string };
+type Link = {
+  id: string;
+  can: 'view' | 'comment';
+  notes: boolean;
+  createdAt: string;
+  expiresAt: string;
+  comments: number;
+};
 
 const useShare = create<{ id?: string }>(() => ({}));
 export const shareDeck = (id: string): void => useShare.setState({ id });
@@ -55,9 +62,9 @@ function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
       toast('Select the link and copy it.', 'warn');
     }
   };
-  const end = async (l: Link) => {
+  const end = async (l: Link, comments = false) => {
     try {
-      await api(`${at}/${encodeURIComponent(l.id)}`, { method: 'DELETE' });
+      await api(`${at}/${encodeURIComponent(l.id)}${comments ? '?comments=1' : ''}`, { method: 'DELETE' });
       setLinks((v) => v?.filter((x) => x.id !== l.id));
       if (made?.id === l.id) setMade(undefined);
     } catch (e) {
@@ -129,6 +136,11 @@ function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
               <button type="button" className="small danger" onClick={() => void end(l)}>
                 End it
               </button>
+              {l.comments > 0 && (
+                <button type="button" className="small danger" onClick={() => void end(l, true)}>
+                  End it and delete its {l.comments} comment{l.comments === 1 ? '' : 's'}
+                </button>
+              )}
             </div>
           ))}
         </div>

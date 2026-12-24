@@ -5,7 +5,7 @@ import {
   type Font,
   type Media,
   newId,
-  type Presentation,
+  Presentation,
   type Slide,
   slideContent,
   slideMediaIds,
@@ -21,6 +21,9 @@ import { uploadMedia } from '../services/upload.ts';
  */
 const FORMAT = 'ordo-deck';
 const VERSION = 1;
+const MEDIA_MAX = 1000;
+const FONTS_MAX = 64;
+const DAMAGED = 'This is not a deck file from ordo, or it is damaged.';
 const TYPE = 'application/vnd.ordo.deck+zip';
 
 type FileMedia = {
@@ -272,25 +275,42 @@ export async function openDeckFile(
   file: Blob,
   have: readonly Font[],
   onProgress: (frac: number) => void,
-  folderId?: string,
+  folderId: string | undefined,
+  /** Asked before fonts of families this library lacks are added for every deck. */
+  addFonts: (families: string[]) => Promise<boolean>,
 ): Promise<{ deck: Presentation; missing: number }> {
   const zip = await readZip(file);
   const json = zip.get('deck.json');
   if (!json || json.size > 60_000_000)
     throw new Error('This is not a deck file from ordo, or it is damaged.');
   const d = readDeckJson(await json.text());
+  // The deck is checked before anything of it is uploaded.
+  const sections = Presentation.shape.sections.safeParse(d.sections);
+  if (!sections.success) throw new Error(DAMAGED);
+  d.sections = sections.data;
+  const used = JSON.stringify([d.sections, d.backgroundMediaId ?? '']);
+  const wanted = d.media.filter((m) => used.includes(JSON.stringify(m.id)));
+  if (wanted.length > MEDIA_MAX || d.fonts.length > FONTS_MAX) throw new Error(DAMAGED);
+  // A family the library has is never touched: another weight of it would change other decks.
+  const known = new Set(have.filter((f) => !f.scope && !f.standIn).map((f) => f.family.toLowerCase()));
+  let fonts = d.fonts.filter((f) => !known.has(f.family.toLowerCase()));
+  if (fonts.length && !(await addFonts([...new Set(fonts.map((f) => f.family))]))) fonts = [];
   const map = new Map<string, string>();
-  const steps = d.media.length + d.fonts.length + 1;
+  const steps = wanted.length + fonts.length + 1;
+  const uploaded = new Map<string, string>();
   let done = 0;
   let missing = 0;
-  for (const m of d.media) {
+  for (const m of wanted) {
     const blob = zip.get(`files/${m.file}`);
-    if (!blob) missing++;
+    const same = uploaded.get(m.file);
+    if (same) map.set(m.id, same);
+    else if (!blob) missing++;
     else {
       const f = new File([blob], m.fileName, { type: '' });
       try {
         const made = await uploadMedia(f, { isBackground: m.isBackground }, () => undefined);
         map.set(m.id, made.id);
+        uploaded.set(m.file, made.id);
         await api(`/media/${made.id}`, { method: 'PUT', json: { name: m.name, loop: m.loop } }).catch(
           () => undefined,
         );
@@ -302,12 +322,9 @@ export async function openDeckFile(
     }
     onProgress(++done / steps);
   }
-  for (const f of d.fonts) {
+  for (const f of fonts) {
     const blob = zip.get(`files/${f.file}`);
-    const known = have.some(
-      (x) => !x.scope && x.family === f.family && x.weight === f.weight && x.style === f.style,
-    );
-    if (blob && !known) {
+    if (blob) {
       const form = new FormData();
       form.append('family', f.family);
       form.append('weight', String(f.weight));

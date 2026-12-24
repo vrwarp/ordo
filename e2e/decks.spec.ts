@@ -1,8 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
+import { textDeck } from './pptxdecks.ts';
+import { auditTargets } from './touchaudit.ts';
 
 /** Decks (design/31): its home, its editor saving by itself, presenting, and two people in one deck. */
 const PORT = portOf('decks', 0);
@@ -380,7 +384,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await expect(lee.locator('.comment')).toContainText('Resolved by Maria', { timeout: 25_000 });
 
     await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await page.getByRole('button', { name: 'End it' }).click();
+    await page.getByRole('button', { name: 'End it', exact: true }).click();
     await expect(page.locator('[data-links]')).toHaveCount(0);
     await lee.reload();
     await expect(lee.locator('[data-link-problem]')).toContainText('This link has ended');
@@ -388,3 +392,98 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     hub.kill();
   }
 });
+
+test('PowerPoint files come in together, into the folder chosen for them', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  const dir = mkdtempSync(join(tmpdir(), 'ordo-decks-'));
+  try {
+    const a = await hubApi(PORT);
+    const folder = (await (await a.post('folders', { data: { name: 'Youth' } })).json()) as { id: string };
+    const file = readFileSync(await textDeck(dir));
+    const page = await person(browser, 'Maria');
+    await page.goto(`${DECKS}/#/import`);
+    await page.getByLabel('Put them in').selectOption(folder.id);
+    const pptx = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles([
+        { name: 'First.pptx', mimeType: pptx, buffer: file },
+        { name: 'Second.pptx', mimeType: pptx, buffer: file },
+        { name: 'Broken.pptx', mimeType: pptx, buffer: Buffer.from('not a deck') },
+      ]);
+    await expect(page.locator('[data-import-summary]')).toContainText('2 of', { timeout: 60_000 });
+    await expect
+      .poll(async () =>
+        ((await (await a.get('presentations')).json()) as (Deck & { folderId?: string })[])
+          .filter((d) => d.folderId === folder.id)
+          .map((d) => d.title)
+          .sort(),
+      )
+      .toEqual(['First', 'Second']);
+    await page.goto(`${DECKS}/#/`);
+    await page.getByRole('button', { name: 'Youth', exact: true }).click();
+    await expect(page.locator('.deck-card')).toHaveCount(2);
+  } finally {
+    hub.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The iPad's own project needs WebKit; this holds the sizes and that nothing needs a mouse, in any browser. */
+for (const [name, viewport] of [
+  ['landscape', { width: 1194, height: 834 }],
+  ['portrait', { width: 834, height: 1194 }],
+] as const)
+  test(`on a touch screen (${name}) every control of Decks’ pages can be reached with a finger`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const hub = HubProcess.fresh(PORT);
+    await hub.start();
+    try {
+      const ctx = await browser.newContext({
+        viewport,
+        hasTouch: true,
+        isMobile: true,
+      });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => localStorage.setItem('ordo.myName', 'Maria'));
+      await page.goto(`${DECKS}/`);
+      await page.locator('input.pin').fill(EDIT_PIN);
+      await page.getByRole('button', { name: 'OK' }).tap();
+      await page.getByRole('button', { name: '+ New deck' }).first().tap();
+      const misses = await auditTargets(page, 'new deck', '.dialog, [role=dialog]', []);
+      await page.getByRole('button', { name: /^Sermon/ }).tap();
+      await expect(page.getByLabel('Presentation title')).toBeVisible();
+      await page.getByRole('button', { name: 'Comments', exact: true }).tap();
+      await page.getByLabel('Comment on this slide').fill('Hello');
+      await page.locator('[data-comments]').getByRole('button', { name: 'Send' }).tap();
+      await expect(page.locator('.comment')).toHaveCount(1);
+      misses.push(...(await auditTargets(page, 'editor and comments', '.app.decks', [])));
+      // The top bar fits: its last control is inside the screen.
+      const bar = await page.getByRole('button', { name: 'Present', exact: true }).boundingBox();
+      expect(bar!.x + bar!.width).toBeLessThanOrEqual(viewport.width);
+      await page.getByRole('button', { name: 'Close comments' }).tap();
+      await page.getByRole('button', { name: 'More ▾' }).tap();
+      await page.getByRole('menuitem', { name: 'Share a link…' }).tap();
+      await page.getByRole('button', { name: 'Make a link' }).tap();
+      await expect(page.getByLabel('The link')).toBeVisible();
+      misses.push(...(await auditTargets(page, 'share', '[role=dialog]', [])));
+      const url = await page.getByLabel('The link').inputValue();
+      await page.goto(url);
+      await expect(page.getByAltText('Slide 1')).toBeVisible();
+      misses.push(...(await auditTargets(page, 'link page', '.shared', [])));
+      await page.goto(`${DECKS}/#/`);
+      await expect(page.locator('.deck-card')).toHaveCount(1);
+      misses.push(...(await auditTargets(page, 'home', '.app.decks', [])));
+      await page.getByRole('link', { name: 'Import' }).tap();
+      await expect(page.getByLabel('Put them in')).toBeVisible();
+      misses.push(...(await auditTargets(page, 'import', '.app.decks', [])));
+      expect(misses).toEqual([]);
+    } finally {
+      hub.kill();
+    }
+  });

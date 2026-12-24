@@ -451,6 +451,8 @@ const EditingBody = z
   .strict();
 
 /** Comments and links of a deck (design/31 W11). */
+/** The body of a request anyone may send without a PIN: read before the hub knows who asks. */
+const OPEN_BODY_LIMIT = 32 * 1024;
 const CommentBody = z
   .object({
     slideId: EditingId,
@@ -767,45 +769,66 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   };
 
   // ---------------- auth ----------------
-  route('POST', '/auth/setup', 'public', 'full', async (req, reply) => {
-    if (!auth.setupRequired()) throw new HttpError(409, 'already_setup', 'PINs are already set');
-    auth.checkRate(req.ip);
-    const b = validate(SetupBody, req.body);
-    await auth.setPins(b.operatePin, b.editPin);
-    hub.log.warn({ ip: req.ip }, 'first-run setup: PINs set');
-    startSession(req, reply, 'operate', false);
-    return { role: 'operate' };
-  });
+  route(
+    'POST',
+    '/auth/setup',
+    'public',
+    'full',
+    async (req, reply) => {
+      if (!auth.setupRequired()) throw new HttpError(409, 'already_setup', 'PINs are already set');
+      auth.checkRate(req.ip);
+      const b = validate(SetupBody, req.body);
+      await auth.setPins(b.operatePin, b.editPin);
+      hub.log.warn({ ip: req.ip }, 'first-run setup: PINs set');
+      startSession(req, reply, 'operate', false);
+      return { role: 'operate' };
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
 
-  route('POST', '/auth/pin', 'public', 'view', async (req, reply) => {
-    if (auth.setupRequired()) throw new HttpError(409, 'setup_required', 'Set the PINs first');
-    // Counted as a failure before the PIN is verified, in the tick that checks the buckets (Auth.beginAttempt):
-    // a burst of concurrent guesses gets at most the bucket's 5 verified.
-    const attempt = auth.beginAttempt(req.ip);
-    let b: z.infer<typeof PinBody>;
-    try {
-      b = validate(PinBody, req.body);
-    } catch (e) {
-      // A malformed body is not a guess.
-      auth.cancelAttempt(attempt);
-      throw e;
-    }
-    const role = await auth.matchPin(b.pin);
-    auth.settleAttempt(attempt, !!role);
-    if (!role) throw new HttpError(401, 'wrong_pin', 'Wrong PIN');
-    if (b.cap && b.cap !== 'full') {
-      startSession(req, reply, role, false, b.cap);
-      return { role: 'edit', cap: b.cap };
-    }
-    startSession(req, reply, role, !!b.remember);
-    return { role };
-  });
+  route(
+    'POST',
+    '/auth/pin',
+    'public',
+    'view',
+    async (req, reply) => {
+      if (auth.setupRequired()) throw new HttpError(409, 'setup_required', 'Set the PINs first');
+      // Counted as a failure before the PIN is verified, in the tick that checks the buckets (Auth.beginAttempt):
+      // a burst of concurrent guesses gets at most the bucket's 5 verified.
+      const attempt = auth.beginAttempt(req.ip);
+      let b: z.infer<typeof PinBody>;
+      try {
+        b = validate(PinBody, req.body);
+      } catch (e) {
+        // A malformed body is not a guess.
+        auth.cancelAttempt(attempt);
+        throw e;
+      }
+      const role = await auth.matchPin(b.pin);
+      auth.settleAttempt(attempt, !!role);
+      if (!role) throw new HttpError(401, 'wrong_pin', 'Wrong PIN');
+      if (b.cap && b.cap !== 'full') {
+        startSession(req, reply, role, false, b.cap);
+        return { role: 'edit', cap: b.cap };
+      }
+      startSession(req, reply, role, !!b.remember);
+      return { role };
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
 
-  route('POST', '/auth/logout', 'public', 'view', async (req, reply) => {
-    auth.endSession(req.cookies[COOKIE_SESSION]);
-    reply.clearCookie(COOKIE_SESSION, { path: '/' });
-    return reply.code(204).send();
-  });
+  route(
+    'POST',
+    '/auth/logout',
+    'public',
+    'view',
+    async (req, reply) => {
+      auth.endSession(req.cookies[COOKIE_SESSION]);
+      reply.clearCookie(COOKIE_SESSION, { path: '/' });
+      return reply.code(204).send();
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
 
   route('PUT', '/auth/pins', 'operate', 'full', async (req) => {
     const b = validate(PinsBody, req.body);
@@ -918,7 +941,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     reply.code(201).send(sharing.createLink(deckOf(req), validate(LinkBody, req.body))),
   );
   route('DELETE', '/presentations/:id/links/:link', 'edit', 'full', async (req, reply) => {
-    sharing.endLink(deckOf(req), params(req).link!);
+    const q = req.query as Record<string, unknown>;
+    sharing.endLink(deckOf(req), params(req).link!, { comments: q.comments === '1' });
     return reply.code(204).send();
   });
   /*
@@ -928,21 +952,29 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
    */
   const LINK_COOKIE = 'ordo_link';
   const linkIn = (req: FastifyRequest) => sharing.open(params(req).link!, req.cookies[LINK_COOKIE]);
-  route('POST', '/shared/:link/open', 'public', 'view', async (req, reply) => {
-    const { secret } = validate(z.object({ secret: z.string().max(100) }).strict(), req.body);
-    const l = sharing.open(params(req).link!, secret);
-    reply.setCookie(LINK_COOKIE, secret, {
-      ...cookieOpts(req, Math.max(1, Math.floor((l.expires - Date.now()) / 1000))),
-      sameSite: 'strict',
-      path: `${API_PREFIX}/shared/${l.id}`,
-    });
-    return reply.code(204).send();
-  });
+  route(
+    'POST',
+    '/shared/:link/open',
+    'public',
+    'view',
+    async (req, reply) => {
+      const { secret } = validate(z.object({ secret: z.string().max(100) }).strict(), req.body);
+      const l = sharing.open(params(req).link!, secret);
+      reply.setCookie(LINK_COOKIE, secret, {
+        ...cookieOpts(req, Math.max(1, Math.floor((l.expires - Date.now()) / 1000))),
+        sameSite: 'strict',
+        path: `${API_PREFIX}/shared/${l.id}`,
+      });
+      return reply.code(204).send();
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
   // `?rev=`: the deck the page has; 204 while it is still that one.
   route('GET', '/shared/:link', 'public', 'view', async (req, reply) => {
     const v = sharing.view(linkIn(req));
-    if ((req.query as Record<string, unknown>).rev === String(v.rev)) return reply.code(204).send();
-    return v;
+    reply.header('Cache-Control', 'no-store');
+    if ((req.query as Record<string, unknown>).rev === String(v.deck.rev)) return reply.code(204).send();
+    return reply.type('application/json; charset=utf-8').send(v.json);
   });
   route('GET', '/shared/:link/files/:hash', 'public', 'view', async (req, reply) => {
     const hash = params(req).hash!;
@@ -963,11 +995,18 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('GET', '/shared/:link/comments', 'public', 'view', async (req) =>
     sharing.guestComments(commentLink(req)),
   );
-  route('POST', '/shared/:link/comments', 'public', 'view', async (req) => {
-    const l = commentLink(req);
-    const b = validate(CommentBody, req.body);
-    return sharing.guestComment(l, b);
-  });
+  route(
+    'POST',
+    '/shared/:link/comments',
+    'public',
+    'view',
+    async (req) => {
+      const l = commentLink(req);
+      const b = validate(CommentBody, req.body);
+      return sharing.guestComment(l, b);
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
   route('DELETE', '/presentations/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
     assertPresentationUnlocked(id);

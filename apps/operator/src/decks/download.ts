@@ -1,4 +1,5 @@
 import type { Media } from '@ordo/domain';
+import { confirmDialog } from '../components/Confirm.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { dismissToast, errorText, toast } from '../state/toasts.ts';
@@ -82,7 +83,18 @@ async function asDeckFile(id: string): Promise<void> {
 export async function openDeckFiles(files: readonly File[], folderId?: string): Promise<void> {
   for (const f of files) {
     const r = await withProgress(`Opening ${f.name}`, async (tell) =>
-      (await import('./deckFile.ts')).openDeckFile(f, useLibrary.getState().data.fonts, tell, folderId),
+      (await import('./deckFile.ts')).openDeckFile(
+        f,
+        useLibrary.getState().data.fonts,
+        tell,
+        folderId,
+        (families) =>
+          confirmDialog(
+            'Add its fonts too?',
+            `This deck uses fonts this library does not have: ${families.slice(0, 8).join(', ')}${families.length > 8 ? '…' : ''}. Adding them lets every deck use them. Without them its text is drawn in a close font.`,
+            'Add the fonts',
+          ),
+      ),
     );
     if (!r) continue;
     upsertLocal('presentations', r.deck);

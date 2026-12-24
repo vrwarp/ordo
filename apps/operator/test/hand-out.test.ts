@@ -21,6 +21,25 @@ describe('a ZIP written and read here', () => {
     expect(back.get('empty')!.size).toBe(0);
   });
 
+  it('refuses files that share bytes, which would unpack a small file into a huge one', async () => {
+    const zip = new Uint8Array(
+      await (
+        await writeZip(
+          [
+            { name: 'a', data: 'x'.repeat(100) },
+            { name: 'b', data: 'x'.repeat(100) },
+          ],
+          '',
+        )
+      ).arrayBuffer(),
+    );
+    // The second entry of the directory points at the first file.
+    const v = new DataView(zip.buffer);
+    const dir = v.getUint32(zip.length - 6, true);
+    v.setUint32(dir + 47 + 42, 0, true);
+    await expect(readZip(new Blob([zip]))).rejects.toThrow(/not a deck file/);
+  });
+
   it('refuses what it did not write, and offsets that point outside the file', async () => {
     await expect(readZip(new Blob(['not a zip at all, only some words']))).rejects.toThrow(/not a deck file/);
     await expect(readZip(new Blob([]))).rejects.toThrow(/not a deck file/);
