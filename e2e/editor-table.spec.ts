@@ -95,14 +95,23 @@ async function touchDrag(
   steps = 8,
 ): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+  // The finger's own times: a page that is slow to answer does not make a quick swipe a long press.
+  let at = Date.now() / 1000;
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    touchPoints: { x: number; y: number; id: number }[],
+  ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: at });
+  await send('touchStart', [{ ...a, id: 1 }]);
   if (holdMs) await page.waitForTimeout(holdMs);
+  at += holdMs / 1000;
   for (let i = 1; i <= steps; i++) {
-    const p = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 };
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    at += 0.016;
+    await send('touchMove', [
+      { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 },
+    ]);
     await page.waitForTimeout(16);
   }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await send('touchEnd', []);
   await cdp.detach();
 }
 
