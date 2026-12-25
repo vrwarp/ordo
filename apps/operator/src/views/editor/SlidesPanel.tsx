@@ -18,11 +18,12 @@ import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { sectionCode } from '../../lib/arrangement.ts';
 import { useLibrary } from '../../state/library.ts';
-import { useLocks } from '../../state/slideLocks.ts';
+import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { LayoutMenu } from './DeckTools.tsx';
 import { buildSectionHeaderContextMenu } from './editorContextMenu.ts';
 import { change, useEditor } from './editorStore.ts';
 import { moveSection, renameSection } from './ops.ts';
+import { type SongTag, songTags } from './ops/deckSongs.ts';
 import { canSplitReveal } from './ops/song.ts';
 import { useClosed } from './useDeckEditing.ts';
 import {
@@ -58,6 +59,10 @@ function SlideItem(props: {
   selected: boolean;
   readOnly: boolean;
   songTools: boolean;
+  /** A slide of a song in a deck. */
+  song?: SongTag;
+  /** It changes along with the slide being edited. */
+  changing: boolean;
   sort: {
     item: Record<string, unknown>;
     handle: Record<string, unknown>;
@@ -66,7 +71,7 @@ function SlideItem(props: {
   };
 }) {
   const media = useMediaLookup();
-  const holder = useLocks((s) => s.others.find((o) => o.slideId === props.slide.id));
+  const holder = useLocks((s) => heldBy(props.slide.id, s));
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
   const [ref, visible] = useVisible<HTMLDivElement>();
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
@@ -110,7 +115,7 @@ function SlideItem(props: {
       tabIndex={0}
       data-slide-id={props.slide.id}
       data-split-reveal={props.songTools && canSplitReveal(props.slide) ? '' : undefined}
-      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.sort.cls}`}
+      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.changing ? 'changing' : ''} ${props.sort.cls}`}
       aria-current={props.selected}
       onClick={(e) =>
         pickSlide(props.slide.id, props.several ? { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey } : {})
@@ -137,6 +142,11 @@ function SlideItem(props: {
             <span className="ed-hidden-eye" title={`${hiddenAs}: skipped in the show`} data-hidden-slide>
               <Icon name="eyeOff" size={20} />
               <span className={props.slide.secondOf ? undefined : 'sr-only'}>{hiddenAs}</span>
+            </span>
+          )}
+          {props.song && !holder && (
+            <span className="ed-song-tag" data-song-tag>
+              {props.song.text}
             </span>
           )}
           {holder && (
@@ -247,7 +257,7 @@ export function SlidesPanel({
   /** Open the Presentation panel, where a song's details are. */
   onOpenSongInfo?: () => void;
   /** Decks' tools of the whole deck (design/31): present only there. */
-  onDeckTool?: (tool: 'look' | 'find' | 'bible') => void;
+  onDeckTool?: (tool: 'look' | 'find' | 'bible' | 'song') => void;
   /** All the notes on one page, in Decks' own menu. */
   onAllNotes?: () => void;
   /** Decks: slides numbered through the deck, sections named only where there are several. */
@@ -262,6 +272,10 @@ export function SlidesPanel({
   const slideId = useEditor((s) => s.slideId);
   useSlidePicks((s) => s.ids);
   const picked = pickedSlides(p, slideId);
+  const tags = useMemo(() => songTags(p), [p]);
+  const songEdit = useEditor((s) => s.songEdit);
+  const code = songEdit && !songEdit.alone ? tags.get(slideId ?? '')?.code : undefined;
+  const isChanging = (t: SongTag | undefined) => !!t && t.code === code && t.use === songEdit?.use;
   const shown = new Map(dressedDeck(p).sections.flatMap((s) => s.slides.map((x) => [x.id, x])));
   const [addingSection, setAddingSection] = useState(false);
   const [newSection, setNewSection] = useState('');
@@ -313,6 +327,7 @@ export function SlidesPanel({
                 onSelect: () => onDeckTool('find'),
               },
               { label: 'Bible passage…', disabled: readOnly, onSelect: () => onDeckTool('bible') },
+              { label: 'Song…', disabled: readOnly, onSelect: () => onDeckTool('song') },
               { label: 'Theme…', disabled: readOnly, onSelect: () => onDeckTool('look') },
               ...(onAllNotes ? [{ label: 'All notes on one page', onSelect: onAllNotes }] : []),
             ]}
@@ -429,6 +444,8 @@ export function SlidesPanel({
                   selected={sl.id === slideId}
                   readOnly={readOnly}
                   songTools={songTools}
+                  song={tags.get(sl.id)}
+                  changing={isChanging(tags.get(sl.id))}
                   sort={{
                     item: slides.item(fi),
                     handle: slides.handle(fi),

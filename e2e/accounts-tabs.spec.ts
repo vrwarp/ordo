@@ -183,6 +183,17 @@ test('a sign-in that ends covers a deck in full screen too', async ({ browser })
   });
 });
 
+test('"Song" in a deck says that the songs stay in Booth', async ({ browser }) => {
+  await world(browser, async ({ maria }) => {
+    await openDeck(
+      maria,
+      await makeDeck(maria, 'Hospital visits', [{ id: 'one', objects: [], notes: NOTE }]),
+    );
+    await maria.getByRole('button', { name: 'Song', exact: true }).click();
+    await expect(maria.getByRole('dialog', { name: 'Song' })).toContainText('Songs stay in ordo Booth');
+  });
+});
+
 test('a show goes on while its person signs in again in a second window, and every tab knows of it', async ({
   browser,
 }) => {

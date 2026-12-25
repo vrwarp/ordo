@@ -410,6 +410,11 @@ type ScriptureSlideSource = {
 // `slidesFromPassage(ref, text, { linesPerSlide })`; the registry `scriptureProviders()` is empty (no provider ships).
 ```
 
+**Songs in a deck** (design/31 §4.8, ADR 0024). A slide of a deck may carry `song?: SongSlide`: the library's song it was copied
+from (`of`, `rev`, `title`), which adding (`use`), which singing (`part`) of which section (`code`, `label`, `n`), and the `key`
+it shares with its repeats. Nothing is drawn from it. In a deck that has such slides, a slide without a background clears the one
+before it (`expandCues`).
+
 ### 0.16.0 service order fields (all optional; 0.15.0 strips them or skips the item)
 
 - `PlaylistItem` kind `'header'` `{ id, title ≤200, color?, note? ≤500 }` (`PLAYLIST_HEADERS_ON`): a divider, never a cue
@@ -814,7 +819,7 @@ the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
 
 ## Owners and shares
 
-With accounts ([ADR 0026](../adr/0026-owners-and-shares.md), design/33 §7) decks, folders and media items have an owner, or are
+With accounts ([ADR 0027](../adr/0027-owners-and-shares.md), design/33 §7) decks, folders and media items have an owner, or are
 the church's, and shares. They are not fields of these entities: they are rows of their own on the hub (`owners`, `shares`),
 because an entity's JSON goes to everyone who may view it, is kept in revisions, and is read by older builds. A client gets only what
 the caller may do with an item (`ItemAccess`, `packages/protocol/src/accounts.ts`), beside the item. A copy, an import or a restored

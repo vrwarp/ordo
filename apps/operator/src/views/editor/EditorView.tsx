@@ -26,6 +26,7 @@ import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { BibleDialog } from './BibleDialog.tsx';
+import { DeckSongBar, SongDialog } from './DeckSongs.tsx';
 import { DecksHeader } from './DecksHeader.tsx';
 import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { insertSlides } from './fileSlides.ts';
@@ -571,9 +572,7 @@ export function EditorView({
   const deckLocked = !!closed || locked.has(id);
   // Someone else edits the open slide (design/31 W4), or their last words are still on the way: it is only looked at.
   const lockState = useLocks();
-  const slideHeld =
-    ed.id === id &&
-    (!!heldBy(ed.slideId, lockState) || (lockState.settling && lockState.holds === ed.slideId));
+  const slideHeld = ed.id === id && (!!heldBy(ed.slideId, lockState) || lockState.settling);
   const readOnly = deckLocked || slideHeld;
   useDeckLocks(id, ed.id === id && !deckLocked);
   useDeckSaving(id, app.decks, deckLocked);
@@ -2055,10 +2054,11 @@ export function EditorView({
               onOpen={app.decks ? () => setGrid(false) : undefined}
             />
           )}
-          <div className="stagewrap">
+          <div className={`stagewrap${ed.songEdit && !ed.songEdit.alone ? ' song-repeats' : ''}`}>
             {/* Docked in the stage pane: it never covers the slide list or the open panel's tabs. */}
             {find}
             <LockBar slideId={slide?.id} />
+            {app.decks && slide?.song && <DeckSongBar p={p} slide={slide} readOnly={readOnly} />}
             {banners}
             {loopDeck && !keptLoops.includes(p.id) && (
               <LoopDeckBanner
@@ -2369,6 +2369,7 @@ export function EditorView({
           </b>
         </div>
       )}
+      {app.decks && deckTool === 'song' && <SongDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'bible' && <BibleDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && comments && (
         <CommentsPanel p={p} slideId={slide?.id} onSlide={selectSlide} onClose={() => setComments(false)} />

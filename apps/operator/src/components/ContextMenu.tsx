@@ -485,8 +485,14 @@ export function installTouchLongPress(doc: Document = document): () => void {
           clickEv.preventDefault();
           clickEv.stopPropagation();
         };
+        // Only this finger's click: the next touch is a tap of its own.
+        const pass = () => {
+          doc.removeEventListener('click', swallow, { capture: true });
+          doc.removeEventListener('pointerdown', pass, { capture: true });
+        };
         doc.addEventListener('click', swallow, { capture: true, once: true });
-        setTimeout(() => doc.removeEventListener('click', swallow, { capture: true }), 400);
+        doc.addEventListener('pointerdown', pass, { capture: true });
+        setTimeout(pass, 400);
       }
     }, LONG_PRESS_MENU_MS);
   };

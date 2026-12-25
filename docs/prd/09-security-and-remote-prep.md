@@ -7,7 +7,7 @@ must hold on a public address from M1.
 ## Two ways to sign in
 
 A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), people also have accounts
-([ADR 0024](../adr/0024-accounts-with-google.md)). Without it a hub works with PINs alone, as below.
+([ADR 0025](../adr/0025-accounts-with-google.md)). Without it a hub works with PINs alone, as below.
 
 ### People
 
@@ -29,7 +29,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 ### The booth computer
 
 - A computer is made the booth computer once, in Settings. From then on it opens with the operate PIN, which is the booth's, also
-  without the internet ([ADR 0025](../adr/0025-the-booth-computer.md)). In a locked room the PIN can be switched off.
+  without the internet ([ADR 0026](../adr/0026-the-booth-computer.md)). In a locked room the PIN can be switched off.
 - An admin chooses where the booth's PIN counts: everywhere, or only on booth computers, with or without the church network. Where
   it does not count, it is answered like a wrong one.
 - "Lock now" is always there. Locking after a time is off at first and never happens during a service.

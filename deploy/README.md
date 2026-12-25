@@ -113,7 +113,7 @@ Google account, decks can be private, and the operate PIN can be limited to the 
 
 ### First
 
-1. Accounts need ordo **0.19.0 or later**. If the hub is older, change the image tag in the project first (section 9): an older one ignores
+1. Accounts need ordo **0.20.0 or later**. If the hub is older, change the image tag in the project first (section 9): an older one ignores
    what follows and says nothing. `https://op.<venue>.synology.me/api/v1/auth/me` answers with the `version` that runs.
 2. Make a backup (section 8), and copy `ordo-….db` and its `media-manifest-….json` from `backups/` to **another folder**: the hub deletes
    backups after 30 days. A version of ordo from before accounts does not know what a private deck is and would show it to everyone, so

@@ -9,7 +9,7 @@ Packages and apps involved:
   each person.
 - `packages/protocol`, `packages/client`: who is signed in, what they may open, the new refusals.
 
-Status: **phases 1 to 4 built** (2026-12-25, 0.19.0), phase 5 not. §13 says what differs from the plan below and what has
+Status: **phases 1 to 4 built** (2026-12-25, 0.20.0), phase 5 not. §13 says what differs from the plan below and what has
 not been tried. Nothing was tried against the real Google.
 
 ## 1. The shape
@@ -50,7 +50,7 @@ not need Google or the internet.
 - design/31 W8, the Decks PIN: not built. An account with Decks and no Booth does its job. The other half of W8,
   "Keep on this computer", stays.
 - design/31 W10, "Booth already sees every deck": "Add to a service" becomes "Share with Booth and add".
-- [ADR 0010](../adr/0010-security-public-hub.md), two PINs and no accounts: superseded by a new record, 0024.
+- [ADR 0010](../adr/0010-security-public-hub.md), two PINs and no accounts: superseded by a new record, 0025.
 - [ADR 0022](../adr/0022-links-to-one-deck.md), links to one deck: kept. A link now ends with the access of the person
   who made it, and no longer with the edit PIN.
 
@@ -359,16 +359,16 @@ Each has a default the plan assumes. None blocks phase 1.
 
 | Phase | Documents                                                                                                       |
 | ----- | --------------------------------------------------------------------------------------------------------------- |
-| 1     | ADR 0024 (accounts with Google; supersedes 0010); prd/09; design/12, 13, 21, 22; `deploy/README.md`             |
+| 1     | ADR 0025 (accounts with Google; supersedes 0010); prd/09; design/12, 13, 21, 22; `deploy/README.md`             |
 | 2     | A record for the booth computer; design/15, 17, 21 and 26; design/31 W8                                         |
 | 3     | A record for owners and shares, amending 0022; prd/11; design/11, 12, 13, 21 and 26; design/31 §1.1, W10 and §7 |
 | 4     | prd/11; design/11, 21 and 26                                                                                    |
 | 5     | prd/09; design/21 and 28 §3.2                                                                                   |
 
-## 13. As built: phases 1 to 4 (0.19.0)
+## 13. As built: phases 1 to 4 (0.20.0)
 
-Decision records: [0023](../adr/0024-accounts-with-google.md) (people), [0024](../adr/0025-the-booth-computer.md) (the booth),
-[0025](../adr/0026-owners-and-shares.md) (owners and shares). [Design/21](21-security.md) says how each part is kept safe, and
+Decision records: [0025](../adr/0025-accounts-with-google.md) (people), [0026](../adr/0026-the-booth-computer.md) (the booth),
+[0027](../adr/0027-owners-and-shares.md) (owners and shares). [Design/21](21-security.md) says how each part is kept safe, and
 `deploy/README.md` section 6 what a church sets up.
 
 Decided while building:
@@ -397,6 +397,9 @@ Decided while building:
 - **A picture is deleted only when nothing uses it.** When a deck that the caller cannot see uses it, the answer says how many and not
   which, and forcing it is refused.
 - **A picture or clip that stands in a playlist by itself** is not looked at again at Go live, only decks are.
+- **Songs in a deck (design/31 §4.8) are not offered with accounts on.** The hub sends no song to Decks, so "Song…" says that the
+  songs stay in Booth. A deck that has a song already keeps it, and it can be edited and presented. Who may copy songs into
+  decks is for the owner to decide.
 - **Songs are always Booth's**, from whichever app they are made. A deck becomes a song only after it was shared with Booth, and then keeps a
   share with Booth of its own: nobody can take a song out of Booth (409 `last_share`), it is made slides again first. Restoring an
   old version that was a song gives slides, unless Booth has the deck.

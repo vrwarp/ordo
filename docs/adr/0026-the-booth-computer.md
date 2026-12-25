@@ -1,4 +1,4 @@
-# ADR 0025: The booth computer has a key, and its PIN counts there
+# ADR 0026: The booth computer has a key, and its PIN counts there
 
 Amends [ADR 0010](0010-security-public-hub.md).
 

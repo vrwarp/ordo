@@ -44,6 +44,7 @@ const SHOW_ACTIONS: ReadonlySet<Action['id']> = new Set([
   'goToSlideItem',
   'mediaPlayPause',
   'mediaRestart',
+  'toggleBlankText',
 ]);
 const SUPERVISION_MS = 500;
 /** After a restart of the hub its pages ask who they are over this long, not all at once. */

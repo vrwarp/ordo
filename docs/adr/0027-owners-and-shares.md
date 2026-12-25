@@ -1,4 +1,4 @@
-# ADR 0026: A deck has an owner and shares, and one rule decides who sees it
+# ADR 0027: A deck has an owner and shares, and one rule decides who sees it
 
 Amends [ADR 0022](0022-links-to-one-deck.md) and [ADR 0010](0010-security-public-hub.md).
 

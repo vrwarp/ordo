@@ -1,7 +1,16 @@
 import { create } from 'zustand';
 import { Dialog } from '../components/Dialog.tsx';
 import { controller } from '../services/controller.ts';
-import { hasOtherScreen, present, showScreens, type ShowWhere, useShow } from '../services/show.ts';
+import {
+  hasOtherScreen,
+  present,
+  setStillBackgrounds,
+  showScreens,
+  type ShowWhere,
+  stillBackgrounds,
+  useShow,
+  venueMoves,
+} from '../services/show.ts';
 import { toast } from '../state/toasts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 import { presentHash } from './route.ts';
@@ -83,6 +92,16 @@ export function PresentHost() {
           <b>A window for a video call</b>
           <span>Share that window; your notes stay private.</span>
         </button>
+        {venueMoves() && (
+          <label className="check">
+            <input
+              type="checkbox"
+              defaultChecked={stillBackgrounds()}
+              onChange={(e) => setStillBackgrounds(e.target.checked)}
+            />
+            Still backgrounds (for a slow computer)
+          </label>
+        )}
         {running && <span className="muted small">The show running now ends first.</span>}
       </div>
     </Dialog>

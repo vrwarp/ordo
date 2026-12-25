@@ -1,4 +1,4 @@
-# ADR 0024: People sign in with Google; the hub decides what they may open
+# ADR 0025: People sign in with Google; the hub decides what they may open
 
 Amends [ADR 0010](0010-security-public-hub.md): PINs are no longer the only way in. The plan is
 [design/33](../design/33-accounts-and-access.md).
@@ -32,7 +32,7 @@ not keep passwords. The hub must still run a service without the internet.
 
 ## Consequences
 
-- The PINs stay. The operate PIN becomes the booth's ([ADR 0025](0025-the-booth-computer.md)); the edit PIN works as before until
+- The PINs stay. The operate PIN becomes the booth's ([ADR 0026](0026-the-booth-computer.md)); the edit PIN works as before until
   the church retires it (design/33 phase 5).
 - The church has to make a Google project once, and use the client at least every six months, or Google deletes it.
 - Without the internet nobody new can sign in. Whoever is signed in stays, and the booth has its PIN.
