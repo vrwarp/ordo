@@ -18,7 +18,16 @@ import type { Font } from './schemas.ts';
  * One face of a match: the face of `family` at `faceWeight`, registered under the missing family at `weight`. `included`:
  * its file comes with the hub (apps/hub/assets/match-fonts); absent: the hub downloads it from Google Fonts.
  */
-export type FontMatchFace = { weight: number; family: string; faceWeight: number; included?: true };
+export type FontMatchFace = {
+  weight: number;
+  family: string;
+  faceWeight: number;
+  /** The italic face; absent: the upright one. */
+  style?: 'italic';
+  /** The size it is drawn at, as a share of the text's, so that its lines are as wide as the missing font's; absent: 1. */
+  scale?: number;
+  included?: true;
+};
 
 /** The match of a missing family: `missing` as the table spells it, its faces by weight. */
 export type FontMatch = { missing: string; faces: readonly FontMatchFace[] };

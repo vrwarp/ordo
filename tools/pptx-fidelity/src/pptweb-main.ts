@@ -20,6 +20,7 @@ import { renderWithPptxPreview } from '@ordo/pptx-render';
 import { findChromium } from '../../find-chromium.ts';
 import { type Features, featureSource, partFeatures } from './features/index.ts';
 import { fcFamily, fcMatch, hostFamilies, isStandIn } from './fonts.ts';
+import { type FaceTable, HubFaces } from './hub-faces.ts';
 import { drawWithLibreOffice } from './libreoffice.ts';
 import { convertDeckIsolated, NativeRenderer } from './native.ts';
 import { png } from './png.ts';
@@ -130,6 +131,7 @@ async function runDeck(
   chromium: string,
   renderer: () => Promise<NativeRenderer>,
   host: (name: string) => HostStatus,
+  hub: HubFaces,
 ): Promise<PptwebDeck> {
   const folder = deckFolder(d);
   const dir = join(out, folder);
@@ -188,7 +190,18 @@ async function runDeck(
       const nshown = c.slides.filter((s) => s.shown !== undefined).sort((x, y) => x.shown! - y.shown!);
       if (nshown.length !== shown.length)
         result.notes.push(`native: ${nshown.length} shown slide(s) where the deck shows ${shown.length}`);
-      const r = await (await renderer()).renderDeck(c, nd, { repeats: 0 });
+      const faces =
+        a.faces === 'host'
+          ? undefined
+          : await hub.fonts(
+              nshown.map((s) => s.slide),
+              a.faces,
+            );
+      result.notes.push(...(faces?.notes ?? []).slice(0, 20));
+      const r = await (await renderer()).renderDeck(c, nd, {
+        repeats: 0,
+        ...(faces ? { fonts: faces.fonts } : {}),
+      });
       result.notes.push(...r.notes.slice(0, 20).map((n) => `native: ${n}`));
       for (const s of r.slides) {
         const index = nshown[s.shown]?.index;
@@ -334,6 +347,10 @@ export async function runPptweb(argv: readonly string[]): Promise<void> {
     return v;
   };
   const host = (name: string) => known.get(name.trim().toLowerCase()) ?? 'substitute';
+  const hub = new HubFaces(
+    resolve(a.fontCache ?? join(tmpdir(), 'ordo-fidelity-fonts')),
+    a.tryFaces ? (JSON.parse(await readFile(a.tryFaces, 'utf8')) as FaceTable) : {},
+  );
   let started: Promise<NativeRenderer> | undefined;
   const renderer = () => (started ??= NativeRenderer.start(chromium));
   const results: PptwebDeck[] = [];
@@ -344,7 +361,7 @@ export async function runPptweb(argv: readonly string[]): Promise<void> {
       if (a.resume && existsSync(done)) r = JSON.parse(await readFile(done, 'utf8')) as PptwebDeck;
       else {
         try {
-          r = await runDeck(d, a, out, chromium, renderer, host);
+          r = await runDeck(d, a, out, chromium, renderer, host, hub);
         } catch (e) {
           r = {
             label: deckLabel(d),
