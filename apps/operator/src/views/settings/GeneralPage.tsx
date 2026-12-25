@@ -1,5 +1,5 @@
 import { api } from '@ordo/client';
-import type { MotionSettings } from '@ordo/domain';
+import { type MotionSettings, translationLabel } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Check, Field, NumberField, Select, TextField } from '../../components/fields.tsx';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
@@ -219,8 +219,9 @@ function BibleKeysCard() {
     <section className="card col" style={{ gap: 10, marginTop: 24 }} data-bible-keys>
       <h3 style={{ margin: 0 }}>Bible passages in Decks</h3>
       <span className="muted small">
-        Each service gives your church its own key: api.esv.org for the ESV, api.bible for the NIV, NLT and
-        NIrV. The keys stay on this hub.
+        The World English Bible (WEBP) is included and needs nothing. For other translations each service
+        gives your church its own key: api.esv.org for the ESV, api.bible for the NIV, NLT and NIrV. The keys
+        stay on this hub.
       </span>
       {field('esv', 'ESV key (api.esv.org)')}
       {field('apiBible', 'API.Bible key')}
@@ -239,7 +240,9 @@ function BibleKeysCard() {
           Save keys
         </button>
         <span className="muted small">
-          {status.translations.length ? `Ready: ${status.translations.map((t) => t.id).join(', ')}` : ''}
+          {status.translations.length
+            ? `Ready: ${status.translations.map((t) => translationLabel(t.id)).join(', ')}`
+            : ''}
         </span>
       </div>
       {status.problem && <div className="banner">{status.problem}</div>}

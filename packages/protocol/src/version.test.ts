@@ -197,9 +197,12 @@ import { APP_VERSION } from './index.ts';
 // 0.19.0 for songs in a deck (design/31 W14): schemas.ts adds the optional Slide.song (`.catch(undefined)`), and cues.ts
 // clears a song's background on the deck's slides after it. A tab still running 0.18.1 would drop the field on its next save,
 // and the deck's songs with it (their slides stay as ordinary ones), so it must reload on the hub's bye version.
+// 0.20.0 for Bible verses in boxes (design/33): schemas.ts adds the optional TextObject.passage and
+// ScriptureSlideSource.follows. A tab still running 0.19.0 would drop the marks on its next save, so it must reload on the
+// hub's bye version.
 const RECORDED = {
-  version: '0.19.0',
-  digest: 'e87318f0a6989a700506883808d902d6ea54c14285f28d7f08c1aeb8df96de64',
+  version: '0.20.0',
+  digest: 'cc206e9b71f9d1b477662d21de1af768c58731c85585ce8a978fddf2bd1367c3',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

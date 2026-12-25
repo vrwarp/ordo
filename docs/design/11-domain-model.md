@@ -368,6 +368,8 @@ type ScriptureRef = {
 type ScriptureSlideSource = { ref: ScriptureRef; text: string; fetchedAt: string; provider: string };
 // A slides presentation may carry `scripture?: ScriptureSlideSource` on each slide; a later
 // milestone adds a provider interface (API.Bible, ESV) in the hub that creates such presentations.
+// 0.20.0 (design/33): verses are marked on their text box (`TextObject.passage`), and `scriptureOf(slide)` reads them;
+// `Slide.scripture` is still written for older builds.
 // 0.16.0 (milestone 3.9 stub, `SCRIPTURE_PROVIDERS_ON`): packages/domain/src/scripture.ts names the interface
 // `ScriptureProvider { id; name; translations(); passage(ref, signal) }`, `parseReference('John 3:16-18')` and
 // `slidesFromPassage(ref, text, { linesPerSlide })`; the registry `scriptureProviders()` is empty (no provider ships).

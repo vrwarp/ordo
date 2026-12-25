@@ -604,6 +604,45 @@ const common = {
   link: z.string().max(2000).optional().catch(undefined),
 };
 
+/**
+ * Where a verse begins in the text of a box (design/33 §8): `digits` is the length of its number when that is shown.
+ * `verse` 0: pasted words with no verse known. `para`: it begins a paragraph (2), or goes on from a quotation in one (1).
+ */
+export const VerseMark = z.object({
+  at: z.number().int().min(0).max(MAX.text),
+  digits: z.number().int().min(0).max(3),
+  chapter: z.number().int().min(0).max(1000),
+  verse: z.number().int().min(0).max(1000),
+  para: z
+    .union([z.literal(1), z.literal(2)])
+    .optional()
+    .catch(undefined),
+});
+export type VerseMark = z.infer<typeof VerseMark>;
+
+/**
+ * The Bible passage in a box. Its marks move with the words in every edit (textEdit.ts); `end` is where the words stop
+ * and the box's own reference line may follow. `id` is the same on every slide of one reading. An older build drops it
+ * and keeps the words.
+ */
+export const Passage = z.object({
+  id: Id,
+  /** "ESV", "web-protestant": `translationLabel` gives what people read. */
+  translation: z.string().max(200),
+  book: z.string().max(200),
+  provider: z.string().max(200),
+  fetchedAt: z.string().max(100),
+  /** Its slides were made for it: the verses can go over more or fewer of them. Absent: a verse in someone's box. */
+  reading: z.boolean().optional().catch(undefined),
+  /** How the reading is shared over its slides; absent: even words. */
+  split: z.literal('paragraphs').optional().catch(undefined),
+  /** `passageMade` of the words as they were added, while nobody has changed them. */
+  made: z.string().max(20).optional().catch(undefined),
+  end: z.number().int().min(0).max(MAX.text),
+  marks: z.array(VerseMark).min(1).max(1000),
+});
+export type Passage = z.infer<typeof Passage>;
+
 export const TextObject = z.object({
   id: Id,
   type: z.literal('text'),
@@ -624,6 +663,7 @@ export const TextObject = z.object({
   centerBlock: z.boolean().optional().catch(undefined),
   /** M9: the text's 3-D look (with its shape's, unless `flat`). */
   look3d: Look3d.optional().catch(undefined),
+  passage: Passage.optional().catch(undefined),
   ...common,
 });
 export type TextObject = z.infer<typeof TextObject>;
@@ -969,6 +1009,11 @@ export const ScriptureSlideSource = z.object({
   text: z.string().max(MAX.text),
   fetchedAt: z.string().max(100),
   provider: z.string().max(200),
+  /**
+   * The words are those of the box with a `passage` on this slide (`scriptureOf`), as they are now; `ref` and `text`
+   * are what they were, for builds that do not know this.
+   */
+  follows: z.boolean().optional().catch(undefined),
 });
 export type ScriptureSlideSource = z.infer<typeof ScriptureSlideSource>;
 

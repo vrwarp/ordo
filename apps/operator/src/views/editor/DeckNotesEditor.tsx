@@ -15,6 +15,7 @@ import {
   stageNotesEnabled,
   type TextStyle,
   withoutNoteLinks,
+  scriptureOf,
 } from '@ordo/domain';
 import {
   type CSSProperties,
@@ -55,7 +56,8 @@ function slideStageText(slide: Slide): string {
     }
   }
   if (parts.length > 0) return parts.join('\n');
-  if (slide.scripture?.text.trim()) return slide.scripture.text.trim();
+  const scripture = scriptureOf(slide)?.text.trim();
+  if (scripture) return scripture;
   return importedText(slide).trim();
 }
 

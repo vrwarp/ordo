@@ -337,11 +337,13 @@ prevents loss, so a lock that fails never costs work.
     report (FUMS), sent by
     the hub; the words never changed by ordo.
   - **A passage in a slide is a quotation** (owner, 2026-12-24), so it stays in the deck like any other words and
-    is not refreshed. To keep it one: the hub stores no Bible text of its own beyond a short cache of recent
+    is not refreshed. To keep it one: the hub stores no licensed Bible text beyond a short cache of recent
     lookups (dropped within 14 days, never over 500 verses), and Decks warns when a deck passes 500 verses of one
     translation or half of a book, the publishers' usual limit for quoting without a licence.
   - Read on 2026-12-24: api.esv.org, api.bible/terms-and-conditions, care.api.bible (articles 378, 384, 396, 401,
     405, 417), api.nlt.to.
+  - **Since 0.20.0** verses go further (the World English Bible included with ordo, a reference typed in a box, a better split, no
+    dialog): [design/33](33-decks-bible-verses.md).
 - **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
 - **Phone (J18, phase C).** The words of a slide's boxes, one field a box, saved by slide and under the slide
   locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
@@ -482,7 +484,7 @@ What differs from §3, and why:
   has (geometry files, slide files, page pictures) goes into it as a picture, and Decks says how many. Fonts a
   PowerPoint file brought for one deck are not passed on.
 - **W12, Bible.** No credits page: the translation's initials are on the slide, and the copyright line and the API.Bible link
-  in the passage dialog. The cache holds at most 400 verses for 13 days.
+  in the passage row. The cache holds at most 400 verses for 13 days.
 
 Not checked: the Bible services with a real key; an iPad (the test machine has no WebKit); an exported file in PowerPoint
 itself (LibreOffice and python-pptx open it); more than two people in a deck.

@@ -179,7 +179,8 @@ The service worker answers every `/api/v1/*` request from the pages and workers 
 
 `decks.html` is on the site (design/31): Booth's top bar links to it in the demo only, and its menu links back. The
 service-worker hub answers what Decks asks: a slide is always the visitor's (`editing`), comments are kept in the
-browser, and links to share and Bible lookups say they need a server. A show runs in the page, so it works without a
+browser, and links to share say they need a server. Bible verses work, in the World English Bible, whose file
+(4 MB) is fetched at the first verse; the other translations need a hub with the church's keys. A show runs in the page, so it works without a
 hub; the audience's window opens under the site's folder (`showWindowUrl`).
 
 ## The sample service
