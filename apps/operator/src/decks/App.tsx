@@ -23,7 +23,7 @@ import { useLibrary } from '../state/library.ts';
 import { capOf, logout, refreshSession, useSession } from '../state/session.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { LoginView } from '../views/auth/LoginView.tsx';
-import { copyDeck, newDeck } from './actions.ts';
+import { copyDeck, newDeck, removeDeck } from './actions.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
 import { useImporting } from './importing.ts';
@@ -139,6 +139,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
       present: startPresenting,
       downloads: downloadItems,
       share: shareDeck,
+      remove: (id) => void removeDeck(id),
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
       googleSlides: async (copy, tell) => (await import('./googlePaste.ts')).googleSlides(copy, tell),
       file: (p) => [

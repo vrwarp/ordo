@@ -540,3 +540,33 @@
     min-height: 44px;
   }
 }
+
+/* A hidden slide: its picture as large as the others', with a crossed-out eye over it. */
+.ed-hidden-eye {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.ed-hidden-eye svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+  background: rgb(15 23 42 / 0.82);
+  color: #fff;
+}
+.ed-hidden-eye span:not(.sr-only) {
+  position: absolute;
+  inset: auto 6px 6px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(15 23 42 / 0.82);
+  color: #fff;
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

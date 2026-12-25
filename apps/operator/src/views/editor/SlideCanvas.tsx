@@ -104,6 +104,7 @@ import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
 import { isBackdrop as isDeckBackdrop } from './ops/deckLook.ts';
+import { EDGE, edgeFrame, LINE, SeenRect, strokeSeen } from './seenLines.tsx';
 import { type Guides, snapBox } from './snapping.ts';
 import { spellingEntries } from './spellingMenu.ts';
 import { paintOn, usePaint } from './textCommands.ts';
@@ -923,8 +924,7 @@ type MarqueeFeed = (drag: MarqueeDrag | undefined) => void;
 /**
  * 0.18 ES1 (`MARQUEE_ON`), deepen 2: the box select's dashed box, in its place among the handles. SlideCanvas feeds
  * it each pointer move (`feed`); only this component re-renders, and react-konva redraws its layer, so a drag over
- * a slide of many objects no longer re-renders the canvas and every object node per move. The same Rect, the same
- * attributes, at the same place in the layer as before: the same pixels.
+ * a slide of many objects no longer re-renders the canvas and every object node per move.
  */
 function MarqueeBox(props: { feed: RefObject<MarqueeFeed | undefined>; scale: number }) {
   const [drag, setDrag] = useState<MarqueeDrag | undefined>(undefined);
@@ -938,17 +938,7 @@ function MarqueeBox(props: { feed: RefObject<MarqueeFeed | undefined>; scale: nu
   }, [feed]);
   const shown = drag ? marqueeBox(drag, scale) : undefined;
   if (!shown) return null;
-  return (
-    <Rect
-      name="marquee"
-      {...marqueeRectAttrs(shown)}
-      stroke="#3b82f6"
-      strokeWidth={1 / scale}
-      dash={[6 / scale, 4 / scale]}
-      fill="rgba(59,130,246,0.08)"
-      listening={false}
-    />
-  );
+  return <SeenRect name="marquee" box={marqueeRectAttrs(shown)} scale={scale} fill="rgba(59,130,246,0.08)" />;
 }
 
 /**
@@ -1042,18 +1032,14 @@ function TextEditingOverlay(props: {
                 ctx.save();
                 ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
                 ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-                ctx.strokeStyle = '#3b82f6';
-                ctx.lineWidth = 2 / props.scale;
-                ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+                strokeSeen(ctx, x0, y0, x1 - x0, y1 - y0, 2 / props.scale);
                 ctx.restore();
                 ctx.restore();
                 return;
               }
               const f = target.frame;
               ctx.save();
-              ctx.strokeStyle = '#3b82f6';
-              ctx.lineWidth = 2 / props.scale;
-              ctx.strokeRect(f.x - b.x, f.y - b.y, f.w, f.h);
+              strokeSeen(ctx, f.x - b.x, f.y - b.y, f.w, f.h, 2 / props.scale);
               ctx.restore();
               if (!editing && range.start >= range.end) {
                 ctx.restore();
@@ -2017,11 +2003,13 @@ export function SlideCanvas(props: {
       if (!m) return;
       const st = useEditor.getState();
       const out = marqueeRelease(
-        drawn.objects,
+        // Decks takes what the box touches, as Google Slides does: not the background under everything, then.
+        decks ? drawn.objects.filter((o) => !isDeckBackdrop(props.slide, o)) : drawn.objects,
         m.drag,
         scale,
         { ids: st.objectIds, primary: st.objectId },
         drawnBox,
+        decks,
       );
       if (out === 'clear' && backdrop) backdrop();
       else if (out === 'clear') selectObject(undefined);
@@ -2079,7 +2067,10 @@ export function SlideCanvas(props: {
       <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
       <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
       <Transformer
-        ref={tr}
+        ref={(t) => {
+          tr.current = t;
+          edgeFrame(t);
+        }}
         rotateEnabled={!lockedSel && !tableSel}
         keepRatio={aspect}
         enabledAnchors={aspect ? CORNER_ANCHORS : ALL_ANCHORS}
@@ -2118,22 +2109,16 @@ export function SlideCanvas(props: {
         rotateAnchorAngle={rotAngle}
         anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
         anchorStyleFunc={coarse ? touchAnchor : undefined}
-        borderStroke="#3b82f6"
-        anchorStroke="#3b82f6"
+        borderStroke={LINE}
+        anchorStroke={LINE}
       />
       {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
       <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
       {outline && (
-        <Rect
+        <SeenRect
           name="group-outline"
-          x={outline.x}
-          y={outline.y}
-          width={outline.w}
-          height={outline.h}
-          stroke="#3b82f6"
-          strokeWidth={1 / scale}
-          dash={[6 / scale, 4 / scale]}
-          listening={false}
+          box={{ x: outline.x, y: outline.y, width: outline.w, height: outline.h }}
+          scale={scale}
         />
       )}
       <MarqueeBox feed={marqueeFeed} scale={scale} />
@@ -2764,7 +2749,7 @@ function CanvasTextEditor({
         transform: b.rotation ? `rotate(${b.rotation}deg)` : undefined,
         transformOrigin: '50% 50%',
         background: 'transparent',
-        boxShadow: '0 0 0 2px #3b82f6',
+        boxShadow: `0 0 0 2px ${LINE}, 0 0 0 3px ${EDGE}`,
         borderRadius: 2,
         cursor: 'text',
         userSelect: 'none',

@@ -2,7 +2,6 @@ import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { api } from '@ordo/client';
 import { useEffect, useMemo, useState } from 'react';
-import { confirmDialog } from '../components/Confirm.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { Menu } from '../components/Menu.tsx';
 import { useLockedIds, useMediaLookup, useVisible } from '../hooks.ts';
@@ -12,7 +11,7 @@ import { useVenueLive } from '../lib/venueLive.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
-import { copyDeck, newDeck, patchDeck } from './actions.ts';
+import { copyDeck, newDeck, patchDeck, removeDeck, restoreDeck } from './actions.ts';
 import { ago, coverSlide, listDecks, slideCount } from './deckList.ts';
 import { downloadItems } from './download.ts';
 import { startPresenting } from './PresentDialog.tsx';
@@ -60,7 +59,24 @@ function DeckCard({
             {locked && <span className="tag amber">in the live service</span>}
           </div>
         </div>
-        {!phone && (
+        {p.archived && (
+          <>
+            <button type="button" aria-label={`Restore ${p.title}`} onClick={() => void restoreDeck(p)}>
+              Restore
+            </button>
+            <button
+              type="button"
+              className="gs-round"
+              aria-label={`Delete ${p.title}`}
+              title="Delete"
+              disabled={locked}
+              onClick={() => void removeDeck(p.id)}
+            >
+              <Icon name="trash" size={16} />
+            </button>
+          </>
+        )}
+        {!phone && !p.archived && (
           <>
             <button
               type="button"
@@ -104,17 +120,10 @@ function DeckCard({
                     onSelect: () => void patchDeck(p, { folderId: f.id }),
                   })),
                 {
-                  label: 'Archive…',
+                  label: 'Remove…',
                   danger: true,
                   disabled: locked,
-                  onSelect: () =>
-                    void confirmDialog(
-                      'Archive this deck?',
-                      `“${p.title}” leaves this page. Nothing is deleted: it can be brought back in ordo's library.`,
-                      'Archive',
-                    ).then((ok) => {
-                      if (ok) void patchDeck(p, { archived: true });
-                    }),
+                  onSelect: () => void removeDeck(p.id),
                 },
               ]}
             />
@@ -176,7 +185,17 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
   // A folder someone deleted meanwhile is every deck again.
   const inFolder = lib.folders.find((f) => f.id === wanted);
   const folder = inFolder?.id;
-  const setFolder = (id: string | undefined) => useFolder.setState({ id });
+  const [archive, setArchive] = useState(false);
+  const hasArchive = useMemo(
+    () => listDecks(lib.presentations, undefined, true).length > 0,
+    [lib.presentations],
+  );
+  // With the last one restored, the decks are shown again.
+  const archived = archive && hasArchive;
+  const setFolder = (id: string | undefined) => {
+    setArchive(false);
+    useFolder.setState({ id });
+  };
   const serviceLive = useVenueLive((s) => !!s.live);
   const dropping = useFileDrop(phone ? undefined : (files) => importFiles(files, folder));
   const [shown, setShown] = useState(PAGE);
@@ -184,9 +203,11 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: another search starts at the first page
   useEffect(() => setShown(PAGE), [words]);
   const decks = useMemo(() => {
-    const all = listDecks(lib.presentations, folder);
+    const all = archived
+      ? listDecks(lib.presentations, undefined, true)
+      : listDecks(lib.presentations, folder);
     return words ? all.filter((p) => matches(p, words)) : all;
-  }, [lib.presentations, folder, words]);
+  }, [lib.presentations, folder, words, archived]);
   const folders = lib.folders;
   const newFolder = async () => {
     const name = prompt('Name of the new folder')?.trim();
@@ -215,7 +236,7 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
         <nav className="decks-folders" aria-label="Folders">
           <button
             type="button"
-            className={folder === undefined ? 'on' : ''}
+            className={folder === undefined && !archived ? 'on' : ''}
             onClick={() => setFolder(undefined)}
           >
             All decks
@@ -224,7 +245,7 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
             <button
               key={f.id}
               type="button"
-              className={folder === f.id ? 'on' : ''}
+              className={folder === f.id && !archived ? 'on' : ''}
               onClick={() => setFolder(f.id)}
             >
               {f.name}
@@ -233,6 +254,15 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
           {!phone && (
             <button type="button" className="ghost" onClick={() => void newFolder()}>
               + Folder
+            </button>
+          )}
+          {hasArchive && (
+            <button
+              type="button"
+              className={`archive ${archived ? 'on' : 'ghost'}`}
+              onClick={() => setArchive(true)}
+            >
+              Archived
             </button>
           )}
         </nav>

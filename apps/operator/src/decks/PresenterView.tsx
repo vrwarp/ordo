@@ -1,6 +1,7 @@
 import type { Media, Presentation, Slide } from '@ordo/domain';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useMediaLookup } from '../hooks.ts';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../components/Icons.tsx';
+import { useMediaLookup, useVisible } from '../hooks.ts';
 import { linkAreas } from '../lib/linkAreas.ts';
 import { controller } from '../services/controller.ts';
 import { onFontsChanged } from '../services/fonts.ts';
@@ -17,24 +18,90 @@ import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLive } from '../state/live.ts';
 import { selectSlide } from '../views/editor/editorStore.ts';
 import { startPresenting } from './PresentDialog.tsx';
+import {
+  cleanPrefs,
+  MAX_SPLIT,
+  MIN_SPLIT,
+  type PresenterPrefs,
+  readPresenterPrefs,
+  savePresenterPrefs,
+  stepNotes,
+} from './presenterPrefs.ts';
 import { editHash } from './route.ts';
 
 function ShownSlide({
   slide,
   deck,
   media,
+  alt,
+  width = 1280,
+  visible = true,
 }: {
   slide: Slide;
   deck: Presentation;
   media: (id: string) => Media | undefined;
+  alt: string;
+  width?: number;
+  visible?: boolean;
 }) {
   const bg = slide.backgroundMediaId ?? deck.backgroundMediaId;
   const url = useThumb(
     slide,
-    { isSong: false, presentationId: deck.id, media, bg: bg ? stillHash(media(bg)) : undefined, width: 1280 },
-    true,
+    { isSong: false, presentationId: deck.id, media, bg: bg ? stillHash(media(bg)) : undefined, width },
+    visible,
   );
-  return url ? <img src={url} alt="The slide on screen" draggable={false} /> : <span className="ph" />;
+  return url ? <img src={url} alt={alt} draggable={false} /> : <span className="ph" />;
+}
+
+/** One slide of the grid; a click shows it to the audience. */
+function GridSlide(props: {
+  slide: Slide;
+  deck: Presentation;
+  media: (id: string) => Media | undefined;
+  n: number;
+  state: 'now' | 'next' | '';
+  hidden: boolean;
+  onPick: () => void;
+}) {
+  const [ref, visible] = useVisible<HTMLButtonElement>();
+  const on = props.state === 'now';
+  // The slide on screen stays in sight as the show goes on.
+  useEffect(() => {
+    if (on) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [on, ref]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`presenter-tile ${props.state}`}
+      aria-label={`Show slide ${props.n}${props.hidden ? ' (hidden)' : ''}`}
+      aria-current={on || undefined}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        props.onPick();
+      }}
+    >
+      <span className="slide-pic">
+        <ShownSlide
+          slide={props.slide}
+          deck={props.deck}
+          media={props.media}
+          alt=""
+          width={480}
+          visible={visible}
+        />
+        {props.hidden && (
+          <span className="ed-hidden-eye">
+            <Icon name="eyeOff" size={18} />
+          </span>
+        )}
+      </span>
+      <span className="n">
+        {props.n}
+        {props.state === 'next' ? ' · Next' : ''}
+      </span>
+    </button>
+  );
 }
 
 /** `**words**` in the notes stand out, as on the church's stage screen. */
@@ -43,8 +110,9 @@ const marked = (notes: string) =>
   notes.split('**').map((t, i) => (i % 2 ? <mark key={i}>{t}</mark> : t));
 
 /**
- * The speaker's own screen during a show (design/31 W5, the simple view): the slide on screen, its notes, where
- * they are, and Back, Next and End show. The next slide, the clock and the rest come with W7.
+ * The speaker's own screen during a show (design/31 W5, W7): the slide on screen with Back, Next and End show under
+ * it and what comes next, or every slide to jump by; beside that the notes. The line between them moves. This browser
+ * remembers the split, the grid and the size of the notes.
  */
 export function PresenterView({ id }: { id: string }) {
   const { deckId, windowClosed } = useShow();
@@ -60,6 +128,17 @@ export function PresenterView({ id }: { id: string }) {
   const slide = slides.find((s) => s.id === slideId);
   const shown = useMemo(() => cues.filter((c) => c.kind === 'slide' && !c.hidden), [cues]);
   const at = shown.findIndex((c) => c.index === live);
+  // After a hidden slide that was jumped to, the next one is the first that is not hidden, as Next has it.
+  const nextCue = live === undefined ? shown[0] : shown.find((c) => c.index > live);
+  const next = slides.find((s) => s.id === nextCue?.slideId);
+  const [prefs, setPrefs] = useState(readPresenterPrefs);
+  const setPref = (patch: Partial<PresenterPrefs>) =>
+    setPrefs((was) => {
+      const now = cleanPrefs({ ...was, ...patch });
+      savePresenterPrefs(now);
+      return now;
+    });
+  const main = useRef<HTMLDivElement>(null);
 
   const [fonts, setFonts] = useState(0);
   useEffect(() => onFontsChanged(() => setFonts((n) => n + 1)), []);
@@ -126,10 +205,25 @@ export function PresenterView({ id }: { id: string }) {
         </div>
       </div>
     );
+  const jumpTo = (c: (typeof cues)[number]) => {
+    const item = cues.filter((x) => x.itemIndex === c.itemIndex);
+    controller()?.dispatch({ id: 'goToSlideItem', arg: item.indexOf(c) + 1 });
+  };
   const act = (a: 'next' | 'prev') => (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur();
     controller()?.dispatch({ id: a });
   };
+  const nextPicture = (
+    <span className="slide-pic" data-next-slide={next?.id ?? ''}>
+      {next && deck ? (
+        <ShownSlide slide={next} deck={deck} media={media} alt="The next slide" width={640} />
+      ) : (
+        <span className="last">Last slide</span>
+      )}
+    </span>
+  );
+  // What follows the next slide, as many as the row has room for.
+  const later = nextCue ? shown.filter((c) => c.index > nextCue.index).slice(0, 5) : [];
   return (
     <div className="presenter">
       {windowClosed && (
@@ -149,35 +243,187 @@ export function PresenterView({ id }: { id: string }) {
           </button>
         </div>
       )}
-      <div className="presenter-main">
-        <div className="presenter-slide" data-live-slide={slideId}>
-          {slide && deck ? <ShownSlide slide={slide} deck={deck} media={media} /> : <span className="ph" />}
-        </div>
-        <aside className="presenter-notes" aria-label="Notes">
-          <h2>Notes</h2>
-          {slide?.notes?.trim() ? (
-            <div className="notes-text">{marked(slide.notes)}</div>
+      <div
+        className={`presenter-main ${prefs.grid ? 'grid' : ''}`}
+        ref={main}
+        style={{ '--split': `${prefs.split}%` } as React.CSSProperties}
+      >
+        <section className="presenter-left" aria-label={prefs.grid ? 'All slides' : 'On screen'}>
+          {prefs.grid && deck ? (
+            <div className="presenter-grid">
+              {cues
+                .filter((c) => c.kind === 'slide')
+                .map((c, n) => {
+                  const s = slides.find((x) => x.id === c.slideId);
+                  return (
+                    s && (
+                      <GridSlide
+                        key={c.index}
+                        slide={s}
+                        deck={deck}
+                        media={media}
+                        n={n + 1}
+                        hidden={!!c.hidden}
+                        state={c.index === live ? 'now' : c.index === nextCue?.index ? 'next' : ''}
+                        onPick={() => jumpTo(c)}
+                      />
+                    )
+                  );
+                })}
+            </div>
           ) : (
-            <span className="muted">No notes on this slide.</span>
+            <div className="presenter-slide" data-live-slide={slideId}>
+              {slide && deck ? (
+                <ShownSlide slide={slide} deck={deck} media={media} alt="The slide on screen" />
+              ) : (
+                <span className="ph" />
+              )}
+            </div>
           )}
+          <div className="presenter-bar">
+            <button type="button" onClick={act('prev')}>
+              ‹ Back
+            </button>
+            <button type="button" className="primary next" onClick={act('next')}>
+              Next ›
+            </button>
+            <span className="count" data-count>
+              {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
+            </span>
+            <span className="spacer" />
+            <button
+              type="button"
+              aria-pressed={prefs.grid}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setPref({ grid: !prefs.grid });
+              }}
+            >
+              <Icon name="grid" size={16} /> All slides
+            </button>
+            <button type="button" className="danger" onClick={end}>
+              End show
+            </button>
+          </div>
+          {!prefs.grid && (
+            <div className="presenter-coming">
+              <h2>Next</h2>
+              <div>
+                {nextPicture}
+                {later.map((c) => {
+                  const s = slides.find((x) => x.id === c.slideId);
+                  return (
+                    s &&
+                    deck && (
+                      <span key={c.index} className="slide-pic later">
+                        <ShownSlide slide={s} deck={deck} media={media} alt="" width={480} />
+                      </span>
+                    )
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+        <Splitter main={main} value={prefs.split} onChange={(split) => setPref({ split })} />
+        <aside className="presenter-side">
+          {prefs.grid && (
+            <div className="presenter-previews">
+              <figure>
+                <figcaption>On screen</figcaption>
+                <span className="slide-pic" data-live-slide={slideId}>
+                  {slide && deck && (
+                    <ShownSlide
+                      slide={slide}
+                      deck={deck}
+                      media={media}
+                      alt="The slide on screen"
+                      width={640}
+                    />
+                  )}
+                </span>
+              </figure>
+              <figure>
+                <figcaption>Next</figcaption>
+                {nextPicture}
+              </figure>
+            </div>
+          )}
+          <section className="presenter-notes" aria-label="Notes">
+            <header>
+              <h2>Notes</h2>
+              {([-1, 1] as const).map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  aria-label={step < 0 ? 'Smaller notes' : 'Larger notes'}
+                  title={step < 0 ? 'Smaller notes' : 'Larger notes'}
+                  aria-disabled={stepNotes(prefs.notes, step) === prefs.notes || undefined}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setPref({ notes: stepNotes(prefs.notes, step) });
+                  }}
+                >
+                  {step < 0 ? 'A−' : 'A+'}
+                </button>
+              ))}
+            </header>
+            {slide?.notes?.trim() ? (
+              <div className="notes-text" style={{ fontSize: prefs.notes }}>
+                {marked(slide.notes)}
+              </div>
+            ) : (
+              <span className="muted">No notes on this slide.</span>
+            )}
+          </section>
         </aside>
       </div>
-      <footer className="presenter-bar">
-        <span className="count" data-count>
-          {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
-        </span>
-        <span className="spacer" />
-        <button type="button" onClick={act('prev')}>
-          ‹ Back
-        </button>
-        <button type="button" className="primary next" onClick={act('next')}>
-          Next ›
-        </button>
-        <span className="spacer" />
-        <button type="button" className="danger" onClick={end}>
-          End show
-        </button>
-      </footer>
     </div>
+  );
+}
+
+/** The line between the two columns: dragged, or moved with the arrow keys while it has the focus. */
+function Splitter(props: {
+  main: RefObject<HTMLDivElement | null>;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  const dragging = useRef(false);
+  return (
+    <div
+      className="presenter-split"
+      role="separator"
+      tabIndex={0}
+      aria-label="Width of the slide"
+      aria-orientation="vertical"
+      aria-valuemin={MIN_SPLIT}
+      aria-valuemax={MAX_SPLIT}
+      aria-valuenow={Math.round(props.value)}
+      data-keys="off"
+      title="Drag to resize"
+      onPointerDown={(e) => {
+        if (e.button) return;
+        // Not focused by a press: a clicker's keys go on turning the slides.
+        e.preventDefault();
+        dragging.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const r = dragging.current && props.main.current?.getBoundingClientRect();
+        if (r) props.onChange(((e.clientX - r.left) / r.width) * 100);
+      }}
+      onPointerUp={() => {
+        dragging.current = false;
+      }}
+      onPointerCancel={() => {
+        dragging.current = false;
+      }}
+      onKeyDown={(e) => {
+        const by = e.key === 'ArrowLeft' ? -2 : e.key === 'ArrowRight' ? 2 : 0;
+        if (!by) return;
+        e.preventDefault();
+        props.onChange(props.value + by);
+      }}
+    />
   );
 }

@@ -38,12 +38,12 @@ export { type ContrastMode, contrastChoice } from './TextControls.tsx';
 
 /** The multi-selection bar's Align menu: where, what it says, its accessible name. */
 const ALIGN_ITEMS: readonly [AlignTo, string, string][] = [
-  ['left', '⇤ Align left', 'Align left'],
-  ['cx', '⇹ Center horizontally', 'Center horizontally'],
-  ['right', '⇥ Align right', 'Align right'],
-  ['top', '⤒ Align top', 'Align top'],
-  ['cy', '⇳ Center vertically', 'Center vertically'],
-  ['bottom', '⤓ Align bottom', 'Align bottom'],
+  ['left', 'Align left', 'Align left'],
+  ['cx', 'Center horizontally', 'Center horizontally'],
+  ['right', 'Align right', 'Align right'],
+  ['top', 'Align top', 'Align top'],
+  ['cy', 'Center vertically', 'Center vertically'],
+  ['bottom', 'Align bottom', 'Align bottom'],
 ];
 
 export interface FloatingContextBarProps {
@@ -114,10 +114,10 @@ export function FloatingContextBar({
       label="Layer"
       disabled={readOnly}
       items={[
-        { label: '⤒ Bring to front', name: 'Front', onSelect: () => reorderSelection('front') },
+        { label: 'Bring to front', name: 'Front', onSelect: () => reorderSelection('front') },
         { label: '↑ Bring forward', name: 'Forward', onSelect: () => reorderSelection('forward') },
         { label: '↓ Send backward', name: 'Backward', onSelect: () => reorderSelection('backward') },
-        { label: '⤓ Send to back', name: 'Back', onSelect: () => reorderSelection('back') },
+        { label: 'Send to back', name: 'Back', onSelect: () => reorderSelection('back') },
       ]}
     />
   );

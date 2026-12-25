@@ -70,7 +70,7 @@ import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
 import { buildCanvasContextMenu } from './editorContextMenu.ts';
 import { choiceDialog } from '../../components/Confirm.tsx';
-import { canEditorClipboard, historyKey, keyPlace, slideNavKey, stepSlide } from './editorKeys.ts';
+import { canEditorClipboard, historyKey, keyPlace, slideNavKey, stepSlide, keyLetter } from './editorKeys.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import { LookPreviews, SingleLookStagePreview } from './LookPreviews.tsx';
 import { addVideo, newVideo, replaceVideo } from './mediaOps.ts';
@@ -638,7 +638,7 @@ export function EditorView({
         if (!readOnly && place !== 'dialog') void save();
         return;
       }
-      if (e.altKey && !ctrl && e.code === 'KeyN' && place !== 'dialog') {
+      if (e.altKey && !ctrl && keyLetter(e) === 'n' && place !== 'dialog') {
         e.preventDefault();
         setNotesDockOpen((prev) => (prev === null ? !notesDockShownRef.current : !prev));
         return;

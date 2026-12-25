@@ -1,5 +1,6 @@
 import type { DeckTool } from './DecksHeader.tsx';
 import { newSlideOf } from './DeckTools.tsx';
+import { keyLetter } from './editorKeys.ts';
 import { currentObject, currentSlide, useEditor } from './editorStore.ts';
 import { nextMistake } from './spellingMenu.ts';
 import { copyLook, paragraphOf, pasteLook, setList, stopPaint, usePaint } from './textCommands.ts';
@@ -19,24 +20,24 @@ export function deckKey(
     return 'done';
   }
   if (!(e.ctrlKey || e.metaKey)) return undefined;
-  // By the place of the key: Shift and Alt change what it writes.
-  const code = `${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.code}`;
-  if (code === 'Slash' || e.key === '/') return 'shortcuts';
+  if (e.key === '/') return 'shortcuts';
+  // A letter by the layout, a digit by the key's place: Shift changes what that writes.
+  const code = `${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${keyLetter(e) ?? e.code}`;
   const o = currentObject();
-  if (code === 'Alt+KeyC') {
+  if (code === 'Alt+c') {
     copyLook();
     return 'done';
   }
   if (readOnly) return undefined;
   switch (code) {
-    case 'KeyK':
+    case 'k':
       return o ? 'link' : undefined;
-    case 'Alt+KeyY':
+    case 'Alt+y':
       return o ? 'alt' : undefined;
-    case 'Alt+KeyV':
+    case 'Alt+v':
       pasteLook();
       return 'done';
-    case 'KeyM':
+    case 'm':
       if (!layouts && !useEditor.getState().inlineEditingId) newSlideOf(currentSlide()?.layout ?? 'points');
       return 'done';
     case 'Shift+Digit8':

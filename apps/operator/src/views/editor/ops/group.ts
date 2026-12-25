@@ -105,6 +105,25 @@ export function normRect(r: SlideRect): SlideRect {
   };
 }
 
+/** Whether the box as drawn (turned about its centre) and `r` (normalised) meet, their edges included. */
+function meets(b: Box, r: SlideRect): boolean {
+  const o = boundsOf(b);
+  if (o.x1 < r.x0 || o.x0 > r.x1 || o.y1 < r.y0 || o.y0 > r.y1) return false;
+  const a = (b.rotation ?? 0) * RAD;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const m = centre(b);
+  const dx = (r.x0 + r.x1) / 2 - m.x;
+  const dy = (r.y0 + r.y1) / 2 - m.y;
+  const hw = (r.x1 - r.x0) / 2;
+  const hh = (r.y1 - r.y0) / 2;
+  // The same along the box's own sides: the corner of a turned box's bounds is empty.
+  return (
+    Math.abs(dx * c + dy * s) <= Math.abs(b.w) / 2 + hw * Math.abs(c) + hh * Math.abs(s) &&
+    Math.abs(dy * c - dx * s) <= Math.abs(b.h) / 2 + hw * Math.abs(s) + hh * Math.abs(c)
+  );
+}
+
 /**
  * Whether a box select or select all may pick `o` on its own: not a locked object alone (art, SmartArt, table
  * grids: a click still selects those) and not the slide's backdrop (`origin.role 'bg'`, which fills the slide and
@@ -142,7 +161,8 @@ function unitsOf<T extends Pick<SlideObject, 'id' | 'locked' | 'origin'>>(object
 /**
  * What a box select (a drag from empty space over the canvas) selects: every object whose drawn bounds
  * (`boundsOf` of `boxOf(o)`, a table's grown height) lie wholly inside `rect`; a group only when all its members
- * do, then all of them. Locked objects alone and the backdrop are skipped (`pickable`). With `add` (Shift) the
+ * do, then all of them. With `touching` (Decks, as Google Slides does), every object the box meets, and a group when it
+ * meets one member. Locked objects alone and the backdrop are skipped (`pickable`). With `add` (Shift) the
  * result is joined to `current` and the current primary kept. Ids in z order, primary the topmost picked;
  * `undefined` when nothing is picked (a plain box select over nothing clears the selection), and `current`
  * unchanged for a box of no area.
@@ -151,7 +171,7 @@ export function marqueeSelection<T extends Pick<SlideObject, 'id' | 'box' | 'loc
   objects: readonly T[],
   rect: SlideRect,
   current: { ids: readonly string[]; primary?: string },
-  opts: { add?: boolean; boxOf?: (o: T) => Box } = {},
+  opts: { add?: boolean; touching?: boolean; boxOf?: (o: T) => Box } = {},
 ): Selection | undefined {
   const r = normRect(rect);
   const keep = (): Selection | undefined =>
@@ -165,7 +185,8 @@ export function marqueeSelection<T extends Pick<SlideObject, 'id' | 'box' | 'loc
     return b.x0 >= r.x0 && b.y0 >= r.y0 && b.x1 <= r.x1 && b.y1 <= r.y1;
   };
   const picked = new Set<string>();
-  for (const u of unitsOf(objects)) if (u.every(inside)) for (const o of u) picked.add(o.id);
+  const hit = (u: T[]) => (opts.touching ? u.some((o) => meets(boxOf(o), r)) : u.every(inside));
+  for (const u of unitsOf(objects)) if (hit(u)) for (const o of u) picked.add(o.id);
   const have = new Set(opts.add ? current.ids : []);
   for (const id of picked) have.add(id);
   const ids = objects.filter((o) => have.has(o.id)).map((o) => o.id);

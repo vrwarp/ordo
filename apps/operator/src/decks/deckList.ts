@@ -14,10 +14,12 @@ export const slideCount = (p: Presentation): number =>
 
 const time = (p: Presentation) => Date.parse(p.updatedAt ?? p.createdAt ?? '') || 0;
 
-/** The decks of a folder (every folder when undefined), newest change first. */
-export function listDecks(all: readonly Presentation[], folderId?: string): Presentation[] {
+/** The decks of a folder (every folder when undefined), newest change first; or the archived ones. */
+export function listDecks(all: readonly Presentation[], folderId?: string, archived = false): Presentation[] {
   return all
-    .filter((p) => isDeck(p) && !p.archived && (folderId === undefined || p.folderId === folderId))
+    .filter(
+      (p) => isDeck(p) && !!p.archived === archived && (folderId === undefined || p.folderId === folderId),
+    )
     .sort((a, b) => time(b) - time(a));
 }
 

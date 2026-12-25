@@ -123,7 +123,7 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 - Recent decks (this device's), folders and search. A deck is a presentation of kind `slides` or `loop`; songs
   are not listed, and search does not find them.
-- New (W3's starting decks), Import (.pptx, .pdf), and per deck: Present, Edit, Duplicate, Move, Archive.
+- New (W3's starting decks), Import (.pptx, .pdf), and per deck: Present, Edit, Make a copy, Move, Remove… (Archive or Delete).
 - Import reuses the browser parse and the import card (design/15 "PowerPoint imports"), without its LibreOffice
   and renderer choices.
 - **Known limit until W10.** The hub refuses every import while a service is live at the church, so nobody can
@@ -222,6 +222,10 @@ prevents loss, so a lock that fails never costs work.
 
 ### W7. The full presenter view, and a fix while it is up (J2, J3, J5)
 
+- **Built so far:** the next slides under the controls, a grid of every slide to jump by (hidden ones too), the
+  notes' size (A− and A+), and a line between the slide and the notes that is dragged. The browser remembers the
+  line, the grid and the size (`presenterPrefs.ts`). The clock, a number then Enter, black and **Update show** are
+  still to come.
 - Added to W5's view: the next slide, a notes size control, the time and the time since Present, a strip of every
   slide to jump by, the time left of a playing video. A number, then Enter, goes to that slide (`goToSlideItem`).
 - **Black that comes back.** A new `toggleBlack` action on `B` and the full stop, which is a clicker's blank
@@ -515,15 +519,15 @@ Each has a default the plan assumes. None blocks A1.
 
 ## 7. Risks
 
-| Risk                                                                      | What limits it                                                                     |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request           |
-| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                         |
-| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                              |
-| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                              |
-| Anyone can edit or delete anyone's deck                                   | Accepted (§1.1, 6): revisions restore an edit; Decks offers Archive and not Delete |
-| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there      |
-| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                              |
+| Risk                                                                      | What limits it                                                                                                |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request                                      |
+| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                    |
+| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                         |
+| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                         |
+| Anyone can edit or delete anyone's deck                                   | Accepted (§1.1, 6): revisions restore an edit; **Remove…** asks: Archive (restored from “Archived”) or Delete |
+| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                 |
+| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                         |
 
 ## 8. Documents to change with each phase (design/24)
 

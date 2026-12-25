@@ -840,7 +840,9 @@ export function BoxEditor(props: {
       <NumberField label="Y" value={b.y} field={tag('box.y')} onChange={(y) => set({ y })} />
       <NumberField label="W" value={b.w} min={1} field={tag('box.w')} onChange={(w) => set({ w })} />
       <NumberField label="H" value={b.h} min={1} field={tag('box.h')} onChange={(h) => set({ h })} />
-      {props.rotation !== false && props.rotationSlider}
+      {props.rotation !== false && props.rotationSlider && (
+        <div style={{ gridColumn: '1 / -1' }}>{props.rotationSlider}</div>
+      )}
       {props.rotation !== false && !props.rotationSlider && (
         <NumberField
           field={tag('box.rotation')}
