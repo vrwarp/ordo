@@ -316,6 +316,8 @@
   overflow: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  /* Rows keep their pictures' height and the grid scrolls: `auto` rows shrink to fit the window, and squash them. */
+  grid-auto-rows: max-content;
   gap: 10px;
   align-content: start;
   padding: 4px;

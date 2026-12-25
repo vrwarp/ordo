@@ -119,6 +119,14 @@ test('a song from the library: added in a look, its order typed, a chorus change
     expect(show.url()).toContain('moving=1');
     await page.getByRole('button', { name: 'All slides' }).click();
     await expect(page.locator('.presenter-song h3')).toHaveText('Morning Song');
+    // In a window too low for them all the slides keep their shape, and the grid scrolls.
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    await page.setViewportSize({ width: size.width, height: 460 });
+    const shapes = await page
+      .locator('.presenter-grid .slide-pic')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => r.width / r.height));
+    for (const s of shapes) expect(s).toBeCloseTo(16 / 9, 1);
+    await page.setViewportSize(size);
     const part = (name: string) => page.locator('.presenter-part', { hasText: name });
     await expect(part('Bridge')).toContainText('not in the plan');
     await part('Bridge').getByRole('button').click();
