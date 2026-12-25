@@ -87,7 +87,13 @@ const person = (o: Partial<PersonRow> = {}): PersonRow => ({
   ...o,
 });
 const RUTH = person({ id: 'ruth', name: 'Ruth', email: 'ruth@example.org', admin: true, booth: 'run' });
-const YOUTH: TeamRow = { id: 'youth', name: 'Youth', members: [{ id: 'ann', name: 'Ann' }] };
+const YOUTH: TeamRow = {
+  id: 'youth',
+  name: 'Youth',
+  count: 1,
+  managers: [],
+  members: [{ id: 'ann', name: 'Ann' }],
+};
 const nothing = () => undefined;
 
 beforeEach(() => session(me({ accounts, person: ruth })));
@@ -372,6 +378,11 @@ describe('the Teams page', () => {
     );
     expect(h).toContain('1 person: Ann');
     expect(h).toContain('In no team: Ruth');
+    expect(h).toContain('No manager.');
+    const led = { ...YOUTH, managers: ['Ann'] };
+    expect(html(createElement(TeamLists, { teams: [led], people: [], onOpen: nothing }))).toContain(
+      'Managed by Ann',
+    );
     expect(html(createElement(TeamLists, { teams: [], people: [RUTH], onOpen: nothing }))).toBe(
       '<span class="muted">No teams yet.</span>',
     );
@@ -390,9 +401,21 @@ describe('the Teams page', () => {
     expect(teamPatch(YOUTH, 'Youth', ['tom', 'bo'], [people[1]!])).toEqual({ add: ['tom'] });
     expect(teamPatch(undefined, 'Choir', ['tom'], people)).toEqual({ name: 'Choir', add: ['tom'] });
   });
+  it('Save sends who becomes a manager and who is one no longer', () => {
+    const people = [person(), person({ id: 'tom' })];
+    const led = { ...YOUTH, members: [{ id: 'ann', name: 'Ann', manager: true as const }] };
+    expect(teamPatch(led, 'Youth', ['ann'], people, ['ann'])).toEqual({});
+    expect(teamPatch(led, 'Youth', ['ann', 'tom'], people, ['tom'])).toEqual({
+      add: ['tom'],
+      promote: ['tom'],
+      demote: ['ann'],
+    });
+    // Who goes out goes as its manager too: nothing is said of the role.
+    expect(teamPatch(led, 'Youth', [], people, ['ann'])).toEqual({ remove: ['ann'] });
+  });
   it('a person’s window sends the teams they join and leave', () => {
     const ann = person({ teams: ['youth', 'choir'] });
-    const teams = [YOUTH, { id: 'choir', name: 'Choir' }, { id: 'band', name: 'Band' }];
+    const teams = [YOUTH, ...['choir', 'band'].map((id) => ({ id, name: id, count: 0, managers: [] }))];
     const now = (t: string[]) => personPatch(ann, { name: 'Ann', access: ann, teams: t }, teams);
     expect(now(['choir', 'youth'])).toEqual({});
     expect(now(['choir', 'band'])).toEqual({ joins: ['band'], leaves: ['youth'] });

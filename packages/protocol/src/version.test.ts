@@ -211,6 +211,9 @@ import { APP_VERSION } from './index.ts';
 // 0.21.1 for the light of generated backgrounds (design/32 "The light", ADR 0023): schemas.ts adds the optional
 // GeneratedSpec.words, and recipes of `v` 2 come into use. A tab still running 0.21.0 would drop the place of the words when
 // it makes a background, and shows a new one as a still, so it must reload on the hub's bye version.
+// 0.22.0: whoever has Decks makes teams, and their managers look after them (design/34 §4.3; docs/prd/12). None of the shared
+// sources changed, so the digest is 0.21.1's; the minor version says that Decks and the hub do something new, and a page of
+// 0.21.1 reloads to have it.
 // Follow-up object lock (PR 77), first recorded on its branch at 0.16.1, then at 0.17.0 for the merge of Decks and at
 // 0.18.0 for the merge of generated backgrounds (#79, #81, #82): schemas.ts adds the optional object `lock` ('all',
 // 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. Re-recorded here at main's UNCHANGED version
@@ -227,8 +230,11 @@ import { APP_VERSION } from './index.ts';
 // backgrounds (#99): both sides' optional fields together (`lock` beside GeneratedSpec.words), nothing else of either side
 // changes. A 0.21.1 tab strips `lock` on a re-save and draws the same. The bump to 0.22.0, the last commit of this pull
 // request, covers it.
+// Re-recorded on claude/followup-0-17-0 at main's UNCHANGED version 0.22.0 for the merge of main's teams (#100) and #101:
+// main changed no shared source, so the digest is the branch's of 0.21.1 (`lock` beside GeneratedSpec.words). A 0.22.0 tab
+// strips `lock` on a re-save and draws the same. The bump to 0.23.0, the last commit of this pull request, covers it.
 const RECORDED = {
-  version: '0.21.1',
+  version: '0.22.0',
   digest: 'dfa2b6b135a78b6bc73b21ea0ba0ffd871e1d75ae31334fcec9bc1c995d14e97',
 };
 

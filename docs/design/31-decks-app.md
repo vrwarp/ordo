@@ -63,7 +63,7 @@ new: a speaker writes a presentation and presents it. Both names are working nam
   now"). Decks joins as an editor whatever PIN was used, so there is no service state to ignore, no hand-back
   and no conflict dialog. Inside Booth, a show would have needed the hold of design/17 with the hub connected.
 - **Sessions do not mix.** The session cookie is set per host name (`cookieOpts`, `apps/hub/src/routes.ts`), so
-  signing in to Decks on a computer does not sign it in to Booth.
+  signing in to Decks on a computer does not sign it in to Booth. (On the bare domain they share it: design/34 §3.1.)
 - **Keys do not clash.** Decks has a key set of its own and Booth's is not touched.
 - **Little moves.** The editor is about 38,500 lines and imports around 50 other modules of `apps/operator`.
   Decks is built from the same source tree, so none of it has to be extracted first.

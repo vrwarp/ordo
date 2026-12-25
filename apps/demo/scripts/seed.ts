@@ -569,10 +569,12 @@ async function main() {
       ]),
     });
     // The team Youth and its folder.
-    const youth = await ruth.call<{ id: string }>('teams', {
+    const youth = await ben.call<{ id: string }>('teams', {
       method: 'POST',
-      json: { name: 'Youth', members: [ben.userId, maria.userId] },
+      json: { name: 'Youth', members: [maria.userId] },
     });
+    // She knows: the demo does not begin with it.
+    await maria.call(`teams/${youth.id}/seen`, { method: 'POST' });
     const folder = await ben.call<{ id: string }>('folders', { method: 'POST', json: { name: 'Youth' } });
     await ben.call(`folders/${folder.id}/shares`, {
       method: 'PUT',

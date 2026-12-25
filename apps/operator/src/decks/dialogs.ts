@@ -6,7 +6,9 @@ import type { Shared } from './shareRules.ts';
 export type Ask =
   | { do: 'share'; what: Shared; id: string }
   | { do: 'move'; what: Shared; id: string }
-  | { do: 'folder'; inside?: string; place?: Place };
+  | { do: 'folder'; inside?: string; place?: Place }
+  | { do: 'new-team' }
+  | { do: 'team'; id: string };
 
 export const useAsk = create<{ ask?: Ask }>(() => ({}));
 export const ask = (a: Ask | undefined): void => useAsk.setState({ ask: a });

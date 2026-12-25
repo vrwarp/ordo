@@ -8,22 +8,23 @@
  */
 import { randomBytes } from 'node:crypto';
 import { newId } from '@ordo/domain';
-import type {
-  AccessLogRow,
-  InvitationInfo,
-  InvitationMade,
-  InvitationReq,
-  InvitationRow,
-  JoinInfo,
-  OrdoApp,
-  PersonAccess,
-  PersonPatch,
-  PersonRow,
-  SessionCap,
-  SessionRow,
-  TeamPatch,
-  TeamReq,
-  TeamRow,
+import {
+  ACCOUNT_CODES,
+  type AccessLogRow,
+  type InvitationInfo,
+  type InvitationMade,
+  type InvitationReq,
+  type InvitationRow,
+  type JoinInfo,
+  type OrdoApp,
+  type PersonAccess,
+  type PersonPatch,
+  type PersonRow,
+  type SessionCap,
+  type SessionRow,
+  type TeamPatch,
+  type TeamReq,
+  type TeamRow,
 } from '@ordo/protocol';
 import type { z } from 'zod';
 import type { AccessStore } from './access.ts';
@@ -32,6 +33,7 @@ import type { AccountsConfig } from './config.ts';
 import type { DB } from './db.ts';
 import { badRequest, HttpError, notFound } from './errors.ts';
 import { type GoogleAccount, plainName, SigninFailure } from './google.ts';
+import { ACTS, teamMembers, teamRows } from './teams.ts';
 
 const DAY = 86400_000;
 /** How long an invitation can be used: whoever opens a link gets in, an address only its owner can use. */
@@ -44,6 +46,11 @@ export const BY_SETTING = 'admin, named in ORDO_ADMIN_EMAILS';
 /** The access log keeps this much; its oldest rows go. */
 const LOG_KEPT = 50_000;
 const LOG_PAGE = 100;
+
+/** Who changes a team: an admin may in all of them, anyone else as its manager. */
+export type TeamActor = { id: string; admin: boolean };
+export const teamWords = (t: TeamRow): string =>
+  `${t.name}: ${t.count === 1 ? '1 person' : `${t.count} people`}`;
 
 type UserRow = {
   id: string;
@@ -693,7 +700,8 @@ export class People {
   }
 
   // ---- changing people ----
-  update(id: string, patch: PersonPatch): PersonChanged {
+  /** `by`: the admin who does it, named to somebody who comes into a team by it. */
+  update(id: string, patch: PersonPatch, by?: string): PersonChanged {
     return this.tx(() => {
       const u = this.need(id);
       const was = this.accessOf(u);
@@ -723,7 +731,7 @@ export class People {
         );
       const old = this.teamsOf(id);
       this.outOfTeams(this.teamsThatExist(patch.leaves ?? []), [id]);
-      this.intoTeams(this.teamsThatExist(patch.joins ?? []), [id]);
+      this.intoTeams(this.teamsThatExist(patch.joins ?? []), [id], by);
       const now = this.teamsOf(id);
       const teams = now.length !== old.length || now.some((t) => !old.includes(t));
       const ended = state !== 'active' && u.state === 'active';
@@ -863,82 +871,177 @@ export class People {
       throw badRequest('One of these people is not here any more', 'unknown_person');
     return ids;
   }
-  /** These people come into these teams; who is in one already stays in it. */
-  private intoTeams(teams: string[], users: string[]): void {
+  /**
+   * These people come into these teams; who is in one already stays in it as they are. `by`: who put them there, for them to
+   * be told; not for whoever does it to themselves, nor for an invitation, which said it before they came.
+   */
+  private intoTeams(teams: string[], users: string[], by?: string): void {
     const ins = this.db.prepare(`INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)`);
-    for (const t of teams) for (const u of users) ins.run(t, u);
+    const tell = this.db.prepare(
+      `INSERT INTO team_roles (team_id, user_id, news, news_by) VALUES (?, ?, 'added', ?)`,
+    );
+    for (const t of teams)
+      for (const u of users) if (ins.run(t, u).changes && by && by !== u) tell.run(t, u, by);
   }
   /** They go out of them; who is not in one is no error. */
   private outOfTeams(teams: string[], users: string[]): void {
     const del = this.db.prepare(`DELETE FROM team_members WHERE team_id = ? AND user_id = ?`);
     for (const t of teams) for (const u of users) del.run(t, u);
   }
-  private members(team: string): Who[] {
-    return this.db
-      .prepare(
-        `SELECT u.id AS id, u.name AS name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = ?
-         ORDER BY u.name COLLATE NOCASE, u.id`,
-      )
-      .all(team) as Who[];
+  /** Those who can act as its manager now: a suspended one cannot, nor one without Decks. */
+  private acting(team: string): string[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT u.id AS id FROM team_roles m JOIN users u ON u.id = m.user_id
+            WHERE m.team_id = ? AND m.manager = 1 AND ${ACTS}`,
+        )
+        .all(team) as { id: string }[]
+    ).map((r) => r.id);
   }
 
   /** Every team by name. Who is in it only for an admin and for its own people. */
   teams(who: { id?: string; admin: boolean }): TeamRow[] {
     const mine = new Set(who.id ? this.teamsOf(who.id) : []);
-    const rows = this.db
-      .prepare(`SELECT id, name FROM teams ORDER BY name COLLATE NOCASE, id`)
-      .all() as Who[];
-    return rows.map((t) => ({
-      ...t,
-      ...(who.admin || mine.has(t.id) ? { members: this.members(t.id) } : {}),
-    }));
+    return teamRows(this.db).map((t) =>
+      who.admin || mine.has(t.id) ? { ...t, members: teamMembers(this.db, t.id) } : t,
+    );
   }
-  private team(id: string): Who {
-    const t = this.db.prepare(`SELECT id, name FROM teams WHERE id = ?`).get(id) as Who | undefined;
+  private team(id: string): TeamRow {
+    const t = teamRows(this.db, id)[0];
     if (!t) throw notFound('Team not found');
-    return t;
+    return { ...t, members: teamMembers(this.db, id) };
   }
   private teamName(raw: string, but?: string): string {
     const name = plainName(raw);
     if (!name) throw badRequest('Enter a name', 'invalid');
-    const same = (this.db.prepare(`SELECT id, name FROM teams`).all() as Who[]).find(
-      (t) => t.id !== but && t.name.toLowerCase() === name.toLowerCase(),
-    );
-    if (same) throw new HttpError(409, 'team_exists', `There is already a team called ${same.name}`);
+    const same = teamRows(this.db).find((t) => t.id !== but && t.name.toLowerCase() === name.toLowerCase());
+    if (same)
+      throw new HttpError(
+        409,
+        'team_exists',
+        `There is already a team called ${same.name}. ${
+          same.managers.length
+            ? `${same.managers.join(' and ')} can add people to it.`
+            : 'An admin can add people to it.'
+        }`,
+      );
     return name;
   }
+  /** Whether they manage it, or are an admin: nobody else changes a team. */
+  private mustManage(by: TeamActor, team: string): void {
+    if (!by.admin && !this.acting(team).includes(by.id))
+      throw new HttpError(
+        403,
+        ACCOUNT_CODES.notManager,
+        'Only the managers of this team and admins can change it.',
+      );
+  }
+  /** Whom somebody may put into a team: an admin anyone, others whom the Share window offers them too. */
+  private mayAdd(by: TeamActor, ids: string[], there: readonly string[]): string[] {
+    this.peopleThatExist(ids);
+    const can = (u: UserRow) => u.state === 'active' && (!!u.decks || !!u.admin);
+    if (!by.admin && ids.some((id) => !there.includes(id) && !can(this.need(id))))
+      throw badRequest('One of these people is not here any more', 'unknown_person');
+    return ids;
+  }
   /** `reload`: the people whose teams changed. */
-  makeTeam(req: TeamReq, now = Date.now()): { team: TeamRow; reload: string[] } {
+  makeTeam(req: TeamReq, by: TeamActor, now = Date.now()): { team: TeamRow; reload: string[] } {
     return this.tx(() => {
       const id = newId();
       const name = this.teamName(req.name);
       this.db.prepare(`INSERT INTO teams (id, name, created_at) VALUES (?, ?, ?)`).run(id, name, now);
-      this.intoTeams([id], this.peopleThatExist(req.members ?? []));
-      const members = this.members(id);
-      return { team: { id, name, members }, reload: members.map((m) => m.id) };
+      this.intoTeams([id], [by.id, ...this.mayAdd(by, req.members ?? [], [])], by.id);
+      this.setManager(id, [by.id], true);
+      const team = this.team(id);
+      return { team, reload: team.members!.map((m) => m.id) };
     });
   }
-  /** `changed`: false when all of it was so already. */
-  changeTeam(id: string, patch: TeamPatch): { team: TeamRow; reload: string[]; changed: boolean } {
+  private setManager(team: string, users: readonly string[], on: boolean, by?: string): void {
+    const set = this.db.prepare(
+      `INSERT INTO team_roles (team_id, user_id, manager, news, news_by)
+         SELECT team_id, user_id, @on, @news, @by FROM team_members WHERE team_id = @team AND user_id = @user
+       ON CONFLICT (team_id, user_id) DO UPDATE SET manager = @on, news = @news, news_by = @by WHERE manager <> @on`,
+    );
+    for (const u of users) {
+      const tell = on && by && by !== u;
+      set.run({ team, user: u, on: on ? 1 : 0, news: tell ? 'manager' : null, by: tell ? by : null });
+    }
+  }
+  /** `about`: what the access log says of it; empty when all of it was so already. */
+  changeTeam(
+    id: string,
+    patch: TeamPatch,
+    by: TeamActor,
+  ): { team: TeamRow; reload: string[]; about: string } {
     return this.tx(() => {
       const t = this.team(id);
-      const was = this.members(id).map((m) => m.id);
+      this.mustManage(by, id);
+      const was = new Map(t.members!.map((m) => [m.id, m]));
       const name = patch.name === undefined ? t.name : this.teamName(patch.name, id);
+      const promote = this.mayAdd(by, patch.promote ?? [], [...was.keys()]);
+      const add = [...this.mayAdd(by, patch.add ?? [], [...was.keys()]), ...promote];
+      const remove = this.peopleThatExist(patch.remove ?? []).filter((u) => !add.includes(u));
+      const demote = this.peopleThatExist(patch.demote ?? []).filter((u) => !promote.includes(u));
+      if (!by.admin && [...remove, ...demote].some((u) => u !== by.id && was.get(u)?.manager))
+        throw new HttpError(
+          403,
+          'forbidden',
+          'Only an admin can take a team from another manager. They can step down themselves.',
+        );
       this.db.prepare(`UPDATE teams SET name = ? WHERE id = ?`).run(name, id);
-      this.outOfTeams([id], this.peopleThatExist(patch.remove ?? []));
-      this.intoTeams([id], this.peopleThatExist(patch.add ?? []));
-      const members = this.members(id);
-      const is = members.map((m) => m.id);
-      // Who joined or left; a new name is news to everyone in it.
-      const reload = [...new Set([...was, ...is])].filter(
-        (u) => name !== t.name || was.includes(u) !== is.includes(u),
-      );
-      return { team: { id, name, members }, reload, changed: name !== t.name || reload.length > 0 };
+      this.outOfTeams([id], remove);
+      this.intoTeams([id], add, by.id);
+      this.setManager(id, demote, false);
+      this.setManager(id, promote, true, by.id);
+      if (!by.admin) this.keepsManager(id);
+      const team = this.team(id);
+      const is = new Map(team.members!.map((m) => [m.id, m]));
+      const all = new Map([...was, ...is]);
+      const role = [...all.values()].filter((m) => !was.get(m.id)?.manager !== !is.get(m.id)?.manager);
+      const moved = [...all.keys()].filter((u) => was.has(u) !== is.has(u));
+      const roles = role
+        .filter((m) => is.has(m.id))
+        .map((m) => `${m.name} ${is.get(m.id)!.manager ? 'manages it now' : 'manages it no longer'}`);
+      const changed = name !== t.name || moved.length > 0 || roles.length > 0;
+      return {
+        team,
+        // Who joined or left, or got or lost the role; a new name is news to everyone in it.
+        reload: name !== t.name ? [...all.keys()] : [...new Set([...moved, ...role.map((m) => m.id)])],
+        about: changed ? [teamWords(team), ...roles].join('; ') : '',
+      };
     });
   }
-  removeTeam(id: string): { team: Who; reload: string[] } {
+  /** A team that its people run is never left without one who can: thrown in the transaction that would. */
+  private keepsManager(team: string): void {
+    if (this.acting(team).length) return;
+    throw new HttpError(
+      409,
+      ACCOUNT_CODES.lastManager,
+      'You are the only manager of this team. Make someone else a manager first, or delete the team.',
+    );
+  }
+  /** Somebody goes out of a team themselves. Its last manager does not, unless they are an admin. */
+  leaveTeam(id: string, by: TeamActor): { team: TeamRow; reload: string[] } {
+    return this.tx(() => {
+      const t = this.team(id);
+      const me = t.members!.find((m) => m.id === by.id);
+      if (!me) return { team: t, reload: [] };
+      this.outOfTeams([id], [by.id]);
+      if (me.manager && !by.admin) this.keepsManager(id);
+      return { team: this.team(id), reload: [by.id] };
+    });
+  }
+  /** What they were told about a team (`MeTeam.news`) is read. */
+  teamSeen(id: string, user: string): void {
+    this.db
+      .prepare(`UPDATE team_roles SET news = NULL, news_by = NULL WHERE team_id = ? AND user_id = ?`)
+      .run(id, user);
+  }
+  removeTeam(id: string, by: TeamActor): { team: Who; reload: string[] } {
     return this.tx(() => {
       const team = this.team(id);
+      this.mustManage(by, id);
       const reload = this.access?.dropTeam(id) ?? [];
       this.db.prepare(`DELETE FROM team_members WHERE team_id = ?`).run(id);
       this.db.prepare(`DELETE FROM teams WHERE id = ?`).run(id);

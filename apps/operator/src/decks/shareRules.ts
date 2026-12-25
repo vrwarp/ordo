@@ -1,4 +1,5 @@
 import type { ItemAccess, ShareCan, SharesRes, ShareTargets, ShareWith } from '@ordo/protocol';
+import { aboutTeam, listWords } from './teamWords.ts';
 
 /** What the Share window shows and offers (design/34 §4.2), apart from how it is drawn. */
 
@@ -66,6 +67,20 @@ export function fromFolder(line: Pick<ShareLine, 'own' | 'folder'>): string | un
   return f.can === 'edit' ? `Can edit through ${where}` : `Can view through ${where}`;
 }
 
+/** Said when somebody besides the owner can edit something Booth has too: what they change is what the service gets. */
+export function boothToo(l: {
+  booth: Partial<ShareLine>;
+  everyone: Partial<ShareLine>;
+  others: ShareLine[];
+}) {
+  if (!l.booth.can) return undefined;
+  const who = [...l.others.filter((x) => x.can === 'edit').map((x) => x.name)];
+  if (l.everyone.can === 'edit') who.push('everyone in Decks');
+  return who.length
+    ? `Booth has it too: what ${listWords(who)} can change is what the next service shows. A service that runs keeps its copy.`
+    : undefined;
+}
+
 export type Target = { with: ShareWith; name: string; about: string };
 
 const plain = (s: string) =>
@@ -79,7 +94,7 @@ const plain = (s: string) =>
  * and without those who have a share of their own already.
  */
 export function targetsFor(
-  t: ShareTargets,
+  t: Pick<ShareTargets, 'people' | 'teams'>,
   has: readonly ShareLine[],
   owner: string | undefined,
   typed: string,
@@ -94,7 +109,9 @@ export function targetsFor(
   return [
     ...(only
       ? []
-      : t.teams.map((x): Target => ({ with: { kind: 'team', id: x.id }, name: x.name, about: 'Team' }))),
+      : t.teams.map(
+          (x): Target => ({ with: { kind: 'team', id: x.id }, name: x.name, about: `Team, ${aboutTeam(x)}` }),
+        )),
     ...t.people
       .filter((x) => x.id !== owner)
       .map((x): Target => ({ with: { kind: 'user', id: x.id }, name: x.name, about: x.email })),
@@ -108,13 +125,18 @@ export function wholeAddress(typed: string): string | undefined {
 }
 
 /** Said when nobody can be added for what was typed. `asked`: the hub's answer about a whole address, once it came. */
-export function nobodyFound(typed: string, asked?: { person?: { name: string }; failed?: string }): string {
+export function nobodyFound(
+  typed: string,
+  asked?: { person?: { name: string }; failed?: string },
+  admins: readonly string[] = [],
+): string {
   const s = typed.trim();
-  if (!s) return 'There is nobody else to share with yet. An admin can invite people.';
+  const who = admins.length && admins.length < 4 ? listWords(admins, 'or') : 'An admin';
+  if (!s) return `There is nobody else to share with yet. ${who} can invite people.`;
   if (asked?.failed) return `Could not look for ${s}: ${asked.failed}`;
   if (asked?.person) return `${asked.person.name} has it already.`;
-  if (!wholeAddress(s)) return `Nobody here is called “${s}”. An admin can invite them.`;
-  return asked ? `Nobody here signs in with ${s}. An admin can invite them.` : `Looking for ${s}…`;
+  if (!wholeAddress(s)) return `Nobody here is called “${s}”. ${who} can invite them.`;
+  return asked ? `Nobody here signs in with ${s}. ${who} can invite them.` : `Looking for ${s}…`;
 }
 
 /** Asked before Booth loses something that playlists use; undefined: nothing to ask. */
