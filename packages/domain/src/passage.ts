@@ -18,8 +18,9 @@ export function verseSpan(p: Passage, i: number): { start: number; end: number }
 }
 
 /**
- * `p` after text[from, to) of `old` is replaced by `insert`. A verse stays while one whole word of it is left; typing
- * at the end of the passage makes it longer. Undefined when no verse is left.
+ * `p` after text[from, to) of `old` is replaced by `insert`. A verse stays while one whole word of it is left, or any
+ * letter of it when the change left its number standing or lies all inside its words: the halves that meet there are
+ * its own. Typing at the end of the passage makes it longer. Undefined when no verse is left.
  */
 export function shiftPassage(
   p: Passage,
@@ -36,9 +37,10 @@ export function shiftPassage(
   p.marks.forEach((m, i) => {
     const { start, end } = verseSpan(p, i);
     if (to > from && from < end && to > start) {
+      const own = from >= start && (m.digits > 0 || to <= end);
       // The words left before and after the change; a word it cuts through is not whole.
       const cut = (a: number, b: number) =>
-        a > 0 && b < old.length && /\S/.test(old[a]!) && /\S/.test(old[b]!);
+        !own && a > 0 && b < old.length && /\S/.test(old[a]!) && /\S/.test(old[b]!);
       const before = words(old.slice(start, Math.max(start, from)));
       if (from > start && from < end && cut(from - 1, from)) before.pop();
       const after = words(old.slice(Math.min(end, to), end));
