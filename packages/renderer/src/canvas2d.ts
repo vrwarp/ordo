@@ -337,9 +337,10 @@ export class Canvas2DCompositor implements Compositor {
    * PR 76 nightly (arm L hook, lost GOs at 702f8ae6 on both hubs): nothing is copied on the frame a stand-in flips
    * (`LayerStack.flipShowsBitmap` is false while its flip is pending). Not the cue's own picture: it came 11 ms after
    * the give-up asked for the stand-in's flip, its upload held that frame 30 to 45 ms on CI's runner, past the next GO
-   * 170 ms after the first, and the GO guard took the whole frame back, so neither was ever drawn. Not the stand-in
-   * either: with the GPU behind, no earlier frame had copied it, and its flip's frame made the copy (11 to 29 ms on 2
-   * loaded CPUs, 5 of 76 stand-in frames). It is drawn as it came (as 0.15.0) and copied on a later frame.
+   * 170 ms after the first, and the GO guard took the whole frame back, so neither was ever drawn. Nor the stand-in:
+   * one that no earlier frame copied is drawn as it came and copied on a later frame. That is no gain in time (drawing
+   * it uploads it too: 10 to 36 ms in the draw on 2 pinned CPUs, as its copy took), only one upload on that frame, not
+   * two.
    * S7e: nor is a stand-in copied while it waits in its slot for a GO that has come (`LayerStack.standInAwaitsSlide`).
    * The cue's own slide is on its way, mostly 20 to 90 ms after a new window's first send on 2 pinned CPUs, and takes
    * the stand-in's place unseen; the copy held the render worker 62 to 81 ms (the uploader's first), so the slide was
