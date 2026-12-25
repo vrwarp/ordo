@@ -9,6 +9,8 @@ import {
   type MotionScene,
   motionScene,
   nextGrace,
+  stepSwell,
+  SWELL_DEFAULT,
 } from '@ordo/renderer/motion/index.ts';
 
 /**
@@ -23,9 +25,11 @@ export type StillRes =
   | { t: 'failed'; why: 'webgl' | 'recipe' | 'draw'; detail?: string };
 
 export type PreviewReq =
-  | { t: 'start'; canvas: OffscreenCanvas; spec: GeneratedSpec; playing: boolean }
+  | { t: 'start'; canvas: OffscreenCanvas; spec: GeneratedSpec; playing: boolean; level?: number }
   | { t: 'spec'; spec: GeneratedSpec }
   | { t: 'play'; playing: boolean }
+  /** Preview a song-section Swell level (0..1). */
+  | { t: 'level'; level: number }
   /** Show the recipe's passing moment now. */
   | { t: 'moment' };
 export type PreviewRes = {
@@ -68,6 +72,8 @@ let wanted: MotionScene | undefined;
 let playing = true;
 let clock = MOTION_START;
 let last = 0;
+let currentLevel = SWELL_DEFAULT;
+let targetLevel = SWELL_DEFAULT;
 /** A picture that stands still is drawn again only when something changed. */
 let stale = true;
 let told: PreviewRes['state'] | undefined;
@@ -86,9 +92,16 @@ function want(spec: GeneratedSpec): void {
 
 function tick(): void {
   const now = performance.now();
+  const dt = last ? Math.min(now - last, 200) : 0;
   // A page that was hidden, or a long wait for the driver, does not make the picture jump.
-  if (playing && last) clock += Math.min(now - last, 200);
+  if (playing && dt) clock += dt;
   last = now;
+  const easing = Math.abs(currentLevel - targetLevel) > 1e-4;
+  if (easing && dt) {
+    // Slightly brisker ease in the mixer (1.5 s up, 2.8 s down) so the designer feels Swell immediately.
+    currentLevel = stepSwell(currentLevel, targetLevel, dt, 1500, 2800);
+    stale = true;
+  }
   if (engine?.lost()) {
     tell('failed');
     return;
@@ -104,7 +117,7 @@ function tick(): void {
         stale = true;
       }
     }
-    if (shown && (playing || stale) && engine.draw(shown, clock)) {
+    if (shown && (playing || stale) && engine.draw(shown, clock, currentLevel)) {
       stale = false;
       if (!wanted && told !== 'failed') tell('shown');
     }
@@ -128,13 +141,18 @@ self.addEventListener('message', (ev: MessageEvent<StillReq | PreviewReq>) => {
     );
   } else if (m.t === 'start') {
     playing = m.playing;
+    currentLevel = m.level ?? SWELL_DEFAULT;
+    targetLevel = currentLevel;
     want(m.spec);
     engine = createMotionEngine(m.canvas, { ...PREVIEW, software: true });
     if (engine) tick();
     else tell('webgl');
   } else if (m.t === 'spec') want(m.spec);
   else if (m.t === 'play') playing = m.playing;
-  else {
+  else if (m.t === 'level') {
+    targetLevel = m.level;
+    stale = true;
+  } else {
     const s = wanted ?? shown;
     if (s?.grace) clock = nextGrace(s.seed, clock);
     stale = true;
