@@ -49,6 +49,9 @@ const PURE_DOMAIN = [
   // 0.16.0 N7 (d): the 0.16.0 fix switches (`CHART_LINE_STYLE_ON`, read by version.ts and the converter): constants
   // only, no imports.
   'fx016.ts',
+  // Links in speaker notes: how notes keep one (read by notes.ts), and which addresses are links. Functions only.
+  'noteLinks.ts',
+  'links.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

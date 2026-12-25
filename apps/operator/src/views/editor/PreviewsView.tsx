@@ -1,5 +1,5 @@
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
-import { firstText } from '@ordo/domain';
+import { firstText, slideWithNumber } from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { flatSlides } from '../../lib/lookPreviews.ts';
@@ -24,7 +24,7 @@ function StripSlide(props: { p: Presentation; slide: Slide; index: number; selec
     },
     visible,
   );
-  const text = firstText(props.slide);
+  const text = firstText(slideWithNumber(props.p, props.slide));
   return (
     <button
       ref={ref}

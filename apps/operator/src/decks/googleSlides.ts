@@ -1,3 +1,4 @@
+import { noteLink } from '@ordo/domain';
 import type { GoogleCopy } from '../lib/googleClip.ts';
 import { type PptxPage, type PptxPart, pptxFile, type Rel, xmlText } from './pptxFile.ts';
 
@@ -424,6 +425,26 @@ function runXml(tag: string, p: Props, ctx: Ctx): string {
   const font = face(p.get(5)) || 'Arial';
   const bold = p.get(0) === 1 || str(p.get(5)).endsWith(';700');
   return `<a:${tag} lang="en-US" sz="${size}"${bold ? ' b="1"' : ''}${p.get(1) === 1 ? ' i="1"' : ''}${p.get(2) === 1 ? ' u="sng"' : ''}${p.get(20) === 1 ? ' strike="sngStrike"' : ''}${p.get(10) === 1 ? ' cap="small"' : ''}${rise === 1 ? ' baseline="30000"' : rise === 2 ? ' baseline="-25000"' : ''}>${solid(p.get(4) ?? '#000000', ctx)}${p.get(3) ? `<a:highlight>${colour(p.get(3), ctx)}</a:highlight>` : ''}<a:latin typeface="${xmlText(font)}"/><a:ea typeface="${xmlText(font)}"/><a:cs typeface="${xmlText(font)}"/>${p.get(8) ? click(p.get(8), ctx) : ''}</a:${tag}>`;
+}
+
+/** Notes as Ordo keeps them: plain text, and its links. */
+function noteWords(w: Words): string {
+  const cuts = new Set([0, w.text.length]);
+  for (const s of w.styles) for (const i of [s.from, s.to]) if (i > 0 && i < w.text.length) cuts.add(i);
+  for (const [i, c] of w.text.split('').entries()) if (c === '\n' || c === '\u000b') cuts.add(i).add(i + 1);
+  const pieces: { text: string; to: string }[] = [];
+  const stops = [...cuts].sort((a, b) => a - b);
+  for (let k = 0; k + 1 < stops.length; k++) {
+    const text = w.text.slice(stops[k], stops[k + 1]).replace('\u000b', '\n');
+    const to = text === '\n' ? '' : str(at(w, stops[k]!).get(8));
+    const last = pieces.at(-1);
+    if (last && last.to === to) last.text += text;
+    else pieces.push({ text, to });
+  }
+  return pieces
+    .map((p) => (/^(https?:|mailto:|tel:)/i.test(p.to) ? noteLink(p.text, p.to) : p.text))
+    .join('')
+    .trim();
 }
 
 /** The paragraphs of a shape or cell. `above`: the placeholder's words on the layout and master, nearest first. */
@@ -859,10 +880,7 @@ export function googleToPptx(
     const notes = c.pages
       .get(`${s.id}:notes`)
       ?.items.find((i) => i.props.get(54) === PLACEHOLDER.body)
-      ?.words.get('')
-      ?.text.split('\u000b')
-      .join('\n')
-      .trim();
+      ?.words.get('');
     const mine = [...ctx.files.values()].filter((f) => !written.has(f.name));
     for (const f of mine) written.add(f.name);
     return {
@@ -870,7 +888,7 @@ export function googleToPptx(
       body: [...art, ...own].join(''),
       rels: ctx.rels,
       files: mine,
-      notes: notes ?? '',
+      notes: notes ? noteWords(notes) : '',
     };
   });
   return {

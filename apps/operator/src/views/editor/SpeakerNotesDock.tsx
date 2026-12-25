@@ -1,7 +1,8 @@
-import type { Presentation, Slide } from '@ordo/domain';
+import { type Presentation, type Slide, withoutNoteLinks } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
+import { NoteLinks } from '../../components/NoteText.tsx';
 import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
 import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
 
@@ -30,7 +31,7 @@ export function SpeakerNotesDock(props: {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const notes = slide.notes ?? '';
   const trimmed = notes.trim();
-  const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+  const wordCount = trimmed ? withoutNoteLinks(trimmed).split(/\s+/).length : 0;
 
   const setNotes = (val: string, discrete = false) => {
     if (!readOnly) setSlideNotes(slide.id, val, discrete);
@@ -73,7 +74,7 @@ export function SpeakerNotesDock(props: {
           <strong className="ed-notes-label">Speaker Notes</strong>
           <span className={`ed-notes-snippet${trimmed ? ' has-text' : ''}`}>
             {trimmed
-              ? trimmed.replace(/\s+/g, ' ')
+              ? withoutNoteLinks(trimmed).replace(/\s+/g, ' ')
               : readOnly
                 ? 'No notes on this slide'
                 : p.kind === 'song'
@@ -128,6 +129,7 @@ export function SpeakerNotesDock(props: {
             el: textareaRef.current,
             notes,
             readOnly,
+            links: decks,
             commit: setNotes,
           })
         }
@@ -142,6 +144,7 @@ export function SpeakerNotesDock(props: {
                 : 'Type speaker notes… **words** are highlighted on the Stage screen, • starts a bullet, [PAUSE] is a cue.'
         }
       />
+      {decks && <NoteLinks notes={notes} />}
     </div>
   );
 }

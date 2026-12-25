@@ -156,7 +156,8 @@ export function TableCanvasOverlay({
     if (!reorderDrag) return;
     const onMove = (e: PointerEvent) => {
       // A finger reorders only after the long press (a list's drag handle); moved sooner it was a swipe.
-      const step = gripMove(reorderDrag, !!handles, performance.now(), e.clientX, e.clientY);
+      // The finger's own times: a page busy after the press does not make a swipe a long press.
+      const step = gripMove(reorderDrag, !!handles, e.timeStamp, e.clientX, e.clientY);
       if (step === 'wait') return;
       if (step === 'swipe') {
         setReorderDrag((cur) => (cur ? { ...cur, swiped: true } : cur));
@@ -308,7 +309,7 @@ export function TableCanvasOverlay({
                 shift: e.shiftKey,
                 // ed2-3: the finger's long press is the handles' (TABLE_HANDLES_ON) only; off, 0.15.0's drag.
                 ...(handles && e.pointerType === 'touch'
-                  ? { touch: true, press: { x: e.clientX, y: e.clientY, at: performance.now() } }
+                  ? { touch: true, press: { x: e.clientX, y: e.clientY, at: e.timeStamp } }
                   : {}),
               });
             }}
@@ -366,7 +367,7 @@ export function TableCanvasOverlay({
                 shift: e.shiftKey,
                 // ed2-3: the finger's long press is the handles' (TABLE_HANDLES_ON) only; off, 0.15.0's drag.
                 ...(handles && e.pointerType === 'touch'
-                  ? { touch: true, press: { x: e.clientX, y: e.clientY, at: performance.now() } }
+                  ? { touch: true, press: { x: e.clientX, y: e.clientY, at: e.timeStamp } }
                   : {}),
               });
             }}

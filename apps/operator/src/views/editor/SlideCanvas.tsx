@@ -13,6 +13,8 @@ import {
   type SlideObject,
   type TextObject,
   isPictureFrame,
+  numbered,
+  storedOffset,
   rgbaCss,
 } from '@ordo/domain';
 import {
@@ -1321,6 +1323,8 @@ export function SlideCanvas(props: {
   onCanvasContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   /** Decks: what the slide's layout shows on it, drawn over its first `at` objects and never selected. */
   dressing?: { art: readonly SlideObject[]; at: number };
+  /** The number the slide shows, for the boxes that keep it. */
+  number: number;
   /** Decks: the deck's own guide lines; `onGuides` stores moved ones. */
   deckGuides?: Guides;
   onGuides?: (g: Guides) => void;
@@ -1391,7 +1395,19 @@ export function SlideCanvas(props: {
     if (!d?.art.length) return slide;
     return { ...slide, objects: [...slide.objects.slice(0, d.at), ...d.art, ...slide.objects.slice(d.at)] };
   }, [slide, props.dressing]);
-  const drawn = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
+  const stored = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
+  const typingIn = useEditor((s) => s.inlineEditingId);
+  // A box that keeps the slide's number shows it; what it stores while it is typed in, or is in a ready-made picture.
+  const drawn = useMemo(() => {
+    if (props.slide.prerender) return stored;
+    const objects = stored.objects.map((o) => (o.id === typingIn ? o : numbered(o, props.number)));
+    return objects.some((o, i) => o !== stored.objects[i]) ? { ...stored, objects } : stored;
+  }, [stored, typingIn, props.number, props.slide.prerender]);
+  /** Where place `i` of the text a box shows is in the text it stores. */
+  const inStored = (id: string, i: number): number => {
+    const o = stored.objects.find((x) => x.id === id);
+    return o && !drawn.objects.includes(o) ? storedOffset(o, props.number, i) : i;
+  };
   // The selection (design/27 §11 item 5): every selected object the canvas draws, in z order. The
   // Transformer spans them all (one node per member), so a drag or a transform moves the group as one.
   const selected = useMemo(() => {
@@ -1551,7 +1567,11 @@ export function SlideCanvas(props: {
         isEditingInline={isInline}
         marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
         still={decks && isDeckBackdrop(props.slide, o)}
-        onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
+        onStartInlineEdit={(id, range, cell) => {
+          // Where the click fell in the words shown; what is typed in is the stored text.
+          const at = range && cell === undefined ? inStored(id, range.caret) : undefined;
+          startInlineEditing(id, at === undefined ? range : { start: at, end: at, caret: at }, cell);
+        }}
         onPickPicture={props.onPickPicture}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
@@ -1904,7 +1924,7 @@ export function SlideCanvas(props: {
       : undefined;
   // The hidden backing field's text: what is edited, else the selected text box or table cell.
   const backing =
-    editing ?? (selectedCount === 1 ? editTargetOf(drawn.objects, selectedId, selectedCell) : undefined);
+    editing ?? (selectedCount === 1 ? editTargetOf(stored.objects, selectedId, selectedCell) : undefined);
   // Inline editing ended (Escape, a click away): the hidden backing field gives the keys back to the slide.
   // A layout effect: done with the commit that ends editing, before the next key can arrive.
   const wasEditing = useRef<string | undefined>(undefined);
@@ -1957,7 +1977,8 @@ export function SlideCanvas(props: {
       if (pt.x < 0 || pt.y < 0 || pt.x > o.box.w || pt.y > o.box.h) continue;
       const at = hitTestObjectOffset(o, x, y);
       const word = mistakes.get(o.id)!.find((w) => w.start <= at && at <= w.end);
-      return word && { id: o.id, word };
+      const [start, end] = word ? [inStored(o.id, word.start), inStored(o.id, word.end)] : [0, 0];
+      return word && { id: o.id, word: { ...word, start, end } };
     }
     return undefined;
   };

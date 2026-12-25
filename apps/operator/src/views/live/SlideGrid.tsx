@@ -9,6 +9,7 @@ import {
   isHiddenCue,
   withoutBackdrops,
 } from '@ordo/domain';
+import { withoutNoteLinks } from '@ordo/domain/noteLinks.ts';
 import { autoAdvance } from '@ordo/live-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
@@ -460,7 +461,7 @@ function PlaylistItemSection({
               const slide = c.backgroundOverride && own ? withoutBackdrops(own) : own;
               const tags = slideMediaTags(slide, op.media);
               const hidden = isHiddenCue(c);
-              const notesText = slide?.notes?.trim() ?? '';
+              const notesText = withoutNoteLinks(slide?.notes?.trim() ?? '');
               const hasNotes = notesText.length > 0;
               const editObj = liveHere ? editableTextObject(own) : undefined;
               // A fix of the slide on air (this cue, or an earlier showing of the same slide) waits until it leaves.

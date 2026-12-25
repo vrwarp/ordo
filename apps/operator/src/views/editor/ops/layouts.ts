@@ -5,6 +5,7 @@ import {
   type DeckLayout,
   type DeckLook,
   dressedSlide,
+  dressing,
   EVERY_LAYOUT,
   type ImageObject,
   isPictureFrame,
@@ -973,12 +974,15 @@ export function asItStands(
   const { theme: _theme, ...own } = withItsBackground(s, deck);
   if (!deck.meta.layouts?.length) return own;
   const { layout: _of, ...rest } = own;
+  const { art, at } = dressing(deck, s);
   return {
     ...rest,
-    // Its number there is not its number here.
-    objects: dressedSlide(deck, s).objects.filter(
-      (o) => !(o.id.startsWith('layout:') && o.origin?.role === NUMBER_ROLE),
-    ),
+    // Its number there is not its number here: its layout's box for it stays there, and a file's mark is kept as it is.
+    objects: [
+      ...s.objects.slice(0, at),
+      ...art.filter((o) => o.origin?.role !== NUMBER_ROLE),
+      ...s.objects.slice(at),
+    ],
   };
 }
 

@@ -9,7 +9,7 @@ import {
 import { type LinkArea, linkAreas } from '../lib/linkAreas.ts';
 import { writeZip } from '../lib/zip.ts';
 import { place, type PptxPart, pptxFile, type Rel, xmlText } from './pptxFile.ts';
-import { drawSlide, plainNotes, shownSlides } from '../services/slidePictures.ts';
+import { drawSlide, shownSlides } from '../services/slidePictures.ts';
 
 /**
  * A deck as a PowerPoint file (design/31 W11, J12): each slide a full-slide picture, so it looks as ordo's screens
@@ -50,7 +50,8 @@ export function pptxParts(title: string, slides: readonly PptxSlide[]): PptxPart
           ...links.map((l, x): Rel => [`rIdL${x + 1}`, l.slide ? 'slide' : 'hyperlink', l.to, !l.slide]),
         ],
         files: [{ name: `ppt/media/image${i}.jpeg`, data: s.picture }],
-        notes: s.notes,
+        // `**words**` are a highlight on ordo's screens only.
+        notes: s.notes.replaceAll('**', ''),
       };
     }),
     { w: W, h: H },
@@ -71,7 +72,7 @@ export async function deckToPptx(
       picture: await drawSlide(shown, p, media),
       words: slideWords(shown),
       links: linkAreas(shown),
-      notes: plainNotes(s),
+      notes: (s.notes ?? '').trim(),
     });
     onProgress(slides.length / list.length);
   }
