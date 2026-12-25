@@ -405,6 +405,26 @@ CREATE TABLE IF NOT EXISTS access_log (
   ip TEXT);
 ${ACCESS_UNTOLD_SQL}`,
   },
+  {
+    version: 21,
+    name: 'team-managers',
+    // Who manages a team, and what somebody in it was not told yet: `news` is 'added' or 'manager', `news_by` who did it
+    // (design/34 §4.3). Beside team_members, which an older build goes on using as it is; the trigger ends a role with the
+    // membership in that build too, so that nobody who is put back into a team manages it again unasked.
+    sql: `
+CREATE TABLE IF NOT EXISTS team_roles (
+  team_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  manager INTEGER NOT NULL DEFAULT 0,
+  news TEXT,
+  news_by TEXT,
+  PRIMARY KEY (team_id, user_id)
+) STRICT, WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS team_roles_end AFTER DELETE ON team_members BEGIN
+  DELETE FROM team_roles WHERE team_id = OLD.team_id AND user_id = OLD.user_id;
+END;
+`,
+  },
 ];
 
 /**

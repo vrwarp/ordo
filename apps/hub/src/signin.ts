@@ -19,8 +19,8 @@ export const SIGNIN_USAGE = `  node main.js signin <address>
                                make a one-time link that signs this person in (the hub can be running)
                                add --app=decks or --app=booth for one app, --json for programs`;
 
-/** The migration that made the people's tables. */
-const PEOPLE_VERSION = 20;
+/** The newest migration of the people's tables. */
+const PEOPLE_VERSION = 21;
 
 export function signinCommand(
   cfg: Pick<HubConfig, 'accounts' | 'dataDir' | 'domain' | 'port'>,
@@ -46,7 +46,7 @@ export function signinCommand(
     db.pragma('busy_timeout = 5000');
     refuseNewerDb(db);
     if ((db.pragma('user_version', { simple: true }) as number) < PEOPLE_VERSION)
-      return no('This library is from before accounts. Start the hub once first.');
+      return no('This library is from an older version. Start the hub once first.');
     const people = new People(db, cfg.accounts);
     const { person, access, changed } = people.forLink(address, now);
     if (changed) logAccess(db, { what: 'person', about: `${person.name}: ${BY_SETTING}` });

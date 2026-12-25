@@ -16,6 +16,7 @@ import { ImportPage } from '../src/decks/ImportPage.tsx';
 import { deleteWords, Shelves } from '../src/decks/Shelves.tsx';
 import {
   askWhom,
+  boothToo,
   boothWarning,
   fromFolder,
   knownShares,
@@ -26,6 +27,7 @@ import {
   targetsFor,
   wholeAddress,
 } from '../src/decks/shareRules.ts';
+import { aboutTeam, joinWords, newsWords, outWords, teamHas } from '../src/decks/teamWords.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { useSession } from '../src/state/session.ts';
 
@@ -86,7 +88,7 @@ describe('the lines of the Share window', () => {
 
 describe('adding someone', () => {
   const all = {
-    teams: [{ id: 't', name: 'Youth' }],
+    teams: [{ id: 't', name: 'Youth', count: 6, managers: ['Ben'] }],
     people: [
       { id: 'a', name: 'José Ramos', email: 'jose@example.org' },
       { id: 'b', name: 'Ben', email: 'ben@example.org' },
@@ -104,11 +106,59 @@ describe('adding someone', () => {
     expect(names('', [], 'people')).toEqual(['José Ramos', 'Ben']);
   });
 
+  it('says how many a team has and who manages it, to people who are not in it', () => {
+    expect(targetsFor(all, [], 'o', 'you')[0]!.about).toBe('Team, 6 people, managed by Ben');
+  });
+
   it('leaves out who has it by name, but not who has it through a folder only', () => {
     expect(names('', shareLines({ shares: [user('b', 'view'), user('a', 'view', CAMP)] }).others)).toEqual([
       'Youth',
       'José Ramos',
     ]);
+  });
+});
+
+describe('teams in Decks', () => {
+  it('say who manages them', () => {
+    expect(aboutTeam({ count: 1, managers: [] })).toBe('1 person, no manager');
+    expect(aboutTeam({ count: 3, managers: ['Ann', 'Ben', 'Cy'] })).toBe(
+      '3 people, managed by Ann, Ben and Cy',
+    );
+  });
+  it('say what somebody can open then, and what no longer', () => {
+    const folder = { id: 'f', name: 'Camp' } as unknown as FolderRow;
+    const lists = { shelves: [{ place: 'team:t', folders: [folder], decks: [1, 2] }] } as never;
+    const has = teamHas(lists, 't');
+    expect(has).toBe('1 folder and 2 decks');
+    expect(teamHas(lists, 'other')).toBeUndefined();
+    expect(joinWords('Omar', 'Youth', has)).toBe(
+      'Omar can then open what is shared with Youth: 1 folder and 2 decks.',
+    );
+    expect(joinWords('Omar', 'Youth', undefined)).toMatch(/^Nothing is shared with Youth yet\./);
+    expect(outWords('Omar', 'Youth', has)).toContain('what they shared with Youth stays shared with it');
+    expect(outWords('You', 'Youth', has, true)).toContain('Your own decks stay yours');
+  });
+  it('tell somebody who put them there', () => {
+    const t = { name: 'Youth' };
+    expect(newsWords({ ...t, news: { what: 'added', by: 'Ben' } })).toMatch(
+      /^Ben added you to the team Youth\./,
+    );
+    expect(newsWords({ ...t, news: { what: 'manager' } })).toMatch(/^Somebody made you a manager of Youth\./);
+  });
+  it('that can edit what Booth has too are named', () => {
+    const team = (can: 'view' | 'edit'): ShareRow => ({
+      with: { kind: 'team', id: 't' },
+      name: 'Youth',
+      can,
+    });
+    const booth: ShareRow = { with: { kind: 'booth' }, name: 'Booth', can: 'view' };
+    expect(boothToo(shareLines({ shares: [team('edit')] }))).toBeUndefined();
+    expect(boothToo(shareLines({ shares: [team('view'), booth] }))).toBeUndefined();
+    expect(boothToo(shareLines({ shares: [team('edit'), booth] }))).toMatch(/what Youth can change/);
+  });
+  it('who to ask for an invitation is named', () => {
+    expect(nobodyFound('Zed', undefined, ['Ruth', 'Kim'])).toContain('Ruth or Kim can invite them.');
+    expect(nobodyFound('', undefined, ['Ruth'])).toContain('Ruth can invite people.');
   });
 });
 

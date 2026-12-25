@@ -211,8 +211,11 @@ import { APP_VERSION } from './index.ts';
 // 0.21.1 for the light of generated backgrounds (design/32 "The light", ADR 0023): schemas.ts adds the optional
 // GeneratedSpec.words, and recipes of `v` 2 come into use. A tab still running 0.21.0 would drop the place of the words when
 // it makes a background, and shows a new one as a still, so it must reload on the hub's bye version.
+// 0.22.0: whoever has Decks makes teams, and their managers look after them (design/34 §4.3; docs/prd/12). None of the shared
+// sources changed, so the digest is 0.21.1's; the minor version says that Decks and the hub do something new, and a page of
+// 0.21.1 reloads to have it.
 const RECORDED = {
-  version: '0.21.1',
+  version: '0.22.0',
   digest: 'bc1556796557ef5891bd877bcabbfe5c5c2d5567f47a67dbb99c6a4fccc79787',
 };
 

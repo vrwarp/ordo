@@ -12,6 +12,8 @@ import { errorText, toast } from './toasts.ts';
  */
 type OwnDecks = {
   list?: OwnDeckRow[];
+  /** What others share with them and not with Booth: `owner` is whom to ask. */
+  asks?: OwnDeckRow[];
   /** Decks being shared now. */
   sharing: Record<string, true>;
 };
@@ -23,8 +25,9 @@ export const mayHaveDecks = (): boolean => !!useSession.getState().me?.person?.d
 export async function loadOwnDecks(): Promise<OwnDeckRow[]> {
   if (!mayHaveDecks()) return [];
   try {
-    const list = await api<OwnDeckRow[]>(ACCOUNT_ROUTES.ownDecks);
-    useOwnDecks.setState({ list });
+    const all = await api<OwnDeckRow[]>(ACCOUNT_ROUTES.ownDecks);
+    const list = all.filter((d) => !d.owner);
+    useOwnDecks.setState({ list, asks: all.filter((d) => d.owner) });
     return list;
   } catch {
     // Not offered then; the next opening asks again.
@@ -32,7 +35,7 @@ export async function loadOwnDecks(): Promise<OwnDeckRow[]> {
   }
 }
 
-export const forgetOwnDecks = (): void => useOwnDecks.setState({ list: undefined });
+export const forgetOwnDecks = (): void => useOwnDecks.setState({ list: undefined, asks: undefined });
 
 /** A folder or a whole library may change at once: one question for all of it. */
 const SETTLE_MS = 1000;

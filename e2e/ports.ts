@@ -154,6 +154,12 @@ export const PORT_TABLE = {
     spec: 'accounts-lists.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
+  'accounts-teams': {
+    offset: 721,
+    count: 2,
+    spec: 'accounts-teams.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
   'decks-songs': { offset: 717, count: 1, spec: 'decks-songs.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,

@@ -22,6 +22,7 @@ import { savedDeck } from './download.ts';
 import { sharedUrl } from './route.ts';
 import {
   askWhom,
+  boothToo,
   boothWarning,
   CAN,
   fromFolder,
@@ -145,7 +146,9 @@ function People({
         onUnbooth={() => void put({ kind: 'booth' }, null)}
       />
     );
-  const { booth, everyone, others } = shareLines(res);
+  const lines = shareLines(res);
+  const { booth, everyone, others } = lines;
+  const both = boothToo(lines);
   if (giving)
     return (
       <Give
@@ -206,6 +209,11 @@ function People({
           />
         ))}
       </ul>
+      {both && (
+        <p className="small" data-booth-too>
+          {both}
+        </p>
+      )}
       <p className="muted small">
         {openTo(res, what)} Whoever runs the church's server can still read it.
         {what === 'folder' && ' Decks inside keep their owners.'}
@@ -309,7 +317,7 @@ function ShareRow(props: {
 type Found = ShareTargetRes & { failed?: string };
 
 /** Finds people and teams by name. The names are asked for once, when the window opens. */
-function Finder(props: {
+export function Finder(props: {
   label: string;
   lines: readonly ShareLine[];
   owner?: string;
@@ -322,6 +330,25 @@ function Finder(props: {
   const [failed, setFailed] = useState<string>();
   const [typed, setTyped] = useState('');
   const [open, setOpen] = useState(false);
+  // Whether a button of the mouse, or a finger, is down. The list closes only once it is up: the window gets shorter then,
+  // and what is being pressed would move away from under it, and never be pressed.
+  const down = useRef(false);
+  useEffect(() => {
+    const on = () => void (down.current = true);
+    const off = () => void (down.current = false);
+    document.addEventListener('pointerdown', on, true);
+    document.addEventListener('pointerup', off, true);
+    document.addEventListener('pointercancel', off, true);
+    return () => {
+      document.removeEventListener('pointerdown', on, true);
+      document.removeEventListener('pointerup', off, true);
+      document.removeEventListener('pointercancel', off, true);
+    };
+  }, []);
+  const closeAfterPress = () => {
+    if (down.current) setTimeout(closeAfterPress, 50);
+    else if (!box.current?.contains(document.activeElement)) setOpen(false);
+  };
   const [at, setAt] = useState(0);
   const [can, setCan] = useState<ShareCan>('view');
   const box = useRef<HTMLDivElement>(null);
@@ -383,7 +410,7 @@ function Finder(props: {
       className="share-find"
       onKeyDown={onKey}
       onBlur={(e) => {
-        if (!box.current?.contains(e.relatedTarget)) setOpen(false);
+        if (!box.current?.contains(e.relatedTarget)) closeAfterPress();
       }}
     >
       <div className="row">
@@ -437,7 +464,7 @@ function Finder(props: {
           ))}
           {!shown.length && (
             <p className="muted" role="status">
-              {nobodyFound(typed, asked)}
+              {nobodyFound(typed, asked, all.admins)}
             </p>
           )}
           {found.length > shown.length && <p className="muted small">Type a name to see more.</p>}

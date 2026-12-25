@@ -4,17 +4,20 @@ import { toast } from '../state/toasts.ts';
 import { type Ask, ask, useAsk } from './dialogs.ts';
 import { MoveDialog, NewFolderDialog } from './FolderDialogs.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
+import { NewTeamDialog, TeamDialog } from './TeamDialogs.tsx';
 
 export function Dialogs() {
   const a = useAsk((s) => s.ask);
   if (!a) return null;
   const close = () => ask(undefined);
   if (a.do === 'folder') return <NewFolderDialog inside={a.inside} place={a.place} onClose={close} />;
+  if (a.do === 'new-team') return <NewTeamDialog onClose={close} />;
+  if (a.do === 'team') return <TeamDialog key={a.id} id={a.id} onClose={close} />;
   return <About key={`${a.do} ${a.id}`} a={a} onClose={close} />;
 }
 
 /** A dialog about a deck or folder closes when that is not there any more, and says so. */
-function About({ a, onClose }: { a: Exclude<Ask, { do: 'folder' }>; onClose: () => void }) {
+function About({ a, onClose }: { a: Extract<Ask, { do: 'share' | 'move' }>; onClose: () => void }) {
   const item = useLibrary((s) => {
     if (a.what === 'folder') {
       const f = s.data.folders.find((x) => x.id === a.id);

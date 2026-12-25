@@ -35,11 +35,19 @@ export type MePerson = {
   booth: BoothLevel;
   admin: boolean;
   /** The teams this person is in. */
-  teams: { id: string; name: string }[];
+  teams: MeTeam[];
   /** This session's end (ISO). */
   until: string;
   /** "Keep me signed in": the library may stay on this computer. Without it the copy goes when the session does. */
   keep: boolean;
+};
+
+/** A team of the person signed in. `news`: somebody put them into it or made them a manager, and they have not said OK. */
+export type MeTeam = {
+  id: string;
+  name: string;
+  manager?: true;
+  news?: { what: 'added' | 'manager'; by?: string };
 };
 
 /** The booth computer this browser is (`AuthMeRes.boothComputer`). */
@@ -217,20 +225,34 @@ export type SessionRow = {
   here?: true;
 };
 
-/** GET /teams. Everyone in Decks may read names; `members` only admins and the team's own people. */
-export type TeamRow = { id: string; name: string; members?: { id: string; name: string }[] };
+export type TeamMember = { id: string; name: string; manager?: true };
+/**
+ * GET /teams. Everyone in Decks may read the names, how many are in one and who manages it; `members` only admins and the
+ * team's own people. `managers`: the names of those who can act now; empty: an admin looks after it.
+ */
+export type TeamRow = {
+  id: string;
+  name: string;
+  count: number;
+  managers: string[];
+  members?: TeamMember[];
+};
+/** POST /teams, by anyone with Decks: whoever makes a team is in it, as its first manager. */
 export const TeamReq = z.object({ name: Name, members: z.array(Id).max(1000).optional() }).strict();
 export type TeamReq = z.infer<typeof TeamReq>;
 /**
  * PUT /teams/:id: who joins and who leaves, never the whole list: the window that sends it was filled a while ago, and
  * whoever came into the team meanwhile stays in it. Someone who is in it already, or not in it, is no error; named in both,
- * they are in it.
+ * they are in it. A manager may do all of it but take the role, or the team, from another manager: only an admin does that.
  */
 export const TeamPatch = z
   .object({
     name: Name.optional(),
     add: z.array(Id).max(1000).optional(),
     remove: z.array(Id).max(1000).optional(),
+    /** Who becomes a manager (and comes into the team with it), and who is one no longer. */
+    promote: z.array(Id).max(1000).optional(),
+    demote: z.array(Id).max(1000).optional(),
   })
   .strict();
 export type TeamPatch = z.infer<typeof TeamPatch>;
@@ -314,7 +336,12 @@ export type SharesRes = {
 export const OwnerReq = z.object({ to: Id.nullable() }).strict();
 export type OwnerReq = z.infer<typeof OwnerReq>;
 /** GET /share-targets: who the Share window may offer: people and teams, by name. */
-export type ShareTargets = { people: { id: string; name: string; email: string }[]; teams: TeamRow[] };
+export type ShareTargets = {
+  people: { id: string; name: string; email: string }[];
+  teams: TeamRow[];
+  /** Who can invite somebody who is not here, by name. */
+  admins: string[];
+};
 /**
  * POST /share-targets: who signs in with exactly this address, also when it is not the one others see. Nobody is told
  * someone's other addresses; whoever knows one finds them by it.
@@ -331,8 +358,11 @@ export type ShareTargetRes = { person?: ShareTargets['people'][number] };
  */
 export type MoveEffect = { gains: string[]; loses: string[] };
 
-/** GET /decks/mine: a person's own decks that Booth cannot use yet ("Your decks" in the playlist's picker). */
-export type OwnDeckRow = { id: string; title: string; updatedAt: string };
+/**
+ * GET /decks/mine: the decks of a person that Booth cannot use yet ("Your decks" in the playlist's picker): their own, and
+ * with `owner` those that somebody else shares with them, who is to be asked.
+ */
+export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?: string };
 
 /**
  * GET /playlists/:id/check: why decks a saved playlist names are not in Booth, by item, never by title. `yours`: the
