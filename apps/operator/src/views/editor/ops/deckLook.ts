@@ -15,8 +15,7 @@ import {
   type TextObject,
   type TextRun,
 } from '@ordo/domain';
-import type { ColorSwatch } from '../../../components/colorMath.ts';
-import { contrastRatio } from '../pickDeckColour.ts';
+import { type ColorSwatch, contrastRatio } from '../../../components/colorMath.ts';
 
 /**
  * The deck look (design/31 W3): fonts, colours and background changed in one place. Pure. A box follows the look
