@@ -74,9 +74,7 @@ describe('readNotes', () => {
         `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="${NS_R}/hyperlink" Target="https://a.org/x" TargetMode="External"/><Relationship Id="rId3" Type="${NS_R}/hyperlink" Target="Report.docx" TargetMode="External"/></Relationships>`,
       ),
     );
-    expect(notesOf(parts)).toBe(
-      '[Song List](https://a.org/x) - second page\nHere: https://a.org/x\nnowhere',
-    );
+    expect(notesOf(parts)).toBe('[Song List](https://a.org/x) - second page\nHere: https://a.org/x\nnowhere');
   });
 
   it('reads bodies inside groups and alternate content, joins several, and drops control characters', () => {
