@@ -3,7 +3,7 @@ import type { HandOverRes, PersonRow } from '@ordo/protocol';
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { toast } from '../../state/toasts.ts';
-import { change, personPath } from './data.ts';
+import { change, isMe, personPath } from './data.ts';
 import { filesWords } from './words.ts';
 
 /** Whoever may be given files: active, and with Decks. */
@@ -33,15 +33,24 @@ export function ReceiverSelect(props: {
 }
 export const handOver = (from: string, to: string): Promise<HandOverRes> =>
   api<HandOverRes>(personPath(from, '/hand-over'), { method: 'POST', json: { to } });
-export function handedWords(r: HandOverRes, to: string): string {
+export function handedWords(r: HandOverRes, from: string, to: string): string {
   const n = (k: number, one: string, more: string) => (k ? [`${k} ${k === 1 ? one : more}`] : []);
   const what = [
     ...n(r.decks, 'deck', 'decks'),
     ...n(r.folders, 'folder', 'folders'),
     ...n(r.media, 'picture or clip', 'pictures and clips'),
   ];
-  return `${to} now has ${what.join(', ') || 'their files'}`;
+  const all = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}` : what[0];
+  return all ? `${to} got ${all} from ${from}` : `${to} got the files of ${from}`;
 }
+
+/** An admin who takes somebody's files can open them all, the private ones too. */
+export const ToMyself = ({ to }: { to: string }) =>
+  to && isMe(to) ? (
+    <p data-to-myself>
+      You can then open all of it, also their private decks. The History of access shows that you did this.
+    </p>
+  ) : null;
 
 export function HandOverDialog(props: { person: PersonRow; people: PersonRow[]; onClose: () => void }) {
   const { person: p, people } = props;
@@ -67,7 +76,7 @@ export function HandOverDialog(props: { person: PersonRow; people: PersonRow[]; 
               const r = await change(() => handOver(p.id, to));
               setBusy(false);
               if (!r) return;
-              toast(handedWords(r.ok, name), 'ok', 8000);
+              toast(handedWords(r.ok, p.name, name), 'ok', 8000);
               props.onClose();
             }}
           >
@@ -82,6 +91,7 @@ export function HandOverDialog(props: { person: PersonRow; people: PersonRow[]; 
           keeps nothing. Whoever a deck is shared with keeps it.
         </p>
         <ReceiverSelect people={people} from={p.id} value={to} onChange={setTo} />
+        <ToMyself to={to} />
       </div>
     </Dialog>
   );

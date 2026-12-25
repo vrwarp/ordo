@@ -88,6 +88,12 @@ test('a private deck is in Booth only while its owner shares it, and a service g
     await stranger.goto(DECKS);
     await stranger.locator('[data-google]').click();
     await expect(stranger.getByText('stranger@example.org')).toBeVisible();
+    // The edit PIN, typed at once, lets them in from the same page, and nothing goes on about the address.
+    await stranger.locator('[data-use-pin]').click();
+    await expect(stranger.locator('input.pin')).toBeFocused();
+    await stranger.keyboard.type(PIN);
+    await stranger.keyboard.press('Enter');
+    await expect(home(stranger)).toBeVisible();
 
     // Maria comes in, and makes a deck: hers, and nobody else's.
     google.person = MARIA;

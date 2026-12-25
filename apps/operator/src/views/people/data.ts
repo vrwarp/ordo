@@ -10,8 +10,11 @@ import {
 } from '@ordo/protocol';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { confirmDialog } from '../../components/Confirm.tsx';
+import { serviceRuns } from '../../lib/venueLive.ts';
 import { refreshSession, useSession } from '../../state/session.ts';
 import { toast, whyNot } from '../../state/toasts.ts';
+import { runsWords } from './words.ts';
 
 /** What the People and Teams pages show: read when one opens, after every change, and while it is looked at. */
 export type PeopleData = {
@@ -83,6 +86,16 @@ export async function change<T>(fn: () => Promise<T>, done?: string): Promise<{ 
     return undefined;
   }
 }
+
+/** Whether a service runs now that this person may be running. */
+export const mayRunNow = async (p: Pick<PersonRow, 'booth' | 'state'>): Promise<boolean> =>
+  p.booth === 'run' && p.state === 'active' && (await serviceRuns());
+/** Asks first when it may stop a service; `yes`: the button's word. */
+export const mayStop = async (
+  p: Pick<PersonRow, 'name' | 'booth' | 'state'>,
+  yes: string,
+): Promise<boolean> =>
+  !(await mayRunNow(p)) || confirmDialog('A service is running now', runsWords(p.name), yes, true);
 
 export const isMe = (id: string): boolean => useSession.getState().me?.person?.id === id;
 /** After a change of one's own access: the page asks who it is now, and shows only what is left. */

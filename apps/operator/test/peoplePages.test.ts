@@ -29,7 +29,8 @@ const { PeopleLists, PeoplePage } = await import('../src/views/people/PeoplePage
 const { PersonDialog } = await import('../src/views/people/PersonDialog.tsx');
 const { RemoveDialog } = await import('../src/views/people/RemoveDialog.tsx');
 const { leavingWords, TeamLists } = await import('../src/views/people/TeamsPage.tsx');
-const { handedWords, receivers } = await import('../src/views/people/handOver.tsx');
+const { mayRunNow, mayStop } = await import('../src/views/people/data.ts');
+const { handedWords, receivers, ToMyself } = await import('../src/views/people/handOver.tsx');
 const { QrCode } = await import('../src/views/people/parts.tsx');
 const { ONLY_ADMIN, PRIVATE_LINE } = await import('../src/views/people/words.ts');
 const { BackupsPage } = await import('../src/views/settings/BackupsPage.tsx');
@@ -165,9 +166,10 @@ describe('the People page', () => {
     );
 
   it('says what private does not mean', () => {
-    expect(PRIVATE_LINE).toBe(
-      "Private decks stay private from admins too. Whoever runs the church's server can read its files.",
-    );
+    // An admin can take them, so it must not say that nobody but the owner ever can.
+    expect(PRIVATE_LINE).toContain("do not see other people's private decks");
+    expect(PRIVATE_LINE).toContain("can hand somebody's files to another person, also to themselves");
+    expect(PRIVATE_LINE).toContain("Whoever runs the church's server can read its files.");
     expect(html(createElement(PeoplePage))).toContain(PRIVATE_LINE);
   });
 
@@ -285,10 +287,53 @@ describe('the People page', () => {
       person({ id: 'e' }),
     ];
     expect(receivers(all, 'ann').map((p) => p.id)).toEqual(['d', 'e']);
-    expect(handedWords({ decks: 1, folders: 0, media: 2 }, 'Ben')).toBe(
-      'Ben now has 1 deck, 2 pictures and clips',
+    // What moved, not what they have now: they may have had decks before.
+    expect(handedWords({ decks: 1, folders: 0, media: 2 }, 'Ann', 'Ben')).toBe(
+      'Ben got 1 deck and 2 pictures and clips from Ann',
     );
-    expect(handedWords({ decks: 0, folders: 0, media: 0 }, 'Ben')).toBe('Ben now has their files');
+    expect(handedWords({ decks: 2, folders: 1, media: 1 }, 'Ann', 'Ben')).toBe(
+      'Ben got 2 decks, 1 folder and 1 picture or clip from Ann',
+    );
+    expect(handedWords({ decks: 0, folders: 0, media: 0 }, 'Ann', 'Ben')).toBe('Ben got the files of Ann');
+  });
+
+  it('an admin who takes the files themselves is told what that means', () => {
+    session(me({ accounts, person: ruth }));
+    expect(html(createElement(ToMyself, { to: 'ruth' }))).toContain('also their private decks');
+    expect(html(createElement(ToMyself, { to: 'ben' }))).toBe('');
+    expect(html(createElement(ToMyself, { to: '' }))).toBe('');
+  });
+
+  it('while a service runs it asks before somebody who may run it is shut out', async () => {
+    const confirm = vi
+      .spyOn(await import('../src/components/Confirm.tsx'), 'confirmDialog')
+      .mockResolvedValue(false);
+    const fetchWas = globalThis.fetch;
+    const answers = (mode: string) => {
+      globalThis.fetch = async () => Response.json({ mode });
+    };
+    const run = { name: 'Tom', booth: 'run', state: 'active' } as const;
+    try {
+      answers('live');
+      expect(await mayRunNow(run)).toBe(true);
+      expect(await mayRunNow({ ...run, booth: 'prepare' })).toBe(false);
+      expect(await mayRunNow({ ...run, state: 'suspended' })).toBe(false);
+      expect(await mayStop(run, 'Sign out')).toBe(false);
+      expect(confirm.mock.calls).toEqual([
+        [
+          'A service is running now',
+          expect.stringContaining('If Tom runs it, they are stopped in the middle of it'),
+          'Sign out',
+          true,
+        ],
+      ]);
+      answers('idle');
+      expect(await mayStop(run, 'Sign out')).toBe(true);
+      expect(confirm).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = fetchWas;
+      confirm.mockRestore();
+    }
   });
 
   it('inviting starts with an address and Decks; without Google it says that nobody can come', () => {

@@ -17,8 +17,12 @@ export const BOOTH_LEVELS: readonly { value: BoothLevel; label: string; hint: st
 export const DECKS_HINT = 'Their own decks, and what is shared with them.';
 export const ADMIN_HINT = 'People, teams, booth computers and backups. An admin always has Decks.';
 export const PRIVATE_LINE =
-  "Private decks stay private from admins too. Whoever runs the church's server can read its files.";
+  "Admins do not see other people's private decks. An admin can hand somebody's files to another person, also to themselves, and the History of access shows it. Whoever runs the church's server can read its files.";
 export const ONLY_ADMIN = 'This is the only admin. Make someone else an admin first.';
+
+/** Before somebody who runs services is shut out while one runs: it may be theirs. */
+export const runsWords = (name: string): string =>
+  `If ${name} runs it, they are stopped in the middle of it: the screens stay as they are, and somebody else has to go on. Better wait until the service has ended.`;
 
 /** What someone may open, as short labels: "Decks", "Booth: run", "Admin". */
 export function opensLabels(a: PersonAccess): string[] {

@@ -98,6 +98,13 @@ const Amber = ({ children }: { children: ReactNode }) => (
 function Said(p: { notice: ReactNode; over: boolean; again?: MessageKey; orElse?: MessageKey }) {
   const isIn = useIsIn();
   const name = useSession((s) => s.me?.person?.name);
+  // Whoever signs in from this very page, with the PIN say, has got past what it says: on to the app.
+  const [was] = useState(isIn);
+  const through = isIn && !was && !p.over;
+  useEffect(() => {
+    if (through) leaveArrival();
+  }, [through]);
+  if (through) return <Wait text={t('acc.connecting')} />;
   if (isIn || p.over)
     return (
       <AuthCard
@@ -114,7 +121,7 @@ function Said(p: { notice: ReactNode; over: boolean; again?: MessageKey; orElse?
         <Leave over={p.over} primary />
       </AuthCard>
     );
-  return <SignIn phone={thisIsPhone()} notice={p.notice} again={p.again} orElse={p.orElse} />;
+  return <SignIn phone={thisIsPhone()} autoFocus notice={p.notice} again={p.again} orElse={p.orElse} />;
 }
 
 // ---------------- the one-time link ----------------

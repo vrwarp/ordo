@@ -6,12 +6,20 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
 import { toast, whyNot } from '../../state/toasts.ts';
 import { APP_NAME } from '../auth/links.ts';
-import { change, isMe, loadPeople, patchPerson, personPath } from './data.ts';
+import { change, isMe, loadPeople, mayRunNow, mayStop, patchPerson, personPath } from './data.ts';
 import { HandOverDialog } from './handOver.tsx';
 import { InviteDialog } from './InviteDialog.tsx';
 import { AccessFields, TeamPicks } from './parts.tsx';
 import { RemoveDialog } from './RemoveDialog.tsx';
-import { filesWords, isOnlyAdmin, ONLY_ADMIN, opensNothing, removeAccountWords, whenWords } from './words.ts';
+import {
+  filesWords,
+  isOnlyAdmin,
+  ONLY_ADMIN,
+  opensNothing,
+  removeAccountWords,
+  runsWords,
+  whenWords,
+} from './words.ts';
 
 const PINNED =
   "Named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS). Only whoever runs the server can change that.";
@@ -66,12 +74,16 @@ export function PersonDialog(props: {
       ))
     )
       return;
+    // They could not go on with a service of theirs.
+    if (patch.booth && was.booth === 'run' && !(await mayStop(p, 'Save'))) return;
     if (await act(() => patchPerson(p.id, patch), 'Saved')) onClose();
   };
   const suspend = async () => {
+    const runs = await mayRunNow(p);
     const ok = await confirmDialog(
       `Suspend ${p.name}?`,
       [
+        runs && `A service is running now. ${runsWords(p.name)}`,
         `${p.name} is signed out everywhere and cannot sign in.`,
         'Their decks stay, and stay shared as they are. Links they made to a deck end.',
         'You can let them in again at any time.',
@@ -257,6 +269,7 @@ function Devices({ person }: { person: PersonRow }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the state and the accounts stand for the sessions they end
   useEffect(() => void load(), [load, person.state, person.accounts.length]);
   const end = async (id?: string) => {
+    if (!(await mayStop(person, 'Sign out'))) return;
     try {
       await api(id ? `${path}/${encodeURIComponent(id)}` : path, { method: 'DELETE' });
     } catch (e) {
