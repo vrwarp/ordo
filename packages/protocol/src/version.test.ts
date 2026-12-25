@@ -233,8 +233,11 @@ import { APP_VERSION } from './index.ts';
 // Re-recorded on claude/followup-0-17-0 at main's UNCHANGED version 0.22.0 for the merge of main's teams (#100) and #101:
 // main changed no shared source, so the digest is the branch's of 0.21.1 (`lock` beside GeneratedSpec.words). A 0.22.0 tab
 // strips `lock` on a re-save and draws the same. The bump to 0.23.0, the last commit of this pull request, covers it.
+// 0.23.0 for fixed backgrounds, object locks and Select one (PR 77, ADR 0028): schemas.ts adds the optional object `lock`
+// ('all', 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. A tab still running 0.22.0 would drop
+// the user's locks on its next save, so it must reload on the hub's bye version. Digest recorded at the merged sources.
 const RECORDED = {
-  version: '0.22.0',
+  version: '0.23.0',
   digest: 'dfa2b6b135a78b6bc73b21ea0ba0ffd871e1d75ae31334fcec9bc1c995d14e97',
 };
 
