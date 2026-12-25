@@ -123,10 +123,34 @@ export const PORT_TABLE = {
   decks: { offset: 83, count: 1, spec: 'decks.spec.ts', what: 'hub' },
   'decks-files': { offset: 88, count: 1, spec: 'decks-files.spec.ts', what: 'hub' },
   'decks-editing': { offset: 84, count: 1, spec: 'decks-editing.spec.ts', what: 'hub' },
+  'decks-saving': {
+    offset: 94,
+    count: 2,
+    spec: 'decks-saving.spec.ts',
+    what: '0 hub that is stopped and started, 1 hub that is stopped over a reload',
+  },
   accounts: {
     offset: 89,
     count: 2,
     spec: 'accounts.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
+  'accounts-computers': {
+    offset: 91,
+    count: 3,
+    spec: 'accounts-computers.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google, 2 the same hub for the test that stops it',
+  },
+  'accounts-lock': {
+    offset: 96,
+    count: 2,
+    spec: 'accounts-lock.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
+  'accounts-lists': {
+    offset: 98,
+    count: 2,
+    spec: 'accounts-lists.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
   'pages-demo': {

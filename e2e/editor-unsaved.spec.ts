@@ -143,6 +143,23 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   await recoveryDialog.getByRole('button', { name: 'Restore' }).click();
   await expect(navPill).toContainText('4 unsaved');
 
+  // 6b. The same on the editor's own page: the deck that opens there with the page takes no draft away.
+  const at = await page.evaluate(() => location.hash);
+  await page.evaluate((id) => {
+    location.hash = `#/edit/${encodeURIComponent(id)}`;
+  }, songA.id);
+  await expect(page.getByLabel('Presentation title')).toHaveValue('Amazing Grace (Edited)');
+  await page.waitForTimeout(600);
+  page.once('dialog', (d) => void d.accept());
+  await page.reload();
+  await expect(recoveryDialog).toContainText('Amazing Grace (Edited)');
+  await recoveryDialog.getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByLabel('Presentation title')).toHaveValue('Amazing Grace (Edited)');
+  await page.evaluate((h) => {
+    location.hash = h;
+  }, at);
+  await expect(navPill).toContainText('4 unsaved');
+
   // 7. Go live on Sunday Service (contains Song A, NOT Song B): prompts only for Song A + Golden Worship theme!
   await page.locator('.nav').getByRole('link', { name: 'Playlists' }).click();
   await page.getByRole('button', { name: 'Go live' }).click();
