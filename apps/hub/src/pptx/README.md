@@ -26,6 +26,8 @@ POST /import/document  (423 while live, ≤ 1 GiB, zip + .pptx sniff, stored by 
        clip parts (SceneScan.clips, ≤ 50) spilled after the pictures, sniffed: the batches get their kinds      [w2 A]
        the library's font files listed (faces.ts, ≤ 2,000): a batch reads one when a table row is measured    [M6]
      2b geometry files (geoms.ts): each batch's pptxgeom placeholders named by the file's SHA-256           [M6 r2]
+     2d pool 'pptx-layouts' (≤ 30 s): the masters' themes and layouts for new slides (`meta.themes`, `meta.layouts`,
+       `Slide.theme`, design/31 §4.7); pictures only they show ≤ 200, ≤ 64 MiB; whatever fails: the import without them
      3 classification and size budgets (@ordo/domain planImportSizes): over budget → picture class (logged)    [B]
        a slide whose new geometry files pass PPTX_LIMITS.geomFileBytes (32 MB an import) is compact too       [M6 r2]
      3b geometry files the kept slides name ─► store.putBytes (application/json), once each                [M6 r2]

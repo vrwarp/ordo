@@ -55,7 +55,7 @@ shape, and no GO that was shown has it:
   first flip, the flip came within 71 ms (35 runs); with one, it came after 75 to 184 ms (5 runs). In the failing run
   the stand-in's copy took 84 ms (the window's first, 63 ms of it in `transferToImageBitmap`) and the picture's 39 ms,
   while the fallback, ready at 76 ms, waited behind both.
-- No fix for S7e came of it. Three scheduling changes were tried and none is in the code:
+- Three scheduling changes were tried here for S7e and none is in the code:
   - no upload at all while a cue waits for its first flip: arm L's hooked window lost GOs in 3 of 14 local runs (the
     stand-in was never copied before its flip);
   - as that, but the waiting cue's stand-in copied 80 to 110 ms into the wait: S7e on CI failed 12 of 40 (a fallback
@@ -63,11 +63,14 @@ shape, and no GO that was shown has it:
   - as that, but the stand-in copied early as today, so only the picture's copy waits: on one CI runner, each window
     at random with the change or without (run 51703426055, S7e 90 times), 3 of 37 failed with it and 5 of 44 without,
     first flip median 72.3 against 66.2 ms. No difference that 81 windows can show.
-- What is left: a stand-in needs one full-size upload before it can be shown, made on the render worker (23 to 45 ms
-  on CI's runner, 84 ms for a window's first). S7e wants none before the fallback; arm L's hooked window wants it
-  before the give-up; the render worker cannot tell which case it is in. Making the upload off the render worker's
-  thread, or making the stand-in smaller, would end the conflict. Both are design changes.
-- S7e is not in the known-failures registry (`e2e/known-failures.ts`); adding it is the owner's decision.
+- PR 86 (`d67eeac0`) is the fix on main: a stand-in waiting in its slot is not copied once its cue's GO has come
+  (`LayerStack.standInAwaitsSlide`), so the fallback no longer waits behind that copy. A stand-in the give-up shows is
+  drawn as it came. Pictures are copied as before. Nightly run 51729428771 on its code: S7e's first flip at 116.3 ms,
+  the hooked window 0 of 13 lost on both hubs (one run for each).
+- What to watch: in arm L's hooked window every cue is a jump, so with PR 86 its stand-ins are drawn with no GPU copy,
+  and that draw holds the render worker while the GPU is behind (see the later local loss above). If that window
+  loses GOs again, look there first. A stand-in needs one full-size upload before it can be shown; making it off the
+  render worker's thread, or making the stand-in smaller, would end that. Both are design changes.
 
 No rule in "Rules" was changed. Arm L 3840 is unchanged (report-only, O32): 6 and 7 of 13 lost in its hooked window
 in that run.

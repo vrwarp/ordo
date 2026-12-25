@@ -11,6 +11,7 @@ import type { SystemFaces, SystemScriptFace } from './systemFaces.ts';
 import type { ExtractedText, ImageObject, PresentationKind } from '@ordo/domain';
 import type { EasyOptions } from '@ordo/domain/prerender.ts';
 import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
+import type { SceneLayouts } from '@ordo/importers/pptx-layouts.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import type { Job } from '@ordo/protocol';
 import type { ArtInfo, ConvertResult, RasterPutBack, SlideClass } from '@ordo/pptx-scene';
@@ -531,6 +532,22 @@ export type SceneTaskOutput = {
   geomOver?: number[];
   /** Rule H: the system faces a table of the batch was measured with (`'Hang wqy-zenhei.ttc'`). */
   systemFaces?: string[];
+};
+
+/**
+ * The layouts and themes of the masters the slides of `range` use, for new slides (`readLayouts`, design/31 §4.7; pool
+ * task `pptx-layouts`): the slides' own parts may be stubs, only their relationships are read. `numbered`: the slides that
+ * show their number.
+ */
+export type LayoutsTaskInput = Pick<SceneTaskInput, 'parts' | 'pictureSizes' | 'range' | 'options'> & {
+  numbered: number[];
+};
+/** None when the deck has none or they cannot be read. */
+export type LayoutsTaskOutput = {
+  layouts?: SceneLayouts;
+  geomFiles?: SceneTaskOutput['geomFiles'];
+  ms: number;
+  heapMb: number;
 };
 
 /**

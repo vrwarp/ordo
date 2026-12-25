@@ -491,6 +491,51 @@ Both are ordinary, editable slides and objects. Only Chromium browsers can do th
 - Paste in a menu cannot see Google's formats in any browser; it says to press Ctrl+V.
 - Not checked: copying while signed in to a restricted deck. A deck whose owner forbids copying seems to give nothing.
 
+### 4.7 Themes and layouts from a file (built 2026-12-25)
+
+What an imported PowerPoint file brings along for new slides, as Google Slides shows it. Stored in `schemas.ts`, all optional.
+
+- **`Presentation.meta.themes`**: a `DeckTheme` for each slide master: its name, the twelve theme colours as the file names them, and a
+  `DeckLook` with the master's own mapping of text and background colours worked in. At most 20.
+- **`Presentation.meta.layouts`** also holds the file's layouts. `DeckLayout.theme` names the theme; without one, or with one the deck
+  has not, a layout is the deck's own. At most 240 in all. A longer list is dropped whole when it is read, so nothing may write one; an
+  import keeps 232 at most, with room for "Every slide" and the ready-made ones.
+- **A layout from a file** is a slide with `plain` set: first its background (`origin.role` `bg`, one object or a few, or
+  `backgroundMediaId`), then the art of layout and master, empty text boxes with `origin.ph`, and picture places. A new slide takes the
+  background and the boxes as its own (`backgroundOf`), and the art is drawn on it (`layoutArt`).
+- **The Theme dialog** lists the deck's own themes first, then ready-made ones. "Use on every slide" stores the choice in `meta.look`,
+  which from then on goes before `Slide.theme` for new slides and the picker's Theme row (`newSlideLook`, `themeColors`). Slides and
+  layouts change where they still have what their own theme, or most of the deck, gave them; `meta.themes` stays, to be chosen again. What
+  lies under each text box is looked at: words over a picture, or on a colour the new one cannot be read on, keep theirs, and words of
+  another colour that the new background would hide take the new one. A theme a file has several times over is offered once. The switch
+  over the layouts then reads "Layouts from": the deck is in the look that was chosen, whatever theme a layout came with.
+- **`Slide.theme`** is on an imported slide, so that a new slide after it is offered that theme's layouts. An imported slide has no
+  `Slide.layout`: its layout's art is among its own objects and would be drawn twice.
+- **Ids** of themes and layouts are new with each import, so a slide pasted into another deck never finds a wrong theme there.
+- **Size.** In 21 real decks the most is 9 themes and 116 layouts, whose slides take 0.2 to 0.35 MB. An import keeps all of it within
+  1 MB (`DECK_THEMES_BYTES`), after its slides have their room: a layout is left out before a slide loses anything.
+- **The import** (`packages/pptx-scene/src/layouts.ts`, `packages/importers/src/pptx-layouts.ts`) reads each layout as an empty slide on it,
+  after the slides and apart from them: on the hub a pool task of its own (`pptx-layouts`), in the browser with the scene. Whatever fails
+  there is an import without them. The date and footer are left out, the number is kept where slides of that master show it, and layouts
+  that are the same are one. A layout with so much art that its boxes went past a slide's object budget is left out. The hub prepares the
+  slides' pictures first, at the size the slides need, and those only layouts show from what is left of the picture budget. "Re-import
+  from PowerPoint" leaves the deck's themes and layouts, and each slide's theme, as they are.
+- **New slide and Layout** show the layouts of the open slide's theme (its own, else its layout's, else the first), with a switch when there
+  are several. Tiles show the empty boxes and picture places; slides on a screen never do. A theme with no layouts gets the ready-made ones
+  in its look. Layouts of no theme are "Basic layouts". An empty box on the canvas asks in the colour of its words, or in black or white
+  where that could not be read there, and in as many words as fit (`prompts.ts`).
+- **Layout on an imported slide** drops the copies of the old layout's art and, unless the slide had its own, its background: the new layout
+  draws its own. Words move to the new boxes in its style; what was styled by hand, pictures, and words found in no layout stay.
+  Where a picture or shape of the slide's own covers the new background, a message says so.
+- **"Every slide"** is added when the layouts are first edited or slide numbers are turned on, and the file's layouts then stop being
+  `plain`, so it shows on slides old and new. Slide numbers replace a number box the file's layouts have.
+- **A deck file** (`.ordo`) has the themes and layouts too.
+- **Slides copied** to a deck without their layout take its art along as objects; within the same deck they keep the layout.
+- **On screens**: `shownDeck` leaves themes and layouts out. An older build drops the new fields when it saves; the slides stay as they are.
+- **Checked** in a browser with four real decks (4 to 8 themes), and by `e2e/decks-files.spec.ts` with a deck made in code.
+- **Not done**: decks imported before this need a new import; a layout's date and footer; dark drawings (a picture or an outline) stay dark
+  on a slide whose background a theme turns dark; fonts only a layout uses are not in the missing-fonts list.
+
 ## 5. What changes for Booth
 
 - Phase A: the editor shows who holds a slide in Decks and does not let two people edit it. The live view, the

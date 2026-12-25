@@ -10,6 +10,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   dressedDeck,
+  withoutFrames,
   drawnMediaIds,
   type FileRef,
   type Font,
@@ -357,7 +358,7 @@ export class Sharing {
     const slides = dressedDeck(p)
       .sections.flatMap((s) => s.slides)
       .filter((s) => !s.hidden && !s.secondOf)
-      .map((s) => sharedSlide(s, l.notes));
+      .map((s) => sharedSlide(withoutFrames(s), l.notes));
     const json = JSON.stringify(slides);
     const files = new Map<string, FileRef | undefined>();
     for (const h of refsIn(json)) files.set(h, undefined);

@@ -190,4 +190,47 @@ describe('Canvas 2D GPU copies wait while a flip is due (close-016 hold)', () =>
     c.copyPending(f, false);
     expect(copied.slice(1).every((t) => t === 'si')).toBe(true);
   });
+
+  it("does not copy the stand-in of a cue whose GO has come while it waits in its slot: the cue's own slide is on its way (S7e)", () => {
+    // Nightly S7e (LibreOffice hub), 7 of 46 CI runs over 183.3 ms: a window opened on a live cue copied its stand-in on
+    // the first frame with no flip due, the uploader's first copy (62-81 ms on 2 pinned CPUs), and the cue's slide, made
+    // meanwhile, waited behind it. The slide replaces the stand-in, so the copy was made for nothing.
+    const c = compositor();
+    const f = inputs();
+    const ls = f.layers[SLIDE]!;
+    const si = { key: 'si:A', kind: SRC_BITMAP, bitmap: bitmap('si') as ImageBitmap };
+    c.adopt(si);
+    ls.putStandIn(si, 9);
+    ls.standInGo = true;
+    c.copyPending(f, false);
+    c.copyPending(f, false);
+    expect(copied, 'no upload while the GO waits for its slide').toEqual([]);
+    // Another picture behind it in the queue is still copied.
+    const other = { key: 'pic:B', kind: SRC_BITMAP, bitmap: bitmap('other') as ImageBitmap };
+    c.adopt(other, true);
+    ls.offer(other);
+    c.copyPending(f, false);
+    expect(copied).toEqual(['other']);
+    // The give-up: the stand-in is shown as it came, and copied once it is on the screen.
+    ls.flipStandIn(0);
+    c.copyPending(f, true);
+    ls.tick(0, 16);
+    expect(ls.liveStack.key).toBe('si:A');
+    expect((ls.liveStack.bitmap as Tagged).tag).toBe('si');
+    c.copyPending(f, false);
+    expect(copied).toEqual(['other', 'si']);
+    expect((ls.liveStack.bitmap as Tagged).tag).toBe('si@gpu');
+  });
+
+  it("copies an armed cue's stand-in in its slot, before its GO (as before)", () => {
+    const c = compositor();
+    const f = inputs();
+    const ls = f.layers[SLIDE]!;
+    const si = { key: 'si:A', kind: SRC_BITMAP, bitmap: bitmap('si') as ImageBitmap };
+    c.adopt(si);
+    ls.putStandIn(si, 9);
+    c.copyPending(f, false);
+    expect(copied).toEqual(['si']);
+    expect((ls.standIn.bitmap as Tagged).tag).toBe('si@gpu');
+  });
 });

@@ -15,8 +15,14 @@ import { artTask } from './pptx/art.ts';
 import { bakeTask } from './pptx/bakeTask.ts';
 import { type ClientSceneTaskInput, clientSceneTask } from './pptx/clientScene.ts';
 import { renderCopyTask } from './pptx/renderCopyTask.ts';
-import { sceneTask } from './pptx/sceneTask.ts';
-import type { ArtTaskInput, BakeTaskInput, RenderCopyTaskInput, SceneTaskInput } from './pptx/shared.ts';
+import { layoutsTask, sceneTask } from './pptx/sceneTask.ts';
+import type {
+  ArtTaskInput,
+  BakeTaskInput,
+  RenderCopyTaskInput,
+  LayoutsTaskInput,
+  SceneTaskInput,
+} from './pptx/shared.ts';
 import {
   type PrerenderKeysTaskInput,
   prerenderKeysTask,
@@ -45,6 +51,8 @@ async function handle(m: Req): Promise<unknown> {
       return eotTask(m.input as { buf: Uint8Array; part: string; contentType?: string });
     case 'pptx-scene':
       return sceneTask(m.input as unknown as SceneTaskInput);
+    case 'pptx-layouts':
+      return layoutsTask(m.input as unknown as LayoutsTaskInput);
     case 'pptx-render-copy':
       return renderCopyTask(m.input as unknown as RenderCopyTaskInput);
     case 'pptx-art':

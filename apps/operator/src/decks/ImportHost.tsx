@@ -4,12 +4,13 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icons.tsx';
 import { useJob } from '../services/jobs.ts';
 import { toast } from '../state/toasts.ts';
-import { ImportJobCard, UploadCard, useDocumentImport } from '../views/library/ImportTab.tsx';
+import { useDocumentImport } from '../views/library/ImportTab.tsx';
+import { DeckImportCard, DeckUploadCard } from './DeckImportCard.tsx';
 import { openDeckFiles } from './download.ts';
 import { useImporting } from './importing.ts';
 import { finishedLine, type ImportedDeck, importReport } from './importReport.ts';
 
-type Started = { id: string; kind: string; title: string };
+type Started = { id: string; title: string };
 
 /** Follows a job as its card does: the hub's announcements, and asking, as one can be missed (the demo makes none). */
 function Follow({ id, onJob }: { id: string; onJob: (job: Job) => void }) {
@@ -30,7 +31,7 @@ export function ImportHost() {
   const [started, setStarted] = useState<Started[]>([]);
   const { uploads, documents } = useDocumentImport(
     { mode: 'native', extendBackgrounds: false },
-    (job: Job, title: string) => setStarted((s) => [{ id: job.id, kind: job.kind, title }, ...s]),
+    (job: Job, title: string) => setStarted((s) => [{ id: job.id, title }, ...s]),
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: each drop is taken once, when it comes
   useEffect(() => {
@@ -62,10 +63,10 @@ export function ImportHost() {
     <>
       {total > 1 && <Summary total={total} report={report} />}
       {uploads.map((u) => (
-        <UploadCard key={u.key} u={u} />
+        <DeckUploadCard key={u.key} u={u} />
       ))}
       {started.map((s) => (
-        <ImportJobCard key={s.id} id={s.id} kind={s.kind} title={s.title} />
+        <DeckImportCard key={s.id} id={s.id} title={s.title} />
       ))}
     </>
   );
@@ -113,18 +114,8 @@ function Summary({
         {report.done.length} of {total} decks are in{slides ? `, ${slides} slides` : ''}
       </b>
       {report.failed.length > 0 && <span>Could not be read: {report.failed.join(', ')}</span>}
-      {look.length > 0 && (
-        <span>
-          Worth a look, some slides were approximated:{' '}
-          {look.map((d) => `${d.title} (${d.approximated})`).join(', ')}
-        </span>
-      )}
-      {report.fonts.length > 0 && (
-        <span>
-          Fonts the files do not bring along: {report.fonts.map((f) => `${f.family} (${f.decks})`).join(', ')}
-          . A close one is used until someone adds them in ordo's Fonts page.
-        </span>
-      )}
+      {look.length > 0 && <span>Worth a look: {look.map((d) => d.title).join(', ')}</span>}
+      {report.fonts.length > 0 && <span>Some fonts were swapped for similar ones.</span>}
     </div>
   );
 }

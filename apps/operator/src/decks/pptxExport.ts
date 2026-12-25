@@ -1,4 +1,11 @@
-import { dressedSlide, type Media, type Presentation, SLIDE_LINK, slideWords } from '@ordo/domain';
+import {
+  dressedSlide,
+  type Media,
+  type Presentation,
+  SLIDE_LINK,
+  slideWords,
+  withoutFrames,
+} from '@ordo/domain';
 import { type LinkArea, linkAreas } from '../lib/linkAreas.ts';
 import { writeZip } from '../lib/zip.ts';
 import { place, type PptxPart, pptxFile, type Rel, xmlText } from './pptxFile.ts';
@@ -58,7 +65,7 @@ export async function deckToPptx(
   const list = shownSlides(p);
   const slides: PptxSlide[] = [];
   for (const s of list) {
-    const shown = dressedSlide(p, s);
+    const shown = withoutFrames(dressedSlide(p, s));
     slides.push({
       id: s.id,
       picture: await drawSlide(shown, p, media),
