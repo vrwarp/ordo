@@ -1,4 +1,4 @@
-gf12d: journalPut does not lower a same-millisecond removal mark, so a draft written in the millisecond its key was removed (opening a deck, then editing) is dropped on reload. Red: the same-millisecond unit test.
+gf12d: journalPut does not lower a same-millisecond removal mark, so a draft written in the millisecond its key was removed (saved, then typed again) is dropped on reload. Red: the same-millisecond unit test.
 Run: pnpm mutate gf12d -- npx vitest run apps/operator/test/unsavedDrafts.test.ts
 Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a draft written in the same millisecond as its removal is kept after a reload
 

@@ -473,8 +473,12 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
   it('a draft written in the same millisecond as its removal is kept after a reload', async () => {
     const p1 = useLibrary.getState().data.presentations[0]!;
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const put = () =>
+      journalPut('pres:p1', { kind: 'presentation', id: 'p1', base: p1, draft: p1, updatedAt: Date.now() });
+    // A page removes only what it wrote.
+    put();
     journalRemove('pres:p1');
-    journalPut('pres:p1', { kind: 'presentation', id: 'p1', base: p1, draft: p1, updatedAt: Date.now() });
+    put();
     await journalFlushNow();
     now.mockRestore();
     setDraftJournalBackendForTests(journal, marks);
