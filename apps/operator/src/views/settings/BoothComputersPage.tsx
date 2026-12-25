@@ -44,7 +44,7 @@ export function retireQuestion(name: string, here: boolean): { title: string; te
   const live = serviceRuns();
   return { ...retireWords(name, { here, live }), yes: live ? 'Retire it now' : 'Retire' };
 }
-const seenWords = (iso: string) =>
+export const seenWords = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
     day: 'numeric',
     month: 'short',
@@ -208,7 +208,9 @@ export function BoothList(props: {
                     this one
                   </span>
                 )}
-                {r.by && <div className="muted small">Set up by {r.by}</div>}
+                {(r.by || r.byPin) && (
+                  <div className="muted small">Set up {r.by ? `by ${r.by}` : 'with the PIN'}</div>
+                )}
               </td>
               <td>{r.pin ? 'With the PIN' : <span className="tag amber">Without a PIN</span>}</td>
               <td>{lockWords(r.lockAfterMin)}</td>

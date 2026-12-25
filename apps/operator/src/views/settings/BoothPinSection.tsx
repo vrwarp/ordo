@@ -1,11 +1,12 @@
 import { api } from '@ordo/client';
-import { ACCOUNT_ROUTES, type BoothPinRes, type BoothPinRules } from '@ordo/protocol';
+import { ACCOUNT_ROUTES, type BoothComputerRow, type BoothPinRes, type BoothPinRules } from '@ordo/protocol';
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useSession } from '../../state/session.ts';
 import { toast, whyNot } from '../../state/toasts.ts';
 import { copyText } from '../auth/links.ts';
+import { seenWords } from './BoothComputersPage.tsx';
 
 /** The two switches of the hub as the one question an admin has: where does the booth PIN open Booth? */
 type Where = 'anywhere' | 'church' | 'booths';
@@ -29,6 +30,24 @@ const WHERE: readonly { value: Where; label: string; hint: string }[] = [
   },
   { value: 'booths', label: 'On booth computers only', hint: 'Nowhere else, also not at church.' },
 ];
+
+/**
+ * What to ask before the PIN counts in fewer places, or undefined. A booth computer keeps opening with the PIN wherever it is, so
+ * one that somebody set up who only knew the PIN would stay a way in: the admin looks whether they know it.
+ */
+export function strangersQuestion(
+  rows: readonly BoothComputerRow[],
+): { title: string; text: string } | undefined {
+  const byPin = rows.filter((r) => r.byPin);
+  if (!byPin.length) return undefined;
+  const lines = byPin.map((r) =>
+    r.lastSeen ? `${r.name}, last opened ${seenWords(r.lastSeen)}` : `${r.name}, not opened yet`,
+  );
+  return {
+    title: byPin.length === 1 ? 'Do you know this booth computer?' : 'Do you know these booth computers?',
+    text: `${byPin.length === 1 ? 'It was' : 'They were'} set up with only the PIN, and will still open with it, wherever ${byPin.length === 1 ? 'it is' : 'they are'}:\n\n${lines.join('\n')}\n\nRetire a computer that is not the church’s under Booth computers.`,
+  };
+}
 
 /** Settings → PINs, with accounts: where the booth PIN works, and how this visit looks to the hub (design/32 §5). */
 export function BoothPinSection() {
@@ -71,6 +90,10 @@ export function BoothPinSection() {
       return;
     setSaving(to);
     try {
+      if (WHERE.findIndex((w) => w.value === to) > WHERE.findIndex((w) => w.value === whereOf(res))) {
+        const ask = strangersQuestion(await api<BoothComputerRow[]>(ACCOUNT_ROUTES.boothComputers));
+        if (ask && !(await confirmDialog(ask.title, ask.text, 'I know them, save'))) return;
+      }
       setRes(await api<BoothPinRes>(ACCOUNT_ROUTES.boothPin, { method: 'PUT', json: RULES[to] }));
       toast('Saved', 'ok');
     } catch (e) {

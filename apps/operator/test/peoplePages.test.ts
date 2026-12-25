@@ -36,7 +36,9 @@ const { BackupsPage } = await import('../src/views/settings/BackupsPage.tsx');
 const { BoothList, lockWords, retireQuestion, retireWords } = await import(
   '../src/views/settings/BoothComputersPage.tsx'
 );
-const { BoothPinRulesView, whereOf } = await import('../src/views/settings/BoothPinSection.tsx');
+const { BoothPinRulesView, strangersQuestion, whereOf } = await import(
+  '../src/views/settings/BoothPinSection.tsx'
+);
 const { pinChangedAccounts, PinsPage } = await import('../src/views/settings/PinsPage.tsx');
 const { SettingsView, settingsPages } = await import('../src/views/settings/SettingsView.tsx');
 const { BOOTH_PIN, PEOPLE_PAGES } = await import('../src/views/settings/peopleChunk.ts');
@@ -386,6 +388,26 @@ describe('Settings → Booth computers', () => {
 
   it('marks one that opens without a PIN', () => {
     expect(draw(true, [{ ...booth, pin: false }])).toContain('Without a PIN');
+  });
+
+  it('says who set one up, or that it took only the PIN', () => {
+    expect(draw(true, [{ ...booth, by: 'Ruth' }])).toContain('Set up by Ruth');
+    expect(draw(true, [{ ...booth, byPin: true }])).toContain('Set up with the PIN');
+    expect(draw(true, [booth])).not.toContain('Set up');
+  });
+
+  it('asks whether the ones set up with the PIN are known before the PIN counts in fewer places', () => {
+    expect(strangersQuestion([booth, { ...booth, by: 'Ruth' }])).toBeUndefined();
+    const one = strangersQuestion([booth, { ...booth, name: 'Laptop', byPin: true }]);
+    expect(one?.title).toBe('Do you know this booth computer?');
+    expect(one?.text).toContain('Laptop, not opened yet');
+    expect(one?.text).not.toContain('Booth PC');
+    const two = strangersQuestion([
+      { ...booth, byPin: true, lastSeen: '2027-03-07T10:00:00.000Z' },
+      { ...booth, name: 'Laptop', byPin: true },
+    ]);
+    expect(two?.title).toBe('Do you know these booth computers?');
+    expect(two?.text).toContain('Booth PC, last opened ');
   });
 
   it('retiring one during a service is asked with what it does to the service', () => {
