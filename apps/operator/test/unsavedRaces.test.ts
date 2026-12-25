@@ -604,6 +604,10 @@ describe('the journal', () => {
       getItem: (k: string) => marks.get(k) ?? null,
       setItem: (k: string, v: string) => void marks.set(k, v),
       removeItem: (k: string) => void marks.delete(k),
+      key: (i: number) => [...marks.keys()][i] ?? null,
+      get length() {
+        return marks.size;
+      },
     };
     const typed = (title: string) => {
       const d = deck();
@@ -657,6 +661,20 @@ describe('the journal', () => {
       expect([...marks.keys()]).toEqual([]);
     });
 
+    it('of two tabs that close together: each one’s own', async () => {
+      typed('First tab');
+      journalLeaving();
+      gone();
+      const d = deck({ id: 'd2' });
+      const draft = { ...d, title: 'Second tab' };
+      journalPut('pres:d2', { kind: 'presentation', id: 'd2', base: d, draft, updatedAt: Date.now() });
+      journalLeaving();
+      expect([...marks.keys()].filter((k) => k.startsWith('ordo-drafts-last#'))).toHaveLength(2);
+      journal.data.clear();
+      gone();
+      expect((await titles()).sort()).toEqual(['First tab', 'Second tab']);
+    });
+
     it('nothing when the page leaves because someone signs out', () => {
       typed('Private');
       markBypassBeforeUnload(true);
@@ -667,16 +685,47 @@ describe('the journal', () => {
     it('is not put over something newer of the same page', async () => {
       typed('Older');
       journalLeaving();
-      const last = marks.get('ordo-drafts-last') ?? '';
+      const [at, last] = [...marks].find(([k]) => k.startsWith('ordo-drafts-last#'))!;
       expect(last).toContain('Older');
       await journalFlushNow();
       await new Promise((r) => setTimeout(r, 2));
       typed('Newer');
       await journalFlushNow();
-      marks.set('ordo-drafts-last', last);
+      marks.set(at, last);
       gone();
       expect(await titles()).toEqual(['Newer']);
     });
+  });
+
+  it('two tabs that write at once lose nothing', async () => {
+    let turn: Promise<unknown> = Promise.resolve();
+    vi.stubGlobal('navigator', {
+      locks: {
+        query: async () => ({ held: [] }),
+        request: (name: string, ...rest: unknown[]) => {
+          const fn = rest.at(-1) as () => Promise<void>;
+          if (name !== 'ordo-journal') return fn();
+          const mine = turn.then(fn);
+          turn = mine.catch(() => undefined);
+          return mine;
+        },
+      },
+    });
+    const slow: DraftStoreBackend = {
+      get: async (k) => (await new Promise((r) => setTimeout(r, 3)), journal.get(k)),
+      set: async (k, v) => (await new Promise((r) => setTimeout(r, 3)), journal.set(k, v)),
+    };
+    const tabs = [];
+    for (const id of ['d1', 'd2']) {
+      vi.resetModules();
+      const tab = await import('../src/state/draftJournal.ts');
+      tab.setDraftJournalBackendForTests(slow);
+      const d = deck({ id });
+      tab.journalPut(`pres:${id}`, { kind: 'presentation', id, base: d, draft: d, updatedAt: 1 });
+      tabs.push(tab);
+    }
+    await Promise.all(tabs.map((t) => t.journalFlushNow()));
+    expect(await tabs[0]!.journalReadAll()).toHaveLength(2);
   });
 
   it('says what nobody works on, this page’s own included', async () => {

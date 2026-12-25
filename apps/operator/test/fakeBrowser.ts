@@ -40,6 +40,10 @@ export const web = () => {
     getItem: (k: string) => m.get(k) ?? null,
     setItem: (k: string, v: string) => void m.set(k, v),
     removeItem: (k: string) => void m.delete(k),
+    key: (i: number) => [...m.keys()][i] ?? null,
+    get length() {
+      return m.size;
+    },
   };
 };
 /** The browser's locks: `closed` takes those of every tab, as closing them does. */

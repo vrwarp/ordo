@@ -5,11 +5,14 @@ import { thisIsPhone } from '../lib/layout.ts';
 import { personHeader } from '../lib/personHeader.ts';
 import {
   boothInUse,
+  boothLater,
+  boothOwed,
   copiesWait,
   type Forget,
   forgetCopies,
   isEnded,
   signedInAs,
+  tellShows,
   willForget,
 } from './copies.ts';
 import { journalClearAll, journalFlushNow, markBypassBeforeUnload, setDraftScope } from './draftJournal.ts';
@@ -268,6 +271,8 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
     }
     if (me.person) forgetKeepChoice();
     const was = useSession.getState();
+    if (app === 'decks' && role && !me.person && !(was.me && roleOf(was.me))) tellTabs({ t: 'who?' });
+    if (app === 'booth' && !role && !running && !isBoothPage(me) && boothOwed()) void forgetOwedBooth();
     // Nothing is new: nothing on the page is drawn again.
     if (was.status === 'ready' && !was.error && JSON.stringify(was.me) === JSON.stringify(me)) return true;
     useSession.setState({
@@ -349,6 +354,14 @@ function lastSignedIn(): { role: 'operate' | 'edit'; person?: LastPerson } | und
   return { role, person };
 }
 
+/** Booth's copies waited for a service to end (`boothLater`), and no tab runs one now. */
+async function forgetOwedBooth(): Promise<void> {
+  if ((await serviceElsewhere()) || running || stored(LAST_ROLE) !== null) return;
+  // Written down again as something to do now, which is finished even when this page is closed.
+  boothInUse();
+  await forgetCopies(copiesOf('')).catch(() => undefined);
+}
+
 /** The core that runs in this page (services/controller.ts), if any. */
 type Running = {
   /** Whose copies it keeps (`scopeOf`). */
@@ -413,6 +426,7 @@ async function leavePage(forget: Forget | undefined): Promise<void> {
   leaving = true;
   // Before anything is waited for: a page that is closed meanwhile leaves the rest to the next one.
   if (forget) willForget(forget);
+  if (forget?.scope) tellShows({ who: forget.scope });
   const kept = forget ? undefined : journalFlushNow();
   if (typeof document !== 'undefined') document.documentElement.style.visibility = 'hidden';
   markBypassBeforeUnload(true);
@@ -422,7 +436,7 @@ async function leavePage(forget: Forget | undefined): Promise<void> {
   const serviceRuns = core?.stop().serviceRuns;
   await limited(kept);
   // A service that goes on after the next sign-in, as ever: Booth's copies stay until it has ended.
-  if (forget?.service && serviceRuns) boothInUse();
+  if (forget?.service && serviceRuns) boothLater();
   else if (forget) {
     // The address of a deck of theirs says nothing to whoever comes next.
     location.hash = HOME[app];
@@ -452,6 +466,8 @@ export type TabMsg =
   | ({ t: 'out' } & SignedOut)
   /** The booth computer was locked, or signed out: its pages are covered (services/lock.ts). */
   | { t: 'lock'; at: number }
+  /** Somebody signed in with a PIN, which is written down nowhere: ask who is here. */
+  | { t: 'who?' }
   /** Whether a service runs in another tab, and that it does. */
   | { t: 'service?' }
   | { t: 'service' };
@@ -511,7 +527,9 @@ export function watchOtherTabs(): () => void {
   };
   const off = onTabs((m) => {
     if (m.t === 'out') look(m, Date.now() - m.at < JUST_NOW_MS);
-    else if (m.t === 'service?' && running?.serviceRuns?.()) tellTabs({ t: 'service' });
+    else if (m.t === 'who?') {
+      if (app === 'decks' && useSession.getState().status !== 'loading') void refreshSession();
+    } else if (m.t === 'service?' && running?.serviceRuns?.()) tellTabs({ t: 'service' });
   });
   const onStorage = (e: StorageEvent) => {
     if (e.key === SIGNED_OUT[app] || e.key === LAST_PERSON) look();
@@ -581,9 +599,9 @@ export async function endSession(wait = false): Promise<boolean> {
  * Someone signed out here while the hub did not answer. Their sign-in is a cookie no script can remove, so the hub ends
  * it now; until it answers this page is as if the hub were away, or the next person would find them signed in.
  */
-async function finishSignOut(): Promise<void> {
+export async function finishSignOut(): Promise<void> {
   if (!stored(SIGN_OUT)) return;
-  if (!(await endSession())) throw new Error('signed out, but the hub does not know yet');
+  if (!(await endSession())) throw new TypeError('signed out, but the hub does not know yet');
   store(SIGN_OUT, undefined);
 }
 
@@ -614,6 +632,7 @@ export async function logout(): Promise<void> {
   const forgets = signOutForgets();
   let forget = forgets && !(app === 'booth' && running?.serviceRuns?.()) ? copiesOf(scope) : undefined;
   if (forget) willForget(forget);
+  else if (forgets) boothLater();
   if (accounts) {
     store(SIGN_OUT, '1');
     nobodyHere();
@@ -626,7 +645,7 @@ export async function logout(): Promise<void> {
   }
   const told = endSession(!accounts);
   if (forget && app === 'booth' && (await serviceElsewhere())) {
-    boothInUse();
+    boothLater();
     forget = undefined;
   }
   // Not those of the booth computer, which are covered.

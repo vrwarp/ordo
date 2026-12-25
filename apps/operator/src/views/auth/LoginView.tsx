@@ -16,6 +16,7 @@ import { serviceRuns } from '../../lib/venueLive.ts';
 import {
   hubGrants,
   readResignFlag,
+  finishSignOut,
   refreshSession,
   thisApp,
   useSession,
@@ -112,6 +113,7 @@ function BoothComputerLogin(props: {
     setBusy(true);
     setErr(undefined);
     try {
+      await finishSignOut();
       await api(ACCOUNT_ROUTES.booth, { method: 'POST', json: props.phone ? { cap: 'light' } : {} });
       await refreshSession();
     } catch (e) {
@@ -186,6 +188,8 @@ function RegularLoginView({
     setBusy(true);
     setErr(undefined);
     try {
+      // Of whoever left while the hub was away: afterwards it would end this one.
+      await finishSignOut();
       const req: AuthPinReq = { pin, remember };
       await api<AuthPinRes>(ROUTES.pin, { method: 'POST', json: req });
       await refreshSession();

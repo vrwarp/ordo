@@ -45,6 +45,26 @@ export function tellOpener(action: string, link?: string): void {
   }
 }
 
+/** Whether what Decks says to all windows of shows is for this one: `who` opened it, or nobody in particular (a PIN). */
+export function showEnds(m: unknown, id: string, who: string): boolean {
+  if (!m || typeof m !== 'object') return false;
+  const d = m as { id?: unknown; who?: unknown; notWho?: unknown };
+  if (d.id !== undefined) return d.id === id;
+  if (!who) return false;
+  return d.who === who || (typeof d.notWho === 'string' && d.notWho !== who);
+}
+
+/** Closes this window when its show ends, also when the page that opened it is gone. */
+export function closeWithShow(id: string, who: string): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  new BroadcastChannel('ordo-show-window').onmessage = (e) => {
+    if (!showEnds(e.data, id, who)) return;
+    // Should the browser not close it, nothing is left to see.
+    document.body.style.visibility = 'hidden';
+    window.close();
+  };
+}
+
 type LinkArea = { x: number; y: number; w: number; h: number; link: string };
 
 /**

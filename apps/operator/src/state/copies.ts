@@ -1,6 +1,6 @@
 import { JsonStore } from '@ordo/cache';
 import { PERSONAL_KEYS, scoped, SHOW_DECK_KEY, SHOW_STATE_KEY } from '../core/storeKeys.ts';
-import { draftStoreNames } from './draftJournal.ts';
+import { draftStoreNames, forgetLastWords } from './draftJournal.ts';
 
 /**
  * What ordo keeps on this computer for someone (design/32 §3.3, §6), and forgetting it when they sign out: the next
@@ -55,8 +55,34 @@ const same = (a: Forget, b: Forget) =>
 export const willForget = (what: Forget): void =>
   store(PENDING, [...read().filter((f) => !same(f, what)), what]);
 
+/** Booth's copies stay for a service that goes on after "Sign out"; they go once it is over and nobody has signed in. */
+const LATER = 'ordo.op.forgetBooth';
+export const boothLater = (): void => {
+  dropBooth();
+  try {
+    localStorage.setItem(LATER, '1');
+  } catch {
+    /* nothing can be written down */
+  }
+};
+export const boothOwed = (): boolean => {
+  try {
+    return localStorage.getItem(LATER) !== null;
+  } catch {
+    return false;
+  }
+};
+
 /** Booth's copies are in use, by whoever has signed in since or by a service that goes on: they stay. */
 export function boothInUse(): void {
+  try {
+    localStorage.removeItem(LATER);
+  } catch {
+    /* nothing was written down */
+  }
+  dropBooth();
+}
+function dropBooth(): void {
   if (read().some((f) => f.service))
     store(
       PENDING,
@@ -125,6 +151,7 @@ export async function copiesWait(scope: string, now: boolean): Promise<void> {
  */
 export async function signedInAs(scope: string, opens: boolean, starts: boolean): Promise<void> {
   if (opens) {
+    tellShows({ notWho: scope });
     store(
       WAITING,
       waiting().filter((w) => w.scope !== scope),
@@ -215,6 +242,26 @@ function holdMarked(): void {
   }
 }
 
+/**
+ * The windows with the slides hear this themselves (apps/output show-mode.ts): the tab that opened one may be closed, or
+ * have lost hold of it. `who`: the shows of this person; `notWho`: those of anybody else, but not one that a PIN began.
+ */
+export function tellShows(m: { id: string } | { who: string } | { notWho: string }): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const ch = new BroadcastChannel('ordo-show-window');
+  ch.postMessage(m);
+  ch.close();
+}
+
+/** Whether the page before a reload ran a person's show that has not ended: its slides are still up. */
+export function showGoesOn(): boolean {
+  try {
+    return !!(JSON.parse(sessionStorage.getItem(SHOW_MARK) ?? 'null') as { scope?: string } | null)?.scope;
+  } catch {
+    return false;
+  }
+}
+
 /** The show is over and its window gone. Done when the other tabs see it so too. */
 export async function letShowGo(id: string): Promise<void> {
   ended.add(id);
@@ -266,7 +313,7 @@ async function clear(f: Forget): Promise<Forget | undefined> {
   if (!f.keepDrafts && !f.onlyShow) {
     const drafts = draftStoreNames(f.scope);
     localStorage.removeItem(drafts.marks);
-    localStorage.removeItem(drafts.last);
+    forgetLastWords(f.scope);
     await dropDatabase(drafts.db);
     if (f.scope) localStorage.removeItem(scoped(WORDS, f.scope));
     // Which upload was half done (services/upload.ts): its hub session ended with the sign-in.

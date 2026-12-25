@@ -3,7 +3,7 @@ import { newId, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
 import type { LinkArea } from '../lib/linkAreas.ts';
 import { type ScreenInfo, simulatedWindowFeatures, windowFeatures } from '../lib/screens.ts';
-import { forgetShow, holdShow, letShowGo, SHOW_MARK, showOver } from '../state/copies.ts';
+import { forgetShow, holdShow, letShowGo, SHOW_MARK, showOver, tellShows } from '../state/copies.ts';
 import { useLive } from '../state/live.ts';
 import { pageScope, setShowEnd } from '../state/session.ts';
 import type { Controller } from './controller.ts';
@@ -83,7 +83,7 @@ export const hasOtherScreen = (): boolean =>
 function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window | null {
   const here = screens[0]!;
   const target = where === 'other' ? (screens[1] ?? here) : here;
-  const url = `${showWindowUrl(id)}&where=${where}`;
+  const url = `${showWindowUrl(id)}&where=${where}&who=${encodeURIComponent(pageScope())}`;
   return window.open(
     url,
     `ordo-out-${id}`,
@@ -197,6 +197,7 @@ export function endShow(ctl: Controller): void {
   win?.close();
   audience = undefined;
   if (was) {
+    tellShows({ id: was.id });
     over = gone(win).then(() => letShowGo(was.id));
     void forgetWindow(was, over);
   }

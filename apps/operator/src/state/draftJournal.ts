@@ -69,7 +69,8 @@ const AT_LATEST_MS = 2000;
 
 export type DraftStoreBackend = Pick<JsonStore, 'get' | 'set'>;
 /** A synchronous store (localStorage) for removal marks. */
-export type RemovalMarkStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type RemovalMarkStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> &
+  Partial<Pick<Storage, 'key' | 'length'>>;
 
 /**
  * Removal marks: `journalRemove` (after Save or Discard) records the key and the time in a synchronous store
@@ -82,7 +83,8 @@ const MARKS_KEY = 'ordo-drafts-removed';
 const JOURNAL = 'ordo-drafts';
 /**
  * What was typed in the last moment before the page went, in the same synchronous store: IndexedDB gets nothing any more
- * then (`journalLeaving`). Taken into the journal by whoever reads it next.
+ * then (`journalLeaving`). Taken into the journal by whoever reads it next. Each page load has a record of its own
+ * (`<key>#<page>`): the tabs of a window that is closed write in the same moment.
  */
 const LAST_KEY = 'ordo-drafts-last';
 /** Whose drafts these are (design/32 §6): a person in Decks, or nobody in particular (Booth, and PINs). */
@@ -156,11 +158,14 @@ export function setDraftScope(
 }
 
 /** The journal's database and mark of one person, for signing out (state/copies.ts). */
-export const draftStoreNames = (s: string): { db: string; marks: string; last: string } => ({
+export const draftStoreNames = (s: string): { db: string; marks: string } => ({
   db: scoped(JOURNAL, s),
   marks: scoped(MARKS_KEY, s),
-  last: scoped(LAST_KEY, s),
 });
+/** Their last words before a page went (`journalLeaving`), with the rest. */
+export function forgetLastWords(s: string): void {
+  for (const k of lastKeys(scoped(LAST_KEY, s))) marks?.removeItem(k);
+}
 
 function readMarks(key = marksKey()): Record<string, number> {
   try {
@@ -209,6 +214,35 @@ export function shouldBypassBeforeUnload(): boolean {
 async function readIndex(): Promise<Set<string>> {
   const v = await store.get<unknown>(INDEX_KEY);
   return new Set(Array.isArray(v) ? v.filter((k) => typeof k === 'string') : []);
+}
+
+/**
+ * The index and the owners are read, changed and written: one tab at a time. A tab the browser has frozen may hold the lock,
+ * and nobody waits for that one longer than a moment.
+ */
+const COMMIT_LOCK = 'ordo-journal';
+const COMMIT_WAIT_MS = 2000;
+async function oneAtATime(fn: () => Promise<void>): Promise<void> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks) return fn();
+  let began = false;
+  const run = () => {
+    began = true;
+    return fn();
+  };
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), COMMIT_WAIT_MS);
+  try {
+    await locks.request(COMMIT_LOCK, { signal: stop.signal }, () => {
+      clearTimeout(timer);
+      return run();
+    });
+  } catch (e) {
+    if (began) throw e;
+    await run();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Write what is queued: new entries first, then the index, then what goes, so that nothing is ever in neither. */
@@ -266,12 +300,13 @@ function enqueueCommit(): Promise<void> {
   const last = lastKey();
   chain = chain.then(async () => {
     try {
-      await commit(batch.map(([, o]) => o));
+      await oneAtATime(() => commit(batch.map(([, o]) => o)));
       clearMarks(removed, at);
-      const kept = readLast(last);
-      if (batch.some(([slot]) => kept[slot])) {
+      for (const by of new Set(batch.map(([, o]) => o.page))) {
+        const kept = readLast(`${last}#${by}`);
+        if (!batch.some(([slot]) => kept[slot])) continue;
         for (const [slot] of batch) delete kept[slot];
-        writeLast(kept, last);
+        writeLast(kept, `${last}#${by}`);
       }
     } catch {
       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
@@ -283,7 +318,12 @@ function enqueueCommit(): Promise<void> {
 
 // ---- the last moment ----
 
-function readLast(key = lastKey()): Record<string, Op> {
+function lastKeys(base: string): string[] {
+  const all = Array.from({ length: marks?.length ?? 0 }, (_, i) => marks?.key?.(i));
+  return all.filter((k): k is string => !!k?.startsWith(`${base}#`));
+}
+const ownLast = () => `${lastKey()}#${page}`;
+function readLast(key: string): Record<string, Op> {
   try {
     const v: unknown = JSON.parse(marks?.getItem(key) ?? '{}');
     return v && typeof v === 'object' ? (v as Record<string, Op>) : {};
@@ -291,7 +331,7 @@ function readLast(key = lastKey()): Record<string, Op> {
     return {};
   }
 }
-function writeLast(m: Record<string, Op>, key = lastKey()): boolean {
+function writeLast(m: Record<string, Op>, key: string): boolean {
   try {
     if (Object.keys(m).length) marks?.setItem(key, JSON.stringify(m));
     else marks?.removeItem(key);
@@ -306,14 +346,14 @@ function writeLast(m: Record<string, Op>, key = lastKey()): boolean {
 export function journalLeaving(): void {
   // Someone signs out, or the page starts again by itself: nothing of it is to stay, or all of it is written already.
   if (!bypassUnload) {
-    const kept = readLast();
+    const kept = readLast(ownLast());
     const late = [...writing, ...pending].filter(([, o]) => o.entry);
     for (const [slot, o] of late) kept[slot] = o;
-    if (late.length && !writeLast(kept)) {
+    if (late.length && !writeLast(kept, ownLast())) {
       // The words before what only says whose a save was.
       for (const [slot, o] of late)
         if (o.entry && 'sent' in o.entry) kept[slot] = { ...o, entry: { ...o.entry, sent: undefined } };
-      writeLast(kept);
+      writeLast(kept, ownLast());
     }
   }
   void journalFlushNow();
@@ -321,7 +361,9 @@ export function journalLeaving(): void {
 
 /** Takes what `journalLeaving` kept into the journal, unless something newer of that page is there. */
 function takeLast(): void {
-  const kept = Object.entries(readLast()).filter(([slot]) => !pending.has(slot) && !writing.has(slot));
+  const kept = lastKeys(lastKey())
+    .flatMap((k) => Object.entries(readLast(k)))
+    .filter(([slot]) => !pending.has(slot) && !writing.has(slot));
   for (const [slot, o] of kept)
     if (o?.entry && typeof o.key === 'string' && typeof o.page === 'string') pending.set(slot, o);
 }
@@ -466,13 +508,15 @@ export async function journalClearAll(): Promise<void> {
   timer = undefined;
   pending.clear();
   mine.clear();
-  writeLast({});
+  forgetLastWords(scope);
   chain = chain.then(async () => {
     try {
-      const oldKeys = await readIndex();
-      await store.set(INDEX_KEY, []);
-      await store.set(OWNERS_KEY, {});
-      for (const k of oldKeys) await store.set(k, null);
+      await oneAtATime(async () => {
+        const oldKeys = await readIndex();
+        await store.set(INDEX_KEY, []);
+        await store.set(OWNERS_KEY, {});
+        for (const k of oldKeys) await store.set(k, null);
+      });
       writeMarks({});
     } catch {
       /* ignore */

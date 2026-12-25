@@ -293,15 +293,15 @@ describe('sign out', () => {
       expect(sure.mock.calls).toEqual([PRESENTING, PRESENTING]);
       expect(logout).not.toHaveBeenCalled();
     });
-    it('no show, or one that a PIN began: no question', async () => {
+    it('no show here: no question; one that a PIN began in this page: asked too', async () => {
       labels = [];
       vi.stubGlobal('navigator', { locks: { query: async () => ({ held: [{ name: 'ordo-show-ben' }] }) } });
       await guardedLogout();
       app.scope = '';
       app.show = true;
-      await guardedLogout();
       expect(sure).not.toHaveBeenCalled();
-      expect(logout).toHaveBeenCalledTimes(2);
+      await guardedLogout();
+      expect(sure).toHaveBeenCalledTimes(1);
     });
     it('a page that has said what is lost is not asked again: its card lies over every question', async () => {
       app.show = true;

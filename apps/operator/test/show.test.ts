@@ -14,6 +14,7 @@ const forgotten = vi.hoisted(() => ({ ids: [] as string[], closed: [] as boolean
 const known = vi.hoisted(() => ({ now: new Map<string, string>(), log: [] as string[] }));
 vi.mock('../src/state/copies.ts', () => ({
   SHOW_MARK: 'ordo.show',
+  tellShows: () => undefined,
   forgetShow: async (id: string) => {
     forgotten.ids.push(id);
     forgotten.closed.push(audience.closed);

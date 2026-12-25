@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { DemoPeople } from '../../components/DemoPeople.tsx';
 import { type MessageKey, t } from '../../i18n/index.ts';
-import { showsRunning } from '../../state/copies.ts';
+import { showGoesOn, showsRunning } from '../../state/copies.ts';
 import { journalReadAll, setDraftScope } from '../../state/draftJournal.ts';
 import {
   type LastPerson,
@@ -266,8 +266,10 @@ function Pin(p: SignInProps & { me: AuthMeRes; onBack: () => void }) {
 }
 
 function Main(p: SignInProps & { me: AuthMeRes; ended?: LastPerson; onPin: () => void }) {
-  const { me, over, phone } = p;
+  const { me, phone } = p;
   const app = thisApp();
+  // Loaded again while its slides are still up: going to Google in this tab would lose hold of them.
+  const [over] = useState(() => p.over || (app === 'decks' && showGoesOn()));
   const google = !!me.accounts?.google;
   const pinHere = !!me.accounts?.pinHere;
   const [keep, setKeep] = useKeep();
