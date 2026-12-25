@@ -1656,6 +1656,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     configured: bible.configured(),
     ...(await bible.translations()),
   }));
+  route('GET', '/bible/credits', 'edit', 'light', () => bible.credits());
   route('GET', '/bible/passage', 'edit', 'light', async (req) => {
     const q = validate(
       z.object({ translation: z.string().max(20), ref: z.string().max(100) }).strict(),

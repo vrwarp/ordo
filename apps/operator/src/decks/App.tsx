@@ -24,6 +24,7 @@ import { capOf, logout, refreshSession, useSession } from '../state/session.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { LoginView } from '../views/auth/LoginView.tsx';
 import { copyDeck, newDeck, removeDeck } from './actions.ts';
+import { checkBibleOn, useBibleOn } from './bibleOn.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
 import { useImporting } from './importing.ts';
@@ -35,6 +36,7 @@ const EditorView = lazy(() =>
   import('../views/editor/EditorView.tsx').then((m) => ({ default: m.EditorView })),
 );
 const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
+const CopyrightPage = lazy(() => import('./CopyrightPage.tsx').then((m) => ({ default: m.CopyrightPage })));
 const ImportHost = lazy(() => import('./ImportHost.tsx').then((m) => ({ default: m.ImportHost })));
 const PrintPage = lazy(() => import('./PrintPage.tsx').then((m) => ({ default: m.PrintPage })));
 const PresenterView = lazy(() => import('./PresenterView.tsx').then((m) => ({ default: m.PresenterView })));
@@ -105,6 +107,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   const [timedOut, setTimedOut] = useState(false);
   const [q, setQ] = useState('');
   const cap = useSession((s) => capOf(s.me));
+  const bible = useBibleOn((s) => s.on);
   const phone = thisIsPhone() || cap !== 'full';
   useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), 3000);
@@ -128,6 +131,9 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   }, [signedOut]);
   // Which decks the service at the church locks (GET /live/summary).
   useEffect(() => (signedOut ? undefined : watchVenueLive('edit')), [signedOut]);
+  useEffect(() => {
+    if (!signedOut) void checkBibleOn();
+  }, [signedOut]);
   useEffect(() => syncFonts(fonts), [fonts]);
   useEffect(() => thumbs.warm(), []);
   useEffect(() => {
@@ -146,9 +152,12 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
         { label: 'New deck', onSelect: () => void newDeck('blank', p.folderId) },
         { label: 'Import a deck…', onSelect: () => void (location.hash = '#/import') },
         { label: 'Make a copy', onSelect: () => void copyDeck(p) },
+        ...(bible
+          ? [{ label: 'Bible copyright', onSelect: () => void (location.hash = '#/copyright') }]
+          : []),
       ],
     }),
-    [],
+    [bible],
   );
 
   let body: ReactNode;
@@ -171,6 +180,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     );
   else if (route.name === 'edit') body = <EditorView key={route.id} id={route.id} />;
   else if (route.name === 'import') body = <ImportPage />;
+  else if (route.name === 'copyright') body = <CopyrightPage />;
   else if (route.name === 'print') body = <PrintPage key={route.id} id={route.id} />;
   else if (route.name === 'present') body = <PresenterView id={route.id} />;
   else body = <Home phone={phone} q={q} />;
@@ -260,7 +270,7 @@ function TopBar({
       {demo && <DemoDialog onClose={() => setDemo(false)} />}
       {route.name === 'import' ? (
         <span className="muted">Import</span>
-      ) : (
+      ) : route.name === 'copyright' ? null : (
         <input
           type="search"
           className="decks-search"

@@ -12,6 +12,7 @@ import { stillHash, useThumb } from '../services/thumbs.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { copyDeck, newDeck, patchDeck, removeDeck, restoreDeck } from './actions.ts';
+import { useBibleOn } from './bibleOn.ts';
 import { ago, coverSlide, listDecks, slideCount } from './deckList.ts';
 import { downloadItems } from './download.ts';
 import { startPresenting } from './PresentDialog.tsx';
@@ -196,6 +197,7 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
     setArchive(false);
     useFolder.setState({ id });
   };
+  const bible = useBibleOn((s) => s.on);
   const serviceLive = useVenueLive((s) => !!s.live);
   const dropping = useFileDrop(phone ? undefined : (files) => importFiles(files, folder));
   const [shown, setShown] = useState(PAGE);
@@ -290,6 +292,11 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
           <button type="button" className="decks-more" onClick={() => setShown((n) => n + PAGE)}>
             Show more ({decks.length - shown} left)
           </button>
+        )}
+        {bible && (
+          <a className="decks-legal" href="#/copyright">
+            Bible copyright
+          </a>
         )}
       </div>
     </>
