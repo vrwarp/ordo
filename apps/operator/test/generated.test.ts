@@ -90,6 +90,8 @@ describe('the scene list', () => {
     expect(scenesFor('CROSS').length).toBeGreaterThanOrEqual(7);
     expect(scenesFor('dark water').every((s) => /dark/i.test(JSON.stringify(s.scene)))).toBe(true);
     expect(scenesFor('zebra')).toEqual([]);
+    // One word is also looked for by what it is about.
+    expect(scenesFor('river').map((s) => s.scene.name)).toContain('Still Waters');
     // The place in the thumbnail sheet is the place in the whole list, whatever is filtered out.
     const one = scenesFor('first light')[0]!;
     expect(MOTION_SCENES[one.at]).toBe(one.scene);
@@ -104,9 +106,10 @@ describe('the scene list', () => {
     expect(draw('')).toContain('Make your own');
     expect(draw('zebra')).toContain('No generated background matches');
     expect(draw('zebra')).not.toContain('<button');
-    // Who searches knows what for.
-    expect(draw('the hill')).toContain('<button');
-    expect(draw('the hill')).not.toContain('Help me find one');
+    // Who searches by a name knows what for; who names something of which there is more gets the finder for it.
+    expect(draw('sixth')).toContain('<button');
+    expect(draw('sixth')).not.toContain('Help me find one');
+    expect(draw('river')).toContain('Help me find one: Water');
   });
 
   it('shows the mixes made here first, and not the scenes used before', () => {

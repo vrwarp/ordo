@@ -79,6 +79,7 @@ export type IconName =
   | 'link'
   | 'paint'
   | 'thumbUp'
+  | 'skip'
   | 'undo'
   | 'redo'
   | 'scissors'
@@ -180,6 +181,7 @@ const PATHS: Record<IconName, string> = {
   paint: 'M5 4h9v4H5zM14 6h2v4.5h-6V13M8.7 13h2.6v4H8.7z',
   thumbUp:
     'M7 9.2 10 3.6c1.1 0 1.9.8 1.9 1.9v2.8h3.4a1.5 1.5 0 0 1 1.5 1.8l-.9 4.9a1.5 1.5 0 0 1-1.5 1.2H7zM7 9.2H3.6v7H7',
+  skip: 'M5 5l5 5-5 5M11 5l5 5-5 5',
   undo: 'M7 7.5H4.5V5M4.8 7.5a5.8 5.8 0 1 1-.6 5.5',
   redo: 'M13 7.5h2.5V5M15.2 7.5a5.8 5.8 0 1 0 .6 5.5',
   scissors:

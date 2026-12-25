@@ -2,7 +2,11 @@ import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
 import { MOTION_SCENES, type MotionPreset, presetSpec } from '@ordo/renderer/motion/scenes.ts';
 import { type ReactNode, useMemo, useState } from 'react';
-import { type MixStart, NEW_MIX } from '../../lib/mixer.ts';
+import { THEME } from '../../lib/finder.ts';
+import { findGenerated } from '../../lib/generated.ts';
+import { type MixStart, NEW_MIX, upToDate } from '../../lib/mixer.ts';
+import { hasTheme, type Theme } from '../../lib/themes.ts';
+import { themesOf } from '../../lib/themeWords.ts';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import BackgroundFinder from './BackgroundFinder.tsx';
@@ -11,20 +15,28 @@ import { paletteThumb, sceneThumb } from './generatedThumbs.ts';
 
 const wordsOf = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
-/** The scenes that have every word of `q` in their name, family or description. */
+/** What somebody who types `q` looks for a background about: "river" is water. */
+export const searchedTheme = (q: string): Theme | undefined => themesOf(q)[0];
+
+/** The scenes that have every word of `q` in their name, family or description; for one word, also those about it. */
 export function scenesFor(q: string): { scene: MotionPreset; at: number }[] {
   const want = wordsOf(q);
+  const theme = want.length === 1 ? searchedTheme(q) : undefined;
   return MOTION_SCENES.map((scene, at) => ({ scene, at })).filter(({ scene }) => {
     const all = `${scene.name} ${scene.family} ${scene.about}`.toLowerCase();
-    return want.every((w) => all.includes(w));
+    return want.every((w) => all.includes(w)) || (theme && hasTheme(presetSpec(scene), theme));
   });
 }
 
-/** The mixes made here: the library's generated backgrounds that are not a scene of the list, by name. */
+/**
+ * The mixes made here: the library's generated backgrounds that are not a scene of the list, by name. One that was
+ * also used in today's light is listed once.
+ */
 export function ownMixes(media: readonly Media[], q: string): Media[] {
   const want = wordsOf(q);
   return media
     .filter((m) => m.generated && !m.generated.preset && m.state !== 'failed')
+    .filter((m) => (findGenerated(media, upToDate(m.generated!)) ?? m) === m)
     .filter((m) => want.every((w) => m.name.toLowerCase().includes(w)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -65,20 +77,22 @@ export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: 
     return [...by];
   }, [q]);
   const searching = wordsOf(q).length > 0;
+  const theme = searchedTheme(q);
+  const examples = theme ? families.flatMap(([, list]) => list.map((s) => s.at)).slice(0, 3) : FINDER_THUMBS;
 
   return (
     <div className="col generated-scenes">
-      {!searching && (
+      {(!searching || theme) && (
         <button type="button" className="finder-open" onClick={() => setFinding(true)}>
           <span className="pics" aria-hidden="true">
-            {FINDER_THUMBS.map((at) => (
+            {examples.map((at) => (
               <span key={at} className="img" style={sceneThumb(at)} />
             ))}
           </span>
           <span>
-            <b>Help me find one</b>
+            <b>Help me find one{theme && `: ${THEME[theme].name}`}</b>
             <span className="muted">
-              Say more or less to a few pictures, and the next ones come closer to what you like.
+              Like a few pictures, skip the others, and the next ones come closer to what you like.
             </span>
           </span>
         </button>
@@ -124,7 +138,7 @@ export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: 
         <span className="muted">No generated background matches “{q}”.</span>
       )}
       {start && <GeneratedMixer start={start} onPick={onPick} onClose={() => setStart(undefined)} />}
-      {finding && <BackgroundFinder onPick={onPick} onClose={() => setFinding(false)} />}
+      {finding && <BackgroundFinder theme={theme} onPick={onPick} onClose={() => setFinding(false)} />}
     </div>
   );
 }

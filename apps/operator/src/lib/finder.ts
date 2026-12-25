@@ -7,6 +7,7 @@ import { GeneratedSpec } from '@ordo/domain';
 import { oklab } from '@ordo/renderer/motion/oklab.ts';
 import { groupOf, propose, type Round, type Seen, type Vote } from './explore.ts';
 import { isKnown, shows } from './mixer.ts';
+import { hasTheme, THEMES, type Theme } from './themes.ts';
 
 /** How many pictures a set has. */
 export const SET = 5;
@@ -19,6 +20,10 @@ export const NEWEST = 24;
 export type Search = {
   /** The luck of this search: with it the same answers bring the same pictures. */
   seed: number;
+  /** The song it is for, if it is for one: another song gets a search of its own. */
+  song?: string;
+  /** What the set on the screen is about; without it, anything. */
+  theme?: Theme;
   /**
    * The last is the set on the screen, with one unanswered at least; behind its five may stand liked ones that were
    * answered again.
@@ -53,10 +58,13 @@ function luck(seed: number, step: number): () => number {
 /** The pictures of the set on the screen. */
 export const setOf = (s: Search): Round => s.rounds.at(-1)!.slice(0, SET);
 
+/** What a new search is for: a song, and what the pictures are to be about. */
+type For = Pick<Search, 'song' | 'theme'>;
+
 /** A new search: five pictures as far apart as they come, whatever was liked before. */
-export function begin(liked: readonly GeneratedSpec[], seed: number): Search {
-  const set = propose([], SET, luck(seed, 0)).map((spec) => ({ spec }));
-  return { seed, rounds: [set], at: set[0]!.spec, liked };
+export function begin(liked: readonly GeneratedSpec[], seed: number, { song, theme }: For = {}): Search {
+  const set = propose([], SET, luck(seed, 0), theme).map((spec) => ({ spec }));
+  return { seed, song, theme, rounds: [set], at: set[0]!.spec, liked };
 }
 
 /** Whether anything was said in this search yet. */
@@ -64,17 +72,24 @@ export const isAnswered = (s: Search): boolean => s.rounds.some((round) => round
 
 /**
  * The steps the finder opens with, after these ones of last time: it goes on where it was left. A search that got no
- * answer gives way to a new one, `seed` its luck; a finished one has such a search on top of it (`finish`). `liked` are
- * the ones the browser kept by themselves: any that the search does not know, from another window perhaps, join its own.
+ * answer gives way to a new one, `seed` its luck; a finished one has such a search on top of it (`finish`), and so gets
+ * one that was for another song. `liked` are the ones the browser kept by themselves: any that the search does not know,
+ * from another window perhaps, join its own.
  */
-export function goOn(steps: readonly Search[], liked: readonly GeneratedSpec[], seed: number): Search[] {
+export function goOn(
+  steps: readonly Search[],
+  liked: readonly GeneratedSpec[],
+  seed: number,
+  to: For = {},
+): Search[] {
   const last = steps.at(-1);
   const own = last?.liked ?? [];
   const known = new Set(own.map(recipeKey));
   const all = [...own, ...liked.filter((l) => !known.has(recipeKey(l)))].slice(0, LIKED);
-  return last && isAnswered(last)
+  const under = last && isAnswered(last) ? steps : steps.filter((s) => s.seed !== last?.seed);
+  return last && under === steps && last.song === to.song
     ? [...steps.slice(0, -1), { ...last, liked: all }]
-    : [...steps.filter((s) => s.seed !== last?.seed), begin(all, seed)];
+    : [...under, begin(all, seed, to)];
 }
 
 /** The steps after a picture of the search was used: next time a new one begins, and Back returns to this one. */
@@ -83,18 +98,21 @@ export const finish = (steps: readonly Search[], seed: number): Search[] => [
   begin(steps.at(-1)!.liked, seed),
 ];
 
-/** The liked ones: what got "more" in this search, and what was liked before it; the newest first. */
+/** The liked ones: what was liked in this search, and what was liked before it; the newest first. */
 export function likedWhen(s: Search): { now: GeneratedSpec[]; earlier: GeneratedSpec[] } {
-  const said = new Set(s.rounds.flat().flatMap((p) => (p.vote === 'more' ? [recipeKey(p.spec)] : [])));
+  const said = new Set(s.rounds.flat().flatMap((p) => (p.vote === 'like' ? [recipeKey(p.spec)] : [])));
   const isNow = (l: GeneratedSpec) => said.has(recipeKey(l));
   return { now: s.liked.filter(isNow), earlier: s.liked.filter((l) => !isNow(l)) };
 }
 
 /** The next five, whether all of this set are answered or not. */
 export function nextSet(s: Search): Search {
-  const set = propose(s.rounds, SET, luck(s.seed, s.rounds.length)).map((spec) => ({ spec }));
+  const set = propose(s.rounds, SET, luck(s.seed, s.rounds.length), s.theme).map((spec) => ({ spec }));
   return { ...s, rounds: [...s.rounds, set], at: set[0]!.spec };
 }
+
+/** The next five are about `theme`, or without one about anything, and so are the sets after them. */
+export const choose = (s: Search, theme: Theme | undefined): Search => nextSet({ ...s, theme });
 
 /**
  * The answer to the picture shown large, and on to the next one without an answer; after the last of the five comes the
@@ -110,7 +128,7 @@ export function answer(s: Search, vote: Vote): Search {
     return now ? [...rest, said] : rest;
   });
   const others = s.liked.filter((l) => !same(l, s.at));
-  const liked = vote === 'more' ? [s.at, ...others].slice(0, LIKED) : others;
+  const liked = vote === 'like' ? [s.at, ...others].slice(0, LIKED) : others;
   const after: Search = { ...s, rounds, liked };
   const set = setOf(after);
   const next = [...set.slice(place + 1), ...set].find((p) => !p.vote);
@@ -126,6 +144,7 @@ export function replace(s: Search, spec: GeneratedSpec): Search {
     s.rounds,
     1,
     luck(s.seed ^ 0x5bd1e995, s.rounds.flat().length + hash(recipeKey(spec))),
+    s.theme,
   );
   const last = s.rounds.at(-1)!.map((p) => (same(p.spec, spec) ? { spec: other! } : p));
   return {
@@ -140,9 +159,23 @@ const hash = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.
 export function ahead(s: Search): GeneratedSpec[] {
   const open = setOf(s).filter((p) => !p.vote);
   if (open.length !== 1) return [];
-  const [more, less] = (['more', 'less'] as const).map((v) => answer(look(s, open[0]!.spec), v).at);
-  return same(more!, less!) ? [more!] : [more!, less!];
+  const [liked, skipped] = (['like', 'skip'] as const).map((v) => answer(look(s, open[0]!.spec), v).at);
+  return same(liked!, skipped!) ? [liked!] : [liked!, skipped!];
 }
+
+/** The themes on the screen: the word on the button, what is in it, and how a sentence says it. */
+export const THEME: Record<Theme, { name: string; holds: string; said: string }> = {
+  cross: { name: 'Cross', holds: 'The cross, its hill, the crown of thorns', said: 'with the cross' },
+  light: { name: 'Light', holds: 'Rays, dawn, glory', said: 'full of light' },
+  water: { name: 'Water', holds: 'River, sea, rain, the deep', said: 'with water' },
+  night: { name: 'Night', holds: 'Stars, the moon, a dark sky', said: 'at night' },
+  fire: { name: 'Fire', holds: 'Flames, candles, lamps', said: 'with fire' },
+  wind: { name: 'Wind', holds: 'Clouds, wings, birds, a dove', said: 'in the wind' },
+  land: { name: 'Land', holds: 'Hills, a path, the desert, rock', said: 'with land' },
+  growing: { name: 'Plants', holds: 'Leaves, a vine, the harvest, flowers', said: 'with plants' },
+  church: { name: 'Church', holds: 'Windows, arches, a steeple, a city', said: 'about the church' },
+  quiet: { name: 'Quiet', holds: 'Soft glows, nearly nothing', said: 'in the quiet' },
+};
 
 /** The parts a sentence can name, the most telling first, and their names as the mixer has them. */
 const PARTS = ['light', 'symbol', 'shade', 'shape', 'dust'] as const;
@@ -164,31 +197,37 @@ function sameColors(a: GeneratedSpec, b: GeneratedSpec): boolean {
 
 /**
  * The sentence under the picture: what it has of the liked one it is most like, and what is new. It comes from the two
- * recipes, so that it never promises what the picture does not show.
+ * recipes, so that it never promises what the picture does not show. `sung` are the themes of the song.
  */
-export function because(s: Search): string {
-  const spec = s.at;
+export function because(s: Search, sung: readonly Theme[] = []): string {
+  const { at: spec, theme } = s;
   const seen = setOf(s).find((p) => same(p.spec, spec));
   // Not of the set, it is from the row.
-  if (!seen || seen.vote === 'more') return 'You liked this one.';
-  if (s.rounds.length === 1) return 'Your answers shape the next five.';
+  if (!seen || seen.vote === 'like') return 'You liked this one.';
   const before = s.rounds.slice(0, -1).flat();
-  const liked = before.flatMap((p) => (p.vote === 'more' ? [p.spec] : [])).reverse();
-  if (!liked.length) return 'Something different.';
+  const about = theme && THEME[theme].said;
+  if (about && !before.some((p) => p.vote))
+    return `Five ${about}${sung.includes(theme) ? ', because your song speaks of it' : ''}.`;
+  if (s.rounds.length === 1) return 'What you like shapes the next five.';
+  const liked = before.flatMap((p) => (p.vote === 'like' ? [p.spec] : [])).reverse();
+  if (!liked.length) return about ? `Something different, ${about}.` : 'Something different.';
   const kept = (l: GeneratedSpec) => PARTS.filter((p) => shows(l, p) && shows(l, p) === shows(spec, p));
   // The newest of those it has most in common with.
   const like = liked.reduce((a, b) => (kept(b).length > kept(a).length ? b : a));
   const parts: Part[] = kept(like);
   const colors = sameColors(like, spec);
+  // The theme is what is new.
+  const turned = theme && !hasTheme(like, theme) && about;
   if (!parts.length)
     return liked.some((l) => sameColors(l, spec))
-      ? 'Colours like those you liked, in a new picture.'
-      : 'Something new.';
+      ? `Colours like those you liked, ${turned || 'in a new picture'}.`
+      : `Something new${turned ? `, ${turned}` : ''}.`;
   if (colors) parts.splice(1, 0, 'colors');
   const said = `The ${parts
     .slice(0, 2)
     .map((p) => WORD[p])
     .join(' and ')} you liked`;
+  if (turned) return `${said}, ${turned}.`;
   // What has come is seen before what has gone.
   const now = PARTS.find((p) => shows(spec, p) && shows(spec, p) !== shows(like, p));
   if (!colors)
@@ -246,9 +285,9 @@ export const writeLiked = (store: Store | undefined, liked: readonly Kept[]): vo
  */
 type Written = {
   recipes: unknown[];
-  steps: { seed: number; rounds: number[][]; at: number; liked: number[] }[];
+  steps: { seed: number; song?: string; theme?: Theme; rounds: number[][]; at: number; liked: number[] }[];
 };
-const SAID = [undefined, 'more', 'less'] as const;
+const SAID = [undefined, 'like', 'skip'] as const;
 
 export function writeSearch(store: Store | undefined, steps: readonly Search[]): void {
   const recipes = new Map<string, { spec: GeneratedSpec; nr: number }>();
@@ -258,8 +297,10 @@ export function writeSearch(store: Store | undefined, steps: readonly Search[]):
     if (!r) recipes.set(key, (r = { spec, nr: recipes.size }));
     return r.nr;
   };
-  const all = steps.map(({ seed, rounds, at, liked }) => ({
+  const all = steps.map(({ seed, song, theme, rounds, at, liked }) => ({
     seed,
+    song,
+    theme,
     rounds: rounds.map((round) => round.map((p) => 3 * nr(p.spec) + SAID.indexOf(p.vote))),
     at: nr(at),
     liked: liked.map(nr),
@@ -284,7 +325,7 @@ export function readSearch(store: Store | undefined): Search[] {
       return isKnown(spec) ? spec : broken();
     });
     const recipe = (nr: number) => specs[nr] ?? broken();
-    return steps.map(({ seed, rounds, at, liked }) => {
+    return steps.map(({ seed, song, theme, rounds, at, liked }) => {
       const shown = rounds.map((round) =>
         round.map((n): Seen => {
           const vote = SAID[n % 3];
@@ -294,7 +335,8 @@ export function readSearch(store: Store | undefined): Search[] {
       // The set on the screen is whole, and no picture is there twice.
       const all = shown.flat().map((p) => p.spec);
       if (!Number.isInteger(seed) || shown.at(-1)!.length < SET || new Set(all).size < all.length) broken();
-      return { seed, rounds: shown, at: recipe(at), liked: liked.map(recipe) };
+      if (typeof (song ?? '') !== 'string' || (theme && !THEMES.includes(theme))) broken();
+      return { seed, song, theme, rounds: shown, at: recipe(at), liked: liked.map(recipe) };
     });
   } catch {
     return [];

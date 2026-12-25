@@ -16,6 +16,7 @@ import {
 import { effectiveCountdownPreset, propsModel, rasterProps } from '@ordo/renderer';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
+import { DeckSwatchesSource } from '../../components/deckSwatches.ts';
 import {
   Check,
   NumberField,
@@ -285,11 +286,13 @@ export function ItemSettings(props: {
 
           <PropertyRow label="Background" align="start">
             <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
-              <BackgroundPicker
-                value={it.backgroundMediaId}
-                onChange={(backgroundMediaId) => props.onChange({ ...it, backgroundMediaId })}
-                disabled={props.disabled}
-              />
+              <DeckSwatchesSource.Provider value={{ presentation: p }}>
+                <BackgroundPicker
+                  value={it.backgroundMediaId}
+                  onChange={(backgroundMediaId) => props.onChange({ ...it, backgroundMediaId })}
+                  disabled={props.disabled}
+                />
+              </DeckSwatchesSource.Provider>
               <Check
                 label="Keep the background of the item before"
                 value={it.keepBackground ?? false}

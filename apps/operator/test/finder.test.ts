@@ -9,6 +9,7 @@ import {
   answer,
   because,
   begin,
+  choose,
   finish,
   goOn,
   type Kept,
@@ -27,6 +28,7 @@ import {
   writeSearch,
 } from '../src/lib/finder.ts';
 import { NEW_MIX, shows, withOption } from '../src/lib/mixer.ts';
+import { hasTheme, THEMES, type Theme } from '../src/lib/themes.ts';
 
 /* The rules of the finder's dialog (lib/finder.ts). What the pictures are is lib/explore.ts and its test. */
 
@@ -48,48 +50,48 @@ describe('a search', () => {
   });
 
   it('goes on to the next picture without an answer, and after the fifth to the next set', () => {
-    let s = answers(begin([], 1), 'more', 'less');
-    expect(votes(s)).toEqual(['more', 'less', undefined, undefined, undefined]);
+    let s = answers(begin([], 1), 'like', 'skip');
+    expect(votes(s)).toEqual(['like', 'skip', undefined, undefined, undefined]);
     expect(place(s)).toBe(2);
     // Out of turn: on from there, then round to the ones left open.
-    s = answer(look(s, setOf(s)[3]!.spec), 'more');
+    s = answer(look(s, setOf(s)[3]!.spec), 'like');
     expect(place(s)).toBe(4);
-    s = answer(s, 'less');
+    s = answer(s, 'skip');
     expect(place(s)).toBe(2);
     // Another answer to one that has one takes its place.
-    s = answer(look(s, setOf(s)[0]!.spec), 'less');
-    expect(votes(s)).toEqual(['less', 'less', undefined, 'more', 'less']);
+    s = answer(look(s, setOf(s)[0]!.spec), 'skip');
+    expect(votes(s)).toEqual(['skip', 'skip', undefined, 'like', 'skip']);
     expect(place(s)).toBe(2);
-    s = answer(s, 'more');
+    s = answer(s, 'like');
     expect(s.rounds.map((r) => r.map((p) => p.vote))).toEqual([
-      ['less', 'less', 'more', 'more', 'less'],
+      ['skip', 'skip', 'like', 'like', 'skip'],
       [undefined, undefined, undefined, undefined, undefined],
     ]);
     expect(place(s)).toBe(0);
   });
 
   it('goes to the next set at any time, and other answers bring another one', () => {
-    const s = answer(begin([], 1), 'more');
+    const s = answer(begin([], 1), 'like');
     const next = nextSet(s);
     expect(next.rounds).toHaveLength(2);
     expect(next.rounds[0]).toEqual(s.rounds[0]);
     expect(place(next)).toBe(0);
     expect(nextSet(s)).toEqual(next);
-    expect(nextSet(answer(begin([], 1), 'less')).rounds[1]).not.toEqual(next.rounds[1]);
+    expect(nextSet(answer(begin([], 1), 'skip')).rounds[1]).not.toEqual(next.rounds[1]);
   });
 
-  it('keeps what is liked, the newest first, until it gets a "less"', () => {
-    let s = answers(begin([NEW_MIX], 1), 'more', 'less', 'more');
+  it('keeps what is liked, the newest first, until it is skipped', () => {
+    let s = answers(begin([NEW_MIX], 1), 'like', 'skip', 'like');
     const [first, , third] = setOf(s).map((p) => p.spec);
     expect(s.liked).toEqual([third, first, NEW_MIX]);
-    s = answer(look(s, first!), 'more');
+    s = answer(look(s, first!), 'like');
     expect(s.liked).toEqual([first, third, NEW_MIX]);
-    s = answer(look(s, third!), 'less');
+    s = answer(look(s, third!), 'skip');
     expect(s.liked).toEqual([first, NEW_MIX]);
     s = { ...s, liked: [...s.liked, ...Array.from({ length: LIKED }, (_, seed) => ({ ...NEW_MIX, seed }))] };
     const oldest = s.liked[LIKED - 1];
     expect(s.liked).toContain(first);
-    s = answer(s, 'more');
+    s = answer(s, 'like');
     expect(s.liked).toHaveLength(LIKED);
     expect(s.liked).toContain(first);
     expect(s.liked).not.toContain(oldest);
@@ -98,23 +100,23 @@ describe('a search', () => {
   it('counts a liked one from before that is answered again as answered now', () => {
     const old = begin([], 999).at;
     const start = begin([old], 1);
-    const s = answer(look(start, old), 'more');
+    const s = answer(look(start, old), 'like');
     // It stands behind the five, which go on where they were.
     expect(setOf(s)).toEqual(setOf(start));
     expect(s.at).toEqual(start.at);
     expect(s.rounds[0]).toHaveLength(6);
-    expect(s.rounds[0]![5]).toEqual({ spec: old, vote: 'more' });
+    expect(s.rounds[0]![5]).toEqual({ spec: old, vote: 'like' });
     expect(s.liked).toEqual([old]);
     // The next set begins with a relative of it.
     expect(nextSet(s).at.light).toBe(old.light);
     expect(nextSet(start).at.light).not.toBe(old.light);
 
     // One of an earlier set leaves that set: it is one picture, answered once.
-    let later = answers(begin([], 1), 'more', 'less', 'less', 'less', 'less');
+    let later = answers(begin([], 1), 'like', 'skip', 'skip', 'skip', 'skip');
     const [again] = later.liked;
-    later = answer(look(later, again!), 'less');
+    later = answer(look(later, again!), 'skip');
     expect(later.rounds.map((r) => r.length)).toEqual([4, 6]);
-    expect(later.rounds[1]![5]).toEqual({ spec: again, vote: 'less' });
+    expect(later.rounds[1]![5]).toEqual({ spec: again, vote: 'skip' });
     expect(place(later)).toBe(0);
   });
 
@@ -124,11 +126,11 @@ describe('a search', () => {
       let s = begin([], seed);
       for (let i = 0; i < 4; i++) {
         expect(ahead(s)).toEqual([]);
-        s = answer(s, i % 2 ? 'less' : 'more');
+        s = answer(s, i % 2 ? 'skip' : 'like');
       }
       const next = ahead(s);
       expect(new Set(next.map(recipeKey)).size).toBe(next.length);
-      for (const vote of ['more', 'less'] as const) expect(next).toContainEqual(answer(s, vote).at);
+      for (const vote of ['like', 'skip'] as const) expect(next).toContainEqual(answer(s, vote).at);
       // Also while another is looked at.
       expect(ahead(look(s, setOf(s)[0]!.spec))).toEqual(next);
       hits += next.length;
@@ -137,7 +139,7 @@ describe('a search', () => {
   });
 
   it('puts another picture in the place of one this computer cannot draw', () => {
-    const s = answers(begin([], 3), 'more', 'less');
+    const s = answers(begin([], 3), 'like', 'skip');
     const bad = s.at;
     const other = replace(s, bad);
     expect(everyKey(other)).toHaveLength(5);
@@ -195,6 +197,54 @@ function isTrue(said: string, spec: GeneratedSpec, liked: readonly GeneratedSpec
   });
 }
 
+describe('a search about a theme', () => {
+  const isAll = (s: Search, theme: Theme) => setOf(s).every((p) => hasTheme(p.spec, theme));
+
+  it('has the theme in all five, from the beginning or from any step on, until another is chosen', () => {
+    for (const theme of THEMES) expect(isAll(begin([], 3, { theme }), theme), theme).toBe(true);
+    const some = answers(begin([], 1), 'like', 'skip');
+    const water = choose(some, 'water');
+    expect(isAll(water, 'water')).toBe(true);
+    expect(place(water)).toBe(0);
+    // The answers of before go on counting: they are there, and what was liked.
+    expect(water.rounds[0]).toEqual(some.rounds[0]);
+    expect(water.liked).toEqual(some.liked);
+    // The next sets are about it too, however they come, and so is what takes the place of a refused one.
+    const next = answers(water, 'like', 'skip', 'skip', 'skip', 'like');
+    expect([next, nextSet(next), replace(next, setOf(next)[1]!.spec)].every((s) => isAll(s, 'water'))).toBe(
+      true,
+    );
+    expect(choose(next, undefined).theme).toBeUndefined();
+    expect(isAll(choose(next, 'cross'), 'cross')).toBe(true);
+  });
+
+  it('is kept with its song, and another song begins its own', () => {
+    const here = store();
+    const steps = [begin([], 1, { song: 'a', theme: 'water' })];
+    steps.push(
+      answer(steps[0]!, 'like'),
+      choose(steps[0]!, 'fire'),
+      choose(answer(steps[0]!, 'like'), 'cross'),
+    );
+    writeSearch(here, steps);
+    const read = readSearch(here);
+    expect(read.map((s) => [s.song, s.theme])).toEqual([
+      ['a', 'water'],
+      ['a', 'water'],
+      ['a', 'fire'],
+      ['a', 'cross'],
+    ]);
+    // The same song goes on with what was chosen last, whatever its words say.
+    expect(goOn(read, [], 9, { song: 'a', theme: 'water' }).at(-1)).toEqual(read.at(-1));
+    // For another, or for none, a new one stands on top, and Back returns.
+    for (const to of [{ song: 'b', theme: 'night' as const }, {}]) {
+      const other = goOn(read, [], 9, to);
+      expect(other.slice(0, -1)).toEqual(read);
+      expect(other.at(-1)).toEqual(begin(read.at(-1)!.liked, 9, to));
+    }
+  });
+});
+
 describe('the sentence under the picture', () => {
   const bare = withOption(NEW_MIX, 'dust', undefined);
   const beams = withOption(withOption(bare, 'light', 'beams'), 'shade', 'window');
@@ -203,7 +253,7 @@ describe('the sentence under the picture', () => {
   const said = (spec: GeneratedSpec, ...liked: GeneratedSpec[]) =>
     because({
       seed: 1,
-      rounds: [liked.map((l) => ({ spec: l, vote: 'more' })), [{ spec }]],
+      rounds: [liked.map((l) => ({ spec: l, vote: 'like' })), [{ spec }]],
       at: spec,
       liked,
     });
@@ -257,9 +307,40 @@ describe('the sentence under the picture', () => {
     expect(said({ ...beams, symbol: 'cross' }, { ...plain, symbol: 'cross' })).not.toContain('symbol');
   });
 
+  it('says what the pictures are about, as long as that is news', () => {
+    const water = begin([], 1, { theme: 'water' });
+    expect(because(water)).toBe('Five with water.');
+    expect(because(water, ['water', 'quiet'])).toBe('Five with water, because your song speaks of it.');
+    expect(because(choose(water, 'quiet'), ['water', 'quiet'])).toBe(
+      'Five in the quiet, because your song speaks of it.',
+    );
+    expect(because(choose(water, 'cross'), ['water', 'quiet'])).toBe('Five with the cross.');
+    expect(because(choose(water, undefined), ['water', 'quiet'])).toBe('Something different.');
+    const less = answers(begin([], 1), 'skip');
+    expect(because(choose(less, 'night'))).toBe('Something different, at night.');
+    const about = (theme: Theme, spec: GeneratedSpec, ...liked: GeneratedSpec[]) =>
+      because({
+        seed: 1,
+        theme,
+        rounds: [liked.map((l) => ({ spec: l, vote: 'like' })), [{ spec }]],
+        at: spec,
+        liked,
+      });
+    const window = withOption(withOption(bare, 'light', 'shafts'), 'shade', 'gothic');
+    const cross = withOption(window, 'symbol', 'cross');
+    expect(about('cross', cross, window)).toBe('The light and colours you liked, with the cross.');
+    const other: GeneratedSpec = { ...cross, light: 'candle', shade: 'cloud' };
+    expect(about('cross', other, window)).toBe('Colours like those you liked, with the cross.');
+    expect(about('cross', { ...other, colors: red }, window)).toBe('Something new, with the cross.');
+    // The liked one had it already.
+    expect(about('cross', { ...cross, dust: 'snow' }, cross)).toBe(
+      'The light and colours you liked, with some particles.',
+    );
+  });
+
   it('says of the first set what it is for, and of a liked one that it is one', () => {
-    const s = answer(begin([NEW_MIX], 1), 'more');
-    expect(because(s)).toBe('Your answers shape the next five.');
+    const s = answer(begin([NEW_MIX], 1), 'like');
+    expect(because(s)).toBe('What you like shapes the next five.');
     expect(because(look(s, NEW_MIX))).toBe('You liked this one.');
     expect(because(look(s, s.liked[0]!))).toBe('You liked this one.');
   });
@@ -288,11 +369,11 @@ it('stays whole and speaks the truth through long searches', () => {
       expect(votes(s)).toContain(undefined);
       expect(new Set(everyKey(s)).size).toBe(everyKey(s).length);
       const before = s.rounds.slice(0, -1).flat();
-      const liked = before.flatMap((p) => (p.vote === 'more' ? [p.spec] : []));
+      const liked = before.flatMap((p) => (p.vote === 'like' ? [p.spec] : []));
       if (before.length)
         for (const { spec, vote } of setOf(s)) {
           const says = because(look(s, spec));
-          if (vote === 'more') {
+          if (vote === 'like') {
             expect(says).toBe('You liked this one.');
             continue;
           }
@@ -307,7 +388,7 @@ it('stays whole and speaks the truth through long searches', () => {
       else if (what < 0.15) s = replace(s, setOf(s)[any % 5]!.spec);
       else {
         if (what < 0.25 && s.liked.length) s = look(s, s.liked[any % s.liked.length]!);
-        s = answer(s, random() < 0.4 ? 'more' : 'less');
+        s = answer(s, random() < 0.4 ? 'like' : 'skip');
       }
     }
   }
@@ -365,11 +446,11 @@ describe('the liked ones in this browser', () => {
 
   it('are those of this search and those from before it', () => {
     const old = begin([], 999).at;
-    let s = answers(begin([old, NEW_MIX], 1), 'more', 'less', 'less', 'less', 'more', 'more');
+    let s = answers(begin([old, NEW_MIX], 1), 'like', 'skip', 'skip', 'skip', 'like', 'like');
     const [third, second, first] = s.liked;
     expect(likedWhen(s)).toEqual({ now: [third, second, first], earlier: [old, NEW_MIX] });
     // Liked again it is one of this search.
-    s = answer(look(s, NEW_MIX), 'more');
+    s = answer(look(s, NEW_MIX), 'like');
     expect(likedWhen(s)).toEqual({ now: [NEW_MIX, third, second, first], earlier: [old] });
     expect(likedWhen(begin(s.liked, 2)).now).toEqual([]);
   });
@@ -381,7 +462,7 @@ function searched(count: number, liked: readonly GeneratedSpec[] = []): Search[]
   for (let i = 0; i < count; i++) {
     let s = steps.at(-1)!;
     if (i % 17 === 16) s = look(s, s.liked.at(-1)!);
-    steps.push(i % 23 === 22 ? nextSet(s) : answer(s, i % 5 < 2 ? 'more' : 'less'));
+    steps.push(i % 23 === 22 ? nextSet(s) : answer(s, i % 5 < 2 ? 'like' : 'skip'));
   }
   return steps;
 }
@@ -400,7 +481,7 @@ describe('a search in this browser', () => {
     // As JSON: it has no -0.
     expect(read).toEqual(JSON.parse(JSON.stringify(steps)));
     expect(read).toHaveLength(61);
-    const [was, is] = [steps, read].map((all) => answer(answer(all.at(-2)!, 'more'), 'less'));
+    const [was, is] = [steps, read].map((all) => answer(answer(all.at(-2)!, 'like'), 'skip'));
     expect(is!.rounds.map((r) => r.map((p) => recipeKey(p.spec)))).toEqual(
       was!.rounds.map((r) => r.map((p) => recipeKey(p.spec))),
     );
@@ -453,6 +534,8 @@ describe('a search in this browser', () => {
       ({ steps }) => (steps[2]!.at = null),
       ({ steps }) => (steps[2]!.liked = [9000]),
       ({ steps }) => (steps[2]!.liked = undefined),
+      ({ steps }) => Object.assign(steps[2]!, { theme: 'from-a-later-version' }),
+      ({ steps }) => Object.assign(steps[2]!, { song: 5 }),
       ({ steps }) => (steps[2] = null!),
       (all) => Object.assign(all, { steps: 5 }),
     ];

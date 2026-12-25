@@ -1,6 +1,15 @@
 import type { GeneratedSpec, Media } from '@ordo/domain';
-import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
+import { DeckSwatchesSource } from '../../components/deckSwatches.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import type { Vote } from '../../lib/explore.ts';
@@ -9,9 +18,9 @@ import {
   answer,
   because,
   begin,
+  choose,
   finish,
   goOn,
-  isAnswered,
   type Kept,
   likedWhen,
   look,
@@ -23,10 +32,13 @@ import {
   replace,
   type Search,
   setOf,
+  THEME,
   writeLiked,
   writeSearch,
 } from '../../lib/finder.ts';
 import { freeName, layerValue, type MixStart, mixName } from '../../lib/mixer.ts';
+import { songWords } from '../../lib/songWords.ts';
+import { THEMES, type Theme } from '../../lib/themes.ts';
 import { generatedBackground, STILL_FAILED } from '../../services/generated.ts';
 import { useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -80,30 +92,35 @@ const partsOf = (spec: GeneratedSpec) =>
     .filter((part) => part !== 'None')
     .join(', ');
 
-const Thumb = (props: { vote: Vote; size: number }) => (
-  <Icon
-    name="thumbUp"
-    size={props.size}
-    style={props.vote === 'less' ? { transform: 'rotate(180deg)' } : undefined}
-  />
-);
-
 /**
  * The finder (design/32 "Finding one"): five generated backgrounds, one of them large and moving, and two answers.
  * After the fifth the next five come, closer to what was liked. Its rules are lib/finder.ts, what the answers teach
  * lib/explore.ts, the drawing workers/finder.worker.ts.
  */
-export default function BackgroundFinder(props: { onPick: (m: Media) => void; onClose: () => void }) {
+export default function BackgroundFinder(props: {
+  /** What was searched for in the picker. */
+  theme?: Theme;
+  onPick: (m: Media) => void;
+  onClose: () => void;
+}) {
   const media = useLibrary((s) => s.data.media);
   const motion = useLibrary((s) => s.data.settings.motion);
+  const deck = useContext(DeckSwatchesSource)?.presentation;
+  const [song] = useState(() => songWords(deck));
+  const sung = song?.sung ?? [];
   const [steps, setSteps] = useState<readonly Search[]>(() => {
     kept ??= readLiked(storage());
     before ??= readSearch(storage());
     const liked = kept.map((k) => k.spec);
-    return goOn(before, liked, newSeed()).slice(-STEPS);
+    const { theme } = props;
+    const all = goOn(before, liked, newSeed(), { song: song?.id, theme: theme ?? song?.about });
+    const last = all.at(-1)!;
+    return [...all, ...(theme && last.theme !== theme ? [choose(last, theme)] : [])].slice(-STEPS);
   });
   /** Where the search was left, if it went on with one of last time; until the next step. */
-  const [resumed, setResumed] = useState(() => steps.slice(-1).find(isAnswered));
+  const [resumed, setResumed] = useState(() =>
+    steps.slice(-1).find((s) => s.rounds === before?.at(-1)?.rounds),
+  );
   const [stored] = useState(() => new Map(kept?.map((k) => [recipeKey(k.spec), k.still])));
   const [calm] = useState(
     () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -207,10 +224,15 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
     const on = row.current?.querySelector('[aria-current="true"]') ?? row.current?.firstElementChild;
     on?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [search]);
+  const themes = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the one that is on may be out of a narrow row.
+  useEffect(() => {
+    themes.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [search.theme]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const { key } = e;
-    const said = key === 'ArrowLeft' ? 'less' : key === 'ArrowRight' ? 'more' : undefined;
+    const said = key === 'ArrowLeft' ? 'skip' : key === 'ArrowRight' ? 'like' : undefined;
     const by = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
     // A held key counts once, on a focused button too.
     const held = e.repeat && key === 'Enter';
@@ -274,13 +296,43 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
   };
   const badge = SAYS[state];
   const off = state === 'webgl' || state === 'lost';
-  const vote = place < 0 ? 'more' : set[place]!.vote;
+  const vote = place < 0 ? 'like' : set[place]!.vote;
   const says =
     resumed?.at === search.at
       ? 'You are back where you left off.'
-      : motion?.moving === false && search.rounds.length === 1 && vote !== 'more'
+      : motion?.moving === false && search.rounds.length === 1 && vote !== 'like'
         ? 'Movement is off in Settings, so these stand still.'
-        : because(search);
+        : because(search, sung);
+
+  const word = (theme?: Theme) => {
+    const { name, holds } = theme ? THEME[theme] : { name: 'Anything', holds: undefined };
+    const on = search.theme === theme;
+    return (
+      <button
+        key={name}
+        type="button"
+        className={`small${on ? ' on' : ''}`}
+        aria-pressed={on}
+        title={holds}
+        disabled={off}
+        onClick={() => !on && go(choose(search, theme))}
+      >
+        {name}
+      </button>
+    );
+  };
+  const head = (
+    <div className="ed-seg-bar finder-themes" ref={themes} role="group" aria-label="What it is about">
+      {word()}
+      {sung.length > 0 && (
+        <span className="finder-sung" role="group" aria-label="In your song">
+          <span aria-hidden="true">In your song:</span>
+          {sung.map(word)}
+        </span>
+      )}
+      {THEMES.filter((t) => !sung.includes(t)).map(word)}
+    </div>
+  );
 
   const footer = (
     <>
@@ -332,7 +384,7 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
           if (e.detail > 1 && performance.now() - came.current < DOUBLE_MS) e.stopPropagation();
         }}
       >
-        <Dialog title="Find a background" width={1060} onClose={props.onClose} footer={footer}>
+        <Dialog title="Find a background" head={head} width={1060} onClose={props.onClose} footer={footer}>
           <div className="finder" aria-busy={!!busy}>
             <div
               className="mixer-preview"
@@ -343,7 +395,7 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
               style={picture(search.at)}
             >
               <div className="mixer-words" aria-hidden="true">
-                {WORDS.map((line) => (
+                {(song?.lines ?? WORDS).map((line) => (
                   <span key={line}>{line}</span>
                 ))}
               </div>
@@ -354,7 +406,7 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
                 <button key={recipeKey(p.spec)} {...tile(p.spec)}>
                   {p.vote && (
                     <span className={`said ${p.vote}`}>
-                      <Thumb vote={p.vote} size={16} />
+                      {p.vote === 'like' && <Icon name="thumbUp" size={16} />}
                     </span>
                   )}
                 </button>
@@ -363,13 +415,16 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
             <div className="finder-says">
               <span role="status">{!off && says}</span>
               {resumed && !off && (
-                <button type="button" onClick={() => go(begin(search.liked, newSeed()))}>
+                <button
+                  type="button"
+                  onClick={() => go(begin(search.liked, newSeed(), { song: song?.id, theme: song?.about }))}
+                >
                   Start over
                 </button>
               )}
             </div>
             <div className="finder-answers" role="group" aria-label="Your answer">
-              {(['less', 'more'] as const).map((v) => (
+              {(['skip', 'like'] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -378,8 +433,8 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
                   disabled={off}
                   onClick={() => say(v)}
                 >
-                  <Thumb vote={v} size={22} />
-                  {v === 'less' ? 'Less like this' : 'More like this'}
+                  <Icon name={v === 'like' ? 'thumbUp' : 'skip'} size={22} />
+                  {v === 'like' ? 'Like' : 'Skip'}
                 </button>
               ))}
             </div>
@@ -412,7 +467,12 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
         </Dialog>
       )}
       {adjusting && (
-        <GeneratedMixer start={adjusting} onPick={done} onClose={() => setAdjusting(undefined)} />
+        <GeneratedMixer
+          start={adjusting}
+          lines={song?.lines}
+          onPick={done}
+          onClose={() => setAdjusting(undefined)}
+        />
       )}
     </>
   );

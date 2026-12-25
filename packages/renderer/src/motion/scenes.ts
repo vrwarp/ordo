@@ -1,5 +1,6 @@
 import type { GeneratedSpec } from '@ordo/domain';
 import { PALETTE } from './palettes.ts';
+import { MOTION_RECIPE } from './size.ts';
 
 /**
  * The generated backgrounds the picker offers (design/32 "The first list"). An item keeps its own copy of the
@@ -14,7 +15,7 @@ export type MotionPreset = {
 
 /** A scene of the list as a media item's recipe. */
 export function presetSpec(p: MotionPreset): GeneratedSpec {
-  return { v: 1, preset: p.name, ...p.spec };
+  return { v: MOTION_RECIPE, preset: p.name, ...p.spec };
 }
 
 export const MOTION_SCENES: readonly MotionPreset[] = [

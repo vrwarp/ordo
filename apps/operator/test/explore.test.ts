@@ -49,7 +49,7 @@ function search(seed: number, sets: number, says: Says): Round[] {
 /** Somebody who answers by the toss of a coin, and not always. */
 function coin(seed: number): Says {
   const random = numbers(seed + 5000);
-  return () => (['more', 'less', undefined] as const)[Math.floor(random() * 3)];
+  return () => (['like', 'skip', undefined] as const)[Math.floor(random() * 3)];
 }
 /** Of so many people, each with a rule of their own: the share of the pictures the rule is about, from the fourth set on. */
 function share(people: number, rule: (i: number) => { isSo: (spec: GeneratedSpec) => boolean; says: Says }) {
@@ -80,7 +80,7 @@ describe('the pictures of a set', () => {
       rounds.slice(1).forEach((round, k) => {
         const liked = rounds
           .slice(Math.max(0, k - 1), k + 1)
-          .flatMap((r) => r.filter((p) => p.vote === 'more'));
+          .flatMap((r) => r.filter((p) => p.vote === 'like'));
         const parents = Math.min(3, liked.length);
         relatives += parents;
         // A new picture has large parts nobody has seen yet, and not too many.
@@ -144,7 +144,7 @@ describe('the answers', () => {
     expect(kinds).toHaveLength(8);
     const liked = share(48, (i) => {
       const isSo = (s: GeneratedSpec) => kinds[i % 8]!.has(s.light!);
-      return { isSo, says: (s) => (isSo(s) ? 'more' : 'less') };
+      return { isSo, says: (s) => (isSo(s) ? 'like' : 'skip') };
     });
     expect(liked).toBeGreaterThan(3 / 8);
   });
@@ -154,16 +154,16 @@ describe('the answers', () => {
     expect(PALETTE_GROUPS).toHaveLength(6);
     const refused = share(48, (i) => {
       const isSo = (s: GeneratedSpec) => groupOf(s.colors) === PALETTE_GROUPS[i % 6]![0];
-      return { isSo, says: (s) => (isSo(s) ? 'less' : 'more') };
+      return { isSo, says: (s) => (isSo(s) ? 'skip' : 'like') };
     });
     expect(refused).toBeLessThan(0.05);
   });
 
-  it('count also of somebody who only ever says less', () => {
-    // Surprise me has particles in .65 of its pictures; measured .07.
+  it('take a skip for no verdict: what is only skipped goes on coming', () => {
+    // Surprise me has particles in .65 of its pictures; measured .60.
     const isSo = (s: GeneratedSpec) => Boolean(s.dust);
-    const refused = share(20, () => ({ isSo, says: (s) => (isSo(s) ? 'less' : undefined) }));
-    expect(refused).toBeLessThan(CHANCE.dust / 3);
+    const skipped = share(20, () => ({ isSo, says: (s) => (isSo(s) ? 'skip' : undefined) }));
+    expect(skipped).toBeGreaterThan(CHANCE.dust / 2);
   });
 
   it('bring a relative of each picture just liked, of the newest first', () => {
@@ -171,7 +171,7 @@ describe('the answers', () => {
     let all = 0;
     for (let seed = 1; seed <= 40; seed++) {
       let n = 0;
-      const [first] = search(seed, 1, () => (n++ % 2 ? 'more' : undefined));
+      const [first] = search(seed, 1, () => (n++ % 2 ? 'like' : undefined));
       const parents = [first![3]!.spec, first![1]!.spec];
       const set = propose([first!], 5, numbers(seed + 900));
       parents.forEach((parent, i) => {
@@ -193,7 +193,7 @@ describe('the answers', () => {
     let last = 0;
     let others = 0;
     for (let seed = 1; seed <= 40; seed++) {
-      const rounds = search(seed, 6, (s) => (isLiked(s) ? 'more' : 'less'));
+      const rounds = search(seed, 6, (s) => (isLiked(s) ? 'like' : 'skip'));
       rounds.slice(1).forEach((round, k) => {
         const set = round.map((p) => p.spec);
         const outside = set.pop()!;
@@ -220,8 +220,8 @@ describe('the answers', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const rounds: Round[] = [
         [],
-        [{ spec: { ...spec, colors }, vote: 'more' }],
-        [{ spec: later, vote: 'more' }, { spec: { ...later, colors }, vote: 'less' }, { spec }],
+        [{ spec: { ...spec, colors }, vote: 'like' }],
+        [{ spec: later, vote: 'like' }, { spec: { ...later, colors }, vote: 'skip' }, { spec }],
       ];
       const set = propose(rounds, 5, numbers(seed));
       expect(set).toHaveLength(5);

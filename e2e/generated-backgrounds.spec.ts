@@ -100,7 +100,10 @@ async function useIt(page: Page): Promise<void> {
 const mixer = (page: Page) => page.getByRole('dialog').last();
 /** Opens a layer of the mixer by its name; the button says what it has now too. */
 const layer = (page: Page, name: string) =>
-  mixer(page).getByRole('group', { name: 'What it is made of' }).getByRole('button', { name }).click();
+  mixer(page)
+    .getByRole('group', { name: 'What it is made of' })
+    .getByRole('button', { name, exact: true })
+    .click();
 
 test('a scene chosen for a song moves on the screen, and one switch makes it a still', async ({
   context,
@@ -287,7 +290,7 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   expect(made.name).toMatch(/, Lapis$/);
 });
 
-test('a background is found by saying more or less', async ({ page }) => {
+test('a background is found by liking some and skipping others', async ({ page }) => {
   await api.put('settings/motion', { data: { enabled: true, moving: true } });
   const { songId } = await makeService(api);
   await login(page, OP);
@@ -301,8 +304,8 @@ test('a background is found by saying more or less', async ({ page }) => {
   const liked = finder.getByRole('group', { name: 'The ones you like' }).getByRole('button');
   const says = finder.getByRole('status');
   const back = finder.getByRole('button', { name: 'Back', exact: true });
-  const answer = async (name: 'More like this' | 'Less like this') => {
-    await finder.getByRole('button', { name }).click();
+  const answer = async (name: 'Like' | 'Skip') => {
+    await finder.getByRole('button', { name, exact: true }).click();
     await drawn();
   };
 
@@ -311,7 +314,7 @@ test('a background is found by saying more or less', async ({ page }) => {
     await drawn();
   };
   const startOver = finder.getByRole('button', { name: 'Start over' });
-  /** Four answers were given, two of them "more", and the fifth picture is shown. */
+  /** Four answers were given, two of them "Like", and the fifth picture is shown. */
   const isLeft = async () => {
     await expect(says).toHaveText('You are back where you left off.');
     await expect(startOver).toBeVisible();
@@ -324,19 +327,17 @@ test('a background is found by saying more or less', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
   await openFinder();
   await expect(set).toHaveCount(5);
-  await expect(says).toHaveText('Your answers shape the next five.');
+  await expect(says).toHaveText('What you like shapes the next five.');
   await expect(back).toHaveCount(0);
 
   // A double click is one answer.
-  await finder.getByRole('button', { name: 'Less like this' }).dblclick({ delay: 100 });
+  await finder.getByRole('button', { name: 'Skip', exact: true }).dblclick({ delay: 100 });
   await drawn();
   await expect(finder.locator('.said')).toHaveCount(1);
   await back.click();
   await drawn();
   // Four answers with the buttons and the fifth with the arrow key; each brings the next picture.
-  for (const [i, name] of (
-    ['More like this', 'Less like this', 'More like this', 'Less like this'] as const
-  ).entries()) {
+  for (const [i, name] of (['Like', 'Skip', 'Like', 'Skip'] as const).entries()) {
     await expect(set.nth(i)).toHaveAttribute('aria-current', 'true');
     await answer(name);
   }
@@ -385,12 +386,12 @@ test('a background is found by saying more or less', async ({ page }) => {
   await drawn();
   await expect(finder.locator('.said')).toHaveCount(3);
   await expect(startOver).toHaveCount(0);
-  await answer('Less like this');
+  await answer('Skip');
   await finder.getByRole('button', { name: 'Close', exact: true }).click();
   await openFinder();
   await startOver.click();
   await drawn();
-  await expect(says).toHaveText('Your answers shape the next five.');
+  await expect(says).toHaveText('What you like shapes the next five.');
   await expect(startOver).toHaveCount(0);
   await expect(finder.locator('.said')).toHaveCount(0);
   await back.click();
@@ -402,8 +403,8 @@ test('a background is found by saying more or less', async ({ page }) => {
   // In a narrow window everything is in sight.
   const was = page.viewportSize()!;
   await page.setViewportSize({ width: 500, height: 800 });
-  for (const name of ['Less like this', 'More like this', 'Next five', 'Start over', 'Use this background'])
-    await expect(finder.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  for (const name of ['Skip', 'Like', 'Next five', 'Start over', 'Use this background'])
+    await expect(finder.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
   expect(
     await finder.evaluate((d) =>
       [d, ...d.querySelectorAll('.body, .finder, footer')].filter((e) => e.scrollWidth > e.clientWidth),
@@ -415,7 +416,7 @@ test('a background is found by saying more or less', async ({ page }) => {
   // One of an earlier search is shown again, chosen among all the liked ones, and used.
   await startOver.click();
   await drawn();
-  await answer('More like this');
+  await answer('Like');
   const all = page.getByRole('dialog', { name: 'The ones you like' });
   const seeAll = finder.getByRole('button', { name: 'See all 3' });
   const earlier = all.getByRole('region', { name: 'Earlier' }).getByRole('button');
@@ -436,7 +437,7 @@ test('a background is found by saying more or less', async ({ page }) => {
   await expect(
     finder.getByRole('group', { name: 'These five' }).locator('[aria-current="true"]'),
   ).toHaveCount(0);
-  await expect(finder.getByRole('button', { name: 'More like this' })).toHaveAttribute(
+  await expect(finder.getByRole('button', { name: 'Like', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -457,7 +458,7 @@ test('a background is found by saying more or less', async ({ page }) => {
   await openPicker(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
   await openFinder();
-  await expect(says).toHaveText('Your answers shape the next five.');
+  await expect(says).toHaveText('What you like shapes the next five.');
   await expect(startOver).toHaveCount(0);
   await expect(finder.locator('.said')).toHaveCount(0);
   await expect(liked).toHaveCount(3);
@@ -508,7 +509,7 @@ test('the finder stops when the graphics card goes, and goes on when it is opene
   const finder = page.getByRole('dialog', { name: 'Find a background' });
   const state = (is: string) =>
     expect(finder.locator('.mixer-preview')).toHaveAttribute('data-state', is, { timeout: 60_000 });
-  const more = finder.getByRole('button', { name: 'More like this' });
+  const more = finder.getByRole('button', { name: 'Like', exact: true });
   await state('shown');
   await more.click();
   await state('shown');

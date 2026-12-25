@@ -15,8 +15,11 @@ import {
   type OptionLayer,
   suggestedName,
   surprise,
+  upToDate,
+  WORD_PLACES,
   withBlend,
   withOption,
+  withWords,
 } from '../../lib/mixer.ts';
 import { generatedBackground } from '../../services/generated.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -25,7 +28,7 @@ import { optionThumb, paletteThumb } from './generatedThumbs.ts';
 import { MotionPreview } from './MotionPreview.tsx';
 
 /** Words of a hymn in the public domain, to see the picture as the room will. */
-export const WORDS = ['When peace, like a river,', 'attendeth my way'];
+export const WORDS = ['Amazing grace!', 'How sweet the sound'];
 const UNDO_STEPS = 60;
 
 /** A recipe and the ones before it; `tag` names the slider a run of changes comes from, which is one step back. */
@@ -113,10 +116,14 @@ function useTiles(layer: MixLayer, q: string): [family: string, items: TileItem[
  */
 export default function GeneratedMixer(props: {
   start: MixStart;
+  /** What stands over the picture, if not the hymn. */
+  lines?: readonly string[];
   onPick: (m: Media) => void;
   onClose: () => void;
 }) {
-  const { start } = props;
+  const { lines = WORDS } = props;
+  // The first one: what is changed is measured against it.
+  const [start] = useState<MixStart>(() => ({ ...props.start, spec: upToDate(props.start.spec) }));
   const media = useLibrary((s) => s.data.media);
   const motion = useLibrary((s) => s.data.settings.motion);
   const [history, setHistory] = useState<History>({ spec: start.spec, before: [] });
@@ -340,9 +347,13 @@ export default function GeneratedMixer(props: {
   const body = (
     <div className="mixer" aria-busy={!!busy}>
       <div className="mixer-side">
-        <MotionPreview spec={spec} playing={playing} moment={moment} words={words ? WORDS : []} />
+        <MotionPreview spec={spec} playing={playing} moment={moment} words={words ? lines : []} />
         <div className="row">
-          <button type="button" className="small" onClick={() => change(surprise())}>
+          <button
+            type="button"
+            className="small"
+            onClick={() => change(withWords(surprise(), spec.words ?? 'middle'))}
+          >
             Surprise me
           </button>
           <button type="button" className="small" disabled={!history.before.length} onClick={undo}>
@@ -406,6 +417,20 @@ export default function GeneratedMixer(props: {
               value={spec.x}
               onChange={(x) => set({ x }, 'x')}
             />
+            <label className="row wrap small">
+              Where the words stand
+              <select
+                value={spec.words ?? 'middle'}
+                onChange={(e) => change(withWords(spec, e.target.value))}
+              >
+                {WORD_PLACES.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <span className="muted">No light dazzles behind them.</span>
+            </label>
             <span className="row wrap small">
               <button
                 type="button"
