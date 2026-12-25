@@ -361,9 +361,11 @@ Proposed (owner, 2026-12-25). It takes back a part of W2: Decks still lists no s
   the others.
 - **Sections the arrangement leaves out** come along `hidden`, each near its place in the song's own order and not all at
   the end: Next after a jump goes to the next slide that is not hidden, and must stay in the song.
-- **The look**, for the whole song, with the last choice remembered. _The song's look_ is what a song starts with (owner,
-  2026-12-25): its background, and its words in their own style, because the two were chosen together. _The deck's
-  theme_: the theme's background and text. Either way another background can be picked for the whole song.
+- **The look**, for the whole song. The add dialog draws the song's first lyric slides in both looks, side by side, and a
+  click on one adds it; there is no default (owner, 2026-12-25). _The song's look_: its background, and its words in their
+  own style, because the two were chosen together. _The deck's theme_: the theme's background and text. The pictures are
+  the thumbnail worker's, so a moving background shows as a still marked as moving. Either way another background can be
+  picked for the whole song.
 - **Backgrounds.** The song's background is written on each of its slides (`backgroundMediaId`); the reducer leaves a
   background alone while the next cue names the same one. To build:
   - The theme's solid backdrop (`backdrop`, `ops/deckLook.ts`) would cover it, so these slides have none.

@@ -444,9 +444,11 @@ words by hand.
 
 **The journey.**
 
-1. The song comes in its own look: its background, still or moving, and its words in their own font and colour.
-2. Or it takes the deck's theme. Either way another background can be chosen for the whole song, and the lines per
-   slide changed. All of it can be changed later, for the whole song at once.
+1. Before the song goes in, it is shown side by side in both looks: its own (its background, still or moving, and its
+   words in their own font and colour) and the deck's theme. A click on one adds the song in it. Neither is chosen
+   beforehand.
+2. Either way another background can be chosen for the whole song, and the lines per slide changed. All of it can be
+   changed later, for the whole song at once.
 3. A moving background plays on across the song's slides, and across two songs that share it.
 
 **Done when.** No lyric slide is styled by hand; the background never restarts within a song, however the operator
