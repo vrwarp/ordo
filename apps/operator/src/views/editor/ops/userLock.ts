@@ -299,6 +299,40 @@ export function lockGuard(
   return undefined;
 }
 
+/**
+ * The guard for what the repeats of a song's section take over (main's `followSongs`, #91): `next` is `prev` with
+ * the singings that follow an edit showing what the edited one shows, objects and all, under the edited singing's
+ * object ids (a song pasted into a deck has its own ids on every slide). Per such slide, an object of `next` whose id
+ * `prev` does not have takes the id of `prev`'s object at its place, so each is checked against what stood there
+ * before (`lockGuard`, the same `exempt` as the edit). That can only refuse more: a lock passes only where an object
+ * deep-equal to the locked one (or, for Lock position only, in its place) stands where it stood.
+ */
+export function songFollowGuard(
+  prev: Presentation,
+  next: Presentation,
+  exempt?: LockExempt,
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
+): string | undefined {
+  if (!tools.objectLock || prev === next) return undefined;
+  const before = slidesById(prev);
+  const aligned: Presentation = {
+    ...next,
+    sections: next.sections.map((sec) => ({
+      ...sec,
+      slides: sec.slides.map((s) => {
+        const was = before.get(s.id);
+        if (!was || was.objects === s.objects || was.objects.length !== s.objects.length) return s;
+        const had = new Set(was.objects.map((o) => o.id));
+        return {
+          ...s,
+          objects: s.objects.map((o, i) => (had.has(o.id) ? o : { ...o, id: was.objects[i]!.id })),
+        };
+      }),
+    })),
+  };
+  return lockGuard(prev, aligned, exempt, tools);
+}
+
 /** What a Lock control does to a selection: Lock, Lock position only, or Unlock. */
 export type LockAction = UserLock | 'unlock';
 

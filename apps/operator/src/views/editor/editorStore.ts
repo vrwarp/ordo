@@ -24,7 +24,7 @@ import { type MergeConflict, mergeThreeWay, prepareMerge, same, theirsOf } from 
 import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { getSlide } from './ops.ts';
 import { followLayouts } from './ops/layouts.ts';
-import { fixedBackground, type LockExempt, lockGuard, userLockOf } from './ops/userLock.ts';
+import { fixedBackground, type LockExempt, lockGuard, songFollowGuard, userLockOf } from './ops/userLock.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
 
@@ -815,10 +815,16 @@ export function change(
   // behind the controls that the editor disables (ops/userLock.ts `lockGuard`). Off: nothing is read.
   // An edited layout's slides follow it and skip what a lock holds (`followLayouts`); what they take is checked as
   // the Background controls' writes are (the backdrop follows the layout's background), the edit itself as any other.
+  // The repeats of a song's section take over the edit of one singing (`followSongs`) under its object ids: what each
+  // takes is checked against what stood there before, with the edit's own exemption (`songFollowGuard`).
   const locked =
-    laidOut === made
+    followed === made
       ? lockGuard(s.draft, next, opts.lockExempt, tools)
-      : (lockGuard(s.draft, made, opts.lockExempt, tools) ?? lockGuard(made, next, 'background', tools));
+      : (lockGuard(s.draft, made, opts.lockExempt, tools) ??
+        (laidOut === made
+          ? undefined
+          : lockGuard(made, followed === laidOut ? next : laidOut, 'background', tools)) ??
+        (followed === laidOut ? undefined : songFollowGuard(laidOut, followed, opts.lockExempt, tools)));
   if (locked) {
     toast(locked, 'warn');
     return;
