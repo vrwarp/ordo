@@ -329,7 +329,10 @@ prevents loss, so a lock that fails never costs work.
   - **NIV, NLT and NIrV** from API.Bible's free plan: non-commercial, three copyrighted Bibles, 5,000 calls a month.
     The account offers NIV and NIrV (owner, 2026-12-24); NLT is the third. Tyndale's own NLT service closes on 2027-01-01.
   - **Keys** are the church's own (neither service lets a key be shared), kept on the hub, never sent to a browser.
-  - **Duties.** The translation's initials on each passage; a credits page; on the free plan a visible
+  - **Duties.** The translation's initials on each passage; a copyright page in Decks (`#/copyright`), linked from the
+    home screen, the File menu and the passage picker, with a notice only for a service that has a key: Crossway's
+    wording for the ESV, API.Bible's own `copyright` of each Bible for the others; at most half of a book of the ESV
+    in one lookup and in the hub's short cache; on the free plan a visible
     "Bible text from API.Bible" with its link in Decks (under the passage picker, not on the slides); API.Bible's usage
     report (FUMS), sent by
     the hub; the words never changed by ordo.

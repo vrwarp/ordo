@@ -248,6 +248,11 @@ export function BibleDialog({ p, onClose }: { p: Presentation; onClose: () => vo
           </button>
         )}
         <span className="spacer" />
+        {!!status?.translations.length && (
+          <a href="#/copyright" target="_blank" rel="noreferrer">
+            Copyright
+          </a>
+        )}
         {!pasting && by === 'apiBible' && (
           <a href="https://api.bible" target="_blank" rel="noreferrer">
             Bible text from API.Bible

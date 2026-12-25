@@ -97,20 +97,23 @@
   text-decoration: none;
 }
 .decks-home,
-.decks-import {
+.decks-import,
+.decks-copyright {
   box-sizing: border-box;
   width: 100%;
   max-width: 1280px;
   margin: 0 auto;
   padding: 8px 24px 24px;
 }
-.decks-import {
+.decks-import,
+.decks-copyright {
   max-width: 760px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-.decks-import h1 {
+.decks-import h1,
+.decks-copyright h1 {
   margin: 0;
   font-size: 22px;
 }
@@ -182,6 +185,15 @@
 .decks-more {
   margin: 24px auto;
   display: block;
+}
+.decks-legal {
+  display: block;
+  width: fit-content;
+  margin: 32px auto 8px;
+  font-size: 13px;
+}
+.decks-copyright h2 {
+  font-size: 16px;
 }
 .decks-empty {
   text-align: center;

@@ -8,6 +8,7 @@ export type DecksRoute =
   | { name: 'home' }
   | { name: 'edit'; id: string }
   | { name: 'import' }
+  | { name: 'copyright' }
   | { name: 'present'; id: string }
   | { name: 'print'; id: string };
 
@@ -28,6 +29,7 @@ export function parseDecksRoute(hash: string): DecksRoute {
   if (head === 'present' && a) return { name: 'present', id: a };
   if (head === 'print' && a) return { name: 'print', id: a };
   if (head === 'import' || (head === 'library' && a === 'import')) return { name: 'import' };
+  if (head === 'copyright') return { name: 'copyright' };
   return { name: 'home' };
 }
 
