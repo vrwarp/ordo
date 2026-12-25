@@ -53,7 +53,11 @@ export function noteChange(
 
 /** Who has what lies in a folder through it, as far as `owner` does not have it anyway. */
 function reach(lib: Library, folder: string | undefined, owner: string | undefined): string {
-  const { owner: o, ownerName: _name, ...g }: Partial<Grants> = (folder && lib.access.grants('folder', folder)) || {};
+  const {
+    owner: o,
+    ownerName: _name,
+    ...g
+  }: Partial<Grants> = (folder && lib.access.grants('folder', folder)) || {};
   return JSON.stringify({ ...g, ...(o && o !== owner ? { owner: o } : {}) });
 }
 
