@@ -10,6 +10,7 @@ import {
   type Slide,
   slideContent,
   slideMediaIds,
+  slideWithNumber,
 } from '@ordo/domain';
 import { readZip, writeZip } from '../lib/zip.ts';
 import { drawSlide } from '../services/slidePictures.ts';
@@ -139,7 +140,7 @@ export async function saveDeckFile(
       pictured++;
       const id = newId();
       const name = `picture-${id}`;
-      files.set(name, await drawSlide(s, p, media));
+      files.set(name, await drawSlide(slideWithNumber(p, s), p, media));
       list.push({
         id,
         name: `${p.title} (slide)`,

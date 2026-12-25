@@ -7,6 +7,7 @@ import {
   type TextRun,
   type TextStyle,
   canRefit,
+  withoutTypedNumber,
 } from '@ordo/domain';
 import { CLAMP } from '@ordo/renderer';
 import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
@@ -107,7 +108,7 @@ const MAX_OVERRIDES = 1000;
  * (`refitText`) clears `fitScale`.
  */
 export function editText(o: TextObject, next: string, caret?: number): TextObject {
-  return editRichText(o, next, caret);
+  return withoutTypedNumber(o, editRichText(o, next, caret));
 }
 
 /**
