@@ -37,6 +37,7 @@ import {
   restorePresentationDraftFromJournal,
   save,
   setAutoSave,
+  takeTheirs,
   undo,
   useEditor,
 } from '../src/views/editor/editorStore.ts';
@@ -347,6 +348,30 @@ describe('a lost answer, and then', () => {
     expect(await save()).toBe(true);
     expect(notesOf(h.stored)).toEqual(['Maria one. Maria two.', 'Ben']);
     expect(useEditor.getState().dirty).toBe(false);
+  });
+
+  it('and theirs comes by itself, before the next save', async () => {
+    library([deck()]);
+    decks();
+    const { h, store } = hubWithOneLost();
+    openPresentation(deck());
+    note('one', 'Maria one.');
+    await save();
+    const ben = structuredClone(h.stored);
+    ben.sections[0]!.slides[1]!.notes = 'Ben';
+    store({ ...ben, rev: 5 });
+    note('one', 'Maria one. Maria two.');
+    const at = () => ({ id: 'd1', base: useEditor.getState().base! });
+    h.away = true;
+    await takeTheirs(at(), h.stored);
+    expect(at().base.rev, 'nothing is guessed while the hub is away').toBe(3);
+    h.away = false;
+    await takeTheirs(at(), h.stored);
+    expect(at().base.rev).toBe(4);
+    await takeTheirs(at(), h.stored);
+    expect(notesOf(useEditor.getState().draft)).toEqual(['Maria one. Maria two.', 'Ben']);
+    expect(await save()).toBe(true);
+    expect(notesOf(h.stored)).toEqual(['Maria one. Maria two.', 'Ben']);
   });
 
   it('the page is loaded again and the draft restored', async () => {

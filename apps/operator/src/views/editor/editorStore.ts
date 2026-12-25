@@ -983,7 +983,9 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
         if ((await adoptJobSaves().catch(() => 'other')) === 'adopted') return save(false, true, merges);
       }
       // Saved by someone else: their version merged with the draft and saved again (design/27 §11 item 17).
-      if (!force && (await landedBelow(s.base, theirsOf(e)))) {
+      const below = !force && (await landedBelow(s.base, theirsOf(e)));
+      if (below === 'unknown') return false;
+      if (below) {
         if (useEditor.getState().id !== s.id || useEditor.getState().dirty)
           return savePresentationById(s.id!, false, adopted, merges);
         openPresentation(theirsOf(e)!);
@@ -1099,8 +1101,9 @@ export async function savePresentationById(
         saveLanded(theirs, own);
         return sessions.get(id)?.dirty ? savePresentationById(id, force, adopted, merges) : true;
       }
-      if (!force && (await landedBelow(sess.base, theirs)))
-        return unsavedOf(id)?.dirty ? savePresentationById(id, false, adopted, merges) : true;
+      const below = !force && (await landedBelow(sess.base, theirs));
+      if (below === 'unknown') return false;
+      if (below) return unsavedOf(id)?.dirty ? savePresentationById(id, false, adopted, merges) : true;
       if (!isParked(sess)) return savePresentationById(id, force, adopted, merges);
       if (
         !force &&
@@ -1166,15 +1169,31 @@ export async function savePresentationById(
  * Somebody else saved on top of a save of this page that got no answer. It can only be the version right after `base`: then
  * the deck goes on from that one, and only what came after it is put together with theirs.
  */
-async function landedBelow(base: Presentation, theirs: Presentation | undefined): Promise<boolean> {
+async function landedBelow(
+  base: Presentation,
+  theirs: Presentation | undefined,
+): Promise<boolean | 'unknown'> {
   if (!theirs || theirs.rev <= base.rev + 1 || !unanswered.has(base.id) || sentBefore(theirs)) return false;
-  const next = await api<Presentation>(`/presentations/${base.id}/revisions/${base.rev + 1}`).catch(
-    () => undefined,
-  );
-  const own = next && sentBefore({ ...next, id: base.id });
+  let next: Presentation;
+  try {
+    next = await api<Presentation>(`/presentations/${base.id}/revisions/${base.rev + 1}`);
+  } catch (e) {
+    return e instanceof ApiFailure && e.status > 0 && e.status < 500 ? false : 'unknown';
+  }
+  const own = sentBefore({ ...next, id: base.id });
   if (!own || unsavedOf(base.id)?.base !== base) return false;
   saveLanded({ ...next, id: base.id, rev: base.rev + 1 }, own);
   return true;
+}
+
+/** Somebody else's save came by itself, into the deck that is open: as `mergeTheirs`, once it is known what is one's own. */
+export async function takeTheirs(
+  at: { id: string; base: Presentation },
+  theirs: Presentation,
+): Promise<void> {
+  // Landed: the deck has a new base, and is asked for again with it. Not known: the next save asks.
+  if (unanswered.has(at.id) && (await landedBelow(at.base, theirs))) return;
+  mergeTheirs(at, theirs);
 }
 
 /** Is this still what is kept of a deck that is not open? */

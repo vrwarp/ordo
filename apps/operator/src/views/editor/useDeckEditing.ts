@@ -7,15 +7,7 @@ import { currentRole } from '../../state/session.ts';
 import { enterDeck, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { type Closed, closedTo } from './deckAccess.ts';
-import {
-  closedNow,
-  flushDeck,
-  mergeTheirs,
-  refuseDeck,
-  save,
-  setAutoSave,
-  useEditor,
-} from './editorStore.ts';
+import { closedNow, flushDeck, takeTheirs, refuseDeck, save, setAutoSave, useEditor } from './editorStore.ts';
 
 /** Decks saves this long after the last change. */
 export const AUTOSAVE_MS = 2000;
@@ -98,7 +90,7 @@ export function useDeckSaving(id: string, on: boolean, readOnly: boolean): void 
   useEffect(() => {
     if (!theirs || !base || saving || theirs.rev <= base.rev) return;
     if (closed ? useEditor.getState().dirty : !on) return;
-    mergeTheirs({ id, base }, theirs);
+    void takeTheirs({ id, base }, theirs);
   }, [on, id, theirs, base, saving, closed]);
 }
 
