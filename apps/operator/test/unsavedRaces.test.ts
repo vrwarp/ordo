@@ -386,7 +386,7 @@ describe('a lost answer, and then', () => {
     const kept = await journalReadAll();
     load();
     decks();
-    const [{ entry }] = kept as [{ entry: Extract<(typeof kept)[0]['entry'], { kind: 'presentation' }> }];
+    const entry = kept[0]!.entry as Extract<(typeof kept)[0]['entry'], { kind: 'presentation' }>;
     restorePresentationDraftFromJournal('d1', entry.base, entry.draft, undefined, undefined, entry.sent);
     expect(await item()!.save()).toBe(true);
     expect(notesOf(h.stored)).toEqual(['First words. And more.', 'two']);
