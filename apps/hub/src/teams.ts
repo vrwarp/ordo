@@ -15,7 +15,7 @@ export function teamRows(db: DB, id?: string): TeamRow[] {
     .all(id ?? null) as { id: string; name: string }[];
   const count = db.prepare(`SELECT COUNT(*) AS n FROM team_members WHERE team_id = ?`);
   const managers = db.prepare(
-    `SELECT u.name AS name FROM team_members m JOIN users u ON u.id = m.user_id
+    `SELECT u.name AS name FROM team_roles m JOIN users u ON u.id = m.user_id
       WHERE m.team_id = ? AND m.manager = 1 AND ${ACTS} ORDER BY u.name COLLATE NOCASE, u.id`,
   );
   return teams.map((t) => ({
@@ -29,10 +29,11 @@ export function teamMembers(db: DB, team: string): TeamMember[] {
   return (
     db
       .prepare(
-        `SELECT u.id AS id, u.name AS name, m.manager AS manager FROM team_members m JOIN users u ON u.id = m.user_id
+        `SELECT u.id AS id, u.name AS name, r.manager AS manager FROM team_members m JOIN users u ON u.id = m.user_id
+           LEFT JOIN team_roles r ON r.team_id = m.team_id AND r.user_id = m.user_id
           WHERE m.team_id = ? ORDER BY u.name COLLATE NOCASE, u.id`,
       )
-      .all(team) as { id: string; name: string; manager: number }[]
+      .all(team) as { id: string; name: string; manager: number | null }[]
   ).map(({ manager, ...m }) => ({ ...m, ...(manager ? { manager: true as const } : {}) }));
 }
 

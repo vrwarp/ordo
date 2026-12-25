@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
+import { useSession } from '../../state/session.ts';
 import { toast, whyNot } from '../../state/toasts.ts';
 import { loadPeople, teamPath, ticked, useLoadPeople } from './data.ts';
 import { LoadFailed, Picks } from './parts.tsx';
@@ -32,7 +33,7 @@ export function TeamsPage() {
       </div>
       <p className="muted">
         People can share a deck or a folder with a team in one step. Being in a team does not let anyone open
-        Decks or Booth.
+        Decks or Booth. Anyone with Decks can make a team, and its managers look after its people.
       </p>
       {error && <LoadFailed why={error} again={() => void loadPeople()} />}
       {!data && !error && <span className="muted">Loading…</span>}
@@ -66,6 +67,13 @@ export function TeamLists(props: { teams: TeamRow[]; people: PersonRow[]; onOpen
                         )}`
                       : 'Nobody in it yet'}
                   </span>
+                  {t.managers.length ? (
+                    <span className="muted small">Managed by {namesWords(t.managers)}</span>
+                  ) : (
+                    <span className="small" data-no-manager>
+                      No manager. Choose one, or admins look after it.
+                    </span>
+                  )}
                 </span>
                 <span className="people-act">
                   <button
@@ -102,22 +110,35 @@ export function leavingWords(names: readonly string[], team: string): string {
     : `${namesWords(names)} can no longer open what is shared with ${team}, unless it is shared with them in another way.`;
 }
 
+const managersOf = (t: Pick<TeamRow, 'members'> | undefined): string[] =>
+  (t?.members ?? []).filter((m) => m.manager).map((m) => m.id);
+
 /** What Save sends: a new name, who was ticked and who was unticked; empty when nothing was changed. */
 export function teamPatch(
   was: Pick<TeamRow, 'name' | 'members'> | undefined,
   name: string,
   members: readonly string[],
   people: readonly PersonRow[],
+  managers?: readonly string[],
 ): TeamPatch {
   const { on, off } = ticked(
     (was?.members ?? []).map((m) => m.id),
     members,
     people,
   );
+  const had = managersOf(was);
+  const role = ticked(
+    had,
+    // Whoever goes out of the team goes as its manager too.
+    managers ?? had,
+    people.filter((p) => members.includes(p.id)),
+  );
   return {
     ...(name.trim() !== was?.name ? { name: name.trim() } : {}),
     ...(on.length ? { add: on } : {}),
     ...(off.length ? { remove: off } : {}),
+    ...(role.on.length ? { promote: role.on } : {}),
+    ...(role.off.length ? { demote: role.off } : {}),
   };
 }
 
@@ -127,10 +148,12 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
   const [was] = useState(team);
   const [name, setName] = useState(team?.name ?? '');
   const [members, setMembers] = useState<string[]>(() => (team?.members ?? []).map((m) => m.id));
+  const [managers, setManagers] = useState<string[]>(() => managersOf(team));
+  const me = useSession((s) => s.me?.person?.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '';
-  const patch = teamPatch(was, name, members, people);
+  const patch = teamPatch(was, name, members, people, managers);
   const left = (patch.remove ?? []).map(nameOf);
   const ready = !busy && !!name.trim() && Object.keys(patch).length > 0;
   const send = async (fn: () => Promise<unknown>, done: string) => {
@@ -202,11 +225,27 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
         <Picks
           label="People in it"
           find="Find a name or an address"
-          items={people.map((p) => ({ id: p.id, name: p.name, note: p.email }))}
+          items={(team ? people : people.filter((p) => p.id !== me)).map((p) => ({
+            id: p.id,
+            name: p.name,
+            note: p.email,
+          }))}
           value={members}
           onChange={setMembers}
           empty="Nobody is here yet."
         />
+        {team ? (
+          <Picks
+            label="Managers"
+            find="Find a name"
+            items={people.filter((p) => members.includes(p.id)).map((p) => ({ id: p.id, name: p.name }))}
+            value={managers.filter((id) => members.includes(id))}
+            onChange={setManagers}
+            empty="Put people into the team first."
+          />
+        ) : (
+          <p className="muted">You will be in it too, as its first manager.</p>
+        )}
         {team && left.length > 0 && (
           <div className="banner" role="status">
             {leavingWords(left, team.name)}

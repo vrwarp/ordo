@@ -40,6 +40,7 @@ an ADR.
 | [prd/09-security-and-remote-prep.md](prd/09-security-and-remote-prep.md) | Public exposure, PINs, output tokens, editing from home, live lock                              |
 | [prd/10-mobile.md](prd/10-mobile.md)                                     | Phones outside the service: viewing the library, light changes, safety, access                  |
 | [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | A deck presented by its author, as in PowerPoint and Google Slides (CUJs); partly built (Decks) |
+| [prd/12-teams.md](prd/12-teams.md)                                       | Teams: who makes and manages them, and what they do for Decks and Booth                         |
 
 ### Technical design
 

@@ -158,8 +158,26 @@ Set for each person on the People page. The two are independent.
 
 ### 4.3 Teams
 
-A team is a name and a list of people, for sharing only: it does not give access to Decks or Booth. Admins create teams.
-A person who joins gets the team's files at once, and one who leaves loses them. Files keep a person as owner; when
+A team is a name and a list of people, for sharing only: it does not give access to Decks or Booth. **Anyone with Decks
+makes a team** and is its first **team manager**; a manager is always one of its people, and there may be several.
+
+| Who              | Can                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------ |
+| Its people       | See who is in it, share with it, leave                                                                 |
+| Its managers     | Also add and remove people, rename it, make somebody a manager, delete it                              |
+| Admins           | All of that in every team, take the role from a manager, and leave a team without one                  |
+| All others       | See its name, how many are in it and who manages it, and share with it; not who else is in it          |
+
+- A manager does not take the role, or the team, from another manager. They step down or leave themselves, but not as the
+  last one: they name somebody first, or delete the team. A team whose managers are all suspended or removed goes on working,
+  and the Teams page tells admins that it has none. Teams from before managers have none either until an admin names one.
+- A manager adds people who have Decks already. Inviting somebody to Ordo, and what they may open, stays with admins; the page
+  that finds nobody names them.
+- Managing a team gives no right over its files: only a deck's owner shares it with Booth.
+- Whoever is put into a team, or made its manager, by somebody else reads so at the top of Decks until they say OK.
+- Making a team, each change of its people and managers, leaving and deleting are in the access log.
+
+[prd/12](../prd/12-teams.md) has the journeys. A person who joins gets the team's files at once, and one who leaves loses them. Files keep a person as owner; when
 someone leaves the church, an admin hands their files to another person.
 
 ### 4.4 Booth and private files
@@ -237,7 +255,7 @@ to everyone who may view it and which older builds check.
 | `identities`            | Google's `sub` and address, and the person it belongs to                                                                                                      |
 | `invitations`           | Address or hash, the access and teams it carries, expiry, who used it                                                                                         |
 | `user_sessions`         | Hash, person, device name, sign-in and end dates, cap                                                                                                         |
-| `teams`, `team_members` | Name; who is in it                                                                                                                                            |
+| `teams`, `team_members` | Name; who is in it. `team_roles` beside it: who manages it, and what they were not told yet                                                                                                                                          |
 | `owners`                | Deck, folder or media item, and its owner (none: the church)                                                                                                  |
 | `shares`                | Deck, folder or media item; person, team, Booth or everyone; view or edit                                                                                     |
 | `booth_computers`       | Name, hash, who set it up, last seen, retired                                                                                                                 |
@@ -340,7 +358,7 @@ Each has a default the plan assumes. None blocks phase 1.
 3. **Booth's share: edit, or only use?** _Default: edit, and the owner can choose use only._
 4. **May admins open private decks?** _Default: no. They can hand one to a new owner, which the access log records._
 5. **May people who can edit a deck also share it?** _Default: no, only the owner. They can make a copy._
-6. **Who makes teams?** _Default: admins._
+6. **Who makes teams?** Anyone with Decks, who is then its first manager (owner, 2026-12-25; it was admins only).
 7. **The PIN from the church network.** _Default: on at first, after the check of §5; off when the church is ready._
 
 ## 11. Risks

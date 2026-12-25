@@ -28,6 +28,7 @@ import {
   whereIs,
 } from './deckList.ts';
 import { ask } from './dialogs.ts';
+import { TeamHead, TeamNews } from './TeamParts.tsx';
 import { isPin, openPlace, useFolder } from './homeStore.ts';
 import { importFiles, SERVICE_RUNS } from './importing.ts';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
@@ -130,6 +131,7 @@ export function Shelves(props: {
             </button>
           </p>
         )}
+        <TeamNews lists={lists} />
         <Side lists={lists} shelf={shelf} row={row} searching={!!found} phone={phone} onOpen={go} />
         <section
           className="decks-main"
@@ -251,6 +253,7 @@ function Side(props: {
   onOpen: (place: Place, id?: string) => void;
 }) {
   const { lists, shelf, row, searching, phone, onOpen } = props;
+  const person = useSession((s) => !!s.me?.person);
   const archive: Shelf[] =
     lists.archive.length && !phone
       ? [{ place: 'archive', name: 'Archived', decks: lists.archive, folders: [] }]
@@ -295,6 +298,12 @@ function Side(props: {
           </div>
         );
       })}
+      {person && !phone && (
+        <button type="button" className="decks-new-team" onClick={() => ask({ do: 'new-team' })}>
+          <Icon name="plus" size={18} />
+          <span className="grow ellipsis">New team…</span>
+        </button>
+      )}
     </nav>
   );
 }
@@ -314,6 +323,7 @@ function Head(props: {
           <h1>{shelf.name}</h1>
           {placeWords(shelf) && <p className="muted">{placeWords(shelf)}</p>}
         </div>
+        {shelf.place.startsWith('team:') && <TeamHead id={shelf.place.slice(5)} />}
         {!phone && shelf.place !== 'archive' && shelf.place !== 'shared' && (
           <button type="button" onClick={() => ask({ do: 'folder', place: shelf.place })}>
             <Icon name="plus" size={16} /> New folder

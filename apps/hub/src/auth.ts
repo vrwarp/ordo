@@ -555,14 +555,16 @@ export class Auth {
       });
     const teams = this.db
       .prepare(
-        `SELECT t.id AS id, t.name AS name, m.manager AS manager, m.news AS news, b.name AS by
-         FROM team_members m JOIN teams t ON t.id = m.team_id LEFT JOIN users b ON b.id = m.news_by
+        `SELECT t.id AS id, t.name AS name, r.manager AS manager, r.news AS news, b.name AS by
+         FROM team_members m JOIN teams t ON t.id = m.team_id
+           LEFT JOIN team_roles r ON r.team_id = m.team_id AND r.user_id = m.user_id
+           LEFT JOIN users b ON b.id = r.news_by
          WHERE m.user_id = ? ORDER BY t.name`,
       )
       .all(r.user_id) as {
       id: string;
       name: string;
-      manager: number;
+      manager: number | null;
       news: 'added' | 'manager' | null;
       by: string | null;
     }[];

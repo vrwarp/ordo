@@ -876,11 +876,12 @@ export class People {
    * be told; not for whoever does it to themselves, nor for an invitation, which said it before they came.
    */
   private intoTeams(teams: string[], users: string[], by?: string): void {
-    const ins = this.db.prepare(
-      `INSERT OR IGNORE INTO team_members (team_id, user_id, news, news_by) VALUES (?, ?, ?, ?)`,
+    const ins = this.db.prepare(`INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)`);
+    const tell = this.db.prepare(
+      `INSERT INTO team_roles (team_id, user_id, news, news_by) VALUES (?, ?, 'added', ?)`,
     );
     for (const t of teams)
-      for (const u of users) ins.run(t, u, by && by !== u ? 'added' : null, by && by !== u ? by : null);
+      for (const u of users) if (ins.run(t, u).changes && by && by !== u) tell.run(t, u, by);
   }
   /** They go out of them; who is not in one is no error. */
   private outOfTeams(teams: string[], users: string[]): void {
@@ -892,7 +893,7 @@ export class People {
     return (
       this.db
         .prepare(
-          `SELECT u.id AS id FROM team_members m JOIN users u ON u.id = m.user_id
+          `SELECT u.id AS id FROM team_roles m JOIN users u ON u.id = m.user_id
             WHERE m.team_id = ? AND m.manager = 1 AND ${ACTS}`,
         )
         .all(team) as { id: string }[]
@@ -958,11 +959,13 @@ export class People {
   }
   private setManager(team: string, users: readonly string[], on: boolean, by?: string): void {
     const set = this.db.prepare(
-      `UPDATE team_members SET manager = ?, news = ?, news_by = ? WHERE team_id = ? AND user_id = ? AND manager <> ?`,
+      `INSERT INTO team_roles (team_id, user_id, manager, news, news_by)
+         SELECT team_id, user_id, @on, @news, @by FROM team_members WHERE team_id = @team AND user_id = @user
+       ON CONFLICT (team_id, user_id) DO UPDATE SET manager = @on, news = @news, news_by = @by WHERE manager <> @on`,
     );
     for (const u of users) {
       const tell = on && by && by !== u;
-      set.run(on ? 1 : 0, tell ? 'manager' : null, tell ? by : null, team, u, on ? 1 : 0);
+      set.run({ team, user: u, on: on ? 1 : 0, news: tell ? 'manager' : null, by: tell ? by : null });
     }
   }
   /** `about`: what the access log says of it; empty when all of it was so already. */
@@ -1018,21 +1021,21 @@ export class People {
       'You are the only manager of this team. Make someone else a manager first, or delete the team.',
     );
   }
-  /** Somebody goes out of a team themselves. */
-  leaveTeam(id: string, user: string): { team: TeamRow; reload: string[] } {
+  /** Somebody goes out of a team themselves. Its last manager does not, unless they are an admin. */
+  leaveTeam(id: string, by: TeamActor): { team: TeamRow; reload: string[] } {
     return this.tx(() => {
       const t = this.team(id);
-      const me = t.members!.find((m) => m.id === user);
+      const me = t.members!.find((m) => m.id === by.id);
       if (!me) return { team: t, reload: [] };
-      this.outOfTeams([id], [user]);
-      if (me.manager) this.keepsManager(id);
-      return { team: this.team(id), reload: [user] };
+      this.outOfTeams([id], [by.id]);
+      if (me.manager && !by.admin) this.keepsManager(id);
+      return { team: this.team(id), reload: [by.id] };
     });
   }
   /** What they were told about a team (`MeTeam.news`) is read. */
   teamSeen(id: string, user: string): void {
     this.db
-      .prepare(`UPDATE team_members SET news = NULL, news_by = NULL WHERE team_id = ? AND user_id = ?`)
+      .prepare(`UPDATE team_roles SET news = NULL, news_by = NULL WHERE team_id = ? AND user_id = ?`)
       .run(id, user);
   }
   removeTeam(id: string, by: TeamActor): { team: Who; reload: string[] } {

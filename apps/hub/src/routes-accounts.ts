@@ -558,12 +558,12 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     return team;
   });
   route('POST', `${R.teams}/:id/leave`, 'person', 'light', 'none', async (req, reply) => {
-    const { id } = me(req);
+    const { id, admin } = me(req);
     const { reload } = change(
       req,
       'team_left',
       (t) => (t.reload.length ? t.team.name : ''),
-      () => noted(people.leaveTeam(params(req).id!, id)),
+      () => noted(people.leaveTeam(params(req).id!, { id, admin })),
     );
     teamChanged(reload);
     return reply.code(204).send();

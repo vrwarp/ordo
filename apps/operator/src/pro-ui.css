@@ -2307,6 +2307,10 @@ button.font-match[aria-disabled="true"] {
 .your-decks li > .ellipsis {
   flex: 1 1 calc(100% - 20px);
 }
+.your-decks-ask {
+  margin-left: 18px;
+  font-size: 11px;
+}
 .your-decks li > button {
   margin-left: 18px;
 }

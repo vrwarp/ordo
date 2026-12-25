@@ -464,6 +464,11 @@ for (const mode of ['one process', 'two processes'] as const)
           'not_manager',
         ]);
       }
+      // Out of the team and in again: a member, and no manager.
+      await put(ada!, { promote: [ben!.id] });
+      await put(ruth, { remove: [ben!.id] });
+      await put(ada!, { add: [ben!.id] });
+      expect(await members()).toEqual(['A*', 'B']);
       // Somebody without Decks, or nobody: the same answer.
       for (const id of [out.id, 'nobody'])
         expect(await code(await put(ada!, { add: [id] }))).toEqual([400, 'unknown_person']);
@@ -494,7 +499,14 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await row()).toMatchObject({ count: 2, managers: [] });
       expect((await put(ruth, { promote: [cy!.id] })).status).toBe(200);
       expect(await row()).toMatchObject({ managers: ['Cy M'] });
-      // An admin may take the role, and may leave a team without.
+      // An admin may leave a team without a manager, one of their own too.
+      const own = await ruth.json<TeamRow>('/teams', { method: 'POST', json: { name: 'Hers' } });
+      expect((await ruth.fetch(`/teams/${own.id}/leave`, { method: 'POST' })).status).toBe(204);
+      expect((await ruth.json<TeamRow[]>('/teams')).find((x) => x.id === own.id)).toMatchObject({
+        count: 0,
+        managers: [],
+      });
+      // And may take the role.
       expect((await put(ruth, { demote: [cy!.id] })).status).toBe(200);
       expect(await code(await cy!.fetch(`/teams/${t.id}`, { method: 'DELETE' }))).toEqual([
         403,
