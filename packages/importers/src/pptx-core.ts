@@ -49,11 +49,15 @@ import {
   type Section,
   type ShapeObject,
   SIZE_BUDGETS,
+  slideBytes,
   Slide,
   type SlideObject,
   type SlidePptx,
   type TextObject,
   utf8Bytes,
+  liveNumbers,
+  numbered,
+  slideNumber,
 } from '@ordo/domain';
 import {
   addNote,
@@ -81,6 +85,7 @@ import {
   trimToCounts,
   withoutFiles,
 } from './pptx-ladder.ts';
+import { type PlacedLayouts, placeLayouts } from './pptx-layouts.ts';
 import { type ImportLog, logSafe, missingFonts } from './pptx-report.ts';
 import type { SceneScan, SceneSlideExtra } from './pptx-scan.ts';
 import { remapMediaIds } from './remap.ts';
@@ -409,6 +414,9 @@ export type ImportCoreOptions = {
   wholeAnchors?: 'own' | 'motion';
 };
 
+/** What a slide's `theme` adds to it. */
+const THEME_BYTES = 64;
+
 /** One import's steps 3-5 and the state they share (see the module comment). */
 export class ImportCore {
   readonly log: ImportLog;
@@ -430,6 +438,8 @@ export class ImportCore {
   whole: boolean;
   /** B2: the gate of `easyPlan`/`planRecord` for this import (`ImportCoreOptions.anchored`), set by the caller with `whole`. */
   anchored: boolean | undefined;
+  /** The file's layouts and themes (`pptx-layouts.ts`), set by the caller before `assemble`; absent: none are kept. */
+  layouts: PlacedLayouts | undefined;
   private readonly heavyReserve: number;
   private readonly wholeAnchors: 'own' | 'motion';
   /** The drafts `budget` found light (`isLight`): `assemble` does not plan their records. */
@@ -924,6 +934,41 @@ export class ImportCore {
     return n;
   }
 
+  /** A slide shown as a ready-made picture is drawn as it is stored: its number is written into it. */
+  private fixNumbers(p: Presentation): void {
+    for (const sec of p.sections)
+      sec.slides = sec.slides.map((s) => {
+        if (!s.prerender || s.prerender.file) return s;
+        const n = slideNumber(p, s.id);
+        const objects = s.objects.map((o) => numbered(o, n));
+        if (objects.every((o, i) => o === s.objects[i])) return s;
+        return { ...s, objects, ...(s.pptx ? { pptx: { ...s.pptx, digest: importDigest(objects) } } : {}) };
+      });
+  }
+
+  /** The file's layouts and themes put into `p`; whatever fails leaves it as it was. */
+  private addLayouts(p: Presentation, stored: ReadonlyMap<string, string>, a: AssembleInput): void {
+    try {
+      const got = placeLayouts(p, this.layouts!, stored, {
+        hasAlpha: a.hasAlpha,
+        onWhite: (id) => backgroundOnWhite(id, a.slideRect),
+        reserve: this.reserve,
+      });
+      if (!got) return;
+      p.meta = { ...p.meta, themes: got.themes, ...(got.layouts.length ? { layouts: got.layouts } : {}) };
+      for (const s of p.sections.flatMap((sec) => sec.slides)) {
+        const theme = s.pptx && got.of.get(s.pptx.index);
+        if (!theme) continue;
+        // A slide at its size bound stays within it: it goes without rather than lose anything.
+        const bytes = slideBytes(s);
+        if (bytes <= SIZE_BUDGETS.slideMax && bytes + THEME_BYTES > SIZE_BUDGETS.slideMax) continue;
+        s.theme = theme;
+      }
+    } catch {
+      // the import is whole without them
+    }
+  }
+
   /** Step 5: remap, assemble, sanitize, digest; the follow-up's plan. */
   assemble(drafts: Draft[], stored: ReadonlyMap<string, string>, a: AssembleInput): Assembled {
     const { hash, slideRect, scan } = a;
@@ -1031,7 +1076,7 @@ export class ImportCore {
         const text = Slide.safeParse(d.slide);
         return text.success ? text.data : Slide.parse({ id: sl.id, objects: [], pptx: d.slide.pptx });
       });
-    const parsed = Presentation.parse(p);
+    const parsed = liveNumbers(Presentation.parse(p));
     // The digest of the import's objects (every object here has an origin, `imported`): the "unedited" test
     // of the follow-up and re-import (`digest.ts`).
     for (const sl of parsed.sections.flatMap((s) => s.slides))
@@ -1041,6 +1086,7 @@ export class ImportCore {
       drafts.filter((d) => this.light.has(d) && d.cls !== 'picture').map((d) => d.slide.id),
     );
     const kept = this.whole ? this.writeRecords(parsed, a, lightIds) : 0;
+    if (kept) this.fixNumbers(parsed);
     const slides = parsed.sections.flatMap((s) => s.slides);
     const classes = slides.map((sl) => sl.pptx?.class ?? 'native');
     const counts = {
@@ -1067,6 +1113,7 @@ export class ImportCore {
     const fonts = missingFonts(fontFamilies(slides), a.libraryFamilies);
     for (const f of fonts) this.log.add('info', `font not available: ${f}`);
     parsed.source.log = this.log.toString();
+    if (this.layouts) this.addLayouts(parsed, stored, a);
     return { p: parsed, lo, missingFonts: fonts, whole: kept };
   }
 }

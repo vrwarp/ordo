@@ -243,7 +243,12 @@ Copy, Duplicate and Select one work.
   `locked` placeholders. A Lock or a Lock position only keeps its box and content (a locked picture box is kept, not
   dropped), and a Lock keeps its place in the stack among the others. The plain backdrop is the slide's background: it
   follows its layout's background as the Background controls change it (the guard checks what the layout carries with
-  `'background'`; the edit itself is checked as any other).
+  `'background'`; the edit itself is checked as any other). The same holds for main's layouts from an imported file
+  (#85, `relayoutOfFile`): a locked title, box or piece of the layout's art stays where and as it is, and a layout edit
+  that moves a picture place leaves a locked one where it is. An empty picture place that is a Lock takes no picture
+  ("Add a picture", its double-click, and a picture dropped or inserted on the slide add it on its own; the right-click
+  item is disabled); Lock position only takes one, as it takes Replace, and the picture keeps the lock. The Theme
+  dialog's "Use on every slide" (main's `ThemeDialog.tsx`) is a deck-wide command and passes `'deck'`, per Q2.
 
 **Undo.** Lock and Unlock are each one `change()` with no coalescing key, so they are one undo step each. Undo restores
 the lock and keeps the selection.
@@ -359,6 +364,9 @@ Copy formatting and starting the painter read the object and stay enabled.
 - **`objectPanelGroups.test.ts`, `multiPanel.test.ts`, `arrangeLock.test.ts`.** Arrange's Lock items (they lock and
   unlock; under a Lock only Unlock is enabled), the note with Unlock, read-only sections per kind, the MultiPanel lock;
   off: absent.
+- **`layoutLock.test.ts`, `fileLayouts.test.ts`.** A layout applied and a layout edit carried over skip the locked
+  objects (Ordo's layouts and those of a file); a Lock picture place takes no picture and a Lock position only one keeps
+  its lock; the Theme dialog passes `'deck'`; off: main's results.
 - **`clipboard.test.ts`, `clipboardSafety.test.ts`, `slideOps.test.ts`.**
   - Slide copy keeps `lock` through Duplicate slide, the in-app paste and `pastedSlide`.
   - Object paste and duplicate drop it.

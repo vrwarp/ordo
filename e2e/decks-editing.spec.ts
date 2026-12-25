@@ -377,6 +377,7 @@ test('a blank deck: its + and Layout, the selection on blue, and Remove', async 
     back.fill = { r: 59, g: 130, b: 246, a: 1 };
     expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
     await page.reload();
+    await expect(cards(page)).toHaveCount(2, { timeout: 30_000 });
     await cards(page).nth(1).click();
     const from = await at(page, 15, 300);
     const to = await at(page, 75, 700);
@@ -401,6 +402,16 @@ test('a blank deck: its + and Layout, the selection on blue, and Remove', async 
     const top = await at(page, title.x + title.w / 4, title.y);
     await expect.poll(() => white(Math.round(top.x), Math.round(top.y))).toBeGreaterThan(0);
     await shot(page, 'selected-blue');
+    // The colour stays inside its button.
+    const pill = page.locator('.gs-tools').getByRole('button', { name: 'Text color' });
+    const [out, fill] = [
+      (await pill.boundingBox())!,
+      (await pill.locator('.color-pill-fill').boundingBox())!,
+    ];
+    expect(out.height).toBeLessThanOrEqual(33);
+    expect(fill.y).toBeGreaterThan(out.y + out.height / 2);
+    expect(fill.y + fill.height).toBeLessThan(out.y + out.height);
+    if (SHOTS) await page.locator('.gs-tools').screenshot({ path: `${SHOTS}/toolbar.png` });
 
     await menu(page, 'File', 'Remove…');
     await shot(page, 'remove');
@@ -482,7 +493,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     const api = await hubApi(PORT);
     const saved = await (await api.get(`presentations/${id}`)).json();
     const list = saved.sections.flatMap((s: { slides: Sl[] }) => s.slides);
-    Object.assign(list[1], { notes: 'Read it slowly.\n'.repeat(60) });
+    Object.assign(list[1], { notes: `[Calendar](https://example.org/c)\n${'Read it slowly.\n'.repeat(60)}` });
     Object.assign(list[2], { hidden: true });
     expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
     await page.reload();
@@ -504,6 +515,15 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length - 1}`);
 
     const notes = page.locator('.notes-text');
+    await expect(notes.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
+      'href',
+      'https://example.org/c',
+    );
+    // Its page opens beside; the clicker's keys do not stay on the link.
+    const beside = page.context().waitForEvent('page');
+    await notes.getByRole('link', { name: 'Calendar' }).click();
+    await (await beside).close();
+    await expect(notes.getByRole('link', { name: 'Calendar' })).not.toBeFocused();
     const size = () => notes.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
     const was = await size();
     await page.getByRole('button', { name: 'Larger notes' }).click();

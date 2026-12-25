@@ -1,4 +1,10 @@
-import type { Presentation, Slide, SlideObject } from '@ordo/domain';
+import {
+  isPictureFrame,
+  type Presentation,
+  type ShapeObject,
+  type Slide,
+  type SlideObject,
+} from '@ordo/domain';
 import { ORDO_SRC } from '@ordo/domain/objectOrigin.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 
@@ -347,6 +353,16 @@ export function withLock<T extends Member>(
     return { ...o, lock: action };
   });
   return changed ? out : objects;
+}
+
+/**
+ * Whether a picture goes into the empty picture place `o` (a layout's, design/31): not a `locked` one, nor (OBJECT_LOCK_ON)
+ * a Lock, which stays as it is. Lock position only takes one, as it takes Replace: the picture keeps the place's box.
+ * "Add a picture", its double-click and a dropped or inserted picture (`fillPictureFrame`) skip the others, so the
+ * picture is added on its own instead of refused; the right-click "Add a picture…" is disabled on a Lock.
+ */
+export function fillableFrame(o: SlideObject, tools: LockTools = tools018Of()): o is ShapeObject {
+  return isPictureFrame(o) && !o.locked && userLockOf(o, tools) !== 'all';
 }
 
 /**

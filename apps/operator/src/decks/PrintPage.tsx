@@ -1,8 +1,9 @@
-import { dressedSlide, type Presentation } from '@ordo/domain';
+import { NoteText } from '../components/NoteText.tsx';
+import { dressedSlide, type Presentation, withoutFrames } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup } from '../hooks.ts';
-import { drawSlide, plainNotes, shownSlides } from '../services/slidePictures.ts';
+import { drawSlide, shownSlides } from '../services/slidePictures.ts';
 import { useLibrary } from '../state/library.ts';
 import { errorText } from '../state/toasts.ts';
 import { editHash } from './route.ts';
@@ -31,7 +32,9 @@ function Pages({ deck: now }: { deck: Presentation }) {
     const made: string[] = [];
     void (async () => {
       for (const s of slides) {
-        const url = URL.createObjectURL(await drawSlide(dressedSlide(deck, s), deck, media, 1600));
+        const url = URL.createObjectURL(
+          await drawSlide(withoutFrames(dressedSlide(deck, s)), deck, media, 1600),
+        );
         if (!alive) {
           URL.revokeObjectURL(url);
           return;
@@ -77,7 +80,9 @@ function Pages({ deck: now }: { deck: Presentation }) {
           {withNotes && (
             <div className="print-notes">
               <b>{i + 1}</b>
-              <p>{plainNotes(s)}</p>
+              <p>
+                <NoteText notes={(s.notes ?? '').trim()} />
+              </p>
             </div>
           )}
         </section>

@@ -37,4 +37,5 @@ export * from './textOverflow.ts';
 export * from './standins.ts';
 export * from './bibleRef.ts';
 export * from './dressed.ts';
+export * from './noteLinks.ts';
 export * from './links.ts';

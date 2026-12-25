@@ -77,6 +77,7 @@ export interface Compositor {
    * close-016 leak: copy one picture that arrived while the uploader was busy (Canvas 2D; once a frame). True when the
    * frame on the screen must be drawn again (close-016 leak check: a lost GPU put the memory bitmaps back).
    * close-016 hold: `flipComing` (a flip is due on this frame or the next): only a picture that flip shows is copied.
+   * S7e: a stand-in waiting in its slot for a GO that has come is not copied (the cue's own slide is on its way).
    */
   copyPending?(f: FrameInputs, flipComing?: boolean): boolean;
   /**

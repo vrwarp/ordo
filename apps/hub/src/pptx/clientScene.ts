@@ -30,11 +30,21 @@
  *   deck with such text only in boxes keeps the browser's scene.
  */
 import { readFileSync, statSync } from 'node:fs';
-import { GEOM_FILE_MAX_BYTES, ImageObject, MISSING_LIMITS, Slide } from '@ordo/domain';
+import {
+  DECK_LAYOUTS_MAX,
+  DECK_THEMES_MAX,
+  DeckColors,
+  DeckLook,
+  GEOM_FILE_MAX_BYTES,
+  ImageObject,
+  MISSING_LIMITS,
+  Slide,
+} from '@ordo/domain';
 import { textScripts } from '@ordo/domain/readable.ts';
 import type { PptxClientScene } from '@ordo/importers';
 import { embeddedFaceKey, sameEmbeddedFaces } from '@ordo/importers/fonts/keys.ts';
 import { type NamedGeomFile, storedShapeFileOf } from '@ordo/importers/pptx-geoms.ts';
+import type { SceneLayouts } from '@ordo/importers/pptx-layouts.ts';
 import { z } from 'zod';
 import { CONVERTER_VERSION, M9_WRITES, PPTX_LIMITS } from './shared.ts';
 
@@ -166,6 +176,7 @@ const ScanS = z.object({
   loop: z.boolean(),
   clips: z.array(part).max(L.clips).optional(),
   clipsOver: int(1e9).optional(),
+  layoutPictures: z.array(part).max(L.layoutPictures).optional(),
 });
 
 const ArtS = z.object({
@@ -245,6 +256,36 @@ const BakeS = z.object({
     .optional(),
 });
 
+const LayoutsS = z.object({
+  themes: z
+    .array(z.object({ name: str(500), colors: DeckColors, look: DeckLook }))
+    .min(1)
+    .max(DECK_THEMES_MAX),
+  layouts: z
+    .array(
+      z.object({
+        name: str(500),
+        theme: int(DECK_THEMES_MAX - 1),
+        used: int(MAX_SLIDES),
+        slide: z.unknown(),
+      }),
+    )
+    .max(DECK_LAYOUTS_MAX),
+  slides: z.array(z.tuple([int(MAX_SLIDES - 1), int(DECK_THEMES_MAX - 1)])).max(MAX_SLIDES),
+  media: z.array(z.object({ id: id, part, bake: BakeS.optional() })).max(L.pictures),
+});
+
+/** The scene's layouts as the hub takes them: a layout that is not a slide is left out, a malformed list whole. */
+function layoutsOf(raw: unknown): SceneLayouts | undefined {
+  const r = LayoutsS.safeParse(raw);
+  if (!r.success) return undefined;
+  const layouts = r.data.layouts.flatMap((l) => {
+    const slide = Slide.safeParse(l.slide);
+    return slide.success ? [{ ...l, slide: slide.data }] : [];
+  });
+  return { ...r.data, layouts } as SceneLayouts;
+}
+
 /** The scene as the hub takes it (see the module comment). */
 export const PptxClientSceneSchema = z.object({
   version: z.number(),
@@ -277,6 +318,8 @@ export const PptxClientSceneSchema = z.object({
     .max(MAX_SLIDES),
   geomFiles: z.array(z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/), json: z.string() })).max(100_000),
   geomOver: z.array(int(MAX_SLIDES)).max(MAX_SLIDES).optional(),
+  // Checked entry by entry (`layoutsOf`): what is wrong with a layout never refuses the slides.
+  layouts: z.unknown().optional(),
   libreoffice: z.literal(false).optional(),
   wholeSlides: z.literal(true).optional(),
   wholeAnchored: z.literal(true).optional(),
@@ -412,7 +455,8 @@ function check(
     kept.add(f.hash);
     files.push(f);
   }
-  const { slides, ...rest } = s;
+  const { slides, layouts: rawLayouts, ...rest } = s;
+  const layouts = rawLayouts === undefined ? undefined : layoutsOf(rawLayouts);
   const scene: CheckedScene = {
     ...rest,
     // Only what the hub reads of each slide: `sheets` and `plate` (M9 fields this hub does not use) dropped.
@@ -421,6 +465,7 @@ function check(
       slide: parsedSlides.get(sl.index) as Slide,
     })) as PptxClientScene['slides'],
     geomFiles: files,
+    ...(layouts ? { layouts } : {}),
   };
   return { scene };
 }

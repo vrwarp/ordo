@@ -92,6 +92,8 @@ export class CueFlips<B> {
   private readonly settledDone: boolean[] = [];
   private heldSeq = 0;
   private expectCue = -1;
+  /** The newest `expectFlip` was a GO's (go > 0), not an arm's. */
+  private expectGo = false;
   /** The newest asset generation content came from (generations only grow): older content is closed (C6). */
   private contentGen = -1;
   private lastFrameAt = -1;
@@ -177,6 +179,16 @@ export class CueFlips<B> {
   /** Whether `cue` may own a stand-in slot (D3, O5): a held cue, the expected cue, or the GO seen (GateFix10). */
   private ownsSlot(cue: number): boolean {
     return cue !== -1 && (cue === this.expectCue || cue === this.goCue || this.isHeldCue(cue));
+  }
+
+  /** S7e: whether the GO of `cue`, a slot's owner, has come (else the cue is only armed). */
+  private goCame(cue: number): boolean {
+    return cue === this.goCue || (cue === this.expectCue && this.expectGo) || this.isHeldCue(cue);
+  }
+
+  /** S7e: `cue`'s GO has come: its stand-in, already in a slot, waits for the cue's own slide now (`standInGo`). */
+  private slotGo(cue: number): void {
+    for (const ls of this.host.layers) if (ls.standInCue === cue) ls.standInGo = true;
   }
 
   /**
@@ -276,6 +288,7 @@ export class CueFlips<B> {
       this.gone(layer, c.key, at, 'standIn', 'refused', 'host');
       return;
     }
+    ls.standInGo = this.goCame(cue);
     if (old !== '' && old !== c.key) this.gone(layer, old, at, 'standIn', 'evicted');
     this.post({
       t: 'pictureHeld',
@@ -342,6 +355,8 @@ export class CueFlips<B> {
     for (const ls of this.host.layers) ls.expectFlip('');
     for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
     this.expectCue = m.cue;
+    this.expectGo = m.go > 0;
+    if (m.go > 0) this.slotGo(m.cue);
     // The GO's own message (or a newer arm): the expected cue says who owns the slot from here (GateFix10).
     this.goCue = -1;
     this.prune(at);
@@ -361,6 +376,7 @@ export class CueFlips<B> {
       this.ring.seen(m.cue, at, m.go, byCounter);
       // GateFix10: the GO's cue owns the stand-in slot until its own expectFlip or flipCue comes.
       this.goCue = m.cue;
+      this.slotGo(m.cue);
     }
     const layers = this.host.layers;
     for (let i = 0; i < layers.length; i++) {

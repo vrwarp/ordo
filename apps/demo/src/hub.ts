@@ -817,6 +817,7 @@ export async function handle(req: Request): Promise<Res> {
 
     // ---- Decks (design/31): one visitor, so a slide is always theirs; comments are kept; links need a server
     if (path === '/bible') return json({ configured: { esv: false, apiBible: false }, translations: [] });
+    if (path === '/bible/credits') return json({ credits: [] });
     if (seg[0] === 'bible') return notInDemo('Looking up Bible passages');
     if (path === '/import/google-picture') return notInDemo('Pasting pictures from Google Slides');
     if (seg[0] === 'shared') return notInDemo('A link to a deck');

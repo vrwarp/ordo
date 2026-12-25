@@ -105,6 +105,7 @@ const LIBRARY_API: Row[] = [
   ['GET', '/api/v1/jobs', 'edit', 'full'],
   ['GET', '/api/v1/jobs/:id', 'edit', 'full'],
   ['GET', '/api/v1/bible', 'edit', 'light'],
+  ['GET', '/api/v1/bible/credits', 'edit', 'light'],
   ['GET', '/api/v1/bible/passage', 'edit', 'light'],
   ['PUT', '/api/v1/bible/keys', 'operate', 'full'],
   ['GET', '/api/v1/settings', 'edit', 'view'],

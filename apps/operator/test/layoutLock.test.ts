@@ -6,12 +6,13 @@
  * lock guard. A slide's plain backdrop is its background: it follows its layout's background as the Background
  * controls change it (the guard's 'background' exemption). Off (OBJECT_LOCK_ON false): main's results.
  */
+import { readFileSync } from 'node:fs';
 import type { Presentation, ShapeObject, Slide, SlideObject, TextObject } from '@ordo/domain';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useToasts } from '../src/state/toasts.ts';
 import { change, openPresentation, selectSlide, useEditor } from '../src/views/editor/editorStore.ts';
 import { getSlide, updateSlide } from '../src/views/editor/ops.ts';
-import { DEFAULT_LOOK } from '../src/views/editor/ops/deckLook.ts';
+import { applyDeckLook, DEFAULT_LOOK, LOOK_PRESETS } from '../src/views/editor/ops/deckLook.ts';
 import {
   followLayouts,
   layoutSlide,
@@ -19,7 +20,8 @@ import {
   updateLayout,
   withLayouts,
 } from '../src/views/editor/ops/layouts.ts';
-import { lockGuard } from '../src/views/editor/ops/userLock.ts';
+import { fillPictureFrame } from '../src/views/editor/actions.ts';
+import { fillableFrame, lockGuard } from '../src/views/editor/ops/userLock.ts';
 
 const ON = { objectLock: true };
 const OFF = { objectLock: false };
@@ -75,7 +77,7 @@ function lockedSlide(): Slide {
 describe('relayoutSlide (a layout applied to a slide)', () => {
   it('ON: applies and skips the locked objects: box, content and place in the stack kept', () => {
     const s = lockedSlide();
-    const out = relayoutSlide(s, 'columns', asDeck([s]), ON);
+    const out = relayoutSlide(s, 'columns', asDeck([s]), undefined, ON);
     expect(out.layout).toBe('columns');
     for (const id of ['pic', 'T', 'B']) expect(at(out, id)).toEqual(at(s, id));
     // The lock 'all' objects stay where they were in the stack among the objects kept.
@@ -87,7 +89,7 @@ describe('relayoutSlide (a layout applied to a slide)', () => {
   it('ON: the unlocked words still move into the new layout', () => {
     const s = lockedSlide();
     const free = { ...s, objects: s.objects.map((o) => (o.id === 'B' ? { ...o, lock: undefined } : o)) };
-    const out = relayoutSlide(free, 'quote', asDeck([free]), ON);
+    const out = relayoutSlide(free, 'quote', asDeck([free]), undefined, ON);
     expect(at(out, 'T')).toEqual(at(free, 'T'));
     const body = out.objects.find((o) => o.id === 'B') as TextObject;
     expect(body.text).toBe('one\ntwo');
@@ -95,7 +97,7 @@ describe('relayoutSlide (a layout applied to a slide)', () => {
   });
   it("OFF: main's result: the words go into the layout and a picture box goes", () => {
     const s = lockedSlide();
-    const out = relayoutSlide(s, 'columns', asDeck([s]), OFF);
+    const out = relayoutSlide(s, 'columns', asDeck([s]), undefined, OFF);
     expect(at(out, 'pic')).toBeUndefined();
     expect((at(out, 'B') as TextObject).box).not.toEqual((at(s, 'B') as TextObject).box);
     expect(lockGuard(asDeck([s]), asDeck([out]), 'background', ON)).toBeDefined();
@@ -203,7 +205,7 @@ describe('change(): a layout and its slides are applied, not refused', () => {
   });
   it('a layout applied to a slide with locked objects goes through, as "Layout" applies it', () => {
     const was = getSlide(st().draft!, 's1')!;
-    change((q) => updateSlide(q, 's1', (s) => relayoutSlide(s, 'columns', q, ON)), {
+    change((q) => updateSlide(q, 's1', (s) => relayoutSlide(s, 'columns', q, undefined, ON)), {
       lockExempt: 'background',
       tools: ON,
     });
@@ -211,5 +213,67 @@ describe('change(): a layout and its slides are applied, not refused', () => {
     const now = getSlide(st().draft!, 's1')!;
     expect(now.layout).toBe('columns');
     for (const id of ['pic', 'T', 'B']) expect(at(now, id)).toEqual(at(was, id));
+  });
+});
+
+describe("a picture into a layout's empty picture place (main #85, fillPictureFrame)", () => {
+  const st = () => useEditor.getState();
+  const media = { id: 'm1', width: 400, height: 300 };
+  const withPic = (lock: SlideObject['lock']) => {
+    const s = lockedSlide();
+    const objects = s.objects.map((o) => (o.id === 'pic' ? ({ ...o, lock } as SlideObject) : o));
+    openPresentation(asDeck([{ ...s, objects }]));
+    selectSlide('s1');
+  };
+  it('ON: a Lock takes no picture; the picture is then added on its own', () => {
+    withPic('all');
+    const p = st().draft!;
+    expect(fillableFrame(at(getSlide(p, 's1')!, 'pic')!, ON)).toBe(false);
+    expect(fillPictureFrame('s1', media, undefined, ON)).toBe(false);
+    expect(st().draft).toBe(p);
+  });
+  it('ON: an unlocked place, and a Lock position only (content is free), take it in its box', () => {
+    for (const lock of [undefined, 'position'] as const) {
+      withPic(lock);
+      const was = at(getSlide(st().draft!, 's1')!, 'pic')!;
+      useToasts.setState({ list: [] });
+      expect(fillPictureFrame('s1', media, undefined, ON)).toBe(true);
+      const now = at(getSlide(st().draft!, 's1')!, 'pic')!;
+      expect(now).toMatchObject({ type: 'image', mediaId: 'm1', box: was.box });
+      expect(now.lock).toBe(lock);
+      expect(useToasts.getState().list).toEqual([]);
+    }
+  });
+  it("OFF: main's result: `lock` is not read", () => {
+    withPic('all');
+    expect(fillableFrame(at(getSlide(st().draft!, 's1')!, 'pic')!, OFF)).toBe(true);
+  });
+});
+
+describe('the Theme dialog\'s "Use on every slide" (main #85, ThemeDialog.tsx) on locked objects', () => {
+  const st = () => useEditor.getState();
+  beforeEach(() => {
+    openPresentation(asDeck([lockedSlide()]));
+    selectSlide('s1');
+    useToasts.setState({ list: [] });
+  });
+  const look = {
+    ...DEFAULT_LOOK,
+    ...LOOK_PRESETS.find((x) => x.look.title.r !== DEFAULT_LOOK.title.r)!.look,
+  };
+  it("is a deck-wide command (Q2): with the 'deck' exemption it changes a Lock too", () => {
+    const was = st().draft!;
+    change((q) => applyDeckLook(q, look), { lockExempt: 'deck', whole: true, tools: ON });
+    expect(st().draft).not.toBe(was);
+    expect(at(getSlide(st().draft!, 's1')!, 'T')).not.toEqual(at(getSlide(was, 's1')!, 'T'));
+    // Without it the guard would refuse the same write.
+    openPresentation(asDeck([lockedSlide()]));
+    const p = st().draft!;
+    change((q) => applyDeckLook(q, look), { whole: true, tools: ON });
+    expect(st().draft).toBe(p);
+  });
+  it("the dialog passes the 'deck' exemption, as Apply theme does", () => {
+    const src = readFileSync(new URL('../src/views/editor/ThemeDialog.tsx', import.meta.url), 'utf8');
+    expect(src).toContain("change((q) => applyDeckLook(q, look), { lockExempt: 'deck', whole: true })");
   });
 });

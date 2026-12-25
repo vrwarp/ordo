@@ -9,6 +9,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { SlideBackgroundSection } from './BackgroundReplace.tsx';
 import { change, replaceBase, save, useEditor } from './editorStore.ts';
 import { SlideSoundPanel } from './MediaPanels.tsx';
+import { NoteLinks } from '../../components/NoteText.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import {
   MidiTriggerPicker,
@@ -260,6 +261,7 @@ export function SlidePanel({
 
 /** The slide's speaker notes with their emphasis buttons, where there is no Speaker Notes dock (touch). */
 function SlideNotesField({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
+  const { decks } = useAppMode();
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const setNotes = (notes: string, discrete = false) => {
     if (!readOnly) setSlideNotes(slide.id, notes, discrete);
@@ -289,12 +291,14 @@ function SlideNotesField({ slide, readOnly }: { slide: Slide; readOnly: boolean 
               el: notesRef.current,
               notes: slide.notes ?? '',
               readOnly,
+              links: decks,
               commit: setNotes,
             })
           }
           onChange={(e) => setNotes(e.target.value)}
         />
       </div>
+      {decks && <NoteLinks notes={slide.notes ?? ''} />}
     </div>
   );
 }

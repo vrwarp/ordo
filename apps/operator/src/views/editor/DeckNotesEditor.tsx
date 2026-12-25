@@ -14,6 +14,7 @@ import {
   type Slide,
   stageNotesEnabled,
   type TextStyle,
+  withoutNoteLinks,
 } from '@ordo/domain';
 import {
   type CSSProperties,
@@ -32,6 +33,7 @@ import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { selectSlide, useEditor } from './editorStore.ts';
 import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
+import { useAppMode } from '../../components/appMode.ts';
 import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
 import { addSlideAction } from './slideActions.ts';
 
@@ -184,8 +186,9 @@ function ManuscriptSlideRow(props: {
     visible,
   );
 
+  const { decks } = useAppMode();
   const notes = slide.notes ?? '';
-  const words = notes.trim() ? notes.trim().split(/\s+/).length : 0;
+  const words = notes.trim() ? withoutNoteLinks(notes.trim()).split(/\s+/).length : 0;
   const currentText = useMemo(() => slideStageText(slide), [slide]);
   const nextText = useMemo(() => (nextSlide ? slideStageText(nextSlide) : ''), [nextSlide]);
 
@@ -263,6 +266,7 @@ function ManuscriptSlideRow(props: {
       el: taRef.current,
       notes,
       readOnly,
+      links: decks,
       commit: setNotes,
       onEscape: () => taRef.current?.blur(),
       onStepSlide: props.onStepSlide,
@@ -560,7 +564,7 @@ export default function DeckNotesEditor(props: {
       const t = item.slide.notes?.trim();
       if (t) {
         notedSlides++;
-        totalWords += t.split(/\s+/).length;
+        totalWords += withoutNoteLinks(t).split(/\s+/).length;
       }
     }
     const estMinutes = Math.max(1, Math.round(totalWords / WORDS_PER_MINUTE));

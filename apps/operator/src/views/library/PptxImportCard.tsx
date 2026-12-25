@@ -144,7 +144,7 @@ function CardFonts({ families }: { families: readonly string[] }) {
 }
 
 /** The import's result: per-class counts, compact slides, LibreOffice work, fonts and approximations. */
-function NativeSummary(props: {
+export function NativeSummary(props: {
   result: NativeImportResult;
   lo?: Job;
   presentation?: Pick<Presentation, 'sections'>;

@@ -1,4 +1,5 @@
 import {
+  DeckLayout,
   newId,
   replaceText,
   type Presentation,
@@ -14,6 +15,7 @@ import { clampObject } from '@ordo/renderer';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { cloneSlide, findSlide } from '../ops.ts';
 import { withSlide } from './common.ts';
+import { settled } from './layouts.ts';
 import { MAX_OBJECTS } from './group.ts';
 import { unlockedCopy } from './userLock.ts';
 import { MAX_SECTION_SLIDES } from './slides.ts';
@@ -1112,24 +1114,33 @@ export function serializeObjectsToHtml(
  * and decorations), and the render clamp must draw it (`clampObject`). Its re-import identity
  * (`origin.shapeId`, `ph`, `role`) is dropped: a paste from the system clipboard is the volunteer's own
  * object, and only `origin.group` (with its `src`, which the schema requires) is kept so a pasted
- * shape+text pair or table still selects as one (`pasteObjects` gives it a fresh group number).
+ * shape+text pair or table still selects as one (`pasteObjects` gives it a fresh group number). `marks` keeps
+ * `ph` and `role` for a whole slide of a layout or theme, whose boxes, background and art are known by them.
  */
 export function pastedObject(
   raw: unknown,
   sanitize?: ObjectSanitizer,
-  opts: { keepBackground?: boolean } = {},
+  opts: { keepBackground?: boolean; marks?: boolean } = {},
 ): SlideObject | undefined {
   const parsed = SlideObject.safeParse(raw);
   if (!parsed.success) return undefined;
   let o: SlideObject | undefined = parsed.data;
   if (o.origin) {
-    const { src, group } = o.origin;
-    // A slide's background on a pasted slide (`pastedSlide`, BG_FIXED_ON) stays one: only its role, never its
-    // shapeId or ph.
-    const role = opts.keepBackground && o.origin.role === 'bg' ? { role: 'bg' } : {};
+    const { src, group, ph, role } = o.origin;
     const { origin: _origin, ...rest } = o;
-    const kept = { ...role, ...(group === undefined ? {} : { group }) };
-    o = (Object.keys(kept).length ? { ...rest, origin: { src, ...kept } } : rest) as SlideObject;
+    // Marks (a pasted slide of a deck with layouts or themes, and a pasted layout) keep its place and role. Else a
+    // slide's background on a pasted slide (`pastedSlide`, BG_FIXED_ON) stays one: only its role, never its shapeId or
+    // ph.
+    const kept = opts.marks
+      ? { ...(ph ? { ph } : {}), ...(role && role !== 'raster' ? { role } : {}) }
+      : opts.keepBackground && role === 'bg'
+        ? { role: 'bg' }
+        : {};
+    o = (
+      group === undefined && !Object.keys(kept).length
+        ? rest
+        : { ...rest, origin: { src, ...kept, ...(group === undefined ? {} : { group }) } }
+    ) as SlideObject;
   }
   if (sanitize) {
     try {
@@ -1242,6 +1253,8 @@ export function pasteObjects(
 
 export type CopiedSlidesData = {
   slides: Slide[];
+  /** The layouts of the deck that the slides are drawn with (`layoutsOf`), for a deck without them. */
+  layouts?: DeckLayout[];
   sourcePresentationId?: string;
 };
 
@@ -1252,10 +1265,12 @@ export type CopiedSlidesData = {
 export function serializeSlidesToHtml(
   slides: readonly Slide[],
   sourcePresentationId?: string,
+  layouts?: readonly DeckLayout[],
 ): { html: string; text: string } {
   const payload: CopiedSlidesData & { v: number } = {
     v: CLIPBOARD_FORMAT,
     slides: structuredClone(slides) as Slide[],
+    ...(layouts?.length ? { layouts: structuredClone(layouts) as DeckLayout[] } : {}),
     sourcePresentationId,
   };
   const encoded = escapeHtml(JSON.stringify(payload));
@@ -1281,6 +1296,7 @@ export function serializeSlidesToHtml(
 export function pastedSlide(
   raw: unknown,
   sanitize?: ObjectSanitizer,
+  marks?: boolean,
   tools: Pick<EditorTools018, 'bgFixed'> = tools018Of(),
 ): { slide: Slide; leftObjects: number } | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
@@ -1293,7 +1309,10 @@ export function pastedSlide(
   const objects: SlideObject[] = [];
   const keptIds = new Set<string>();
   for (const o of rawObjects) {
-    const ok = pastedObject(o, sanitize, { keepBackground: tools.bgFixed });
+    const ok = pastedObject(o, sanitize, {
+      keepBackground: tools.bgFixed,
+      marks: marks ?? !!(s.layout || s.theme),
+    });
     if (ok) {
       objects.push(ok);
       keptIds.add(ok.id);
@@ -1316,6 +1335,17 @@ export function pastedSlide(
   return { slide: out, leftObjects };
 }
 
+/** The layouts that came with pasted slides, each read as a slide is; at most one for each and "Every slide". */
+function pastedLayouts(raw: unknown, sanitize?: ObjectSanitizer): DeckLayout[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, CLIPBOARD_LIMITS.slides + 1).flatMap((l: unknown) => {
+    const rec = l && typeof l === 'object' ? (l as Record<string, unknown>) : {};
+    const got = pastedSlide(rec.slide, sanitize, true);
+    const ok = got && DeckLayout.safeParse({ ...rec, slide: got.slide });
+    return ok?.success ? [ok.data] : [];
+  });
+}
+
 /**
  * Parse copied Ordo slides from clipboard HTML (`data-ordo-slides`), if present: at most
  * `CLIPBOARD_LIMITS.slides` slides, each validated and sanitized via `pastedSlide`. Never throws.
@@ -1336,21 +1366,28 @@ export function parseSlidesFromHtml(
     return null;
   }
   if (!parsed || typeof parsed !== 'object') return null;
-  const payload = parsed as { v?: unknown; slides?: unknown; sourcePresentationId?: unknown };
+  const payload = parsed as {
+    v?: unknown;
+    slides?: unknown;
+    layouts?: unknown;
+    sourcePresentationId?: unknown;
+  };
   if (!readableFormat(payload.v) || !Array.isArray(payload.slides)) return null;
   if (!payload.slides.length) return null;
   const slides: Slide[] = [];
   let leftObjects = 0;
   for (const rawSlide of payload.slides.slice(0, CLIPBOARD_LIMITS.slides)) {
-    const ok = pastedSlide(rawSlide, sanitize, tools);
+    const ok = pastedSlide(rawSlide, sanitize, undefined, tools);
     if (ok) {
       slides.push(ok.slide);
       leftObjects += ok.leftObjects;
     }
   }
   const src = payload.sourcePresentationId;
+  const layouts = pastedLayouts(payload.layouts, sanitize);
   return {
     slides,
+    ...(layouts.length ? { layouts } : {}),
     left: payload.slides.length - slides.length,
     leftObjects,
     ...(typeof src === 'string' && src.length <= 200 ? { sourcePresentationId: src } : {}),
@@ -1359,12 +1396,13 @@ export function parseSlidesFromHtml(
 
 /**
  * Paste `slides` into `p` immediately after `afterSlideId` (or at the end of the first section if none),
- * cloning each slide with fresh slide and object IDs.
+ * cloning each slide with fresh slide and object IDs. `layouts`: those of the deck they were copied in.
  */
 export function pasteSlides(
   p: Presentation,
   afterSlideId: string | undefined,
   slides: readonly Slide[],
+  layouts: readonly DeckLayout[] = [],
 ): { p: Presentation; ids: string[]; full?: boolean } {
   if (!slides.length || !p.sections.length) return { p, ids: [] };
   const pos = afterSlideId ? findSlide(p, afterSlideId) : null;
@@ -1374,7 +1412,7 @@ export function pasteSlides(
   if (sec.slides.length + slides.length > MAX_SECTION_SLIDES) {
     return { p, ids: [], full: true };
   }
-  const copies = slides.map((s) => cloneSlide(s));
+  const copies = slides.map((s) => cloneSlide(settled(p, s, layouts)));
   const ids = copies.map((s) => s.id);
   const insertAt = pos ? pos.i + 1 : sec.slides.length;
   const nextSections = p.sections.map((s, k) => {

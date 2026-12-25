@@ -97,7 +97,7 @@ export function TextEffectsBarAction({ o, off, setObj, draft, slideId }: ObjectB
                 id: p,
                 label: bendName(p),
                 value: p,
-                icon: <BendTile o={t} preset={p} w={64} h={36} />,
+                icon: <BendTile o={t} preset={p} w={72} h={48} />,
               }))}
               current={t.warp?.preset}
               disabled={off}

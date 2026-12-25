@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_THEME, type Presentation, type TextObject, lyricSlide } from '@ordo/domain';
+import { DEFAULT_THEME, type Presentation, type TextObject, lyricSlide, shownDeck } from '@ordo/domain';
 import { hotfixedSections } from '../src/lib/liveHotfix.ts';
 
 /*
@@ -65,5 +65,20 @@ describe('hotfixedSections', () => {
     const same = held('one\ntwo');
     expect(hotfixedSections(same, pres('one\ntwo'))).toBeNull();
     expect(textOf(same.sections).style.fitHold).toBe(true);
+  });
+
+  it('leaves the number of an imported slide as it is kept, and keeps it through a fix beside it', () => {
+    const at = { origin: { src: 'pptx', role: 'deco' } } as Partial<TextObject>;
+    const stored = pres('Pgae ‹#›', at);
+    const live = shownDeck(stored);
+    expect(textOf(live.sections).text).toBe('Pgae 1');
+    expect(hotfixedSections(stored, live)).toBeNull();
+    expect(textOf(hotfixedSections(stored, pres('Page 1', at))!).text).toBe('Page ‹#›');
+  });
+  it('words over an imported number are words', () => {
+    const at = { origin: { src: 'pptx', role: 'slideNumber', ph: 'sldNum:12' } } as Partial<TextObject>;
+    expect(hotfixedSections(pres('7', at), shownDeck(pres('7', at)))).toBeNull();
+    const o = textOf(hotfixedSections(pres('7', at), pres('2026', at))!);
+    expect([o.text, o.origin?.role]).toEqual(['2026', 'body']);
   });
 });

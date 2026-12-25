@@ -8,6 +8,7 @@ import {
   type PlaylistItem,
   type Presentation,
   type Slide,
+  shownDeck,
   withoutBackdrops,
 } from '@ordo/domain';
 import { useEffect, useMemo, useState } from 'react';
@@ -296,7 +297,7 @@ export function PlaylistEditor(props: {
   };
   const op = useMemo(() => {
     const presentationsMap: Record<string, Presentation> = {};
-    for (const p of lib.presentations) presentationsMap[p.id] = p;
+    for (const p of lib.presentations) presentationsMap[p.id] = shownDeck(p);
     const mediaMap: Record<string, (typeof lib.media)[number]> = {};
     for (const m of lib.media) mediaMap[m.id] = m;
     return {

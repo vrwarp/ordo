@@ -1,15 +1,31 @@
 import { dressing, EVERY_LAYOUT, type DeckLayout, type Presentation, type Slide } from '@ordo/domain';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
-import { SlidePic } from './DeckTools.tsx';
+import { toast } from '../../state/toasts.ts';
+import { SlidePic, ThemeSwitch } from './DeckTools.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
-import { addLayout, hasNumbers, removeLayout, setNumbers, updateLayout, withLayouts } from './ops/layouts.ts';
+import {
+  addLayout,
+  BASIC,
+  deckLayouts,
+  hasNumbers,
+  layoutGroupOf,
+  layoutGroups,
+  layoutLabel,
+  nextLayout,
+  removeLayout,
+  setNumbers,
+  updateLayout,
+  withLayouts,
+  withPrompts,
+} from './ops/layouts.ts';
 
-/** Opens the deck's layouts on the canvas, at the one of the open slide or at "Every slide". */
+/** Opens the deck's layouts on the canvas: at the open slide's, at one of its theme, else at "Every slide". */
 export function editLayouts(at?: string): void {
   const { draft, slideId } = useEditor.getState();
-  const of = at ?? draft?.sections.flatMap((s) => s.slides).find((s) => s.id === slideId)?.layout;
-  change(withLayouts);
+  const slide = draft?.sections.flatMap((s) => s.slides).find((s) => s.id === slideId);
+  const of = at ?? slide?.layout ?? (draft?.meta.themes?.length ? nextLayout(draft, slide) : undefined);
+  change((q) => withLayouts(q, slide));
   const layouts = useEditor.getState().draft?.meta.layouts;
   const open = layouts?.find((l) => l.id === of) ?? layouts?.[0];
   if (open) selectSlide(open.slide.id);
@@ -42,14 +58,31 @@ export function LayoutsPanel({
     return n;
   }, [p.sections]);
   const every = open.id === EVERY_LAYOUT;
+  const groups = useMemo(() => layoutGroups(p), [p]);
+  // "Every slide" belongs to no theme: the layouts under it stay those seen last.
+  const [last, setLast] = useState(() => layoutGroupOf(p, every ? undefined : open.slide));
+  const now = every || !groups.length ? last : themeOf(p, open);
+  if (now !== last) setLast(now);
+  const group = groups.some((g) => g.id === now) ? now : (groups[0]?.id ?? BASIC);
+  const shown = useMemo(() => {
+    const ids = new Set(deckLayouts(p, group).map((l) => l.id));
+    return (p.meta.layouts ?? []).filter((l) => l.id === EVERY_LAYOUT || ids.has(l.id));
+  }, [p, group]);
+  const pick = (id: string) => {
+    setLast(id);
+    const ids = new Set(deckLayouts(p, id).map((l) => l.id));
+    const first = p.meta.layouts?.find((l) => ids.has(l.id));
+    if (!every && first) selectSlide(first.slide.id);
+  };
   const add = () => {
     let id: string | undefined;
     change((q) => {
-      const r = addLayout(q, open.id);
+      const r = addLayout(q, open.id, group);
       id = r.slideId;
       return r.p;
     });
     if (id) selectSlide(id);
+    else toast('This deck has as many layouts as it can hold. Delete one first.', 'warn');
   };
   const remove = async () => {
     const n = uses.get(open.id) ?? 0;
@@ -63,7 +96,7 @@ export function LayoutsPanel({
       ))
     )
       return;
-    const layouts = p.meta.layouts ?? [];
+    const layouts = shown;
     const at = layouts.findIndex((l) => l.id === open.id);
     selectSlide((layouts[at + 1] ?? layouts[at - 1])?.slide.id);
     change((q) => removeLayout(q, open.id));
@@ -133,8 +166,9 @@ export function LayoutsPanel({
           )}
         </div>
       </div>
+      <ThemeSwitch p={p} groups={groups} value={group} onPick={pick} />
       <div className="deck-layouts-list">
-        {(p.meta.layouts ?? []).map((l) => (
+        {shown.map((l) => (
           <button
             key={l.id}
             type="button"
@@ -143,7 +177,7 @@ export function LayoutsPanel({
             onClick={() => selectSlide(l.slide.id)}
           >
             <LayoutPic p={p} l={l} />
-            <span>{l.name}</span>
+            <span>{layoutLabel(l)}</span>
           </button>
         ))}
       </div>
@@ -151,15 +185,23 @@ export function LayoutsPanel({
   );
 }
 
+const themeOf = (p: Presentation, l: DeckLayout) =>
+  p.meta.themes?.some((t) => t.id === l.theme) ? l.theme! : BASIC;
+
 function LayoutPic({ p, l }: { p: Presentation; l: DeckLayout }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the layouts are drawn
   const slide = useMemo((): Slide => {
     const { art, at } = layoutArtOf(p, l);
+    if (p.meta.themes?.length)
+      return withPrompts({
+        ...l.slide,
+        objects: [...l.slide.objects.slice(0, at), ...art, ...l.slide.objects.slice(at)],
+      });
     const own = l.slide.objects.map((o) =>
       o.type === 'text' && o.origin?.ph && !o.text ? { ...o, text: sample(o.origin.ph) } : o,
     );
     return { ...l.slide, objects: [...own.slice(0, at), ...art, ...own.slice(at)] };
-  }, [p.meta.layouts, l]);
+  }, [p.meta.layouts, p.meta.themes, l]);
   return <SlidePic slide={slide} deck={p} />;
 }
 

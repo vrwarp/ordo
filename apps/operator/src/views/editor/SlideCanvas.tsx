@@ -1,4 +1,5 @@
 import { fileUrl } from '@ordo/client';
+import { Icon } from '../../components/Icons.tsx';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
@@ -10,6 +11,10 @@ import {
   type Slide,
   type SlideObject,
   type TextObject,
+  isPictureFrame,
+  numbered,
+  storedOffset,
+  rgbaCss,
 } from '@ordo/domain';
 import {
   caretPosition,
@@ -92,7 +97,7 @@ import {
   unlockObject,
 } from './actions.ts';
 import { updateObject } from './ops.ts';
-import { heldIds, type LockBadge, lockBadges, userLockOf } from './ops/userLock.ts';
+import { fillableFrame, heldIds, type LockBadge, lockBadges, userLockOf } from './ops/userLock.ts';
 import {
   boxFromCorner,
   clickSelection,
@@ -103,6 +108,7 @@ import {
   keepsAspect,
   releaseSelection,
 } from './ops/group.ts';
+import { type Prompt, promptFor } from './prompts.ts';
 import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
@@ -734,6 +740,7 @@ function ObjectNode(props: {
   badge: number;
   on: NodeHandlers;
   onEditText?: () => void;
+  onPickPicture?: (objectId: string) => void;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
   /** The slide's plain background: a press on it is a press beside everything. */
@@ -904,6 +911,7 @@ function ObjectNode(props: {
         e.cancelBubble = true;
         // Two clicks on the canvas, not one on each side of a press on the panel (doublePress.ts).
         if (!canvasPresses.isDouble()) return;
+        if (!props.readOnly && isPictureFrame(o)) props.onPickPicture?.(o.id);
         if (!props.readOnly && o.type === 'text' && !props.coarse && props.selected) {
           const pos = e.target.getStage()?.getPointerPosition();
           const idx = pos ? hitTestObjectOffset(o, pos.x / props.scale, pos.y / props.scale) : o.text.length;
@@ -1427,10 +1435,14 @@ export function SlideCanvas(props: {
   onCanvasContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   /** Decks: what the slide's layout shows on it, drawn over its first `at` objects and never selected. */
   dressing?: { art: readonly SlideObject[]; at: number };
+  /** The number the slide shows, for the boxes that keep it. */
+  number: number;
   /** Decks: the deck's own guide lines; `onGuides` stores moved ones. */
   deckGuides?: Guides;
   onGuides?: (g: Guides) => void;
   /** Decks: picture files dropped on the slide, at a place on it. */
+  /** Decks: chooses the picture for an empty picture place. */
+  onPickPicture?: (objectId: string) => void;
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
@@ -1489,7 +1501,25 @@ export function SlideCanvas(props: {
   // PowerPoint picture, only the ones added in ordo, which are all the canvas can select).
   // Track I's hover preview (§4.3): drawn in place of the stored object, before the budget; never stored.
   const preview = useEditor((s) => s.previewOverride);
-  const drawn = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
+  /** With what its layout draws on it: what the empty boxes lie on. */
+  const asShown = useMemo((): Slide => {
+    const d = props.dressing;
+    if (!d?.art.length) return slide;
+    return { ...slide, objects: [...slide.objects.slice(0, d.at), ...d.art, ...slide.objects.slice(d.at)] };
+  }, [slide, props.dressing]);
+  const stored = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
+  const typingIn = useEditor((s) => s.inlineEditingId);
+  // A box that keeps the slide's number shows it; what it stores while it is typed in, or is in a ready-made picture.
+  const drawn = useMemo(() => {
+    if (props.slide.prerender) return stored;
+    const objects = stored.objects.map((o) => (o.id === typingIn ? o : numbered(o, props.number)));
+    return objects.some((o, i) => o !== stored.objects[i]) ? { ...stored, objects } : stored;
+  }, [stored, typingIn, props.number, props.slide.prerender]);
+  /** Where place `i` of the text a box shows is in the text it stores. */
+  const inStored = (id: string, i: number): number => {
+    const o = stored.objects.find((x) => x.id === id);
+    return o && !drawn.objects.includes(o) ? storedOffset(o, props.number, i) : i;
+  };
   // The selection (design/27 §11 item 5): every selected object the canvas draws, in z order. The
   // Transformer spans them all (one node per member), so a drag or a transform moves the group as one.
   const selected = useMemo(() => {
@@ -1677,7 +1707,12 @@ export function SlideCanvas(props: {
         fixed={hitOf(o) === 'empty'}
         held={held.has(o.id)}
         still={decks && isDeckBackdrop(props.slide, o)}
-        onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
+        onStartInlineEdit={(id, range, cell) => {
+          // Where the click fell in the words shown; what is typed in is the stored text.
+          const at = range && cell === undefined ? inStored(id, range.caret) : undefined;
+          startInlineEditing(id, at === undefined ? range : { start: at, end: at, caret: at }, cell);
+        }}
+        onPickPicture={fillableFrame(o, { objectLock: lockOn }) ? props.onPickPicture : undefined}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
             ? () => props.onEditText?.(o.id)
@@ -2037,7 +2072,7 @@ export function SlideCanvas(props: {
       : undefined;
   // The hidden backing field's text: what is edited, else the selected text box or table cell.
   const backing =
-    editing ?? (selectedCount === 1 ? editTargetOf(drawn.objects, selectedId, selectedCell) : undefined);
+    editing ?? (selectedCount === 1 ? editTargetOf(stored.objects, selectedId, selectedCell) : undefined);
   // Inline editing ended (Escape, a click away): the hidden backing field gives the keys back to the slide.
   // A layout effect: done with the commit that ends editing, before the next key can arrive.
   const wasEditing = useRef<string | undefined>(undefined);
@@ -2090,7 +2125,8 @@ export function SlideCanvas(props: {
       if (pt.x < 0 || pt.y < 0 || pt.x > o.box.w || pt.y > o.box.h) continue;
       const at = hitTestObjectOffset(o, x, y);
       const word = mistakes.get(o.id)!.find((w) => w.start <= at && at <= w.end);
-      return word && { id: o.id, word };
+      const [start, end] = word ? [inStored(o.id, word.start), inStored(o.id, word.end)] : [0, 0];
+      return word && { id: o.id, word: { ...word, start, end } };
     }
     return undefined;
   };
@@ -2399,33 +2435,38 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {slide.objects.filter(isPictureFrame).map((o) => (
+          <div
+            key={o.id}
+            className="ed-prompt picture"
+            style={{
+              left: o.box.x * scale,
+              top: o.box.y * scale,
+              width: o.box.w * scale,
+              height: o.box.h * scale,
+              transform: o.box.rotation ? `rotate(${o.box.rotation}deg)` : undefined,
+            }}
+          >
+            {props.onPickPicture && !props.readOnly && fillableFrame(o, { objectLock: lockOn }) && (
+              <button type="button" onClick={() => props.onPickPicture?.(o.id)}>
+                <Icon name="image" size={16} /> Add a picture
+              </button>
+            )}
+          </div>
+        ))}
         {slide.objects.map((o) =>
           o.type === 'text' &&
           !o.text &&
           o.origin?.src === 'ordo' &&
           o.origin.ph &&
           inlineEditingId !== o.id ? (
-            <div
+            <EmptyBox
               key={o.id}
-              className="ed-prompt"
-              style={{
-                left: o.box.x * scale,
-                top: o.box.y * scale,
-                width: o.box.w * scale,
-                height: o.box.h * scale,
-                fontSize: Math.max(11, o.style.fontSizePx * 0.55 * scale),
-                justifyContent: o.style.align === 'center' ? 'center' : 'flex-start',
-                alignItems:
-                  o.style.valign === 'middle'
-                    ? 'center'
-                    : o.style.valign === 'bottom'
-                      ? 'flex-end'
-                      : 'flex-start',
-                padding: 8 * scale,
-              }}
-            >
-              {props.readOnly ? '' : promptOf(o.origin.ph)}
-            </div>
+              o={o}
+              prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
+              scale={scale}
+              readOnly={!!props.readOnly}
+            />
           ) : null,
         )}
         {selectedTable && selectedTableLayout && (
@@ -2951,12 +2992,38 @@ function CanvasTextEditor({
   );
 }
 
-/** What an empty box of a layout asks for (design/31 W3). */
-function promptOf(ph: string): string {
-  if (ph === 'title') return 'Double-click to add a title';
-  if (ph === 'subTitle') return 'Subtitle';
-  if (ph === 'body:quote') return 'The words';
-  if (ph === 'body:ref') return 'Where it is from';
-  if (ph === 'body:caption') return 'Caption';
-  return 'Double-click to add words';
+/** An empty box of a layout and what it asks for. */
+function EmptyBox({
+  o,
+  prompt,
+  scale,
+  readOnly,
+}: {
+  o: TextObject;
+  prompt: Prompt;
+  scale: number;
+  readOnly: boolean;
+}) {
+  const { align, valign } = o.style;
+  return (
+    <div
+      className="ed-prompt"
+      style={{
+        left: o.box.x * scale,
+        top: o.box.y * scale,
+        width: o.box.w * scale,
+        height: o.box.h * scale,
+        transform: o.box.rotation ? `rotate(${o.box.rotation}deg)` : undefined,
+        color: rgbaCss(prompt.color),
+        borderColor: 'currentColor',
+        fontSize: prompt.size,
+        justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
+        textAlign: align === 'center' || align === 'right' ? align : undefined,
+        alignItems: valign === 'middle' ? 'center' : valign === 'bottom' ? 'flex-end' : 'flex-start',
+        padding: `0 ${8 * scale}px`,
+      }}
+    >
+      {readOnly ? '' : prompt.text}
+    </div>
+  );
 }

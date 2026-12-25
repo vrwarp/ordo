@@ -191,15 +191,19 @@ import { APP_VERSION } from './index.ts';
 // ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
 // request's one bump, its last commit, covers it.
 // Rebased on the roadmap release (#76) and on Decks (#78, 0.17.0), digest recorded on the merged sources.
-// Follow-up object lock (PR 77), first recorded on its branch at 0.16.1, then at 0.17.0 for the merge of Decks: schemas.ts
-// adds the optional object `lock` ('all', 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn.
-// Re-recorded here at main's UNCHANGED version 0.18.0 for the merge of main's generated backgrounds (#79, #81, #82) into
-// that branch: both sides' optional fields together (`lock` beside `Media.generated` and MotionSettings), nothing else of
-// either side changes. A 0.18.0 tab strips `lock` on a re-save (the user's locks are lost) and draws the same. The bump
-// to 0.19.0, the last commit of this pull request, covers it.
+// 0.18.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
+// DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.18.0 would drop a deck's themes, and
+// all its layouts when there are more than 60, on its next save, so it must reload on the hub's bye version.
+// Follow-up object lock (PR 77), first recorded on its branch at 0.16.1, then at 0.17.0 for the merge of Decks and at
+// 0.18.0 for the merge of generated backgrounds (#79, #81, #82): schemas.ts adds the optional object `lock` ('all',
+// 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. Re-recorded here at main's UNCHANGED version
+// 0.18.1 for the merge of main's themes and layouts from an imported file (#85) and #86-#89 into that branch: both sides'
+// optional fields together (`lock` beside meta.themes, DeckLayout.theme and Slide.theme), nothing else of either side
+// changes. A 0.18.1 tab strips `lock` on a re-save (the user's locks are lost) and draws the same. The bump to 0.19.0,
+// the last commit of this pull request, covers it.
 const RECORDED = {
-  version: '0.18.0',
-  digest: 'd130625234e58ff91031b44ed791f1b302fb8fba8cdb72db7ee6f9c00d04d2a9',
+  version: '0.18.1',
+  digest: 'c0023aeae04af6cb9295a1e2402c34045fefae652517bd1372f5de8df3295c9e',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

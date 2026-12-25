@@ -1,3 +1,5 @@
+import { noteParts } from '@ordo/domain';
+
 /**
  * A PowerPoint file's parts around slides written elsewhere: a deck handed out as PowerPoint (`pptxExport.ts`), and
  * slides copied in Google Slides (`googleSlides.ts`). One empty layout and master; what a slide shows is on the slide.
@@ -60,12 +62,22 @@ function theme(name: string): string {
 export const place = (x: number, y: number, cx: number, cy: number) =>
   `<p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`;
 
-/** The notes page's two placeholders: the slide's picture and the words. */
-function notesShapes(words?: string): string {
-  const paras = (words ?? '')
-    .split('\n')
-    .map((l) => (l ? `<a:p><a:r><a:rPr lang="en-US"/><a:t>${xmlText(l)}</a:t></a:r></a:p>` : '<a:p/>'))
-    .join('');
+/** The notes page's two placeholders: the slide's picture and the words. `links` gets where its links lead. */
+function notesShapes(words?: string, links: Rel[] = []): string {
+  const run = (text: string, link?: string) => {
+    if (!text) return '';
+    const id = `rIdL${links.length}`;
+    return `<a:r><a:rPr lang="en-US"${link ? `><a:hlinkClick r:id="${id}"/></a:rPr>` : '/>'}<a:t>${xmlText(text)}</a:t></a:r>`;
+  };
+  let paras = '<a:p>';
+  for (const p of noteParts(words ?? '', { marks: true })) {
+    if (p.link) links.push([`rIdL${links.length + 1}`, 'hyperlink', p.link, true]);
+    paras += p.text
+      .split('\n')
+      .map((t) => run(t, p.link))
+      .join('</a:p><a:p>');
+  }
+  paras += '</a:p>';
   const img = place(685_800, 1_143_000, 5_486_400, 3_086_100);
   const body = place(685_800, 4_400_550, 5_486_400, 3_600_450);
   return `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr>${words === undefined ? `${img}</p:spPr>` : '<p:spPr/>'}</p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>${words === undefined ? `${body}</p:spPr>` : '<p:spPr/>'}<p:txBody><a:bodyPr/><a:lstStyle/>${paras}</p:txBody></p:sp>`;
@@ -193,20 +205,24 @@ export function pptxFile(
       },
       ...s.files,
     );
-    if (s.notes)
+    if (s.notes) {
+      const links: Rel[] = [];
+      const shapes = notesShapes(s.notes, links);
       files.push(
         {
           name: `ppt/notesSlides/notesSlide${i}.xml`,
-          data: `${HEAD}<p:notes ${NS}><p:cSld><p:spTree>${GROUP}${notesShapes(s.notes)}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`,
+          data: `${HEAD}<p:notes ${NS}><p:cSld><p:spTree>${GROUP}${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`,
         },
         {
           name: `ppt/notesSlides/_rels/notesSlide${i}.xml.rels`,
           data: rels([
             ['rId1', 'notesMaster', '../notesMasters/notesMaster1.xml'],
             ['rId2', 'slide', `../slides/slide${i}.xml`],
+            ...links,
           ]),
         },
       );
+    }
   });
   return files;
 }

@@ -1,11 +1,8 @@
-import { type DeckLook, dressedSlide, type Presentation, type Rgba, type Slide } from '@ordo/domain';
+import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FileSlides } from '../../components/appMode.ts';
-import { ColorField } from '../../components/ColorField.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
-import { confirmDialog } from '../../components/Confirm.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import { FontPicker } from '../../components/FontPicker.tsx';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { DECK_FILES } from '../../lib/fileDrop.ts';
 import { normalize, searchSlides, type SlideHit } from '../../lib/deckSearch.ts';
@@ -16,9 +13,18 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { bringFonts, joinSlides, type ReadSlides } from './fileSlides.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { change, selectObject, selectSlide, useEditor } from './editorStore.ts';
-import { updateSlide } from './ops.ts';
-import { applyDeckLook, LOOK_PRESETS, lookOf } from './ops/deckLook.ts';
-import { addLayoutSlide, deckLayouts, layoutSlide, layoutTile, relayoutSlide } from './ops/layouts.ts';
+import { getSlide, updateSlide } from './ops.ts';
+import {
+  addLayoutSlide,
+  deckLayouts,
+  hidesBackground,
+  layoutGroupOf,
+  type LayoutGroup,
+  layoutGroups,
+  layoutTile,
+  nextLayout,
+  relayoutSlide,
+} from './ops/layouts.ts';
 
 /** What each layout looks like, with words in it, for its tile. */
 const SAMPLE = {
@@ -59,11 +65,12 @@ export function SlidePic({
   );
 }
 
-/** A new slide of layout `id` after the open one. */
-export function newSlideOf(id: string): void {
+/** A new slide after the open one: of layout `id` in group `group`, else of the layout that goes on from it. */
+export function newSlideOf(id?: string, group?: string): void {
   let made: string | undefined;
   change((q) => {
-    const r = addLayoutSlide(q, id, useEditor.getState().slideId);
+    const at = useEditor.getState().slideId;
+    const r = addLayoutSlide(q, id ?? nextLayout(q, getSlide(q, at)), at, group);
     made = r.id;
     return r.p;
   });
@@ -71,13 +78,54 @@ export function newSlideOf(id: string): void {
 }
 
 /** The open slide in layout `id`, its words kept. */
-export function layOutSlide(id: string): void {
+export function layOutSlide(id: string, group?: string): void {
   const at = useEditor.getState().slideId;
   if (!at) return;
   selectObject(undefined);
+  let covered = false;
   // The layout applies and skips what a user lock holds (follow-up 0.17.0); the backdrop changes with it as the
   // Background controls change it.
-  change((q) => updateSlide(q, at, (s) => relayoutSlide(s, id, q)), { lockExempt: 'background' });
+  change(
+    (q) =>
+      updateSlide(q, at, (s) => {
+        const next = relayoutSlide(s, id, q, group);
+        covered = hidesBackground(s, next, q.backgroundMediaId);
+        return next;
+      }),
+    { lockExempt: 'background' },
+  );
+  if (covered)
+    toast('The pictures or shapes on this slide stay, and cover the background of the layout.', 'info', 8000);
+}
+
+/**
+ * Which of the deck's themes the layouts under it are from; nothing for a deck with one. Once a look was chosen for every
+ * slide the deck is in that one, whatever theme a layout came with.
+ */
+export function ThemeSwitch({
+  p,
+  groups,
+  value,
+  onPick,
+}: {
+  p: Pick<Presentation, 'meta'>;
+  groups: readonly LayoutGroup[];
+  value: string;
+  onPick: (id: string) => void;
+}) {
+  if (groups.length < 2) return null;
+  return (
+    <label className="layout-theme">
+      <span>{p.meta.look ? 'Layouts from' : 'Theme'}</span>
+      <select value={value} onChange={(e) => onPick(e.target.value)}>
+        {groups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** The layouts, drawn in the deck's look (design/31 W3): "New slide", or "Layout" for the open slide. */
@@ -97,14 +145,25 @@ export function LayoutMenu({
   onFind?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string>();
   const btn = useRef<HTMLButtonElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const slideId = useEditor((s) => s.slideId);
+  const slide = getSlide(p, slideId);
+  const groups = useMemo(() => (open ? layoutGroups(p) : []), [open, p]);
+  const group = groups.some((g) => g.id === chosen) ? chosen! : layoutGroupOf(p, slide);
   const tiles = useMemo(() => {
     if (!open) return [];
-    return deckLayouts(p).map((l) => ({
+    return deckLayouts(p, group).map((l) => ({
       ...l,
-      slide: layoutTile(p, l.id, l.id === 'quote' ? { body: 'The passage', caption: 'John 1:1' } : SAMPLE),
+      slide: layoutTile(
+        p,
+        l.id,
+        l.id === 'quote' ? { body: 'The passage', caption: 'John 1:1' } : SAMPLE,
+        group,
+      ),
     }));
-  }, [open, p]);
+  }, [open, p, group]);
   const name = apply ? 'Layout' : 'New slide';
   return (
     <>
@@ -117,7 +176,10 @@ export function LayoutMenu({
         aria-expanded={open}
         aria-label={icon ? name : undefined}
         title={icon ? name : undefined}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setChosen(undefined);
+          setOpen((v) => !v);
+        }}
       >
         {icon ? (
           <>
@@ -130,19 +192,37 @@ export function LayoutMenu({
           `+ ${name}`
         )}
       </button>
-      <InsertPopover anchor={btn} open={open} onClose={() => setOpen(false)} label={name} width={432}>
-        <div className="layout-grid">
+      <InsertPopover
+        anchor={btn}
+        open={open}
+        onClose={() => setOpen(false)}
+        label={name}
+        width={432}
+        className={`layout-pop${groups.length > 1 ? ' themes' : ''}`}
+      >
+        <ThemeSwitch
+          p={p}
+          groups={groups}
+          value={group}
+          onPick={(id) => {
+            setChosen(id);
+            grid.current?.scrollTo?.({ top: 0 });
+          }}
+        />
+        <div ref={grid} className="layout-grid">
           {tiles.map((t) => (
             <button
               key={t.id}
               type="button"
               className="layout-tile"
+              title={t.name}
+              aria-current={(apply && slide?.layout === t.id) || undefined}
               onClick={() => {
                 setOpen(false);
-                (apply ? layOutSlide : newSlideOf)(t.id);
+                (apply ? layOutSlide : newSlideOf)(t.id, group);
               }}
             >
-              <SlidePic slide={t.slide} />
+              <SlidePic slide={t.slide} deck={p} />
               <span>{t.name}</span>
             </button>
           ))}
@@ -162,106 +242,6 @@ export function LayoutMenu({
         )}
       </InsertPopover>
     </>
-  );
-}
-
-/** Whether another person holds a slide: a change of the whole deck asks first (design/31 W4). */
-async function wholeDeckOk(): Promise<boolean> {
-  const o = useLocks.getState().others.find((x) => x.slideId);
-  if (!o) return true;
-  return confirmDialog(
-    'Change the whole deck?',
-    `${o.name || 'Someone else'} is editing a slide in this deck. The change applies to it too.`,
-    'Change the whole deck',
-  );
-}
-
-/** "Deck look…": fonts, colours and background in one place. */
-export function DeckLookDialog({ p, onClose }: { p: Presentation; onClose: () => void }) {
-  const [look, setLook] = useState<DeckLook>(() => lookOf(p));
-  const set = (patch: Partial<DeckLook>) => setLook((l) => ({ ...l, ...patch }));
-  const colour = (label: string, key: 'title' | 'body' | 'background') => (
-    <ColorField label={label} value={look[key]} onChange={(c: Rgba) => set({ [key]: { ...c, a: 1 } })} />
-  );
-  return (
-    <Dialog
-      title="Theme"
-      onClose={onClose}
-      width={680}
-      footer={
-        <>
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="primary"
-            onClick={() =>
-              void wholeDeckOk().then((ok) => {
-                if (!ok) return;
-                // Follow-up 0.17.0 Q2: a deck-wide command, like Apply theme: it passes the object lock (`'deck'`).
-                change((q) => applyDeckLook(q, look), { lockExempt: 'deck', whole: true });
-                onClose();
-              })
-            }
-          >
-            Use on every slide
-          </button>
-        </>
-      }
-    >
-      <div className="look">
-        <div className="look-presets">
-          {LOOK_PRESETS.map((x) => (
-            <button
-              key={x.name}
-              type="button"
-              style={{
-                background: `rgb(${x.look.background.r},${x.look.background.g},${x.look.background.b})`,
-                color: `rgb(${x.look.title.r},${x.look.title.g},${x.look.title.b})`,
-              }}
-              onClick={() => set(x.look)}
-            >
-              {x.name}
-            </button>
-          ))}
-        </div>
-        <div className="look-fields">
-          <label className="field">
-            <span>Font of titles</span>
-            <FontPicker
-              label="Font of titles"
-              value={look.titleFont}
-              onChange={(f) => set({ titleFont: f })}
-            />
-          </label>
-          <label className="field">
-            <span>Font of everything else</span>
-            <FontPicker
-              label="Font of everything else"
-              value={look.bodyFont}
-              onChange={(f) => set({ bodyFont: f })}
-            />
-          </label>
-          {colour('Titles', 'title')}
-          {colour('Words', 'body')}
-          {colour('Background', 'background')}
-        </div>
-        <div className="look-try">
-          <SlidePic
-            deck={p}
-            slide={layoutSlide('points', look, {
-              title: 'How it looks',
-              body: 'A first point\nA second one',
-            })}
-            width={480}
-          />
-        </div>
-        <span className="muted small">
-          Boxes you styled by hand, and slides with a picture behind them, keep what they have.
-        </span>
-      </div>
-    </Dialog>
   );
 }
 

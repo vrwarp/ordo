@@ -1131,6 +1131,44 @@ export const DeckLook = z.object({
 });
 export type DeckLook = z.infer<typeof DeckLook>;
 
+/**
+ * Bounds of what a file brings along for new slides. Of 21 real decks the largest has 9 themes and 116 layouts, whose
+ * slides are 0.2 to 0.35 MB as stored; every save, sync and kept revision carries them. A list past its count is dropped
+ * whole by the schema, so whoever writes one stops at it. The bytes are an import's bound on all its layouts and themes.
+ */
+export const DECK_THEMES_MAX = 20;
+export const DECK_LAYOUTS_MAX = 240;
+export const DECK_THEMES_BYTES = 1024 * 1024;
+
+/** The colours of a PowerPoint theme, by their names in the file, resolved. */
+export const DeckColors = z.object({
+  dk1: Rgba,
+  lt1: Rgba,
+  dk2: Rgba,
+  lt2: Rgba,
+  accent1: Rgba,
+  accent2: Rgba,
+  accent3: Rgba,
+  accent4: Rgba,
+  accent5: Rgba,
+  accent6: Rgba,
+  hlink: Rgba,
+  folHlink: Rgba,
+});
+export type DeckColors = z.infer<typeof DeckColors>;
+
+/**
+ * A theme a deck's file brought along (design/31 §4.7): one slide master of it. `look` has the master's own mapping of
+ * its text and background colours worked in; `colors` are the theme's as they are named.
+ */
+export const DeckTheme = z.object({
+  id: z.string().min(1).max(100),
+  name: name(),
+  colors: DeckColors,
+  look: DeckLook,
+});
+export type DeckTheme = z.infer<typeof DeckTheme>;
+
 export const Slide = z.object({
   id: Id,
   objects: z.array(SlideObject).max(1000).default([]),
@@ -1199,6 +1237,11 @@ export const Slide = z.object({
   hotKey: HotKey,
   /** The deck layout the slide was made with (`DeckLayout.id`): what is on that layout is drawn on it too. */
   layout: z.string().max(100).optional().catch(undefined),
+  /**
+   * The theme (`DeckTheme.id`) an imported slide was made with: a new slide after it is offered that theme's layouts. Such a
+   * slide has no `layout`, because what its layout draws is among its own objects.
+   */
+  theme: z.string().max(100).optional().catch(undefined),
 });
 export type Slide = z.infer<typeof Slide>;
 
@@ -1213,6 +1256,8 @@ export const DeckLayout = z.object({
   slide: Slide,
   /** Its slides do not show what `every` holds. */
   plain: z.boolean().optional(),
+  /** The theme it belongs to (`DeckTheme.id`); absent, or a theme the deck has not: one of the deck's own. */
+  theme: z.string().max(100).optional().catch(undefined),
 });
 export type DeckLayout = z.infer<typeof DeckLayout>;
 
@@ -1285,7 +1330,9 @@ export const Presentation = z.object({
       /** The deck's look (design/31 W3); absent: read from its boxes when it is changed. */
       look: DeckLook.optional().catch(undefined),
       /** The deck's own layouts; absent: the ready-made ones. */
-      layouts: z.array(DeckLayout).max(60).optional().catch(undefined),
+      layouts: z.array(DeckLayout).max(DECK_LAYOUTS_MAX).optional().catch(undefined),
+      /** The themes of the file the deck was read from. */
+      themes: z.array(DeckTheme).max(DECK_THEMES_MAX).optional().catch(undefined),
       guides: DeckGuides.optional().catch(undefined),
     })
     .default({ tags: [] }),
