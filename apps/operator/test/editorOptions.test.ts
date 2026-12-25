@@ -14,6 +14,7 @@ describe('editor options switches (ed1)', () => {
       SHADOW_ANGLE_ON: O.SHADOW_ANGLE_ON,
       THEME_RESET_ON: O.THEME_RESET_ON,
       MULTI_PANEL_ON: O.MULTI_PANEL_ON,
+      MULTI_SELECT_ONE_ON: O.MULTI_SELECT_ONE_ON,
       KIND_RULES_ON: O.KIND_RULES_ON,
       EDITOR_FIXES_ON: O.EDITOR_FIXES_ON,
       TEXT_EFFECTS_MENU_ON: O.TEXT_EFFECTS_MENU_ON,
@@ -28,6 +29,8 @@ describe('editor options switches (ed1)', () => {
       SHADOW_ANGLE_ON: true,
       THEME_RESET_ON: true,
       MULTI_PANEL_ON: true,
+      // On (follow-up 0.17.0 item 3, owner 2026-12-24): Select one in the multi-selection panel.
+      MULTI_SELECT_ONE_ON: true,
       KIND_RULES_ON: true,
       EDITOR_FIXES_ON: true,
       TEXT_EFFECTS_MENU_ON: true,
@@ -84,5 +87,14 @@ describe('editor options switches (ed1)', () => {
     expect(O.windowOptions('?edopts=editLayer')).toEqual({ editLayer: true });
     expect(O.windowOptions('?edopts=gridBatch')).toEqual({ gridBatch: true });
     expect(O.optionsOf({ gridBatch: true }).editLayer).toBe(O.EDIT_LAYER_ON);
+  });
+
+  it('follow-up 0.17.0 item 3: Select one is its own switch, with a window off path', () => {
+    expect(O.optionsOf().multiSelectOne).toBe(O.MULTI_SELECT_ONE_ON);
+    expect(O.ALL_OPTIONS_OFF.multiSelectOne).toBe(false);
+    expect(O.ALL_OPTIONS_ON.multiSelectOne).toBe(true);
+    expect(O.windowOptions('?edopts=-multiSelectOne')).toEqual({ multiSelectOne: false });
+    expect(O.optionsOf({ ...O.windowOptions('?edopts=-multiSelectOne') }).multiSelectOne).toBe(false);
+    expect(O.optionsOf({ multiSelectOne: false }).multiPanel).toBe(O.MULTI_PANEL_ON);
   });
 });

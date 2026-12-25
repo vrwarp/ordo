@@ -523,6 +523,31 @@ function lyricOf(cur: Slide, f: Slide, keep: SlideObject[]): string | undefined 
 }
 
 /**
+ * The fresh objects with the user's locks (0.17.0 `lock`, owner decision Q3) carried over: a fresh object takes the
+ * `lock` of the stored imported object with the same PowerPoint shape (`origin.shapeId`, type and role, as
+ * `sameImported` matches it), when exactly one stored object has that shape. A lock is not an edit (the digest leaves it
+ * out), so a locked slide is regenerated and stays locked. Without any lock on `cur` the objects are `fresh` itself.
+ */
+function carriedLocks(cur: Slide, fresh: readonly SlideObject[]): SlideObject[] {
+  const held = cur.objects.filter((o) => o.lock !== undefined && o.origin?.shapeId !== undefined);
+  if (!held.length) return [...fresh];
+  return fresh.map((x) => {
+    const og = x.origin;
+    if (!og || og.shapeId === undefined || x.lock !== undefined) return x;
+    const hits = cur.objects.filter(
+      (o) =>
+        o.type === x.type &&
+        o.origin?.shapeId !== undefined &&
+        o.origin!.shapeId === og.shapeId &&
+        sameRole(o.origin!.role, og.role) &&
+        (og.ph === undefined || o.origin!.ph === undefined || o.origin!.ph === og.ph),
+    );
+    const lock = hits.length === 1 ? hits[0]!.lock : undefined;
+    return lock !== undefined ? ({ ...x, lock } as SlideObject) : x;
+  });
+}
+
+/**
  * The stored slide `cur` rebuilt from the fresh slide `f`: its objects, then `keep` on top; the slide-level
  * settings by the rules at the top of this file. Undefined when the result is not a valid slide.
  */
@@ -534,7 +559,7 @@ function rebuild(
   background: string | undefined,
   record?: EasyOptions,
 ): Slide | undefined {
-  const next: Slide = { id: cur.id, objects: [...f.objects, ...keep] };
+  const next: Slide = { id: cur.id, objects: [...carriedLocks(cur, f.objects), ...keep] };
   const lyric = lyricOf(cur, f, keep);
   if (lyric) next.lyricObjectId = lyric;
   const set = next as Record<string, unknown>;

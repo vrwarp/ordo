@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ChartSection, EffectsSection } from './editorParts.tsx';
 import { effectsSummary, effectsTarget } from './effects.ts';
 import type { EditorTools } from './editorTools.ts';
+import type { UserLock } from './ops/userLock.ts';
 import { PictureLook } from './PictureLook.tsx';
 import { TableSection } from './TableTools.tsx';
 
@@ -22,6 +23,13 @@ export interface ObjectSectionContext {
   /** The live lock alone: a locked object's box stays editable. */
   readonly liveLocked: boolean;
   readonly locked: boolean;
+  /**
+   * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the object's user lock. With one, `liveLocked` is set too (the box,
+   * rotation, flips and placement are read-only), and with Lock (`'all'`) `readOnly` as well.
+   */
+  readonly userLock?: UserLock;
+  /** The live lock itself (a presentation on air), when `liveLocked` also stands for a user lock. */
+  readonly onAir?: boolean;
   readonly slideId: string;
   readonly slide: Slide | undefined;
   readonly draft: Presentation;

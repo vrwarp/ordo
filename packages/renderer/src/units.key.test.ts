@@ -72,6 +72,9 @@ describe('unit keys', () => {
       locked: true,
     } as ShapeObject);
     expect(unitOf(renamed, 1, 'effects')!.key).toBe(u.key);
+    // A user lock (0.17.0 `lock`) is an editor field too, on the object as the editor holds it.
+    for (const lock of ['all', 'position', 'none'])
+      expect(unitOf({ ...a, lock } as ShapeObject, 1, 'effects')!.key).toBe(u.key);
     // Anything drawn: another unit.
     const other = (extra: Partial<ShapeObject>) =>
       unitOf(clamped(panel('a', 100, 100, extra)), 1, 'effects')!.key;

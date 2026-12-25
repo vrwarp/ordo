@@ -321,6 +321,10 @@ export function SlidesPanel({
   // A deck only looked at keeps what changes nothing in its menu.
   const closed = !!useClosed(p.id);
   const edit = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
+  // Follow-up 0.17.0 item 2: whole-slide operations (moving slides and sections) pass the lock guard (`'slide'`):
+  // they move a locked object with its slide, which is no edit of it.
+  const editSlides = (fn: (q: Presentation) => Presentation) =>
+    !readOnly && change(fn, { lockExempt: 'slide' });
 
   const commitSection = (label: string) => {
     if (readOnly || !label.trim()) return;
@@ -336,7 +340,7 @@ export function SlidesPanel({
   const withNotes = all.filter((s) => s.notes?.trim()).length;
   const moveFlat = (from: number, to: number) => {
     const m = flatSlideMove(flat, from, to);
-    if (m) edit((q) => moveSlides(q, pickedWith(m.slideId), m.slideId, m.sectionId, m.index));
+    if (m) editSlides((q) => moveSlides(q, pickedWith(m.slideId), m.slideId, m.sectionId, m.index));
   };
   const slides = useSortable({
     group: 'slides',
@@ -348,7 +352,7 @@ export function SlidesPanel({
     group: 'sections',
     axis: 'y',
     disabled: readOnly,
-    onMove: (from, to) => edit((q) => moveSection(q, from, to)),
+    onMove: (from, to) => editSlides((q) => moveSection(q, from, to)),
   });
 
   return (
@@ -443,9 +447,11 @@ export function SlidesPanel({
                       inp?.focus();
                       inp?.select();
                     },
-                    onMoveUp: si > 0 ? () => edit((q) => moveSection(q, si, si - 1)) : undefined,
+                    onMoveUp: si > 0 ? () => editSlides((q) => moveSection(q, si, si - 1)) : undefined,
                     onMoveDown:
-                      si < p.sections.length - 1 ? () => edit((q) => moveSection(q, si, si + 1)) : undefined,
+                      si < p.sections.length - 1
+                        ? () => editSlides((q) => moveSection(q, si, si + 1))
+                        : undefined,
                     onDelete: () => void deleteSectionAction(sec.id),
                   }),
                   { ariaLabel: `Section ${sec.label} actions` },

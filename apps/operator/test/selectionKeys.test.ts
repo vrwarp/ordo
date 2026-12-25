@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { selectAllOnSlide } from '../src/views/editor/actions.ts';
 import { openPresentation, selectObjects, selectSlide, useEditor } from '../src/views/editor/editorStore.ts';
 import { TOOLS_018_OFF, tools018Of } from '../src/views/editor/editorTools018.ts';
-import { selectionShortcut } from '../src/views/editor/selectionKeys.ts';
+import { lockShortcut, selectionShortcut } from '../src/views/editor/selectionKeys.ts';
 import { B, backdrop, deckOf, picture, textBox } from './ed2Fixtures.test-util.ts';
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) =>
@@ -75,5 +75,41 @@ describe('selection shortcuts are in the editor shortcut list (hot key collision
           expect(EDITOR_SHORTCUT_COMBOS, combo).toContain(combo);
         }
     expect(answered).toBe(6);
+  });
+});
+
+describe('Alt+Shift+L toggles Lock (lockShortcut, follow-up 0.17.0 item 2)', () => {
+  const alt = (mods: Partial<KeyboardEvent> = {}) =>
+    ({
+      code: 'KeyL',
+      key: 'L',
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: true,
+      altKey: true,
+      ...mods,
+    }) as KeyboardEvent;
+  const on = { ...ctx, tools: { objectLock: true } };
+  it('on the canvas, by its code: the Mac ⌥⇧L event ("Ò") too', () => {
+    expect(lockShortcut(alt(), on)).toBe(true);
+    expect(lockShortcut(alt({ key: 'Ò' }), on)).toBe(true);
+  });
+  it('none in a field, a dialog or on a button, while typing, in a studio, on a read-only deck', () => {
+    expect(lockShortcut(alt(), { ...on, place: 'field' })).toBe(false);
+    expect(lockShortcut(alt(), { ...on, place: 'dialog' })).toBe(false);
+    expect(lockShortcut(alt(), { ...on, place: 'control' })).toBe(false);
+    expect(lockShortcut(alt(), { ...on, inlineEditing: true })).toBe(false);
+    expect(lockShortcut(alt(), { ...on, studio: true })).toBe(false);
+    expect(lockShortcut(alt(), { ...on, readOnly: true })).toBe(false);
+  });
+  it('none with Ctrl or Meta, without Alt or Shift, or another key', () => {
+    expect(lockShortcut(alt({ ctrlKey: true }), on)).toBe(false);
+    expect(lockShortcut(alt({ metaKey: true }), on)).toBe(false);
+    expect(lockShortcut(alt({ altKey: false }), on)).toBe(false);
+    expect(lockShortcut(alt({ shiftKey: false }), on)).toBe(false);
+    expect(lockShortcut(alt({ code: 'KeyK', key: 'K' }), on)).toBe(false);
+  });
+  it('off: nothing', () => {
+    expect(lockShortcut(alt(), { ...on, tools: { objectLock: false } })).toBe(false);
   });
 });

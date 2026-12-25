@@ -22,6 +22,7 @@ import {
   type TextRun,
   type TextStyle,
 } from '@ordo/domain';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import {
   backdrop,
   deckThemeOf,
@@ -30,6 +31,9 @@ import {
   plainBackdrop,
   withItsBackground,
 } from './deckLook.ts';
+import { userLockOf } from './userLock.ts';
+
+type LockTools = Pick<EditorTools018, 'objectLock'>;
 
 /**
  * Slide layouts (design/31 W3): each a pure function returning ordinary objects in the deck's look, their text
@@ -581,8 +585,12 @@ function onBackgroundOf(s: Slide, from: Slide): Slide {
   };
 }
 
-/** `s` with what changed between two versions of its layout, wherever it still had the earlier value. */
-function follow(own: Slide, was: Slide, now: Slide): Slide {
+/**
+ * `s` with what changed between two versions of its layout, wherever it still had the earlier value. A user-locked
+ * placeholder or picture place (follow-up 0.17.0, OBJECT_LOCK_ON) is skipped, as a `locked` one is: it stays as it
+ * is. The background is the slide's and follows the layout's, as the Background controls change it.
+ */
+function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
   // A gradient or picture is changed whole; a plain colour below, in the slide's own object.
   const whole =
     !(plainBackdrop(was) && plainBackdrop(now)) && !sameBackground(was, now) && sameBackground(own, was);
@@ -598,7 +606,7 @@ function follow(own: Slide, was: Slide, now: Slide): Slide {
         return { ...own, fill: b.fill };
       }
     }
-    if (isPictureFrame(o) && !o.locked) {
+    if (isPictureFrame(o) && !o.locked && !userLockOf(o, tools)) {
       const a = was.objects.find((x) => isPictureFrame(x) && equal(x.box, o.box));
       const b = a && now.objects.find((x) => x.id === a.id && isPictureFrame(x));
       if (!b || equal(b.box, o.box)) return o;
@@ -606,7 +614,7 @@ function follow(own: Slide, was: Slide, now: Slide): Slide {
       return { ...o, box: b.box };
     }
     const ph = o.origin?.ph;
-    if (o.type !== 'text' || o.locked || !ph || o.origin?.src !== 'ordo') return o;
+    if (o.type !== 'text' || o.locked || !ph || o.origin?.src !== 'ordo' || userLockOf(o, tools)) return o;
     const find = (x: Slide) =>
       x.objects.find((y): y is TextObject => y.type === 'text' && y.origin?.ph === ph);
     const a = find(was);
@@ -647,8 +655,15 @@ function follow(own: Slide, was: Slide, now: Slide): Slide {
   return out;
 }
 
-/** `next` with its slides following the layouts edited since `prev`; what someone changed by hand stays. */
-export function followLayouts(prev: Presentation, next: Presentation): Presentation {
+/**
+ * `next` with its slides following the layouts edited since `prev`; what someone changed by hand stays, and so does
+ * what a user lock holds (follow-up 0.17.0; with OBJECT_LOCK_ON off, main's result).
+ */
+export function followLayouts(
+  prev: Presentation,
+  next: Presentation,
+  tools: LockTools = tools018Of(),
+): Presentation {
   if (!prev.meta.layouts || prev.meta.layouts === next.meta.layouts) return next;
   const edited = new Map<string, [Slide, Slide]>();
   for (const l of next.meta.layouts ?? []) {
@@ -661,7 +676,7 @@ export function followLayouts(prev: Presentation, next: Presentation): Presentat
     sections: next.sections.map((sec) => {
       const slides = sec.slides.map((s) => {
         const e = s.layout ? edited.get(s.layout) : undefined;
-        return e ? follow(s, e[0], e[1]) : s;
+        return e ? follow(s, e[0], e[1], tools) : s;
       });
       return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
     }),
@@ -706,12 +721,25 @@ const placeholder = (o: SlideObject): o is TextObject =>
  * Slide `s` in layout `id` ("Layout"): the words of its placeholder boxes go to the new layout's boxes, titles to
  * titles and the rest in order; a second column joins the first where there is one body left. Whatever has no box to
  * go to stays where it was, and so does everything that is not a placeholder. Nothing with words is dropped.
+ *
+ * Follow-up 0.17.0 (OBJECT_LOCK_ON; owner decision "locks vs main's slide layouts"): the layout applies and skips the
+ * user-locked objects, as it skips `locked` placeholders: they stay exactly where and as they are (a locked picture
+ * box too), and a Lock keeps its place in the stack among the others (`pinned`). The plain backdrop is the slide's
+ * background and changes with the layout's, as the Background controls change it. Off: main's result.
  */
-export function relayoutSlide(s: Slide, id: string, p: Presentation, group?: string): Slide {
-  if (fromFile(p)) return relayoutOfFile(s, id, p, group ?? layoutGroupOf(p, s));
+export function relayoutSlide(
+  s: Slide,
+  id: string,
+  p: Presentation,
+  group?: string,
+  tools: LockTools = tools018Of(),
+): Slide {
+  if (fromFile(p)) return relayoutOfFile(s, id, p, group ?? layoutGroupOf(p, s), tools);
   const own = plainBackdrop(s);
-  const pool = s.objects.filter(placeholder).filter((o) => o.text.trim());
-  const kept = s.objects.filter((o) => o !== own && !placeholder(o) && !isPictureFrame(o));
+  const held = (o: Slide['objects'][number]) => o !== own && !!userLockOf(o, tools);
+  const movable = (o: SlideObject): o is TextObject => placeholder(o) && !held(o);
+  const pool = s.objects.filter(movable).filter((o) => o.text.trim());
+  const kept = s.objects.filter((o) => o !== own && !movable(o) && (!isPictureFrame(o) || held(o)));
   const to = slideOf(p, id);
   const toBack = plainBackdrop(to);
   const made = to.objects.filter((o) => o !== toBack);
@@ -733,7 +761,36 @@ export function relayoutSlide(s: Slide, id: string, p: Presentation, group?: str
     boxes[lastBody] = last.text ? joined(last, o) : into(o, last);
     return false;
   });
-  return { ...s, layout: id, objects: [...(back ? [back] : []), ...kept, ...rest, ...boxes] };
+  const objects = [...(back ? [back] : []), ...kept, ...rest, ...boxes];
+  return { ...s, layout: id, objects: pinned(s.objects, objects, tools) };
+}
+
+/**
+ * `out` (a slide's objects anew) with every Lock (`'all'`) of `was` in its place in the stack: each other object kept
+ * from `was` stays in the stretch between the Locks it was in, in `out`'s order, and a new one goes in the top
+ * stretch. `out` itself when `was` holds no Lock (and always with OBJECT_LOCK_ON off).
+ */
+function pinned(was: readonly SlideObject[], out: SlideObject[], tools: LockTools): SlideObject[] {
+  const pins = was.filter((o) => userLockOf(o, tools) === 'all').map((o) => o.id);
+  if (!pins.length) return out;
+  const pinSet = new Set(pins);
+  const stretch = new Map<string, number>();
+  let k = 0;
+  for (const o of was) {
+    if (pinSet.has(o.id)) k++;
+    else if (!stretch.has(o.id)) stretch.set(o.id, k);
+  }
+  const buckets: SlideObject[][] = pins.map(() => []);
+  buckets.push([]);
+  const byId = new Map<string, SlideObject>();
+  for (const o of out) {
+    if (pinSet.has(o.id)) byId.set(o.id, o);
+    else buckets[stretch.get(o.id) ?? pins.length]!.push(o);
+  }
+  return buckets.flatMap((b, i) => {
+    const pin = i < pins.length ? byId.get(pins[i]!) : undefined;
+    return pin ? [...b, pin] : b;
+  });
 }
 
 /** What someone chooses for a box by hand, and so keeps in another layout; the rest is the layout's. */
@@ -817,9 +874,11 @@ const fillKey = (o: SlideObject): string =>
 
 /**
  * `relayoutSlide` in a deck with layouts from a file. An imported slide holds copies of its layout's art ('deco') and
- * background: they go, since the new layout draws its own, unless the background was the slide's own choice.
+ * background: they go, since the new layout draws its own, unless the background was the slide's own choice. A
+ * user-locked object above the background (follow-up 0.17.0, OBJECT_LOCK_ON) stays exactly where and as it is, art
+ * and placeholders too, and a Lock keeps its place in the stack (`pinned`).
  */
-function relayoutOfFile(s: Slide, id: string, p: Presentation, group: string): Slide {
+function relayoutOfFile(s: Slide, id: string, p: Presentation, group: string, tools: LockTools): Slide {
   const to = slideOf(p, id, {}, group);
   const layouts = p.meta.layouts ?? [];
   const old = s.layout ? slideOf(p, s.layout, {}, layoutGroupOf(p, s)) : undefined;
@@ -851,9 +910,10 @@ function relayoutOfFile(s: Slide, id: string, p: Presentation, group: string): S
 
   const under = backgroundOf(s);
   const mine = s.objects.slice(under.length);
-  const pool = mine.filter(placeholder).filter((o) => o.text.trim());
+  const held = (o: SlideObject) => !!userLockOf(o, tools);
+  const pool = mine.filter((o): o is TextObject => placeholder(o) && !held(o)).filter((o) => o.text.trim());
   const pictures = mine.filter(
-    (o): o is ImageObject => o.type === 'image' && !o.locked && !!o.origin?.ph && !art(o),
+    (o): o is ImageObject => o.type === 'image' && !o.locked && !!o.origin?.ph && !art(o) && !held(o),
   );
   const boxes = to.objects.slice(backgroundOf(to).length);
 
@@ -901,13 +961,14 @@ function relayoutOfFile(s: Slide, id: string, p: Presentation, group: string): S
   });
 
   const placed = new Set<SlideObject>(goes.values());
-  const gone = (o: SlideObject): boolean => placed.has(o) || placeholder(o) || isPictureFrame(o) || art(o);
+  const gone = (o: SlideObject): boolean =>
+    !held(o) && (placed.has(o) || placeholder(o) || isPictureFrame(o) || art(o));
   // One that its layout gave it is left to the new layout.
   const hadFills = new Set(had.flatMap((x) => x.objects.map(fillKey)));
   const kept = mine.flatMap((o): SlideObject[] => {
     if (gone(o)) return [];
     // The fill of a box of words, imported as a shape of its own: it goes with them.
-    if (o.type === 'shape' && o.origin?.ph && !o.locked)
+    if (o.type === 'shape' && o.origin?.ph && !o.locked && !held(o))
       for (const [x, b] of moved)
         if (x.origin?.ph === o.origin.ph && x.origin.group === o.origin.group && equal(x.box, o.box))
           return hadFills.has(fillKey(o)) ? [] : [{ ...o, box: b }];
@@ -919,7 +980,7 @@ function relayoutOfFile(s: Slide, id: string, p: Presentation, group: string): S
   const { theme: _t, ...own } = s;
   const out: Slide = {
     ...own,
-    objects: [...under, ...first, ...kept, ...rest, ...made.slice(first.length)],
+    objects: pinned(s.objects, [...under, ...first, ...kept, ...rest, ...made.slice(first.length)], tools),
     layout: id,
     ...(to.theme ? { theme: to.theme } : {}),
   };

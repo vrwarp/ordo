@@ -35,7 +35,8 @@ function ThemeChoice({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
         : `Apply “${t.name}” to this presentation? It restyles the main text of ${slides} and moves it to the theme's place; what was set on a slide itself stays.`,
       'Apply',
     );
-    if (ok) change((q) => applyTheme(q, t));
+    // Follow-up 0.17.0 item 2 (Q2): a deck-wide command changes locked objects too (`'deck'`).
+    if (ok) change((q) => applyTheme(q, t), { lockExempt: 'deck' });
   };
   return (
     <div className="row" style={{ gap: 6 }}>

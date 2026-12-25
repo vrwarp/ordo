@@ -18,6 +18,7 @@ import { createContext, useContext } from 'react';
  * | `SHADOW_ANGLE_ON`      | EO-3    | four direction chips                                                      |
  * | `THEME_RESET_ON`       | EO-4    | slide-level Reset to theme only                                           |
  * | `MULTI_PANEL_ON`       | EO-5    | the selection box view only                                               |
+ * | `MULTI_SELECT_ONE_ON`  | 0.17 #3 | no Select one in the multi-selection panel (no effect with EO-5 off)      |
  * | `KIND_RULES_ON`        | EO-6    | rotation on tables, glow/soft edge on lines, disabled fields when locked  |
  * | `EDITOR_FIXES_ON`      | EO-7    | clipped alpha field, cut tile label, no per-selection letter spacing/lang |
  * | `TEXT_EFFECTS_MENU_ON` | EO-8    | separate Bend and contrast menus; WordArt in Insert                       |
@@ -32,6 +33,9 @@ export const OPTIONS_PANEL_ON = true;
 export const SHADOW_ANGLE_ON = true;
 export const THEME_RESET_ON = true;
 export const MULTI_PANEL_ON = true;
+// Follow-up 0.17.0 item 3 (owner 2026-12-24): the multi-selection panel's "Select one" (the old group note's control,
+// so a member of a selected group is picked alone without Alt-click or a long press). Read only with MULTI_PANEL_ON.
+export const MULTI_SELECT_ONE_ON = true;
 export const KIND_RULES_ON = true;
 export const EDITOR_FIXES_ON = true;
 export const TEXT_EFFECTS_MENU_ON = true;
@@ -53,6 +57,7 @@ export interface EditorOptions {
   readonly shadowAngle: boolean;
   readonly themeReset: boolean;
   readonly multiPanel: boolean;
+  readonly multiSelectOne: boolean;
   readonly kindRules: boolean;
   readonly fixes: boolean;
   readonly textEffectsMenu: boolean;
@@ -101,6 +106,7 @@ export function optionsOf(injected?: Partial<EditorOptions>): EditorOptions {
     shadowAngle: injected?.shadowAngle ?? w.shadowAngle ?? SHADOW_ANGLE_ON,
     themeReset: injected?.themeReset ?? w.themeReset ?? THEME_RESET_ON,
     multiPanel: injected?.multiPanel ?? w.multiPanel ?? MULTI_PANEL_ON,
+    multiSelectOne: injected?.multiSelectOne ?? w.multiSelectOne ?? MULTI_SELECT_ONE_ON,
     kindRules: injected?.kindRules ?? w.kindRules ?? KIND_RULES_ON,
     fixes: injected?.fixes ?? w.fixes ?? EDITOR_FIXES_ON,
     textEffectsMenu: injected?.textEffectsMenu ?? w.textEffectsMenu ?? TEXT_EFFECTS_MENU_ON,
@@ -117,6 +123,7 @@ export const ALL_OPTIONS_OFF: EditorOptions = {
   shadowAngle: false,
   themeReset: false,
   multiPanel: false,
+  multiSelectOne: false,
   kindRules: false,
   fixes: false,
   textEffectsMenu: false,
@@ -132,6 +139,7 @@ export const ALL_OPTIONS_ON: EditorOptions = {
   shadowAngle: true,
   themeReset: true,
   multiPanel: true,
+  multiSelectOne: true,
   kindRules: true,
   fixes: true,
   textEffectsMenu: true,

@@ -665,6 +665,52 @@ describe('the merge', () => {
     expect(mergeReimport(p3, f3, {}, noTags).p).toBe(p3);
   });
 
+  it('0.17.0 Q3: a lock is not an edit, and a re-import carries it to the fresh object of the same shape id', () => {
+    const imported = native(0, [
+      text('title', 'Amazing grace', { origin: { src: 'pptx', shapeId: 2, role: 'title' } }),
+      text('body', 'How sweet the sound', { origin: { src: 'pptx', shapeId: 3, role: 'body' } }),
+      text('foot', 'Verse 1', { origin: { src: 'pptx', shapeId: 4, role: 'text' } }),
+    ]);
+    // The volunteer locks two of them in the editor: the digest still matches (locking is not an edit).
+    const locked: Slide = {
+      ...imported,
+      objects: imported.objects.map((o) =>
+        o.id === 'title'
+          ? { ...o, lock: 'all' as const }
+          : o.id === 'body'
+            ? { ...o, lock: 'position' as const }
+            : o,
+      ),
+    };
+    expect(unedited(locked)).toBe(true);
+    const f = fresh([
+      [
+        0,
+        [
+          text('T', 'Amazing grace', { origin: { src: 'pptx', shapeId: 2, role: 'title' } }),
+          text('B', 'How sweet the sound!', { origin: { src: 'pptx', shapeId: 3, role: 'body' } }),
+          text('F', 'Verse 1', { origin: { src: 'pptx', shapeId: 4, role: 'text' } }),
+          text('N', 'A box added to the deck', { origin: { src: 'pptx', shapeId: 5, role: 'text' } }),
+        ],
+      ],
+    ]);
+    const locks = (s: Slide) => s.objects.map((o) => [o.id, o.lock]);
+    for (const req of [{}, { reset: [locked.id] }]) {
+      const out = slidesIn(mergeReimport(presentation([[locked]]), f, req, noTags).p)[0]!;
+      expect(locks(out)).toEqual([
+        ['T', 'all'],
+        ['B', 'position'],
+        ['F', undefined],
+        ['N', undefined],
+      ]);
+      // The carried lock is not an edit either: the rebuilt slide reads as unedited.
+      expect(unedited(out)).toBe(true);
+    }
+    // Without a lock nothing is carried: the fresh objects are as the converter wrote them.
+    const plain = slidesIn(mergeReimport(presentation([[imported]]), f, {}, noTags).p)[0]!;
+    expect(plain.objects.every((o) => !('lock' in o))).toBe(true);
+  });
+
   it('a LibreOffice patch keeps a slide with an object added in ordo unedited', () => {
     const chart = text('chart-text', 'Q3 giving', { origin: PPTX });
     const v1 = native(

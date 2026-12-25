@@ -1504,15 +1504,27 @@ export function fontFamilies(slides: readonly Slide[]): string[] {
   return [...out];
 }
 
-/** The digest of the import's objects of a slide: those with an `origin`, in their order (`digest.ts`). */
-export function importDigest(objects: readonly SlideObject[]): string {
-  return digestOf(objects.filter((o) => importedObject(o)));
+/**
+ * The objects without the user's lock (0.17.0 `lock`): locking is not an edit, so a locked imported slide still reads
+ * as unedited. An object without one is itself (an absent key is not stringified: every older digest holds).
+ */
+function unlocked(objects: readonly SlideObject[]): SlideObject[] {
+  return objects.map((o) => {
+    if (o.lock === undefined) return o;
+    const { lock: _, ...rest } = o;
+    return rest as SlideObject;
+  });
 }
 
-/** Whether `digest` (a stored `Slide.pptx.digest` or a follow-up's) still matches the slide's objects. */
+/** The digest of the import's objects of a slide: those with an `origin`, in order, without `lock` (`digest.ts`). */
+export function importDigest(objects: readonly SlideObject[]): string {
+  return digestOf(unlocked(objects.filter((o) => importedObject(o))));
+}
+
+/** Whether `digest` (a stored `Slide.pptx.digest` or a follow-up's) still matches the slide's objects but `lock`. */
 export function digestMatches(objects: readonly SlideObject[], digest: string | undefined): boolean {
   if (!digest) return false;
-  return importDigest(objects) === digest || digestOf(objects) === digest;
+  return importDigest(objects) === digest || digestOf(unlocked(objects)) === digest;
 }
 
 // ── Clips (the hub's `clips.ts` ingests them; a client assembly without a store leaves them out) ────────────

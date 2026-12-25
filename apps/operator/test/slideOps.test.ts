@@ -43,8 +43,10 @@ import {
   useEditor,
 } from '../src/views/editor/editorStore.ts';
 import { getSlide } from '../src/views/editor/ops.ts';
+import { fixedBackground, LOCK_REFUSAL, lockGuard } from '../src/views/editor/ops/userLock.ts';
 import {
   applyStyleToSimilar,
+  clearSlideBackground,
   changedPart,
   coversSlide,
   deckBackground,
@@ -534,6 +536,75 @@ describe('replaceBackground: backgroundMediaId (cover-fit, never distorted)', ()
     expect(sl(r, 's1').objects).toEqual([]);
     expect(sl(r, 's2')).toBe(sl(none, 's2'));
     expect(replaceBackgroundOf(p, 'old', { id: 'old' })).toBe(p);
+  });
+});
+
+/**
+ * Follow-up 0.17.0 item 1 (`BG_FIXED_ON`): a fixed background is changed only through the Background controls, which
+ * need no selection: Change, Remove and Replace on all slides still replace it, and pass the lock guard (OBJECT_LOCK_ON
+ * injected on) by its 'background' exemption, which the same change without it does not.
+ */
+describe('the Background controls replace a fixed background, through the guard', () => {
+  const ON = { objectLock: true, bgFixed: true };
+  const q = () =>
+    deck([
+      slide('s1', [shape('w', { origin: bg }), image('b', 'art', { origin: bg }), text('t1', 'Hi')]),
+      slide('s2', [shape('solid', { origin: bg, fill: RED }), text('t2', 'There')], {
+        backgroundMediaId: 'own',
+      }),
+      slide('s3', [image('b3', 'art', { origin: bg })]),
+    ]);
+  it('every one of them is a fixed background (selected by no path)', () => {
+    for (const s of q().sections.flatMap((x) => x.slides))
+      for (const o of s.objects) if (o.origin?.role === 'bg') expect(fixedBackground(o, ON)).toBe(true);
+  });
+  it("Change background (this slide, and every slide using it) replaces the background, and passes as 'background'", () => {
+    const p = q();
+    const one = replaceBackground(p, 's1', SQUARE, 'slide');
+    expect(obj<ImageObject>(one, 's1', 'b').mediaId).toBe('square');
+    const solid = replaceBackground(p, 's2', SERIES, 'slide');
+    expect(sl(solid, 's2').objects.map((o) => o.id)).toEqual(['t2']);
+    const all = replaceBackground(p, 's1', SQUARE, 'all');
+    expect([obj<ImageObject>(all, 's1', 'b').mediaId, obj<ImageObject>(all, 's3', 'b3').mediaId]).toEqual([
+      'square',
+      'square',
+    ]);
+    for (const next of [one, solid, all]) {
+      expect(lockGuard(p, next, 'background', ON)).toBeUndefined();
+      expect(lockGuard(p, next, undefined, ON)).toBe(LOCK_REFUSAL);
+    }
+  });
+  it("Replace on all slides replaces every use, and passes as 'background'", () => {
+    const p = q();
+    const r = replaceBackgroundOf(p, 'art', SERIES);
+    expect([obj<ImageObject>(r, 's1', 'b').mediaId, obj<ImageObject>(r, 's3', 'b3').mediaId]).toEqual([
+      'series',
+      'series',
+    ]);
+    expect(lockGuard(p, r, 'background', ON)).toBeUndefined();
+    expect(lockGuard(p, r, undefined, ON)).toBe(LOCK_REFUSAL);
+  });
+  it('Remove background takes the slide own picture away and touches no object', () => {
+    const p = q();
+    const r = clearSlideBackground(p, 's2');
+    expect(sl(r, 's2').backgroundMediaId).toBeUndefined();
+    expect(sl(r, 's2').objects).toBe(sl(p, 's2').objects);
+    expect(lockGuard(p, r, undefined, ON)).toBeUndefined();
+  });
+  it('the store actions apply them with nothing selected, one undo step each', () => {
+    openPresentation(q());
+    selectSlide('s1');
+    expect(useEditor.getState().objectIds).toEqual([]);
+    actions.replaceBackgroundWith('s1', SQUARE, 'slide');
+    expect(obj<ImageObject>(useEditor.getState().draft!, 's1', 'b').mediaId).toBe('square');
+    actions.replaceDeckBackground('art', SERIES);
+    expect(obj<ImageObject>(useEditor.getState().draft!, 's3', 'b3').mediaId).toBe('series');
+    actions.removeSlideBackground('s2');
+    expect(sl(useEditor.getState().draft!, 's2').backgroundMediaId).toBeUndefined();
+    undo();
+    undo();
+    undo();
+    expect(useEditor.getState().draft).toEqual(q());
   });
 });
 

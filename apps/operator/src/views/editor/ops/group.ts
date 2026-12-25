@@ -4,6 +4,18 @@ import type { ZOrder } from '../ops.ts';
 import { fitTable } from '../tableFit.ts';
 import { scaleContent, uniformScale } from './groupScale.ts';
 import { withSlide } from './common.ts';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
+import {
+  deletableIds,
+  lockPins,
+  placeableIds,
+  reorderableIds,
+  unlockedCopy,
+  userLockOf,
+} from './userLock.ts';
+
+/** The switch the selection ops read (follow-up 0.17.0 item 2, `OBJECT_LOCK_ON`), an injected default. */
+type LockTools = Pick<EditorTools018, 'objectLock'>;
 
 /*
  * Group ops (M4 item B; design/27 §11 item 5 "Groups and shape+text pairs", "Locked objects"). A flattened
@@ -126,11 +138,12 @@ function meets(b: Box, r: SlideRect): boolean {
 
 /**
  * Whether a box select or select all may pick `o` on its own: not a locked object alone (art, SmartArt, table
- * grids: a click still selects those) and not the slide's backdrop (`origin.role 'bg'`, which fills the slide and
- * would be in every box). A group member counts with its group (`marqueeSelection`).
+ * grids: a click still selects those), not the slide's backdrop (`origin.role 'bg'`, which fills the slide and
+ * would be in every box), and (follow-up 0.17.0 item 2, OBJECT_LOCK_ON) not a user-locked one, Lock or Lock position
+ * only. A group member counts with its group (`marqueeSelection`).
  */
-function pickable(o: Pick<SlideObject, 'locked' | 'origin'>): boolean {
-  return !isLocked(o) && o.origin?.role !== 'bg';
+function pickable(o: Pick<SlideObject, 'locked' | 'lock' | 'origin'>, tools: LockTools): boolean {
+  return !isLocked(o) && o.origin?.role !== 'bg' && userLockOf(o, tools) === undefined;
 }
 
 /**
@@ -138,13 +151,16 @@ function pickable(o: Pick<SlideObject, 'locked' | 'origin'>): boolean {
  * all its members, in z order of its first member, every other object alone. A unit is skipped when none of its
  * members is pickable (`pickable`); a group's locked members come along with it, as a click on it selects them.
  */
-function unitsOf<T extends Pick<SlideObject, 'id' | 'locked' | 'origin'>>(objects: readonly T[]): T[][] {
+function unitsOf<T extends Pick<SlideObject, 'id' | 'locked' | 'lock' | 'origin'>>(
+  objects: readonly T[],
+  tools: LockTools,
+): T[][] {
   const groups = new Map<number, T[]>();
   const units: T[][] = [];
   for (const o of objects) {
     const g = o.origin?.group;
     if (g === undefined) {
-      if (pickable(o)) units.push([o]);
+      if (pickable(o, tools)) units.push([o]);
       continue;
     }
     let u = groups.get(g);
@@ -155,7 +171,7 @@ function unitsOf<T extends Pick<SlideObject, 'id' | 'locked' | 'origin'>>(object
     }
     u.push(o);
   }
-  return units.filter((u) => u.some(pickable));
+  return units.filter((u) => u.some((o) => pickable(o, tools)));
 }
 
 /**
@@ -167,11 +183,11 @@ function unitsOf<T extends Pick<SlideObject, 'id' | 'locked' | 'origin'>>(object
  * `undefined` when nothing is picked (a plain box select over nothing clears the selection), and `current`
  * unchanged for a box of no area.
  */
-export function marqueeSelection<T extends Pick<SlideObject, 'id' | 'box' | 'locked' | 'origin'>>(
+export function marqueeSelection<T extends Pick<SlideObject, 'id' | 'box' | 'locked' | 'lock' | 'origin'>>(
   objects: readonly T[],
   rect: SlideRect,
   current: { ids: readonly string[]; primary?: string },
-  opts: { add?: boolean; touching?: boolean; boxOf?: (o: T) => Box } = {},
+  opts: { add?: boolean; touching?: boolean; boxOf?: (o: T) => Box; tools?: LockTools } = {},
 ): Selection | undefined {
   const r = normRect(rect);
   const keep = (): Selection | undefined =>
@@ -186,7 +202,8 @@ export function marqueeSelection<T extends Pick<SlideObject, 'id' | 'box' | 'loc
   };
   const picked = new Set<string>();
   const hit = (u: T[]) => (opts.touching ? u.some((o) => meets(boxOf(o), r)) : u.every(inside));
-  for (const u of unitsOf(objects)) if (hit(u)) for (const o of u) picked.add(o.id);
+  for (const u of unitsOf(objects, opts.tools ?? tools018Of()))
+    if (hit(u)) for (const o of u) picked.add(o.id);
   const have = new Set(opts.add ? current.ids : []);
   for (const id of picked) have.add(id);
   const ids = objects.filter((o) => have.has(o.id)).map((o) => o.id);
@@ -200,11 +217,12 @@ export function marqueeSelection<T extends Pick<SlideObject, 'id' | 'box' | 'loc
  * Ctrl/Cmd+A on the canvas: every unit `marqueeSelection` could pick, in z order, primary the topmost;
  * `undefined` on a slide with nothing to select.
  */
-export function selectAllIds<T extends Pick<SlideObject, 'id' | 'locked' | 'origin'>>(
+export function selectAllIds<T extends Pick<SlideObject, 'id' | 'locked' | 'lock' | 'origin'>>(
   objects: readonly T[],
+  tools: LockTools = tools018Of(),
 ): Selection | undefined {
   const want = new Set<string>();
-  for (const u of unitsOf(objects)) for (const o of u) want.add(o.id);
+  for (const u of unitsOf(objects, tools)) for (const o of u) want.add(o.id);
   const ids = objects.filter((o) => want.has(o.id)).map((o) => o.id);
   return ids.length ? { ids, primary: ids.at(-1)! } : undefined;
 }
@@ -391,7 +409,9 @@ function mapMembers(s: Slide, ids: readonly string[], fn: (o: SlideObject) => Sl
 }
 
 /**
- * Move `ids` by (dx, dy) in slide units (a drag of the selection, arrow-key nudges). Locked objects move too.
+ * Move `ids` by (dx, dy) in slide units (a drag of the selection, arrow-key nudges). Locked objects move too; a
+ * user-locked one does not, nor a group with one (follow-up 0.17.0 item 2, `placeableIds`): the rest of a mixed
+ * selection moves.
  */
 export function moveObjects(
   p: Presentation,
@@ -399,10 +419,14 @@ export function moveObjects(
   ids: readonly string[],
   dx: number,
   dy: number,
+  tools: LockTools = tools018Of(),
 ): Presentation {
   if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return p;
   return withSlide(p, slideId, (s) =>
-    mapMembers(s, ids, (o) => ({ ...o, box: { ...o.box, x: o.box.x + dx, y: o.box.y + dy } })),
+    mapMembers(s, placeableIds(s.objects, ids, tools), (o) => ({
+      ...o,
+      box: { ...o.box, x: o.box.x + dx, y: o.box.y + dy },
+    })),
   );
 }
 
@@ -410,7 +434,8 @@ export function moveObjects(
  * The Transformer over a multi-object selection: its box went from `from` (the members' bounding box,
  * unrotated) to `to` (moved, scaled, turned about its centre). Every member's box is scaled about the group
  * box and turned about the group centre; font sizes, insets and stroke widths do not scale. A locked art
- * picture keeps its aspect. A single object goes through the editor's own box update, not this.
+ * picture keeps its aspect. A single object goes through the editor's own box update, not this. The user-locked
+ * members of a mixed selection, and a group with one, keep their boxes (`placeableIds`, follow-up 0.17.0 item 2).
  */
 export function transformGroup(
   p: Presentation,
@@ -419,6 +444,7 @@ export function transformGroup(
   from: Box,
   to: Box,
   opts: { scaleContent?: boolean; contentScale?: number } = {},
+  tools: LockTools = tools018Of(),
 ): Presentation {
   const finite = [
     from.x,
@@ -441,7 +467,7 @@ export function transformGroup(
       : uniformScale(from, to)
     : undefined;
   return withSlide(p, slideId, (s) =>
-    mapMembers(s, ids, (o) => {
+    mapMembers(s, placeableIds(s.objects, ids, tools), (o) => {
       const box = transformMember(o, from, to);
       if (k !== undefined && k !== 1) {
         const scaled = { ...scaleContent(o, k), box } as SlideObject;
@@ -455,11 +481,17 @@ export function transformGroup(
 }
 
 /**
- * Delete `ids` (locked ones too); the slide's `lyricObjectId` is cleared when its lyric object goes.
+ * Delete `ids` (locked ones too, not the user-locked ones of follow-up 0.17.0 item 2: `deletableIds`, Q5); the slide's
+ * `lyricObjectId` is cleared when its lyric object goes.
  */
-export function deleteObjects(p: Presentation, slideId: string, ids: readonly string[]): Presentation {
-  const gone = new Set(ids);
+export function deleteObjects(
+  p: Presentation,
+  slideId: string,
+  ids: readonly string[],
+  tools: LockTools = tools018Of(),
+): Presentation {
   return withSlide(p, slideId, (s) => {
+    const gone = new Set(deletableIds(s.objects, ids, tools));
     if (!s.objects.some((o) => gone.has(o.id))) return s;
     const next: Slide = { ...s, objects: s.objects.filter((o) => !gone.has(o.id)) };
     if (s.lyricObjectId && gone.has(s.lyricObjectId)) next.lyricObjectId = undefined;
@@ -488,12 +520,14 @@ export const MAX_OBJECTS = 1000;
  * in the order of `ids` (the editor selects them).
  *
  * A copy keeps everything else of its original (style, runs, crop, `play`, `locked`, the rest of `origin`); it
- * is never the slide's lyric object.
+ * is never the slide's lyric object. Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON, Q1): the copy drops the user lock
+ * (`unlockedCopy`).
  */
 export function duplicateObjects(
   p: Presentation,
   slideId: string,
   ids: readonly string[],
+  tools: LockTools = tools018Of(),
 ): { p: Presentation; ids: string[] } {
   const copyOf = new Map<string, string>();
   const next = withSlide(p, slideId, (s) => {
@@ -508,7 +542,7 @@ export function duplicateObjects(
     for (const o of s.objects) if (o.origin?.group !== undefined) taken.add(o.origin.group);
     const groups = new Map<number, number>();
     const copies = originals.map((o) => {
-      const c = structuredClone(o) as SlideObject;
+      const c = structuredClone(unlockedCopy(o, tools)) as SlideObject;
       c.id = newId();
       c.box = { ...c.box, x: c.box.x + 20, y: c.box.y + 20 };
       const g = c.origin?.group;
@@ -537,36 +571,72 @@ export function duplicateObjects(
 }
 
 /**
+ * `objects` rebuilt stretch by stretch (`lockPins`): `fn` of each run of objects between two Locks, the Locks kept
+ * where they are. One run of all of them when nothing is pinned.
+ */
+function byStretch(
+  objects: readonly SlideObject[],
+  pins: readonly boolean[],
+  fn: (run: SlideObject[]) => SlideObject[],
+): SlideObject[] {
+  if (!pins.some(Boolean)) return fn([...objects]);
+  const out: SlideObject[] = [];
+  let run: SlideObject[] = [];
+  objects.forEach((o, i) => {
+    if (!pins[i]) {
+      run.push(o);
+      return;
+    }
+    if (run.length) out.push(...fn(run));
+    out.push(o);
+    run = [];
+  });
+  if (run.length) out.push(...fn(run));
+  return out;
+}
+
+/**
  * Bring `ids` to the front or back, or one step forward or backward, as one block that stays contiguous and
  * keeps its own order. Forward gathers the block at its topmost member and moves it above the next object
  * over it; backward gathers it at its bottom member and moves it under the next object below it.
+ *
+ * Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): a Lock (`'all'`) is left out of the block and keeps its place in the
+ * stack (Q4; Lock position only moves), so the block moves within each stretch between Locks and never across one
+ * (`lockPins`): Send to back on an imported slide stops just above its locked background.
  */
 export function reorderObjects(
   p: Presentation,
   slideId: string,
   ids: readonly string[],
   z: ZOrder,
+  tools: LockTools = tools018Of(),
 ): Presentation {
-  const want = new Set(ids);
   return withSlide(p, slideId, (s) => {
-    const block = s.objects.filter((o) => want.has(o.id));
-    if (!block.length) return s;
-    const rest = s.objects.filter((o) => !want.has(o.id));
-    const first = s.objects.indexOf(block[0]!);
-    const last = s.objects.indexOf(block[block.length - 1]!);
-    // How many of the other objects lie below the block's bottom and below its top member.
-    const below = (at: number) => s.objects.slice(0, at).filter((o) => !want.has(o.id)).length;
-    const k =
-      z === 'front'
-        ? rest.length
-        : z === 'back'
-          ? 0
-          : z === 'forward'
-            ? Math.min(rest.length, below(last) + 1)
-            : Math.max(0, below(first) - 1);
-    const objects = [...rest.slice(0, k), ...block, ...rest.slice(k)];
+    const want = new Set(reorderableIds(s.objects, ids, tools));
+    if (!s.objects.some((o) => want.has(o.id))) return s;
+    const objects = byStretch(s.objects, lockPins(s.objects, tools), (run) => reorderRun(run, want, z));
     return objects.every((o, i) => o === s.objects[i]) ? s : { ...s, objects };
   });
+}
+
+/** `reorderObjects` on one stretch of the stack. */
+function reorderRun(objects: SlideObject[], want: ReadonlySet<string>, z: ZOrder): SlideObject[] {
+  const block = objects.filter((o) => want.has(o.id));
+  if (!block.length) return objects;
+  const rest = objects.filter((o) => !want.has(o.id));
+  const first = objects.indexOf(block[0]!);
+  const last = objects.indexOf(block[block.length - 1]!);
+  // How many of the other objects lie below the block's bottom and below its top member.
+  const below = (at: number) => objects.slice(0, at).filter((o) => !want.has(o.id)).length;
+  const k =
+    z === 'front'
+      ? rest.length
+      : z === 'back'
+        ? 0
+        : z === 'forward'
+          ? Math.min(rest.length, below(last) + 1)
+          : Math.max(0, below(first) - 1);
+  return [...rest.slice(0, k), ...block, ...rest.slice(k)];
 }
 
 /**
@@ -578,10 +648,19 @@ export function reorderObjects(
  * order, so later forward/back moves keep the block. Needs two units or more (a unit is an existing group or a
  * single object; locked members are allowed); `p` itself otherwise, for a selection that is exactly one group
  * already, and when the slide has no number left (never in practice).
+ *
+ * Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): user-locked objects (Lock and Lock position only) are left out, and the
+ * members are gathered within each stretch between Locks (`lockPins`), never carried across one.
  */
-export function groupObjects(p: Presentation, slideId: string, ids: readonly string[]): Presentation {
-  const want = new Set(ids);
+export function groupObjects(
+  p: Presentation,
+  slideId: string,
+  ids: readonly string[],
+  tools: LockTools = tools018Of(),
+): Presentation {
   return withSlide(p, slideId, (s) => {
+    const want = new Set(ids);
+    if (tools.objectLock) for (const o of s.objects) if (userLockOf(o, tools)) want.delete(o.id);
     const members = s.objects.filter((o) => want.has(o.id));
     const units = new Set<string>();
     for (const o of members) units.add(o.origin?.group === undefined ? `o:${o.id}` : `g:${o.origin.group}`);
@@ -593,10 +672,14 @@ export function groupObjects(p: Presentation, slideId: string, ids: readonly str
     const grouped = new Map<string, SlideObject>();
     for (const o of members)
       grouped.set(o.id, { ...o, origin: o.origin ? { ...o.origin, group: g } : { src: ORDO_SRC, group: g } });
-    const top = s.objects.indexOf(members[members.length - 1]!);
-    const below = s.objects.slice(0, top + 1).filter((o) => !want.has(o.id));
-    const above = s.objects.slice(top + 1);
-    const objects = [...below, ...members.map((o) => grouped.get(o.id)!), ...above];
+    const objects = byStretch(s.objects, lockPins(s.objects, tools), (run) => {
+      const inRun = run.filter((o) => want.has(o.id));
+      if (!inRun.length) return run;
+      const top = run.indexOf(inRun[inRun.length - 1]!);
+      const below = run.slice(0, top + 1).filter((o) => !want.has(o.id));
+      const above = run.slice(top + 1);
+      return [...below, ...inRun.map((o) => grouped.get(o.id)!), ...above];
+    });
     return { ...s, objects };
   });
 }

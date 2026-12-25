@@ -594,12 +594,16 @@ export const ObjectOrigin = z.object({
 export type ObjectOrigin = z.infer<typeof ObjectOrigin>;
 
 /**
- * Fields every slide object has. `locked`: move, resize, delete and z-order only. `alt`: what it shows, for people
- * who cannot see it. `link`: where a click on it leads in a show (`safeLink`). Neither is drawn.
+ * Fields every slide object has. `locked`: move, resize, delete and z-order only (the content mark on imported art).
+ * `lock` (0.17.0): the user's lock, 'all' (Lock) or 'position' (Lock position only); 'none' only on an imported
+ * background (`origin.role 'bg'`, locked when it has none) the user unlocked. A malformed value is dropped and the
+ * object kept. `alt`: what it shows, for people who cannot see it. `link`: where a click on it leads in a show
+ * (`safeLink`). None of these is drawn.
  */
 const common = {
   origin: ObjectOrigin.optional(),
   locked: z.boolean().optional(),
+  lock: z.enum(['all', 'position', 'none']).optional().catch(undefined),
   alt: z.string().max(2000).optional().catch(undefined),
   link: z.string().max(2000).optional().catch(undefined),
 };

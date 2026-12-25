@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { notChoosable } from '../src/views/editor/BackgroundPicker.tsx';
+import { lockShortcut, selectionShortcut } from '../src/views/editor/selectionKeys.ts';
 import {
   canEditorClipboard,
   composing,
@@ -225,6 +226,33 @@ describe('canEditorClipboard', () => {
     expect(canEditorClipboard('control', 'cut', 'Selected label')).toBe(false);
     expect(canEditorClipboard('control', 'paste', 'Selected label')).toBe(true);
     expect(canEditorClipboard('canvas', 'copy', '')).toBe(true);
+  });
+});
+
+describe('Alt+Shift+L is free for Lock (follow-up 0.17.0 item 2)', () => {
+  const ctx = {
+    tools: { selectAll: true, groupCmd: true, objectLock: true },
+    place: 'canvas' as const,
+    inlineEditing: false,
+    studio: false,
+    readOnly: false,
+  };
+  it('lockShortcut answers it, and no other editor key function does (Windows/Linux "L", Mac "Ò")', () => {
+    for (const key of ['L', 'l', 'Ò']) {
+      const e = {
+        key,
+        code: 'KeyL',
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: true,
+        altKey: true,
+        target: el('BODY'),
+      };
+      expect(lockShortcut(e, ctx), key).toBe(true);
+      expect(historyKey(e), key).toBeUndefined();
+      expect(slideNavKey(e), key).toBe(0);
+      expect(selectionShortcut(e, ctx), key).toBeUndefined();
+    }
   });
 });
 

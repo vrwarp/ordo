@@ -27,6 +27,7 @@ import {
 } from '../src/views/editor/ops/clipboard.ts';
 import { ThemeSwitch } from '../src/views/editor/DeckTools.tsx';
 import { promptFor } from '../src/views/editor/prompts.ts';
+import { lockGuard } from '../src/views/editor/ops/userLock.ts';
 import { LayoutsPanel } from '../src/views/editor/LayoutsPanel.tsx';
 import { applyDeckLook, DEFAULT_LOOK } from '../src/views/editor/ops/deckLook.ts';
 import {
@@ -583,5 +584,65 @@ describe('the list of layouts being edited', () => {
     const html = panel(withLayouts({ ...deck(), meta: { tags: [] } } as Presentation), 'points');
     expect(html).not.toContain('<select');
     expect(html.split('class="layout-tile').length - 1).toBe(8);
+  });
+});
+
+/**
+ * Follow-up 0.17.0 (OBJECT_LOCK_ON, owner decision "locks vs main's slide layouts") on main's layouts from a file (#85):
+ * another layout for an imported slide, and a layout edit carried over to it, apply and skip the user-locked objects,
+ * as for Ordo's own layouts. Off: main's results.
+ */
+describe('user locks and the layouts of a file', () => {
+  const ON = { objectLock: true };
+  const OFF = { objectLock: false };
+  const lockedImport = () => {
+    const s = imported('s');
+    s.objects = s.objects.map((o) =>
+      o.id === 's3' ? { ...o, lock: 'all' } : o.id === 's2' ? { ...o, lock: 'position' } : o,
+    );
+    return s;
+  };
+  const one = (p: Presentation) => all(p)[0]!;
+  const ids = (s: Slide) => s.objects.map((o) => o.id);
+  it('ON: another layout keeps a locked title and locked art where and as they are', () => {
+    const p = deck([lockedImport()]);
+    const s = one(p);
+    const out = relayoutSlide(s, 'A picture', p, undefined, ON);
+    expect(out.layout).toBe('A picture');
+    expect(out.objects.find((o) => o.id === 's3')).toEqual(s.objects.find((o) => o.id === 's3'));
+    expect(out.objects.find((o) => o.id === 's2')).toEqual(s.objects.find((o) => o.id === 's2'));
+    // The unlocked words still move into the new layout's box.
+    expect(find(out, 'body:1')).toMatchObject({ text: 'One\nTwo', box: HALF });
+    // The Lock stays in its place in the stack: the guard "Layout" passes ('background') lets it through.
+    expect(ids(out).indexOf('s3')).toBeGreaterThan(ids(out).indexOf('s2'));
+    const after = { ...p, sections: [{ ...p.sections[0]!, slides: [out] }] };
+    expect(lockGuard(p, after, 'background', ON)).toBeUndefined();
+  });
+  it("OFF: main's result: the title goes into the layout's box and the art goes", () => {
+    const p = deck([lockedImport()]);
+    const out = relayoutSlide(one(p), 'A picture', p, undefined, OFF);
+    expect(out.objects.some((o) => o.id === 's2')).toBe(false);
+    expect(find(out, 'title')).toMatchObject({ text: 'Grace', origin: { src: 'ordo' } });
+  });
+  it('ON: a layout edit that moves its picture place leaves a locked one where it is', () => {
+    const p0 = deck();
+    const laid = relayoutSlide(one(p0), 'A picture', p0, undefined, OFF);
+    const frame = laid.objects.find(isPictureFrame)!;
+    const move = (q: Presentation) =>
+      updateLayout(q, 'A picture', (l) => ({
+        ...l,
+        slide: {
+          ...l.slide,
+          objects: l.slide.objects.map((o) => (isPictureFrame(o) ? { ...o, box: box(50, 50, 400, 300) } : o)),
+        },
+      }));
+    const at = (q: Presentation) => one(q).objects.find((o) => o.id === frame.id)!;
+    const locked = deck([
+      { ...laid, objects: laid.objects.map((o) => (o.id === frame.id ? { ...o, lock: 'all' as const } : o)) },
+    ]);
+    expect(at(followLayouts(locked, move(locked), ON)).box).toEqual(frame.box);
+    expect(at(followLayouts(locked, move(locked), OFF)).box).toEqual(box(50, 50, 400, 300));
+    const free = deck([laid]);
+    expect(at(followLayouts(free, move(free), ON)).box).toEqual(box(50, 50, 400, 300));
   });
 });

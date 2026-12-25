@@ -60,6 +60,8 @@ import {
 import { groupBox, isLocked } from './ops/group.ts';
 import { FITS } from './ops/pictures.ts';
 import { coversSlide } from './ops/slides.ts';
+import { userLockOf } from './ops/userLock.ts';
+import { UserLockNote } from './LockControl.tsx';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
@@ -87,10 +89,13 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   // A locked object (PowerPoint art, SmartArt, table grids): its box only; every other field is read-only
   // (design/27 §11 "Locked objects"). `readOnly` below covers both.
   const locked = isLocked(o);
-  const readOnly = liveLocked || locked;
+  const tools = useEditorTools();
+  // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): a Lock reads read-only throughout; Lock position only keeps its box,
+  // rotation, flips and placement (the box group's `liveLocked`). Off: no `lock` is read.
+  const userLock = userLockOf(o, tools);
+  const readOnly = liveLocked || locked || userLock === 'all';
   const slideId = useEditor((s) => s.slideId)!;
   const draft = useEditor((s) => s.draft)!;
-  const tools = useEditorTools();
   const slide = getSlide(draft, slideId);
   const isSong = draft?.kind === 'song';
   // A table, a chart or a picture is never the lyric box, whatever `lyricObjectId` names.
@@ -108,6 +113,7 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     const paths =
       overridePath === undefined ? [] : typeof overridePath === 'string' ? [overridePath] : overridePath;
     if (liveLocked || (locked && !(paths.length === 1 && paths[0] === 'box'))) return;
+    if (userLock === 'all' || (userLock === 'position' && paths.includes('box'))) return;
     // Track I: the lock as it is when the write runs, not as it was rendered (§4.5).
     if (tools.insert && useEditor.getState().liveLocked) return;
     change((p) => {
@@ -122,8 +128,10 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   const ctx: ObjectSectionContext = {
     o,
     readOnly,
-    liveLocked,
+    liveLocked: liveLocked || !!userLock,
     locked,
+    userLock,
+    onAir: liveLocked,
     slideId,
     slide,
     draft,
@@ -198,7 +206,7 @@ function ThemeResetButton({
       className="small ghost"
       data-theme-reset={group}
       data-action="reset-to-theme"
-      disabled={ctx.liveLocked}
+      disabled={(ctx.onAir ?? ctx.liveLocked) || ctx.userLock === 'all'}
       onClick={() => {
         const theme = themeOf(ctx.draft, themes, useLibrary.getState().data.settings.general);
         change((p) => updateSlide(p, ctx.slideId, (s) => resetPathsToTheme(s, theme, paths, { wordart })));
@@ -210,13 +218,31 @@ function ThemeResetButton({
 }
 
 /** The title row: what the object is, its order, Duplicate and Delete, and 'Make lyric box' for another text box of a song. */
-function HeadingSection({ o, readOnly, liveLocked, isLyric, slideId, draft }: ObjectSectionContext) {
+function HeadingSection({
+  o,
+  readOnly,
+  liveLocked,
+  onAir,
+  userLock,
+  isLyric,
+  slideId,
+  draft,
+}: ObjectSectionContext) {
   const tag = useFieldTag();
+  const tools = useEditorTools();
   return (
     <>
       <div className="row ed-object-title" data-action={tag('object')}>
         <b className="grow">{isLyric ? 'Lyric text box' : objectName(o)}</b>
-        <ObjectActions readOnly={liveLocked} />
+        {/* Follow-up 0.17.0 item 2: the live lock alone; a user lock leaves out what it refuses (`held`). Lock and
+            Lock position only are Arrange's items (owner, 2026-12-25: no control of their own in the panel). */}
+        <ObjectActions
+          readOnly={onAir ?? liveLocked}
+          held={userLock}
+          lockIds={
+            tools.objectLock && (tools.options?.panel || tools.options?.kindRules) ? [o.id] : undefined
+          }
+        />
       </div>
       {o.type === 'text' && draft?.kind === 'song' && !isLyric && (
         <div data-action={tag('make-lyric-box')}>
@@ -235,9 +261,12 @@ function HeadingSection({ o, readOnly, liveLocked, isLyric, slideId, draft }: Ob
 }
 
 /** Whether the object is locked, the group it belongs to, and whether the editor draws it as a lighter copy. */
-function NotesSection({ o, liveLocked, slideId, draft }: ObjectSectionContext) {
+function NotesSection({ o, liveLocked: held, onAir, userLock, slideId, draft }: ObjectSectionContext) {
+  // The live lock alone (a user lock keeps Ungroup and the picture note free).
+  const liveLocked = onAir ?? held;
   return (
     <>
+      {userLock && <UserLockNote o={o} disabled={liveLocked} />}
       <LockedNote o={o} />
       <RasterPictureNote o={o} draft={draft} slideId={slideId} readOnly={liveLocked} />
       <GroupNote o={o} readOnly={liveLocked} />
@@ -396,7 +425,8 @@ function useSelectionPlacement({ o, liveLocked, slide, draft }: ObjectSectionCon
  * whole selection goes there as one block, keeping its turn.
  */
 function PlacementSection(ctx: ObjectSectionContext) {
-  const { readOnly } = ctx;
+  // Follow-up 0.17.0 item 2: Lock position only places nothing (`liveLocked` stands for it).
+  const readOnly = ctx.readOnly || ctx.liveLocked;
   const { area, bounds, place } = useSelectionPlacement(ctx);
   const tag = useFieldTag();
   // Places on a church's screens: Booth's business.
@@ -820,6 +850,7 @@ export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
  * locked object).
  */
 const onPanel = (t: { options?: { panel: boolean } }) => !!t.options?.panel;
+
 export const PANEL_SECTIONS: readonly ObjectSection[] = [
   {
     id: 'rotation',

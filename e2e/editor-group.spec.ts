@@ -367,17 +367,26 @@ test('box select, select all, Group, click again, Escape up, take out of group',
     const objNow = async (id: string) =>
       slidesOf((await editorState(page)).draft!)[PHOTO]!.objects.find((o) => o.id === id)!;
 
-    // ---- Box select from the empty top-left corner over both.
+    // ---- Box select from the empty top-right corner over both (the top-left corner holds the imported
+    // background's padlock badge, "Unlock background", with OBJECT_LOCK_ON: a button a press there goes to).
     await expect(async () => {
-      await drag(page, { x: 20, y: 20 }, { x: 1900, y: 1060 });
+      await drag(page, { x: 1900, y: 20 }, { x: 20, y: 1060 });
       expect([...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
     }).toPass({ timeout: 15_000 });
     await expect(page.locator('[data-group-note]').or(page.locator('.ed-floating-inner'))).toBeVisible();
 
-    // ---- Escape clears (the slide's backdrop is an object here: a click on it selects it, as in 0.15.0); Ctrl+A
-    // selects all again.
+    // ---- Escape clears. The slide's backdrop is an imported background (role 'bg'): follow-up 0.17.0 item 1
+    // (BG_FIXED_ON) fixes it, so a click on it selects nothing (0.16.1 selected it; that case is kept, switch off, in
+    // apps/operator/test/bgFixed.test.ts). Ctrl+A selects all again.
     await page.keyboard.press('Escape');
     await expect.poll(ids).toEqual([]);
+    const backdrop = slidesOf(p)[PHOTO]!.objects.find((o) => o.origin?.role === 'bg')!;
+    expect(backdrop, 'the photo slide has an imported background').toBeDefined();
+    const corner = await canvasPoint(page, 1900, 20);
+    await page.mouse.click(corner.x, corner.y);
+    await frames(page);
+    await page.waitForTimeout(600);
+    expect(await ids(), 'a click on the backdrop selects nothing').toEqual([]);
     await page.keyboard.press('Control+a');
     await expect.poll(async () => [...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
 

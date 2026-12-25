@@ -42,7 +42,16 @@ const PAINT_ONLY_RUN: ReadonlySet<string> = new Set([
 ]);
 
 /** Object fields compared on their own (`box`, `style`, `runs`) or never moving a line. */
-const OBJECT_SKIP: ReadonlySet<string> = new Set(['id', 'box', 'style', 'runs', 'opacity', 'name', 'locked']);
+const OBJECT_SKIP: ReadonlySet<string> = new Set([
+  'id',
+  'box',
+  'style',
+  'runs',
+  'opacity',
+  'name',
+  'locked',
+  'lock',
+]);
 
 function without(o: object, skip: ReadonlySet<string>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
