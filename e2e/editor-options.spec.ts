@@ -31,6 +31,7 @@ import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defau
  *   Style ▾ and Bend ▾ by touch (44 px);
  * - EO-7: every Style tile label whole, no colour pill clipped;
  * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back;
+ *   follow-up 0.17.0 item 3 (`MULTI_SELECT_ONE_ON`): the panel's Select one picks one of them alone;
  * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu; with the
  *   Object panel open it opens the box's Look group instead, and no Effects menu pops open when the panel closes;
  * - EO-8/EO-2: the bar's Effects ▾ → "More effects…" opens the panel at its Look group;
@@ -252,6 +253,20 @@ test('the options panel, slider fields and the multi-selection panel (ed1, as sh
     .toBe(true);
   await undo.click();
   await expect.poll(async () => (await objOf(page, 'b')).box.x).toBe(420);
+
+  // ---- Follow-up 0.17.0 item 3 (MULTI_SELECT_ONE_ON): "Select one" under the heading lists the three in z order;
+  // picking the middle one selects it alone and the panel shows that object.
+  await expect.poll(async () => (await editorState(page)).objectIds).toEqual(['a', 'b', 'c']);
+  const one = multi.getByRole('combobox', { name: 'Select one' });
+  await one.click();
+  const list = page.getByRole('listbox', { name: 'Select one' });
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await list.getByRole('option').nth(1).click();
+  await expect.poll(async () => (await editorState(page)).objectIds).toEqual(['b']);
+  await expect(multi).toHaveCount(0);
+  await openPanel(page);
+  await expect(page.locator('[data-options-panel]')).toBeVisible();
+  expect((await editorState(page)).objectId).toBe('b');
 
   // ---- EO-8: "WordArt" in the palette finds Text: a text box with the Outline + shadow look, its Effects menu open.
   await page.keyboard.press('Escape');

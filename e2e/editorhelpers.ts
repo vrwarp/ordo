@@ -167,6 +167,8 @@ export type Obj = {
   crop?: { l: number; t: number; r: number; b: number };
   origin?: { src: string; shapeId?: number; ph?: string; role?: string; group?: number };
   locked?: boolean;
+  /** Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the user's Lock (`'all'`) or Lock position only. */
+  lock?: 'all' | 'position' | 'none';
 };
 export type SlideRec = {
   id: string;
