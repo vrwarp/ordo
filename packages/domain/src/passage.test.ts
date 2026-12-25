@@ -82,7 +82,8 @@ describe('verse marks', () => {
       i + 1,
       `${`w${'abcde'[i]} `.repeat(6)}`.trim(),
     ]);
-    const edit = fc.tuple(fc.nat(200), fc.nat(40), fc.constantFrom('', 'x', ' new words ', '\n'));
+    // What is typed has none of the letters of those words, or a cut could make one of them out of it.
+    const edit = fc.tuple(fc.nat(200), fc.nat(40), fc.constantFrom('', 'x', ' so it is ', '\n'));
     fc.assert(
       fc.property(fc.array(edit, { maxLength: 12 }), (edits) => {
         let t = box(verses, ' tail', 1);
@@ -92,17 +93,32 @@ describe('verse marks', () => {
           const p = t.passage;
           if (!p) return;
           expect(p.end).toBeLessThanOrEqual(t.text.length);
+          // Only verses that still have a mark: one cut inside its first and its last word is gone, and what is left of the
+          // two can spell its word again (`w` and `e`), in the words of the verse before.
+          const kept = new RegExp(`w[${p.marks.map((m) => 'abcde'[m.verse - 1]).join('')}]`);
           p.marks.forEach((m, i) => {
             const s = verseSpan(p, i);
             expect(s.end).toBeGreaterThanOrEqual(s.start);
             const own = `w${'abcde'[m.verse - 1]}`;
-            const others = /w[abcde]/.exec(t.text.slice(s.start, s.end));
+            const others = kept.exec(t.text.slice(s.start, s.end));
             if (others) expect(others[0]).toBe(own);
             if (m.digits) expect(t.text.slice(m.at, m.at + m.digits)).toBe(String(m.verse));
           });
         }
       }),
-      { numRuns: 400 },
+      {
+        numRuns: 400,
+        examples: [
+          [
+            [
+              [83, 15, ''],
+              [44, 22, ''],
+              [0, 1, ''],
+              [45, 10, ''],
+            ],
+          ],
+        ],
+      },
     );
   });
   it('are kept by the schema, and dropped when damaged', () => {
