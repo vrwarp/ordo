@@ -190,7 +190,9 @@
   color: var(--fg3);
   font-size: 12px;
   display: flex;
-  gap: 6px;
+  /* A tag that has no room goes below, so that "5 slides · just now" stays on one line. */
+  flex-wrap: wrap;
+  gap: 2px 6px;
   align-items: center;
 }
 .deck-foot {
