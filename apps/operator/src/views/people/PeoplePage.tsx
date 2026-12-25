@@ -1,6 +1,6 @@
 import { api } from '@ordo/client';
 import { ACCOUNT_ROUTES, type InvitationRow, type PersonRow, type TeamRow } from '@ordo/protocol';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { useSession } from '../../state/session.ts';
 import { change, loadPeople, useLoadPeople } from './data.ts';
@@ -31,6 +31,11 @@ export function PeoplePage() {
   const [inviting, setInviting] = useState(false);
   const { data, error } = useLoadPeople(!!open || inviting);
   const person = data?.people.find((p) => p.id === open);
+  // Removed meanwhile: else the list would stay as it is, as while a window is open.
+  const gone = !!data && !!open && !person;
+  useEffect(() => {
+    if (gone) setOpen(undefined);
+  }, [gone]);
   return (
     <div className="people-page" data-people-page>
       <div className="people-head">

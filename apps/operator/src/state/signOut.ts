@@ -1,7 +1,15 @@
 import { demoWithoutHub } from '@ordo/client';
 import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import { showsRunning } from './copies.ts';
-import { journalClearAll, journalLeftBehind, markBypassBeforeUnload, ownKey } from './draftJournal.ts';
+import {
+  journalClearAll,
+  journalLeftBehind,
+  journalOfSilentTabs,
+  markBypassBeforeUnload,
+  ownKey,
+  pageNow,
+  type StoredDraft,
+} from './draftJournal.ts';
 import { useLive } from './live.ts';
 import { currentRole, hasAccounts, logout, runsShow, scopeNow, signOutForgets, thisApp } from './session.ts';
 import { toast } from './toasts.ts';
@@ -46,11 +54,14 @@ export async function guardedLogout(told = false): Promise<void> {
   )
     return tabs.done();
   // What an earlier visit left goes with the rest of it, and nobody may have seen it.
-  const left = items.length || tabs.labels.length || signOutForgets() ? await leftEarlier() : undefined;
+  const left =
+    items.length || tabs.labels.length || tabs.silent.length || signOutForgets()
+      ? await leftEarlier(tabs.silent)
+      : undefined;
   const labels = [
     ...items.map((it) => it.label),
     ...tabs.labels.map((l) => `${l} (in another tab)`),
-    ...(left?.labels ?? []).map((l) => `${l} (from an earlier visit)`),
+    ...(left?.labels ?? []),
   ];
   if (labels.length > 0) {
     const choice = await choiceDialog<'save' | 'discard' | 'cancel'>({
@@ -65,10 +76,12 @@ export async function guardedLogout(told = false): Promise<void> {
     });
     if (choice === 'cancel') return tabs.done();
     if (choice === 'save') {
-      // Restored first, so that it is saved with the rest.
-      const failed = (await left?.restore()) ?? (await saveAll()) ?? (await tabs.save());
+      // What is open here first: an older draft of the same deck may not fit into it before that.
+      const here = await saveAll();
+      const older = here === undefined ? await restored(left) : undefined;
+      const failed = here ?? older ?? (await saveAll()) ?? (await tabs.save());
       if (failed !== undefined) {
-        if (thisApp() === 'decks')
+        if (thisApp() === 'decks' || older !== undefined)
           toast(
             `“${failed}” is not saved yet, so you are still signed in. Your changes are kept on this computer.`,
             'warn',
@@ -79,7 +92,8 @@ export async function guardedLogout(told = false): Promise<void> {
       await journalClearAll();
     } else {
       for (const it of items) {
-        await it.discard();
+        // It is gone at once; what the hub has instead is of no use to a page that leaves.
+        await within(Promise.resolve(it.discard()), DISCARD_MS);
       }
       await journalClearAll();
     }
@@ -93,22 +107,39 @@ async function leave(): Promise<void> {
 }
 
 /** Drafts of earlier visits that this page has not brought back (state/draftRecovery.ts, loaded when there are any). */
-async function leftEarlier(): Promise<
-  { labels: string[]; restore: () => Promise<string | undefined> } | undefined
-> {
+type Left = { labels: string[]; restore: () => Promise<string | undefined> };
+async function leftEarlier(silent: readonly StoredDraft[]): Promise<Left | undefined> {
   try {
-    const stored = (await journalLeftBehind()).filter((d) => !ownKey(d));
+    const stored = [...(await journalLeftBehind()).filter((d) => !ownKey(d)), ...silent];
     if (!stored.length) return undefined;
     const m = await import('./draftRecovery.ts');
-    const looked = await within(m.draftsLeft(currentRole() === 'operate' ? 'operate' : 'edit'), HUB_MS);
+    const looked = await within(
+      m.draftsLeft(currentRole() === 'operate' ? 'operate' : 'edit', silent),
+      HUB_MS,
+    );
     const all = looked ? [...looked.drafts, ...looked.unsure] : stored;
+    const from = (d: StoredDraft) =>
+      silent.some((x) => x.entry.page === d.entry.page) ? 'in another tab' : 'from an earlier visit';
     return all.length
-      ? { labels: all.map((d) => m.describeEntry(d.entry)), restore: () => m.restoreDrafts(all) }
+      ? {
+          labels: all.map((d) => `${m.describeEntry(d.entry)} (${from(d)})`),
+          restore: () => m.restoreDrafts(all),
+        }
       : undefined;
   } catch {
     // Signing out must not hang on it.
     return undefined;
   }
+}
+
+/** Puts older drafts back here, to be saved with the rest; answers the label of the first that could not be. */
+async function restored(left: Left | undefined): Promise<string | undefined> {
+  if (!left) return undefined;
+  const r = await within(
+    left.restore().then((failed) => ({ failed })),
+    SAVE_MS,
+  );
+  return r ? r.failed : left.labels[0];
 }
 
 /** Saves all that is unsaved here now; answers the label of the first that could not be. */
@@ -133,12 +164,15 @@ const channel = () => `ordo-sign-out${thisApp() === 'booth' ? '-booth' : ''}`;
 const TAB = Math.random().toString(36).slice(2);
 const ANSWER_MS = 250;
 const SAVE_MS = 8000;
+const DISCARD_MS = 500;
 type Msg =
   | { t: 'unsaved?' | 'save'; scope: string; from?: string }
-  | { t: 'unsaved'; tab: string; labels: string[]; show?: boolean }
+  | { t: 'unsaved'; tab: string; page?: string; labels: string[]; show?: boolean }
   | { t: 'saved'; tab: string; failed?: string };
 type OtherTabs = {
   labels: string[];
+  /** What the journal has of tabs that did not answer in time. */
+  silent: StoredDraft[];
   show: boolean;
   save: () => Promise<string | undefined>;
   done: () => void;
@@ -150,17 +184,19 @@ const tabsLeave = (): boolean =>
 
 async function otherTabs(): Promise<OtherTabs> {
   if (!tabsLeave() || typeof BroadcastChannel === 'undefined')
-    return { labels: [], show: false, save: async () => undefined, done: () => undefined };
+    return { labels: [], silent: [], show: false, save: async () => undefined, done: () => undefined };
   const ch = new BroadcastChannel(channel());
   const scope = scopeNow();
   const unsaved = new Map<string, string[]>();
   const saved = new Map<string, string | undefined>();
+  const answered = new Set<string>();
   let show = false;
   let heard = () => {};
   ch.onmessage = (e: MessageEvent<Msg>) => {
     const m = e.data;
     if (m.t === 'unsaved' && m.labels.length) unsaved.set(m.tab, m.labels);
     if (m.t === 'unsaved' && m.show) show = true;
+    if (m.t === 'unsaved' && m.page) answered.add(m.page);
     if (m.t === 'saved') saved.set(m.tab, m.failed);
     heard();
   };
@@ -168,6 +204,7 @@ async function otherTabs(): Promise<OtherTabs> {
   await new Promise((r) => setTimeout(r, ANSWER_MS));
   return {
     labels: [...unsaved.values()].flat(),
+    silent: await journalOfSilentTabs(answered).catch(() => []),
     // A tab too busy to answer in time still holds its show.
     show: show || (await showsRunning()).has(scope),
     save: async () => {
@@ -203,7 +240,7 @@ export function saveForOthers(): () => void {
     }
     // Before the tab that asks stops listening.
     const labels = (await unsavedAfter(ANSWER_MS / 2)).map((it) => it.label);
-    ch.postMessage({ t: 'unsaved', tab: TAB, labels, show: runsShow() } satisfies Msg);
+    ch.postMessage({ t: 'unsaved', tab: TAB, page: pageNow(), labels, show: runsShow() } satisfies Msg);
   };
   return () => ch.close();
 }

@@ -18,6 +18,7 @@ import { FILE_FORM_REFUSAL, fileFormGuard } from './fileForm.ts';
 import { heldBy, leaveSlide, touchSlide } from '../../state/slideLocks.ts';
 import { keepBoth } from './ops/keepBoth.ts';
 import { History } from './history.ts';
+import { addSent, sentToKeep } from '../../lib/sent.ts';
 import { type MergeConflict, mergeThreeWay, prepareMerge, same, theirsOf } from './merge.ts';
 import { getSlide } from './ops.ts';
 import { followLayouts } from './ops/layouts.ts';
@@ -224,8 +225,26 @@ const content = (p: Presentation) => {
   return rest;
 };
 
+/**
+ * What was sent and not answered, by deck: the hub may have stored it all the same (the line broke before the answer), and
+ * the version that then comes back from it is this page's own, not somebody else's. Until the hub has said what it has, the
+ * deck counts as unsaved, also when everything was undone.
+ */
+const unanswered = new Map<string, Presentation[]>();
+const noteSent = (sent: Presentation): void => {
+  unanswered.set(sent.id, addSent(unanswered.get(sent.id), sent));
+};
+/** The hub said no to this one. */
+function refusedSent(sent: Presentation): void {
+  const left = unanswered.get(sent.id)?.filter((x) => x !== sent);
+  if (left?.length) unanswered.set(sent.id, left);
+  else unanswered.delete(sent.id);
+}
+
 function isDraftDirty(base: Presentation | undefined, draft: Presentation | undefined): boolean {
-  if (!base || !draft || draft === base) return false;
+  if (!base || !draft) return false;
+  if (unanswered.has(base.id)) return true;
+  if (draft === base) return false;
   return !same(content(draft), content(base));
 }
 
@@ -277,6 +296,7 @@ function syncRegistryForSession(sess: PresentationSession | undefined, id: strin
     id,
     base: sess.base,
     draft: sess.draft,
+    sent: sentToKeep(unanswered.get(id)),
     slideId: sess.slideId,
     ui: toUiPersist(sess.ui),
     updatedAt: Date.now(),
@@ -462,6 +482,7 @@ export function openPresentation(p: Presentation): void {
   }
   wantedPresentationId = p.id;
   sessions.delete(p.id);
+  unanswered.delete(p.id);
   syncRegistryForSession(undefined, p.id);
   history = new History<Presentation>(200, 800);
   const remembered = uiMemory.get(p.id);
@@ -592,17 +613,6 @@ export function setAutoSave(a: AutoSave | undefined): void {
   told.clear();
 }
 
-/**
- * What was sent and not answered, by deck: the hub may have stored it all the same (the line broke before the answer), and
- * the version that then comes back from it is this page's own, not somebody else's.
- */
-const unanswered = new Map<string, Presentation[]>();
-const UNANSWERED_MAX = 20;
-function noteUnanswered(sent: Presentation, e: unknown): void {
-  if (e instanceof ApiFailure && e.status > 0 && e.status < 500) return;
-  const was = unanswered.get(sent.id) ?? [];
-  if (!was.includes(sent)) unanswered.set(sent.id, [...was, sent].slice(-UNANSWERED_MAX));
-}
 const sentBefore = (theirs: Presentation): Presentation | undefined =>
   unanswered.get(theirs.id)?.find((x) => same(content(x), content(theirs)));
 
@@ -613,7 +623,9 @@ const sentBefore = (theirs: Presentation): Presentation | undefined =>
 function saveLanded(saved: Presentation, sent: Presentation): void {
   told.delete(saved.id);
   unanswered.delete(saved.id);
-  upsertLocal('presentations', saved);
+  // An earlier save of this page may be found under what somebody else saved since (`landedBelow`).
+  if ((useLibrary.getState().data.presentations.find((p) => p.id === saved.id)?.rev ?? 0) <= saved.rev)
+    upsertLocal('presentations', saved);
   const typedSince = (draft: Presentation | undefined) =>
     !!draft && draft !== sent && isDraftDirty(saved, draft);
   const cur = useEditor.getState();
@@ -648,9 +660,11 @@ function saveLanded(saved: Presentation, sent: Presentation): void {
 
 /** The save of `sent` did not work: whatever holds the deck now is not being saved any more. */
 function saveFailed(sent: Presentation, e: unknown): void {
-  noteUnanswered(sent, e);
-  if (useEditor.getState().id === sent.id) {
-    useEditor.setState({ saving: false });
+  const answered = e instanceof ApiFailure && e.status > 0 && e.status < 500;
+  if (answered) refusedSent(sent);
+  const cur = useEditor.getState();
+  if (cur.id === sent.id) {
+    useEditor.setState({ saving: false, dirty: isDraftDirty(cur.base, cur.draft) });
     syncActiveToSessions();
     return;
   }
@@ -937,6 +951,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
     sayUnsaved(s.draft.id, `Could not save: ${refusal}`, 'error');
     return false;
   }
+  noteSent(s.draft);
   useEditor.setState({ saving: true });
   syncActiveToSessions();
   try {
@@ -968,6 +983,12 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
         if ((await adoptJobSaves().catch(() => 'other')) === 'adopted') return save(false, true, merges);
       }
       // Saved by someone else: their version merged with the draft and saved again (design/27 §11 item 17).
+      if (!force && (await landedBelow(s.base, theirsOf(e)))) {
+        if (useEditor.getState().id !== s.id || useEditor.getState().dirty)
+          return savePresentationById(s.id!, false, adopted, merges);
+        openPresentation(theirsOf(e)!);
+        return true;
+      }
       const merged = force || merges >= MAX_MERGES ? undefined : mergeTheirs(s, theirsOf(e));
       if (merged === 'same') return true;
       // An earlier save of this page: only what was typed after it is left.
@@ -1030,9 +1051,10 @@ export async function savePresentationById(
     sayUnsaved(id, `Could not save “${sess.draft.title}”: ${refusal}`, 'error');
     return false;
   }
+  const sent = sess.draft;
+  noteSent(sent);
   sess.saving = true;
   syncRegistryForSession(sess, id);
-  const sent = sess.draft;
   try {
     let rev = sess.base.rev;
     if (force) rev = (await api<Presentation>(`/presentations/${id}`)).rev;
@@ -1077,6 +1099,9 @@ export async function savePresentationById(
         saveLanded(theirs, own);
         return sessions.get(id)?.dirty ? savePresentationById(id, force, adopted, merges) : true;
       }
+      if (!force && (await landedBelow(sess.base, theirs)))
+        return unsavedOf(id)?.dirty ? savePresentationById(id, false, adopted, merges) : true;
+      if (!isParked(sess)) return savePresentationById(id, force, adopted, merges);
       if (
         !force &&
         merges < MAX_MERGES &&
@@ -1135,6 +1160,21 @@ export async function savePresentationById(
       sayUnsaved(id, `Could not save “${sess.draft.title}”: ${errorText(e)}`, 'error');
     return false;
   }
+}
+
+/**
+ * Somebody else saved on top of a save of this page that got no answer. It can only be the version right after `base`: then
+ * the deck goes on from that one, and only what came after it is put together with theirs.
+ */
+async function landedBelow(base: Presentation, theirs: Presentation | undefined): Promise<boolean> {
+  if (!theirs || theirs.rev <= base.rev + 1 || !unanswered.has(base.id) || sentBefore(theirs)) return false;
+  const next = await api<Presentation>(`/presentations/${base.id}/revisions/${base.rev + 1}`).catch(
+    () => undefined,
+  );
+  const own = next && sentBefore({ ...next, id: base.id });
+  if (!own || unsavedOf(base.id)?.base !== base) return false;
+  saveLanded({ ...next, id: base.id, rev: base.rev + 1 }, own);
+  return true;
 }
 
 /** Is this still what is kept of a deck that is not open? */
@@ -1219,6 +1259,7 @@ async function keepPresentation(id: string): Promise<boolean> {
 /** The draft of deck `id` is kept somewhere else now (a copy of its own): nothing here is unsaved. */
 export function dropDraft(id: string): void {
   sessions.delete(id);
+  unanswered.delete(id);
   const s = useEditor.getState();
   if (s.id === id && s.base) {
     history = new History<Presentation>(200, 800);
@@ -1368,9 +1409,12 @@ export function restorePresentationDraftFromJournal(
   draft: Presentation,
   slideId?: string,
   ui?: EditorUiPersist,
+  sent?: Presentation[],
 ): boolean {
   const remote = useLibrary.getState().data.presentations.find((p) => p.id === id);
-  if ((remote && same(content(draft), content(remote))) || !isDraftDirty(base, draft)) return true;
+  if (remote && same(content(draft), content(remote))) return true;
+  if (sent?.length) unanswered.set(id, [...sent, ...(unanswered.get(id) ?? [])]);
+  if (!isDraftDirty(base, draft)) return true;
   // The deck was open again before anyone answered, and somebody typed: their words are not written over.
   const now = unsavedOf(id);
   if (now?.dirty && now.base && now.draft) {

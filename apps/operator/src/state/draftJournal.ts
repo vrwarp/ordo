@@ -19,6 +19,8 @@ export type JournalEntry =
       id: string;
       base: Presentation;
       draft: Presentation;
+      /** Sent without an answer: the hub may have one of them, which is then this person's own (lib/sent.ts). */
+      sent?: Presentation[];
       slideId?: string;
       ui?: EditorUiPersist;
       updatedAt: number;
@@ -46,6 +48,7 @@ export type JournalEntry =
       /** What it was made from (absent: an older build): what another computer saved meanwhile is put together with it. */
       base?: Playlist;
       draft: Playlist;
+      sent?: Playlist[];
       updatedAt: number;
     };
 
@@ -288,12 +291,14 @@ function readLast(key = lastKey()): Record<string, Op> {
     return {};
   }
 }
-function writeLast(m: Record<string, Op>, key = lastKey()): void {
+function writeLast(m: Record<string, Op>, key = lastKey()): boolean {
   try {
     if (Object.keys(m).length) marks?.setItem(key, JSON.stringify(m));
     else marks?.removeItem(key);
+    return true;
   } catch {
     /* more than there is room for: what the journal has is what is offered */
+    return false;
   }
 }
 
@@ -304,7 +309,12 @@ export function journalLeaving(): void {
     const kept = readLast();
     const late = [...writing, ...pending].filter(([, o]) => o.entry);
     for (const [slot, o] of late) kept[slot] = o;
-    if (late.length) writeLast(kept);
+    if (late.length && !writeLast(kept)) {
+      // The words before what only says whose a save was.
+      for (const [slot, o] of late)
+        if (o.entry && 'sent' in o.entry) kept[slot] = { ...o, entry: { ...o.entry, sent: undefined } };
+      writeLast(kept);
+    }
   }
   void journalFlushNow();
 }
@@ -365,6 +375,16 @@ export async function journalLeftBehind(): Promise<StoredDraft[]> {
     open = await openPages();
   }
   return all.filter((d) => !elsewhere(d, open));
+}
+
+/** This page load, as other tabs know it by its drafts. */
+export const pageNow = (): string => page;
+/** The drafts of tabs that are open, except of `answered`: they said themselves what is unsaved there. */
+export async function journalOfSilentTabs(answered: ReadonlySet<string>): Promise<StoredDraft[]> {
+  const open = await openPages();
+  const theirs = (d: StoredDraft) =>
+    !!d.entry.page && d.entry.page !== page && open.has(d.entry.page) && !answered.has(d.entry.page);
+  return (await journalReadAll()).filter(theirs);
 }
 
 function mark(slot: string, at: number): void {

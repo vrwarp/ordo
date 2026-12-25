@@ -7,6 +7,7 @@ import {
   type JournalEntry,
   journalDrop,
   journalLeftBehind,
+  journalReadAll,
   ownKey,
   type StoredDraft,
 } from './draftJournal.ts';
@@ -95,9 +96,10 @@ async function lookedFor(id: string): Promise<'gone' | 'there' | 'unknown'> {
  */
 export async function draftsLeft(
   role: 'operate' | 'edit',
+  more: readonly StoredDraft[] = [],
 ): Promise<{ drafts: StoredDraft[]; asCopies: Set<string>; unsure: StoredDraft[] }> {
   // What is unsaved on this page itself is not from an earlier session: someone may have typed before this was asked.
-  const stored = (await journalLeftBehind())
+  const stored = [...(await journalLeftBehind()), ...more]
     .filter((d) => !useUnsaved.getState().items[ownKey(d) ?? ''])
     .sort((a, b) => a.entry.updatedAt - b.entry.updatedAt);
   const { data: lib, loaded } = useLibrary.getState();
@@ -209,6 +211,11 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
   // In Decks what comes back is saved at once, from whatever page this is (decks/unsavedDecks.ts).
   if (hasPres && thisApp() === 'decks') (await import('../views/editor/useDeckEditing.ts')).savesItself();
 
+  // Another tab may have asked the same, and somebody answered there.
+  const stillThere = await journalReadAll();
+  const taken = (d: StoredDraft) =>
+    !stillThere.some((x) => x.entry.page === d.entry.page && x.entry.updatedAt === d.entry.updatedAt);
+
   let failed: string | undefined;
   const not = (entry: JournalEntry, words: string) => {
     failed ??= describeEntry(entry);
@@ -217,6 +224,7 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
   let restored = 0;
   for (const item of items) {
     const { entry } = item;
+    if (taken(item)) continue;
     if (entry.kind === 'presentation') {
       const { title } = entry.draft;
       const had = useLibrary.getState().data.presentations.some((p) => p.id === entry.id);
@@ -249,6 +257,7 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
           entry.draft,
           entry.slideId,
           entry.ui,
+          entry.sent,
         )
       ) {
         not(
@@ -276,7 +285,7 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
         restoreThemeDraftFromJournal(entry.id, entry.base, entry.draft, entry.editing);
       else if (entry.kind === 'settings')
         restoreSettingsDraftFromJournal(entry.key, entry.base, entry.draft, entry.page);
-      else restorePlaylistDraftFromJournal(entry.id, entry.baseRev, entry.draft, entry.base);
+      else restorePlaylistDraftFromJournal(entry.id, entry.baseRev, entry.draft, entry.base, entry.sent);
     }
     restored++;
     // It is this page's own draft now.

@@ -6,6 +6,7 @@ import { deviceProfile } from '../lib/capabilities.ts';
 import { same } from '../lib/jsonEqual.ts';
 import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
 import { mergePlaylists } from '../lib/playlistMerge.ts';
+import { addSent, sentToKeep } from '../lib/sent.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
 import { askIfRefused, currentRole } from './session.ts';
@@ -18,8 +19,8 @@ export type PlaylistOutboxEntry = {
   /** What the draft was made from; absent for one an older build left. */
   base?: Playlist;
   draft: Playlist;
-  /** Sent without an answer: when the hub has just that, it is ours and not another computer's. */
-  sent?: Playlist;
+  /** Sent without an answer: when the hub has one of them, it is ours and not another computer's. */
+  sent?: Playlist[];
   status: 'pending' | 'saving' | 'error';
   error?: string;
   /**
@@ -116,6 +117,7 @@ function syncOutboxRegistry(entry: PlaylistOutboxEntry | undefined, id: string):
     baseRev: entry.baseRev,
     base: entry.base,
     draft: entry.draft,
+    sent: sentToKeep(entry.sent),
     updatedAt: Date.now(),
   });
 }
@@ -127,7 +129,12 @@ export function updatePlaylistDraft(basePlaylist: Playlist, fn: (p: Playlist) =>
   const baseRev = cur?.baseRev ?? basePlaylist.rev;
   const next = fn(prev);
   const remote = useLibrary.getState().data.playlists.find((p) => p.id === id) ?? basePlaylist;
-  if (same(playlistContent(next), playlistContent(remote)) && cur?.status !== 'saving') {
+  // While something was sent without an answer, the hub may have that and not what the library here says.
+  if (
+    same(playlistContent(next), playlistContent(remote)) &&
+    cur?.status !== 'saving' &&
+    !cur?.sent?.length
+  ) {
     const t = timers.get(id);
     if (t) clearTimeout(t);
     timers.delete(id);
@@ -195,7 +202,13 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
     const sent = cur.draft;
     const rev = cur.baseRev;
     const { refused: _refused, ...kept } = cur;
-    const savingEntry: PlaylistOutboxEntry = { ...kept, status: 'saving', error: undefined };
+    const savingEntry: PlaylistOutboxEntry = {
+      ...kept,
+      // Before the answer: the page may be gone by then.
+      sent: addSent(cur.sent, sent),
+      status: 'saving',
+      error: undefined,
+    };
     usePlaylistOutbox.setState((s) => ({ entries: { ...s.entries, [id]: savingEntry } }));
     syncOutboxRegistry(savingEntry, id);
     try {
@@ -232,6 +245,7 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
         const at = usePlaylistOutbox.getState().entries[id] ?? cur;
         const entry: PlaylistOutboxEntry = {
           ...at,
+          sent: cur.sent,
           status: 'error',
           error: errorText(e),
           refused: newDecks(sent),
@@ -284,7 +298,8 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
       if (after) {
         const errEntry: PlaylistOutboxEntry = {
           ...after,
-          ...(e instanceof ApiFailure && e.status > 0 && e.status < 500 ? {} : { sent }),
+          // Refused is answered.
+          ...(e instanceof ApiFailure && e.status > 0 && e.status < 500 ? { sent: cur.sent } : {}),
           status: 'error',
           error: errorText(e),
         };
@@ -311,7 +326,7 @@ function putTogether(
 ): { again: boolean; lost: boolean; words?: string } | undefined {
   const entry = usePlaylistOutbox.getState().entries[id];
   if (!entry?.base) return undefined;
-  const ours = !!entry.sent && same(playlistContent(entry.sent), playlistContent(fresh));
+  const ours = !!entry.sent?.some((x) => same(playlistContent(x), playlistContent(fresh)));
   const { merged, lost } = ours
     ? { merged: { ...entry.draft, rev: fresh.rev }, lost: false }
     : mergePlaylists(entry.base, entry.draft, fresh);
@@ -361,6 +376,7 @@ export function restorePlaylistDraftFromJournal(
   baseRev: number,
   draft: Playlist,
   base?: Playlist,
+  sent?: Playlist[],
 ): void {
   const remote = useLibrary.getState().data.playlists.find((p) => p.id === id);
   if (!remote || same(playlistContent(draft), playlistContent(remote))) {
@@ -372,6 +388,7 @@ export function restorePlaylistDraftFromJournal(
     baseRev,
     base,
     draft,
+    sent,
     status: 'error',
     error: 'Unsaved from previous session',
   };

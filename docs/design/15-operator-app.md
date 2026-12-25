@@ -118,6 +118,11 @@ and the unsaved drafts are kept for each person apart. A copy is never opened fo
   `state/session.ts`). A show ends with it: its window closes and what it kept goes. Under one address for both apps the pictures of a
   show stay in the file cache, where they have no name; with a host name for Decks they go too. The words somebody added to the spelling
   dictionary in Decks are theirs (`ordo.words:<person>`) and go with their drafts.
+- **A save whose answer got lost** may be on the hub all the same. What was sent without an answer is kept with the draft, in
+  the journal too (`lib/sent.ts`): when the hub has it, also under a save of somebody else, the page goes on from there. Until
+  then the item counts as unsaved, even when everything was undone.
+- **A tab that is too busy to say what is unsaved in it** when another signs out is asked about from the journal.
+- Known limit: in a deck above some 2.6 MB, what was typed in the last two seconds before the page closed is not kept when the hub is away.
 - **What signing out writes down first.** That the hub is to be told (`ordo.op.signOut`) and what is to be deleted (`ordo.op.forget`), before
   anything is waited for: the hub may be silent (it gets 5 s), the page may be closed at any moment, and the next page finishes both before it
   asks who is here. An answer of the hub from before the sign-out is not believed.

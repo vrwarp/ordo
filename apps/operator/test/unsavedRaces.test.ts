@@ -19,6 +19,7 @@ import { useLibrary } from '../src/state/library.ts';
 import {
   flushPlaylist,
   resetPlaylistOutboxForTests,
+  restorePlaylistDraftFromJournal,
   updatePlaylistDraft,
   usePlaylistOutbox,
 } from '../src/state/playlistOutbox.ts';
@@ -33,8 +34,10 @@ import {
   mergeTheirs,
   openPresentation,
   resetEditorSessionsForTests,
+  restorePresentationDraftFromJournal,
   save,
   setAutoSave,
+  undo,
   useEditor,
 } from '../src/views/editor/editorStore.ts';
 import { savesItself } from '../src/views/editor/useDeckEditing.ts';
@@ -289,6 +292,107 @@ describe('a save that was stored, but whose answer got lost', () => {
   });
 });
 
+describe('a lost answer, and then', () => {
+  /** Stores the first save without answering it, and nothing while `away`. */
+  function hubWithOneLost() {
+    const h = { stored: deck(), away: false, lost: false, old: new Map<number, Presentation>() };
+    const sent = hub((r) => {
+      if (h.away) return 'away';
+      const rev = /revisions\/(\d+)$/.exec(r.path)?.[1];
+      if (rev) return h.old.has(+rev) ? [200, h.old.get(+rev)] : refuse(404, 'not_found');
+      if (r.path.includes('/revisions')) return [200, [{ rev: h.stored.rev, savedBy: 'Ben' }]];
+      if (r.method === 'GET') return [200, h.stored];
+      if (r.body!.rev !== h.stored.rev)
+        return refuse(409, 'conflict', { rev: h.stored.rev, current: h.stored });
+      store({ ...r.body!, rev: h.stored.rev + 1 });
+      if (h.lost) return [200, h.stored];
+      h.lost = true;
+      return 'away';
+    });
+    const store = (p: Presentation) => {
+      h.stored = p;
+      h.old.set(p.rev, p);
+    };
+    return { h, sent, store };
+  }
+
+  it('many more saves that fail: it is still this person’s own', async () => {
+    library([deck()]);
+    decks();
+    const { h } = hubWithOneLost();
+    openPresentation(deck());
+    note('one', 'First.');
+    await save();
+    h.away = true;
+    for (let i = 0; i < 25; i++) {
+      note('one', `First. ${i}`);
+      await save();
+    }
+    h.away = false;
+    expect(await save()).toBe(true);
+    expect(notesOf(h.stored)).toEqual(['First. 24', 'two']);
+  });
+
+  it('somebody else saves another slide on top of it', async () => {
+    library([deck()]);
+    decks();
+    const { h, store } = hubWithOneLost();
+    openPresentation(deck());
+    note('one', 'Maria one.');
+    await save();
+    const ben = structuredClone(h.stored);
+    ben.sections[0]!.slides[1]!.notes = 'Ben';
+    store({ ...ben, rev: 5 });
+    note('one', 'Maria one. Maria two.');
+    expect(await save()).toBe(true);
+    expect(notesOf(h.stored)).toEqual(['Maria one. Maria two.', 'Ben']);
+    expect(useEditor.getState().dirty).toBe(false);
+  });
+
+  it('the page is loaded again and the draft restored', async () => {
+    library([deck()]);
+    decks();
+    const { h } = hubWithOneLost();
+    openPresentation(deck());
+    note('one', 'First words.');
+    await save();
+    note('one', 'First words. And more.');
+    await journalFlushNow();
+    const kept = await journalReadAll();
+    load();
+    decks();
+    const [{ entry }] = kept as [{ entry: Extract<(typeof kept)[0]['entry'], { kind: 'presentation' }> }];
+    restorePresentationDraftFromJournal('d1', entry.base, entry.draft, undefined, undefined, entry.sent);
+    expect(await item()!.save()).toBe(true);
+    expect(notesOf(h.stored)).toEqual(['First words. And more.', 'two']);
+  });
+
+  it('everything is undone: the hub ends without the words too', async () => {
+    library([deck()]);
+    decks();
+    const { h } = hubWithOneLost();
+    openPresentation(deck());
+    note('one', 'Wrong words');
+    await save();
+    undo();
+    expect(useEditor.getState().dirty).toBe(true);
+    expect(await save()).toBe(true);
+    expect(notesOf(h.stored)).toEqual(['one', 'two']);
+    expect(useEditor.getState().dirty).toBe(false);
+  });
+
+  it('a save the hub refuses leaves nothing unsaved behind after an undo', async () => {
+    library([deck()]);
+    decks();
+    hub((r) => (r.method === 'PUT' ? refuse(423, 'locked') : [200, []]));
+    openPresentation(deck());
+    note('one', 'x');
+    expect(await save()).toBe(false);
+    undo();
+    expect(useEditor.getState().dirty).toBe(false);
+  });
+});
+
 describe('drafts of an earlier visit', () => {
   const left = async (notes = 'Written on the train') => {
     library([deck()]);
@@ -411,6 +515,22 @@ describe('drafts of an earlier visit', () => {
       expect(asked.mock.calls[0]![0].text).toContain('Presentation: Sermon (from an earlier visit)');
       const put = sent.find((r) => r.method === 'PUT');
       expect(notesOf(put?.body)).toEqual(['Written on the train', 'two']);
+    });
+
+    it('do not hold the page when they are discarded and the hub is silent', async () => {
+      library([deck()]);
+      const out = signedIn();
+      decks();
+      hub(() => new Promise<Answer>(() => undefined));
+      openPresentation(deck());
+      note('one', 'typed');
+      answers('discard');
+      vi.useFakeTimers();
+      const done = guardedLogout();
+      await vi.advanceTimersByTimeAsync(20_000);
+      vi.useRealTimers();
+      await done;
+      expect(out).toHaveBeenCalledOnce();
     });
 
     it('keep them signed in when they cannot be saved', async () => {
@@ -641,6 +761,41 @@ describe('a playlist changed on two computers', () => {
     expect(usePlaylistOutbox.getState().entries.pl).toBeUndefined();
     expect(toasts()).toEqual(['Saved together with what was changed in the playlist elsewhere.']);
   });
+
+  it.each(['a later save failed too', 'the page was loaded again'])(
+    'a lost answer: what was done after it stays, also when %s',
+    async (what) => {
+      let stored = list([a, b]);
+      library([], [stored]);
+      let state: 'lose' | 'away' | 'up' = 'lose';
+      hub((r) => {
+        if (state === 'away') return 'away';
+        if (r.method === 'GET') return [200, stored];
+        if (r.body!.rev !== stored.rev) return refuse(409, 'conflict');
+        stored = { ...r.body!, rev: stored.rev + 1 };
+        return state === 'lose' ? 'away' : [200, stored];
+      });
+      const first = stored;
+      updatePlaylistDraft(first, (p) => ({ ...p, items: [...p.items, x] }));
+      await flushPlaylist('pl');
+      state = 'away';
+      updatePlaylistDraft(first, (p) => ({ ...p, name: 'Sunday evening' }));
+      await flushPlaylist('pl');
+      // Taken out again: just as the library here still says, but not the hub.
+      updatePlaylistDraft(first, (p) => ({ ...p, name: 'Sunday', items: [a, b] }));
+      if (what.startsWith('the page')) {
+        const e = usePlaylistOutbox.getState().entries.pl!;
+        updatePlaylistDraft(first, (p) => ({ ...p, name: 'Late' }));
+        const draft = usePlaylistOutbox.getState().entries.pl!.draft;
+        resetPlaylistOutboxForTests();
+        restorePlaylistDraftFromJournal('pl', e.baseRev, draft, e.base, e.sent);
+      }
+      state = 'up';
+      expect(await flushPlaylist('pl')).toBe(true);
+      expect(ids(stored)).toBe('ab');
+      expect(stored.name).toBe(what.startsWith('the page') ? 'Late' : 'Sunday');
+    },
+  );
 
   it('its own save that got no answer is not somebody else’s', async () => {
     let stored = list([a, b]);

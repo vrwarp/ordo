@@ -1,6 +1,6 @@
 import { api } from '@ordo/client';
 import { ACCOUNT_ROUTES, type PersonRow, type TeamPatch, type TeamReq, type TeamRow } from '@ordo/protocol';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
@@ -15,6 +15,13 @@ export function TeamsPage() {
   const [open, setOpen] = useState<string>();
   const { data, error } = useLoadPeople(!!open);
   const team = data?.teams.find((t) => t.id === open);
+  // Deleted by another admin while it was open: its window has nothing to show, and must not go without a word.
+  const gone = !!data && !!open && open !== 'new' && !team;
+  useEffect(() => {
+    if (!gone) return;
+    setOpen(undefined);
+    toast('This team was deleted meanwhile. Nothing was saved.', 'warn', 8000);
+  }, [gone]);
   return (
     <div className="people-page" data-teams-page>
       <div className="people-head">
