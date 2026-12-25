@@ -8,7 +8,7 @@ import { TableSection } from './TableTools.tsx';
 
 /*
  * The Object panel's sections (design/27 M9 render-seams; design/15): the panel (ObjectPanel.tsx) renders its
- * built-in sections and every section listed or registered here, by `order`, each only for the objects it
+ * built-in sections and every section listed here, by `order`, each only for the objects it
  * applies to. M9's editor tracks add theirs (a table's cells, a chart's titles, a decoration's paints, a warp's
  * preset, a 3-D look's line, the locked OLE, ink and maths label) with one line in `OBJECT_SECTIONS`, and a
  * section may stand in for built-in ones (`replaces`) for the objects it applies to.
@@ -47,6 +47,11 @@ export interface ObjectSection {
   readonly order: number;
   /** Whether it shows for `o`. */
   applies(o: SlideObject): boolean;
+  /**
+   * Whether it has anything to show for this object on this slide (absent: always). A group of the options panel whose
+   * sections all have nothing is left out, rather than a header over an empty space.
+   */
+  readonly filled?: (c: ObjectSectionContext) => boolean;
   /** Built-in sections it stands in for, for the objects it applies to. */
   readonly replaces?: readonly string[];
   /** The section, rendered as a component (it may hold state of its own). */
@@ -82,17 +87,15 @@ export const OBJECT_SECTION_ORDER = {
   heading: 100,
   notes: 200,
   text: 300,
+  textStyle: 320,
   placement: 350,
   box: 400,
   opacity: 500,
-  textStyle: 600,
+  video: 690,
   picture: 700,
-  video: 800,
   slideOps: 900,
   shape: 1000,
 } as const;
-
-export type BuiltinSectionId = keyof typeof OBJECT_SECTION_ORDER;
 
 /** Sections the M9 editor tracks add, one line each (a table's cells in place of the shape fields). */
 export const OBJECT_SECTIONS: readonly ObjectSection[] = [
@@ -145,19 +148,8 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
   },
 ];
 
-const registered: ObjectSection[] = [];
-
-/** Add a section at run time (tests, a plugin of the editor); returns its removal. */
-export function registerObjectSection(s: ObjectSection): () => void {
-  registered.push(s);
-  return () => {
-    const i = registered.indexOf(s);
-    if (i >= 0) registered.splice(i, 1);
-  };
-}
-
 /**
- * The sections the panel renders for `o`: the built-ins, `OBJECT_SECTIONS` and the registered ones that apply
+ * The sections the panel renders for `o`: the built-ins and `OBJECT_SECTIONS` that apply
  * to it (and that the switches `tools` show, for a section with `when`), without those an applying section
  * replaces, by order (stable).
  */
@@ -166,7 +158,7 @@ export function objectSectionsFor(
   builtins: readonly ObjectSection[],
   tools?: EditorTools,
 ): ObjectSection[] {
-  const all = [...builtins, ...OBJECT_SECTIONS, ...registered].filter(
+  const all = [...builtins, ...OBJECT_SECTIONS].filter(
     (s) => s.applies(o) && (!s.when || (!!tools && s.when(tools))),
   );
   const replaced = new Set(all.flatMap((s) => s.replaces ?? []));

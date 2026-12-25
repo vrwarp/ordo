@@ -103,7 +103,7 @@ async function openDrawer(page: Page): Promise<void> {
   await expect(page.locator('[data-text-look]')).toBeVisible();
 }
 
-/** 0.16.0 OPTIONS_PANEL_ON: a bend picked in the panel: its "Bend: … ▾" button, then the tile in All bends. */
+/** 0.16.0 OPTIONS_PANEL_ON: a bend picked in the panel: its "Bend: …" button, then the tile in All bends. */
 async function pickBend(page: Page, preset: string): Promise<void> {
   const all = page.locator('[data-look-view="all-bends"]');
   if ((await all.count()) === 0) await page.locator('[data-look-bend-open]').click();
@@ -124,7 +124,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   const islandWords = (await isl.locator('[data-insert-kind]').allInnerTexts()).map((t) =>
     t.replace(/^\+ /, '').trim(),
   );
-  expect(islandWords).toEqual(['Text', 'Image', 'Video', 'Shape', 'Line/Arrow', 'Table', 'WordArt', 'Chart']);
+  expect(islandWords).toEqual(['Text', 'Picture', 'Video', 'Shape', 'Line', 'Table', 'WordArt', 'Chart']);
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });
   await pal.locator('input').fill('Insert:');
@@ -241,13 +241,14 @@ test('a detailed slide kept whole: the insert entries are off with a visible one
   const a = await hubApi(PORT);
   await uploadSlideFile(a, r.file);
   const p = await deck('Kept whole', [r.standIn as unknown as Record<string, unknown>]);
-  await page.setViewportSize({ width: 1600, height: 900 });
+  // Wide enough for WordArt on the island (below that it is under More…).
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await openEditor(page, PORT, p.id, { edopts: ED1_OFF });
   const isl = island(page);
   const reason = isl.locator('[data-insert-reason]');
   await expect(reason).toBeVisible();
   await expect(reason).toHaveText('This detailed slide is kept whole: add a slide to place objects.');
-  for (const name of ['+ Text', '+ Image', 'Shape', 'WordArt'])
+  for (const name of ['+ Text', '+ Picture', 'Shape', 'WordArt'])
     await expect(isl.getByRole('button', { name, exact: true })).toBeDisabled();
 });
 
@@ -391,7 +392,7 @@ async function hoverFrames(page: Page, passes: number): Promise<number[]> {
     };
     tick();
   });
-  // 0.16.0 OPTIONS_PANEL_ON: the Style tiles open from the Look group's "Style ▾" button.
+  // 0.16.0 OPTIONS_PANEL_ON: the Style tiles open from the Look group's "Style" button.
   await page.locator('[data-look-style-open]').click();
   const tiles = page.locator('[data-look-style-pop] [data-look]');
   await expect(tiles).toHaveCount(8);
@@ -441,7 +442,7 @@ test('§4.10 timings: galleries, bend tiles, slider and hover frames on a 12 MP 
       objects: [title(`t${k + 1}`, `Slide ${k + 1}`), body(k)],
     })),
   ]);
-  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await openEditor(page, PORT, big.id, { edopts: ED1_CLOSE_OFF });
   const out: Record<string, unknown> = { deckSlides: 240, photo: '4000x3000 JPEG covering slide 1' };
 

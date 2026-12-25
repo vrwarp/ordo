@@ -56,7 +56,7 @@ function toggleInlineWrap(
 }
 
 /**
- * Pure transformation for speaker-note toolbar toggle actions (`★ Highlight`, `• Bullet`, `[Cue]`):
+ * Pure transformation for speaker-note toolbar toggle actions (Highlight, Bullet, Cue):
  * - `highlight`: toggles `**...**` on selection, or inserts `**|**` with caret inside when collapsed.
  * - `cue`: toggles `[...]` on selection, or inserts `[|]` with caret inside when collapsed.
  * - `bullet`: toggles `• ` on current/selected lines while preserving caret/selection offsets.

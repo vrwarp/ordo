@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import pptxgen from 'pptxgenjs';
-import { opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
+import { openPanel, opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import { comparable, diffJson } from '../tools/pptx-fidelity/src/equivalence.ts';
 import { EMBEDDED_FONT, embeddedTableDeck, ffmpeg } from './pptxdecks.ts';
@@ -18,8 +18,8 @@ import { portOf } from './ports.ts';
  * - the table is one table object (M9 tables-conv), measured with the bundled faces on both sides;
  * - what it stored equals what the hub stores when it parses the same deck itself (posted without a scene),
  *   modulo ids, media ids (compared by file) and times;
- * - the deck opens canvas-first with the stage pill 'Imported PowerPoint slide', and the slide's PowerPoint
- *   panel opens through it (Tune);
+ * - the deck opens canvas-first with no strip over the stage (nothing is missing), and the slide's
+ *   PowerPoint card is in the Slide panel;
  * - with a playlist live the browser does not parse: the hub refuses the import as it always did, and the
  *   Diagnostics page counts the deck as left to the hub.
  * Own hub with the bundled fonts on its own port (e2e/ports.ts row 'pptx-import-tab'), so the table is measured with them.
@@ -96,7 +96,7 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
     await page.locator('input[name="pptx-import-mode"][value="native"]').check();
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
     const card = page.locator('[data-pptx-import]').first();
-    await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 120_000 });
+    await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 120_000 });
 
     // The hub built version 1 from the browser's scene, and the browser counted its parse.
     const jobs = (await (await a.get('jobs')).json()) as Job[] | { jobs: Job[] };
@@ -125,11 +125,11 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
       slidesOf(fromBrowser)[3]!.objects.some((o) => o.type === 'image' && (o as { play?: unknown }).play),
     ).toBe(true);
 
-    // Canvas-first editor: the stage pill on the imported slide, its PowerPoint panel through it.
-    await card.getByRole('button', { name: 'Open presentation' }).click();
-    const pill = page.locator('[data-pptx-stage-pill]');
-    await expect(pill).toContainText('Imported PowerPoint slide');
-    await pill.getByRole('button', { name: /PowerPoint options/ }).click();
+    // Canvas-first editor: no strip over a slide that came in whole; its PowerPoint card is in the Slide panel.
+    await card.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.locator('.ed-toolbar-calm')).toBeVisible();
+    await expect(page.locator('[data-pptx-stage-pill]')).toHaveCount(0);
+    await openPanel(page, 'Slide');
     await expect(page.locator('[data-pptx-card]')).toBeVisible();
     await expect(page.locator('[data-pptx-card] [data-class]')).toHaveAttribute('data-class', 'native');
 
@@ -155,9 +155,9 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
       location.hash = '#/library/import';
     });
     // The nav's Live link with its dot: the operator knows the playlist is live.
-    await expect(page.getByRole('link', { name: '● Live' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('link', { name: 'Live, on air' })).toBeVisible({ timeout: 20_000 });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
-    await expect(page.getByText(/Imports are disabled while a playlist is live/).first()).toBeVisible({
+    await expect(page.getByText(/Imports are off while a playlist is live/).first()).toBeVisible({
       timeout: 30_000,
     });
     await page.evaluate(() => {
@@ -208,7 +208,7 @@ test('a deck with an embedded face is parsed in the browser and the hub keeps it
     const before = loaded.length;
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
     const card = page.locator('[data-pptx-import]').first();
-    await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 120_000 });
+    await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 120_000 });
     expect(decodeWorker(loaded.slice(before)).length).toBeGreaterThan(0);
 
     const jobs = (await (await a.get('jobs')).json()) as Job[] | { jobs: Job[] };

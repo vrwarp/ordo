@@ -90,7 +90,8 @@ type Seeded = {
 
 /**
  * A library with two songs, a picture, the live plan "Sunday Service" (the first song, its first cue taken, so
- * the hub's liveLabel carries the line "Unique live line seventeen") and "Next Sunday" (both songs).
+ * the hub's liveLabel carries the line "Unique live line seventeen") and "Next Sunday" (both songs). One date is
+ * long past and one far ahead, so the order of the plans does not depend on the day the test runs.
  */
 async function seed(api: APIRequestContext): Promise<Seeded> {
   const live = await json<{ id: string }>(
@@ -109,7 +110,7 @@ async function seed(api: APIRequestContext): Promise<Seeded> {
     api.post('playlists', {
       data: {
         name: 'Sunday Service',
-        serviceDate: '2026-11-15',
+        serviceDate: '2020-11-15',
         items: [{ id: 'i1', kind: 'presentation', presentationId: live.id }],
       },
     }),
@@ -118,7 +119,7 @@ async function seed(api: APIRequestContext): Promise<Seeded> {
     api.post('playlists', {
       data: {
         name: 'Next Sunday',
-        serviceDate: '2026-11-22',
+        serviceDate: '2099-11-22',
         items: [
           { id: 'j1', kind: 'presentation', presentationId: other.id },
           { id: 'j2', kind: 'presentation', presentationId: live.id },
@@ -408,7 +409,7 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(page).toHaveURL(/#\/library$/);
     await expect(page.locator('nav.tabbar')).toBeVisible();
 
-    // Plans: newest first, the live one marked; a plan lists its items; the live plan says it is locked.
+    // Plans: the next service first, the live one marked; a plan lists its items; the strip names the live plan.
     await page.locator('nav.tabbar').getByRole('link', { name: 'Plans' }).tap();
     const plans = page.locator('[data-compact-plans] .compact-row');
     await expect(plans).toHaveCount(2);
@@ -424,7 +425,6 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toContainText('Amazing Grace');
     await expect(items.nth(1)).toContainText('Be Thou My Vision');
-    await expect(page.locator('[data-compact-plan] [data-plan-live]')).toHaveCount(0);
     // An item opens its previews; Back returns to the plan it came from.
     await items.nth(1).getByRole('link').tap();
     await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.liveSong}$`));
@@ -433,9 +433,10 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(/#\/playlists$/);
     await go(page, `#/playlists/${seeded.livePlan}`);
-    await expect(page.locator('[data-compact-plan] [data-plan-live]')).toHaveText(
-      /Live at the venue: locked until the service ends/,
+    await expect(page.locator('[data-live-strip]')).toContainText(
+      'Live at the venue: Sunday Service · 1 presentation locked',
     );
+    await expect(page.locator('[data-compact-plan]')).not.toContainText('Live at the venue');
     // Back returns to the list.
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(/#\/playlists$/);
@@ -458,9 +459,9 @@ test('the empty states on a fresh hub', async ({ page }) => {
   try {
     await signInPhone(page, url);
     await shown(page);
-    await expect(page.getByText('No songs yet.')).toBeVisible();
+    await expect(page.getByText('Nothing in the library yet.')).toBeVisible();
     await go(page, '#/library/media');
-    await expect(page.getByText('No pictures yet.')).toBeVisible();
+    await expect(page.getByText('No media yet.')).toBeVisible();
     await go(page, '#/playlists');
     await expect(page.getByText('No plans yet. Plans are made on a computer or iPad.')).toBeVisible();
     await compactRouteChecks(page, 'empty plans');
@@ -480,20 +481,22 @@ test('Live now: the plan and its lock count, never the live slide; offline it sa
     expect(summary.liveLabel ?? '').toContain('Unique live line seventeen');
     await signInPhone(page, url);
     const strip = page.locator('[data-live-strip]');
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 locked', { timeout: 20_000 });
+    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+      timeout: 20_000,
+    });
     await expect(page.locator('[data-freshness]')).toHaveCount(0);
     expect(await page.locator('body').textContent()).not.toContain('Unique live line seventeen');
     await expect(page.locator('[data-live-chip]')).toHaveCount(0);
     await strip.tap();
     await expect(page.locator('[data-live-sheet]')).toHaveText(
-      'A service is running at the venue. Sunday Service and its 1 presentation are locked until it ends. You can still look at everything and change anything else.',
+      'A service is running at the venue. Sunday Service and its 1 presentation are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
     );
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-live-sheet]')).toHaveCount(0);
 
     // Offline: the strip cannot know, and the freshness line dates the copy (after its 5 s grace).
     await page.context().setOffline(true);
-    await expect(strip).toHaveText('Live status unknown: offline');
+    await expect(strip).toHaveText('Live status unknown');
     await expect(page.locator('[data-freshness]')).toHaveText(/^Offline · copy from \w{3} \d{1,2}:\d{2}/, {
       timeout: 15_000,
     });
@@ -502,7 +505,9 @@ test('Live now: the plan and its lock count, never the live slide; offline it sa
     await layoutChecks(page, 'offline').then((p) => expect(p).toEqual([]));
     // Online again: the strip asks at once and shows the service; the freshness line goes.
     await page.context().setOffline(false);
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 locked', { timeout: 20_000 });
+    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+      timeout: 20_000,
+    });
     await expect(page.locator('[data-freshness]')).toHaveCount(0, { timeout: 20_000 });
     // End service: the strip goes.
     await json(api.post('live/events', { data: { id: 'end', event: { k: 'endService', at: Date.now() } } }));
@@ -525,8 +530,7 @@ async function tapPin(page: Page, pin: string): Promise<void> {
   await ok.tap();
 }
 
-const PHONE_LINE =
-  'On a phone you can look at everything and make small changes. Services run from the venue PC.';
+const PHONE_LINE = 'On a phone you can look at everything. Changes are made on a computer or iPad.';
 
 test('sign-in on a phone: cap light and never remembered, its line and host, the lockout says when', async ({
   page,
@@ -662,7 +666,9 @@ test('an offline start reads the copy with its time; back online the strip and t
     await seed(api);
     await signInPhone(page, url);
     const strip = page.locator('[data-live-strip]');
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 locked', { timeout: 20_000 });
+    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+      timeout: 20_000,
+    });
     // The service worker holds the shell (registered after load and idle on a phone); the copy is in IndexedDB.
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await expect
@@ -676,17 +682,19 @@ test('an offline start reads the copy with its time; back online the strip and t
     await expect(page.locator('nav.tabbar')).toBeVisible({ timeout: 30_000 });
     // At once (no grace on an offline start), with the stored time; the strip cannot know.
     await expect(page.locator('[data-freshness]')).toHaveText(/^Offline · copy from \w{3} \d{1,2}:\d{2}/);
-    await expect(strip).toHaveText('Live status unknown: offline');
-    // The Library reads the phone's copy when there is one; without one it says so, never "No songs yet."
+    await expect(strip).toHaveText('Live status unknown');
+    // The Library reads the phone's copy when there is one; without one it says so, never "Nothing in the library yet."
     // (P1's offline copy, design/28 §3.10, keeps the library on the phone).
     await expect(
       page.locator('[data-compact-library] .compact-row').first().or(page.locator('[data-not-loaded]')),
     ).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('No songs yet.')).toHaveCount(0);
+    await expect(page.getByText('Nothing in the library yet.')).toHaveCount(0);
     // Back online: the core reconnects and the poll answers, although the session started offline.
     await page.context().setOffline(false);
     await expect(page.locator('[data-freshness]')).toHaveCount(0, { timeout: 30_000 });
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 locked', { timeout: 30_000 });
+    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+      timeout: 30_000,
+    });
   } finally {
     await api.dispose();
     hub.kill();

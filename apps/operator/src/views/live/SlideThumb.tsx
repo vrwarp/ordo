@@ -1,6 +1,5 @@
 import { fileUrl } from '@ordo/client';
-import { type Cue, firstText, type Look, type Media, type Slide } from '@ordo/domain';
-import type { OutputHealthEntry } from '@ordo/protocol';
+import { firstText, type Look, type Media, type Slide } from '@ordo/domain';
 import { memo } from 'react';
 import { midiTriggerBadge, slideMidiTrigger } from '../../components/MidiTriggerPicker.tsx';
 import { useVisible } from '../../hooks.ts';
@@ -8,11 +7,14 @@ import type { SectionTone } from '../../lib/sectionColors.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 
+/** What a screen's dot on the armed or live tile means (health.ts `armDot`). */
+const ARM_WORDS = { green: 'ready', amber: 'getting ready', red: 'failed', grey: 'not ready' } as const;
+
 export type ThumbMarks = {
   live: boolean;
   armed: boolean;
   /** Per-output arm dots (only for the armed/live cue). */
-  dots?: { id: string; name: string; dot: string }[];
+  dots?: { id: string; name: string; dot: keyof typeof ARM_WORDS }[];
   waiting?: boolean;
   /** Active auto-advance countdown for a live loop slide. */
   autoAdvance?: { durationMs: number; elapsedMs: number; key: string };
@@ -25,6 +27,8 @@ export type SlideSectionBand = {
   /** True on the first slide of a section group (shows the section badge + label). */
   isFirst?: boolean;
   onJump?: () => void;
+  /** What a click on the label does. */
+  jumpTitle?: string;
   onDoubleJump?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
 };
@@ -70,6 +74,12 @@ export const SlideThumb = memo(function SlideThumb(props: {
   const isTransparent = !bg && props.isSong;
   const cls = `thumb${props.marks.live ? ' live' : ''}${props.marks.armed && !props.marks.live ? ' armed' : ''}${props.hidden ? ' hidden-slide' : ''}${isTransparent ? ' is-transparent' : ''}`;
   const band = props.sectionBand;
+  const lights = midiBadge && (
+    <span className="tag xs thumb-lights" title={midiBadge.title}>
+      {midiBadge.color && <span className="dot" style={{ background: midiBadge.color }} />}
+      <span className="ellipsis">{midiBadge.label}</span>
+    </span>
+  );
   return (
     <div
       ref={ref}
@@ -103,11 +113,11 @@ export const SlideThumb = memo(function SlideThumb(props: {
       {props.marks.dots && props.marks.dots.length > 0 && (
         <span className="dots">
           {props.marks.dots.map((d) => (
-            <span key={d.id} className={`dot sm ${d.dot}`} title={`${d.name}: ${d.dot}`} />
+            <span key={d.id} className={`dot sm ${d.dot}`} title={`${d.name}: ${ARM_WORDS[d.dot]}`} />
           ))}
         </span>
       )}
-      {props.marks.waiting && <span className="wait" title="Waiting for outputs to arm" />}
+      {props.marks.waiting && <span className="wait" />}
       {band ? (
         <div
           className="cap-band"
@@ -127,7 +137,7 @@ export const SlideThumb = memo(function SlideThumb(props: {
                   e.stopPropagation();
                   band.onDoubleJump?.();
                 }}
-                title={`Jump to ${band.label}`}
+                title={band.jumpTitle}
               >
                 <span className="sec-badge">{band.short || band.label}</span>
                 {props.number !== undefined && <span className="num">{props.number}</span>}
@@ -152,74 +162,14 @@ export const SlideThumb = memo(function SlideThumb(props: {
               </span>
             </span>
           )}
-          {midiBadge && (
-            <span
-              className="tag"
-              title={midiBadge.title}
-              style={{
-                fontSize: 11,
-                padding: '0 5px',
-                lineHeight: '15px',
-                background: 'rgba(0,0,0,0.35)',
-                color: '#fff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3,
-                maxWidth: 96,
-              }}
-            >
-              {midiBadge.color && (
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: midiBadge.color,
-                    flexShrink: 0,
-                  }}
-                />
-              )}
-              <span className="ellipsis">{midiBadge.label}</span>
-            </span>
-          )}
+          {lights}
           {props.footer}
         </div>
       ) : (
         <div className="cap">
           {props.number !== undefined && <span className="num">{props.number}</span>}
           <span className="ellipsis grow">{props.label}</span>
-          {midiBadge && (
-            <span
-              className="tag"
-              title={midiBadge.title}
-              style={{
-                fontSize: 9,
-                padding: '1px 4px',
-                lineHeight: '12px',
-                background: 'var(--panel-alt)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3,
-                maxWidth: 96,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {midiBadge.color && (
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: midiBadge.color,
-                    flexShrink: 0,
-                  }}
-                />
-              )}
-              <span className="ellipsis">{midiBadge.label}</span>
-            </span>
-          )}
+          {lights}
           {props.footer}
         </div>
       )}
@@ -227,4 +177,11 @@ export const SlideThumb = memo(function SlideThumb(props: {
   );
 });
 
-export type { Cue, OutputHealthEntry };
+/** Next steps over the slide: this service skips it, or the presentation itself hides it. */
+export function HiddenSlideTag({ skipped }: { skipped: boolean }) {
+  return (
+    <span className="tag" title="Next skips this slide. On Live, a double click shows it." data-hidden-slide>
+      {skipped ? 'skipped' : 'hidden'}
+    </span>
+  );
+}

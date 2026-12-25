@@ -10,7 +10,13 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as actions from '../src/views/editor/actions.ts';
-import { CropControlView, endCrop, startCrop, useCropMode } from '../src/views/editor/CropControl.tsx';
+import {
+  CropControlView,
+  PictureCornerField,
+  endCrop,
+  startCrop,
+  useCropMode,
+} from '../src/views/editor/CropControl.tsx';
 import {
   cropForFrame,
   dragFrame,
@@ -462,34 +468,49 @@ describe('the crop controls (Object panel)', () => {
     );
   const inputs = (html: string) => html.match(/<input[^>]*>/g) ?? [];
 
-  it('shows the four shares as labelled percentages, Reset crop and Crop on the slide', () => {
+  it('shows the four shares as labelled percentages, Reset crop and Crop', () => {
     const html = view(photo({ crop: { l: 0.125, t: 0, r: 0.25, b: 0.05 }, flipH: true }));
     for (const label of ['Left', 'Right', 'Top', 'Bottom']) expect(html).toContain(`<span>${label}</span>`);
     const numbers = inputs(html).filter((i) => i.includes('type="number"'));
     expect(numbers.map((i) => i.match(/value="([^"]*)"/)![1])).toEqual(['25', '12.5', '0', '5']);
     expect(html).toContain('<legend');
     expect(html).toMatch(/<button[^>]*>Reset crop<\/button>/);
-    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Crop on the slide<\/button>/);
-    expect(view(photo(), { cropping: true })).toMatch(/aria-pressed="true"[^>]*>Crop on the slide/);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Crop<\/button>/);
+    expect(view(photo(), { cropping: true })).toMatch(/aria-pressed="true"[^>]*>Crop<\/button>/);
     expect(view(photo())).toMatch(/<button[^>]*disabled=""[^>]*>Reset crop/);
   });
 
-  it('offers the mask as a radio group and the flips as toggles', () => {
+  it('offers Crop to shape as a radio group and the flips as toggles', () => {
     const html = view(photo({ mask: { preset: 'roundRect', adj: [['adj', 25_000]] }, flipV: true }));
     expect(html).toContain('role="radiogroup"');
     const radios = inputs(html).filter((i) => i.includes('type="radio"'));
     expect(radios).toHaveLength(3);
     expect(radios[2]).toContain('checked');
-    expect(html).toContain('Corner size');
     expect(html).toMatch(/aria-pressed="false"[^>]*>Flip horizontal/);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Flip vertical/);
-    expect(view(photo())).not.toContain('Corner size');
     expect(inputs(view(photo())).filter((i) => i.includes('type="radio"'))[0]).toContain('checked');
     // A PowerPoint geometry the editor does not offer checks no choice; any of them replaces it.
     const other = inputs(view(photo({ mask: { preset: 'star5' } }))).filter((i) =>
       i.includes('type="radio"'),
     );
     for (const r of other) expect(r).not.toContain('checked');
+  });
+
+  it('the corner radius has one place: px for a plain picture, a share under a rounded mask, off under another', () => {
+    const field = (o: ImageObject) =>
+      renderToStaticMarkup(
+        createElement(PictureCornerField, { o, disabled: false, onRadius: noop, onMask: noop }),
+      );
+    const plain = field(photo());
+    expect(plain).toContain('<span>Corner radius</span>');
+    expect(plain).toContain('>px<');
+    expect(plain).not.toContain('disabled');
+    const round = field(photo({ mask: { preset: 'roundRect', adj: [['adj', 25_000]] } }));
+    expect(round).toContain('<span>Corner radius</span>');
+    expect(round).toContain('value="25"');
+    const star = field(photo({ mask: { preset: 'star5' } }));
+    expect(star).toContain('disabled=""');
+    expect(star).toContain('has its own corners');
   });
 
   it('offers Keep proportions for a stretched picture out of its proportions', () => {

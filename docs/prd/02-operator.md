@@ -5,13 +5,13 @@ operator's monitor; the outputs are separate windows on the other displays.
 
 ## Layout
 
-| Region       | Content                                                                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Top bar      | Live playlist name, hub connection state, WAN state, service cache state, per-output health dots, clock, Launch outputs button                                     |
-| Left column  | The live playlist: presentations and media in order, the live item highlighted                                                                                     |
-| Centre       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide marked                         |
-| Right column | Program view: a live thumbnail of each output; below it stage tools: messages and timers                                                                           |
-| Bottom bar   | Layer state chips (Background, Slide, Lower third, Props, Media) each showing live content and a clear button; audio meters and the playing media's remaining time |
+| Region       | Content                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Top bar      | Warnings, clock with ON AIR / Not live, End service, Launch, the Audience and Stage lamps (each lists its screens)                         |
+| Left column  | The live playlist: presentations and media in order, the live item highlighted                                                             |
+| Centre       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide marked |
+| Right column | Program view: a live picture of each screen; below it stage tools: message, timers, banner and notes                                       |
+| Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Blank slide, Clear all                            |
 
 The operator view never renders with WebGPU. Slide thumbnails are CSS renders of slide
 data at small sizes. Program thumbnails are video streamed from the outputs
@@ -25,7 +25,7 @@ data at small sizes. Program thumbnails are video streamed from the outputs
   the library search, remove.
 - "Go live" on a playlist makes it the live playlist: the hub freezes its asset and font
   manifest, builds the service cache manifest, and every connected output and the operator
-  prefetch it. The top bar shows caching progress and turns green at 100 %. Adding new items,
+  prefetch it. The foot of the page shows "Media ready N%" until every screen has every file. Adding new items,
   presentations, media, or fonts requires "End service" and "Go live" again; remote/edit
   sessions see the live playlist as read-only. Inside the closed manifest, the booth operator
   may skip/unskip items, adjust song section order (`sections`) and skipped slides
@@ -50,14 +50,14 @@ data at small sizes. Program thumbnails are video streamed from the outputs
 | Next presentation     | Page Down                                                 | First slide of the next item                                                                                                                                                  |
 | Previous presentation | Page Up                                                   | First slide of the previous item                                                                                                                                              |
 | Section jump          | Click a section label                                     | First slide of that section in the presentation shown in the centre column (which may not be the live one); Stream Deck and MIDI section actions act on the live presentation |
-| Clear slide           | F1, Escape                                                | Clears the Slide layer; background keeps playing. While a dialog is open (Diagnostics, a confirmation), Escape only closes it and F1 does nothing (see Dialogs below)         |
+| Blank slide           | F1, Escape                                                | Clears the Slide layer; background keeps playing. While a dialog is open (Diagnostics, a confirmation), Escape only closes it and F1 does nothing (see Dialogs below)         |
 | Clear all to black    | F2 (press twice within 2 s, or hold for 1 s)              | Every layer black on every output. Confirmed by the double press, or by holding the key or the Clear all button for one second, to avoid accidents                            |
-| Clear lower third     | F3                                                        | Clears the Lower third layer only                                                                                                                                             |
+| Clear banner          | F3                                                        | Clears the banner only (the Lower third layer)                                                                                                                                |
 | Clear props           | F4                                                        | Clears Props                                                                                                                                                                  |
 | Logo                  | F5                                                        | Shows the venue logo look on audience outputs                                                                                                                                 |
 | Play or pause media   | F8                                                        | For the live media item                                                                                                                                                       |
 | Restart media         | Shift+F8                                                  |                                                                                                                                                                               |
-| Launch outputs        | Ctrl+Shift+L                                              | See Outputs                                                                                                                                                                   |
+| Launch screens        | Ctrl+Shift+L                                              | See [prd/04](04-outputs-and-looks.md)                                                                                                                                         |
 
 Keys are handled on keydown with no debounce. Keys act only when the operator window is
 focused and no dialog is open; Stream Deck and MIDI act regardless of focus and of dialogs
@@ -68,8 +68,8 @@ Page Up and Page Down, F1 to F8, Ctrl+Shift+L, the digits), whoever opened the d
 or Enter presses the dialog's own focused button (Space on End service's confirmation ends
 the service), Tab and Shift+Tab move only between the dialog's own controls, and Escape
 closes it. Dialogs that can open during a service: Diagnostics, End service's confirmation,
-and, without the operator doing anything, "Place outputs
-on screens", "The hub is back with a different service", "The hub is back", "Go live without
+and, without the operator doing anything, "Choose the display
+for each screen", "The hub is back with a different service", "The hub is back", "Go live without
 the hub?" and "Could not go live". Close the dialog to use the keys again; the Stream Deck
 and MIDI keep working meanwhile.
 
@@ -107,7 +107,7 @@ with each layer is in [prd/04](04-outputs-and-looks.md).
 ## Stage tools
 
 - Message: a text field and Send; the message appears on the stage screen until Dismiss
-  or an optional timeout (30 s, 1 min, 5 min). Last five messages are reusable with one click.
+  or an optional timeout (30 s, 1 min, 5 min). The same words sent again replace the message that is up. Last five messages are reusable with one click.
 - Timers: a countdown to a time of day (service start), and an elapsed timer started by
   the operator or automatically by a playlist timer item (for example when the sermon
   presentation goes live). Timers appear on the stage screen and, for the countdown to
@@ -117,19 +117,23 @@ with each layer is in [prd/04](04-outputs-and-looks.md).
 ## Health and recovery
 
 - Each output reports once per second: connected, armed cue, live cue, frames presented,
-  frames missed, long tasks, cache state, GPU device lost. The top bar shows one dot per
-  output; hovering shows the numbers.
-- "Relaunch outputs" (button and Ctrl+Shift+R) closes and reopens every output window
+  frames missed, long tasks, cache state, GPU device lost. The Audience and Stage lamps at the top are
+  green when every screen of the group works, amber when one needs a look and a red ring when none is
+  open; a click lists the screens with their dots, and hovering one shows the numbers.
+- Launch opens the screens that are not open yet and leaves the open ones as they are.
+  Relaunch (button and Ctrl+Shift+R) closes and reopens every output window
   on its remembered screen and re-arms the live and next cues. Outputs hold their last
   good frame while being replaced where possible.
-- Hub disconnected: the top bar turns amber, the operator keeps working from the service
+- Hub disconnected: the top bar says so in amber, the operator keeps working from the service
   cache, and outputs follow the operator through the fallback bus
   ([prd/08](08-reliability.md)). Reconnect is automatic and silent.
 
 ## Program view
 
 A live thumbnail per output, 10 frames per second, with the output's name and health. It
-shows pixels from the output, not a reconstruction.
+shows pixels from the output, not a reconstruction. While this PC runs the service without the hub no
+pictures come: the pane says so and draws what each connected screen should be showing. A click on a small
+one shows it large.
 
 ## Acceptance
 

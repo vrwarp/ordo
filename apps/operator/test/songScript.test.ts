@@ -2,7 +2,7 @@
  * The Lyric Script (songScript.ts, SongReflowEditor.tsx; design/15 "Lyric Script"): each slide's field shows
  * its lyric object's own text and writes it back through `editText`, so typing never writes the automatic
  * numbers into the text again and again ('1. 1. Amazing grace') and bold and italic stay on their letters.
- * Every split (Split at Cursor and Alt+Enter, Auto-Split, '---' and Enter) cuts that same raw text through
+ * Every split (Split at cursor and Alt+Enter, Auto-split, '---' and Enter) cuts that same raw text through
  * the domain's slide split, so both halves keep their runs and paragraph styles.
  */
 import { DEFAULT_THEME, firstText, type Presentation, type Slide, type TextObject } from '@ordo/domain';
@@ -143,7 +143,7 @@ describe('the Lyric Script field', () => {
   });
 });
 
-describe('Split at Cursor and Alt+Enter (caretPieces)', () => {
+describe('Split at cursor and Alt+Enter (caretPieces)', () => {
   it('cuts at the caret, without the line break at the cut', () => {
     expect(caretPieces(LYRIC, 14)).toEqual([
       [0, 13],
@@ -211,7 +211,7 @@ describe('Split at Cursor and Alt+Enter (caretPieces)', () => {
   });
 });
 
-describe('Auto-Split (2 lines) and the stream tag', () => {
+describe('Auto-split (2 lines) and the stream tag', () => {
   const FOUR = 'One\nTwo\n\nThree\nFour\nFive';
 
   it('counts and groups the raw lines that hold words', () => {
@@ -283,7 +283,7 @@ describe('the domain slide split (splitSlidePieces)', () => {
       bottomThirdText: 'Amazing grace',
       audio: { mediaId: 'snd1', start: 'auto' },
     } as Slide;
-    // Alt+Enter at the line break, Auto-Split and 'Split lyrics': each makes the next slides the same way.
+    // Alt+Enter at the line break, Auto-split and 'Split lyrics': each makes the next slides the same way.
     for (const out of [
       splitScript(song(cued), 's1', (t) => caretPieces(t, 13), DEFAULT_THEME).p,
       splitScript(song(cued), 's1', twoLinePieces, DEFAULT_THEME).p,

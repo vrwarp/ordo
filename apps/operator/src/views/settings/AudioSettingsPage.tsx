@@ -1,14 +1,19 @@
 import { type AudioDevice, listAudioOutputs, PreviewPlayer, unlockDeviceLabels } from '@ordo/audio';
-import { newId } from '@ordo/domain';
+import { type AudioPair, newId } from '@ordo/domain';
 import { useEffect, useState } from 'react';
-import { NumberField, Select } from '../../components/fields.tsx';
-import { MUTE_DB } from '../../services/controller.ts';
+import { Field, NumberField, Select } from '../../components/fields.tsx';
+import { Icon } from '../../components/Icons.tsx';
+import { isMuted, MUTE_DB } from '../../services/controller.ts';
+import { useLive } from '../../state/live.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { SaveBar, useSettingsDraft } from './useSettingsDraft.tsx';
 
-/** Audio devices, named stereo pairs, default pair and master (prd/06). Channels are 0-based in data, 1-based here. */
+const SECTION = { gap: 12, padding: '18px 0 20px' } as const;
+
+/** Speakers, stereo pairs, the default pair and the volume (prd/06). Channels are 0-based in data, 1-based here. */
 export function AudioSettingsPage() {
   const { draft, setDraft, save, revert, saving, dirty } = useSettingsDraft('audio');
+  const live = useLive((s) => s.state.mode === 'live');
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [busy, setBusy] = useState(false);
   const refresh = async (probe = false) => {
@@ -25,29 +30,66 @@ export function AudioSettingsPage() {
   useEffect(() => {
     void refresh();
   }, []);
-  const house = devices.find((d) => d.deviceId === draft.houseDeviceId);
-  const channels = house?.channels ?? 2;
-  const devOptions = [
-    { value: '', label: 'System default' },
-    ...devices.map((d) => ({
-      value: d.deviceId,
-      label: `${d.label || 'Unnamed device'}${d.channels ? ` (${d.channels} ch)` : ''}`,
-    })),
-  ];
-  const pickDevice = (which: 'house' | 'preview', id: string) => {
-    const d = devices.find((x) => x.deviceId === id);
-    // Device ids differ per origin: always store the label so outputs can match by label.
-    if (which === 'house')
-      setDraft({ ...draft, houseDeviceId: id || undefined, houseDeviceLabel: d?.label || undefined });
-    else setDraft({ ...draft, previewDeviceId: id || undefined, previewDeviceLabel: d?.label || undefined });
+  const channels = devices.find((d) => d.deviceId === draft.houseDeviceId)?.channels ?? 2;
+  const speakers = (which: 'house' | 'preview') => {
+    const id = which === 'house' ? draft.houseDeviceId : draft.previewDeviceId;
+    const label = which === 'house' ? draft.houseDeviceLabel : draft.previewDeviceLabel;
+    const blocked = which === 'house' && live ? 'Not while a service is running' : undefined;
+    const pick = (next: string) => {
+      const d = devices.find((x) => x.deviceId === next);
+      // Device ids differ per origin: the label is stored too, so the screens can match by it.
+      setDraft(
+        which === 'house'
+          ? { ...draft, houseDeviceId: next || undefined, houseDeviceLabel: d?.label || undefined }
+          : { ...draft, previewDeviceId: next || undefined, previewDeviceLabel: d?.label || undefined },
+      );
+    };
+    return (
+      <Field
+        group
+        label={which === 'house' ? 'Main speakers' : 'Preview speakers'}
+        hint={
+          which === 'house'
+            ? 'For the sound of the service, from the screen that plays the sound.'
+            : 'For listening to a file on this computer; the room does not hear it.'
+        }
+      >
+        <div className="row">
+          <Select
+            ariaLabel={which === 'house' ? 'Main speakers' : 'Preview speakers'}
+            style={{ flex: 1, minWidth: 0 }}
+            value={id ?? ''}
+            options={[
+              { value: '', label: 'System default' },
+              ...devices.map((d) => ({
+                value: d.deviceId,
+                label: `${d.label || 'Unnamed device'}${d.channels ? ` (${d.channels} channels)` : ''}`,
+              })),
+              ...(id && !devices.some((d) => d.deviceId === id)
+                ? [{ value: id, label: `${label ?? 'The saved device'} (not found here)` }]
+                : []),
+            ]}
+            onChange={pick}
+          />
+          <button
+            type="button"
+            disabled={!!blocked}
+            title={blocked ?? 'Play a tone'}
+            aria-label={which === 'house' ? 'Test main speakers' : 'Test preview speakers'}
+            onClick={() => void playTone(id)}
+          >
+            Test
+          </button>
+        </div>
+      </Field>
+    );
   };
   const chOptions = Array.from(
     { length: Math.max(channels, 2, ...draft.pairs.flatMap((p) => [p.left + 1, p.right + 1])) },
-    (_, i) => ({
-      value: String(i),
-      label: `Ch ${i + 1}`,
-    }),
+    (_, i) => ({ value: String(i), label: `Channel ${i + 1}` }),
   );
+  const setPair = (id: string, patch: Partial<AudioPair>) =>
+    setDraft({ ...draft, pairs: draft.pairs.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
   return (
     <div className="col" style={{ gap: 12 }}>
       <h2>Audio</h2>
@@ -56,51 +98,23 @@ export function AudioSettingsPage() {
           type="button"
           onClick={async () => {
             if (await unlockDeviceLabels()) await refresh(true);
-            else toast('Chrome did not grant microphone permission; device names stay hidden.', 'warn');
+            else toast('The browser did not allow the microphone, so the names stay hidden.', 'warn');
           }}
         >
-          Show device names
+          Show device names…
         </button>
         <button type="button" disabled={busy} onClick={() => void refresh(true)}>
-          Refresh and count channels
+          Look for devices again
         </button>
+        <span className="muted small">
+          Browsers show the names only to pages that may use the microphone.
+        </span>
       </div>
-      <div className="card col">
-        <Select
-          label="House output device (audio master output plays here)"
-          value={draft.houseDeviceId ?? ''}
-          options={devOptions}
-          onChange={(v) => pickDevice('house', v)}
-        />
-        {draft.houseDeviceLabel && !house && (
-          <span className="muted small">Saved device: {draft.houseDeviceLabel}</span>
-        )}
-        <Select
-          label="Preview device (operator audition; never the house pairs)"
-          value={draft.previewDeviceId ?? ''}
-          options={devOptions}
-          onChange={(v) => pickDevice('preview', v)}
-        />
-        <div className="row">
-          <button
-            type="button"
-            className="small"
-            onClick={async () => {
-              const p = new PreviewPlayer(draft.previewDeviceId);
-              const url = testToneUrl();
-              try {
-                await p.play(url, -12);
-                setTimeout(() => p.stop(), 1200);
-              } catch (e) {
-                toast(errorText(e), 'error');
-              }
-            }}
-          >
-            Test preview device
-          </button>
-        </div>
+      <div className="prop-section col" style={{ ...SECTION, maxWidth: 560 }}>
+        {speakers('house')}
+        {speakers('preview')}
       </div>
-      <div className="card col">
+      <div className="prop-section col" style={SECTION}>
         <h4>Stereo pairs</h4>
         <table className="list">
           <thead>
@@ -113,66 +127,63 @@ export function AudioSettingsPage() {
             </tr>
           </thead>
           <tbody>
-            {draft.pairs.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  <input
-                    value={p.name}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        pairs: draft.pairs.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)),
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <Select
-                    value={String(p.left)}
-                    options={chOptions}
-                    onChange={(v) =>
-                      setDraft({
-                        ...draft,
-                        pairs: draft.pairs.map((x) => (x.id === p.id ? { ...x, left: Number(v) } : x)),
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <Select
-                    value={String(p.right)}
-                    options={chOptions}
-                    onChange={(v) =>
-                      setDraft({
-                        ...draft,
-                        pairs: draft.pairs.map((x) => (x.id === p.id ? { ...x, right: Number(v) } : x)),
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <input
-                    type="radio"
-                    checked={draft.defaultPairId === p.id}
-                    onChange={() => setDraft({ ...draft, defaultPairId: p.id })}
-                  />
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="small ghost"
-                    onClick={() => setDraft({ ...draft, pairs: draft.pairs.filter((x) => x.id !== p.id) })}
-                  >
-                    ✕
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {draft.pairs.map((p) => {
+              const isDefault = draft.defaultPairId === p.id;
+              return (
+                <tr key={p.id}>
+                  <td>
+                    <input
+                      aria-label="Name"
+                      value={p.name}
+                      onChange={(e) => setPair(p.id, { name: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <Select
+                      ariaLabel={`${p.name}: left`}
+                      value={String(p.left)}
+                      options={chOptions}
+                      onChange={(v) => setPair(p.id, { left: Number(v) })}
+                    />
+                  </td>
+                  <td>
+                    <Select
+                      ariaLabel={`${p.name}: right`}
+                      value={String(p.right)}
+                      options={chOptions}
+                      onChange={(v) => setPair(p.id, { right: Number(v) })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="radio"
+                      name="default-pair"
+                      aria-label={`${p.name} is the default`}
+                      checked={isDefault}
+                      onChange={() => setDraft({ ...draft, defaultPairId: p.id })}
+                    />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="small ghost"
+                      disabled={isDefault}
+                      title={isDefault ? 'Make another pair the default first' : 'Remove'}
+                      aria-label={`Remove ${p.name}`}
+                      onClick={() => setDraft({ ...draft, pairs: draft.pairs.filter((x) => x.id !== p.id) })}
+                    >
+                      <Icon name="close" size={12} />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         <button
           type="button"
           className="small"
+          style={{ alignSelf: 'flex-start' }}
           onClick={() => {
             const n = draft.pairs.length;
             setDraft({
@@ -181,27 +192,39 @@ export function AudioSettingsPage() {
             });
           }}
         >
-          + Pair
+          <Icon name="plus" size={11} />
+          Pair
         </button>
       </div>
-      <div className="card col">
+      <div className="prop-section col" style={SECTION}>
         <NumberField
-          label="Master (dB)"
-          value={draft.masterDb <= MUTE_DB + 1 ? MUTE_DB : draft.masterDb}
+          label="Master volume"
+          value={isMuted(draft.masterDb) ? MUTE_DB : draft.masterDb}
           min={MUTE_DB}
           max={12}
           onChange={(masterDb) => setDraft({ ...draft, masterDb })}
-          suffix={draft.masterDb <= MUTE_DB + 1 ? 'muted' : 'dB'}
+          suffix={isMuted(draft.masterDb) ? 'muted' : 'dB'}
         />
-        <span className="muted small">Master gain and mute are also in the operator view's bottom bar.</span>
+        <span className="muted small">Also on Live, at the bottom.</span>
       </div>
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
     </div>
   );
 }
 
+/** A second of a quiet tone on one device. */
+async function playTone(deviceId: string | undefined): Promise<void> {
+  const p = new PreviewPlayer(deviceId);
+  try {
+    await p.play(testToneUrl(), -12);
+    setTimeout(() => p.stop(), 1200);
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
+}
+
 let toneUrl: string | undefined;
-/** A 1 s 440 Hz WAV for testing the preview device. */
+/** A 1 s 440 Hz WAV for testing the speakers. */
 function testToneUrl(): string {
   if (toneUrl) return toneUrl;
   const rate = 44100;

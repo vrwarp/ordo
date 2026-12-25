@@ -19,6 +19,8 @@ import { SlideSoundPanel, VideoPanel } from '../src/views/editor/MediaPanels.tsx
 import {
   addVideo,
   defaultPlay,
+  endChoices,
+  loops,
   makePlaying,
   newVideo,
   patchSlideSound,
@@ -32,6 +34,22 @@ import {
 } from '../src/views/editor/mediaOps.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { getSlide, newImage, updateObject, updateSlide } from '../src/views/editor/ops.ts';
+
+describe('how a clip plays, the same words for the panel and the menu', () => {
+  it('a clip loops by its own choice, else as its file does', () => {
+    expect(loops({}, { loop: true })).toBe(true);
+    expect(loops({}, undefined)).toBe(false);
+    expect(loops({ loop: false }, { loop: true })).toBe(false);
+    expect(loops({ loop: true }, { loop: false })).toBe(true);
+  });
+
+  it('the end that rewinds says whether the poster stays', () => {
+    const rewind = (hide: boolean) =>
+      endChoices({ ...defaultPlay('m'), ...(hide ? { showWhenStopped: false } : {}) })[1]!.label;
+    expect(rewind(false)).toBe('Rewind to the poster');
+    expect(rewind(true)).toBe('Rewind and hide the video');
+  });
+});
 
 // ---- fixtures ----
 
@@ -277,8 +295,8 @@ describe('media pickers take their kinds only (design/27 §11 item 6)', () => {
     expect(fileKind({ name: 'deck.pptx', type: '' })).toBeUndefined();
     const files = [{ name: 'a.png' }, { name: 'b.mp4' }, { name: 'c.mp3' }];
     expect(filesForKinds(files, ['image'])).toEqual({ ok: [files[0]], rejected: [files[1], files[2]] });
-    expect(kindsText(['image'])).toBe('images');
-    expect(kindsText(['video', 'image'])).toBe('videos or images');
+    expect(kindsText(['image'])).toBe('pictures');
+    expect(kindsText(['video', 'image'])).toBe('videos or pictures');
     expect(kindsText(['audio'])).toBe('sounds');
   });
 });
@@ -291,10 +309,10 @@ describe('VideoPanel', () => {
 
   it('shows the options of a playing object', () => {
     const out = html(createElement(VideoPanel, { o, slide: s, media: lookup, readOnly: false }));
-    expect(out).toContain('<h4');
+    expect(out).toContain('aria-label="Video"');
     expect(out).toContain('Welcome clip');
     for (const text of [
-      'Replace video',
+      'Replace video…',
       'Start',
       'Automatically',
       'On click (F8)',
@@ -303,7 +321,7 @@ describe('VideoPanel', () => {
       'Hold the last frame',
       'Rewind to the poster',
       'Go to the next slide',
-      'Volume (dB)',
+      'Volume',
       'Mute',
       'Hide while not playing',
       'Use poster only',
@@ -382,8 +400,8 @@ describe('SlideSoundPanel', () => {
     const out = html(createElement(SlideSoundPanel, { slide: slide('s1'), media: lookup, readOnly: false }));
     expect(out).toContain('Sound');
     expect(out).toContain('None');
-    expect(out).toContain('>Choose</button>');
-    expect(out).not.toContain('Plays across');
+    expect(out).toContain('>Choose…</button>');
+    expect(out).not.toContain('Keep playing for');
   });
 
   it('shows the options of a slide sound', () => {
@@ -391,13 +409,13 @@ describe('SlideSoundPanel', () => {
     const out = html(createElement(SlideSoundPanel, { slide: s, media: lookup, readOnly: false }));
     for (const text of [
       'Walk-in music',
-      '>Replace</button>',
+      '>Replace…</button>',
       '>Remove</button>',
       'Start',
       'Loop',
-      'Volume (dB)',
+      'Volume',
       'Mute',
-      'Plays across (slides)',
+      'Keep playing for (slides)',
       'playlist audio that is playing stops',
     ])
       expect(out).toContain(text);
@@ -434,11 +452,11 @@ describe('the editor panels with the stores', () => {
     expect(out).toContain('Replace video');
     const pic = getSlide(p, 's1')!.objects[1]!;
     const still = html(createElement(ObjectPanel, { o: pic, readOnly: false }));
-    expect(still).toContain('<b class="grow">Image</b>');
+    expect(still).toContain('<b class="grow">Picture</b>');
     expect(still).not.toContain('Replace video');
     // A locked picture (a SmartArt picture, the art): move, resize, delete and z-order only. With KIND_RULES_ON
     // off (injected; 0.16.0 ships it on) as 0.15.0: its sections shown disabled.
-    const replace = (markup: string) => /<button[^>]*>Replace<\/button>/.exec(markup)?.[0] ?? '';
+    const replace = (markup: string) => /<button[^>]*>Replace…<\/button>/.exec(markup)?.[0] ?? '';
     expect(replace(still)).not.toContain('disabled');
     const locked = html(
       createElement(
@@ -462,15 +480,15 @@ describe('the editor panels with the stores', () => {
     const { SlidePanel } = await import('../src/views/editor/SlidePanel.tsx');
     const out = html(createElement(SlidePanel, { slide: getSlide(p, 's1')!, p, readOnly: false }));
     expect(out).toContain('Walk-in music');
-    expect(out).toContain('Plays across (slides)');
+    expect(out).toContain('Keep playing for (slides)');
   });
 
-  it("EditorView: '+ Video' next to '+ Image'", async () => {
+  it("EditorView: '+ Video' next to '+ Picture'", async () => {
     seed(useEditor, { id: p.id, draft: p, base: p, slideId: 's1', objectId: undefined });
     const { EditorView } = await import('../src/views/editor/EditorView.tsx');
     const out = html(createElement(EditorView, { id: p.id }));
     expect(out).toMatch(
-      /\+ Image<\/button><button type="button"[^>]*title="Add a video that plays in the slide">\+ Video<\/button>/,
+      /\+ Picture<\/button><button type="button"[^>]*title="Add a video that plays in the slide">\+ Video<\/button>/,
     );
   });
 

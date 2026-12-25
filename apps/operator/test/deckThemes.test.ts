@@ -310,10 +310,10 @@ describe('the Theme row of the colour picker', () => {
     });
     expect(html).toContain('aria-label="Theme"');
     expect(html).toContain('aria-label="Theme dark 1"');
-    expect(html).not.toContain('Deck colour #104020');
+    expect(html).not.toContain('Deck color #104020');
     const booth = popover({ presentation: p });
     expect(booth).not.toContain('aria-label="Theme"');
-    expect(booth).toContain('Deck colour #104020');
-    expect(booth).toContain('Deck &amp; Theme Swatches');
+    expect(booth).toContain('Deck color #104020');
+    expect(booth).toContain('Deck and theme colors');
   });
 });

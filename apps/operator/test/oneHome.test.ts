@@ -7,8 +7,8 @@
  * Complete: every control (input, select, textarea, button) is inside a `data-field` home or a `data-action`
  * (a one-shot command that computes a new value from a rule or a preset and shows no stored value: a group
  * header, Align to slide, a screen placement preset, Reset crop, Replace…). Derived views keep their own name:
- * the Bold toggle is `style.bold` (weight 400/700) beside Advanced's exact `style.fontWeight` (spec EO-2b keeps
- * both). A table's and a chart's insides (track ed2's) are one home each (`table`, `chart`).
+ * the Bold toggle is `style.bold` (weight 400/700) beside 'Font weight' (`style.fontWeight`, under 'More text
+ * formatting'). A table's and a chart's insides (track ed2's) are one home each (`table`, `chart`).
  */
 import { Presentation, type SlideObject } from '@ordo/domain';
 import { m9Table } from '@ordo/domain/m9.test-util.ts';

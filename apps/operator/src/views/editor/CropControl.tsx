@@ -1,4 +1,3 @@
-import { useFieldTag } from '../../components/fieldTag.ts';
 import { fileUrl } from '@ordo/client';
 import type { ImageCrop, ImageObject, Media, SlideObject } from '@ordo/domain';
 import type Konva from 'konva';
@@ -6,6 +5,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Group, Rect, Shape } from 'react-konva';
 import { create } from 'zustand';
 import { NumberField } from '../../components/fields.tsx';
+import { useFieldTag } from '../../components/fieldTag.ts';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -29,15 +29,15 @@ import { useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { writeObject } from './objectWrite.ts';
 import { CropToShapeButton } from './editorParts.tsx';
+import { SliderField } from './SliderField.tsx';
 import { coverCrop, type PictureFlip, type PictureMask, ROUND_ADJ_MAX, roundCorner } from './ops/pictures.ts';
 
 /**
  * Cropping a picture (design/27 §11 item 6; M4 item D): numeric first, then handles on the canvas.
  *
- * `CropControl` (Object panel, image section): the four crop shares as percentages (Left, Top, Right,
- * Bottom, the sides as seen on the slide; negative pads transparent), 'Reset crop', and 'Crop on the slide',
- * which turns the canvas handles on (`useCropMode`); also the mask (None, Ellipse, Rounded with its corner
- * size) and Flip horizontal / vertical. A picture stretched out of its proportions offers 'Keep proportions'
+ * `CropControl` (Object panel, picture section): the four crop shares as percentages (Left, Right, Top,
+ * Bottom, the sides as seen on the slide; negative pads transparent), 'Reset crop', and 'Crop', which turns
+ * the canvas handles on (`useCropMode`); also the mask (Crop to shape) and Flip horizontal / vertical. A picture stretched out of its proportions offers 'Keep proportions'
  * (a cover crop to its box, centred where it is). Each applies `cropPicture`, `maskPicture`, `flipPicture`
  * (actions.ts), one undo step (the crop fields coalesce per object).
  *
@@ -55,8 +55,8 @@ export function CropControl(props: { o: ImageObject; readOnly: boolean }) {
   const { o } = props;
   const media = useLibrary((s) => s.data.media.find((m) => m.id === o.mediaId));
   const cropping = useCropMode((s) => s.objectId === o.id);
-  // Track S (§3.2): Crop to shape (any closed preset) replaces the two-mask choice, and the flips live in
-  // Arrange (Position and size), so this control shows neither.
+  // Track S (§3.2): any closed preset instead of the two-mask choice (not for a video, which is played in a
+  // box, an ellipse or a rounded box only: renderer scene.ts), and the flips live in Position and size.
   const shapes = useEditorTools().shapes;
   const off = props.readOnly || !!o.locked;
   return (
@@ -95,8 +95,8 @@ const SIDES: { side: Side; label: string }[] = [
 type MaskChoice = 'none' | 'ellipse' | 'roundRect';
 const MASKS: { value: MaskChoice; label: string }[] = [
   { value: 'none', label: 'None' },
-  { value: 'ellipse', label: 'Ellipse' },
-  { value: 'roundRect', label: 'Rounded' },
+  { value: 'ellipse', label: 'Oval' },
+  { value: 'roundRect', label: 'Rounded rectangle' },
 ];
 
 const FIELDSET = { gap: 6, border: 0, margin: 0, padding: 0 } as const;
@@ -117,9 +117,9 @@ export function CropControlView(props: {
   onMask: (mask: PictureMask | undefined) => void;
   onFlip: (flip: PictureFlip) => void;
   onCropMode: (on: boolean) => void;
-  /** Track S: Crop to shape in place of the Mask choice (the corner size of a rounded mask stays). */
+  /** Track S: every closed preset, in place of the two-mask choice. */
   cropToShape?: ReactNode;
-  /** Track S: the flips are in Arrange, not here. */
+  /** Track S: the flips are in Position and size, not here. */
   flipsElsewhere?: boolean;
 }) {
   const { o, size } = props;
@@ -134,7 +134,6 @@ export function CropControlView(props: {
     : preset === 'ellipse' || preset === 'roundRect'
       ? preset
       : undefined;
-  const corner = roundCorner(o);
   const proportions = size?.width && size.height ? coverCrop(o, size) : undefined;
   // ed1 EO-2: inside the options panel each control names what it writes (or that it is a command).
   const tag = useFieldTag();
@@ -144,7 +143,11 @@ export function CropControlView(props: {
         <legend className="small" style={LEGEND}>
           Crop
         </legend>
-        <div className="grid2" data-field={tag('crop')}>
+        <div
+          className="grid2"
+          data-field={tag('crop')}
+          title="How much is cut from each side, as seen on the slide. A negative share leaves that side empty."
+        >
           {SIDES.map(({ side, label }) => (
             <NumberField
               key={side}
@@ -160,9 +163,6 @@ export function CropControlView(props: {
             />
           ))}
         </div>
-        <span className="muted small">
-          How much is cut from each side, as seen on the slide. A negative share leaves that side empty.
-        </span>
         <div className="row wrap" data-action={tag('crop-reset-or-on-slide')}>
           <button
             type="button"
@@ -176,10 +176,11 @@ export function CropControlView(props: {
             type="button"
             className={props.cropping ? 'small on' : 'small'}
             aria-pressed={props.cropping}
+            title="Crop on the slide, with the mouse, a finger or the arrow keys"
             disabled={off}
             onClick={() => props.onCropMode(!props.cropping)}
           >
-            Crop on the slide
+            Crop
           </button>
         </div>
         {props.cropping && (
@@ -197,13 +198,14 @@ export function CropControlView(props: {
           </div>
         )}
       </fieldset>
-      <fieldset className="col" style={FIELDSET} data-field={tag('mask')}>
-        <legend className="small" style={LEGEND}>
-          Mask
-        </legend>
-        {/* The mask's one home: Crop to shape (track S) or the 0.15.0 radios, and a rounded mask's corner. */}
-        {props.cropToShape ?? (
-          <div className="row wrap" role="radiogroup" aria-label="Mask">
+      {props.cropToShape ? (
+        <div data-field={tag('mask')}>{props.cropToShape}</div>
+      ) : (
+        <fieldset className="col" style={FIELDSET} data-field={tag('mask')}>
+          <legend className="small" style={LEGEND}>
+            Crop to shape
+          </legend>
+          <div className="row wrap" role="radiogroup" aria-label="Crop to shape">
             {MASKS.map((m) => (
               <label key={m.value} className="check">
                 <input
@@ -218,22 +220,8 @@ export function CropControlView(props: {
               </label>
             ))}
           </div>
-        )}
-        {corner !== undefined && (
-          <NumberField
-            label="Corner size"
-            field={tag('mask.adj')}
-            value={pct(corner / 100_000)}
-            min={0}
-            max={(ROUND_ADJ_MAX / 100_000) * 100}
-            step={1}
-            suffix="% of the shorter side"
-            width={70}
-            disabled={off}
-            onChange={(v) => props.onMask({ preset: 'roundRect', adj: [['adj', v * 1000]] })}
-          />
-        )}
-      </fieldset>
+        </fieldset>
+      )}
       {!props.flipsElsewhere && (
         <div className="row wrap" role="group" aria-label="Flip">
           <button
@@ -257,6 +245,73 @@ export function CropControlView(props: {
             Flip vertical
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A picture's corner radius, in the one place whatever cuts the picture: in px for a plain one, as a share of the
+ * shorter side for one cropped to a rounded rectangle; off under any other shape (design/27 §3.1
+ * `ImageObject.mask`), which draws its own corners.
+ */
+export function PictureCornerField(props: {
+  o: ImageObject;
+  disabled: boolean;
+  /** ed1 EO-1: the px radius as a slider and a field, with the slide the picture is on; without it, a field alone. */
+  slider?: { slideId: string };
+  onRadius: (px: number, key?: string) => void;
+  onMask: (mask: PictureMask) => void;
+}) {
+  const { o } = props;
+  const tag = useFieldTag();
+  const corner = roundCorner(o);
+  if (corner !== undefined)
+    return (
+      <NumberField
+        key="share"
+        label="Corner radius"
+        field={tag('mask.adj')}
+        value={pct(corner / 100_000)}
+        min={0}
+        max={(ROUND_ADJ_MAX / 100_000) * 100}
+        step={1}
+        suffix="% of the shorter side"
+        width={70}
+        disabled={props.disabled}
+        onChange={(v) => props.onMask({ preset: 'roundRect', adj: [['adj', v * 1000]] })}
+      />
+    );
+  const shaped = !!(o.mask?.preset || o.mask?.paths?.length || o.mask?.ref);
+  return (
+    <div title={shaped ? 'The picture is cropped to a shape, which has its own corners' : undefined}>
+      {!props.slider ? (
+        <NumberField
+          key="px"
+          label="Corner radius"
+          field={tag('radius')}
+          value={o.radius}
+          min={0}
+          suffix="px"
+          width={70}
+          disabled={props.disabled || shaped}
+          onChange={(v) => props.onRadius(v)}
+        />
+      ) : (
+        <SliderField
+          id={o.id}
+          slideId={props.slider.slideId}
+          label="Corner radius"
+          field={tag('radius')}
+          value={o.radius}
+          min={0}
+          sliderMin={0}
+          sliderMax={200}
+          suffix="px"
+          disabled={props.disabled || shaped}
+          undoKey={`image:${o.id}:radius`}
+          write={props.onRadius}
+        />
       )}
     </div>
   );

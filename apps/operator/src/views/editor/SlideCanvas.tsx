@@ -64,6 +64,7 @@ import {
   type CanvasTextSelection,
   change,
   currentSlide,
+  openChartGrid,
   redo,
   selectCell,
   selectCellRange,
@@ -77,7 +78,7 @@ import {
   useEditor,
 } from './editorStore.ts';
 import { BACKING_FIELD, composing, historyKey, releaseBackingField } from './editorKeys.ts';
-import { barState, shortcutOf, togglePatch } from './FormatBar.tsx';
+import { barState, shortcutOf, togglePatch } from './textFormat.ts';
 import { refocusText, textField } from './formatControls.tsx';
 import {
   armPlainPaste,
@@ -117,7 +118,7 @@ import { useAppMode } from '../../components/appMode.ts';
 import { openContextMenuAt } from '../../components/ContextMenu.tsx';
 import { useSpelling, type Word } from '../../spelling/spelling.ts';
 import { TableCanvasOverlay } from './TableCanvasOverlay.tsx';
-import { markTableKitLoaded, tableKitLoaded } from './tableKitState.ts';
+import { markTableKitLoaded } from './tableKitState.ts';
 import {
   backgroundPress,
   type MarqueeDrag,
@@ -139,6 +140,11 @@ import { noteWholeDraw, wholeSlideKey } from './wholeState.ts';
 
 // B3 WordArt: the editor draws warped text bent (flat while edited), its painter loaded with the drawers.
 registerWordArtLoader();
+
+/** A pane (px) the longest floating bar, a table cell's, may not fit in one row of with every word written out. */
+const NARROW_PANE = 920;
+/** What a selected table has outside its box (TableCanvasOverlay.tsx): the column rail above, "+ Add row" below. */
+const TABLE_RAILS = { top: 16, bottom: 26 };
 
 // ---- image cache (HTMLImageElement per file hash) ----
 const images = new Map<string, HTMLImageElement>();
@@ -237,9 +243,6 @@ function loadTableKit(): Promise<void> {
 /** Every press on the page, on the canvas or elsewhere: a double-click is two on the canvas in a row. */
 const canvasPresses = doublePress();
 
-/** Whether the canvas's table kit has loaded (the editor's inspect hook reports it to the e2e specs). */
-export { tableKitLoaded };
-
 /**
  * A press on table `o`, selected alone, at slide point (x, y): selects the cell under it. Before the table kit
  * has loaded, the press is kept and its cell selected when the kit arrives (the press is never lost). Returns
@@ -296,6 +299,12 @@ function drawnBox(o: SlideObject): Box {
 function cellAt(o: SlideObject, x: number, y: number): number {
   const l = tableLayoutOf(o);
   return l && isTable(o) && tableKit ? tableKit.cellAtPoint(o, l, x, y) : -1;
+}
+
+/** Where a table's selected cell is drawn, in slide px: the floating bar keeps clear of it. */
+function cellBoxOf(o: SlideObject, cell: number | undefined): Box | undefined {
+  const l = cell === undefined ? undefined : tableLayoutOf(o);
+  return l && isTable(o) && cell !== undefined ? tableKit?.cellRect(o, l, cell) : undefined;
 }
 
 /**
@@ -890,6 +899,8 @@ function ObjectNode(props: {
           const idx = pos ? hitTestObjectOffset(o, pos.x / props.scale, pos.y / props.scale) : o.text.length;
           props.onStartInlineEdit?.(o.id, { start: idx, end: idx, caret: idx });
         }
+        // A chart's data, the one thing there is to type into it.
+        if (!props.readOnly && isEditableChart(o) && !props.coarse && props.selected) openChartGrid(o.id);
         // A table's cell: double-click edits it, the caret where the click landed (design/15 "Table editing").
         if (!props.readOnly && isTable(o) && !isLocked(o) && !props.coarse && props.selected) {
           const pos = e.target.getStage()?.getPointerPosition();
@@ -912,7 +923,8 @@ function ObjectNode(props: {
           const cell = pos ? cellAt(o, pos.x / props.scale, pos.y / props.scale) : -1;
           if (cell >= 0) selectCell(o.id, cell);
         }
-        props.onEditText?.();
+        if (!props.readOnly && isEditableChart(o)) openChartGrid(o.id);
+        else props.onEditText?.();
       }}
       onDragStart={(e) => on.dragStart(o, e)}
       onDragMove={(e) => on.dragMove(o, e, props.others)}
@@ -921,6 +933,8 @@ function ObjectNode(props: {
     />
   );
 }
+
+const isEditableChart = (o: SlideObject): boolean => o.type === 'shape' && !!o.chart && !isLocked(o);
 
 /** The inline editor's caret blink (ms per phase). */
 const CARET_BLINK_MS = 530;
@@ -1879,9 +1893,12 @@ export function SlideCanvas(props: {
           pane,
           fbarSize,
           {
-            hasRotateHandle: !lockedSel,
+            hasRotateHandle: !lockedSel && !tableSel,
             avoidInsideTop: !!editingObj || (selected.length === 1 && isTable(selected[0]!)),
+            clearOf:
+              selected.length === 1 ? cellBoxOf(selected[0]!, inlineEditingCell ?? selectedCell) : undefined,
             avoidTopRight: props.avoidTopRight,
+            around: selectedTable ? TABLE_RAILS : undefined,
           },
         )
       : undefined;
@@ -1919,7 +1936,7 @@ export function SlideCanvas(props: {
     }
   };
 
-  // 'Show original' (PptxSlideCard): the PowerPoint picture over the slide, to compare; it takes the pointer.
+  // 'Compare with PowerPoint' (PptxSlideCard): the PowerPoint picture over the slide, to compare; it takes the pointer.
   const originalId = useOriginalOver(slide);
   const original = originalId ? imageFor(stillHash(props.media(originalId))) : undefined;
   const othersFor = useMemo(
@@ -2308,9 +2325,10 @@ export function SlideCanvas(props: {
       {floatingAt && (
         <div
           ref={fbar}
-          className="ed-floating-bar"
+          // In a small pane its words and boxes are a little shorter, so that it still fits in one row (styles.css).
+          className={`ed-floating-bar${pane.w < NARROW_PANE ? ' narrow' : ''}`}
           role="toolbar"
-          aria-label="Contextual format bar"
+          aria-label="Object tools"
           style={{ left: floatingAt.x, top: floatingAt.y }}
         >
           {props.floatingBar}
@@ -2586,7 +2604,7 @@ export function moveToCell(at: TextTarget, back: boolean, grow: boolean): void {
  *   runs, shadows, outlines, and paragraph styles).
  * - This transparent overlay handles pointer hit-testing (click to position caret, drag to select text,
  *   double-click word, triple-click paragraph, Shift+click extend) and forwards keyboard/formatting
- *   through `#ordo-text-editor` so `FormatBar` and `ParagraphStrip` work seamlessly without losing selection.
+ *   through `#ordo-text-editor` so the text controls and the paragraph strip work without losing selection.
  */
 function CanvasTextEditor({
   obj,

@@ -99,8 +99,6 @@ const card = (props: Partial<Parameters<typeof PptxImportCardView>[0]>) =>
     createElement(PptxImportCardView, {
       title: 'Sunday.pptx',
       job: job(),
-      showLog: false,
-      onToggleLog: noop,
       onOpen: noop,
       ...props,
     }),
@@ -130,9 +128,9 @@ describe('the import card', () => {
     expect(t).toContain('1 partly a picture');
     expect(t).toContain('1 picture');
     expect(t).toContain('Partly pictures: what ordo cannot edit');
-    expect(t).toContain('Open presentation');
-    expect(html).toContain('role="progressbar"');
-    expect(html).toContain('aria-valuenow="100"');
+    expect(html).toMatch(/<button[^>]*>Edit<\/button>/);
+    // Done: no bar left standing at 100 %.
+    expect(html).not.toContain('role="progressbar"');
     expect(html).toContain('aria-label="Slides by kind"');
   });
 
@@ -198,7 +196,7 @@ describe('the import card', () => {
     const failed = card({ job: job({ state: 'failed', error: 'The uploaded deck is missing' }) });
     expect(failed).toContain('role="alert"');
     expect(text(failed)).toContain('The uploaded deck is missing');
-    expect(text(failed)).not.toContain('Open presentation');
+    expect(failed).not.toMatch(/>Edit<\/button>/);
     const fb = card({
       fallback: { jobId: 'd1', reason: 'the CPU pool cannot start' },
       fallbackJob: job({ id: 'd1', kind: 'document', state: 'done', result: { presentationId: 'p9' } }),
@@ -206,7 +204,7 @@ describe('the import card', () => {
     expect(text(fb)).toContain(
       'The slides could not be made editable here (the CPU pool cannot start): they are imported as pictures with LibreOffice instead (done).',
     );
-    expect(text(fb)).toContain('Open presentation');
+    expect(fb).toMatch(/>Edit<\/button>/);
   });
 
   it('renders deck text as text', () => {
@@ -249,26 +247,26 @@ describe('the PowerPoint card in the editor', () => {
       pptx: pptx({ class: 'hybrid', pending: true, notes: ['inner shadow left out', 'kerning differs'] }),
     });
     const t = text(html);
-    expect(html).toContain('aria-label="From PowerPoint"');
+    expect(html).toContain('aria-label="PowerPoint options"');
     expect(t).toContain('Partly a picture');
-    expect(t).toContain('LibreOffice is still drawing part of this slide');
+    expect(t).toContain('Part of this slide is still being drawn');
     expect(t).toContain('What was approximated');
     expect(html.match(/<li>/g)).toHaveLength(2);
     expect(t).toContain('kerning differs');
   });
 
-  it("offers 'Show original', drawing the pictures first when there are none", () => {
+  it("offers 'Compare with PowerPoint', drawing the pictures first when there are none", () => {
     const none = slideCard({ id: 's', objects: [], pptx: pptx() });
-    expect(text(none)).toContain('Show original');
+    expect(text(none)).toContain('Compare with PowerPoint');
     expect(toggle(none)).not.toContain('checked');
     expect(toggle(none)).not.toContain('disabled');
-    expect(text(none)).toContain('LibreOffice first draws every slide of the presentation');
+    expect(text(none)).toContain('The hub first draws every slide of the presentation');
     const drawing = slideCard(
       { id: 's', objects: [], pptx: pptx() },
       { on: true, job: { id: 'j', state: 'running', progress: 0.4 } },
     );
     expect(toggle(drawing)).toContain('checked');
-    expect(text(drawing)).toContain('LibreOffice is drawing the PowerPoint pictures (40%).');
+    expect(text(drawing)).toContain('The hub is drawing the PowerPoint pictures (40%).');
     expect(drawing).toContain('role="status"');
     const shown = slideCard({ id: 's', objects: [], pptx: pptx({ refMediaId: 'ref' }) }, { on: true });
     expect(toggle(shown)).toContain('checked');
@@ -305,7 +303,7 @@ describe('the PowerPoint card in the editor', () => {
       { job: { id: 'j', state: 'failed', progress: 0, error: 'soffice timed out' } },
     );
     expect(html).toContain('role="alert"');
-    expect(text(html)).toContain('LibreOffice could not draw the PowerPoint pictures: soffice timed out');
+    expect(text(html)).toContain('The hub could not draw the PowerPoint pictures: soffice timed out');
   });
 });
 
@@ -419,13 +417,13 @@ describe('without LibreOffice on the hub (design/27 M9)', () => {
     const t = text(html);
     expect(t).toContain('Partly drawn');
     expect(t).toContain('Not drawn: a chart, an embedded object.');
-    expect(t).not.toContain('LibreOffice first draws');
+    expect(t).not.toContain('first draws');
     expect(toggle(html)).toContain('disabled');
     expect(t).toContain('Export the deck as PDF from PowerPoint to compare with the original.');
     expect(html).toContain('data-reference-pdf');
     expect(t).toContain("Add PowerPoint's pictures (PDF)…");
     expect(html).toMatch(/<input type="file" accept=".pdf,application\/pdf"/);
-    // A slide that has its picture already: 'Show original' works without LibreOffice, and no PDF is asked.
+    // A slide that has its picture already: 'Compare with PowerPoint' works without LibreOffice, and no PDF is asked.
     const has = slideCard(
       { ...gap, pptx: pptx({ class: 'hybrid', refMediaId: 'ref' }) },
       { caps: LITE, onAddPdf: noop },

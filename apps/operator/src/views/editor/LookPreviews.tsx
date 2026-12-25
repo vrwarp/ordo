@@ -3,8 +3,8 @@ import { type Look, type Media, type Presentation, type Slide, withoutBackdrops 
 import { memo, useEffect, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useMediaLookup } from '../../hooks.ts';
+import { currentLayout } from '../../lib/layout.ts';
 import {
-  LOOK_ROLE,
   lookBackgroundId,
   type OnAirBackground,
   previewLooks,
@@ -86,6 +86,9 @@ function logoOf(id: string, media: (id: string) => Media | undefined): { id: str
 /** SO-5: the instant a look preview's props show (fixed, so a preview's job, and its cache key, stay put). */
 const PROPS_SAMPLE_NOW = Date.UTC(2026, 0, 4, 9, 55, 0);
 
+/** A key look's switch: on, the key color as the screen sends it; off, the words over a made-up camera picture. */
+const KEY_TOGGLE = 'Show key color';
+
 /** One look's rendering of a slide, from the thumbnail worker; composites stream key over simulated camera by default. */
 const LookPreview = memo(function LookPreview(props: {
   look: Look;
@@ -94,13 +97,12 @@ const LookPreview = memo(function LookPreview(props: {
   next?: Slide;
   media: (id: string) => Media | undefined;
   width: number;
-  cameraSim?: boolean;
   onSelectLook?: (lookId: string) => void;
   logoMediaId?: string;
 }) {
   const { look } = props;
   const isKey = isKeyLook(look);
-  const [rawKey, setRawKey] = useState(!props.cameraSim);
+  const [rawKey, setRawKey] = useState(false);
   const job = lookPreviewJob({ ...props, transparentClear: isKey && !rawKey });
   const key = thumbs.keyOf(job);
   const [shown, setShown] = useState<{ key: string; url: string } | undefined>(() => {
@@ -126,22 +128,25 @@ const LookPreview = memo(function LookPreview(props: {
       data-rendered={shown?.key === key ? 'current' : shown ? 'stale' : 'pending'}
       onClick={props.onSelectLook ? () => props.onSelectLook?.(look.id) : undefined}
       onContextMenu={(e) => {
+        // The phone's frame mounts no menu of ours: a long press keeps the browser's.
+        if (currentLayout() === 'compact') return;
         openContextMenu(
           e,
           [
             ...(props.onSelectLook
-              ? [{ label: `Focus ${look.name} on stage`, onSelect: () => props.onSelectLook?.(look.id) }]
+              ? [{ label: `Show ${look.name} large`, onSelect: () => props.onSelectLook?.(look.id) }]
               : []),
             ...(isKey
               ? [
                   {
-                    label: rawKey ? 'Show simulated camera backdrop' : 'Show raw chroma key matte',
+                    label: KEY_TOGGLE,
+                    checked: rawKey,
                     onSelect: () => setRawKey((v) => !v),
                   },
                 ]
               : []),
             { kind: 'separator' },
-            { label: 'Configure looks in Settings…', onSelect: () => navigate('#/settings/looks') },
+            { label: 'Looks in Settings…', onSelect: () => navigate('#/settings/looks') },
           ],
           { ariaLabel: `${look.name} preview actions` },
         );
@@ -149,20 +154,18 @@ const LookPreview = memo(function LookPreview(props: {
     >
       <figcaption className="look-preview-hdr">
         <span className="look-preview-name">{look.name}</span>
-        {isKey ? (
+        {isKey && (
           <button
             type="button"
             className="look-key-badge"
-            title="Toggle simulated camera backdrop vs raw chroma key matte"
+            aria-pressed={rawKey}
             onClick={(e) => {
               e.stopPropagation();
               setRawKey((v) => !v);
             }}
           >
-            {rawKey ? 'Raw key' : 'Camera preview'}
+            {KEY_TOGGLE}
           </button>
-        ) : (
-          <span className="muted small">{LOOK_ROLE[look.kind]}</span>
         )}
       </figcaption>
       <div
@@ -175,16 +178,8 @@ const LookPreview = memo(function LookPreview(props: {
   );
 });
 
-/**
- * Full-size Stage Output Lens preview for Proposal B ("Canvas-First"):
- * Renders a chosen Look (`Main | Lobby | Stream Key | Stage`) at 1280px right on the main editor stage.
- */
-export function SingleLookStagePreview(props: {
-  look: Look;
-  presentation: Presentation;
-  slideId?: string;
-  onBackToCanvas: () => void;
-}) {
+/** The slide as one look draws it, at 1280 px in the place of the canvas; the pills below it lead back. */
+export function SingleLookStagePreview(props: { look: Look; presentation: Presentation; slideId?: string }) {
   const media = useMediaLookup();
   const themes = useLibrary((s) => s.data.themes);
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
@@ -230,29 +225,23 @@ export function SingleLookStagePreview(props: {
 
   return (
     <div className="ed-stage-lens" data-stage-lens={props.look.kind}>
-      <div className="ed-stage-lens-bar">
-        <span className="ed-scope-pill selection">
-          Previewing {props.look.name} · {LOOK_ROLE[props.look.kind]}
-        </span>
-        {isKey && (
+      {isKey && (
+        <div className="ed-stage-lens-bar">
           <button
             type="button"
             className={`small${rawKey ? ' on' : ' ghost'}`}
+            aria-pressed={rawKey}
             onClick={() => setRawKey((v) => !v)}
           >
-            {rawKey ? 'Showing Raw Key Matte' : 'Simulated Camera Feed'}
+            {KEY_TOGGLE}
           </button>
-        )}
-        <button type="button" className="small" onClick={props.onBackToCanvas}>
-          ← Edit on Canvas
-        </button>
-      </div>
+        </div>
+      )}
       <div
         className={`ed-stage-lens-frame${isKey && !rawKey ? ' look-camera-sim' : ''}`}
         style={isKey && !rawKey ? undefined : { background: `rgba(${c.r},${c.g},${c.b},${c.a})` }}
       >
-        {isKey && !rawKey && <div className="look-camera-badge">SIMULATED CAMERA FEED</div>}
-        {shown && <img src={shown.url} alt={`${props.look.name} output preview`} />}
+        {shown && <img src={shown.url} alt={`${props.look.name} preview`} />}
       </div>
     </div>
   );
@@ -266,7 +255,6 @@ export function LookPreviews(props: {
   presentation: Presentation;
   slideId?: string;
   compact?: boolean;
-  cameraSim?: boolean;
   onSelectLook?: (lookId: string) => void;
 }) {
   const looks = useLibrary((s) => s.data.settings.looks);
@@ -289,7 +277,6 @@ export function LookPreviews(props: {
           next={next}
           media={media}
           width={width}
-          cameraSim={props.cameraSim ?? !!props.compact}
           onSelectLook={props.onSelectLook}
           {...(logoMediaId ? { logoMediaId } : {})}
         />

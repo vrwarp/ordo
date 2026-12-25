@@ -27,7 +27,7 @@ import { apiJson } from './pptxlive.ts';
  * - Chart → Column inserts a chart with sample data at the visible centre, selected, the gallery closed, and opens
  *   its data grid at once.
  * - In the grid: a typed value is stored; a table pasted from a spreadsheet at the corner replaces the grid (header
- *   row = series, first column = categories); + Row adds a row; Done closes it.
+ *   row = series, first column = categories); Add row adds a row; Done closes it.
  * - The Object panel's Chart section: Bar keeps the data (type switch), Data labels on; one undo step each.
  * - The slide's picture key (domain `prerenderKey`, the hub's function, of the stored slide) changes with the chart's
  *   data and differs from a charts-off build's key (the picture is made again, never stale); Save and reload give the
@@ -164,7 +164,7 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
     [5, 7, 5],
     [2, 3, null],
   ]);
-  await grid.getByRole('button', { name: '+ Row' }).click();
+  await grid.getByRole('button', { name: 'Add row' }).click();
   await expect.poll(async () => (await chartNow(page))?.categories?.length).toBe(4);
   await grid.getByRole('button', { name: 'Done' }).click();
   await expect(grid).toHaveCount(0);

@@ -199,11 +199,6 @@ html[data-layout="compact"] .compact-more-venue {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-html[data-layout="compact"] .compact-more-demo {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
 html[data-layout="compact"] .compact-wide {
   inline-size: 100%;
   min-block-size: max(44px, 2.75rem);
@@ -359,7 +354,6 @@ html[data-layout="compact"] .compact-tile {
   block-size: 2.5rem;
   border-radius: 4px;
   background: #000 center / cover no-repeat;
-  font-size: 1.125rem;
 }
 html[data-layout="compact"] .compact-live {
   display: inline-flex;
@@ -368,17 +362,6 @@ html[data-layout="compact"] .compact-live {
   color: #fca5a5;
   font-size: 0.875rem;
   font-weight: 600;
-}
-html[data-layout="compact"] .compact-banner {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.75rem 1rem 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid #b91c1c;
-  border-radius: 8px;
-  background: #3b0d0d;
-  color: #fecaca;
 }
 html[data-layout="compact"] .compact-num {
   flex: none;

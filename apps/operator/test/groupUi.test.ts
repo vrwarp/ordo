@@ -27,7 +27,7 @@ const bar = (tools: typeof ON, readOnly = false) =>
       { value: tools },
       createElement(FloatingContextBar, {
         readOnly,
-        drawerOpen: false,
+
         onToggleDrawer: () => {},
       }) as ReactElement,
     ),
@@ -80,7 +80,7 @@ describe('the Group command', () => {
     expect(buttons(bar(ON))).toContain('Take out of group');
     expect(buttons(bar(OFF))).toContain('Ungroup');
     expect(menuLabels(true)).toContain('Select the group (2)');
-    expect(menuLabels(false)).toContain('Select entire group (2)');
+    expect(menuLabels(false)).toContain('Select the group (2)');
   });
   it('a group of one (an imported table): no Take out of group on the bar; off, 0.15.0 Ungroup', async () => {
     // The table cell's bar wrapped to a second row over the table's first row with the extra button
@@ -120,13 +120,13 @@ describe('the group note wording', () => {
   const [, , g1, g2] = objs();
   const pp = (o: SlideObject): SlideObject => ({ ...o, origin: { src: 'pptx', group: 4 } });
   it('Group of N, from PowerPoint only when every member is', () => {
-    expect(note([g1!, g2!], [g1!, g2!], true)).toContain('Group of 2:');
+    expect(note([g1!, g2!], [g1!, g2!], true)).toContain('Group of 2.');
     expect(note([g1!, g2!], [g1!, g2!], true)).not.toContain('PowerPoint');
     expect(note([pp(g1!), pp(g2!)], [pp(g1!), pp(g2!)], true)).toContain('Group of 2 (from PowerPoint)');
   });
   it('a temporary multi-selection keeps N objects selected', () => {
     const [a, b] = objs();
-    expect(note([a!, b!], [b!], true)).toContain('2 objects selected:');
+    expect(note([a!, b!], [b!], true)).toContain('2 objects selected.');
   });
   it('a member alone: Inside a group of N', () => {
     expect(note([g2!], [g1!, g2!], true)).toContain('Inside a group of 2');

@@ -1,6 +1,7 @@
 import type { SlideObject } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Icon } from '../../components/Icons.tsx';
 import { chartGridOpen, closeChartGrid, useEditor } from './editorStore.ts';
 import { ChartDataGrid } from './editorParts.tsx';
 
@@ -190,7 +191,8 @@ export function ChartDataDockHost({
         aria-label={state.collapsed ? 'Show chart data' : 'Hide chart data'}
         onClick={() => collapse(!state.collapsed)}
       >
-        {state.collapsed ? '▴ Chart data' : '▾'}
+        {state.collapsed && 'Chart data '}
+        <Icon name={state.collapsed ? 'arrowUp' : 'chevronDown'} size={12} />
       </button>
       {!state.collapsed && (
         <ChartDataGrid

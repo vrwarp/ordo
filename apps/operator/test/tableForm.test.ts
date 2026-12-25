@@ -60,9 +60,9 @@ afterEach(() => {
   });
 });
 
-/** The size shown between the bar's Size − and Size + buttons. */
+/** The size in the bar's size field. */
 const shownSize = (html: string) =>
-  /aria-label="Decrease font size"[\s\S]*?<span class="mono small"[^>]*>([^<]*)<\/span>/.exec(html)?.[1];
+  /<input\b[^>]*aria-label="Font size in pixels"[^>]*>/.exec(html)?.[0].match(/value="([^"]*)"/)?.[1];
 
 describe("the table bar on an imported table's cell", () => {
   it('shows a stored 600 dpi size as typed sizes are shown (28.08 px as 28), the stored size unchanged', () => {
@@ -71,7 +71,7 @@ describe("the table bar on an imported table's cell", () => {
     selectCell('table', 9); // 'Worship team': the base style, no entry of its own
     seed();
     const html = renderToStaticMarkup(
-      createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} }),
     );
     expect(html).toContain('Row 3, column 4');
     expect(shownSize(html)).toBe('28');

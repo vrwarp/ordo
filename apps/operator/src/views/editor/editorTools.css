@@ -44,6 +44,9 @@
   gap: 8px;
   font-size: 12px;
 }
+.ins-pop:not(.ins-sheet) .ins-panel-head.named {
+  display: none;
+}
 .ins-tiles {
   display: grid;
   grid-template-columns: repeat(4, 96px);
@@ -72,12 +75,9 @@
   flex-direction: column;
   gap: 8px;
 }
-.ins-gallery-title {
-  font-size: 12px;
-  font-weight: 700;
-}
 .ins-shape-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .ins-shape-tile {
@@ -93,6 +93,10 @@
   background: var(--bg);
   color: var(--fg);
   font-size: 11.5px;
+}
+.ins-table,
+.ins-gallery[data-gallery="table"] {
+  width: fit-content;
 }
 .ins-table-grid {
   display: flex;
@@ -164,6 +168,15 @@
 .ed-section-anchor {
   display: contents;
 }
+/* A section of the Object panel as a fieldset, so a locked object (or the live lock) disables every field in it at
+   once; drawn as `.props section` is. */
+.ed-panel-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
 .ed-stage-note {
   position: fixed;
   z-index: 80;
@@ -192,10 +205,6 @@
     width: 44px;
     height: 44px;
   }
-  .ins-shape-tile {
-    min-width: 88px;
-    min-height: 72px;
-  }
 }
 
 /* ---- Track W: WordArt editing (design-editor-tools §3.1): look tiles, Text look, bends ---- */
@@ -208,7 +217,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 2px;
   min-width: 44px;
   min-height: 44px;
@@ -217,13 +226,6 @@
   border: 1px solid var(--line);
   background: #3a3f4a;
   cursor: pointer;
-}
-.look-tiles-gallery .look-tile {
-  width: 120px;
-  height: 64px;
-}
-.look-tiles-row {
-  flex: 1;
 }
 .look-tile.on {
   outline: 2px solid var(--accent);
@@ -235,15 +237,13 @@
 }
 .look-label {
   font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
   color: #e8eaf0;
 }
 .text-look {
   gap: 10px;
-}
-.look-heading {
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--fg2);
 }
 .look-row {
   display: flex;
@@ -259,6 +259,7 @@
   width: 100%;
   gap: 6px;
 }
+/* The one slider of the Text look, the bends and the Effects (views/editor/LookSlider.tsx). */
 .look-slider {
   display: grid;
   grid-template-columns: 84px 1fr 52px;
@@ -275,10 +276,6 @@
   flex-direction: column;
   gap: 6px;
   padding: 6px 0;
-}
-.look-dir.on {
-  background: var(--accent);
-  color: #fff;
 }
 .contrast-hint {
   display: flex;
@@ -298,9 +295,8 @@
   overflow-y: auto;
 }
 .all-bends-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
   color: var(--fg2);
 }
 .all-bends-grid {
@@ -337,8 +333,29 @@
 .bend-pop {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
-  padding: 10px;
+}
+/* The bar's Bend: four pictures in a row, each over its name; the button above says what they are. */
+.bend-pop .preset-tiles {
+  width: 100%;
+}
+.bend-pop .preset-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+}
+.bend-pop .preset-label {
+  display: none;
+}
+.bend-pop .preset-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 2px;
 }
 .bend-note {
   color: var(--fg2);
@@ -354,7 +371,6 @@
 @media (pointer: coarse) {
   .look-tile,
   .bend-tile,
-  .look-dir,
   .all-bends-back,
   .all-bends-open,
   .look-style-open,
@@ -456,10 +472,14 @@
 }
 .prog-field {
   display: grid;
-  grid-template-columns: 110px 1fr;
+  grid-template-columns: 110px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   font-size: 12px;
+}
+.prog-field input {
+  width: 100%;
+  min-width: 0;
 }
 @media (pointer: coarse) {
   .shp-row {
@@ -503,17 +523,6 @@
   gap: 6px;
   padding: 6px 0;
 }
-.fx-slider {
-  display: grid;
-  grid-template-columns: 84px 1fr 52px;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-.fx-slider output {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
 .fx-dirs {
   display: flex;
   flex-wrap: wrap;
@@ -540,7 +549,6 @@
 }
 
 @media (pointer: coarse) {
-  .fx-slider input,
   .fx-dir,
   .fx-more,
   .fx-options > summary {
@@ -552,12 +560,25 @@
   }
 }
 
-/* Deepen IW: the one-line reason the insert entries are off on a detailed slide kept whole (§2.5). */
+/* The one-line reason the insert entries are off on a detailed slide kept whole (§2.5): it hangs under the bar, so the
+   bar's controls stay where they are from slide to slide. */
+.ed-insert-island,
+.editor > .toolbar.ed-toolbar-touch {
+  position: relative;
+}
 .ed-insert-reason {
-  max-width: 260px;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 6;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg2);
   font-size: 12px;
-  line-height: 1.25;
-  white-space: normal;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* ---- Track K: charts (design-editor-tools §3.6): the gallery, the Chart section and the data grid ---- */
@@ -776,9 +797,20 @@
   padding-bottom: 6px;
   position: relative;
 }
+/* One line between groups: the panel's rule for a section of its own (styles.css `.props section`) is not repeated
+   for each section inside a group. */
+.fold-group section,
+.fold-group .ed-panel-fields {
+  border-bottom: 0;
+  padding: 0;
+}
+.props .fold-group {
+  padding: 4px 0 6px;
+}
 .fold-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: flex-start;
   gap: 6px;
   width: 100%;
   min-height: 32px;
@@ -825,6 +857,10 @@
   .slider-num input[type="range"] {
     min-height: 44px;
   }
+}
+/* The four sizes of a Glow or Soft edges row on one line of the panel. */
+.options-panel .preset-tile {
+  padding: 2px 6px;
 }
 /* ed1 EO-7 (EDITOR_FIXES_ON, root attribute data-ed-fixes): the colour pill sizes to its content so the alpha
    field is never clipped; the Style tiles' labels may take two lines ('Outline + shadow'), the tile grows. */

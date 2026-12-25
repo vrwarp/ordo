@@ -51,7 +51,7 @@ test('the service continues through a hub outage and the hub adopts the state on
     await page.goto(op + '/?test=1');
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
-    const launch = page.getByRole('button', { name: 'Launch outputs' });
+    const launch = page.getByRole('button', { name: 'Launch screens', exact: true });
     await expect(launch).toBeVisible({ timeout: 20_000 });
     await launch.click();
     const outputPages = () =>

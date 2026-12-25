@@ -13,14 +13,7 @@ import { DEFAULT_THEME, Presentation, Slide as SlideSchema, type SlideObject } f
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-  BEND_LYRIC_NOTE,
-  bendName,
-  COMMON_BENDS,
-  FOLLOW_PATH,
-  previewWord,
-  WARP_GROUP,
-} from '../src/views/editor/bends.ts';
+import { bendName, COMMON_BENDS, FOLLOW_PATH, previewWord, WARP_GROUP } from '../src/views/editor/bends.ts';
 import { openPresentation, selectObject, useEditor } from '../src/views/editor/editorStore.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
@@ -122,19 +115,16 @@ describe('WORDART_EDIT_ON off: the 0.14.0 editor for this track', () => {
     const o = text('t');
     open([o]);
     const m = html(
-      withTools(
-        OFF,
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
+      withTools(OFF, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })),
     );
     expect(m).not.toContain('Bend');
   });
   it('a look inserted with W on activates the matching 0.14.0 card when W is off (first four looks)', () => {
     const cards = {
-      clean: 'Clean Text',
-      shadow: 'Soft Shadow',
-      outline: 'Outline (Church)',
-      both: 'Outline + Shadow',
+      clean: 'Clean',
+      shadow: 'Soft shadow',
+      outline: 'Outline',
+      both: 'Outline + shadow',
     };
     for (const [id, label] of Object.entries(cards)) {
       const o = newWordArt(DEFAULT_THEME, id, { cx: 960, cy: 540 }, dark);
@@ -288,14 +278,14 @@ describe('WORDART_EDIT_ON on', () => {
     const o = text('t', { style: { fontFamily: 'Inter', fontSizePx: 72, color: grey } });
     open([o]);
     const m = panel(ON, o);
-    expect(m).toContain('Hard to read here: add an outline or box.');
+    expect(m).toContain('Hard to read here: add an outline or a box.');
     expect(m).toContain('data-contrast-fix');
     const ok = text('u');
     open([ok]);
     expect(panel(ON, ok)).not.toContain('Hard to read here');
   });
 
-  it('All bends: Follow path then Warp, 40 tiles, each named, a Back button', () => {
+  it('All bends: Follow a path, then Bend the letters, 40 tiles, each named, a Back button', () => {
     const o = text('t');
     open([o]);
     const m = html(
@@ -305,7 +295,7 @@ describe('WORDART_EDIT_ON on', () => {
       ),
     );
     expect(m).toContain('Back');
-    expect(m.indexOf('Follow path')).toBeLessThan(m.indexOf('Warp'));
+    expect(m.indexOf('Follow a path')).toBeLessThan(m.indexOf('Bend the letters'));
     const tiles = [...m.matchAll(/data-bend="([A-Za-z0-9]+)"/g)].map((x) => x[1]);
     expect(tiles).toEqual([...FOLLOW_PATH, ...WARP_GROUP]);
     expect(tiles.length).toBe(40);
@@ -314,42 +304,20 @@ describe('WORDART_EDIT_ON on', () => {
     expect(previewWord('')).toBe('Abc');
   });
 
-  it('the lyric box: the bar’s disabled Bend says why in visible text, not only in a tooltip (ux-9)', () => {
-    const o = text('t');
-    open([o], 'song', 'theme-default');
-    const m = html(
-      withTools(
-        ON,
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
-    ).replace(/&#x27;/g, "'");
-    expect(m).toMatch(
-      /<button[^>]*data-bar-action="bend"[^>]*disabled|<button[^>]*disabled[^>]*data-bar-action="bend"/,
-    );
-    // The words between the tags (what a person reads), without any attribute (a title is a hover tooltip only).
-    const visible = m.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    expect(visible).toContain(BEND_LYRIC_NOTE);
-    expect(m).toMatch(/data-bend-reason=""[^>]*>[^<]*Off for the lyrics box/);
-    // A plain text box has no such note.
-    const t2 = text('t2');
-    open([t2]);
-    const plain = html(
-      withTools(
-        ON,
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
-    );
-    expect(plain).not.toContain('data-bend-reason');
+  it('the lyric box: no Bend on the bar (the Object panel says why), Bend on any other text box', () => {
+    const bar = () =>
+      html(withTools(ON, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })));
+    open([text('t')], 'song', 'theme-default');
+    expect(bar()).not.toContain('data-bar-action="bend"');
+    open([text('t2')]);
+    expect(bar()).toContain('data-bar-action="bend"');
   });
 
   it('the text bar carries Bend ▾', () => {
     const o = text('t');
     open([o]);
     const m = html(
-      withTools(
-        ON,
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
+      withTools(ON, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })),
     );
     expect(m).toMatch(/data-bar-action="bend"[^>]*>Bend/);
   });
@@ -381,10 +349,7 @@ describe('ed1 EO-8 (TEXT_EFFECTS_MENU_ON): one Effects menu on the text bar; Wor
   const barFor = (tools: typeof ON) => {
     open([text('t')]);
     return html(
-      withTools(
-        tools,
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
+      withTools(tools, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })),
     );
   };
   it('on: exactly one Effects action, no Bend and no contrast menu', () => {

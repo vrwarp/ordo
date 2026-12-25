@@ -1,16 +1,20 @@
 import { api } from '@ordo/client';
 import { type Font, realFonts, standInNames, visibleFonts } from '@ordo/domain';
 import type { GoogleFontFamily, Job } from '@ordo/protocol';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { create } from 'zustand';
 import { drawnWithText, isOwnCopy } from '../lib/fontMatches.ts';
 import { fontFamilies } from '../services/fonts.ts';
 import { useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { DeckSwatchesSource } from './deckSwatches.ts';
 import { Dialog } from './Dialog.tsx';
+import { Select } from './fields.tsx';
 
 /** The value of the placeholder option a mixed selection shows (never a family: families are not empty). */
 const MIXED = '';
+/** The list's last entry: the search of Google Fonts. */
+const GOOGLE = '__google';
 
 /** The select's accessible name: its label, with "(mixed)" while the selection mixes fonts (design/15). */
 export function fontLabel(label: string, mixed: boolean | undefined): string {
@@ -35,32 +39,28 @@ export function FontPicker(props: {
   const [search, setSearch] = useState(false);
   // The open deck's embedded families are offered too ("in this deck", B3); another deck's never are.
   const deck = useContext(DeckSwatchesSource)?.presentation?.id;
-  const families = fontFamilies(fonts, deck);
-  if (props.value && !families.includes(props.value)) families.unshift(props.value);
+  const { value, mixed } = props;
+  const options = useMemo(() => {
+    const families = fontFamilies(fonts, deck);
+    if (value && !families.includes(value)) families.unshift(value);
+    return [
+      ...(mixed ? [{ value: MIXED, label: 'Mixed' }] : []),
+      ...families.map((f) => ({ value: f, label: f, style: { fontFamily: f } })),
+      { value: GOOGLE, label: 'Add from Google Fonts…' },
+    ];
+  }, [fonts, deck, value, mixed]);
   return (
     <span className={`row font-pick${props.compact ? '' : ' wrap'}`} style={{ gap: 4 }}>
-      <select
-        aria-label={fontLabel(props.label ?? 'Font', props.mixed)}
-        value={props.mixed ? MIXED : props.value}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v === '__google') setSearch(true);
+      <Select
+        ariaLabel={fontLabel(props.label ?? 'Font', mixed)}
+        value={mixed ? MIXED : value}
+        options={options}
+        onChange={(v) => {
+          if (v === GOOGLE) setSearch(true);
           else if (v !== MIXED) props.onChange(v);
         }}
-        style={{ fontFamily: props.mixed ? undefined : props.value, maxWidth: props.compact ? 104 : 180 }}
-      >
-        {props.mixed && (
-          <option value={MIXED} disabled>
-            Mixed
-          </option>
-        )}
-        {families.map((f) => (
-          <option key={f} value={f} style={{ fontFamily: f }}>
-            {f}
-          </option>
-        ))}
-        <option value="__google">+ Add from Google Fonts…</option>
-      </select>
+        style={{ fontFamily: mixed ? undefined : value, maxWidth: props.compact ? undefined : 180 }}
+      />
       {!props.mixed && !props.noTag && (
         <FontTag family={props.value} fonts={fonts} deck={deck} compact={props.compact} />
       )}
@@ -95,8 +95,15 @@ export function FontTagLine(props: { family: string }) {
  */
 export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: string; compact?: boolean }) {
   const { family, fonts, deck } = props;
+  const coming = useFontDownloads((s) => s.families.includes(family));
   if (!family || realFonts(fonts).some((f) => f.family === family && (!f.scope || f.scope === deck)))
     return null;
+  if (coming)
+    return (
+      <span className="tag" title={`The hub is downloading ${family}; until then another font is shown`}>
+        Downloading…
+      </span>
+    );
   const names = standInNames(visibleFonts(fonts), family);
   const matched = names.length > 0;
   const own = matched && isOwnCopy(family);
@@ -106,15 +113,17 @@ export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: 
     : matched
       ? `${family} is not on the hub: screens draw it with ${drawnWithText(family, names)}`
       : 'Not installed: screens will use a system fallback font';
+  // In the bar only the warning is worth its place: a match is an answer, and the panel gives it.
   if (props.compact)
-    return (
+    return matched ? null : (
       <span
-        className={matched ? 'tag' : 'tag amber'}
+        className="tag amber"
         style={{ padding: '1px 5px', fontSize: 10 }}
+        role="img"
         title={title}
         aria-label={title}
       >
-        {own ? 'ordo' : matched ? 'Match' : '!'}
+        !
       </span>
     );
   return (
@@ -127,12 +136,15 @@ export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: 
 export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (family: string) => void }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<GoogleFontFamily[]>([]);
+  /** The words the results are for; undefined until a search has answered. */
+  const [found, setFound] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [err, setErr] = useState<string>();
   useEffect(() => {
     if (q.trim().length < 2) {
       setResults([]);
+      setFound(undefined);
       return;
     }
     const t = setTimeout(async () => {
@@ -142,6 +154,7 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
           `/fonts/google/search?q=${encodeURIComponent(q.trim())}`,
         );
         setResults(Array.isArray(r) ? r : r.families);
+        setFound(q.trim());
         setErr(undefined);
       } catch (e) {
         setErr(errorText(e));
@@ -156,7 +169,7 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
     try {
       const job = await api<Job | unknown>('/fonts/google', { method: 'POST', json: { family } });
       toast(`Adding ${family}: the hub is downloading it.`, 'info');
-      if (job && typeof job === 'object' && 'id' in job) void waitJob((job as Job).id);
+      if (job && typeof job === 'object' && 'id' in job) void followFontDownload((job as Job).id, family);
       props.onAdded?.(family);
     } catch (e) {
       toast(`Could not add ${family}: ${errorText(e)}`, 'error');
@@ -165,7 +178,7 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
     }
   };
   return (
-    <Dialog title="Add a Google font" onClose={props.onClose} width={520}>
+    <Dialog title="Add from Google Fonts" onClose={props.onClose} width={520}>
       <div className="col">
         <input
           autoFocus
@@ -178,6 +191,9 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
         </span>
         {busy && <span className="muted">Searching…</span>}
         {err && <div className="banner red">{err}</div>}
+        {!busy && !err && found && !results.length && (
+          <span className="muted">No font called “{found}” on Google Fonts.</span>
+        )}
         <div className="col" style={{ maxHeight: 360, overflow: 'auto' }}>
           {results.map((r) => (
             <div key={r.family} className="row">
@@ -200,21 +216,46 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
   );
 }
 
-async function waitJob(id: string): Promise<void> {
-  for (let i = 0; i < 120; i++) {
-    await new Promise((r) => setTimeout(r, 1000));
-    try {
-      const j = await api<Job>(`/jobs/${id}`);
-      if (j.state === 'done') {
-        toast('Font added.', 'ok');
+/** The families the hub is downloading now: a picker that shows one says so. */
+const useFontDownloads = create<{ families: string[] }>(() => ({ families: [] }));
+
+const POLL_MS = 1500;
+/** After this long a download is still followed, and said to take longer. */
+const SLOW_MS = 120_000;
+
+/** Follow the hub's download of `family` to its end, however long it takes, and say how it ended. */
+export async function followFontDownload(jobId: string, family: string): Promise<void> {
+  useFontDownloads.setState((s) => ({ families: [...s.families, family] }));
+  let told = false;
+  try {
+    for (let waited = 0; ; waited += POLL_MS) {
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      const j = await api<Job>(`/jobs/${jobId}`).catch((e: unknown) => {
+        // The hub no longer knows the job (it was restarted); anything else is a bad moment on the network.
+        if ((e as { status?: number }).status === 404) return null;
+        return undefined;
+      });
+      if (j === null) return;
+      if (j?.state === 'done') {
+        toast(`${family} is on the hub.`, 'ok');
         return;
       }
-      if (j.state === 'failed') {
-        toast(`Font download failed: ${j.error ?? 'unknown error'}`, 'error');
+      if (j?.state === 'failed') {
+        toast(
+          `Could not download ${family}: ${j.error ?? 'unknown error'}. Text in it is shown in another font.`,
+          'error',
+        );
         return;
       }
-    } catch {
-      return;
+      if (!told && waited >= SLOW_MS) {
+        told = true;
+        toast(`${family} is taking longer to download. It is used as soon as the hub has it.`, 'info');
+      }
     }
+  } finally {
+    useFontDownloads.setState((s) => {
+      const i = s.families.indexOf(family);
+      return { families: s.families.filter((_, n) => n !== i) };
+    });
   }
 }

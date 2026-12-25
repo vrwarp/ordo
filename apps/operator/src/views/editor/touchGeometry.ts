@@ -67,6 +67,9 @@ export function objectToolsSpot(
  * 3. Tall / full-slide frame (`above < 4` and spanning into the lower slide): docked cleanly inside the
  *    top edge of the frame (`max(8, boxTop + 14)`) so resize/rotate handles stay clear and the bar never
  *    floats disconnected at the bottom of the viewport (or `6px` in the top bezel during inline text edit).
+ * `around`: px taken outside the box above and below it (a table's rails), which the bar keeps clear of.
+ * `clearOf` (the selected cell of a table, in slide px) is never under a bar docked at the top: it goes to the
+ * pane's bottom edge instead.
  */
 export function floatingBarSpot(
   box: Box,
@@ -78,7 +81,9 @@ export function floatingBarSpot(
     hasRotateHandle?: boolean;
     rotateOffset?: number;
     avoidInsideTop?: boolean;
+    clearOf?: Box;
     avoidTopRight?: { w: number; h: number };
+    around?: { top: number; bottom: number };
   },
 ): { x: number; y: number } {
   const stageW = stage.w ?? 1920 * scale;
@@ -95,8 +100,10 @@ export function floatingBarSpot(
 
   // Desktop Konva resize anchors are 10x10 (5px overhang); rotate handle sits `rotateOffset` out from top edge.
   const handleY = cy - ((box.h / 2) * scale + rotateOffset) * Math.cos(rad);
-  const anchorTop = hasRotate ? Math.min(boxTop - 6, handleY - 6) : boxTop - 6;
-  const anchorBottom = hasRotate ? Math.max(boxBottom + 6, handleY + 6) : boxBottom + 6;
+  const edgeTop = boxTop - (opts?.around?.top ?? 6);
+  const edgeBottom = boxBottom + (opts?.around?.bottom ?? 6);
+  const anchorTop = hasRotate ? Math.min(edgeTop, handleY - 6) : edgeTop;
+  const anchorBottom = hasRotate ? Math.max(edgeBottom, handleY + 6) : edgeBottom;
 
   // Determine vertical tier first so horizontal clamping can respect any open top-right floating panel.
   let y: number;
@@ -112,6 +119,12 @@ export function floatingBarSpot(
   } else if (opts?.avoidInsideTop) {
     // 3a. Inline-editing a full-height text box: keep in the top bezel.
     y = 6;
+    if (opts.clearOf) {
+      const cellTop = stage.y + opts.clearOf.y * scale;
+      const cellBottom = cellTop + opts.clearOf.h * scale;
+      const low = pane.h - bar.h - 6;
+      if (cellTop < y + bar.h + 4 && cellBottom <= low - 4) y = low;
+    }
   } else {
     // 3b. Tall / full-slide frame: dock cleanly inside the top edge, clear of resize & rotate handles.
     let dockY = Math.max(8, Math.round(boxTop + 14));

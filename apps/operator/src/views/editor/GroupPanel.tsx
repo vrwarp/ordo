@@ -4,6 +4,7 @@ import { BoxEditor, NumberField, Select } from '../../components/fields.tsx';
 import { setSelectionBox, ungroupSelection } from './actions.ts';
 import { selectObject, selectObjects, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
+import { LOCKED_LABEL, objectLabel } from './objectName.ts';
 import { getSlide } from './ops.ts';
 import { groupBox, groupMembers, hasGroup, isLocked, keepsAspect } from './ops/group.ts';
 
@@ -13,23 +14,11 @@ import { groupBox, groupMembers, hasGroup, isLocked, keepsAspect } from './ops/g
  * selected. Each store-bound part has a props-only `…View` rendered by the tests.
  */
 
+/** Whether an object turns: the canvas has no rotate handle for a locked object, nor for a table. */
+const turns = (o: SlideObject) => !isLocked(o) && !(o.type === 'shape' && o.table);
+
 /** A fieldset that only groups (no border), so `disabled` reaches every control inside it. */
 const BARE = { border: 0, margin: 0, padding: 0, minWidth: 0 } as const;
-
-/** A short name for an object in the panel's lists: its kind, and the start of its text. */
-export function objectLabel(o: SlideObject, opts: { inSentence?: boolean } = {}): string {
-  // In a sentence the kind word is lowercased ('the text “…”'); the volunteer's own text and the name
-  // PowerPoint keep their letters.
-  const kind = (w: string) => (opts.inSentence ? w.toLowerCase() : w);
-  if (o.type === 'text') {
-    const t = o.text.replace(/\s+/g, ' ').trim();
-    return t ? `${kind('Text')} “${t.length > 28 ? `${t.slice(0, 28)}…` : t}”` : kind('Text (empty)');
-  }
-  if (o.type === 'image') return o.play ? kind('Video') : isLocked(o) ? 'PowerPoint art' : kind('Picture');
-  return o.shape === 'line'
-    ? kind('Line')
-    : `${kind('Shape')} (${o.shape === 'rect' ? 'rectangle' : 'ellipse'})`;
-}
 
 /**
  * 'From PowerPoint (not editable)': a locked object (PowerPoint art for a chart, SmartArt or WordArt, table
@@ -41,7 +30,7 @@ export function LockedNote({ o }: { o: SlideObject }) {
   return (
     <div className="col" style={{ gap: 4 }} data-locked-note>
       <span>
-        <span className="tag amber">From PowerPoint (not editable)</span>
+        <span className="tag amber">{LOCKED_LABEL}</span>
       </span>
       <span className="muted small">
         PowerPoint drew this{keepsAspect(o) ? ' picture' : ''}: move it, resize it
@@ -111,29 +100,15 @@ export function GroupNoteView(props: {
   if (selected.length > 1)
     return (
       <div className="banner blue small col" style={{ gap: 6 }} {...box}>
-        {props.groupCmd ? (
-          <span>
-            {isOneGroup(selected)
-              ? `Group of ${selected.length}${selected.every((o) => o.origin?.src === 'pptx') ? ' (from PowerPoint)' : ''}`
-              : `${selected.length} objects selected`}
-            : they move, resize, delete and duplicate together. The fields below edit the{' '}
-            {objectLabel(primary, { inSentence: true })} only; Alt-click an object (a long press on touch) to
-            select it alone.
-            {primary.type === 'text' &&
-              selected.filter((o) => o.type === 'text' && !isLocked(o)).length > 1 &&
-              ` ${TEXT_OVERFLOW_LABEL} sets every selected text box.`}
-          </span>
-        ) : (
-          <span>
-            {selected.length} objects selected{grouped ? ', a group from PowerPoint' : ''}: they move, resize,
-            delete and duplicate together. The fields below edit the{' '}
-            {objectLabel(primary, { inSentence: true })} only; Alt-click an object (a long press on touch) to
-            select it alone.
-            {primary.type === 'text' &&
-              selected.filter((o) => o.type === 'text' && !isLocked(o)).length > 1 &&
-              ` ${TEXT_OVERFLOW_LABEL} sets every selected text box.`}
-          </span>
-        )}
+        <span title="They move, resize, delete and duplicate together. Alt-click an object (a long press on touch) to select it alone.">
+          {props.groupCmd && isOneGroup(selected)
+            ? `Group of ${selected.length}${selected.every((o) => o.origin?.src === 'pptx') ? ' (from PowerPoint)' : ''}`
+            : `${selected.length} objects selected${!props.groupCmd && grouped ? ', a group from PowerPoint' : ''}`}
+          . The fields below change the {objectLabel(primary, { inSentence: true })} only.
+          {primary.type === 'text' &&
+            selected.filter((o) => o.type === 'text' && !isLocked(o)).length > 1 &&
+            ` ${TEXT_OVERFLOW_LABEL} sets every selected text box.`}
+        </span>
         <div className="row wrap">
           <Select
             label="Select one"
@@ -164,7 +139,7 @@ export function GroupNoteView(props: {
         )}
         <div className="row wrap">
           <button type="button" className="small" onClick={then(props.onSelectGroup)}>
-            Select the group
+            Select the group ({group.length})
           </button>
           <button type="button" className="small" disabled={props.readOnly} onClick={props.onUngroup}>
             {props.groupCmd ? 'Take out of group' : 'Take out of the group'}
@@ -198,7 +173,7 @@ export function SelectionBox(props: {
     return (
       <GroupBoxView
         box={box}
-        canTurn={!selected.some(isLocked)}
+        canTurn={selected.every(turns)}
         readOnly={props.readOnly}
         keepsAspect={whole}
         onChange={(next) => {
@@ -219,7 +194,7 @@ export function SelectionBox(props: {
 }
 
 /**
- * One object's box: X, Y, W, H and Rotation. A locked object does not turn (no Rotation), and a locked art
+ * One object's box: X, Y, W, H and Rotation. A locked object and a table do not turn (no Rotation), and a locked art
  * picture keeps its aspect: changing W sets H to match, and the other way round.
  */
 export function ObjectBoxView(props: {
@@ -234,7 +209,7 @@ export function ObjectBoxView(props: {
     <fieldset disabled={props.readOnly} style={BARE}>
       <BoxEditor
         value={o.box}
-        rotation={!isLocked(o) && !props.noRotation}
+        rotation={turns(o) && !props.noRotation}
         rotationSlider={props.rotationSlider}
         onChange={(b) => props.onChange(keepsAspect(o) ? withAspect(o.box, b) : b)}
       />
@@ -286,8 +261,8 @@ export function withAspect(prev: Box, next: Box): Box {
 
 /**
  * The group box of a multi-object selection: X, Y, W and H of the members' bounding box (setting them scales
- * and moves every member; font sizes do not scale), and 'Turn by', which turns the members about the group
- * centre (the canvas's rotate handle), left out when a locked object is selected.
+ * and moves every member; font sizes do not scale), and 'Rotate by', which turns the members about the group
+ * centre (the canvas's rotate handle), left out when one of them does not turn.
  */
 export function GroupBoxView(props: {
   box: Box;
@@ -298,8 +273,8 @@ export function GroupBoxView(props: {
   keepsAspect?: boolean;
 }) {
   const { box } = props;
-  // 'Turn by' is an action, not a value: it shows 0 again after each turn.
-  const [turns, setTurns] = useState(0);
+  // 'Rotate by' is an action, not a value: it shows 0 again after each turn.
+  const [turned, setTurned] = useState(0);
   return (
     <fieldset disabled={props.readOnly} className="col" style={{ ...BARE, gap: 8 }} data-group-box>
       <BoxEditor value={box} rotation={false} onChange={props.onChange} />
@@ -310,15 +285,15 @@ export function GroupBoxView(props: {
       )}
       {props.canTurn && (
         <NumberField
-          key={turns}
-          label="Turn by"
+          key={turned}
+          label="Rotate by"
           value={0}
           min={-360}
           max={360}
           suffix="°"
           width={70}
           onChange={(deg) => {
-            setTurns((n) => n + 1);
+            setTurned((n) => n + 1);
             if (deg) props.onChange({ ...box, rotation: deg });
           }}
         />

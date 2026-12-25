@@ -1,18 +1,12 @@
 import type { Box, TextStyle } from '@ordo/domain';
-import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
+import { drawSlide2D } from '@ordo/renderer';
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { PLACEMENTS } from '../../lib/placements.ts';
+import { useFontGeneration } from '../../services/fonts.ts';
 
-export interface ThemeCanvasProps {
-  box: Box;
-  text: TextStyle;
-  onChangeBox: (box: Box) => void;
-  scenario: {
-    id: string;
-    label: string;
-    text: string;
-    citation?: string;
-  };
-}
+/** The sample is drawn at two thirds of the slide's 1920 × 1080. */
+const DRAW_W = 1280;
 
 type HandleKind = 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -23,10 +17,40 @@ interface DragState {
   initBox: Box;
 }
 
-export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasProps) {
+/** Sample lyrics in a theme, as the screens draw them, in a box that is moved and resized on the slide. */
+export function ThemeCanvas({
+  box,
+  text,
+  sample,
+  onChangeBox,
+}: {
+  box: Box;
+  text: TextStyle;
+  sample: string;
+  onChangeBox: (box: Box) => void;
+}) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fontGen = useFontGeneration();
   const [drag, setDrag] = useState<DragState | null>(null);
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when the canvas fonts change
+  useEffect(() => {
+    const c = canvasRef.current;
+    const ctx = c?.getContext('2d');
+    if (!c || !ctx) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    drawSlide2D(
+      ctx,
+      {
+        id: 'theme-sample',
+        objects: [{ id: 'theme-lyric', type: 'text', box, text: sample, style: text, opacity: 1 }],
+        notes: '',
+      },
+      { scale: DRAW_W / 1920 },
+    );
+  }, [box, text, sample, fontGen]);
 
   const startDrag = (handle: HandleKind, e: ReactPointerEvent) => {
     e.preventDefault();
@@ -163,19 +187,6 @@ export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasPro
   const widthPct = (box.w / 1920) * 100;
   const heightPct = (box.h / 1080) * 100;
 
-  // Text styling and color
-  const c = text.color;
-  const col = `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a ?? 1})`;
-  const shadow = text.shadow
-    ? `${text.shadow.dx * 0.25}px ${text.shadow.dy * 0.25}px ${text.shadow.blur * 0.25}px rgba(${text.shadow.color.r}, ${text.shadow.color.g}, ${text.shadow.color.b}, ${text.shadow.color.a ?? 1})`
-    : undefined;
-  const stroke = text.outline
-    ? `${Math.max(1, text.outline.width * 0.25)}px rgba(${text.outline.color.r}, ${text.outline.color.g}, ${text.outline.color.b}, ${text.outline.color.a ?? 1})`
-    : undefined;
-
-  const fontStack = [text.fontFamily, 'system-ui', 'sans-serif'].filter(Boolean).join(', ');
-  const vAlign = text.valign === 'top' ? 'flex-start' : text.valign === 'bottom' ? 'flex-end' : 'center';
-
   return (
     <div className="col" style={{ gap: 8 }}>
       <div
@@ -199,25 +210,11 @@ export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasPro
               { kind: 'separator' },
               {
                 kind: 'submenu',
-                label: 'Screen placement preset',
-                items: [
-                  {
-                    label: 'Center Screen',
-                    onSelect: () => onChangeBox({ x: 120, y: 140, w: 1680, h: 800, rotation: 0 }),
-                  },
-                  {
-                    label: 'Lower Third',
-                    onSelect: () => onChangeBox({ x: 120, y: 720, w: 1680, h: 280, rotation: 0 }),
-                  },
-                  {
-                    label: 'Bottom Third',
-                    onSelect: () => onChangeBox({ x: 120, y: 640, w: 1680, h: 380, rotation: 0 }),
-                  },
-                  {
-                    label: 'Top Banner',
-                    onSelect: () => onChangeBox({ x: 120, y: 80, w: 1680, h: 280, rotation: 0 }),
-                  },
-                ],
+                label: 'Screen placement',
+                items: PLACEMENTS.map((p) => ({
+                  label: p.label,
+                  onSelect: () => onChangeBox({ ...p.box }),
+                })),
               },
             ],
             { ariaLabel: 'Theme canvas actions' },
@@ -233,10 +230,16 @@ export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasPro
           overflow: 'hidden',
           userSelect: 'none',
           touchAction: 'none',
-          containerType: 'inline-size',
         }}
       >
-        {/* Title-Safe 5% Margin Guide */}
+        <canvas
+          ref={canvasRef}
+          width={DRAW_W}
+          height={(DRAW_W * 9) / 16}
+          aria-label="Sample lyrics"
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+        />
+        {/* The 5% a projector may cut off at the edges. */}
         <div
           style={{
             position: 'absolute',
@@ -247,10 +250,9 @@ export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasPro
             border: '1px dashed rgba(255, 255, 255, 0.08)',
             pointerEvents: 'none',
           }}
-          title="5% Projector Safe Margin"
         />
 
-        {/* Snap Guide Lines */}
+        {/* What the box snaps to */}
         {guides.x !== undefined && (
           <div
             style={{
@@ -280,7 +282,7 @@ export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasPro
           />
         )}
 
-        {/* The Interactive Bounding Box */}
+        {/* The lyric box */}
         <div
           onPointerDown={(e) => startDrag('move', e)}
           style={{
@@ -293,48 +295,10 @@ export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasPro
             backgroundColor: drag ? 'rgba(56, 189, 248, 0.08)' : 'rgba(56, 189, 248, 0.03)',
             borderRadius: 4,
             cursor: 'move',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: vAlign,
-            padding: `${Math.max(4, (text.padding ?? 20) * 0.25)}px`,
             boxSizing: 'border-box',
             zIndex: 5,
           }}
         >
-          {/* Sample Typography (English focused) */}
-          <div
-            style={{
-              fontFamily: fontStack,
-              fontWeight: text.fontWeight ?? 600,
-              fontStyle: text.fontStyle ?? 'normal',
-              color: col,
-              textAlign: text.align ?? 'center',
-              lineHeight: text.lineHeight ?? 1.25,
-              textShadow: shadow,
-              WebkitTextStroke: stroke,
-              paintOrder: stroke ? 'stroke fill' : undefined,
-              fontSize: `${((text.fontSizePx ?? 54) / 1920) * 100}cqw`,
-              pointerEvents: 'none',
-              wordBreak: 'break-word',
-              whiteSpace: 'pre-line',
-            }}
-          >
-            {scenario.text}
-            {scenario.citation && (
-              <div
-                style={{
-                  marginTop: '0.4em',
-                  fontSize: '0.7em',
-                  opacity: 0.8,
-                  fontWeight: Math.max(400, (text.fontWeight ?? 600) - 100),
-                }}
-              >
-                {scenario.citation}
-              </div>
-            )}
-          </div>
-
-          {/* 8 Resize Handles */}
           <Handle position="nw" cursor="nwse-resize" onStart={(e) => startDrag('nw', e)} />
           <Handle position="n" cursor="ns-resize" onStart={(e) => startDrag('n', e)} />
           <Handle position="ne" cursor="nesw-resize" onStart={(e) => startDrag('ne', e)} />
@@ -345,98 +309,24 @@ export function ThemeCanvas({ box, text, onChangeBox, scenario }: ThemeCanvasPro
           <Handle position="w" cursor="ew-resize" onStart={(e) => startDrag('w', e)} />
         </div>
 
-        {/* Live HUD info */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 8,
-            left: 10,
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            fontSize: 11,
-            color: 'rgba(255,255,255,0.6)',
-            fontFamily: 'monospace',
-            pointerEvents: 'none',
-          }}
-        >
-          <span style={{ background: 'rgba(0,0,0,0.6)', padding: '2px 6px', borderRadius: 4 }}>
-            Box: {box.w} × {box.h} at ({box.x}, {box.y})
+        {drag && (
+          <span
+            className="mono"
+            style={{
+              position: 'absolute',
+              bottom: 8,
+              left: 10,
+              padding: '2px 6px',
+              borderRadius: 4,
+              background: 'rgba(0,0,0,0.6)',
+              color: 'rgba(255,255,255,0.8)',
+              fontSize: 11,
+              pointerEvents: 'none',
+            }}
+          >
+            {box.w} × {box.h} at {box.x}, {box.y}
           </span>
-          {drag && (
-            <span
-              style={{
-                background: 'rgba(56, 189, 248, 0.25)',
-                color: '#38bdf8',
-                padding: '2px 6px',
-                borderRadius: 4,
-              }}
-            >
-              {drag.handle === 'move' ? 'Moving' : 'Resizing'}
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Lightweight 16:9 thumbnail for gallery cards */
-export function ThemeThumbnail({
-  box,
-  text,
-  sample = 'Amazing Grace\nHow sweet the sound',
-}: {
-  box: Box;
-  text: TextStyle;
-  sample?: string;
-}) {
-  const c = text.color;
-  const col = `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a ?? 1})`;
-  const vAlign = text.valign === 'top' ? 'flex-start' : text.valign === 'bottom' ? 'flex-end' : 'center';
-
-  return (
-    <div
-      style={{
-        position: 'relative',
-        width: '100%',
-        aspectRatio: '16 / 9',
-        background: '#090d14',
-        borderRadius: 6,
-        overflow: 'hidden',
-        border: '1px solid var(--line)',
-        containerType: 'inline-size',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          left: `${(box.x / 1920) * 100}%`,
-          top: `${(box.y / 1080) * 100}%`,
-          width: `${(box.w / 1920) * 100}%`,
-          height: `${(box.h / 1080) * 100}%`,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: vAlign,
-          boxSizing: 'border-box',
-          padding: '2%',
-        }}
-      >
-        <div
-          style={{
-            fontFamily: text.fontFamily || 'system-ui',
-            fontWeight: text.fontWeight ?? 600,
-            fontStyle: text.fontStyle ?? 'normal',
-            color: col,
-            textAlign: text.align ?? 'center',
-            lineHeight: text.lineHeight ?? 1.25,
-            fontSize: `${((text.fontSizePx ?? 54) / 1920) * 100}cqw`,
-            whiteSpace: 'pre-line',
-            wordBreak: 'break-word',
-          }}
-        >
-          {sample}
-        </div>
+        )}
       </div>
     </div>
   );

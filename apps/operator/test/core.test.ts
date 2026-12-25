@@ -138,10 +138,26 @@ describe('budgets map every red state to one action', () => {
       { kind: 'cacheFill', count: 3, max: 2, windowMs: 1, exceeded: true },
     ]);
     expect(r?.kind).toBe('cacheFill');
-    expect(r?.info.actionLabel).toBe('Retry download');
+    expect(r?.info.actionLabel).toBe('Try again');
     const items = buildChecklist(EMPTY_SETTINGS, 'http://op').flatMap((s) => s.items);
     for (const b of Object.values(BUDGET_INFO)) expect(items).toContain(b.checklist);
     expect(items).toContain(CORE_GAVE_UP.checklist);
+  });
+
+  it('prints keys as on the keyboard, and leaves out what is not set', () => {
+    const lines = (keymap: typeof EMPTY_SETTINGS.keymap) =>
+      buildChecklist({ ...EMPTY_SETTINGS, keymap }, 'http://op').flatMap((s) => s.items);
+    const set = lines({
+      ArrowRight: { id: 'next' },
+      Space: { id: 'next' },
+      'Shift+Digit1': { id: 'clearSlide' },
+      F2: { id: 'clearAll' },
+    });
+    expect(set).toContain('Next slide: → or Space.');
+    expect(set).toContain('Blank slide: Shift+1.');
+    expect(set).toContain('Everything to black: F2 twice within 2 seconds, or hold Clear all for a second.');
+    expect(lines({})).toContain('Everything to black: hold Clear all for a second.');
+    expect(lines({}).join(' ')).not.toMatch(/no key|undefined|Digit|: \./);
   });
 
   it('tells the operator to leave ordo open before the service so it can make pictures (Q133), before Go live', () => {

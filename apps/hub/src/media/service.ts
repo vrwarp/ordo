@@ -12,7 +12,7 @@ import {
 } from '@ordo/domain';
 import type { Logger } from 'pino';
 import type { HubConfig } from '../config.ts';
-import { errorMessage, HttpError } from '../errors.ts';
+import { errorMessage, gone, HttpError } from '../errors.ts';
 import type { Job } from '@ordo/protocol';
 import type { JobCtx, JobQueue } from '../jobs.ts';
 import type { Library } from '../library.ts';
@@ -287,7 +287,7 @@ export class MediaService {
     const cur = this.lib.media.get(id);
     if (!cur || cur.delivery || cur.state === 'processing') {
       await this.store.release(delivery.hash);
-      if (!cur) throw new HttpError(404, 'not_found', 'Media not found');
+      if (!cur) throw gone('media item');
       throw new HttpError(409, cur.delivery ? 'has_still' : 'busy', `${cur.name}: try again`);
     }
     const saved = this.save({ ...cur, delivery, state: 'uploaded', error: undefined });

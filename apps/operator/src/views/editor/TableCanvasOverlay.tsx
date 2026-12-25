@@ -2,6 +2,7 @@ import { type Box, placeCells, type ShapeObject, TABLE_LIMITS } from '@ordo/doma
 import type { TableLayout } from '@ordo/renderer/table/layout.ts';
 import { useEffect, useState } from 'react';
 import { type ContextMenuEntry, openContextMenu, openContextMenuAt } from '../../components/ContextMenu.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import {
   canRowCol,
   distributeTableCols,
@@ -323,7 +324,7 @@ export function TableCanvasOverlay({
             }}
           >
             <span className="tbl-grip-dots" aria-hidden="true">
-              {handles ? letter(c) : '⠿'}
+              {handles ? letter(c) : <Icon name="grip" size={10} />}
             </span>
           </button>
         );
@@ -381,7 +382,7 @@ export function TableCanvasOverlay({
             }}
           >
             <span className="tbl-grip-dots" aria-hidden="true">
-              {handles ? String(r + 1) : '⠿'}
+              {handles ? String(r + 1) : <Icon name="grip" size={10} />}
             </span>
           </button>
         );
@@ -501,7 +502,7 @@ export function TableCanvasOverlay({
             rowCol(o.id, 'colRight', undefined);
           }}
         >
-          +
+          <Icon name="plus" size={12} />
         </button>
       )}
 
@@ -518,7 +519,7 @@ export function TableCanvasOverlay({
             rowCol(o.id, 'rowBelow', undefined);
           }}
         >
-          + Add row
+          <Icon name="plus" size={12} />
         </button>
       )}
     </div>

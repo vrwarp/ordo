@@ -44,7 +44,15 @@ export function playlistsUsing(
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
-function usersText(kind: string, names: readonly string[]): string {
+/** The media these documents (playlists, presentations) use, by the test of `presentationsUsing`. */
+export function mediaUsedIn(media: readonly Pick<Media, 'id'>[], docs: readonly unknown[]): string[] {
+  if (!docs.length) return [];
+  const text = JSON.stringify(docs);
+  return media.filter((m) => text.includes(JSON.stringify(m.id))).map((m) => m.id);
+}
+
+/** “the playlist “Sunday”” or “7 presentations: “P0”, … and 2 more”. */
+export function usersText(kind: string, names: readonly string[]): string {
   const shown = names.slice(0, 5).map((n) => `“${n}”`);
   const more = names.length > shown.length ? ` and ${names.length - shown.length} more` : '';
   const what = names.length === 1 ? `the ${kind}` : `${names.length} ${kind}s:`;

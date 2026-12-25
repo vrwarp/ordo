@@ -1,5 +1,6 @@
 import { dressedSlide, type Presentation, withoutFrames } from '@ordo/domain';
 import { useEffect, useState } from 'react';
+import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup } from '../hooks.ts';
 import { drawSlide, plainNotes, shownSlides } from '../services/slidePictures.ts';
 import { useLibrary } from '../state/library.ts';
@@ -59,7 +60,9 @@ function Pages({ deck: now }: { deck: Presentation }) {
     <div className={`print ${withNotes ? 'with-notes' : ''}`}>
       <style>{`@page { margin: 0; size: ${withNotes ? 'portrait' : '13.333in 7.5in'}; }`}</style>
       <div className="print-bar">
-        <a href={editHash(deck.id)}>← Back to the deck</a>
+        <a href={editHash(deck.id)}>
+          <Icon name="chevronLeft" size={13} /> Back to the deck
+        </a>
         <label className="check">
           <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} />
           With notes

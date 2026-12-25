@@ -5,6 +5,7 @@ import { UpdateFailedScreen } from './components/UpdatingScreen.tsx';
 import { t, uiLanguage } from './i18n/index.ts';
 import { deviceProfile, requestPersistentStorage, useProfile } from './lib/capabilities.ts';
 import { type Layout, thisIsPhone, useLayout } from './lib/layout.ts';
+import { useRestricted } from './hooks.ts';
 import { pageFor, routeHash } from './lib/route.ts';
 import { watchVenueLive } from './lib/venueLive.ts';
 import {
@@ -28,7 +29,7 @@ import { shouldBypassBeforeUnload } from './state/draftJournal.ts';
 import { checkStartupDraftRecovery, mayPromptRecovery, type RecoveryGate } from './state/draftRecovery.ts';
 import { useLibrary } from './state/library.ts';
 import { useLive } from './state/live.ts';
-import { capOf, HUB_UNREACHABLE, refreshSession, useSession } from './state/session.ts';
+import { HUB_UNREACHABLE, refreshSession, useSession } from './state/session.ts';
 import { hasAnyPendingWork } from './state/unsaved.ts';
 import { navigate, useRoute } from './useRoute.ts';
 import { LoginView } from './views/auth/LoginView.tsx';
@@ -82,7 +83,7 @@ export function App() {
             {compact && session.error === HUB_UNREACHABLE ? t('shell.unreachable') : session.error}
           </div>
           <button type="button" onClick={() => void refreshSession()}>
-            {compact ? t('shell.retry') : 'Retry'}
+            {t('shell.retry')}
           </button>
         </div>
       </div>
@@ -107,7 +108,7 @@ export function App() {
  * services have settled (preloaded from main.tsx, in parallel with the session request): its live view and
  * editor then render at once, and the Shell's controller effect installs the operate services synchronously,
  * so the keyboard effect after it finds the surfaces. Until then "Connecting to the hub…". Only the live view or
- * the operate services failing holds it (VENUE_CRITICAL): the error card, whose Retry loads them again and
+ * the operate services failing holds it (VENUE_CRITICAL): the error card, whose Try again loads them again and
  * reloads the page when that cannot work (Chromium keeps a failed import; no Shell or output window is mounted
  * yet, so a reload is safe). Any other page that failed is its own page's error. Once open the gate stays open
  * (`useGate`): a failed page's Try again never unmounts the Shell. Every other session mounts its Shell at once.
@@ -130,7 +131,7 @@ function OperateGate({
         <div className="card col" style={{ width: 380 }}>
           <h2>ordo</h2>
           <div className="banner red" data-gate-error>
-            Part of ordo could not be loaded from the hub. Check the connection, then Retry.
+            Part of ordo could not be loaded from the hub. Check the connection, then try again.
           </div>
           <button
             type="button"
@@ -138,7 +139,7 @@ function OperateGate({
               void retryOrReload(VENUE_CRITICAL, { reachable: hubAnswers, reload: () => location.reload() })
             }
           >
-            Retry
+            {t('shell.retry')}
           </button>
         </div>
       </div>
@@ -250,8 +251,7 @@ function Shell({
   // capped session (design/28 §3.2) a refused route is decided here, before any body, and replaced (its chunk
   // is never requested, history does not grow); on the regular layout a route allowedForRole refuses renders
   // nothing and is pushed to the library, as before.
-  const cap = useSession((s) => capOf(s.me));
-  const restricted = thisIsPhone() || cap !== 'full';
+  const restricted = useRestricted();
   // Offer to restore persisted drafts once the library has loaded, the page knows the live state, and no live
   // service is running on this PC (`mayPromptRecovery`: a dialog over a running service takes its keys).
   const liveKnown = useLive((s) => s.stateKnown);
@@ -304,7 +304,7 @@ function Shell({
     if (redirect && !redirect.replace) navigate(redirect.redirect);
   }, [redirectKey]);
 
-  // On the regular layout the page's module loads under "Loading library…" (preloaded from main.tsx, so it is
+  // On the regular layout the page's module loads under "Getting the library…" (preloaded from main.tsx, so it is
   // usually there before the library): the first page appears without a "Loading…" in between.
   const pageChunk =
     decision.page && decision.page !== 'library' ? (PAGES[decision.page] as Chunk<unknown>) : undefined;
@@ -349,7 +349,7 @@ function Shell({
   }
 
   let body: React.ReactNode = null;
-  if (!ready || pageWaits) body = <div className="center muted">Loading library…</div>;
+  if (!ready || pageWaits) body = <div className="center muted">{t('shell.loading')}</div>;
   else
     switch (decision.page) {
       case 'live':

@@ -45,14 +45,6 @@ export function isPhone(capabilityProfile: Profile, screen: ScreenSize | undefin
   return Math.min(w, h) < 600;
 }
 
-/** The cap a sign-in from this device asks for (design/28 §3.2): `light` on a phone, none elsewhere. */
-export function signInCap(
-  capabilityProfile: Profile,
-  screen: ScreenSize | undefined | null,
-): 'light' | undefined {
-  return isPhone(capabilityProfile, screen) ? 'light' : undefined;
-}
-
 /** This browser's screen, or undefined outside one. */
 export function deviceScreen(): ScreenSize | undefined {
   return typeof screen === 'undefined' ? undefined : screen;

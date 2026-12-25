@@ -33,10 +33,10 @@ import {
 /**
  * A table edited cell by cell (design/15 "Table editing"), port row 'editor-table': an order of service made as
  * an M9 table through the hub API (`m9Table()`, as bottom-third-m9.spec.ts makes one), then in the editor a
- * double-click on a cell and typing in it, Tab to the next cell (its text replaced), 'Row below' and 'Cell fill'
+ * double-click on a cell and typing in it, Tab to the next cell (its text replaced), 'Insert row below' and 'Cell fill'
  * from the table bar, Save; the presentation goes live and the Audience screen draws the new fill and the new
- * row; Find finds the typed text in its cell; undo takes every edit back, one step each. Then the Presenter
- * Notes Studio over a selected cell and over a selected text box: the canvas is not shown there, so its keys
+ * row; Find finds the typed text in its cell; undo takes every edit back, one step each. Then the Speaker
+ * Notes view over a selected cell and over a selected text box: the canvas is not shown there, so its keys
  * leave the hidden slide alone.
  */
 const PORT = portOf('editor-table');
@@ -196,7 +196,7 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
     await expect.poll(async () => (await state(page)).cell).toBe(2);
     expect((await state(page)).objectId).toBe('table');
     await page.waitForTimeout(SECOND_PRESS_MS);
-    const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
+    const fbar = page.getByRole('toolbar', { name: 'Object tools' });
     await expect(fbar.getByText('Row 1, column 4')).toBeVisible();
 
     // 1. A double-click edits the cell on the canvas; End and typing add to its text.
@@ -217,8 +217,8 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
 
     // 3. Row below (0.18 ET1, TABLE_MENUS_ON: the table bar's Insert menu): a row under the cell's, the table one
     // row taller.
-    await expect(fbar.getByRole('button', { name: 'Rows & columns' })).toHaveCount(0);
-    await fbar.getByRole('button', { name: 'Insert ▾', exact: true }).click();
+    await expect(fbar.getByRole('button', { name: 'Table', exact: true })).toHaveCount(0);
+    await fbar.getByRole('button', { name: 'Insert', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Row below' }).click();
     await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
     expect((await state(page)).cell).toBe(3);
@@ -273,7 +273,7 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
     // 7. Find finds the typed text, in its cell.
     await page.bringToFront();
     await page.getByTitle('Find and replace (Ctrl+F)').first().click();
-    await page.getByPlaceholder('Search deck text…').fill('(all)');
+    await page.getByPlaceholder('Search the slides…').fill('(all)');
     await expect(page.locator('[data-find-count]')).toHaveText('1 match on 1 slide.');
     await expect(page.locator('[data-find-row]')).toContainText('Leader (all)');
     await page.keyboard.press('Escape');
@@ -293,7 +293,7 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
   }
 });
 
-test('the Presenter Notes Studio over a selected cell or text box: the canvas keys leave the hidden slide alone', async ({
+test('the Speaker Notes view over a selected cell or text box: the canvas keys leave the hidden slide alone', async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -373,6 +373,9 @@ test('the Presenter Notes Studio over a selected cell or text box: the canvas ke
     ];
     const pressInStudio = async (want: { objectId: string; cell?: number }) => {
       for (const key of KEYS) {
+        // From the page, where the window's key handler reads it: not from the button a Tab before reached (Enter
+        // would press it, and the bar's last one is Full screen).
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.keyboard.press(key);
         await frames(page);
         const h = await held();
@@ -388,7 +391,7 @@ test('the Presenter Notes Studio over a selected cell or text box: the canvas ke
       }
     };
 
-    // 1. Cell 2 selected on the canvas, then the dock's Manuscript Studio: the button goes away with the canvas,
+    // 1. Cell 2 selected on the canvas, then the slide list's Speaker Notes: the button goes away with the canvas,
     // so the focus falls to the page, where the window's key handler reads keys as the canvas's.
     const leader = await canvasPoint(page, 1290, 195);
     await tableKitReady(page);
@@ -399,7 +402,10 @@ test('the Presenter Notes Studio over a selected cell or text box: the canvas ke
     await expect.poll(async () => (await state(page)).cell).toBe(2);
     await page.waitForTimeout(SECOND_PRESS_MS);
     await expect(page.locator('[data-notes-dock]')).toHaveAttribute('data-notes-dock', 'expanded');
-    await page.getByRole('button', { name: /Manuscript Studio/ }).click();
+    await page
+      .locator('.ed-slides')
+      .getByRole('button', { name: /^Speaker Notes/ })
+      .click();
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'table', cell: 2 });
 
@@ -413,15 +419,15 @@ test('the Presenter Notes Studio over a selected cell or text box: the canvas ke
     await page.keyboard.press('Tab');
     await expect.poll(async () => (await state(page)).cell).toBe(3);
 
-    // 3. The text box selected, then the slide list's Presenter Notes: no nudge, no delete, no copy.
+    // 3. The text box selected, then the slide list's Speaker Notes again: no nudge, no delete, no copy.
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     const words = await canvasPoint(page, textBox.x + textBox.w / 2, textBox.y + textBox.h / 2);
     await page.mouse.click(words.x, words.y);
     await expect.poll(async () => (await state(page)).objectId).toBe('words');
     await page
-      .getByRole('button', { name: /Presenter Notes/ })
-      .first()
+      .locator('.ed-slides')
+      .getByRole('button', { name: /^Speaker Notes/ })
       .click();
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'words' });
@@ -558,7 +564,7 @@ test('Split cell 2 x 2 on a single cell and on a merged cell', async ({ page }) 
     await expect(split).toBeVisible();
     await split.getByLabel('Rows').fill('2');
     await split.getByLabel('Columns').fill('2');
-    await split.getByRole('button', { name: 'Split cell…' }).click();
+    await split.getByRole('button', { name: 'Split', exact: true }).click();
     const sized = async () => {
       const t = (await draftTable(page)) as Table & { cols: number[] };
       return [t.rows.length, t.cols.length, t.cells.length];
@@ -578,8 +584,8 @@ test('Split cell 2 x 2 on a single cell and on a merged cell', async ({ page }) 
     for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowRight');
     await expect.poll(async () => (await state(page)).cell).toBe(original.cells.length - 1);
-    await expect(split.getByRole('button', { name: 'Split cell…' })).toBeEnabled();
-    await split.getByRole('button', { name: 'Split cell…' }).click();
+    await expect(split.getByRole('button', { name: 'Split', exact: true })).toBeEnabled();
+    await split.getByRole('button', { name: 'Split', exact: true }).click();
     await expect
       .poll(sized)
       .toEqual([original.rows.length + 1, original.cols.length + 1, original.cells.length + 3]);
@@ -653,7 +659,7 @@ test('a click on the cell, one on the panel and one on the cell again are not a 
     await expect.poll(async () => (await state(page)).cell).toBe(0);
     if ((await page.locator('.editor.drawer-open').count()) === 0)
       await page.getByRole('button', { name: 'More object options' }).click();
-    const heading = page.locator('fieldset[aria-label="Table"] > h4');
+    const heading = page.locator('fieldset[aria-label="Table"]').getByText('Table options', { exact: true });
     await expect(heading).toBeVisible();
     await frames(page);
     await page.waitForTimeout(SECOND_PRESS_MS);
@@ -679,7 +685,7 @@ test('a click on the cell, one on the panel and one on the cell again are not a 
 /**
  * Deepen 1 (ET1, TABLE_MENUS_ON) on touch (Chromium with touch emulation: touch-type pointer events; not WebKit): a
  * tap selects the table, a second tap its cell ('Leader'), and a long press on that selected cell opens the table's
- * menu (Insert ▾ / Delete ▾ for that cell) where the finger is; lifting the finger neither closes it nor starts typing
+ * menu (Insert / Delete for that cell) where the finger is; lifting the finger neither closes it nor starts typing
  * in the cell, and the cell stays selected. Insert → Row below from it adds a row. With the cell selected, the
  * table's handles and its Table section are 44 px touch targets (e2e/touchaudit.ts, as the iPad audit measures them):
  * a row shorter than 44 px on screen still has a 44 px handle.
@@ -788,7 +794,7 @@ test('touch: a long press then a drag on a row handle moves the row; a swipe doe
  * chromium-tablet, are not run here; no WebKit or iPad run is claimed). The same steps and assertions in Chromium's
  * touch emulation (the chromium-tablet project's Galaxy Tab S4 device: touch, coarse pointer, mobile viewport) at
  * that project's 800 x 1280 and at the iPad Pro 11's two viewport sizes: a table tapped, then its 'Leader' cell; the
- * Table section shows the cell's text, Insert ▾, Delete ▾, Add a row at the end and Split cell…, the canvas the
+ * Table section shows the cell's text, Insert, Delete, Add a row at the end and Split cell…, the canvas the
  * Column A / Row 1 handles and Add row; every visible control of the editor is a 44 px target (e2e/touchaudit.ts,
  * the iPad audit's named exceptions).
  */
@@ -827,7 +833,7 @@ for (const size of TABLET_SIZES)
       await expect(tools.getByRole('button', { name: /^Insert/ })).toBeVisible();
       await expect(tools.getByRole('button', { name: /^Delete/ })).toBeVisible();
       await expect(tools.getByRole('button', { name: 'Add a row at the end' })).toBeVisible();
-      await expect(tools.getByRole('button', { name: 'Split cell…' })).toBeVisible();
+      await expect(tools.getByRole('button', { name: 'Split', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Row 1', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Add row', exact: true })).toBeVisible();

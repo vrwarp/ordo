@@ -65,9 +65,6 @@ describe('SlideGrid continuous playlist scroll', () => {
 
     const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
 
-    // Verify playlist name in sticky pane-head
-    expect(out).toContain('Sunday Morning Service');
-
     // Verify all 3 playlist item sections are rendered
     expect(out).toContain('data-playlist-item-index="0"');
     expect(out).toContain('data-playlist-item-index="1"');
@@ -88,19 +85,35 @@ describe('SlideGrid continuous playlist scroll', () => {
     expect(thumbs.length).toBe(6);
   });
 
-  it('renders ON AIR tag when an item is live', () => {
+  it('marks an item ON AIR from its first GO, never because it is only armed', async () => {
+    const { initialState, reduceAll } = await import('@ordo/live-state');
+    const { useLive } = await import('../src/state/live.ts');
     const presentations = { [p1.id]: p1, [p2.id]: p2 };
-    const cues = expandCues({ playlist, presentations, media: {} });
-    const op = {
-      playlist,
-      live: true,
-      cues,
-      presentation: (id: string) => presentations[id],
-      media: () => undefined,
+    const resolved = { playlist, presentations, media: {}, fonts: [], looks: [], files: [], manifestId: 'm' };
+    const prev = useLive.getInitialState().state;
+    const pills = (events: Parameters<typeof reduceAll>[1]) => {
+      const state = reduceAll(initialState(), [{ k: 'goLive', resolved }, ...events]);
+      Object.assign(useLive.getInitialState(), { state });
+      const op = {
+        playlist,
+        live: true,
+        cues: state.cues,
+        presentation: (id: string) => presentations[id],
+        media: () => undefined,
+      };
+      const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
+      return out
+        .split('data-playlist-item-index=')
+        .slice(1)
+        .map((item) => item.includes('live-pill-mini'));
     };
-
-    const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
-    expect(out).toContain('playlist-item-head');
+    try {
+      expect(pills([])).toEqual([false, false, false]);
+      expect(pills([{ k: 'select', cueIndex: 3 }])).toEqual([false, false, false]);
+      expect(pills([{ k: 'go', cueIndex: 3, at: 1000 }])).toEqual([false, true, false]);
+    } finally {
+      Object.assign(useLive.getInitialState(), { state: prev });
+    }
   });
 
   it('renders empty playlist message when playlist has no items', () => {

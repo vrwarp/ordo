@@ -350,8 +350,7 @@ Done (`apps/hub/test/fonts-bundled.test.ts`, `fonts-google.test.ts`, domain `res
 ### F: budgets
 
 Files: `packages/domain/src/size.ts` (refine; add `previewSlice`), `goLive.ts` (a `degraded` warning above
-`SIZE_BUDGETS.resolvedWarn`, additive; since design/29 D13 the W58 refusal above 32 MiB and the W59 line), `apps/operator/src/views/editor/PreviewControl.tsx` (send
-`previewSlice`), `apps/operator/src/core/engine.ts` (refuse `live.adopt` locally above `adoptMax`), the
+`SIZE_BUDGETS.resolvedWarn`, additive; since design/29 D13 the W58 refusal above 32 MiB and the W59 line), `apps/operator/src/core/engine.ts` (refuse `live.adopt` locally above `adoptMax`), the
 library snapshot size in hub health.
 
 - The importer's checks: B calls `planImportSizes` and `slideBytes`; F owns their definitions, any change
@@ -370,7 +369,7 @@ library snapshot size in hub health.
 ### G: repair and media hygiene
 
 Files: `textRepair.ts`; `packages/domain/src/cues.ts` (`firstText`'s fallback only), `apps/stage/src/model.ts`
-(`slideText`), `apps/operator/src/lib/search.ts`, `lib/preview.ts` (`previewMedia`),
+(`slideText`), `apps/operator/src/lib/search.ts`,
 `views/library/MediaTab.tsx`, `views/editor/SlideCanvas.tsx` and `ObjectPanel.tsx` (the M1 crop wiring),
 `apps/hub/src/imports.ts` (the LibreOffice path's text boxes), media delete in `routes.ts`.
 

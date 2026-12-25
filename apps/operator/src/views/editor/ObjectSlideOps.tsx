@@ -19,6 +19,18 @@ export function similarQuestion(boxes: number, slides: number): string {
   return `Apply to ${plural(boxes, 'box', 'boxes')} on ${plural(slides, 'slide')}? They take this box's style and paragraph styles; their text stays as it is.`;
 }
 
+/** 'Apply to similar boxes…' (the panel and the right-click menu): asks with the count, applies, says what changed. */
+export async function applyToSimilarBoxes(objectId: string): Promise<void> {
+  const { draft, slideId } = useEditor.getState();
+  const similar = draft && slideId ? similarObjects(draft, slideId, objectId) : [];
+  if (!similar.length) return;
+  const slides = new Set(similar.map((x) => x.slideId)).size;
+  const ok = await confirmDialog('Apply to similar boxes', similarQuestion(similar.length, slides), 'Apply');
+  if (!ok) return;
+  const n = applyToSimilar(objectId);
+  toast(n ? `Applied to ${plural(n, 'box', 'boxes')}.` : 'They already look like this box.', 'ok');
+}
+
 export type ObjectSlideOpsViewProps = {
   /** Similar boxes on other slides (`similarObjects`) and the slides they are on. */
   similar: number;
@@ -52,7 +64,7 @@ export function ObjectSlideOpsView(props: ObjectSlideOpsViewProps) {
             Use as background
           </button>
           <span className="muted small">
-            Moves this picture to the slide's background, where Replace background can swap it on every slide.
+            Moves this picture to the slide's background, where Replace… can change it on every slide.
           </span>
         </div>
       )}
@@ -76,17 +88,7 @@ export function ObjectSlideOps({ o, readOnly }: { o: SlideObject; readOnly: bool
       similarSlides={slides}
       covers={coversSlide(draft, o)}
       readOnly={readOnly}
-      onApply={async () => {
-        if (readOnly) return;
-        const ok = await confirmDialog(
-          'Apply to similar boxes',
-          similarQuestion(similar.length, slides),
-          'Apply',
-        );
-        if (!ok) return;
-        const n = applyToSimilar(o.id);
-        toast(n ? `Applied to ${plural(n, 'box', 'boxes')}.` : 'They already look like this box.', 'ok');
-      }}
+      onApply={() => !readOnly && void applyToSimilarBoxes(o.id)}
       onBackground={() => !readOnly && pictureToBackground(o.id)}
     />
   );

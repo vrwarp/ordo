@@ -1,4 +1,3 @@
-import type { Playlist } from '@ordo/domain';
 import { api } from '@ordo/client';
 import { ROUTES, type Settings } from '@ordo/protocol';
 import { create } from 'zustand';
@@ -11,8 +10,6 @@ import {
   withDefaults,
 } from '../core/libraryStore.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
-
-export { EMPTY_SETTINGS };
 
 /**
  * The main thread's read model of the library (design/25). The core worker owns the library: the hub
@@ -102,10 +99,6 @@ export function removeLocal(key: LibKey, id: string): void {
 
 export function settings(): Settings {
   return useLibrary.getState().data.settings;
-}
-
-export function playlistById(id: string | undefined): Playlist | undefined {
-  return id ? useLibrary.getState().data.playlists.find((p) => p.id === id) : undefined;
 }
 
 /** PUT one settings document and update the local copy (and the core's). */

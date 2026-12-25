@@ -14,8 +14,8 @@ import {
   nodeCacheRect,
   pressTable,
   tableBoxAfterTransform,
-  tableKitLoaded,
 } from '../src/views/editor/SlideCanvas.tsx';
+import { tableKitLoaded } from '../src/views/editor/tableKitState.ts';
 
 const box = { x: 100, y: 200, w: 800, h: 300, rotation: 0 };
 const table = {

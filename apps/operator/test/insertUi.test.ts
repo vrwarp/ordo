@@ -1,6 +1,6 @@
 /**
  * Track I's surfaces with the switch on (design-editor-tools §2, §3, §5), server-rendered with `createElement`:
- * the desktop island generated from `insertKinds.ts` (gallery entries with a caret, `+ Text` and `+ Image` kept
+ * the desktop island generated from `insertKinds.ts` (gallery entries with a caret, `+ Text` and `+ Picture` kept
  * at a 1280 px editor, the rest folding into More…), the coarse `Add` opening the Insert panel (Table included),
  * the panel's tiles in registry order, the table size grid (6 x 6, arrow keys), PresetTiles, the bar slot
  * registry (a registered action lands in the text, shape and picture bars only with track I on), the palette's
@@ -15,7 +15,7 @@ import { commandRegistry } from '../src/commands/commandRegistry.ts';
 import { openPresentation, selectObject, useEditor } from '../src/views/editor/editorStore.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
-import { gridMove } from '../src/views/editor/InsertPopover.tsx';
+import { gridMove, wrapMove } from '../src/views/editor/InsertPopover.tsx';
 import { InsertPanel } from '../src/views/editor/InsertPanel.tsx';
 import { islandFold } from '../src/views/editor/insertKinds.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
@@ -119,7 +119,7 @@ describe('desktop island (track I on)', () => {
     expect(m).toContain('>Shapes');
     expect(m).not.toContain('data-insert-kind');
   });
-  it('at a 1280 px editor, + Text and + Image stay buttons and the rest fold into More…', async () => {
+  it('at a 1280 px editor, + Text and + Picture stay buttons and the rest fold into More…', async () => {
     // I step 0 measured the island's free width at 1280x800 with the drawer open: see track-I.md.
     const fold = islandFold([62, 70, 70, 74, 68], 220, 76, 4);
     expect(fold).toEqual({ shown: 2, more: true });
@@ -136,7 +136,7 @@ describe('desktop island (track I on)', () => {
       }),
     );
     expect(m).toMatch(/<button[^>]*data-insert-kind="text"[^>]*>\+ Text<\/button>/);
-    expect(m).toMatch(/<button[^>]*data-insert-kind="image"[^>]*>\+ Image<\/button>/);
+    expect(m).toMatch(/<button[^>]*data-insert-kind="image"[^>]*>\+ Picture<\/button>/);
     expect(m).toContain('More…');
     expect(m).not.toContain('data-insert-kind="video"');
   });
@@ -191,6 +191,28 @@ describe('keyboard grid', () => {
     expect(gridMove(Number.NaN, 'ArrowRight', 6, 5)).toBe(1);
     expect(gridMove(4, 'ArrowRight', 6, 5)).toBe(4);
   });
+  it('tiles that wrap: Left and Right go through all, Up and Down to the nearest of the next row', () => {
+    // Rows of 3, 1 and 3 (a heading's last row is short).
+    const at = [
+      [0, 0],
+      [48, 0],
+      [96, 0],
+      [0, 50],
+      [0, 120],
+      [48, 120],
+      [96, 120],
+    ].map(([x, y]) => ({ x: x!, y: y! }));
+    expect(wrapMove(at, 2, 'ArrowRight')).toBe(3);
+    expect(wrapMove(at, 3, 'ArrowLeft')).toBe(2);
+    expect(wrapMove(at, 2, 'ArrowDown')).toBe(3);
+    expect(wrapMove(at, 3, 'ArrowDown')).toBe(4);
+    expect(wrapMove(at, 5, 'ArrowUp')).toBe(3);
+    expect(wrapMove(at, 0, 'ArrowUp')).toBe(0);
+    expect(wrapMove(at, 5, 'ArrowDown')).toBe(5);
+    expect(wrapMove(at, 5, 'Home')).toBe(0);
+    expect(wrapMove(at, 0, 'End')).toBe(6);
+    expect(wrapMove([], 0, 'ArrowDown')).toBe(0);
+  });
   it('the table grid is 6 x 6 with named cells', () => {
     const m = html(createElement(TableSizeGrid, { onPick: () => {} }));
     expect((m.match(/role="gridcell"/g) ?? []).length).toBe(36);
@@ -199,7 +221,7 @@ describe('keyboard grid', () => {
 });
 
 describe('PresetTiles', () => {
-  it('None first, the current one pressed, one Options disclosure', () => {
+  it('None first, the current one pressed', () => {
     const m = html(
       createElement(PresetTiles<string>, {
         label: 'Shadow',
@@ -209,15 +231,12 @@ describe('PresetTiles', () => {
         ],
         current: 's',
         onPick: () => {},
-        options: createElement('span', { 'data-opts': '' }),
       }),
     );
     const names = [...m.matchAll(/data-tile="([a-z]+)"/g)].map((x) => x[1]);
     expect(names).toEqual(['none', 'subtle', 'strong']);
     expect(m).toMatch(/data-tile="subtle"[^>]*aria-pressed="true"/);
     expect(m).toMatch(/data-tile="none"[^>]*aria-pressed="false"/);
-    expect(m).toContain('<details');
-    expect(m).toContain('Options');
   });
 });
 
@@ -233,24 +252,22 @@ describe('bar slot registry', () => {
     const s = useEditor.getState();
     seed({ draft: s.draft, slideId: 's1', objectId: id, objectIds: [id] });
     return html(
-      withTools(
-        tools,
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
+      withTools(tools, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })),
     );
   }
-  it('a registered action shows in its kind of bar at its order, only with track I on', () => {
+  it('a registered action shows in its kind of bar, in its group at its order, only with track I on', () => {
     const offs = (['text', 'shape', 'picture'] as const).map((kind, i) =>
       registerBarAction({
         id: `probe-${kind}`,
         kind,
+        group: 'look',
         order: 10 + i,
         Component: PROBES[kind],
       }),
     );
     try {
       // Track E's `Effects ▾` (order 300) is registered on the shape bar too; it renders only with E's switch on.
-      expect(barActionsFor('shape').map((a) => a.id)).toEqual(['probe-shape', 'effects']);
+      expect(barActionsFor('shape', 'look').map((a) => a.id)).toEqual(['probe-shape', 'effects']);
       expect(bar('text', ON)).toContain('data-probe="text"');
       expect(bar('rect', ON)).toContain('data-probe="shape"');
       expect(bar('photo', ON)).toContain('data-probe="picture"');
@@ -261,7 +278,7 @@ describe('bar slot registry', () => {
     }
     // Unregistered: the probes are gone (the tracks' own actions, W's Bend, stay registered).
     for (const kind of ['text', 'shape', 'picture'] as const)
-      expect(barActionsFor(kind).map((a) => a.id)).not.toContain(`probe-${kind}`);
+      expect(barActionsFor(kind, 'look').map((a) => a.id)).not.toContain(`probe-${kind}`);
   });
 });
 

@@ -20,6 +20,13 @@ export type PictureMask = {
   adj?: [string, number][];
 };
 
+/** How a picture fills its box, as the panel and the right-click menu name it. */
+export const FITS: readonly { value: ImageObject['fit']; label: string }[] = [
+  { value: 'contain', label: 'Fit inside' },
+  { value: 'cover', label: 'Fill the box' },
+  { value: 'stretch', label: 'Stretch' },
+];
+
 /** A flip change: a key that is present sets it (false removes it). */
 export type PictureFlip = { flipH?: boolean; flipV?: boolean };
 

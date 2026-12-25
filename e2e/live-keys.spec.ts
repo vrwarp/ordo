@@ -8,7 +8,7 @@ import { portOf } from './ports.ts';
  * - Space is still GO after "Follow live" was ticked, the arrows still step after the Size slider, and after a stage
  *   message sent with Enter (bug 5);
  * - the Service Countdown cannot be started without a time, and the page stays up (bug 6);
- * - "Edit words" on the slide on air waits until the slide has left the screen, then is made (bug 2c).
+ * - "Fix words" on the slide on air waits until the slide has left the screen, then is made (bug 2c).
  */
 
 const PORT = portOf('live-keys');
@@ -41,7 +41,7 @@ test('the Live page keeps its keys after its controls are used, and its countdow
     await page.goto(`${op}/`);
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
-    await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 20_000 });
     await page.evaluate(() => {
       location.hash = '#/live';
     });
@@ -67,9 +67,9 @@ test('the Live page keeps its keys after its controls are used, and its countdow
     await expect(thumbs.nth(1)).toHaveClass(/live/, { timeout: 10_000 });
     expect(await size.inputValue()).toBe(sized);
 
-    // "Edit words" on the slide on air: it waits, the words on air stay, and the next GO makes the fix
+    // "Fix words" on the slide on air: it waits, the words on air stay, and the next GO makes the fix
     await thumbs.nth(1).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: /Edit words \(on screen now/ }).click();
+    await page.getByRole('menuitem', { name: /Fix words \(once it leaves the screen/ }).click();
     const card = page.locator('[data-hotfix-card]');
     await expect(card.locator('[data-hotfix-onair]')).toBeVisible();
     await card.locator('textarea').fill('Fixed words for the chorus');
@@ -88,7 +88,7 @@ test('the Live page keeps its keys after its controls are used, and its countdow
     expect((await state()).cues[1]!.label).not.toContain('Fixed words');
 
     // a stage message sent with Enter: the field gives the focus up, so Space is GO again
-    const message = page.getByPlaceholder('Message to the platform…');
+    const message = page.getByPlaceholder('Message to the stage…');
     await message.fill('Two minutes');
     await message.press('Enter');
     await expect(message).not.toBeFocused();

@@ -4,7 +4,7 @@ import { portOf } from '../ports.ts';
 import { auditTargets, TABLET_EXCEPTIONS } from '../touchaudit.ts';
 
 /**
- * Track S on a tablet (design-editor-tools §2.3, §3.2, §3.5, P6): Add → Shape, Line/Arrow and Progress open
+ * Track S on a tablet (design-editor-tools §2.3, §3.2, §3.5, P6): Add → Shape, Line and Progress open
  * their galleries in the Insert panel, every control 44 px (the touch audit, e2e/touchaudit.ts, with each one
  * open); a tap on a tile inserts and the panel closes; the docked Object panel opens at the Shape section with
  * Change shape and the named Adjust slider ("Point depth"), audited, and Change shape's gallery stays open after
@@ -24,7 +24,7 @@ const draft = (page: Page) =>
   );
 const count = async (page: Page) => (await draft(page)).draft.sections[0]!.slides[0]!.objects.length;
 
-test('Add → Shape, Line/Arrow and Progress are 44 px galleries; a star inserts; the panel adjusts it', async ({
+test('Add → Shape, Line and Progress are 44 px galleries; a star inserts; the panel adjusts it', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -39,7 +39,7 @@ test('Add → Shape, Line/Arrow and Progress are 44 px galleries; a star inserts
     const n0 = await count(page);
     const except = TABLET_EXCEPTIONS.map(([s]) => s);
 
-    await page.getByRole('button', { name: /^Add/ }).tap();
+    await page.getByRole('button', { name: 'Add', exact: true }).tap();
     const panel = page.getByRole('dialog', { name: 'Insert' });
     const tiles = await panel
       .locator('[data-insert-tile]')
@@ -48,7 +48,7 @@ test('Add → Shape, Line/Arrow and Progress are 44 px galleries; a star inserts
     // ET7 PROGRESS_CHART_ONLY_ON: Progress is the Chart gallery's form); both owner-approved flips of this release.
     expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart']);
 
-    // Line/Arrow and Progress (Chart → Progress, its Goal / Raised form), audited open, then Back.
+    // Line and Progress (Chart → Progress, its Goal / Raised form), audited open, then Back.
     await panel.locator('[data-insert-tile="line"]').tap();
     await expect(panel.getByRole('gridcell', { name: 'Arrow', exact: true })).toBeVisible();
     expect(await auditTargets(page, 'line gallery', '.ins-pop', except)).toEqual([]);

@@ -178,7 +178,7 @@ export async function saveThemeDraft(id: string): Promise<boolean> {
       useThemeDrafts.setState({ entries });
       syncThemeRegistry(undefined, id, false);
     }
-    toast(`Theme saved (v${updated.rev ?? 1}).`, 'ok');
+    toast('Theme saved.', 'ok');
     return true;
   } catch (e) {
     const cur = useThemeDrafts.getState();

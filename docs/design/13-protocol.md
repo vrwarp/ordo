@@ -20,7 +20,7 @@ The live events of pre-rendered slides (`prerender.add`, `prerender.use`) are de
 | `rtc.signal`     | operator, output | `{ to: outputId                                    | 'operator', sdp?, ice? }`                          | Program-view signalling |
 | `surface.event`  | operator         | `{ device, control, value }`                       | Optional telemetry of surface presses              |
 
-`hello`'s `view: 'lectern'` marks a Pulpit Lectern on the stage output's link (design/16 "Pulpit Lectern"): the hub
+`hello`'s `view: 'lectern'` marks a lectern on the stage output's link (design/16 "Lectern"): the hub
 then neither lets it replace the output's own window nor replaces it with one.
 
 ### Per-message caps (design/28 P0)

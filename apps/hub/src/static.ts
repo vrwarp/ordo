@@ -109,10 +109,26 @@ export function securityHeaders(
   return h;
 }
 
+function page(title: string, body: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{font:16px system-ui,sans-serif;background:#111;color:#ddd;display:grid;place-items:center;height:100vh;margin:0}main{max-width:32rem;padding:1rem}h1{font-size:1.5rem}code,a{color:#9cf}</style></head>
+<body><main><h1>${title}</h1>${body}</main></body></html>`;
+}
+
+/** What a browser gets for an address the hub refuses, in place of the API's JSON (http.ts). */
+export function errorPage(err: { status: number; message: string }): string {
+  if (err.status === 404) return page('This page does not exist', '<p><a href="/">Open ordo</a></p>');
+  return page(
+    err.message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`),
+    '',
+  );
+}
+
 function placeholder(app: AppName): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ordo ${app}</title>
-<style>body{font:16px system-ui,sans-serif;background:#111;color:#ddd;display:grid;place-items:center;height:100vh;margin:0}main{max-width:32rem;padding:1rem}code{color:#9cf}</style></head>
-<body><main><h1>ordo ${app}</h1><p>The ${app} app has not been built. Run <code>pnpm build</code> (or <code>pnpm --filter @ordo/${app} build</code>) and reload.</p><p>The hub API is running at <code>/api/v1</code>.</p></main></body></html>`;
+  return page(
+    `ordo ${app}`,
+    `<p>The ${app} app has not been built. Run <code>pnpm build</code> (or <code>pnpm --filter @ordo/${app} build</code>) and reload.</p><p>The hub API is running at <code>/api/v1</code>.</p>`,
+  );
 }
 
 export class StaticApps {

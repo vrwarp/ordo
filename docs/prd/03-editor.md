@@ -49,10 +49,10 @@ handle, and a turn stored in an imported table is kept and drawn):
   nothing until the user confirms.
 - Fonts: the family picker lists fonts uploaded to the hub and Google Fonts added via
   search ([prd/05](05-library-media-import.md)). Every output loads the same font files.
-- Align to slide and Screen placement (Center Screen, Lower Third, Bottom Third, Top Banner) move the whole
+- Align to slide and Screen placement (Center, Lower third, Tall lower third, Top) move the whole
   selection together (a shape and its text, a table, a group), by what the screens show of a turned box,
-  which stays turned; on a 4:3 deck they work inside the deck's own area. They are in the Tune drawer's
-  Object panel and, for a selection of several objects, in the floating bar's Align menu.
+  which stays turned; on a 4:3 deck they work inside the deck's own area. They are in the side panel's
+  Object tab and, for a selection of several objects, in the floating bar's Align menu.
 - Copy and paste: text keeps its formatting between boxes and from Bible Gateway, Word or a web page;
   slide objects paste onto another slide (also in another tab). A slide holds what the screens can draw,
   200 objects and 16 pictures: adding past that is refused with a message instead of the new object
@@ -84,17 +84,17 @@ handle, and a turn stored in an imported table is kept and drawn):
 - The Background button in the top bar replaces the slide's background as the Slide panel's Replace…
   does: on a slide imported from PowerPoint the picked picture or video shows (the slide's own PowerPoint
   background is replaced), one undo step.
-- Readability choices on a song's lyrics (Clean, Shadow, Outline, Outline + shadow), from the bar over the
+- Contrast choices on a song's lyrics (Clean, Soft shadow, Outline, Outline + shadow), from the bar over the
   text or the side panel, stay as chosen when the song's theme changes.
 - Songs open in the Lyric Script on a desktop: each slide's words in a field, by section. Typing there
   keeps the slide's formatting: bold, italic and colours stay on their words, and automatic verse numbers
-  and bullets stay automatic (they are never typed into the words). Split at Cursor (✂, Alt+Enter) cuts
+  and bullets stay automatic (they are never typed into the words). 'Split at cursor' (Alt+Enter) cuts
   only where the caret is: at the end of a slide it starts an empty next slide, and it never cuts a word
-  the volunteer did not choose; Auto-Split (2 lines) and '---' and Enter split by lines; every split keeps
+  the volunteer did not choose; Auto-split (2 lines) and '---' and Enter split by lines; every split keeps
   the formatting on both slides.
 - Alignment guides and snapping to the canvas centre, edges and other objects.
-- Preview: the editor shows the selected slide as drafted under every look (under the canvas, the stage
-  view lens swaps the canvas for one look's screen and the "All 4 screens" tray shows every look; and
+- Preview: the editor shows the selected slide as drafted under every look (under the canvas, pills swap
+  it for one look's screen, 'Editing' brings it back, and the "All N screens" tray shows every look; and
   the Previews page), drawn as the outputs draw it. Sending a slide from the editor to an
   idle output ("Send to preview") was removed from the editor by the owner's editor rework (#7,
   2026-11-09), deliberately; the hub's `preview` relay and the outputs' handling of it remain, unused by
@@ -113,13 +113,19 @@ editing".
 ## On the venue PC and a laptop
 
 The desktop editor puts the slide first: the slide list and the stage, with the Object, Slide and
-Presentation panels in a Tune drawer opened from the top bar or from the floating bar beside the selected
+Presentation panels in a side panel opened from the top bar or from the floating bar beside the selected
 object. It fits the windows a church uses, down to a 1024x768 booth PC:
 
-- Every top-bar control can be clicked: on a narrow window Slide, Presentation and Tune are one Panels
+- The top bar's Object, Slide and Presentation tabs are the same, in the same place, with the side panel open
+  or closed; the open panel's tab is lit, and pressing it again closes it.
+- Nothing moves because of a click elsewhere: the slide list and the top bar's buttons keep their place when a
+  panel opens, an object is selected or the canvas shows one screen's picture, and the top bar's buttons also
+  when the view changes (canvas, Lyric Script, Speaker Notes). What does not apply is off and says why.
+- Full screen gives the slide the whole screen; the panels, menus and dialogs work in it.
+- Every top-bar control can be clicked: on a narrow window Object, Slide and Presentation are one Panels
   menu and the title gives way; if that is still too wide (a song at 1024 px), the right-hand tools move to
   a second row. Nothing is cut off, and nothing slides out of view when a control gets the keyboard focus.
-- The floating bar stays inside the stage, wrapping to a second row when the drawer leaves it little room,
+- The floating bar stays inside the stage, wrapping to a second row when the side panel leaves it little room,
   and never covers the selected box's handles.
 - The font list says it is the font ('Font'), and says 'Mixed' when the selected words use several fonts.
 - The colour picker stays idle while open (also on None), offers the deck's own colours first (also from

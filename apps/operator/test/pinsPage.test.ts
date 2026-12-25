@@ -1,5 +1,5 @@
 /**
- * Settings → PINs: the Phones switch (design/28 §9, owner question 5) and how readers of this build and of an
+ * Settings → PINs and phones: the Phones switch (design/28 §9, owner question 5) and how readers of this build and of an
  * older one take `settings.phones` and `Job.waiting` (design/28 P0; additive, read with defaults).
  */
 import type { Job } from '@ordo/protocol';
@@ -38,10 +38,10 @@ describe('the Phones switch', () => {
     );
   });
 
-  it('sits on the PINs page under the PIN form', () => {
+  it('sits on its page under the PIN form', () => {
     const html = renderToStaticMarkup(createElement(PinsPage));
-    expect(html.indexOf('Change PIN')).toBeGreaterThan(0);
-    expect(html.indexOf('data-section="phones"')).toBeGreaterThan(html.indexOf('Change PIN'));
+    expect(html.indexOf('Change operate PIN')).toBeGreaterThan(0);
+    expect(html.indexOf('data-section="phones"')).toBeGreaterThan(html.indexOf('Change operate PIN'));
   });
 });
 

@@ -62,7 +62,7 @@ ordo/
   `React.lazy`, whose Suspense fallback costs about 300 ms on every first open, even from cache), which a
   regular device preloads at startup in parallel with the session (the venue PC mounts its Shell once every
   regular page and the operate services have settled, so it is no slower; only the live view and the operate
-  services must have loaded, any other page that failed is its own page's error, and a Retry reloads the page
+  services must have loaded, any other page that failed is its own page's error, and Try again reloads the page
   when importing again cannot work, as in Chromium, which keeps a failed import), and a phone never loads; an M9
   object kind's drawer (`registerShapeDrawerLoader`, loaded by the workers' slide prepare steps and the
   editor canvas before they draw). The service worker precaches by device class (every built file on the
@@ -98,7 +98,7 @@ schema does not have, fails the check rather than quietly testing something else
 - Every message type is a Zod schema; no untyped `postMessage`.
 - Reducer is pure; side effects live in bus adapters.
 - Feature flags are settings, not build flags. Example: `settings.phones.enabled` (design/28 P0, "Phones are
-  used during services" in Settings → PINs, off by default, which is today's behaviour). On, the hub holds
+  used during services" in Settings → PINs and phones, off by default, which is today's behaviour). On, the hub holds
   heavy jobs while a service is live and needs the `x-ordo` header on writes from signed-in full sessions;
   off, it does neither. Each hub process caches the value and updates it on the settings delta.
 

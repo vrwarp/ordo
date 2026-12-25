@@ -199,7 +199,7 @@ export function ThemeDialog({ p, onClose }: { p: Presentation; onClose: () => vo
           <ThemeTiles title="Ready-made" choices={ready} look={look} onPick={pick} />
         </div>
         <section className="look-group">
-          <h4>Fonts and colours</h4>
+          <h4>Fonts and colors</h4>
           <div className="look-adjust-deck">
             <DeckSwatchesSource.Provider value={swatches}>
               <div className="look-fields">

@@ -253,14 +253,15 @@ export type ShadowDirection = 'br' | 'bl' | 'tr' | 'tl';
 export const DIRECTIONS: readonly {
   id: ShadowDirection;
   label: string;
-  arrow: string;
+  /** How far an arrow that points up is turned to show it (degrees). */
+  turn: number;
   sx: 1 | -1;
   sy: 1 | -1;
 }[] = [
-  { id: 'br', label: 'Down right', arrow: '↘', sx: 1, sy: 1 },
-  { id: 'bl', label: 'Down left', arrow: '↙', sx: -1, sy: 1 },
-  { id: 'tr', label: 'Up right', arrow: '↗', sx: 1, sy: -1 },
-  { id: 'tl', label: 'Up left', arrow: '↖', sx: -1, sy: -1 },
+  { id: 'br', label: 'Down right', turn: 135, sx: 1, sy: 1 },
+  { id: 'bl', label: 'Down left', turn: -135, sx: -1, sy: 1 },
+  { id: 'tr', label: 'Up right', turn: 45, sx: 1, sy: -1 },
+  { id: 'tl', label: 'Up left', turn: -45, sx: -1, sy: -1 },
 ];
 
 /** The chip a shadow shows as: from the signs of dx and dy; undefined when one is 0 (straight down, centred). */
@@ -341,11 +342,11 @@ export function shadowDistanceWrite(s: Shadow, v: number, remembered: number | u
 }
 
 /** The four diagonal quick chips of the angle (shortcuts): degrees. */
-export const ANGLE_CHIPS: readonly { id: ShadowDirection; angle: number; label: string; arrow: string }[] = [
-  { id: 'br', angle: 45, label: 'Down right', arrow: '↘' },
-  { id: 'bl', angle: 135, label: 'Down left', arrow: '↙' },
-  { id: 'tl', angle: 225, label: 'Up left', arrow: '↖' },
-  { id: 'tr', angle: 315, label: 'Up right', arrow: '↗' },
+export const ANGLE_CHIPS: readonly { id: ShadowDirection; angle: number; label: string }[] = [
+  { id: 'br', angle: 45, label: 'Down right' },
+  { id: 'bl', angle: 135, label: 'Down left' },
+  { id: 'tl', angle: 225, label: 'Up left' },
+  { id: 'tr', angle: 315, label: 'Up right' },
 ];
 
 // ---- which rows show: the edit switch and the draw switches ---------------------------------------------------

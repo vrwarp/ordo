@@ -34,7 +34,7 @@ import {
   unseenSlides,
 } from '../src/views/editor/FindReplaceDialog.tsx';
 import { ObjectSlideOpsView, similarQuestion } from '../src/views/editor/ObjectSlideOps.tsx';
-import { HIDDEN_DIM, HideSlideToggle } from '../src/views/editor/SlidesPanel.tsx';
+import { HIDDEN_DIM } from '../src/views/editor/SlidesPanel.tsx';
 import {
   openPresentation,
   selectObject,
@@ -1307,7 +1307,8 @@ describe('the background sections', () => {
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, count: 1 }),
     );
     expect(textOf(none)).toContain('No background picture');
-    expect(textOf(none)).toContain('All 1 slide without a background picture');
+    // One slide shows it: there is no scope to choose.
+    expect(none).not.toContain('type="radio"');
     const locked = html(createElement(BackgroundReplaceView, { ...props, readOnly: true }));
     expect(locked).toMatch(/<button type="button" class="small" disabled="">Replace…/);
     expect(locked).toMatch(/<fieldset[^>]*disabled=""/);
@@ -1346,17 +1347,6 @@ describe('the Object panel and slide list actions', () => {
     expect(textOf(both)).toContain('Use as background');
     expect(similarQuestion(12, 12)).toMatch(/^Apply to 12 boxes on 12 slides\?/);
     expect(similarQuestion(1, 1)).toMatch(/^Apply to 1 box on 1 slide\?/);
-  });
-
-  it("'Hidden' is a toggle button", () => {
-    const on = html(createElement(HideSlideToggle, { hidden: true, onToggle: noop }));
-    expect(on).toMatch(
-      /<button type="button" class="small ed-vis-pill is-hidden" aria-pressed="true"[^>]*>Hidden in service<\/button>/,
-    );
-    expect(on).toContain('Next skips this slide; a click in the slide grid shows it.');
-    const off = html(createElement(HideSlideToggle, { hidden: false, onToggle: noop }));
-    expect(off).toContain('aria-pressed="false"');
-    expect(off).toContain('Visible in service');
   });
 
   const ui = deck(

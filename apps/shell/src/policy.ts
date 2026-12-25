@@ -152,17 +152,27 @@ function esc(s: string): string {
 /** The scheme the connect page's form submits to; main.ts catches the navigation, nothing is registered for it. */
 export const CONNECT_URL = 'ordo-shell://connect';
 
-/** The shell's only page of its own: a form with no script, so the shell needs no preload and no bridge. */
-export function connectPage(opts: { hub?: string; ip?: string; error?: string }): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Connect to an ordo hub</title>
+/**
+ * The shell's only page of its own: a form with no script, so the shell needs no preload and no bridge. `detail` is
+ * the browser's own code for the error; `cancel` offers the way back to the hub in use (the form sends `cancel`).
+ */
+export function connectPage(opts: {
+  hub?: string;
+  ip?: string;
+  error?: string;
+  detail?: string;
+  cancel?: boolean;
+}): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Connect to a hub</title>
 <style>body{font:16px system-ui,sans-serif;background:#111;color:#ddd;display:grid;place-items:center;height:100vh;margin:0}
 form{width:26rem;display:grid;gap:.75rem}input{font:inherit;padding:.5rem;background:#1c1c1c;color:#eee;border:1px solid #444;border-radius:4px}
-button{font:inherit;padding:.5rem;background:#2a6;color:#fff;border:0;border-radius:4px}small{color:#999}.err{color:#f88}</style></head>
+button{font:inherit;padding:.5rem;background:#2a6;color:#fff;border:0;border-radius:4px}button.back{background:#333}small{color:#999}.err{color:#f88}</style></head>
 <body><form method="get" action="${CONNECT_URL}"><h1>Connect to a hub</h1>
-${opts.error ? `<p class="err">${esc(opts.error)}</p>` : ''}
+${opts.error ? `<p class="err">${esc(opts.error)}${opts.detail ? `<br><small>${esc(opts.detail)}</small>` : ''}</p>` : ''}
 <label for="hub">Hub address</label>
 <input id="hub" name="hub" required autofocus placeholder="op.venue.example or 192.168.1.20:8765" value="${esc(opts.hub ?? '')}">
 <label for="ip">Hub IP address <small>(optional: when the name above does not resolve on this PC)</small></label>
 <input id="ip" name="ip" placeholder="192.168.1.20" value="${esc(opts.ip ?? '')}">
-<button type="submit">Connect</button></form></body></html>`;
+<button type="submit">Connect</button>
+${opts.cancel ? '<button type="submit" class="back" name="cancel" value="1" formnovalidate>Cancel</button>' : ''}</form></body></html>`;
 }

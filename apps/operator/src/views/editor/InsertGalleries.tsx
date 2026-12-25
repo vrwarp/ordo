@@ -12,7 +12,7 @@ import { TableGallery } from './TableInsertPicker.tsx';
  * The insert galleries behind the registry's gallery entries (design-editor-tools §2, P3: an insert gallery
  * closes after one insert, so `onInsert` is called once and the host closes it). Track I's: the shape gallery
  * of 0.14.0's three shapes (S replaces it with the preset gallery under SHAPE_TOOLS_ON) and the table gallery.
- * W adds 'wordart'; S adds 'line' (the shape gallery at its Lines & arrows row) and 'progress' (ShapeTools.tsx).
+ * W adds 'wordart'; S adds 'line' (the lines and arrows alone) and 'progress' (ShapeTools.tsx).
  */
 
 export interface GalleryProps {
@@ -29,7 +29,7 @@ export interface GalleryProps {
 
 const LEGACY_SHAPES = [
   { id: 'rect', label: 'Rectangle' },
-  { id: 'ellipse', label: 'Ellipse' },
+  { id: 'ellipse', label: 'Oval' },
   { id: 'line', label: 'Line' },
 ] as const;
 
@@ -49,7 +49,6 @@ export function LegacyShapeGallery({ onInsert }: GalleryProps) {
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div className="ins-gallery" data-gallery="shape">
-      <div className="ins-gallery-title">Shapes</div>
       <div
         className="ins-shape-grid"
         role="grid"
@@ -94,7 +93,7 @@ export function galleryFor(id: InsertKindId, props: GalleryProps): ReactNode | u
     case 'shape':
       return props.tools.shapes ? <ShapeInsertGallery {...props} /> : <LegacyShapeGallery {...props} />;
     case 'line':
-      return props.tools.shapes ? <ShapeInsertGallery {...props} row="lines" /> : undefined;
+      return props.tools.shapes ? <ShapeInsertGallery {...props} lines /> : undefined;
     case 'progress':
       return props.tools.shapes ? <ProgressGallery {...props} /> : undefined;
     case 'table':

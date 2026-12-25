@@ -16,9 +16,6 @@ import {
   bakeId,
   describeFailure,
   dropPresentation,
-  fixOf,
-  pictureOf,
-  progressOf,
   reasonFor,
   resetBake,
   type SlideBake,
@@ -67,20 +64,6 @@ describe('the first state (S1) and an unknown slide (S2)', () => {
     expect(s.presentations).toEqual({});
     expect(s.totals).toEqual({ heavy: 0, ready: 0, making: 0, queued: 0, failed: 0 });
     expect(s.seq).toBe(0);
-  });
-
-  it('pictureOf never returns undefined and never throws', () => {
-    const s = useBake.getState();
-    expect(pictureOf(s, 'p', 's')).toEqual({
-      state: 'none',
-      presentationId: 'p',
-      slideId: 's',
-      kind: 'slide',
-    });
-    expect(pictureOf(s, '', '')).toEqual({ state: 'none', presentationId: '', slideId: '', kind: 'slide' });
-    setSlides([slide('p', 's', 'ready', { key: 'k', sizes: [1920, 3840] })]);
-    expect(pictureOf(useBake.getState(), 'p', 's')).toMatchObject({ state: 'ready', key: 'k' });
-    expect(pictureOf(useBake.getState(), 'p', 'other').state).toBe('none');
   });
 });
 
@@ -206,31 +189,6 @@ describe('the writers (S3)', () => {
   });
 });
 
-describe('progress (S4)', () => {
-  it('counts 12 record slides of two presentations: 5 ready, 1 making, 4 queued, 2 failed', () => {
-    const states: SlideBake['state'][] = [
-      ...Array(5).fill('ready'),
-      'making',
-      ...Array(4).fill('queued'),
-      ...Array(2).fill('failed'),
-    ];
-    setSlides(states.map((st, i) => slide(i < 7 ? 'p1' : 'p2', `s${i}`, st)));
-    setSlides([slide('p1', 'plain', 'none')]);
-    const s = useBake.getState();
-    expect(progressOf(s)).toEqual({ total: 12, done: 5, making: 1, queued: 4, failed: 2 });
-    expect(progressOf(s, ['p1'])).toEqual({ total: 7, done: 5, making: 1, queued: 1, failed: 0 });
-    expect(progressOf(s, ['p2'])).toEqual({ total: 5, done: 0, making: 0, queued: 3, failed: 2 });
-    expect(progressOf(s, ['p1', 'p2'])).toEqual(progressOf(s));
-    expect(progressOf(s, ['nobody'])).toEqual({ total: 0, done: 0, making: 0, queued: 0, failed: 0 });
-    expect(progressOf(s, [])).toEqual({ total: 0, done: 0, making: 0, queued: 0, failed: 0 });
-  });
-
-  it('a device that cannot make pictures still counts its record slides in the total', () => {
-    setSlides([slide('p', '1', 'unsupported'), slide('p', '2', 'ready'), slide('p', '3', 'off')]);
-    expect(progressOf(useBake.getState())).toEqual({ total: 3, done: 1, making: 0, queued: 0, failed: 0 });
-  });
-});
-
 const REASONS: readonly BakeCode[] = [
   'profile',
   'busy',
@@ -264,7 +222,6 @@ describe('failure texts (S5, S6)', () => {
         const detail = code === 'coverage' ? 'U+4E2D' : 'an ordinary detail: with a colon';
         expect(describeFailure(`${code}: ${detail}`)).toEqual({ code, fix, detail });
         expect(describeFailure(code)).toEqual({ code, fix, detail: '' });
-        expect(fixOf(code as BakeCode)).toBe(fix);
       }
   });
 
@@ -364,7 +321,7 @@ describe('plates and the id (S8)', () => {
     expect(bakeId('p', 's')).toBe('p/s');
   });
 
-  it('an entry whose key holds a # (a later plate) is not counted in the totals, the counts or the progress', () => {
+  it('an entry whose key holds a # (a later plate) is not counted in the totals or the counts', () => {
     setSlides([
       slide('p', 's1', 'ready'),
       slide('p', 's1#plate:1', 'ready'),
@@ -375,9 +332,8 @@ describe('plates and the id (S8)', () => {
     expect(Object.keys(s.slides)).toHaveLength(4);
     expect(s.totals).toEqual({ heavy: 2, ready: 1, making: 0, queued: 1, failed: 0 });
     expect(s.presentations.p).toMatchObject({ heavy: 2, ready: 1, making: 0, queued: 1 });
-    expect(progressOf(s)).toEqual({ total: 2, done: 1, making: 0, queued: 1, failed: 0 });
     // the plate is still readable by its own id
-    expect(pictureOf(s, 'p', 's1#plate:2').state).toBe('making');
+    expect(s.slides[bakeId('p', 's1#plate:2')]?.state).toBe('making');
   });
 });
 
@@ -396,8 +352,8 @@ describe('isolation (S9)', () => {
   });
 });
 
-describe('what the two readers do (a consumer test)', () => {
-  it('the editor reads one slide and the import report reads "5 of 12"', () => {
+describe('what a reader does (a consumer test)', () => {
+  it("reads one slide, its failure and a presentation's counts", () => {
     setGate('ready');
     setSlides([
       slide('deck', 'a', 'ready', {
@@ -414,14 +370,12 @@ describe('what the two readers do (a consumer test)', () => {
     ]);
     setHold('service');
     const s = useBake.getState();
-    expect(pictureOf(s, 'deck', 'a')).toMatchObject({ state: 'ready', sizes: [1920, 3840] });
-    expect(pictureOf(s, 'deck', 'c')).toMatchObject({ state: 'failed', fix: 'fix' });
-    const f = describeFailure(pictureOf(s, 'deck', 'c').reason ?? '');
+    expect(s.slides[bakeId('deck', 'a')]).toMatchObject({ state: 'ready', sizes: [1920, 3840] });
+    expect(s.slides[bakeId('deck', 'c')]).toMatchObject({ state: 'failed', fix: 'fix' });
+    const f = describeFailure(s.slides[bakeId('deck', 'c')]?.reason ?? '');
     expect(f).toEqual({ code: 'coverage', fix: 'fix', detail: 'U+4E2D' });
-    const p = progressOf(s, ['deck']);
-    expect(`${p.done} of ${p.total}`).toBe('1 of 4');
     expect(s.hold).toBe('service');
     expect(s.gate).toBe('ready');
-    expect(s.presentations.deck?.heavy).toBe(4);
+    expect(s.presentations.deck).toMatchObject({ heavy: 4, ready: 1 });
   });
 });

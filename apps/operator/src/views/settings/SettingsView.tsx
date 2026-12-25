@@ -1,7 +1,8 @@
-import { Icon, type IconName } from '../../components/Icons.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import type { Profile } from '../../lib/capabilities.ts';
 import { EDIT_PROFILE_SETTINGS } from '../../lib/route.ts';
+import { SETTINGS_PAGES } from '../../lib/settingsPages.ts';
 import { useLibrary } from '../../state/library.ts';
 import { dirtySettingsPagesSnapshot, useSettingsDraftStore } from '../../state/settingsDrafts.ts';
 import { AudioSettingsPage } from './AudioSettingsPage.tsx';
@@ -16,25 +17,12 @@ import { OutputsPage } from './OutputsPage.tsx';
 import { PinsPage } from './PinsPage.tsx';
 import { StreamDeckPage } from './StreamDeckPage.tsx';
 
-const PAGES: [string, string, IconName][] = [
-  ['outputs', 'Screens', 'monitor'],
-  ['looks', 'Looks (Advanced)', 'layers'],
-  ['audio', 'Audio', 'audio'],
-  ['keys', 'Keyboard', 'keyboard'],
-  ['streamdeck', 'Stream Deck', 'streamdeck'],
-  ['midi', 'MIDI', 'midi'],
-  ['messages', 'Stage messages', 'message'],
-  ['general', 'General', 'sliders'],
-  ['pins', 'PINs', 'shield'],
-  ['backups', 'Backups', 'backup'],
-  ['diagnostics', 'Diagnostics', 'activity'],
-];
-
 export function SettingsView({ page, profile = 'full' }: { page: string; profile?: Profile }) {
   const entries = useSettingsDraftStore((s) => s.entries);
   const remoteSettings = useLibrary((s) => s.data.settings);
   const dirtyPages = dirtySettingsPagesSnapshot(entries, remoteSettings);
-  const pages = profile === 'edit' ? PAGES.filter(([k]) => EDIT_PROFILE_SETTINGS.includes(k)) : PAGES;
+  const pages =
+    profile === 'edit' ? SETTINGS_PAGES.filter(([k]) => EDIT_PROFILE_SETTINGS.includes(k)) : SETTINGS_PAGES;
   if (!pages.some(([k]) => k === page)) return null;
   let body: React.ReactNode = null;
   switch (page) {
@@ -83,9 +71,6 @@ export function SettingsView({ page, profile = 'full' }: { page: string; profile
           max: 280,
           content: (
             <div className="side col" style={{ gap: 2, borderRight: 0, height: '100%' }}>
-              <div className="prop-section-title" style={{ padding: '4px 8px 6px' }}>
-                Preferences
-              </div>
               {pages.map(([k, label, icon]) => {
                 const isDirty = dirtyPages.has(k);
                 return (
@@ -93,9 +78,12 @@ export function SettingsView({ page, profile = 'full' }: { page: string; profile
                     <Icon name={icon} size={13} />
                     <span className="grow ellipsis">{label}</span>
                     {isDirty && (
-                      <span className="unsaved-dot" title="Unsaved changes" aria-label="Unsaved changes">
-                        ●
-                      </span>
+                      <span
+                        className="unsaved-dot"
+                        role="img"
+                        title="Unsaved changes"
+                        aria-label="Unsaved changes"
+                      />
                     )}
                   </a>
                 );

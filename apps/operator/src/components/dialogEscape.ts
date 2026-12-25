@@ -1,7 +1,7 @@
 /**
  * Escape closes the topmost open dialog, and only that: the live keys never see it (design/15 "Dialogs").
  *
- * The live KeyboardDriver listens for keydown on `window` (bubble phase) and maps Escape to Clear slide; it
+ * The live KeyboardDriver listens for keydown on `window` (bubble phase) and maps Escape to Blank slide; it
  * skips an event whose default is prevented. A dialog therefore marks Escape as handled in the capture phase
  * on `window`, which runs before any bubble listener whatever the order they were added in, and closes in
  * the bubble phase. A popover inside the dialog (a menu, the colour picker) that stops Escape's propagation

@@ -140,7 +140,7 @@ async function importEditable(page: Page, a: APIRequestContext, deck: string): P
     page
       .locator('[data-pptx-import]')
       .first()
-      .getByText(/^done$/),
+      .getByText(/^Done$/),
   ).toBeVisible({
     timeout: 120_000,
   });

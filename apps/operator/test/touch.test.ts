@@ -290,6 +290,16 @@ describe('canvas-first floatingBarSpot placement', () => {
     expect(spot.y).toBeLessThan(pane.h / 2);
   });
 
+  it('keeps clear of what a selected table has outside its box (the column rail, "+ Add row")', () => {
+    const opts = { hasRotateHandle: false, avoidInsideTop: true, around: { top: 16, bottom: 26 } };
+    const low = { x: 120, y: 300, w: 1680, h: 600, rotation: 0 };
+    const above = floatingBarSpot(low, scale, stage, pane, bar, opts);
+    expect(above.y + bar.h).toBeLessThanOrEqual(stage.y + low.y * scale - 16 - 4);
+    const high = { x: 120, y: 40, w: 1680, h: 300, rotation: 0 };
+    const below = floatingBarSpot(high, scale, stage, pane, bar, opts);
+    expect(below.y).toBeGreaterThanOrEqual(stage.y + (high.y + high.h) * scale + 26 + 4);
+  });
+
   it('docks cleanly inside the top edge for a full-bleed 1920x1080 frame instead of floating at the bottom', () => {
     const full = floatingBarSpot({ x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, stage, pane, bar);
     // Sits just inside the top edge (clearing top 10x10 resize anchors at stage.y +- 5), never at the bottom.

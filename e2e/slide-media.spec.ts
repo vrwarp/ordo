@@ -571,7 +571,9 @@ test.describe('video and sound playing in place in a slide', () => {
     await op.goto(`${OP}/`);
     await op.locator('input.pin').fill(PIN);
     await op.getByRole('button', { name: 'OK' }).click();
-    await expect(op.getByRole('button', { name: 'Launch outputs' })).toBeVisible({ timeout: 30_000 });
+    await expect(op.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
     await op.evaluate(() => {
       location.hash = '#/live';
     });

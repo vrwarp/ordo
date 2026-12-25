@@ -96,30 +96,20 @@ export function PlaylistItemRowContent({
             {itemTitle(item, lookup)}
           </span>
           {skipped && (
-            <span
-              className="tag"
-              style={{ fontSize: 9.5, padding: '1px 4px' }}
-              title="Skipped in sequential play"
-            >
+            <span className="tag xs" title="Next steps over this item">
               skipped
             </span>
           )}
           {unsaved && (
-            <span
-              className="tag amber"
-              style={{ fontSize: 9.5, padding: '1px 4px' }}
-              title="Unsaved edits in editor"
-            >
+            <span className="tag amber xs" title="Unsaved changes in the editor">
               unsaved
             </span>
           )}
           {bgBadge && (
             <span
-              className="tag"
-              title={`From background: ${bgBadge.title}`}
+              className="tag xs"
+              title={`From the background: ${bgBadge.title}`}
               style={{
-                fontSize: 9.5,
-                padding: '1px 4px',
                 borderLeft: bgBadge.color ? `3px solid ${bgBadge.color}` : undefined,
                 opacity: 0.85,
               }}
@@ -129,11 +119,9 @@ export function PlaylistItemRowContent({
           )}
           {midiBadge && (
             <span
-              className="tag"
+              className="tag xs"
               title={midiBadge.title}
               style={{
-                fontSize: 9.5,
-                padding: '1px 4px',
                 borderLeft: midiBadge.color ? `3px solid ${midiBadge.color}` : undefined,
                 color: midiBadge.missing ? 'var(--warn, #d97706)' : undefined,
               }}

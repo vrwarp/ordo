@@ -12,6 +12,7 @@ import {
   openEditor,
   opOrigin,
   wholeSettled,
+  openPanel,
   ED1_OFF,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -140,12 +141,9 @@ async function selectAt(page: Page, id: string, at: { x: number; y: number }): P
   }).toPass({ timeout: 15_000 });
 }
 
-/** The Object tab of the inspector drawer, open (the canvas gives it room: the drawer is closed by default on a desktop). */
+/** The Object tab of the side panel, open (the canvas gives it room: it is closed by default on a desktop). */
 async function openObjectPanel(page: Page): Promise<void> {
-  const drawer = page.getByLabel('Inspector drawer');
-  if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Tune', exact: true }).click();
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole('button', { name: 'Object', exact: true }).click();
+  await openPanel(page, 'Object');
 }
 
 /** The note: how many there are in the panel (0 or 1). */
@@ -199,7 +197,7 @@ async function referenceOf(page: Page): Promise<Pixels> {
 async function openAt(page: Page, url: string, id: string): Promise<void> {
   await page.goto(url);
   const pin = page.locator('input.pin');
-  const launch = page.getByRole('button', { name: 'Launch outputs' });
+  const launch = page.getByRole('button', { name: 'Launch screens', exact: true });
   await expect(pin.or(launch)).toBeVisible({ timeout: 20_000 });
   if (await pin.isVisible()) {
     await pin.fill('246810');

@@ -1,13 +1,12 @@
 import type { SlideObject } from '@ordo/domain';
 import { formatSelection } from './actions.ts';
 import { change, useEditor } from './editorStore.ts';
-import { validLang, valuePatch } from './FormatBar.tsx';
+import { validLang, valuePatch } from './textFormat.ts';
 import { lockedWrite } from './lockedWrite.ts';
 import { updateObject } from './ops.ts';
 
 /*
- * ed1 EO-7 (`EDITOR_FIXES_ON`): per-selection letter spacing and language, reachable again from the panel (0.15.0's
- * FormatBarView, their only UI, is rendered nowhere). With characters selected the selected run is written
+ * ed1 EO-7 (`EDITOR_FIXES_ON`): letter spacing and language of the box or of the selection, from the panel. With characters selected the selected run is written
  * (`formatSelection`), else the box's style. Each write goes through the live lock.
  */
 

@@ -9,6 +9,7 @@ import {
 } from '@ordo/domain';
 import { lazy, Suspense, useState } from 'react';
 import { useLibrary } from '../state/library.ts';
+import { Select } from './fields.tsx';
 
 const LazySlideMidiCues = lazy(() =>
   import('../views/editor/SlideMidiCues.tsx').then((m) => ({ default: m.SlideMidiCues })),
@@ -24,6 +25,9 @@ function formatCueBrief(c: MidiCue): string {
   if (c.type === 'noteOff') return `Ch ${c.channel} NoteOff ${c.number}${delay}`;
   return `Ch ${c.channel} Note ${c.number} vel ${c.value}${delay}`;
 }
+
+/** What stands for a lighting preset that is no longer in Settings → MIDI. */
+export const DELETED_PRESET = 'Deleted preset';
 
 export type MidiBadgeInfo = {
   label: string;
@@ -72,8 +76,8 @@ export function midiTriggerBadge(
     const preset = presets?.find((p) => p.id === trigger.presetId);
     if (!preset) {
       return {
-        label: '(missing preset)',
-        title: 'This lighting preset was deleted in Settings → MIDI. Pick another preset or clear it.',
+        label: DELETED_PRESET,
+        title: 'This lighting preset was deleted in Settings → MIDI. Choose another one, or None.',
         missing: true,
       };
     }
@@ -101,10 +105,9 @@ export function MidiTriggerPicker(props: {
   onChange: (next: MidiTrigger | undefined) => void;
   disabled?: boolean;
   hint?: string;
-  compact?: boolean;
 }) {
   const presets = useLibrary((s) => s.data.settings.surfaces.midiPresets ?? []);
-  const { value, onChange, disabled, hint, compact } = props;
+  const { value, onChange, disabled, hint } = props;
   const [showCustom, setShowCustom] = useState(value?.kind === 'cues');
 
   const isCustom = value?.kind === 'cues';
@@ -139,40 +142,23 @@ export function MidiTriggerPicker(props: {
 
   return (
     <div className="col" style={{ gap: 6 }}>
-      <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
-        <select
-          value={selectValue}
-          disabled={disabled}
-          style={{ flex: 1, minWidth: compact ? 150 : 180 }}
-          onChange={(e) => handleSelect(e.target.value)}
-        >
-          <option value="">None</option>
-          {presets.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-          {missingPreset && <option value={selectedPresetId}>(missing preset)</option>}
-          <option value="__custom">Custom MIDI…</option>
-        </select>
-        {value && !disabled && (
-          <button
-            type="button"
-            className="small ghost"
-            title="Clear lighting / MIDI trigger"
-            onClick={() => {
-              setShowCustom(false);
-              onChange(undefined);
-            }}
-          >
-            Clear
-          </button>
-        )}
-      </div>
+      <Select
+        ariaLabel="Lighting"
+        value={selectValue}
+        disabled={disabled}
+        style={{ width: '100%' }}
+        options={[
+          { value: '', label: 'None' },
+          ...presets.map((p) => ({ value: p.id, label: p.name })),
+          ...(missingPreset ? [{ value: selectedPresetId, label: DELETED_PRESET }] : []),
+          { value: '__custom', label: 'Custom MIDI…' },
+        ]}
+        onChange={handleSelect}
+      />
 
       {presets.length === 0 && !isCustom && (
         <span className="muted" style={{ fontSize: 11 }}>
-          No lighting presets yet — create them in <b>Settings → MIDI</b>.
+          No lighting presets yet. Add them in <b>Settings → MIDI</b>.
         </span>
       )}
 
@@ -183,7 +169,7 @@ export function MidiTriggerPicker(props: {
       )}
 
       {(isCustom || showCustom) && (
-        <Suspense fallback={<span className="muted small">Loading MIDI editor…</span>}>
+        <Suspense fallback={<span className="muted small">Loading…</span>}>
           <LazySlideMidiCues
             cues={value?.kind === 'cues' ? value.cues : []}
             readOnly={Boolean(disabled)}

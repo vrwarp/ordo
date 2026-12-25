@@ -14,6 +14,7 @@ import {
   opOrigin,
   type PresentationRec,
   slidesOf,
+  openPanel,
 } from './editorhelpers.ts';
 import { uploadMedia } from './helpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -224,9 +225,9 @@ test('a ProPresenter song from the NAS: its picture from its folder, round with 
     expect(near(below, blue), `${below}`).toBe(true);
 
     // Replace the slide's background: the new picture shows where the imported colour was.
-    await page.getByRole('button', { name: 'Slide', exact: true }).click();
+    await openPanel(page, 'Slide');
     const section = page.locator('[data-slide-background]');
-    await section.getByRole('button', { name: 'Replace…' }).click();
+    await section.getByRole('button', { name: 'Choose…' }).click();
     await page.getByRole('dialog').locator('.thumb', { hasText: 'series-red' }).click();
     await expect
       .poll(async () => slidesOf((await editorState(page)).draft!)[0]!.backgroundMediaId)
@@ -443,14 +444,14 @@ test('the fonts an import lacks: a match used from its card, on the Fonts page, 
     await expect(missing).toContainText('Named by 1 presentation');
     // What there is to do comes before the long list of the fonts that are here.
     const top = async (l: Locator) => (await l.boundingBox())!.y;
-    const hubFonts = page.getByText(/^Hub Fonts \(\d+\)$/);
+    const hubFonts = page.getByText('On the hub', { exact: true });
     expect(await top(missing)).toBeLessThan(await top(matched));
     expect(await top(matched)).toBeLessThan(await top(hubFonts));
     // A font Google Fonts has itself: its download, as on the card. The keyboard's focus follows each family's row.
     await expect(missing).toContainText('Google Fonts has it.');
     await expect(missing).not.toContainText('No close match');
     await missing.getByRole('button', { name: 'Download Oswald from Google Fonts' }).press('Enter');
-    await expect(page.getByRole('button', { name: /^Oswald 1 weight/ })).toBeFocused({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: /^Oswald 1 style/ })).toBeFocused({ timeout: 30_000 });
     await missing.getByRole('button', { name: 'Use Geom for Avenir' }).press('Enter');
     await expect(matched).toContainText('Drawn with Geom and Nunito Sans', { timeout: 30_000 });
     await expect(matched.getByRole('button', { name: /^Avenir/ })).toBeFocused();
@@ -700,8 +701,8 @@ test('the fonts that come with ordo on the Fonts page: Enter twice asks Google n
       await page.locator('.ed-slide').nth(slide).click();
       const text = slides[slide]!.objects.find((o) => o.type === 'text')!;
       await clickObject(page, text);
-      const drawer = page.getByRole('complementary', { name: 'Inspector drawer' });
-      if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Tune', exact: true }).click();
+      const drawer = page.getByRole('complementary', { name: 'Side panel' });
+      await openPanel(page, 'Object');
       const card = drawer.getByRole('toolbar', { name: 'Typography' });
       const label = card.getByText(tag, { exact: true });
       for (const width of [1440, 1024]) {
@@ -755,7 +756,7 @@ test('the fonts that come with ordo on the Fonts page: Enter twice asks Google n
     ).toBeVisible();
     await expect(matched).toContainText('Matched fonts (2)');
     await expect(matched).not.toContainText('Bebas');
-    await expect(page.getByRole('button', { name: /^Bebas Neue Book 1 weight/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Bebas Neue Book 1 style/ })).toBeVisible();
     expect(await stored('Bebas Neue Book')).toMatchObject([{ weight: 400 }]);
     expect(await stored('Bebas Neue')).toEqual([]);
     expect(existsSync(asked), 'Google Fonts was asked').toBe(false);

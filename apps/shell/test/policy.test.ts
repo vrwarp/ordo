@@ -84,6 +84,14 @@ describe('parseFeatures', () => {
 });
 
 describe('connectPage', () => {
+  it('has a way back only where a hub is in use, and the code of an error in small print', () => {
+    expect(connectPage({})).not.toContain('Cancel');
+    const html = connectPage({ hub: 'x', cancel: true, error: 'Could not reach x.', detail: 'ERR_X' });
+    expect(html).toContain('name="cancel"');
+    expect(html.indexOf('Connect</button>')).toBeLessThan(html.indexOf('Cancel</button>'));
+    expect(html).toContain('<small>ERR_X</small>');
+  });
+
   it('escapes what it echoes and has no script', () => {
     const html = connectPage({ hub: '"><script>alert(1)</script>', error: '<b>x</b>' });
     expect(html).not.toContain('<script');

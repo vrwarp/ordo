@@ -327,7 +327,7 @@
   display: flex;
   flex-flow: row nowrap;
   align-items: center;
-  gap: 2px;
+  gap: 13px;
   padding: 0;
   border: 0;
   background: none;
@@ -348,8 +348,11 @@
 .editor.gs > .gs-top {
   position: relative;
 }
-.gs-sep,
-.gs-tools .ed-fbar-sep {
+.gs-tools .ed-fbar-group::before {
+  left: -7px;
+  background: var(--line-strong);
+}
+.gs-sep {
   flex: none;
   width: 1px;
   height: 20px;
@@ -415,53 +418,6 @@
 .decks-look .gs-tools .tag {
   display: none;
 }
-/* The toolbar's colour buttons, as wide and tall as its others: a letter over or on its colour, else a square. */
-.decks-look .gs-tools .color-pill.compact {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.decks-look .gs-tools .color-pill.compact .color-pill-chip {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 1px;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.decks-look .gs-tools .color-pill.compact .color-pill-chip:hover:not(:disabled) {
-  background: var(--on);
-}
-.decks-look .gs-tools .color-pill-fill {
-  position: static;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-}
-.decks-look .gs-tools .color-pill-chip[data-mark]::before {
-  content: "A";
-  grid-area: 1 / 1;
-  z-index: 1;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 16px;
-}
-.decks-look .gs-tools [data-mark="text"] .color-pill-fill {
-  grid-area: 2 / 1;
-  height: 5px;
-  border-radius: 1px;
-}
-.decks-look .gs-tools [data-mark="highlight"] .color-pill-fill {
-  grid-area: 1 / 1;
-}
-.decks-look .gs-tools [data-mark="highlight"]::before {
-  align-self: center;
-  color: #111;
-}
 .decks-look .color-pill input {
   padding: 0 4px !important;
   border-color: transparent !important;
@@ -518,6 +474,10 @@
   text-align: right;
   font-size: 12px;
 }
+.ed-slides.plain .ed-slide-thumb-wrap {
+  flex: 1;
+  min-width: 0;
+}
 .ed-slides.plain .ed-slide-thumb-wrap :is(img, .ph) {
   width: 100%;
   background: transparent;
@@ -569,7 +529,7 @@
     border-color: transparent;
     background: transparent;
   }
-  .decks-look .editor > .ed-toolbar-touch .on {
+  .decks-look .editor > .ed-toolbar-touch button.on:not(.primary) {
     background: var(--on);
   }
 }

@@ -1,8 +1,9 @@
 import type { TextObject } from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/Icons.tsx';
+import { BEND_LYRIC_REASON, bendName, COMMON_BENDS } from './bends.ts';
 import { requestEffectsMenu, useEffectsMenu } from './effectsMenuState.ts';
-import { BEND_LYRIC_NOTE, bendName, COMMON_BENDS } from './bends.ts';
 import { setEditorUi, stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { InsertPopover } from './InsertPopover.tsx';
@@ -71,7 +72,7 @@ export function TextEffectsBarAction({ o, off, setObj, draft, slideId }: ObjectB
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((v) => !v)}
       >
-        Effects ▾
+        Effects <Icon name="chevronDown" size={12} />
       </button>
       <InsertPopover
         anchor={anchor}
@@ -105,7 +106,7 @@ export function TextEffectsBarAction({ o, off, setObj, draft, slideId }: ObjectB
           )}
           {isLyric && (
             <span className="bend-note small" role="note" data-bend-reason="">
-              {BEND_LYRIC_NOTE}
+              {BEND_LYRIC_REASON}
             </span>
           )}
           <button

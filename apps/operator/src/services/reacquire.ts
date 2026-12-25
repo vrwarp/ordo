@@ -1,5 +1,7 @@
-import { useLive } from '../state/live.ts';
+import { screensText } from '../lib/health.ts';
 import { settings } from '../state/library.ts';
+import { useLive } from '../state/live.ts';
+import { toast } from '../state/toasts.ts';
 import { log } from './log.ts';
 import { outputWindows } from './outputs.ts';
 
@@ -14,11 +16,11 @@ import { outputWindows } from './outputs.ts';
  * browser, before window.open is ever called, so no blank tab opens and no focus is stolen. In domain mode
  * (op./outN./stage. hosts, the venue setup) every output has its own origin and the probe sees nothing: a
  * gesture then re-acquires the outputs this browser session launched that the hub reports connected, and an
- * explicit request (the fallback link, Relaunch, Diagnostics) every output launched or connected; a name
+ * explicit request (the reconnect tag, Relaunch, Diagnostics) every output launched or connected; a name
  * with no window behind it opens a blank window that is closed at once. While this PC runs the service
  * (`hubSilent`: the hub is down, so nothing reports a window connected) a gesture asks for every output this
  * browser session launched: those windows hear nobody but this tab, and without a handle they stood still at
- * every key until Outputs was clicked.
+ * every key until Launch was clicked.
  * Each output is tried at most once per RETRY_MS, unless forced.
  */
 export const RETRY_MS = 60_000;
@@ -37,7 +39,7 @@ export function hubSilent(s: LiveSlice = useLive.getState()): boolean {
 }
 
 /**
- * The top bar's "fallback link held/known" (the warning shows while held < known): the enabled output windows this
+ * The top bar's "N screens not reachable: reconnect" (it shows while held < known): the enabled output windows this
  * tab holds a handle for, out of those known to exist: held, reported connected by the hub, or, while no hub
  * reports (`hubSilent`), launched from this browser session. The same reading as a gesture's (`missingHandles`).
  */
@@ -81,7 +83,7 @@ export function missingHandles(now = Date.now(), explicit = false): { ids: strin
 
 /**
  * Try to re-acquire missing windows by name now (must run inside a user gesture). `force` (an explicit
- * request: the fallback link) ignores the throttle.
+ * request: the reconnect tag) ignores the throttle.
  */
 export async function reacquireMissing(force = false, now = Date.now()): Promise<number> {
   const ow = outputWindows();
@@ -97,6 +99,23 @@ export async function reacquireMissing(force = false, now = Date.now()): Promise
   if (n) log('info', `re-acquired ${n} output windows`);
   else log('warn', `could not re-acquire ${due.length} output windows by name`);
   return n;
+}
+
+/** Take back every window this tab lost its link to, and say how it went (the top bar's tag, Diagnostics). */
+export async function reconnectScreens(): Promise<void> {
+  if (!missingHandles(Date.now(), true).ids.length) {
+    toast('Every open window is already connected.', 'info');
+    return;
+  }
+  const n = await reacquireMissing(true);
+  const still = missingHandles(Date.now(), true).ids.length;
+  if (still)
+    toast(
+      `${screensText(still)} could not be reached: opened by another tab or another computer. Press Relaunch to take ${still === 1 ? 'it' : 'them'} over.`,
+      'warn',
+      10_000,
+    );
+  else toast(`Reconnected ${screensText(n)}.`, 'ok');
 }
 
 /** Forget the retry throttle (after Launch/Relaunch, which open the windows themselves). */
@@ -125,11 +144,6 @@ export function reacquireOnGesture(): () => void {
     window.removeEventListener('pointerdown', handler, true);
     window.removeEventListener('keydown', handler, true);
   };
-}
-
-/** Kept for callers from before gestures were watched continuously. */
-export function reacquireOnFirstGesture(): void {
-  reacquireOnGesture();
 }
 
 const LAUNCHED_KEY = 'ordo.outputsLaunched';

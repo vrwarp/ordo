@@ -207,9 +207,9 @@ describe('SVG tiles', () => {
     const out = renderToStaticMarkup(
       createElement(MediaPickerDialog, { title: 'Background', onPick: () => {}, onClose: () => {} }),
     );
-    // One tile has the badge (and its title says the same); the photo has neither.
+    // The SVG's tile says it in its title; the photo has nothing to say.
     expect(out.match(/data-svg-note/g)).toHaveLength(1);
-    expect(out).toContain('SVG · moves in previews only');
+    expect(out).toMatch(/title="[^"]*still picture[^"]*moves in previews only/);
     expect(out).toContain('wave-svg');
     expect(out).not.toContain('wave-png');
   });

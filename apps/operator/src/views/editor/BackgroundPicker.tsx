@@ -2,6 +2,7 @@ import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { midiTriggerBadge } from '../../components/MidiTriggerPicker.tsx';
 import { movesNote } from '../../lib/generated.ts';
 import { filesForKinds, kindsText, mediaAccept } from '../../lib/mediaKinds.ts';
@@ -13,6 +14,13 @@ import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/
 /** The scenes and their thumbnails (design/32), loaded with the tab that shows them. */
 const GeneratedScenes = lazy(() => import('./GeneratedScenes.tsx'));
 const GeneratedMixer = lazy(() => import('./GeneratedMixer.tsx'));
+
+/** What a media item that is not ready says beside its name. */
+const NOT_READY: Record<Exclude<Media['state'], 'ready'>, string> = {
+  uploaded: 'Still processing',
+  processing: 'Still processing',
+  failed: 'Could not be processed',
+};
 
 /**
  * Why a media item cannot be chosen yet in a picker that needs its size (`needsSize`: 'Replace' and the
@@ -82,7 +90,7 @@ export function MediaPickerDialog(props: {
               {(
                 [
                   ['all', 'All'],
-                  ['image', 'Images'],
+                  ['image', 'Pictures'],
                   ['video', 'Videos'],
                   ...(canGenerate ? [['generated', 'Generated'] as const] : []),
                 ] as const
@@ -152,7 +160,8 @@ export function MediaPickerDialog(props: {
                     className="thumb"
                     style={THUMB_BUTTON}
                     disabled={!!blocked}
-                    aria-label={m.state === 'ready' ? m.name : `${m.name} (${m.state})`}
+                    data-svg-note={svgNote(m) ? '' : undefined}
+                    aria-label={m.state === 'ready' ? m.name : `${m.name} (${NOT_READY[m.state]})`}
                     title={blocked ? `${m.name}: ${blocked}` : note ? `${m.name}. ${note}` : m.name}
                     onClick={() => props.onPick(m)}
                   >
@@ -167,17 +176,15 @@ export function MediaPickerDialog(props: {
                         position: 'relative',
                       }}
                     >
-                      {m.kind === 'video' && <span className="ed-video-badge">▶ Video</span>}
-                      {m.generated ? (
+                      {m.kind === 'video' && (
+                        <span className="ed-video-badge">
+                          <Icon name="video" size={11} /> Video
+                        </span>
+                      )}
+                      {m.generated && (
                         <span className="ed-video-badge" data-generated-note>
                           {motion?.enabled && motion.moving ? 'Generated · moves' : 'Generated · still'}
                         </span>
-                      ) : (
-                        note && (
-                          <span className="ed-video-badge" data-svg-note>
-                            SVG · moves in previews only
-                          </span>
-                        )
                       )}
                     </div>
                     <div className="cap">
@@ -189,24 +196,32 @@ export function MediaPickerDialog(props: {
                           return (
                             <span
                               className="tag"
-                              title={`Linked lighting: ${b.title}`}
+                              title={`Lighting: ${b.title}`}
                               style={{
                                 fontSize: 9.5,
                                 padding: '1px 4px',
                                 borderLeft: b.color ? `3px solid ${b.color}` : undefined,
                               }}
                             >
-                              ● {b.label}
+                              {b.label}
                             </span>
                           );
                         })()}
-                      {m.state !== 'ready' && <span className="tag amber">{m.state}</span>}
+                      {m.state !== 'ready' && <span className="tag amber">{NOT_READY[m.state]}</span>}
                     </div>
                   </button>
                 );
               })}
             </div>
-            {!list.length && <span className="muted">No media here yet.</span>}
+            {!list.length && (
+              <span className="muted">
+                {q
+                  ? 'Nothing found.'
+                  : all
+                    ? 'Nothing to choose from yet: add a file above.'
+                    : 'No backgrounds yet: add a file above, or show all media.'}
+              </span>
+            )}
           </>
         )}
       </div>
@@ -229,6 +244,8 @@ export function BackgroundPicker(props: {
   value?: string;
   onChange: (id: string | undefined) => void;
   disabled?: boolean;
+  /** The dialog's title for a picture that is no background (a logo): uploads there are not marked as one. */
+  title?: string;
 }) {
   const media = useLibrary((s) => s.data.media);
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
@@ -253,7 +270,7 @@ export function BackgroundPicker(props: {
         {midiBadge && (
           <span
             className="tag"
-            title={`Linked lighting: ${midiBadge.title}`}
+            title={`Lighting: ${midiBadge.title}`}
             style={{
               alignSelf: 'flex-start',
               fontSize: 10,
@@ -261,7 +278,7 @@ export function BackgroundPicker(props: {
               borderLeft: midiBadge.color ? `3px solid ${midiBadge.color}` : undefined,
             }}
           >
-            ● {midiBadge.label}
+            {midiBadge.label}
           </span>
         )}
         {m?.generated && canAdjust && (
@@ -277,7 +294,7 @@ export function BackgroundPicker(props: {
         )}
       </span>
       <button type="button" className="small" disabled={props.disabled} onClick={() => setOpen('list')}>
-        Choose
+        {props.value ? 'Replace…' : 'Choose…'}
       </button>
       {props.value && (
         <button
@@ -291,9 +308,9 @@ export function BackgroundPicker(props: {
       )}
       {open === 'list' && (
         <MediaPickerDialog
-          title="Choose a background"
+          title={props.title ?? 'Choose a background'}
           kinds={['video', 'image']}
-          backgroundsFirst
+          backgroundsFirst={!props.title}
           onClose={() => setOpen(undefined)}
           onPick={(x) => {
             props.onChange(x.id);

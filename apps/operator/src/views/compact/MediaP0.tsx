@@ -1,6 +1,7 @@
 import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
 import { useMemo, useState } from 'react';
+import { Icon } from '../../components/Icons.tsx';
 import { type MessageKey, t } from '../../i18n/index.ts';
 import { isPresentationPicture } from '../../lib/mediaUse.ts';
 import { useVenueLive } from '../../lib/venueLive.ts';
@@ -58,7 +59,12 @@ export function MediaP0() {
                     aria-hidden="true"
                     style={still ? { backgroundImage: `url(${fileUrl(still)})` } : undefined}
                   >
-                    {!still && (m.kind === 'audio' ? '♫' : '▶')}
+                    {!still && (
+                      <Icon
+                        name={m.kind === 'audio' ? 'music' : m.kind === 'image' ? 'image' : 'play'}
+                        size={20}
+                      />
+                    )}
                   </span>
                   <span className="compact-row-text">
                     <span className="compact-row-title" dir="auto">
