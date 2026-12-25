@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PageHost } from './components/PageHost.tsx';
 import { PageError } from './components/ErrorBoundary.tsx';
 import { UpdateFailedScreen } from './components/UpdatingScreen.tsx';
@@ -30,13 +30,16 @@ import { useLibrary } from './state/library.ts';
 import { useLive } from './state/live.ts';
 import { mayPromptRecovery, offerDraftRecovery, type RecoveryGate } from './state/recoveryGate.ts';
 import {
+  askQuietly,
   capOf,
   HUB_UNREACHABLE,
   refreshSession,
   roleNow,
+  thisApp,
   useSession,
   watchOtherTabs,
 } from './state/session.ts';
+import { toast } from './state/toasts.ts';
 import { saveForOthers } from './state/signOut.ts';
 import { hasAnyPendingWork } from './state/unsaved.ts';
 import { navigate, useRoute } from './useRoute.ts';
@@ -87,7 +90,7 @@ function AppPage() {
   useEffect(resumeLock, []);
   // Somebody signs out in another tab of this browser.
   useEffect(watchOtherTabs, []);
-  const alone = useLive((s) => s.authority === 'fallback');
+  const mayNotRun = useMayNotRun();
 
   // A stale tab that could not update: no hub connection is started, so the reload loop stops here.
   if (updateFailed) return <UpdateFailedScreen />;
@@ -125,9 +128,6 @@ function AppPage() {
   if (session.me?.setupRequired)
     return <PageHost name="hubSetup" chunk={PAGES.hubSetup} props={{}} loading={connecting} />;
   const now = roleNow(session);
-  // The booth computer was opened without the hub and runs the service; now the hub is back, and knows this sign-in as one
-  // that may only prepare. The service goes on, and the sign-in is asked for as when a session ends.
-  const mayNotRun = alone && now === 'edit' && isBooth(session) && controller()?.role === 'operate';
   const role = locking || mayNotRun ? null : now;
   if (role !== 'operate' && role !== 'edit') {
     // The session ended under a running operator (review item 5): keep the shell, its output windows and
@@ -139,6 +139,41 @@ function AppPage() {
   }
   return <OperateGate role={role} layout={layout} />;
 }
+
+/**
+ * This page runs the service without the hub, and the hub knows its sign-in as one that may only prepare: the booth
+ * computer was opened without the hub, or the person's access was changed. The service goes on, and the sign-in is asked for
+ * as when a session ends. When the hub takes the page back, somebody has signed in: it stays so until the page knows who.
+ */
+function useMayNotRun(): boolean {
+  const alone = useLive((s) => s.authority === 'fallback');
+  const edits = useSession((s) => !!s.me?.accounts && roleNow(s) === 'edit');
+  const runs = alone && edits && controller()?.role === 'operate';
+  const [ran, setRan] = useState(false);
+  if (runs && !ran) setRan(true);
+  if (ran && !edits) setRan(false);
+  useEffect(() => {
+    if (!ran || alone) return;
+    let on = true;
+    void askQuietly().then((said) => on && said && setRan(false));
+    return () => {
+      on = false;
+    };
+  }, [ran, alone]);
+  const stays = runs || (ran && edits);
+  // Without a service the page is what the hub says, and says why Live is gone.
+  const role = useSession(roleNow);
+  const before = useRef(role);
+  useEffect(() => {
+    if (before.current === 'operate' && role === 'edit' && edits && !stays && thisApp() === 'booth')
+      toast(isBooth(useSession.getState()) ? MAY_PREPARE_HERE : MAY_PREPARE, 'warn', 20_000);
+    before.current = role;
+  }, [role, edits, stays]);
+  return stays;
+}
+const MAY_PREPARE = 'Your access lets you prepare now, but not run the service.';
+const MAY_PREPARE_HERE =
+  'The hub answers, and the last sign-in here may prepare, but not run the service. To run it, lock Booth and enter the booth PIN.';
 
 /**
  * The venue PC (the operate role on the full profile) mounts its Shell once every regular page and the operate

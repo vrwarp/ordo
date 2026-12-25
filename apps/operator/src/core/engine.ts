@@ -159,6 +159,7 @@ export class CoreEngine {
   private decks = false;
   /** Without "Keep me signed in" the library stays in memory only (design/32 §3.3). */
   private keep = true;
+  private opensToRun = false;
   generation = 0;
   hub!: HubConnection;
   readonly fallback = new FallbackHost();
@@ -249,6 +250,7 @@ export class CoreEngine {
       fetchSnapshot: () => api<LibrarySnapshot>(ROUTES.snapshot),
       fetchSettings: () => api<Settings>(ROUTES.settings),
       cacheGet: () => this.store.get<LibraryData>(this.key(LIB_KEY)),
+      keepsTokens: () => this.opensToRun,
       cacheSet: async (d) => {
         if (this.keep || this.runsLive()) await this.store.set(this.key(LIB_KEY), d);
       },
@@ -295,6 +297,7 @@ export class CoreEngine {
     this.scope = m.scope;
     this.decks = m.app === 'decks';
     this.keep = m.keep ?? true;
+    this.opensToRun = !!m.opensToRun;
     setApiApp(m.app);
     // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
     // whatever other tabs of this browser do with its cookie (design/32 §6).
@@ -557,6 +560,7 @@ export class CoreEngine {
         this.hub.kick();
         return;
       case 'keep':
+        this.opensToRun = !!m.opensToRun;
         if (m.keep === this.keep) return;
         this.keep = m.keep;
         this.keptForLive = this.runsLive();

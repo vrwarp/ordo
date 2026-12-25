@@ -157,6 +157,14 @@ describe('Lock in one tab', () => {
     expect(one.covered()).toBe(true);
   });
 
+  it('asks again in a tab whose sign-in may only prepare, once somebody has signed in', async () => {
+    const me = two.useSession.getState().me!;
+    two.useSession.setState({ me: { ...me, role: 'edit' } });
+    two.stores('ordo.op.locked');
+    await wait();
+    expect(two.useSession.getState().me!.role).toBe('operate');
+  });
+
   it('that a tab hears of late, when somebody has signed in again, is over', async () => {
     one.tellTabs({ t: 'lock', at: Date.now() - 60_000 });
     await wait(1);

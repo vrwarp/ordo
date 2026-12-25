@@ -122,6 +122,17 @@ and the unsaved drafts are kept for each person apart. A copy is never opened fo
   the journal too (`lib/sent.ts`): when the hub has it, also under a save of somebody else, the page goes on from there. Until
   then the item counts as unsaved, even when everything was undone.
 - **A tab that is too busy to say what is unsaved in it** when another signs out is asked about from the journal.
+- Every page keeps its last words before it goes in a record of its own, and one tab at a time writes the journal's index
+  (a Web Lock), so that closing a window with several tabs loses none of their drafts.
+- The window of a show hears on the channel `ordo-show-window` that its show is over, that whoever opened it signed out, or
+  that somebody else signed in, and closes itself, also when the tab that opened it is gone. A show that a PIN began goes on
+  after "Sign out", as before accounts.
+- A computer that is not a booth computer keeps Booth's copies while a service goes on after "Sign out". They go when Booth is
+  next opened there with no service running and nobody signed in.
+- The booth computer keeps the outputs' tokens in its copy when the next sign-in may only prepare, or it could open for a
+  service without the hub and have no screens. One that has never been signed in to run a service there has none.
+- While this computer runs the service without the hub, a sign-in that the hub knows only as "prepare" is asked for again over
+  the running service. It takes nothing away from it.
 - Known limit: in a deck above some 2.6 MB, what was typed in the last two seconds before the page closed is not kept when the hub is away.
 - **What signing out writes down first.** That the hub is to be told (`ordo.op.signOut`) and what is to be deleted (`ordo.op.forget`), before
   anything is waited for: the hub may be silent (it gets 5 s), the page may be closed at any moment, and the next page finishes both before it

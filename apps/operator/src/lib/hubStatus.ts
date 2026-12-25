@@ -71,7 +71,11 @@ export function signedOutMessage(me: AuthMeRes | undefined, fallback: boolean, l
     return `Your sign-in on this computer has ended. ${pin ? 'The booth PIN may have been changed: ask an admin if yours does not work. ' : ''}${STILL_THERE}`;
   }
   if (!me?.person) return sessionEndedMessage(fallback);
+  const lost =
+    me.role === 'edit'
+      ? 'Your access no longer lets you run the service.'
+      : 'Booth is no longer part of your access.';
   return fallback
-    ? 'Booth is no longer part of your access. This PC is still running the outputs, and the keys, Stream Deck and MIDI keep working. Someone with Booth can sign in here to hand the service back to the hub.'
-    : 'Booth is no longer part of your access. The outputs keep showing the service from the hub.';
+    ? `${lost} This PC is still running the outputs, and the keys, Stream Deck and MIDI keep working. Someone who may run it can sign in here to hand the service back to the hub.`
+    : `${lost} The outputs keep showing the service from the hub.`;
 }

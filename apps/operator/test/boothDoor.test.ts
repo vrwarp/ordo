@@ -102,14 +102,21 @@ describe('the hub is back while this computer runs the service', () => {
     expect(runs()).toEqual([true]);
   });
 
-  it('nothing runs here, or it is not the booth computer: the page is what the hub says', () => {
+  it('nothing runs here, or the hub has no accounts: the page is what the hub says', () => {
     shell.role = 'operate';
     edits({ boothComputer: boothPc });
     expect(runs()).toEqual([false]);
     gate.mockClear();
     put(useLive, { authority: 'fallback' });
-    edits({});
+    edits({ accounts: undefined });
     expect(runs()).toEqual([false]);
+  });
+
+  it('and an admin has changed the access of who runs it on their own computer: it stays too', () => {
+    put(useLive, { authority: 'fallback' });
+    shell.role = 'operate';
+    edits({});
+    expect(runs()).toEqual([true]);
   });
 });
 

@@ -70,8 +70,8 @@ async function opens(app: 'booth' | 'decks', service = false) {
   await Promise.all([t.refreshSession(), wait()]);
   const stop = vi.fn(() => ({ serviceRuns: service }));
   t.setRunning({ scope: t.scopeNow(), serviceRuns: () => service, stop });
-  t.watchOtherTabs();
-  return { ...t, stop };
+  const gone = t.watchOtherTabs();
+  return { ...t, stop, gone, serviceEnds: () => (service = false) };
 }
 /** What the pages have written: Maria's decks and draft in Decks, the service in Booth. */
 function written() {
@@ -298,6 +298,27 @@ describe('signing out of Booth on a computer that is not the booth computer', ()
     expect(two.stop).not.toHaveBeenCalled();
     expect(has('the service')).toBe(true);
     expect(local.getItem(PENDING)).toBeNull();
+  });
+
+  it('and once the service has ended the copies go, when nobody has signed in', async () => {
+    const [one, two] = await booths(true);
+    await Promise.all([one.logout(), wait(1000)]);
+    // The tab with the service is closed.
+    two.gone();
+    const next = await tab('booth');
+    await Promise.all([next.refreshSession(), wait(2000)]);
+    expect(has('the service')).toBe(false);
+  });
+
+  it('nor one whose service has ended meanwhile, when somebody has signed in again', async () => {
+    const [one, two] = await booths(true);
+    await Promise.all([one.logout(), wait(1000)]);
+    me = { role: 'operate', person: MARIA };
+    await Promise.all([two.refreshSession(), wait()]);
+    two.serviceEnds();
+    window.dispatchEvent(new Event('pageshow'));
+    await wait(1000);
+    expect(two.stop).not.toHaveBeenCalled();
   });
 
   it('nor those of Decks, under one address', async () => {

@@ -134,8 +134,8 @@ export function resumeLock(): () => void {
   const onStorage = (e: StorageEvent) => {
     if (e.key !== OWED && e.key !== LOCKED) return;
     if (stored(e.key) !== null) void lockedElsewhere();
-    // Somebody has signed in there: the cover goes here too.
-    else if (e.key === LOCKED && !useLock.getState().locking && roleNow(useSession.getState()) === null)
+    // Somebody has signed in there: the cover goes here too, and with it the card over a service (App.tsx, `mayNotRun`).
+    else if (e.key === LOCKED && !useLock.getState().locking && roleNow(useSession.getState()) !== 'operate')
       void refreshSession();
   };
   if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);

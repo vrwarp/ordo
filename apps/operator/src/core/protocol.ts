@@ -112,6 +112,11 @@ export type CoreHome = {
   scope?: string;
   /** False: signed in without "Keep me signed in", so the library is never written to this computer. */
   keep?: boolean;
+  /**
+   * The booth computer, which opens to run a service whoever used it last: what an operator's sign-in needs to open the
+   * screens stays in the copy when the next one may only prepare.
+   */
+  opensToRun?: boolean;
 };
 
 export type MainToCore =
@@ -123,7 +128,7 @@ export type MainToCore =
       test: boolean;
     } & CoreHome)
   /** The person signed in chose, or not, to stay signed in on this computer (`CoreHome.keep`). */
-  | { t: 'keep'; keep: boolean }
+  | { t: 'keep'; keep: boolean; opensToRun?: boolean }
   | { t: 'action'; aid: string; action: Action; source: Source }
   | { t: 'call'; aid: string; name: CallName; args: unknown[] }
   | { t: 'hub.send'; m: ClientMessageBody }

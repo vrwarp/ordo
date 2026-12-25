@@ -261,6 +261,9 @@ describe('LoginView', () => {
       expect(signedOutMessage(undefined, fallback)).toBe(sessionEndedMessage(fallback));
       expect(signedOutMessage(hub(), fallback)).toBe(sessionEndedMessage(fallback));
       expect(signedOutMessage(hub({ person: maria }), fallback)).toContain('no longer part of your access');
+      expect(signedOutMessage(hub({ person: maria, role: 'edit' }), true)).toContain(
+        'no longer lets you run',
+      );
     }
   });
 });

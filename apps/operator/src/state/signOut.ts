@@ -46,9 +46,10 @@ export async function guardedLogout(told = false): Promise<void> {
   if (told) return leave();
   const items = await unsavedAfter(HUB_MS);
   const tabs = await otherTabs();
-  // One that a PIN began in another tab goes on without its sign-in, as ever.
+  // A show that a PIN began goes on without its sign-in, as ever.
   if (
-    (runsShow() || (scopeNow() && tabs.show)) &&
+    scopeNow() &&
+    (runsShow() || tabs.show) &&
     !(await confirmDialog('Sign out', PRESENTING, 'Sign out', true))
   )
     return tabs.done();

@@ -172,6 +172,9 @@ export const useSession = create<SessionState>(() => ({ status: 'loading' }));
 export const isBooth = (s: Pick<SessionState, 'me'>): boolean =>
   s.me ? !!s.me.boothComputer : app === 'booth' && stored(BOOTH) !== null;
 
+/** Booth here opens to run a service, whoever used it last (`lastSignedIn`). */
+export const opensToRun = (): boolean => app === 'booth' && isBooth(useSession.getState());
+
 export function currentRole(): 'operate' | 'edit' | null {
   return roleNow(useSession.getState());
 }
@@ -231,6 +234,8 @@ export function askIfRefused(e: unknown): void {
   if (e instanceof ApiFailure && e.status === 403 && e.code === 'forbidden') void askQuietly();
 }
 
+/** When the hub last named somebody who is signed in here. */
+let namedAt = 0;
 async function ask(quiet: boolean, again = false): Promise<boolean> {
   if (leaving) return false;
   const n = ++asked;
@@ -264,6 +269,7 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
     }
     if (app === 'decks') settleCopies(me, role);
     if (role) {
+      namedAt = Date.now();
       remember(role, me.person);
       if (app === 'booth') boothInUse();
       setDraftScope(scopeOf(me));
@@ -432,7 +438,8 @@ async function leavePage(forget: Forget | undefined): Promise<void> {
   markBypassBeforeUnload(true);
   const core = running;
   running = undefined;
-  await limited(endShow?.());
+  // One that a PIN began goes on without its sign-in, as ever: the next page takes it up (services/show.ts).
+  if (core?.scope || forget?.scope) await limited(endShow?.());
   const serviceRuns = core?.stop().serviceRuns;
   await limited(kept);
   // A service that goes on after the next sign-in, as ever: Booth's copies stay until it has ended.
@@ -514,9 +521,10 @@ export function watchOtherTabs(): () => void {
   const look = (out = signedOutHere(), justNow = false) => {
     if (leaving) return;
     if (running && out?.scope === running.scope && out.at >= since && (app === 'booth' || out.scope)) {
-      if (app === 'booth' && running.serviceRuns?.()) return;
-      // Signed in again meanwhile: the copies are in use.
       const again = app === 'booth' ? stored(LAST_ROLE) !== null : storedPerson()?.id === out.scope;
+      // Of a tab with a service, also when it has ended: somebody has signed in again, and this page knows who.
+      if (app === 'booth' && (running.serviceRuns?.() || (again && namedAt > out.at))) return;
+      // Signed in again meanwhile: the copies are in use.
       void leavePage(out.keep || (again && !justNow) ? undefined : copiesOf(out.scope));
       return;
     }

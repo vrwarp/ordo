@@ -18,6 +18,7 @@ import {
   askQuietly,
   hasAccounts,
   keepsCopy,
+  opensToRun,
   refreshSession,
   roleOf,
   scopeNow,
@@ -119,7 +120,12 @@ export class Controller {
     const test = testMode();
     this.core = new CoreClient(role, APP_VERSION, factory, {
       test,
-      home: { app: thisApp(), scope: scopeNow(), keep: keepsCopy(useSession.getState().me) },
+      home: {
+        app: thisApp(),
+        scope: scopeNow(),
+        keep: keepsCopy(useSession.getState().me),
+        opensToRun: opensToRun(),
+      },
     });
     this.hub = new HubProxy(this.core);
     const c = this.core;
@@ -186,7 +192,7 @@ export class Controller {
     this.offs.push(
       useSession.subscribe((s) => {
         const now = signedInRole();
-        if (now) this.core.setKeep(keepsCopy(s.me));
+        if (now) this.core.setKeep(keepsCopy(s.me), opensToRun());
         // In Decks the library goes from this computer as soon as the hub says that the sign-in ended (state/copies.ts).
         else if (thisApp() === 'decks' && s.status === 'ready') this.core.setKeep(false);
         if (now && now !== was && useLive.getState().hubRefused) this.core.hubResume();

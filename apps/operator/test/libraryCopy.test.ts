@@ -43,7 +43,12 @@ describe('without "Keep me signed in"', () => {
     vi.unstubAllGlobals();
   });
   async function start(
-    o: { keep?: boolean; role?: 'operate' | 'edit'; stored?: Record<string, unknown> } = {},
+    o: {
+      keep?: boolean;
+      opensToRun?: boolean;
+      role?: 'operate' | 'edit';
+      stored?: Record<string, unknown>;
+    } = {},
   ) {
     map = new Map(Object.entries(o.stored ?? {}));
     posts = [];
@@ -60,6 +65,7 @@ describe('without "Keep me signed in"', () => {
       test: false,
       app: 'booth',
       keep: o.keep ?? false,
+      opensToRun: o.opensToRun,
     });
     await vi.advanceTimersByTimeAsync(2500);
   }
@@ -115,6 +121,27 @@ describe('without "Keep me signed in"', () => {
   it('an editor, who runs no service, has none from an earlier sign-in either', async () => {
     await start({ role: 'edit', stored: { library: { ...emptyLibrary(), presentations: [song] } } });
     expect(copy()).toBeNull();
+  });
+  it('the booth computer keeps the tokens of its outputs when the next sign-in may only prepare; others do not', async () => {
+    const out = { id: 'aud', name: 'Audience', enabled: true };
+    const lib = (o: object) => ({
+      ...emptyLibrary(),
+      settings: { ...emptyLibrary().settings, outputs: [o] },
+    });
+    vi.stubGlobal('fetch', async () => Response.json({ ...lib({ ...out, name: 'Front' }), seq: 2 }));
+    const token = () => (copy() as { settings: { outputs: unknown[] } }).settings.outputs[0];
+    for (const opensToRun of [true, false]) {
+      await start({
+        role: 'edit',
+        keep: true,
+        opensToRun,
+        stored: { library: lib({ ...out, token: 't1' }) },
+      });
+      await (engine as unknown as { lib: { load(): Promise<void> } }).lib.load();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(token()).toEqual({ ...out, name: 'Front', ...(opensToRun && { token: 't1' }) });
+      if (opensToRun) engine.dispose();
+    }
   });
   it('says that the outputs follow only when it knows of any', async () => {
     const said = () => posts.flatMap((p) => (p.t === 'toast' ? [p.text] : [])).join('\n');

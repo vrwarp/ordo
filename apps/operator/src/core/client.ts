@@ -293,11 +293,11 @@ export class CoreClient extends Emitter<CoreClientEvents> {
     return this.opts.home ?? {};
   }
 
-  setKeep(keep: boolean): void {
-    if ((this.home.keep ?? true) === keep) return;
+  setKeep(keep: boolean, opensToRun = false): void {
+    if ((this.home.keep ?? true) === keep && !!this.home.opensToRun === opensToRun) return;
     // A core that restarts later starts with it too.
-    this.opts = { ...this.opts, home: { ...this.home, keep } };
-    this.post({ t: 'keep', keep });
+    this.opts = { ...this.opts, home: { ...this.home, keep, opensToRun } };
+    this.post({ t: 'keep', keep, opensToRun });
   }
 
   libOp(op: LibOp): void {
