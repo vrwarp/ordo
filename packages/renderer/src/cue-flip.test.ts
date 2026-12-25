@@ -678,6 +678,35 @@ describe('CueFlips', () => {
     expect(t.take()).toEqual([]);
   });
 
+  it("a stand-in's slot says whether its cue's GO has come: armed no, then the GO's goSeen or expectFlip yes (S7e)", () => {
+    const arm = (t: ReturnType<typeof setup>) => {
+      t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P7' }], cue: 7, go: 0 });
+      t.standIn(1, 'si:7', 7);
+      expect(t.layers[1]!.standInKey).toBe('si:7');
+      expect(t.layers[1]!.standInGo, 'armed').toBe(false);
+    };
+    const seen = setup();
+    arm(seen);
+    seen.cf.goSeen({ t: 'goSeen', cue: 7, go: 3 });
+    expect(seen.layers[1]!.standInGo, "the GO's goSeen").toBe(true);
+    const expected = setup();
+    arm(expected);
+    expected.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P7' }], cue: 7, go: 3 });
+    expect(expected.layers[1]!.standInGo, "the GO's expectFlip").toBe(true);
+    // A stand-in that comes after its GO, then the next cue's armed one in the same slot.
+    const t = setup();
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P7' }], cue: 7, go: 3 });
+    t.standIn(1, 'si:7', 7);
+    expect(t.layers[1]!.standInGo, 'it came after its GO').toBe(true);
+    t.offer(1, 'P7', 'picture');
+    t.cf.flipCue(t.cue(7, [[1, 'P7']], 0, 1), 10);
+    t.frame(20);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P8' }], cue: 8, go: 0 });
+    t.standIn(1, 'si:8', 8);
+    expect(t.layers[1]!.standInKey).toBe('si:8');
+    expect(t.layers[1]!.standInGo, 'the next cue, armed').toBe(false);
+  });
+
   it("a GO seen drops an older cue's pending stand-in flip on any layer and keeps the GO's own cue's pending flip", () => {
     const t = setup();
     t.offer(1, 'A');
