@@ -188,19 +188,23 @@ describe('the shape gallery', () => {
     expect(m).toContain('data-shape-tile="heart"');
   });
   it('a long press names a tile without inserting; a tap (or a mouse click) inserts', () => {
-    let t = 0;
-    const lp = longPress(450, () => t);
-    lp.down();
-    t = 449;
-    expect(lp.tap()).toBe(true);
-    lp.down();
-    t += 450;
-    expect(lp.tap()).toBe(false);
-    expect(lp.tap()).toBe(true); // a mouse click: no pointerdown recorded
-    lp.down();
+    const lp = longPress(450);
+    lp.down(1000);
+    lp.up(1449);
+    expect(lp.tap(1449)).toBe(true);
+    lp.down(2000);
+    lp.up(2450);
+    expect(lp.tap(2450)).toBe(false);
+    expect(lp.tap(2460)).toBe(true); // a mouse click: no pointerdown recorded
+    lp.down(3000);
     lp.cancel();
-    t += 5000;
-    expect(lp.tap()).toBe(true);
+    expect(lp.tap(8000)).toBe(true);
+    // No lift was seen: the click's own time. A lift seen: its time, whenever the click is made.
+    lp.down(9000);
+    expect(lp.tap(9600)).toBe(false);
+    lp.down(10_000);
+    lp.up(10_004);
+    expect(lp.tap(10_900)).toBe(true);
   });
 });
 

@@ -336,11 +336,12 @@
   align-items: flex-start;
   gap: 8px;
 }
-/* The bar's Bend: four pictures in a row, each over its name; the button above says what they are. */
-.bend-pop .preset-tiles {
+/* The bar's Bend and Effects: four pictures in a row, each over its name. In Bend the button above says what they are;
+   in Effects the word stands over them, under the looks. */
+:is(.bend-pop, .text-fx-pop) .preset-tiles {
   width: 100%;
 }
-.bend-pop .preset-row {
+:is(.bend-pop, .text-fx-pop) .preset-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
@@ -348,7 +349,14 @@
 .bend-pop .preset-label {
   display: none;
 }
-.bend-pop .preset-tile {
+.text-fx-pop .preset-label {
+  grid-column: 1 / -1;
+}
+/* The columns of the looks above. */
+.text-fx-pop .preset-row {
+  gap: 8px;
+}
+:is(.bend-pop, .text-fx-pop) .preset-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
