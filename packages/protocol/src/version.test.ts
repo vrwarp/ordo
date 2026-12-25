@@ -202,7 +202,7 @@ import { APP_VERSION } from './index.ts';
 // hub's bye version.
 const RECORDED = {
   version: '0.20.0',
-  digest: 'X',
+  digest: 'cc206e9b71f9d1b477662d21de1af768c58731c85585ce8a978fddf2bd1367c3',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

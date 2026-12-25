@@ -12,7 +12,7 @@ Packages and apps involved:
 **WEBP in this document is a Bible, not a picture**: the World English Bible, Protestant edition. It has nothing to do
 with the WebP image format, which ordo also handles. §6 "Its name" says how code keeps the two apart.
 
-Status: built (2026-12-25, 0.19.0). It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
+Status: built (2026-12-25, 0.20.0). It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
 and the dialog, and journey J15 in [prd/11](../prd/11-presenting-decks.md). The owner settled §3 to §5 on a clickable
 mockup with public-domain text. §12 says where the build differs from the plan and what was not checked.
 
