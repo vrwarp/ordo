@@ -587,6 +587,74 @@ export function setAutoSave(a: AutoSave | undefined): void {
   told.clear();
 }
 
+/**
+ * What was sent and not answered, by deck: the hub may have stored it all the same (the line broke before the answer), and
+ * the version that then comes back from it is this page's own, not somebody else's.
+ */
+const unanswered = new Map<string, Presentation[]>();
+const UNANSWERED_MAX = 20;
+function noteUnanswered(sent: Presentation, e: unknown): void {
+  if (e instanceof ApiFailure && e.status > 0 && e.status < 500) return;
+  const was = unanswered.get(sent.id) ?? [];
+  if (!was.includes(sent)) unanswered.set(sent.id, [...was, sent].slice(-UNANSWERED_MAX));
+}
+const sentBefore = (theirs: Presentation): Presentation | undefined =>
+  unanswered.get(theirs.id)?.find((x) => same(content(x), content(theirs)));
+
+/**
+ * `sent` is on the hub as `saved`: whatever holds the deck now goes on from there, with what was typed since. The deck may
+ * have been opened, or left, while the save ran.
+ */
+function saveLanded(saved: Presentation, sent: Presentation): void {
+  told.delete(saved.id);
+  unanswered.delete(saved.id);
+  upsertLocal('presentations', saved);
+  const typedSince = (draft: Presentation | undefined) =>
+    !!draft && draft !== sent && isDraftDirty(saved, draft);
+  const cur = useEditor.getState();
+  if (cur.id === saved.id) {
+    const dirty = typedSince(cur.draft);
+    useEditor.setState({
+      base: saved,
+      draft: dirty ? { ...cur.draft!, rev: saved.rev } : saved,
+      dirty,
+      saving: false,
+      conflict: false,
+      mergeConflicts: [],
+      notYours: undefined,
+    });
+    syncActiveToSessions();
+    return;
+  }
+  const parked = sessions.get(saved.id);
+  if (parked && typedSince(parked.draft)) {
+    parked.base = saved;
+    parked.draft = { ...parked.draft, rev: saved.rev };
+    parked.dirty = true;
+    parked.saving = false;
+    parked.conflict = false;
+    parked.mergeConflicts = [];
+    syncRegistryForSession(parked, saved.id);
+  } else {
+    sessions.delete(saved.id);
+    syncRegistryForSession(undefined, saved.id);
+  }
+}
+
+/** The save of `sent` did not work: whatever holds the deck now is not being saved any more. */
+function saveFailed(sent: Presentation, e: unknown): void {
+  noteUnanswered(sent, e);
+  if (useEditor.getState().id === sent.id) {
+    useEditor.setState({ saving: false });
+    syncActiveToSessions();
+    return;
+  }
+  const parked = sessions.get(sent.id);
+  if (!parked) return;
+  parked.saving = false;
+  syncRegistryForSession(parked, parked.id);
+}
+
 /** Why a deck did not save by itself, by deck: said once, not at each of Decks' tries. */
 const told = new Map<string, string>();
 /** A save that did not work. Decks tries again by itself, so there it is told once, until a save works. */
@@ -873,54 +941,14 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
       method: 'PUT',
       json: { ...s.draft, rev },
     });
-    told.delete(saved.id);
-    upsertLocal('presentations', saved);
-    const cur = useEditor.getState();
-    if (cur.id === saved.id) {
-      // Keep edits made while the save was in flight.
-      const stillDirty = Boolean(cur.draft && cur.draft !== s.draft && isDraftDirty(saved, cur.draft));
-      useEditor.setState({
-        base: saved,
-        draft: stillDirty ? { ...cur.draft!, rev: saved.rev } : saved,
-        dirty: stillDirty,
-        saving: false,
-        conflict: false,
-        mergeConflicts: [],
-        notYours: undefined,
-      });
-      syncActiveToSessions();
-    } else {
-      // User switched to another presentation while PUT was in flight: clean up the parked session.
-      const parked = sessions.get(saved.id);
-      if (parked && parked.draft !== s.draft && isDraftDirty(saved, parked.draft)) {
-        parked.base = saved;
-        parked.draft = { ...parked.draft, rev: saved.rev };
-        parked.dirty = true;
-        parked.saving = false;
-        parked.conflict = false;
-        parked.mergeConflicts = [];
-        syncRegistryForSession(parked, saved.id);
-      } else {
-        sessions.delete(saved.id);
-        syncRegistryForSession(undefined, saved.id);
-      }
-    }
+    saveLanded(saved, s.draft);
     if (size.warn && !warnedLarge.has(saved.id)) {
       warnedLarge.add(saved.id);
       toast(size.warn, 'warn');
     }
     return true;
   } catch (e) {
-    if (useEditor.getState().id === s.id) {
-      useEditor.setState({ saving: false });
-      syncActiveToSessions();
-    } else {
-      const parked = s.id ? sessions.get(s.id) : undefined;
-      if (parked) {
-        parked.saving = false;
-        syncRegistryForSession(parked, parked.id);
-      }
-    }
+    saveFailed(s.draft, e);
     if (refusedSave(e, s.draft)) return false;
     // The hub's own check of the same rule (a client that did not guard): not a conflict with someone else's save.
     // The draft stays unsaved (dirty), so the unsaved list and the draft journal still hold it.
@@ -937,6 +965,8 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
       // Saved by someone else: their version merged with the draft and saved again (design/27 §11 item 17).
       const merged = force || merges >= MAX_MERGES ? undefined : mergeTheirs(s, theirsOf(e));
       if (merged === 'same') return true;
+      // An earlier save of this page: only what was typed after it is left.
+      if (merged === 'own') return useEditor.getState().dirty ? save(false, adopted, merges) : true;
       if (merged === 'merged') {
         const ok = await save(false, adopted, merges + 1);
         if (ok && merges === 0 && !autoSave)
@@ -997,26 +1027,23 @@ export async function savePresentationById(
   }
   sess.saving = true;
   syncRegistryForSession(sess, id);
+  const sent = sess.draft;
   try {
     let rev = sess.base.rev;
     if (force) rev = (await api<Presentation>(`/presentations/${id}`)).rev;
     const saved = await api<Presentation>(`/presentations/${id}${saveQuery()}`, {
       method: 'PUT',
-      json: { ...sess.draft, rev },
+      json: { ...sent, rev },
     });
-    told.delete(id);
-    upsertLocal('presentations', saved);
-    sessions.delete(id);
-    syncRegistryForSession(undefined, id);
+    saveLanded(saved, sent);
     if (size.warn && !warnedLarge.has(saved.id)) {
       warnedLarge.add(saved.id);
       toast(size.warn, 'warn');
     }
     return true;
   } catch (e) {
-    sess.saving = false;
-    syncRegistryForSession(sess, id);
-    if (refusedSave(e, sess.draft)) {
+    saveFailed(sent, e);
+    if (refusedSave(e, sent)) {
       // Decks keeps a closed one as a copy, as signing out does, and says that instead (`keepPresentation`).
       if (!(autoSave || keeping.has(id)) || !closedNow(id))
         sayUnsaved(
@@ -1033,10 +1060,18 @@ export async function savePresentationById(
       return false;
     }
     if (e instanceof ApiFailure && e.status === 409) {
+      // Opened meanwhile, and perhaps left again: once more, from what is there now.
+      if (!isParked(sess)) return savePresentationById(id, force, adopted, merges);
       if (!force && !adopted && (await adoptParkedJobSaves(sess).catch(() => 'other')) === 'adopted') {
         return savePresentationById(id, false, true, merges);
       }
+      if (!isParked(sess)) return savePresentationById(id, force, adopted, merges);
       const theirs = theirsOf(e);
+      const own = theirs && theirs.rev > sess.base.rev ? sentBefore(theirs) : undefined;
+      if (theirs && own) {
+        saveLanded(theirs, own);
+        return sessions.get(id)?.dirty ? savePresentationById(id, force, adopted, merges) : true;
+      }
       if (
         !force &&
         merges < MAX_MERGES &&
@@ -1097,12 +1132,17 @@ export async function savePresentationById(
   }
 }
 
+/** Is this still what is kept of a deck that is not open? */
+const isParked = (sess: PresentationSession): boolean =>
+  useEditor.getState().id !== sess.id && sessions.get(sess.id) === sess;
+
 async function adoptParkedJobSaves(sess: PresentationSession): Promise<'adopted' | 'other' | 'none'> {
   const [latest, revisions] = await Promise.all([
     api<Presentation>(`/presentations/${sess.id}`),
     api<RevisionInfo[]>(`/presentations/${sess.id}/revisions`),
   ]);
   if (latest.rev <= sess.base.rev) return 'none';
+  if (!isParked(sess)) return 'none';
   if (!onlyJobSaves(revisions, sess.base.rev, latest.rev)) return 'other';
   upsertLocal('presentations', latest);
   const oldBase = sess.base;
@@ -1208,18 +1248,23 @@ export async function discardPresentationById(id: string): Promise<void> {
  * Merge `theirs` (the version that won a 409, `theirsOf`) with the draft over the base (M4 item H, `merge.ts`).
  * Merged: the draft becomes the merge on theirs' revision, its undo and redo steps move onto theirs too, and
  * the caller saves again ('merged'); 'same' when theirs already holds every change of the draft (nothing is
- * left to save). The conflicts when it cannot merge; undefined when there is nothing to merge with, or the
+ * left to save); 'own' when it is what this page sent before without getting an answer. The conflicts when it cannot merge; undefined when there is nothing to merge with, or the
  * editor moved on since the save began (`start`).
  */
 export function mergeTheirs(
   start: Pick<EditorState, 'id' | 'base'>,
   theirs: Presentation | undefined,
-): 'merged' | 'same' | MergeConflict[] | undefined {
+): 'merged' | 'same' | 'own' | MergeConflict[] | undefined {
   const cur = useEditor.getState();
   const { base, draft } = cur;
   if (!theirs || !base || !draft || cur.saving || cur.id !== start.id || base !== start.base)
     return undefined;
   if (theirs.id !== base.id || theirs.rev <= base.rev) return undefined;
+  const own = sentBefore(theirs);
+  if (own) {
+    saveLanded(theirs, own);
+    return 'own';
+  }
   const merge = prepareMerge(base, theirs);
   // Decks asks nothing: a slide both changed is kept twice (keepBoth).
   const kept = autoSave ? keepBoth(base, draft, theirs, autoSave.by() || 'Someone') : undefined;
@@ -1309,7 +1354,8 @@ export function replaceBase(p: Presentation): void {
 
 /**
  * Restore a persisted presentation draft from the IndexedDB recovery journal (`ordo-drafts`). False when this page has
- * unsaved changes of its own in that deck and the two cannot be combined: then neither is touched.
+ * unsaved changes of its own in that deck and the two cannot be combined: then neither is touched. The library need not
+ * have the deck: Booth can open one that is not shared with it, for whoever may (draftRecovery.ts asked the hub).
  */
 export function restorePresentationDraftFromJournal(
   id: string,
@@ -1319,7 +1365,7 @@ export function restorePresentationDraftFromJournal(
   ui?: EditorUiPersist,
 ): boolean {
   const remote = useLibrary.getState().data.presentations.find((p) => p.id === id);
-  if (!remote || same(content(draft), content(remote)) || !isDraftDirty(base, draft)) return true;
+  if ((remote && same(content(draft), content(remote))) || !isDraftDirty(base, draft)) return true;
   // The deck was open again before anyone answered, and somebody typed: their words are not written over.
   const now = unsavedOf(id);
   if (now?.dirty && now.base && now.draft) {
@@ -1390,6 +1436,7 @@ export function resetEditorSessionsForTests(): void {
   sessions.clear();
   uiMemory.clear();
   told.clear();
+  unanswered.clear();
   wantedPresentationId = undefined;
   history = new History<Presentation>(200, 800);
   useEditor.setState({

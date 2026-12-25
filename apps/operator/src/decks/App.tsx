@@ -19,7 +19,7 @@ import { syncFonts } from '../services/fonts.ts';
 import { resumeShow, useShow } from '../services/show.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
-import { shouldBypassBeforeUnload } from '../state/draftJournal.ts';
+import { journalFlushNow, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
 import { useLibrary } from '../state/library.ts';
 import { offerDraftRecovery } from '../state/recoveryGate.ts';
 import { capOf, refreshSession, roleNow, useSession, watchOtherTabs } from '../state/session.ts';
@@ -150,7 +150,8 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (shouldBypassBeforeUnload() || !hasAnyPendingWork()) return;
       e.preventDefault();
-      // By the time the browser's question is answered it is usually on the hub.
+      // By the time the browser's question is answered it is usually on the hub, and if not, on this computer.
+      void journalFlushNow();
       saveAllNow();
     };
     window.addEventListener('beforeunload', onBeforeUnload);

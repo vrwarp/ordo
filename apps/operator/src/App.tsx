@@ -25,7 +25,7 @@ import { syncFonts } from './services/fonts.ts';
 import { installIdleLock, resumeLock, useLock } from './services/lock.ts';
 import { thumbs } from './services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from './services/update.ts';
-import { shouldBypassBeforeUnload } from './state/draftJournal.ts';
+import { journalFlushNow, shouldBypassBeforeUnload } from './state/draftJournal.ts';
 import { useLibrary } from './state/library.ts';
 import { useLive } from './state/live.ts';
 import { mayPromptRecovery, offerDraftRecovery, type RecoveryGate } from './state/recoveryGate.ts';
@@ -206,6 +206,7 @@ function Shell({
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!shouldBypassBeforeUnload() && hasAnyPendingWork()) {
         e.preventDefault();
+        void journalFlushNow();
       }
     };
     window.addEventListener('beforeunload', onBeforeUnload);

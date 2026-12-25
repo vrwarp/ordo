@@ -1,8 +1,8 @@
 import { demoWithoutHub } from '@ordo/client';
 import { choiceDialog } from '../components/Confirm.tsx';
-import { journalClearAll, markBypassBeforeUnload } from './draftJournal.ts';
+import { journalClearAll, journalLeftBehind, markBypassBeforeUnload, ownKey } from './draftJournal.ts';
 import { useLive } from './live.ts';
-import { logout, scopeNow, thisApp } from './session.ts';
+import { currentRole, logout, scopeNow, signOutForgets, thisApp } from './session.ts';
 import { toast } from './toasts.ts';
 import { flushDebouncedItems, type UnsavedItem, visibleUnsavedItems } from './unsaved.ts';
 
@@ -24,7 +24,13 @@ export async function guardedLogout(): Promise<void> {
   await flushDebouncedItems();
   const items = visibleUnsavedItems();
   const tabs = await otherTabs();
-  const labels = [...items.map((it) => it.label), ...tabs.labels.map((l) => `${l} (in another tab)`)];
+  // What an earlier visit left goes with the rest of it, and nobody may have seen it.
+  const left = items.length || tabs.labels.length || signOutForgets() ? await leftEarlier() : undefined;
+  const labels = [
+    ...items.map((it) => it.label),
+    ...tabs.labels.map((l) => `${l} (in another tab)`),
+    ...(left?.labels ?? []).map((l) => `${l} (from an earlier visit)`),
+  ];
   if (labels.length > 0) {
     const choice = await choiceDialog<'save' | 'discard' | 'cancel'>({
       title: 'Unsaved changes',
@@ -38,7 +44,8 @@ export async function guardedLogout(): Promise<void> {
     });
     if (choice === 'cancel') return tabs.done();
     if (choice === 'save') {
-      const failed = (await saveAll(items)) ?? (await tabs.save());
+      // Restored first, so that it is saved with the rest.
+      const failed = (await left?.restore()) ?? (await saveAll(visibleUnsavedItems())) ?? (await tabs.save());
       if (failed !== undefined) {
         if (thisApp() === 'decks')
           toast(
@@ -61,6 +68,24 @@ export async function guardedLogout(): Promise<void> {
   await logout();
 }
 
+/** Drafts of earlier visits that this page has not brought back (state/draftRecovery.ts, loaded when there are any). */
+async function leftEarlier(): Promise<
+  { labels: string[]; restore: () => Promise<string | undefined> } | undefined
+> {
+  try {
+    if (!(await journalLeftBehind()).some((d) => !ownKey(d))) return undefined;
+    const m = await import('./draftRecovery.ts');
+    const { drafts, unsure } = await m.draftsLeft(currentRole() === 'operate' ? 'operate' : 'edit');
+    const all = [...drafts, ...unsure];
+    return all.length
+      ? { labels: all.map((d) => m.describeEntry(d.entry)), restore: () => m.restoreDrafts(all) }
+      : undefined;
+  } catch {
+    // Signing out must not hang on it.
+    return undefined;
+  }
+}
+
 /** The label of the first one that could not be saved. */
 async function saveAll(items: readonly UnsavedItem[]): Promise<string | undefined> {
   for (const it of items) if (!(await (it.keep ?? it.save)())) return it.label;
@@ -74,10 +99,12 @@ async function saveAll(items: readonly UnsavedItem[]): Promise<string | undefine
  * there. So they are asked too: what is not saved, and to save it. A tab that sleeps does not answer, and is not waited for.
  */
 const CHANNEL = 'ordo-sign-out';
+/** This page: it does not answer itself. */
+const TAB = Math.random().toString(36).slice(2);
 const ANSWER_MS = 250;
 const SAVE_MS = 8000;
 type Msg =
-  | { t: 'unsaved?' | 'save'; scope: string }
+  | { t: 'unsaved?' | 'save'; scope: string; from?: string }
   | { t: 'unsaved'; tab: string; labels: string[] }
   | { t: 'saved'; tab: string; failed?: string };
 type OtherTabs = { labels: string[]; save: () => Promise<string | undefined>; done: () => void };
@@ -97,13 +124,13 @@ async function otherTabs(): Promise<OtherTabs> {
     if (m.t === 'saved') saved.set(m.tab, m.failed);
     heard();
   };
-  ch.postMessage({ t: 'unsaved?', scope } satisfies Msg);
+  ch.postMessage({ t: 'unsaved?', scope, from: TAB } satisfies Msg);
   await new Promise((r) => setTimeout(r, ANSWER_MS));
   return {
     labels: [...unsaved.values()].flat(),
     save: async () => {
       if (!unsaved.size) return undefined;
-      ch.postMessage({ t: 'save', scope } satisfies Msg);
+      ch.postMessage({ t: 'save', scope, from: TAB } satisfies Msg);
       const all = new Promise<void>((r) => {
         heard = () => {
           if ([...unsaved.keys()].every((k) => saved.has(k))) r();
@@ -124,18 +151,17 @@ async function otherTabs(): Promise<OtherTabs> {
 export function saveForOthers(): () => void {
   if (!isChannel()) return () => undefined;
   const ch = new BroadcastChannel(CHANNEL);
-  const tab = Math.random().toString(36).slice(2);
   ch.onmessage = async (e: MessageEvent<Msg>) => {
     const m = e.data;
-    if ((m.t !== 'unsaved?' && m.t !== 'save') || m.scope !== scopeNow()) return;
+    if ((m.t !== 'unsaved?' && m.t !== 'save') || m.scope !== scopeNow() || m.from === TAB) return;
     if (m.t === 'save') {
       const failed = await saveAll(visibleUnsavedItems()).catch(() => 'A deck');
-      ch.postMessage({ t: 'saved', tab, ...(failed === undefined ? {} : { failed }) } satisfies Msg);
+      ch.postMessage({ t: 'saved', tab: TAB, ...(failed === undefined ? {} : { failed }) } satisfies Msg);
       return;
     }
     await flushDebouncedItems().catch(() => false);
     const labels = visibleUnsavedItems().map((it) => it.label);
-    ch.postMessage({ t: 'unsaved', tab, labels } satisfies Msg);
+    ch.postMessage({ t: 'unsaved', tab: TAB, labels } satisfies Msg);
   };
   return () => ch.close();
 }

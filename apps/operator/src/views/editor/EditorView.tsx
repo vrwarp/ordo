@@ -489,7 +489,8 @@ export function EditorView({
   if (slide && !layout) beforeLayouts.current = slide.id;
   // Undone, or deleted by someone else: a slide that is there opens.
   const firstSlide = p?.sections.flatMap((s) => s.slides)[0]?.id;
-  const gone = app.decks && !!ed.slideId && !slide;
+  // Not while the store still has the deck before this one: its slides are none of this deck's.
+  const gone = app.decks && !!p && !!ed.slideId && !slide;
   useEffect(() => {
     if (gone) selectSlide(beforeLayouts.current === ed.slideId ? firstSlide : beforeLayouts.current);
   }, [gone, firstSlide, ed.slideId]);

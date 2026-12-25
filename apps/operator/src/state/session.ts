@@ -405,6 +405,12 @@ async function finishSignOut(): Promise<void> {
   localStorage.removeItem(SIGN_OUT);
 }
 
+/** Signing out here deletes what this computer keeps of a person, the unsaved work of earlier visits included. */
+export const signOutForgets = (): boolean => {
+  const s = useSession.getState();
+  return !!(s.me?.person ?? s.offlinePerson) && !isBoothPage(s.me);
+};
+
 /**
  * Sign out and start again. A person's copies leave the computer with them (design/32 §3.3), a show with whoever ran it; a
  * PIN session, and Booth on the booth computer, keep their copies as before.
@@ -412,7 +418,7 @@ async function finishSignOut(): Promise<void> {
 export async function logout(): Promise<void> {
   const s = useSession.getState();
   const person = !!(s.me?.person ?? s.offlinePerson);
-  const booth = isBoothPage(s.me);
+  const forgets = signOutForgets();
   const scope = scopeNow();
   const ended = await endSession();
   forgetKeepChoice();
@@ -426,7 +432,7 @@ export async function logout(): Promise<void> {
   }
   location.hash = thisApp() === 'decks' ? '#/' : '#/live';
   if (app === 'decks') return leavePage(person ? scope : undefined);
-  if (person && !booth) {
+  if (forgets) {
     const serviceRuns = running?.stop().serviceRuns ?? false;
     // A service running here goes on after the next sign-in, as it does today: Booth's copies stay until it ended.
     if (!serviceRuns) await forgetCopies({ scope, service: true }).catch(() => undefined);

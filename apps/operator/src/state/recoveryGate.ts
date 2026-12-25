@@ -1,5 +1,5 @@
 import { log } from '../services/log.ts';
-import { journalReadAll } from './draftJournal.ts';
+import { journalLeftBehind } from './draftJournal.ts';
 
 /** What the page knows when it decides whether "Restore unsaved drafts?" may open (`mayPromptRecovery`). */
 export type RecoveryGate = {
@@ -49,7 +49,7 @@ export async function offerDraftRecovery(
   stillClear: () => boolean = () => true,
 ): Promise<void> {
   if (settled) return;
-  if (!(await journalReadAll()).length) {
+  if (!(await journalLeftBehind()).length) {
     settled = true;
     return;
   }

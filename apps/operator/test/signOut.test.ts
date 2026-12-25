@@ -11,7 +11,13 @@ const ask = vi.hoisted(() => vi.fn());
 const logout = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../src/components/Confirm.tsx', () => ({ choiceDialog: ask }));
 const app = vi.hoisted(() => ({ now: 'booth' }));
-vi.mock('../src/state/session.ts', () => ({ logout, thisApp: () => app.now, scopeNow: () => 'maria' }));
+vi.mock('../src/state/session.ts', () => ({
+  logout,
+  thisApp: () => app.now,
+  scopeNow: () => 'maria',
+  currentRole: () => 'edit',
+  signOutForgets: () => true,
+}));
 
 const { guardedLogout } = await import('../src/state/signOut.ts');
 const { markBypassBeforeUnload, setDraftJournalBackendForTests } = await import(

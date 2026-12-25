@@ -43,6 +43,8 @@ export type JournalEntry =
       kind: 'playlist';
       id: string;
       baseRev: number;
+      /** What it was made from (absent: an older build): what another computer saved meanwhile is put together with it. */
+      base?: Playlist;
       draft: Playlist;
       updatedAt: number;
     };
@@ -58,7 +60,9 @@ const INDEX_KEY = 'index';
  */
 const OWNERS_KEY = 'owners';
 const OLD_BUILD = 'old';
+/** Written this long after the last change, and at the latest `AT_LATEST_MS` after the first: someone types for minutes. */
 const DEBOUNCE_MS = 400;
+const AT_LATEST_MS = 2000;
 
 export type DraftStoreBackend = Pick<JsonStore, 'get' | 'set'>;
 /** A synchronous store (localStorage) for removal marks. */
@@ -96,6 +100,8 @@ let mine = new Set<string>();
 type Op = { key: string; page: string; entry: JournalEntry | null; upTo?: number };
 let pending = new Map<string, Op>();
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** When the oldest change that is not written yet was made. */
+let since: number | undefined;
 let chain: Promise<void> = Promise.resolve();
 let bypassUnload = false;
 
@@ -106,6 +112,8 @@ let bypassUnload = false;
 export function setDraftJournalBackendForTests(next?: DraftStoreBackend, nextMarks?: RemovalMarkStore): void {
   clearTimeout(timer);
   timer = undefined;
+  since = undefined;
+  held = false;
   pending = new Map();
   page = newPage();
   mine = new Set();
@@ -230,6 +238,7 @@ async function commit(ops: readonly Op[]): Promise<void> {
 }
 
 function enqueueCommit(): Promise<void> {
+  since = undefined;
   if (pending.size === 0) return chain;
   const batch = [...pending.entries()];
   pending.clear();
@@ -252,10 +261,52 @@ function enqueueCommit(): Promise<void> {
 function queue(slot: string, op: Op): void {
   pending.set(slot, op);
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    timer = undefined;
-    void enqueueCommit();
-  }, DEBOUNCE_MS);
+  since ??= Date.now();
+  timer = setTimeout(
+    () => {
+      timer = undefined;
+      void enqueueCommit();
+    },
+    Math.max(0, Math.min(DEBOUNCE_MS, since + AT_LATEST_MS - Date.now())),
+  );
+}
+
+// ---- which page loads are still open ----
+
+/**
+ * A page holds a lock of its own name from its first draft until it is gone, however it goes. So another tab knows that a
+ * draft is being worked on, and does not offer it as one left behind.
+ */
+const LOCK = 'ordo-page-';
+let held = false;
+function holdPage(): void {
+  if (held) return;
+  held = true;
+  // Not there on a page without https: then every draft counts as left behind.
+  void Promise.resolve(
+    navigator.locks?.request(`${LOCK}${page}`, () => new Promise<void>(() => undefined)),
+  ).catch(() => undefined);
+}
+async function openPages(): Promise<Set<string>> {
+  const all = await Promise.resolve(navigator.locks?.query()).catch(() => undefined);
+  return new Set(
+    (all?.held ?? []).flatMap((l) => (l.name?.startsWith(LOCK) ? [l.name.slice(LOCK.length)] : [])),
+  );
+}
+/** The page before a reload lets go of its lock in its own time. */
+const LET_GO_MS = 400;
+
+/** The drafts nobody works on: those of page loads that are gone, and this page's own. */
+export async function journalLeftBehind(): Promise<StoredDraft[]> {
+  const all = await journalReadAll();
+  const elsewhere = (d: StoredDraft, open: Set<string>) =>
+    !!d.entry.page && d.entry.page !== page && open.has(d.entry.page);
+  let open = await openPages();
+  if (all.some((d) => elsewhere(d, open))) {
+    await new Promise((r) => setTimeout(r, LET_GO_MS));
+    open = await openPages();
+  }
+  return all.filter((d) => !elsewhere(d, open));
 }
 
 function mark(slot: string, at: number): void {
@@ -272,6 +323,7 @@ export function journalPut(key: string, entry: JournalEntry): void {
   const at = marks ? readMarks()[slot] : undefined;
   if (at !== undefined && entry.updatedAt <= at) mark(slot, entry.updatedAt - 1);
   mine.add(key);
+  holdPage();
   queue(slot, { key, page, entry });
 }
 

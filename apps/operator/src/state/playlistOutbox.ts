@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { deviceProfile } from '../lib/capabilities.ts';
 import { same } from '../lib/jsonEqual.ts';
 import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
+import { mergePlaylists } from '../lib/playlistMerge.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
 import { currentRole } from './session.ts';
@@ -14,7 +15,11 @@ import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 export type PlaylistOutboxEntry = {
   id: string;
   baseRev: number;
+  /** What the draft was made from; absent for one an older build left. */
+  base?: Playlist;
   draft: Playlist;
+  /** Sent without an answer: when the hub has just that, it is ours and not another computer's. */
+  sent?: Playlist;
   status: 'pending' | 'saving' | 'error';
   error?: string;
   /**
@@ -109,6 +114,7 @@ function syncOutboxRegistry(entry: PlaylistOutboxEntry | undefined, id: string):
     kind: 'playlist',
     id,
     baseRev: entry.baseRev,
+    base: entry.base,
     draft: entry.draft,
     updatedAt: Date.now(),
   });
@@ -138,7 +144,9 @@ export function updatePlaylistDraft(basePlaylist: Playlist, fn: (p: Playlist) =>
   const entry: PlaylistOutboxEntry = {
     id,
     baseRev,
+    base: cur ? cur.base : basePlaylist,
     draft: next,
+    sent: cur?.sent,
     status: cur?.status === 'saving' ? 'saving' : refused.length ? 'error' : 'pending',
     ...(refused.length ? { refused, error: cur?.error } : {}),
   };
@@ -168,7 +176,10 @@ function saveAsked(id: string): Promise<boolean> {
   return flushPlaylist(id);
 }
 
-export async function flushPlaylist(id: string): Promise<boolean> {
+/** A save is put together with another computer's at most this many times. */
+const MAX_MERGES = 3;
+
+export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
   const t = timers.get(id);
   if (t) {
     clearTimeout(t);
@@ -199,6 +210,7 @@ export async function flushPlaylist(id: string): Promise<boolean> {
         const nextEntry: PlaylistOutboxEntry = {
           id,
           baseRev: saved.rev,
+          base: saved,
           draft: { ...after.draft, rev: saved.rev },
           status: 'pending',
         };
@@ -232,18 +244,30 @@ export async function flushPlaylist(id: string): Promise<boolean> {
         return false;
       }
       if (e instanceof ApiFailure && e.status === 409) {
-        toast(
-          'The playlist was changed elsewhere. Reloaded the latest version; redo your last change.',
-          'warn',
-          8000,
-        );
         try {
           const fresh = await api<Playlist>(`/playlists/${id}`);
           upsertLocal('playlists', fresh);
+          const r = merges < MAX_MERGES ? putTogether(id, fresh) : undefined;
+          if (r?.again) {
+            inFlight.delete(id);
+            const ok = await flushPlaylist(id, merges + 1);
+            if (ok && r.words) toast(r.words, r.lost ? 'warn' : 'ok', 8000);
+            return ok;
+          }
+          if (r && !r.lost) return true;
+          toast(
+            'The playlist was changed elsewhere. Reloaded the latest version; redo your last change.',
+            'warn',
+            8000,
+          );
           discardPlaylistDraft(id);
           return false;
         } catch {
-          /* fall through to error retention */
+          toast(
+            'The playlist was changed elsewhere, and the latest version could not be loaded.',
+            'warn',
+            8000,
+          );
         }
       } else if (e instanceof ApiFailure && e.status === 423) {
         toast(
@@ -259,6 +283,7 @@ export async function flushPlaylist(id: string): Promise<boolean> {
       if (after) {
         const errEntry: PlaylistOutboxEntry = {
           ...after,
+          ...(e instanceof ApiFailure && e.status > 0 && e.status < 500 ? {} : { sent }),
           status: 'error',
           error: errorText(e),
         };
@@ -273,6 +298,40 @@ export async function flushPlaylist(id: string): Promise<boolean> {
 
   inFlight.set(id, task);
   return task;
+}
+
+/**
+ * The draft of playlist `id` on top of `fresh`, which another computer saved. `again`: something of it is still to be
+ * saved; else the draft is over. Undefined when nothing says what the draft was made from.
+ */
+function putTogether(
+  id: string,
+  fresh: Playlist,
+): { again: boolean; lost: boolean; words?: string } | undefined {
+  const entry = usePlaylistOutbox.getState().entries[id];
+  if (!entry?.base) return undefined;
+  const ours = !!entry.sent && same(playlistContent(entry.sent), playlistContent(fresh));
+  const { merged, lost } = ours
+    ? { merged: { ...entry.draft, rev: fresh.rev }, lost: false }
+    : mergePlaylists(entry.base, entry.draft, fresh);
+  if (same(playlistContent(merged), playlistContent(fresh))) {
+    if (!lost) discardPlaylistDraft(id);
+    return { again: false, lost };
+  }
+  const { refused: _r, error: _e, sent: _s, ...kept } = entry;
+  const next: PlaylistOutboxEntry = {
+    ...kept,
+    base: fresh,
+    baseRev: fresh.rev,
+    draft: merged,
+    status: 'pending',
+  };
+  usePlaylistOutbox.setState((s) => ({ entries: { ...s.entries, [id]: next } }));
+  syncOutboxRegistry(next, id);
+  const words = lost
+    ? 'The playlist was changed elsewhere too. Your changes are in it, but what you both changed is as it is there.'
+    : 'Saved together with what was changed in the playlist elsewhere.';
+  return { again: true, lost, ...(ours ? {} : { words }) };
 }
 
 /** The decks a refused save names and no saved playlist does: the hub refused one of them, what is saved may stay. */
@@ -296,7 +355,12 @@ export function discardPlaylistDraft(id: string): void {
   syncOutboxRegistry(undefined, id);
 }
 
-export function restorePlaylistDraftFromJournal(id: string, baseRev: number, draft: Playlist): void {
+export function restorePlaylistDraftFromJournal(
+  id: string,
+  baseRev: number,
+  draft: Playlist,
+  base?: Playlist,
+): void {
   const remote = useLibrary.getState().data.playlists.find((p) => p.id === id);
   if (!remote || same(playlistContent(draft), playlistContent(remote))) {
     journalRemove(`playlist:${id}`);
@@ -305,6 +369,7 @@ export function restorePlaylistDraftFromJournal(id: string, baseRev: number, dra
   const entry: PlaylistOutboxEntry = {
     id,
     baseRev,
+    base,
     draft,
     status: 'error',
     error: 'Unsaved from previous session',
