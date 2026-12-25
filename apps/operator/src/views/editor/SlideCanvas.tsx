@@ -1614,11 +1614,27 @@ export function SlideCanvas(props: {
     setLiveBox(null);
   }, [objectIds]);
   const selBox = liveBox ?? (selected.length > 1 ? groupBox(selected) : selected[0] && drawnBox(selected[0]));
-  // A long press under a finger (Alt-click's touch equivalent) is pending.
-  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined>(undefined);
+  // A long press under a finger (Alt-click's touch equivalent) is pending. `at`: the press event's own time.
+  const press = useRef<
+    { timer: ReturnType<typeof setTimeout>; x: number; y: number; at: number } | undefined
+  >(undefined);
+  // The long press just made, until its finger moves off or lifts: the object it picked and the selection before it.
+  const picked = useRef<
+    { x: number; y: number; at: number; id: string; ids: string[]; primary: string | undefined } | undefined
+  >(undefined);
   const endPress = () => {
     if (press.current) clearTimeout(press.current.timer);
     press.current = undefined;
+  };
+  // The timer can fire before a busy page is given the finger's lift or move. Made sooner than the hold by its own
+  // time, it was a tap or a drag: the selection from before is back.
+  const checkPicked = (e: Event, movedTo?: { clientX: number; clientY: number }) => {
+    const p = picked.current;
+    if (!p || (movedTo && Math.hypot(movedTo.clientX - p.x, movedTo.clientY - p.y) <= 10)) return;
+    picked.current = undefined;
+    if (!(e.timeStamp - p.at < LONG_PRESS_MS)) return;
+    const st = useEditor.getState();
+    if (st.objectIds.length === 1 && st.objectIds[0] === p.id) selectObjects(p.ids, p.primary);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: clear a pending long press on unmount only
   useEffect(() => endPress, []);
@@ -1655,6 +1671,7 @@ export function SlideCanvas(props: {
         return;
       }
       if (kind === 'pointer') {
+        picked.current = undefined;
         const pe = e.evt as PointerEvent;
         release.current =
           groupInside && pe.button === 0
@@ -1711,11 +1728,13 @@ export function SlideCanvas(props: {
         groupMembers({ objects: drawn.objects }, o.id).length > 1
       ) {
         endPress();
+        const at = { x: pe.clientX, y: pe.clientY, at: pe.timeStamp };
         press.current = {
-          x: pe.clientX,
-          y: pe.clientY,
+          ...at,
           timer: setTimeout(() => {
             press.current = undefined;
+            const was = useEditor.getState();
+            picked.current = { ...at, id: o.id, ids: [...was.objectIds], primary: was.objectId };
             selectObjects([o.id], o.id);
           }, LONG_PRESS_MS),
         };
@@ -1724,6 +1743,7 @@ export function SlideCanvas(props: {
     pressMove(e) {
       const p = press.current;
       const pe = e.evt as PointerEvent;
+      checkPicked(pe, pe);
       if (p && Math.hypot(pe.clientX - p.x, pe.clientY - p.y) > 10) endPress();
       const r = release.current;
       if (r && Math.hypot(pe.clientX - r.x, pe.clientY - r.y) > (pe.pointerType === 'touch' ? 10 : 4))
@@ -1731,14 +1751,17 @@ export function SlideCanvas(props: {
     },
     pressEnd(e) {
       endPress();
+      if (e) checkPicked(e.evt);
       const r = release.current;
       release.current = undefined;
       if (!r || e?.type === 'pointercancel') return;
       const sel = releaseSelection({ objects: drawn.objects }, { ids: r.before }, r.id, r);
       if (sel) selectObjects(sel.ids, sel.primary);
     },
-    dragStart(o) {
+    dragStart(o, e) {
       endPress();
+      // A drag starts within a few pixels, before the finger has moved off by `checkPicked`'s measure.
+      checkPicked(e.evt);
       if (release.current) release.current.moved = true;
       if (!inGroup(o.id)) return;
       const d = drag.current;
