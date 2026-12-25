@@ -54,34 +54,34 @@ stripped `library.delta` an edit socket gets; never `live.state`, `live.delta`, 
 ```ts
 type LiveEvent =
   | {
-      k: "goLive";
+      k: 'goLive';
       playlistId: Id;
       resolved: ResolvedPlaylist;
       manifest: ManifestRef;
     }
-  | { k: "endService" }
-  | { k: "select"; cueIndex: number } // arms
-  | { k: "go"; cueIndex: number; at: number } // at = hub ms, ~2 frames ahead
-  | { k: "next" }
-  | { k: "prev" }
-  | { k: "nextItem" }
-  | { k: "prevItem" }
+  | { k: 'endService' }
+  | { k: 'select'; cueIndex: number } // arms
+  | { k: 'go'; cueIndex: number; at: number } // at = hub ms, ~2 frames ahead
+  | { k: 'next' }
+  | { k: 'prev' }
+  | { k: 'nextItem' }
+  | { k: 'prevItem' }
   | {
-      k: "clear";
-      layer: "slide" | "lowerThird" | "props" | "media" | "background" | "all";
+      k: 'clear';
+      layer: 'slide' | 'lowerThird' | 'props' | 'media' | 'background' | 'all';
       at: number;
     }
-  | { k: "logo"; at: number }
-  | { k: "lowerThird"; text?: string; presentationId?: Id; at: number }
-  | { k: "media.play" | "media.pause" | "media.restart"; at: number }
-  | { k: "media.ended"; cueIndex: number } // from the audio master output
-  | { k: "timer.start" | "timer.stop" | "timer.reset"; timerId: Id; at: number }
-  | { k: "message.send"; id: Id; text: string; ttlMs?: number }
-  | { k: "message.dismiss"; id: Id }
-  | { k: "output.register"; output: Output }
-  | { k: "output.health"; outputId: Id; health: OutputHealth }
+  | { k: 'logo'; at: number }
+  | { k: 'lowerThird'; text?: string; presentationId?: Id; at: number }
+  | { k: 'media.play' | 'media.pause' | 'media.restart'; at: number }
+  | { k: 'media.ended'; cueIndex: number } // from the audio master output
+  | { k: 'timer.start' | 'timer.stop' | 'timer.reset'; timerId: Id; at: number }
+  | { k: 'message.send'; id: Id; text: string; ttlMs?: number }
+  | { k: 'message.dismiss'; id: Id }
+  | { k: 'output.register'; output: Output }
+  | { k: 'output.health'; outputId: Id; health: OutputHealth }
   | {
-      k: "output.armed";
+      k: 'output.armed';
       outputId: Id;
       cueIndex: number;
       ok: boolean;

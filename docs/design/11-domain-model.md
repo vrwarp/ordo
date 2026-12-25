@@ -16,7 +16,7 @@ type Presentation = {
   id: Id;
   rev: number;
   title: string;
-  kind: "song" | "slides" | "loop";
+  kind: 'song' | 'slides' | 'loop';
   meta: {
     author?: string;
     ccli?: string;
@@ -33,7 +33,7 @@ type Presentation = {
   arrangements: Arrangement[]; // arrangements[0] is the default (authoring order)
   loop?: { defaultSlideMs: number };
   source?: {
-    kind: "pro7" | "songselect" | "pptx" | "pdf" | "manual";
+    kind: 'pro7' | 'songselect' | 'pptx' | 'pdf' | 'manual';
     fileId?: Id;
     log?: string;
     native?: PptxNativeSource; // set by the native PowerPoint import (design/27 §3.1)
@@ -48,7 +48,7 @@ type SlidePptx = {
   fileId: Id; // the stored deck (SHA-256)
   index: number; // place in p:sldIdLst, hidden slides counted
   shown?: number; // place among shown slides (the LibreOffice page); absent when hidden
-  class: "native" | "hybrid" | "picture";
+  class: 'native' | 'hybrid' | 'picture';
   version: number; // converter version
   digest?: string; // of the objects the converter wrote: "unedited" while they still match
   pending?: boolean; // LibreOffice work for this slide still to come
@@ -56,7 +56,7 @@ type SlidePptx = {
   notes?: string[]; // what was approximated (≤ 16)
   artText?: string; // text baked into the art or page picture (search and labels only)
   refMediaId?: Id; // LibreOffice picture of the whole slide, on demand
-  show?: "objects" | "picture"; // 'picture' + refMediaId: drawers show it and only the objects without origin
+  show?: 'objects' | 'picture'; // 'picture' + refMediaId: drawers show it and only the objects without origin
 };
 type PptxNativeSource = {
   version: number;
@@ -94,16 +94,16 @@ type Slide = {
 // Media played in place (design/27 §3.1). Enums degrade to their default (.catch); trims are baked at ingest.
 type Play = {
   mediaId: Id; // the clip; the ImageObject's own mediaId stays its poster
-  start?: "auto" | "click"; // click: goes live paused at 0, F8 plays
+  start?: 'auto' | 'click'; // click: goes live paused at 0, F8 plays
   loop?: boolean;
-  onEnd?: "hold" | "black" | "advance"; // black = PowerPoint "Rewind after playing": the poster shows again
+  onEnd?: 'hold' | 'black' | 'advance'; // black = PowerPoint "Rewind after playing": the poster shows again
   gainDb?: number; // -100..100
   muted?: boolean;
   showWhenStopped?: boolean; // false = PowerPoint "Hide while not playing"
 };
 type SlideSound = {
   mediaId: Id;
-  start?: "auto" | "click";
+  start?: 'auto' | 'click';
   loop?: boolean;
   gainDb?: number;
   muted?: boolean;
@@ -114,7 +114,7 @@ type SlideObject = TextObject | ImageObject | ShapeObject;
 type Box = { x: number; y: number; w: number; h: number; rotation: number }; // 0..1920 x 0..1080 logical
 type TextObject = {
   id: Id;
-  type: "text";
+  type: 'text';
   box: Box;
   text: string;
   style: TextStyle;
@@ -127,11 +127,11 @@ type TextObject = {
 type TextStyle = {
   fontFamily: string;
   fontWeight: number;
-  fontStyle: "normal" | "italic";
+  fontStyle: 'normal' | 'italic';
   fontSizePx: number;
   color: Rgba;
-  align: "left" | "center" | "right";
-  valign: "top" | "middle" | "bottom";
+  align: 'left' | 'center' | 'right';
+  valign: 'top' | 'middle' | 'bottom';
   lineHeight: number;
   letterSpacing: number;
   padding: number;
@@ -153,8 +153,7 @@ type ShapeGeom = {
     d: string;
     w: number;
     h: number;
-    fill?:
-      "norm" | "none" | "lighten" | "lightenLess" | "darken" | "darkenLess";
+    fill?: 'norm' | 'none' | 'lighten' | 'lightenLess' | 'darken' | 'darkenLess';
     stroke?: boolean;
     cont?: boolean; // continues the path before it (one long path stored in pieces)
   }[];
@@ -164,18 +163,18 @@ type ShapeGeom = {
   ref?: string;
 };
 type Gradient = {
-  kind: "linear" | "radial";
+  kind: 'linear' | 'radial';
   angle?: number; // degrees clockwise from left→right (OOXML a:lin ang); scaled?: boolean
   stops: { at: number; color: Rgba }[]; // 2..16, sorted
   center?: { x: number; y: number }; // radial focus in box fractions (default the centre)
 };
 type ImageObject = {
   id: Id;
-  type: "image";
+  type: 'image';
   box: Box;
   mediaId: Id;
   play?: Play; // the clip this object plays in its box, at its z-order (design/27 §7.2)
-  fit: "contain" | "cover" | "stretch";
+  fit: 'contain' | 'cover' | 'stretch';
   opacity: number;
   radius: number;
   // Share of the picture cut from each side (-1..1) before `fit`; a negative share pads with
@@ -193,9 +192,9 @@ type ImageObject = {
 };
 type ShapeObject = {
   id: Id;
-  type: "shape";
+  type: 'shape';
   box: Box;
-  shape: "rect" | "ellipse" | "line"; // what an older build draws, with fill as a solid colour
+  shape: 'rect' | 'ellipse' | 'line'; // what an older build draws, with fill as a solid colour
   fill?: Rgba;
   stroke?: { width: number; color: Rgba };
   opacity: number;
@@ -204,19 +203,19 @@ type ShapeObject = {
   geom?: ShapeGeom;
   gradient?: Gradient; // instead of fill
   dash?:
-    | "solid"
-    | "dot"
-    | "dash"
-    | "dashDot"
-    | "longDash"
-    | "longDashDot"
-    | "longDashDotDot"
-    | "sysDot"
-    | "sysDash"
-    | "sysDashDot"
-    | "sysDashDotDot";
-  lineJoin?: "miter" | "round" | "bevel"; // M6 repair: absent = miter (limit 8)
-  lineCap?: "flat" | "round" | "square"; // M6 repair: absent = flat; round/square drawn within a preset dash
+    | 'solid'
+    | 'dot'
+    | 'dash'
+    | 'dashDot'
+    | 'longDash'
+    | 'longDashDot'
+    | 'longDashDotDot'
+    | 'sysDot'
+    | 'sysDash'
+    | 'sysDashDot'
+    | 'sysDashDotDot';
+  lineJoin?: 'miter' | 'round' | 'bevel'; // M6 repair: absent = miter (limit 8)
+  lineCap?: 'flat' | 'round' | 'square'; // M6 repair: absent = flat; round/square drawn within a preset dash
   ends?: { head?: ArrowEnd; tail?: ArrowEnd }; // arrowheads at an open path's start and end
   flipH?: boolean;
   flipV?: boolean;
@@ -225,9 +224,9 @@ type ShapeObject = {
   softEdge?: number; // logical px
 };
 type ArrowEnd = {
-  type: "none" | "triangle" | "stealth" | "arrow" | "oval" | "diamond";
-  w?: "sm" | "med" | "lg";
-  len?: "sm" | "med" | "lg";
+  type: 'none' | 'triangle' | 'stealth' | 'arrow' | 'oval' | 'diamond';
+  w?: 'sm' | 'med' | 'lg';
+  len?: 'sm' | 'med' | 'lg';
 };
 
 // Every object may also carry origin?: { src; shapeId?; ph?; role?; group? } (where an imported PowerPoint
@@ -251,11 +250,11 @@ type Media = {
   rev: number;
   name: string;
   tags: string[];
-  kind: "video" | "image" | "audio";
+  kind: 'video' | 'image' | 'audio';
   original: FileRef; // as uploaded
   delivery?: FileRef; // transcoded, present when state = 'ready'
   poster?: FileRef; // for video
-  state: "uploaded" | "processing" | "ready" | "failed";
+  state: 'uploaded' | 'processing' | 'ready' | 'failed';
   error?: string;
   durationMs?: number;
   width?: number;
@@ -273,9 +272,9 @@ type Font = {
   id: Id;
   family: string;
   weight: number;
-  style: "normal" | "italic";
+  style: 'normal' | 'italic';
   file: FileRef;
-  source: "upload" | "google" | "bundled";
+  source: 'upload' | 'google' | 'bundled';
   unicodeRange?: string; // CSS unicode-range of a subset face (Google Fonts subsets, design/27 §10)
 };
 
@@ -290,7 +289,7 @@ type Playlist = {
 type PlaylistItem =
   | {
       id: Id;
-      kind: "presentation";
+      kind: 'presentation';
       presentationId: Id;
       arrangementId?: Id;
       transition?: Transition;
@@ -301,18 +300,18 @@ type PlaylistItem =
     }
   | {
       id: Id;
-      kind: "media";
+      kind: 'media';
       mediaId: Id;
       loop?: boolean;
-      onEnd?: "hold" | "black" | "advance";
+      onEnd?: 'hold' | 'black' | 'advance';
       audio?: { pairId?: Id; gainDb?: number };
     }
-  | { id: Id; kind: "timer"; timer: TimerSpec }
-  | { id: Id; kind: "action"; action: ActionId };
+  | { id: Id; kind: 'timer'; timer: TimerSpec }
+  | { id: Id; kind: 'action'; action: ActionId };
 
 type TimerSpec =
-  | { kind: "countdownTo"; timeOfDay: string; label?: string; showOn: LookId[] }
-  | { kind: "elapsed"; label?: string };
+  | { kind: 'countdownTo'; timeOfDay: string; label?: string; showOn: LookId[] }
+  | { kind: 'elapsed'; label?: string };
 
 // Outputs and looks
 type Look = {
@@ -330,13 +329,13 @@ type Look = {
 };
 type LayerRule = { visible: boolean };
 type SlideRule =
-  | { mode: "authored" }
+  | { mode: 'authored' }
   | {
-      mode: "lyricOnly";
+      mode: 'lyricOnly';
       style: TextStyle;
       band: Box;
       nextSlide?: { style: TextStyle; band: Box };
-      nonSong: "text" | "none";
+      nonSong: 'text' | 'none';
     };
 type PropsRule = {
   logo: boolean;
@@ -348,7 +347,7 @@ type PropsRule = {
   notes?: boolean /* stage: the live slide's notes for the preacher, in style['notes'] (design/27 §11) */;
   style: Record<string, TextStyle & { box: Box }>;
 };
-type Transition = { kind: "cut" } | { kind: "crossfade"; ms: number };
+type Transition = { kind: 'cut' } | { kind: 'crossfade'; ms: number };
 
 type Output = {
   id: Id;
@@ -380,7 +379,7 @@ type AudioSettings = {
 // Phones (design/28 P0; design/24 "Feature flags are settings"): `settings.phones`, off by default. Optional in
 // the protocol's `Settings` type (an older hub sends none); readers write `settings.phones?.enabled === true`.
 type PhoneSettings = {
-  enabled: boolean; /* "Phones are used during services" */
+  enabled: boolean /* "Phones are used during services" */;
 };
 // A job the hub holds until the service ends carries `Job.waiting: 'service'` (its media stays 'uploaded').
 
@@ -687,7 +686,7 @@ type LiveState = {
   };
   media?: {
     cueIndex: number;
-    state: "playing" | "paused" | "ended";
+    state: 'playing' | 'paused' | 'ended';
     startedAtHub: number;
     positionMs: number;
     loop: boolean;
@@ -695,13 +694,13 @@ type LiveState = {
   timers: Timer[];
   messages: StageMessage[];
   outputs: Record<Id, OutputHealth>;
-  mode: "idle" | "live";
+  mode: 'idle' | 'live';
   cacheManifest?: ManifestRef;
 };
 type Cue = {
   index: number;
   itemId: Id;
-  kind: "slide" | "media" | "timer" | "action";
+  kind: 'slide' | 'media' | 'timer' | 'action';
   presentationId?: Id;
   sectionId?: Id;
   slideId?: Id;
@@ -715,7 +714,7 @@ type Cue = {
   timerId?: Id; // a timer cue's timer, or the item's countdown on every slide cue of the item
 };
 type LayerContent = {
-  kind: "slide" | "media" | "logo" | "lowerThird";
+  kind: 'slide' | 'media' | 'logo' | 'lowerThird';
   ref: Id;
   sinceSeq: number;
 };
