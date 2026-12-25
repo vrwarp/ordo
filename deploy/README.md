@@ -52,14 +52,19 @@ version tag has been pushed to the repository.
 
 Set:
 
-| Variable             | Value                                                                                                                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ORDO_DOMAIN`        | `<venue>.synology.me`                                                                                                                                                                    |
-| `ORDO_TRUSTED_PROXY` | `172.16.0.0/12` (requests from DSM's reverse proxy arrive from the Docker bridge). Only these addresses may set `X-Forwarded-For`/`-Proto`                                               |
-| `ORDO_TZ`            | The venue's IANA time zone, e.g. `America/Los_Angeles`. Seeds Settings → General → Time zone on first run; that setting is the one source afterwards (countdowns and the nightly backup) |
-| `ORDO_ALLOWED_HOSTS` | Optional, comma separated. Extra host names the hub answers for besides `ORDO_DOMAIN` and its labels, `localhost` and loopback; any other `Host` gets 421                                |
-| `ORDO_PORT`          | `8080`, the port inside the container; leave it. For another NAS port change only the left-hand number in `ports` (`127.0.0.1:6736:8080`) and the reverse proxy's destination            |
-| `ORDO_IMPORT_ROOTS`  | Optional, colon separated. Folders `POST /import/pro7 {path}` may read from (default `/data/import:/import`)                                                                             |
+| Variable                                             | Value                                                                                                                                                                                    |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORDO_DOMAIN`                                        | `<venue>.synology.me`                                                                                                                                                                    |
+| `ORDO_TRUSTED_PROXY`                                 | `172.16.0.0/12` (requests from DSM's reverse proxy arrive from the Docker bridge). Only these addresses may set `X-Forwarded-For`/`-Proto`                                               |
+| `ORDO_TZ`                                            | The venue's IANA time zone, e.g. `America/Los_Angeles`. Seeds Settings → General → Time zone on first run; that setting is the one source afterwards (countdowns and the nightly backup) |
+| `ORDO_ALLOWED_HOSTS`                                 | Optional, comma separated. Extra host names the hub answers for besides `ORDO_DOMAIN` and its labels, `localhost` and loopback; any other `Host` gets 421                                |
+| `ORDO_PORT`                                          | `8080`, the port inside the container; leave it. For another NAS port change only the left-hand number in `ports` (`127.0.0.1:6736:8080`) and the reverse proxy's destination            |
+| `ORDO_IMPORT_ROOTS`                                  | Optional, colon separated. Folders `POST /import/pro7 {path}` may read from (default `/data/import:/import`)                                                                             |
+| `ORDO_GOOGLE_CLIENT_ID`, `ORDO_GOOGLE_CLIENT_SECRET` | Optional. Both together turn on accounts: people sign in with Google (section 6). Without them the hub has PINs only                                                                     |
+| `ORDO_ADMIN_EMAILS`                                  | With accounts: the first admins' Google addresses, comma separated. They are admins at every sign-in, so nobody can lock them out                                                        |
+
+The client secret and the addresses stay in the project on the NAS. They are not in the database and not in its backups.
+Do not put them in a file that is shared or committed.
 
 The container publishes only `127.0.0.1:8080`, so the hub is reachable only through the reverse proxy.
 Never set `ORDO_DEV_PIN` in production.
@@ -93,14 +98,64 @@ Open `https://op.<venue>.synology.me`. While no PINs exist, the operator shows f
 the Operate PIN and the Edit PIN (6 to 12 digits, different from each other). Setup is disabled once the
 PINs exist. To change PINs later, an Operate session calls `PUT /api/v1/auth/pins`.
 
-Five wrong PINs from one IP lock that IP out for 15 minutes; each attempt counts as soon as it arrives, so
+With accounts (section 6), the operate PIN is the booth's PIN. Five wrong PINs from one IP lock that IP out for 15 minutes; each attempt counts as soon as it arrives, so
 five sent at once are all the tries an address gets. Fifty wrong PINs from public addresses lock the login
 for every public address for 15 minutes; addresses on the venue's own network (10/8, 172.16/12, 192.168/16,
 loopback, link-local, IPv6 ULA) are never locked by them, so a scanner on the public name cannot lock out the
 venue PC or a phone on church Wi-Fi. Each LAN address keeps its own five (design/21 "Authentication"; the
 trade-off is design/28 §4). Lockouts are logged with the IP.
 
-## 6. Presentation PC hosts entries
+## 6. Accounts: people sign in with Google
+
+Optional. Without this section everyone uses the two PINs. With it, each person signs in to Booth and Decks with their own
+Google account, decks can be private, and the operate PIN can be limited to the computer in the booth
+([design/32](../docs/design/32-accounts-and-access.md)). Take a backup first (section 8) and keep it: a version of ordo
+from before accounts does not know what a private deck is, and would show it to everyone.
+
+### At Google, once
+
+1. Sign in at `https://console.cloud.google.com` with an account that belongs to the church, and make a project, for example
+   `ordo`. Under IAM add a second person as owner, so that the church does not lose it with one account.
+2. Google Auth Platform, Branding and Audience: the name people will see, an address for support, **External**, then **Publish
+   app**. While it says Testing, only the people listed there can sign in. Ordo asks only who somebody is (`openid`, `email`,
+   `profile`), never for mail or Drive.
+3. Clients, Create client, **Web application**. Under Authorized redirect URIs add exactly these two:
+
+   ```
+   https://op.<venue>.synology.me/api/v1/auth/google/callback
+   https://decks.<venue>.synology.me/api/v1/auth/google/callback
+   ```
+
+4. Google shows the client secret once. Put the id, the secret and the admins' addresses into the project's environment (section 3) and deploy it again.
+
+Google deletes a client that nobody used for six months.
+
+### In ordo
+
+1. An address in `ORDO_ADMIN_EMAILS` opens `https://decks.<venue>.synology.me`, **Continue with Google**, then **People**. Invite
+   the others by address, link or QR code. Each invitation says whether they may use Decks, and prepare or run in Booth.
+2. On the computer in the booth: Settings, Booth computers, **This is the booth computer**. It opens with the operate PIN.
+3. When everyone who works from home has an account: Settings, PINs, and let the booth PIN count **only on booth computers**. "Also
+   from the church network" is a way back in when a browser's data was cleared. **Check it first**: open Settings, PINs on a phone
+   that uses mobile data and not the church's Wi-Fi. If the page says that this visit comes from the church network, the router
+   hides where visitors come from; then leave that switch off.
+
+What existed before stays open to everyone in Booth and in Decks. What a person makes in Decks from now on is private until they
+share it.
+
+### When Google, or the only admin, is not available
+
+Whoever is signed in stays signed in, and the booth's PIN needs no internet. To sign one person in without Google, run this on
+the NAS (SSH):
+
+```sh
+docker exec ordo-hub node /app/apps/hub/dist/main.js signin name@example.org
+```
+
+It prints a link that works once, for ten minutes, for the person it names. It works for people the hub knows and for the addresses in
+`ORDO_ADMIN_EMAILS`.
+
+## 7. Presentation PC hosts entries
 
 The presentation PC must reach the hub when the WAN is down. Add one line to
 `C:\Windows\System32\drivers\etc\hosts` (open Notepad as administrator), using the NAS's LAN address:
@@ -114,7 +169,7 @@ listens on the LAN too, and the wildcard certificate still matches.
 
 Chrome policies, the PWA install and the rest of the PC setup are in design/22, "Presentation PC setup".
 
-## 7. Backups and restore
+## 8. Backups and restore
 
 - Nightly at 03:00 venue time (Settings → General → Time zone), the hub runs
   `VACUUM INTO /data/backups/ordo-YYYY-MM-DD.db` and writes `media-manifest-YYYY-MM-DD.json`, which lists
@@ -134,13 +189,18 @@ Chrome policies, the PWA install and the rest of the PC setup are in design/22, 
   current database as `backups/ordo-pre-restore-<time>.db` before swapping. If any media file is missing
   or its content differs, it refuses to restore. Add `--force` to restore anyway. It also clears the live
   process's copies of the old library in `live.db` (settings, output tokens, recently live playlists), so
-  the restarted hub serves the restored settings; the live journal and snapshot stay.
+  the restarted hub serves the restored settings; the live journal and snapshot stay. It ends every person's sign-in, invitation
+  and link to a deck, because the backup may know people, teams and shares that were removed since: sign in again and look
+  through People. The booth computers and the PINs stay.
+
 - A backup is written under a temporary `.partial` name and renamed when complete; a day's backup that
   fails an integrity check (an interrupted run of an older version) is taken again.
 
-## 8. Upgrades
+## 9. Upgrades
 
-Change the image tag in the project and redeploy. Never upgrade on a Saturday evening or a Sunday. Jobs
+Change the image tag in the project and redeploy. To go back, use the previous tag. **Never start a version from before accounts on a library that has private decks**: it does
+not check, and shows them to anyone with the edit PIN. Restore the backup from before accounts for it. Later versions refuse a
+library that is too new for them. Never upgrade on a Saturday evening or a Sunday. Jobs
 that were running (transcodes, imports) resume after the restart; imports continue from the last item they
 wrote; a job that was running when its process died three times is failed instead of retried. The live
 state is restored from its snapshot and journal (a damaged snapshot falls back to one of the two before
@@ -149,7 +209,7 @@ upgrading to the two-process hub copies the live state from `ordo.db` into the n
 ProPresenter libraries with videos are best imported from a mounted folder (`/import`), zip uploads hold
 at most 256 MB of documents in memory and stream media to disk.
 
-## 9. Diagnostics
+## 10. Diagnostics
 
 `GET /api/v1/diagnostics/export` (Operate role) downloads a zip containing the last 2,000 log lines of
 each hub process, the last 500 live journal events, the settings with tokens stripped, the output health

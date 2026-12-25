@@ -9,9 +9,8 @@ Packages and apps involved:
   each person.
 - `packages/protocol`, `packages/client`: who is signed in, what they may open, the new refusals.
 
-Status: **proposed** (2026-12-24). Nothing here is built, no Google client exists, and nothing was tried against
-Google. Google's rules were read in its documentation, and Tally's lessons in its code and documents. Code is named as
-it stands in 0.17.0.
+Status: **phases 1 to 4 built** (2026-12-25, 0.18.0), phase 5 not. §13 says what differs from the plan below and what has
+not been tried. Nothing was tried against the real Google.
 
 ## 1. The shape
 
@@ -364,3 +363,28 @@ Each has a default the plan assumes. None blocks phase 1.
 | 3     | A record for owners and shares, amending 0022; prd/11; design/11, 12, 13, 21 and 26; design/31 §1.1, W10 and §7 |
 | 4     | prd/11; design/11, 21 and 26                                                                                    |
 | 5     | prd/09; design/21 and 28 §3.2                                                                                   |
+
+## 13. As built: phases 1 to 4 (0.18.0)
+
+Decision records: [0023](../adr/0023-accounts-with-google.md) (people), [0024](../adr/0024-the-booth-computer.md) (the booth),
+[0025](../adr/0025-owners-and-shares.md) (owners and shares). [Design/21](21-security.md) says how each part is kept safe, and
+`deploy/README.md` section 6 what a church sets up.
+
+Decided while building:
+
+- **Go live leaves out a deleted deck too** on a hub with accounts, not only one that is not shared: an owner who deletes their own deck
+  must not stop Sunday's service. The banner says "Not shared with Booth, so left out of this service" or "No longer in the library, so
+  left out of this service" (`LEFT_OUT_REASON`, `packages/domain/src/goLive.ts`), and names the place in the playlist, never a title.
+- **What Booth has always stays reachable.** The church's things keep a share with Booth or with everyone. Giving a deck to the church
+  shares it with Booth, and whoever gives a deck away can still edit it until the new owner ends that.
+- **An admin can hand somebody's files to themselves**, and so read them. It is one line in the access log, and the People page says it.
+- **An address invitation lasts 90 days.** Wrong secrets of links and invitations are counted apart from wrong PINs, so nobody can lock
+  the booth's PIN by guessing links.
+- **Stricter PIN rules end the PIN sessions opened elsewhere**, and are refused while a service is live.
+- **A picture is deleted only when nothing uses it.** When a deck that the caller cannot see uses it, the answer says how many and not
+  which, and forcing it is refused.
+- **A picture or clip that stands in a playlist by itself** is not looked at again at Go live, only decks are.
+- **Songs are always Booth's**, from whichever app they are made. A deck becomes a song only after it was shared with Booth.
+
+What someone without access can still notice: that an id was used before (it says nothing about what, and ids cannot be guessed).
+A file that somebody opened while they had access may stay in their browser's cache.

@@ -746,6 +746,14 @@ the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
 - Files: SHA-256 of content; the path on disk is `media/<hash[0:2]>/<hash>.<ext>`.
   Caches key by hash so re-uploads and renames cost nothing.
 
+## Owners and shares
+
+With accounts ([ADR 0025](../adr/0025-owners-and-shares.md), design/32 §7) decks, folders and media items have an owner, or are
+the church's, and shares. They are not fields of these entities: they are rows of their own on the hub (`owners`, `shares`),
+because an entity's JSON goes to everyone who may view it, is kept in revisions, and is read by older builds. A client gets only what
+the caller may do with an item (`ItemAccess`, `packages/protocol/src/accounts.ts`), beside the item. A copy, an import or a restored
+revision therefore never carries someone's shares along.
+
 ## Revisions
 
 Each presentation save writes a row to `presentation_revisions (presentation_id, rev,

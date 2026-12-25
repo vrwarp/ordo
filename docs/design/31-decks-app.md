@@ -32,15 +32,15 @@ new: a speaker writes a presentation and presents it. Both names are working nam
               the venue's screens    this computer's screens
 ```
 
-|                                        | Booth                  | Decks                                      |
-| -------------------------------------- | ---------------------- | ------------------------------------------ |
-| Unit                                   | A playlist             | A deck                                     |
-| Puts on screen                         | A **service**: Go live | A **show**: Present                        |
-| Runs on                                | The hub                | The computer that presents                 |
-| Songs, playlists, looks, outputs, MIDI | Yes                    | Not shown                                  |
-| Editing a deck                         | The editor             | The same editor, fewer panels              |
-| Page Down                              | Next item              | Next slide                                 |
-| Sign-in                                | Operate or edit PIN    | The same PINs at first, its own later (W8) |
+|                                        | Booth                                         | Decks                                               |
+| -------------------------------------- | --------------------------------------------- | --------------------------------------------------- |
+| Unit                                   | A playlist                                    | A deck                                              |
+| Puts on screen                         | A **service**: Go live                        | A **show**: Present                                 |
+| Runs on                                | The hub                                       | The computer that presents                          |
+| Songs, playlists, looks, outputs, MIDI | Yes                                           | Not shown                                           |
+| Editing a deck                         | The editor                                    | The same editor, fewer panels                       |
+| Page Down                              | Next item                                     | Next slide                                          |
+| Sign-in                                | The booth's PIN, or an own account with Booth | An own account; on a hub without accounts, the PINs |
 
 ### 1.1 Decided by the owner (2026-12-24)
 
@@ -49,9 +49,9 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 3. The church's hub serves everyone, also away from the church. No hub is built into a desktop app.
 4. Two apps, served by the same hub.
 5. The first version of Decks has the editor.
-6. Everyone who signs in to Decks sees every deck. No accounts and no private decks. (Later the same day the owner
-   asked for accounts, private files and teams: [design/32](32-accounts-and-access.md), proposed. Until it is built,
-   this stands.)
+6. Everyone who signs in to Decks sees every deck. No accounts and no private decks. **Changed the next day**: the owner asked
+   for accounts, private files and teams, built as [design/32](32-accounts-and-access.md). It still holds on a hub with
+   PINs only.
 7. The first version is a small Google Slides: the editor first, presenting kept simple.
 8. One person edits a slide at a time; if a lock is lost, both versions are kept (W4).
 9. The team's weekly work comes first: reuse a deck, add a Bible passage, find an old slide, bring decks over from
@@ -241,6 +241,10 @@ prevents loss, so a lock that fails never costs work.
 
 ### W8. A PIN for Decks, and shows without the internet (J13)
 
+**The PIN for Decks was not built.** A person with Decks and without Booth is what it was meant to be
+([design/32](32-accounts-and-access.md)): the hub leaves songs, playlists and the booth's settings out of what it sends them.
+"Before leaving" is still to do.
+
 - **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is
   fine for the team and not for every group leader.
 - **A Decks PIN.** A third role: read and write decks and media, present, import; no songs, playlists, themes,
@@ -264,8 +268,8 @@ prevents loss, so a lock that fails never costs work.
 
 ### W10. Sunday (J5, J6, J7)
 
-- **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth already sees every deck, so
-  this is a shortcut and not a copy.
+- **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth gets the deck itself and not a copy, once it is
+  shared with Booth (design/32 §4.4).
 - **Edits and late decks during a service.** An operate session may save a deck the live service uses, while the
   service keeps its frozen copy; Booth then goes live again with W7's carry-over, prepared beside the running
   service as today. Imports are accepted from a computer that runs no screens, with heavy jobs held until End
@@ -517,15 +521,15 @@ Each has a default the plan assumes. None blocks A1.
 
 ## 7. Risks
 
-| Risk                                                                      | What limits it                                                                     |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request           |
-| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                         |
-| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                              |
-| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                              |
-| Anyone can edit or delete anyone's deck                                   | Accepted (§1.1, 6): revisions restore an edit; Decks offers Archive and not Delete |
-| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there      |
-| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                              |
+| Risk                                                                      | What limits it                                                                                                                                                                      |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request                                                                                                            |
+| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                                                                                          |
+| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                                                                                               |
+| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                                                                                               |
+| Anyone can edit or delete anyone's deck                                   | With accounts, only whom the owner lets edit, and only the owner deletes (design/32). With PINs only it is accepted: revisions restore an edit; Decks offers Archive and not Delete |
+| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                                                                                       |
+| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                                                                                               |
 
 ## 8. Documents to change with each phase (design/24)
 

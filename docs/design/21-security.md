@@ -9,16 +9,21 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
 - A person who finds an output URL (a screenshot, a shared link) trying to view live
   content or to reach the API.
 - A volunteer with the edit PIN who should not be able to control the live service.
+- With accounts ([design/32](32-accounts-and-access.md)): someone signed in who looks for a deck that is not shared with them,
+  someone who left and kept a PIN, a link or a session, and the next person at a shared computer.
 - Not in scope: a compromised NAS or LAN, or a hostile operator.
 
 ## Authentication
 
-| Credential            | Storage                                                                            | Lifetime                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Operate PIN, Edit PIN | Argon2id hashes in `settings`                                                      | Until changed                                                                               |
-| Session cookie        | Random 32 bytes, SQLite `sessions` with role and expiry                            | 12 h on remembered devices, 1 h otherwise, sliding                                          |
-| Capped session cookie | Random 32 bytes, SQLite `capped_sessions` (role `edit`, cap, the PIN that matched) | 1 h, sliding, never remembered; ends when the edit PIN or the PIN it signed in with changes |
-| Output token          | Random 32 bytes, hashed per output                                                 | Until rotated                                                                               |
+| Credential                        | Storage                                                                            | Lifetime                                                                                    |
+| --------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Operate PIN, Edit PIN             | Argon2id hashes in `settings`                                                      | Until changed                                                                               |
+| Session cookie                    | Random 32 bytes, SQLite `sessions` with role and expiry                            | 12 h on remembered devices, 1 h otherwise, sliding                                          |
+| Capped session cookie             | Random 32 bytes, SQLite `capped_sessions` (role `edit`, cap, the PIN that matched) | 1 h, sliding, never remembered; ends when the edit PIN or the PIN it signed in with changes |
+| Person's session                  | Random 32 bytes, hashed, SQLite `user_sessions` (person, app, cap, device name)    | 90 days with "Keep me signed in", else 12 h; fixed, not renewed by use                      |
+| Booth computer's key              | Random 32 bytes, hashed, SQLite `booth_computers`; cookie `ordo_booth`             | Until retired; the cookie 400 days, renewed by use                                          |
+| Invitation, one-time sign-in link | Random 32 bytes, hashed; the page posts it, it is never in a URL the hub sees      | Address 90 days, link 14 days, QR code 10 minutes, sign-in link 10 minutes; each works once |
+| Output token                      | Random 32 bytes, hashed per output                                                 | Until rotated                                                                               |
 
 - `POST /auth/pin` compares against both hashes and returns the matching role, so there is
   one login form.
@@ -37,6 +42,33 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   and ULA included) gets more tries than before, still 5 per address per 15 minutes, each an Argon2
   verification (design/28 §4, owner question 15).
 
+### People
+
+With accounts on (`ORDO_GOOGLE_CLIENT_ID` and `_SECRET`; [ADR 0023](../adr/0023-accounts-with-google.md)):
+
+- `GET /auth/google/start` sends the whole page to Google with a state, a nonce and a PKCE challenge; what they answer to is
+  in one `HttpOnly`, `SameSite=Lax` cookie for ten minutes. `GET /auth/google/callback` checks the state, exchanges the code itself
+  (`cfg.fetch`, over HTTPS with the client secret) and checks issuer, audience, expiry, nonce and `email_verified`. The
+  identity token comes in that answer and not through the browser, so its signature is not checked again. The return
+  address is made from `ORDO_DOMAIN`, never from the request. The answer is always a page of the app; what happened is in the
+  address's fragment, which no server and no log sees.
+- `redactUrl` (`apps/hub/src/log.ts`) hides `code` and `state` beside `token` and `pin`.
+- A person is Google's `sub`. The address decides only which invitation fits, compared for Gmail without dots and `+tag`.
+- `ORDO_ADMIN_EMAILS` are admins at every sign-in, let in again when suspended. The last admin cannot be suspended, removed or made
+  less.
+- `node main.js signin <address>` makes a one-time link in the hub's own shell. No request can ask for one. Wrong link and invitation
+  secrets are limited for each address like wrong PINs, in a count of their own.
+- `access_log` keeps the newest 50,000 sign-ins, refusals, PIN unlocks and changes to people, teams, shares, owners and booth
+  computers. It never holds the name of a deck. `GET /access-log` is for admins.
+
+### The booth's PIN
+
+([ADR 0024](../adr/0024-the-booth-computer.md)) `whereFrom` (`apps/hub/src/booth.ts`) is the one place that decides whether the operate PIN
+counts where a request comes from. Where it does not, only the edit PIN is compared, the attempt is counted and the answer is that
+of a wrong PIN, so nobody outside learns that a PIN is right. The church network is a private address that is not one of
+`ORDO_TRUSTED_PROXY`; no header can claim it. The live process checks the PIN and writes the session, waiting for the database beside
+the event loop (`Auth.soon`), so a GO never waits for a sign-in.
+
 ## Authorisation
 
 - Every route declares `role: 'operate' | 'edit' | 'output' | 'public'`; a startup check
@@ -52,12 +84,27 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   role as before. Full sessions, tokens and anonymous callers never meet the cap check.
   `apps/hub/test/phones-routes.test.ts` holds the table and refuses every route above a `view` and a `light`
   session.
-- `operate` includes `edit`.
+- `operate` includes `edit`. With accounts there are also `decks` (whoever may open Decks or Booth), `person` (a person's own session)
+  and `admin`; on a hub without accounts `admin` is the operate PIN.
+- **Every route also declares a guard** (design/32 §6, `Guard` in `apps/hub/src/http.ts`): what keeps it from telling of an item its caller
+  may not see. A route about one deck, folder, media item or job names it and what it needs (`view`, `edit`, `manage`, `own`), and
+  the check runs before its handler: 404 when the caller may not see it, 403 `view_only` or `not_owner` when they may but not enough.
+  The others say `filtered` (the handler asks the rule itself), `booth`, `link` or `none`. The startup check fails a route without one.
+- **One rule** (`levelOf`, `apps/hub/src/access.ts`) says what anyone may do with an item, from its owner and shares. The library process
+  puts these on every change it announces; the live process applies the same rule to each socket (`apps/hub/src/audience.ts`).
+  A deck, folder, media item or job that comes without them goes to nobody.
+- `apps/hub/test/private.test.ts` goes through the full list of routes, sockets and messages as someone with no access and looks for a
+  private deck's id, title, folder, pictures and files. A route that is not in its table fails it.
+- A save may name only media and files its author may open (403 `not_yours_to_use`, which does not say which); else naming a file
+  would be a way to open it. `/files/:hash` answers for files of decks and media the caller may see, and for the library's fonts.
+- The library marks itself once it holds a private deck, and a build that does not know the mark's number refuses to open it
+  (`refuseNewerDb`). Builds from before accounts have no such check (`deploy/README.md`, section 9).
 - Live events over WebSocket are accepted only from `operate` sessions. Edit sessions'
   sockets receive `library.delta` only.
 - A link to one deck (ADR 0022) is no principal. Its routes (`/shared/:link`, `/open`, `/files/:hash`, `/comments`) are
   `public` and check the link's secret themselves, on every request; they serve the shared copy of that deck, the files
-  the copy names and, for a commenting link, the comments on the slides it shows. `apps/hub/test/sharing.test.ts` holds
+  the copy names and, for a commenting link, the comments on the slides it shows. With accounts a link ends when its maker could no
+  longer make it, asked at every use. `apps/hub/test/sharing.test.ts` holds
   what a guest cannot reach.
 - Output tokens authorise `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
   WebSocket as role `output`, nothing else.
@@ -76,7 +123,7 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   Q167/O46, ADR 0003), and a CSP:
   `default-src 'self'; connect-src 'self' https://hub.<venue>.synology.me wss://hub.<venue>.synology.me; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'`.
 - API responses (`/api/v1/*`, `securityHeaders('api')`) carry `Content-Security-Policy: default-src 'none';
-  sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of them (a stored file's link,
+sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of them (a stored file's link,
   an error) is a document with an opaque origin that may load and run nothing. A CSP applies only to the
   document it arrives with, so pictures, video, fonts and `fetch()` that use these responses are unaffected.
   `GET /files/:hash` also sends an active type (SVG, the only one the hub stores) as

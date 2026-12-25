@@ -10,8 +10,8 @@ minute, and sends it to other people afterwards. This PRD lists the critical use
 way of working and says how far today's build carries each one.
 
 The answer is a second app (owner, 2026-12-24). **Decks** is for speakers: write a deck, present it. **Booth** is
-today's ordo, for the service. One hub serves both from one library, and everyone who signs in to Decks sees
-every deck. Both names are working names.
+today's ordo, for the service. One hub serves both from one library. A deck belongs to somebody, who decides who sees
+it ("Whose deck it is" below). Both names are working names.
 
 ## Two ways of working
 
@@ -39,6 +39,23 @@ beside it, in its own app, and reuses the same engine (design/31 §1).
 | Booth volunteer | Still runs the service, and hands one part of it to the speaker                                       |
 | Room leader     | Leads a class or small group with a laptop and a TV: no booth, often away from the church             |
 | Remote audience | People on a video call who see the slides through a shared window                                     |
+
+## Whose deck it is
+
+With accounts (owner, 2026-12-25; [prd/09](09-security-and-remote-prep.md), [ADR 0025](../adr/0025-owners-and-shares.md)):
+
+- A deck made in Decks is its maker's and private. Nobody else sees it, admins and the booth included.
+- The owner shares it with a person, a team, **Booth** or everyone in Decks, as "can view" (and comment) or "can edit". A folder's
+  shares hold for everything in it. Only the owner decides this.
+- Booth uses only what is shared with Booth. It gets the deck itself and not a copy, so a correction on Saturday night is in the
+  service on Sunday. A deck that is no longer shared is left out, with a word about it, and never stops a service.
+- Whoever can view a deck can make a copy, which is their own.
+- A team is a list of people for sharing. Admins make them. Whoever joins gets the team's files, and whoever leaves loses them.
+- When someone leaves the church, an admin hands their files to another person.
+- What Booth makes is the church's. Songs, playlists and shared media stay Booth's.
+- Whoever runs the church's server can read its files. The Share window says so.
+
+On a hub with PINs only, everyone sees every deck.
 
 ## The journeys at a glance
 
@@ -320,8 +337,8 @@ notes, next slide or timer.
 reviewer who has no PIN for the library has read and commented on it.
 
 **Today (Decks).** Saves by itself, slide locks with Ask and Take over, both versions kept after a lost connection,
-comments with answers, and a link to look or to comment ([ADR 0022](../adr/0022-links-to-one-deck.md)). Missing: a link
-that edits (that takes a PIN), and names for versions. A phone shows previews ([prd/10](10-mobile.md)).
+comments with answers, a link to look or to comment ([ADR 0022](../adr/0022-links-to-one-deck.md)), and sharing with
+people and teams to view or to edit. Missing: a link that edits without an account, and names for versions. A phone shows previews ([prd/10](10-mobile.md)).
 
 ## Afterwards and elsewhere
 
@@ -438,7 +455,7 @@ nothing; a words editor for it is designed and not built (design/28 §2.7).
 - A laser pointer, a pen and zoom during a show.
 - Audience questions, polls and live captions.
 - Co-editing letter by letter, and two people in one slide.
-- Accounts, an ordo hosted for many venues, and an ordo that runs without a venue's hub.
+- An ordo hosted for many venues, and an ordo that runs without a venue's hub.
 
 ## Acceptance
 

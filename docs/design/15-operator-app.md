@@ -108,6 +108,23 @@ during worship and signs in between songs. Once signed in, the hub accepts the s
 adopts the operator's state at the hub (the "Hub back: handing over…" line wins over the refusal
 text) and the outputs return to the hub bus. Covered end to end by `e2e/chaos-operator.spec.ts`.
 
+### People, and the lock of the booth computer
+
+With accounts ([design/32](32-accounts-and-access.md)) `state/session.ts` knows a person or a PIN, and the copy of the library
+and the unsaved drafts are kept for each person apart: signing out, or a sign-in without "Keep me signed in" that ends, deletes
+that person's copy after the question about unsaved work (`state/signOut.ts`). A copy is never opened for someone else.
+
+- The links that carry a one-time secret (`#/signin/…`, `#/join/…`) are read before the shell mounts; the secret is taken out of the
+  address first and kept only in memory (`views/auth/arrival.ts`).
+- A sign-in that ends over a running page leaves the page mounted, as above. When a service, a show or unsaved work would be lost by
+  going to Google in this window, a second window signs in and the first goes on by itself.
+- "Lock now" and the lock after a time (`services/lock.ts`, `views/LockCover.tsx`) end the session and cover the page, which stays
+  mounted: outputs go on, dialogs and typed text are there after the PIN. The time never runs out while a service is live or this
+  computer runs the outputs. Without the hub nobody can check a PIN; then a button opens the page from its own copy, and the hub
+  ends the locked session as soon as it answers.
+- What a person may do with a deck comes with the library (`library.access`). `lib/access.ts` answers for the page; the hub decides.
+- A hub without accounts sends none of this, and the pages are as they were.
+
 ### Main-thread watchdog
 
 The host posts a tick every 250 ms; the core measures the gap (`mainThreadStallMs`, peak over the
@@ -300,6 +317,7 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
 ## Editor
 
 <!-- m9:render-seams -->
+
 _Object panel sections (M9 render-seams; `views/editor/objectSections.ts`, `ObjectPanel.tsx`)._ The Object panel
 renders a list of sections, each a component given one context (the object, `readOnly` for the live lock or a
 locked object, `liveLocked` alone, the slide and draft, whether it is the themed lyric box and its override marks,
@@ -698,6 +716,7 @@ Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertU
 _Switch `WORDART_EDIT_ON` (`views/editor/editorTools.ts`, on). Off is the 0.14.0 editor exactly: the four contrast
 cards, no WordArt insert entry, no Text look section, no Bend action on the bar (`test/wordartUi.test.ts` pins it).
 No new stored field: a bend is `TextObject.warp`, drawn while `WORDART_ON` (design/27 B3)._
+
 - **Insert.** `WordArt` (island, Insert panel, Command Palette "Insert: WordArt…") opens the look gallery (eight
   tiles drawn as real text in the theme font, "Outline + shadow" first); one tap inserts an unbent 1200 x 300 text box,
   120 px bold, "Your words" selected (a tablet focuses the Text look tiles). White on a dark or media background; on a
@@ -1073,7 +1092,6 @@ a prefix-escaped `#,##0` format and the goal in the one category's text joined b
 the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The Chart section of such a chart shows Prefix and
 Shadow.
 
-
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
 Insert registry's last entry (island, coarse Insert panel, Ctrl/Cmd+K "Insert: Chart…"): its gallery's tiles Column,
@@ -1220,7 +1238,7 @@ pixel size, at most the slide's width.
 ## Settings
 
 Outputs and looks, audio devices and pairs, key map, Stream Deck pages, MIDI mappings,
-PINs, output tokens, backups, diagnostics export. Each page is a form over the matching
+PINs, output tokens, backups, diagnostics export; with accounts also booth computers, and People in Decks. Each page is a form over the matching
 `/settings/*` resource.
 
 - **Screens** (`views/settings/OutputsPage.tsx`, #17): each output is badged by the role its look gives it:
@@ -1283,6 +1301,7 @@ The card also (M4, design/27 §11 item 12) says when the slide was edited in ord
 imported objects no longer match `Slide.pptx.digest`; objects added in ordo do not count), names the fonts
 of its text the hub cannot draw with their own widths (neither the family nor a metric-compatible fallback
 of the box, such as Carlito for Calibri, is a library font) with 'Upload font' (the Fonts tab), and offers:
+
 - 'Show the PowerPoint picture on the screens' (`Slide.pptx.show`, one undo step through `actions.ts`
   `setSlideShows`, saved with the presentation): on an edited slide a confirmation first says that the
   picture shows the slide as imported, without the edits (objects added in ordo still draw over it); with
@@ -1295,6 +1314,7 @@ of the box, such as Carlito for Calibri, is a library font) with 'Upload font' (
   (`Slide.midi`) and the objects added in ordo on top. History keeps the slide as it was.
 
 <!-- shape-raster:reset -->
+
 'Reset slide from PowerPoint' on a slide that holds a picture of shapes (an object of origin role `raster`) is enabled even when
 the slide is unedited, with its own hint ("Brings the shapes back as shapes. Shapes too large for ordo stay boxes. The changes
 you made to imported objects are replaced.") and a confirm that says the pictures become shapes again. Every Reset slide
@@ -1333,9 +1353,11 @@ PowerPoint follow-up's (`PPTX_JOB_SAVERS` includes 'pptx-reimport': an unsaved e
 other slide shows the re-import) and says what changed. Nothing runs while the presentation is live.
 
 <!-- m9:lo-detect -->
+
 _M9 (design/27, track `lo-detect`): a hub without LibreOffice._ The operator reads what the hub's tools allow
 (`lib/hubCaps.ts`: `GET /capabilities` with the protocol's `.catch` defaults, 404 meaning a hub before M9 with
 LibreOffice, a network error keeping the last answer, asked again on every reconnect) and offers only that:
+
 - the import screen hides 'Pictures (LibreOffice)'; a choice remembered from a hub that had it imports as
   editable slides and the screen says "This hub has no LibreOffice, so PowerPoint files are imported as
   editable slides"; the drop zone takes .pptx, .ppsx, .potx, .pptm and, with poppler-utils, .pdf;
@@ -1345,6 +1367,7 @@ LibreOffice, a network error keeping the last answer, asked again on every recon
 - the slide card shows "Not drawn: a chart" (`Slide.pptx.missing`), keeps 'Show original' for a slide that
   already has its picture, and offers 'Add PowerPoint's pictures (PDF)…' (the deck exported as PDF from
   PowerPoint, sent to `pptx-reference` as multipart) where LibreOffice would have drawn them.
+
 <!-- /m9:lo-detect -->
 
 **Missing fonts of a ProPresenter import** (`views/library/Pro7MissingFonts.tsx`). The import's card lists the
@@ -1359,6 +1382,7 @@ Fonts page does.
 **Font matches in the operator** (design/20 "Font matches"). The two import cards and the PowerPoint report share one row.
 What it offers comes from the match table, the library's rows and the hub's `fontMatches`, not from the job's result, so
 the card of an older import offers matches too. For a session with full access:
+
 - _Offered:_ "Upload Avenir for exact line breaks, or use a close match from Google Fonts." with 'Use Geom'. Under an offer:
   "Applies to every presentation that uses these fonts, on every screen." With two or more offers, 'Use all N matches'.
 - _Offered, from ordo:_ when the match's files come with ordo, "…or use a close match that comes with ordo." with 'Use TeX
@@ -1458,7 +1482,7 @@ decision (`LoginView`'s `phone` is `thisIsPhone()`), so a tablet under the keybo
   `compactRedirect` sends Setup and the checklist, every settings page, the live view, Themes, Fonts and
   Import, and Previews without a presentation to the Library, and the canvas editor to the presentation's
   previews (`#/edit/<id>` -> `#/previews/<id>`), replacing the history entry (`navigate(r, { replace:
-  true })`), so the refused page's chunk is never requested (design/28 §2.1, §3.1).
+true })`), so the refused page's chunk is never requested (design/28 §2.1, §3.1).
 - **Page sets** (`src/pages.ts`, `src/pageSets.ts`): the entry holds the shell, the Library's Presentations
   and Media tabs and the sign-in; every other page is a registry module. A regular device preloads the
   pages its capability profile can open at startup (the full profile: the live view, the editor,

@@ -9,16 +9,16 @@ The live events of pre-rendered slides (`prerender.add`, `prerender.use`) are de
 
 ## Client to hub
 
-| `t`              | From             | Payload                                            | Notes                                              |
-| ---------------- | ---------------- | -------------------------------------------------- | -------------------------------------------------- |
-| `hello`          | all              | `{ role, outputId?, view?, appVersion, lastSeq? }` | First message. Hub replies `welcome`               |
-| `time.ping`      | all              | `{ c: clientSentMs }`                              | Hub replies `time.pong { c, s: hubMs }`            |
-| `live.event`     | operator         | `{ id, event: LiveEvent, clientSeq }`              | A reducer event. Hub applies, journals, broadcasts |
-| `live.resync`    | any              | `{}`                                               | Ask for a full state                               |
-| `health`         | output, stage    | `OutputHealth` minus `lastSeenHub`                 | Once per second                                    |
-| `cache.progress` | output, operator | `{ ready, total }`                                 | During service cache fill                          |
-| `rtc.signal`     | operator, output | `{ to: outputId                                    | 'operator', sdp?, ice? }`                          | Program-view signalling |
-| `surface.event`  | operator         | `{ device, control, value }`                       | Optional telemetry of surface presses              |
+| `t`              | From             | Payload                                                  | Notes                                                                                                                                                          |
+| ---------------- | ---------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`          | all              | `{ role, outputId?, view?, app?, appVersion, lastSeq? }` | First message. Hub replies `welcome`. `app` is `booth` or `decks`; absent counts as Booth. It only chooses which of the things the session may see it hears of |
+| `time.ping`      | all              | `{ c: clientSentMs }`                                    | Hub replies `time.pong { c, s: hubMs }`                                                                                                                        |
+| `live.event`     | operator         | `{ id, event: LiveEvent, clientSeq }`                    | A reducer event. Hub applies, journals, broadcasts                                                                                                             |
+| `live.resync`    | any              | `{}`                                                     | Ask for a full state                                                                                                                                           |
+| `health`         | output, stage    | `OutputHealth` minus `lastSeenHub`                       | Once per second                                                                                                                                                |
+| `cache.progress` | output, operator | `{ ready, total }`                                       | During service cache fill                                                                                                                                      |
+| `rtc.signal`     | operator, output | `{ to: outputId                                          | 'operator', sdp?, ice? }`                                                                                                                                      | Program-view signalling |
+| `surface.event`  | operator         | `{ device, control, value }`                             | Optional telemetry of surface presses                                                                                                                          |
 
 `hello`'s `view: 'lectern'` marks a Pulpit Lectern on the stage output's link (design/16 "Pulpit Lectern"): the hub
 then neither lets it replace the output's own window nor replaces it with one.
@@ -41,13 +41,13 @@ stripped `library.delta` an edit socket gets; never `live.state`, `live.delta`, 
 | `welcome`        | `{ hubMs, seq, role, outputs: OutputRegistry }` | Followed by `live.state`                                                                                                                  |
 | `live.state`     | `{ seq, state: LiveState }`                     | Full state; sent on connect, resync, overflow                                                                                             |
 | `live.delta`     | `{ seq, fromSeq, event: LiveEvent, at: hubMs }` | One applied event. Clients apply via the shared reducer; a gap in `fromSeq` triggers `live.resync`                                        |
-| `live.ack`       | `{ id, seq                                      | rejected: reason }`                                                                                                                       | Reply to the operator's `live.event`  |
-| `library.delta`  | `{ seq, changes: [{ kind, id, rev, entity       | deleted }] }`                                                                                                                             | Library changes for cache maintenance |
+| `live.ack`       | `{ id, seq                                      | rejected: reason }`                                                                                                                       | Reply to the operator's `live.event`                                                                                                                                |
+| `library.delta`  | `{ seq, changes: [{ kind, id, rev, entity       | deleted }] }`                                                                                                                             | Library changes for cache maintenance. With accounts each session hears only of what it may see, with `access`; what it just lost comes as `deleted` (design/32 §6) |
 | `cache.manifest` | `ManifestRef`                                   | New live manifest                                                                                                                         |
 | `health.summary` | `{ outputs: Record<Id, OutputHealth>, hub? }`   | To the operator, once per second; `hub.unsaved.since` while the hub cannot save the live state (ADR 0019), sent at once when that changes |
 | `rtc.signal`     | as above                                        | Relayed                                                                                                                                   |
 | `time.pong`      | `{ c, s }`                                      |                                                                                                                                           |
-| `bye`            | `{ reason }`                                    | Before the hub closes a socket                                                                                                            |
+| `bye`            | `{ reason }`                                    | Before the hub closes a socket. `access`: what this session may open changed; connect again and read the library anew                     |
 
 ## Live events (reducer input)
 
