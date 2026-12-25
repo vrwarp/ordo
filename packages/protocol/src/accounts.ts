@@ -324,6 +324,8 @@ export type SharesRes = {
   can?: ItemLevel;
   /** What the caller may change here: everything, or only take it out of Booth; absent: nothing. */
   may?: 'share' | 'unbooth';
+  /** They may give it to another owner. */
+  give?: true;
   /** Told only to whoever may change them (`may: 'share'`). */
   shares: ShareRow[];
   /**
@@ -354,22 +356,54 @@ export type ShareTargetRes = { person?: ShareTargets['people'][number] };
  * GET /presentations/:id/move?to=<folder id or empty>: who gains and who loses access if the deck moves there (also
  * /folders/:id/move). Names of people and teams, "Booth", "Everyone in Decks", ready to show; whoever may not see the
  * share list gets people and teams as numbers ("2 people"). "Ben (can still view)" is among those who lose, "Ben (can now
- * edit)" among those who gain.
+ * edit)" among those who gain. `playlists`: how many use it, when Booth is among those who lose it.
  */
-export type MoveEffect = { gains: string[]; loses: string[] };
+export type MoveEffect = { gains: string[]; loses: string[]; playlists?: number };
+
+/**
+ * GET /decks/news: what others changed about who has the caller's decks and folders, the newest first, until they say OK
+ * (POST /decks/news with the item and `about`). `undo`: the caller can put it back now, by an ordinary share (`share.was`)
+ * or move (`move.from`).
+ */
+export type FileNews = {
+  kind: 'presentation' | 'folder';
+  id: string;
+  name: string;
+  about: string;
+  /** Who did it; absent: somebody with a PIN. */
+  by?: string;
+  at: string;
+  undo?: true;
+  share?: { with: ShareWith; name?: string; was?: ShareCan; now?: ShareCan };
+  /** Absent `from` or `to`: in no folder. Without a name: a folder the caller may not see. */
+  move?: { from?: { id?: string; name?: string }; to?: { id?: string; name?: string } };
+  /** A link for people without an account, its id in `about` after `link:`. Without `now`: it was ended. */
+  link?: { now?: 'view' | 'comment' };
+};
+export const FileNewsSeen = z
+  .object({
+    kind: z.enum(['presentation', 'folder']),
+    id: Id,
+    about: z.string().min(1).max(220),
+    at: z.iso.datetime(),
+  })
+  .strict();
+export type FileNewsSeen = z.infer<typeof FileNewsSeen>;
 
 /**
  * GET /decks/mine: the decks of a person that Booth cannot use yet ("Your decks" in the playlist's picker): their own, and
- * with `owner` those that somebody else shares with them, who is to be asked.
+ * with `owner` those that somebody else shares with them: `may`: they can edit it, and so share it with Booth
+ * themselves; else the owner is to be asked.
  */
-export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?: string };
+export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?: string; may?: true };
 
 /**
  * GET /playlists/:id/check: why decks a saved playlist names are not in Booth, by item, never by title. `yours`: the
- * caller's own deck, which they can share with Booth. `owner`: the name of whoever else's it is, to be asked.
+ * caller's own deck, which they can share with Booth. `owner`: the name of whoever else's it is, to be asked; `may`: the
+ * caller can share that one too.
  */
 export type PlaylistCheckRes = {
-  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string }[];
+  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true }[];
 };
 
 /** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */
@@ -392,6 +426,8 @@ export type ItemAccess = {
   owner?: { id: string; name: string };
   /** The caller's own. */
   mine?: true;
+  /** Said to someone who may edit it and whose it is not: they may share it, and move it between folders they may change. */
+  share?: true;
   booth?: ShareCan;
   everyone?: ShareCan;
   /** The caller's own teams it is shared with. */

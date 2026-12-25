@@ -4,6 +4,8 @@
 import {
   ACCOUNT_CODES,
   ACCOUNT_ROUTES,
+  type FileNews,
+  FileNewsSeen,
   HandOverReq,
   type HandOverRes,
   type MoveEffect,
@@ -17,6 +19,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { mayBooth, mayDecks } from './access.ts';
 import { forbidden, HttpError } from './errors.ts';
+import { newsSeen } from './filenews.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
 import { type Asker, type Shared, Shares } from './shares.ts';
 import { validate } from './validate.ts';
@@ -71,7 +74,7 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
       `/${path}/:id/move`,
       'decks',
       'full',
-      { of: kind, need: 'manage' },
+      { of: kind, need: 'edit' },
       async (req): Promise<MoveEffect> => {
         const { viewer } = asker(req);
         return shares.moveEffect(
@@ -99,6 +102,24 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
     'filtered',
     async (req): Promise<OwnDeckRow[]> => shares.mine(asker(req).viewer),
   );
+  route(
+    'GET',
+    ACCOUNT_ROUTES.fileNews,
+    'decks',
+    'light',
+    'filtered',
+    async (req): Promise<FileNews[]> =>
+      shares.news(
+        asker(req).viewer,
+        req.principal?.kind === 'session' && (req.principal.cap ?? 'full') === 'full',
+      ),
+  );
+  route('POST', ACCOUNT_ROUTES.fileNews, 'decks', 'light', 'filtered', async (req, reply) => {
+    const { viewer } = asker(req);
+    const seen = validate(FileNewsSeen, req.body);
+    if (viewer.kind === 'person') newsSeen(ctx.lib.db, viewer.id, seen);
+    return reply.code(204).send();
+  });
 
   route(
     'POST',

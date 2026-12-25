@@ -18,9 +18,8 @@ const NONE: OwnDeckRow[] = [];
 
 /**
  * "Your decks" beside Booth's list (design/34 §4.4): someone who prepares a playlist under their own account finds the
- * decks they have not shared with Booth yet, and one press shares and adds one; and what others share with them, a team's
- * decks say, with whom to ask. Only they see it, and only while the panel
- * is open. Never there for a PIN, nor on a hub without accounts.
+ * decks they have not shared with Booth yet, and one press shares and adds one, also of what others share with them to
+ * edit, a team's decks say; for the rest, whom to ask. Only they see it, and only while the panel is open. Never there for a PIN, nor on a hub without accounts.
  */
 export function YourDecks({ query, onAdd }: { query: string; onAdd: (p: Presentation) => void }) {
   const person = useSession((s) => (s.me?.person?.decks ? s.me.person.id : undefined));
@@ -48,8 +47,9 @@ export function YourDecks({ query, onAdd }: { query: string; onAdd: (p: Presenta
   const q = query.trim().toLowerCase();
   const fits = (d: OwnDeckRow) => !q || d.title.toLowerCase().includes(q);
   const own = list ?? NONE;
-  const shown = own.filter(fits);
-  const shared = asks.filter(fits);
+  // What somebody shares with them to edit is theirs to share on.
+  const shown = [...own, ...asks.filter((d) => d.may)].filter(fits);
+  const shared = asks.filter((d) => !d.may && fits(d));
   const add = async (id: string) => {
     if (!(await shareWithBooth(id))) return;
     const p = useLibrary.getState().data.presentations.find((x) => x.id === id);
@@ -70,7 +70,7 @@ export function YourDecks({ query, onAdd }: { query: string; onAdd: (p: Presenta
       </button>
       {open && (
         <>
-          {own.length > 0 && (
+          {(own.length > 0 || asks.some((d) => d.may)) && (
             <div className="muted your-decks-note">
               Only you see this list. Once you share a deck, everyone in Booth can use and change it.
             </div>
@@ -78,9 +78,10 @@ export function YourDecks({ query, onAdd }: { query: string; onAdd: (p: Presenta
           <ul>
             {shown.map((d) => (
               <li key={d.id}>
-                <Icon name="slides" size={12} className="muted" />
-                <span className="ellipsis grow" title={d.title}>
+                <Icon name={d.owner ? 'users' : 'slides'} size={12} className="muted" />
+                <span className="ellipsis grow" title={d.owner ? `${d.title}, from ${d.owner}` : d.title}>
                   {d.title}
+                  {d.owner && <span className="muted"> from {d.owner}</span>}
                 </span>
                 <button
                   type="button"

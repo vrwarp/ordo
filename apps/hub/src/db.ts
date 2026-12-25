@@ -425,6 +425,33 @@ CREATE TRIGGER IF NOT EXISTS team_roles_end AFTER DELETE ON team_members BEGIN
 END;
 `,
   },
+  {
+    version: 22,
+    name: 'file-news',
+    // What somebody else changed about who has a person's deck or folder, until its owner says OK (design/34 §4.2): one
+    // row for each thing that can be put back, `was` as the owner last knew it. `about` is 'booth', 'everyone', 'user:ID',
+    // 'team:ID' (then was and now are 'view', 'edit' or nothing), 'folder' (then the id of one, or nothing) or
+    // 'link:ID' (then what it lets people do). It goes with the item, and when the item gets another owner.
+    sql: `
+CREATE TABLE IF NOT EXISTS file_news (
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  about TEXT NOT NULL,
+  was TEXT,
+  now TEXT,
+  by_name TEXT,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (kind, id, about)
+) STRICT, WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS file_news_gone AFTER DELETE ON owners BEGIN
+  DELETE FROM file_news WHERE kind = OLD.kind AND id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS file_news_given AFTER UPDATE OF user_id ON owners
+WHEN OLD.user_id IS NOT NEW.user_id BEGIN
+  DELETE FROM file_news WHERE kind = OLD.kind AND id = OLD.id;
+END;
+`,
+  },
 ];
 
 /**
