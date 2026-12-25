@@ -292,20 +292,19 @@ type Job = () => void;
 const queue: Job[] = [];
 const waitingForPainter = new Set<Job>();
 let draining = false;
-const idle = (fn: () => void) => {
-  const ric = (globalThis as { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
-  if (ric) ric(fn);
-  else setTimeout(fn, 16);
-};
+/**
+ * Draws the queued tiles at once, 4 a task so that input and paint get in between (§3.1 All bends). Not
+ * `requestIdleCallback`: asked for as a menu opens, Chrome often starts no idle period until something else makes a
+ * frame, and the tiles stayed blank for seconds on a page with nothing to do.
+ */
 function drain() {
   if (draining) return;
   draining = true;
-  idle(() => {
+  setTimeout(() => {
     draining = false;
-    // At most 4 tiles per idle callback (§3.1 All bends).
     for (const job of queue.splice(0, 4)) job();
     if (queue.length) drain();
-  });
+  }, 0);
 }
 function enqueue(job: Job) {
   if (!queue.includes(job)) queue.push(job);

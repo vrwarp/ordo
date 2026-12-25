@@ -1,0 +1,74 @@
+/* The account window (AccountWindow.tsx), in both apps and as a phone's sheet. */
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.account section,
+.account form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.account h4,
+.account p {
+  margin: 0;
+}
+.account p {
+  overflow-wrap: anywhere;
+}
+.account-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+}
+.account-who b,
+.account-email {
+  overflow-wrap: anywhere;
+}
+.account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-links:empty {
+  display: none;
+}
+.account-links a.btn {
+  text-decoration: none;
+}
+.account-devices {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account-devices li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.account-device {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.account-others {
+  align-self: flex-start;
+}
+.account-out {
+  margin-right: auto;
+}
+@media (max-width: 560px) {
+  .dialog:has(.account) {
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+  }
+}

@@ -105,3 +105,72 @@ describe('checkStartupDraftRecovery', () => {
     expect(dialog).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('offerDraftRecovery (what the pages call: the recovery itself is loaded when there are drafts)', () => {
+  const draft: Playlist = { id: 'pl', rev: 1, name: 'Sunday (edited)', items: [] };
+  const typed = () =>
+    journalPut('playlist:pl', { kind: 'playlist', id: 'pl', baseRev: 1, draft, updatedAt: Date.now() });
+  /** A page load of its own: the modules anew, with the journal as it is on the computer. */
+  const load = async (backend: MemoryJournal) => {
+    vi.resetModules();
+    const journal = await import('../src/state/draftJournal.ts');
+    journal.setDraftJournalBackendForTests(backend);
+    const library = await import('../src/state/library.ts');
+    library.useLibrary.setState({
+      data: { ...emptyLibrary(), playlists: [{ ...draft, name: 'Sunday' }] },
+      loaded: true,
+    });
+    const confirmMod = await import('../src/components/Confirm.tsx');
+    const dialog = vi.spyOn(confirmMod, 'choiceDialog').mockResolvedValue('discard');
+    return { journal, dialog, ...(await import('../src/state/recoveryGate.ts')) };
+  };
+  let kept: MemoryJournal;
+  beforeEach(async () => {
+    kept = new MemoryJournal();
+    setDraftJournalBackendForTests(kept);
+  });
+  afterEach(() => {
+    vi.doUnmock('../src/state/draftRecovery.ts');
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('asks about the drafts of an earlier session', async () => {
+    typed();
+    await journalFlushNow();
+    const page = await load(kept);
+    await page.offerDraftRecovery('operate');
+    expect(page.dialog).toHaveBeenCalledTimes(1);
+  });
+
+  it('never offers what is typed on this page: there was nothing when it started', async () => {
+    const page = await load(kept);
+    await page.offerDraftRecovery('operate');
+    page.journal.journalPut('playlist:pl', {
+      kind: 'playlist',
+      id: 'pl',
+      baseRev: 1,
+      draft,
+      updatedAt: Date.now(),
+    });
+    await page.journal.journalFlushNow();
+    await page.offerDraftRecovery('operate');
+    expect(page.dialog).not.toHaveBeenCalled();
+  });
+
+  it('keeps the drafts for the next start when the recovery cannot be loaded', async () => {
+    typed();
+    await journalFlushNow();
+    vi.doMock('../src/state/draftRecovery.ts', () => {
+      throw new Error('Failed to fetch dynamically imported module');
+    });
+    const page = await load(kept);
+    await page.offerDraftRecovery('operate');
+    expect(page.dialog).not.toHaveBeenCalled();
+    expect(await page.journal.journalReadAll()).toHaveLength(1);
+    vi.doUnmock('../src/state/draftRecovery.ts');
+    const next = await load(kept);
+    await next.offerDraftRecovery('operate');
+    expect(next.dialog).toHaveBeenCalledTimes(1);
+  });
+});

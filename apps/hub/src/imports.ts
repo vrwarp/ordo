@@ -567,6 +567,18 @@ export class ImportService {
     }
   }
 
+  /** The church's presentation that Booth has: what a library import made, and not taken over by a person since. */
+  private boothsOwn(id: string): boolean {
+    const { access } = this.lib;
+    return !access.on || (access.church('presentation', id) && access.inBooth(id));
+  }
+
+  /** With accounts, the id of a deleted presentation that Booth could not have deleted (`AccessStore.mayMakeAs`). */
+  private spent(id: string): boolean {
+    const { access } = this.lib;
+    return access.on && !access.mayMakeAs({ kind: 'pin' }, 'presentation', id);
+  }
+
   /**
    * Save an imported presentation under its ProPresenter id: importing the same library twice (or resuming
    * after a crash before the resume point was written) updates the earlier copy instead of duplicating it.
@@ -575,14 +587,15 @@ export class ImportService {
   private savePro7Presentation(p: Presentation): Presentation {
     const existing = this.lib.presentations.get(p.id);
     let saved: Presentation;
-    if (existing && existing.source?.kind === 'pro7')
+    // The library's own presentation is brought up to date; one that is a person's by now is theirs, and stays.
+    if (existing?.source?.kind === 'pro7' && this.boothsOwn(p.id))
       saved = this.lib.savePresentation(
         { ...p, rev: existing.rev },
         { expectedRev: existing.rev, by: 'pro7-import' },
       );
     else
       saved = this.lib.savePresentation(
-        { ...p, id: existing ? newId() : p.id },
+        { ...p, id: existing || this.spent(p.id) ? newId() : p.id },
         { create: true, by: 'pro7-import' },
       );
     this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);

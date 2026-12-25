@@ -8,6 +8,7 @@ import { DECK_FILES } from '../../lib/fileDrop.ts';
 import { normalize, searchSlides, type SlideHit } from '../../lib/deckSearch.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
+import { roleNow, useSession } from '../../state/session.ts';
 import { askFor, decline, handOver, heldBy, setMyName, takeOver, useLocks } from '../../state/slideLocks.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { bringFonts, joinSlides, type ReadSlides } from './fileSlides.ts';
@@ -452,6 +453,8 @@ export function SlideFinder({
 export function LockBar({ slideId, onTake }: { slideId: string | undefined; onTake?: () => void }) {
   const s = useLocks();
   const other = heldBy(slideId, s);
+  // A repeat of a song's section may be what they have.
+  const theirs = other?.slideId;
   if (s.asks.length && s.holds)
     return (
       <div className="lockbar" role="status" data-lock-asked>
@@ -470,27 +473,27 @@ export function LockBar({ slideId, onTake }: { slideId: string | undefined; onTa
         </button>
       </div>
     );
-  if (s.settling && s.holds === slideId)
+  if (s.settling)
     return (
       <div className="lockbar" role="status">
         Getting their latest changes…
       </div>
     );
-  if (!other || !slideId) return null;
+  if (!other || !theirs) return null;
   const who = other.name || 'Someone else';
   return (
     <div className="lockbar" role="status" data-lock-held>
       <span className="grow">
         {other.offline
           ? `${who} is offline and was editing this slide. If they have unsaved changes, you’ll get both versions.`
-          : s.asked === slideId
+          : s.asked === theirs
             ? `Asked ${who}. Waiting for an answer…`
             : s.declined
               ? `${who} is keeping this slide for now.`
               : `${who} is editing this slide.`}
       </span>
-      {!other.offline && s.asked !== slideId && (
-        <button type="button" className="small" onClick={() => askFor(slideId)}>
+      {!other.offline && s.asked !== theirs && (
+        <button type="button" className="small" onClick={() => askFor(theirs)}>
           Ask for it
         </button>
       )}
@@ -498,7 +501,7 @@ export function LockBar({ slideId, onTake }: { slideId: string | undefined; onTa
         type="button"
         className="small primary"
         onClick={() => {
-          takeOver(slideId);
+          takeOver(theirs);
           onTake?.();
         }}
       >
@@ -521,12 +524,20 @@ export function PeopleHere() {
   );
 }
 
+/**
+ * Whether this session is one that is asked for a name: someone with an account goes by its name, and nobody is asked
+ * while the sign-in is up, or the words they type into the deck would end in this field.
+ */
+export const asksName = (s: ReturnType<typeof useSession.getState>): boolean =>
+  !!roleNow(s) && !(s.me?.person ?? s.offlinePerson);
+
 /** Asked once per device, the first time a deck is opened. */
 export function NameDialog() {
   const name = useLocks((s) => s.name);
   const [later, setLater] = useState(false);
   const [v, setV] = useState('');
-  if (name || later) return null;
+  const asked = useSession(asksName);
+  if (name || later || !asked) return null;
   const done = () => {
     if (v.trim()) setMyName(v);
     else setLater(true);

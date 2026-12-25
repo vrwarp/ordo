@@ -7,6 +7,7 @@ import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   type Media,
+  type Presentation,
   type ShapeObject,
   type Slide,
   type SlideObject,
@@ -60,6 +61,8 @@ import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools
 import { BurstTracker, splitEditLayer } from './editLayer.ts';
 import { type SplitLayer, SplitDraw, splitDeps } from './editLayerDraw.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
+import { VerseFrame, VerseOffer } from './Verses.tsx';
+import { dismissOffer, verseKey } from './verseTools.ts';
 import { CropHandles } from './CropControl.tsx';
 import {
   type CanvasTextSelection,
@@ -481,6 +484,13 @@ export function caretOnSlide(o: TextObject, offset: number): { x: number; y: num
   return Number.isFinite(x) && Number.isFinite(y)
     ? { x, y, h: Number.isFinite(h) ? h : 0 }
     : { x: b.x, y: b.y, h: 0 };
+}
+
+/** Where the typed line of `o` ends, from the top of its box unturned: what is offered below it begins there. */
+function typedEnd(o: TextObject): number {
+  const flat = { ...o, box: { ...o.box, rotation: 0 } };
+  const c = caretOnSlide(flat, o.text.length);
+  return c.y + c.h - o.box.y;
 }
 
 /**
@@ -1446,6 +1456,8 @@ export function SlideCanvas(props: {
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
+  /** Decks: the open deck, for the Bible verse tools of its boxes (design/33). */
+  verses?: Presentation;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
@@ -1746,11 +1758,27 @@ export function SlideCanvas(props: {
     setLiveBox(null);
   }, [objectIds]);
   const selBox = liveBox ?? (selected.length > 1 ? groupBox(selected) : selected[0] && drawnBox(selected[0]));
-  // A long press under a finger (Alt-click's touch equivalent) is pending.
-  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined>(undefined);
+  // A long press under a finger (Alt-click's touch equivalent) is pending. `at`: the press event's own time.
+  const press = useRef<
+    { timer: ReturnType<typeof setTimeout>; x: number; y: number; at: number } | undefined
+  >(undefined);
+  // The long press just made, until its finger moves off or lifts: the object it picked and the selection before it.
+  const picked = useRef<
+    { x: number; y: number; at: number; id: string; ids: string[]; primary: string | undefined } | undefined
+  >(undefined);
   const endPress = () => {
     if (press.current) clearTimeout(press.current.timer);
     press.current = undefined;
+  };
+  // The timer can fire before a busy page is given the finger's lift or move. Made sooner than the hold by its own
+  // time, it was a tap or a drag: the selection from before is back.
+  const checkPicked = (e: Event, movedTo?: { clientX: number; clientY: number }) => {
+    const p = picked.current;
+    if (!p || (movedTo && Math.hypot(movedTo.clientX - p.x, movedTo.clientY - p.y) <= 10)) return;
+    picked.current = undefined;
+    if (!(e.timeStamp - p.at < LONG_PRESS_MS)) return;
+    const st = useEditor.getState();
+    if (st.objectIds.length === 1 && st.objectIds[0] === p.id) selectObjects(p.ids, p.primary);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: clear a pending long press on unmount only
   useEffect(() => endPress, []);
@@ -1790,6 +1818,7 @@ export function SlideCanvas(props: {
         return;
       }
       if (kind === 'pointer') {
+        picked.current = undefined;
         const pe = e.evt as PointerEvent;
         release.current =
           groupInside && pe.button === 0
@@ -1846,11 +1875,13 @@ export function SlideCanvas(props: {
         groupMembers({ objects: drawn.objects }, o.id).length > 1
       ) {
         endPress();
+        const at = { x: pe.clientX, y: pe.clientY, at: pe.timeStamp };
         press.current = {
-          x: pe.clientX,
-          y: pe.clientY,
+          ...at,
           timer: setTimeout(() => {
             press.current = undefined;
+            const was = useEditor.getState();
+            picked.current = { ...at, id: o.id, ids: [...was.objectIds], primary: was.objectId };
             selectObjects([o.id], o.id);
           }, LONG_PRESS_MS),
         };
@@ -1859,6 +1890,7 @@ export function SlideCanvas(props: {
     pressMove(e) {
       const p = press.current;
       const pe = e.evt as PointerEvent;
+      checkPicked(pe, pe);
       if (p && Math.hypot(pe.clientX - p.x, pe.clientY - p.y) > 10) endPress();
       const r = release.current;
       if (r && Math.hypot(pe.clientX - r.x, pe.clientY - r.y) > (pe.pointerType === 'touch' ? 10 : 4))
@@ -1866,14 +1898,17 @@ export function SlideCanvas(props: {
     },
     pressEnd(e) {
       endPress();
+      if (e) checkPicked(e.evt);
       const r = release.current;
       release.current = undefined;
       if (!r || e?.type === 'pointercancel') return;
       const sel = releaseSelection({ objects: drawn.objects }, { ids: r.before }, r.id, r);
       if (sel) selectObjects(sel.ids, sel.primary);
     },
-    dragStart(o) {
+    dragStart(o, e) {
       endPress();
+      // A drag starts within a few pixels, before the finger has moved off by `checkPicked`'s measure.
+      checkPicked(e.evt);
       if (release.current) release.current.moved = true;
       if (!inGroup(o.id)) return;
       const d = drag.current;
@@ -2023,6 +2058,11 @@ export function SlideCanvas(props: {
   const inlineEditingId = useEditor((s) => s.inlineEditingId);
   const selectedId = useEditor((s) => s.objectId);
   const selectedCount = useEditor((s) => s.objectIds.length);
+  // The one selected text box, whose verse or typed reference has its own tools (design/33).
+  const verseBox =
+    props.verses && !props.readOnly && selectedCount === 1
+      ? slide.objects.find((o): o is TextObject => o.id === selectedId && o.type === 'text' && !o.locked)
+      : undefined;
   const inlineEditingCell = useEditor((s) => s.inlineEditingCell);
   const selectedCell = useEditor((s) => s.cell);
   const selectedCellRange = useEditor((s) => s.cellRange);
@@ -2373,7 +2413,11 @@ export function SlideCanvas(props: {
         props.onCanvasContextMenu(e);
       }}
     >
-      <div ref={stageContainerRef} style={{ position: 'relative', width: size.w, height: size.h }}>
+      <div
+        ref={stageContainerRef}
+        data-stage-box=""
+        style={{ position: 'relative', width: size.w, height: size.h }}
+      >
         <Stage
           width={size.w}
           height={size.h}
@@ -2499,6 +2543,19 @@ export function SlideCanvas(props: {
             stage={{ scale, w: size.w, h: size.h }}
           />
         )}
+        {/* Words can also be typed in the panel's field, as on a tablet: the box is then only selected. */}
+        {verseBox &&
+          (inlineEditingId === verseBox.id || (props.hasExternalTextEditor && !verseBox.passage) ? (
+            <VerseOffer
+              key={verseBox.id}
+              p={props.verses!}
+              o={verseBox}
+              scale={scale}
+              caretEnd={typedEnd(verseBox)}
+            />
+          ) : (
+            verseBox.passage && <VerseFrame key={verseBox.id} o={verseBox} scale={scale} />
+          ))}
         {editing && editingObj && (
           <CanvasTextEditor
             key={`${editing.target.objectId}:${editing.target.cell ?? ''}`}
@@ -2609,20 +2666,21 @@ export function CanvasBackingTextEditor({
     if (slideId) change((p) => updateObject(p, slideId, target.objectId, () => next));
   };
   const caret = useEditor((s) => s.textRange.caret);
-  // A table's cell edited on the canvas: when Tab moves to another cell, the field holds that cell's text and
-  // its selection at once (in the commit that shows it), before the next key reaches the field.
-  const editingCell = useEditor(
+  // Editing that moves from one text to another (Tab to another cell; in Decks, a verse split at the cursor): the
+  // field holds the new text and its selection at once (in the commit that shows it), before the next key
+  // reaches the field. The browser alone would leave the cursor at the new text's end.
+  const editingHere = useEditor(
     (s) =>
-      target.cell !== undefined &&
+      (target.cell !== undefined || lists) &&
       s.inlineEditingId === target.objectId &&
       s.inlineEditingCell === target.cell,
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another cell edited syncs the field again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another text edited syncs the field again
   useLayoutEffect(() => {
-    if (!editingCell) return;
+    if (!editingHere) return;
     const r = useEditor.getState().textRange;
     syncBackingTextarea(r.start, r.end, r.caret);
-  }, [editingCell, target.objectId, target.cell]);
+  }, [editingHere, target.objectId, target.cell]);
   const at = stage
     ? backingAt(obj, caret, stage.scale, { w: stage.w, h: stage.h })
     : { left: 0, top: 0, height: 1 };
@@ -2669,6 +2727,11 @@ export function CanvasBackingTextEditor({
           e.preventDefault();
           e.stopPropagation();
           moveToCell(target, e.shiftKey, !off);
+          return;
+        }
+        if (lists && !off && verseKey(e, obj, e.currentTarget.selectionStart, e.currentTarget.selectionEnd)) {
+          e.preventDefault();
+          e.stopPropagation();
           return;
         }
         if (lists && !off && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -2848,6 +2911,11 @@ function CanvasTextEditor({
       if (composing(e)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        // One Escape, one thing: first the offered verse goes, and the typing goes on.
+        if (dismissOffer()) {
+          e.stopPropagation();
+          return;
+        }
         onCommit();
         // The keys go back to the slide at once (b1; the layout effect after the commit does it too).
         releaseBackingField();

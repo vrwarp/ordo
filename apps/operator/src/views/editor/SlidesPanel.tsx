@@ -1,12 +1,21 @@
 import {
   dressedDeck,
+  passageBox,
+  passageLabel,
   type Presentation,
   SONG_TOOLS_ON,
   type Slide,
   withoutNoteLinks,
   withSongTitleSlide,
 } from '@ordo/domain';
-import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from 'react';
+import {
+  Fragment,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
@@ -18,12 +27,15 @@ import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { sectionCode } from '../../lib/arrangement.ts';
 import { useLibrary } from '../../state/library.ts';
-import { useLocks } from '../../state/slideLocks.ts';
-import { LayoutMenu } from './DeckTools.tsx';
+import { heldBy, useLocks } from '../../state/slideLocks.ts';
+import { LayoutMenu, SlidePic } from './DeckTools.tsx';
+import { type DraftSlides, showDraft, useVerses } from './verseTools.ts';
 import { buildSectionHeaderContextMenu } from './editorContextMenu.ts';
 import { change, useEditor } from './editorStore.ts';
 import { moveSection, renameSection } from './ops.ts';
+import { type SongTag, songTags } from './ops/deckSongs.ts';
 import { canSplitReveal } from './ops/song.ts';
+import { useClosed } from './useDeckEditing.ts';
 import {
   addSectionAction,
   addSlideAction,
@@ -57,6 +69,10 @@ function SlideItem(props: {
   selected: boolean;
   readOnly: boolean;
   songTools: boolean;
+  /** A slide of a song in a deck. */
+  song?: SongTag;
+  /** It changes along with the slide being edited. */
+  changing: boolean;
   sort: {
     item: Record<string, unknown>;
     handle: Record<string, unknown>;
@@ -65,7 +81,7 @@ function SlideItem(props: {
   };
 }) {
   const media = useMediaLookup();
-  const holder = useLocks((s) => s.others.find((o) => o.slideId === props.slide.id));
+  const holder = useLocks((s) => heldBy(props.slide.id, s));
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
   const [ref, visible] = useVisible<HTMLDivElement>();
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
@@ -109,7 +125,7 @@ function SlideItem(props: {
       tabIndex={0}
       data-slide-id={props.slide.id}
       data-split-reveal={props.songTools && canSplitReveal(props.slide) ? '' : undefined}
-      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.sort.cls}`}
+      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.changing ? 'changing' : ''} ${props.sort.cls}`}
       aria-current={props.selected}
       onClick={(e) =>
         pickSlide(props.slide.id, props.several ? { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey } : {})
@@ -136,6 +152,11 @@ function SlideItem(props: {
             <span className="ed-hidden-eye" title={`${hiddenAs}: skipped in the show`} data-hidden-slide>
               <Icon name="eyeOff" size={20} />
               <span className={props.slide.secondOf ? undefined : 'sr-only'}>{hiddenAs}</span>
+            </span>
+          )}
+          {props.song && !holder && (
+            <span className="ed-song-tag" data-song-tag>
+              {props.song.text}
             </span>
           )}
           {holder && (
@@ -192,6 +213,34 @@ function SlideItem(props: {
   );
 }
 
+/** Bible slides not added yet, dashed where they would go; one of them is on the canvas. */
+function DraftCards({ p, draft, from }: { p: Presentation; draft: DraftSlides; from: number }) {
+  const on = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each new set of slides
+  useEffect(() => {
+    on.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [draft.slides, draft.at]);
+  return draft.slides.map((s, i) => {
+    const box = passageBox(s);
+    return (
+      <button
+        // biome-ignore lint/suspicious/noArrayIndexKey: the slides are made anew with each letter typed
+        key={i}
+        ref={i === Math.max(0, draft.at) ? on : undefined}
+        type="button"
+        className={`verse-draft${i === draft.at ? ' on' : ''}`}
+        aria-label={`New slide ${i + 1}${box ? `: ${passageLabel(box.passage)}` : ''}`}
+        aria-current={i === draft.at}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => showDraft({ ...draft, at: i })}
+      >
+        <span className="muted small">{from + i}</span>
+        <SlidePic slide={s} deck={p} />
+      </button>
+    );
+  });
+}
+
 /** A song's title slide, first in the service: made from the song's title and details, so it opens Song info. */
 function TitleCard({ p, onOpen }: { p: Presentation; onOpen?: () => void }) {
   const media = useMediaLookup();
@@ -246,7 +295,7 @@ export function SlidesPanel({
   /** Open the Presentation panel, where a song's details are. */
   onOpenSongInfo?: () => void;
   /** Decks' tools of the whole deck (design/31): present only there. */
-  onDeckTool?: (tool: 'look' | 'find' | 'bible') => void;
+  onDeckTool?: (tool: 'look' | 'find' | 'bible' | 'song') => void;
   /** All the notes on one page, in Decks' own menu. */
   onAllNotes?: () => void;
   /** Decks: slides numbered through the deck, sections named only where there are several. */
@@ -261,9 +310,16 @@ export function SlidesPanel({
   const slideId = useEditor((s) => s.slideId);
   useSlidePicks((s) => s.ids);
   const picked = pickedSlides(p, slideId);
+  const tags = useMemo(() => songTags(p), [p]);
+  const songEdit = useEditor((s) => s.songEdit);
+  const code = songEdit && !songEdit.alone ? tags.get(slideId ?? '')?.code : undefined;
+  const isChanging = (t: SongTag | undefined) => !!t && t.code === code && t.use === songEdit?.use;
   const shown = new Map(dressedDeck(p).sections.flatMap((s) => s.slides.map((x) => [x.id, x])));
+  const draft = useVerses((s) => (plain ? s.draft : undefined));
   const [addingSection, setAddingSection] = useState(false);
   const [newSection, setNewSection] = useState('');
+  // A deck only looked at keeps what changes nothing in its menu.
+  const closed = !!useClosed(p.id);
   const edit = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
   // Follow-up 0.17.0 item 2: whole-slide operations (moving slides and sections) pass the lock guard (`'slide'`):
   // they move a locked object with its slide, which is no edit of it.
@@ -306,11 +362,16 @@ export function SlidesPanel({
           <LayoutMenu p={p} disabled={readOnly} onFind={() => onDeckTool('find')} />
           <Menu
             label="Deck"
-            disabled={readOnly}
+            disabled={readOnly && !(closed && onAllNotes)}
             items={[
-              { label: 'Slides from a deck or file…', onSelect: () => onDeckTool('find') },
-              { label: 'Bible passage…', onSelect: () => onDeckTool('bible') },
-              { label: 'Theme…', onSelect: () => onDeckTool('look') },
+              {
+                label: 'Slides from a deck or file…',
+                disabled: readOnly,
+                onSelect: () => onDeckTool('find'),
+              },
+              { label: 'Bible passage…', disabled: readOnly, onSelect: () => onDeckTool('bible') },
+              { label: 'Song…', disabled: readOnly, onSelect: () => onDeckTool('song') },
+              { label: 'Theme…', disabled: readOnly, onSelect: () => onDeckTool('look') },
               ...(onAllNotes ? [{ label: 'All notes on one page', onSelect: onAllNotes }] : []),
             ]}
           />
@@ -415,7 +476,7 @@ export function SlidesPanel({
             </div>
             {sec.slides.map((sl) => {
               const fi = flatIndex.get(sl.id)!;
-              return (
+              const item = (
                 <SlideItem
                   key={sl.id}
                   slide={sl}
@@ -428,6 +489,8 @@ export function SlidesPanel({
                   selected={sl.id === slideId}
                   readOnly={readOnly}
                   songTools={songTools}
+                  song={tags.get(sl.id)}
+                  changing={isChanging(tags.get(sl.id))}
                   sort={{
                     item: slides.item(fi),
                     handle: slides.handle(fi),
@@ -435,6 +498,13 @@ export function SlidesPanel({
                     cls: slides.cls(fi),
                   }}
                 />
+              );
+              if (draft?.after !== sl.id) return item;
+              return (
+                <Fragment key={sl.id}>
+                  {item}
+                  <DraftCards p={p} draft={draft} from={numbers.get(sl.id)! + 1} />
+                </Fragment>
               );
             })}
             {!onDeckTool && !plain && (

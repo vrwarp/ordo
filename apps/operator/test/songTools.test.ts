@@ -315,6 +315,7 @@ describe('Re-flow lyrics', () => {
       layout: { layout: 'points' },
       theme: { theme: 't' },
       secondOf: { secondOf: { by: 'Sam', of: 'a' } },
+      song: { song: {} as Slide['song'] },
     };
     const recut = new Set(['id', 'objects', 'lyricObjectId']);
     expect(

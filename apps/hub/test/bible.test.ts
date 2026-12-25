@@ -1,6 +1,9 @@
-import { BIBLE_BOOKS, parseBibleRef } from '@ordo/domain';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { BIBLE_BOOKS, parseBibleRef, readTypedRef } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { Bible, SHORT_BOOKS } from '../src/bible.ts';
+import { webProtestant } from '../src/webProtestant.ts';
 
 function setup(answers: (url: string) => { status?: number; body?: unknown }) {
   const kept = new Map<string, unknown>();
@@ -60,7 +63,11 @@ describe('Bible passages', () => {
       return { body: { data: { content: '[1] A. [2] B.', copyright: 'C' }, meta: { fumsToken: 'tok' } } };
     });
     bible.setKeys({ apiBible: 'k' });
-    expect((await bible.translations()).translations.map((t) => t.id)).toEqual(['NIV', 'NIrV']);
+    expect((await bible.translations()).translations.map((t) => t.id)).toEqual([
+      'NIV',
+      'NIrV',
+      'web-protestant',
+    ]);
     const p = await bible.passage('NIV', ref('Psalm 23'));
     expect(p).toMatchObject({ copyright: 'C', provider: 'api.bible' });
     expect(p.verses).toHaveLength(2);
@@ -69,6 +76,67 @@ describe('Bible passages', () => {
     expect(report.url).toContain('t=tok');
     expect(report.headers).toBeUndefined();
     await expect(bible.passage('NLT', ref('Psalm 23'))).rejects.toMatchObject({ code: 'bible_none' });
+  });
+
+  it('answers from the World English Bible with no key and no internet', async () => {
+    const { bible, calls } = setup(() => ({ status: 500 }));
+    expect((await bible.translations()).translations).toEqual([
+      { id: 'web-protestant', name: 'World English Bible, Protestant edition', by: 'ordo' },
+    ]);
+    expect(bible.configured()).toEqual({ esv: false, apiBible: false });
+    expect((await bible.credits()).credits).toEqual([]);
+    const p = await bible.passage('web-protestant', ref('John 3:16'));
+    expect(p).toMatchObject({ reference: 'John 3:16', provider: 'ordo' });
+    expect(p.verses[0]!.text).toMatch(/^For God so loved the world/);
+    const parts = readTypedRef('heb 11:8-10, 17-19')!.parts;
+    const q = await bible.passage('web-protestant', parts);
+    expect(q.reference).toBe('Hebrews 11:8–10, 17–19');
+    expect(q.verses.map((v) => v.verse)).toEqual([8, 9, 10, 17, 18, 19]);
+    // Acts 8:37 has no words in this Bible; a verse past the chapter's end is not there either.
+    expect((await bible.passage('web-protestant', ref('Acts 8:36-38'))).verses.map((v) => v.verse)).toEqual([
+      36, 38,
+    ]);
+    await expect(bible.passage('web-protestant', ref('John 3:99'))).rejects.toMatchObject({
+      code: 'bible_none',
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('looks up the parts of a passage one by one, with the paragraph starts', async () => {
+    const { bible, calls } = setup((url) => ({
+      body: { passages: [url.includes('26') ? '[26] A. [27] B. [28] C. [29] D.' : '[34] E.'] },
+    }));
+    bible.setKeys({ esv: 'k' });
+    const p = await bible.passage('ESV', readTypedRef('luke 1:26-29, 34')!.parts);
+    expect(calls).toHaveLength(2);
+    expect(p.reference).toBe('Luke 1:26–29, 34');
+    const starts = webProtestant().paragraphs.LUK!['1']!;
+    expect(p.verses.map((v) => v.para === 2)).toEqual([26, 27, 28, 29, 34].map((v) => starts.includes(v)));
+    await expect(bible.passage('ESV', readTypedRef('Jude 1:1-8, 10-20')!.parts)).rejects.toMatchObject({
+      code: 'bible_long',
+    });
+  });
+
+  it('comes with the whole World English Bible, unchanged', () => {
+    const file = readFileSync(new URL('../assets/bible/web-protestant.json', import.meta.url));
+    // The script's output for the source of its date (tools/bible); a new text is a new hash, never an edit.
+    expect(createHash('sha256').update(file).digest('hex')).toBe(
+      '372f5c4607723cad003b3ada8da3b887217c603bbdc499bebfca470dc0f4532b',
+    );
+    const t = webProtestant();
+    expect(Object.keys(t.books)).toEqual(BIBLE_BOOKS.map((b) => b.id));
+    for (const b of BIBLE_BOOKS) {
+      const chapters = t.books[b.id]!;
+      expect(chapters, b.name).toHaveLength(b.chapters);
+      // Verse numbers differ by a few between Bibles.
+      expect(Math.abs(chapters.flat().length - b.verses), b.name).toBeLessThan(3);
+      expect(chapters.flat().join(' ')).not.toMatch(/[\\|<>]/);
+    }
+    expect(
+      Object.values(t.books)
+        .flat(2)
+        .filter((v) => !v),
+    ).toHaveLength(5);
   });
 
   it('never keeps more than 500 verses of a translation', async () => {

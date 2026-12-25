@@ -9,9 +9,10 @@ import {
   type Slide,
   visibleFonts,
 } from '@ordo/domain';
-import { APP_VERSION } from '@ordo/protocol';
+import { type AccessMap, APP_VERSION } from '@ordo/protocol';
 import { standInFields } from '@ordo/renderer/text/metricFamilies.ts';
 import type { BakeVerdict } from '../lib/capabilities.ts';
+import { accessTo, mayEdit } from '../lib/access.ts';
 import { useHubCapsStore } from '../lib/hubCaps.ts';
 import { parseRoute } from '../lib/route.ts';
 import {
@@ -135,7 +136,14 @@ export type BakeLiveSlice = {
   goLivePrepare?: unknown;
 };
 export type BakeLibrarySlice = {
-  data: { presentations: Presentation[]; playlists: Playlist[]; media: Media[]; fonts: Font[] };
+  data: {
+    presentations: Presentation[];
+    playlists: Playlist[];
+    media: Media[];
+    fonts: Font[];
+    /** Who may do what (design/34 §4.2); absent on a hub without accounts. */
+    access?: AccessMap;
+  };
   loaded: boolean;
   source: 'none' | 'cache' | 'hub';
   /** The core's last failure to read the hub's library (cleared by the next good read). */
@@ -335,7 +343,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   const madeFacts = new Map<string, { ms: number; bytes: number }>();
   const requests: BakeSnapshot['requests'] = [];
   let lastMade: BakeSnapshot['lastMade'];
-  let libSig: { p: unknown; m: unknown; f: unknown; src: unknown } | undefined;
+  let libSig: { p: unknown; m: unknown; f: unknown; a: unknown; src: unknown } | undefined;
 
   const note = (method: string, path: string, status: number) => {
     requests.push({ method, path: path.split('?')[0] as string, status });
@@ -606,10 +614,20 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
 
   // ---- the plan ----
 
+  /**
+   * The hub takes the pictures of a deck from someone who may edit it (design/34 §6): one shared with Booth to view is
+   * left to its owner. `refused`: a deck the hub said no to before the library told; asked again when the library changes.
+   */
+  const refused = new Set<string>();
+  const mayMake = (id: string): boolean => {
+    const { access } = library().data;
+    return !access || (!refused.has(id) && mayEdit(accessTo({ access }, 'presentations', id)));
+  };
+
   function currentKeyOf(item: BakeItem): { key?: string; wanted: boolean } {
     const lib = library().data;
     const p = lib.presentations.find((x) => x?.id === item.presentationId);
-    if (!p) return { wanted: false };
+    if (!p || !mayMake(p.id)) return { wanted: false };
     // this slide alone, from the plan's memory: a presentation that has not changed since the sweep costs no key
     const got = wantedItems(p, {
       inputs: slideInputs({ media: lib.media, fonts: lib.fonts }),
@@ -627,7 +645,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
     plannedFonts = lib.fonts;
     playlists = lib.playlists ?? [];
     const input: PlanInput = {
-      presentations: lib.presentations,
+      presentations: lib.access ? lib.presentations.filter((p) => mayMake(p.id)) : lib.presentations,
       library: { media: lib.media, fonts: lib.fonts },
       listings: Object.fromEntries([...listings].map(([id, v]) => [id, v.listing])),
       playlists,
@@ -674,7 +692,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
         budgetSkip.delete(id);
       return listing;
     } catch (e) {
-      onApiFault(e);
+      onApiFault(e, id);
       return undefined;
     }
   }
@@ -1049,9 +1067,15 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   // ---- what the hub answers ----
 
   /** A fault that is not the slide's: the network, the session, a service, the hub's switch (never posted). */
-  function onApiFault(e: unknown): void {
+  function onApiFault(e: unknown, deck?: string): void {
     const now = deps.now();
     if (e instanceof ApiFailure) {
+      if (deck && library().data.access && (e.status === 403 || e.status === 404)) {
+        // This deck's and nobody else's: the pictures of the other decks go on.
+        refused.add(deck);
+        listings.delete(deck);
+        return;
+      }
       if (e.status === 503 && e.code === 'paused_during_service') {
         const retry = Number((e.details as { retryAfterS?: unknown } | undefined)?.retryAfterS);
         pausedUntil = now + Math.max(BAKE_PAUSED_MAX_MS, Number.isFinite(retry) ? retry * 1000 : 0);
@@ -1100,7 +1124,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
         listings.delete(item.presentationId);
         return true;
       }
-      onApiFault(e);
+      onApiFault(e, item.presentationId);
       return false;
     }
   }
@@ -1258,7 +1282,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
         return;
       }
     }
-    onApiFault(e);
+    onApiFault(e, item.presentationId);
     if (planned) publish(planned, 'ready');
   }
 
@@ -1292,10 +1316,18 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   function onLibrary(): void {
     const s = library();
     const d = s.data;
-    const sig = { p: d.presentations, m: d.media, f: d.fonts, src: libraryUsable(s) };
-    if (libSig && libSig.p === sig.p && libSig.m === sig.m && libSig.f === sig.f && libSig.src === sig.src)
+    const sig = { p: d.presentations, m: d.media, f: d.fonts, a: d.access, src: libraryUsable(s) };
+    if (
+      libSig &&
+      libSig.p === sig.p &&
+      libSig.m === sig.m &&
+      libSig.f === sig.f &&
+      libSig.a === sig.a &&
+      libSig.src === sig.src
+    )
       return;
     libSig = sig;
+    refused.clear();
     showHold();
     if (!libraryUsable(s)) return;
     // a changed library is new facts: a key that was waiting for the hub is looked up again from the start
@@ -1381,7 +1413,11 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
       deps: deps.plan,
       slides: cachedSlides(cache, again, now),
     });
-    setSlides(deviceWords(got.statuses, g));
+    // A picture nobody here may make is not on its way.
+    const told = mayMake(presentationId)
+      ? got.statuses
+      : got.statuses.filter((s) => s.state === 'ready' || s.state === 'failed');
+    setSlides(deviceWords(told, g));
   }
 
   const makeNow: MakeNow = async (scope = {}) => {
@@ -1410,7 +1446,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   const makeAgain: MakeAgain = async (presentationId, slideId) => {
     if (serviceLive()) return { ok: false, why: 'service' };
     const key = useBake.getState().slides[bakeId(presentationId, slideId)]?.key;
-    if (!key) return { ok: false, why: 'unknown-key' };
+    if (!key || !mayMake(presentationId)) return { ok: false, why: 'unknown-key' };
     try {
       await call(
         'DELETE',
@@ -1421,7 +1457,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
         return { ok: false, why: 'unknown-key' };
       if (e instanceof ApiFailure && e.status === 503 && e.code === 'paused_during_service')
         return { ok: false, why: 'service' };
-      onApiFault(e);
+      onApiFault(e, presentationId);
       return { ok: false, why: 'hub' };
     }
     transient.delete(key);

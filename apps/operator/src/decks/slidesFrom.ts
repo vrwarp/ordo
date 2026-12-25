@@ -6,7 +6,7 @@ import { confirmDialog } from '../components/Confirm.tsx';
 import { loadHubCaps } from '../lib/hubCaps.ts';
 import { documentFields, importCaps, readNativeFallback, readNativeResult } from '../lib/pptxImport.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
-import { jobResultPresentationId } from '../services/jobs.ts';
+import { jobGone, jobResultPresentationId } from '../services/jobs.ts';
 import { sendDocument } from '../services/sendDocument.ts';
 import { useLibrary } from '../state/library.ts';
 import { SERVICE_RUNS } from './importing.ts';
@@ -21,6 +21,7 @@ async function ended(id: string, onProgress: (frac: number) => void): Promise<Jo
       onProgress(j.progress ?? 0);
       if (j.state === 'done' || j.state === 'failed') return j;
     } catch (e) {
+      if (jobGone(e)) throw new Error('Reading this file was stopped. Choose it again.');
       if (++misses > 20) throw e;
     }
     await new Promise((r) => setTimeout(r, 600));

@@ -1,7 +1,7 @@
 /**
  * The live process's pass-through to the library process (design/12 "Processes"). Deliberately small:
  * one request in, one request out, bodies streamed both ways (multi-GB uploads never buffer), no retries,
- * no caching. Failure modes:
+ * no caching. What anyone may ask (`OPEN_GROUP`) is the exception: its small bodies are read here first. Failure modes:
  * - library down or restarting: 503 `library_unavailable` with Retry-After: 1 (no body was consumed by
  *   the library, so the client may simply retry);
  * - library dies mid-response: the client connection is destroyed (the browser sees a network error);
@@ -14,9 +14,16 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Logger } from 'pino';
 import { HEADER_INTERNAL, HEADER_LIBRARY_SEQ } from './http.ts';
-import { normaliseIp } from './net.ts';
+import { networkOf, normaliseIp } from './net.ts';
 
 export const PROXY_IDLE_MS = 120_000;
+
+/** What anyone may ask without a PIN: signing in, and a link to a deck. */
+const OPEN_GROUP = /^\/api\/v1\/(?:shared|auth)\//;
+/** The largest body a route of that group takes (`OPEN_BODY_LIMIT`), how long it may take, and how many one address may send at once. */
+const OPEN_BODY_BYTES = 32 * 1024;
+const OPEN_BODY_MS = 10_000;
+const OPEN_BODIES_EACH = 32;
 
 const HOP_BY_HOP = new Set([
   'connection',
@@ -37,6 +44,10 @@ export type ProxyOpts = {
   log: Logger;
   trusted(addr: string): boolean;
   effectiveHost(req: IncomingMessage): string;
+  /** Who asks, as the trusted proxies tell it; absent: the peer. */
+  clientIp?(req: IncomingMessage): string;
+  /** `OPEN_BODY_MS`, for tests. */
+  openBodyMs?: number;
   /**
    * Read-your-writes: resolves once the live process has applied the library's changes up to `seq` (or
    * after its own bound). The answer to a write is held until then, so what the client reads next from the
@@ -50,19 +61,106 @@ export type Proxy = ((req: IncomingMessage, res: ServerResponse) => void) & {
   close(): void;
 };
 
-function unavailable(res: ServerResponse, status: number, code: string, message: string): void {
+function unavailable(
+  res: ServerResponse,
+  status: number,
+  code: string,
+  message: string,
+  req?: IncomingMessage,
+): void {
   if (res.headersSent) {
     res.destroy();
     return;
   }
+  // A browser on its way to Google or back is a person looking at a page: the app says it, not JSON (design/34 §3.1).
+  if (req?.method === 'GET' && /^\/api\/v1\/auth\/google\//.test(req.url ?? '')) {
+    res.writeHead(302, { location: '/#/signin-error/restarting', 'cache-control': 'no-store' });
+    res.end();
+    return;
+  }
+  answer(res, status, code, message, { 'retry-after': '1' });
+}
+
+function answer(
+  res: ServerResponse,
+  status: number,
+  code: string,
+  message: string,
+  headers: Record<string, string> = {},
+): void {
   const body = JSON.stringify({ error: { code, message } });
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(body),
-    'retry-after': '1',
     'cache-control': 'no-store',
+    ...headers,
   });
   res.end(body);
+}
+
+/**
+ * Is it for the open group? The library decodes the path before it looks the route up, so that is what counts here too.
+ * One that cannot be decoded, or is no plain path, is a stranger's as well.
+ */
+function isOpen(url: string): boolean {
+  if (!url.startsWith('/')) return true;
+  try {
+    return OPEN_GROUP.test(decodeURIComponent(url.split('?')[0]!));
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Reads the small body of a request anyone may send, whole, before the library has to know of it: `undefined` when it was
+ * refused here, and answered, or the client went away.
+ */
+function openBodies(clientIp: (req: IncomingMessage) => string, ms: number) {
+  const sending = new Map<string, number>();
+  return (req: IncomingMessage, res: ServerResponse): Promise<Buffer | undefined> =>
+    new Promise((resolve) => {
+      // The connection ends with a refusal, so whatever is still to come holds nothing.
+      const refuse = (status: number, code: string, message: string) => {
+        answer(res, status, code, message, {
+          connection: 'close',
+          ...(status === 429 ? { 'retry-after': '10' } : {}),
+        });
+        req.resume();
+        resolve(undefined);
+      };
+      const who = networkOf(clientIp(req));
+      const n = sending.get(who) ?? 0;
+      if (n >= OPEN_BODIES_EACH)
+        return refuse(429, 'too_many_requests', 'Too many requests at once. Try again in a moment.');
+      sending.set(who, n + 1);
+      const parts: Buffer[] = [];
+      let bytes = 0;
+      let over = false;
+      /** Once: read, refused or gone. */
+      const end = (then: () => void) => {
+        if (over) return;
+        over = true;
+        clearTimeout(timer);
+        const left = sending.get(who)! - 1;
+        if (left) sending.set(who, left);
+        else sending.delete(who);
+        then();
+      };
+      const timer = setTimeout(
+        () => end(() => refuse(408, 'request_timeout', 'The rest of this request did not arrive')),
+        ms,
+      );
+      req.on('data', (b: Buffer) => {
+        if (over) return;
+        parts.push(b);
+        bytes += b.length;
+        // In Fastify's words, as the hub in one process says it.
+        if (bytes > OPEN_BODY_BYTES)
+          end(() => refuse(413, 'FST_ERR_CTP_BODY_TOO_LARGE', 'Request body is too large'));
+      });
+      req.once('end', () => end(() => resolve(Buffer.concat(parts))));
+      req.once('close', () => end(() => resolve(undefined)));
+    });
 }
 
 /** Request headers for the library: hop-by-hop removed, forwarding headers rebuilt. */
@@ -98,31 +196,49 @@ export function forwardHeaders(
 
 export function createProxy(opts: ProxyOpts): Proxy {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 128, keepAliveMsecs: 10_000 });
-  // What anyone may ask without a PIN (sign-in, a link to a deck): slots of its own, so requests a stranger leaves
-  // unfinished cannot take the ones the team works with.
-  const open = new http.Agent({ keepAlive: true, maxSockets: 24, keepAliveMsecs: 10_000 });
+  // What anyone may ask without a PIN has slots of its own, so a stranger cannot take the ones the team works with. A
+  // request gets one only once its body is there. Coming back from Google holds up to 32 of them (`Places`, google.ts).
+  const open = new http.Agent({ keepAlive: true, maxSockets: 48, keepAliveMsecs: 10_000 });
+  const openBody = openBodies(
+    opts.clientIp ?? ((req) => normaliseIp(req.socket.remoteAddress ?? '')),
+    opts.openBodyMs ?? OPEN_BODY_MS,
+  );
   const stats = { forwarded: 0, unavailable: 0, failed: 0 };
   const proxy = ((req: IncomingMessage, res: ServerResponse) => {
+    const stranger = isOpen(req.url ?? '');
+    const hasBody =
+      req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0;
+    if (!stranger || !hasBody || !opts.target()) return send(req, res, stranger ? open : agent);
+    openBody(req, res).then((body) => {
+      if (body && !res.destroyed) send(req, res, open, body);
+    });
+  }) as Proxy;
+  /** `body`: what was read of the request already, all of it; else it is streamed. */
+  const send = (req: IncomingMessage, res: ServerResponse, agent: http.Agent, body?: Buffer): void => {
     const target = opts.target();
     if (!target) {
       stats.unavailable++;
       req.resume();
-      return unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment');
+      unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment', req);
+      return;
     }
     const url = new URL(target);
     const preq = http.request({
-      agent: /^\/api\/v1\/(?:shared|auth)\//.test(req.url ?? '') ? open : agent,
+      agent,
       host: url.hostname,
       port: url.port,
       method: req.method,
       path: req.url,
-      headers: forwardHeaders(req, opts),
+      headers: {
+        ...forwardHeaders(req, opts),
+        ...(body ? { 'content-length': String(body.length) } : {}),
+      },
     });
     let responded = false;
     preq.setTimeout(PROXY_IDLE_MS, () => {
       stats.failed++;
       preq.destroy();
-      if (!responded) unavailable(res, 504, 'library_timeout', 'The library did not answer in time');
+      if (!responded) unavailable(res, 504, 'library_timeout', 'The library did not answer in time', req);
       else res.destroy();
     });
     preq.on('response', (pres) => {
@@ -149,20 +265,26 @@ export function createProxy(opts: ProxyOpts): Proxy {
       if (!responded) {
         stats.unavailable++;
         opts.log.warn({ err: e.message, url: req.url?.split('?')[0] }, 'library unreachable');
-        unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment');
+        unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment', req);
         req.resume();
       } else {
         stats.failed++;
         res.destroy();
       }
     });
-    // A client that goes away mid-upload aborts the library request too.
+    // The slot ends with the answer. A client that went away mid-upload aborts the library request too; and one that was
+    // answered before its body was through (a refusal) would keep it, also after hanging up. The rest of the body is
+    // read and dropped, or the client would wait for ever to send it.
     res.on('close', () => {
-      if (!res.writableFinished) preq.destroy();
+      if (res.writableFinished && preq.writableFinished) return;
+      req.unpipe(preq);
+      req.resume();
+      preq.destroy();
     });
     stats.forwarded++;
-    req.pipe(preq);
-  }) as Proxy;
+    if (body) preq.end(body);
+    else req.pipe(preq);
+  };
   proxy.stats = stats;
   proxy.close = () => {
     agent.destroy();

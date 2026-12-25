@@ -60,6 +60,8 @@ export const COMPACT_FORBIDDEN: readonly string[] = [
   'react-konva',
   'views/live/LiveView.tsx',
   'views/settings/',
+  // People, teams and the history of access: names and addresses, for admins at a computer or a tablet.
+  'views/people/',
   'views/setup/',
   'services/outputs.ts',
   'services/surfaces.ts',
@@ -78,8 +80,8 @@ export const COMPACT_FORBIDDEN: readonly string[] = [
 /**
  * What the operator's first load (the entry and its static imports) must never hold on the build, beside
  * COMPACT_FORBIDDEN (which the compact first load, a superset of it, already checks): the pages B2 moved out
- * (Q99.a, owner OQ2: the Media tab and its shared parts, the New song dialog, first-run hub setup) and the bake
- * store and picture UI. test/entry.test.ts checks the same on the sources; tools/bundle-report.mjs checks the
+ * (Q99.a, owner OQ2: the Media tab and its shared parts, the New song dialog, first-run hub setup), the bake
+ * store and picture UI, and what only a hub with accounts, a start with drafts or the demo needs. test/entry.test.ts checks the same on the sources; tools/bundle-report.mjs checks the
  * build, where Rollup may merge a small page chunk into the entry (vite.config.ts experimentalMinChunkSize).
  * Entries as in COMPACT_FORBIDDEN.
  */
@@ -97,6 +99,16 @@ export const INITIAL_FORBIDDEN: readonly string[] = [
   'lib/pictureWords.ts',
   'views/editor/PictureCard.tsx',
   'components/PictureSlot.tsx',
+  // Accounts (design/34): the sign-in pages, the account window and what Booth does with others' decks. A hub without
+  // accounts never asks for them.
+  'views/auth/SignIn.tsx',
+  'views/auth/Arrivals.tsx',
+  'views/account/AccountWindow.tsx',
+  'views/library/boothActions.ts',
+  'i18n/enAccounts.ts',
+  // The drafts of an earlier session, when there are any (state/recoveryGate.ts), and the demo's own window.
+  'state/draftRecovery.ts',
+  'components/DemoBanner.tsx',
   // C4: the embedded-font decoder belongs to the font decode worker only.
   'packages/importers/src/fonts/',
 ];

@@ -108,6 +108,74 @@ during worship and signs in between songs. Once signed in, the hub accepts the s
 adopts the operator's state at the hub (the "Hub back: handing over…" line wins over the refusal
 text) and the outputs return to the hub bus. Covered end to end by `e2e/chaos-operator.spec.ts`.
 
+### People, and the lock of the booth computer
+
+With accounts ([design/34](34-accounts-and-access.md)) `state/session.ts` knows a person or a PIN, and the copy of the library
+and the unsaved drafts are kept for each person apart. A copy is never opened for someone else.
+
+- **Signing out of Decks** asks about unsaved work, that of the person's other tabs too (`state/signOut.ts`), and deletes their library,
+  show and drafts (`state/copies.ts`). Their other tabs of this browser leave their pages at once (`watchOtherTabs`,
+  `state/session.ts`). A show ends with it: its window closes and what it kept goes. Under one address for both apps the pictures of a
+  show stay in the file cache, where they have no name; with a host name for Decks they go too. The words somebody added to the spelling
+  dictionary in Decks are theirs (`ordo.words:<person>`) and go with their drafts.
+- **A save whose answer got lost** may be on the hub all the same. What was sent without an answer is kept with the draft, in
+  the journal too (`lib/sent.ts`): when the hub has it, also under a save of somebody else, the page goes on from there. Until
+  then the item counts as unsaved, even when everything was undone.
+- **A tab that is too busy to say what is unsaved in it** when another signs out is asked about from the journal.
+- Every page keeps its last words before it goes in a record of its own, and one tab at a time writes the journal's index
+  (a Web Lock), so that closing a window with several tabs loses none of their drafts.
+- The window of a show hears on the channel `ordo-show-window` that its show is over, that whoever opened it signed out, or
+  that somebody else signed in, and closes itself, also when the tab that opened it is gone. A show that a PIN began goes on
+  after "Sign out", as before accounts.
+- A computer that is not a booth computer keeps Booth's copies while a service goes on after "Sign out". They go when Booth is
+  next opened there with no service running and nobody signed in.
+- The booth computer keeps the outputs' tokens in its copy when the next sign-in may only prepare, or it could open for a
+  service without the hub and have no screens. One that has never been signed in to run a service there has none.
+- While this computer runs the service without the hub, a sign-in that the hub knows only as "prepare" is asked for again over
+  the running service. It takes nothing away from it.
+- Known limit: in a deck above some 2.6 MB, what was typed in the last two seconds before the page closed is not kept when the hub is away.
+- **What signing out writes down first.** That the hub is to be told (`ordo.op.signOut`) and what is to be deleted (`ordo.op.forget`), before
+  anything is waited for: the hub may be silent (it gets 5 s), the page may be closed at any moment, and the next page finishes both before it
+  asks who is here. An answer of the hub from before the sign-out is not believed.
+- **A show that runs** holds a Web Lock, `ordo-show-<scope>`, until its window is gone; without Web Locks (no HTTPS) it renews a mark in
+  `localStorage` (`ordo.op.shows`). Whoever deletes copies looks at it first and leaves the show's deck, state and files; the rest is written
+  down and goes when the show is over (`state/copies.ts`). In whatever tab somebody signs out, they are asked about the show and what is unsaved in all of them.
+- **In Booth** the other tabs hear of a lock or a sign-out over a `BroadcastChannel` too, with the hub or without it. On a booth computer
+  they are covered, and one that runs the service without the hub keeps its keys. On another computer they stop their core and leave, and only then
+  the copy is deleted; a tab with a service stays, and the copy with it.
+- **After a reconnect** the page asks the hub once who it is, within three seconds, and draws nothing again when the answer is the same
+  (`askQuietly`). A page that may run the service waits until none is live. A save refused with `forbidden` asks too.
+- **A sign-in that ends by itself** (its time, a suspension, "End" on another device): once the hub has said so, the library goes from the
+  computer, with or without "Keep me signed in", and nothing opens without the hub any more. An open page is covered whole
+  (`components/useWall.ts`, the wall of the booth's lock); while a show runs it is a card in the corner. Drafts wait for the same
+  person, at most 14 days, and go as soon as somebody else signs in. A hub that does not answer has said nothing.
+  Booth is different: its copy opens after the sign-in ended, since it may be what runs the service.
+- **A page belongs to its person.** Decks says whose it is with every request and in the socket's hello (`HEADER_PERSON`); the hub answers
+  401 `other_person`, or refuses the socket, when the cookie is somebody else's by now.
+- Without "Keep me signed in" the library is not written to the computer, except in Booth while a service runs: after a reload without
+  the hub, the screens are known from it alone. It goes when the service ends (`keepWhileLive`, `core/engine.ts`).
+- Booth does not sign out while this computer runs the service without the hub: nothing could open the page again.
+
+- The links that carry a one-time secret (`#/signin/…`, `#/join/…`) are read before the shell mounts; the secret is taken out of the
+  address first and kept only in memory (`views/auth/arrival.ts`).
+- A sign-in that ends over a running page leaves the page mounted, as above. When a service, a show or unsaved work would be lost by
+  going to Google in this window, a second window signs in and the first goes on by itself.
+- "Lock now" and the lock after a time (`services/lock.ts`, `views/LockCover.tsx`) end the session and cover the page, which stays
+  mounted: outputs go on, dialogs and typed text are there after the PIN. The time never runs out while a service is live or this
+  computer runs the outputs, nor while a file is on its way to the hub (two hours at most); "Lock now" asks first then. Without the
+  hub nobody can check a PIN; then a button opens the page from its own copy, and the hub
+  ends the locked session as soon as it answers. A page that started without the hub still knows that it is a booth computer (its
+  name is kept beside the last role), opens to run a service whatever was signed in last, and offers "Lock", not "Sign out". Signed out, a
+  booth computer is as if it were locked.
+- The cover ends full screen, where the browser would draw nothing beside the element, and hides that element until it has
+  (`endFullScreen`, `components/useWall.ts`).
+- The cover says "locked" only after a lock (a mark in `localStorage`, for every tab, until the next sign-in). A session that ended in
+  another way says that it ended, and that the booth PIN may have been changed. Settings, PINs asks before the booth PIN changes
+  while a service runs. The edit PIN opens a booth computer too: during a service a line says that it cannot run the service.
+- The lock is Booth's. Decks has an address and a sign-in of its own: somebody who opened Decks on the booth computer signs out there.
+- What a person may do with a deck comes with the library (`library.access`). `lib/access.ts` answers for the page; the hub decides.
+- A hub without accounts sends none of this, and the pages are as they were.
+
 ### Main-thread watchdog
 
 The host posts a tick every 250 ms; the core measures the gap (`mainThreadStallMs`, peak over the
@@ -298,10 +366,28 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   the start-up wait and what the core restored), and looks again just before the dialog opens: decided on the empty
   state a reloaded page starts with, it covered the live view in the middle of a service and kept Right and Escape
   to itself until it was answered.
+- **Whose draft it is.** Two tabs may hold unsaved work on one deck, and a reloaded page opens the deck again before anybody has answered for the
+  draft of the page before it. So the journal knows which page load wrote an entry (`owners`): a page writes and removes only its own,
+  and moves another's aside to `<key>#<page>` before it takes the plain key. `Restore` takes them oldest first. A deck that somebody has typed in again since gets both, box by box; where they meet, Decks keeps
+  both versions of the slide, and Booth leaves the older draft in the journal for the next start. A draft of a deck this person may no longer
+  change comes back as a copy: this is looked at when somebody has answered, not when the question opened, since it may stand for an hour. A
+  deck that left Booth and that the person may still open (`GET /presentations/:id`) is offered there and saved into it. With accounts each
+  person has a journal of their own, `ordo-drafts:<person>` ([design/34](34-accounts-and-access.md) §13 says how long it waits).
+- **Which page is still open.** A page holds a Web Lock, `ordo-page-<id>`, from its first draft on. A draft whose page is open is that
+  page's work, and no other tab offers it (`journalLeftBehind`). Without Web Locks (no HTTPS) it is offered, as before.
+- **When it is written.** 400 ms after the last change, and at the latest 2 s after the first one, so typing without a pause is kept too. A page that is asked to
+  close, or goes, cannot count on IndexedDB any more: what is not written yet goes to `localStorage` (`ordo-drafts-last`, `journalLeaving`),
+  and whoever reads the journal next takes it in.
+- **Whose save it was.** A save may be stored by the hub and its answer lost on the way. The next one then meets a newer version, which is the page's
+  own: the editor and the playlists remember what they sent without an answer, and take it for what it is instead of keeping
+  "somebody else's" version beside it. A save that ends lands on whatever holds the deck by then, the open editor or a parked draft.
+- **A playlist changed on two computers** is put together item by item from what both started from (`lib/playlistMerge.ts`): added, taken out,
+  moved, renamed. Where both changed the same thing the hub's stays, and the page says so.
 
 ## Editor
 
 <!-- m9:render-seams -->
+
 _Object panel sections (M9 render-seams; `views/editor/objectSections.ts`, `ObjectPanel.tsx`)._ The Object panel
 renders a list of sections, each a component given one context (the object, `readOnly` for the live lock or a
 locked object, `liveLocked` alone, the slide and draft, whether it is the themed lyric box and its override marks,
@@ -725,6 +811,7 @@ Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertU
 _Switch `WORDART_EDIT_ON` (`views/editor/editorTools.ts`, on). Off is the 0.14.0 editor exactly: the four contrast
 cards, no WordArt insert entry, no Text look section, no Bend action on the bar (`test/wordartUi.test.ts` pins it).
 No new stored field: a bend is `TextObject.warp`, drawn while `WORDART_ON` (design/27 B3)._
+
 - **Insert.** `WordArt` (island, Insert panel, Command Palette "Insert: WordArt…") opens the look gallery (eight
   tiles drawn as real text in the theme font, "Outline + shadow" first); one tap inserts an unbent 1200 x 300 text box,
   120 px bold, "Your words" selected (a tablet focuses the Text look tiles). White on a dark or media background; on a
@@ -1107,7 +1194,6 @@ a prefix-escaped `#,##0` format and the goal in the one category's text joined b
 the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The Chart section of such a chart shows Prefix and
 Shadow.
 
-
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
 Insert registry's last entry (island, coarse Insert panel, Ctrl/Cmd+K "Insert: Chart…"): its gallery's tiles Column,
@@ -1271,7 +1357,7 @@ pixel size, at most the slide's width.
 ## Settings
 
 Outputs and looks, audio devices and pairs, key map, Stream Deck pages, MIDI mappings,
-PINs, output tokens, backups, diagnostics export. Each page is a form over the matching
+PINs, output tokens, backups, diagnostics export; with accounts also booth computers and, for an admin, People, Teams and History of access (which Decks has too, under the account button). Each page is a form over the matching
 `/settings/*` resource.
 
 - **Screens** (`views/settings/OutputsPage.tsx`, #17): each output is badged by the role its look gives it:
@@ -1335,6 +1421,7 @@ The card also (M4, design/27 §11 item 12) says when the slide was edited in ord
 imported objects no longer match `Slide.pptx.digest`; objects added in ordo do not count), names the fonts
 of its text the hub cannot draw with their own widths (neither the family nor a metric-compatible fallback
 of the box, such as Carlito for Calibri, is a library font) with 'Upload font' (the Fonts tab), and offers:
+
 - 'Show the PowerPoint picture' (`Slide.pptx.show`, one undo step through `actions.ts`
   `setSlideShows`, saved with the presentation): on an edited slide a confirmation first says that the
   picture shows the slide as imported, without the edits (objects added in ordo still draw over it); with
@@ -1347,6 +1434,7 @@ of the box, such as Carlito for Calibri, is a library font) with 'Upload font' (
   (`Slide.midi`) and the objects added in ordo on top. The version history keeps the slide as it was.
 
 <!-- shape-raster:reset -->
+
 'Reset slide from PowerPoint' on a slide that holds a picture of shapes (an object of origin role `raster`) is enabled even when
 the slide is unedited, with its own hint ("Brings the shapes back as shapes. Shapes too large for ordo stay boxes. The changes
 you made to imported objects are replaced.") and a confirm that says the pictures become shapes again. Every Reset slide
@@ -1385,9 +1473,11 @@ PowerPoint follow-up's (`PPTX_JOB_SAVERS` includes 'pptx-reimport': an unsaved e
 other slide shows the re-import) and says what changed. Nothing runs while the presentation is live.
 
 <!-- m9:lo-detect -->
+
 _M9 (design/27, track `lo-detect`): a hub without LibreOffice._ The operator reads what the hub's tools allow
 (`lib/hubCaps.ts`: `GET /capabilities` with the protocol's `.catch` defaults, 404 meaning a hub before M9 with
 LibreOffice, a network error keeping the last answer, asked again on every reconnect) and offers only that:
+
 - the import screen hides 'Pictures (LibreOffice)'; a choice remembered from a hub that had it imports as
   editable slides and the screen says "This hub has no LibreOffice, so PowerPoint files are imported as
   editable slides"; the drop zone takes .pptx, .ppsx, .potx, .pptm and, with poppler-utils, .pdf;
@@ -1397,6 +1487,7 @@ LibreOffice, a network error keeping the last answer, asked again on every recon
 - the slide card shows "Not drawn: a chart" (`Slide.pptx.missing`), keeps 'Compare with PowerPoint' for a slide that
   already has its picture, and offers 'Add PowerPoint's pictures (PDF)…' (the deck exported as PDF from
   PowerPoint, sent to `pptx-reference` as multipart) where LibreOffice would have drawn them.
+
 <!-- /m9:lo-detect -->
 
 **Missing fonts of a ProPresenter import** (`views/library/Pro7MissingFonts.tsx`). The import's card lists the
@@ -1411,6 +1502,7 @@ Fonts page does.
 **Font matches in the operator** (design/20 "Font matches"). The two import cards and the PowerPoint report share one row.
 What it offers comes from the match table, the library's rows and the hub's `fontMatches`, not from the job's result, so
 the card of an older import offers matches too. For a session with full access:
+
 - _Offered:_ "Upload Avenir for exact line breaks, or use a close match from Google Fonts." with 'Use Geom'. Under an offer:
   "Applies to every presentation that uses these fonts, on every screen." With two or more offers, 'Use all N matches'.
 - _Offered, from ordo:_ when the match's files come with ordo, "…or use a close match that comes with ordo." with 'Use TeX
@@ -1511,7 +1603,7 @@ decision (`LoginView`'s `phone` is `thisIsPhone()`), so a tablet under the keybo
   `compactRedirect` sends Setup and the checklist, every settings page, the live view, Themes, Fonts and
   Import, and Previews without a presentation to the Library, and the canvas editor to the presentation's
   previews (`#/edit/<id>` -> `#/previews/<id>`), replacing the history entry (`navigate(r, { replace:
-  true })`), so the refused page's chunk is never requested (design/28 §2.1, §3.1).
+true })`), so the refused page's chunk is never requested (design/28 §2.1, §3.1).
 - **Page sets** (`src/pages.ts`, `src/pageSets.ts`): the entry holds the shell, the Library's Presentations
   and Media tabs and the sign-in; every other page is a registry module. A regular device preloads the
   pages its capability profile can open at startup (the full profile: the live view, the editor,

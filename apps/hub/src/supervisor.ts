@@ -67,6 +67,17 @@ export function stallOverrides(env: Record<string, string | undefined>): Partial
  * stalled would only burn the restart budget.
  */
 export const START_GRACE_MS = 30_000;
+/**
+ * The start grace lengthened by `ORDO_START_GRACE_MS`, for a machine so slow that a cold boot of a healthy child takes
+ * longer (the GitHub Pages demo's machine inside a browser tab, design/26): unset, `START_GRACE_MS` holds. A whole number
+ * of ms from 30,000 to 900,000; anything else is ignored.
+ */
+export function startGraceOverride(env: Record<string, string | undefined>): number | undefined {
+  const v = env.ORDO_START_GRACE_MS;
+  if (v === undefined || !/^\d+$/.test(v)) return undefined;
+  const ms = Number(v);
+  return ms >= START_GRACE_MS && ms <= 900_000 ? ms : undefined;
+}
 /** Start grace once a boot time is known: BOOT_GRACE_FACTOR × the measured boot, at least this. */
 export const MIN_START_GRACE_MS = 5000;
 export const BOOT_GRACE_FACTOR = 3;

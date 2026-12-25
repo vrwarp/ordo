@@ -1,4 +1,4 @@
-import { api, ApiFailure, demoWithoutHub, upload } from '@ordo/client';
+import { api, ApiFailure, appHeaders, demoWithoutHub, upload, whileUploading } from '@ordo/client';
 import {
   type GeneratedSpec,
   isSvgMime,
@@ -8,7 +8,7 @@ import {
   svgIntrinsicSize,
   svgRasterSizeFor,
 } from '@ordo/domain';
-import { API_PREFIX, HEADER_CLIENT } from '@ordo/protocol';
+import { API_PREFIX } from '@ordo/protocol';
 import { currentLayout, thisIsPhone } from '../lib/layout.ts';
 import { fileKind } from '../lib/mediaKinds.ts';
 import { useLibrary } from '../state/library.ts';
@@ -282,7 +282,10 @@ export async function sendStill(
  * screens draw (`rasterizeSvg`); one too large for that goes alone, and its still follows once the hub has
  * it (`sendStill`).
  */
-export async function uploadMedia(
+export function uploadMedia(...of: Parameters<typeof sendMedia>): Promise<Media> {
+  return whileUploading(() => sendMedia(...of));
+}
+async function sendMedia(
   rawFile: File,
   opts: {
     isBackground?: boolean;
@@ -354,7 +357,7 @@ export async function uploadMedia(
       headers: {
         'upload-offset': String(offset),
         'content-type': 'application/offset+octet-stream',
-        [HEADER_CLIENT]: '1',
+        ...appHeaders(),
       },
       body: file.slice(offset, end),
       signal,

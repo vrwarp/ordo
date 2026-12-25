@@ -5,6 +5,7 @@ import {
   closeContextMenu,
   fmtAltShiftShortcut,
   installTouchLongPress,
+  isContextMenuOpen,
   isEditableTarget,
   LONG_PRESS_MENU_MS,
   LONG_PRESS_MOVE_PX,
@@ -744,11 +745,97 @@ describe('installTouchLongPress', () => {
       doc.emit('click', clickEv);
       expect(clickEv.preventDefault).toHaveBeenCalledTimes(1);
 
+      // A new touch right after a long press is a tap of its own: its click goes through.
+      const touch = { pointerType: 'touch', isPrimary: true, pointerId: 2, clientX: 9, clientY: 9, target };
+      doc.emit('pointerdown', touch);
+      vi.advanceTimersByTime(LONG_PRESS_MENU_MS + 10);
+      expect(dispatched).toHaveLength(2);
+      doc.emit('pointerup', touch);
+      doc.emit('pointerdown', { ...touch, pointerId: 3 });
+      doc.emit('pointerup', { ...touch, pointerId: 3 });
+      const tap = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      doc.emit('click', tap);
+      expect(tap.preventDefault).not.toHaveBeenCalled();
+
       uninstall();
     } finally {
       globalThis.MouseEvent = origMouseEvent;
       vi.useRealTimers();
     }
+  });
+
+  /** A finger pressed at `at` whose long press was made (the timer fired) before its next event was handled. */
+  function lateFinger(act: (doc: ReturnType<typeof makeMockDoc>) => void) {
+    vi.useFakeTimers();
+    const origMouseEvent = globalThis.MouseEvent;
+    globalThis.MouseEvent = class {
+      type: string;
+      clientX = 120;
+      clientY = 240;
+      defaultPrevented = false;
+      target = null;
+      constructor(type: string) {
+        this.type = type;
+      }
+      preventDefault() {
+        this.defaultPrevented = true;
+      }
+      stopPropagation() {}
+    } as unknown as typeof MouseEvent;
+    try {
+      const doc = makeMockDoc();
+      const uninstall = installTouchLongPress(doc as unknown as Document);
+      const onSelect = vi.fn();
+      const target = {
+        tagName: 'DIV',
+        closest: () => null,
+        dispatchEvent: (ev: MouseEvent) => !openContextMenu(ev, [{ label: 'Cut', onSelect }]),
+      };
+      doc.emit('pointerdown', {
+        pointerType: 'touch',
+        isPrimary: true,
+        pointerId: 1,
+        clientX: 120,
+        clientY: 240,
+        timeStamp: 1000,
+        target,
+      });
+      vi.advanceTimersByTime(LONG_PRESS_MENU_MS + 10);
+      expect(isContextMenuOpen()).toBe(true);
+      act(doc);
+      const open = isContextMenuOpen();
+      const click = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      doc.emit('click', click);
+      uninstall();
+      return { open, clickSwallowed: click.preventDefault.mock.calls.length > 0 };
+    } finally {
+      closeContextMenu();
+      globalThis.MouseEvent = origMouseEvent;
+      vi.useRealTimers();
+    }
+  }
+
+  it('takes its menu back when the finger had lifted sooner than the hold (a tap on a busy page)', () => {
+    const tap = lateFinger((doc) => doc.emit('pointerup', { pointerId: 1, timeStamp: 1004 }));
+    expect(tap).toEqual({ open: false, clickSwallowed: false });
+  });
+
+  it('takes its menu back when the finger had moved off sooner than the hold (a swipe on a busy page)', () => {
+    const swipe = lateFinger((doc) =>
+      doc.emit('pointermove', { pointerId: 1, clientX: 120, clientY: 300, timeStamp: 1040 }),
+    );
+    expect(swipe.open).toBe(false);
+  });
+
+  it('keeps its menu when the finger was held: lifted or moved after the hold, or moved a little before it', () => {
+    const up = { pointerId: 1, timeStamp: 1000 + LONG_PRESS_MENU_MS + 20 };
+    expect(lateFinger((doc) => doc.emit('pointerup', up))).toEqual({ open: true, clickSwallowed: true });
+    const held = lateFinger((doc) => {
+      doc.emit('pointermove', { pointerId: 1, clientX: 123, clientY: 240, timeStamp: 1100 });
+      doc.emit('pointermove', { pointerId: 1, clientX: 120, clientY: 300, timeStamp: up.timeStamp });
+      doc.emit('pointerup', { ...up, timeStamp: up.timeStamp + 40 });
+    });
+    expect(held.open).toBe(true);
   });
 
   it('cancels on movement beyond LONG_PRESS_MOVE_PX, ignores mouse, and ignores [data-sort-handle]', () => {

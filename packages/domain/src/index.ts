@@ -36,6 +36,8 @@ export * from './hotkeys.ts';
 export * from './textOverflow.ts';
 export * from './standins.ts';
 export * from './bibleRef.ts';
+export * from './passage.ts';
+export * from './webProtestant.ts';
 export * from './dressed.ts';
 export * from './noteLinks.ts';
 export * from './links.ts';

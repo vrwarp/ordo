@@ -94,10 +94,11 @@ export function duplicateSlides(ids: readonly string[]): void {
   change(
     (p) => {
       copies.length = 0;
+      const readings = new Map<string, string>();
       const made = p.sections
         .flatMap((s) => s.slides)
         .filter((s) => ids.includes(s.id))
-        .map(cloneSlide);
+        .map((s) => cloneSlide(s, readings));
       const last = ids.at(-1);
       copies.push(...made.map((s) => s.id));
       return {

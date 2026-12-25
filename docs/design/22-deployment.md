@@ -58,7 +58,8 @@ lists them.
 For each hostname (`op`, `hub`, `decks`, `stage`, `out1`..`out6`): source `HTTPS`, hostname
 `<name>.<venue>.synology.me`, port 443, HSTS on; destination `HTTP localhost 8080`.
 Custom headers: enable the WebSocket preset (`Upgrade` and `Connection`) on every rule,
-plus `X-Forwarded-Proto https` and `X-Forwarded-Host $host`. Set the proxy timeout to
+plus `X-Forwarded-Proto https` and `X-Forwarded-Host $host`. The hub needs the host name for more than the app: the sign-in with
+Google comes back to the name it started from, and cookies belong to one name. Set the proxy timeout to
 3600 s so WebSockets are not cut.
 
 The hub routes by `Host`: `op` serves `apps/operator`, `decks` its second page (design/31), `out<k>` serves `apps/output`
@@ -69,6 +70,12 @@ to the library process inside the container (design/12 "Processes"), so DSM keep
 to `localhost 8080`. During a library-process restart (about half a second) library calls answer
 `503 library_unavailable` with `Retry-After: 1`; `/ws`, the live API and output file fills are not
 affected.
+
+## Accounts
+
+Set up at Google once, then three environment variables: `deploy/README.md`, section 6. The client secret is in the Compose project
+and not in the database, so it is in no backup. The return addresses are made from `ORDO_DOMAIN`, one for `op` and one for `decks`;
+Settings shows them for copying. `node main.js signin <address>` in the container signs one person in without Google.
 
 ## Processes in the container
 
@@ -128,6 +135,7 @@ it (`ORDO_CHROMIUM_SANDBOX=1` keeps it where user namespaces exist), has no netw
 library's font files, uploaded ones included, and a recipe file the hub writes (Q63.b: the default is the library's faces, so
 the words in a picture look as on the screens; the override is a list of bundled faces only).
 <!-- /raster-maker:chromium --> The pull-request job prints the amd64 image's size and warns above the
+
 target, never failing on it (printed, not enforced), and then prints what the image is made of (its layers, its 40
 largest packages, its largest folders and what `/usr/share/doc` keeps). The
 pull-request smoke test starts both renderers inside the image, checks its CJK face (fontconfig's face for

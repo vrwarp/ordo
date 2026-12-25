@@ -42,9 +42,14 @@ export function demoWithoutHub(): boolean {
   return DEMO && modeNow !== 'vm';
 }
 
-/** A hub socket: the browser's WebSocket, or in the demo with the VM hub, `DemoSocket`. */
-export function openHubSocket(url: string): WebSocket {
-  return DEMO && modeNow === 'vm' ? (new DemoSocket(url) as unknown as WebSocket) : new WebSocket(url);
+/**
+ * A hub socket: the browser's WebSocket, or in the demo with the VM hub, `DemoSocket`. `app`: whose cookies it goes with,
+ * as Booth and Decks are one origin there.
+ */
+export function openHubSocket(url: string, app?: 'booth' | 'decks'): WebSocket {
+  return DEMO && modeNow === 'vm'
+    ? (new DemoSocket(url, undefined, app) as unknown as WebSocket)
+    : new WebSocket(url);
 }
 
 /** What the demo page that runs the VM hub exposes (tests and diagnostics read it as `window.__ordoVm`). */

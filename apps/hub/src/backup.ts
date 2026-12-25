@@ -1,4 +1,4 @@
-import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { nextTimeOfDay } from '@ordo/domain';
 import Database from 'better-sqlite3';
@@ -265,7 +265,8 @@ export async function findBackup(dataDir: string, ref: string): Promise<{ db: st
 
 /**
  * Restore a backup into `<dataDir>/ordo.db`. The hub must be stopped. Verifies the database and every
- * media manifest hash first; the current database is kept as `backups/ordo-pre-restore-<ts>.db`.
+ * media manifest hash first; the current database is kept as `backups/ordo-pre-restore-<ts>.db`, or, when it is damaged
+ * and cannot be copied, moved to `backups/ordo-damaged-<ts>.db` as it is.
  */
 export async function restoreBackup(
   dataDir: string,
@@ -304,42 +305,132 @@ export async function restoreBackup(
       `media verification failed (${missing.length} missing, ${mismatched.length} mismatched); rerun with --force to restore anyway`,
     );
   const target = join(dataDir, 'ordo.db');
+  let now: Here | undefined;
   if (
     await stat(target).then(
       () => true,
       () => false,
     )
   ) {
-    const keep = join(
-      dataDir,
-      'backups',
-      `ordo-pre-restore-${new Date().toISOString().replace(/[:.]/g, '-')}.db`,
-    );
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const keep = join(dataDir, 'backups', `ordo-pre-restore-${stamp}.db`);
+    await mkdir(join(dataDir, 'backups'), { recursive: true });
     const cur = new Database(target);
+    let damage: string | undefined;
     try {
-      cur.pragma('wal_checkpoint(TRUNCATE)');
-      cur.prepare('VACUUM INTO ?').run(keep);
+      try {
+        cur.pragma('wal_checkpoint(TRUNCATE)');
+        cur.prepare('VACUUM INTO ?').run(keep);
+      } catch (e) {
+        if (!isDamage(e)) throw e;
+        damage = (e as Error).message;
+      }
+      now = hereNow(cur);
     } finally {
       cur.close();
     }
-    print(`previous database saved as ${keep}`);
+    if (damage === undefined) print(`previous database saved as ${keep}`);
+    else {
+      // The main reason to restore: it is no reason to stop. Never deleted: something may still be got out of it.
+      const aside = join(dataDir, 'backups', `ordo-damaged-${stamp}.db`);
+      await rm(keep, { force: true });
+      for (const part of ['', '-wal', '-shm'])
+        if (await exists(`${target}${part}`)) await rename(`${target}${part}`, `${aside}${part}`);
+      print(`the current database is damaged (${damage}); moved as it is to ${aside}`);
+    }
   }
   await rm(`${target}-wal`, { force: true });
   await rm(`${target}-shm`, { force: true });
   await copyFile(db, target);
-  endRestoredLinks(target, print);
+  endRestoredLinks(target, now, print);
   print(`restored ${basename(db)} to ${target}`);
   resetLiveCopies(dataDir, print);
   return { restored: db, verified, missing, mismatched };
 }
 
-/** Links to decks (ADR 0022) ended since the backup would work again: every link of the backup is ended instead. */
-function endRestoredLinks(file: string, print: (s: string) => void): void {
+/** Does this error say that the database file itself cannot be read? Not that it is in use, or that the disk is full. */
+export const isDamage = (e: unknown): boolean =>
+  /^SQLITE_(CORRUPT|NOTADB|CONSTRAINT|IOERR_(SHORT_)?READ)/.test(String((e as { code?: unknown }).code));
+
+/** The booth computers of a library, and whether they ask for the PIN; and its people. */
+type Here = { booths: Map<string, number>; people: Set<string> };
+
+/** Those of this database; `undefined`: from before accounts, or it cannot be read. */
+function hereNow(db: InstanceType<typeof Database>): Here | undefined {
+  try {
+    const booths = db.prepare(`SELECT id, pin FROM booth_computers`).all() as { id: string; pin: number }[];
+    const people = db.prepare(`SELECT id FROM users`).all() as { id: string }[];
+    return { booths: new Map(booths.map((r) => [r.id, r.pin])), people: new Set(people.map((r) => r.id)) };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The booth computers there were until this restore, when they can tell which of the backup's (`was`) were retired since:
+ * only when both are the same library, by a person or a booth computer that is in both. A new one, on a new disk where
+ * somebody signed in to have a look, never had any of them, and says nothing of them.
+ */
+function boothsNow(was: Here | undefined, now: Here | undefined): Map<string, number> | undefined {
+  const same =
+    was &&
+    now &&
+    ([...was.people].some((id) => now.people.has(id)) ||
+      [...was.booths.keys()].some((id) => now.booths.has(id)));
+  return same ? now.booths : undefined;
+}
+
+/**
+ * Whatever lets someone in and was ended since the backup would work again: links to decks (ADR 0022), and people's
+ * sessions, one-time sign-in links, invitations and joins on their way (design/34 §7). All of the backup's are ended
+ * instead: people sign in again with Google. The booth computers and the PINs stay, or nobody could open the booth; but a
+ * computer that was retired since stays so, and one that asks for the PIN now goes on asking (`now`: the library that is
+ * replaced). When nothing tells which those are (`boothsNow`), all of them ask for the PIN.
+ */
+function endRestoredLinks(file: string, now: Here | undefined, print: (s: string) => void): void {
   const db = new Database(file);
   try {
-    if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'deck_links'`).get()) return;
-    const n = db.prepare(`DELETE FROM deck_links`).run().changes;
-    if (n) print(`ended ${n} links to decks: make new ones in Decks`);
+    const booths = boothsNow(hereNow(db), now);
+    // An older backup has none of these tables yet.
+    const has = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`);
+    const end = (table: string) => (has.get(table) ? db.prepare(`DELETE FROM ${table}`).run().changes : 0);
+    const links = end('deck_links');
+    end('link_makers');
+    if (links) print(`ended ${links} links to decks: make new ones in Decks`);
+    const sessions = end('user_sessions');
+    if (sessions) print(`ended ${sessions} sessions of people: they sign in again`);
+    const invitations = end('invitations') + end('signin_links') + end('pending_joins');
+    if (invitations)
+      print(`ended ${invitations} invitations and sign-in links: make new ones on the People page`);
+    if (has.get('booth_computers')) {
+      const all = db.prepare(`SELECT id FROM booth_computers`).all() as { id: string }[];
+      const retired = booths ? all.filter((b) => !booths.has(b.id)) : [];
+      for (const { id } of retired) {
+        // With what was open on it when the backup was made.
+        for (const t of ['sessions', 'capped_sessions'])
+          db.prepare(
+            `DELETE FROM ${t} WHERE id IN (SELECT session_id FROM booth_sessions WHERE booth_id = ?)`,
+          ).run(id);
+        db.prepare(`DELETE FROM booth_sessions WHERE booth_id = ?`).run(id);
+        db.prepare(`DELETE FROM booth_computers WHERE id = ?`).run(id);
+      }
+      for (const [id, pin] of booths ?? [])
+        if (pin) db.prepare(`UPDATE booth_computers SET pin = 1 WHERE id = ?`).run(id);
+      if (retired.length)
+        print(`left out ${retired.length} booth computers that were retired since the backup`);
+      if (!booths && all.length) {
+        db.prepare(`UPDATE booth_computers SET pin = 1`).run();
+        print(
+          `${all.length} booth computers are as they were at the backup, and all ask for the PIN: retire in Settings those you no longer have`,
+        );
+      }
+    }
+    if (has.get('settings') && db.prepare(`SELECT 1 FROM settings WHERE key = '_auth.pins'`).get())
+      print(
+        `the PINs${has.get('booth_computers') ? ', and where the booth PIN works,' : ''} are those of the backup: if one was changed since because others knew it, change it again`,
+      );
+    if (has.get('users') && db.prepare(`SELECT 1 FROM users LIMIT 1`).get())
+      print('people, teams and shares are as they were at the backup: look at the People page');
   } finally {
     db.close();
   }

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
+import { leftOutItems, leftOutLine } from '../../lib/leftOut.ts';
 import { displayText, primaryScreen, type ScreenInfo, toScreenRef } from '../../lib/screens.ts';
 import { controller } from '../../services/controller.ts';
 import { log } from '../../services/log.ts';
 import { outputWindows, useLaunch } from '../../services/outputs.ts';
+import { missingDeck, usePlaylistChecks } from '../../state/playlistCheck.ts';
 import { saveSettings, settings, useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 
@@ -158,8 +160,16 @@ export function LocalGoLiveDialog() {
   const playlistId = useLive((s) => s.localGoLive);
   const check = useLive((s) => (s.localGoLive ? s.offlineChecks[s.localGoLive] : undefined));
   const hubConnected = useLive((s) => s.hubConnected);
-  const playlistName = useLibrary((s) => s.data.playlists.find((p) => p.id === playlistId)?.name);
+  const playlist = useLibrary((s) => s.data.playlists.find((p) => p.id === playlistId));
+  const presentations = useLibrary((s) => s.data.presentations);
+  const accounts = useLibrary((s) => !!s.data.access);
+  const why = usePlaylistChecks((s) => (playlistId ? s[playlistId] : undefined));
   if (!playlistId) return null;
+  // On a hub with accounts, what Booth does not have is left out, here as on the hub (design/34 §4.4).
+  const left =
+    accounts && playlist
+      ? leftOutItems(playlist, presentations, (deck) => missingDeck(deck, why)).filter((l) => !l.skipped)
+      : [];
   const close = () => useLive.setState({ localGoLive: undefined });
   const go = () => {
     close();
@@ -194,7 +204,7 @@ export function LocalGoLiveDialog() {
       ) : (
         <>
           <p>
-            The hub is not reachable. This PC can run <b>{playlistName ?? 'this playlist'}</b> from its own
+            The hub is not reachable. This PC can run <b>{playlist?.name ?? 'this playlist'}</b> from its own
             copy of the library. The screens follow this PC until you press End service, even if the hub comes
             back meanwhile; the next service goes through the hub again.
           </p>
@@ -202,6 +212,17 @@ export function LocalGoLiveDialog() {
           {check && !check.ok && (
             <div className="banner red" style={{ whiteSpace: 'pre-line' }}>
               {check.error}
+            </div>
+          )}
+          {left.length > 0 && (
+            <div className="banner" data-left-out style={{ marginBottom: 8 }}>
+              <b>{left.length === 1 ? 'One item is left out' : `${left.length} items are left out`}</b>,
+              because Booth does not have {left.length === 1 ? 'its deck' : 'their decks'}:
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                {left.map((l) => (
+                  <li key={l.itemId}>{leftOutLine(l)}</li>
+                ))}
+              </ul>
             </div>
           )}
           {check?.ok && missing.length === 0 && (

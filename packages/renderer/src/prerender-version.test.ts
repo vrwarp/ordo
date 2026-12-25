@@ -639,7 +639,12 @@ const RECORDED = {
   // Merge of main's generated backgrounds 0.18.0 (#79, #81, #82) into claude/followup-0-17-0 (same pixels,
   // PRERENDER_VERSION as main has it): both sides' entries together, nothing else of either side's drawing changes.
   // Recorded on claude/followup-0-17-0.
-  digest: '98976fe869aa29c21c0c49c021413f5042e34fbdffa56f5e094cf2af8b63ae8b',
+  // Bible verses in boxes (design/33; same pixels, PRERENDER_VERSION unchanged): text2d.ts's lower third takes a verse's
+  // words from its box (`scriptureOf`) where the slide says so. A picture holds a slide's objects, never a lower third.
+  // Merge of main's songs in a deck, Bible verses in boxes and accounts (#91-#98) into claude/followup-0-17-0 (same
+  // pixels, PRERENDER_VERSION as main has it): both sides' entries together, nothing else of either side's drawing changes.
+  // Recorded on claude/followup-0-17-0.
+  digest: '694fef0c08e5c7736b64706d4514f2aec08077b79877dae30c529a9822757676',
 };
 
 /** The source without comments and layout. */

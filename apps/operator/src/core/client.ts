@@ -17,6 +17,7 @@ import type { Action, DeckRenderer, KeyFace } from '@ordo/surfaces';
 import { MAIN_BUDGETS } from '../lib/budgets.ts';
 import type {
   CallName,
+  CoreHome,
   CoreToMain,
   LibOp,
   MainToCore,
@@ -88,12 +89,12 @@ export class CoreClient extends Emitter<CoreClientEvents> {
   readonly role: 'operate' | 'edit';
   readonly appVersion: string;
   private factory: WorkerFactory;
-  private opts: { test?: boolean; supervisor?: Supervisor };
+  private opts: { test?: boolean; supervisor?: Supervisor; home?: CoreHome };
   constructor(
     role: 'operate' | 'edit',
     appVersion: string,
     factory: WorkerFactory,
-    opts: { test?: boolean; supervisor?: Supervisor } = {},
+    opts: { test?: boolean; supervisor?: Supervisor; home?: CoreHome } = {},
   ) {
     super();
     this.role = role;
@@ -172,6 +173,7 @@ export class CoreClient extends Emitter<CoreClientEvents> {
       appVersion: this.appVersion,
       generation: gen,
       test: !!this.opts.test,
+      ...this.opts.home,
     });
     // A new core has no ports: hand it a fresh port (and relay) for every known window.
     for (const id of this.windows.keys()) this.connectWindow(id, true);
@@ -284,6 +286,18 @@ export class CoreClient extends Emitter<CoreClientEvents> {
   /** Reconnect to the hub now (after a new sign-in cleared a refused session). */
   hubResume(): void {
     this.post({ t: 'hub.resume' });
+  }
+
+  /** Whose copies the core keeps (fixed for its life), and whether it keeps a library at all. */
+  get home(): CoreHome {
+    return this.opts.home ?? {};
+  }
+
+  setKeep(keep: boolean, opensToRun = false): void {
+    if ((this.home.keep ?? true) === keep && !!this.home.opensToRun === opensToRun) return;
+    // A core that restarts later starts with it too.
+    this.opts = { ...this.opts, home: { ...this.home, keep, opensToRun } };
+    this.post({ t: 'keep', keep, opensToRun });
   }
 
   libOp(op: LibOp): void {

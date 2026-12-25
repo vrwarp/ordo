@@ -300,3 +300,53 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
   await expect(page.locator('[data-bar-action="effects"]')).toBeDisabled();
   expect((await editorState(page)).draft).toEqual(before);
 });
+
+test('the bend previews draw as Effects opens, in a grid, without waiting for an idle page', async ({
+  page,
+}) => {
+  // Chrome often gives no idle period after the menu opens. Here it never does to a callback with no timeout, so a
+  // preview that waits for one fails every time and not only on most opens.
+  await page.addInitScript(() => {
+    const ask = window.requestIdleCallback.bind(window);
+    window.requestIdleCallback = (f, o) => (o?.timeout ? ask(f, o) : 0);
+  });
+  const p = await deck('Bend previews');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await login(page, opOrigin(PORT));
+  await page.goto(`${opOrigin(PORT)}/#/edit/${encodeURIComponent(p.id)}`);
+  await editorReady(page, p.id);
+  const o = (await objects(page))[0]!;
+  const c = await canvasPoint(page, o.box.x + o.box.w / 2, o.box.y + o.box.h / 2);
+  await page.mouse.click(c.x, c.y);
+  const menu = page.locator('[data-text-effects]');
+  // The first open loads the warp painter; the second has it.
+  for (let i = 0; i < 2; i++) {
+    // The pointer comes to the button from elsewhere, as a person's does.
+    const away = await canvasPoint(page, 60, 1040);
+    await page.mouse.move(away.x, away.y);
+    await page.locator('[data-bar-action="effects"]').click();
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('canvas.bend-art[data-drawn="1"]')).toHaveCount(6, { timeout: 5_000 });
+    // Four equal tiles a row, None and the six bends, under the word "Bend".
+    const row = menu.getByRole('group', { name: 'Bend' });
+    const tiles = await row.locator('[data-tile]').evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+      }),
+    );
+    expect(tiles).toHaveLength(7);
+    expect(new Set(tiles.slice(0, 4).map((t) => t.y)).size).toBe(1);
+    expect(tiles.slice(4).map((t) => t.x)).toEqual(tiles.slice(0, 3).map((t) => t.x));
+    for (const t of tiles) expect(Math.abs(t.w - tiles[0]!.w)).toBeLessThanOrEqual(1);
+    // The looks above stand in the same columns.
+    const looks = await menu
+      .locator('[data-look]')
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    for (const i of [0, 1, 2, 3]) expect(Math.abs(looks[i]! - tiles[i]!.x)).toBeLessThanOrEqual(1);
+    const word = (await row.locator('.preset-label').boundingBox())!;
+    expect(word.y + word.height).toBeLessThanOrEqual(tiles[0]!.y);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  }
+});

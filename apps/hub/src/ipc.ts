@@ -3,6 +3,7 @@
  * Children never talk to each other over IPC: the supervisor relays, caches the last value of each kind
  * and replays it to a restarted child, so a restart never misses the locks or the library address.
  */
+import type { AccessNotice } from './access.ts';
 import type { Change } from './library.ts';
 import type { LibraryStats } from './libstats.ts';
 
@@ -52,6 +53,9 @@ export type ProcessStatus = {
   lastExit?: { code: number | null; signal: string | null; at: number };
 };
 
+/** Library process -> supervisor -> live process, in order. `access`: whose access changed with them (design/34). */
+export type ChangesMsg = { t: 'changes'; changes: Change[]; seq?: number; access?: AccessNotice };
+
 /** Child -> supervisor. */
 export type FromChild =
   | { t: 'ready'; url: string }
@@ -59,7 +63,7 @@ export type FromChild =
   | { t: 'beat' }
   | LocksMsg
   /** `seq`: the library sequence after these changes (the live process's read-your-writes barrier). */
-  | { t: 'changes'; changes: Change[]; seq?: number }
+  | ChangesMsg
   | { t: 'log'; level: 'info' | 'warn' | 'error'; msg: string }
   /** The library's size for hub health (design/27 §3.4), after changes, at most every few seconds. */
   | LibraryStatsMsg
@@ -70,7 +74,7 @@ export type ToChild =
   | { t: 'library'; url?: string; state: ChildState }
   | { t: 'live'; url?: string; state: ChildState }
   | LocksMsg
-  | { t: 'changes'; changes: Change[]; seq?: number }
+  | ChangesMsg
   | { t: 'status'; processes: ProcessStatus[] }
   | { t: 'shutdown' }
   | LibraryStatsMsg

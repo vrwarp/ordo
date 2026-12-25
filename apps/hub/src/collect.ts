@@ -16,7 +16,7 @@ import type Database from 'better-sqlite3';
 import type { Logger } from 'pino';
 import { RETENTION_DAYS } from './backup.ts';
 import type { CollectMode } from './config.ts';
-import type { DB } from './db.ts';
+import { type DB, writeTx } from './db.ts';
 import { errorMessage } from './errors.ts';
 import type { Library } from './library.ts';
 import type { Store } from './store.ts';
@@ -137,7 +137,7 @@ export class RefIndex {
 
   /** Run `fn` as one transaction: a slice of the backfill is one commit, not one per revision. */
   batch<T>(fn: () => T): T {
-    return this.db.transaction(fn)();
+    return writeTx(this.db, fn);
   }
 
   markScanned(presentationId: string, rev: number): void {

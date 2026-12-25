@@ -3,6 +3,7 @@
  * wires them (as review2.test.ts's twoProcesses), and the sign-ins a phone and the venue PC make.
  */
 import { join } from 'node:path';
+import type { AccessNotice } from '../src/access.ts';
 import type { HubConfig } from '../src/config.ts';
 import { createLibraryProcess, type LibraryProcess } from '../src/libproc.ts';
 import { createLiveProcess, type LiveProcess } from '../src/liveproc.ts';
@@ -52,10 +53,10 @@ export async function twoProcesses(
     ...overrides,
   };
   let live: LiveProcess | undefined;
-  let relay: (changes: never[], seq: number) => void = () => undefined;
+  let relay: (changes: never[], seq: number, access?: AccessNotice) => void = () => undefined;
   const lib = await createLibraryProcess(cfg, {
     secret,
-    onChanges: (changes, seq) => setTimeout(() => relay(changes as never[], seq), ipcDelayMs),
+    onChanges: (changes, seq, access) => setTimeout(() => relay(changes as never[], seq, access), ipcDelayMs),
     ...libOpts,
   });
   live = await createLiveProcess(cfg, {
@@ -63,7 +64,7 @@ export async function twoProcesses(
     libraryUrl: lib.url,
     onLocks: (m) => lib.setLocks(m),
   });
-  relay = (changes, seq) => live?.onLibraryChanges(changes, seq);
+  relay = (changes, seq, access) => live?.onLibraryChanges(changes, seq, access);
   const l = live;
   return {
     base: l.url,

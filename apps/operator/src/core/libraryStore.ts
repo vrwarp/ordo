@@ -6,8 +6,8 @@ import {
   DEFAULT_SURFACES,
   upgradeStoredSurfaces,
 } from '@ordo/domain';
-import type { LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
-import { applyLibraryDelta, fromSnapshot, type LibraryData } from '../lib/libraryData.ts';
+import type { AccessMap, LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
+import { ACCESS_KINDS, applyLibraryDelta, fromSnapshot, type LibraryData } from '../lib/libraryData.ts';
 import { LIB_KEYS, type LibKey, type LibOp, type LibPatch } from './protocol.ts';
 
 export const EMPTY_SETTINGS: Settings = {
@@ -93,6 +93,8 @@ export function applyLibPatch(d: LibraryData, p: LibPatch): LibraryData {
     }
     out = { ...out, [key]: list };
   }
+  if (p.access === null) delete out.access;
+  else if (p.access) out.access = patchAccess(out.access, p.access);
   if (p.settings) out.settings = p.settings;
   if (p.jobs) out.jobs = p.jobs;
   if (p.seq !== undefined) out.seq = p.seq;
@@ -125,6 +127,11 @@ export function diffLibrary(a: LibraryData, b: LibraryData): LibPatch | null {
       any = true;
     }
   }
+  const access = b.access ? diffAccess(a.access, b.access) : a.access && null;
+  if (access !== undefined) {
+    p.access = access;
+    any = true;
+  }
   if (a.settings !== b.settings) {
     p.settings = b.settings;
     any = true;
@@ -140,11 +147,47 @@ export function diffLibrary(a: LibraryData, b: LibraryData): LibPatch | null {
   return any ? p : null;
 }
 
+type AccessPatch = NonNullable<LibPatch['access']>;
+
+function patchAccess(a: AccessMap | undefined, p: AccessPatch): AccessMap {
+  const out: AccessMap = { presentations: {}, folders: {}, media: {}, ...a };
+  for (const kind of ACCESS_KINDS) {
+    const changed = p[kind];
+    if (!changed) continue;
+    const next = { ...out[kind] };
+    for (const [id, v] of Object.entries(changed)) {
+      if (v) next[id] = v;
+      else delete next[id];
+    }
+    out[kind] = next;
+  }
+  return out;
+}
+
+function diffAccess(a: AccessMap | undefined, b: AccessMap): AccessPatch | undefined {
+  if (a === b) return undefined;
+  const out: AccessPatch = {};
+  let any = !a;
+  for (const kind of ACCESS_KINDS) {
+    const before = a?.[kind] ?? {};
+    const changed: NonNullable<AccessPatch[typeof kind]> = {};
+    for (const [id, v] of Object.entries(b[kind])) if (before[id] !== v) changed[id] = v;
+    for (const id of Object.keys(before)) if (!(id in b[kind])) changed[id] = null;
+    if (Object.keys(changed).length) {
+      out[kind] = changed;
+      any = true;
+    }
+  }
+  return any ? out : undefined;
+}
+
 export type LibraryStoreDeps = {
   fetchSnapshot(): Promise<LibrarySnapshot>;
   fetchSettings(): Promise<Settings>;
   cacheGet(): Promise<LibraryData | undefined>;
   cacheSet(d: LibraryData): Promise<void>;
+  /** Whether outputs the hub names without their token, to one who may only prepare, keep the one known here. */
+  keepsTokens?(): boolean;
   /** Called (coalesced by the caller) whenever the data changed. */
   onChange(): void;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -172,6 +215,8 @@ export class LibraryStore {
    * arrives, goes underneath them instead of replacing them (review item 26).
    */
   private early: LibOp[] = [];
+  /** The tokens of the outputs, as last seen here. */
+  private tokens = new Map<string, string>();
 
   private deps: LibraryStoreDeps;
   constructor(deps: LibraryStoreDeps) {
@@ -181,6 +226,7 @@ export class LibraryStore {
   async loadCached(): Promise<boolean> {
     try {
       const cached = await this.deps.cacheGet();
+      if (cached) this.learnTokens(cached);
       if (cached && this.source === 'none') {
         let data: LibraryData = { ...cached, settings: withDefaults(cached.settings), jobs: {} };
         for (const op of this.early) data = applyLibOp(data, op);
@@ -213,6 +259,9 @@ export class LibraryStore {
       try {
         const snap = await this.deps.fetchSnapshot();
         let data = fromSnapshot(snap);
+        data.settings = withDefaults(snap.settings);
+        // Waits for the copy's tokens: deltas that come meanwhile go on top below, with the others.
+        await this.tokensFromCopy(data);
         data.jobs = this.data.jobs;
         // The hub read its snapshot when the request arrived: what the socket brought since is newer, and goes on
         // top of it again (a delta carries whole entities, deletions and settings by value, so one the snapshot
@@ -277,11 +326,37 @@ export class LibraryStore {
     return this.data[key];
   }
 
+  private learnTokens(d: LibraryData): void {
+    for (const o of d.settings?.outputs ?? []) if (o.token) this.tokens.set(o.id, o.token);
+  }
+  /** The hub can be faster than the copy, which is written over next. A browser that does not answer holds up nothing. */
+  private async tokensFromCopy(d: LibraryData): Promise<void> {
+    if (!this.deps.keepsTokens?.() || d.settings.outputs.every((o) => o.token || this.tokens.has(o.id)))
+      return;
+    const read = this.deps.cacheGet().then(
+      (c) => c && this.learnTokens(c),
+      () => undefined,
+    );
+    await Promise.race([read, new Promise((r) => setTimeout(r, 1500))]);
+  }
+  private withTokens(d: LibraryData): LibraryData {
+    this.learnTokens(d);
+    if (!this.deps.keepsTokens?.()) return d;
+    if (d.settings.outputs.every((o) => o.token || !this.tokens.has(o.id))) return d;
+    const outputs = d.settings.outputs.map((o) => (o.token ? o : { ...o, token: this.tokens.get(o.id) }));
+    return { ...d, settings: { ...d.settings, outputs } };
+  }
+
   private set(data: LibraryData, source: LibraryStore['source']): void {
-    this.data = data;
+    this.data = this.withTokens(data);
     this.source = source;
     this.rev++;
     this.deps.onChange();
+  }
+
+  /** Write the copy again: what `cacheSet` allows has changed. */
+  save(): void {
+    this.persist();
   }
 
   private persist(): void {

@@ -66,7 +66,7 @@ export class DemoSocket {
   onerror: ((ev: Event) => void) | null = null;
   private readonly id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-  constructor(url: string | URL, protocols?: string | string[]) {
+  constructor(url: string | URL, protocols?: string | string[], app?: 'booth' | 'decks') {
     this.url = String(url);
     const u = new URL(this.url);
     const at = u.pathname.lastIndexOf('/ws');
@@ -78,6 +78,7 @@ export class DemoSocket {
       id: this.id,
       path,
       protocols: protocols === undefined ? [] : Array.isArray(protocols) ? protocols : [protocols],
+      ...(app ? { app } : {}),
     });
   }
 

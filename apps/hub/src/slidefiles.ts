@@ -15,6 +15,7 @@ import { HttpError } from './errors.ts';
 import type { Library } from './library.ts';
 import { type CpuPool, transferables } from './pool.ts';
 import type { SlideUses } from './slidetasks.ts';
+import type { Viewer } from './access.ts';
 import type { Store } from './store.ts';
 
 const JSON_MIME = 'application/json';
@@ -116,8 +117,18 @@ export class SlideFiles {
     throw new HttpError(out.status, out.code, out.message);
   }
 
+  /**
+   * What the sender hears of a part the hub has: only that it is there when they could open it before (`had`). To anyone
+   * else the answer is the one for a new part, whoever else has it. Either way they have it now (`AccessStore.uploaded`).
+   */
+  private sent(v: Viewer, name: string, had: boolean): 200 | 201 {
+    const known = had && this.lib.access.mayOpenFile(v, name);
+    this.lib.access.uploaded(v, name);
+    return known ? 200 : 201;
+  }
+
   /** PUT a page: checked in the pool, stored as canonical JSON; 200 when the hub already has it. */
-  async putPage(name: string, body: unknown): Promise<Stored> {
+  async putPage(name: string, body: unknown, v: Viewer = { kind: 'all' }): Promise<Stored> {
     const out = await this.pool().run('slide-file', { kind: 'page', name, body });
     if (!out.ok) this.refuse(out);
     if (out.kind !== 'page') throw new Error('unexpected slide-file answer');
@@ -125,23 +136,25 @@ export class SlideFiles {
     if (had) {
       // uploaded again: its collection clock stops, as it does when the bytes are stored (the save that names it follows)
       this.lib.refs.unmark([name]);
-      return { status: 200, hash: name, bytes: out.bytes.length };
+      return { status: this.sent(v, name, true), hash: name, bytes: out.bytes.length };
     }
     await this.store.putBytes(out.bytes, { ext: 'json', mime: JSON_MIME });
-    return { status: 201, hash: name, bytes: out.bytes.length };
+    return { status: this.sent(v, name, false), hash: name, bytes: out.bytes.length };
   }
 
   /**
    * PUT a head: its pages must be the hub's (409 `pages_missing` names the first 20 it lacks), at most 16 MiB
    * of them (413), and assemble (400 `bad_head`); the hub then records bytes, objects, `uses` and the pages.
+   * With accounts, a page the sender may not open is one the hub lacks (design/34 §6): they send it, which shows that they
+   * have it. What the pages draw is checked where a deck names the head (`checkNames`).
    */
-  async putHead(name: string, body: unknown): Promise<Stored> {
+  async putHead(name: string, body: unknown, v: Viewer = { kind: 'all' }): Promise<Stored> {
     const pageNames = headPages(body);
     if (!pageNames)
       throw new HttpError(400, 'bad_head', 'not a slide file head (pages must be a list of names)');
     if (pageNames.length > SLIDE_FILE_LIMITS.pages)
       throw new HttpError(400, 'bad_head', `a slide file has at most ${SLIDE_FILE_LIMITS.pages} pages`);
-    const rows = pageNames.map((p) => this.lib.getFile(p));
+    const rows = pageNames.map((p) => (this.lib.access.mayOpenFile(v, p) ? this.lib.getFile(p) : undefined));
     const missing = [...new Set(pageNames.filter((_, i) => !rows[i] || rows[i]!.mime !== JSON_MIME))];
     if (missing.length)
       throw new HttpError(409, 'pages_missing', 'Upload the slide’s pages before its head', {
@@ -172,7 +185,7 @@ export class SlideFiles {
       });
     // a head the hub knew is not recorded again, but it is uploaded again: the clocks of the head and its pages stop
     else this.lib.refs.unmark([name, ...pageNames]);
-    return { status: known ? 200 : 201, hash: name, bytes: out.total, count: out.objects };
+    return { status: this.sent(v, name, known), hash: name, bytes: out.total, count: out.objects };
   }
 
   /**

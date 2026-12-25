@@ -4,6 +4,7 @@ import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../
 import { formatDate, t } from '../../i18n/index.ts';
 import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
+import { useMissingDecks } from '../../state/playlistCheck.ts';
 import { useLibrary } from '../../state/library.ts';
 
 /** "Sun 22 Nov · 6 items" (just the count for a plan without a date). */
@@ -55,7 +56,8 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
 function PlanDetail({ plan }: { plan: Playlist }) {
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
-  const op = useMemo(() => ({ presentation, media }), [presentation, media]);
+  const missing = useMissingDecks(plan.id);
+  const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
   const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
   return (
     <div className="compact-body" data-compact-plan>

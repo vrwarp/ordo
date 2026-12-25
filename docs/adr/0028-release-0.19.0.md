@@ -1,4 +1,4 @@
-# ADR 0024: 0.19.0, fixed backgrounds, object locks and Select one
+# ADR 0028: 0.19.0, fixed backgrounds, object locks and Select one
 
 Status: accepted (owner decisions of 2026-12-24 and 2026-12-25, recorded below). Date: 2026-12-25. Builds on ADR 0020
 and amends nothing in it. The plan is [design/followup-0.17.0](../design/followup-0.17.0.md) (named for the release it

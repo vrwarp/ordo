@@ -894,6 +894,9 @@ test frame has come back in the right colour (`RenderEngine.testMotionFrame`), a
 device cannot import would fail the whole draw, words included. The engine's own layers are enlarged from a third of
 the size; that is the one exception to the one-to-one rule above, and no text or picture passes through it.
 
+A show's window (design/31) has no settings of the hub. Decks says in its address (`moving=1`) that generated backgrounds move, and
+`showConfig` hands that on as `motion`.
+
 ## Text
 
 Text is rasterized at arm time (ADR 0004). Golden images of the rasterizer and every

@@ -23,6 +23,8 @@ export type AppMode = {
   downloads?: (id: string) => MenuItem[];
   /** What the File menu does with decks: a new one, a copy, an import. Absent in Booth. */
   file?: (p: Presentation) => MenuItem[];
+  /** "Make a copy" of a deck, which opens. Absent in Booth, whose editor makes its own. */
+  copy?: (p: Presentation) => Promise<void>;
   /** Links to this deck for people without a PIN. Absent in Booth. */
   share?: (id: string) => void;
   /** Archives or deletes a deck, whichever is chosen when asked. Absent in Booth. */

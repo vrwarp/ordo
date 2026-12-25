@@ -10,6 +10,7 @@ import { PlaylistReadinessStrip } from '../../components/PlaylistReadinessStrip.
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
+import { deckLink } from '../../lib/access.ts';
 import { moveItem } from '../../lib/arrangement.ts';
 import { itemNumbers, itemTitle } from '../../lib/playlistItems.ts';
 import { newPlaylistName } from '../../lib/playlists.ts';
@@ -23,6 +24,7 @@ import { useUnsaved } from '../../state/unsaved.ts';
 import { requestScrollToPlaylistItem, setUi, useUi } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
 import { AddItemsPanel } from '../playlists/AddItemsPanel.tsx';
+import { RefusedItems } from '../playlists/MissingDecks.tsx';
 import { withSkipped } from '../playlists/itemActions.ts';
 import { OfflineControl } from '../playlists/OfflineControl.tsx';
 import { useMakePlaylist } from '../playlists/useMakePlaylist.ts';
@@ -123,10 +125,13 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
                 onSelect: () => toggleSkip(it),
               },
             ]),
-        ...(it.kind === 'presentation'
+        ...(it.kind === 'presentation' && deckLink(lib, it.presentationId)
           ? [
               {
-                label: op.live ? 'View presentation…' : 'Edit presentation…',
+                label:
+                  op.live || deckLink(lib, it.presentationId) !== 'edit'
+                    ? 'View presentation…'
+                    : 'Edit presentation…',
                 onSelect: () => navigate({ name: 'edit', id: it.presentationId }),
               },
             ]
@@ -308,12 +313,14 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         </div>
       )}
 
+      {!op.live && storedBase && <RefusedItems playlist={storedBase} />}
       {!op.live && op.playlist && (
         <PlaylistReadinessStrip
           playlist={op.playlist}
           presentations={lib.presentations}
           media={lib.media}
           unsavedItems={unsavedItems}
+          missing={op.missing}
           note={
             selectedId === undefined
               ? op.playlist.serviceDate

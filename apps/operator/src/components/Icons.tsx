@@ -90,6 +90,8 @@ export type IconName =
   | 'history'
   | 'zap'
   | 'fileText'
+  | 'lock'
+  | 'users'
   | 'eraser'
   | 'highlighter'
   | 'merge'
@@ -190,6 +192,9 @@ const PATHS: Record<IconName, string> = {
   history: 'M4.5 10a5.5 5.5 0 1 0 1.4-3.7M4.5 4.5v3h3M10 7v3.2l2.2 1.4',
   zap: 'M11 3.5 5.5 10.5H10l-1 6 5.5-7H10l1-6z',
   fileText: 'M5 3.5h6.5L15 7v9.5H5zM11.5 3.5V7H15M7.5 10.5h5M7.5 13.5h3.5',
+  lock: 'M5 9h10v7.5H5zM7 9V6.8a3 3 0 0 1 6 0V9M10 12v1.5',
+  users:
+    'M7.5 9.5a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM2.8 15.8a4.7 4.7 0 0 1 9.4 0M12.8 4.6a2.6 2.6 0 0 1 0 4.6M14 11.6a4.7 4.7 0 0 1 3.2 4.2',
   eraser: 'M8 16h8.5M7.5 16 3.8 12.3 11.5 4.6l4.9 4.9L10 16zM7.4 8.7l4.9 4.9',
   highlighter: 'M12.8 3.6l3.6 3.6-6.7 6.7-3.6-3.6zM6.1 10.3 4.4 15.6l5.3-1.7',
   merge: 'M3.5 4.5h13v11h-13zM5.5 10h3.2M7.4 8.6 8.8 10l-1.4 1.4M14.5 10h-3.2M12.6 8.6 11.2 10l1.4 1.4',

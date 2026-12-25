@@ -1,5 +1,6 @@
 import { APP_VERSION } from '@ordo/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
+import { sha256 } from '../src/auth.ts';
 import { checkRouteAccess } from '../src/hub.ts';
 import { ipInCidr } from '../src/net.ts';
 import {
@@ -66,7 +67,15 @@ describe('auth', () => {
     expect(c1).toMatch(/SameSite=Lax/i);
     expect(c1).not.toMatch(/Secure/i);
     expect(c1).not.toMatch(/Domain=/i);
-    expect(c1).toMatch(/Max-Age=3600/);
+    // The hub's row ends the session, an hour after it was last used; the cookie outlives it.
+    expect(c1).toMatch(/Max-Age=34560000/);
+    const ends = (cookie: string) => {
+      const r = hub!.db
+        .prepare(`SELECT expires_at - last_seen AS ms FROM sessions WHERE id = ?`)
+        .get(sha256(cookie.split(';')[0]!.slice('ordo_session='.length))) as { ms: number };
+      return r.ms / 3600_000;
+    };
+    expect(ends(c1)).toBe(1);
     const https = await fetch(`${hub.url}/api/v1/auth/pin`, {
       method: 'POST',
       headers: {
@@ -79,7 +88,8 @@ describe('auth', () => {
     const cookies = https.headers.getSetCookie();
     const c2 = cookies.find((c) => c.startsWith('ordo_session='))!;
     expect(c2).toMatch(/Secure/);
-    expect(c2).toMatch(/Max-Age=43200/);
+    expect(c2).toMatch(/Max-Age=34560000/);
+    expect(ends(c2)).toBe(12);
     expect(cookies.some((c) => c.startsWith('ordo_device='))).toBe(true);
     expect(https.headers.get('strict-transport-security')).toBe('max-age=31536000');
   });
@@ -121,7 +131,9 @@ describe('auth', () => {
     hub = await startHub();
     expect(hub.routes.length).toBeGreaterThan(40);
     for (const r of hub.routes)
-      expect(['public', 'edit', 'operate', 'token', 'live', 'any']).toContain(r.access);
+      expect(['public', 'decks', 'edit', 'operate', 'person', 'admin', 'token', 'live', 'any']).toContain(
+        r.access,
+      );
     expect(() => checkRouteAccess({ method: 'GET', url: '/x' })).toThrow(/does not declare/);
     // And its lowest cap (design/28 §3.2; phones-routes.test.ts has the table).
     for (const r of hub.routes) expect(['view', 'light', 'full']).toContain(r.cap);
@@ -132,7 +144,8 @@ describe('auth', () => {
       hub!.routes.find((r) => r.url === `/api/v1${u}` && r.method.includes(m));
     expect(byUrl('/live/events')?.access).toBe('operate');
     expect(byUrl('/actions')?.access).toBe('operate');
-    expect(byUrl('/presentations')?.access).toBe('edit');
+    expect(byUrl('/presentations')?.access).toBe('decks');
+    expect(byUrl('/playlists')?.access).toBe('edit');
     expect(byUrl('/files/:hash', 'GET')?.access).toBe('any');
   });
 

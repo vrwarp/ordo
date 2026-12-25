@@ -7,8 +7,11 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { useMediaLookup } from '../../hooks.ts';
 import { savedByText } from '../../lib/savedBy.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
+import { useHasOwners } from '../../lib/access.ts';
+import { useAppMode } from '../../components/appMode.ts';
+import { useLocks } from '../../state/slideLocks.ts';
 import { errorText, toast } from '../../state/toasts.ts';
-import { discardPresentationById, replaceBase, save, useEditor } from './editorStore.ts';
+import { discardPresentationById, flushDeck, replaceBase, save, useEditor } from './editorStore.ts';
 
 function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   const media = useMediaLookup();
@@ -31,6 +34,27 @@ function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   );
 }
 
+/**
+ * Who saved a version, with accounts: the person's name, without the role and address the hub writes beside it; one saved
+ * with a PIN has no name.
+ */
+export function savedByWords(by: string | undefined): string {
+  if (!by) return '';
+  const name = by.replace(/\s*\([^()]*@[^()]*\)$/, '');
+  return name === by && /^[a-z]+@\S+$/.test(by) ? 'With a PIN' : name;
+}
+
+/** What bringing back version `rev` asks first. `here`: who else has the deck open now. */
+export function restoreWords(rev: number, here: readonly string[]): string {
+  const who =
+    here.length === 1
+      ? `${here[0]} has this deck open. `
+      : here.length
+        ? `${here.slice(0, 3).join(', ')}${here.length > 3 ? ' and others' : ''} have this deck open. `
+        : '';
+  return `${who}Restore version ${rev}? It becomes the newest version; the others stay in the history.`;
+}
+
 /** The slides of a version the preview draws. */
 const SHOWN = 12;
 
@@ -42,8 +66,11 @@ export function RevisionsDialog({
 }: {
   id: string;
   onClose: () => void;
+  /** The live service has the deck. */
   readOnly: boolean;
 }) {
+  const { decks } = useAppMode();
+  const owners = useHasOwners();
   const draft = useEditor((s) => s.draft);
   const baseRev = useEditor((s) => (s.id === id ? s.base?.rev : undefined));
   const dirty = useEditor((s) => s.id === id && s.dirty);
@@ -93,17 +120,24 @@ export function RevisionsDialog({
   }, [id, selectedRev, draft]);
 
   const restore = async (rev: number) => {
-    const text = `Restore version ${rev}? It becomes the newest version; the others stay in the history.`;
+    const here = useLocks.getState().others.map((o) => o.name || 'Someone');
+    const text = restoreWords(rev, here);
     if (
       !(await confirmDialog(
         'Restore version',
-        dirty ? `${text} Your unsaved changes are saved first.` : text,
+        dirty && !decks ? `${text} Your unsaved changes are saved first.` : text,
         'Restore',
       ))
     )
       return;
+    // Decks says that every change is saved: what was typed just now is, before the older version comes back.
+    if (decks) await flushDeck(id);
+    if (decks && useEditor.getState().dirty) {
+      toast('Not restored: your last changes are not saved yet. Try again in a moment.', 'warn', 8000);
+      return;
+    }
     // A save that cannot go through says why; the unsaved changes stay.
-    if (dirty && !(await save())) return;
+    if (!decks && dirty && !(await save())) return;
     try {
       const p = await api<Presentation>(`/presentations/${id}/restore/${rev}`, { method: 'POST' });
       replaceBase(p);
@@ -162,6 +196,11 @@ export function RevisionsDialog({
           )}
         </div>
       )}
+      {readOnly && (
+        <div className="banner" style={{ marginBottom: 10 }} data-restore-why>
+          This deck is in the live service. You can restore a version when the service has ended.
+        </div>
+      )}
       {err && <div className="banner red">{err}</div>}
       {!list && !err && <span className="muted">Loading…</span>}
       {list && list.length === 0 && <span className="muted">No versions yet.</span>}
@@ -189,8 +228,8 @@ export function RevisionsDialog({
                       {i === 0 && <span className="tag green">current</span>}
                     </td>
                     <td className="small">{new Date(r.savedAt).toLocaleString()}</td>
-                    <td className="muted small" title={r.savedBy}>
-                      {savedByText(r.savedBy)}
+                    <td className="muted small" title={owners ? undefined : r.savedBy}>
+                      {owners ? savedByWords(r.savedBy) : savedByText(r.savedBy)}
                     </td>
                   </tr>
                 ))}

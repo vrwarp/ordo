@@ -9,16 +9,21 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
 - A person who finds an output URL (a screenshot, a shared link) trying to view live
   content or to reach the API.
 - A volunteer with the edit PIN who should not be able to control the live service.
+- With accounts ([design/34](34-accounts-and-access.md)): someone signed in who looks for a deck that is not shared with them,
+  someone who left and kept a PIN, a link or a session, and the next person at a shared computer.
 - Not in scope: a compromised NAS or LAN, or a hostile operator.
 
 ## Authentication
 
-| Credential            | Storage                                                                            | Lifetime                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Operate PIN, Edit PIN | Argon2id hashes in `settings`                                                      | Until changed                                                                               |
-| Session cookie        | Random 32 bytes, SQLite `sessions` with role and expiry                            | 12 h on remembered devices, 1 h otherwise, sliding                                          |
-| Capped session cookie | Random 32 bytes, SQLite `capped_sessions` (role `edit`, cap, the PIN that matched) | 1 h, sliding, never remembered; ends when the edit PIN or the PIN it signed in with changes |
-| Output token          | Random 32 bytes, hashed per output                                                 | Until rotated                                                                               |
+| Credential                        | Storage                                                                            | Lifetime                                                                                    |
+| --------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Operate PIN, Edit PIN             | Argon2id hashes in `settings`                                                      | Until changed                                                                               |
+| Session cookie                    | Random 32 bytes, SQLite `sessions` with role and expiry                            | 12 h on remembered devices, 1 h otherwise, sliding                                          |
+| Capped session cookie             | Random 32 bytes, SQLite `capped_sessions` (role `edit`, cap, the PIN that matched) | 1 h, sliding, never remembered; ends when the edit PIN or the PIN it signed in with changes |
+| Person's session                  | Random 32 bytes, hashed, SQLite `user_sessions` (person, app, cap, device name)    | 90 days with "Keep me signed in", else 12 h; fixed, not renewed by use                      |
+| Booth computer's key              | Random 32 bytes, hashed, SQLite `booth_computers`; cookie `ordo_booth`             | Until retired; the cookie 400 days, renewed by use                                          |
+| Invitation, one-time sign-in link | Random 32 bytes, hashed; the page posts it, it is never in a URL the hub sees      | Address 90 days, link 14 days, QR code 10 minutes, sign-in link 10 minutes; each works once |
+| Output token                      | Random 32 bytes, hashed per output                                                 | Until rotated                                                                               |
 
 - `POST /auth/pin` compares against both hashes and returns the matching role, so there is
   one login form.
@@ -35,7 +40,40 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   public addresses 50 in all (the review of P0 measured 300 of 300 verified in one burst before). The
   trade-off: LAN addresses have no hub-wide ceiling, so a guest on the LAN rotating addresses (IPv6 link-local
   and ULA included) gets more tries than before, still 5 per address per 15 minutes, each an Argon2
-  verification (design/28 §4, owner question 15).
+  verification (design/28 §4, owner question 15). A public IPv6 address counts as its /64 (`networkOf`,
+  `apps/hub/src/net.ts`): whoever has one address there has them all. A booth computer, known by its key, has a count of
+  its own (`booth:<id>`), so wrong PINs typed elsewhere cannot lock it.
+
+### People
+
+With accounts on (`ORDO_GOOGLE_CLIENT_ID` and `_SECRET`; [ADR 0025](../adr/0025-accounts-with-google.md)):
+
+- `GET /auth/google/start` sends the whole page to Google with a state, a nonce and a PKCE challenge; what they answer to is
+  in one `HttpOnly`, `SameSite=Lax` cookie for ten minutes. `GET /auth/google/callback` checks the state, exchanges the code itself
+  (`cfg.fetch`, over HTTPS with the client secret) and checks issuer, audience, expiry, nonce and `email_verified`. The
+  identity token comes in that answer and not through the browser, so its signature is not checked again. The return
+  address is made from `ORDO_DOMAIN`, never from the request. The answer is always a page of the app; what happened is in the
+  address's fragment, which no server and no log sees.
+- The sign-ins under way are few places, and nobody can take them all: a public IPv6 address counts as its /56 there.
+- `redactUrl` (`apps/hub/src/log.ts`) hides `code` and `state` beside `token` and `pin`.
+- A person is Google's `sub`. The address decides only which invitation fits, compared for Gmail without dots and `+tag`.
+- `ORDO_ADMIN_EMAILS` are admins at every sign-in, let in again when suspended. The last admin cannot be suspended, removed or made
+  less.
+- `node main.js signin <address>` makes a one-time link in the hub's own shell. No request can ask for one. Wrong link and invitation
+  secrets are limited for each address like wrong PINs, in a count of their own.
+- A page of Decks says whose it is with every request (`x-ordo-person`) and in the socket's hello. When the cookie is somebody else's by
+  now, the hub answers 401 `other_person`, or refuses the socket before it has sent anything.
+- The versions of a deck say who saved it by name, or "With a PIN", without the address it came from.
+- `access_log` keeps the newest 50,000 sign-ins, refusals, PIN unlocks and changes to people, teams, shares, links, owners and booth
+  computers. It never holds the name of a deck. `GET /access-log` is for admins.
+
+### The booth's PIN
+
+([ADR 0026](../adr/0026-the-booth-computer.md)) `whereFrom` (`apps/hub/src/booth.ts`) is the one place that decides whether the operate PIN
+counts where a request comes from. Where it does not, only the edit PIN is compared, the attempt is counted and the answer is that
+of a wrong PIN, so nobody outside learns that a PIN is right. The church network is a private address that is not one of
+`ORDO_TRUSTED_PROXY`; no header can claim it. The live process checks the PIN and writes the session, waiting for the database beside
+the event loop (`Auth.soon`), so a GO never waits for a sign-in.
 
 ## Authorisation
 
@@ -52,15 +90,31 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   role as before. Full sessions, tokens and anonymous callers never meet the cap check.
   `apps/hub/test/phones-routes.test.ts` holds the table and refuses every route above a `view` and a `light`
   session.
-- `operate` includes `edit`.
+- `operate` includes `edit`. With accounts there are also `decks` (whoever may open Decks or Booth), `person` (a person's own session)
+  and `admin`; on a hub without accounts `admin` is the operate PIN.
+- **Every route also declares a guard** (design/34 §6, `Guard` in `apps/hub/src/http.ts`): what keeps it from telling of an item its caller
+  may not see. A route about one deck, folder, media item or job names it and what it needs (`view`, `edit`, `manage`, `own`), and
+  the check runs before its handler: 404 when the caller may not see it, 403 `view_only` or `not_owner` when they may but not enough.
+  The others say `filtered` (the handler asks the rule itself), `booth`, `link` or `none`. The startup check fails a route without one.
+- **One rule** (`levelOf`, `apps/hub/src/access.ts`) says what anyone may do with an item, from its owner and shares. The library process
+  puts these on every change it announces; the live process applies the same rule to each socket (`apps/hub/src/audience.ts`).
+  A deck, folder, media item or job that comes without them goes to nobody.
+- `apps/hub/test/private.test.ts` goes through the full list of routes, sockets and messages as someone with no access and looks for a
+  private deck's id, title, folder, pictures and files. A route that is not in its table fails it.
+- A save may name only media and files its author may open (403 `not_yours_to_use`, which does not say which); else naming a file
+  would be a way to open it. `/files/:hash` answers for files of decks and media the caller may see, and for the library's fonts.
+- The library marks itself once it holds a private deck, and a build that does not know the mark's number refuses to open it
+  (`refuseNewerDb`). Builds from before accounts have no such check (`deploy/README.md`, section 9).
 - Live events over WebSocket are accepted only from `operate` sessions. Edit sessions'
   sockets receive `library.delta` only.
 - A link to one deck (ADR 0022) is no principal. Its routes (`/shared/:link`, `/open`, `/files/:hash`, `/comments`) are
   `public` and check the link's secret themselves, on every request; they serve the shared copy of that deck, the files
-  the copy names and, for a commenting link, the comments on the slides it shows. `apps/hub/test/sharing.test.ts` holds
+  the copy names and, for a commenting link, the comments on the slides it shows. With accounts a link ends when its maker could no
+  longer make it, asked at every use. `apps/hub/test/sharing.test.ts` holds
   what a guest cannot reach.
 - Output tokens authorise `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
-  WebSocket as role `output`, nothing else.
+  WebSocket as role `output`, nothing else. A token opens any file whose hash is known, also of a deck that Booth does not
+  have (design/34): whoever ran services has seen the tokens, so they are renewed when somebody leaves (`deploy/README.md` section 6).
 
 ## Transport and headers
 
@@ -76,7 +130,7 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   Q167/O46, ADR 0003), and a CSP:
   `default-src 'self'; connect-src 'self' https://hub.<venue>.synology.me wss://hub.<venue>.synology.me; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'`.
 - API responses (`/api/v1/*`, `securityHeaders('api')`) carry `Content-Security-Policy: default-src 'none';
-  sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of them (a stored file's link,
+sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of them (a stored file's link,
   an error) is a document with an opaque origin that may load and run nothing. A CSP applies only to the
   document it arrives with, so pictures, video, fonts and `fetch()` that use these responses are unaffected.
   `GET /files/:hash` also sends an active type (SVG, the only one the hub stores) as
@@ -86,7 +140,11 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   headers for its files (design/26).
 - `Permissions-Policy`: operator origin `hid=(self), midi=(self), window-management=(self), fullscreen=(self)`; output origins `fullscreen=(self), screen-wake-lock=(self), window-management=(self)`; stage `screen-wake-lock=(self), fullscreen=(self)`.
 - Cookies: `HttpOnly; SameSite=Lax; Path=/`, `Secure` behind https, host-only (no `Domain`: each role host
-  signs in on its own, which is safer than a domain cookie and stays). The stage window authenticates with a
+  signs in on its own, which is safer than a domain cookie and stays). Behind https the cookies of accounts are
+  `__Host-ordo_session`, `__Host-ordo_booth`, `__Host-ordo_google` and `__Host-ordo_join` (`apps/hub/src/cookies.ts`): a browser
+  takes one of that name from this very host only, so a page at another name under the venue's domain cannot put its own
+  session in its place. A PIN's session keeps the name `ordo_session`, so an update signs nobody out at the booth; that
+  cookie lasts 400 days, and the hub's own row says when the session is over. The stage window authenticates with a
   token principal (`x-ordo-token` or `?token=`), not a cookie.
 - WebSocket origin check: the `Origin` header must be one of the known role origins.
 - HTTP writes (every non-GET, HEAD or OPTIONS API request, design/28 P0; before P0 only the socket upgrade
@@ -102,6 +160,11 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
 ## Input handling
 
 - All bodies validated with Zod; unknown keys rejected.
+- What anyone may ask without a sign-in and the library process answers (`/auth/…`, `/shared/…`) has its body read by the live
+  process first (`apps/hub/src/proxy.ts`): at most 32 KB, within 10 seconds, at most 32 at once from one address, and
+  over connections of their own. A body that never ends holds nothing the booth needs.
+- Whether somebody may write is asked before the body is read, again once it is there, and a last time in the
+  transaction that saves: a share that ended during a long upload ends the upload.
 - Pictures of a native PowerPoint import (design/27 §4, §12) are identified by their header, read with
   bounded reads, never by name. ffmpeg reads each only through the demuxer of the format it was checked as,
   with the file-only protocol whitelist and `-max_pixels` from the header's size; a picture stored ready

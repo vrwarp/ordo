@@ -9,7 +9,8 @@ import { useJob } from '../../services/jobs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { capOf, useSession } from '../../state/session.ts';
 import { errorText } from '../../state/toasts.ts';
-import { MissingFontRows, type MissingFontRowsProps } from './FontMatchRows.tsx';
+import { MissingFontRows, type MissingFontRowsProps, uploadText } from './FontMatchRows.tsx';
+import { useKeepsFonts } from './FontsLink.tsx';
 
 /** Where a family of the card stands: to add, on its way from Google Fonts, or on the hub. */
 export type FontAdding = 'missing' | 'downloading' | 'added';
@@ -45,7 +46,7 @@ export function ImportMissingFonts({
 }
 
 function FamilyRow({ family, google }: { family: string; google: string }) {
-  return <FamilyRowView family={family} {...useGoogleDownload(family, google)} />;
+  return <FamilyRowView family={family} adds={useKeepsFonts()} {...useGoogleDownload(family, google)} />;
 }
 
 /** The download of a family Google Fonts has itself (`google`: as Google spells it), for one row. */
@@ -87,12 +88,12 @@ type FamilyDownload = {
   onDownload?: () => void;
 };
 
-export function FamilyRowView(props: FamilyDownload & { family: string }) {
+export function FamilyRowView(props: FamilyDownload & { family: string; adds?: boolean }) {
   const { family, state } = props;
   return (
     <>
       <span role="status">
-        {state === 'added' ? `${family} is on the hub now.` : `Upload ${family} for exact line breaks.`}
+        {state === 'added' ? `${family} is on the hub now.` : uploadText(family, [], props.adds)}
       </span>
       {props.onDownload && state !== 'added' && ' '}
       <DownloadButton {...props} />

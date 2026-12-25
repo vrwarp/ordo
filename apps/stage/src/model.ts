@@ -28,6 +28,7 @@ import {
   type TextObject,
   type TextStyle,
   type Timer,
+  scriptureOf,
 } from '@ordo/domain';
 import { STAGE_RTL_ON } from '@ordo/domain/serviceOrder.ts';
 import type { LecternSlide } from './protocol.ts';
@@ -296,7 +297,8 @@ function readSlideText(slide: Slide | undefined): { text: string; object?: TextO
   if (lyric?.type === 'text' && lyric.text.trim()) return { text: readableText(lyric), object: lyric };
   for (const o of slide.objects)
     if (o.type === 'text' && o.text.trim()) return { text: readableText(o), object: o };
-  if (slide.scripture) return { text: slide.scripture.text };
+  const scripture = scriptureOf(slide);
+  if (scripture) return { text: scripture.text };
   // A picture slide: the picture's own text, once it is known to be this slide's (design/27 §11).
   return { text: importedText(slide) };
 }

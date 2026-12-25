@@ -10,7 +10,7 @@ Packages and apps involved:
 - `packages/client`: `decks` as a role host.
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
-no check in PowerPoint itself. Phases C and D are proposed. The journeys J1 to J18 are in
+no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Phases C and D are proposed. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -32,15 +32,15 @@ new: a speaker writes a presentation and presents it. Both names are working nam
               the venue's screens    this computer's screens
 ```
 
-|                                        | Booth                  | Decks                                      |
-| -------------------------------------- | ---------------------- | ------------------------------------------ |
-| Unit                                   | A playlist             | A deck                                     |
-| Puts on screen                         | A **service**: Go live | A **show**: Present                        |
-| Runs on                                | The hub                | The computer that presents                 |
-| Songs, playlists, looks, outputs, MIDI | Yes                    | Not shown                                  |
-| Editing a deck                         | The editor             | The same editor, fewer panels              |
-| Page Down                              | Next item              | Next slide                                 |
-| Sign-in                                | Operate or edit PIN    | The same PINs at first, its own later (W8) |
+|                                        | Booth                                         | Decks                                               |
+| -------------------------------------- | --------------------------------------------- | --------------------------------------------------- |
+| Unit                                   | A playlist                                    | A deck                                              |
+| Puts on screen                         | A **service**: Go live                        | A **show**: Present                                 |
+| Runs on                                | The hub                                       | The computer that presents                          |
+| Songs, playlists, looks, outputs, MIDI | Yes                                           | Not shown (a song can be copied into a deck, §4.8)  |
+| Editing a deck                         | The editor                                    | The same editor, fewer panels                       |
+| Page Down                              | Next item                                     | Next slide                                          |
+| Sign-in                                | The booth's PIN, or an own account with Booth | An own account; on a hub without accounts, the PINs |
 
 ### 1.1 Decided by the owner (2026-12-24)
 
@@ -49,7 +49,9 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 3. The church's hub serves everyone, also away from the church. No hub is built into a desktop app.
 4. Two apps, served by the same hub.
 5. The first version of Decks has the editor.
-6. Everyone who signs in to Decks sees every deck. No accounts and no private decks.
+6. Everyone who signs in to Decks sees every deck. No accounts and no private decks. **Changed the next day**: the owner asked
+   for accounts, private files and teams, built as [design/34](34-accounts-and-access.md). It still holds on a hub with
+   PINs only.
 7. The first version is a small Google Slides: the editor first, presenting kept simple.
 8. One person edits a slide at a time; if a lock is lost, both versions are kept (W4).
 9. The team's weekly work comes first: reuse a deck, add a Bible passage, find an old slide, bring decks over from
@@ -243,6 +245,10 @@ prevents loss, so a lock that fails never costs work.
 
 ### W8. A PIN for Decks, and shows without the internet (J13)
 
+**The PIN for Decks was not built.** A person with Decks and without Booth is what it was meant to be
+([design/34](34-accounts-and-access.md)): the hub leaves playlists and the booth's settings out of what it sends them, and songs are only to copy.
+"Before leaving" is still to do.
+
 - **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is
   fine for the team and not for every group leader.
 - **A Decks PIN.** A third role: read and write decks and media, present, import; no songs, playlists, themes,
@@ -266,8 +272,8 @@ prevents loss, so a lock that fails never costs work.
 
 ### W10. Sunday (J5, J6, J7)
 
-- **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth already sees every deck, so
-  this is a shortcut and not a copy.
+- **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth gets the deck itself and not a copy, once it is
+  shared with Booth (design/34 §4.4).
 - **Edits and late decks during a service.** An operate session may save a deck the live service uses, while the
   service keeps its frozen copy; Booth then goes live again with W7's carry-over, prepared beside the running
   service as today. Imports are accepted from a computer that runs no screens, with heavy jobs held until End
@@ -337,14 +343,70 @@ prevents loss, so a lock that fails never costs work.
     report (FUMS), sent by
     the hub; the words never changed by ordo.
   - **A passage in a slide is a quotation** (owner, 2026-12-24), so it stays in the deck like any other words and
-    is not refreshed. To keep it one: the hub stores no Bible text of its own beyond a short cache of recent
+    is not refreshed. To keep it one: the hub stores no licensed Bible text beyond a short cache of recent
     lookups (dropped within 14 days, never over 500 verses), and Decks warns when a deck passes 500 verses of one
     translation or half of a book, the publishers' usual limit for quoting without a licence.
   - Read on 2026-12-24: api.esv.org, api.bible/terms-and-conditions, care.api.bible (articles 378, 384, 396, 401,
     405, 417), api.nlt.to.
+  - **Since 0.20.0** verses go further (the World English Bible included with ordo, a reference typed in a box, a better split, no
+    dialog): [design/33](33-decks-bible-verses.md).
 - **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
 - **Phone (J18, phase C).** The words of a slide's boxes, one field a box, saved by slide and under the slide
   locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
+
+### W14. Songs in a deck (J19 to J23)
+
+Built (2026-12-25; §4.8). It takes back a part of W2: Decks still lists no songs, but a deck can take one in.
+
+- **A copy that knows it is a song.** Adding a song makes ordinary slides, each with a new optional `Slide.song`: which
+  song it came from and at what revision, which adding of it, and its section. It is the way of
+  `Slide.scripture` (W12). A deck stays whole by itself, so presenting, exports, links, merging and slide locks need to
+  know nothing of songs.
+  - _Not a plain copy_: the grid could not name sections, and nothing could be changed for the whole song.
+  - _Not a pointer to the library's song_: a change made for Sunday would show in Friday's deck unasked, and everything
+    that reads a deck would have to follow pointers.
+- **The order** is typed in codes, when the song is added and later in the editor, read by Booth's own
+  `parseArrangement` (`lib/arrangement.ts`). The slides follow it, a repeated section written out each time; slides outside
+  the song stay where they are. A section left out is hidden, not deleted. A code the song does not have is named, and
+  nothing changes. A running show keeps its order until Update show (W7).
+- **Repeats are the same by default** (owner, 2026-12-25). An edit of one goes to all of them at once: words, styling, and
+  slides added to or deleted from the section.
+  - _Said while it happens, never asked first_: a question before every edit would interrupt each typo fix. The slide's
+    tile always says "Chorus · 1 of 3". From the first change until the slide is left, the slide on the canvas and the
+    tiles of its repeats have a thick outline, and a note beside the slide says "Changing all 3 choruses · Only this one".
+  - _The outline is amber_, with the note in the same colour. Red marks what is live in Booth and reads as an error, and
+    blue is the selection.
+  - _Only this one_ gives the others back what they had before this edit and makes the whole section, not the one slide,
+    a section of its own with the next free code (`freeCode`): `v1 c v2 c b c` becomes `v1 c v2 c b c2`. The note then
+    offers "Make it match again". Each is one undo step.
+  - _Slide locks (W4)_: an edit needs the locks of all the repeats it changes, so nobody else edits one meanwhile.
+  - If the note is missed in use, asking first can replace it without a change to what is stored.
+- **Sections the arrangement leaves out** come along `hidden`, each near its place in the song's own order and not all at
+  the end: Next after a jump goes to the next slide that is not hidden, and must stay in the song.
+- **The look**, for the whole song. The add dialog draws the song's first lyric slides in both looks, side by side, and a
+  click on one adds it; there is no default (owner, 2026-12-25). _The song's look_: its background, and its words in their
+  own style, because the two were chosen together. _The deck's theme_: the theme's background and text. The pictures are
+  the thumbnail worker's, so a moving background shows as a still marked as moving. Either way another background can be
+  picked for the whole song.
+- **Backgrounds.** The song's background is written on each of its slides (`backgroundMediaId`); the reducer leaves a
+  background alone while the next cue names the same one. To build:
+  - The theme's solid backdrop (`backdrop`, `ops/deckLook.ts`) would cover it, so these slides have none.
+  - Within one deck a background runs until a cue replaces or clears it. A slide outside a song with no background of
+    its own must clear the song's, also when it is reached by a jump. Best worked out in `expandCues`, not stored.
+  - A generated background is a still in a show today: `showConfig` (`apps/output/src/show-config.ts`) gives the
+    window no `motion` setting. Pass the venue's on. Without WebGPU the still stays, as on any output (ADR 0023).
+  - "Still backgrounds" among the Present options, for a weak laptop.
+- **Credits** in small type on the song's first slide (`formatSongCredits`).
+- **The grid** groups by song and section. Number keys for sections come later: W7 plans a number and Enter for slides,
+  and `N`, `P` and `B` are taken.
+- **Hide the words** reuses `toggleBlankText`. A theme's solid backdrop is part of the slide and would go with the words,
+  so slides in the deck's theme need more than songs with a background.
+- **The Decks PIN (W8)** leaves songs out of the library it sends. It would have to allow reading them; adding and
+  changing them stays with Booth.
+- **Tests.** A show whose background keeps its start time over Next, a jump and a hidden section, and is cleared by the
+  slide after the song; a changed library song that leaves the deck as it was; an older build that opens the deck; an order typed twice that
+  gives the first slides back; Only this one, and undo.
+- **Size.** 8, a rough guess.
 
 ## 4. Phases
 
@@ -358,6 +420,9 @@ by the owner's choice.
 | B     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
 | C     | A good tool to speak with, safe to hand out | W7, W8, W9, W12 (phone) | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
 | D     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
+| E     | Songs in a deck                             | W14                     | about 8  | A real youth night run by someone new to Decks: three songs, a repeated chorus, a skipped verse, a part that was not planned                                              |
+
+E waits for nothing in C or D; when it comes is open (§6, 12).
 
 **Phase A, task by task.** It splits in two, so people can use it after the first half.
 
@@ -406,6 +471,11 @@ What differs from §3, and why:
 
 - **W1.** `src/decks/` is kept apart by a source test (`apps/operator/test/decks-entry.test.ts`: Decks does not load the
   live view, Settings or Setup, and nothing outside imports Decks), not by a `DECKS_FORBIDDEN` bundle list.
+- **W2.** On a hub with accounts Decks also lists a person's own songs while Booth does not have them, which are otherwise in no list at all.
+- **W4, a deck that was left.** Unsaved work is saved from every page of Decks, not only from the deck's own (`decks/unsavedDecks.ts`): whoever
+  goes home right after the last word loses nothing. Its card says "Not saved yet" until then, and with the hub away a line on
+  every page says that changes are kept on this computer (`decks/HubAway.tsx`). What cannot be saved by itself, because the deck is
+  gone or may only be viewed now, is offered as a copy.
 - **W4, saves.** No route that saves one slide. A save sends the deck as before; one that meets another merges by slide
   and box (`merge.ts`) and, where both changed the same slide, keeps both versions (`ops/keepBoth.ts`). Automatic saves of
   one person within ten minutes fold into one revision on the hub (`?auto=1`).
@@ -425,7 +495,7 @@ What differs from §3, and why:
   has (geometry files, slide files, page pictures) goes into it as a picture, and Decks says how many. Fonts a
   PowerPoint file brought for one deck are not passed on.
 - **W12, Bible.** No credits page: the translation's initials are on the slide, and the copyright line and the API.Bible link
-  in the passage dialog. The cache holds at most 400 verses for 13 days.
+  in the passage row. The cache holds at most 400 verses for 13 days.
 
 Not checked: the Bible services with a real key; an iPad (the test machine has no WebKit); an exported file in PowerPoint
 itself (LibreOffice and python-pptx open it); more than two people in a deck.
@@ -550,6 +620,30 @@ What an imported PowerPoint file brings along for new slides, as Google Slides s
 - **Not done**: decks imported before this need a new import; a layout's date and footer; dark drawings (a picture or an outline) stay dark
   on a slide whose background a theme turns dark; fonts only a layout uses are not in the missing-fonts list.
 
+### 4.8 W14, songs in a deck, as built (2026-12-25)
+
+[ADR 0024](../adr/0024-songs-copied-into-decks.md). What differs from the plan in §3, and what is left:
+
+- **What is stored**: `Slide.song` (`SongSlide`, `packages/domain/src/schemas.ts`): the song and its revision, which adding
+  (`use`), which singing (`part`), the section's `code`, `label` and place in the song, and a `key` that a slide shares with
+  its repeats. What a song is in the deck is always read from its slides (`views/editor/ops/deckSongs.ts`, pure).
+- **Adding**: "Song" in the toolbar and in Insert (`views/editor/DeckSongs.tsx`, `lib/songVersions.ts`). Versions are the songs
+  with the same title, brackets left out, or the same CCLI number; lines not in all of them are marked.
+- **Changing**: a bar above a song's slide has its order, lines per slide, look and background. The look "of the song" is
+  taken from the library again; words changed in the deck stay.
+- **Repeats**: `followSongs` runs in the editor's `change`, beside `followLayouts`. Notes and whether a slide is hidden are each
+  singing's own. A repeat deleted whole, a chorus pasted once more and a slide added to one are told apart by their keys.
+- **Locks**: the hub still gives one lock to a page. A page takes a held slide's repeats as held too (`heldBy`), so two people
+  starting on two repeats within the same two seconds can still clash; both versions are then kept, as for any slide.
+- **Both versions of a repeat**: the version kept beside a slide is no part of the song, and no edit reaches it.
+- **A hidden section** stands after the part before it in the song, never last, so Next from it stays in the song.
+- **Backgrounds**: `expandCues` clears the song's background on slides after it that have none. A show's window gets the
+  venue's motion setting in its address (`moving=1`), unless this computer chose "Still backgrounds" in the Present dialog.
+- **Hide words**: the key `W`, on either window, and a button. On a slide in the deck's theme the theme's background goes with
+  the words, and the screen is black. Left open.
+- **Left**: number keys for sections; the trial at a youth night (the gate); a generated background seen moving in a show on a
+  real graphics card, and three songs on the church's laptop; the Decks PIN (W8) reading songs.
+
 ## 5. What changes for Booth
 
 - Phase A: the editor shows who holds a slide in Decks and does not let two people edit it. The live view, the
@@ -575,18 +669,20 @@ Each has a default the plan assumes. None blocks A1.
    deck? _Default: no; "Slide from another deck" first._
 10. **Highlighting a verse step by step** without copying the slide? _Default: with the reveal steps of W9._
 11. **A countdown on a slide**, in place of the web page the decks link to? _Default: yes, in phase C._
+12. **When songs come (W14)**, before phase C or after it? _Default: before; it needs nothing of C._
+13. **Credits of a song**: small on its first slide, or a title slide? _Default: small on its first slide._
 
 ## 7. Risks
 
-| Risk                                                                      | What limits it                                                                                                |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request                                      |
-| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                    |
-| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                         |
-| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                         |
-| Anyone can edit or delete anyone's deck                                   | Accepted (§1.1, 6): revisions restore an edit; **Remove…** asks: Archive (restored from “Archived”) or Delete |
-| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                 |
-| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                         |
+| Risk                                                                      | What limits it                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request                                                                                                                                                 |
+| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                                                                                                                               |
+| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                                                                                                                                    |
+| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                                                                                                                                    |
+| Anyone can edit or delete anyone's deck                                   | With accounts, only whom the owner lets edit, and only the owner deletes (design/34). With PINs only it is accepted (§1.1, 6): revisions restore an edit; **Remove…** asks: Archive (restored from “Archived”) or Delete |
+| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                                                                                                                            |
+| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                                                                                                                                    |
 
 ## 8. Documents to change with each phase (design/24)
 
@@ -596,3 +692,4 @@ Each has a default the plan assumes. None blocks A1.
 | B     | A record for deck links; prd/05 and 09; design/20 and 21                                                                                                                         |
 | C     | A record amending ADR 0010; prd/09; design/12, 17, 19, 21 and 27 §9                                                                                                              |
 | D     | Records amending ADR 0007 and 0015, and for the hand-over; prd/01 (non-goals) and 02; design/12, 13 and 28 §11                                                                   |
+| E     | A record for songs copied into decks; design/11, 14 and 15                                                                                                                       |

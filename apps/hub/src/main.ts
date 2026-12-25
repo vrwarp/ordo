@@ -4,7 +4,8 @@ import { loadConfig } from './config.ts';
 import { createHub } from './hub.ts';
 import { HEARTBEAT_MS, isToChild, parseLocks, sendToParent } from './ipc.ts';
 import { createLogger, LogRing } from './log.ts';
-import { stallOverrides, Supervisor } from './supervisor.ts';
+import { SIGNIN_USAGE, signinCommand } from './signin.ts';
+import { stallOverrides, startGraceOverride, Supervisor } from './supervisor.ts';
 
 export { createHub } from './hub.ts';
 export { loadConfig } from './config.ts';
@@ -16,7 +17,8 @@ const USAGE = `ordo hub
   node main.js --single        start the hub as one process (also ORDO_SINGLE_PROCESS=1)
   node main.js restore <ref>   restore a backup (file name, path or YYYY-MM-DD) into ORDO_DATA/ordo.db
                                add --force to restore even if media verification fails
-                               stop the hub first`;
+                               stop the hub first
+${SIGNIN_USAGE}`;
 
 /** Exit on SIGTERM/SIGINT after `close()`, with a hard backstop. */
 function onSignals(close: () => Promise<void>, log: (sig: string) => void, backstopMs = 5000): void {
@@ -50,11 +52,13 @@ async function runSupervisor(): Promise<void> {
   const cfg = loadConfig();
   const log = createLogger({ level: cfg.logLevel, stdout: true, ring: new LogRing(200), proc: 'supervisor' });
   const stallMs = stallOverrides(process.env);
+  const startGraceMs = startGraceOverride(process.env);
   const sup = new Supervisor({
     entry: fileURLToPath(import.meta.url),
     dataDir: cfg.dataDir,
     log,
     ...(Object.keys(stallMs).length ? { stallMs } : {}),
+    ...(startGraceMs === undefined ? {} : { startGraceMs }),
   });
   onSignals(
     () => sup.shutdown('signal'),
@@ -84,7 +88,7 @@ async function runChild(name: string): Promise<void> {
       {},
       {
         secret,
-        onChanges: (changes, seq) => sendToParent({ t: 'changes', changes, seq }),
+        onChanges: (changes, seq, access) => sendToParent({ t: 'changes', changes, seq, access }),
         onStats: (library) => sendToParent({ t: 'stats', library }),
         onPrerenderAdd: (event) => sendToParent({ t: 'prerender.add', event }),
         initialLocks: parseLocks(process.env.ORDO_LIVE_LOCKS),
@@ -118,7 +122,7 @@ async function runChild(name: string): Promise<void> {
   process.on('message', (m) => {
     if (!isToChild(m)) return;
     if (m.t === 'library') p.setLibrary(m.url, m.state);
-    else if (m.t === 'changes') p.onLibraryChanges(m.changes, m.seq);
+    else if (m.t === 'changes') p.onLibraryChanges(m.changes, m.seq, m.access);
     else if (m.t === 'status') p.setStatus(m.processes);
     else if (m.t === 'stats') p.setLibraryStats(m.library);
     else if (m.t === 'prerender.add') p.applyHubEvent(m.event);
@@ -167,6 +171,13 @@ async function main(argv: string[]): Promise<void> {
       console.error(`restore failed: ${(e as Error).message}`);
       process.exit(1);
     }
+    return;
+  }
+  if (cmd === 'signin') {
+    const done = signinCommand(loadConfig(), rest);
+    if (done.ok) console.log(done.text);
+    else console.error(done.text);
+    process.exitCode = done.ok ? 0 : 1;
     return;
   }
   if (cmd === '--single' || (!cmd && process.env.ORDO_SINGLE_PROCESS === '1')) return runSingle();

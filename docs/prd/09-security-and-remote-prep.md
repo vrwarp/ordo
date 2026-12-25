@@ -4,17 +4,49 @@ The hub is published on the internet through the Synology DSM reverse proxy on t
 venue's synology.me hostname so volunteers can prepare from home. The security model
 must hold on a public address from M1.
 
+## Two ways to sign in
+
+A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), people also have accounts
+([ADR 0025](../adr/0025-accounts-with-google.md)). Without it a hub works with PINs alone, as below.
+
+### People
+
+- A person signs in with Google. Nobody signs themselves up: an admin invites them by address, link or QR code, and chooses what
+  they may open. A refused person sees the address they used, whom to ask, and how to use another one.
+
+| Access         | Gives                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Decks          | Decks: own files, what is shared with them, and Booth's songs to copy. No playlists or booth settings                                    |
+| Booth: prepare | Songs, media, playlists, and the decks that Booth has. Cannot go live                                                                    |
+| Booth: run     | Also Go live, outputs and settings                                                                                                       |
+| Admin          | People, teams, invitations, booth computers and backups. Always has Decks. Sees no private deck, but can hand somebody's files to anyone |
+
+- "Keep me signed in" lasts 90 days. Without it, 12 hours, and nothing of the library stays on the computer afterwards. Each
+  person sees where they are signed in and can end it; an admin can end anyone's. Suspending somebody ends all of theirs at once.
+- A sign-in does not run out under a running service. An admin can end one at any time, and is asked first when a service runs that may be theirs.
+- A deck is private until its owner shares it: [prd/11](11-presenting-decks.md) "Whose deck it is".
+
+### The booth computer
+
+- A computer is made the booth computer once, in Settings. From then on it opens with the operate PIN, which is the booth's, also
+  without the internet ([ADR 0026](../adr/0026-the-booth-computer.md)). In a locked room the PIN can be switched off.
+- An admin chooses where the booth's PIN counts: everywhere, or only on booth computers, with or without the church network. Where
+  it does not count, it is answered like a wrong one.
+- "Lock now" is always there. Locking after a time is off at first and never happens during a service.
+- A PIN opens what Booth has. It opens no private deck, no people and no backups.
+
 ## Roles and credentials
 
 | Role    | Grants                                                                | Credential                                                |
 | ------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
-| Operate | Operator view, live control, launching outputs, stage tools, settings | Operate PIN                                               |
-| Edit    | Library, editor, playlists, imports, media upload; no live control    | Edit PIN                                                  |
+| Operate | Operator view, live control, launching outputs, stage tools, settings | Operate PIN, or a person with Booth: run                  |
+| Edit    | Library, editor, playlists, imports, media upload; no live control    | Edit PIN, or a person with Booth: prepare                 |
+| Decks   | Decks only: own files and what is shared with them                    | A person without Booth                                    |
 | Output  | An output or stage window: receives live state and media only         | Per-output token in the URL, issued by the hub, rotatable |
 
 - PINs are at least 6 digits, stored hashed on the hub, set during first-run setup and
   changeable by the Operate role.
-- A session lasts 12 hours on the venue PC (remembered device) and 1 hour elsewhere,
+- A PIN session lasts 12 hours on the venue PC (remembered device) and 1 hour elsewhere,
   renewed on activity. Sessions are HTTP-only, Secure, SameSite cookies.
 - A phone's session is capped (design/28 §3.2): whatever PIN matched it is an edit session that can look at
   everything and make light changes (presentations, plans, uploads, media names and tags, restores), never
@@ -53,8 +85,8 @@ must hold on a public address from M1.
 
 ## Data
 
-- No analytics or external calls from the venue PC except Google Fonts fetches made by
-  the hub when a font is added.
+- No analytics or external calls from the venue PC. The hub itself asks Google for a font when one is added, and who somebody
+  is when they sign in. Ordo asks Google for a person's address, name and nothing else.
 - Backups stay on the NAS; offsite copies are the venue's Hyper Backup configuration.
 
 ## Acceptance
@@ -63,3 +95,7 @@ must hold on a public address from M1.
   wrong PINs.
 - An output URL copied without its token renders nothing and logs the attempt.
 - The edit role cannot GO, clear or launch outputs even by crafting API calls.
+- A person with no access finds no trace of a private deck: not its name, its id, its folder, its pictures or its files, in any
+  answer or message of the hub.
+- A service is run from a locked booth to its end with the internet unplugged.
+- The booth's PIN, tried from mobile data when it counts only on booth computers, opens nothing and is answered like a wrong one.

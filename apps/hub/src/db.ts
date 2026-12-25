@@ -3,6 +3,15 @@ import Database from 'better-sqlite3';
 export type DB = Database.Database;
 
 /**
+ * What an item granted before a change that the open apps have not been told of yet (`AccessStore.remember`); `person`: whose
+ * teams changed. Written with the change, empty again once it is told (`Library.emit`): a process that ends in between
+ * tells it at its next start (`Library.tellUntold`), or a page that lost a deck would go on showing it.
+ */
+export const ACCESS_UNTOLD_SQL = `CREATE TABLE IF NOT EXISTS access_untold (
+  kind TEXT NOT NULL, id TEXT NOT NULL, was TEXT NOT NULL, PRIMARY KEY (kind, id)) WITHOUT ROWID;
+`;
+
+/**
  * Numbered migrations. Each is idempotent (IF NOT EXISTS everywhere) so re-running one after a crash
  * mid-migration is safe. `PRAGMA user_version` records the last applied number.
  */
@@ -336,6 +345,66 @@ CREATE TABLE IF NOT EXISTS deck_links (
 CREATE INDEX IF NOT EXISTS deck_links_presentation ON deck_links(presentation_id);
 `,
   },
+  {
+    version: 20,
+    name: 'accounts',
+    // People, their sign-ins, teams, booth computers, and whose each deck, folder and media item is (design/34 §7). All of
+    // it beside today's tables: an older build ignores it, does not find people's sessions (so it asks for a PIN), and
+    // would show a private deck to anyone with the edit PIN, which is why the first private item marks the database
+    // (`NEEDS_FORMAT`, `AccessStore.markPrivate`) and `openDb` refuses one marked for a newer build. What exists gets its
+    // rows from `AccessStore.adopt` at the library's start, not here: a migration runs again in no other way.
+    // Times are ms since the epoch. Secrets (sessions, links, booth keys) are stored as their SHA-256 only.
+    sql: `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, decks INTEGER NOT NULL DEFAULT 0,
+  booth TEXT NOT NULL DEFAULT 'none', admin INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'active',
+  created_at INTEGER NOT NULL, last_seen INTEGER, named INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS identities (
+  sub TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, created_at INTEGER NOT NULL, last_used INTEGER);
+CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
+CREATE TABLE IF NOT EXISTS invitations (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, email TEXT, email_key TEXT, secret_hash TEXT, decks INTEGER NOT NULL,
+  booth TEXT NOT NULL, admin INTEGER NOT NULL, teams TEXT NOT NULL DEFAULT '[]', created_by TEXT,
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_by TEXT, used_at INTEGER, person TEXT);
+CREATE INDEX IF NOT EXISTS invitations_email ON invitations(email_key);
+CREATE INDEX IF NOT EXISTS invitations_secret ON invitations(secret_hash);
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, app TEXT NOT NULL, cap TEXT NOT NULL DEFAULT 'full',
+  keep INTEGER NOT NULL DEFAULT 0, device TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS user_sessions_user ON user_sessions(user_id);
+CREATE TABLE IF NOT EXISTS signin_links (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pending_joins (
+  id TEXT PRIMARY KEY, invitation_id TEXT NOT NULL, sub TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL,
+  app TEXT NOT NULL, cap TEXT NOT NULL, keep INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS team_members (team_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (team_id, user_id));
+CREATE INDEX IF NOT EXISTS team_members_user ON team_members(user_id);
+CREATE TABLE IF NOT EXISTS owners (
+  kind TEXT NOT NULL, id TEXT NOT NULL, user_id TEXT, PRIMARY KEY (kind, id));
+CREATE INDEX IF NOT EXISTS owners_user ON owners(user_id);
+CREATE TABLE IF NOT EXISTS shares (
+  kind TEXT NOT NULL, id TEXT NOT NULL, with_kind TEXT NOT NULL, with_id TEXT NOT NULL DEFAULT '', can TEXT NOT NULL,
+  PRIMARY KEY (kind, id, with_kind, with_id));
+CREATE INDEX IF NOT EXISTS shares_with ON shares(with_kind, with_id);
+CREATE TABLE IF NOT EXISTS deck_names (
+  deck TEXT NOT NULL, what TEXT NOT NULL, now INTEGER NOT NULL, PRIMARY KEY (deck, what)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS deck_names_what ON deck_names(what);
+CREATE TABLE IF NOT EXISTS deck_names_done (deck TEXT PRIMARY KEY, rev INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS gone_items (
+  kind TEXT NOT NULL, id TEXT NOT NULL, grants TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, id));
+CREATE TABLE IF NOT EXISTS comment_authors (comment_id TEXT PRIMARY KEY, user_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS link_makers (link_id TEXT PRIMARY KEY, user_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS booth_computers (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL, pin INTEGER NOT NULL DEFAULT 1,
+  lock_after_min INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at INTEGER NOT NULL, last_seen INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS booth_computers_key ON booth_computers(key_hash);
+CREATE TABLE IF NOT EXISTS booth_sessions (session_id TEXT PRIMARY KEY, booth_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS access_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT, who_name TEXT, what TEXT NOT NULL, about TEXT,
+  ip TEXT);
+${ACCESS_UNTOLD_SQL}`,
+  },
 ];
 
 /**
@@ -388,16 +457,27 @@ export function openLiveDb(file: string): DB {
 }
 
 /**
- * The live process's connection to ordo.db, for sessions and the PIN-setup flag only. No migrations, a
+ * The live process's connection to ordo.db, for sessions, signing in, the PIN-setup flag, and at Go live which decks
+ * Booth may have. No migrations, a
  * short busy timeout (a write waits at most 50 ms for the library process's lock, and callers treat a busy
  * error as "skip this time"), and no automatic checkpoints: the library process owns the WAL.
  */
 export function openSharedDb(file: string): DB {
   const db = new Database(file, { fileMustExist: true });
   db.pragma('busy_timeout = 50');
+  // As the library's own connection: a commit here waits for no disk (a sign-in must not hold up a GO).
+  db.pragma('synchronous = NORMAL');
   db.pragma('wal_autocheckpoint = 0');
   return db;
 }
+
+/**
+ * Runs `fn` as one step that has the write lock from the start. A plain transaction that reads first and writes later is
+ * refused at once when the hub's other process commits in between (a PIN sign-in, a session's last use), and no
+ * `busy_timeout` helps then: the save answered 500. So every such step goes through here, or asks for `.immediate()`
+ * itself. Inside another transaction it is a part of that one, whose own start is what counts.
+ */
+export const writeTx = <T>(db: DB, fn: () => T): T => db.transaction(fn).immediate();
 
 /** Apply `migrations` (an older build's list in tests) past the database's `user_version`. */
 export function migrate(
@@ -415,8 +495,37 @@ export function migrate(
   return db.pragma('user_version', { simple: true }) as number;
 }
 
+/** `meta` key: the library format a build must know to open this database (design/34 §7); absent: any build may. */
+export const NEEDS_FORMAT = 'needs_format';
+/**
+ * The library format this build knows. 1: private decks (design/34), which a build that does not know them would show to
+ * everyone with the edit PIN. Raise it only for the like: data an older build would give away or destroy.
+ */
+export const LIBRARY_FORMAT = 1;
+
+/**
+ * Refuses a database that needs a newer ordo, before the migrations, so nothing is written to it. A mark that cannot be
+ * read counts as newer.
+ */
+export function refuseNewerDb(db: DB, format = LIBRARY_FORMAT): void {
+  if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).get()) return;
+  const r = db.prepare(`SELECT value FROM meta WHERE key = ?`).get(NEEDS_FORMAT) as
+    | { value: string }
+    | undefined;
+  if (r && !(Number(r.value) <= format))
+    throw new Error(
+      'This library needs a newer ordo: it holds private decks, which this version would show to everyone. Start the newer version again.',
+    );
+}
+
 export function openDb(file: string): DB {
   const db = new Database(file);
+  try {
+    refuseNewerDb(db);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   db.pragma('foreign_keys = ON');

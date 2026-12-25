@@ -1,0 +1,21 @@
+/**
+ * The keys of the core worker's store on this computer (`ordo-operator`), apart from the engine so that signing out
+ * can clear them without loading it (state/copies.ts).
+ */
+
+/** Persisted core state (live state, authority, unconfirmed commands, processed action ids). */
+export const CORE_KEY = 'core';
+export const LEGACY_LIVE_KEY = 'live';
+export const OFFLINE_KEY = 'ordo.offline';
+/** A show (design/31): its deck, stored once, and its state without the deck, stored at every change. */
+export const SHOW_DECK_KEY = 'show-deck';
+export const SHOW_STATE_KEY = 'show-state';
+export const LIB_KEY = 'library';
+/** The scope of the saved copy of the running service (`saveCopy`, packages/client). */
+export const COPY_SCOPE = 'operate';
+
+/** What one person may see: their library copy and their show. One for each person in Decks (`scoped`). */
+export const PERSONAL_KEYS: readonly string[] = [LIB_KEY, SHOW_DECK_KEY, SHOW_STATE_KEY];
+
+/** A personal key: one for each person in Decks, today's own for Booth and the PINs (no scope). */
+export const scoped = (key: string, scope: string | undefined): string => (scope ? `${key}:${scope}` : key);

@@ -35,13 +35,13 @@ ordo/
   better-sqlite3, pino, argon2.
 - `pnpm dev` starts the hub on `https://localhost:8443` with a self-signed certificate
   and host routing by a `?role=` query for convenience, plus Vite dev servers; `pnpm
-  dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its origin for
+dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its origin for
   isolation testing.
 - **Bundle budget.** `node tools/bundle-report.mjs` prints what each built app (operator, output, stage)
   loads before its first paint (`initial`: index.html's entry and the chunks it imports statically, with
   gzip), its CSS, its workers and its lazy chunks (named by their source maps: the PowerPoint `importer`,
   the `table drawer`, the `editor`, the `live view`, the `operate services`, the `renderer`); `--json
-  <file>` writes the same. CI runs it with `--check` after `pnpm build`: an app's initial JavaScript may
+<file>` writes the same. CI runs it with `--check` after `pnpm build`: an app's initial JavaScript may
   grow at most 8 % over `tools/bundle-baseline.json` (its `budget`: 2 % until wave r2b, 4 % from 2026-11-17 for
   the native tables, 8 % from 2026-11-20; each step a doubling by the owner, with the baseline kept as
   recorded). For the operator it also reports the **compact path**, what a phone loads (design/28 §3.1, §7): the
@@ -68,7 +68,11 @@ ordo/
   editor canvas before they draw). The service worker precaches by device class (every built file on the
   venue PC and tablets, the compact set on a phone: `apps/operator/src/sw/sets.ts`), so the pages open
   offline. `apps/operator/test/entry.test.ts` fails, before a build, on a static import from the entry into
-  editor, live, settings, Setup or output code. A PR whose growth is accepted re-records the baseline with
+  editor, live, settings, Setup or output code. The packages `cache`, `client`, `domain`,
+  `live-state` and `protocol` say `"sideEffects": false`, so a page takes from them only what it uses and no schema
+  or table their `index.ts` merely names; a module of theirs must therefore do nothing when it is loaded (the same
+  test checks it). What only a hub with accounts needs (sign-in pages, account window, People, booth computers) is a
+  chunk of its own, but not the lock of a booth computer: it must cover the page at once, whatever loads. A PR whose growth is accepted re-records the baseline with
   `--write` and gives the numbers in its description.
 
 ## TypeScript that Node can run as it is
@@ -97,6 +101,9 @@ schema does not have, fails the check rather than quietly testing something else
 - No `await` inside the frame loop. Promises resolve into pre-allocated slots.
 - Every message type is a Zod schema; no untyped `postMessage`.
 - Reducer is pure; side effects live in bus adapters.
+- A step on `ordo.db` that reads first and writes later goes through `writeTx` (`apps/hub/src/db.ts`), which takes the write lock from
+  the start: the hub's two processes both write there, and a plain transaction that starts by reading is refused at once
+  when the other one commits in between.
 - Feature flags are settings, not build flags. Example: `settings.phones.enabled` (design/28 P0, "Phones are
   used during services" in Settings → PINs and phones, off by default, which is today's behaviour). On, the hub holds
   heavy jobs while a service is live and needs the `x-ordo` header on writes from signed-in full sessions;

@@ -1,5 +1,5 @@
 import { api } from '@ordo/client';
-import { type Presentation, SONG_TOOLS_ON, type Slide, strapText } from '@ordo/domain';
+import { type Presentation, SONG_TOOLS_ON, type Slide, strapText, scriptureOf } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -88,9 +88,8 @@ export function SlidePanel({
   const set = (fn: (s: Slide) => Slide, key?: string) =>
     !readOnly && change((q) => updateSlide(q, slide.id, fn), key);
   const texts = slide.objects.filter((o) => o.type === 'text');
-  const defaultStrap = slide.scripture
-    ? `${slide.scripture.ref.book} ${slide.scripture.ref.chapter}:${slide.scripture.ref.verseFrom}${slide.scripture.ref.verseTo ? `-${slide.scripture.ref.verseTo}` : ''}\n${slide.scripture.text}`
-    : strapText(slide);
+  const scripture = scriptureOf(slide);
+  const defaultStrap = scripture ? `${scripture.ref}\n${scripture.text}` : strapText(slide);
   const strapShown =
     editingStrapFor === slide.id ||
     (slide.bottomThirdText !== undefined

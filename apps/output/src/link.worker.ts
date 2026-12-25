@@ -81,7 +81,9 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     ...(m.goCounter ? { goCounter: m.goCounter } : {}),
     ...(m.arm === 'wait' ? { armStandin: false } : {}),
     // A show asks the hub for no configuration, and draws without slide pictures.
-    ...(m.show ? { fetchConfig: async () => showConfig(m.outputId), fetchHealth: async () => ({}) } : {}),
+    ...(m.show
+      ? { fetchConfig: async () => showConfig(m.outputId, m.moving), fetchHealth: async () => ({}) }
+      : {}),
   });
   json.onLog = (l) => core?.diagLog(l);
   if (m.generation > 0) core.diagLog(`link worker restarted (generation ${m.generation})`);

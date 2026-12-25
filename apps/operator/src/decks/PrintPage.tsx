@@ -14,7 +14,15 @@ import { editHash } from './route.ts';
  */
 export function PrintPage({ id }: { id: string }) {
   const deck = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
-  if (!deck) return <div className="center">This deck was not found.</div>;
+  const accounts = useLibrary((s) => !!s.data.access);
+  if (!deck)
+    return (
+      <div className="center">
+        {accounts
+          ? 'This deck is not here for you. It was deleted, or nobody shares it with you now.'
+          : 'This deck was not found.'}
+      </div>
+    );
   return <Pages key={deck.id} deck={deck} />;
 }
 

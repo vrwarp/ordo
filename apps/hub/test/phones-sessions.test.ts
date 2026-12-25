@@ -179,6 +179,7 @@ describe('sign-in with a cap (POST /auth/pin { pin, cap })', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ role: 'edit', cap: 'light' });
     const session = cookieOf(res, 'ordo_session')!;
+    // One hour, sliding, in the hub's row (below); the cookie outlives it.
     expect(session).toMatch(/Max-Age=3600/);
     expect(session).toMatch(/Path=\//);
     expect(session).toMatch(/HttpOnly/i);
@@ -193,8 +194,10 @@ describe('sign-in with a cap (POST /auth/pin { pin, cap })', () => {
     expect(hub.db.prepare(`SELECT COUNT(*) n FROM devices`).get()).toEqual({ n: 0 });
     const token = session.split(';')[0]!.slice('ordo_session='.length);
     expect(
-      hub.db.prepare(`SELECT role, cap, pin FROM capped_sessions WHERE id = ?`).get(sha256(token)),
-    ).toEqual({ role: 'edit', cap: 'light', pin: 'operate' });
+      hub.db
+        .prepare(`SELECT role, cap, pin, expires_at - last_seen AS ms FROM capped_sessions WHERE id = ?`)
+        .get(sha256(token)),
+    ).toEqual({ role: 'edit', cap: 'light', pin: 'operate', ms: 3600_000 });
     const me = await client(hub.url, `ordo_session=${token}`).json('/auth/me');
     expect(me).toMatchObject({ role: 'edit', cap: 'light', caps: ['full', 'light', 'view'] });
   });
@@ -220,7 +223,10 @@ describe('sign-in with a cap (POST /auth/pin { pin, cap })', () => {
     hub = await startHub();
     const full = await pinPost(hub.url, { pin: OPERATE_PIN, cap: 'full', remember: true });
     expect(await full.json()).toEqual({ role: 'operate' });
-    expect(cookieOf(full, 'ordo_session')).toMatch(/Max-Age=43200/);
+    expect(cookieOf(full, 'ordo_session')).toMatch(/Max-Age=34560000/);
+    expect(hub.db.prepare(`SELECT expires_at - last_seen AS ms FROM sessions`).get()).toEqual({
+      ms: 12 * 3600_000,
+    });
     expect(cookieOf(full, 'ordo_device')).toMatch(/^ordo_device=[^;]+;/);
     const none = await pinPost(hub.url, { pin: EDIT_PIN });
     expect(await none.json()).toEqual({ role: 'edit' });

@@ -3,22 +3,18 @@ Run: pnpm mutate gf12e -- npx vitest run apps/operator/test/unsavedDrafts.test.t
 Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a reload while pagehide's flush of the removal is still in flight does not offer the saved draft back
 
 diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
-index 67a4b1d..c250e74 100644
+index 0c7e0b8..5e215c6 100644
 --- a/apps/operator/src/state/draftJournal.ts
 +++ b/apps/operator/src/state/draftJournal.ts
-@@ -159,6 +159,7 @@ function enqueueCommit(): Promise<void> {
-   const m = marks ? readMarks() : {};
-   const removed = new Map<string, number>();
-   for (const [k, v] of batch) if (v === null && m[k] !== undefined) removed.set(k, m[k]);
-+  clearMarks(removed);
+@@ -298,10 +298,10 @@ function enqueueCommit(): Promise<void> {
+   // Another person may sign in before this lands (`setDraftScope`).
+   const at = marksKey();
+   const last = lastKey();
++  clearMarks(removed, at);
    chain = chain.then(async () => {
-     await ensureIndex();
-     for (const [k, v] of batch) {
-@@ -170,7 +171,6 @@ function enqueueCommit(): Promise<void> {
-       for (const [k, v] of batch) {
-         await store.set(k, v);
-       }
--      clearMarks(removed);
-     } catch {
-       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
-     }
+     try {
+       await oneAtATime(() => commit(batch.map(([, o]) => o)));
+-      clearMarks(removed, at);
+       for (const by of new Set(batch.map(([, o]) => o.page))) {
+         const kept = readLast(`${last}#${by}`);
+         if (!batch.some(([slot]) => kept[slot])) continue;

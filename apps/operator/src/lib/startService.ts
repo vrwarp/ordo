@@ -1,11 +1,19 @@
 import { demoWithoutHub } from '@ordo/client';
-import { choiceDialog } from '../components/Confirm.tsx';
+import { type ChoiceOption, choiceDialog } from '../components/Confirm.tsx';
 import { controller } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { flushPlaylist } from '../state/playlistOutbox.ts';
+import { loadOwnDecks, shareWithBooth } from '../state/ownDecks.ts';
+import { askPlaylistCheck, missingDeck, usePlaylistChecks } from '../state/playlistCheck.ts';
+import {
+  flushPlaylist,
+  refusedItems,
+  updatePlaylistDraft,
+  usePlaylistOutbox,
+} from '../state/playlistOutbox.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
 import { defaultTheme } from './defaultTheme.ts';
+import { goLiveWithout, type LeftOutItem, leftOutItems, leftOutLine } from './leftOut.ts';
 
 /** Collect dirty drafts that directly affect going live with `playlistId`. */
 export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
@@ -28,8 +36,9 @@ export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
     let hasTitleSlide = false;
     for (const item of playlist.items) {
       if (item.kind !== 'presentation') continue;
-      add(items[`pres:${item.presentationId}`]);
       const p = lib.presentations.find((x) => x.id === item.presentationId);
+      // A deck taken out of Booth is left out of the service, and its title is no longer Booth's to show.
+      if (p || !lib.access) add(items[`pres:${item.presentationId}`]);
       if (p?.kind === 'song' && p.meta.titleSlide) hasTitleSlide = true;
       const themeId = p?.themeId ?? (p?.kind === 'song' ? defaultThemeId : undefined);
       if (themeId) add(items[`theme:${themeId}`]);
@@ -43,6 +52,93 @@ export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
   return relevant;
 }
 
+/** How long Go live waits to hear why decks are missing; without an answer it says what the page knows itself. */
+const WHY_WAIT_MS = 1500;
+
+type Answer = 'cancel' | 'share' | 'go';
+
+/** Cancel, share what is one's own (when something is), or go on. Going on is always offered, and is what Enter does. */
+const answers = (yours: boolean, share: string, go: string): ChoiceOption<Answer>[] => [
+  { value: 'cancel', label: 'Cancel' },
+  ...(yours ? [{ value: 'share' as const, label: share }] : []),
+  { value: 'go', label: go, tone: 'primary', autoFocus: true },
+];
+
+const shareAll = async (items: readonly LeftOutItem[]): Promise<boolean> => {
+  for (const deck of new Set(items.map((l) => l.deck))) if (!(await shareWithBooth(deck))) return false;
+  return true;
+};
+
+/**
+ * The hub refused the last change of the playlist, because of decks that are not shared with Booth (design/34 §4.4), so
+ * what is saved is not what is on the page. False: cancelled, or still not saved.
+ */
+async function settleRefused(playlistId: string): Promise<boolean> {
+  const stored = useLibrary.getState().data.playlists.find((p) => p.id === playlistId);
+  const items = refusedItems(usePlaylistOutbox.getState().entries[playlistId]);
+  if (!stored || !items.length) return true;
+  const own = new Set((await soon(loadOwnDecks(), []))?.map((d) => d.id));
+  const yours = items.every((l) => own.has(l.deck));
+  const one = items.length === 1;
+  const choice = await choiceDialog<Answer>({
+    title: 'The playlist is not saved',
+    text: `${one ? 'This item is' : 'These items are'} not shared with Booth, so the playlist could not be saved with ${
+      one ? 'it' : 'them'
+    }:\n${items.map((l) => `• ${leftOutLine(l)}`).join('\n')}`,
+    cancelValue: 'cancel',
+    choices: answers(
+      yours,
+      'Share with Booth and go live',
+      one ? 'Take it out and go live' : 'Take them out and go live',
+    ),
+  });
+  if (choice === 'cancel') return false;
+  if (choice === 'share') {
+    if (!(await shareAll(items))) return false;
+  } else {
+    const out = new Set(items.map((l) => l.itemId));
+    updatePlaylistDraft(stored, (p) => ({ ...p, items: p.items.filter((it) => !out.has(it.id)) }));
+  }
+  return flushPlaylist(playlistId);
+}
+
+/** The answer if it comes in time, else `instead`. */
+const soon = <T>(answer: Promise<T>, instead: T): Promise<T> =>
+  Promise.race([answer, new Promise<T>((done) => setTimeout(() => done(instead), WHY_WAIT_MS))]);
+
+/**
+ * Items whose deck Booth does not have are left out of the service: say which, by their place, and let it go on (§4.4).
+ * Nothing is asked on a hub without accounts, which refuses such a playlist as before. False: cancelled.
+ */
+async function agreeToLeaveOut(playlistId: string): Promise<boolean> {
+  const left = () => {
+    const lib = useLibrary.getState().data;
+    const playlist = lib.playlists.find((p) => p.id === playlistId);
+    if (!lib.access || !playlist) return [];
+    const entry = usePlaylistChecks.getState()[playlistId];
+    return leftOutItems(playlist, lib.presentations, (deck) => missingDeck(deck, entry)).filter(
+      (l) => !l.skipped,
+    );
+  };
+  if (!left().length) return true;
+  await soon(askPlaylistCheck(playlistId), undefined);
+  const items = left();
+  if (!items.length) return true;
+  const mine = items.filter((l) => l.missing.yours);
+  const { title, text } = goLiveWithout(items);
+  const choice = await choiceDialog<Answer>({
+    title,
+    text,
+    cancelValue: 'cancel',
+    choices: answers(
+      mine.length > 0,
+      mine.length === items.length ? 'Share with Booth and go live' : 'Share yours with Booth and go live',
+      items.length === 1 ? 'Go live without it' : 'Go live without them',
+    ),
+  });
+  return choice !== 'cancel' && (choice !== 'share' || shareAll(mine));
+}
+
 /**
  * Every Go live button goes through here. Flushes any pending save for `playlistId` and prompts if
  * presentations/themes in `playlistId` or Screens/Looks/Audio settings have unsaved edits (going live uses
@@ -51,6 +147,7 @@ export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
  */
 export async function startService(playlistId: string): Promise<boolean> {
   await flushPlaylist(playlistId);
+  if (!(await settleRefused(playlistId))) return false;
   const relevant = serviceRelevantUnsaved(playlistId);
   if (relevant.length > 0) {
     const choice = await choiceDialog<'save' | 'discard' | 'cancel'>({
@@ -74,6 +171,10 @@ export async function startService(playlistId: string): Promise<boolean> {
       }
     }
   }
+
+  // Without the hub the question is part of the one about going live from this PC (LocalGoLiveDialog).
+  if ((demoWithoutHub() || useLive.getState().hubConnected) && !(await agreeToLeaveOut(playlistId)))
+    return false;
 
   const s = useLive.getState();
   // The GitHub Pages demo without its VM hub: every service runs in the browser, without asking.

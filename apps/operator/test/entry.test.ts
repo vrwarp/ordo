@@ -6,7 +6,7 @@
  * barrel or its preset geometry. The bundle report checks the same on the build (tools/bundle-report.mjs
  * compact violations); this test fails before a build, naming the import chain.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -77,7 +77,36 @@ const FORBIDDEN: { why: string; test: (m: string) => boolean }[] = [
         'components/PictureSlot.tsx',
       ].some((p) => m === OP + p),
   },
+  {
+    why: 'the pages of accounts (views/auth/chunks.ts, PresentationsTab.tsx: only where the hub has accounts)',
+    test: (m) =>
+      [
+        'views/auth/SignIn.tsx',
+        'views/auth/Arrivals.tsx',
+        'views/account/AccountWindow.tsx',
+        'views/library/boothActions.ts',
+        'i18n/enAccounts.ts',
+      ].some((p) => m === OP + p),
+  },
+  {
+    why: 'the drafts of an earlier session (state/recoveryGate.ts: loaded when there are any)',
+    test: (m) => m === `${OP}state/draftRecovery.ts`,
+  },
+  {
+    why: 'the window of the demo (components/DemoHost.tsx)',
+    test: (m) => m === `${OP}components/DemoBanner.tsx`,
+  },
 ];
+
+/** The statements of a module that do something when it is loaded (a line that starts at the margin, as Biome sets it). */
+function topLevelEffects(src: string): string[] {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/`(?:\\.|[^`\\])*`/g, '``');
+  return (
+    code.match(
+      /^(?:import\s*['"].*|(?:if|for|while|try|switch|do)\b.*|\(.*|(?:new|void|await|delete)\s.*|[A-Za-z_$][\w$]*\s*[(.=[].*)$/gm,
+    ) ?? []
+  );
+}
 
 /** The entry's violations, each with its import chain. */
 export function violations(entry = join(APP, 'src/main.tsx')): string[] {
@@ -99,6 +128,29 @@ describe('the operator entry', () => {
       (e) => !FORBIDDEN.some((f) => f.test(e.startsWith('packages/') ? e : OP + e)),
     );
     expect(missing).toEqual([]);
+  });
+
+  it('takes from the packages what it uses: they have no side effects, as their package.json says', () => {
+    // Else the build keeps every schema and table the packages' barrels name (design/24 "Bundle budget"). A module that
+    // did something when it is loaded would be left out silently.
+    for (const pkg of ['cache', 'client', 'domain', 'live-state', 'protocol']) {
+      const dir = join(REPO, 'packages', pkg);
+      expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).sideEffects, pkg).toBe(false);
+      for (const f of readdirSync(join(dir, 'src'), { recursive: true, encoding: 'utf8' })) {
+        if (!/\.tsx?$/.test(f) || /\.test(-util)?\.tsx?$/.test(f)) continue;
+        expect(topLevelEffects(readFileSync(join(dir, 'src', f), 'utf8')), `${pkg}/src/${f}`).toEqual([]);
+      }
+    }
+    expect(
+      topLevelEffects("import './a.ts';\nregister(1);\nif (x) y();\nconst a = 1;\nx.y = 2;"),
+    ).toHaveLength(4);
+  });
+
+  it('carries the names of the accounts API, not the schemas of its bodies', () => {
+    for (const f of ['index.ts', 'api.ts', 'account-names.ts']) {
+      const code = readFileSync(join(REPO, 'packages/protocol/src', f), 'utf8');
+      expect(code, f).not.toMatch(/^import (?!type )[^;]*from '\.\/accounts\.ts'/m);
+    }
   });
 
   it('still reaches what the first paint needs (the walk follows real imports)', () => {

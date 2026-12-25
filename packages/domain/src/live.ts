@@ -109,6 +109,8 @@ export const ResolvedPlaylist = z.object({
         reason: z.string().max(500),
         presentationId: Id.optional(),
         slideId: Id.optional(),
+        /** The playlist's row a left-out deck had (`GoLiveInputs.leftOut`): it is not in this copy's playlist. */
+        itemId: Id.optional(),
       }),
     )
     .max(1000)

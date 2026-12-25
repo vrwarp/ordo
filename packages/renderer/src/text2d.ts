@@ -10,6 +10,7 @@ import {
   parseStageNoteLine,
   type PropBox,
   type Rgba,
+  scriptureOf,
   type Slide,
   type SlideObject,
   stageNotesEnabled,
@@ -784,11 +785,8 @@ export function lyricTextFor(
     return slide.bottomThirdText.trim() ? slide.bottomThirdText.trim() : null;
   }
   if (!isSong && rule.nonSong === 'none') return null;
-  if (!isSong && slide.scripture) {
-    const r = slide.scripture.ref;
-    const refStr = `${r.book} ${r.chapter}:${r.verseFrom}${r.verseTo ? `-${r.verseTo}` : ''}`;
-    return `${refStr}\n${slide.scripture.text}`;
-  }
+  const scripture = isSong ? undefined : scriptureOf(slide);
+  if (scripture) return `${scripture.ref}\n${scripture.text}`;
   const b = (opts.songTools ?? SONG_TOOLS_ON) ? bandParts(slide) : undefined;
   if (b) return b.text.trim() ? b.text : null;
   // M9: a table's or a chart's text is never a strap (`strapText`).

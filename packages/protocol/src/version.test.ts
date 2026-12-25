@@ -194,6 +194,20 @@ import { APP_VERSION } from './index.ts';
 // 0.18.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
 // DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.18.0 would drop a deck's themes, and
 // all its layouts when there are more than 60, on its next save, so it must reload on the hub's bye version.
+// 0.19.0 for songs in a deck (design/31 W14): schemas.ts adds the optional Slide.song (`.catch(undefined)`), and cues.ts
+// clears a song's background on the deck's slides after it. A tab still running 0.18.1 would drop the field on its next save,
+// and the deck's songs with it (their slides stay as ordinary ones), so it must reload on the hub's bye version.
+// 0.20.0 for Bible verses in boxes (design/33): schemas.ts adds the optional TextObject.passage and
+// ScriptureSlideSource.follows. A tab still running 0.19.0 would drop the marks on its next save, so it must reload on the
+// hub's bye version.
+// 0.21.0 for accounts, private decks and the booth computer (design/34): accounts.ts is new, Hello gains the optional `app`,
+// changes and the library snapshot the optional `access`, and live.ts ResolvedPlaylist.degraded the optional `itemId`; goLive.ts
+// leaves out the items it is told to. A tab still running 0.20.0 says no app, so what is made in Booth there would become
+// private, and it knows neither a view-only deck nor why it is refused: it reloads on the hub's bye version. A hub without
+// accounts sends none of these, and everything computes as in 0.20.0.
+// Re-recorded at 0.21.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
+// they do not use. The same enum: nothing is computed or sent differently.
+// Again at 0.21.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
 // Follow-up object lock (PR 77), first recorded on its branch at 0.16.1, then at 0.17.0 for the merge of Decks and at
 // 0.18.0 for the merge of generated backgrounds (#79, #81, #82): schemas.ts adds the optional object `lock` ('all',
 // 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. Re-recorded here at main's UNCHANGED version
@@ -201,9 +215,14 @@ import { APP_VERSION } from './index.ts';
 // optional fields together (`lock` beside meta.themes, DeckLayout.theme and Slide.theme), nothing else of either side
 // changes. A 0.18.1 tab strips `lock` on a re-save (the user's locks are lost) and draws the same. The bump to 0.19.0,
 // the last commit of this pull request, covers it.
+// Re-recorded on claude/followup-0-17-0 at main's UNCHANGED version 0.21.0 for the merge of main's songs in a deck (#91),
+// Bible verses in boxes (#94), accounts (#92) and #93, #95-#98 into that branch: both sides' optional fields together (`lock`
+// beside Slide.song, TextObject.passage, ScriptureSlideSource.follows and the accounts fields), nothing else of either side
+// changes. A 0.21.0 tab strips `lock` on a re-save (the user's locks are lost) and draws the same. The bump to 0.22.0,
+// the last commit of this pull request, covers it.
 const RECORDED = {
-  version: '0.18.1',
-  digest: 'c0023aeae04af6cb9295a1e2402c34045fefae652517bd1372f5de8df3295c9e',
+  version: '0.21.0',
+  digest: '353e8912dcf80f6a329d9e77fca05e62821f503aed62b07cce575b81db0f8f17',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
