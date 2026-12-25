@@ -1,5 +1,5 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
-import { findSlide } from '../ops.ts';
+import { findSlide, updateLayoutSlide } from '../ops.ts';
 
 /*
  * Updates that keep identity: an op that changes nothing returns its input itself, so `change()` sees the
@@ -9,7 +9,7 @@ import { findSlide } from '../ops.ts';
 /** `p` with `fn` applied to one slide; `p` itself when the slide is missing or `fn` returns it unchanged. */
 export function withSlide(p: Presentation, slideId: string, fn: (s: Slide) => Slide): Presentation {
   const pos = findSlide(p, slideId);
-  if (!pos) return p;
+  if (!pos) return updateLayoutSlide(p, slideId, fn);
   const sec = p.sections[pos.si]!;
   const s = sec.slides[pos.i]!;
   const next = fn(s);

@@ -37,16 +37,27 @@ export function findSlide(p: Presentation, slideId: string): SlidePos | null {
 export function getSlide(p: Presentation, slideId: string | undefined): Slide | undefined {
   if (!slideId) return undefined;
   const pos = findSlide(p, slideId);
-  return pos ? p.sections[pos.si]!.slides[pos.i] : undefined;
+  if (pos) return p.sections[pos.si]!.slides[pos.i];
+  // A layout of the deck is a slide on the canvas too.
+  return p.meta.layouts?.find((l) => l.slide.id === slideId)?.slide;
 }
 
 function mapSection(p: Presentation, si: number, fn: (s: Section) => Section): Presentation {
   return { ...p, sections: p.sections.map((s, k) => (k === si ? fn(s) : s)) };
 }
 
+/** `fn` on the slide of one of the deck's layouts; `p` itself when there is none, or nothing changes. */
+export function updateLayoutSlide(p: Presentation, slideId: string, fn: (s: Slide) => Slide): Presentation {
+  const l = p.meta.layouts?.find((x) => x.slide.id === slideId);
+  const slide = l && fn(l.slide);
+  if (!l || !slide || slide === l.slide) return p;
+  const layouts = p.meta.layouts!.map((x) => (x === l ? { ...l, slide } : x));
+  return { ...p, meta: { ...p.meta, layouts } };
+}
+
 export function updateSlide(p: Presentation, slideId: string, fn: (s: Slide) => Slide): Presentation {
   const pos = findSlide(p, slideId);
-  if (!pos) return p;
+  if (!pos) return updateLayoutSlide(p, slideId, fn);
   return mapSection(p, pos.si, (sec) => ({
     ...sec,
     slides: sec.slides.map((s, k) => (k === pos.i ? fn(s) : s)),

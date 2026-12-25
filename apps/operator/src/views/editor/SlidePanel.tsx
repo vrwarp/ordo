@@ -9,6 +9,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { SlideBackgroundSection } from './BackgroundReplace.tsx';
 import { change, replaceBase, save, useEditor } from './editorStore.ts';
 import { SlideSoundPanel } from './MediaPanels.tsx';
+import { useAppMode } from '../../components/appMode.ts';
 import {
   MidiTriggerPicker,
   shouldShowMidiUi,
@@ -74,6 +75,7 @@ export function SlidePanel({
   /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
   songTools?: boolean;
 }) {
+  const { decks } = useAppMode();
   const themes = useLibrary((s) => s.data.themes);
   const media = useLibrary((s) => s.data.media);
   const dirty = useEditor((s) => s.dirty);
@@ -116,7 +118,7 @@ export function SlidePanel({
         </label>
       )}
       {songTools && <SongSlideTools slide={slide} readOnly={readOnly} />}
-      {p.kind === 'slides' && (
+      {p.kind === 'slides' && !decks && (
         <div className="card col small" style={{ gap: 6, padding: 8 }}>
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <label className="check" style={{ fontWeight: 600 }}>
@@ -171,7 +173,7 @@ export function SlidePanel({
       {(() => {
         const surfaces = useLibrary.getState().data.settings.surfaces;
         const trigger = slideMidiTrigger(slide);
-        if (!shouldShowMidiUi(surfaces, Boolean(trigger))) return null;
+        if (decks || !shouldShowMidiUi(surfaces, Boolean(trigger))) return null;
         return (
           <div className="card col small" style={{ gap: 6 }}>
             <b>Lighting / MIDI on this slide</b>
@@ -202,7 +204,9 @@ export function SlidePanel({
             disabled={readOnly}
             onChange={(e) => set((s) => ({ ...s, hidden: e.target.checked || undefined }))}
           />
-          Hidden: Next skips it, a click in the slide grid shows it (as in PowerPoint)
+          {decks
+            ? 'Hidden: not shown when you present'
+            : 'Hidden: Next skips it, a click in the slide grid shows it (as in PowerPoint)'}
         </label>
       )}
       <div className="col" style={{ gap: 4 }}>
@@ -323,7 +327,9 @@ export function SlidePanel({
  */
 export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
   const step = revealInfo(slide);
-  const choices = translationChoices(slide);
+  // Lower thirds and the stream are the booth's.
+  const { decks } = useAppMode();
+  const choices = decks ? [] : translationChoices(slide);
   const marked = choices.find((o) => o.origin?.role === 'translation');
   const canSplit = canSplitReveal(slide);
   if (!step && !choices.length && !canSplit) return null;

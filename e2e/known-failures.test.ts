@@ -105,18 +105,4 @@ describe('knownFailure', () => {
       expect(src.match(new RegExp(`knownFailure\\(\\s*'${id}'`, 'g'))?.length ?? 0, id).toBe(1);
     }
   });
-
-  it("arm L: only the 1920 hooked window's lost-GO verdict is wrapped", () => {
-    const src = readFileSync(join(import.meta.dirname, 'prerender-arms.ts'), 'utf8');
-    expect(src.match(/knownFailure\(/g)?.length).toBe(1);
-    const at = src.indexOf("knownFailure(\n                'arm-l-hook-lost-go'");
-    expect(at).toBeGreaterThan(0);
-    // The wrapper is preceded by the 3840 branch, which still fails the arm, and wraps only the hook verdict.
-    expect(src.slice(at - 200, at)).toContain(
-      'if (res === RES_4K) {\n              if (hookLost) failures.push(hookLost);',
-    );
-    const body = src.slice(at, src.indexOf('{ annotate:', at));
-    expect(body).toMatch(/if \(hookLost\)\s+verdictFailed\(/);
-    expect(body).not.toMatch(/expect\(|failures/);
-  });
 });

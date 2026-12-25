@@ -42,6 +42,7 @@ import {
   missingEntry,
   missingKind,
   missingLabel,
+  moveSlideLinks,
   newId,
   Presentation,
   placeCells,
@@ -995,6 +996,9 @@ export class ImportCore {
     }
     // Provenance (the digest is set once the objects are final).
     for (const d of drafts) d.slide.pptx = provenance(d, hash, this.lo);
+    // A link to a slide names its part until here.
+    const ids = new Map(drafts.map((d) => [d.ref.part, d.slide.id]));
+    for (const d of drafts) moveSlideLinks(d.slide, (part) => ids.get(part));
     p.sections = sectionsOf(drafts, a.sections);
     p.arrangements = [{ id: newId(), name: 'Default', sectionIds: p.sections.map((s) => s.id) }];
     sanitizePresentation(p);

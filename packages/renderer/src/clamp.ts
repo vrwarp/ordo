@@ -571,9 +571,20 @@ function clampShapeKind(s: Partial<ShapeObj>, out: ShapeObj): void {
  * A picture's mask, flips, shadow and soft edge (design/27 §3.1) and its M9 fields, each only when present
  * and usable.
  */
+/** `ImageObject.adjust` with both parts within -1..1; undefined when it changes nothing. */
+export function clampAdjust(v: unknown): ImageObj['adjust'] {
+  if (!v || typeof v !== 'object') return undefined;
+  const a = v as { brightness?: unknown; contrast?: unknown };
+  const brightness = num(a.brightness, -1, 1, 0);
+  const contrast = num(a.contrast, -1, 1, 0);
+  return brightness || contrast ? { brightness, contrast } : undefined;
+}
+
 function clampImageExtras(i: Partial<ImageObj>, out: ImageObj): void {
   if (i.flipH === true) out.flipH = true;
   if (i.flipV === true) out.flipV = true;
+  const adjust = clampAdjust(i.adjust);
+  if (adjust) out.adjust = adjust;
   const mask = clampGeom(i.mask);
   if (mask) out.mask = mask;
   if (i.shadow && typeof i.shadow === 'object') out.shadow = clampShadow(i.shadow);

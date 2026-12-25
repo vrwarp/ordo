@@ -1,3 +1,4 @@
+import { useAppMode } from '../../components/appMode.ts';
 import { type Arrangement, canConvertToSong, newId, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
 import { useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
@@ -23,6 +24,8 @@ export function PresentationPanel({
   /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
   songTools?: boolean;
 }) {
+  // Decks has its own Theme (DeckTools), and no lyric themes or songs.
+  const { decks } = useAppMode();
   const themes = useLibrary((s) => s.data.themes);
   const [theme, setTheme] = useState(p.themeId ?? '');
   const set = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
@@ -186,7 +189,7 @@ export function PresentationPanel({
       )}
 
       {/* 4. Theme & Formatting (Songs and Slide decks) */}
-      {p.kind !== 'loop' && (
+      {p.kind !== 'loop' && !decks && (
         <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
           <span
             className="small bold"

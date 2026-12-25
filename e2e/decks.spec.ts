@@ -1,0 +1,492 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type Browser, expect, type Page, test } from '@playwright/test';
+import { HubProcess } from './hubproc.ts';
+import { hubApi } from './linkhelpers.ts';
+import { portOf } from './ports.ts';
+import { textDeck } from './pptxdecks.ts';
+import { auditTargets } from './touchaudit.ts';
+
+/** Decks (design/31): its home, its editor saving by itself, presenting, and two people in one deck. */
+const PORT = portOf('decks', 0);
+const DECKS = `http://decks.localhost:${PORT}`;
+/** The operate PIN reversed (ORDO_DEV_PIN). */
+const EDIT_PIN = '018642';
+
+async function person(browser: Browser, name: string): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.addInitScript((n) => {
+    localStorage.setItem('ordo.test', '1');
+    localStorage.setItem('ordo.myName', n);
+  }, name);
+  await page.goto(`${DECKS}/`);
+  await page.locator('input.pin').fill(EDIT_PIN);
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+  return page;
+}
+
+type Deck = {
+  id: string;
+  title: string;
+  sections: { slides: { id: string; hidden?: boolean; secondOf?: { by: string }; notes?: string }[] }[];
+};
+const slidesOf = (d: Deck) => d.sections.flatMap((s) => s.slides);
+
+test('a speaker makes a deck, it saves by itself, and they present it with notes and a clicker', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const decks = async () => (await (await a.get('presentations')).json()) as Deck[];
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    const title = page.getByLabel('Presentation title');
+    await expect(title).toBeVisible();
+    await title.fill('Youth night');
+
+    // Notes on the first slide; nothing is pressed to save.
+    const notes = page.locator('[data-notes-dock="expanded"] textarea');
+    await notes.fill('Welcome everyone');
+    await expect
+      .poll(async () => (await decks()).find((d) => d.title === 'Youth night')?.sections[0]?.slides[0]?.notes)
+      .toBe('Welcome everyone');
+    const deck = (await decks()).find((d) => d.title === 'Youth night')!;
+
+    // A new slide from a layout, right after this one.
+    const before = slidesOf(deck).length;
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points' }).click();
+    await expect
+      .poll(async () => slidesOf((await decks()).find((d) => d.id === deck.id)!).length)
+      .toBe(before + 1);
+
+    // Present: asked where the first time.
+    await page
+      .locator('.ed-toolbar, .editor')
+      .getByRole('button', { name: 'Present', exact: true })
+      .first()
+      .click();
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    const show = await opened;
+    await expect(page.locator('.presenter')).toBeVisible();
+    await page.getByRole('button', { name: '‹ Back' }).click();
+    await expect(page.locator('[data-count]')).toHaveText(new RegExp(`^1 / ${before + 1}$`));
+    await expect(page.locator('.notes-text')).toHaveText('Welcome everyone');
+    // A clicker on either window.
+    await page.bringToFront();
+    await page.keyboard.press('PageDown');
+    await expect(page.locator('[data-count]')).toHaveText(/^2 \//);
+    await show.bringToFront();
+    await show.keyboard.press('PageDown');
+    await expect(page.locator('[data-count]')).toHaveText(/^3 \//);
+    await show.keyboard.press('PageUp');
+    await expect(page.locator('[data-count]')).toHaveText(/^2 \//);
+
+    // Decks reloads by accident: the show and its window go on.
+    await page.bringToFront();
+    await page.reload();
+    await expect(page.locator('[data-count]')).toHaveText(/^2 \//);
+    await page.keyboard.press('PageDown');
+    await expect(page.locator('[data-count]')).toHaveText(/^3 \//);
+
+    const closed = show.waitForEvent('close');
+    await page.getByRole('button', { name: 'End show' }).click();
+    await closed;
+    await expect(title).toHaveValue('Youth night');
+
+    // Home: found by a word in the notes, and used again.
+    await page.getByRole('link', { name: 'Decks home' }).first().click();
+    await page.getByRole('searchbox').fill('welcome');
+    await expect(page.locator('.deck-card')).toHaveCount(1);
+    await page.locator('.deck-card').getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Make a copy' }).click();
+    await expect.poll(async () => (await decks()).length).toBe(2);
+    // The copy is open, named for a Sunday.
+    await expect(title).toHaveValue(/^Youth night \(\w+ \d+\)$/);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('two people in one deck: one edits a slide at a time, and a clash keeps both versions', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const maria = await person(browser, 'Maria');
+    const sam = await person(browser, 'Sam');
+    await maria.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(maria.getByLabel('Presentation title')).toBeVisible();
+    const id = /#\/edit\/([^?]+)/.exec(maria.url())![1]!;
+    const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Deck;
+    const notes = (p: Page) => p.locator('[data-notes-dock="expanded"] textarea');
+    await sam.goto(`${DECKS}/#/edit/${id}`);
+    await expect(notes(sam)).toBeEditable();
+
+    // Maria types: the slide is hers, and Sam sees both that and her words.
+    await notes(maria).fill('From Maria');
+    await expect(sam.locator('[data-lock-held]')).toContainText('Maria is editing this slide');
+    await expect(notes(sam)).toHaveValue('From Maria');
+    await expect(notes(sam)).not.toBeEditable();
+
+    // Asked for and handed over.
+    await sam.getByRole('button', { name: 'Ask for it' }).click();
+    await expect(maria.locator('[data-lock-asked]')).toContainText('Sam wants to edit this slide');
+    await maria.getByRole('button', { name: 'Hand over' }).click();
+    await expect(notes(sam)).toBeEditable();
+    await notes(sam).fill('From Sam');
+    await expect(notes(maria)).toHaveValue('From Sam');
+
+    // Maria takes it back.
+    await maria.getByRole('button', { name: 'Take over' }).click();
+    await expect(notes(maria)).toBeEditable();
+    await expect(sam.locator('.toast')).toContainText('Maria took over');
+    await notes(maria).fill('Maria again');
+    await expect.poll(async () => slidesOf(await deck())[0]!.notes).toBe('Maria again');
+
+    // Sam's network goes; the slide changes on both sides.
+    await sam.getByRole('button', { name: 'Take over' }).click();
+    await expect(notes(sam)).toBeEditable();
+    await notes(sam).fill('Sam before');
+    await expect(notes(maria)).toHaveValue('Sam before');
+    await sam.context().setOffline(true);
+    await notes(sam).fill('Sam offline');
+    await expect(maria.locator('[data-lock-held]')).toContainText('Sam is offline', { timeout: 20_000 });
+    await maria.getByRole('button', { name: 'Take over' }).click();
+    await expect(notes(maria)).toBeEditable({ timeout: 20_000 });
+    await notes(maria).fill('Maria online');
+    await expect.poll(async () => slidesOf(await deck())[0]!.notes).toBe('Maria online');
+    const n = slidesOf(await deck()).length;
+    await sam.context().setOffline(false);
+    await expect.poll(async () => slidesOf(await deck()).length, { timeout: 40_000 }).toBe(n + 1);
+    const [first, second] = slidesOf(await deck());
+    expect(first!.notes).toBe('Maria online');
+    expect(second).toMatchObject({ notes: 'Sam offline', hidden: true, secondOf: { by: 'Sam' } });
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a passage comes as slides that fit, a slide from another deck joins, and the look changes them all', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    // The Bible services are not asked from a test: the hub's answers are made up here.
+    const page = await person(browser, 'Maria');
+    await page.route('**/api/v1/bible', (r) =>
+      r.fulfill({
+        json: {
+          configured: { esv: true, apiBible: true },
+          translations: [
+            { id: 'ESV', name: 'English Standard Version', by: 'esv' },
+            { id: 'NIV', name: 'New International Version', by: 'apiBible' },
+          ],
+        },
+      }),
+    );
+    await page.route('**/api/v1/bible/passage?*', (r) =>
+      r.fulfill({
+        json: {
+          translation: 'NIV',
+          reference: 'Psalm 23',
+          provider: 'api.bible',
+          copyright: 'A copyright line',
+          verses: [1, 2, 3, 4, 5, 6].map((verse) => ({
+            chapter: 23,
+            verse,
+            text: 'Made up words of about the length of a verse, said twice, made up words again.',
+          })),
+        },
+      }),
+    );
+    await page.getByRole('button', { name: /^Lesson/ }).click();
+    await page.getByRole('link', { name: 'Decks home' }).first().click();
+    await page.getByRole('button', { name: /^Announcements/ }).click();
+    await expect(page.getByLabel('Presentation title')).toHaveValue('Announcements');
+    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
+    type Full = {
+      sections: {
+        slides: {
+          scripture?: { ref: unknown };
+          objects: { type: string; text?: string; origin?: { ph?: string }; style?: { color: unknown } }[];
+        }[];
+      }[];
+    };
+    const slides = async () =>
+      ((await (await a.get(`presentations/${id}`)).json()) as Full).sections.flatMap((s) => s.slides);
+
+    const tools = page.getByRole('button', { name: 'Insert', exact: true });
+    await tools.click();
+    await page.getByRole('menuitem', { name: 'Bible passage…' }).click();
+    await page.getByPlaceholder('John 3:16-18').fill('ps 23');
+    await expect(page.locator('[data-bible-ref]')).toHaveText('Psalm 23');
+    await page.getByLabel('Translation').selectOption('NIV');
+    await page.getByRole('button', { name: 'Look up' }).click();
+    await expect(page.getByRole('link', { name: 'Bible text from API.Bible' })).toBeVisible();
+    await page.getByRole('button', { name: /^Add \d slides$/ }).click();
+    await expect.poll(async () => (await slides()).filter((s) => s.scripture).length).toBeGreaterThan(1);
+    const texts = (await slides()).flatMap((s) => s.objects.flatMap((o) => (o.text ? [o.text] : [])));
+    expect(texts.some((t) => /^Psalm 23:1–\d \(NIV\)$/.test(t))).toBe(true);
+
+    await tools.click();
+    await page.getByRole('menuitem', { name: 'Slides from a deck or file…' }).click();
+    await page.getByRole('searchbox', { name: 'Words on the slide' }).fill('big idea');
+    await page.locator('.finder button').first().click();
+    const n = (await slides()).length;
+    await page.getByRole('button', { name: 'Add slide', exact: true }).click();
+    await expect.poll(async () => (await slides()).length).toBe(n + 1);
+
+    await page.getByRole('button', { name: 'Theme', exact: true }).click();
+    await page.getByRole('button', { name: 'Night' }).click();
+    await page.getByRole('button', { name: 'Use on every slide' }).click();
+    await expect
+      .poll(async () => {
+        const titles = (await slides()).flatMap((s) => s.objects.filter((o) => o.origin?.ph === 'title'));
+        return new Set(titles.map((o) => JSON.stringify(o.style!.color))).size;
+      })
+      .toBe(1);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a deck is handed out: on paper, as PowerPoint, and as a file another ordo opens', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const decks = async () => (await (await a.get('presentations')).json()) as Deck[];
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.locator('[data-notes-dock="expanded"] textarea').fill('Welcome <everyone> & all');
+    await page.getByLabel('Presentation title').fill('Hand out');
+
+    // PowerPoint: the unsaved words are in it. The file keeps its parts as they are, so they can be read here.
+    const download = async () => {
+      await page.getByRole('button', { name: 'File', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Download' }).click();
+    };
+    await download();
+    const got = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: 'Download as PowerPoint' }).click();
+    const pptx = await got;
+    expect(pptx.suggestedFilename()).toBe('Hand out.pptx');
+    const bytes = readFileSync((await pptx.path())!);
+    const count = slidesOf((await decks())[0]!).length;
+    expect(bytes.includes(`ppt/slides/slide${count}.xml`)).toBe(true);
+    expect(bytes.includes('Welcome &lt;everyone&gt; &amp; all')).toBe(true);
+
+    // The deck file, opened again: the same slides under new ids.
+    await download();
+    const got2 = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: /deck file/ }).click();
+    const file = await got2;
+    expect(file.suggestedFilename()).toBe('Hand out.ordo');
+    await page.goto(`${DECKS}/#/import`);
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'Hand out.ordo',
+        mimeType: '',
+        buffer: readFileSync((await file.path())!),
+      });
+    await expect.poll(async () => (await decks()).length).toBe(2);
+    const [one, two] = await decks();
+    expect(slidesOf(two!).map((s) => s.notes)).toEqual(slidesOf(one!).map((s) => s.notes));
+    expect(two!.id).not.toBe(one!.id);
+    expect(slidesOf(two!)[0]!.id).not.toBe(slidesOf(one!)[0]!.id);
+
+    // Paper: a page for every slide, then with the notes as words.
+    await page.goto(`${DECKS}/#/print/${one!.id}`);
+    await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator('.print-page img')).toHaveCount(count);
+    const pages = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g)?.length;
+    expect(pages(await page.pdf({ preferCSSPageSize: true }))).toBe(count);
+    await page.getByLabel('With notes').check();
+    await expect(page.locator('.print-notes').first()).toContainText('Welcome <everyone> & all');
+    expect(pages(await page.pdf({ preferCSSPageSize: true }))).toBe(count);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a link shows one deck to someone without a PIN, who comments; ending it closes the door', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByLabel('Presentation title').fill('For Pastor Lee');
+    await page.locator('[data-notes-dock="expanded"] textarea').fill('Only for me');
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await page.getByRole('button', { name: 'Make a link' }).click();
+    const url = await page.getByLabel('The link').inputValue();
+    expect(url).toMatch(/#\/shared\/[\w-]+\.[\w-]+$/);
+
+    const lee = await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage();
+    const asked: string[] = [];
+    lee.on('request', (r) => asked.push(r.url()));
+    await lee.goto(url);
+    await expect(lee.getByRole('heading', { name: 'For Pastor Lee' })).toBeVisible();
+    await expect(lee.getByAltText('Slide 1')).toBeVisible();
+    await expect(lee.locator('body')).not.toContainText('Only for me');
+    // Nothing of the hub but the link's own routes, and the secret in none of them.
+    const secret = url.split('.').pop()!;
+    const calls = asked.filter((u) => u.includes('/api/'));
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls.filter((u) => !u.includes('/api/v1/shared/'))).toEqual([]);
+    expect(asked.filter((u) => u.includes(secret))).toEqual([]);
+
+    const box = lee.getByLabel('Comment on slide 2');
+    await box.fill('Is this the right passage?');
+    await lee.getByLabel('Your name').fill('Lee');
+    await lee.locator('section').nth(1).getByRole('button', { name: 'Send' }).click();
+    await expect(lee.locator('.comment')).toContainText('Is this the right passage?');
+
+    // Maria hears of it, answers and resolves; what she changes reaches the link's page.
+    await page.getByRole('button', { name: 'Close' }).first().click();
+    await page.getByLabel('Presentation title').fill('For Pastor Lee, again');
+    await expect(lee.getByRole('heading', { name: 'For Pastor Lee, again' })).toBeVisible({
+      timeout: 25_000,
+    });
+    await page.getByRole('button', { name: 'Comments (1)' }).click({ timeout: 20_000 });
+    const panel = page.locator('[data-comments]');
+    await panel.getByRole('button', { name: 'All slides' }).click();
+    await expect(panel).toContainText('Slide 2');
+    await expect(panel.locator('.comment')).toContainText('Lee');
+    await panel.getByRole('button', { name: 'Answer' }).click();
+    await panel.getByLabel('Answer', { exact: true }).fill('Yes, it is');
+    await panel.getByRole('button', { name: 'Send' }).click();
+    await expect(panel).toContainText('Yes, it is');
+    await panel.getByRole('button', { name: 'Resolve' }).click();
+    await expect(page.getByRole('button', { name: 'Comments', exact: true })).toBeVisible();
+    await expect(lee.locator('.comment')).toContainText('Resolved by Maria', { timeout: 25_000 });
+
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await page.getByRole('button', { name: 'End it', exact: true }).click();
+    await expect(page.locator('[data-links]')).toHaveCount(0);
+    await lee.reload();
+    await expect(lee.locator('[data-link-problem]')).toContainText('This link has ended');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('PowerPoint files come in together, into the folder chosen for them', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  const dir = mkdtempSync(join(tmpdir(), 'ordo-decks-'));
+  try {
+    const a = await hubApi(PORT);
+    const folder = (await (await a.post('folders', { data: { name: 'Youth' } })).json()) as { id: string };
+    const file = readFileSync(await textDeck(dir));
+    const page = await person(browser, 'Maria');
+    await page.goto(`${DECKS}/#/import`);
+    await page.getByLabel('Save to folder').selectOption(folder.id);
+    const pptx = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles([
+        { name: 'First.pptx', mimeType: pptx, buffer: file },
+        { name: 'Second.pptx', mimeType: pptx, buffer: file },
+        { name: 'Broken.pptx', mimeType: pptx, buffer: Buffer.from('not a deck') },
+      ]);
+    await expect(page.locator('[data-import-summary]')).toContainText('2 of', { timeout: 60_000 });
+    await expect
+      .poll(async () =>
+        ((await (await a.get('presentations')).json()) as (Deck & { folderId?: string })[])
+          .filter((d) => d.folderId === folder.id)
+          .map((d) => d.title)
+          .sort(),
+      )
+      .toEqual(['First', 'Second']);
+    await page.goto(`${DECKS}/#/`);
+    await page.getByRole('button', { name: 'Youth', exact: true }).click();
+    await expect(page.locator('.deck-card')).toHaveCount(2);
+  } finally {
+    hub.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The iPad's own project needs WebKit; this holds the sizes and that nothing needs a mouse, in any browser. */
+for (const [name, viewport] of [
+  ['landscape', { width: 1194, height: 834 }],
+  ['portrait', { width: 834, height: 1194 }],
+] as const)
+  test(`on a touch screen (${name}) every control of Decks’ pages can be reached with a finger`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const hub = HubProcess.fresh(PORT);
+    await hub.start();
+    try {
+      const ctx = await browser.newContext({
+        viewport,
+        hasTouch: true,
+        isMobile: true,
+      });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => localStorage.setItem('ordo.myName', 'Maria'));
+      await page.goto(`${DECKS}/`);
+      await page.locator('input.pin').fill(EDIT_PIN);
+      await page.getByRole('button', { name: 'OK' }).tap();
+      const misses = await auditTargets(page, 'new deck', '.app.decks', []);
+      await page.getByRole('button', { name: /^Sermon/ }).tap();
+      await expect(page.getByLabel('Presentation title')).toBeVisible();
+      await page.getByRole('button', { name: 'Comments', exact: true }).tap();
+      await page.getByLabel('Comment on this slide').fill('Hello');
+      await page.locator('[data-comments]').getByRole('button', { name: 'Send' }).tap();
+      await expect(page.locator('.comment')).toHaveCount(1);
+      misses.push(...(await auditTargets(page, 'editor and comments', '.app.decks', [])));
+      // The top bar fits: its last control is inside the screen.
+      const bar = await page.getByRole('button', { name: 'Present', exact: true }).boundingBox();
+      expect(bar!.x + bar!.width).toBeLessThanOrEqual(viewport.width);
+      // The comments cover neither the top bar nor the slide.
+      const panel = (await page.locator('.comments-panel').boundingBox())!;
+      const sheet = (await page.locator('.canvasbox canvas').first().boundingBox())!;
+      expect(bar!.y + bar!.height).toBeLessThanOrEqual(panel.y);
+      expect(sheet.x + sheet.width <= panel.x + 1 || sheet.y + sheet.height <= panel.y + 1).toBe(true);
+      await page.getByRole('button', { name: 'Close comments' }).tap();
+      await page.getByRole('button', { name: 'More ▾' }).tap();
+      await page.getByRole('menuitem', { name: 'Share a link…' }).tap();
+      await page.getByRole('button', { name: 'Make a link' }).tap();
+      await expect(page.getByLabel('The link')).toBeVisible();
+      misses.push(...(await auditTargets(page, 'share', '[role=dialog]', [])));
+      const url = await page.getByLabel('The link').inputValue();
+      await page.goto(url);
+      await expect(page.getByAltText('Slide 1')).toBeVisible();
+      misses.push(...(await auditTargets(page, 'link page', '.shared', [])));
+      await page.goto(`${DECKS}/#/`);
+      await expect(page.locator('.deck-card')).toHaveCount(1);
+      misses.push(...(await auditTargets(page, 'home', '.app.decks', [])));
+      await page.getByRole('link', { name: 'Import' }).tap();
+      await expect(page.getByRole('heading', { name: 'Bring decks in' })).toBeVisible();
+      misses.push(...(await auditTargets(page, 'import', '.app.decks', [])));
+      expect(misses).toEqual([]);
+    } finally {
+      hub.kill();
+    }
+  });

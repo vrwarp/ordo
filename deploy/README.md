@@ -13,6 +13,7 @@ The apps run on separate origins under your DDNS name, written `<venue>.synology
 | `op.<venue>.synology.me`             | Operator app (also `hub.`) |
 | `out1.` … `out6.<venue>.synology.me` | Output windows             |
 | `stage.<venue>.synology.me`          | Stage display              |
+| `decks.<venue>.synology.me`          | Decks, for speakers        |
 
 1. DSM, Control Panel, External Access, DDNS: confirm the name and that `op.<venue>.synology.me` resolves
    from outside the LAN.
@@ -65,7 +66,7 @@ Never set `ORDO_DEV_PIN` in production.
 
 ## 4. DSM reverse proxy rules
 
-Control Panel, Login Portal, Advanced, Reverse Proxy. Create one rule per hostname: `op`, `hub`,
+Control Panel, Login Portal, Advanced, Reverse Proxy. Create one rule per hostname: `op`, `hub`, `decks`,
 `stage`, `out1` … `out6`.
 
 | Field                                  | Value                                                               |
@@ -105,7 +106,7 @@ The presentation PC must reach the hub when the WAN is down. Add one line to
 `C:\Windows\System32\drivers\etc\hosts` (open Notepad as administrator), using the NAS's LAN address:
 
 ```
-192.168.1.10  hub.<venue>.synology.me op.<venue>.synology.me stage.<venue>.synology.me out1.<venue>.synology.me out2.<venue>.synology.me out3.<venue>.synology.me out4.<venue>.synology.me out5.<venue>.synology.me out6.<venue>.synology.me
+192.168.1.10  hub.<venue>.synology.me op.<venue>.synology.me decks.<venue>.synology.me stage.<venue>.synology.me out1.<venue>.synology.me out2.<venue>.synology.me out3.<venue>.synology.me out4.<venue>.synology.me out5.<venue>.synology.me out6.<venue>.synology.me
 ```
 
 Check it with `ping op.<venue>.synology.me`, which must answer from the LAN address. DSM's reverse proxy

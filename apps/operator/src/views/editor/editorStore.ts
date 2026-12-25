@@ -13,10 +13,13 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { removeUnsaved, upsertUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { FILE_FORM_REFUSAL, fileFormGuard } from './fileForm.ts';
+import { heldBy, leaveSlide, touchSlide } from '../../state/slideLocks.ts';
+import { keepBoth } from './ops/keepBoth.ts';
 import { History } from './history.ts';
 import { type MergeConflict, prepareMerge, same, theirsOf } from './merge.ts';
 import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { getSlide } from './ops.ts';
+import { followLayouts } from './ops/layouts.ts';
 import { fixedBackground, type LockExempt, lockGuard, userLockOf } from './ops/userLock.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
@@ -535,28 +538,86 @@ export function chartGridOpen(s: EditorState = useEditor.getState()): string | u
 }
 
 /**
+ * How Decks saves (design/31 W4), set by its shell; in Booth nothing is set and saving is a button. `by`: this
+ * person's name, for the history and for a second version of a slide two people changed at once.
+ */
+export type AutoSave = { by: () => string; onSecond?: (second: { n: number; deleted: boolean }[]) => void };
+let autoSave: AutoSave | undefined;
+export function setAutoSave(a: AutoSave | undefined): void {
+  autoSave = a;
+}
+
+/** The query of a save: Decks' automatic ones say so and carry the person's name. */
+const saveQuery = () => (autoSave ? `?auto=1&by=${encodeURIComponent(autoSave.by())}` : '');
+
+/** The slides `next` changes that `prev` had, by id. */
+function changedSlides(prev: Presentation, next: Presentation): string[] {
+  if (prev.sections === next.sections) return [];
+  const was = new Map(prev.sections.flatMap((s) => s.slides).map((s) => [s.id, s]));
+  const out: string[] = [];
+  const kept = new Set<string>();
+  for (const s of next.sections.flatMap((x) => x.slides)) {
+    kept.add(s.id);
+    const w = was.get(s.id);
+    if (w && w !== s) out.push(s.id);
+  }
+  for (const id of was.keys()) if (!kept.has(id)) out.push(id);
+  return out;
+}
+
+/** Slide locks: an edit of the open slide takes it; one of a slide someone else holds is refused. */
+function locksAllow(
+  prev: Presentation,
+  next: Presentation,
+  slideId: string | undefined,
+  whole: boolean,
+): boolean {
+  const ids = changedSlides(prev, next);
+  if (!whole) {
+    const other = ids.map((id) => heldBy(id)).find(Boolean);
+    if (other) {
+      toast(`${other.name || 'Someone else'} is editing this slide.`, 'warn');
+      return false;
+    }
+  }
+  if (slideId && ids.includes(slideId) && !heldBy(slideId)) touchSlide(prev.id, slideId);
+  return true;
+}
+
+/**
  * How a `change()` is made: `key` coalesces rapid edits (typing, nudges); `lockExempt` (follow-up 0.17.0 item 2) is
  * what the lock guard passes it by: the Background controls (`'background'`), whole-slide operations (`'slide'`) and
- * deck-wide commands (`'deck'`); `tools` the switch the guard reads (OBJECT_LOCK_ON), an injected default.
+ * deck-wide commands (`'deck'`); `tools` the switch the guard reads (OBJECT_LOCK_ON), an injected default; `whole`
+ * (Decks): a change of the whole deck its maker was warned about, applied to slides others hold too.
  */
 export type ChangeOpts = {
   key?: string;
   lockExempt?: LockExempt;
   tools?: Pick<EditorTools018, 'objectLock'>;
+  whole?: boolean;
 };
 
 /**
  * Apply an edit to the draft and record undo. The second argument is the coalescing key (typing, nudges) or the
- * change's options (`ChangeOpts`).
+ * change's options (`ChangeOpts`); `whole` as `ChangeOpts.whole`.
  */
-export function change(fn: (p: Presentation) => Presentation, keyOrOpts?: string | ChangeOpts): void {
+export function change(
+  fn: (p: Presentation) => Presentation,
+  keyOrOpts?: string | ChangeOpts,
+  whole = false,
+): void {
   const opts: ChangeOpts = typeof keyOrOpts === 'string' ? { key: keyOrOpts } : (keyOrOpts ?? {});
   const key = opts.key;
+  const wholeDeck = whole || !!opts.whole;
   const s = useEditor.getState();
   if (!s.draft) return;
+  const made = fn(s.draft);
+  if (made === s.draft) return;
+  // An edited layout takes its slides with it, those others have open too.
+  const followed = followLayouts(s.draft, made);
+  if (!locksAllow(s.draft, followed, s.slideId, wholeDeck || followed !== made)) return;
   // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
-  const next = releaseFitHolds(s.draft, fn(s.draft));
-  if (next === s.draft) return;
+  const next = releaseFitHolds(s.draft, followed);
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
   const refusal = fileFormGuard(s.draft, next);
   if (refusal) {
@@ -673,6 +734,7 @@ function fixSelection(tools: SelectTools = tools018Of()): void {
 }
 
 export function selectSlide(slideId: string | undefined): void {
+  leaveSlide(slideId);
   useEditor.setState({
     ...NO_PREVIEW(useEditor.getState()),
     slideId,
@@ -802,7 +864,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
   try {
     let rev = s.base.rev;
     if (force) rev = (await api<Presentation>(`/presentations/${s.draft.id}`)).rev;
-    const saved = await api<Presentation>(`/presentations/${s.draft.id}`, {
+    const saved = await api<Presentation>(`/presentations/${s.draft.id}${saveQuery()}`, {
       method: 'PUT',
       json: { ...s.draft, rev },
     });
@@ -869,7 +931,8 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
       if (merged === 'same') return true;
       if (merged === 'merged') {
         const ok = await save(false, adopted, merges + 1);
-        if (ok && merges === 0) toast('Saved together with the changes someone else saved meanwhile.', 'ok');
+        if (ok && merges === 0 && !autoSave)
+          toast('Saved together with the changes someone else saved meanwhile.', 'ok');
         return ok;
       }
       if (useEditor.getState().id === s.id) {
@@ -923,7 +986,7 @@ export async function savePresentationById(
   try {
     let rev = sess.base.rev;
     if (force) rev = (await api<Presentation>(`/presentations/${id}`)).rev;
-    const saved = await api<Presentation>(`/presentations/${id}`, {
+    const saved = await api<Presentation>(`/presentations/${id}${saveQuery()}`, {
       method: 'PUT',
       json: { ...sess.draft, rev },
     });
@@ -956,7 +1019,11 @@ export async function savePresentationById(
         theirs.rev > sess.base.rev
       ) {
         const merge = prepareMerge(sess.base, theirs);
-        const r = merge(sess.draft, true);
+        const kept = autoSave
+          ? keepBoth(sess.base, sess.draft, theirs, autoSave.by() || 'Someone')
+          : undefined;
+        const r = kept ? { merged: kept.p, conflicts: [] } : merge(sess.draft, true);
+        if (kept?.second.length) autoSave?.onSecond?.(kept.second);
         if (r.merged) {
           const nothingLeft = same(content(r.merged), content(theirs));
           sess.history.rebase((snapshot) => merge(snapshot).merged);
@@ -972,7 +1039,7 @@ export async function savePresentationById(
           sess.dirty = true;
           syncRegistryForSession(sess, id);
           const ok = await savePresentationById(id, false, adopted, merges + 1);
-          if (ok && merges === 0)
+          if (ok && merges === 0 && !autoSave)
             toast('Saved together with the changes someone else saved meanwhile.', 'ok');
           return ok;
         }
@@ -1028,6 +1095,14 @@ async function adoptParkedJobSaves(sess: PresentationSession): Promise<'adopted'
   return 'adopted';
 }
 
+/** Save deck `id` now if it has unsaved changes (Decks: leaving it, or its slide taken over). */
+export async function flushDeck(id: string): Promise<void> {
+  if (!autoSave) return;
+  const cur = useEditor.getState();
+  const dirty = cur.id === id ? cur.dirty && !cur.saving : sessions.get(id)?.dirty;
+  if (dirty) await savePresentationById(id);
+}
+
 /** Discard unsaved changes for presentation `id` (active or parked). */
 export async function discardPresentationById(id: string): Promise<void> {
   sessions.delete(id);
@@ -1045,8 +1120,8 @@ export async function discardPresentationById(id: string): Promise<void> {
  * left to save). The conflicts when it cannot merge; undefined when there is nothing to merge with, or the
  * editor moved on since the save began (`start`).
  */
-function mergeTheirs(
-  start: EditorState,
+export function mergeTheirs(
+  start: Pick<EditorState, 'id' | 'base'>,
   theirs: Presentation | undefined,
 ): 'merged' | 'same' | MergeConflict[] | undefined {
   const cur = useEditor.getState();
@@ -1055,8 +1130,11 @@ function mergeTheirs(
     return undefined;
   if (theirs.id !== base.id || theirs.rev <= base.rev) return undefined;
   const merge = prepareMerge(base, theirs);
-  const r = merge(draft, true);
+  // Decks asks nothing: a slide both changed is kept twice (keepBoth).
+  const kept = autoSave ? keepBoth(base, draft, theirs, autoSave.by() || 'Someone') : undefined;
+  const r = kept ? { merged: kept.p, conflicts: [] as [] } : merge(draft, true);
   if (!r.merged) return r.conflicts;
+  if (kept?.second.length) autoSave?.onSecond?.(kept.second);
   const nothingLeft = same(content(r.merged), content(theirs));
   history.rebase((snapshot) => merge(snapshot).merged);
   useEditor.setState({

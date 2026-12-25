@@ -39,6 +39,7 @@ import {
   type PictureShape,
   type PictureSource,
   type PictureTarget,
+  isVectorPicture,
   paintPicture,
   paintShapedPicture,
   pictureFit,
@@ -47,7 +48,9 @@ import {
   pictureTarget,
   preparedKey,
   roundCornerMask,
+  sourceSize,
 } from './picture.ts';
+import { adjustedSource } from './picture-adjust.ts';
 import { EFFECT_MAX_PIXELS } from './effects.ts';
 import { drawPictureEffected } from './picture-effects.ts';
 import { GEOM_CLIP_RULE, geomFillPath2D } from './geom/draw.ts';
@@ -442,6 +445,10 @@ export function drawImageFit(
   opacity = num(opacity, 0, 1, 1);
   const prepared = !!target && preparedKey(img) === target.key;
   const shaped = shape ? pictureShape(shape) : undefined;
+  if (shaped?.adjust && !prepared && !isVectorPicture(img)) {
+    const [w, h] = sourceSize(img);
+    img = adjustedSource(img, w, h, shaped.adjust);
+  }
   if (shaped && hasPictureEffects(shaped)) {
     const b = clampBox(box);
     const s = num(scale, 0.01, 8, 1);

@@ -1,6 +1,7 @@
 import type { Presentation } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useState } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { JobProgress } from '../../components/JobProgress.tsx';
 import {
   approximatedSlides,
@@ -131,6 +132,21 @@ export function PptxImportCardView(props: {
   );
 }
 
+/** The fonts to add; in Decks folded into one line, as whoever imports a deck there seldom looks after the fonts. */
+function CardFonts({ families }: { families: readonly string[] }) {
+  const { decks } = useAppMode();
+  if (!decks || !families.length) return <ImportMissingFonts families={families} />;
+  return (
+    <details data-fonts-folded>
+      <summary>
+        {plural(families.length, 'font')} not in ordo:{' '}
+        {families.length === 1 ? 'a close one is' : 'close ones are'} used
+      </summary>
+      <ImportMissingFonts families={families} plain={(family) => family} />
+    </details>
+  );
+}
+
 /** The import's result: per-class counts, compact slides, LibreOffice work, fonts and approximations. */
 function NativeSummary(props: {
   result: NativeImportResult;
@@ -231,7 +247,7 @@ function NativeSummary(props: {
           {lo.detail && <div className="small">{lo.detail}</div>}
         </div>
       )}
-      <ImportMissingFonts families={r.missingFonts} />
+      <CardFonts families={r.missingFonts} />
       {approx.slides.length > 0 && (
         <details data-approximated>
           <summary>Approximated on {plural(approx.slides.length + approx.more, 'slide')}</summary>

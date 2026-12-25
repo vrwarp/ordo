@@ -58,6 +58,7 @@ function song(s: Slide = slide()): Presentation {
     rev: 1,
     title: 'Amazing Grace',
     kind: 'song',
+    meta: {},
     sections: [{ id: 'v1', label: 'Verse 1', short: 'V1', slides: [s, { id: 's2', objects: [] } as Slide] }],
     arrangements: [],
   } as unknown as Presentation;

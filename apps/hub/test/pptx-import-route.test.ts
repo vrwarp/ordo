@@ -552,6 +552,11 @@ describe('documentImportForm', () => {
       transitionSounds: false,
     });
     expect(documentImportForm({ extendBackgrounds: '' }).options).toEqual({});
+    expect(documentImportForm({ folderId: 'f1', aside: '1' }).into).toEqual({
+      folderId: 'f1',
+      archived: true,
+    });
+    expect(documentImportForm({ folderId: '', aside: '0' }).into).toBeUndefined();
   });
 
   it('refuses what it does not know with a 400', () => {

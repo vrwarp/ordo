@@ -10,7 +10,17 @@ import {
   rgbaCss,
 } from '@ordo/domain';
 
-import { CLAMP, clampBox, clampCrop, clampGeom, clampReflection, clampShadow, num } from './clamp.ts';
+import { type PictureAdjust, adjustPixels } from './picture-adjust.ts';
+import {
+  CLAMP,
+  clampAdjust,
+  clampBox,
+  clampCrop,
+  clampGeom,
+  clampReflection,
+  clampShadow,
+  num,
+} from './clamp.ts';
 import type { Ctx2D } from './ctx.ts';
 import { digest } from './digest.ts';
 import {
@@ -225,6 +235,8 @@ export type PictureShape = {
   flipV?: boolean;
   shadow?: Shadow;
   softEdge?: number;
+  /** Brightness and contrast (`ImageObject.adjust`), part of its prepared pixels. */
+  adjust?: PictureAdjust;
   /** B5 Part B (`PICTURE_FX_ON`): a shadow cast inside the picture's silhouette, part of its prepared pixels. */
   innerShadow?: Shadow;
   /** B5 Part B (`PICTURE_FX_ON`): a mirror copy below the box, a layer under the picture (`picture-effects.ts`). */
@@ -299,7 +311,8 @@ export function pictureShape(o: PictureShape, fx: boolean = PICTURE_FX_ON): Pict
   const innerShadow =
     fx && o.innerShadow && typeof o.innerShadow === 'object' ? clampShadow(o.innerShadow) : undefined;
   const reflection = fx && o.reflection !== undefined ? clampReflection(o.reflection) : undefined;
-  if (!mask && !flipH && !flipV && !shadow && !(softEdge > 0) && !innerShadow && !reflection)
+  const adjust = clampAdjust(o.adjust);
+  if (!adjust && !mask && !flipH && !flipV && !shadow && !(softEdge > 0) && !innerShadow && !reflection)
     return undefined;
   const out: PictureShape = {};
   if (mask) out.mask = mask;
@@ -309,6 +322,7 @@ export function pictureShape(o: PictureShape, fx: boolean = PICTURE_FX_ON): Pict
   if (softEdge > 0) out.softEdge = softEdge;
   if (innerShadow) out.innerShadow = innerShadow;
   if (reflection) out.reflection = reflection;
+  if (adjust) out.adjust = adjust;
   return out;
 }
 
@@ -463,12 +477,14 @@ export function pictureTarget(
   const out = targetExtensions.length ? extended(o, t) : t;
   // The effects after the extensions: an inner shadow is cast inside what they made (`INNER_SHADOW_STEP`), then a
   // soft edge feathers it all (`SOFT_EDGE_STEP`). A reflection is no part of the target: a layer under it.
-  if (!out || !(softEdge > 0 || inner)) return out;
+  const adjust = effected?.adjust;
+  if (!out || !(softEdge > 0 || inner || adjust)) return out;
   return {
     ...out,
-    key: `${out.key}${inner ? ` i${digest(JSON.stringify(inner))}` : ''}${softEdge > 0 ? ` e${softEdge}` : ''}`,
+    key: `${out.key}${adjust ? ` a${adjust.brightness} ${adjust.contrast}` : ''}${inner ? ` i${digest(JSON.stringify(inner))}` : ''}${softEdge > 0 ? ` e${softEdge}` : ''}`,
     shape: {
       ...(out.shape ?? { w: box.w, h: box.h }),
+      ...(adjust ? { adjust } : {}),
       ...(inner ? { innerShadow: inner } : {}),
       ...(softEdge > 0 ? { softEdge } : {}),
     },
@@ -559,6 +575,19 @@ function softEdgeBands(
   c.restore();
   return mask ? (into) => multiplySoftMask(into as OffscreenCanvasRenderingContext2D, mask) : undefined;
 }
+
+/** A prepared picture's brightness and contrast (`picture-adjust.ts`), before its effects; whole rows a band. */
+export const ADJUST_STEP: PicturePostStep = {
+  name: 'adjust',
+  applies: (t) => !!t.shape?.adjust,
+  run(ctx, t) {
+    if (t.shape?.adjust) adjustPixels(ctx, t.w, 0, t.h, t.shape.adjust);
+  },
+  bands: (_ctx, t) => {
+    const a = t.shape?.adjust;
+    return a ? (into, y, rows) => adjustPixels(into, t.w, y, rows, a) : undefined;
+  },
+};
 
 /**
  * A prepared picture's inner shadow (B5 Part B, `ImageObject.innerShadow`, PowerPoint's `a:innerShdw`): the
@@ -887,6 +916,7 @@ export function* preparePictureSteps(
   // Post steps (none registered by default), then the soft edge, over the finished pixels: in a step of their
   // own, or for a target drawn in bands each in steps of its own (one band a step where it has bands).
   const post = postSteps.length ? postSteps.filter((p) => p.applies(t)) : [];
+  if (ADJUST_STEP.applies(t)) post.push(ADJUST_STEP);
   if (INNER_SHADOW_STEP.applies(t)) post.push(INNER_SHADOW_STEP);
   if (SOFT_EDGE_STEP.applies(t)) post.push(SOFT_EDGE_STEP);
   if (post.length && rows >= t.h) {

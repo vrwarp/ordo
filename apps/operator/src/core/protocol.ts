@@ -25,6 +25,8 @@ export type CallName =
   | 'clear'
   | 'goLive'
   | 'endService'
+  | 'startShow'
+  | 'endShow'
   | 'sendMessage'
   | 'dismissMessage'
   | 'lowerThird'

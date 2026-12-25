@@ -41,18 +41,20 @@ export { type ContrastMode, contrastChoice } from './TextControls.tsx';
 
 /** The multi-selection bar's Align menu: where, what it says, its accessible name. */
 const ALIGN_ITEMS: readonly [AlignTo, string, string][] = [
-  ['left', '⇤ Align left', 'Align left'],
-  ['cx', '⇹ Center horizontally', 'Center horizontally'],
-  ['right', '⇥ Align right', 'Align right'],
-  ['top', '⤒ Align top', 'Align top'],
-  ['cy', '⇳ Center vertically', 'Center vertically'],
-  ['bottom', '⤓ Align bottom', 'Align bottom'],
+  ['left', 'Align left', 'Align left'],
+  ['cx', 'Center horizontally', 'Center horizontally'],
+  ['right', 'Align right', 'Align right'],
+  ['top', 'Align top', 'Align top'],
+  ['cy', 'Center vertically', 'Center vertically'],
+  ['bottom', 'Align bottom', 'Align bottom'],
 ];
 
 export interface FloatingContextBarProps {
   readOnly: boolean;
   drawerOpen: boolean;
   onToggleDrawer: () => void;
+  /** In Decks' toolbar: arranging, duplicating and deleting are in its menus. */
+  docked?: boolean;
 }
 
 /**
@@ -64,7 +66,12 @@ export interface FloatingContextBarProps {
  * below (`BUILTIN_BARS`), the M9 tracks' (`OBJECT_BARS`) and any registered one, first by order among those
  * that apply to the primary object; every bar ends with the same tail actions.
  */
-export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: FloatingContextBarProps) {
+export function FloatingContextBar({
+  readOnly,
+  drawerOpen,
+  onToggleDrawer,
+  docked,
+}: FloatingContextBarProps) {
   const draft = useEditor((s) => s.draft);
   const slideId = useEditor((s) => s.slideId);
   const objectId = useEditor((s) => s.objectId);
@@ -119,10 +126,10 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
       label="Layer"
       disabled={readOnly}
       items={[
-        { label: '⤒ Bring to front', name: 'Front', onSelect: () => reorderSelection('front') },
+        { label: 'Bring to front', name: 'Front', onSelect: () => reorderSelection('front') },
         { label: '↑ Bring forward', name: 'Forward', onSelect: () => reorderSelection('forward') },
         { label: '↓ Send backward', name: 'Backward', onSelect: () => reorderSelection('backward') },
-        { label: '⤓ Send to back', name: 'Back', onSelect: () => reorderSelection('back') },
+        { label: 'Send to back', name: 'Back', onSelect: () => reorderSelection('back') },
       ]}
     />
   );
@@ -131,7 +138,20 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
   // Ungroup whenever a selected object carries a group number).
   const groupCmd = tools.groupCmd && slide ? groupCommandFor(slide.objects, objectIds) : undefined;
   const ungroupShown = tools.groupCmd ? groupCmd === 'ungroup' || groupCmd === 'takeOut' : grouped;
-  const tailActions = (
+  const tailActions = docked ? (
+    <>
+      <span className="ed-fbar-sep" />
+      <button
+        type="button"
+        className={`small ghost${drawerOpen ? ' on' : ''}`}
+        aria-expanded={drawerOpen}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onToggleDrawer}
+      >
+        Format options
+      </button>
+    </>
+  ) : (
     <>
       <span className="ed-fbar-sep" />
       {!readOnly && groupCmd === 'group' && (

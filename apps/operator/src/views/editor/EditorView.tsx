@@ -1,4 +1,4 @@
-import { SVG_HEAD_BYTES, type SlideObject } from '@ordo/domain';
+import { dressing, SVG_HEAD_BYTES, slideNumber, type SlideObject } from '@ordo/domain';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FindReplaceDialog } from './FindReplaceDialog.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -7,6 +7,16 @@ import { DeckSwatchesSource, deckColorCounts, type SwatchSource } from '../../co
 import { Icon } from '../../components/Icons.tsx';
 import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
+import { useAppMode } from '../../components/appMode.ts';
+import { BibleDialog } from './BibleDialog.tsx';
+import { DecksHeader } from './DecksHeader.tsx';
+import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
+import { insertSlides } from './fileSlides.ts';
+import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
+import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
+import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
+import { heldBy, useLocks } from '../../state/slideLocks.ts';
+import { useLive } from '../../state/live.ts';
 import { useCoarsePointer, useMedia } from '../../components/pointer.ts';
 import { useLockedIds, useMediaLookup } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
@@ -61,7 +71,7 @@ import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
 import { buildCanvasContextMenu } from './editorContextMenu.ts';
 import { choiceDialog } from '../../components/Confirm.tsx';
-import { canEditorClipboard, historyKey, keyPlace, slideNavKey, stepSlide } from './editorKeys.ts';
+import { canEditorClipboard, historyKey, keyPlace, slideNavKey, stepSlide, keyLetter } from './editorKeys.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import { LookPreviews, SingleLookStagePreview } from './LookPreviews.tsx';
 import { addVideo, newVideo, replaceVideo } from './mediaOps.ts';
@@ -92,6 +102,7 @@ import { navigate } from '../../useRoute.ts';
 import { ObjectPanel } from './ObjectPanel.tsx';
 import { getSlide, newImage, newShape, newText, themeOf, updateObject, type ZOrder } from './ops.ts';
 import { hasGroup, htmlToRichText, newTable, parseTableClipboard, pasteRichText } from './ops/index.ts';
+import { CommentsButton, CommentsPanel } from './CommentsPanel.tsx';
 import { SpeakerNotesDock } from './SpeakerNotesDock.tsx';
 
 const DeckNotesEditor = lazy(() => import('./DeckNotesEditor.tsx'));
@@ -102,6 +113,14 @@ import { RevisionsDialog } from './RevisionsDialog.tsx';
 import { SlideCanvas } from './SlideCanvas.tsx';
 import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
+import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
+import { deckKey } from './deckKeys.ts';
+import { deckTheme } from './deckTheme.ts';
+import type { DeckTool } from './DecksHeader.tsx';
+import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
+import { openLayout } from './ops/layouts.ts';
+import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, useSlidePicks } from './slidePicks.ts';
+import { insertCharacters, putCaret, stopPaint, usePaint } from './textCommands.ts';
 import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
@@ -155,6 +174,9 @@ function focusTextEditor(): void {
   else
     setTimeout(() => (document.getElementById('ordo-text-editor') as HTMLTextAreaElement | null)?.focus(), 0);
 }
+
+/** What Decks' toolbar inserts; the rest is in its Insert menu. */
+const DECKS_ISLAND: readonly InsertKindId[] = ['text', 'image', 'shape', 'line'];
 
 const LOOKS_OPEN_KEY = 'ordo.editor.looksOpen';
 function storedLooksOpen(): boolean | null {
@@ -228,6 +250,8 @@ export function EditorView({
     [injectedKey],
   );
   const ed = useEditor();
+  // Decks (design/31 W3): what only a service needs is left out, and Present is here.
+  const app = useAppMode();
   // 0.18 ET5: a phone or a narrow window shows the chart data as a bottom sheet.
   const phoneSheet = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
   // ed1 EO-7 (EDITOR_FIXES_ON): the audit's CSS fixes are scoped under this root attribute (off: 0.15.0's CSS).
@@ -320,6 +344,11 @@ export function EditorView({
       gone = true;
     };
   }, [libRev, baseRev, ed.saving]);
+  const presentRef = useRef<((fromHere: boolean) => void) | undefined>(undefined);
+  presentRef.current = app.present
+    ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
+    : undefined;
+  const hubConnected = useLive((s) => s.hubConnected);
   const [step, setStep] = useState<(typeof STEPS)[number]>(10);
   // Look previews: open by default on a touch device in landscape, collapsed in narrow portrait and on
   // the desktop (where the slide canvas keeps its full height until someone opens them).
@@ -358,7 +387,38 @@ export function EditorView({
     () => (p ? p.sections.some((sec) => sec.slides.some((sl) => Boolean(sl.notes?.trim()))) : false),
     [p],
   );
-  const readOnly = locked.has(id);
+  /** The whole deck is locked (the live service). */
+  const deckLocked = locked.has(id);
+  // Someone else edits the open slide (design/31 W4), or their last words are still on the way: it is only looked at.
+  const lockState = useLocks();
+  const slideHeld =
+    ed.id === id &&
+    (!!heldBy(ed.slideId, lockState) || (lockState.settling && lockState.holds === ed.slideId));
+  const readOnly = deckLocked || slideHeld;
+  useDeckLocks(id, ed.id === id && !deckLocked);
+  useDeckSaving(id, app.decks, deckLocked);
+  const [comments, setComments] = useState(false);
+  // All the slides side by side in place of the canvas.
+  const [grid, setGrid] = useState(false);
+  const deckKeys = useRef<{ grid: boolean; layouts: boolean } | undefined>(undefined);
+  // Whether the slide list was the last thing pressed: Delete, Ctrl+A and Ctrl+D are then about slides.
+  const inSlides = useRef(false);
+  useEffect(() => {
+    if (!app.decks) return;
+    const press = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (!el?.closest?.('.gs-menus, .ctx-menu, [role="menu"], [role="dialog"]'))
+        inSlides.current = !!el?.closest?.('.ed-slide-card');
+    };
+    window.addEventListener('pointerdown', press, true);
+    return () => {
+      window.removeEventListener('pointerdown', press, true);
+      stopPaint();
+      useSlidePicks.setState({ ids: [] });
+    };
+  }, [app.decks]);
+  const [deckTool, setDeckTool] = useState<DeckTool | undefined>();
+  const [finderDrop, setFinderDrop] = useState<readonly File[]>();
   // The lock as it is now, for what finishes later (a pasted picture's upload).
   const readOnlyNow = useRef(readOnly);
   readOnlyNow.current = readOnly;
@@ -409,8 +469,49 @@ export function EditorView({
   }, [tools]);
   const slide = p ? getSlide(p, ed.slideId) : undefined;
   const obj = slide?.objects.find((o) => o.id === ed.objectId);
+  // The deck's layouts are open: one of them is on the canvas (design/31 W13).
+  const layout = app.decks ? openLayout(p, slide?.id) : undefined;
+  deckKeys.current = app.decks && !coarse ? { grid, layouts: !!layout } : undefined;
+  const beforeLayouts = useRef<string | undefined>(undefined);
+  if (slide && !layout) beforeLayouts.current = slide.id;
+  // Undone, or deleted by someone else: a slide that is there opens.
+  const firstSlide = p?.sections.flatMap((s) => s.slides)[0]?.id;
+  const gone = app.decks && !!ed.slideId && !slide;
+  useEffect(() => {
+    if (gone) selectSlide(beforeLayouts.current === ed.slideId ? firstSlide : beforeLayouts.current);
+  }, [gone, firstSlide, ed.slideId]);
+  const dressed = useMemo(() => {
+    if (!app.decks || !p || !slide) return undefined;
+    return layout ? layoutArtOf(p, layout) : dressing(p, slide, slideNumber(p, slide.id));
+  }, [app.decks, p, slide, layout]);
   // An imported deck PowerPoint plays as a loop (`importReport` `loop`): its line on the stage.
   const loopDeck = p?.kind === 'loop' && p.source?.kind === 'pptx';
+
+  /** What was copied in Google Slides (Decks): its slides after the open one, its boxes on it. True when it was that. */
+  const pasteGoogle = useRef((_d: ClipboardReadable | null, _keys: boolean): boolean => false);
+  pasteGoogle.current = (d, keys) => {
+    const read = app.googleSlides;
+    const st = useEditor.getState();
+    if (!read || !st.draft || !st.slideId) return false;
+    if (googleLeftNothing(d)) {
+      toast(googleHint(d, keys), 'warn', 15_000);
+      return true;
+    }
+    const copy = googleCopy(d);
+    // In a text box, boxes give their words as any text does.
+    if (!copy || (copy.kind === 'boxes' && st.inlineEditingId)) return false;
+    if (copy.kind === 'slides' && layout) {
+      toast('Close the layouts first, then paste the slides.', 'warn');
+      return true;
+    }
+    if (copy.kind === 'slides') stopInlineEditing();
+    void insertSlides(
+      [{ name: 'Google Slides', read: (tell) => read(copy, tell), boxes: copy.kind === 'boxes' }],
+      st.slideId,
+      () => !readOnlyNow.current,
+    );
+    return true;
+  };
 
   const pasteClipboardPayload = useCallback(
     (
@@ -488,7 +589,8 @@ export function EditorView({
       // 5. Tabular spreadsheet data pasted onto the slide -> create a new Table.
       const html = data?.getData('text/html') ?? '';
       const plain = data?.getData('text/plain') ?? '';
-      const curTheme = themeOf(st.draft, useLibrary.getState().data.themes);
+      const booth = themeOf(st.draft, useLibrary.getState().data.themes);
+      const curTheme = deckKeys.current ? deckTheme(booth, st.draft, currentSlide()) : booth;
       if (!plainOnly) {
         const pastedMatrix = parseTableClipboard(html, plain);
         if (pastedMatrix) {
@@ -526,15 +628,31 @@ export function EditorView({
       // Where the focus is decides which shortcuts apply (editorKeys.ts): a dialog keeps every key, a field
       // its own keys, a button Enter, Space, the arrows and Delete; the slide canvas gets them all.
       const place = keyPlace(e.target);
+      // F5 presents, Shift+F5 from this slide (design/31 W5).
+      if (e.key === 'F5' && !ctrl && presentRef.current && place !== 'dialog') {
+        e.preventDefault();
+        presentRef.current(e.shiftKey);
+        return;
+      }
       if (ctrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (!readOnly && place !== 'dialog') void save();
         return;
       }
-      if (e.altKey && !ctrl && e.code === 'KeyN' && place !== 'dialog') {
+      if (e.altKey && !ctrl && keyLetter(e) === 'n' && place !== 'dialog') {
         e.preventDefault();
         setNotesDockOpen((prev) => (prev === null ? !notesDockShownRef.current : !prev));
         return;
+      }
+      const mine = deckKeys.current;
+      const typing = (e.target as Element | null)?.id === 'ordo-text-editor';
+      if (mine && place !== 'dialog' && (place !== 'field' || typing) && !studioRef.current) {
+        const tool = deckKey(e, mine.layouts, readOnly);
+        if (tool) {
+          e.preventDefault();
+          if (tool !== 'done') setDeckTool(tool);
+          return;
+        }
       }
       if (place === 'field' || place === 'dialog') return;
       // Escape closes an open Find & replace card first (one Escape, one thing), even when the focus left it.
@@ -572,8 +690,43 @@ export function EditorView({
 
       // When nothing has focus (no object is selected on the canvas, and focus is not in a field or dialog),
       // Up/Down arrows and PageUp/PageDown navigate to the previous / next slide.
+      if (mine && !o && !st.inlineEditingId && !studio) {
+        const all = ctrl && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
+        if (all === 'a' && (inSlides.current || mine.grid) && !mine.layouts) {
+          e.preventDefault();
+          pickAllSlides();
+          return;
+        }
+        if (!readOnly && !mine.layouts && (inSlides.current || mine.grid)) {
+          const del = !ctrl && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace');
+          if (del || all === 'd') {
+            e.preventDefault();
+            (del ? deleteSlides : duplicateSlides)(pickedSlides());
+            return;
+          }
+        }
+        if (mine.grid && (e.key === 'Enter' || e.key === 'Escape') && place === 'canvas') {
+          e.preventDefault();
+          setGrid(false);
+          return;
+        }
+        // The layouts are a list of their own.
+        const by = slideNavKey(e);
+        if (mine.layouts && by !== 0 && st.draft?.meta.layouts) {
+          e.preventDefault();
+          const ids = st.draft.meta.layouts.map((l) => l.slide.id);
+          const next = stepSlide(ids, st.slideId, by);
+          if (next) selectSlide(next);
+          return;
+        }
+      }
       if (!o && (studio || !st.inlineEditingId) && st.draft) {
-        const delta = slideNavKey(e);
+        const delta =
+          mine?.grid && !ctrl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+            ? e.key === 'ArrowLeft'
+              ? -1
+              : 1
+            : slideNavKey(e);
         if (delta !== 0) {
           const allSlides = st.draft.sections.flatMap((sec) => sec.slides);
           const nextId = stepSlide(
@@ -602,7 +755,7 @@ export function EditorView({
             copyTableCellSelection();
           } else if (o) {
             copySelection();
-          } else if (st.slideId) {
+          } else if (st.slideId && !mine?.layouts) {
             copySlideSelection();
           }
           return;
@@ -612,7 +765,7 @@ export function EditorView({
             cutTableCellSelection();
           } else if (o) {
             cutSelection();
-          } else if (st.slideId) {
+          } else if (st.slideId && !mine?.layouts) {
             cutSlideSelection();
           }
           return;
@@ -680,6 +833,10 @@ export function EditorView({
         startInlineEditing(o.id);
       }
       if (e.key === 'Escape') {
+        if (usePaint.getState().paint) {
+          stopPaint();
+          return;
+        }
         stopInlineEditing();
         // 0.18 ES3 (`GROUP_INSIDE_ON`): a member selected alone goes up to its group first.
         const cur = currentSlide();
@@ -777,6 +934,10 @@ export function EditorView({
       // Nothing is pasted onto the hidden canvas (a picture, objects or a new text box) or into its box or cell.
       if (studioRef.current) return;
       const plainOnly = consumePlainPaste();
+      if (!plainOnly && pasteGoogle.current(e.clipboardData, true)) {
+        e.preventDefault();
+        return;
+      }
       const items = [...(e.clipboardData?.items ?? [])];
       const imgItem = items.find((it) => it.kind === 'file' && it.type.startsWith('image/'));
       const rawFile =
@@ -814,14 +975,67 @@ export function EditorView({
             type === 'text/html' ? sys.html : type === 'text/plain' ? sys.plain : '',
         }
       : null;
+    if (!plainOnly && pasteGoogle.current(readable, false)) return;
     if (!pasteClipboardPayload(readable, sys?.imageFile ?? null, plainOnly) && !sys) {
       toast('Use Ctrl+V (⌘V on Mac) to paste from another app.', 'warn');
     }
   };
 
+  /**
+   * Files dropped on the editor (Decks): pictures go on the open slide, around the place they were dropped at; the
+   * slides of a PowerPoint, PDF or deck file come in after the open slide, or after the one they were dropped on.
+   */
+  const dropFiles = async (files: File[], at: { x: number; y: number }, onto?: string) => {
+    if (deckTool === 'find') {
+      setFinderDrop(files);
+      return;
+    }
+    const { decks, documents, pictures, other } = sortFiles(files);
+    const slides = [...documents, ...decks];
+    const { slidesFrom } = app;
+    if (readOnlyNow.current) {
+      toast('This deck is locked, so nothing can be added to it now.', 'warn');
+      return;
+    }
+    if (other.length)
+      toast(
+        `${other.map((f) => f.name).join(', ')}: drop pictures, or PowerPoint, PDF or deck files. Videos: Insert → Video.`,
+        'warn',
+        8000,
+      );
+    if (slides.length) {
+      if (layout) toast('Close the layouts first, then drop the slides.', 'warn');
+      else if (slidesFrom)
+        void insertSlides(
+          slides.map((f) => ({ name: f.name, read: (tell) => slidesFrom(f, tell) })),
+          onto ?? useEditor.getState().slideId,
+          () => !readOnlyNow.current,
+        );
+    }
+    const sl = currentSlide();
+    if (!sl || !pictures.length) return;
+    const done = await uploadFiles(pictures);
+    for (const [i, m] of done.entries()) {
+      const file = pictures.find((f) => f.name === m.name || f.name.replace(/\.[^.]+$/, '') === m.name);
+      const declared = await svgDeclared(m, async () => (file ? file.slice(0, SVG_HEAD_BYTES).text() : ''));
+      const box = insertBox(m, declared);
+      const put = (v: number, size: number, max: number) =>
+        Math.round(Math.min(Math.max(0, max - size), Math.max(0, v - size / 2 + i * 40)));
+      if (readOnlyNow.current) return;
+      addToSlide(sl.id, newImage(m.id, { ...box, x: put(at.x, box.w, 1920), y: put(at.y, box.h, 1080) }));
+    }
+  };
+
+  const dropping = useFileDrop((files, e) => {
+    const card = (e.target as Element | null)?.closest?.('[data-slide-id]');
+    void dropFiles(files, { x: 960, y: 540 }, card?.getAttribute('data-slide-id') ?? undefined);
+  }, app.decks);
+
   const onBackToLibraryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (!ed.dirty || !p) return;
+    // Decks saves by itself: leaving saves what is left (useDeckSaving).
+    if (app.decks) return;
     e.preventDefault();
     void (async () => {
       const choice = await choiceDialog<'save' | 'discard' | 'keep' | 'cancel'>({
@@ -864,8 +1078,18 @@ export function EditorView({
       </div>
     );
   if (!p) return <div className="center muted">Loading…</div>;
-  const theme = themeOf(p, themes);
+  const theme = app.decks ? deckTheme(themeOf(p, themes), p, slide) : themeOf(p, themes);
+  const saveWord = ed.saving
+    ? 'Saving…'
+    : ed.dirty
+      ? app.decks
+        ? hubConnected
+          ? 'Saving…'
+          : 'Offline: not saved yet'
+        : 'Save'
+      : 'Saved';
   const changedElsewhere =
+    !app.decks &&
     !!libP &&
     !!ed.base &&
     libP.rev > ed.base.rev &&
@@ -1017,13 +1241,20 @@ export function EditorView({
 
   const showProps = coarse || drawerOpen;
   const effectiveNotesDockOpen =
-    notesDockOpen !== null ? notesDockOpen : deckHasNotes && !showProps && !coarse && tallViewport;
+    notesDockOpen !== null
+      ? notesDockOpen
+      : app.decks
+        ? !coarse && tallViewport
+        : deckHasNotes && !showProps && !coarse && tallViewport;
   notesDockShownRef.current = effectiveNotesDockOpen;
+  /** Decks on a computer: the layout people know from Google Slides (DecksHeader). */
+  const plainDecks = app.decks && !coarse;
+  const showGrid = plainDecks && grid && !layout;
   const stageLookId = shownLooks.find((l) => l.kind === 'stage')?.id;
 
   const page = (
     <div
-      className={`editor ${focusMode ? 'focus-mode' : ''} ${!coarse ? (drawerOpen ? 'drawer-open' : 'canvas-first') : ''}`}
+      className={`editor ${plainDecks ? 'gs ' : ''}${showGrid ? 'grid-mode ' : ''}${focusMode ? 'focus-mode' : ''} ${!coarse ? (drawerOpen ? 'drawer-open' : 'canvas-first') : ''}`}
       ref={root}
     >
       {tools.insert && (
@@ -1063,7 +1294,7 @@ export function EditorView({
           docked={tools.chartDock}
         />
       )}
-      {tools.insert && stageNote > 0 && (
+      {tools.insert && stageNote > 0 && !app.decks && (
         <div className="ed-stage-note" role="status">
           Stage and lower third will now show this text.
         </div>
@@ -1071,9 +1302,20 @@ export function EditorView({
       {coarse ? (
         <div className="toolbar ed-toolbar-touch">
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            ← Library
+            {app.decks ? '← Decks' : '← Library'}
           </a>
-          <b className="ellipsis ed-title">{p.title}</b>
+          {app.decks ? (
+            <input
+              aria-label="Presentation title"
+              className="ed-title"
+              value={p.title}
+              disabled={deckLocked}
+              onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
+            />
+          ) : (
+            <b className="ellipsis ed-title">{p.title}</b>
+          )}
+          {app.decks && <PeopleHere />}
           {p.kind === 'song' && (
             <div
               className="row"
@@ -1105,13 +1347,13 @@ export function EditorView({
           )}
           <button
             type="button"
-            className={ed.dirty || ed.saving ? 'primary' : 'ed-saved-pill'}
-            aria-label={ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
-            disabled={readOnly || !ed.dirty || ed.saving}
+            className={!app.decks && (ed.dirty || ed.saving) ? 'primary' : 'ed-saved-pill'}
+            aria-label={saveWord}
+            disabled={deckLocked || !ed.dirty || ed.saving}
             onClick={() => void save()}
             title="Ctrl+S"
           >
-            {ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
+            {saveWord}
           </button>
           <button
             type="button"
@@ -1187,13 +1429,92 @@ export function EditorView({
             ]}
           />
           <span className="spacer" />
-          <button type="button" onClick={() => setFinding((v) => !v)} title="Find and replace (Ctrl+F)">
-            Find…
-          </button>
-          <button type="button" onClick={() => setRevisions(true)}>
-            History
-          </button>
+          {app.decks ? (
+            <>
+              <CommentsButton deckId={p.id} open={comments} onClick={() => setComments((v) => !v)} />
+              <Menu
+                label="More"
+                align="right"
+                items={[
+                  { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
+                  ...(app.downloads?.(p.id) ?? []),
+                  { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
+                  { label: 'History', onSelect: () => setRevisions(true) },
+                ]}
+              />
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={() => setFinding((v) => !v)} title="Find and replace (Ctrl+F)">
+                Find…
+              </button>
+              <button type="button" onClick={() => setRevisions(true)}>
+                History
+              </button>
+            </>
+          )}
+          {app.present && (
+            <button type="button" className="primary" onClick={() => app.present?.(p.id, slide?.id)}>
+              Present
+            </button>
+          )}
         </div>
+      ) : app.decks ? (
+        <DecksHeader
+          p={p}
+          slide={slide}
+          obj={obj}
+          deckLocked={deckLocked}
+          readOnly={readOnly}
+          saveWord={saveWord}
+          canSave={!deckLocked && ed.dirty && !ed.saving}
+          onSave={() => void save()}
+          onBack={onBackToLibraryClick}
+          canUndo={ed.canUndo}
+          canRedo={ed.canRedo}
+          zoom={zoom}
+          onZoom={setZoom}
+          comments={comments}
+          onComments={() => setComments((v) => !v)}
+          onHistory={() => setRevisions(true)}
+          onFind={() => setFinding((v) => !v)}
+          onPaste={(plainOnly) => void pasteFromUi(plainOnly)}
+          onTool={setDeckTool}
+          layouts={!!layout}
+          grid={showGrid}
+          onGrid={() => {
+            stopInlineEditing();
+            selectObject(undefined);
+            setGrid((v) => !v);
+          }}
+          onBackground={() => setBgPick(true)}
+          inserts={insertEntries(tools)}
+          insertBlocked={insertWhy}
+          onInsert={insertAction}
+          island={
+            <InsertIsland
+              tools={tools}
+              theme={theme}
+              icons
+              only={DECKS_ISLAND}
+              blocked={insertWhy}
+              onAction={insertAction}
+              colours={() =>
+                (tools.shapes || tools.charts) && slide
+                  ? insertColours(deckColorCounts(p), insertBackground(p, slide))
+                  : undefined
+              }
+              onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
+            />
+          }
+          drawer={drawerOpen ? tab : undefined}
+          onDrawer={openDrawerTab}
+          notesOpen={effectiveNotesDockOpen}
+          onNotes={() => setNotesDockOpen(!effectiveNotesDockOpen)}
+          allNotes={deckNotesStudio}
+          onAllNotes={() => setDeckMode(deckNotesStudio ? 'canvas' : 'notes')}
+          onFullScreen={() => void toggleFullScreen()}
+        />
       ) : (
         <div className={`toolbar ed-toolbar-calm${p.kind === 'song' || deckNotesStudio ? ' has-modes' : ''}`}>
           {/* Left Zone: Back, Inline-Editable Title, Unified Save + Revision History Pill, Undo/Redo */}
@@ -1204,19 +1525,19 @@ export function EditorView({
             aria-label="Presentation title"
             className="ed-inline-title"
             value={p.title}
-            disabled={readOnly}
+            disabled={deckLocked}
             onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
           />
           <div className="ed-save-rev-group">
             <button
               type="button"
               className={ed.dirty || ed.saving ? 'primary small' : 'ed-saved-pill small'}
-              aria-label={ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
-              disabled={readOnly || !ed.dirty || ed.saving}
+              aria-label={saveWord}
+              disabled={deckLocked || !ed.dirty || ed.saving}
               onClick={() => void save()}
               title="Save presentation (Ctrl+S)"
             >
-              {ed.saving ? 'Saving…' : ed.dirty ? 'Save' : 'Saved'}
+              {saveWord}
             </button>
             <button
               type="button"
@@ -1225,7 +1546,7 @@ export function EditorView({
               title="Open visual revision history"
               onClick={() => setRevisions(true)}
             >
-              Version {ed.base?.rev ?? p.rev}
+              {`Version ${ed.base?.rev ?? p.rev}`}
             </button>
           </div>
 
@@ -1557,7 +1878,7 @@ export function EditorView({
               onSwitchToCanvas={() => setDeckMode('canvas')}
               banners={
                 <>
-                  {readOnly && (
+                  {deckLocked && (
                     <div className="banner" style={{ margin: '8px 16px 0' }} data-locked-banner>
                       {profile === 'edit'
                         ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
@@ -1585,18 +1906,33 @@ export function EditorView({
         </ErrorBoundary>
       ) : (
         <>
-          <SlidesPanel
-            p={p}
-            readOnly={readOnly}
-            onSwitchToReflow={p.kind === 'song' ? () => setSongMode('reflow') : undefined}
-            onOpenDeckNotes={p.kind !== 'song' ? () => setDeckMode('notes') : undefined}
-          />
+          {layout ? (
+            <LayoutsPanel
+              p={p}
+              open={layout}
+              readOnly={deckLocked}
+              onDone={() => selectSlide(beforeLayouts.current ?? firstSlide)}
+            />
+          ) : (
+            <SlidesPanel
+              p={p}
+              readOnly={deckLocked}
+              onSwitchToReflow={p.kind === 'song' ? () => setSongMode('reflow') : undefined}
+              onOpenDeckNotes={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
+              onDeckTool={app.decks && coarse ? setDeckTool : undefined}
+              onAllNotes={app.decks ? () => setDeckMode('notes') : undefined}
+              plain={app.decks}
+              grid={showGrid}
+              onOpen={app.decks ? () => setGrid(false) : undefined}
+            />
+          )}
           <div className="stagewrap">
             {/* Docked in the stage pane: it never covers the slide list or the open Tune drawer's tabs. */}
             {finding && findDocked && (
               <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />
             )}
-            {readOnly && (
+            <LockBar slideId={slide?.id} />
+            {deckLocked && (
               <div className="banner" style={{ margin: 8 }} data-locked-banner>
                 {profile === 'edit'
                   ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
@@ -1676,10 +2012,21 @@ export function EditorView({
                     zoom={zoom}
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
+                    {...(app.decks
+                      ? {
+                          dressing: dressed,
+                          deckGuides: p.meta.guides,
+                          onGuides: deckLocked
+                            ? undefined
+                            : (guides) => change((q) => ({ ...q, meta: { ...q.meta, guides } })),
+                          onDropFiles: (files, at) => void dropFiles(files, at),
+                          spelling: !layout,
+                        }
+                      : {})}
                     objectTools={objectTools}
                     hasExternalTextEditor={showProps && tab === 'object'}
                     floatingBar={
-                      !coarse && obj && !(drawerOpen && tab === 'object') ? (
+                      !coarse && !app.decks && obj && !(drawerOpen && tab === 'object') ? (
                         // Its own boundary: an object the bar cannot read costs the bar, never the canvas.
                         <ErrorBoundary name="editor floating bar" resetKey={obj} fallback={() => null}>
                           <FloatingContextBar
@@ -1727,6 +2074,7 @@ export function EditorView({
                                 },
                               }
                             : {}),
+                          layout: !!layout,
                           onToast: (msg, tone) => toast(msg, tone),
                         }),
                         { ariaLabel: 'Canvas actions' },
@@ -1750,16 +2098,16 @@ export function EditorView({
             )}
 
             {/* Proposal A Docked Speaker Notes Bar right under the slide canvas */}
-            {slide && !coarse && (
+            {slide && !coarse && !layout && (
               <SpeakerNotesDock
                 slide={slide}
                 presentation={p}
                 readOnly={readOnly}
                 open={effectiveNotesDockOpen}
                 onToggleOpen={(open) => setNotesDockOpen(open)}
-                onOpenStudio={p.kind !== 'song' ? () => setDeckMode('notes') : undefined}
+                onOpenStudio={p.kind !== 'song' && !app.decks ? () => setDeckMode('notes') : undefined}
                 onPreviewStage={
-                  stageLookId
+                  stageLookId && !app.decks
                     ? () => setStageLens(stageLens === stageLookId ? 'canvas' : stageLookId)
                     : undefined
                 }
@@ -1767,7 +2115,7 @@ export function EditorView({
             )}
 
             {/* Proposal B Bottom Stage Bar: Floating Output View Lens + Optional 4-Up Strip */}
-            {slide && (
+            {slide && !app.decks && (
               <div className="ed-lens-dock">
                 <div className="ed-lens-pills" role="tablist" aria-label="Stage view lens">
                   <button
@@ -1811,7 +2159,7 @@ export function EditorView({
               </div>
             )}
 
-            {looksShown && (
+            {looksShown && !app.decks && (
               <div className="ed-looks" data-looks-tray>
                 <ErrorBoundary
                   name="editor 4-screen tray"
@@ -1883,6 +2231,46 @@ export function EditorView({
           )}
         </>
       )}
+      {app.decks && deckTool === 'link' && <LinkDialog onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'alt' && <AltDialog onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'shortcuts' && <ShortcutsDialog onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'characters' && (
+        <CharactersDialog
+          onClose={() => setDeckTool(undefined)}
+          onInsert={(c) =>
+            insertCharacters(c, () => {
+              insertObjects([newText(theme, c)], { edit: true });
+              putCaret(c.length, c.length, false);
+            })
+          }
+        />
+      )}
+      {app.decks && deckTool === 'look' && <DeckLookDialog p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'find' && (
+        <SlideFinder
+          p={p}
+          read={app.slidesFrom}
+          dropped={finderDrop}
+          onClose={() => {
+            setFinderDrop(undefined);
+            setDeckTool(undefined);
+          }}
+        />
+      )}
+      {dropping && (
+        <div className="page-drop light" role="status">
+          <b>
+            {deckTool === 'find'
+              ? 'Drop to choose from its slides'
+              : 'Drop to add its slides, or a picture, to this deck'}
+          </b>
+        </div>
+      )}
+      {app.decks && deckTool === 'bible' && <BibleDialog p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && comments && (
+        <CommentsPanel p={p} slideId={slide?.id} onSlide={selectSlide} onClose={() => setComments(false)} />
+      )}
+      {app.decks && <NameDialog />}
       {revisions && <RevisionsDialog id={p.id} readOnly={readOnly} onClose={() => setRevisions(false)} />}
       {finding && !findDocked && <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />}
       {bgPick && slide && !readOnly && (

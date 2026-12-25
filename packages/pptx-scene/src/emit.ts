@@ -777,7 +777,12 @@ function emitSlide(ctx: EmitCtx, s: SlideScene, spans: [number, number][] = []):
     } else if (e.kind === 'shape' && e.merge !== undefined && !e.hidden) {
       const run = runs.get(i);
       if (e.merge === i && run) emitMerged(ctx, run, objects, texts);
-    } else if (!e.hidden && !pastBudget(e)) emitElement(ctx, e, objects, texts);
+    } else if (!e.hidden && !pastBudget(e)) {
+      emitElement(ctx, e, objects, texts);
+      if (e.link) for (let k = at; k < objects.length; k++) objects[k]!.link = e.link;
+      const seen = e.alt ? objects.slice(at).find((o) => o.type !== 'text') : undefined;
+      if (seen) seen.alt = e.alt;
+    }
     spans.push([at, objects.length]);
     if (marks) {
       const made = objects.length - at;

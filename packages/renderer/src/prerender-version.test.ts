@@ -598,11 +598,18 @@ const RECORDED = {
   // the prepare worker only (prepare-worker-deps.ts), whose bitmap is transferred to the asset thread where the opaque
   // mark never followed it. No pixel of a bitmap is touched either way, and the asset thread's path reads and marks as
   // before (prepare-worker-deps.test.ts). Recorded on d/prepfix.
+  // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
+  // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
+  // never drawn. Every slide stored before draws the same pixels.
   // Follow-up 0.17.0 object lock (same pixels, PRERENDER_VERSION unchanged: `lock` is never drawn): units.ts `NOT_DRAWN`,
   // sprite.ts `KNOWN` (each type) and text/pictures.ts `NOT_DRAWN` list the optional user lock `lock` beside `locked`, so a
   // locked object keys, reaches and pictures as it does unlocked (units.key, sprite and pictures tests). Recorded on
   // claude/followup-0-17-0.
-  digest: 'de2d5c149eec77b56c7e006dec05f2579848164f703e5e9cb8e69c51f3874d05',
+  // Merge of main's Decks 0.17.0 (#78, #83, #84) into claude/followup-0-17-0 (same pixels, PRERENDER_VERSION 2 as main
+  // has it): both entries above together; sprite.ts `KNOWN` (each type) and domain prerender.ts `UNDRAWN` list `lock`
+  // beside Decks' `alt` and `link`, and nothing else of either side's drawing changes. Recorded on
+  // claude/followup-0-17-0.
+  digest: '041653ee32c37e684206fa9851172e5b09931166cb195564377f4246938cec69',
 };
 
 /** The source without comments and layout. */

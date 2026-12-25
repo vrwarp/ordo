@@ -53,6 +53,19 @@ describe('marqueeSelection', () => {
       'turned',
     ]);
   });
+  it('touching (Decks): what the box meets, a turned box as drawn, a group by one member', () => {
+    const pick = (x0: number, y0: number, x1: number, y1: number) =>
+      marqueeSelection(slide(), { x0, y0, x1, y1 }, none, { touching: true })?.ids;
+    expect(pick(50, 50, 500, 250)).toEqual(['a', 'b']);
+    expect(pick(150, 120, 160, 130)).toEqual(['a']);
+    expect(pick(310, 50, 390, 250)).toBeUndefined();
+    expect(pick(50, 550, 150, 650)).toEqual(['g1', 'g2']);
+    // The turned square's bounds start at 859, 559; its nearest corner is at 1000, 559.
+    expect(pick(850, 550, 900, 600)).toBeUndefined();
+    expect(pick(850, 550, 960, 660)).toEqual(['turned']);
+    // Neither the backdrop nor a locked object alone.
+    expect(pick(1250, 150, 1300, 200)).toBeUndefined();
+  });
   it('Shift adds to the selection and keeps its primary', () => {
     expect(
       marqueeSelection(

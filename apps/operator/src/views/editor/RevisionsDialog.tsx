@@ -1,5 +1,5 @@
 import { api } from '@ordo/client';
-import type { Presentation, Slide } from '@ordo/domain';
+import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -13,7 +13,7 @@ function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   const media = useMediaLookup();
   const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
   const url = useThumb(
-    slide,
+    dressedSlide(p, slide),
     {
       isSong: p.kind === 'song',
       presentationId: p.id,
@@ -127,7 +127,7 @@ export function RevisionsDialog({
   const isCurrent = list?.[0]?.rev === selectedRev;
 
   return (
-    <Dialog title="Revision history" onClose={onClose} width={760}>
+    <Dialog title="Revision history" onClose={onClose} width={860}>
       {dirty && (
         <div className="banner row" style={{ marginBottom: 10 }} data-unsaved-revisions-banner>
           <span className="grow">

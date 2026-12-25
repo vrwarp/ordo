@@ -79,8 +79,9 @@ export function marqueeRelease(
   scale: number,
   current: { ids: readonly string[]; primary?: string },
   boxOf?: (o: SlideObject) => Box,
+  touching = false,
 ): { select: Selection | undefined } | 'clear' | 'keep' {
   const r = marqueeBox(d, scale);
   if (!r) return d.shift ? 'keep' : 'clear';
-  return { select: marqueeSelection(objects, r, current, { add: d.shift, boxOf }) };
+  return { select: marqueeSelection(objects, r, current, { add: d.shift, boxOf, touching }) };
 }

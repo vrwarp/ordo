@@ -1,0 +1,118 @@
+import type { Media } from '@ordo/domain';
+import { confirmDialog } from '../components/Confirm.tsx';
+import type { MenuItem } from '../components/Menu.tsx';
+import { upsertLocal, useLibrary } from '../state/library.ts';
+import { dismissToast, errorText, toast } from '../state/toasts.ts';
+import { useUnsaved } from '../state/unsaved.ts';
+import { editHash, printHash } from './route.ts';
+
+/** Handing a deck out (design/31 W6, W11; J12, J13): print or PDF, a PowerPoint file, a deck file. */
+const lookup = () => {
+  const all = new Map(useLibrary.getState().data.media.map((m) => [m.id, m]));
+  return (id: string): Media | undefined => all.get(id);
+};
+
+/** The deck as saved, its open draft saved first; undefined when that fails (the editor says why). */
+export async function savedDeck(id: string) {
+  const draft = useUnsaved.getState().items[`pres:${id}`];
+  if (draft && !(await draft.save())) return undefined;
+  return useLibrary.getState().data.presentations.find((p) => p.id === id);
+}
+
+export function giveFile(file: Blob, name: string): void {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  // Characters no file system takes.
+  a.download = name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim() || 'deck';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Runs `work` with its progress in one message on screen; an error becomes a message too. */
+async function withProgress<T>(
+  what: string,
+  work: (tell: (frac: number) => void) => Promise<T>,
+): Promise<T | undefined> {
+  let id = toast(`${what}…`, 'info', 0);
+  let last = 0;
+  try {
+    return await work((f) => {
+      const pct = Math.floor(f * 10) * 10;
+      if (pct <= last) return;
+      last = pct;
+      dismissToast(id);
+      id = toast(`${what}… ${pct}%`, 'info', 0);
+    });
+  } catch (e) {
+    toast(`${what} did not work: ${errorText(e)}`, 'error', 10_000);
+    return undefined;
+  } finally {
+    dismissToast(id);
+  }
+}
+
+async function asPowerPoint(id: string): Promise<void> {
+  const p = await savedDeck(id);
+  if (!p) return;
+  const file = await withProgress('Making the PowerPoint file', async (tell) =>
+    (await import('./pptxExport.ts')).deckToPptx(p, lookup(), tell),
+  );
+  if (!file) return;
+  giveFile(file, `${p.title}.pptx`);
+  toast('The PowerPoint file has each slide as a picture, with your notes as text.', 'ok', 8000);
+}
+
+async function asDeckFile(id: string): Promise<void> {
+  const p = await savedDeck(id);
+  if (!p) return;
+  const r = await withProgress('Making the deck file', async (tell) =>
+    (await import('./deckFile.ts')).saveDeckFile(p, lookup(), useLibrary.getState().data.fonts, tell),
+  );
+  if (!r) return;
+  giveFile(r.file, `${p.title}.ordo`);
+  toast(
+    r.pictured
+      ? `Saved. ${r.pictured === 1 ? '1 slide is' : `${r.pictured} slides are`} a picture in the file and cannot be edited there.`
+      : 'Saved. Open it from Import in another ordo.',
+    'ok',
+    10_000,
+  );
+}
+
+export async function openDeckFiles(files: readonly File[], folderId?: string): Promise<void> {
+  for (const f of files) {
+    const r = await withProgress(`Opening ${f.name}`, async (tell) =>
+      (await import('./deckFile.ts')).openDeckFile(
+        f,
+        useLibrary.getState().data.fonts,
+        tell,
+        folderId,
+        (families) =>
+          confirmDialog(
+            'Add its fonts too?',
+            `This deck uses fonts this library does not have: ${families.slice(0, 8).join(', ')}${families.length > 8 ? '…' : ''}. Adding them lets every deck use them. Without them its text is drawn in a close font.`,
+            'Add the fonts',
+          ),
+      ),
+    );
+    if (!r) continue;
+    upsertLocal('presentations', r.deck);
+    if (r.missing)
+      toast(`${r.deck.title}: ${r.missing} picture, clip or font could not be brought in.`, 'warn', 10_000);
+    else toast(`“${r.deck.title}” is in.`, 'ok');
+    if (files.length === 1) location.hash = editHash(r.deck.id);
+  }
+}
+
+export const downloadItems = (id: string): MenuItem[] => [
+  {
+    label: 'Print or save as PDF',
+    onSelect: () =>
+      void savedDeck(id).then((p) => {
+        if (p) location.hash = printHash(id);
+      }),
+  },
+  { label: 'Download as PowerPoint', onSelect: () => void asPowerPoint(id) },
+  { label: 'Save as a deck file (.ordo)', onSelect: () => void asDeckFile(id) },
+];

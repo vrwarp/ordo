@@ -551,6 +551,11 @@ export function installTouchLongPress(doc: Document = document): () => void {
   };
 }
 
+/** The label of the open menu, or undefined: a menu bar shows which of its menus is open. */
+export function useOpenMenu(): string | undefined {
+  return useSyncExternalStore(subscribe, getSnapshot, () => null)?.ariaLabel;
+}
+
 /** Global host mounted once in RegularFrame; renders the active context menu in a body portal. */
 export function ContextMenuHost() {
   const state = useSyncExternalStore(subscribe, getSnapshot, () => null);

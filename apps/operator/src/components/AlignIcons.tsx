@@ -42,6 +42,34 @@ export function VAlignIcon({ valign }: { valign: 'top' | 'middle' | 'bottom' }) 
   );
 }
 
+const TO_PATHS = {
+  left: 'M3 2v12M14 8H6M9 5 6 8l3 3',
+  cx: 'M8 2v12M1 8h4M3.5 6 5.5 8l-2 2M15 8h-4M12.5 6l-2 2 2 2',
+  right: 'M13 2v12M2 8h8M7 5l3 3-3 3',
+  top: 'M2 3h12M8 14V6M5 9l3-3 3 3',
+  cy: 'M2 8h12M8 1v4M6 3.5l2 2 2-2M8 15v-4M6 12.5l2-2 2 2',
+  bottom: 'M2 13h12M8 2v8M5 7l3 3 3-3',
+} as const;
+
+/** The align bars' icons: drawn, as the arrow characters for the two centres are blots in a Mac's fonts. */
+export function AlignToIcon({ to }: { to: keyof typeof TO_PATHS }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={TO_PATHS[to]} />
+    </svg>
+  );
+}
+
 export function rgbToHex(r: number, g: number, b: number): string {
   const toH = (n: number) => n.toString(16).padStart(2, '0');
   return `#${toH(r)}${toH(g)}${toH(b)}`;

@@ -320,6 +320,22 @@ CREATE TABLE IF NOT EXISTS stand_in_fonts (
 CREATE INDEX IF NOT EXISTS stand_in_fonts_family ON stand_in_fonts(family);
 `,
   },
+  {
+    version: 19,
+    name: 'deck-comments-links',
+    // Comments on a deck's slides and links to one deck (design/31 W11, ADR 0022): beside the deck, never in its JSON,
+    // so a comment is no save and an older build, which ignores both tables, neither shows nor loses them.
+    sql: `
+CREATE TABLE IF NOT EXISTS deck_comments (
+  id TEXT PRIMARY KEY, presentation_id TEXT NOT NULL, slide_id TEXT NOT NULL, reply_to TEXT, name TEXT NOT NULL,
+  text TEXT NOT NULL, at TEXT NOT NULL, link_id TEXT, resolved_by TEXT);
+CREATE INDEX IF NOT EXISTS deck_comments_presentation ON deck_comments(presentation_id, at);
+CREATE TABLE IF NOT EXISTS deck_links (
+  id TEXT PRIMARY KEY, presentation_id TEXT NOT NULL, secret_hash TEXT NOT NULL, can TEXT NOT NULL,
+  notes INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS deck_links_presentation ON deck_links(presentation_id);
+`,
+  },
 ];
 
 /**

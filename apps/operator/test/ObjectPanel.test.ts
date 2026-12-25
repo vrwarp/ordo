@@ -172,33 +172,34 @@ function CellsSection({ o, readOnly }: ObjectSectionContext) {
  * folded paragraph strip and stroke line), which the sections reproduce. The text cases (lyric, note) were
  * re-recorded when the typography card's font select was named 'Font' (e2e/editor-fit.spec.ts), and when 'Text overflow'
  * took the place of the 'Shrink text to fit' switch, and when the font's tag ('System font', 'Drawn with …') moved from
- * beside the select to a line of its own: each time that was their only change.
+ * beside the select to a line of its own: each time that was their only change. All were re-recorded when the align bar's
+ * arrow characters became drawn icons (`AlignToIcon`), again the only change.
  */
 const BEFORE: Record<string, string> = {
-  clip: 'd07d1eea6ce4acad',
-  'clip locked': 'a8353fb12cc9ea38',
-  'clip read-only': 'ef694d9768642f1d',
-  line: '1febad1893a3857f',
-  'line locked': '46cb9d8f4b94310f',
-  'line read-only': '91e422367cacb421',
-  lyric: '743cef18be812758',
-  'lyric locked': 'ba960179f8c2c5d6',
-  'lyric read-only': '520b646a89c16e42',
-  masked: 'e748fd810491ebb8',
-  'masked locked': '9350270c7b61c4ea',
-  'masked read-only': 'e606cde4b64619b5',
-  note: '69d2a4c66c388380',
-  'note locked': 'e7e6d8aabda6d1ea',
-  'note read-only': 'd03b5f27556f01af',
-  photo: 'c0060acdf3fd63c1',
-  'photo locked': '28d67736d4e8dbfe',
-  'photo read-only': '0d19dc03171c2dbb',
-  rect: '569eae13823cca01',
-  'rect locked': '1f8092f62967d819',
-  'rect read-only': '223f6bde383e96fc',
-  star: '606bcbcbcfcefde3',
-  'star locked': '85e2268772d13750',
-  'star read-only': 'a0340cee01b56026',
+  clip: 'd2522b2bd723353d',
+  'clip locked': '795fee8b3d84112e',
+  'clip read-only': 'fe1ba2c2b5a75408',
+  line: 'b56b21c7b7fe6b9c',
+  'line locked': '71137155d85ca4bf',
+  'line read-only': '2095d6ec5613e224',
+  lyric: 'e978efd701f693e3',
+  'lyric locked': 'd56eb13d72a57f37',
+  'lyric read-only': '322dfd4464289e43',
+  masked: '3cf94ec8095ed816',
+  'masked locked': '252b03c7349705af',
+  'masked read-only': 'd89c6ba91c51a312',
+  note: '2929efb5da9f60e7',
+  'note locked': '4f258719230f14d6',
+  'note read-only': '70574d45f0a2769c',
+  photo: '6bbfb6c2b4215bf4',
+  'photo locked': '69061cadd18d69ef',
+  'photo read-only': 'bb3ebc2103f5a6d8',
+  rect: '77a296f2285dd942',
+  'rect locked': '6e67b7b9c7376680',
+  'rect read-only': '2abf989f68f16df2',
+  star: '92c18a5781f97223',
+  'star locked': '67e80fabf6b8b1c7',
+  'star read-only': 'c79e7a3aee454738',
 };
 
 describe('the Object panel sections (M9 render-seams)', () => {
@@ -236,7 +237,7 @@ describe('the Object panel sections (M9 render-seams)', () => {
       options: ALL_OPTIONS_OFF,
     });
     const unwrap = (m: string) =>
-      m.replace(/<div class="ed-section-anchor" data-ed-section="[A-Za-z]+">/g, '').replace(/<\/div>/g, '');
+      m.replace(/<div class="ed-section-anchor" data-ed-section="[A-Za-z-]+">/g, '').replace(/<\/div>/g, '');
     for (const o of useEditor.getState().draft!.sections[0]!.slides[0]!.objects) {
       const m = panel(o, false, on);
       expect(m).toContain('data-ed-section="heading"');
@@ -247,7 +248,13 @@ describe('the Object panel sections (M9 render-seams)', () => {
   it('lists the built-in sections in today’s order, each for the objects it served', () => {
     // The M9 section registered: a table's (design/15 "Table editing"), which applies to tables only; and track
     // E's two Effects sections, shown only with EFFECTS_EDIT_ON (`when`: without the switches, never).
-    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table', 'chart', 'picture-effects', 'shape-effects']);
+    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual([
+      'table',
+      'chart',
+      'picture-effects',
+      'shape-effects',
+      'picture-look',
+    ]);
     const ids = (o: SlideObject) => objectSectionsFor(o, BUILTIN_SECTIONS).map((x) => x.id);
     const [lyric, , photo, , , rect] = OBJECTS;
     expect(ids(lyric!)).toEqual([
@@ -260,8 +267,17 @@ describe('the Object panel sections (M9 render-seams)', () => {
       'textStyle',
       'slideOps',
     ]);
-    expect(ids(photo!)).toEqual(['heading', 'notes', 'box', 'opacity', 'picture', 'video', 'slideOps']);
-    expect(ids(rect!)).toEqual(['heading', 'notes', 'box', 'opacity', 'slideOps', 'shape']);
+    expect(ids(photo!)).toEqual([
+      'heading',
+      'notes',
+      'box',
+      'opacity',
+      'picture',
+      'picture-look',
+      'video',
+      'slideOps',
+    ]);
+    expect(ids(rect!)).toEqual(['heading', 'notes', 'box', 'opacity', 'picture-look', 'slideOps', 'shape']);
     for (const b of BUILTIN_SECTIONS) expect(b.order).toBe(OBJECT_SECTION_ORDER[b.id as 'heading']);
   });
 

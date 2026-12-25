@@ -119,6 +119,10 @@ export const PORT_TABLE = {
     what: '0 hub (supervisor and children), 1 hub with a short library stall watchdog',
   },
   'local-golive': { offset: 80, count: 2, spec: 'local-golive.spec.ts', what: 'one hub per test' },
+  show: { offset: 82, count: 1, spec: 'show.spec.ts', what: 'hub' },
+  decks: { offset: 83, count: 1, spec: 'decks.spec.ts', what: 'hub' },
+  'decks-files': { offset: 88, count: 1, spec: 'decks-files.spec.ts', what: 'hub' },
+  'decks-editing': { offset: 84, count: 1, spec: 'decks-editing.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,
     count: 1,

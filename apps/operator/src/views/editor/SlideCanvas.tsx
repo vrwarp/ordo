@@ -24,6 +24,7 @@ import {
   objectReach,
   paraRangeAt,
   readGeomFiles,
+  selectionRects,
   shapeDrawersWanted,
   slideBudget,
   toLocalBoxPoint,
@@ -104,7 +105,15 @@ import {
 import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
-import { snapBox } from './snapping.ts';
+import { isBackdrop as isDeckBackdrop } from './ops/deckLook.ts';
+import { EDGE, edgeFrame, LINE, SeenRect, strokeSeen } from './seenLines.tsx';
+import { type Guides, snapBox } from './snapping.ts';
+import { spellingEntries } from './spellingMenu.ts';
+import { paintOn, usePaint } from './textCommands.ts';
+import { listKey, startedList } from './autoList.ts';
+import { useAppMode } from '../../components/appMode.ts';
+import { openContextMenuAt } from '../../components/ContextMenu.tsx';
+import { useSpelling, type Word } from '../../spelling/spelling.ts';
 import { TableCanvasOverlay } from './TableCanvasOverlay.tsx';
 import { markTableKitLoaded, tableKitLoaded } from './tableKitState.ts';
 import {
@@ -490,12 +499,27 @@ const LONG_PRESS_MS = 500;
 const CORNER_ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const ALL_ANCHORS = [...CORNER_ANCHORS, 'top-center', 'middle-left', 'middle-right', 'bottom-center'];
 
-/** Transformer anchors under a finger: 30 px on screen, with a hit area wider than the drawn circle. */
+/** Transformer anchors under a finger: what can be touched, px on screen (the stroke's reach comes on top). */
 const TOUCH_ANCHOR = 30;
+/** What is drawn of them: a dot, so the handles do not hide the words of a small box. */
+const TOUCH_DOT = 12;
 /** The rotate handle sits further out under a finger so it is not confused with the top-centre anchor. */
 const TOUCH_ROTATE_OFFSET = 64;
 function touchAnchor(anchor: Konva.Rect): void {
   anchor.hitStrokeWidth(18);
+  anchor.hitFunc((ctx, shape) => {
+    ctx.beginPath();
+    // Round: a square's corner would reach over the first cell of a small table.
+    ctx.arc(shape.width() / 2, shape.height() / 2, shape.width() / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStrokeShape(shape);
+  });
+  anchor.sceneFunc((ctx, shape) => {
+    ctx.beginPath();
+    ctx.arc(shape.width() / 2, shape.height() / 2, TOUCH_DOT / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStrokeShape(shape);
+  });
 }
 
 function local(box: Box): Box {
@@ -703,6 +727,8 @@ function ObjectNode(props: {
   onEditText?: () => void;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
+  /** The slide's plain background: a press on it is a press beside everything. */
+  still?: boolean;
   /** 0.18 ES1: the slide's backdrop while a press on it starts a box select: not dragged itself. */
   marqueeFrom?: boolean;
   /**
@@ -801,7 +827,7 @@ function ObjectNode(props: {
       draggable={
         !props.readOnly && !props.isEditingInline && !props.marqueeFrom && !props.fixed && !props.held
       }
-      listening={!props.fixed}
+      listening={!props.fixed && !props.still}
       perfectDrawEnabled={false}
       sceneFunc={(context) => {
         const ctx = context._context as CanvasRenderingContext2D;
@@ -1010,8 +1036,7 @@ type MarqueeFeed = (drag: MarqueeDrag | undefined) => void;
 /**
  * 0.18 ES1 (`MARQUEE_ON`), deepen 2: the box select's dashed box, in its place among the handles. SlideCanvas feeds
  * it each pointer move (`feed`); only this component re-renders, and react-konva redraws its layer, so a drag over
- * a slide of many objects no longer re-renders the canvas and every object node per move. The same Rect, the same
- * attributes, at the same place in the layer as before: the same pixels.
+ * a slide of many objects no longer re-renders the canvas and every object node per move.
  */
 function MarqueeBox(props: { feed: RefObject<MarqueeFeed | undefined>; scale: number }) {
   const [drag, setDrag] = useState<MarqueeDrag | undefined>(undefined);
@@ -1025,17 +1050,7 @@ function MarqueeBox(props: { feed: RefObject<MarqueeFeed | undefined>; scale: nu
   }, [feed]);
   const shown = drag ? marqueeBox(drag, scale) : undefined;
   if (!shown) return null;
-  return (
-    <Rect
-      name="marquee"
-      {...marqueeRectAttrs(shown)}
-      stroke="#3b82f6"
-      strokeWidth={1 / scale}
-      dash={[6 / scale, 4 / scale]}
-      fill="rgba(59,130,246,0.08)"
-      listening={false}
-    />
-  );
+  return <SeenRect name="marquee" box={marqueeRectAttrs(shown)} scale={scale} fill="rgba(59,130,246,0.08)" />;
 }
 
 /**
@@ -1129,18 +1144,14 @@ function TextEditingOverlay(props: {
                 ctx.save();
                 ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
                 ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-                ctx.strokeStyle = '#3b82f6';
-                ctx.lineWidth = 2 / props.scale;
-                ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+                strokeSeen(ctx, x0, y0, x1 - x0, y1 - y0, 2 / props.scale);
                 ctx.restore();
                 ctx.restore();
                 return;
               }
               const f = target.frame;
               ctx.save();
-              ctx.strokeStyle = '#3b82f6';
-              ctx.lineWidth = 2 / props.scale;
-              ctx.strokeRect(f.x - b.x, f.y - b.y, f.w, f.h);
+              strokeSeen(ctx, f.x - b.x, f.y - b.y, f.w, f.h, 2 / props.scale);
               ctx.restore();
               if (!editing && range.start >= range.end) {
                 ctx.restore();
@@ -1155,6 +1166,172 @@ function TextEditingOverlay(props: {
           }}
         />
       )}
+    </Layer>
+  );
+}
+
+/** What the slide's layout shows on it: a picture under the slide's own objects, out of the pointer's way. */
+function LayoutArt(props: {
+  art: readonly SlideObject[];
+  media: (id: string) => Media | undefined;
+  tick: number;
+  density: number;
+  budget: ReturnType<typeof slideBudget>;
+  /** Told when what is drawn may have changed, so the edit layer's snapshot of it is not used. */
+  onDrawn: () => void;
+}) {
+  const { art, tick, density, onDrawn } = props;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what the drawing depends on
+  useEffect(onDrawn, [art, tick, density, onDrawn]);
+  return (
+    <Shape
+      name="layout-art"
+      listening={false}
+      perfectDrawEnabled={false}
+      sceneFunc={(context) => {
+        const ctx = context._context as CanvasRenderingContext2D;
+        for (const o of props.art) {
+          readGeomOf(o);
+          loadDrawerOf(o);
+          const b = o.box;
+          ctx.save();
+          ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+          ctx.rotate(((b.rotation ?? 0) * Math.PI) / 180);
+          ctx.translate(-b.w / 2, -b.h / 2);
+          if (o.type === 'text') {
+            const t = textCanvas(o, props.tick, props.density);
+            ctx.drawImage(
+              t.canvas,
+              -t.margins.l,
+              -t.margins.t,
+              t.canvas.width / t.density,
+              t.canvas.height / t.density,
+            );
+          } else if (o.type === 'image') {
+            const img = imageFor(stillHash(props.media(o.mediaId)));
+            if (img) drawImageFit(ctx, img, local(b), 1, o.fit, o.opacity, o.radius, o.crop, undefined, o);
+          } else drawObject(ctx, { ...o, box: local(b) }, 1);
+          ctx.restore();
+        }
+      }}
+    />
+  );
+}
+
+/** The deck's own guide lines: dragged to move, off the slide to remove. */
+function DeckGuideLines({
+  guides,
+  scale,
+  onChange,
+}: {
+  guides: Guides;
+  scale: number;
+  onChange?: (g: Guides) => void;
+}) {
+  const line = (axis: 'x' | 'y', at: number, i: number) => {
+    const max = axis === 'x' ? LOGICAL_WIDTH : LOGICAL_HEIGHT;
+    return (
+      <Line
+        key={`${axis}${i}`}
+        name="deck-guide"
+        x={axis === 'x' ? at : 0}
+        y={axis === 'y' ? at : 0}
+        points={axis === 'x' ? [0, 0, 0, LOGICAL_HEIGHT] : [0, 0, LOGICAL_WIDTH, 0]}
+        stroke="#0891b2"
+        strokeWidth={1.5 / scale}
+        hitStrokeWidth={10 / scale}
+        dash={[8 / scale, 5 / scale]}
+        listening={!!onChange}
+        draggable={!!onChange}
+        dragBoundFunc={(p) => (axis === 'x' ? { x: p.x, y: 0 } : { x: 0, y: p.y })}
+        onMouseEnter={(e) => {
+          const c = e.target.getStage()?.container();
+          if (c) c.style.cursor = axis === 'x' ? 'ew-resize' : 'ns-resize';
+        }}
+        onMouseLeave={(e) => {
+          const c = e.target.getStage()?.container();
+          if (c) c.style.cursor = '';
+        }}
+        onDragEnd={(e) => {
+          e.cancelBubble = true;
+          const to = Math.round(axis === 'x' ? e.target.x() : e.target.y());
+          const rest = guides[axis].filter((_, k) => k !== i);
+          const gone = to <= 0 || to >= max;
+          e.target.position(axis === 'x' ? { x: at, y: 0 } : { x: 0, y: at });
+          onChange?.({ ...guides, [axis]: gone ? rest : guides[axis].map((v, k) => (k === i ? to : v)) });
+        }}
+      />
+    );
+  };
+  return (
+    <>
+      {guides.x.map((v, i) => line('x', v, i))}
+      {guides.y.map((v, i) => line('y', v, i))}
+    </>
+  );
+}
+
+const guideBoxes = (g: Guides | undefined): Box[] =>
+  g
+    ? [
+        ...g.x.map((x) => ({ x, y: Number.NEGATIVE_INFINITY, w: 0, h: 0, rotation: 0 })),
+        ...g.y.map((y) => ({ x: Number.NEGATIVE_INFINITY, y, w: 0, h: 0, rotation: 0 })),
+      ]
+    : [];
+
+/** A red wave under each misspelled word, but for the one being typed. */
+function SpellingMarks(props: {
+  objects: readonly SlideObject[];
+  mistakes: ReadonlyMap<string, readonly Word[]>;
+  scale: number;
+  nodes: Map<string, Konva.Shape>;
+  /** Changes when a font arrives and the words move. */
+  tick: number;
+}) {
+  const typing = useEditor((s) => s.inlineEditingId);
+  const caret = useEditor((s) => s.textRange.caret);
+  return (
+    <Layer name="spelling" scaleX={props.scale} scaleY={props.scale} listening={false}>
+      {props.objects.map((o) => {
+        const words = props.mistakes
+          .get(o.id)
+          ?.filter((w) => !(typing === o.id && w.start <= caret && caret <= w.end));
+        if (o.type !== 'text' || !words?.length) return null;
+        return (
+          <Shape
+            key={o.id}
+            name="spelling-mark"
+            listening={false}
+            perfectDrawEnabled={false}
+            sceneFunc={(context) => {
+              // While it is dragged the marks wait where the words will be.
+              if (props.nodes.get(o.id)?.isDragging()) return;
+              const ctx = context._context as CanvasRenderingContext2D;
+              const b = o.box;
+              ctx.save();
+              ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+              ctx.rotate(((b.rotation ?? 0) * Math.PI) / 180);
+              ctx.translate(-b.w / 2, -b.h / 2);
+              const rich = isRichText(o);
+              if (rich) ctx.translate(-b.x, -b.y);
+              const flat = rich ? unrotatedFor(o) : { ...o, box: local(b) };
+              const step = 3 / props.scale;
+              ctx.strokeStyle = '#e02424';
+              ctx.lineWidth = 1.6 / props.scale;
+              ctx.beginPath();
+              for (const w of words)
+                for (const r of selectionRects(ctx, flat, w.start, w.end)) {
+                  const y = r.y + r.h - 2 / props.scale;
+                  ctx.moveTo(r.x, y);
+                  for (let x = r.x + step, up = true; x <= r.x + r.w; x += step, up = !up)
+                    ctx.lineTo(x, up ? y - step * 0.8 : y);
+                }
+              ctx.stroke();
+              ctx.restore();
+            }}
+          />
+        );
+      })}
     </Layer>
   );
 }
@@ -1234,6 +1411,15 @@ export function SlideCanvas(props: {
   slideRect?: SlideRect;
   /** Desktop right-click context menu on the slide canvas or an object. */
   onCanvasContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  /** Decks: what the slide's layout shows on it, drawn over its first `at` objects and never selected. */
+  dressing?: { art: readonly SlideObject[]; at: number };
+  /** Decks: the deck's own guide lines; `onGuides` stores moved ones. */
+  deckGuides?: Guides;
+  onGuides?: (g: Guides) => void;
+  /** Decks: picture files dropped on the slide, at a place on it. */
+  onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
+  /** Decks: misspelled words are marked. */
+  spelling?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
@@ -1323,6 +1509,10 @@ export function SlideCanvas(props: {
     [drawn.objects, lockOn],
   );
   const lockedSel = selected.some(isLocked);
+  const mistakes = useSpelling(drawn.objects, !!props.spelling);
+  const { decks } = useAppMode();
+  const painting = usePaint((s) => !!s.paint);
+  const [dropping, setDropping] = useState(false);
   // Tables do not turn in the editor (PowerPoint does not turn them; a stored turn is kept and drawn).
   const tableSel = selected.some(isTable);
   // The table kit loads with the first table on a slide (its cells' layout and edit views).
@@ -1446,6 +1636,7 @@ export function SlideCanvas(props: {
     },
     [askPrebuild],
   );
+  const artDrawn = useCallback(() => onDrawn('layout-art'), [onDrawn]);
   const renderNode = (o: SlideObject) => {
     const isInline = inlineEditingId === o.id;
     const isPrimarySelected = selectedId === o.id && selectedCount === 1;
@@ -1471,6 +1662,7 @@ export function SlideCanvas(props: {
         marqueeFrom={hitOf(o) === 'backdrop' && !objectIds.includes(o.id)}
         fixed={hitOf(o) === 'empty'}
         held={held.has(o.id)}
+        still={decks && isDeckBackdrop(props.slide, o)}
         onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
@@ -1532,6 +1724,11 @@ export function SlideCanvas(props: {
   const on: NodeHandlers = {
     press(o, e, kind) {
       const ev = e.evt as MouseEvent;
+      if (usePaint.getState().paint && ev.button !== 2) {
+        // One press is a pointer event and a mouse event: the look goes on once, the choice stays.
+        if (kind === 'pointer') paintOn(o.id);
+        return;
+      }
       const mods = { alt: !!ev.altKey, shift: !!ev.shiftKey };
       // Follow-up 0.17.0 item 1: a fixed background is no hit target (its node does not listen); never selected here.
       const hit = hitOf(o);
@@ -1649,7 +1846,10 @@ export function SlideCanvas(props: {
         // The group box snaps as one; every member keeps its place in it.
         const p0 = d.from.get(o.id)!;
         const moved = { ...d.box, x: d.box.x + n.x() - p0.x, y: d.box.y + n.y() - p0.y };
-        const rest = drawn.objects.filter((x) => !d.from.has(x.id)).map((x) => x.box);
+        const rest = [
+          ...drawn.objects.filter((x) => !d.from.has(x.id)).map((x) => x.box),
+          ...guideBoxes(props.deckGuides),
+        ];
         const snapped = snapBox(moved, rest, 10);
         const dx = snapped.x - d.box.x;
         const dy = snapped.y - d.box.y;
@@ -1665,7 +1865,7 @@ export function SlideCanvas(props: {
       const b = o.box;
       const snapped = snapBox(
         { x: n.x() - b.w / 2, y: n.y() - b.h / 2, w: b.w, h: b.h, rotation: 0 },
-        others,
+        [...others, ...guideBoxes(props.deckGuides)],
         10,
       );
       n.position({ x: snapped.x + b.w / 2, y: snapped.y + b.h / 2 });
@@ -1860,6 +2060,36 @@ export function SlideCanvas(props: {
     [drawn.objects],
   );
   const stageContainerRef = useRef<HTMLDivElement>(null);
+  const slideAt = (e: { clientX: number; clientY: number }) => {
+    const r = stageContainerRef.current?.getBoundingClientRect();
+    return r ? { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale } : { x: 960, y: 540 };
+  };
+  /** The misspelled word under the pointer. */
+  const mistakeAt = (e: { clientX: number; clientY: number }): { id: string; word: Word } | undefined => {
+    const { x, y } = slideAt(e);
+    for (const o of [...drawn.objects].reverse()) {
+      if (o.type !== 'text' || !mistakes.has(o.id)) continue;
+      const pt = toLocalBoxPoint(o.box, x, y);
+      if (pt.x < 0 || pt.y < 0 || pt.x > o.box.w || pt.y > o.box.h) continue;
+      const at = hitTestObjectOffset(o, x, y);
+      const word = mistakes.get(o.id)!.find((w) => w.start <= at && at <= w.end);
+      return word && { id: o.id, word };
+    }
+    return undefined;
+  };
+  const artLayer = props.dressing?.art.length ? (
+    <LayoutArt
+      // A slide's own: its place among the objects is set with them.
+      key={`layout-art:${props.slide.id}`}
+      art={props.dressing.art}
+      media={props.media}
+      tick={tick}
+      density={density}
+      budget={budget}
+      onDrawn={artDrawn}
+    />
+  ) : null;
+  const artAt = Math.min(props.dressing?.at ?? 0, drawn.objects.length);
   // Every press on the page, so a click on the panel between two on the canvas parts them (doublePress.ts).
   useEffect(() => {
     const onPress = (e: PointerEvent) =>
@@ -1924,11 +2154,13 @@ export function SlideCanvas(props: {
       if (!m) return;
       const st = useEditor.getState();
       const out = marqueeRelease(
-        drawn.objects,
+        // Decks takes what the box touches, as Google Slides does: not the background under everything, then.
+        decks ? drawn.objects.filter((o) => !isDeckBackdrop(props.slide, o)) : drawn.objects,
         m.drag,
         scale,
         { ids: st.objectIds, primary: st.objectId },
         drawnBox,
+        decks,
       );
       if (out === 'clear' && backdrop) backdrop();
       else if (out === 'clear') selectObject(undefined);
@@ -1986,7 +2218,10 @@ export function SlideCanvas(props: {
       <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
       <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
       <Transformer
-        ref={tr}
+        ref={(t) => {
+          tr.current = t;
+          edgeFrame(t);
+        }}
         rotateEnabled={!lockedSel && !tableSel && !heldSel}
         keepRatio={aspect}
         enabledAnchors={heldSel ? [] : aspect ? CORNER_ANCHORS : ALL_ANCHORS}
@@ -2025,8 +2260,8 @@ export function SlideCanvas(props: {
         rotateAnchorAngle={rotAngle}
         anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
         anchorStyleFunc={coarse ? touchAnchor : undefined}
-        borderStroke="#3b82f6"
-        anchorStroke="#3b82f6"
+        borderStroke={LINE}
+        anchorStroke={LINE}
       />
       {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
       <AdjustHandles objects={adjustable} scale={scale} readOnly={props.readOnly} />
@@ -2041,16 +2276,10 @@ export function SlideCanvas(props: {
         />
       ))}
       {outline && (
-        <Rect
+        <SeenRect
           name="group-outline"
-          x={outline.x}
-          y={outline.y}
-          width={outline.w}
-          height={outline.h}
-          stroke="#3b82f6"
-          strokeWidth={1 / scale}
-          dash={[6 / scale, 4 / scale]}
-          listening={false}
+          box={{ x: outline.x, y: outline.y, width: outline.w, height: outline.h }}
+          scale={scale}
         />
       )}
       <MarqueeBox feed={marqueeFeed} scale={scale} />
@@ -2059,9 +2288,33 @@ export function SlideCanvas(props: {
   return (
     <div
       ref={box}
-      className="canvasbox"
+      className={`canvasbox${painting ? ' painting' : ''}${dropping ? ' dropping' : ''}`}
       data-editor-keys=""
+      onDragOver={(e) => {
+        if (!props.onDropFiles || props.readOnly || !e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        if (!props.onDropFiles || props.readOnly || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        props.onDropFiles([...e.dataTransfer.files], slideAt(e));
+      }}
       onContextMenu={(e) => {
+        const wrong = props.readOnly ? undefined : mistakeAt(e);
+        if (wrong) {
+          e.preventDefault();
+          const { clientX, clientY } = e;
+          void spellingEntries(wrong.id, wrong.word).then((entries) =>
+            openContextMenuAt(clientX, clientY, entries, 'Spelling'),
+          );
+          return;
+        }
         if (!props.onCanvasContextMenu) return;
         if (useEditor.getState().inlineEditingId) return;
         props.onCanvasContextMenu(e);
@@ -2080,9 +2333,28 @@ export function SlideCanvas(props: {
           </Layer>
           <Layer scaleX={scale} scaleY={scale} ref={objectsLayer}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
-            {(measured ? drawn.objects : []).map(renderNode)}
+            {(measured ? drawn.objects : []).flatMap((o, i) =>
+              i === artAt ? [artLayer, renderNode(o)] : [renderNode(o)],
+            )}
+            {artAt >= drawn.objects.length && artLayer}
+            {props.deckGuides && (
+              <DeckGuideLines
+                guides={props.deckGuides}
+                scale={scale}
+                onChange={props.readOnly ? undefined : props.onGuides}
+              />
+            )}
             {handles}
           </Layer>
+          {mistakes.size > 0 && (
+            <SpellingMarks
+              objects={drawn.objects}
+              mistakes={mistakes}
+              scale={scale}
+              nodes={nodes.current}
+              tick={tick}
+            />
+          )}
           <TextEditingOverlay
             objects={drawn.objects}
             scale={scale}
@@ -2110,6 +2382,35 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {slide.objects.map((o) =>
+          o.type === 'text' &&
+          !o.text &&
+          o.origin?.src === 'ordo' &&
+          o.origin.ph &&
+          inlineEditingId !== o.id ? (
+            <div
+              key={o.id}
+              className="ed-prompt"
+              style={{
+                left: o.box.x * scale,
+                top: o.box.y * scale,
+                width: o.box.w * scale,
+                height: o.box.h * scale,
+                fontSize: Math.max(11, o.style.fontSizePx * 0.55 * scale),
+                justifyContent: o.style.align === 'center' ? 'center' : 'flex-start',
+                alignItems:
+                  o.style.valign === 'middle'
+                    ? 'center'
+                    : o.style.valign === 'bottom'
+                      ? 'flex-end'
+                      : 'flex-start',
+                padding: 8 * scale,
+              }}
+            >
+              {props.readOnly ? '' : promptOf(o.origin.ph)}
+            </div>
+          ) : null,
+        )}
         {selectedTable && selectedTableLayout && (
           <TableCanvasOverlay
             o={selectedTable}
@@ -2233,6 +2534,21 @@ export function CanvasBackingTextEditor({
   stage?: { scale: number; w: number; h: number };
 }) {
   const off = readOnly || isLocked(obj);
+  const lists = useAppMode().decks && target.cell === undefined;
+  // Where the caret goes with the next text of the field, before the next key is typed.
+  const nextCaret = useRef<number | undefined>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: set again with each new text
+  useLayoutEffect(() => {
+    const at = nextCaret.current;
+    if (at === undefined) return;
+    nextCaret.current = undefined;
+    const f = document.getElementById('ordo-text-editor');
+    if (f instanceof HTMLTextAreaElement) f.setSelectionRange(at, at);
+  }, [obj.text]);
+  const setBox = (next: TextObject) => {
+    const slideId = useEditor.getState().slideId;
+    if (slideId) change((p) => updateObject(p, slideId, target.objectId, () => next));
+  };
   const caret = useEditor((s) => s.textRange.caret);
   // A table's cell edited on the canvas: when Tab moves to another cell, the field holds that cell's text and
   // its selection at once (in the commit that shows it), before the next key reaches the field.
@@ -2296,6 +2612,16 @@ export function CanvasBackingTextEditor({
           moveToCell(target, e.shiftKey, !off);
           return;
         }
+        if (lists && !off && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const el = e.currentTarget;
+          const next = listKey(obj, e.key, e.shiftKey, el.selectionStart, el.selectionEnd);
+          if (next) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (next !== obj) setBox(next);
+            return;
+          }
+        }
         const step = historyKey(e);
         if (step) {
           e.preventDefault();
@@ -2330,7 +2656,14 @@ export function CanvasBackingTextEditor({
         const next = e.target.value;
         const caret = e.target.selectionEnd;
         setTextRange({ start: e.target.selectionStart, end: caret, caret });
-        if (!off) typeText(target, next, caret);
+        if (off) return;
+        const list = lists ? startedList(obj, next, caret) : undefined;
+        typeText(target, next, caret);
+        if (!list) return;
+        // Its own step: Undo gives the typed mark back.
+        nextCaret.current = list.caret;
+        setTextRange({ start: list.caret, end: list.caret, caret: list.caret });
+        setBox(list.object);
       }}
       onCopy={(e) => {
         const el = e.currentTarget;
@@ -2574,6 +2907,7 @@ function CanvasTextEditor({
         }
         const r = useEditor.getState().textRange;
         syncBackingTextarea(r.start, r.end, r.caret);
+        paintOn(undefined);
       }}
       onPointerCancel={() => {
         draggingRef.current = false;
@@ -2587,7 +2921,7 @@ function CanvasTextEditor({
         transform: b.rotation ? `rotate(${b.rotation}deg)` : undefined,
         transformOrigin: '50% 50%',
         background: 'transparent',
-        boxShadow: '0 0 0 2px #3b82f6',
+        boxShadow: `0 0 0 2px ${LINE}, 0 0 0 3px ${EDGE}`,
         borderRadius: 2,
         cursor: 'text',
         userSelect: 'none',
@@ -2597,4 +2931,14 @@ function CanvasTextEditor({
       }}
     />
   );
+}
+
+/** What an empty box of a layout asks for (design/31 W3). */
+function promptOf(ph: string): string {
+  if (ph === 'title') return 'Double-click to add a title';
+  if (ph === 'subTitle') return 'Subtitle';
+  if (ph === 'body:quote') return 'The words';
+  if (ph === 'body:ref') return 'Where it is from';
+  if (ph === 'body:caption') return 'Caption';
+  return 'Double-click to add words';
 }

@@ -55,7 +55,8 @@ ordo/
   worker) or a worker other than the core and thumbnail workers; `--check` fails on either. The operator's
   regular total (every script but the workers: what the venue PC loads before its Shell mounts, since the code
   split) is recorded in the baseline (`regularTotal`, `regularTotalGzip`) and held to the same 8 % budget by
-  `--check`; a baseline without it is not checked on it. New code
+  `--check`; a baseline without it is not checked on it. What only Decks' page leads to (`decks.html`, design/31) is
+  not in that total, as the venue PC never loads it: it is printed beside it (`decksOnly`). New code
   the first paint does not need is loaded when first used: pages come from the page registry
   (`apps/operator/src/pages.ts`: one memoized load per module, rendered synchronously once loaded; not
   `React.lazy`, whose Suspense fallback costs about 300 ms on every first open, even from cache), which a

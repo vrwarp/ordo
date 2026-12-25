@@ -5,7 +5,7 @@
  * a change to either copies 2465df57's into this fixture first. (One copy per release: other tracks share it.)
  */
 import { z } from 'zod';
-import { chartSchemas } from './chart.ts';
+import { type ChartParts, chartSchemas } from './chart.ts';
 import { BEVEL_PRESETS, CAMERA_PRESETS, LIGHT_DIRECTIONS, LIGHT_RIGS, MATERIALS } from './three-names.ts';
 
 /**
@@ -809,7 +809,15 @@ export const TableData = z.object({
 export type TableData = z.infer<typeof TableData>;
 
 /* A chart drawn by ordo (design/27 M9, `ShapeObject.chart`, origin.role 'chart'): `chart.ts`. */
-const charts = chartSchemas({ Rgba, length, Gradient, LineDash, TextRun, TextPara });
+const charts = chartSchemas({
+  Rgba,
+  length,
+  Gradient,
+  LineDash,
+  // Typed as the current run schema, which has grown optional fields this one strips (main's Decks #78: TextRun.link).
+  TextRun: TextRun as unknown as ChartParts['TextRun'],
+  TextPara,
+});
 export const ChartFill = charts.ChartFill;
 export type ChartFill = z.infer<typeof ChartFill>;
 export const ChartLine = charts.ChartLine;

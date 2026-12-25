@@ -4,6 +4,7 @@ import { ChartSection, EffectsSection } from './editorParts.tsx';
 import { effectsSummary, effectsTarget } from './effects.ts';
 import type { EditorTools } from './editorTools.ts';
 import type { UserLock } from './ops/userLock.ts';
+import { PictureLook } from './PictureLook.tsx';
 import { TableSection } from './TableTools.tsx';
 
 /*
@@ -141,6 +142,14 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     Component: EffectsSection,
     group: 'look',
     summary: effectsSummary,
+  },
+  // Decks: brightness and contrast, and the description.
+  {
+    id: 'picture-look',
+    order: 760,
+    applies: (o) => o.type !== 'text',
+    Component: PictureLook,
+    group: 'content',
   },
 ];
 

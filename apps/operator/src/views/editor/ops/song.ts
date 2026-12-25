@@ -183,6 +183,8 @@ function ownSettings(s: Slide): boolean {
     s.notes?.trim() ||
     s.midi ||
     s.midiCues?.length ||
+    s.secondOf ||
+    s.layout ||
     s.audio ||
     s.bottomThirdText !== undefined ||
     s.backgroundMediaId ||

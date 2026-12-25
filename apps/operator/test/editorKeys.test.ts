@@ -15,6 +15,7 @@ import {
   releaseBackingField,
   slideNavKey,
   stepSlide,
+  keyLetter,
 } from '../src/views/editor/editorKeys.ts';
 
 /**
@@ -252,5 +253,23 @@ describe('Alt+Shift+L is free for Lock (follow-up 0.17.0 item 2)', () => {
       expect(slideNavKey(e), key).toBe(0);
       expect(selectionShortcut(e, ctx), key).toBeUndefined();
     }
+  });
+});
+
+describe('the letter of a shortcut (keyLetter)', () => {
+  const key = (key: string, code: string, keyCode = 0) => keyLetter({ key, code, keyCode });
+  it('is what the layout writes, not the place of the key', () => {
+    // Dvorak: Z is where QWERTY has its slash, and the slash where it has its left bracket.
+    expect(key('z', 'Slash', 90)).toBe('z');
+    expect(key('/', 'BracketLeft', 191)).toBeUndefined();
+    expect(key('k', 'KeyV', 75)).toBe('k');
+    expect(key('K', 'KeyK', 75)).toBe('k');
+  });
+  it('looks past Option and another script', () => {
+    expect(key('ç', 'KeyI', 67)).toBe('c');
+    expect(key('∆', 'KeyC', 74)).toBe('j');
+    expect(key('л', 'KeyK', 75)).toBe('k');
+    expect(key('Dead', 'KeyN', 229)).toBe('n');
+    expect(key('*', 'Digit8', 56)).toBeUndefined();
   });
 });

@@ -100,7 +100,10 @@ test('two editors save different slides: both edits stored; the same box on both
     expect(s2.draft).toEqual(both);
 
     // ---- The first, still on its own save, changes the same title differently: the dialog says so.
+    // The second still holds that slide (design/31): the first takes it over before typing.
     await openSlide(page, 1);
+    await page.getByRole('button', { name: 'Take over' }).click();
+    await expect(page.locator('.lockbar')).toHaveCount(0);
     const morning = CHURCH.welcome.title.indexOf('Morning');
     await typeOver(page, title, morning, morning + 'Morning'.length, 'Evening');
     await page.getByRole('button', { name: 'Save', exact: true }).click();

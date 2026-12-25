@@ -24,6 +24,8 @@ export function linkInit(o: {
   goCounter?: SharedArrayBuffer | undefined;
   /** Track G `?arm=wait` (switches.ts): the link's GO path of 0.14.0 (no FLIP_QUIET_MS hold). */
   arm?: 'wait' | undefined;
+  /** The audience window of a show (design/31). */
+  show?: boolean | undefined;
 }): LinkInit {
   return {
     t: 'init',
@@ -40,5 +42,6 @@ export function linkInit(o: {
     ...(o.armH ? { armH: o.armH } : {}),
     ...(o.goCounter ? { goCounter: o.goCounter } : {}),
     ...(o.arm === 'wait' ? { arm: 'wait' as const } : {}),
+    ...(o.show ? { show: true as const } : {}),
   };
 }

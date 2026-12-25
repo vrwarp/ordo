@@ -1,3 +1,4 @@
+import { isBackdrop } from './ops/deckLook.ts';
 import {
   type Box,
   type ImageObject,
@@ -150,6 +151,8 @@ export type CanvasContextMenuArgs = {
   onReplacePicture: (objectId: string) => void;
   onReplaceVideo: (objectId: string) => void;
   onAddObject: (o: SlideObject) => void;
+  /** A deck's layout is open, not a slide: what hides, copies and cuts slides is left out. */
+  layout?: boolean;
   onToast?: (msg: string, tone?: 'ok' | 'warn' | 'error') => void;
   /** Track S (SHAPE_TOOLS_ON): Change shape on every plain shape through `withPreset`, and shape flips. */
   shapes?: boolean;
@@ -992,7 +995,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
           disabled: readOnly,
           onSelect: () => unlockBackground(slide.id, { objectLock: true }),
         },
-      {
+      !args.layout && {
         label: slide.hidden ? 'Show slide' : 'Hide slide',
         disabled: readOnly,
         onSelect: () => setSlideHidden(slide.id, !slide.hidden),
@@ -1003,24 +1006,28 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
         onSelect: () => change((q) => updateSlide(q, slide.id, (s) => resetSlideToTheme(s, theme))),
       },
       { kind: 'separator' },
-      { label: 'Copy slide', shortcut: fmtShortcut('C'), onSelect: () => void copySlideSelection() },
-      {
-        label: 'Cut slide',
-        shortcut: fmtShortcut('X'),
-        disabled: readOnly,
-        onSelect: () => void cutSlideSelection(),
-      },
-      {
-        label: 'Duplicate slide',
-        disabled: readOnly,
-        onSelect: () => change((q) => duplicateSlide(q, slide.id)),
-      },
+      ...(args.layout
+        ? []
+        : [
+            { label: 'Copy slide', shortcut: fmtShortcut('C'), onSelect: () => void copySlideSelection() },
+            {
+              label: 'Cut slide',
+              shortcut: fmtShortcut('X'),
+              disabled: readOnly,
+              onSelect: () => void cutSlideSelection(),
+            },
+            {
+              label: 'Duplicate slide',
+              disabled: readOnly,
+              onSelect: () => change((q) => duplicateSlide(q, slide.id)),
+            },
+          ]),
       { kind: 'separator' },
       slide.objects.length > 0 && {
         label: 'Select all objects',
         onSelect: () =>
           selectObjects(
-            slide.objects.map((o) => o.id),
+            slide.objects.flatMap((o) => (isBackdrop(slide, o) ? [] : [o.id])),
             slide.objects[slide.objects.length - 1]?.id,
           ),
       },
@@ -1301,6 +1308,8 @@ export function buildSlideCardContextMenu(args: {
   slide: Slide;
   p: Presentation;
   readOnly: boolean;
+  /** How many slides are selected with this one, itself counted; what is for one slide only is left out for several. */
+  count?: number;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
@@ -1318,38 +1327,43 @@ export function buildSlideCardContextMenu(args: {
 }): ContextMenuEntry[] {
   const { slide, p, readOnly } = args;
   const hidden = !!slide.hidden;
+  const several = (args.count ?? 1) > 1;
+  const what = several ? `${args.count} slides` : 'slide';
   const hasOverrides = !!p.themeId && (slide.overrides?.length ?? 0) > 0;
   return normalizeContextMenuEntries([
-    { label: 'Copy slide', shortcut: fmtShortcut('C'), onSelect: args.onCopy },
-    { label: 'Cut slide', shortcut: fmtShortcut('X'), disabled: readOnly, onSelect: args.onCut },
+    { label: `Copy ${what}`, shortcut: fmtShortcut('C'), onSelect: args.onCopy },
+    { label: `Cut ${what}`, shortcut: fmtShortcut('X'), disabled: readOnly, onSelect: args.onCut },
     { label: 'Paste slide after', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: args.onPaste },
-    { label: 'Duplicate slide', disabled: readOnly, onSelect: args.onDuplicate },
-    { label: 'New slide like this', disabled: readOnly, onSelect: args.onNewLike },
+    { label: `Duplicate ${what}`, disabled: readOnly, onSelect: args.onDuplicate },
+    !several && { label: 'New slide like this', disabled: readOnly, onSelect: args.onNewLike },
     { kind: 'separator' },
     {
-      label: hidden ? 'Show slide' : 'Hide slide',
+      label: `${hidden ? 'Show' : 'Hide'} ${what}`,
       disabled: readOnly,
       onSelect: () => args.onToggleHidden(!hidden),
     },
-    hasOverrides &&
+    !several &&
+      hasOverrides &&
       args.onResetToTheme && {
         label: 'Reset to theme',
         disabled: readOnly,
         onSelect: args.onResetToTheme,
       },
     { kind: 'separator' },
-    args.onMoveUp && { label: 'Move slide up', disabled: readOnly, onSelect: args.onMoveUp },
-    args.onMoveDown && { label: 'Move slide down', disabled: readOnly, onSelect: args.onMoveDown },
-    (args.onSplit || args.onMerge || args.onSplitReveal) && { kind: 'separator' as const },
-    args.onSplit && { label: 'Split lyrics', disabled: readOnly, onSelect: args.onSplit },
-    args.onMerge && { label: 'Merge with next', disabled: readOnly, onSelect: args.onMerge },
-    args.onSplitReveal && {
-      label: 'Split reveal into slides',
-      disabled: readOnly,
-      onSelect: args.onSplitReveal,
-    },
+    !several && args.onMoveUp && { label: 'Move slide up', disabled: readOnly, onSelect: args.onMoveUp },
+    !several &&
+      args.onMoveDown && { label: 'Move slide down', disabled: readOnly, onSelect: args.onMoveDown },
+    !several && (args.onSplit || args.onMerge || args.onSplitReveal) && { kind: 'separator' as const },
+    !several && args.onSplit && { label: 'Split lyrics', disabled: readOnly, onSelect: args.onSplit },
+    !several && args.onMerge && { label: 'Merge with next', disabled: readOnly, onSelect: args.onMerge },
+    !several &&
+      args.onSplitReveal && {
+        label: 'Split reveal into slides',
+        disabled: readOnly,
+        onSelect: args.onSplitReveal,
+      },
     { kind: 'separator' },
-    { label: 'Delete slide', danger: true, disabled: readOnly, onSelect: args.onDelete },
+    { label: `Delete ${what}`, danger: true, disabled: readOnly, onSelect: args.onDelete },
   ]);
 }
 

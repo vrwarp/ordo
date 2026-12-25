@@ -80,6 +80,12 @@ export interface Compositor {
    */
   copyPending?(f: FrameInputs, flipComing?: boolean): boolean;
   /**
+   * PR 76 nightly (arm L hook): whether `b` still waits for its GPU copy (`copyPending` would upload it before the
+   * frame that first shows it). The engine holds a real flip of such content off the frame its stand-in flips on.
+   * None: nothing waits.
+   */
+  copyWaits?(b: ImageBitmap): boolean;
+  /**
    * close-016 leak check: before another compositor takes the layers, put back the memory bitmaps of the GPU copies
    * they hold (Canvas 2D), so what the layers hold survives a GPU loss under the next compositor too.
    */
