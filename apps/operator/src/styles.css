@@ -990,6 +990,47 @@ table.list tr.sel td {
 .side .link-name:hover:not(:disabled) {
   background: none;
 }
+.folder-acts {
+  display: contents;
+}
+/* A folder on a hub with accounts: its name in two lines (all of it once open) and its owner over the whole row. What
+   can be done with it is under them for the open folder, and for one whose buttons are reached with Tab; its menu has the
+   same. */
+.side .link.owned {
+  flex-wrap: wrap;
+  position: relative;
+}
+.side .link.owned > .link-name {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.link.owned .folder-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.link.owned .folder-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.link.owned.active .folder-name {
+  display: block;
+}
+.link.owned .folder-acts button {
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+.link.owned:not(.active):not(:focus-within) .folder-acts {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
 .vlist {
   overflow: auto;
   position: relative;
@@ -1264,6 +1305,22 @@ button.ed-title-card {
 }
 .signin-overlay > .center {
   height: auto;
+}
+/* Over the page of somebody who is not here (components/useWall.ts): above every menu and message, and on paper too.
+   A sign-in link opened meanwhile lies over it. */
+.signin-overlay[data-locked] {
+  z-index: 2100;
+  overflow: auto;
+  padding-inline: 16px;
+  outline: none;
+}
+.signin-overlay[data-arrival-over] {
+  z-index: 2200;
+}
+@media print {
+  :has(> [data-locked]) > :not([data-locked]) {
+    display: none !important;
+  }
 }
 /* Signed out while this PC runs the outputs: a card in the corner, the live view and its keys stay usable. */
 .signin-overlay.nonmodal {

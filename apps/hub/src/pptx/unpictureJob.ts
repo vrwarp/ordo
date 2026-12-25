@@ -24,6 +24,7 @@ import {
 import type { EasyOptions } from '@ordo/domain/prerender.ts';
 import { quickBytes } from '@ordo/importers/pptx-ladder.ts';
 import type { PptxReimportResult, PptxUnpictured } from '@ordo/protocol';
+import { writeTx } from '../db.ts';
 import { errorMessage, HttpError, notFound } from '../errors.ts';
 import { type JobCtx, JobDeferred } from '../jobs.ts';
 import { buildNative, type NativeBuild, type NativeJobEnv } from './nativeJob.ts';
@@ -235,11 +236,11 @@ export async function unpictureJob(
       };
       const parsed = PresentationSchema.parse(next);
       try {
-        const saved = deps.lib.db.transaction(() => {
+        const saved = writeTx(deps.lib.db, () => {
           const s = deps.lib.savePresentation(parsed, { expectedRev: cur.rev, by: steps.by });
           for (const id of clips) deps.media.queue(id);
           return s;
-        })();
+        });
         deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
         await build.faces?.commit();
         ctx.log(

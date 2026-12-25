@@ -1,8 +1,8 @@
 import type { BudgetRow, ClientMessageBody, RtcSignalIn } from '@ordo/client';
 import type { LiveState, ResolvedPlaylist } from '@ordo/domain';
-import type { Job, OutputHealthEntry, Settings } from '@ordo/protocol';
+import type { ItemAccess, Job, OrdoApp, OutputHealthEntry, Settings } from '@ordo/protocol';
 import type { Action, KeyFace } from '@ordo/surfaces';
-import type { LibraryData } from '../lib/libraryData.ts';
+import type { AccessKind, LibraryData } from '../lib/libraryData.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 import type { SearchDoc } from '../lib/search.ts';
 
@@ -80,6 +80,8 @@ export type LibPatch = {
   remove?: Partial<Record<LibKey, string[]>>;
   settings?: Settings;
   jobs?: Record<string, Job>;
+  /** What changed in `LibraryData.access`, by kind and item id (null: no longer there); null: the hub has no accounts now. */
+  access?: Partial<Record<AccessKind, Record<string, ItemAccess | null>>> | null;
 };
 
 /** A local library write the main thread made after a successful API call (the hub delta confirms). */
@@ -103,8 +105,30 @@ export type ChaosMsg =
   | { k: 'throw'; reason: string }
   | { k: 'hang'; ms: number };
 
+/** Whose core this is (design/34 §6): the app, and where on this computer its copies are kept. */
+export type CoreHome = {
+  app?: OrdoApp;
+  /** Added to the keys of the library copy and the show: one for each person in Decks. Empty: Booth, and PINs. */
+  scope?: string;
+  /** False: signed in without "Keep me signed in", so the library is never written to this computer. */
+  keep?: boolean;
+  /**
+   * The booth computer, which opens to run a service whoever used it last: what an operator's sign-in needs to open the
+   * screens stays in the copy when the next one may only prepare.
+   */
+  opensToRun?: boolean;
+};
+
 export type MainToCore =
-  | { t: 'init'; role: 'operate' | 'edit'; appVersion: string; generation: number; test: boolean }
+  | ({
+      t: 'init';
+      role: 'operate' | 'edit';
+      appVersion: string;
+      generation: number;
+      test: boolean;
+    } & CoreHome)
+  /** The person signed in chose, or not, to stay signed in on this computer (`CoreHome.keep`). */
+  | { t: 'keep'; keep: boolean; opensToRun?: boolean }
   | { t: 'action'; aid: string; action: Action; source: Source }
   | { t: 'call'; aid: string; name: CallName; args: unknown[] }
   | { t: 'hub.send'; m: ClientMessageBody }

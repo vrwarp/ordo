@@ -3,8 +3,10 @@ import { newId, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
 import type { LinkArea } from '../lib/linkAreas.ts';
 import { type ScreenInfo, simulatedWindowFeatures, windowFeatures } from '../lib/screens.ts';
+import { forgetShow, holdShow, letShowGo, SHOW_MARK, showOver, tellShows } from '../state/copies.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
+import { pageScope, setShowEnd } from '../state/session.ts';
 import type { Controller } from './controller.ts';
 
 /**
@@ -27,8 +29,10 @@ export const useShow = create<ShowState>(() => ({ windowClosed: false }));
 
 let audience: { id: string; win: Window } | undefined;
 let watch: ReturnType<typeof setInterval> | undefined;
-
-const MARK = 'ordo.show';
+/** The show this page runs, with whose it is: the other tabs keep what it needs until it is over (state/copies.ts). */
+let shown: { id: string; scope: string } | undefined;
+/** The last one has ended: its window is gone, and the other tabs know. */
+let over: Promise<unknown> = Promise.resolve();
 
 /** The screens, when the browser tells (Window Management, asked for once); else the one this page is on. */
 export async function showScreens(): Promise<ScreenInfo[]> {
@@ -105,7 +109,7 @@ function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window
   const here = screens[0]!;
   const target = where === 'other' ? (screens[1] ?? here) : here;
   const moving = venueMoves() && !stillBackgrounds() ? `&${SHOW_MOVING}=1` : '';
-  const url = `${showWindowUrl(id)}&where=${where}${moving}`;
+  const url = `${showWindowUrl(id)}&where=${where}${moving}&who=${encodeURIComponent(pageScope())}`;
   return window.open(
     url,
     `ordo-out-${id}`,
@@ -123,13 +127,29 @@ function attach(ctl: Controller, id: string, win: Window): void {
   }, 500);
 }
 
-function mark(v: { id: string; deckId: string; where: ShowWhere } | undefined): void {
+/** Remembers the show for a reload, with whose it is: it goes on for them only, and ends when they sign out. */
+function mark(ctl: Controller, v: { id: string; deckId: string; where: ShowWhere } | undefined): void {
+  // Not who is signed in now: the window is opened again also after the sign-in ended.
+  const scope = pageScope();
   try {
-    if (v) sessionStorage.setItem(MARK, JSON.stringify(v));
-    else sessionStorage.removeItem(MARK);
+    if (v) sessionStorage.setItem(SHOW_MARK, JSON.stringify({ ...v, scope }));
+    else sessionStorage.removeItem(SHOW_MARK);
   } catch {
     /* private mode */
   }
+  runs(ctl, v && { id: v.id, scope });
+}
+
+function runs(ctl: Controller, v: { id: string; scope: string } | undefined): void {
+  setShowEnd(v ? () => endAndClose(ctl) : undefined);
+  shown = v;
+  if (v) holdShow(v.id, v.scope);
+}
+
+/** Signing out: the window writes what it shows until it is gone, so its copies can go only after it. */
+async function endAndClose(ctl: Controller): Promise<void> {
+  endShow(ctl);
+  await over;
 }
 
 /** Present a deck, from `slideId` or its start. Must run in a click: it opens a window. False: blocked. */
@@ -150,7 +170,7 @@ export function present(
   const win = openWindow(id, where, at);
   if (!win) return false;
   attach(ctl, id, win);
-  mark({ id, deckId, where });
+  mark(ctl, { id, deckId, where });
   useShow.setState({ deckId, where, windowClosed: false });
   ctl.startShow(deckId, slideId);
   return true;
@@ -164,22 +184,50 @@ export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
   const id = `show-${newId()}`;
   const win = openWindow(id, where, screens);
   if (!win) return false;
+  const before = shown;
   attach(ctl, id, win);
-  mark({ id, deckId, where });
+  mark(ctl, { id, deckId, where });
+  // Held by the new name first.
+  if (before) void letShowGo(before.id);
   useShow.setState({ windowClosed: false });
   return true;
+}
+
+/**
+ * The window clears what it kept when it hears of the end, but it closes in the same moment: on a slow computer that comes
+ * first, and the slide it showed last stayed on the disk. So it is done from here once the window is gone, and once more
+ * for what it was still writing.
+ */
+async function forgetWindow(
+  { id, scope }: { id: string; scope: string },
+  closed: Promise<unknown>,
+): Promise<void> {
+  await closed;
+  await forgetShow(id).catch(() => undefined);
+  await showOver(scope).catch(() => undefined);
+  await new Promise((r) => setTimeout(r, 1500));
+  await forgetShow(id).catch(() => undefined);
+}
+
+async function gone(win: Window | undefined): Promise<void> {
+  for (let i = 0; i < 20 && win && !win.closed; i++) await new Promise((r) => setTimeout(r, 50));
 }
 
 /** End the show and close its window. */
 export function endShow(ctl: Controller): void {
   ctl.endShow();
   clearInterval(watch);
-  if (audience) {
-    ctl.core.detachWindow(audience.id);
-    audience.win.close();
-    audience = undefined;
+  const was = shown;
+  const win = audience?.win;
+  if (audience) ctl.core.detachWindow(audience.id);
+  win?.close();
+  audience = undefined;
+  if (was) {
+    tellShows({ id: was.id });
+    over = gone(win).then(() => letShowGo(was.id));
+    void forgetWindow(was, over);
   }
-  mark(undefined);
+  mark(ctl, undefined);
   useShow.setState({ deckId: undefined, where: undefined, windowClosed: false });
 }
 
@@ -188,20 +236,33 @@ export function endShow(ctl: Controller): void {
  * not navigate it. A window that is gone can be opened again from the presenter view.
  */
 export function resumeShow(ctl: Controller): void {
-  let m: { id?: string; deckId?: string; where?: ShowWhere } | undefined;
+  let m: { id?: string; deckId?: string; where?: ShowWhere; scope?: string } | undefined;
   try {
-    m = JSON.parse(sessionStorage.getItem(MARK) ?? 'null') ?? undefined;
+    m = JSON.parse(sessionStorage.getItem(SHOW_MARK) ?? 'null') ?? undefined;
   } catch {
     m = undefined;
   }
   if (!m?.id || !m.deckId || useShow.getState().deckId) return;
-  useShow.setState({ deckId: m.deckId, where: m.where ?? 'here', windowClosed: true });
+  // Whoever ran it has gone and somebody else is here: their deck is not to be seen any more.
+  const show = { id: m.id, scope: m.scope ?? '' };
+  const theirs = show.scope !== pageScope();
+  if (theirs) mark(ctl, undefined);
+  else {
+    useShow.setState({ deckId: m.deckId, where: m.where ?? 'here', windowClosed: true });
+    runs(ctl, show);
+  }
   let win: Window | null = null;
   try {
     win = window.open('', `ordo-out-${m.id}`);
   } catch {
     win = null;
   }
+  // Its hold is from the start of this page (state/copies.ts `finishForgetting`), and goes with the window.
+  if (theirs)
+    void forgetWindow(
+      show,
+      gone(win ?? undefined).then(() => letShowGo(show.id)),
+    );
   if (!win) return;
   let blank = false;
   try {
@@ -209,7 +270,7 @@ export function resumeShow(ctl: Controller): void {
   } catch {
     blank = false;
   }
-  if (blank) {
+  if (blank || theirs) {
     setTimeout(() => win.close(), 0);
     return;
   }

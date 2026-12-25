@@ -88,6 +88,25 @@ describe('watchVenueLive status', () => {
     expect(answers).toHaveLength(1);
   });
 
+  it('what this person may see changes between two cues: the same seq brings the new answer', async () => {
+    const held =
+      (...ids: string[]) =>
+      () => ({ seq: 7, mode: 'live', lockedPresentationIds: ids });
+    answers.push(held(), held('shared'), held('shared'), held());
+    const stop = watchVenueLive('edit', 1000, { backoff: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useVenueLive.getState().live?.presentationIds).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    const live = useVenueLive.getState().live;
+    expect(live?.presentationIds).toEqual(['shared']);
+    // Nothing new: the same object, so the page that shows it does not draw again.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useVenueLive.getState().live).toBe(live);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useVenueLive.getState().live?.presentationIds).toEqual([]);
+    stop();
+  });
+
   it('a 401 (the hub refused the session) asks who this is at once and never reads as unreachable', async () => {
     // Before: a PIN change read as "Live status unknown: can't reach ordo" for 10 to 15 s, until the socket's
     // refusal brought up the sign-in.

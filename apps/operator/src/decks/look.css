@@ -539,6 +539,9 @@
 .decks-look .ed-notes-textarea:focus {
   box-shadow: none;
 }
+.decks-look .ed-find-floating {
+  background: var(--bg2);
+}
 @media (pointer: coarse) {
   .decks-look .editor > .ed-toolbar-touch button:not(.primary) {
     border-color: transparent;

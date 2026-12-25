@@ -9,14 +9,18 @@
  * - GET /internal/golive/:playlistId: the stored playlist, its stored presentations (unvalidated: the live
  *   process validates and quarantines), the media they reference, the geometry files their shapes name
  *   (`ShapeGeom.ref`), fonts, looks and general settings.
+ * - POST /internal/seen: which of the running service's decks a person without Booth may see.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isGeomFileRef } from '@ordo/domain';
+import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
+import { z } from 'zod';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
+import { type AccessNotice, logAccounts } from './access.ts';
 import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
@@ -30,14 +34,14 @@ import type { LocksMsg, ProcessStatus } from './ipc.ts';
 import { JobQueue } from './jobs.ts';
 import { JobPacing } from './pacing.ts';
 import { type Change, Library, phonesSwitch } from './library.ts';
-import { type LibraryStats, LibraryStatsCache } from './libstats.ts';
+import { type LibraryStats, LibraryStatsCache, roughSizes } from './libstats.ts';
 import { createLogger, LogRing } from './log.ts';
 import { MediaService } from './media/service.ts';
 import { cpuPool } from './pool.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { Collector, RefBackfill } from './collect.ts';
-import { playlistPresentationIds } from './liveview.ts';
+import { mediaIdsIn, playlistPresentationIds, servicePlaylist } from './liveview.ts';
 import { goLiveExtras, PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
 import {
@@ -48,21 +52,11 @@ import {
   registerApiNotFound,
   registerLibraryApi,
 } from './routes.ts';
+import { registerAccountRoutes } from './routes-accounts.ts';
+import { registerBoothRoutes } from './routes-booth.ts';
+import { registerShareRoutes } from './routes-shares.ts';
 import { Store } from './store.ts';
-
-/** Every string value under a key ending in `mediaId` (any case), anywhere in a value. Never throws. */
-export function mediaIdsIn(value: unknown, out = new Set<string>(), depth = 0): Set<string> {
-  if (depth > 64 || value === null || typeof value !== 'object') return out;
-  if (Array.isArray(value)) {
-    for (const v of value) mediaIdsIn(v, out, depth + 1);
-    return out;
-  }
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof v === 'string' && v && /mediaid$/i.test(k)) out.add(v);
-    else if (typeof v === 'object') mediaIdsIn(v, out, depth + 1);
-  }
-  return out;
-}
+import { validate } from './validate.ts';
 
 /**
  * The geometry files a stored value names (`ShapeGeom.ref` of shapes and masks, design/27 §3.1): every
@@ -81,6 +75,28 @@ export function geomRefsIn(value: unknown, out = new Set<string>(), max = 20_000
   }
   return out;
 }
+
+/** The most items, and about the most JSON, of a change of access sent to the live process at once. */
+const CHANGES_PER_PART = 25;
+const CHANGES_PART_SIZE = 1_000_000;
+
+/** POST /internal/seen: a person as the live process knows them, and the decks it asks about. */
+const Id = z.string().min(1).max(200);
+const SeenReq = z
+  .object({
+    viewer: z
+      .object({
+        kind: z.literal('person'),
+        id: Id,
+        decks: z.boolean(),
+        booth: BoothLevel,
+        admin: z.boolean(),
+        teams: z.array(Id).max(1000),
+      })
+      .strict(),
+    decks: z.array(Id).max(10_000),
+  })
+  .strict();
 
 /** How long after a library change its size is measured for hub health (changes in between share it). */
 const STATS_DELAY_MS = 3000;
@@ -110,7 +126,7 @@ export async function createLibraryProcess(
   overrides: Partial<HubConfig>,
   opts: {
     secret: string;
-    onChanges?: (changes: Change[], seq: number) => void;
+    onChanges?: (changes: Change[], seq: number, access?: AccessNotice) => void;
     /** The library's size for hub health (design/27 §3.4): at start, then after changes, every few seconds. */
     onStats?: (s: LibraryStats) => void;
     /** A picture accepted for a key of the running service, as the `prerender.add` event the live loop applies (step 7). */
@@ -137,7 +153,12 @@ export async function createLibraryProcess(
   // f-bar-1's lane (a service's pool tasks ahead of an import's) only with the embedded faces it is for: off, 0.13.0's order.
   cpuPool().serviceFirst = cfg.embeddedFonts.on;
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
-  const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
+  const lib = new Library(db, {
+    timeZone: cfg.timeZone,
+    embeddedFonts: cfg.embeddedFonts.on,
+    accounts: cfg.accounts.on,
+  });
+  logAccounts(cfg.accounts, lib, log);
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): only this process stores files, so only this process asks it.
@@ -147,7 +168,10 @@ export async function createLibraryProcess(
     minFreeBytes: cfg.minFreeBytes,
     warn: (m) => log.warn(m),
   });
-  const auth = new Auth(db, lib, log);
+  const auth = new Auth(db, lib, log, {
+    accounts: cfg.accounts.on,
+    live: () => liveView.mode() === 'live',
+  });
   if (cfg.devPin) await auth.devSetup(cfg.devPin);
   const phones = phonesSwitch(lib);
   const pacing = new JobPacing({ graceMs: cfg.paceGraceMs, enabled: phones.enabled() });
@@ -158,6 +182,7 @@ export async function createLibraryProcess(
     (job) => lib.emit([{ kind: 'job', id: job.id, entity: job }]),
     {
       pacing,
+      access: lib.access,
       notifyMany: (all) => lib.emit(all.map((job) => ({ kind: 'job' as const, id: job.id, entity: job }))),
     },
   );
@@ -236,6 +261,7 @@ export async function createLibraryProcess(
     auth: () => auth,
     behindLiveProxy: { secret: opts.secret },
     phonesEnabled: phones.enabled,
+    access: lib.access,
   });
   const app = http.app;
   const ctx: LibraryApiCtx = {
@@ -286,6 +312,9 @@ export async function createLibraryProcess(
     }),
   );
   registerLibraryApi(app, ctx);
+  registerAccountRoutes(app, ctx);
+  registerBoothRoutes(app, ctx);
+  registerShareRoutes(app, ctx);
   // Read-your-writes through the live process: every answer to a write carries the library sequence after
   // it, and the live proxy holds that answer until the live process has applied the changes up to it
   // (its context copy refreshed, the delta broadcast). A PUT /settings/looks followed at once by an
@@ -297,7 +326,7 @@ export async function createLibraryProcess(
   });
 
   const route = (url: string, handler: RouteHandlerMethod) =>
-    app.route({ method: 'GET', url, config: { access: 'public', cap: 'full' }, handler });
+    app.route({ method: 'GET', url, config: { access: 'public', cap: 'full', guard: 'none' }, handler });
   route('/internal/context', async () => {
     const settings = lib.getSettings();
     const logoId = settings.general.logoMediaId;
@@ -310,12 +339,21 @@ export async function createLibraryProcess(
       seq: lib.seq(),
     };
   });
+  app.route({
+    method: 'POST',
+    url: '/internal/seen',
+    config: { access: 'public', cap: 'full', guard: 'none' },
+    handler: async (req) => {
+      const b = validate(SeenReq, req.body);
+      return { decks: b.decks.filter((id) => lib.access.level(b.viewer, 'presentation', id)) };
+    },
+  });
   route('/internal/golive/:playlistId', async (req) => {
     const id = (req.params as { playlistId: string }).playlistId;
     // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
     // upload just before Go live must not leave the old picture serving as the slide's own. During a service (a
     // second playlist prepared, W67) nothing is filled: the rows of a dirty presentation are just not listed.
-    const presIds = playlistPresentationIds(lib.playlists.get(id));
+    const presIds = playlistPresentationIds(servicePlaylist(lib, id)?.playlist);
     const stillDirty = new Set(
       locks.mode === 'live'
         ? presIds.filter((i) => prerenderKeys.dirty(i))
@@ -326,8 +364,10 @@ export async function createLibraryProcess(
         { presentations: [...stillDirty] },
         'going live without the pictures of presentations whose keys are not ready',
       );
-    const playlist = lib.playlists.get(id);
-    if (!playlist) throw gone('playlist');
+    // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/34 §4.4).
+    const service = servicePlaylist(lib, id);
+    if (!service) throw gone('playlist');
+    const { playlist, leftOut } = service;
     const presentations: Record<string, unknown> = {};
     const items = Array.isArray(playlist.items) ? playlist.items : [];
     for (const it of items)
@@ -356,6 +396,7 @@ export async function createLibraryProcess(
     Object.assign(files, extras.files);
     return {
       playlist,
+      ...(leftOut.length ? { leftOut } : {}),
       presentations,
       media,
       files,
@@ -371,19 +412,47 @@ export async function createLibraryProcess(
   });
   registerApiNotFound(app);
 
-  lib.onChange((changes, seq) => opts.onChanges?.(changes, seq));
+  // A deck's size as it is stored: writing it out once more only to measure it would cost as much as sending it.
+  const deckSize = db.prepare(`SELECT LENGTH(json) AS n FROM presentations WHERE id = ?`);
+  const jsonSize = (c: Change): number =>
+    !c.entity
+      ? 0
+      : c.kind === 'presentation'
+        ? ((deckSize.get(c.id) as { n: number } | undefined)?.n ?? 0)
+        : JSON.stringify(c.entity).length;
+  lib.onChange((changes, seq, access) => {
+    // A folder of a thousand decks that is shared is a thousand decks to tell: in parts, so that a GO is never behind
+    // more than one of them in the live process, and never behind much more than one large deck. Who lost their access
+    // goes with the first, and only the last says that everything up to `seq` was told.
+    if (changes.length < 2 || !changes.some((c) => c.was)) return opts.onChanges?.(changes, seq, access);
+    const parts: Change[][] = [];
+    let room = 0;
+    for (const c of changes) {
+      const size = jsonSize(c);
+      const part = parts.at(-1);
+      if (part && part.length < CHANGES_PER_PART && size <= room) part.push(c);
+      else {
+        parts.push([c]);
+        room = CHANGES_PART_SIZE;
+      }
+      room -= size;
+    }
+    for (const [i, part] of parts.entries())
+      opts.onChanges?.(part, i < parts.length - 1 ? seq - 1 : seq, i === 0 ? access : undefined);
+  });
   // Measured STATS_DELAY_MS after a change that is not only job progress, so an import or an editing session
   // costs one measurement every few seconds (a summed SQL scan of the stored JSON, no parsing).
   let statsTimer: NodeJS.Timeout | undefined;
   const reportStats = () => {
     statsTimer = undefined;
     try {
-      opts.onStats?.({
+      const stats: LibraryStats = {
         ...libStats.get(),
         ...disk.healthFields(),
         ...collector.healthFields(),
         ...prerenders.healthFields(),
-      });
+      };
+      opts.onStats?.(lib.access.on ? roughSizes(stats) : stats);
     } catch (e) {
       log.warn({ err: errorMessage(e) }, 'library size measurement failed');
     }
@@ -427,6 +496,7 @@ export async function createLibraryProcess(
   await fonts.settled(cfg.fontsWaitMs);
   // Loopback only, on a port of the OS's choosing: the live process is the only way in.
   await app.listen({ port: 0, host: '127.0.0.1' });
+  lib.tellUntold();
   const addr = app.server.address();
   const url = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   log.info({ url, data: cfg.dataDir }, 'library process listening');

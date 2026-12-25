@@ -10,6 +10,8 @@ export type Comment = {
   text: string;
   at: string;
   guest?: true;
+  /** Written by whoever is signed in with an account here. */
+  mine?: true;
   resolvedBy?: string;
 };
 
@@ -83,6 +85,8 @@ export function CommentThread(props: {
   onAnswer: (text: string) => Promise<boolean>;
   onResolve?: (resolved: boolean) => void;
   onDelete?: (c: Comment) => void;
+  /** Which ones: all of them when absent. */
+  mayDelete?: (c: Comment) => boolean;
 }) {
   const [answering, setAnswering] = useState(false);
   const { first, answers } = props;
@@ -94,7 +98,7 @@ export function CommentThread(props: {
             <b>{c.name}</b>
             {c.guest && <span className="tag">by link</span>}
             <span className="muted small">{when(c.at)}</span>
-            {props.onDelete && (
+            {props.onDelete && (props.mayDelete?.(c) ?? true) && (
               <button
                 type="button"
                 className="ghost small"

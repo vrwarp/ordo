@@ -20,6 +20,8 @@
  * - library up but silent (stalled) past FETCH_TIMEOUT_MS or PROGRESS_TIMEOUT_MS, past the ceiling, or down:
  *   a cached copy is used and the goLive carries a `degraded` entry naming the copy's time, so the operator
  *   sees it is not the current playlist (the operator may also choose the saved copy after 5 s, W41);
+ * - whichever copy it is, a deck that left Booth or was deleted since is left out as Go live is pressed (`leftSince`,
+ *   design/34 §4.4), asked of ordo.db itself, so also while the library is away;
  * - no cached copy: refused with a reason that says to try again (never "playlist not found").
  */
 import {
@@ -35,8 +37,10 @@ import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { bundleInputs, type GoLiveBundle } from './golive-worker.ts';
 import { HEADER_INTERNAL } from './http.ts';
+import type { Viewer } from './access.ts';
 import type { ChildState } from './ipc.ts';
 import type { Change } from './library.ts';
+import type { WhyLeftOut } from './liveview.ts';
 import {
   type BundleOptions,
   type GoLiveInputs,
@@ -61,6 +65,17 @@ export type LiveContext = {
 export const FETCH_TIMEOUT_MS = 1500;
 /** A goLive bundle's body that sends no bytes for this long is given up (design/29 M8). */
 export const PROGRESS_TIMEOUT_MS = 1500;
+/**
+ * Both lengthened by `ORDO_LIBRARY_ANSWER_MS`, for a machine so slow that a healthy library's first answer takes longer
+ * (the GitHub Pages demo's machine inside a browser tab, design/26): unset, the limits above hold. A whole number of ms
+ * from 1,500 to 60,000; anything else is ignored.
+ */
+export function libraryTiming(env: Record<string, string | undefined>): Partial<FetchTiming> {
+  const v = env.ORDO_LIBRARY_ANSWER_MS;
+  if (v === undefined || !/^\d+$/.test(v)) return {};
+  const ms = Number(v);
+  return ms >= FETCH_TIMEOUT_MS && ms <= 60_000 ? { headerMs: ms, progressMs: ms } : {};
+}
 /** However long it keeps sending, a goLive bundle is given up after this (design/29 M8). */
 export const BUNDLE_CEILING_MS = 30_000;
 /** A bundle larger than this is never read whole: its service would be refused at goLive (W58). */
@@ -77,12 +92,17 @@ const LEGACY_BUNDLES_KEY = 'bundles';
 
 /** Why the last prepare() of a playlist did not get a fresh copy. */
 type Fallback = 'unanswered' | 'down';
+/** Why a goLive is from a saved copy: one of those, or the operator chose it (W41). */
+type FromCopy = Fallback | 'chosen';
 
 /** A cached bundle: the JSON bytes the library sent (shared with the check's worker), when it was taken. */
 type StoredBundle = { bytes: Uint8Array; takenAt: number; saved: boolean };
 
 /** Fetch timings (tests shorten them). */
 export type FetchTiming = { headerMs: number; progressMs: number; ceilingMs: number };
+
+/** Which of these decks Booth may not have as ordo.db stands, and why (liveproc.ts). Throws while it cannot be read. */
+export type AskBooth = (decks: readonly string[], playlistId?: string) => ReadonlyMap<string, WhyLeftOut>;
 
 /** Bytes in a SharedArrayBuffer, so the check's worker reads them without a copy on the live loop. */
 function shared(bytes: Uint8Array): Uint8Array {
@@ -147,10 +167,14 @@ export function contextMediaIds(
 /**
  * Does a library change affect the live process's context copy and the outputs' config: a settings or font
  * change, or a change to a media item the settings name (the logo, a holding image). Before P0 every media
- * change counted when no logo was set, so a photo upload made every output refetch its config three times.
+ * change counted when no logo was set, so a photo upload made every output refetch its config three times. A face that
+ * came with a deck (on a hub with accounts its change says who has the deck) is in no output's config: sharing the deck
+ * asks nothing of the screens.
  */
 export function affectsContext(c: Change, mediaIds: ReadonlySet<string>): boolean {
-  return c.kind === 'settings' || c.kind === 'font' || (c.kind === 'media' && mediaIds.has(c.id));
+  return (
+    c.kind === 'settings' || (c.kind === 'font' && !c.grants) || (c.kind === 'media' && mediaIds.has(c.id))
+  );
 }
 
 /**
@@ -177,8 +201,10 @@ function ago(ms: number): string {
 }
 
 /** The degraded reason for a goLive from a cached copy. */
-export function cachedCopyReason(takenAt: number, why: Fallback, now = Date.now()): string {
+export function cachedCopyReason(takenAt: number, why: FromCopy, now = Date.now()): string {
   const when = new Date(takenAt).toISOString().slice(0, 16).replace('T', ' ');
+  if (why === 'chosen')
+    return `Went live from the copy of this playlist saved ${ago(now - takenAt)} (${when} UTC), as the operator chose. Changes made since then are not included; go live again to include them.`;
   const cause = why === 'down' ? 'the library is not running' : 'the library did not answer';
   return `Went live from the copy of this playlist saved ${ago(now - takenAt)} (${when} UTC): ${cause}. Changes made since then are not included; go live again once the library is back.`;
 }
@@ -201,6 +227,7 @@ export class LibraryLink implements LiveSource {
   private fetcher: typeof fetch;
   private timing: FetchTiming;
   private dataDir?: string;
+  private askBooth?: AskBooth;
   constructor(
     db: DB,
     log: Logger,
@@ -209,12 +236,14 @@ export class LibraryLink implements LiveSource {
     timing: Partial<FetchTiming> = {},
     /** The hub's data folder: a Go live from a saved copy leaves out font matches whose files are gone from it. */
     dataDir?: string,
+    askBooth?: AskBooth,
   ) {
     this.db = db;
     this.log = log;
     this.secret = secret;
     this.fetcher = fetcher;
     this.dataDir = dataDir;
+    this.askBooth = askBooth;
     this.timing = {
       headerMs: FETCH_TIMEOUT_MS,
       progressMs: PROGRESS_TIMEOUT_MS,
@@ -284,14 +313,19 @@ export class LibraryLink implements LiveSource {
     for (const w of [...this.upWaiters]) w();
   }
 
-  private async get<T>(path: string): Promise<T | undefined> {
+  /** A question to the library, answered within FETCH_TIMEOUT_MS; undefined: a 404, or it is not up. */
+  private async get<T>(path: string, body?: unknown): Promise<T | undefined> {
     const base = this.url;
     if (!base) return undefined;
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+    const t = setTimeout(() => ctrl.abort(), Math.max(FETCH_TIMEOUT_MS, this.timing.headerMs));
     try {
       const res = await this.fetcher(`${base}${path}`, {
-        headers: { [HEADER_INTERNAL]: this.secret },
+        headers: {
+          [HEADER_INTERNAL]: this.secret,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
         signal: ctrl.signal,
       });
       if (res.status === 404) return undefined;
@@ -303,6 +337,17 @@ export class LibraryLink implements LiveSource {
       throw e;
     } finally {
       clearTimeout(t);
+    }
+  }
+
+  /** Which of these decks a viewer may see (`LiveApiCtx.seenOf`); none when the library does not answer. Never throws. */
+  async seenOf(viewer: Viewer, decks: readonly string[]): Promise<readonly string[]> {
+    try {
+      const r = await this.get<{ decks: string[] }>('/internal/seen', { viewer, decks });
+      return Array.isArray(r?.decks) ? r.decks : [];
+    } catch (e) {
+      this.log.debug({ err: (e as Error).message }, 'the library did not say which decks someone may see');
+      return [];
     }
   }
 
@@ -406,7 +451,7 @@ export class LibraryLink implements LiveSource {
    * LiveRejection when there is no copy to go live from, or a bundle past BUNDLE_MAX_BYTES (W58).
    */
   async bundle(playlistId: string, opts: BundleOptions = {}): Promise<RawBundle | undefined> {
-    if (opts.saved && this.bundles.has(playlistId)) return this.cached(playlistId, 'unanswered');
+    if (opts.saved && this.bundles.has(playlistId)) return this.cached(playlistId, 'chosen');
     this.fallbacks.delete(playlistId);
     // A library that is merely restarting is back within about a second: wait for it rather than go live
     // from an old copy (or refuse) needlessly.
@@ -442,7 +487,7 @@ export class LibraryLink implements LiveSource {
   }
 
   /** The cached copy of a playlist with the reason a goLive from it carries; LiveRejection without one. */
-  private cached(playlistId: string, why: Fallback): RawBundle {
+  private cached(playlistId: string, why: FromCopy): RawBundle {
     const b = this.bundles.get(playlistId);
     if (!b) {
       if (why === 'unanswered')
@@ -459,6 +504,23 @@ export class LibraryLink implements LiveSource {
       cachedCopy: cachedCopyReason(b.takenAt, why),
       ...(this.dataDir ? { dataDir: this.dataDir } : {}),
     };
+  }
+
+  /**
+   * The decks a goLive must go without now (LiveSource). When ordo.db cannot be read the copy goes live as it is: the
+   * service comes first, and Booth had what is in it when it was taken.
+   */
+  leftSince(decks: readonly string[], playlistId?: string): ReadonlyMap<string, WhyLeftOut> {
+    if (!this.askBooth || !decks.length) return new Map();
+    try {
+      return this.askBooth(decks, playlistId);
+    } catch (e) {
+      this.log.warn(
+        { err: (e as Error).message },
+        'could not ask which decks Booth still has; going live from the copy as it is',
+      );
+      return new Map();
+    }
   }
 
   /** When the cached copy of a playlist was taken (the operator's "Go live from the copy saved ..."). */

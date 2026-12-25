@@ -31,6 +31,7 @@ import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
+import { useClosed } from './useDeckEditing.ts';
 import { useLibrary } from '../../state/library.ts';
 import { selectSlide, useEditor } from './editorStore.ts';
 import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
@@ -167,6 +168,7 @@ function ManuscriptSlideRow(props: {
     onEditCanvas,
   } = props;
   const media = useMediaLookup();
+  const closed = useClosed(p.id);
   const [cardRef, visible] = useVisible<HTMLDivElement>();
   const stageFrameRef = useRef<HTMLDivElement | null>(null);
   const richClipRef = useRef<HTMLDivElement | null>(null);
@@ -307,7 +309,7 @@ function ManuscriptSlideRow(props: {
     );
   };
 
-  const placeholder = readOnly ? 'No notes on this slide' : PLACEHOLDER;
+  const placeholder = closed || readOnly ? 'No notes on this slide' : PLACEHOLDER;
 
   const notesRegion = adapted.notes;
   const notesFontCss = notesRegion ? textStyleCss(notesRegion) : undefined;

@@ -1,7 +1,11 @@
-import { api, DEMO } from '@ordo/client';
+import { api, ApiFailure, DEMO } from '@ordo/client';
 import type { Job } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { loadLibrary, useLibrary } from '../state/library.ts';
+
+/** Not this person's to follow (design/34 §6), or not there any more: asking again brings the same answer. */
+export const jobGone = (e: unknown): boolean =>
+  e instanceof ApiFailure && (e.status === 403 || e.status === 404);
 
 /** Follow a hub job: library.delta 'job' changes when the hub sends them, polling otherwise. */
 export function useJob(id: string | undefined): Job | undefined {
@@ -21,8 +25,8 @@ export function useJob(id: string | undefined): Job | undefined {
           if (DEMO && j.state === 'done') loadLibrary();
           return;
         }
-      } catch {
-        /* retry */
+      } catch (e) {
+        if (jobGone(e)) return;
       }
       if (alive) timer = setTimeout(tick, 1500);
     };

@@ -504,3 +504,47 @@ test('Decks in the Pages demo works on the real hub: a change, a comment and a s
   await expect.poll(() => show.isClosed()).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('the demo has people: a private deck, shared with Booth, and a booth that locks', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const DRAFT = 'Love your enemies (draft)';
+  const titles = async (p: Page) =>
+    (await hubCall<{ title: string }[]>(p, 'presentations')).map((d) => d.title);
+
+  // Booth is the booth computer: Maria's draft and the team's deck are not there, her shared sermon is.
+  await page.goto(BASE);
+  await vmUp(page);
+  const inBooth = await titles(page);
+  expect(inBooth).toContain('The Good Samaritan');
+  expect(inBooth).not.toContain(DRAFT);
+  expect(inBooth).not.toContain('Youth night');
+
+  // Decks, beside it in the same browser, is Maria: the draft is hers. She shares it with Booth.
+  const decks = await page.context().newPage();
+  decks.on('pageerror', (e) => errors.push(e.message));
+  await decks.goto(`${BASE}decks.html`);
+  await expect(decks.getByRole('link', { name: `Edit ${DRAFT}` })).toBeVisible({ timeout: 120_000 });
+  const draft = (await hubCall<{ id: string; title: string }[]>(decks, 'presentations')).find(
+    (d) => d.title === DRAFT,
+  )!;
+  await decks.getByRole('link', { name: `Edit ${DRAFT}` }).click();
+  await decks
+    .getByRole('button', { name: /^Share/ })
+    .first()
+    .click();
+  await decks.getByRole('combobox', { name: 'Booth: what they can do' }).selectOption('edit');
+  await expect.poll(() => titles(page), { timeout: 30_000 }).toContain(DRAFT);
+  const seen = await hubCall<{ id: string }[]>(page, 'presentations');
+  expect(seen.map((d) => d.id)).toContain(draft.id);
+
+  // Lock: the PIN is on the page, and opens it again.
+  await page.bringToFront();
+  await page.locator('[data-lock]').first().click();
+  await expect(page.locator('[data-demo-pin]')).toContainText('246810', { timeout: 30_000 });
+  await page.locator('input.pin').fill('246810');
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect(page.locator('input.pin')).toHaveCount(0, { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});

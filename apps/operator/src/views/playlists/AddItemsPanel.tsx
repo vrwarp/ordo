@@ -6,6 +6,7 @@ import { PropertyRow, SegmentedControl, Select } from '../../components/fields.t
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { SlidePreviewRoll, slidePreviewRollHeight } from '../../components/SlidePreviewRoll.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
+import { accessTo, deckLink, isShared } from '../../lib/access.ts';
 import { isTimeOfDay } from '../../lib/countdownStyle.ts';
 import { MEDIA_KIND_LABEL } from '../../lib/mediaKinds.ts';
 import { headerAddEntry, itemKindLabel, newHeader, playlistActionLabel } from '../../lib/playlistItems.ts';
@@ -13,6 +14,8 @@ import { navigate } from '../../useRoute.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
 import { stateTag } from '../library/mediaShared.tsx';
+import { OwnerLine, ownerText } from '../library/OwnerTag.tsx';
+import { YourDecks } from './YourDecks.tsx';
 
 /** The actions a playlist item can run, by the names they have elsewhere. */
 export const ACTIONS: { value: ActionId; label: string }[] = (
@@ -61,7 +64,11 @@ export function AddItemsPanel({
   const pres = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
   const media = useMemo(() => new Map(lib.media.map((m) => [m.id, m])), [lib.media]);
   const searchKind = tab === 'media' ? 'media' : 'presentation';
-  const results = useSearch(q, { kind: searchKind, limit: 500 });
+  const found = useSearch(q, { kind: searchKind, limit: 500 });
+  const results = useMemo(
+    () => (lib.access && tab === 'media' ? found.filter((d) => isShared(lib, d.id)) : found),
+    [found, tab, lib],
+  );
   const pickerPres = pickerPresId ? (pres.get(pickerPresId) ?? null) : null;
 
   const addPresentation = (p: Presentation, arrangementId?: string) => {
@@ -244,7 +251,9 @@ export function AddItemsPanel({
           rowHeight={(d) =>
             d.kind === 'presentation' && expandedId === d.id
               ? slidePreviewRollHeight(pres.get(d.id), true)
-              : 32
+              : d.kind === 'presentation' && ownerText(accessTo(lib, 'presentations', d.id))
+                ? 42
+                : 32
           }
           rowClass={(d) => (d.kind === 'presentation' && expandedId === d.id ? 'expanded' : '')}
           keyOf={(d) => d.id}
@@ -289,7 +298,7 @@ export function AddItemsPanel({
                     onSelect: () => setExpandedId(isExpanded ? null : p.id),
                   },
                   {
-                    label: 'Edit presentation…',
+                    label: deckLink(lib, p.id) === 'view' ? 'View presentation…' : 'Edit presentation…',
                     onSelect: () => navigate(`#/edit/${p.id}`),
                   },
                 ],
@@ -335,10 +344,12 @@ export function AddItemsPanel({
                     </button>
                     <Icon name={playlistItemIconName('presentation', p.kind)} size={12} className="muted" />
                     <span
-                      className="ellipsis grow"
+                      className="col grow"
+                      style={{ gap: 0, minWidth: 0 }}
                       title={`${p.title} (${itemKindLabel('presentation', p)})${locked ? '' : ': double-click to add'}`}
                     >
-                      {p.title}
+                      <span className="ellipsis">{p.title}</span>
+                      <OwnerLine access={accessTo(lib, 'presentations', p.id)} />
                     </span>
                     <button
                       type="button"
@@ -433,6 +444,8 @@ export function AddItemsPanel({
           }}
         />
       )}
+
+      {tab === 'presentation' && <YourDecks query={q} onAdd={handleAddPresentation} />}
 
       {pickerPres && (
         <Dialog

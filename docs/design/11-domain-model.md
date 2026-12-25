@@ -17,7 +17,14 @@ type Presentation = {
   rev: number;
   title: string;
   kind: 'song' | 'slides' | 'loop';
-  meta: { author?: string; ccli?: string; copyright?: string; key?: string; tempo?: number; tags: string[] };
+  meta: {
+    author?: string;
+    ccli?: string;
+    copyright?: string;
+    key?: string;
+    tempo?: number;
+    tags: string[];
+  };
   folderId?: Id;
   themeId?: Id;
   backgroundMediaId?: Id; // default Background layer content
@@ -76,7 +83,12 @@ type Slide = {
   // imported.textAligned?: boolean: true when the text boxes are keyed by shown slide, so text readers
   // (labels, stage, search: `importedText`) may fall back to them (design/27 §11); false when the legacy
   // repair could not read the deck; absent on legacy boxes, matched by list index, which are not trusted.
-  imported?: { fileId: Id; page: number; imageMediaId: Id; textBoxes?: ExtractedText[] };
+  imported?: {
+    fileId: Id;
+    page: number;
+    imageMediaId: Id;
+    textBoxes?: ExtractedText[];
+  };
   audio?: SlideSound; // the slide's own sound (design/27 §8)
 };
 // Media played in place (design/27 §3.1). Enums degrade to their default (.catch); trims are baked at ingest.
@@ -224,7 +236,13 @@ type ArrowEnd = {
 
 type Arrangement = { id: Id; name: string; sectionIds: Id[] };
 
-type Theme = { id: Id; name: string; lyricBox: Box; text: TextStyle; textBoxDefaults: TextStyle };
+type Theme = {
+  id: Id;
+  name: string;
+  lyricBox: Box;
+  text: TextStyle;
+  textBoxDefaults: TextStyle;
+};
 
 // Media
 type Media = {
@@ -261,7 +279,13 @@ type Font = {
 };
 
 // Playlists
-type Playlist = { id: Id; rev: number; name: string; serviceDate?: string; items: PlaylistItem[] };
+type Playlist = {
+  id: Id;
+  rev: number;
+  name: string;
+  serviceDate?: string;
+  items: PlaylistItem[];
+};
 type PlaylistItem =
   | {
       id: Id;
@@ -335,7 +359,13 @@ type Output = {
   audioMaster: boolean;
   token: string;
 };
-type ScreenRef = { label: string; left: number; top: number; width: number; height: number };
+type ScreenRef = {
+  label: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
 
 // Audio
 type AudioSettings = {
@@ -348,7 +378,9 @@ type AudioSettings = {
 
 // Phones (design/28 P0; design/24 "Feature flags are settings"): `settings.phones`, off by default. Optional in
 // the protocol's `Settings` type (an older hub sends none); readers write `settings.phones?.enabled === true`.
-type PhoneSettings = { enabled: boolean /* "Phones are used during services" */ };
+type PhoneSettings = {
+  enabled: boolean /* "Phones are used during services" */;
+};
 // A job the hub holds until the service ends carries `Job.waiting: 'service'` (its media stays 'uploaded').
 
 // Generated backgrounds (design/32 §0): `settings.motion`, off by default; optional in the protocol like `phones`.
@@ -365,7 +397,12 @@ type ScriptureRef = {
   verseFrom: number;
   verseTo?: number;
 };
-type ScriptureSlideSource = { ref: ScriptureRef; text: string; fetchedAt: string; provider: string };
+type ScriptureSlideSource = {
+  ref: ScriptureRef;
+  text: string;
+  fetchedAt: string;
+  provider: string;
+};
 // A slides presentation may carry `scripture?: ScriptureSlideSource` on each slide; a later
 // milestone adds a provider interface (API.Bible, ESV) in the hub that creates such presentations.
 // 0.20.0 (design/33): verses are marked on their text box (`TextObject.passage`), and `scriptureOf(slide)` reads them;
@@ -391,6 +428,7 @@ before it (`expandCues`).
   ProPresenter; `HotKey` is the keymap's combo form, malformed dropped.
 
 <!-- m9:schema -->
+
 ### M9 fields: what ordo draws instead of LibreOffice (design/27 M9)
 
 All optional, each with `.catch(undefined)`, so a malformed one is dropped without failing the slide, and
@@ -443,6 +481,7 @@ Limits: `TABLE_LIMITS` (256 rows, 64 columns, 4,096 grid slots, 10,000 character
 <!-- /m9:schema -->
 
 <!-- m9:tables-render -->
+
 **Tables: placement and edits** (`packages/domain/src/table.ts`, M9 tables-render). A table's cells have no
 coordinates: walking the grid row-major, each takes the next slot no earlier cell covers (`placeCells`; a span
 is cut where it would reach a covered slot or the grid's edge, cells past the grid are dropped). A cell is
@@ -467,6 +506,7 @@ or remove a row's height to `box.h`; they refuse past `TABLE_LIMITS` and at the 
 <!-- /m9:tables-render -->
 
 <!-- m9:tables-conv -->
+
 **Table object: import** (`@ordo/pptx-scene` `emit-table.ts`, M9 tables-conv). A PowerPoint table is imported as
 one `ShapeObject.table` (origin role `'table'`, not locked; its legacy fields a rect of the table's background,
 no stroke), never the M6 group of grid shapes and cell text boxes: `cols` and `rows` are LibreOffice's columns
@@ -490,6 +530,7 @@ cells are its slide's text bodies for search and re-import, each at its cell's p
 <!-- /m9:tables-conv -->
 
 <!-- r2b:tables-form -->
+
 **Table object: the stored form** (`@ordo/pptx-scene` `emit-table.ts`, r2b sub-wave 1b tables-form; owner question
 T2's default). Every hub stores an imported table in LibreOffice's layout: `cols` LibreOffice's column widths,
 `rows` its grown rows with `rowRule: 'fixed'` (the renderer keeps them as stored; text taller than its row
@@ -503,6 +544,7 @@ a height that is not finite or not taller, within the schema's length bound).
 <!-- /r2b:tables-form -->
 
 <!-- r2b:editor-table -->
+
 **Table object: cell target and cellTextObject** (`packages/domain/src/table.ts`, r2b editor-table). The
 editor edits a cell as a text object: `cellTextObject(o, i, box?)` is cell `i` of table shape `o` as a
 `TextObject` (`cellRich`'s text, style, runs and paragraph styles, the table's id and opacity, in `box`,
@@ -517,6 +559,7 @@ offered for a cell (no uppercase, outline, shadow or shrink-to-fit), so nothing 
 <!-- /r2b:editor-table -->
 
 <!-- r2b:prerender -->
+
 ### Pre-render (design/29 §1.2, wave r2b)
 
 A big or crowded slide is kept whole in a **slide file** and the presentation stores its **stand-in**: the live
@@ -677,9 +720,24 @@ type Cue = {
   timer?: TimerSpec;
   timerId?: Id; // a timer cue's timer, or the item's countdown on every slide cue of the item
 };
-type LayerContent = { kind: 'slide' | 'media' | 'logo' | 'lowerThird'; ref: Id; sinceSeq: number };
-type Timer = { id: Id; spec: TimerSpec; startedAtHub?: number; endsAtHub?: number; running: boolean };
-type StageMessage = { id: Id; text: string; sentAtHub: number; expiresAtHub?: number };
+type LayerContent = {
+  kind: 'slide' | 'media' | 'logo' | 'lowerThird';
+  ref: Id;
+  sinceSeq: number;
+};
+type Timer = {
+  id: Id;
+  spec: TimerSpec;
+  startedAtHub?: number;
+  endsAtHub?: number;
+  running: boolean;
+};
+type StageMessage = {
+  id: Id;
+  text: string;
+  sentAtHub: number;
+  expiresAtHub?: number;
+};
 type OutputHealth = {
   connected: boolean;
   armed?: CueRef;
@@ -726,6 +784,7 @@ A slide cue can carry its own media (design/27 §8): the playing ImageObject's c
 (`mediaObjectId`, `mediaStart`, `mediaShowWhenStopped` with the cue's media fields) goes on
 the media layer with `objectId`, and `Slide.audio` (`slideAudio` with `untilCue`) goes in
 the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
+
 - `expandCues` sets these fields only for media in `resolved.media`. `untilCue` is the cue
   reached after `slides` shown slides of the same playlist item (the slide itself counts as
   the first, hidden slides do not), else the item's last cue.
@@ -759,6 +818,14 @@ the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
 - Entities: ULID strings.
 - Files: SHA-256 of content; the path on disk is `media/<hash[0:2]>/<hash>.<ext>`.
   Caches key by hash so re-uploads and renames cost nothing.
+
+## Owners and shares
+
+With accounts ([ADR 0027](../adr/0027-owners-and-shares.md), design/34 §7) decks, folders and media items have an owner, or are
+the church's, and shares. They are not fields of these entities: they are rows of their own on the hub (`owners`, `shares`),
+because an entity's JSON goes to everyone who may view it, is kept in revisions, and is read by older builds. A client gets only what
+the caller may do with an item (`ItemAccess`, `packages/protocol/src/accounts.ts`), beside the item. A copy, an import or a restored
+revision therefore never carries someone's shares along.
 
 ## Revisions
 

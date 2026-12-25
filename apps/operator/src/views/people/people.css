@@ -1,0 +1,226 @@
+/* People, teams and the history of access (views/people), in Booth's settings and in Decks. The colours are the tokens of
+   the app around them. */
+.people-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 840px;
+  user-select: text;
+}
+.people-page h2,
+.people-page h3 {
+  margin: 0;
+}
+.people-page p {
+  margin: 0;
+}
+.people-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.people-head h2 {
+  flex: 1;
+}
+.people-find {
+  width: 100%;
+  min-height: 36px;
+}
+.people-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel);
+  /* Its own width decides, not the window's: on an iPad the settings' menu stands beside it. */
+  container-type: inline-size;
+}
+.people-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 10px 12px;
+}
+.people-list > li + li {
+  border-top: 1px solid var(--line);
+}
+.people-list > li > * {
+  min-width: 0;
+}
+.people-who b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.people-who .muted {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.people-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.people-tags .tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.people-out .people-who,
+.people-out .people-tags {
+  opacity: 0.75;
+}
+.people-act {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.people-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  user-select: text;
+}
+.people-form p {
+  margin: 0;
+}
+.people-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.people-form legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+.people-form section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.people-form h4 {
+  margin: 0;
+}
+/* A choice with a line below it that says what it gives. */
+.people-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 1px 10px;
+  cursor: pointer;
+}
+.people-choice .muted {
+  grid-column: 2;
+}
+.people-choice input {
+  margin: 1px 0 0;
+}
+.people-choice:has(input:disabled) {
+  cursor: default;
+}
+.people-indent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 28px;
+}
+.people-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 14px;
+  max-height: 220px;
+  overflow: auto;
+}
+.people-picks .check {
+  min-height: 32px;
+  min-width: 0;
+}
+.people-picks .check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.people-link {
+  display: flex;
+  gap: 8px;
+}
+.people-link input {
+  flex: 1;
+  min-width: 0;
+}
+.people-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+/* White in the dark look too: a phone reads dark on light. */
+.people-qr svg {
+  width: min(320px, 70vw);
+  height: auto;
+  border-radius: 6px;
+  background: #fff;
+}
+.people-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-log-row {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 2px 14px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.people-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.people-tabs a {
+  text-decoration: none;
+}
+.people-tabs a[aria-current] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.people-decks {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+.people-list.two > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@container (max-width: 640px) {
+  .people-list > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .people-list:not(.two) > li > :nth-child(2),
+  .people-list:not(.two) > li > :nth-child(3) {
+    grid-column: 1;
+  }
+  .people-list:not(.two) > li > .people-act {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}

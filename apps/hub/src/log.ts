@@ -23,10 +23,22 @@ export class LogRing extends Writable {
   }
 }
 
-/** Strip output tokens and other secrets from a URL before it is logged. */
+/**
+ * Strip output tokens, PINs, Google's code and state, and any other secret from a URL before it is logged. A name says so
+ * itself (`secret`, `code_verifier`, `id_token`), also when it is written with %-signs.
+ */
 export function redactUrl(url: string): string {
-  return url.replace(/([?&](?:token|pin)=)[^&#]*/gi, '$1[redacted]');
+  return url.replace(/([?&#])([^=&#]*)=([^&#]*)/g, (all, sep: string, name: string) => {
+    let plain = name;
+    try {
+      plain = decodeURIComponent(name);
+    } catch {
+      return `${sep}${name}=[redacted]`;
+    }
+    return SECRET_NAME.test(plain) ? `${sep}${name}=[redacted]` : all;
+  });
 }
+const SECRET_NAME = /^(?:pin|code|state|nonce|key|cookie|session)$|token|secret|verifier|password|invit/i;
 
 export function createLogger(opts: {
   level: string;
@@ -48,8 +60,10 @@ export function createLogger(opts: {
           'req.headers.authorization',
           'pin',
           'token',
+          'secret',
           '*.pin',
           '*.token',
+          '*.secret',
         ],
         censor: '[redacted]',
       },

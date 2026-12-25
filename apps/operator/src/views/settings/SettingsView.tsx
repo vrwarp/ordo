@@ -1,9 +1,10 @@
 import { Icon } from '../../components/Icons.tsx';
+import { PageHost } from '../../components/PageHost.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import type { Profile } from '../../lib/capabilities.ts';
-import { EDIT_PROFILE_SETTINGS } from '../../lib/route.ts';
-import { SETTINGS_PAGES } from '../../lib/settingsPages.ts';
+import { ACCOUNT_PAGES, ADMIN_PAGES, settingsPages } from '../../lib/settingsPages.ts';
 import { useLibrary } from '../../state/library.ts';
+import { useSession } from '../../state/session.ts';
 import { dirtySettingsPagesSnapshot, useSettingsDraftStore } from '../../state/settingsDrafts.ts';
 import { AudioSettingsPage } from './AudioSettingsPage.tsx';
 import { BackupsPage } from './BackupsPage.tsx';
@@ -14,18 +15,36 @@ import { LooksPage } from './LooksPage.tsx';
 import { MessagesPage } from './MessagesPage.tsx';
 import { MidiPage } from './MidiPage.tsx';
 import { OutputsPage } from './OutputsPage.tsx';
+import { PEOPLE_PAGES } from './peopleChunk.ts';
 import { PinsPage } from './PinsPage.tsx';
 import { StreamDeckPage } from './StreamDeckPage.tsx';
 
-export function SettingsView({ page, profile = 'full' }: { page: string; profile?: Profile }) {
+/** A page of its own chunk: names and addresses are asked for only when an admin opens one. */
+function AccountsPage({ page }: { page: keyof typeof PEOPLE_PAGES }) {
+  return <PageHost chunk={PEOPLE_PAGES[page]} props={{}} name={page} />;
+}
+
+export function SettingsView({ page: asked, profile = 'full' }: { page: string; profile?: Profile }) {
   const entries = useSettingsDraftStore((s) => s.entries);
   const remoteSettings = useLibrary((s) => s.data.settings);
   const dirtyPages = dirtySettingsPagesSnapshot(entries, remoteSettings);
-  const pages =
-    profile === 'edit' ? SETTINGS_PAGES.filter(([k]) => EDIT_PROFILE_SETTINGS.includes(k)) : SETTINGS_PAGES;
-  if (!pages.some(([k]) => k === page)) return null;
+  const me = useSession((s) => s.me);
+  const pages = settingsPages(profile, me);
+  // Without accounts such an address is no page of the settings, and an unknown one opens the first.
+  const page = !me?.accounts && ACCOUNT_PAGES.includes(asked) ? pages[0]![0] : asked;
+  const theirs = pages.some(([k]) => k === page);
+  if (!theirs && !(me?.accounts && ADMIN_PAGES.includes(page))) return null;
   let body: React.ReactNode = null;
-  switch (page) {
+  switch (theirs ? page : '') {
+    case '':
+      body = <AdminsOnly person={!!me?.person} />;
+      break;
+    case 'people':
+    case 'teams':
+    case 'booths':
+    case 'access':
+      body = <AccountsPage key={page} page={page as keyof typeof PEOPLE_PAGES} />;
+      break;
     case 'outputs':
       body = <OutputsPage />;
       break;
@@ -101,5 +120,18 @@ export function SettingsView({ page, profile = 'full' }: { page: string; profile
         },
       ]}
     />
+  );
+}
+
+function AdminsOnly({ person }: { person: boolean }) {
+  return (
+    <div className="col" style={{ gap: 8 }} data-admins-only>
+      <h2>Only an admin can open this page</h2>
+      <span className="muted">
+        {person
+          ? 'Ask an admin of your church to do it, or to make you one.'
+          : 'Booth was opened with a PIN. An admin signs in with their own account, here or in Decks.'}
+      </span>
+    </div>
   );
 }

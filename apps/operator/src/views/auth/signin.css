@@ -1,0 +1,107 @@
+/*
+ * Signing in with an account (design/34 §3) and the account window, in both apps: on Booth's dark tokens and on Decks'
+ * light or dark ones, from a phone's width up. Loaded with those pages.
+ */
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  padding: 28px;
+}
+.signin-overlay.nonmodal .auth-card {
+  width: 100%;
+  max-width: none;
+}
+.center > .auth-card {
+  margin-block: auto;
+}
+.center:has(> .auth-card) {
+  overflow: auto;
+}
+.auth-card h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.auth-card p {
+  margin: 0;
+}
+.auth-text {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.auth-card :is(a.btn, button).big {
+  min-height: 44px;
+  font-size: 15px;
+}
+.auth-card a.btn {
+  min-height: 44px;
+  text-decoration: none;
+}
+.auth-keep {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.auth-keep p {
+  padding-left: 26px;
+  line-height: 1.45;
+}
+.auth-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.auth-address {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.auth-address b {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.auth-byhand {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.auth-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.auth-gives {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-gives li {
+  display: grid;
+  gap: 2px;
+}
+.auth-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.auth-row > * {
+  flex: 1 1 auto;
+}
+/* The larger boxes of a touch screen (touch.css): the hint begins under the words again. */
+@media (pointer: coarse) {
+  .auth-keep p {
+    padding-left: 39px;
+  }
+}
+.auth-foot:empty {
+  display: none;
+}

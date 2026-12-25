@@ -10,8 +10,9 @@ import { sessionEndedMessage } from '../../lib/hubStatus.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
 import type { Route } from '../../lib/route.ts';
 import { useLibrary } from '../../state/library.ts';
+import { useSession } from '../../state/session.ts';
 import { navigate } from '../../useRoute.ts';
-import { LoginView } from '../auth/LoginView.tsx';
+import { SignInAgain } from '../LockCover.tsx';
 import type { FrameProps } from '../RegularFrame.tsx';
 import { Icon } from './icons.tsx';
 import { FreshnessLine, LiveNowStrip } from './LiveNow.tsx';
@@ -54,6 +55,14 @@ const TABS: { tab: Tab; href: string; label: MessageKey }[] = [
  */
 export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
   const [more, setMore] = useState(false);
+  const me = useSession((s) => s.me);
+  const ended: MessageKey = me?.person
+    ? 'signin.noAccess'
+    : me?.accounts
+      ? 'signin.endedAccount'
+      : thisIsPhone()
+        ? 'signin.endedPhone'
+        : 'signin.ended';
   const detail = isDetail(route);
   const tab = tabOf(route);
   const title = useTitle(route);
@@ -134,9 +143,9 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
             data-session-expired-mode={fallback ? 'fallback' : 'hub'}
           >
             <div className="banner" data-session-ended-text>
-              {fallback ? sessionEndedMessage(true) : t(thisIsPhone() ? 'signin.endedPhone' : 'signin.ended')}
+              {fallback ? sessionEndedMessage(true) : t(ended)}
             </div>
-            <LoginView autoFocus={false} />
+            <SignInAgain autoFocus={false} />
           </div>,
           document.body,
         )}

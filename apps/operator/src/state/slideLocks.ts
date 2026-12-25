@@ -1,6 +1,7 @@
-import { api, ApiFailure } from '@ordo/client';
+import { api, ApiFailure, appHeaders } from '@ordo/client';
 import { newId } from '@ordo/domain';
 import { create } from 'zustand';
+import { useSession } from './session.ts';
 
 /**
  * Slide locks (design/31 W4): one person edits a slide at a time. This page asks the hub every two seconds, and at
@@ -49,13 +50,26 @@ function storedName(): string {
   }
 }
 
+/**
+ * A signed-in person goes by their account's name (design/34), also once their sign-in ended over the open deck; anyone
+ * else by the one they typed on this device.
+ */
+function nameNow(): string {
+  const { me, offlinePerson, ended } = useSession.getState();
+  return (me?.person ?? offlinePerson ?? ended)?.name.slice(0, 40) ?? storedName();
+}
+
 export const useLocks = create<State>(() => ({
   others: [],
   asks: [],
   declined: false,
   settling: false,
-  name: storedName(),
+  name: nameNow(),
 }));
+useSession.subscribe(() => {
+  const name = nameNow();
+  if (name !== useLocks.getState().name) useLocks.setState({ name });
+});
 
 const client = newId();
 /**
@@ -84,6 +98,7 @@ let off = false;
 let seq = 0;
 
 export function setMyName(name: string): void {
+  if (useSession.getState().me?.person) return;
   const n = name.trim().slice(0, 40);
   try {
     localStorage.setItem(NAME_KEY, n);
@@ -166,7 +181,7 @@ export function enterDeck(deckId: string, h: { onLost?: () => Promise<unknown> |
       method: 'POST',
       keepalive: true,
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json', 'x-ordo': '1' },
+      headers: { 'content-type': 'application/json', ...appHeaders() },
       body: JSON.stringify({ client, name: '', holds: null, leave: true }),
     }).catch(() => undefined);
   };

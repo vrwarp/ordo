@@ -80,6 +80,7 @@ an ADR.
 | [design/31-decks-app.md](design/31-decks-app.md)                                     | Decks, a second app for speakers beside the booth app, from the same hub: phases A, B and E built (§4.1, §4.2, §4.8), C and D proposed                                                                                 |
 | [design/32-motion-background-generator.md](design/32-motion-background-generator.md) | First version built (0.18.0, off by default), the rest a proposal: abstract motion backgrounds generated on the output's GPU: layered, never looping, and able to follow the song; a scripture-named preset collection |
 | [design/33-decks-bible-verses.md](design/33-decks-bible-verses.md)                   | Built (0.20.0): Bible verses in Decks as ordinary text that knows its verses: a typed reference becomes the verse, long readings as slides, fixing where they split                                                    |
+| [design/34-accounts-and-access.md](design/34-accounts-and-access.md)                 | Accounts with Google, access to Decks and Booth, private and shared files, teams, the booth computer and its PIN: proposed                                                                                             |
 
 ## Glossary
 

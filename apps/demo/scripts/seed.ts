@@ -8,9 +8,13 @@
  * The content is public domain or invented: hymns by Newton, Heber and Robinson; Luke 10 in the World
  * English Bible; a welcome loop; backgrounds drawn here.
  *
+ * The sample people (src/vm-config.ts VM_PEOPLE, docs/design/34 §8.1) are made here too, with what is theirs: Maria's sermon,
+ * which Booth has, and a draft only she sees; the team Youth with its folder. The published snapshot is what Booth sees, so
+ * it has none of the private ones, and the service-worker hub, which has no accounts, gets no more than that.
+ *
  * With ORDO_SEED_KEEP_DATA=<dir> the hub's data folder is kept there after a clean stop (the VM build uses it).
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -19,12 +23,13 @@ import { newId } from '@ordo/domain';
 import type { LibrarySnapshot } from '@ordo/protocol';
 import { LOOK_PRESETS, DEFAULT_LOOK } from '../../operator/src/views/editor/ops/deckLook.ts';
 import { type LayoutId, layoutSlide, type LayoutText } from '../../operator/src/views/editor/ops/layouts.ts';
+import { VM_GUEST, VM_PEOPLE, type VmPerson } from '../src/vm-config.ts';
 
 const out = resolve(process.argv[2] ?? 'site');
 const REPO = resolve(import.meta.dirname, '../../..');
 const PORT = Number(process.env.ORDO_SEED_PORT ?? 8977);
 const BASE = `http://localhost:${PORT}/api/v1/`;
-const PIN = '246810';
+const PIN = VM_GUEST.pin;
 
 // ---------------------------------------------------------------- a tiny PNG writer for the backgrounds
 
@@ -322,10 +327,15 @@ function slides(
 
 async function main() {
   const data = mkdtempSync(join(tmpdir(), 'ordo-demo-seed-'));
-  const hub = spawn('node', [join(REPO, 'apps/hub/dist/main.js'), '--single'], {
+  const main = join(REPO, 'apps/hub/dist/main.js');
+  // Every sample person is named an admin while the content is made, which is what lets the `signin` command make them; they
+  // get their real access at the end, and the demo's hub names only Ruth (VM_GUEST.env).
+  const accounts = { ORDO_ACCOUNTS: 'on', ORDO_ADMIN_EMAILS: VM_PEOPLE.map((p) => p.email).join(',') };
+  const hub = spawn('node', [main, '--single'], {
     cwd: REPO,
     env: {
       ...process.env,
+      ...accounts,
       ORDO_DATA: data,
       ORDO_PORT: String(PORT),
       ORDO_HOST: '127.0.0.1',
@@ -348,27 +358,53 @@ async function main() {
       if (i > 150) throw new Error('the hub did not start');
       await new Promise((r) => setTimeout(r, 200));
     }
-    const login = await fetch(`${BASE}auth/pin`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ordo': '1' },
-      body: JSON.stringify({ pin: PIN }),
-    });
-    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0]!;
-    const api = async <T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> => {
-      const headers = new Headers(init.headers);
-      headers.set('cookie', cookie);
-      // As every ordo client (design/28 §4): the hub needs it on writes once Phones is on.
-      headers.set('x-ordo', '1');
-      let body = init.body;
-      if (init.json !== undefined) {
-        headers.set('content-type', 'application/json');
-        body = JSON.stringify(init.json);
-      }
-      const r = await fetch(BASE + path, { ...init, headers, body });
-      if (!r.ok) throw new Error(`${init.method ?? 'GET'} ${path}: ${r.status} ${await r.text()}`);
-      return (r.headers.get('content-type') ?? '').includes('json')
-        ? ((await r.json()) as T)
-        : (undefined as T);
+    type Init = RequestInit & { json?: unknown };
+    /** The hub as somebody signed in: `cookie` theirs, `app` where they are. */
+    const as =
+      (cookie: string, app: 'booth' | 'decks') =>
+      async <T>(path: string, init: Init = {}): Promise<T> => {
+        const headers = new Headers(init.headers);
+        headers.set('cookie', cookie);
+        // As every ordo client (design/28 §4, design/34 §4.4).
+        headers.set('x-ordo', '1');
+        headers.set('x-ordo-app', app);
+        let body = init.body;
+        if (init.json !== undefined) {
+          headers.set('content-type', 'application/json');
+          body = JSON.stringify(init.json);
+        }
+        const r = await fetch(BASE + path, { ...init, headers, body });
+        if (!r.ok) throw new Error(`${init.method ?? 'GET'} ${path}: ${r.status} ${await r.text()}`);
+        return (r.headers.get('content-type') ?? '').includes('json')
+          ? ((await r.json()) as T)
+          : (undefined as T);
+      };
+    const signIn = async (path: string, app: 'booth' | 'decks', json: unknown): Promise<string> => {
+      const r = await fetch(BASE + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-ordo': '1', 'x-ordo-app': app },
+        body: JSON.stringify(json),
+      });
+      const cookie = r.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0]!)
+        .join('; ');
+      if (!r.ok || !cookie) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+      return cookie;
+    };
+    const cookie = await signIn('auth/pin', 'booth', { pin: PIN });
+    const api = as(cookie, 'booth');
+    /** A sample person in Decks, signed in with the one-time link the demo uses too (src/vm-people.ts). */
+    const person = async (id: VmPerson['id']) => {
+      const p = VM_PEOPLE.find((x) => x.id === id)!;
+      const made = execFileSync('node', [main, 'signin', p.email, '--app=decks', '--json'], {
+        env: { ...process.env, ...accounts, ORDO_DATA: data, ORDO_DOMAIN: 'localhost' },
+        encoding: 'utf8',
+      });
+      const { secret } = JSON.parse(made) as { secret: string };
+      const call = as(await signIn('auth/link', 'decks', { secret, app: 'decks' }), 'decks');
+      const { person: me } = await call<{ person: { id: string } }>('auth/me');
+      return { ...p, call, userId: me.id };
     };
     const upload = async (name: string, buf: Buffer, mime: string, isBackground: boolean) => {
       const fd = new FormData();
@@ -487,22 +523,72 @@ async function main() {
       ['points', { title: 'He paid for it', body: 'Two coins today\nThe rest when he comes back' }],
       ['section', { title: 'Let’s pray' }],
     ];
-    await api('presentations', {
+    const deck = (title: string, made: typeof sermon, folderId?: string) => ({
+      ...slides(title, 'slides', 'Slides', [], { meta: { tags: [], look: night } }),
+      ...(folderId ? { folderId } : {}),
+      sections: [
+        {
+          id: newId(),
+          label: 'Slides',
+          short: 'S',
+          slides: made.map(([id, words, notes]) => ({
+            ...layoutSlide(id, night, words),
+            ...(notes ? { notes } : {}),
+          })),
+        },
+      ],
+    });
+    const maria = await person('maria');
+    const ben = await person('ben');
+    const ruth = await person('ruth');
+    const samaritan = await maria.call<{ id: string }>('presentations', {
       method: 'POST',
-      json: {
-        ...slides('The Good Samaritan', 'slides', 'Slides', [], { meta: { tags: [], look: night } }),
-        sections: [
+      json: deck('The Good Samaritan', sermon),
+    });
+    await maria.call(`presentations/${samaritan.id}/shares`, {
+      method: 'PUT',
+      json: { with: { kind: 'booth' }, can: 'edit' },
+    });
+    // Nobody but Maria sees this one, until a visitor shares it.
+    await maria.call('presentations', {
+      method: 'POST',
+      json: deck('Love your enemies (draft)', [
+        [
+          'title',
+          { title: 'Love your enemies', subtitle: 'Matthew 5 · a draft' },
+          'Not finished. Nobody else sees this deck until I share it.',
+        ],
+        [
+          'quote',
           {
-            id: newId(),
-            label: 'Slides',
-            short: 'S',
-            slides: sermon.map(([id, words, notes]) => ({
-              ...layoutSlide(id, night, words),
-              ...(notes ? { notes } : {}),
-            })),
+            body: 'But I tell you, love your enemies, bless those who curse you, do good to those who hate you.',
+            caption: 'Matthew 5:44 (WEB)',
           },
         ],
-      },
+        ['points', { title: 'Where to start', body: 'One name\nOne prayer\nOne kind word this week' }],
+      ]),
+    });
+    // The team Youth and its folder.
+    const youth = await ruth.call<{ id: string }>('teams', {
+      method: 'POST',
+      json: { name: 'Youth', members: [ben.userId, maria.userId] },
+    });
+    const folder = await ben.call<{ id: string }>('folders', { method: 'POST', json: { name: 'Youth' } });
+    await ben.call(`folders/${folder.id}/shares`, {
+      method: 'PUT',
+      json: { with: { kind: 'team', id: youth.id }, can: 'edit' },
+    });
+    await ben.call('presentations', {
+      method: 'POST',
+      json: deck(
+        'Youth night',
+        [
+          ['title', { title: 'Youth night', subtitle: 'Friday, 7 pm' }, 'Doors open at half past six.'],
+          ['points', { title: 'Tonight', body: 'Pizza\nA game\nLuke 10 in small groups' }],
+          ['section', { title: 'Who helped you this week?' }],
+        ],
+        folder.id,
+      ),
     });
     const card = (kicker: string, title: string, body: string) => [
       {
@@ -554,8 +640,18 @@ async function main() {
       },
     });
 
-    // Export: the snapshot and every file it references.
-    const snap = await api<LibrarySnapshot>('library/snapshot');
+    // Everyone gets the name and the access they have in the demo; Ruth, who gives them, last.
+    for (const p of [maria, ben, ruth])
+      await ruth.call(`people/${p.userId}`, {
+        method: 'PUT',
+        json: { name: p.name, decks: p.decks, booth: p.booth, admin: p.admin },
+      });
+
+    // Signed out again, so that nobody in the demo has a device they never used.
+    for (const p of [maria, ben, ruth]) await p.call('auth/logout', { method: 'POST' });
+
+    // Export: the snapshot, as Booth sees it, and every file it references.
+    const { access: _, ...snap } = await api<LibrarySnapshot>('library/snapshot');
     const hashes = new Set<string>();
     for (const m of snap.media) for (const f of [m.original, m.delivery, m.poster]) if (f) hashes.add(f.hash);
     for (const f of snap.fonts) hashes.add(f.file.hash);

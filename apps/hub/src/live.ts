@@ -30,7 +30,7 @@ import type { Logger } from 'pino';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
 import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
-import { playlistPresentationIds } from './liveview.ts';
+import { playlistPresentationIds, servicePlaylist, type WhyLeftOut } from './liveview.ts';
 
 export class LiveRejection extends Error {}
 
@@ -83,6 +83,11 @@ export interface LiveSource {
   applied?(playlistId: string): void;
   /** When the source's saved copy of a playlist was taken (W41's "Go live from the copy saved ..."). */
   savedAt?(playlistId: string): number | undefined;
+  /**
+   * Which of these decks a service must go without as things are now, and why (design/34 §4.4): asked at the moment of
+   * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
+   */
+  leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
   /** The in-process source: the inputs, resolved on the loop (`resolve`). */
   goLiveInputs(playlistId: string): GoLiveInputs | undefined;
   /**
@@ -129,9 +134,14 @@ type Prepared =
       buffer: Uint8Array;
       resolvedId: string;
       cues?: PreparedCues;
-      /** The font match files a saved copy names (`PrepareOutput.matchFiles`), and whether the operator chose it. */
+      /** The font match files a saved copy names (`PrepareOutput.matchFiles`). */
       matchFiles?: string[];
-      saved?: boolean;
+      /** Whether the operator chose the saved copy. */
+      saved: boolean;
+      /** The decks in it, those it was prepared without, and the copy to prepare it from again (`asOfNow`). */
+      decks: string[];
+      leaveOut?: ReadonlyMap<string, WhyLeftOut>;
+      bundle: RawBundle;
     }
   | { ok: false; reason: string };
 type Prep = {
@@ -179,16 +189,17 @@ export function librarySource(lib: Library, keys?: () => KeysState | undefined):
     // undefined (no wait at all, the goLive applies in order on this turn) when nothing of the playlist is dirty
     ready(playlistId) {
       const k = keys?.();
-      const ids = k ? playlistPresentationIds(lib.playlists.get(playlistId)) : [];
+      const ids = k ? playlistPresentationIds(servicePlaylist(lib, playlistId)?.playlist) : [];
       if (!k || !ids.some((id) => k.dirty(id))) return undefined;
       return k.fillNow(ids).then(() => undefined);
     },
     goLiveInputs(playlistId) {
-      const playlist = lib.playlists.get(playlistId);
-      if (!playlist) return undefined;
+      const service = servicePlaylist(lib, playlistId);
+      if (!service) return undefined;
       const s = lib.getSettings();
       return {
-        playlist,
+        playlist: service.playlist,
+        ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
         presentation: (id) => lib.presentations.get(id),
         media: (id) => lib.media.get(id),
         file: (hash) => lib.getFile(hash),
@@ -988,6 +999,7 @@ export class LiveService {
       const p = this.goLiveChain
         .then(() => prepared)
         .then((r) => this.withMatchFiles(playlistId, r))
+        .then((r) => this.asOfNow(playlistId, r))
         .then((r) =>
           this.enqueue(() => {
             if (gen !== this.goLiveGen) throw new LiveRejection(GOLIVE_ENDED_REASON);
@@ -1237,6 +1249,16 @@ export class LiveService {
     if (!bundle) return { ok: false, reason: 'This playlist no longer exists. Reload the page.' };
     prep.state = { ...prep.state, pct: 90, ...this.savedAtOf(playlistId) };
     this.changed(prep, true);
+    return this.asOfNow(playlistId, await this.check(playlistId, bundle, prep.saved));
+  }
+
+  /** A bundle checked and resolved in the worker, without the decks in `leaveOut`. */
+  private async check(
+    playlistId: string,
+    bundle: RawBundle,
+    saved: boolean,
+    leaveOut?: ReadonlyMap<string, WhyLeftOut>,
+  ): Promise<Prepared> {
     let out: PrepareOutput;
     try {
       this.worker ??= new GoLiveWorker();
@@ -1246,6 +1268,7 @@ export class LiveService {
         takenAt: bundle.takenAt,
         ...(bundle.cachedCopy ? { cachedCopy: bundle.cachedCopy } : {}),
         ...(bundle.dataDir ? { dataDir: bundle.dataDir } : {}),
+        ...(leaveOut ? { leaveOut } : {}),
         ...this.pictureOptions(),
         cuesOn: this.opts.cuesInWorker ?? CUES_IN_WORKER_ON,
       });
@@ -1266,8 +1289,25 @@ export class LiveService {
       buffer: out.buffer,
       resolvedId: out.resolvedId,
       ...(out.cues ? { cues: out.cues } : {}),
-      ...(out.matchFiles ? { matchFiles: out.matchFiles, saved: prep.saved } : {}),
+      ...(out.matchFiles ? { matchFiles: out.matchFiles } : {}),
+      saved,
+      decks: out.decks,
+      ...(leaveOut ? { leaveOut } : {}),
+      bundle,
     };
+  }
+
+  /**
+   * `r` without the decks that left Booth, or went, since its copy was taken: what counts is the moment of Go live
+   * (design/34 §4.4), also for a prepare that was ready before it and for a copy kept since another day. A copy that
+   * holds one is checked again without it; that takes nothing from the running service.
+   */
+  private async asOfNow(playlistId: string, r: Prepared): Promise<Prepared> {
+    const left = r.ok ? this.source.leftSince?.(r.decks, playlistId) : undefined;
+    if (!r.ok || !left?.size) return r;
+    this.log.info({ playlistId, decks: left.size }, 'goLive prepared again without decks Booth has no more');
+    const leaveOut = new Map([...(r.leaveOut ?? []), ...left]);
+    return this.asOfNow(playlistId, await this.check(playlistId, r.bundle, r.saved, leaveOut));
   }
 
   /**

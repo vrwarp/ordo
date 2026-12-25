@@ -3,14 +3,14 @@ Run: pnpm mutate gf12b -- npx vitest run apps/operator/test/unsavedDrafts.test.t
 Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a reload right after Save does not offer the saved draft back, though the journal removal had not landed
 
 diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
-index 67a4b1d..f90531b 100644
+index 0c7e0b8..03317af 100644
 --- a/apps/operator/src/state/draftJournal.ts
 +++ b/apps/operator/src/state/draftJournal.ts
-@@ -170,7 +170,6 @@ function enqueueCommit(): Promise<void> {
-       for (const [k, v] of batch) {
-         await store.set(k, v);
-       }
--      clearMarks(removed);
-     } catch {
-       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
-     }
+@@ -301,7 +301,6 @@ function enqueueCommit(): Promise<void> {
+   chain = chain.then(async () => {
+     try {
+       await oneAtATime(() => commit(batch.map(([, o]) => o)));
+-      clearMarks(removed, at);
+       for (const by of new Set(batch.map(([, o]) => o.page))) {
+         const kept = readLast(`${last}#${by}`);
+         if (!batch.some(([slot]) => kept[slot])) continue;

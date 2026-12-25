@@ -35,6 +35,7 @@ import { change, useEditor } from './editorStore.ts';
 import { moveSection, renameSection } from './ops.ts';
 import { type SongTag, songTags } from './ops/deckSongs.ts';
 import { canSplitReveal } from './ops/song.ts';
+import { useClosed } from './useDeckEditing.ts';
 import {
   addSectionAction,
   addSlideAction,
@@ -317,6 +318,8 @@ export function SlidesPanel({
   const draft = useVerses((s) => (plain ? s.draft : undefined));
   const [addingSection, setAddingSection] = useState(false);
   const [newSection, setNewSection] = useState('');
+  // A deck only looked at keeps what changes nothing in its menu.
+  const closed = !!useClosed(p.id);
   const edit = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
 
   const commitSection = (label: string) => {
@@ -355,12 +358,16 @@ export function SlidesPanel({
           <LayoutMenu p={p} disabled={readOnly} onFind={() => onDeckTool('find')} />
           <Menu
             label="Deck"
-            disabled={readOnly}
+            disabled={readOnly && !(closed && onAllNotes)}
             items={[
-              { label: 'Slides from a deck or file…', onSelect: () => onDeckTool('find') },
-              { label: 'Bible passage…', onSelect: () => onDeckTool('bible') },
-              { label: 'Song…', onSelect: () => onDeckTool('song') },
-              { label: 'Theme…', onSelect: () => onDeckTool('look') },
+              {
+                label: 'Slides from a deck or file…',
+                disabled: readOnly,
+                onSelect: () => onDeckTool('find'),
+              },
+              { label: 'Bible passage…', disabled: readOnly, onSelect: () => onDeckTool('bible') },
+              { label: 'Song…', disabled: readOnly, onSelect: () => onDeckTool('song') },
+              { label: 'Theme…', disabled: readOnly, onSelect: () => onDeckTool('look') },
               ...(onAllNotes ? [{ label: 'All notes on one page', onSelect: onAllNotes }] : []),
             ]}
           />

@@ -22,6 +22,7 @@ import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
 import { ImportMissingFonts } from '../library/Pro7MissingFonts.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
+import { useClosed } from './useDeckEditing.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
 
 /**
@@ -39,6 +40,7 @@ export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean
   const deviceCanBake = useDeviceCanBake();
   const opener = useRef<HTMLButtonElement>(null);
   const region = useRef<HTMLElement>(null);
+  const closed = useClosed(p.id);
   const report = useMemo(() => importReport(p), [p]);
   const approx = useMemo(() => approximatedSlides(p), [p]);
   const missing = useMemo(
@@ -66,6 +68,7 @@ export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean
         missingFonts={missing}
         deviceCanBake={deviceCanBake}
         readOnly={readOnly}
+        closed={!!closed}
         run={run}
         openerRef={opener}
         regionRef={region}
@@ -143,6 +146,8 @@ export function PptxReportView(props: {
   approx: { slides: ApproximatedSlide[]; more: number };
   missingFonts: readonly string[];
   readOnly: boolean;
+  /** It is read-only because this person may not change it, not because of a service. */
+  closed?: boolean;
   /** The re-import followed in this visit. */
   run?: ReimportRun;
   openerRef?: RefObject<HTMLButtonElement | null>;
@@ -310,11 +315,13 @@ export function PptxReportView(props: {
         Re-import from PowerPoint…
       </button>
       <span className="muted">
-        {props.readOnly
-          ? 'The presentation can be re-imported after the service.'
-          : running && !whole
-            ? 'A slide of this presentation is being rebuilt from PowerPoint.'
-            : 'Converts the stored PowerPoint file again: slides not edited in ordo and picture slides are rebuilt.'}
+        {props.closed
+          ? 'Only someone who can edit this deck re-imports it.'
+          : props.readOnly
+            ? 'The presentation can be re-imported after the service.'
+            : running && !whole
+              ? 'A slide of this presentation is being rebuilt from PowerPoint.'
+              : 'Converts the stored PowerPoint file again: slides not edited in ordo and picture slides are rebuilt.'}
       </span>
     </section>
   );

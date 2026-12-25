@@ -77,7 +77,9 @@ export function wholeFile(m: Media): boolean {
 
 /**
  * The media items the index records for `hash` as `role` that `accept` takes, oldest first. Rows of items
- * that no longer exist are dropped on the way; a `content` row must still match the item's original.
+ * that no longer exist are dropped on the way; a `content` row must still match the item's original. With accounts, only
+ * the shared list's and the importer's own (design/34 §6): every import looks for stored bytes here, and a picture kept
+ * with someone else's deck is made again rather than borrowed or mentioned.
  */
 export function findMedia(
   deps: Pick<PptxDeps, 'lib'>,
@@ -94,7 +96,7 @@ export function findMedia(
       continue;
     }
     if (role === 'content' && m.original.hash !== hash) continue;
-    if (accept(m)) out.push(m);
+    if (accept(m) && deps.lib.access.mayReuse(id)) out.push(m);
   }
   return out;
 }
@@ -109,7 +111,7 @@ export async function mediaForFile(deps: PptxDeps, path: string, opts: MediaPart
   const existing = findMedia(deps, hash, 'content', opts.accept ?? wholeFile)[0];
   if (existing) {
     await rm(path, { force: true });
-    if (opts.background && !existing.isBackground) {
+    if (opts.background && !existing.isBackground && deps.lib.access.ownedByMaker(existing.id)) {
       const updated = deps.lib.media.update(existing.id, { ...existing, isBackground: true });
       deps.lib.emit([{ kind: 'media', id: updated.id, rev: updated.rev, entity: updated }]);
     }

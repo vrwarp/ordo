@@ -32,6 +32,7 @@ import {
   shouldShowMidiUi,
 } from '../../components/MidiTriggerPicker.tsx';
 import { authoringArrangement } from '../../lib/arrangement.ts';
+import { deckLink, isShared } from '../../lib/access.ts';
 import { COUNTDOWN_CORNERS, COUNTDOWN_PRESETS, isTimeOfDay } from '../../lib/countdownStyle.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -161,7 +162,13 @@ export function ItemSettings(props: {
     if (!p)
       return (
         <div className="prop-section">
-          <div className="banner red">This presentation no longer exists.</div>
+          {lib.access ? (
+            <span className="muted small">
+              Booth does not have this deck, so there is nothing to set here.
+            </span>
+          ) : (
+            <div className="banner red">This presentation no longer exists.</div>
+          )}
         </div>
       );
     const current =
@@ -172,7 +179,9 @@ export function ItemSettings(props: {
     const inner = countPresentationMidi(p);
     const innerCues = inner.sections + inner.slides;
     const hasAnyMidi = Boolean(it.midi || bgBadge || innerCues > 0);
-    const audioFiles = lib.media.filter((m) => m.kind === 'audio');
+    const audioFiles = lib.media.filter((m) => m.kind === 'audio' && isShared(lib, m.id));
+    // A deck Booth may use and not change: its arrangements are its owner's.
+    const viewOnly = deckLink(lib, p.id) === 'view';
 
     return (
       <div className="col" style={{ gap: 0 }}>
@@ -192,7 +201,7 @@ export function ItemSettings(props: {
                 if (v !== CUSTOM_ORDER) props.onChange(withArrangement(it, v || undefined));
               }}
             />
-            {!props.disabled && (
+            {!props.disabled && !viewOnly && (
               <>
                 <button
                   type="button"

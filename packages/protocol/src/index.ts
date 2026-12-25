@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { LiveCommand, LiveEvent, type LiveState, type ResolvedPlaylist, Id } from '@ordo/domain';
+import { OrdoApp } from './account-names.ts';
+import type { ItemAccess } from './accounts.ts';
 
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.20.0';
+export const APP_VERSION = '0.21.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -143,6 +145,10 @@ export const Hello = z.object({
    * not a string reads as absent and a string of any shape is kept and only compared for equality.
    */
   resolvedId: z.string().optional().catch(undefined),
+  /** Which app the socket belongs to (design/34): what its library changes are chosen for. Absent: Booth. */
+  app: OrdoApp.optional().catch(undefined),
+  /** Whose page it is (`HEADER_PERSON`): the session has to be theirs. Absent: whoever is signed in. */
+  person: z.string().max(100).optional().catch(undefined),
 });
 export const TimePing = z.object({
   t: z.literal('time.ping'),
@@ -248,7 +254,15 @@ export type LiveAck = { t: 'live.ack'; v: 1; id: string; seq?: number; rejected?
 export type LibraryDelta = {
   t: 'library.delta';
   v: 1;
-  changes: { kind: LibraryKind; id: string; rev?: number; entity?: unknown; deleted?: boolean }[];
+  changes: {
+    kind: LibraryKind;
+    id: string;
+    rev?: number;
+    entity?: unknown;
+    deleted?: boolean;
+    /** What the item is to whoever receives this (design/34); absent on a hub without accounts. */
+    access?: ItemAccess;
+  }[];
 };
 export type LibraryKind =
   | 'presentation'
@@ -400,4 +414,5 @@ export function roleHost(domain: string, role: 'op' | 'hub' | 'stage' | `out${nu
 
 export const HEADER_TOKEN = 'x-ordo-token';
 export const COOKIE_SESSION = 'ordo_session';
+export * from './accounts.ts';
 export * from './api.ts';

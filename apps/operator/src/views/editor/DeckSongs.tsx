@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import { useMediaLookup } from '../../hooks.ts';
+import { useHasOwners } from '../../lib/access.ts';
 import { compareVersions, findSongs, versionsOf } from '../../lib/songVersions.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
@@ -31,10 +32,21 @@ import { getSlide } from './ops.ts';
 /** "Song…" (design/31 W14, J19, J20): one of the library's songs, put in as slides in its own look or the deck's. */
 export function SongDialog({ p, onClose }: { p: Presentation; onClose: () => void }) {
   const all = useLibrary((s) => s.data.presentations);
+  // With accounts on the hub sends Decks no songs: they are Booth's (design/34 §13).
+  const kept = useHasOwners() && !all.some((x) => x.kind === 'song');
   const [query, setQuery] = useState('');
   const [id, setId] = useState<string>();
   const found = useMemo(() => findSongs(all, query), [all, query]);
   const song = all.find((x) => x.id === id);
+  if (kept)
+    return (
+      <Dialog title="Song" onClose={onClose}>
+        <p data-songs-kept>
+          Songs stay in ordo Booth: on a hub with accounts they cannot be added to a deck yet. Songs that are
+          already in a deck keep working.
+        </p>
+      </Dialog>
+    );
   return (
     <Dialog title="Song" onClose={onClose} width={1040}>
       <div className="song-add">
@@ -266,6 +278,7 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
   const at = useMemo(() => songAt(p, slide.id), [p, slide.id]);
   const edit = useEditor((s) => s.songEdit);
   const library = useLibrary((s) => s.data.presentations.find((x) => x.id === slide.song?.of));
+  const accounts = useHasOwners();
   const current = at ? orderText(at.song) : '';
   const [typed, setTyped] = useState(current);
   const [wrong, setWrong] = useState('');
@@ -356,7 +369,9 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
           disabled={readOnly}
           items={[
             {
-              label: library ? 'The song’s look' : 'The song’s look (no longer in the library)',
+              label: library
+                ? 'The song’s look'
+                : `The song’s look (${accounts ? 'the song is in Booth' : 'no longer in the library'})`,
               disabled: !library,
               onSelect: () => library && change((d) => setSongLook(d, use, { kind: 'song', song: library })),
             },

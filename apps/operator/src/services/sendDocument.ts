@@ -1,4 +1,4 @@
-import { upload } from '@ordo/client';
+import { upload, whileUploading } from '@ordo/client';
 import type { Font } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
 import { decodesFontsHere, hubHasLibreOffice, keepsSlidesWhole, liftsAnchors } from '../lib/pptxImport.ts';
@@ -25,7 +25,7 @@ export async function sendDocument(
   const here = o.fields.some(([k, v]) => k === 'renderer' && v === 'native');
   o.onProgress(here ? 'Reading' : 'Uploading', 0);
   if (here) {
-    const scene = await clientScene({
+    const read = {
       file: f,
       name: f.name,
       extendBackgrounds: o.extendBackgrounds,
@@ -38,8 +38,10 @@ export async function sendDocument(
       embeddedFonts: decodesFontsHere(o.caps),
       fonts: o.fonts,
       live: o.live,
-      onProgress: (pct) => o.onProgress('Reading', pct * 0.5),
-    });
+      onProgress: (pct: number) => o.onProgress('Reading', pct * 0.5),
+    };
+    // Part of the upload: a booth computer that locked itself meanwhile would refuse the file.
+    const scene = await whileUploading(() => clientScene(read));
     if (scene) fd.append('clientScene', scene, 'scene.json');
     o.onProgress('Uploading', 0.5);
   }

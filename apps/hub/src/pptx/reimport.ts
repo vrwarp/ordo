@@ -67,6 +67,7 @@ import type {
   PptxReimportReq,
   PptxReimportResult,
 } from '@ordo/protocol';
+import { writeTx } from '../db.ts';
 import { errorMessage, HttpError, notFound } from '../errors.ts';
 import { digestMatches, importDigest } from './digest.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
@@ -1202,7 +1203,7 @@ export function reimportJob(deps: PptxDeps, env: UnpictureEnv = {}): JobHandler<
           );
         let loJobId: string | undefined;
         try {
-          const saved = deps.lib.db.transaction(() => {
+          const saved = writeTx(deps.lib.db, () => {
             const s = deps.lib.savePresentation(parsed, { expectedRev: cur.rev, by: REIMPORT_BY });
             let after: Job | undefined;
             // Without LibreOffice no slide waits (`buildNative`), so nothing is queued.
@@ -1219,7 +1220,7 @@ export function reimportJob(deps: PptxDeps, env: UnpictureEnv = {}): JobHandler<
             // The clips' media jobs, after the follow-up (jobs of a class run in creation order).
             for (const id of clips) after = deps.media.queue(id, after ? { after } : {}) ?? after;
             return s;
-          })();
+          });
           deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
           // The faces its slides were measured with, written with the revision (the presentation is not live: checked
           // above, synchronously with the save).

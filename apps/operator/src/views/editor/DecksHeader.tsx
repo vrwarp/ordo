@@ -1,6 +1,8 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import { type ReactNode, useRef } from 'react';
+import { accessTo, mayManage, mayOwn } from '../../lib/access.ts';
 import { setSpelling, spellingOn } from '../../spelling/spelling.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useAppMode } from '../../components/appMode.ts';
 import {
   closeContextMenu,
@@ -23,6 +25,7 @@ import {
   ungroupSelection,
 } from './actions.ts';
 import { CommentsButton } from './CommentsPanel.tsx';
+import type { Closed } from './deckAccess.ts';
 import { layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
 import { change, redo, selectObjects, undo, useEditor } from './editorStore.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
@@ -124,8 +127,9 @@ export type DecksHeaderProps = {
   p: Presentation;
   slide: Slide | undefined;
   obj: SlideObject | undefined;
-  /** The whole deck is locked (the live service). */
+  /** Nothing in the deck can be changed: the live service has it, or it is `closed` to this person. */
   deckLocked: boolean;
+  closed: Closed | undefined;
   /** The open slide cannot be changed: the deck is locked, or someone else has the slide. */
   readOnly: boolean;
   saveWord: string;
@@ -207,6 +211,9 @@ export function DecksHeader(h: DecksHeaderProps) {
     );
   };
   const present = () => app.present?.(p.id, slide?.id);
+  // With accounts an editor of somebody's deck neither archives nor deletes it.
+  const access = useLibrary((s) => accessTo(s.data, 'presentations', p.id));
+  const removes = mayManage(access) || mayOwn(access);
 
   const menus: { name: string; items: () => Entry[] }[] = [
     {
@@ -222,10 +229,19 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         LINE,
         { label: 'Rename', disabled: deckLocked, onSelect: () => title.current?.select() },
-        { label: 'Version history', onSelect: h.onHistory },
+        { label: 'Version history', disabled: !!h.closed, onSelect: h.onHistory },
         { label: 'Deck settings', onSelect: () => h.onDrawer('presentation') },
-        LINE,
-        { label: 'Remove…', disabled: deckLocked, danger: true, onSelect: () => app.remove?.(p.id) },
+        ...(removes
+          ? [
+              LINE,
+              {
+                label: 'Remove…',
+                disabled: deckLocked,
+                danger: true,
+                onSelect: () => app.remove?.(p.id),
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -512,7 +528,7 @@ export function DecksHeader(h: DecksHeaderProps) {
               aria-label={h.saveWord}
               disabled={!h.canSave}
               onClick={h.onSave}
-              title="Every change is saved by itself"
+              title={h.closed ? undefined : 'Every change is saved by itself'}
             >
               {h.saveWord === 'Saved' && <Icon name="check" size={14} />}
               {h.saveWord}
@@ -527,6 +543,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           className="gs-round"
           aria-label="History"
           title="Version history"
+          disabled={!!h.closed}
           onClick={h.onHistory}
         >
           <Icon name="history" size={20} />

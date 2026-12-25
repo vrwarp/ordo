@@ -64,6 +64,7 @@
 .decks-starters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 200px));
+  align-items: start;
   gap: 20px;
 }
 .starter {
@@ -76,6 +77,21 @@
   border: 0;
   background: none;
   font-size: 14px;
+}
+/* On a phone the four cards are narrower than the longest name. */
+.starter > span:last-child {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+@media (max-width: 560px) {
+  .decks-starters {
+    gap: 10px;
+  }
+  .starter > span:last-child {
+    font-size: 12px;
+  }
 }
 .starter .slide-pic {
   border: 1px solid var(--line);
@@ -96,6 +112,13 @@
   font-weight: 600;
   text-decoration: none;
 }
+.hub-away {
+  flex: none;
+  padding: 8px 24px;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  border-bottom: 1px solid var(--amber-line);
+}
 .decks-home,
 .decks-import,
 .decks-copyright {
@@ -111,6 +134,9 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.decks-import .import-shares {
+  margin: -8px 0 0;
 }
 .decks-import h1,
 .decks-copyright h1 {
@@ -170,7 +196,9 @@
   color: var(--fg3);
   font-size: 12px;
   display: flex;
-  gap: 6px;
+  /* A tag that has no room goes below, so that "5 slides · just now" stays on one line. */
+  flex-wrap: wrap;
+  gap: 2px 6px;
   align-items: center;
 }
 .deck-foot {
@@ -1522,4 +1550,381 @@ footer:has(> .look-note) {
   width: 100%;
   min-height: 40px;
   margin-top: 8px;
+}
+
+/* ---- Home on a hub with accounts (Shelves.tsx): places and folders on the left, their decks on the right ---- */
+.decks-start-note {
+  margin: -6px 0 12px;
+}
+.decks-shelves {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 4px 28px;
+  align-items: start;
+  padding-top: 16px;
+}
+.decks-shelves .deck-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
+}
+.decks-pin {
+  grid-column: 1 / -1;
+  margin: 0 0 8px;
+}
+.share-link,
+.decks-look button.share-link {
+  display: inline;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link, var(--accent));
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: normal;
+}
+.decks-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+}
+.decks-side button,
+.decks-look .decks-side button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border-color: transparent;
+  border-radius: 20px;
+  background: none;
+  text-align: start;
+  font-weight: 500;
+}
+.decks-look .decks-side button.on {
+  background: var(--on);
+  color: var(--on-fg);
+}
+.decks-side svg {
+  flex: none;
+}
+.decks-count {
+  flex: none;
+  color: var(--fg3);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.decks-side .on .decks-count {
+  color: inherit;
+}
+.decks-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 8px;
+}
+.decks-look .decks-tree button {
+  min-height: 36px;
+  font-weight: 400;
+}
+.decks-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 56px;
+  margin-bottom: 14px;
+}
+.decks-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.decks-head p {
+  margin: 2px 0 0;
+}
+.decks-head > button {
+  flex: none;
+  gap: 6px;
+}
+.decks-crumbs {
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+.decks-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.decks-found button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+}
+.decks-also {
+  margin: 20px 0 0;
+}
+.decks-shelves .decks-empty {
+  padding: 48px 20px;
+}
+.decks-others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 28px;
+}
+.decks-others p {
+  flex: 1 1 100%;
+  margin: 0 0 4px;
+}
+.decks-others button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Whose a deck is and who has it: a line of its own, there on every card so that their feet are of one height. A second
+   line when it is much: whose it is must not be cut to its first letter. */
+.deck-about {
+  min-height: 18px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.deck-about > .ellipsis {
+  min-width: 0;
+}
+.deck-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.deck-folder {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .decks-shelves {
+    grid-template-columns: 200px minmax(0, 1fr);
+    column-gap: 20px;
+  }
+  .decks-shelves .deck-grid {
+    column-gap: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .decks-shelves {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 16px 24px;
+  }
+  .decks-side {
+    position: static;
+    flex-flow: row wrap;
+    gap: 6px;
+    max-height: none;
+    margin-bottom: 8px;
+  }
+  .decks-place {
+    display: contents;
+  }
+  .decks-look .decks-side button {
+    width: auto;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0 14px !important;
+    border-color: var(--line);
+  }
+  /* The folders of the open place, in a row of their own under the places; it scrolls sideways, so that many of them do not push the decks away. */
+  .decks-tree {
+    order: 9;
+    flex: 1 1 100%;
+    flex-flow: row nowrap;
+    gap: 6px;
+    min-width: 0;
+    padding: 2px 0 6px;
+    overflow-x: auto;
+  }
+  .decks-tree button {
+    flex: none;
+    max-width: 240px;
+  }
+  .decks-head {
+    flex-wrap: wrap;
+  }
+  .decks-head > .grow {
+    flex: 1 1 60%;
+  }
+}
+
+/* ---- Share, move and new folder ---- */
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.share p {
+  margin: 0;
+}
+.share-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 0;
+}
+.share-list li > svg {
+  flex: none;
+  color: var(--fg2);
+}
+.share-list .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.share-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-list select {
+  flex: none;
+  width: 140px;
+}
+/* As wide as the choice of the other lines, so that the words stand under each other. */
+.share-fixed {
+  flex: none;
+  box-sizing: border-box;
+  width: 140px;
+  padding-inline-start: 10px;
+  color: var(--fg2);
+}
+.share-list li > .gs-round {
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+}
+.share-list li:first-child .share-fixed {
+  margin-inline-end: 50px;
+}
+.share-find {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.share-find select {
+  width: 140px;
+}
+/* In the flow, not over it: the window scrolls, and would cut a list that hangs out of it. */
+.share-found {
+  display: flex;
+  flex-direction: column;
+  max-height: 264px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg2);
+}
+.share-found p {
+  padding: 10px;
+}
+.share-found button,
+.decks-look .share-found button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-color: transparent;
+  background: none;
+  text-align: start;
+}
+.decks-look .share-found button.at {
+  background: var(--on);
+  color: var(--on-fg);
+}
+.share-found .at .muted {
+  color: inherit;
+}
+.share-found .ellipsis {
+  flex: 1;
+  min-width: 0;
+}
+.share-links {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.share-links summary {
+  min-height: 40px;
+  line-height: 40px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.share-links > summary ~ * + * {
+  margin-top: 10px;
+}
+.move-list {
+  max-height: min(44vh, 380px);
+  overflow-y: auto;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.move-list h4 {
+  margin: 10px 10px 2px;
+  color: var(--fg3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.move-to {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.move-to:hover {
+  background: var(--hover);
+}
+.move-to .ellipsis {
+  min-width: 0;
+}
+.move-effect {
+  min-height: 44px;
+}
+@media (pointer: coarse) {
+  .app.decks .decks-side button,
+  .move-to {
+    min-height: 44px;
+  }
+  .share-list li > .gs-round {
+    width: 44px;
+    height: 44px;
+  }
+  .share-links summary {
+    min-height: 44px;
+    line-height: 44px;
+  }
 }

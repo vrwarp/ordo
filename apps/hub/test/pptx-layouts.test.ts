@@ -11,7 +11,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { JobCtx } from '../src/jobs.ts';
-import { mediaIdsIn } from '../src/libproc.ts';
+import { mediaIdsIn } from '../src/liveview.ts';
 import type { CpuPool } from '../src/pool.ts';
 import { clientSceneTask, type ClientSceneTaskInput } from '../src/pptx/clientScene.ts';
 import { nativeJob } from '../src/pptx/nativeJob.ts';

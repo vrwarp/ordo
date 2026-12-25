@@ -1,13 +1,24 @@
 import { api, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { LiveEvent, LiveState, Playlist, Presentation, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
-import { APP_VERSION, type OutputHealthEntry } from '@ordo/protocol';
+import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
 import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
 import { applyCoreLibrary, connectLibrary, settings, upsertLocal, useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { refreshSession, useSession } from '../state/session.ts';
+import {
+  askQuietly,
+  hasAccounts,
+  keepsCopy,
+  opensToRun,
+  refreshSession,
+  roleOf,
+  scopeNow,
+  setRunning,
+  thisApp,
+  useSession,
+} from '../state/session.ts';
 import { saveSettingsFields } from '../state/settingsDrafts.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
@@ -36,6 +47,9 @@ const SHOW_ACTIONS: ReadonlySet<Action['id']> = new Set([
   'toggleBlankText',
 ]);
 const SUPERVISION_MS = 500;
+/** After a restart of the hub its pages ask who they are over this long, not all at once. */
+const ASK_WITHIN_MS = 3000;
+const ASK_AGAIN_MS = 10_000;
 
 type Hooks = {
   launch?: () => void;
@@ -89,6 +103,8 @@ export class Controller {
   private watch?: ReturnType<typeof setInterval>;
   private recoveringGate = new RecoveringGate(SUPERVISION_MS);
   private offs: (() => void)[] = [];
+  private asking?: ReturnType<typeof setTimeout>;
+  private stopped = false;
 
   readonly role: 'operate' | 'edit';
   constructor(
@@ -98,11 +114,21 @@ export class Controller {
   ) {
     this.role = role;
     const test = testMode();
-    this.core = new CoreClient(role, APP_VERSION, factory, { test });
+    this.core = new CoreClient(role, APP_VERSION, factory, {
+      test,
+      home: {
+        app: thisApp(),
+        scope: scopeNow(),
+        keep: keepsCopy(useSession.getState().me),
+        opensToRun: opensToRun(),
+      },
+    });
     this.hub = new HubProxy(this.core);
     const c = this.core;
     connectLibrary({ op: (op) => c.libOp(op), reload: () => c.reloadLibrary() });
     thumbs.supervise(c.sup);
+    const opened = Date.now();
+    let connected = false;
     this.offs.push(
       c.on('vm', (m) => this.applyVm(m)),
       c.on('lib', (m) => applyCoreLibrary(m)),
@@ -122,10 +148,18 @@ export class Controller {
           }));
       }),
       c.on('welcome', (w) => {
+        // The first one comes with the page, which has just asked.
+        const back = connected || Date.now() - opened > ASK_AGAIN_MS;
+        connected = true;
         if (useSession.getState().status !== 'ready') void refreshSession();
+        else if (back && hasAccounts()) this.askSoon(Math.random() * ASK_WITHIN_MS);
         this.hub.emit('welcome', w);
       }),
-      c.on('bye', (b) => this.hub.emit('bye', b)),
+      c.on('bye', (b) => {
+        this.hub.emit('bye', b);
+        // What this person may open changed (design/34): the page asks who it is now; the core reconnects by itself.
+        if (b.reason === BYE_ACCESS) void refreshSession();
+      }),
       // The hub refused the session (expired, logged out elsewhere): not a hub loss. Ask the hub who we
       // are, which routes to the sign-in view; once signed in, the core reconnects at once (review item 5).
       c.on('auth', ({ reason }) => {
@@ -156,20 +190,41 @@ export class Controller {
     };
     rememberLevel();
     this.offs.push(useLibrary.subscribe(rememberLevel));
-    // Signed in again after a refusal: reconnect the core's hub socket now instead of at its slow retry.
-    let signedIn = signedInRole() !== null;
+    // Signed in again after a refusal, or as one that may run the service: reconnect the core's hub socket now instead of
+    // at its slow retry.
+    let was = signedInRole();
     this.offs.push(
-      useSession.subscribe(() => {
-        const now = signedInRole() !== null;
-        if (now && !signedIn && useLive.getState().hubRefused) this.core.hubResume();
-        signedIn = now;
+      useSession.subscribe((s) => {
+        const now = signedInRole();
+        if (now) this.core.setKeep(keepsCopy(s.me), opensToRun());
+        // In Decks the library goes from this computer as soon as the hub says that the sign-in ended (state/copies.ts).
+        else if (thisApp() === 'decks' && s.status === 'ready') this.core.setKeep(false);
+        if (now && now !== was && useLive.getState().hubRefused) this.core.hubResume();
+        was = now;
       }),
     );
     this.watch = setInterval(() => this.updateSupervision(), SUPERVISION_MS);
     if (test) installTestHooks(this);
   }
 
+  /**
+   * The hub was away, or this computer slept: what this sign-in may open can have changed, and nobody could tell the page.
+   * (Without accounts a PIN opens what it always has.)
+   * Not while a service runs from here: the hub has just taken this page back as one that may run it.
+   */
+  private askSoon(after: number): void {
+    clearTimeout(this.asking);
+    this.asking = setTimeout(async () => {
+      const busy = this.role === 'operate' && this.state.mode === 'live';
+      const said = !busy && (await askQuietly());
+      // Away again: it asks when the hub is back.
+      if (!said && !this.stopped && useLive.getState().hubConnected) this.askSoon(ASK_AGAIN_MS);
+    }, after);
+  }
+
   stop(): void {
+    this.stopped = true;
+    clearTimeout(this.asking);
     connectLibrary(undefined);
     clearInterval(this.watch);
     for (const off of this.offs) off();
@@ -497,8 +552,7 @@ function installTestHooks(ctl: Controller): void {
 }
 
 function signedInRole(): 'operate' | 'edit' | null {
-  const r = useSession.getState().me?.role;
-  return r === 'operate' || r === 'edit' ? r : null;
+  return roleOf(useSession.getState().me);
 }
 
 let current: Controller | undefined;
@@ -513,7 +567,17 @@ export function startController(requested: 'operate' | 'edit'): Controller {
   const role = deviceProfile(requested) === 'edit' ? 'edit' : requested;
   if (current && current.role === role) return current;
   current?.stop();
-  current = new Controller(role);
+  const ctl = new Controller(role);
+  current = ctl;
+  setRunning({
+    scope: ctl.core.home.scope ?? '',
+    serviceRuns: () => ctl.state.mode === 'live',
+    stop: () => {
+      const serviceRuns = ctl.state.mode === 'live';
+      ctl.stop();
+      return { serviceRuns };
+    },
+  });
   return current;
 }
 

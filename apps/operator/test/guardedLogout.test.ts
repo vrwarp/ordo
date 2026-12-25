@@ -1,5 +1,5 @@
 /**
- * Sign out asks about unsaved changes first (src/state/guardedLogout.ts), on the full page and in the phone's More
+ * Sign out asks about unsaved changes first (src/state/signOut.ts), on the full page and in the phone's More
  * sheet alike: an iPad in a narrow Split View shows the phone's frame while an editor draft is still open.
  */
 import { readFileSync } from 'node:fs';
@@ -16,12 +16,25 @@ vi.mock('../src/components/Confirm.tsx', () => ({
     return answer;
   },
 }));
-vi.mock('../src/state/session.ts', () => ({ logout: async () => void calls.push('logout') }));
+vi.mock('../src/state/session.ts', () => ({
+  logout: async () => void calls.push('logout'),
+  // A hub without accounts, in Booth.
+  thisApp: () => 'booth',
+  currentRole: () => 'operate',
+  hasAccounts: () => false,
+  runsShow: () => false,
+  scopeNow: () => '',
+  signOutForgets: () => false,
+}));
 vi.mock('../src/state/draftJournal.ts', () => ({
   journalClearAll: async () => void calls.push('clear journal'),
   markBypassBeforeUnload: () => undefined,
+  journalLeftBehind: async () => [],
+  journalOfSilentTabs: async () => [],
+  ownKey: () => true,
+  pageNow: () => '',
 }));
-const { guardedLogout } = await import('../src/state/guardedLogout.ts');
+const { guardedLogout } = await import('../src/state/signOut.ts');
 
 const draft = (saved: boolean) =>
   upsertUnsaved({
@@ -32,6 +45,7 @@ const draft = (saved: boolean) =>
     route: { name: 'edit', id: 'p1' },
     save: async () => {
       calls.push('save');
+      if (saved) clearUnsavedRegistryForTests();
       return saved;
     },
     discard: () => void calls.push('discard'),
@@ -65,6 +79,7 @@ describe('guardedLogout', () => {
     await guardedLogout();
     expect(calls).toEqual(['ask true', 'save', 'clear journal', 'logout']);
     calls.length = 0;
+    draft(true);
     answer = 'discard';
     await guardedLogout();
     expect(calls).toEqual(['ask true', 'discard', 'clear journal', 'logout']);

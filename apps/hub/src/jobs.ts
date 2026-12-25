@@ -4,7 +4,8 @@ import type { Logger } from 'pino';
 import { type DB, nowIso } from './db.ts';
 import { errorMessage, gone } from './errors.ts';
 import type { JobPacing } from './pacing.ts';
-import { inPacedScope, pacedScope } from './reqctx.ts';
+import type { AccessStore } from './access.ts';
+import { inPacedScope, type Maker, makerScope, pacedScope } from './reqctx.ts';
 
 export type JobClass = 'heavy' | 'light';
 export type JobCtx<P = unknown> = {
@@ -113,13 +114,15 @@ export class JobQueue {
   private announcedWaiting = new Set<string>();
   /** Jobs paced while live (design/28 §5.3); absent: nothing is ever held. */
   readonly pacing?: JobPacing;
+  /** Whose each job is (design/34). */
+  private access?: AccessStore;
   /** `notifyMany`: several job changes as one library change (default: `notify` for each). */
   constructor(
     db: DB,
     log: Logger,
     limits: { heavy: number; light: number },
     notify: (job: Job) => void,
-    opts: { pacing?: JobPacing; notifyMany?: (jobs: Job[]) => void } = {},
+    opts: { pacing?: JobPacing; notifyMany?: (jobs: Job[]) => void; access?: AccessStore } = {},
   ) {
     this.db = db;
     this.log = log;
@@ -131,6 +134,7 @@ export class JobQueue {
         for (const j of jobs) notify(j);
       });
     this.pacing = opts.pacing;
+    this.access = opts.access;
   }
 
   /** Tell clients about a job (and remember whether it was said to wait for the service). */
@@ -199,6 +203,12 @@ export class JobQueue {
     // Queued during a capped (phone) request, or by a job that was: held while live whatever Phones says
     // (design/28 §10 items 8 and 11). Every class is marked, so a light job's heavy children inherit it.
     if (inPacedScope()) this.db.prepare(`INSERT OR IGNORE INTO job_paced (job_id) VALUES (?)`).run(id);
+    // Whose it is: the owner's of the deck it works on, else of whoever's request or job queued it. The hub's own jobs have no maker, are shown to nobody on a
+    // hub with accounts, and make nothing new unless they work on a deck (then it is the deck owner's).
+    // A match for a missing font is the library's: every screen follows it (`adoptMatchJobs`), whoever asked first.
+    if (kind === FONT_MATCH_JOB)
+      this.access?.made('job', id, false, { owner: null, booth: true, everyone: true });
+    else if (makerScope.getStore()) this.access?.madeJob(id, payload);
     const job = this.get(id);
     this.notify(job);
     queueMicrotask(() => this.pump());
@@ -236,16 +246,26 @@ export class JobQueue {
     return toJob(r, this.heldNow(r));
   }
 
-  /** The newest jobs, and every font match still to be added: a page that opens learns from it what is under way. */
-  list(limit = 100): Job[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created_at DESC LIMIT ?)
+  /**
+   * The newest jobs, and every font match still to be added: a page that opens learns from it what is under way. `ids`: of
+   * these only (one person's: other people's newer jobs do not push theirs off the list).
+   */
+  list(limit = 100, ids?: Iterable<string>): Job[] {
+    const rows = ids
+      ? this.db
+          .prepare(
+            `WITH mine AS (SELECT value AS id FROM json_each(?))
+             SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs WHERE id IN mine ORDER BY created_at DESC LIMIT ?)
+               OR (kind = ? AND state IN ('queued','running') AND id IN mine) ORDER BY created_at DESC`,
+          )
+          .all(JSON.stringify([...ids]), limit, FONT_MATCH_JOB)
+      : this.db
+          .prepare(
+            `SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created_at DESC LIMIT ?)
              OR (kind = ? AND state IN ('queued','running')) ORDER BY created_at DESC`,
-        )
-        .all(limit, FONT_MATCH_JOB) as JobRow[]
-    ).map((r) => toJob(r, this.heldNow(r)));
+          )
+          .all(limit, FONT_MATCH_JOB);
+    return (rows as JobRow[]).map((r) => toJob(r, this.heldNow(r)));
   }
 
   /**
@@ -314,7 +334,8 @@ export class JobQueue {
       const lines = [...(JSON.parse(r.log) as string[]), `error: ${error}`];
       this.update(r.id, { state: 'failed', error, log: JSON.stringify(lines) });
       try {
-        this.giveUps.get(r.kind)?.(JSON.parse(r.payload) as never, error);
+        const payload = JSON.parse(r.payload) as unknown;
+        this.asMaker(r.id, payload, () => this.giveUps.get(r.kind)?.(payload as never, error));
       } catch (e) {
         this.log.warn({ job: r.id, err: errorMessage(e) }, 'job give-up handler failed');
       }
@@ -333,6 +354,8 @@ export class JobQueue {
     this.db
       .prepare(`DELETE FROM jobs WHERE state IN ('done','failed') AND updated_at < ?`)
       .run(new Date(Date.now() - 30 * 86400_000).toISOString());
+    for (const t of ['owners', 'shares'])
+      this.db.prepare(`DELETE FROM ${t} WHERE kind = 'job' AND id NOT IN (SELECT id FROM jobs)`).run();
   }
 
   async stop(): Promise<void> {
@@ -538,6 +561,51 @@ export class JobQueue {
     }
   }
 
+  /**
+   * Runs `fn` as the maker of what this job makes (`AccessStore.jobMaker`); on a hub without accounts, as it is. Asked each
+   * time something is made: while a long import runs, its owner's files may be handed over, or the owner removed.
+   */
+  private asMaker<T>(id: string, payload: unknown, fn: () => T): T {
+    const { access } = this;
+    if (!access?.on) return fn();
+    // The hub's own job: it has no maker, and makes nothing.
+    if (!access.jobMaker(id, payload)) return makerScope.run(undefined as unknown as Maker, fn);
+    const now = (): Maker => {
+      const m = access.jobMaker(id, payload);
+      if (!m) throw new Error('Whoever started this has no account any more');
+      return m;
+    };
+    const maker: Maker = {
+      get owner() {
+        return now().owner;
+      },
+      get booth() {
+        return now().booth;
+      },
+      get everyone() {
+        return now().everyone;
+      },
+    };
+    return makerScope.run(maker, fn);
+  }
+
+  /**
+   * What the hub's log says of a failed job. The log goes to whoever helps with a problem, and an error may quote the
+   * file: a person's own job says what went wrong in the job itself only.
+   */
+  private logged(id: string, e: unknown): string {
+    return this.access?.on && this.access.ownerOf('job', id)
+      ? 'left out: a person’s own import'
+      : errorMessage(e);
+  }
+
+  /** Is this running job's end written already: withdrawn, or failed because its person was removed (`dropPerson`)? */
+  private ended(id: string): boolean {
+    if (this.withdrawn.has(id)) return true;
+    const r = this.db.prepare(`SELECT state FROM jobs WHERE id = ?`).get(id) as { state: string } | undefined;
+    return r?.state === 'failed';
+  }
+
   private launch(row: JobRow): void {
     const ctrl = new AbortController();
     const handler = this.handlers.get(row.kind);
@@ -579,14 +647,16 @@ export class JobQueue {
     // never enters the scope at all (`getStore()` is undefined until a first `run`), so it never turns on the
     // process's promise tracking (Node 22; review of P0).
     const paced = this.paced(row.id);
-    const inScope = (fn: () => Promise<void>) =>
+    const inPace = (fn: () => Promise<void>) =>
       paced || pacedScope.getStore() !== undefined ? pacedScope.run(paced, fn) : fn();
+    // The same for whose the things are that it makes (`makerScope`); never the maker of the request that pumped.
+    const inScope = (fn: () => Promise<void>) => this.asMaker(row.id, payload, () => inPace(fn));
     const done = inScope(async () => {
       await Promise.resolve();
       try {
         if (!handler) throw new Error(`No handler for job kind ${row.kind}`);
         const result = await handler(ctx as JobCtx<never>);
-        if (this.withdrawn.has(row.id)) return;
+        if (this.ended(row.id)) return;
         this.update(row.id, {
           state: 'done',
           progress: 1,
@@ -595,7 +665,7 @@ export class JobQueue {
         });
         this.db.prepare(`DELETE FROM job_paced WHERE job_id = ?`).run(row.id);
       } catch (e) {
-        if (this.withdrawn.has(row.id)) {
+        if (this.ended(row.id)) {
           // Its row says so already.
         } else if (e instanceof JobDeferred && !this.stopped) {
           // Not a crashed attempt: back to the queue, not started again before its time.
@@ -629,7 +699,7 @@ export class JobQueue {
           this.update(row.id, { state: 'queued', log: JSON.stringify(logLines) });
         } else {
           logLines.push(`error: ${errorMessage(e)}`);
-          this.log.warn({ job: row.id, kind: row.kind, err: errorMessage(e) }, 'job failed');
+          this.log.warn({ job: row.id, kind: row.kind, err: this.logged(row.id, e) }, 'job failed');
           this.update(row.id, { state: 'failed', error: errorMessage(e), log: JSON.stringify(logLines) });
           this.db.prepare(`DELETE FROM job_paced WHERE job_id = ?`).run(row.id);
         }

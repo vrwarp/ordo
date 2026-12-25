@@ -14,3 +14,16 @@ export const pacedScope = new AsyncLocalStorage<boolean>();
 export function inPacedScope(): boolean {
   return pacedScope.getStore() === true;
 }
+
+/**
+ * Whose a deck, folder, media item or job is when it is made (design/34 §4.2): `owner` a person (private to them), or
+ * the church's, shared with `booth` and `everyone` in Decks as set.
+ */
+export type Maker = { owner: string | null; booth: boolean; everyone: boolean };
+
+/**
+ * The maker of the request being served, or of the request that queued the job being run, carried like `pacedScope` (the
+ * library process only). A hub with accounts refuses to make an item outside it (`AccessStore.made`), so a path that lost it
+ * fails loudly and never makes a private import public.
+ */
+export const makerScope = new AsyncLocalStorage<Maker>();

@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { NoteLinks } from '../../components/NoteText.tsx';
 import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
 import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
+import { useClosed } from './useDeckEditing.ts';
 
 const LS_DOCK_H = 'ordo.editor.notesDockH';
 
@@ -27,6 +28,7 @@ export function SpeakerNotesDock(props: {
 }) {
   const { decks } = useAppMode();
   const { slide, presentation: p, readOnly, open, onToggleOpen } = props;
+  const closed = useClosed(p.id);
   const [height, setHeight] = useState<number>(initialDockHeight);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const notes = slide.notes ?? '';
@@ -135,7 +137,7 @@ export function SpeakerNotesDock(props: {
         }
         onChange={(e) => setNotes(e.target.value)}
         placeholder={
-          readOnly
+          closed || readOnly
             ? 'No notes on this slide'
             : p.kind === 'song'
               ? 'Type chords or band cues (Key: G · Capo 2 | **Build on bridge** | [HOLD])…'

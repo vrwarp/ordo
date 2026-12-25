@@ -2,16 +2,17 @@ import type { Presentation } from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { useLockedIds } from '../../hooks.ts';
 import { type MessageKey, t } from '../../i18n/index.ts';
+import { accessTo } from '../../lib/access.ts';
 import { useSearch } from '../../services/search.ts';
 import { useLibrary } from '../../state/library.ts';
 
 /** Rows drawn at once; a search narrows the rest (P1's bottom search and filters replace this view). */
 const MAX_ROWS = 300;
 
-/** "Song · John Newton": the kind in words and the author, the row's second line. */
-function rowMeta(p: Presentation): string {
+/** "Song · John Newton": the kind in words, the author, and whose deck it is: the row's second line. */
+function rowMeta(p: Presentation, owner: string | undefined): string {
   const kind = t(`kind.${p.kind}` as MessageKey);
-  return p.meta.author ? `${kind} · ${p.meta.author}` : kind;
+  return [kind, p.meta.author, owner && t('library.owner', { name: owner })].filter(Boolean).join(' · ');
 }
 
 /**
@@ -23,6 +24,7 @@ function rowMeta(p: Presentation): string {
 export function LibraryP0() {
   const [q, setQ] = useState('');
   const presentations = useLibrary((s) => s.data.presentations);
+  const access = useLibrary((s) => s.data.access);
   // Nothing from the phone's copy or the hub yet (an offline start without a copy): not "Nothing in the library yet."
   const loaded = useLibrary((s) => s.loaded);
   const hits = useSearch(q, { kind: 'presentation' });
@@ -67,7 +69,7 @@ export function LibraryP0() {
                     {p.title}
                   </span>
                   <span className="compact-row-meta" dir="auto">
-                    {rowMeta(p)}
+                    {rowMeta(p, accessTo({ access }, 'presentations', p.id).owner?.name)}
                   </span>
                 </span>
                 {locked.has(p.id) && <span className="tag red">{t('library.locked')}</span>}

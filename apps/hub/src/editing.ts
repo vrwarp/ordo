@@ -52,8 +52,12 @@ export type EditingRes = {
   settling?: true;
 };
 
+/** Who an editor is to the access rule: a person's id, or null for a PIN. */
+export type EditorWho = string | null;
+
 type Editor = {
   name: string;
+  who: EditorWho;
   slide?: string;
   seen: number;
   lost?: { slideId: string; by: string; at: number };
@@ -72,7 +76,16 @@ export class Editing {
     this.now = now;
   }
 
-  handle(deck: string, r: EditingReq): EditingRes {
+  /**
+   * `who` asks; `mayEdit`: may that editor still change the deck? One who may not any more is gone at once, without the
+   * minute of grace: that is for a lost connection, whose changes may still come, and none can come from them.
+   */
+  handle(
+    deck: string,
+    r: EditingReq,
+    who: EditorWho = null,
+    mayEdit: (who: EditorWho) => boolean = () => true,
+  ): EditingRes {
     const now = this.now();
     let d = this.decks.get(deck);
     if (!d) {
@@ -80,7 +93,8 @@ export class Editing {
       d = { editors: new Map(), asks: new Map() };
       this.decks.set(deck, d);
     }
-    for (const [id, e] of d.editors) if (now - e.seen > LOCK_GRACE_MS) d.editors.delete(id);
+    for (const [id, e] of d.editors)
+      if (now - e.seen > LOCK_GRACE_MS || (id !== r.client && !mayEdit(e.who))) d.editors.delete(id);
     for (const [id, a] of d.asks) if (now - a.at > ASK_MS || !d.editors.has(id)) d.asks.delete(id);
     if (r.leave) {
       d.editors.delete(r.client);
@@ -96,10 +110,11 @@ export class Editing {
     if (!me) {
       if (d.editors.size >= MAX_EDITORS)
         return { holds: null, others: this.list(d.editors, r.client, now), asks: [] };
-      me = { name: r.name, seen: now };
+      me = { name: r.name, who, seen: now };
       d.editors.set(r.client, me);
     }
     me.name = r.name;
+    me.who = who;
     me.seen = now;
     // Whoever lost a slide hears it in one answer and saves; asking without that slide says it is done.
     for (const e of d.editors.values())

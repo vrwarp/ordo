@@ -1,13 +1,15 @@
 import { createPortal } from 'react-dom';
+import { useHasOwners } from '../../lib/access.ts';
 import { buildChecklist } from '../../lib/checklist.ts';
 import { useLibrary } from '../../state/library.ts';
 
 /** The service checklist made from the settings (prd/08): the steps, with a box to tick when they are printed. */
 export function ChecklistView({ boxes = false }: { boxes?: boolean }) {
   const settings = useLibrary((s) => s.data.settings);
+  const accounts = useHasOwners();
   return (
     <div className="checklist">
-      {buildChecklist(settings, `${location.origin}${location.pathname}`).map((s) => {
+      {buildChecklist(settings, `${location.origin}${location.pathname}`, accounts).map((s) => {
         const List = s.ordered ? 'ol' : 'ul';
         return (
           <section key={s.title}>

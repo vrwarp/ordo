@@ -24,3 +24,8 @@ export function errorText(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
 }
+
+/** The same, where a request that never reached the hub would be told in the browser's own words ("Failed to fetch"). */
+export function whyNot(e: unknown): string {
+  return e instanceof TypeError ? 'The hub does not answer. Try again in a moment.' : errorText(e);
+}

@@ -124,7 +124,37 @@ export const PORT_TABLE = {
   'decks-files': { offset: 88, count: 1, spec: 'decks-files.spec.ts', what: 'hub' },
   'decks-verses': { offset: 90, count: 1, spec: 'decks-verses.spec.ts', what: 'hub' },
   'decks-editing': { offset: 84, count: 1, spec: 'decks-editing.spec.ts', what: 'hub' },
-  'decks-songs': { offset: 89, count: 1, spec: 'decks-songs.spec.ts', what: 'hub' },
+  'decks-saving': {
+    offset: 94,
+    count: 2,
+    spec: 'decks-saving.spec.ts',
+    what: '0 hub that is stopped and started, 1 hub that is stopped over a reload',
+  },
+  accounts: {
+    offset: 718,
+    count: 2,
+    spec: 'accounts.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
+  'accounts-computers': {
+    offset: 91,
+    count: 3,
+    spec: 'accounts-computers.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google, 2 the same hub for the test that stops it',
+  },
+  'accounts-lock': {
+    offset: 96,
+    count: 2,
+    spec: 'accounts-lock.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
+  'accounts-lists': {
+    offset: 98,
+    count: 2,
+    spec: 'accounts-lists.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
+  'decks-songs': { offset: 717, count: 1, spec: 'decks-songs.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,
     count: 1,
@@ -419,6 +449,12 @@ export const PORT_TABLE = {
   // 0.16.0 robustness (track RB): the hub's venue bench page (ORDO_BENCH_PAGE=on).
   'bench-page': { offset: 713, count: 1, spec: 'bench-page.spec.ts', what: 'hub with the bench page on' },
   'list-swipe': { offset: 714, count: 1, spec: 'list-swipe.spec.ts', what: 'hub' },
+  'accounts-tabs': {
+    offset: 715,
+    count: 2,
+    spec: 'accounts-tabs.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

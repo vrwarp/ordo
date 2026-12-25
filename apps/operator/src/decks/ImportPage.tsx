@@ -3,13 +3,19 @@ import { DECK_FILES, useFileDrop } from '../lib/fileDrop.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
 import { useLibrary } from '../state/library.ts';
 import { DropZone } from '../views/library/mediaShared.tsx';
-import { importFiles, SERVICE_RUNS, useFolder, useImporting } from './importing.ts';
+import { folderAccess, folderChoices, folderShares } from './deckList.ts';
+import { landing, useFolder, useHomeLists } from './homeStore.ts';
+import { importFiles, SERVICE_RUNS, useImporting } from './importing.ts';
 
 /** Bring PowerPoint and Google Slides files in, one or many, into a folder (design/31 W2, W12). */
 export function ImportPage() {
   const folders = useLibrary((s) => s.data.folders);
   const serviceLive = useVenueLive((s) => !!s.live);
-  const [folderId, setFolderId] = useState(useFolder.getState().id ?? '');
+  const lists = useHomeLists();
+  const [chosen, setFolderId] = useState(useFolder.getState().id ?? '');
+  // With accounts: only a folder that may be changed, and as long as it is.
+  const folderId = landing(lists, chosen) ?? '';
+  const shares = lists && folderId ? folderShares(folderAccess(lists, folderId)) : undefined;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     useImporting.setState({ slot });
@@ -32,15 +38,34 @@ export function ImportPage() {
       {folders.length > 0 && (
         <label className="field" style={{ maxWidth: 320 }}>
           <span>Save to folder</span>
-          <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-            <option value="">No folder</option>
-            {folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
+          <select
+            value={folderId}
+            aria-describedby={shares ? 'import-shares' : undefined}
+            onChange={(e) => setFolderId(e.target.value)}
+          >
+            <option value="">{lists ? `${lists.shelves[0]!.name}, not in a folder` : 'No folder'}</option>
+            {lists
+              ? folderChoices(lists).map((s) => (
+                  <optgroup key={s.place} label={s.place}>
+                    {s.rows.map((r) => (
+                      <option key={r.folder.id} value={r.folder.id}>
+                        {'\u2003'.repeat(r.depth) + r.folder.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))
+              : folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
           </select>
         </label>
+      )}
+      {shares && (
+        <p id="import-shares" className="muted import-shares" data-folder-shares>
+          {shares}.
+        </p>
       )}
       {!serviceLive && (
         <DropZone

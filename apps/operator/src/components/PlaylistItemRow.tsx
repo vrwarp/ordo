@@ -2,11 +2,14 @@ import type { Media, MidiPreset, PlaylistItem, Presentation } from '@ordo/domain
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { Icon, playlistItemIconName } from './Icons.tsx';
 import { midiTriggerBadge } from './MidiTriggerPicker.tsx';
+import type { MissingDeck } from '../lib/leftOut.ts';
 import { itemSubtitle, itemTitle } from '../lib/playlistItems.ts';
 
 export type ItemLookup = {
   presentation: (id: string) => Presentation | undefined;
   media: (id: string) => Media | undefined;
+  /** On a hub with accounts: why Booth does not have a deck the playlist names (design/34 §4.4). */
+  missing?: (deck: string) => MissingDeck | undefined;
 };
 
 /**
@@ -61,7 +64,9 @@ export function PlaylistItemRowContent({
   }
   const skipped = item.skipped === true;
   const pres = item.kind === 'presentation' ? lookup.presentation(item.presentationId) : undefined;
-  const iconName = playlistItemIconName(item.kind, pres?.kind);
+  // Booth does not have this deck: the row says why, in the colour of a warning, and has no title to show.
+  const missing = item.kind === 'presentation' && !pres ? lookup.missing?.(item.presentationId) : undefined;
+  const iconName = missing ? 'warning' : playlistItemIconName(item.kind, pres?.kind);
   const midiBadge = item.kind !== 'action' && item.midi ? midiTriggerBadge(item.midi, presets) : null;
   const bgBadge =
     item.kind === 'presentation'
@@ -92,7 +97,17 @@ export function PlaylistItemRowContent({
       </span>
       <span className="col grow" style={{ gap: 0, minWidth: 0, opacity: skipped ? 0.55 : undefined }}>
         <span className="ellipsis row" style={{ gap: 5, alignItems: 'center' }}>
-          <span className="ellipsis" style={skipped ? { textDecoration: 'line-through' } : undefined}>
+          <span
+            className={missing ? undefined : 'ellipsis'}
+            style={
+              skipped
+                ? { textDecoration: 'line-through' }
+                : missing
+                  ? { color: 'var(--warn, #fbbf24)', lineHeight: 1.2, whiteSpace: 'normal' }
+                  : undefined
+            }
+            {...(missing ? { 'data-item-missing': missing.why ?? 'unknown', title: sub || undefined } : {})}
+          >
             {itemTitle(item, lookup)}
           </span>
           {skipped && (
@@ -130,7 +145,7 @@ export function PlaylistItemRowContent({
             </span>
           )}
         </span>
-        {sub && (
+        {sub && !missing && (
           <span className="muted ellipsis" style={{ fontSize: 10.5, lineHeight: 1.15 }}>
             {sub}
           </span>
