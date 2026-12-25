@@ -285,7 +285,13 @@ test('a locked lyric stays put under a finger drag; a tap on its badge unlocks i
       expect((await editor(page)).objectIds).toEqual([text.id]);
     }).toPass({ timeout: 15_000 });
 
-    const lock = page.locator('[data-options-panel] [data-lock-control="unlocked"] [data-action="lock"]');
+    // Lock is in the panel title row's Arrange menu (owner, 2026-12-25).
+    const arrange = page
+      .locator('[data-options-panel] .ed-object-title')
+      .getByRole('button', { name: 'Arrange' });
+    await expect(arrange).toBeVisible();
+    await arrange.tap();
+    const lock = page.getByRole('menuitem', { name: 'Lock', exact: true });
     await expect(lock).toBeVisible();
     await lock.tap();
     await expect.poll(async () => (await lyric()).lock).toBe('all');

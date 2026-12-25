@@ -293,7 +293,12 @@ test('Lock from the panel: a drag, the arrows and Delete change nothing; the bad
   await openSlide(page, 4);
   await pick(page, photo);
   await openPanel(page);
-  await page.locator('[data-options-panel] [data-lock-control="unlocked"] [data-action="lock"]').click();
+  // Lock is in the panel title row's Arrange menu (owner, 2026-12-25).
+  await page
+    .locator('[data-options-panel] .ed-object-title')
+    .getByRole('button', { name: 'Arrange' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Lock', exact: true }).click();
   await expect.poll(async () => (await objectOf(page, photo.id))?.lock).toBe('all');
   await expect(page.locator('[data-user-lock-note="all"]')).toContainText('Locked. Unlock to change it.');
   await expect(badge(page, 'Unlock')).toHaveCount(1);

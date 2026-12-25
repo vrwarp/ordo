@@ -272,12 +272,16 @@ through "Unlock background" (item 1). Once unlocked they behave as any object an
 
 **Options panel** (`ObjectPanel`, OPTIONS_PANEL layout).
 
-- In the `quick` row there is a toggle button "Lock" with a caret menu: "Lock" and "Lock position only".
+- The title row's existing Arrange menu (`ObjectActions`, `arrangeItems`) ends with "Lock" (hint
+  `fmtAltShiftShortcut('L')`) and "Lock position only", or "Unlock" while the object is locked. The panel gains no
+  control of its own for Lock (owner, 2026-12-25: `test/lookCuts.test.ts`'s bound holds). Under a Lock the four orders
+  are disabled (Q4) and Unlock is not, so Arrange stays enabled for it; under Lock position only the orders stay. The
+  floating bar's Arrange is the orders alone.
 - While locked, a note sits at the top of `NotesSection`: "Locked. Unlock to change it." or "Position locked. Content
   can still be changed." Both carry an "Unlock" button.
 - For `'all'`, every section reads read-only: `set` refuses every path, as the `locked` path does for all but
   `'box'`. For `'position'`, the box, rotation and flip controls read read-only.
-- `MultiPanel` gets the same Lock button with its menu. It applies to every selected object. It reads "Unlock" when
+- `MultiPanel` gets a Lock button with a caret menu ("Lock", "Lock position only"). It applies to every selected object. It reads "Unlock" when
   every selected object is locked.
 - Off: none of this is shown.
 
@@ -352,8 +356,9 @@ Copy formatting and starting the painter read the object and stay enabled.
   No other binding answers it.
 - **`contextMenu.test.ts`.** The Lock submenu and Unlock, with their hints, for each per-type menu; Delete, Cut,
   Arrange and Align disabled when locked; "Unlock background"; off: no item.
-- **`objectPanelGroups.test.ts`, `multiPanel.test.ts`.** The Lock button and menu, the note with Unlock, read-only
-  sections per kind, the MultiPanel lock; off: absent.
+- **`objectPanelGroups.test.ts`, `multiPanel.test.ts`, `arrangeLock.test.ts`.** Arrange's Lock items (they lock and
+  unlock; under a Lock only Unlock is enabled), the note with Unlock, read-only sections per kind, the MultiPanel lock;
+  off: absent.
 - **`clipboard.test.ts`, `clipboardSafety.test.ts`, `slideOps.test.ts`.**
   - Slide copy keeps `lock` through Duplicate slide, the in-app paste and `pastedSlide`.
   - Object paste and duplicate drop it.
@@ -364,7 +369,7 @@ Copy formatting and starting the painter read the object and stay enabled.
 - **Importers.** `pptx-files.test.ts`: `digestMatches` is true after a lock is set on an imported object.
 - **e2e `e2e/editor-lock.spec.ts`** (chromium; touch cases in `e2e/ipad/group.spec.ts` under WebKit when
   `PLAYWRIGHT_BROWSERS_PATH=/home/user/pw-webkit` is set):
-  - Lock from the panel: a drag, the arrows and Delete leave the box and the object unchanged in the saved deck; the
+  - Lock from the panel's Arrange menu: a drag, the arrows and Delete leave the box and the object unchanged in the saved deck; the
     badge is shown; a click on the badge unlocks; Ctrl/Cmd+Z locks it again.
   - Lock position only from the right-click menu: typing still edits the text; a drag does not move it.
   - Alt+Shift+L locks and unlocks.

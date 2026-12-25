@@ -61,7 +61,7 @@ import { groupBox, isLocked } from './ops/group.ts';
 import { FITS } from './ops/pictures.ts';
 import { coversSlide } from './ops/slides.ts';
 import { userLockOf } from './ops/userLock.ts';
-import { LockControl, UserLockNote } from './LockControl.tsx';
+import { UserLockNote } from './LockControl.tsx';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
@@ -149,7 +149,6 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
       <div className="col" style={{ gap: 10 }} data-locked-panel>
         <HeadingSection {...ctx} />
         <NotesSection {...ctx} />
-        {tools.objectLock && <LockSection {...ctx} />}
         <div className="muted small" data-locked-summary>
           {o.type === 'image' ? 'PowerPoint art' : 'PowerPoint shape'}, locked: position and size only
         </div>
@@ -230,12 +229,20 @@ function HeadingSection({
   draft,
 }: ObjectSectionContext) {
   const tag = useFieldTag();
+  const tools = useEditorTools();
   return (
     <>
       <div className="row ed-object-title" data-action={tag('object')}>
         <b className="grow">{isLyric ? 'Lyric text box' : objectName(o)}</b>
-        {/* Follow-up 0.17.0 item 2: the live lock alone; a user lock leaves out what it refuses (`held`). */}
-        <ObjectActions readOnly={onAir ?? liveLocked} held={userLock} />
+        {/* Follow-up 0.17.0 item 2: the live lock alone; a user lock leaves out what it refuses (`held`). Lock and
+            Lock position only are Arrange's items (owner, 2026-12-25: no control of their own in the panel). */}
+        <ObjectActions
+          readOnly={onAir ?? liveLocked}
+          held={userLock}
+          lockIds={
+            tools.objectLock && (tools.options?.panel || tools.options?.kindRules) ? [o.id] : undefined
+          }
+        />
       </div>
       {o.type === 'text' && draft?.kind === 'song' && !isLyric && (
         <div data-action={tag('make-lyric-box')}>
@@ -844,20 +851,7 @@ export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
  */
 const onPanel = (t: { options?: { panel: boolean } }) => !!t.options?.panel;
 
-/** Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the quick row's Lock toggle and menu (Unlock while locked). */
-function LockSection({ o, onAir, liveLocked }: ObjectSectionContext) {
-  return <LockControl objects={[o]} disabled={onAir ?? liveLocked} />;
-}
-
 export const PANEL_SECTIONS: readonly ObjectSection[] = [
-  {
-    id: 'lock',
-    order: O.box + 40,
-    applies: any,
-    when: (t) => onPanel(t) && t.objectLock,
-    Component: LockSection,
-    group: 'quick',
-  },
   {
     id: 'rotation',
     order: O.box + 50,

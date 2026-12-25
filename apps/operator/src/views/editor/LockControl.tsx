@@ -5,8 +5,8 @@ import { lockSelection } from './actions.ts';
 import { userLockOf } from './ops/userLock.ts';
 
 /*
- * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`, docs/design/followup-0.17.0.md "UI"): the options panel's and the
- * multi-selection panel's Lock controls. Each write is `lockSelection` (one undo step). The callers show them only
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`, docs/design/followup-0.17.0.md "UI"): the multi-selection panel's Lock
+ * control and the note with its Unlock (the Object panel's Lock is in its title row's Arrange menu, `arrangeItems`). Each write is `lockSelection` (one undo step). The callers show them only
  * with the switch on, so they read the lock as on.
  */
 

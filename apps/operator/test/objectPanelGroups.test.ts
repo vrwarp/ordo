@@ -310,11 +310,10 @@ describe('Lock in the options panel (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', 
     resetPanelFolds();
   });
 
-  it('the quick row has the Lock toggle and its menu (Lock, Lock position only); no note', () => {
+  it('Lock is in the title row’s Arrange menu (test/arrangeLock.test.ts), not the quick row; no note', () => {
     const h = render(obj('rect'));
-    expect(h).toMatch(/data-quick-row[\s\S]*data-lock-control="unlocked"/);
-    expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*data-action="lock"[^>]*>Lock<\/button>/);
-    expect(h).toMatch(/<button[^>]*>Lock options<svg/);
+    expect(h).not.toContain('data-lock-control');
+    expect(h).toMatch(/ed-object-title[\s\S]*?<button(?![^>]*disabled="")[^>]*>Arrange<svg/);
     expect(h).not.toContain('data-user-lock-note');
     expect(inputOn(h, 'Opacity')).toBe(true);
     expect(inputOn(h, 'Rotation')).toBe(true);
@@ -327,11 +326,12 @@ describe('Lock in the options panel (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', 
     );
     // The note sits at the top of the notes.
     expect(h.indexOf('data-user-lock-note')).toBeLessThan(h.indexOf('data-quick-row'));
-    expect(h).toMatch(/data-lock-control="locked"[\s\S]*?aria-pressed="true"[^>]*data-action="unlock"/);
+    // Arrange stays enabled for its Unlock item (its orders are disabled, Q4).
+    expect(h).toMatch(/ed-object-title[\s\S]*?<button(?![^>]*disabled="")[^>]*>Arrange<svg/);
     expect(inputOff(h, 'Opacity')).toBe(true);
     expect(inputOff(h, 'Rotation')).toBe(true);
     expect(h).toMatch(/<fieldset[^>]*disabled=""/);
-    // The Lock and Unlock buttons themselves stay enabled.
+    // The note's Unlock button stays enabled.
     expect(h).not.toMatch(/<button[^>]*disabled=""[^>]*data-action="unlock"/);
   });
 
