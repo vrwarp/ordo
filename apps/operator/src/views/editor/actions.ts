@@ -1421,8 +1421,11 @@ export function alignSelection(to: AlignTo): void {
 export type ClipboardReadable = Pick<DataTransfer, 'getData'>;
 
 /** Copy the selected slide objects to the clipboard (in-memory + system `text/html`). */
-export function copySelection(clipboardData?: DataTransfer | null): boolean {
-  const objs = currentObjects();
+export function copySelection(
+  clipboardData?: DataTransfer | null,
+  only?: readonly string[],
+): boolean {
+  const objs = only ? currentObjects().filter((o) => only.includes(o.id)) : currentObjects();
   const slideId = openSlide();
   if (!objs.length || !slideId) return false;
   const { html, text } = serializeObjectsToHtml(objs, slideId);
@@ -1461,11 +1464,36 @@ export function writeLastObjectClip(clipboardData?: DataTransfer | null): boolea
   }
 }
 
-/** Cut the selected slide objects (copy + delete in one action). */
-export function cutSelection(clipboardData?: DataTransfer | null): boolean {
-  if (!copySelection(clipboardData)) return false;
+/** The selection a Cut left behind (its user-locked members) and the toast that said so: see `cutSelection`. */
+let cutLeft: { ids: string; toast: number | undefined } | undefined;
+
+/**
+ * Cut the selected slide objects (copy + delete in one action). Follow-up 0.17.0 item 2: a Cut takes what Delete
+ * takes (`deletableIds`): the user-locked members of a mixed selection are neither copied nor deleted and stay
+ * selected, with Delete's one toast, so a Paste never doubles a locked object. A selection of locked objects only
+ * cuts nothing (false, the clipboard as it was) with the guard's words; said once when it is what the Cut just left,
+ * since the browser's `cut` event follows Ctrl/Cmd+X's keydown. With OBJECT_LOCK_ON off: every member (0.16.1).
+ */
+export function cutSelection(clipboardData?: DataTransfer | null, tools: LockTools = tools018Of()): boolean {
+  let only: string[] | undefined;
+  if (tools.objectLock) {
+    const objects = currentSlide()?.objects ?? [];
+    const ids = currentObjects().map((o) => o.id);
+    const keep = deletableIds(objects, ids, tools);
+    if (keep.length < ids.length) only = keep;
+    if (ids.length && !keep.length) {
+      const said = cutLeft;
+      cutLeft = undefined;
+      const shown = useToasts.getState().list.some((t) => t.id === said?.toast);
+      if (said?.ids !== ids.join(',') || !shown) sayLocked(ids, keep, 'cut');
+      return false;
+    }
+  }
+  if (!copySelection(clipboardData, only)) return false;
   if (lastObjectClip) lastObjectClip.pasteCount = -1;
-  deleteSelection();
+  deleteSelection(tools);
+  const left = useEditor.getState().objectIds;
+  cutLeft = only && left.length ? { ids: left.join(','), toast: lockedSaid?.id } : undefined;
   return true;
 }
 

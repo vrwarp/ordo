@@ -9,6 +9,7 @@ import type { Presentation, ShapeObject, SlideObject } from '@ordo/domain';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useToasts } from '../src/state/toasts.ts';
 import {
+  cutSelection,
   cutSlideSelection,
   deleteSelection,
   dragSelection,
@@ -17,6 +18,7 @@ import {
   lockSelection,
   moveSelection,
   moveSelectionUnits,
+  pasteCopiedObjects,
   placeSelection,
   removeSlideBackground,
   reorderSelection,
@@ -227,6 +229,47 @@ describe('the selection actions on a mixed selection', () => {
     const before = st().draft;
     groupSelection(ON);
     expect(st().draft).toBe(before);
+  });
+  it('Cut takes the unlocked members only: a Paste never doubles a locked object', () => {
+    sel(['a', 'L', 'P']);
+    expect(cutSelection(null, ON)).toBe(true);
+    expect(objs().map((x) => x.id)).toEqual(['bg', 'L', 'P', 'b']);
+    expect(st().objectIds).toEqual(['L', 'P']);
+    expect(toasts()).toEqual(['2 locked objects stayed']);
+    const pasted = pasteCopiedObjects();
+    expect(pasted).toHaveLength(1);
+    // The one copy is the cut 'a', back where it was; the locked ones were never on the clipboard.
+    expect(objs().filter((x) => pasted.includes(x.id)).map((x) => x.box)).toEqual([B(100, 100, 100, 100)]);
+    expect(objs()).toHaveLength(5);
+  });
+  it("Ctrl+X then the browser's cut event: the second call cuts nothing, keeps the clip and says nothing more", () => {
+    sel(['a', 'L']);
+    expect(cutSelection(null, ON)).toBe(true);
+    // The cut event that follows the keydown finds the locked member still selected.
+    expect(cutSelection(null, ON)).toBe(false);
+    expect(objs().map((x) => x.id)).toEqual(['bg', 'L', 'P', 'b']);
+    expect(toasts()).toEqual(['1 locked object stayed']);
+    const pasted = pasteCopiedObjects();
+    expect(objs().filter((x) => pasted.includes(x.id)).map((x) => x.box)).toEqual([B(100, 100, 100, 100)]);
+  });
+  it("Cut of locked objects only: no copy, no delete, the guard's words; the clip is the one before", () => {
+    sel(['b']);
+    expect(cutSelection(null, ON)).toBe(true);
+    useToasts.setState({ list: [] });
+    sel(['L', 'P']);
+    const before = st().draft;
+    expect(cutSelection(null, ON)).toBe(false);
+    expect(st().draft).toBe(before);
+    expect(toasts()).toEqual([LOCK_REFUSAL]);
+    const pasted = pasteCopiedObjects();
+    expect(objs().filter((x) => pasted.includes(x.id)).map((x) => x.box)).toEqual([B(700, 100, 100, 100)]);
+  });
+  it('off: Cut takes and deletes every member, no toast (0.16.1)', () => {
+    sel(['a', 'L']);
+    expect(cutSelection(null, OFF)).toBe(true);
+    expect(objs().map((x) => x.id)).toEqual(['bg', 'P', 'b']);
+    expect(toasts()).toEqual([]);
+    expect(pasteCopiedObjects()).toHaveLength(2);
   });
   it('off: every member moves and goes, no toast (0.16.1)', () => {
     sel(['a', 'L', 'P']);
