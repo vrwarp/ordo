@@ -7,13 +7,29 @@
  * opens with a button, from this computer's own copy, as it does after a reload. The session the hub still has is ended
  * as soon as the hub answers, and the PIN is asked for again.
  */
-import { api, ApiFailure, uploadingSince } from '@ordo/client';
-import { ROUTES } from '@ordo/protocol';
+import { uploadingSince } from '@ordo/client';
 import { create } from 'zustand';
 import { confirmDialog } from '../components/Confirm.tsx';
 import { journalFlushNow } from '../state/draftJournal.ts';
 import { useLive } from '../state/live.ts';
-import { roleNow, refreshSession, thisApp, useSession } from '../state/session.ts';
+import {
+  answersAreOld,
+  BOOTH,
+  endSession,
+  isBooth,
+  isLeaving,
+  JUST_NOW_MS,
+  LOCKED,
+  onTabs,
+  refreshSession,
+  roleNow,
+  startWithoutHub,
+  store,
+  stored,
+  tellTabs,
+  thisApp,
+  useSession,
+} from '../state/session.ts';
 import { toast } from '../state/toasts.ts';
 import { flushDebouncedItems } from '../state/unsaved.ts';
 import { controller } from './controller.ts';
@@ -23,32 +39,13 @@ import { log } from './log.ts';
 const OWED = 'ordo.op.lockOwed';
 /** The last use of any Booth tab of this browser: they share one session, so one tab does not lock another in use. */
 const USED = 'ordo.op.lastUse';
-/**
- * Kept from a lock until the next sign-in, for every tab: a session that ended in another way (the PIN was changed, access
- * was taken away) looks the same, and must not be called a lock.
- */
-const LOCKED = 'ordo.op.locked';
-/** The name of the booth computer this is, as the hub said last: a page that starts without the hub locks too. */
-const BOOTH = 'ordo.op.boothComputer';
 const RETRY_MS = 3000;
 /** What waits to be saved gets this long before the session ends. */
 const FLUSH_MS = 3000;
+/** The tab in which it was locked has told the hub by then; if not it was closed, and another one does it. */
+const TOLD_MS = 10_000;
 
-const stored = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-const store = (key: string, value: string | undefined): void => {
-  try {
-    if (value === undefined) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {
-    /* storage unavailable */
-  }
-};
+export { isBooth };
 const owed = (): boolean => stored(OWED) !== null;
 
 type LockState = {
@@ -61,13 +58,10 @@ export const useLock = create<LockState>(() => ({ locking: owed() }));
 export const lockedHere = (): boolean => useLock.getState().locking || stored(LOCKED) !== null;
 
 type Session = ReturnType<typeof useSession.getState>;
-/** Whether this browser is a booth computer: what the hub says, or said last while it is away. */
-export const isBooth = (s: Session): boolean =>
-  s.me ? !!s.me.boothComputer : thisApp() === 'booth' && stored(BOOTH) !== null;
 
 /** Writes down what the hub says of this computer, and that someone has signed in after a lock. */
 function note(s: Session): void {
-  if (thisApp() !== 'booth' || !s.me) return;
+  if (thisApp() !== 'booth' || !s.me || isLeaving()) return;
   const name = s.me.boothComputer?.name;
   if ((stored(BOOTH) ?? undefined) !== name) store(BOOTH, name);
   if (roleNow(s) && !useLock.getState().locking && !owed()) store(LOCKED, undefined);
@@ -75,22 +69,10 @@ function note(s: Session): void {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/**
- * Ends the session at the hub; false when the hub did not answer, or not now (it is restarting). A hub that refuses will
- * refuse again: then the page is as signed out as the hub says, and never stays covered with no way back.
- */
-async function endSession(): Promise<boolean> {
-  try {
-    await api(ROUTES.logout, { method: 'POST' });
-    return true;
-  } catch (e) {
-    return e instanceof ApiFailure && e.status >= 400 && e.status < 500 && e.status !== 429;
-  }
-}
-
 /** The hub has ended the session: the page is as signed out as it says. */
 function ended(): void {
   store(OWED, undefined);
+  answersAreOld();
   const { me } = useSession.getState();
   // The socket of the ended session may be refused only after someone has signed in again: then it comes back at once
   // with the new one, not at the slow pace of a refused client.
@@ -106,13 +88,16 @@ function ended(): void {
 }
 
 let telling = false;
-/** Tells the hub until it has heard, also after the page was opened without it. */
-async function tellHub(): Promise<void> {
+/** Tells the hub until it has heard, also after the page was opened without it. `told`: another tab has told it. */
+async function tellHub(told = false): Promise<void> {
   if (telling) return;
   telling = true;
+  const wasOwed = owed();
   try {
-    while (owed()) {
-      if (await endSession()) {
+    for (;;) {
+      // Never twice when another tab was first: it could end the session of whoever has signed in since.
+      told ||= (wasOwed && !owed()) || (await endSession());
+      if (told) {
         // Started without the hub, the page does not know yet how one signs in here. It stays covered until it does.
         if (!useSession.getState().me) await refreshSession();
         if (useSession.getState().me) return ended();
@@ -123,11 +108,48 @@ async function tellHub(): Promise<void> {
     telling = false;
   }
 }
-/** At the start of the page: a lock from before the reload goes on. Returns the end of its watch on the session. */
+
+/** What is being typed goes to the hub, or is kept here, before the session ends. */
+const saveFirst = () =>
+  Promise.race([Promise.allSettled([flushDebouncedItems(), journalFlushNow()]), sleep(FLUSH_MS)]);
+
+/**
+ * Locked, or signed out, in another tab of this booth computer. They share one session, so this page is covered at once,
+ * whether the hub is there to say so or not.
+ */
+async function lockedElsewhere(): Promise<void> {
+  // A page that runs the service alone keeps its keys (`RUNS_ALONE`): the hub refuses it when it is back.
+  if (!canLock() || useLock.getState().locking || useLive.getState().authority === 'fallback') return;
+  useLock.setState({ locking: true });
+  await saveFirst();
+  // What one tab writes down the others may read a moment later.
+  for (let t = 0; t === 0 || (owed() && t < TOLD_MS); t += 250) await sleep(250);
+  await tellHub(!owed());
+}
+
+/** At the start of the page: a lock from before the reload goes on. Returns the end of its watch on session and tabs. */
 export function resumeLock(): () => void {
   if (owed()) void tellHub();
   note(useSession.getState());
-  return useSession.subscribe(note);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== OWED && e.key !== LOCKED) return;
+    if (stored(e.key) !== null) void lockedElsewhere();
+    // Somebody has signed in there: the cover goes here too.
+    else if (e.key === LOCKED && !useLock.getState().locking && roleNow(useSession.getState()) === null)
+      void refreshSession();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+  const offs = [
+    useSession.subscribe(note),
+    onTabs((m) => {
+      if (m.t === 'lock' && (Date.now() - m.at < JUST_NOW_MS || stored(LOCKED) !== null))
+        void lockedElsewhere();
+    }),
+  ];
+  return () => {
+    for (const off of offs) off();
+    if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+  };
 }
 
 /** Whether this browser is a booth computer with someone signed in: what can be locked. */
@@ -164,11 +186,12 @@ export async function lockNow(): Promise<void> {
 }
 
 async function lock(): Promise<void> {
-  // Covered first; then what is being typed goes to the hub, and only then the session.
+  // Covered first, in every tab; then what is being typed goes to the hub, and only then the session.
   useLock.setState({ locking: true });
   store(OWED, '1');
   store(LOCKED, '1');
-  await Promise.race([Promise.allSettled([flushDebouncedItems(), journalFlushNow()]), sleep(FLUSH_MS)]);
+  tellTabs({ t: 'lock', at: Date.now() });
+  await saveFirst();
   await tellHub();
 }
 
@@ -179,13 +202,7 @@ async function lock(): Promise<void> {
  */
 export function openWithoutHub(): void {
   log('warn', 'opened without the PIN: the hub does not answer');
-  useSession.setState({
-    status: 'offline',
-    me: undefined,
-    error: undefined,
-    offlineRole: 'operate',
-    offlinePerson: undefined,
-  });
+  startWithoutHub();
   useLock.setState({ locking: false });
   // The core held still because the hub had refused it; now the hub is gone, and it may have to run a service.
   controller()?.core.hubResume();

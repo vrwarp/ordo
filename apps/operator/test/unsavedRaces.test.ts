@@ -428,6 +428,23 @@ describe('drafts of an earlier visit', () => {
   });
 });
 
+describe('a save refused because this person has not got Decks any more', () => {
+  it.each([
+    ['the deck in the editor', () => save()],
+    ['one that was left', () => (openPresentation(deck({ id: 'd2' })), item()!.save())],
+    ['a playlist', () => flushPlaylist('pl')],
+  ])('makes the page ask who is here: %s', async (what, go) => {
+    const list: Playlist = { id: 'pl', rev: 1, name: 'Sunday', items: [] };
+    library([deck(), deck({ id: 'd2' })], [list]);
+    const sent = hub((r) => (r.method === 'PUT' ? refuse(403, 'forbidden') : [200, { role: null }]));
+    openPresentation(deck());
+    note('one', 'typed');
+    if (what === 'a playlist') updatePlaylistDraft(list, (p) => ({ ...p, name: 'Sunday evening' }));
+    expect(await go()).toBe(false);
+    await vi.waitFor(() => expect(sent.filter((r) => r.path === '/auth/me')).toHaveLength(1));
+  });
+});
+
 describe('signing out with one tab open', () => {
   it('names an unsaved deck once: the page does not answer itself', async () => {
     library([deck()]);

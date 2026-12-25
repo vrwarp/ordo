@@ -8,7 +8,7 @@ import { onlyJobSaves, rebaseOnJobs } from '../../lib/pptxImport.ts';
 import { saveSizeCheck } from '../../lib/sizes.ts';
 import { type EditorUiPersist, journalPut, journalRemove } from '../../state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
-import { currentRole } from '../../state/session.ts';
+import { askIfRefused, currentRole } from '../../state/session.ts';
 import { errorText, toast, useToasts, whyNot } from '../../state/toasts.ts';
 import { removeUnsaved, upsertUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
@@ -198,6 +198,7 @@ function sayClosed(why: Closed): void {
  * be done with it. False when it was refused for something else.
  */
 function refusedSave(e: unknown, draft: Presentation): boolean {
+  askIfRefused(e);
   if (!(e instanceof ApiFailure) || !hasOwners(useLibrary.getState().data)) return false;
   if (e.status === 403 && (e.code === 'view_only' || e.code === 'not_owner')) refuseDeck(draft.id, 'view');
   else if (e.status === 404) refuseDeck(draft.id, 'gone');

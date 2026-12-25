@@ -294,6 +294,15 @@ describe('a sign-in that ended by itself', () => {
     await opens(res({ person: BEN }));
     expect(has("maria's")).toBe(false);
   });
+  it('Decks asks for her on the booth computer too, not for its PIN; Booth does not', async () => {
+    const boothComputer = { id: 'b', name: 'Front desk', pin: true, lockAfterMin: 0 };
+    await opens(res({ boothComputer }));
+    expect(says().ended?.name).toBe('Maria');
+    s.startApp('booth');
+    newPage();
+    await opens(res({ boothComputer }));
+    expect(says().ended).toBeUndefined();
+  });
   it('in Booth her copy stays: it may be what runs the service', async () => {
     s.startApp('booth');
     await opens(res());

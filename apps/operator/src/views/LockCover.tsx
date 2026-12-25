@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useWall, WALL } from '../components/useWall.ts';
+import { endFullScreen, useWall, WALL } from '../components/useWall.ts';
 import { signedOutMessage } from '../lib/hubStatus.ts';
 import { hubAnswers } from '../pages.ts';
 import { isBooth, lockedHere, openWithoutHub, useLock } from '../services/lock.ts';
@@ -89,6 +89,11 @@ export function LockCover({ fallback }: { fallback: boolean }) {
   const wall = (booth || locking) && !fallback;
   const box = useRef<HTMLDivElement>(null);
   useWall(box, wall);
+  // Not the wall, but still the way in: beside something in full screen it would not be seen (useWall.ts).
+  useEffect(
+    () => (fallback || wall || !box.current ? undefined : endFullScreen(box.current)),
+    [fallback, wall],
+  );
   return (
     <div
       ref={box}

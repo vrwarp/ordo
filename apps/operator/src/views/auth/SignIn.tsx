@@ -5,8 +5,18 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { DemoPeople } from '../../components/DemoPeople.tsx';
 import { type MessageKey, t } from '../../i18n/index.ts';
-import { type LastPerson, refreshSession, thisApp, useSession } from '../../state/session.ts';
+import { showsRunning } from '../../state/copies.ts';
+import { journalReadAll, setDraftScope } from '../../state/draftJournal.ts';
+import {
+  type LastPerson,
+  pageOwner,
+  refreshSession,
+  runsShow,
+  thisApp,
+  useSession,
+} from '../../state/session.ts';
 import { guardedLogout } from '../../state/signOut.ts';
+import { hasAnyPendingWork } from '../../state/unsaved.ts';
 import { keepChoice, rememberKeep, rememberPlace, WINDOW_HASH } from './arrival.ts';
 import { type PinWords, PinLogin } from './LoginView.tsx';
 import { googleHref, inAppBrowser, signInWith } from './google.ts';
@@ -124,6 +134,68 @@ export type SignInProps = {
   orElse?: MessageKey;
 };
 
+/** What a person loses here: a show, and what they (by name) typed and did not save. */
+export type Loses = { show: boolean; unsaved?: string };
+
+/**
+ * Asked before a PIN can be typed, and before signing out from one of these pages. A PIN is nobody's sign-in, so in Decks
+ * it ends what a person has here (state/session.ts), in this window or in the one this was opened from. Booth is the same
+ * for everyone, and goes on.
+ */
+export async function whatIsLost(by: 'pin' | 'leaving'): Promise<Loses | undefined> {
+  if (thisApp() === 'booth') return undefined;
+  const { me, ended } = useSession.getState();
+  const who = pageOwner() ?? ended ?? me?.person;
+  const shows = await showsRunning();
+  // One that a PIN began goes on with a PIN; signing out ends that of who is signed in.
+  const show =
+    by === 'pin' ? [...shows].some((s) => s) : runsShow() || (!!me?.person && shows.has(me.person.id));
+  let unsaved = false;
+  // The demo keeps the work of each of its people.
+  if (who && !DEMO) {
+    setDraftScope(who.id);
+    unsaved = hasAnyPendingWork() || (await draftsHere());
+  }
+  return show || unsaved ? { show, ...(unsaved ? { unsaved: who!.name } : {}) } : undefined;
+}
+/** A browser that does not answer must not keep anyone from signing in. */
+const draftsHere = (): Promise<boolean> =>
+  Promise.race([
+    journalReadAll().then(
+      (d) => d.length > 0,
+      () => false,
+    ),
+    new Promise<boolean>((r) => setTimeout(r, 2000, false)),
+  ]);
+const lostWords = (l: Loses): string =>
+  [l.show && t('acc.showEnds'), l.unsaved !== undefined && t('acc.unsavedGoes', { name: l.unsaved })]
+    .filter(Boolean)
+    .join(' ');
+
+/** Says it first, in place of the page before it: a question of its own would lie behind the cover. */
+function SayFirst(p: {
+  title: string;
+  text: string;
+  go: string;
+  focus: boolean;
+  onGo: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <AuthCard name="say-first" title={p.title} focus={p.focus}>
+      <p className="auth-text" role="status">
+        {p.text}
+      </p>
+      <button type="button" className="primary big" onClick={p.onBack}>
+        {t('acc.back')}
+      </button>
+      <button type="button" className="danger big" data-anyway onClick={p.onGo}>
+        {p.go}
+      </button>
+    </AuthCard>
+  );
+}
+
 /**
  * Signing in on a hub with accounts, away from the booth computer: with Google first, with a PIN below. Whoever is
  * signed in but may not open this app is told so instead.
@@ -133,12 +205,27 @@ export function SignIn(p: SignInProps) {
   const ended = useSession((s) => s.ended);
   // Someone who was here with a PIN types it again; everything else begins with the account, and so does whoever has just
   // left the booth computer's keypad for it.
-  const [pin, setPin] = useState(!!p.over && !p.onBack && !ended && !me?.person && !p.notice);
+  const [pin, setPin] = useState<boolean | Loses>(
+    !!p.over && !p.onBack && !ended && !me?.person && !p.notice,
+  );
   useSignedInElsewhere();
   if (!me) return null;
-  if (me.person && !p.notice && !pin) return <NoAccess me={me} over={!!p.over} onPin={() => setPin(true)} />;
-  if (pin) return <Pin {...p} me={me} onBack={() => setPin(false)} />;
-  return <Main {...p} me={me} ended={ended} onPin={() => setPin(true)} />;
+  const back = () => setPin(false);
+  const onPin = () => void whatIsLost('pin').then((l) => setPin(l ?? true));
+  if (typeof pin === 'object')
+    return (
+      <SayFirst
+        title={t('acc.pin')}
+        text={`${t(pageOwner() ? 'acc.pinCloses' : 'acc.pinIsOther')} ${lostWords(pin)}`}
+        go={t('acc.pinAnyway')}
+        focus={!!p.autoFocus}
+        onGo={() => setPin(true)}
+        onBack={back}
+      />
+    );
+  if (me.person && !p.notice && !pin) return <NoAccess {...p} me={me} onPin={onPin} />;
+  if (pin) return <Pin {...p} me={me} onBack={back} />;
+  return <Main {...p} me={me} ended={ended} onPin={onPin} />;
 }
 
 /** Someone who signed in in another window comes back to this one: it asks who they are now. */
@@ -264,14 +351,20 @@ function SecondWindow({ second }: { second: boolean }) {
 }
 
 /** Signed in, but this app is not among what the person may open (design/32 §4.1). */
-function NoAccess({ me, over, onPin }: { me: AuthMeRes; over: boolean; onPin: () => void }) {
+function NoAccess({ me, over, autoFocus, onPin }: SignInProps & { me: AuthMeRes; onPin: () => void }) {
   const p = me.person!;
   const app = thisApp();
   const other = otherApp();
   const hasOther = opens(p, other);
   const [asking, setAsking] = useState(false);
   const [still, setStill] = useState(false);
+  const [leaving, setLeaving] = useState<Loses>();
   useEffect(() => watchAccess(), []);
+  const signOut = async () => {
+    const l = await whatIsLost('leaving');
+    if (l) setLeaving(l);
+    else await guardedLogout();
+  };
   // Given access meanwhile, this page is gone before the answer is said.
   const tryAgain = async () => {
     setAsking(true);
@@ -279,6 +372,17 @@ function NoAccess({ me, over, onPin }: { me: AuthMeRes; over: boolean; onPin: ()
     setStill(true);
     setAsking(false);
   };
+  if (leaving)
+    return (
+      <SayFirst
+        title={t('acc.signOut')}
+        text={lostWords(leaving)}
+        go={t('acc.signOutAnyway')}
+        focus={!!autoFocus}
+        onGo={() => void guardedLogout(true)}
+        onBack={() => setLeaving(undefined)}
+      />
+    );
   return (
     <AuthCard
       name="no-access"
@@ -311,7 +415,7 @@ function NoAccess({ me, over, onPin }: { me: AuthMeRes; over: boolean; onPin: ()
           {t('acc.pinHere')}
         </button>
       ) : (
-        <button type="button" className="big" onClick={() => void guardedLogout()}>
+        <button type="button" className="big" data-sign-out onClick={() => void signOut()}>
           {t('acc.signOut')}
         </button>
       )}

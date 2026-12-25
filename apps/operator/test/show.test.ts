@@ -4,20 +4,28 @@ import type { Controller } from '../src/services/controller.ts';
 
 const who = vi.hoisted(() => ({ scope: 'maria', end: undefined as (() => Promise<void>) | undefined }));
 vi.mock('../src/state/session.ts', () => ({
-  SHOW_MARK: 'ordo.show',
-  scopeNow: () => who.scope,
+  pageScope: () => who.scope,
   setShowEnd: (fn: (() => Promise<void>) | undefined) => {
     who.end = fn;
   },
 }));
-const forgotten = vi.hoisted(() => ({ ids: [] as string[], closed: [] as boolean[] }));
+const forgotten = vi.hoisted(() => ({ ids: [] as string[], closed: [] as boolean[], over: [] as string[] }));
+/** What the other tabs know of the shows of this one: id to scope, and what was so at each change. */
+const known = vi.hoisted(() => ({ now: new Map<string, string>(), log: [] as string[] }));
 vi.mock('../src/state/copies.ts', () => ({
+  SHOW_MARK: 'ordo.show',
   forgetShow: async (id: string) => {
     forgotten.ids.push(id);
     forgotten.closed.push(audience.closed);
   },
+  holdShow: (id: string, scope: string) => void known.now.set(id, scope),
+  letShowGo: async (id: string) => {
+    known.log.push(`${audience.closed ? 'closed' : 'open'}, ${known.now.size} held`);
+    known.now.delete(id);
+  },
+  showOver: async (scope: string) => void forgotten.over.push(`${scope}, ${known.now.size} held`),
 }));
-const { endShow, present, resumeShow, useShow } = await import('../src/services/show.ts');
+const { endShow, present, reopen, resumeShow, useShow } = await import('../src/services/show.ts');
 
 const kept = new Map<string, string>();
 const window_ = () => {
@@ -40,6 +48,8 @@ beforeEach(() => {
   kept.clear();
   who.scope = 'maria';
   who.end = undefined;
+  known.now.clear();
+  known.log.length = forgotten.over.length = 0;
   audience = window_();
   vi.stubGlobal('sessionStorage', {
     getItem: (k: string) => kept.get(k) ?? null,
@@ -103,5 +113,40 @@ describe('a show', () => {
     await vi.waitFor(() => expect(audience.closed).toBe(true));
     expect(useShow.getState().deckId).toBeUndefined();
     expect(kept.size).toBe(0);
+  });
+  it('is known to the other tabs, with whose it is, until its window is gone; then what was kept for it goes', async () => {
+    present(ctl, 'd1');
+    expect([...known.now.values()]).toEqual(['maria']);
+    audience.close = () => void setTimeout(() => (audience.closed = true), 120);
+    const ended = who.end!();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(known.now.size).toBe(1);
+    await ended;
+    // Whoever signs out deletes the copies right after this.
+    expect(known.now.size).toBe(0);
+    expect(known.log).toEqual(['closed, 1 held']);
+    await vi.waitFor(() => expect(forgotten.over).toEqual(['maria, 0 held']));
+  });
+  it('is held again after a reload, and without a break when its window is opened again', async () => {
+    present(ctl, 'd1');
+    known.now.clear();
+    reloaded();
+    resumeShow(ctl);
+    const [first] = known.now.keys();
+    expect(first).toBeDefined();
+    reopen(ctl, [{ label: 'A', left: 0, top: 0, width: 1280, height: 720 }]);
+    expect(known.log).toEqual(['open, 2 held']);
+    expect([...known.now]).toEqual([[expect.not.stringMatching(`^${first}$`), 'maria']]);
+  });
+  it('of somebody who has gone is let go, and forgotten with what its window wrote', async () => {
+    present(ctl, 'd1');
+    const [id] = known.now.keys();
+    reloaded();
+    who.scope = 'ben';
+    forgotten.ids.length = 0;
+    resumeShow(ctl);
+    await vi.waitFor(() => expect(forgotten.over).toEqual(['maria, 0 held']));
+    expect(forgotten.ids).toEqual([id]);
+    expect(known.log).toEqual(['closed, 1 held']);
   });
 });

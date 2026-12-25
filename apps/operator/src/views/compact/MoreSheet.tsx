@@ -20,6 +20,8 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
   const person = useSession((s) => s.me?.person ?? s.offlinePerson);
   // Without the hub nobody can be signed out, so it is not offered (a PIN's button stays as it was).
   const offline = useSession((s) => s.status === 'offline') && !!person;
+  // The hub may take a few seconds to hear of it.
+  const signingOut = useSession((s) => s.signingOut);
   const host = typeof location === 'undefined' ? '' : location.host;
   return (
     <>
@@ -28,8 +30,14 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
         onClose={onClose}
         footer={
           !offline && (
-            <button type="button" className="compact-wide" data-sign-out onClick={() => void guardedLogout()}>
-              {t('more.signOut')}
+            <button
+              type="button"
+              className="compact-wide"
+              data-sign-out
+              disabled={signingOut}
+              onClick={() => void guardedLogout()}
+            >
+              {t(signingOut ? 'more.signingOut' : 'more.signOut')}
             </button>
           )
         }

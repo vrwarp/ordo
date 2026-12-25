@@ -15,6 +15,8 @@ import {
 } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import {
+  askQuietly,
+  hasAccounts,
   keepsCopy,
   refreshSession,
   roleOf,
@@ -48,6 +50,9 @@ const SHOW_ACTIONS: ReadonlySet<Action['id']> = new Set([
   'mediaRestart',
 ]);
 const SUPERVISION_MS = 500;
+/** After a restart of the hub its pages ask who they are over this long, not all at once. */
+const ASK_WITHIN_MS = 3000;
+const ASK_AGAIN_MS = 10_000;
 
 type Hooks = {
   launch?: () => void;
@@ -101,6 +106,8 @@ export class Controller {
   private watch?: ReturnType<typeof setInterval>;
   private recoveringGate = new RecoveringGate(SUPERVISION_MS);
   private offs: (() => void)[] = [];
+  private asking?: ReturnType<typeof setTimeout>;
+  private stopped = false;
 
   readonly role: 'operate' | 'edit';
   constructor(
@@ -118,6 +125,8 @@ export class Controller {
     const c = this.core;
     connectLibrary({ op: (op) => c.libOp(op), reload: () => c.reloadLibrary() });
     thumbs.supervise(c.sup);
+    const opened = Date.now();
+    let connected = false;
     this.offs.push(
       c.on('vm', (m) => this.applyVm(m)),
       c.on('lib', (m) => applyCoreLibrary(m)),
@@ -137,7 +146,11 @@ export class Controller {
           }));
       }),
       c.on('welcome', (w) => {
+        // The first one comes with the page, which has just asked.
+        const back = connected || Date.now() - opened > ASK_AGAIN_MS;
+        connected = true;
         if (useSession.getState().status !== 'ready') void refreshSession();
+        else if (back && hasAccounts()) this.askSoon(Math.random() * ASK_WITHIN_MS);
         this.hub.emit('welcome', w);
       }),
       c.on('bye', (b) => {
@@ -167,23 +180,41 @@ export class Controller {
         this.updateSupervision();
       }),
     );
-    // Signed in again after a refusal: reconnect the core's hub socket now instead of at its slow retry.
-    let signedIn = signedInRole() !== null;
+    // Signed in again after a refusal, or as one that may run the service: reconnect the core's hub socket now instead of
+    // at its slow retry.
+    let was = signedInRole();
     this.offs.push(
       useSession.subscribe((s) => {
-        const now = signedInRole() !== null;
+        const now = signedInRole();
         if (now) this.core.setKeep(keepsCopy(s.me));
         // In Decks the library goes from this computer as soon as the hub says that the sign-in ended (state/copies.ts).
         else if (thisApp() === 'decks' && s.status === 'ready') this.core.setKeep(false);
-        if (now && !signedIn && useLive.getState().hubRefused) this.core.hubResume();
-        signedIn = now;
+        if (now && now !== was && useLive.getState().hubRefused) this.core.hubResume();
+        was = now;
       }),
     );
     this.watch = setInterval(() => this.updateSupervision(), SUPERVISION_MS);
     if (test) installTestHooks(this);
   }
 
+  /**
+   * The hub was away, or this computer slept: what this sign-in may open can have changed, and nobody could tell the page.
+   * (Without accounts a PIN opens what it always has.)
+   * Not while a service runs from here: the hub has just taken this page back as one that may run it.
+   */
+  private askSoon(after: number): void {
+    clearTimeout(this.asking);
+    this.asking = setTimeout(async () => {
+      const busy = this.role === 'operate' && this.state.mode === 'live';
+      const said = !busy && (await askQuietly());
+      // Away again: it asks when the hub is back.
+      if (!said && !this.stopped && useLive.getState().hubConnected) this.askSoon(ASK_AGAIN_MS);
+    }, after);
+  }
+
   stop(): void {
+    this.stopped = true;
+    clearTimeout(this.asking);
     connectLibrary(undefined);
     clearInterval(this.watch);
     for (const off of this.offs) off();
@@ -512,6 +543,7 @@ export function startController(requested: 'operate' | 'edit'): Controller {
   current = ctl;
   setRunning({
     scope: ctl.core.home.scope ?? '',
+    serviceRuns: () => ctl.state.mode === 'live',
     stop: () => {
       const serviceRuns = ctl.state.mode === 'live';
       ctl.stop();

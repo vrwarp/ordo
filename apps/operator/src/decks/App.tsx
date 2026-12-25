@@ -19,7 +19,7 @@ import { syncFonts } from '../services/fonts.ts';
 import { resumeShow, useShow } from '../services/show.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
-import { journalFlushNow, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
+import { journalLeaving, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
 import { useLibrary } from '../state/library.ts';
 import { offerDraftRecovery } from '../state/recoveryGate.ts';
 import { capOf, refreshSession, roleNow, useSession, watchOtherTabs } from '../state/session.ts';
@@ -151,7 +151,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
       if (shouldBypassBeforeUnload() || !hasAnyPendingWork()) return;
       e.preventDefault();
       // By the time the browser's question is answered it is usually on the hub, and if not, on this computer.
-      void journalFlushNow();
+      journalLeaving();
       saveAllNow();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
@@ -325,7 +325,6 @@ function TopBar({
   const accounts = useSession((s) => !!s.me?.accounts);
   // Signed out on a hub with accounts: the card beside the page is the way in, and there is nobody to sign out.
   const nobody = useSession((s) => !!s.me?.accounts && !s.me.role);
-  const showing = useShow((s) => !!s.deckId);
   return (
     <header className="decks-top">
       <a className="decks-brand" href="#/">
@@ -362,11 +361,7 @@ function TopBar({
         </a>
       )}
       {person ? (
-        <AccountButton
-          name={person.name}
-          small={phone}
-          leaving={showing ? 'You are presenting. Signing out ends your show.' : undefined}
-        />
+        <AccountButton name={person.name} small={phone} />
       ) : nobody ? null : (
         <Menu
           label="Account"

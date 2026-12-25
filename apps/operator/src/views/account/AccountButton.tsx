@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DialogHost } from '../../components/DialogHost.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { useSession } from '../../state/session.ts';
 import { ACCOUNT } from '../auth/chunks.ts';
 import type { AccountWindowProps } from './AccountWindow.tsx';
 
@@ -18,13 +19,13 @@ type Props = {
   name: string;
   /** A phone's, without the name. */
   small?: boolean;
-  /** What signing out ends here, asked about first. */
-  leaving?: string;
 };
 
 /** At the right end of Decks' top bar; `nav`: one of the buttons of Booth's, in place of "Sign out". */
-export function AccountButton({ name, small, leaving, nav }: Props & { nav?: boolean }) {
+export function AccountButton({ name, small, nav }: Props & { nav?: boolean }) {
   const [open, setOpen] = useState(false);
+  // The hub may take a few seconds to hear of it.
+  const signingOut = useSession((s) => s.signingOut);
   const icon = <Icon name="user" size={nav ? 16 : 18} />;
   return (
     <>
@@ -32,6 +33,7 @@ export function AccountButton({ name, small, leaving, nav }: Props & { nav?: boo
         type="button"
         className={nav ? 'nav-mode-btn' : undefined}
         data-account
+        disabled={signingOut}
         aria-haspopup="dialog"
         aria-expanded={open}
         title={`Your account (${name})`}
@@ -41,11 +43,11 @@ export function AccountButton({ name, small, leaving, nav }: Props & { nav?: boo
         {nav ? <span className="nav-mode-ico">{icon}</span> : icon}
         {!small && (
           <span className={nav ? 'nav-mode-lbl' : undefined} style={SHORT}>
-            {firstName(name)}
+            {signingOut ? 'Signing out…' : firstName(name)}
           </span>
         )}
       </button>
-      {open && <AccountHost leaving={leaving} onClose={() => setOpen(false)} />}
+      {open && <AccountHost onClose={() => setOpen(false)} />}
     </>
   );
 }

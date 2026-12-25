@@ -9,14 +9,17 @@ import { APP } from './importGraph.ts';
 
 const ask = vi.hoisted(() => vi.fn());
 const logout = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock('../src/components/Confirm.tsx', () => ({ choiceDialog: ask }));
-const app = vi.hoisted(() => ({ now: 'booth' }));
+const sure = vi.hoisted(() => vi.fn<(...words: unknown[]) => Promise<boolean>>());
+vi.mock('../src/components/Confirm.tsx', () => ({ choiceDialog: ask, confirmDialog: sure }));
+const app = vi.hoisted(() => ({ now: 'booth', scope: 'maria', show: false, accounts: true }));
 vi.mock('../src/state/session.ts', () => ({
   logout,
   thisApp: () => app.now,
-  scopeNow: () => 'maria',
+  scopeNow: () => app.scope,
+  runsShow: () => app.show,
   currentRole: () => 'edit',
   signOutForgets: () => true,
+  hasAccounts: () => app.accounts,
 }));
 
 const { guardedLogout } = await import('../src/state/signOut.ts');
@@ -109,25 +112,114 @@ describe('sign out', () => {
     useLive.setState(was);
   });
 
+  describe('while the hub says nothing', () => {
+    const never = () => new Promise<boolean>(() => undefined);
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => {
+      vi.useRealTimers();
+      app.accounts = true;
+    });
+    const typing = () =>
+      upsertUnsaved({
+        key: 'playlist:q',
+        kind: 'playlist',
+        id: 'q',
+        label: 'Playlist: Sunday',
+        route: { name: 'playlists', id: 'q' },
+        debouncePending: true,
+        save: never,
+        discard: () => undefined,
+      });
+
+    it('asks after three seconds, also about what is just being saved', async () => {
+      typing();
+      ask.mockResolvedValueOnce('discard');
+      const going = guardedLogout();
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(ask.mock.calls[0]![0].text).toContain('Playlist: Sunday');
+      await going;
+      expect(logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('a save that gets no answer keeps the person signed in, and says so', async () => {
+      unsaved({ save: never });
+      useToasts.setState({ list: [] });
+      ask.mockResolvedValueOnce('save');
+      const going = guardedLogout();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await going;
+      expect(logout).not.toHaveBeenCalled();
+      expect(useToasts.getState().list.map((t) => t.text)).toEqual([
+        'The hub does not answer, so you are still signed in. Your changes are kept on this computer.',
+      ]);
+    });
+
+    it('a hub without accounts is waited for, as before', async () => {
+      app.accounts = false;
+      typing();
+      void guardedLogout();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(ask).not.toHaveBeenCalled();
+      expect(logout).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('of Booth, with other tabs open', () => {
+    let tab: BroadcastChannel;
+    let asked: number;
+    beforeEach(() => {
+      asked = 0;
+      tab = new BroadcastChannel('ordo-sign-out-booth');
+      tab.onmessage = (e: MessageEvent<{ t: string }>) => {
+        asked++;
+        if (e.data.t === 'unsaved?') tab.postMessage({ t: 'unsaved', tab: '2', labels: ['Easter'] });
+      };
+    });
+    afterEach(() => tab.close());
+
+    it('they leave with this one, so what is unsaved there is asked about', async () => {
+      ask.mockResolvedValueOnce('cancel');
+      await guardedLogout();
+      expect(ask.mock.calls[0]![0].text).toContain('Easter (in another tab)');
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('while a service runs they stay, and nothing is asked', async () => {
+      const was = useLive.getState();
+      useLive.setState({ state: { ...was.state, mode: 'live' } });
+      await guardedLogout();
+      useLive.setState(was);
+      expect(asked).toBe(0);
+      expect(logout).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('of Decks, with other tabs open', () => {
     /** Another tab of the same person, by what it says on the channel. */
     let tab: BroadcastChannel;
     let asked: string[];
     let failed: string | undefined;
+    let presents: boolean | undefined;
+    let labels: string[];
     beforeEach(() => {
       app.now = 'decks';
+      presents = undefined;
+      labels = ['Easter'];
       asked = [];
       failed = undefined;
       tab = new BroadcastChannel('ordo-sign-out');
       tab.onmessage = (e: MessageEvent<{ t: string }>) => {
         asked.push(e.data.t);
-        if (e.data.t === 'unsaved?') tab.postMessage({ t: 'unsaved', tab: '2', labels: ['Easter'] });
+        if (e.data.t === 'unsaved?') tab.postMessage({ t: 'unsaved', tab: '2', labels, show: presents });
         else tab.postMessage({ t: 'saved', tab: '2', failed });
       };
     });
     afterEach(() => {
       tab.close();
       app.now = 'booth';
+      app.scope = 'maria';
+      app.show = false;
+      vi.unstubAllGlobals();
     });
     it('names what is unsaved there, and saves it', async () => {
       ask.mockResolvedValueOnce('save');
@@ -157,8 +249,66 @@ describe('sign out', () => {
       tab.postMessage({ t: 'save', scope: 'maria' });
       await wait();
       expect(save).toHaveBeenCalledTimes(1);
-      expect(heard).toMatchObject([{ t: 'unsaved', labels: ['Playlist: Easter'] }, { t: 'saved' }]);
+      expect(heard).toMatchObject([
+        { t: 'unsaved', labels: ['Playlist: Easter'], show: false },
+        { t: 'saved' },
+      ]);
       off();
+    });
+    it('a tab with a show says so', async () => {
+      const heard: unknown[] = [];
+      tab.onmessage = (e) => void heard.push(e.data);
+      app.show = true;
+      const off = saveForOthers();
+      tab.postMessage({ t: 'unsaved?', scope: 'maria' });
+      await vi.waitFor(() => expect(heard).toMatchObject([{ t: 'unsaved', labels: [], show: true }]));
+      off();
+    });
+    const PRESENTING = ['Sign out', 'You are presenting. Signing out ends your show.', 'Sign out', true];
+    it('asks first when one of them presents, and stays when the person does', async () => {
+      presents = true;
+      sure.mockResolvedValueOnce(false);
+      await guardedLogout();
+      expect(sure.mock.calls).toEqual([PRESENTING]);
+      // Not about unsaved work as well: nothing happens.
+      expect(ask).not.toHaveBeenCalled();
+      expect(logout).not.toHaveBeenCalled();
+      labels = [];
+      sure.mockResolvedValueOnce(true);
+      await guardedLogout();
+      expect(sure).toHaveBeenCalledTimes(2);
+      expect(logout).toHaveBeenCalledTimes(1);
+    });
+    it('the same for a show in this tab, and in one too busy to answer', async () => {
+      labels = [];
+      sure.mockResolvedValue(false);
+      app.show = true;
+      await guardedLogout();
+      app.show = false;
+      tab.onmessage = null;
+      vi.stubGlobal('navigator', {
+        locks: { query: async () => ({ held: [{ name: 'ordo-show-maria', mode: 'shared' }] }) },
+      });
+      await guardedLogout();
+      expect(sure.mock.calls).toEqual([PRESENTING, PRESENTING]);
+      expect(logout).not.toHaveBeenCalled();
+    });
+    it('no show, or one that a PIN began: no question', async () => {
+      labels = [];
+      vi.stubGlobal('navigator', { locks: { query: async () => ({ held: [{ name: 'ordo-show-ben' }] }) } });
+      await guardedLogout();
+      app.scope = '';
+      app.show = true;
+      await guardedLogout();
+      expect(sure).not.toHaveBeenCalled();
+      expect(logout).toHaveBeenCalledTimes(2);
+    });
+    it('a page that has said what is lost is not asked again: its card lies over every question', async () => {
+      app.show = true;
+      await guardedLogout(true);
+      expect(sure).not.toHaveBeenCalled();
+      expect(ask).not.toHaveBeenCalled();
+      expect(logout).toHaveBeenCalledTimes(1);
     });
   });
 });

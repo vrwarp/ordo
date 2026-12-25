@@ -3,7 +3,15 @@ import { type AuthMeRes, type MePerson, type OrdoApp, ROUTES, type SessionCap } 
 import { create } from 'zustand';
 import { thisIsPhone } from '../lib/layout.ts';
 import { personHeader } from '../lib/personHeader.ts';
-import { copiesWait, forgetCopies, isEnded, signedInAs } from './copies.ts';
+import {
+  boothInUse,
+  copiesWait,
+  type Forget,
+  forgetCopies,
+  isEnded,
+  signedInAs,
+  willForget,
+} from './copies.ts';
 import { journalClearAll, journalFlushNow, markBypassBeforeUnload, setDraftScope } from './draftJournal.ts';
 
 const LAST_ROLE = 'ordo.op.lastRole';
@@ -11,12 +19,17 @@ const LAST_ROLE = 'ordo.op.lastRole';
 const LAST_PERSON = 'ordo.op.lastPerson';
 /** A person signed out here while the hub was away: it hears of it before anything else is asked. */
 const SIGN_OUT = 'ordo.op.signOut';
-/** Who signed out of Decks here last, and when: this person's other tabs leave their pages (`watchOtherTabs`). */
-const SIGNED_OUT = 'ordo.op.signedOut';
+/** Who signed out here last, and when: this person's other tabs leave their pages (`watchOtherTabs`). */
+const SIGNED_OUT = { decks: 'ordo.op.signedOut', booth: 'ordo.op.signedOutBooth' };
+/** The name of the booth computer this is, as the hub said last: a page that starts without the hub is on one too. */
+export const BOOTH = 'ordo.op.boothComputer';
+/**
+ * Kept from a lock until the next sign-in, for every tab: a session that ended in another way (the PIN was changed, access
+ * was taken away) looks the same, and must not be called a lock.
+ */
+export const LOCKED = 'ordo.op.locked';
 /** sessionStorage: "Keep me signed in" as it was chosen on the way to Google (views/auth/arrival.ts). */
 export const KEEP_CHOICE = 'ordo.signin.keep';
-/** sessionStorage: the show this tab runs, to go on with it after a reload (services/show.ts). */
-export const SHOW_MARK = 'ordo.show';
 
 /** Which of the two front doors this page is. Each entry says so before anything else runs (main.tsx, decks/main.tsx). */
 let app: OrdoApp = 'booth';
@@ -25,6 +38,22 @@ export function startApp(a: OrdoApp): void {
   setApiApp(a);
 }
 export const thisApp = (): OrdoApp => app;
+
+export const stored = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+export const store = (key: string, value: string | undefined): void => {
+  try {
+    if (value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* storage unavailable */
+  }
+};
 
 /**
  * What a session may do in this app, as today's two roles: in Decks everyone edits; in Booth `prepare` is the edit role
@@ -127,12 +156,18 @@ type SessionState = {
    * teams and Booth when they were signed in on this page, which goes on showing what it showed them.
    */
   ended?: LastPerson & Partial<Pick<MePerson, 'teams' | 'booth'>>;
+  /** "Sign out" was pressed, and the hub is being told. */
+  signingOut?: boolean;
 };
 
 /** `keep` is absent on what an older build wrote down. */
 export type LastPerson = Pick<MePerson, 'id' | 'name' | 'until'> & { keep?: boolean };
 
 export const useSession = create<SessionState>(() => ({ status: 'loading' }));
+
+/** Whether this browser is a booth computer: what the hub says, or said last while it is away. */
+export const isBooth = (s: Pick<SessionState, 'me'>): boolean =>
+  s.me ? !!s.me.boothComputer : app === 'booth' && stored(BOOTH) !== null;
 
 export function currentRole(): 'operate' | 'edit' | null {
   return roleNow(useSession.getState());
@@ -148,6 +183,9 @@ export const scopeNow = (): string => {
   return s.me ? scopeOf(s.me) : app === 'decks' ? (s.offlinePerson?.id ?? '') : '';
 };
 
+/** Whose copies the page that is open keeps, after their sign-in ended too. */
+export const pageScope = (): string => running?.scope ?? scopeNow();
+
 /** The session error while the hub cannot be reached at all (the compact layout words it its own way). */
 export const HUB_UNREACHABLE = 'The hub is unreachable. Retrying…';
 
@@ -159,51 +197,96 @@ const isOld = (n: number): boolean => {
   answered = n;
   return false;
 };
+/** The session has just ended: what the hub said of it before, and is still on its way, is old. */
+export const answersAreOld = (): void => {
+  answered = asked + 1;
+};
 
+/** This page is on its way out: whatever the hub says now is not for it any more. */
+let leaving = false;
+export const isLeaving = (): boolean => leaving;
+
+/** Asks the hub who is here. */
 export async function refreshSession(): Promise<void> {
+  await ask(false);
+}
+
+let quietly: Promise<boolean> | undefined;
+/**
+ * The same for a page that goes on as it is unless the answer is another one: whoever is signed in may have lost or been
+ * given something meanwhile. False when the hub did not say.
+ */
+export function askQuietly(): Promise<boolean> {
+  quietly ??= ask(true).finally(() => {
+    quietly = undefined;
+  });
+  return quietly;
+}
+
+/** The hub refused to save something for what this sign-in is (`forbidden`), which the page would have known: it asks. */
+export function askIfRefused(e: unknown): void {
+  if (e instanceof ApiFailure && e.status === 403 && e.code === 'forbidden') void askQuietly();
+}
+
+async function ask(quiet: boolean, again = false): Promise<boolean> {
+  if (leaving) return false;
   const n = ++asked;
   try {
     await finishSignOut();
-    const me = await api<AuthMeRes>(ROUTES.me);
-    if (isOld(n)) return;
-    if (phoneMustSignInAgain(me, thisIsPhone(), readResignFlag()) && writeResignFlag('signed-out')) {
+    // The booth computer opens for a service whatever has failed (design/32 §3.4): a silent hub is one that is away.
+    const booth = app === 'booth' && stored(BOOTH) !== null;
+    const me = await (booth
+      ? inTime(OPEN_MS, (signal) => api<AuthMeRes>(ROUTES.me, { signal }))
+      : api<AuthMeRes>(ROUTES.me));
+    if (isOld(n) || leaving) return true;
+    // Another tab signs out, and this was said before.
+    if (!again && stored(SIGN_OUT)) return ask(quiet, true);
+    if (
+      !quiet &&
+      phoneMustSignInAgain(me, thisIsPhone(), readResignFlag()) &&
+      writeResignFlag('signed-out')
+    ) {
       await logout();
-      return;
+      return true;
     }
     const role = roleOf(me);
-    if (app === 'decks') settleCopies(me, role);
     if (role && running && running.scope !== scopeOf(me)) {
       // Someone else signed in over this page: nothing on it is theirs. What a PIN's page had typed waits for the PIN; a
       // person's goes, since they are not coming back to a computer that is somebody else's now.
+      const theirs = DEMO || !running.scope ? undefined : copiesOf(running.scope);
+      if (theirs) willForget(theirs);
       remember(role, me.person);
-      const theirs = DEMO ? undefined : running.scope || undefined;
-      if (!theirs) await journalFlushNow();
       await leavePage(theirs);
-      return;
+      return true;
     }
+    if (app === 'decks') settleCopies(me, role);
     if (role) {
       remember(role, me.person);
+      if (app === 'booth') boothInUse();
       setDraftScope(scopeOf(me));
       setApiPerson(personHeader(app, scopeOf(me)));
     }
     if (me.person) forgetKeepChoice();
     const was = useSession.getState();
+    // Nothing is new: nothing on the page is drawn again.
+    if (was.status === 'ready' && !was.error && JSON.stringify(was.me) === JSON.stringify(me)) return true;
     useSession.setState({
       status: 'ready',
       me,
       ended:
-        me.role || me.person || me.boothComputer
+        me.role || me.person || isBoothPage(me)
           ? undefined
           : (was.ended ?? was.me?.person ?? was.offlinePerson ?? storedPerson()),
       error: undefined,
       offlineRole: undefined,
       offlinePerson: undefined,
     });
+    return true;
   } catch (e) {
-    if (isOld(n)) return;
+    if (quiet || leaving || isOld(n)) return false;
     if (e instanceof ApiFailure && e.status > 0 && e.status < 500) {
       useSession.setState({ status: 'error', error: e.message });
-      return;
+      return false;
     }
     // Hub unreachable. If this device was signed in before, continue offline from the local cache.
     const last = lastSignedIn();
@@ -213,24 +296,38 @@ export async function refreshSession(): Promise<void> {
       setApiPerson(personHeader(app, scope));
       useSession.setState({ status: 'offline', offlineRole: last.role, offlinePerson: last.person });
     } else useSession.setState({ status: 'error', error: HUB_UNREACHABLE });
+    return false;
   }
 }
 
+/**
+ * Opens Booth on a booth computer while nobody can check a PIN (design/32 §3.4). It opens to run a service, whoever used
+ * it last, and does so by itself after a reload.
+ */
+export function startWithoutHub(): void {
+  remember('operate', undefined);
+  useSession.setState({
+    status: 'offline',
+    me: undefined,
+    error: undefined,
+    offlineRole: 'operate',
+    offlinePerson: undefined,
+  });
+}
+
 function remember(role: 'operate' | 'edit', p: MePerson | undefined): void {
-  try {
-    localStorage.setItem(LAST_ROLE, role);
-    if (p) {
-      const last: LastPerson = { id: p.id, name: p.name, until: p.until, keep: p.keep };
-      localStorage.setItem(LAST_PERSON, JSON.stringify(last));
-    } else localStorage.removeItem(LAST_PERSON);
-  } catch {
-    /* storage unavailable */
-  }
+  const last: LastPerson | undefined = p && { id: p.id, name: p.name, until: p.until, keep: p.keep };
+  store(LAST_ROLE, role);
+  store(LAST_PERSON, last && JSON.stringify(last));
+}
+function nobodyHere(): void {
+  store(LAST_ROLE, undefined);
+  store(LAST_PERSON, undefined);
 }
 
 function storedPerson(): LastPerson | undefined {
   try {
-    const raw = localStorage.getItem(LAST_PERSON);
+    const raw = stored(LAST_PERSON);
     return raw ? (JSON.parse(raw) as LastPerson) : undefined;
   } catch {
     return undefined;
@@ -239,32 +336,37 @@ function storedPerson(): LastPerson | undefined {
 
 /**
  * Who was signed in here last. In Decks a person's copy opens until their session's last day (design/32 §3.3). Booth's
- * opens after it too: it may be the computer that runs the service, and a session never ends one.
+ * opens after it too: it may be the computer that runs the service, and a session never ends one. The booth computer opens
+ * to run it, also when it was used last to prepare (§3.4); signed out, it asks first (App.tsx).
  */
 function lastSignedIn(): { role: 'operate' | 'edit'; person?: LastPerson } | undefined {
-  try {
-    const role = localStorage.getItem(LAST_ROLE);
-    if (role !== 'operate' && role !== 'edit') return undefined;
-    const person = storedPerson();
-    if (!person) return { role };
-    if (app === 'decks' && (isEnded(person.id) || !(Date.parse(person.until) > Date.now()))) return undefined;
-    return { role, person };
-  } catch {
-    return undefined;
-  }
+  const last = stored(LAST_ROLE);
+  if (last !== 'operate' && last !== 'edit') return undefined;
+  const role = app === 'booth' && stored(BOOTH) !== null ? 'operate' : last;
+  const person = storedPerson();
+  if (!person) return { role };
+  if (app === 'decks' && (isEnded(person.id) || !(Date.parse(person.until) > Date.now()))) return undefined;
+  return { role, person };
 }
 
 /** The core that runs in this page (services/controller.ts), if any. */
 type Running = {
   /** Whose copies it keeps (`scopeOf`). */
   scope: string;
+  /** Whether a service is on: Booth's copies are in use. */
+  serviceRuns?(): boolean;
   /** Stop it, so that it writes nothing more; says whether a service was running on this computer. */
   stop(): { serviceRuns: boolean };
 };
 let running: Running | undefined;
+let owner: Pick<MePerson, 'id' | 'name'> | undefined;
 export const setRunning = (r: Running | undefined): void => {
+  const s = useSession.getState();
   running = r;
+  owner = r?.scope ? (s.me?.person ?? s.offlinePerson) : undefined;
 };
+/** Whose page is open here, after their sign-in ended too; nobody's in Booth, and after a PIN. */
+export const pageOwner = (): Pick<MePerson, 'id' | 'name'> | undefined => owner;
 
 /**
  * The show this page runs (services/show.ts), if any: ends it, and is done when its window has closed. A show belongs to
@@ -274,6 +376,7 @@ let endShow: (() => Promise<void>) | undefined;
 export const setShowEnd = (fn: (() => Promise<void>) | undefined): void => {
   endShow = fn;
 };
+export const runsShow = (): boolean => !!endShow;
 
 /** The person whose copies this page has forgotten: once is enough, however often the hub is asked. */
 let forgot: string | undefined;
@@ -286,87 +389,150 @@ function settleCopies(me: AuthMeRes, role: 'operate' | 'edit' | null): void {
   // The demo's sample people are one visitor, and the work of each stays with whose it was.
   if (DEMO) return;
   const now = me.person?.id;
+  const starts = !running;
   const before = running?.scope || storedPerson()?.id;
   if (before && (!role || before !== now) && forgot !== before) {
     // With a core running, the page tells it (services/controller.ts), or it would write its copy again.
-    if (!running) forgot = before;
-    void copiesWait(before, !running, showHere() === before).catch(() => undefined);
+    if (starts) forgot = before;
+    // When somebody else is here, `signedInAs` takes all of it.
+    void copiesWait(before, starts && (before === now || !(role || now))).catch(() => undefined);
   }
   if (!role && !now) return;
   forgot = role ? undefined : forgot;
-  void signedInAs(now ?? '', !!role).catch(() => undefined);
+  void signedInAs(now ?? '', !!role, starts).catch(() => undefined);
 }
 
-/** Whose show this tab was running when it was loaded again: its window is still open, with a deck of theirs. */
-function showHere(): string | undefined {
-  try {
-    return (JSON.parse(sessionStorage.getItem(SHOW_MARK) ?? 'null') as { scope?: string } | null)?.scope;
-  } catch {
-    return undefined;
-  }
-}
+/** What signing out of this app deletes: Decks' copies are each person's own, Booth's are one for all. */
+const copiesOf = (scope: string): Forget => ({ scope, service: app === 'booth' });
 
-/** Leaves a page that is somebody else's, or nobody's, now: stops all it runs and starts it again. */
-async function leavePage(forget: string | undefined): Promise<void> {
+/**
+ * Leaves a page that is somebody else's, or nobody's, now: stops all it runs and starts it again. Without `forget` what
+ * is typed and not saved waits here, with the copies.
+ */
+async function leavePage(forget: Forget | undefined): Promise<void> {
+  leaving = true;
+  // Before anything is waited for: a page that is closed meanwhile leaves the rest to the next one.
+  if (forget) willForget(forget);
+  const kept = forget ? undefined : journalFlushNow();
   if (typeof document !== 'undefined') document.documentElement.style.visibility = 'hidden';
   markBypassBeforeUnload(true);
   const core = running;
   running = undefined;
   await limited(endShow?.());
-  core?.stop();
-  if (forget) {
+  const serviceRuns = core?.stop().serviceRuns;
+  await limited(kept);
+  // A service that goes on after the next sign-in, as ever: Booth's copies stay until it has ended.
+  if (forget?.service && serviceRuns) boothInUse();
+  else if (forget) {
     // The address of a deck of theirs says nothing to whoever comes next.
-    location.hash = '#/';
+    location.hash = HOME[app];
     // What is queued, or it would be written after the drafts were deleted.
     await limited(journalClearAll());
-    await limited(forgetCopies({ scope: forget, service: false }));
+    await limited(forgetCopies(forget));
   }
+  startAgain();
+}
+const HOME = { decks: '#/', booth: '#/live' };
+function startAgain(): void {
   location.reload();
+  // Should the browser not do it, the page is still one that asks who is here.
+  leaving = false;
 }
 /** A browser that does not answer must not hold up the leaving. What is left is finished by the next page (copies.ts). */
 const limited = (p: Promise<void> | undefined): Promise<unknown> =>
   Promise.race([p?.catch(() => undefined), new Promise((r) => setTimeout(r, 2000))]);
 
+// ---- the other tabs ----
+
+/** `keep`: the copies stay on this computer, those of a PIN and of a service that runs. */
+type SignedOut = { scope: string; at: number; keep?: boolean };
+/** What the tabs of one app tell each other. Not only by what is stored: a browser may refuse to store anything. */
+export type TabMsg =
+  /** Somebody signed out, and their pages close. */
+  | ({ t: 'out' } & SignedOut)
+  /** The booth computer was locked, or signed out: its pages are covered (services/lock.ts). */
+  | { t: 'lock'; at: number }
+  /** Whether a service runs in another tab, and that it does. */
+  | { t: 'service?' }
+  | { t: 'service' };
+/** Something said this long ago has just happened: nobody can have signed in since. */
+export const JUST_NOW_MS = 2000;
+const ANSWER_MS = 250;
+
+let channel: BroadcastChannel | undefined;
+/** One for the page, so that it does not hear itself. Under one address the other app has its own. */
+const tabs = (): BroadcastChannel | undefined => {
+  if (typeof BroadcastChannel === 'undefined') return undefined;
+  channel ??= new BroadcastChannel(`ordo-tabs-${app}`);
+  return channel;
+};
+export const tellTabs = (m: TabMsg): void => tabs()?.postMessage(m);
+export function onTabs(fn: (m: TabMsg) => void): () => void {
+  const ch = tabs();
+  const heard = (e: MessageEvent<TabMsg>) => fn(e.data);
+  ch?.addEventListener('message', heard);
+  return () => ch?.removeEventListener('message', heard);
+}
+
+/** A service this tab knows nothing of: another one runs it, without the hub. */
+async function serviceElsewhere(): Promise<boolean> {
+  let found = false;
+  const off = onTabs((m) => {
+    if (m.t === 'service') found = true;
+  });
+  tellTabs({ t: 'service?' });
+  await new Promise((r) => setTimeout(r, ANSWER_MS));
+  off();
+  return found;
+}
+
 /**
- * The tabs of a browser share one sign-in. When a person signs out of Decks in one, the others show what is theirs to
- * whoever sits down next, so they leave too; and when somebody signs in, they ask who it is. A tab the browser had put to
- * sleep hears of neither, and looks when it is back.
+ * The tabs of a browser share one sign-in. When a person signs out in one, the others show what is theirs to whoever sits
+ * down next, so they leave too; and in Decks, when somebody signs in, they ask who it is. A tab the browser had put to
+ * sleep hears of neither, and looks when it is back. In Booth a tab with a service stays, and so do those of a booth
+ * computer, under the sign-in (services/lock.ts).
  */
 export function watchOtherTabs(): () => void {
   if (typeof window === 'undefined') return () => undefined;
   const since = Date.now();
-  let leaving = false;
-  const look = () => {
+  const look = (out = signedOutHere(), justNow = false) => {
     if (leaving) return;
-    const out = signedOutHere();
-    if (running?.scope && out?.scope === running.scope && out.at >= since) {
-      leaving = true;
+    if (running && out?.scope === running.scope && out.at >= since && (app === 'booth' || out.scope)) {
+      if (app === 'booth' && running.serviceRuns?.()) return;
       // Signed in again meanwhile: the copies are in use.
-      void leavePage(storedPerson()?.id === out.scope ? undefined : out.scope);
+      const again = app === 'booth' ? stored(LAST_ROLE) !== null : storedPerson()?.id === out.scope;
+      void leavePage(out.keep || (again && !justNow) ? undefined : copiesOf(out.scope));
       return;
     }
+    if (app === 'booth') return;
     const s = useSession.getState();
     if (s.status !== 'loading' && storedPerson()?.id !== (s.me?.person ?? s.offlinePerson)?.id)
       void refreshSession();
   };
+  const off = onTabs((m) => {
+    if (m.t === 'out') look(m, Date.now() - m.at < JUST_NOW_MS);
+    else if (m.t === 'service?' && running?.serviceRuns?.()) tellTabs({ t: 'service' });
+  });
   const onStorage = (e: StorageEvent) => {
-    if (e.key === SIGNED_OUT || e.key === LAST_PERSON) look();
+    if (e.key === SIGNED_OUT[app] || e.key === LAST_PERSON) look();
   };
+  const onPage = () => look();
   const onVisible = () => {
     if (document.visibilityState === 'visible') look();
   };
   window.addEventListener('storage', onStorage);
-  window.addEventListener('pageshow', look);
+  window.addEventListener('pageshow', onPage);
   document.addEventListener('visibilitychange', onVisible);
   return () => {
+    off();
     window.removeEventListener('storage', onStorage);
-    window.removeEventListener('pageshow', look);
+    window.removeEventListener('pageshow', onPage);
     document.removeEventListener('visibilitychange', onVisible);
   };
 }
-function signedOutHere(): { scope: string; at: number } | undefined {
+function signedOutHere(): SignedOut | undefined {
   try {
-    return JSON.parse(localStorage.getItem(SIGNED_OUT) ?? 'null') ?? undefined;
+    return JSON.parse(stored(SIGNED_OUT[app]) ?? 'null') ?? undefined;
   } catch {
     return undefined;
   }
@@ -381,13 +547,33 @@ function forgetKeepChoice(): void {
   }
 }
 
-/** Ends the session at the hub. True once there is none: a hub that answered has none left for this browser. */
-async function endSession(): Promise<boolean> {
+/** How long a hub that says nothing is waited for: by whoever signs out and wants to go, and by who opens the booth. */
+const SIGN_OUT_MS = 5000;
+const OPEN_MS = 10_000;
+/** Given up for good: an answer that came later would take the cookie of whoever has signed in since. */
+function inTime<T>(ms: number, asks: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silent = new Promise<never>((_, failed) => {
+    timer = setTimeout(() => {
+      stop.abort();
+      failed(new TypeError('The hub does not answer'));
+    }, ms);
+  });
+  return Promise.race([asks(stop.signal), silent]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Ends the session at the hub. True once there is none: a hub that refuses will refuse again, and has none left for this
+ * browser; one that is only busy, or restarting, has not ended it. `wait`: for as long as it takes, as before accounts.
+ */
+export async function endSession(wait = false): Promise<boolean> {
+  const tell = (signal?: AbortSignal) => api(ROUTES.logout, { method: 'POST', signal });
   try {
-    await api(ROUTES.logout, { method: 'POST' });
+    await (wait ? tell() : inTime(SIGN_OUT_MS, tell));
     return true;
   } catch (e) {
-    return e instanceof ApiFailure && e.status > 0 && e.status < 500;
+    return e instanceof ApiFailure && e.status >= 400 && e.status < 500 && e.status !== 429;
   }
 }
 
@@ -396,46 +582,64 @@ async function endSession(): Promise<boolean> {
  * it now; until it answers this page is as if the hub were away, or the next person would find them signed in.
  */
 async function finishSignOut(): Promise<void> {
-  try {
-    if (!localStorage.getItem(SIGN_OUT)) return;
-  } catch {
-    return;
-  }
+  if (!stored(SIGN_OUT)) return;
   if (!(await endSession())) throw new Error('signed out, but the hub does not know yet');
-  localStorage.removeItem(SIGN_OUT);
+  store(SIGN_OUT, undefined);
 }
+
+/** Without accounts signing out is as it was: one that the hub does not hear of has not happened. */
+export const hasAccounts = (): boolean => {
+  const s = useSession.getState();
+  return !!(s.me?.accounts ?? s.me?.person ?? s.offlinePerson);
+};
 
 /** Signing out here deletes what this computer keeps of a person, the unsaved work of earlier visits included. */
 export const signOutForgets = (): boolean => {
   const s = useSession.getState();
-  return !!(s.me?.person ?? s.offlinePerson) && !isBoothPage(s.me);
+  return !!(s.me?.person ?? s.offlinePerson) && !(app === 'booth' && isBooth(s));
 };
 
 /**
  * Sign out and start again. A person's copies leave the computer with them (design/32 §3.3), a show with whoever ran it; a
- * PIN session, and Booth on the booth computer, keep their copies as before.
+ * PIN session, and Booth on the booth computer, keep their copies as before. All that the next page and the other tabs
+ * have to know is written before anything is waited for: the page may be closed at any moment, and the hub may be silent.
  */
 export async function logout(): Promise<void> {
+  if (leaving) return;
+  leaving = true;
   const s = useSession.getState();
-  const person = !!(s.me?.person ?? s.offlinePerson);
-  const forgets = signOutForgets();
   const scope = scopeNow();
-  const ended = await endSession();
+  const accounts = hasAccounts();
+  const booth = app === 'booth' && isBooth(s);
+  const forgets = signOutForgets();
+  let forget = forgets && !(app === 'booth' && running?.serviceRuns?.()) ? copiesOf(scope) : undefined;
+  if (forget) willForget(forget);
+  if (accounts) {
+    store(SIGN_OUT, '1');
+    nobodyHere();
+    useSession.setState({ signingOut: true });
+  }
+  if (accounts && booth) {
+    // What a lock leaves: the pages of this computer are covered, and open again with the PIN.
+    store(LOCKED, '1');
+    tellTabs({ t: 'lock', at: Date.now() });
+  }
+  const told = endSession(!accounts);
+  if (forget && app === 'booth' && (await serviceElsewhere())) {
+    boothInUse();
+    forget = undefined;
+  }
+  // Not those of the booth computer, which are covered.
+  if (forget || (accounts && app === 'booth' && !booth)) {
+    const out: SignedOut = { scope, at: Date.now(), keep: forget ? undefined : true };
+    tellTabs({ t: 'out', ...out });
+    store(SIGNED_OUT[app], JSON.stringify(out));
+  }
+  if (await told) store(SIGN_OUT, undefined);
   forgetKeepChoice();
-  try {
-    if (!ended && person) localStorage.setItem(SIGN_OUT, '1');
-    localStorage.removeItem(LAST_ROLE);
-    localStorage.removeItem(LAST_PERSON);
-    if (scope) localStorage.setItem(SIGNED_OUT, JSON.stringify({ scope, at: Date.now() }));
-  } catch {
-    /* ignore */
-  }
-  location.hash = thisApp() === 'decks' ? '#/' : '#/live';
-  if (app === 'decks') return leavePage(person ? scope : undefined);
-  if (forgets) {
-    const serviceRuns = running?.stop().serviceRuns ?? false;
-    // A service running here goes on after the next sign-in, as it does today: Booth's copies stay until it ended.
-    if (!serviceRuns) await forgetCopies({ scope, service: true }).catch(() => undefined);
-  }
-  location.reload();
+  nobodyHere();
+  location.hash = HOME[app];
+  if (app === 'decks' || forget) return leavePage(forget);
+  if (forgets) running?.stop();
+  startAgain();
 }

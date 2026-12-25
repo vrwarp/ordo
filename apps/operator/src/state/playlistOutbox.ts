@@ -8,7 +8,7 @@ import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
 import { mergePlaylists } from '../lib/playlistMerge.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
-import { currentRole } from './session.ts';
+import { askIfRefused, currentRole } from './session.ts';
 import { errorText, toast } from './toasts.ts';
 import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 
@@ -227,6 +227,7 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
       syncOutboxRegistry(undefined, id);
       return true;
     } catch (e) {
+      askIfRefused(e);
       if (e instanceof ApiFailure && e.code === ACCOUNT_CODES.notInBooth) {
         const at = usePlaylistOutbox.getState().entries[id] ?? cur;
         const entry: PlaylistOutboxEntry = {

@@ -112,6 +112,13 @@ export const enAccounts = {
   'acc.signedInAs': 'You are signed in as {name}.',
   'acc.openApp': 'Open {app}',
   'acc.signOut': 'Sign out',
+  // ---- said before something of a person's is lost ----
+  'acc.pinIsOther': 'A PIN is another sign-in.',
+  'acc.pinCloses': 'A PIN is another sign-in, so this page closes.',
+  'acc.showEnds': 'Your show ends.',
+  'acc.unsavedGoes': 'What {name} typed here and did not save is deleted.',
+  'acc.pinAnyway': 'Use a PIN anyway',
+  'acc.signOutAnyway': 'Sign out anyway',
   // ---- the account window ----
   'acc.title': 'Your account',
   'acc.name': 'Your name',

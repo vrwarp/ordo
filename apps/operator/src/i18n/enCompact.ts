@@ -23,6 +23,7 @@ export const enCompact = {
   'more.demoAbout': 'About the demo',
   'more.demoReset': 'Reset the demo',
   'more.signOut': 'Sign out',
+  'more.signingOut': 'Signing out…',
   'more.signedInAs': 'Signed in as {name}',
   'more.account': 'Your account and devices',
   // ---- Library ----

@@ -50,6 +50,7 @@ export function LoginView({
 } = {}) {
   const compact = useCurrentLayout() === 'compact';
   const me = useSession((s) => s.me);
+  const error = useSession((s) => s.error);
   const [own, setOwn] = useState(false);
   const focus = autoFocus && !compact;
   if (me?.accounts) {
@@ -66,6 +67,15 @@ export function LoginView({
       />
     );
   }
+  // The booth computer, signed out, starts while the hub is away (App.tsx): there is nothing to check a PIN with.
+  if (!me && error)
+    return (
+      <div className="center">
+        <span className="muted" role="status" data-connecting>
+          {error}
+        </span>
+      </div>
+    );
   if (phone) return <PhoneLoginView />;
   return <RegularLoginView autoFocus={focus} />;
 }

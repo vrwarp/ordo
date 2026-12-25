@@ -13,22 +13,17 @@ import { APP_NAME, appUrl, opens, otherApp } from '../auth/links.ts';
 import '../auth/signin.css';
 import './account.css';
 
-export type AccountWindowProps = {
-  onClose: () => void;
-  /** What signing out ends here (a show), asked about first. */
-  leaving?: string;
-};
+export type AccountWindowProps = { onClose: () => void };
 
 /**
  * The account window of both apps (design/32 §3.3): who is signed in, what they may open in plain words, their teams, and
  * where else they are signed in. Started without the hub it shows the name only: everything else needs the hub.
  */
-export function AccountWindow({ onClose, leaving }: AccountWindowProps) {
+export function AccountWindow({ onClose }: AccountWindowProps) {
   const person = useSession((s) => s.me?.person);
   const name = useSession((s) => (s.me?.person ?? s.offlinePerson)?.name ?? '');
   const full = useSession((s) => capOf(s.me) === 'full') && !thisIsPhone();
   const signOut = async () => {
-    if (leaving && !(await confirmDialog(t('acc.signOut'), leaving, t('acc.signOut'), true))) return;
     onClose();
     await guardedLogout();
   };

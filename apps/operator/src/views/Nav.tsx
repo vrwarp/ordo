@@ -405,6 +405,7 @@ export function Nav({
   // The booth computer is locked instead of signed out: the PIN, or the person's account, opens it again. Also when the
   // page started without the hub: signed out then, it could not be opened until the hub is back.
   const locks = useSession(isBooth);
+  const signingOut = useSession((s) => s.signingOut);
   const lockBtn = (
     <button
       type="button"
@@ -431,6 +432,7 @@ export function Nav({
     <button
       type="button"
       className="nav-mode-btn"
+      disabled={signingOut}
       onClick={() => void guardedLogout()}
       title={`Sign out (${roleLabel})`}
       aria-label="Sign out"
@@ -438,7 +440,7 @@ export function Nav({
       <span className="nav-mode-ico">
         <Icon name="logout" size={16} />
       </span>
-      <span className="nav-mode-lbl">Sign out</span>
+      <span className="nav-mode-lbl">{signingOut ? 'Signing out…' : 'Sign out'}</span>
     </button>
   );
 

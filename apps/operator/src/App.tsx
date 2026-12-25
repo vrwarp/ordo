@@ -22,14 +22,22 @@ import {
 } from './pages.ts';
 import { controller, startController, testMode } from './services/controller.ts';
 import { syncFonts } from './services/fonts.ts';
-import { installIdleLock, resumeLock, useLock } from './services/lock.ts';
+import { installIdleLock, isBooth, resumeLock, useLock } from './services/lock.ts';
 import { thumbs } from './services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from './services/update.ts';
-import { journalFlushNow, shouldBypassBeforeUnload } from './state/draftJournal.ts';
+import { journalLeaving, shouldBypassBeforeUnload } from './state/draftJournal.ts';
 import { useLibrary } from './state/library.ts';
 import { useLive } from './state/live.ts';
 import { mayPromptRecovery, offerDraftRecovery, type RecoveryGate } from './state/recoveryGate.ts';
-import { capOf, HUB_UNREACHABLE, refreshSession, roleNow, useSession } from './state/session.ts';
+import {
+  capOf,
+  HUB_UNREACHABLE,
+  refreshSession,
+  roleNow,
+  useSession,
+  watchOtherTabs,
+} from './state/session.ts';
+import { saveForOthers } from './state/signOut.ts';
 import { hasAnyPendingWork } from './state/unsaved.ts';
 import { navigate, useRoute } from './useRoute.ts';
 import { LibraryView } from './views/library/LibraryView.tsx';
@@ -77,6 +85,9 @@ function AppPage() {
   // The booth computer was locked, and the hub has not heard of it yet: signed out, whatever the session says.
   const locking = useLock((s) => s.locking);
   useEffect(resumeLock, []);
+  // Somebody signs out in another tab of this browser.
+  useEffect(watchOtherTabs, []);
+  const alone = useLive((s) => s.authority === 'fallback');
 
   // A stale tab that could not update: no hub connection is started, so the reload loop stops here.
   if (updateFailed) return <UpdateFailedScreen />;
@@ -93,6 +104,9 @@ function AppPage() {
     </div>
   );
   if (session.status === 'loading') return connecting;
+  // Signed out on the booth computer, and the hub is away: it opens as when it was locked (design/32 §3.4).
+  if (session.status === 'error' && !session.me && session.error === HUB_UNREACHABLE && isBooth(session))
+    return <SignInAgain autoFocus />;
   if (session.status === 'error' && !session.me)
     return (
       <div className="center">
@@ -110,7 +124,11 @@ function AppPage() {
   // The first-run setup comes from the registry (B2 Q99.a); while it loads, the session wait's words stay.
   if (session.me?.setupRequired)
     return <PageHost name="hubSetup" chunk={PAGES.hubSetup} props={{}} loading={connecting} />;
-  const role = locking ? null : roleNow(session);
+  const now = roleNow(session);
+  // The booth computer was opened without the hub and runs the service; now the hub is back, and knows this sign-in as one
+  // that may only prepare. The service goes on, and the sign-in is asked for as when a session ends.
+  const mayNotRun = alone && now === 'edit' && isBooth(session) && controller()?.role === 'operate';
+  const role = locking || mayNotRun ? null : now;
   if (role !== 'operate' && role !== 'edit') {
     // The session ended under a running operator (review item 5): keep the shell, its output windows and
     // the core mounted (the outputs stay on the hub) and sign in over it.
@@ -206,12 +224,13 @@ function Shell({
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!shouldBypassBeforeUnload() && hasAnyPendingWork()) {
         e.preventDefault();
-        void journalFlushNow();
+        journalLeaving();
       }
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, []);
+  useEffect(saveForOthers, []);
   useEffect(() => {
     const ctl = startController(coreRole);
     const offUpdate = installUpdateGuard(ctl.hub);
