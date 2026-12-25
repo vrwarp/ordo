@@ -249,10 +249,9 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
     const tools = page.getByRole('button', { name: 'Insert', exact: true });
     await tools.click();
     await page.getByRole('menuitem', { name: 'Bible passage…' }).click();
-    await page.getByPlaceholder('John 3:16-18').fill('ps 23');
+    await page.getByLabel('Passage', { exact: true }).fill('ps 23');
     await expect(page.locator('[data-bible-ref]')).toHaveText('Psalm 23');
     await page.getByLabel('Translation').selectOption('NIV');
-    await page.getByRole('button', { name: 'Look up' }).click();
     await expect(page.getByRole('link', { name: 'Bible text from API.Bible' })).toBeVisible();
     await page.getByRole('button', { name: /^Add \d slides$/ }).click();
     await expect.poll(async () => (await slides()).filter((s) => s.scripture).length).toBeGreaterThan(1);

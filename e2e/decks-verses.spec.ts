@@ -375,4 +375,18 @@ test('on a phone the row, the new slides and the bar can be reached and used', a
   const before = refsOf(await slides(), 'Psalm');
   await bar.getByRole('button', { name: /^Bring verse/ }).tap();
   await expect.poll(async () => refsOf(await slides(), 'Psalm')).not.toEqual(before);
+
+  // A verse in a box: on a touch screen the words are typed in the panel's field.
+  await card(page, 1).tap();
+  await page.locator('[data-slide-id="v2"]').tap();
+  await expect(page.locator('[data-slide-id="v2"]')).toHaveAttribute('aria-current', 'true');
+  const [x, y] = await spot(page, 250, 470);
+  await page.touchscreen.tap(x, y);
+  await page.touchscreen.tap(x, y);
+  const words = page.locator('#ordo-text-editor');
+  await words.fill('john 3 16');
+  await offer(page)
+    .getByRole('button', { name: /^Turn into John 3:16/ })
+    .tap();
+  await expect.poll(async () => boxOf(await slides()).text).toMatch(/— John 3:16 \(WEBP\)$/);
 });

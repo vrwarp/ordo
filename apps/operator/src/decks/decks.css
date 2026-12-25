@@ -797,6 +797,35 @@ footer:has(> .look-note) {
     display: none;
   }
 }
+/* A finger: no key names, and room to press. The object's tools stand above the box, so the label goes under it. */
+@media (pointer: coarse) {
+  .verse-label {
+    top: calc(100% + 14px);
+    bottom: auto;
+    height: 48px;
+    max-width: none;
+    width: max-content;
+    border-radius: 7px;
+  }
+  .verse-label button {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .verse-label kbd {
+    display: none;
+  }
+  .verse-label .alt {
+    display: flex !important;
+  }
+}
+@media (pointer: coarse) and (width < 700px) {
+  .verse-row:not(.verse-fix) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    box-shadow: 0 -4px 16px rgb(0 0 0 / 0.2);
+  }
+}
 .verse-say {
   position: absolute;
   top: calc(100% + 6px);

@@ -2348,8 +2348,9 @@ export function SlideCanvas(props: {
             stage={{ scale, w: size.w, h: size.h }}
           />
         )}
+        {/* Words can also be typed in the panel's field, as on a tablet: the box is then only selected. */}
         {verseBox &&
-          (inlineEditingId === verseBox.id ? (
+          (inlineEditingId === verseBox.id || (props.hasExternalTextEditor && !verseBox.passage) ? (
             <VerseOffer
               key={verseBox.id}
               p={props.verses!}
