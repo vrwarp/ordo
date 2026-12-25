@@ -837,6 +837,42 @@ test('touch: a quick tap on a table handled late opens no menu; the next tap sel
 });
 
 /**
+ * After a long press on the canvas the next tap, however soon, is its own press: its click is not taken for the long
+ * press's. Before, a tap within 400 ms of the menu's opening closed the menu and did nothing (e2e/ipad/group.spec.ts,
+ * 'Select the group' right after a long press, failed 13 of 70 tries in CI).
+ */
+test('touch: a tap on a panel button right after a long press on the canvas presses it', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1194, height: 834 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Tap after a hold');
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const leader = await canvasPoint(page, 1290, 195);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    const slideTab = page.getByRole('button', { name: 'Slide', exact: true });
+    const b = (await slideTab.boundingBox())!;
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...leader, id: 1 }] });
+    await expect(page.getByRole('menu')).toBeVisible();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(slideTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
  * Deepen 2: the chromium-project stand-in for e2e/ipad/table-targets.spec.ts (whose projects, WebKit iPad and
  * chromium-tablet, are not run here; no WebKit or iPad run is claimed). The same steps and assertions in Chromium's
  * touch emulation (the chromium-tablet project's Galaxy Tab S4 device: touch, coarse pointer, mobile viewport) at

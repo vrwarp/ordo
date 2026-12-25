@@ -447,6 +447,9 @@ export function installTouchLongPress(doc: Document = document): () => void {
    */
   let made: { pointerId: number; x: number; y: number; at: number; undo: () => void } | null = null;
 
+  /** Stop swallowing the click of the long press just made. */
+  let endSwallow: (() => void) | null = null;
+
   const cancel = () => {
     if (timer !== null) {
       clearTimeout(timer);
@@ -457,6 +460,9 @@ export function installTouchLongPress(doc: Document = document): () => void {
   };
 
   const onPointerDown = (e: PointerEvent) => {
+    // A new press: a click from here on is its own, not the long press's (a touch long press often gives none, and
+    // the next tap, soon after it, lost its click).
+    endSwallow?.();
     if (e.pointerType !== 'touch') return;
     made = null;
     if (!e.isPrimary) {
@@ -499,8 +505,13 @@ export function installTouchLongPress(doc: Document = document): () => void {
           clickEv.preventDefault();
           clickEv.stopPropagation();
         };
+        const stop = () => {
+          doc.removeEventListener('click', swallow, { capture: true });
+          if (endSwallow === stop) endSwallow = null;
+        };
+        endSwallow = stop;
         doc.addEventListener('click', swallow, { capture: true, once: true });
-        setTimeout(() => doc.removeEventListener('click', swallow, { capture: true }), 400);
+        setTimeout(stop, 400);
         const menu = currentState === before ? null : currentState;
         if (pointerId !== null)
           made = {
@@ -510,7 +521,7 @@ export function installTouchLongPress(doc: Document = document): () => void {
             at: pressedAt,
             undo: () => {
               if (menu && currentState === menu) closeContextMenu();
-              doc.removeEventListener('click', swallow, { capture: true }); // a tap's click is its own
+              stop(); // a tap's click is its own
             },
           };
       }

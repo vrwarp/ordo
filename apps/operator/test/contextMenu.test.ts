@@ -717,6 +717,15 @@ describe('installTouchLongPress', () => {
     expect(held.open).toBe(true);
   });
 
+  it("does not swallow the click of the next press, however soon it comes after the hold's lift", () => {
+    const next = lateFinger((doc) => {
+      doc.emit('pointerup', { pointerId: 1, timeStamp: 1000 + LONG_PRESS_MENU_MS + 20 });
+      doc.emit('pointerdown', { pointerType: 'touch', isPrimary: true, pointerId: 2, target: null });
+      doc.emit('pointerup', { pointerId: 2 });
+    });
+    expect(next.clickSwallowed).toBe(false);
+  });
+
   it('cancels on movement beyond LONG_PRESS_MOVE_PX, ignores mouse, and ignores [data-sort-handle]', () => {
     vi.useFakeTimers();
     const doc = makeMockDoc();
