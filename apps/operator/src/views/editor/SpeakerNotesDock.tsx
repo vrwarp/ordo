@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { change } from './editorStore.ts';
 import { applyNoteFormatting, handleSpeakerNoteKeyDown, type NoteFormatAction } from './noteEditing.ts';
 import { updateSlide } from './ops.ts';
+import { useClosed } from './useDeckEditing.ts';
 
 export { applyNoteFormatting, type NoteFormatAction };
 
@@ -31,6 +32,7 @@ export function SpeakerNotesDock(props: {
 }) {
   const { decks } = useAppMode();
   const { slide, presentation: p, readOnly, open, onToggleOpen, onOpenStudio, onPreviewStage } = props;
+  const closed = useClosed(p.id);
   const [height, setHeight] = useState<number>(initialDockHeight);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const notes = slide.notes ?? '';
@@ -205,11 +207,13 @@ export function SpeakerNotesDock(props: {
         }
         onChange={(e) => setNotes(e.target.value)}
         placeholder={
-          p.kind === 'song'
-            ? 'Type chords or band cues (e.g. Key: G · Capo 2 | **Build on bridge** | [HOLD])…'
-            : decks
-              ? 'Click to add speaker notes'
-              : 'Type speaker notes for the preacher… Use **asterisks** for yellow stage highlights, • for bullets, or [PAUSE] for cues.'
+          closed
+            ? 'No notes on this slide'
+            : p.kind === 'song'
+              ? 'Type chords or band cues (e.g. Key: G · Capo 2 | **Build on bridge** | [HOLD])…'
+              : decks
+                ? 'Click to add speaker notes'
+                : 'Type speaker notes for the preacher… Use **asterisks** for yellow stage highlights, • for bullets, or [PAUSE] for cues.'
         }
       />
     </div>

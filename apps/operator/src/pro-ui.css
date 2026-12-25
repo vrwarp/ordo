@@ -2263,3 +2263,54 @@ button.font-match[aria-disabled="true"] {
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
+/* Whose deck a row is (design/32 §4.2), and the reader's own decks beside Booth's list. */
+.tag.owner-tag {
+  display: inline-flex;
+  gap: 4px;
+  max-width: 150px;
+  flex-shrink: 1;
+  min-width: 40px;
+}
+.owner-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.your-decks {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 42%;
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg2);
+}
+.your-decks-head {
+  gap: 5px;
+  justify-content: flex-start;
+  padding: 6px 8px;
+  border-radius: 0;
+}
+.your-decks-note {
+  padding: 0 10px 6px 24px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.your-decks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow: auto;
+}
+.your-decks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  padding: 4px 8px 6px 10px;
+}
+/* The button under the title: beside it, a title keeps a few letters. */
+.your-decks li > .ellipsis {
+  flex: 1 1 calc(100% - 20px);
+}
+.your-decks li > button {
+  margin-left: 18px;
+}

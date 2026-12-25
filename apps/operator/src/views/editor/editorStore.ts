@@ -9,9 +9,11 @@ import { saveSizeCheck } from '../../lib/sizes.ts';
 import { type EditorUiPersist, journalPut, journalRemove } from '../../state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { currentRole } from '../../state/session.ts';
-import { errorText, toast } from '../../state/toasts.ts';
+import { errorText, toast, useToasts } from '../../state/toasts.ts';
 import { removeUnsaved, upsertUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
+import { hasOwners } from '../../lib/access.ts';
+import { type Closed, closedToast, closedTo, type Refused } from './deckAccess.ts';
 import { FILE_FORM_REFUSAL, fileFormGuard } from './fileForm.ts';
 import { heldBy, leaveSlide, touchSlide } from '../../state/slideLocks.ts';
 import { keepBoth } from './ops/keepBoth.ts';
@@ -118,6 +120,10 @@ export type EditorState = {
    * slide (undo, delete), when the editor is left and when a presentation is opened (`openChartGrid`).
    */
   chartGrid?: { readonly slideId: string; readonly id: string };
+  /** By deck: what the hub said about whether it may be changed, ahead of the library (design/32 §4.2). */
+  refused: Readonly<Record<string, Refused>>;
+  /** The draft the hub would not save because it names something that is not this person's to use. */
+  notYours?: Presentation;
 };
 
 /** A hover preview: object `id` on slide `slideId` drawn as `object` (canvasContent.ts). */
@@ -160,7 +166,45 @@ export const useEditor = create<EditorState>(() => ({
   textRange: EMPTY_TEXT_RANGE,
   ui: { ...DEFAULT_EDITOR_UI },
   liveLocked: false,
+  refused: {},
 }));
+
+/** Why nothing in this deck can be changed by whoever is signed in; the live lock is not part of it. */
+export function closedNow(id: string | undefined = useEditor.getState().id): Closed | undefined {
+  return closedTo(useLibrary.getState().data, id, id ? useEditor.getState().refused[id] : undefined);
+}
+
+/** The hub said that this deck is only to be looked at, or is not there: `undefined` takes it back. */
+export function refuseDeck(id: string, why: Closed | undefined): void {
+  const { [id]: was, ...rest } = useEditor.getState().refused;
+  if (!why) {
+    if (was) useEditor.setState({ refused: rest });
+    return;
+  }
+  const at = useLibrary.getState().data.access?.presentations[id];
+  useEditor.setState({ refused: { ...rest, [id]: { why, at } } });
+  // Whatever is open to type in would take words that go nowhere.
+  if (useEditor.getState().id === id) stopInlineEditing();
+}
+
+/** A closed deck says so once, not once for each key. */
+function sayClosed(why: Closed): void {
+  const words = closedToast(why);
+  if (!useToasts.getState().list.some((t) => t.text === words)) toast(words, 'warn');
+}
+
+/**
+ * A save the hub refused because of who may do what: the draft stays where it is, unsaved, and the editor says what can
+ * be done with it. False when it was refused for something else.
+ */
+function refusedSave(e: unknown, draft: Presentation): boolean {
+  if (!(e instanceof ApiFailure) || !hasOwners(useLibrary.getState().data)) return false;
+  if (e.status === 403 && (e.code === 'view_only' || e.code === 'not_owner')) refuseDeck(draft.id, 'view');
+  else if (e.status === 404) refuseDeck(draft.id, 'gone');
+  else if (e.status === 403 && e.code === 'not_yours_to_use') useEditor.setState({ notYours: draft });
+  else return false;
+  return true;
+}
 
 /** Active undo/redo stack for the presentation currently mounted in `useEditor`. */
 let history = new History<Presentation>(200, 800);
@@ -455,7 +499,11 @@ export async function loadPresentation(id: string, fallback?: Presentation): Pro
     openPresentation(p);
   } catch (e) {
     if (wantedPresentationId !== id) return;
-    if (fallback) openPresentation(fallback);
+    // The copy on this computer may be older than what was taken away: the hub's word counts.
+    if (e instanceof ApiFailure && e.status === 404 && hasOwners(useLibrary.getState().data)) {
+      refuseDeck(id, 'gone');
+      useEditor.setState({ loadError: 'It is not shared with you, or it was deleted.' });
+    } else if (fallback) openPresentation(fallback);
     else useEditor.setState({ loadError: errorText(e) });
   }
 }
@@ -583,6 +631,12 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
   if (!s.draft) return;
   const made = fn(s.draft);
   if (made === s.draft) return;
+  // Whatever asked (a menu, a key, a drop): a deck that is only to be looked at stays as it is.
+  const closed = closedNow(s.draft.id);
+  if (closed) {
+    sayClosed(closed);
+    return;
+  }
   // An edited layout takes its slides with it, those others have open too.
   const followed = followLayouts(s.draft, made);
   if (!locksAllow(s.draft, followed, s.slideId, whole || followed !== made)) return;
@@ -611,7 +665,7 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
 
 export function undo(): void {
   const s = useEditor.getState();
-  if (!s.draft) return;
+  if (!s.draft || closedNow(s.draft.id)) return;
   const prev = history.undo(s.draft);
   if (prev) {
     const dirty = isDraftDirty(s.base, prev);
@@ -630,7 +684,7 @@ export function undo(): void {
 
 export function redo(): void {
   const s = useEditor.getState();
-  if (!s.draft) return;
+  if (!s.draft || closedNow(s.draft.id)) return;
   const next = history.redo(s.draft);
   if (next) {
     const dirty = isDraftDirty(s.base, next);
@@ -781,6 +835,8 @@ const MAX_MERGES = 3;
 export async function save(force = false, adopted = false, merges = 0): Promise<boolean> {
   const s = useEditor.getState();
   if (!s.draft || !s.base || s.saving) return false;
+  // Never asked of the hub: the editor shows what can be done with the draft.
+  if (closedNow(s.draft.id)) return false;
   const size = saveSizeCheck(s.draft);
   if (size.refuse) {
     toast(`Could not save: ${size.refuse}`, 'error');
@@ -813,6 +869,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
         saving: false,
         conflict: false,
         mergeConflicts: [],
+        notYours: undefined,
       });
       syncActiveToSessions();
     } else {
@@ -847,6 +904,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
         syncRegistryForSession(parked, parked.id);
       }
     }
+    if (refusedSave(e, s.draft)) return false;
     // The hub's own check of the same rule (a client that did not guard): not a conflict with someone else's save.
     // The draft stays unsaved (dirty), so the unsaved list and the draft journal still hold it.
     if (e instanceof ApiFailure && e.code === 'stand_in_stale') {
@@ -902,6 +960,11 @@ export async function savePresentationById(
   }
   const sess = sessions.get(id);
   if (!sess || sess.saving) return false;
+  const kept = `“${sess.draft.title}” is not yours to change any more. Open it to save your version as a copy.`;
+  if (closedNow(id)) {
+    toast(kept, 'warn', 10_000);
+    return false;
+  }
   const size = saveSizeCheck(sess.draft);
   if (size.refuse) {
     toast(`Could not save “${sess.draft.title}”: ${size.refuse}`, 'error');
@@ -934,6 +997,10 @@ export async function savePresentationById(
   } catch (e) {
     sess.saving = false;
     syncRegistryForSession(sess, id);
+    if (refusedSave(e, sess.draft)) {
+      toast(closedNow(id) ? kept : `Could not save “${sess.draft.title}”: ${errorText(e)}`, 'warn', 10_000);
+      return false;
+    }
     // The hub's own check of the same rule: not a conflict with someone else's save, so no conflict dialog.
     if (e instanceof ApiFailure && e.code === 'stand_in_stale') {
       toast(`Could not save “${sess.draft.title}”: ${FILE_FORM_REFUSAL}`, 'error');
@@ -1036,8 +1103,31 @@ export async function flushDeck(id: string): Promise<void> {
   if (dirty) await savePresentationById(id);
 }
 
+/** The draft of deck `id` is kept somewhere else now (a copy of its own): nothing here is unsaved. */
+export function dropDraft(id: string): void {
+  sessions.delete(id);
+  const s = useEditor.getState();
+  if (s.id === id && s.base) {
+    history = new History<Presentation>(200, 800);
+    useEditor.setState({
+      draft: s.base,
+      dirty: false,
+      conflict: false,
+      mergeConflicts: [],
+      canUndo: false,
+      canRedo: false,
+      notYours: undefined,
+      ...NO_PREVIEW(s),
+    });
+    fixSelection();
+  }
+  syncRegistryForSession(undefined, id);
+}
+
 /** Discard unsaved changes for presentation `id` (active or parked). */
 export async function discardPresentationById(id: string): Promise<void> {
+  // Nothing newer to read: it is shown as it was saved last.
+  if (closedNow(id) === 'gone') return dropDraft(id);
   sessions.delete(id);
   syncRegistryForSession(undefined, id);
   if (useEditor.getState().id === id) {
@@ -1233,5 +1323,7 @@ export function resetEditorSessionsForTests(): void {
     textRange: EMPTY_TEXT_RANGE,
     loadError: undefined,
     ui: { ...DEFAULT_EDITOR_UI },
+    refused: {},
+    notYours: undefined,
   });
 }

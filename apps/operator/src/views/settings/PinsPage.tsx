@@ -1,8 +1,11 @@
 import { api } from '@ordo/client';
 import { useState } from 'react';
 import { Check } from '../../components/fields.tsx';
+import { PageHost } from '../../components/PageHost.tsx';
 import { useLibrary } from '../../state/library.ts';
+import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import { BOOTH_PIN } from './peopleChunk.ts';
 
 /** What the Phones switch says it does (design/28 §9, owner question 5: off by default). */
 export const PHONES_HELP =
@@ -16,6 +19,13 @@ export function pinChangedText(which: 'operatePin' | 'editPin'): string {
   return which === 'operatePin'
     ? 'Operate PIN changed. Sessions that signed in with it, phones included, are signed out.'
     : 'Edit PIN changed. Sessions that signed in with it and every phone are signed out.';
+}
+
+/** The same with accounts on, where the operate PIN is called the booth PIN (design/32 §5). */
+export function pinChangedAccounts(which: 'operatePin' | 'editPin'): string {
+  return which === 'operatePin'
+    ? 'Booth PIN changed. Computers and phones that were opened with it are signed out.'
+    : 'Edit PIN changed. Whoever signed in with it and every phone opened with a PIN are signed out, and links to decks made with a PIN end.';
 }
 
 /** The switch as drawn: the hub's value, or the one being saved. */
@@ -60,7 +70,15 @@ export function PhonesSection() {
   );
 }
 
+/** What each PIN is for once people have accounts. */
+const PIN_IS_FOR = {
+  operatePin: 'Opens Booth to run services, without an account.',
+  editPin:
+    'Still lets someone without an account prepare songs, media and playlists, from anywhere. When everyone who helps has an account, change it and tell nobody.',
+};
+
 export function PinsPage() {
+  const accounts = useSession((s) => !!s.me?.accounts);
   const [which, setWhich] = useState<'operatePin' | 'editPin'>('operatePin');
   const [a, setA] = useState('');
   const [b, setB] = useState('');
@@ -74,7 +92,7 @@ export function PinsPage() {
     setBusy(true);
     try {
       await api('/auth/pins', { method: 'PUT', json: { [which]: a } });
-      toast(pinChangedText(which), 'ok', 8000);
+      toast((accounts ? pinChangedAccounts : pinChangedText)(which), 'ok', 8000);
       setA('');
       setB('');
     } catch (e) {
@@ -92,12 +110,13 @@ export function PinsPage() {
           className={which === 'operatePin' ? 'on' : ''}
           onClick={() => setWhich('operatePin')}
         >
-          Operate PIN
+          {accounts ? 'Booth PIN' : 'Operate PIN'}
         </button>
         <button type="button" className={which === 'editPin' ? 'on' : ''} onClick={() => setWhich('editPin')}>
           Edit PIN
         </button>
       </div>
+      {accounts && <span className="muted small">{PIN_IS_FOR[which]}</span>}
       <input
         type="password"
         inputMode="numeric"
@@ -116,6 +135,7 @@ export function PinsPage() {
       <button type="button" className="primary" disabled={!!problem || busy} onClick={() => void submit()}>
         Change PIN
       </button>
+      {accounts && <PageHost name="booth-pin" chunk={BOOTH_PIN} props={{}} />}
       <PhonesSection />
     </div>
   );

@@ -4,10 +4,14 @@ import { useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { midiTriggerBadge } from '../../components/MidiTriggerPicker.tsx';
 import { filesForKinds, kindsText, mediaAccept } from '../../lib/mediaKinds.ts';
+import { addToSharedMedia } from '../../services/sharedMedia.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
+import { thisApp, useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
 import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/mediaShared.tsx';
+import { useEditor } from './editorStore.ts';
+import { MEDIA_TABS, type MediaTab, mediaTabOf, mediaTabs, namesIn } from './mediaTabs.ts';
 
 /**
  * Why a media item cannot be chosen yet in a picker that needs its size (`needsSize`: 'Replace' and the
@@ -41,6 +45,14 @@ export function MediaPickerDialog(props: {
 }) {
   const media = useLibrary((s) => s.data.media);
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
+  // With accounts: the shared media, this person's own, and what others put into the open deck.
+  const access = useLibrary((s) => s.data.access?.media);
+  const person = useSession((s) => !!(s.me?.person ?? s.offlinePerson));
+  const deck = useEditor((s) => s.draft);
+  const inDeck = useMemo(() => (access ? namesIn(deck) : new Set<string>()), [access, deck]);
+  const tabs = access ? mediaTabs(media, access, thisApp(), person, inDeck) : [];
+  const [chosenTab, setTab] = useState<MediaTab>('shared');
+  const tab = tabs.includes(chosenTab) ? chosenTab : 'shared';
   const [q, setQ] = useState('');
   const [all, setAll] = useState(!props.backgroundsFirst);
   const [kindFilter, setKindFilter] = useState<'all' | 'image' | 'video'>('all');
@@ -52,13 +64,36 @@ export function MediaPickerDialog(props: {
           (!props.kinds || props.kinds.includes(m.kind)) &&
           (!showKindTabs || kindFilter === 'all' || m.kind === kindFilter) &&
           (all || m.isBackground) &&
+          (!access ||
+            (mediaTabOf(access[m.id], thisApp()) === tab && (tab !== 'deck' || inDeck.has(m.id)))) &&
           (!q || m.name.toLowerCase().includes(q.toLowerCase())),
       ),
-    [media, q, all, props.kinds, showKindTabs, kindFilter],
+    [media, q, all, props.kinds, showKindTabs, kindFilter, access, tab, inDeck],
   );
   return (
     <Dialog title={props.title} onClose={props.onClose} width={900}>
       <div className="col">
+        {tabs.length > 1 && (
+          <div
+            className="ed-seg-bar"
+            role="group"
+            aria-label="Whose media"
+            style={{ alignSelf: 'flex-start' }}
+            data-media-tabs
+          >
+            {tabs.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`small${tab === t ? ' on' : ''}`}
+                aria-pressed={tab === t}
+                onClick={() => setTab(t)}
+              >
+                {MEDIA_TABS[t]}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="row wrap">
           <input
             className="grow"
@@ -109,7 +144,10 @@ export function MediaPickerDialog(props: {
                 'warn',
                 8000,
               );
-            if (ok.length) void uploadFiles(ok, { isBackground: !!props.backgroundsFirst });
+            if (!ok.length) return;
+            void uploadFiles(ok, { isBackground: !!props.backgroundsFirst });
+            // Shown where they land: what a person uploads in Decks is theirs, in Booth it is the church's.
+            setTab(thisApp() === 'decks' ? 'mine' : 'shared');
           }}
         />
         <UploadProgress />
@@ -126,7 +164,7 @@ export function MediaPickerDialog(props: {
             const h = tileHash(m);
             const note = svgNote(m);
             const blocked = notChoosable(m, !!props.needsSize);
-            return (
+            const pick = (
               <button
                 key={m.id}
                 type="button"
@@ -179,9 +217,29 @@ export function MediaPickerDialog(props: {
                 </div>
               </button>
             );
+            if (tab !== 'mine' || access?.[m.id]?.can !== 'own') return pick;
+            return (
+              <div key={m.id} className="col" style={{ gap: 4 }}>
+                {pick}
+                <button
+                  type="button"
+                  className="small ghost"
+                  aria-label={`Add ${m.name} to shared media`}
+                  onClick={() => void addToSharedMedia(m)}
+                >
+                  Add to shared media
+                </button>
+              </div>
+            );
           })}
         </div>
-        {!list.length && <span className="muted">No media here yet.</span>}
+        {!list.length && (
+          <span className="muted">
+            {tab === 'mine' && all && !q
+              ? 'Nothing of yours here yet. Pictures you add to your decks appear here.'
+              : 'No media here yet.'}
+          </span>
+        )}
       </div>
     </Dialog>
   );

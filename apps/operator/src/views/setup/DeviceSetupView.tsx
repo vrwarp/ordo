@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Output } from '@ordo/domain';
 import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { useHasOwners } from '../../lib/access.ts';
 import { buildChecklist } from '../../lib/checklist.ts';
 import { planLaunch, popupsAllowed, type ScreenInfo } from '../../lib/screens.ts';
 import { outputWindows, useLaunch } from '../../services/outputs.ts';
@@ -15,6 +16,7 @@ type ScreenPermState = 'unknown' | 'granted' | 'prompt' | 'denied' | 'unsupporte
 
 export function DeviceSetupView() {
   const settings = useLibrary((s) => s.data.settings);
+  const accounts = useHasOwners();
   const outputs = settings.outputs.filter((o) => o.enabled);
   const launch = useLaunch();
   const liveHealth = useLive((s) => s.health);
@@ -163,7 +165,7 @@ export function DeviceSetupView() {
     }
   };
 
-  const checklistSections = buildChecklist(settings, `${location.origin}${location.pathname}`);
+  const checklistSections = buildChecklist(settings, `${location.origin}${location.pathname}`, accounts);
 
   return (
     <SplitPane

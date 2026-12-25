@@ -12,7 +12,12 @@ function keysFor(map: KeyMap, id: string): string {
 }
 
 /** The one-page service runbook generated from the current settings (prd/08, design/15). */
-export function buildChecklist(s: Settings, opUrl: string): ChecklistSection[] {
+export function buildChecklist(
+  s: Settings,
+  opUrl: string,
+  /** The hub has accounts (design/32): the booth computer's PIN, and decks that are not shared with Booth. */
+  accounts = false,
+): ChecklistSection[] {
   const outs = s.outputs.filter((o) => o.enabled);
   const lookName = (id: string) => s.looks.find((l) => l.id === id)?.name ?? id;
   const km = s.keymap;
@@ -24,9 +29,16 @@ export function buildChecklist(s: Settings, opUrl: string): ChecklistSection[] {
         // Q133 (owner's words): pictures of heavy slides are made by an open operator page, never during a service
         'After importing or editing slides, leave ordo open on this computer for a few minutes before the service so it can make pictures.',
         'Turn on the projectors and TVs, then the presentation PC.',
-        `Open Chrome and go to ${opUrl}. Sign in with the operate PIN (tick "Remember this device").`,
+        accounts
+          ? `Open Chrome and go to ${opUrl}. Enter the booth PIN, or sign in with your account.`
+          : `Open Chrome and go to ${opUrl}. Sign in with the operate PIN (tick "Remember this device").`,
         'Check the top bar: Hub dot green.',
         `Pick today's service in the top-left playlist menu (check the date), then press Go live. Wait until Cache shows 100 % (green).`,
+        ...(accounts
+          ? [
+              'If an item says "Not shared with Booth", ask whoever made the deck to share it. Go live leaves it out and starts the rest.',
+            ]
+          : []),
         `Press Launch outputs (${keysFor(km, 'launchOutputs')}). Each window opens on its screen: ${outs
           .map((o) => `${o.name}${o.screen ? ` → ${o.screen.label}` : ''} (${lookName(o.lookId)})`)
           .join('; ')}.`,

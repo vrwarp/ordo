@@ -1,4 +1,11 @@
-import { type ManifestFile, type ResolvedPlaylist, screenFiles } from '@ordo/domain';
+import {
+  type GoLiveInputs,
+  type ManifestFile,
+  type Playlist,
+  type ResolvedPlaylist,
+  screenFiles,
+} from '@ordo/domain';
+import type { LibraryData } from '../lib/libraryData.ts';
 import { PICTURE_MAX_WIDTH } from '@ordo/renderer/picture-contract.ts';
 
 /**
@@ -18,4 +25,24 @@ export function ownCacheFiles(
   r: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
 ): ManifestFile[] {
   return screenFiles(r, PICTURE_MAX_WIDTH);
+}
+
+/**
+ * The playlist as this PC takes it live on a hub with accounts (design/32 §4.4), the same rule as the hub's: a row whose
+ * deck Booth does not have is left out, and the service starts with the rest. This PC cannot tell a deck that is not
+ * shared from one that is deleted, only that it is not in its library. Without accounts nothing is left out, and a
+ * missing presentation refuses the service as before.
+ */
+export function localPlaylist(
+  playlist: Playlist,
+  d: Pick<LibraryData, 'access' | 'presentations'>,
+): Pick<GoLiveInputs, 'playlist' | 'leftOut'> {
+  if (!d.access) return { playlist };
+  const here = new Set(d.presentations.map((p) => p.id));
+  const gone = playlist.items.filter((it) => it.kind === 'presentation' && !here.has(it.presentationId));
+  if (!gone.length) return { playlist };
+  return {
+    playlist: { ...playlist, items: playlist.items.filter((it) => !gone.includes(it)) },
+    leftOut: gone.map((it) => ({ itemId: it.id, why: 'gone' as const })),
+  };
 }

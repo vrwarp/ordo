@@ -1,0 +1,288 @@
+import '../../i18n/accountStrings.ts';
+import { DEMO } from '@ordo/client';
+import type { AuthMeRes } from '@ordo/protocol';
+import { type ReactNode, useEffect, useState } from 'react';
+import { useCoarsePointer } from '../../components/pointer.ts';
+import { DemoPeople } from '../../components/DemoPeople.tsx';
+import { type MessageKey, t } from '../../i18n/index.ts';
+import { type LastPerson, refreshSession, thisApp, useSession } from '../../state/session.ts';
+import { guardedLogout } from '../../state/signOut.ts';
+import { keepChoice, rememberKeep, rememberPlace, WINDOW_HASH } from './arrival.ts';
+import { type PinWords, PinLogin } from './LoginView.tsx';
+import { googleHref, inAppBrowser, signInWith } from './google.ts';
+import { APP_NAME, appUrl, copyText, opens, otherApp } from './links.ts';
+import { safariNotInstalled } from './phoneSignIn.ts';
+import './signin.css';
+
+/** The card of every page here. */
+export function AuthCard(props: { title: string; children: ReactNode; name?: string }) {
+  return (
+    <div className="center">
+      <div className="card auth-card" data-auth={props.name}>
+        <h2>{props.title}</h2>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
+/** Copies something and says so on the button; where the browser does not let it, the text is there to select. */
+export function CopyButton({ text, label = t('acc.copy') }: { text: string; label?: string }) {
+  const [said, setSaid] = useState(false);
+  const [byHand, setByHand] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="small"
+        onClick={() =>
+          void copyText(text).then((ok) => {
+            setSaid(ok);
+            setByHand(!ok);
+          })
+        }
+      >
+        <span aria-live="polite">{said ? t('acc.copied') : label}</span>
+      </button>
+      {byHand && <code className="auth-byhand">{text}</code>}
+    </>
+  );
+}
+
+/** Google refuses the browsers inside other apps: said beside the button, which stays, since this is a guess. */
+export function InAppNote({ link }: { link?: string }) {
+  if (!inAppBrowser()) return null;
+  return (
+    <div className="banner auth-note" data-in-app>
+      <span>{t('acc.inApp')}</span>
+      <CopyButton text={link ?? location.href} label={t('acc.copyLink')} />
+    </div>
+  );
+}
+
+/** "Keep me signed in", as it was chosen before in this tab, or for the sign-in that ended; else off. */
+export function useKeep(): [boolean, (on: boolean) => void] {
+  const ended = useSession((s) => s.ended);
+  const [on, setOn] = useState(() => keepChoice() ?? ended?.keep === true);
+  return [
+    on,
+    (v) => {
+      rememberKeep(v);
+      setOn(v);
+    },
+  ];
+}
+export function KeepTick(props: { on: boolean; set: (on: boolean) => void; phone: boolean }) {
+  // Touch without a mouse: an iPad and its like.
+  const tablet = useCoarsePointer();
+  const device = t(props.phone ? 'acc.device.phone' : tablet ? 'acc.device.tablet' : 'acc.device.computer');
+  return (
+    <div className="auth-keep">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={props.on}
+          aria-describedby="auth-keep-hint"
+          onChange={(e) => props.set(e.target.checked)}
+        />
+        {t('acc.keep', { device })}
+      </label>
+      <p id="auth-keep-hint" className="muted small">
+        {t('acc.keepHint', { device })}
+      </p>
+    </div>
+  );
+}
+
+/** Why it asks again: the sign-in ran out, or was ended elsewhere. */
+export function endedWords(p: LastPerson, now = Date.now()): string {
+  const { name } = p;
+  // A few minutes for a computer whose clock is behind the hub's.
+  if (Date.parse(p.until) > now + 5 * 60_000) return t('acc.endedOther', { name });
+  return t(p.keep === false ? 'acc.ended12' : 'acc.ended90', { name });
+}
+
+export type SignInProps = {
+  phone: boolean;
+  autoFocus?: boolean;
+  /** Over a page that must stay (LoginView.tsx). */
+  over?: boolean;
+  /** Back to the booth computer's PIN. */
+  onBack?: () => void;
+  /** What went wrong before this, in place of why it asks again. */
+  notice?: ReactNode;
+  /** The Google button's words, when not "Continue with Google". */
+  again?: MessageKey;
+};
+
+/**
+ * Signing in on a hub with accounts, away from the booth computer: with Google first, with a PIN below. Whoever is
+ * signed in but may not open this app is told so instead.
+ */
+export function SignIn(p: SignInProps) {
+  const me = useSession((s) => s.me);
+  const ended = useSession((s) => s.ended);
+  // Someone who was here with a PIN types it again; everything else begins with the account.
+  const [pin, setPin] = useState(!!p.over && !ended && !me?.person && !p.notice);
+  useSignedInElsewhere();
+  if (!me) return null;
+  if (me.person && !p.notice && !pin) return <NoAccess me={me} over={!!p.over} onPin={() => setPin(true)} />;
+  if (pin) return <Pin {...p} me={me} onBack={() => setPin(false)} />;
+  return <Main {...p} me={me} ended={ended} onPin={() => setPin(true)} />;
+}
+
+/** Someone who signed in in another window comes back to this one: it asks who they are now. */
+function useSignedInElsewhere(): void {
+  useEffect(() => {
+    const ask = () => {
+      if (!document.hidden) void refreshSession();
+    };
+    window.addEventListener('focus', ask);
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      window.removeEventListener('focus', ask);
+      document.removeEventListener('visibilitychange', ask);
+    };
+  }, []);
+}
+
+function Pin(p: SignInProps & { me: AuthMeRes; onBack: () => void }) {
+  const words: PinWords = {
+    title: t('acc.signInTo', { app: APP_NAME[thisApp()] }),
+    prompt: t(p.me.accounts?.pinHere ? 'acc.pinPrompt' : 'acc.editPinPrompt'),
+    foot: (
+      <button type="button" className="ghost small" data-use-account onClick={p.onBack}>
+        {t('acc.useAccount')}
+      </button>
+    ),
+  };
+  return <PinLogin phone={p.phone} autoFocus={p.autoFocus === true} {...words} />;
+}
+
+function Main(p: SignInProps & { me: AuthMeRes; ended?: LastPerson; onPin: () => void }) {
+  const { me, over, phone } = p;
+  const app = thisApp();
+  const google = !!me.accounts?.google;
+  const pinHere = !!me.accounts?.pinHere;
+  const [keep, setKeep] = useKeep();
+  const boothPin = app === 'booth' && pinHere;
+  return (
+    <AuthCard
+      name="signin"
+      title={p.ended && !p.notice ? t('acc.signInAgain') : t('acc.signInTo', { app: APP_NAME[app] })}
+    >
+      {p.notice ??
+        (p.ended && (
+          <p className="auth-text" data-ended>
+            {endedWords(p.ended)}
+          </p>
+        ))}
+      <InAppNote />
+      {over && boothPin && (
+        <button type="button" className="primary big" onClick={p.onPin} data-pin-here>
+          {t('acc.pinHere')}
+        </button>
+      )}
+      {over && google && <SecondWindow second={boothPin} />}
+      {!over && google && (
+        <>
+          <a
+            className="btn primary big"
+            data-google
+            href={googleHref(signInWith(me, { keep, phone }))}
+            onClick={() => {
+              rememberKeep(keep);
+              rememberPlace();
+            }}
+          >
+            {t(p.again ?? 'acc.google')}
+          </a>
+          <KeepTick on={keep} set={setKeep} phone={phone} />
+        </>
+      )}
+      {!google && (DEMO ? <DemoPeople signedOut /> : <p className="muted auth-text">{t('acc.noGoogle')}</p>)}
+      <div className="auth-foot">
+        {app === 'booth' && !pinHere && <p className="muted small">{t('acc.pinElsewhere')}</p>}
+        {phone && !over && safariNotInstalled() && <p className="muted small">{t('acc.homeScreen')}</p>}
+        {p.onBack ? (
+          <button type="button" className="ghost small" onClick={p.onBack}>
+            {t('acc.back')}
+          </button>
+        ) : (
+          !(over && boothPin) && (
+            <button type="button" className="ghost small" data-use-pin onClick={p.onPin}>
+              {t(pinHere ? 'acc.pin' : 'acc.editPin')}
+            </button>
+          )
+        )}
+      </div>
+    </AuthCard>
+  );
+}
+
+/** The way to Google that leaves this page as it is. */
+function SecondWindow({ second }: { second: boolean }) {
+  return (
+    <>
+      <p className="muted auth-text">{t(thisApp() === 'booth' ? 'acc.overBooth' : 'acc.overDecks')}</p>
+      <a
+        className={second ? 'btn' : 'btn primary big'}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-second-window
+        href={`${location.pathname}${location.search}${WINDOW_HASH}`}
+      >
+        {t('acc.overOpen')}
+      </a>
+      <p className="muted small auth-text">{t('acc.overBack')}</p>
+    </>
+  );
+}
+
+/** Signed in, but this app is not among what the person may open (design/32 §4.1). */
+function NoAccess({ me, over, onPin }: { me: AuthMeRes; over: boolean; onPin: () => void }) {
+  const p = me.person!;
+  const app = thisApp();
+  const other = otherApp();
+  const hasOther = opens(p, other);
+  return (
+    <AuthCard
+      name="no-access"
+      title={hasOther ? t('acc.noAccess', { app: APP_NAME[app] }) : t('acc.noAccessAny')}
+    >
+      <p className="auth-text">
+        {t('acc.signedInAs', { name: p.name })} {t('acc.noAccessAsk')}
+      </p>
+      <Address email={p.email} />
+      {hasOther && (
+        <a
+          className="btn primary big"
+          href={appUrl(other)}
+          target={over ? '_blank' : undefined}
+          rel="noopener"
+        >
+          {t('acc.openApp', { app: APP_NAME[other] })}
+        </a>
+      )}
+      {over && app === 'booth' && me.accounts?.pinHere ? (
+        <button type="button" className="big" onClick={onPin} data-pin-here>
+          {t('acc.pinHere')}
+        </button>
+      ) : (
+        <button type="button" className="big" onClick={() => void guardedLogout()}>
+          {t('acc.signOut')}
+        </button>
+      )}
+    </AuthCard>
+  );
+}
+
+/** The exact address, to tell an admin. */
+export function Address({ email }: { email: string }) {
+  return (
+    <div className="auth-address">
+      <b>{email}</b>
+      <CopyButton text={email} />
+    </div>
+  );
+}

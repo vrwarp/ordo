@@ -1952,3 +1952,50 @@ describe('what the cases above are for (the recorded mutations are run against t
     expect(vi).toBeDefined();
   });
 });
+
+// ---- decks of people (design/32) ----
+
+describe('a deck this page may only look at', () => {
+  const two = () => {
+    const [a, b] = [heavy('s1'), heavy('s2')];
+    const w = world({ presentations: [deck('p1', [a]), deck('p2', [b])] });
+    w.know('p1', a);
+    w.know('p2', b);
+    return w;
+  };
+  const access = (can: 'view' | 'edit') => ({
+    data: {
+      ...useLibrary.getState().data,
+      access: { presentations: { p1: { can }, p2: { can: 'edit' as const } }, folders: {}, media: {} },
+    },
+  });
+
+  it('gets no picture made here, and holds up no other', async () => {
+    const w = two();
+    w.library(access('view'));
+    await w.begin();
+    expect(w.allJobs()).toHaveLength(1);
+    w.made();
+    await w.advance(10 * 60_000);
+    expect(new Set(w.puts().map((c) => c.path.split('/')[2]))).toEqual(new Set(['p2']));
+    expect(useBake.getState().hold).toBeUndefined();
+    await w.service.refresh('p1');
+    expect(slideEntry('p1', 's1'), 'not said to be on its way').toBeUndefined();
+  });
+
+  it('a refusal the library did not tell yet is asked once, not again and again', async () => {
+    const w = two();
+    w.library(access('edit'));
+    w.rules.push({
+      test: (c) => c.path.startsWith('/presentations/p1/'),
+      reply: () => {
+        throw new ApiFailure(404, 'not_found', 'not here');
+      },
+    });
+    await w.begin();
+    w.made();
+    await w.advance(60 * 60_000);
+    expect(w.calls.filter((c) => c.path.startsWith('/presentations/p1/'))).toHaveLength(1);
+    expect(new Set(w.puts().map((c) => c.path.split('/')[2]))).toEqual(new Set(['p2']));
+  });
+});

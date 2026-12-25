@@ -1001,6 +1001,47 @@ table.list th {
   background: var(--bg4);
   color: var(--fg);
 }
+.folder-acts {
+  display: contents;
+}
+/* A folder on a hub with accounts: its name in two lines (all of it once open) and its owner over the whole row. What
+   can be done with it is under them for the open folder, and for one whose buttons are reached with Tab; its menu has the
+   same. */
+.side .link.owned {
+  flex-wrap: wrap;
+  position: relative;
+}
+.side .link.owned > .grow {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.link.owned .folder-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.link.owned .folder-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.link.owned.active .folder-name {
+  display: block;
+}
+.link.owned .folder-acts button {
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+.link.owned:not(.active):not(:focus-within) .folder-acts {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
 .vlist {
   overflow: auto;
   position: relative;

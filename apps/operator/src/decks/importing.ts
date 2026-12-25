@@ -2,11 +2,9 @@ import { create } from 'zustand';
 import { sortFiles } from '../lib/fileDrop.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
 import { toast } from '../state/toasts.ts';
+import { goWhereItLands } from './homeStore.ts';
 
 type Drop = { documents: File[]; decks: File[]; folderId?: string };
-
-/** The folder Home shows: new decks and imports go there. It stays open while the person is in a deck. */
-export const useFolder = create<{ id?: string }>(() => ({}));
 
 /** Files on their way into the library, for `ImportHost`, which shows them on whatever page is open. */
 export const useImporting = create<{ on: boolean; waiting: Drop[]; slot: HTMLElement | null }>(() => ({
@@ -32,5 +30,6 @@ export function importFiles(files: readonly File[], folderId?: string): void {
       8000,
     );
   if (!documents.length && !decks.length) return;
+  goWhereItLands(folderId);
   useImporting.setState((s) => ({ on: true, waiting: [...s.waiting, { documents, decks, folderId }] }));
 }

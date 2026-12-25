@@ -214,9 +214,11 @@ export const FILE_FORM_INSERT_REASON = 'This detailed slide is kept whole: add a
 /** Why the insert entries are disabled now (shown as their reason), or undefined. */
 export function insertBlocked(at: {
   readOnly: boolean;
+  /** Why, when it is not the live service. */
+  why?: string;
   slide: Pick<Slide, 'prerender'> | undefined;
 }): string | undefined {
-  if (at.readOnly) return 'Editing is locked while this presentation is live';
+  if (at.readOnly) return at.why ?? 'Editing is locked while this presentation is live';
   if (!at.slide) return 'Choose a slide first';
   if (at.slide.prerender?.file) return FILE_FORM_INSERT_REASON;
   return undefined;

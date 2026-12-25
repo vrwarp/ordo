@@ -22,17 +22,20 @@ import {
 } from './pages.ts';
 import { controller, startController, testMode } from './services/controller.ts';
 import { syncFonts } from './services/fonts.ts';
+import { installIdleLock, resumeLock, useLock } from './services/lock.ts';
 import { thumbs } from './services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from './services/update.ts';
 import { shouldBypassBeforeUnload } from './state/draftJournal.ts';
-import { checkStartupDraftRecovery, mayPromptRecovery, type RecoveryGate } from './state/draftRecovery.ts';
 import { useLibrary } from './state/library.ts';
 import { useLive } from './state/live.ts';
+import { mayPromptRecovery, offerDraftRecovery, type RecoveryGate } from './state/recoveryGate.ts';
 import { capOf, HUB_UNREACHABLE, refreshSession, roleNow, useSession } from './state/session.ts';
 import { hasAnyPendingWork } from './state/unsaved.ts';
 import { navigate, useRoute } from './useRoute.ts';
-import { LoginView } from './views/auth/LoginView.tsx';
 import { LibraryView } from './views/library/LibraryView.tsx';
+import { useArrival } from './views/auth/arrival.ts';
+import { ArrivalOver, ArrivalPage } from './views/auth/ArrivalHost.tsx';
+import { SignInAgain } from './views/LockCover.tsx';
 import { RegularFrame } from './views/RegularFrame.tsx';
 
 /*
@@ -42,6 +45,15 @@ import { RegularFrame } from './views/RegularFrame.tsx';
  */
 
 export function App() {
+  return (
+    <>
+      <AppPage />
+      <ArrivalOver />
+    </>
+  );
+}
+
+function AppPage() {
   // The layout class, once, from the device's capability profile (never the session's: lib/layout.ts).
   const layout = useLayout(deviceProfile('operate'), useRoute().name);
   // A compact device that is not a phone (an iPad leaving a narrow Split View) turns regular: load the regular
@@ -52,6 +64,7 @@ export function App() {
   }, [layout]);
   const session = useSession();
   const updateFailed = useUpdate((u) => u.phase === 'failed');
+  const arrival = useArrival((s) => !!s.now);
   useEffect(() => {
     if (!updateFailed) void refreshSession();
   }, [updateFailed]);
@@ -61,8 +74,15 @@ export function App() {
     return () => clearInterval(t);
   }, [session.status]);
 
+  // The booth computer was locked, and the hub has not heard of it yet: signed out, whatever the session says.
+  const locking = useLock((s) => s.locking);
+  useEffect(resumeLock, []);
+
   // A stale tab that could not update: no hub connection is started, so the reload loop stops here.
   if (updateFailed) return <UpdateFailedScreen />;
+  // A sign-in link, an invitation or the way back from Google (design/32 §3) comes before the shell mounts; over one
+  // that runs already it is a layer of its own (ArrivalOver).
+  if (arrival && !controller()) return <ArrivalPage />;
   // The waits before the shell: the compact layout in its own words (design/28 §2.12), the regular as before.
   const compact = layout === 'compact';
   const connecting = (
@@ -90,14 +110,14 @@ export function App() {
   // The first-run setup comes from the registry (B2 Q99.a); while it loads, the session wait's words stay.
   if (session.me?.setupRequired)
     return <PageHost name="hubSetup" chunk={PAGES.hubSetup} props={{}} loading={connecting} />;
-  const role = roleNow(session);
+  const role = locking ? null : roleNow(session);
   if (role !== 'operate' && role !== 'edit') {
     // The session ended under a running operator (review item 5): keep the shell, its output windows and
     // the core mounted (the outputs stay on the hub) and sign in over it.
     const running = controller()?.role;
     // The same element tree as a signed-in session (OperateGate, then Shell): the Shell stays mounted.
     if (running) return <OperateGate role={running} layout={layout} signedOut />;
-    return <LoginView />;
+    return <SignInAgain autoFocus />;
   }
   return <OperateGate role={role} layout={layout} />;
 }
@@ -206,6 +226,10 @@ function Shell({
     // The venue PC too: the service files downloaded for offline use live in the Cache API.
     if (!signedOut) void requestPersistentStorage();
   }, [signedOut]);
+  // A booth computer locks itself after a time, if one is set (services/lock.ts).
+  const lockAfter = useSession((s) => s.me?.boothComputer?.lockAfterMin ?? 0);
+  const idleLock = lockAfter > 0 && !signedOut;
+  useEffect(() => (idleLock ? installIdleLock() : undefined), [idleLock]);
   // What the venue runs, for the "Live now" chip and the editor lock (GET /live/summary, either PIN).
   useEffect(
     () => (profile === 'edit' && role && !signedOut ? watchVenueLive(role) : undefined),
@@ -281,7 +305,7 @@ function Shell({
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the gate reads the stores when it is asked
   useEffect(() => {
-    if (canPromptRecovery) void checkStartupDraftRecovery(role, () => mayPromptRecovery(gate()));
+    if (canPromptRecovery) void offerDraftRecovery(role, () => mayPromptRecovery(gate()));
   }, [canPromptRecovery, role]);
   const decision = pageFor(route, { role, profile, layout, restricted });
   // The compact layout's frame and views (src/pages.ts PAGES.compact): loaded only on the compact layout, so the

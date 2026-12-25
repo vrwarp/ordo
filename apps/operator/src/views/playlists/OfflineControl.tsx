@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { controller } from '../../services/controller.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { missingKey } from '../../state/playlistCheck.ts';
 
 const mb = (b: number) => `${(b / 1024 ** 2).toFixed(b >= 100 * 1024 ** 2 ? 0 : 1)} MB`;
 
@@ -14,11 +16,20 @@ export function OfflineControl(props: { playlistId: string; rev: number }) {
   const entry = useLive((s) => s.offline[playlistId]);
   const check = useLive((s) => s.offlineChecks[playlistId]);
   const hubConnected = useLive((s) => s.hubConnected);
-  // Re-check when the playlist changes (an added song brings new files) and after a download.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rev and the entry state trigger a fresh check
+  // On a hub with accounts: the decks Booth does not have, which this PC would leave out.
+  const leftOut = useLibrary((s) =>
+    s.data.access
+      ? missingKey(
+          s.data.playlists.find((p) => p.id === playlistId),
+          s.data.presentations,
+        )
+      : '',
+  );
+  // Re-check when the playlist changes (an added song brings new files), after a download and when a deck comes or goes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rev, the entry state and the decks trigger a fresh check
   useEffect(() => {
     controller()?.offlineCheck(playlistId);
-  }, [playlistId, rev, entry?.state]);
+  }, [playlistId, rev, entry?.state, leftOut]);
 
   const downloading = entry?.state === 'downloading';
   let status: string;

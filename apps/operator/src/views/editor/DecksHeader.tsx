@@ -23,6 +23,7 @@ import {
   ungroupSelection,
 } from './actions.ts';
 import { CommentsButton } from './CommentsPanel.tsx';
+import type { Closed } from './deckAccess.ts';
 import { layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
 import { change, redo, selectObjects, undo, useEditor } from './editorStore.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
@@ -124,8 +125,9 @@ export type DecksHeaderProps = {
   p: Presentation;
   slide: Slide | undefined;
   obj: SlideObject | undefined;
-  /** The whole deck is locked (the live service). */
+  /** Nothing in the deck can be changed: the live service has it, or it is `closed` to this person. */
   deckLocked: boolean;
+  closed: Closed | undefined;
   /** The open slide cannot be changed: the deck is locked, or someone else has the slide. */
   readOnly: boolean;
   saveWord: string;
@@ -220,7 +222,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         LINE,
         { label: 'Rename', disabled: deckLocked, onSelect: () => title.current?.select() },
-        { label: 'Version history', onSelect: h.onHistory },
+        { label: 'Version history', disabled: !!h.closed, onSelect: h.onHistory },
         { label: 'Deck settings', onSelect: () => h.onDrawer('presentation') },
       ],
     },
@@ -507,7 +509,7 @@ export function DecksHeader(h: DecksHeaderProps) {
               aria-label={h.saveWord}
               disabled={!h.canSave}
               onClick={h.onSave}
-              title="Every change is saved by itself"
+              title={h.closed ? undefined : 'Every change is saved by itself'}
             >
               {h.saveWord === 'Saved' && <Icon name="check" size={14} />}
               {h.saveWord}
@@ -522,6 +524,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           className="gs-round"
           aria-label="History"
           title="Version history"
+          disabled={!!h.closed}
           onClick={h.onHistory}
         >
           <Icon name="history" size={20} />

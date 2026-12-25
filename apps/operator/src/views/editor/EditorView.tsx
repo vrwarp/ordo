@@ -14,7 +14,7 @@ import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.
 import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
 import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
-import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
+import { useClosed, useDeckLocks, useDeckSaving, useStillThere } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { useLive } from '../../state/live.ts';
 import { useCoarsePointer, useMedia } from '../../components/pointer.ts';
@@ -77,6 +77,7 @@ import { addVideo, newVideo, replaceVideo } from './mediaOps.ts';
 import {
   adoptJobSaves,
   change,
+  closedNow,
   currentObject,
   discardPresentationById,
   enterPresentation,
@@ -113,6 +114,9 @@ import { SlideCanvas } from './SlideCanvas.tsx';
 import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
 import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
+import { ClosedBar, NotYoursBar } from './ClosedBar.tsx';
+import { closedToast, closedWords } from './deckAccess.ts';
+import { copyAndOpen } from './deckCopy.ts';
 import { deckKey } from './deckKeys.ts';
 import { deckTheme } from './deckTheme.ts';
 import type { DeckTool } from './DecksHeader.tsx';
@@ -267,6 +271,8 @@ export function EditorView({
   const themes = useLibrary((s) => s.data.themes);
   const allLooks = useLibrary((s) => s.data.settings.looks);
   const locked = useLockedIds();
+  // Only to be looked at by whoever is signed in, or taken away while it is open (design/32 §4.2).
+  const closed = useClosed(id);
   const media = useMediaLookup();
   const { tab, drawerOpen, stageLens, keepLoop, songMode, deckMode, notesDockOpen, zoom } = ed.ui;
   const [bgPick, setBgPick] = useState(false);
@@ -325,11 +331,12 @@ export function EditorView({
   // The newest revision found saved by someone else (not only by the hub's PowerPoint jobs): the banner's.
   const [otherRev, setOtherRev] = useState(0);
   const libRev = libP?.rev ?? 0;
-  const baseRev = ed.base?.rev ?? 0;
+  const baseRev = (ed.id === id && ed.base?.rev) || 0;
   // A revision saved only by a PowerPoint job (version 2 of an import, reference pictures, the text repair)
   // is taken over, unsaved edits kept, instead of being announced as someone else's.
   useEffect(() => {
-    if (!libRev || !baseRev || libRev <= baseRev || ed.saving) return;
+    // A deck only looked at just follows (useDeckSaving); its history is not this person's to read.
+    if (!libRev || !baseRev || libRev <= baseRev || ed.saving || closed) return;
     let gone = false;
     void adoptJobSaves().then(
       (r) => {
@@ -342,7 +349,7 @@ export function EditorView({
     return () => {
       gone = true;
     };
-  }, [libRev, baseRev, ed.saving]);
+  }, [libRev, baseRev, ed.saving, closed]);
   const presentRef = useRef<((fromHere: boolean) => void) | undefined>(undefined);
   presentRef.current = app.present
     ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
@@ -383,8 +390,9 @@ export function EditorView({
     () => (p ? p.sections.some((sec) => sec.slides.some((sl) => Boolean(sl.notes?.trim()))) : false),
     [p],
   );
-  /** The whole deck is locked (the live service). */
-  const deckLocked = locked.has(id);
+  useStillThere(id, ed.id === id && !!ed.draft);
+  /** Nothing in the whole deck can be changed: the live service has it, or it is closed to this person. */
+  const deckLocked = !!closed || locked.has(id);
   // Someone else edits the open slide (design/31 W4), or their last words are still on the way: it is only looked at.
   const lockState = useLocks();
   const slideHeld =
@@ -416,6 +424,15 @@ export function EditorView({
   const [deckTool, setDeckTool] = useState<DeckTool | undefined>();
   const [finderDrop, setFinderDrop] = useState<readonly File[]>();
   // The lock as it is now, for what finishes later (a pasted picture's upload).
+  // What was open to change the deck goes with the right to: it would take work that goes nowhere.
+  useEffect(() => {
+    if (!closed) return;
+    setDeckTool((t) => (t === 'shortcuts' ? t : undefined));
+    setImagePick(false);
+    setVideoPick(false);
+    setBgPick(false);
+    setRevisions(false);
+  }, [closed]);
   const readOnlyNow = useRef(readOnly);
   readOnlyNow.current = readOnly;
   // Track I (design-editor-tools §4.5): the lock as it is now, for the writes that run later (lockedWrite.ts).
@@ -982,7 +999,8 @@ export function EditorView({
     const slides = [...documents, ...decks];
     const { slidesFrom } = app;
     if (readOnlyNow.current) {
-      toast('This deck is locked, so nothing can be added to it now.', 'warn');
+      const why = closedNow(id);
+      toast(why ? closedToast(why) : 'This deck is locked, so nothing can be added to it now.', 'warn');
       return;
     }
     if (other.length)
@@ -1022,30 +1040,47 @@ export function EditorView({
   const onBackToLibraryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (!ed.dirty || !p) return;
-    // Decks saves by itself: leaving saves what is left (useDeckSaving).
-    if (app.decks) return;
+    // Decks saves by itself: leaving saves what is left (useDeckSaving), unless this person may not save any more.
+    if (app.decks && !closed) return;
     e.preventDefault();
     void (async () => {
-      const choice = await choiceDialog<'save' | 'discard' | 'keep' | 'cancel'>({
+      const choice = await choiceDialog<'save' | 'discard' | 'keep' | 'cancel' | 'copy'>({
         title: 'Unsaved changes',
-        text: readOnly
-          ? `“${p.title}” is in the live playlist and cannot be saved until End service. Keep your draft or discard changes?`
-          : `Save changes to “${p.title}” before returning to the library?`,
+        text: closed
+          ? closedWords(closed, true, app.decks)
+          : readOnly
+            ? `“${p.title}” is in the live playlist and cannot be saved until End service. Keep your draft or discard changes?`
+            : `Save changes to “${p.title}” before returning to the library?`,
         cancelValue: 'cancel',
-        choices: readOnly
+        choices: closed
           ? [
               { value: 'cancel', label: 'Cancel' },
               { value: 'discard', label: 'Discard', tone: 'danger' },
-              { value: 'keep', label: 'Keep draft', tone: 'primary', autoFocus: true },
+              {
+                value: 'copy',
+                label: app.decks ? 'Save as your own copy' : 'Save as a copy',
+                tone: 'primary',
+                autoFocus: true,
+              },
             ]
-          : [
-              { value: 'cancel', label: 'Cancel' },
-              { value: 'discard', label: 'Discard', tone: 'danger' },
-              { value: 'keep', label: 'Keep draft' },
-              { value: 'save', label: 'Save', tone: 'primary', autoFocus: true },
-            ],
+          : readOnly
+            ? [
+                { value: 'cancel', label: 'Cancel' },
+                { value: 'discard', label: 'Discard', tone: 'danger' },
+                { value: 'keep', label: 'Keep draft', tone: 'primary', autoFocus: true },
+              ]
+            : [
+                { value: 'cancel', label: 'Cancel' },
+                { value: 'discard', label: 'Discard', tone: 'danger' },
+                { value: 'keep', label: 'Keep draft' },
+                { value: 'save', label: 'Save', tone: 'primary', autoFocus: true },
+              ],
       });
       if (choice === 'cancel') return;
+      if (choice === 'copy') {
+        await copyAndOpen(p, true);
+        return;
+      }
       if (choice === 'save') {
         if (await save()) navigate({ name: 'library', tab: 'presentations' });
         return;
@@ -1062,22 +1097,40 @@ export function EditorView({
   if (ed.loadError && ed.id !== id)
     return (
       <div className="center">
-        <div className="banner red">Could not open the presentation: {ed.loadError}</div>
+        <div className="col" style={{ gap: 12, alignItems: 'center' }}>
+          <div className="banner red">
+            Could not open {ed.refused[id] ? 'the deck' : 'the presentation'}: {ed.loadError}
+          </div>
+          {ed.refused[id] && (
+            <a className="btn" href="#/library">
+              {app.decks ? 'Back to decks' : 'Back to the library'}
+            </a>
+          )}
+        </div>
       </div>
     );
   if (!p) return <div className="center muted">Loading…</div>;
   const theme = app.decks ? deckTheme(themeOf(p, themes), p, slide) : themeOf(p, themes);
-  const saveWord = ed.saving
-    ? 'Saving…'
-    : ed.dirty
-      ? app.decks
-        ? hubConnected
-          ? 'Saving…'
-          : 'Offline: not saved yet'
-        : 'Save'
-      : 'Saved';
+  const saveWord = closed
+    ? ed.dirty
+      ? 'Not saved'
+      : closed === 'gone'
+        ? 'Not available'
+        : 'View only'
+    : ed.saving
+      ? 'Saving…'
+      : ed.dirty && ed.notYours === ed.draft
+        ? 'Not saved'
+        : ed.dirty
+          ? app.decks
+            ? hubConnected
+              ? 'Saving…'
+              : 'Offline: not saved yet'
+            : 'Save'
+          : 'Saved';
   const changedElsewhere =
     !app.decks &&
+    !closed &&
     !!libP &&
     !!ed.base &&
     libP.rev > ed.base.rev &&
@@ -1094,11 +1147,12 @@ export function EditorView({
     addToSlide(slide.id, o);
   };
   // Track I (design-editor-tools §2.5): every insert of the registry's entries.
-  const insertWhy = insertBlocked({ readOnly, slide });
+  const insertWhy = insertBlocked({ readOnly, slide, why: closed && closedToast(closed) });
   const insertWhyNow = () =>
     insertBlocked({
       readOnly: readOnlyNow.current || useEditor.getState().liveLocked,
       slide: currentSlide(),
+      why: closed && closedToast(closed),
     });
   const insertObjects = (objs: SlideObject[], opts?: { edit?: boolean }) => {
     const sl = currentSlide();
@@ -1239,6 +1293,20 @@ export function EditorView({
   const plainDecks = app.decks && !coarse;
   const showGrid = plainDecks && grid && !layout;
   const stageLookId = shownLooks.find((l) => l.kind === 'stage')?.id;
+
+  /** Why the deck cannot be changed, over the slide, the lyric script or the notes. */
+  const lockedBar = (margin: number | string, live: boolean) =>
+    closed ? (
+      <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={margin} />
+    ) : live ? (
+      <div className="banner" style={{ margin }} data-locked-banner>
+        {profile === 'edit'
+          ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
+          : 'This presentation is in the live playlist. Editing is locked until End service.'}
+      </div>
+    ) : ed.notYours && ed.dirty && !ed.saving ? (
+      <NotYoursBar p={p} margin={margin} />
+    ) : null;
 
   const page = (
     <div
@@ -1417,7 +1485,7 @@ export function EditorView({
                   { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
                   ...(app.downloads?.(p.id) ?? []),
                   { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
-                  { label: 'History', onSelect: () => setRevisions(true) },
+                  ...(closed ? [] : [{ label: 'History', onSelect: () => setRevisions(true) }]),
                 ]}
               />
             </>
@@ -1426,7 +1494,7 @@ export function EditorView({
               <button type="button" onClick={() => setFinding((v) => !v)} title="Find and replace (Ctrl+F)">
                 Find…
               </button>
-              <button type="button" onClick={() => setRevisions(true)}>
+              <button type="button" disabled={!!closed} onClick={() => setRevisions(true)}>
                 History
               </button>
             </>
@@ -1443,6 +1511,7 @@ export function EditorView({
           slide={slide}
           obj={obj}
           deckLocked={deckLocked}
+          closed={closed}
           readOnly={readOnly}
           saveWord={saveWord}
           canSave={!deckLocked && ed.dirty && !ed.saving}
@@ -1522,6 +1591,7 @@ export function EditorView({
               className="small ghost ed-rev-btn"
               aria-label="History"
               title="Open visual revision history"
+              disabled={!!closed}
               onClick={() => setRevisions(true)}
             >
               {`Version ${ed.base?.rev ?? p.rev}`}
@@ -1817,13 +1887,7 @@ export function EditorView({
             onSwitchToCanvas={() => setSongMode('canvas')}
             banners={
               <>
-                {readOnly && (
-                  <div className="banner" style={{ margin: '8px 16px 0' }} data-locked-banner>
-                    {profile === 'edit'
-                      ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-                      : 'This presentation is in the live playlist. Editing is locked until End service.'}
-                  </div>
-                )}
+                {lockedBar('8px 16px 0', readOnly)}
                 {changedElsewhere && (
                   <div className="banner blue row" style={{ margin: '8px 16px 0' }}>
                     <span className="grow">
@@ -1856,13 +1920,7 @@ export function EditorView({
               onSwitchToCanvas={() => setDeckMode('canvas')}
               banners={
                 <>
-                  {deckLocked && (
-                    <div className="banner" style={{ margin: '8px 16px 0' }} data-locked-banner>
-                      {profile === 'edit'
-                        ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-                        : 'This presentation is in the live playlist. Editing is locked until End service.'}
-                    </div>
-                  )}
+                  {lockedBar('8px 16px 0', deckLocked)}
                   {changedElsewhere && (
                     <div className="banner blue row" style={{ margin: '8px 16px 0' }}>
                       <span className="grow">
@@ -1910,13 +1968,7 @@ export function EditorView({
               <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />
             )}
             <LockBar slideId={slide?.id} />
-            {deckLocked && (
-              <div className="banner" style={{ margin: 8 }} data-locked-banner>
-                {profile === 'edit'
-                  ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-                  : 'This presentation is in the live playlist. Editing is locked until End service.'}
-              </div>
-            )}
+            {lockedBar(8, deckLocked)}
             {loopDeck && !keepLoop && (
               <LoopDeckBanner
                 readOnly={readOnly}

@@ -1,6 +1,14 @@
 import { useState } from 'react';
-import { type BannerGroup, bannerTitle, degradedKey, summarizeDegraded } from '../../lib/degraded.ts';
+import {
+  type BannerGroup,
+  bannerTitle,
+  degradedKey,
+  leftOutTitle,
+  summarizeDegraded,
+} from '../../lib/degraded.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { usePlaylistChecks } from '../../state/playlistCheck.ts';
 
 /**
  * The cue rows by what their slides show (`degradedKind`): only a quarantined slide is empty; a slide whose
@@ -14,6 +22,16 @@ const groups: { kind: BannerGroup; after?: string }[] = [
   { kind: 'other' },
 ];
 
+/** Beside each other where there is room, and never so tall that the slides below lose theirs: more are scrolled to. */
+const LEFT_OUT = { maxHeight: 124, overflowY: 'auto' } as const;
+const LEFT_OUT_LIST = {
+  margin: '2px 0 4px',
+  paddingLeft: 18,
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
+  columnGap: 28,
+} as const;
+
 /**
  * Shows what the hub quarantined when the service went live (design/25): a playlist taken from a cached copy
  * because the library did not answer, slides replaced by empty ones because their data was invalid, and
@@ -25,10 +43,12 @@ export function DegradedBanner() {
   const resolved = useLive((s) => s.state.resolved);
   const cues = useLive((s) => s.state.cues);
   const key = degradedKey(resolved);
+  const why = usePlaylistChecks((s) => (resolved?.playlist ? s[resolved.playlist.id] : undefined));
+  const stored = useLibrary((s) => s.data.playlists.find((p) => p.id === resolved?.playlist?.id));
   const [dismissed, setDismissed] = useState('');
   if (!key || dismissed === key) return null;
-  const sum = summarizeDegraded(resolved, cues);
-  if (!sum.service.length && !sum.cues.length) return null;
+  const sum = summarizeDegraded(resolved, cues, undefined, stored, why?.decks);
+  if (!sum.service.length && !sum.cues.length && !sum.leftOut) return null;
   return (
     <div
       className="banner"
@@ -41,6 +61,18 @@ export function DegradedBanner() {
             <b>Live with a warning:</b> {r}
           </div>
         ))}
+        {sum.leftOut && (
+          <div data-degraded-left-out>
+            <b>{leftOutTitle(sum.leftOutCount ?? sum.leftOut.length)}</b>
+            <div style={LEFT_OUT}>
+              <ul style={LEFT_OUT_LIST}>
+                {sum.leftOut.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
         {groups.map((g) => {
           const rows = sum.cues.filter((c) => c.group === g.kind);
           if (!rows.length) return null;

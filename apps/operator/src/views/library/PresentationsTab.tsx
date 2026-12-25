@@ -10,19 +10,34 @@ import { SlidePreviewRoll, slidePreviewRollHeight } from '../../components/Slide
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLivePlaylistId, useLockedIds } from '../../hooks.ts';
+import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage, mayOwn } from '../../lib/access.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
-import { PAGES, useChunk } from '../../pages.ts';
+import { chunk, PAGES, useChunk } from '../../pages.ts';
 import { NewSongHost, warmNewSong } from './NewSongHost.tsx';
+import { OwnerLine, OwnerTag } from './OwnerTag.tsx';
+
+/**
+ * What Booth does with others' decks and folders, loaded on a hub with accounts only: when the list opens, so that it is
+ * there before the first click.
+ */
+const BOOTH_ACTIONS = chunk('./boothActions.ts', () => import('./boothActions.ts'));
+type BoothActions = Awaited<ReturnType<typeof BOOTH_ACTIONS.load>>;
+async function asBooth(act: (a: BoothActions) => Promise<boolean>): Promise<boolean> {
+  const a = await BOOTH_ACTIONS.load().catch(() => undefined);
+  if (a) return act(a);
+  toast('Part of ordo could not be loaded from the hub. Check the connection, then try again.', 'error');
+  return false;
+}
 
 export function explainSaveError(e: unknown): string {
   if (e instanceof ApiFailure && e.status === 423)
     return 'It is used by the live playlist and locked until End service.';
-  if (e instanceof ApiFailure && e.status === 409)
+  if (e instanceof ApiFailure && e.status === 409 && (e.code === 'conflict' || e.code.startsWith('http_')))
     return 'Someone else changed it meanwhile. Reload and try again.';
   return errorText(e);
 }
@@ -69,6 +84,8 @@ export async function createPresentation(kind: PresentationKind, folderId?: stri
   }
 }
 
+const CLOSED_FOLDER = 'Booth can use the decks in this folder, but not add to it.';
+
 function FolderSide(props: {
   folders: Folder[];
   tags: string[];
@@ -76,6 +93,9 @@ function FolderSide(props: {
   setTag: (t?: string) => void;
 }) {
   const folderId = useUi((s) => s.libraryFolderId);
+  const lib = useLibrary((s) => s.data);
+  // With accounts a row also says whose folder it is, and takes the width for its words (styles.css `.link.owned`).
+  const owned = hasOwners(lib) ? ' owned' : '';
   const [name, setName] = useState('');
   const addFolder = async () => {
     if (!name.trim()) return;
@@ -117,6 +137,10 @@ function FolderSide(props: {
       toast(errorText(e), 'error');
     }
   };
+  const leave = async (f: Folder) => {
+    if ((await asBooth((a) => a.removeFolderFromBooth(f))) && folderId === f.id)
+      setUi({ libraryFolderId: undefined });
+  };
   return (
     <div className="side col" style={{ gap: 4 }}>
       <h4>Folders</h4>
@@ -132,54 +156,92 @@ function FolderSide(props: {
       >
         Archived
       </span>
-      {props.folders.map((f) => (
-        <span
-          key={f.id}
-          className={`link ${folderId === f.id ? 'active' : ''}`}
-          onClick={() => setUi({ libraryFolderId: f.id })}
-          onContextMenu={(e) => {
-            openContextMenu(
-              e,
-              [
-                { label: 'Open folder', onSelect: () => setUi({ libraryFolderId: f.id }) },
-                { label: 'Rename folder…', onSelect: () => void rename(f) },
-                { kind: 'separator' },
-                { label: 'Delete folder…', danger: true, onSelect: () => void del(f) },
-              ],
-              { ariaLabel: `Folder ${f.name} actions` },
-            );
-          }}
-        >
-          <span className="grow ellipsis row" style={{ gap: 6, alignItems: 'center' }}>
-            <Icon name="folder" size={13} />
-            <span className="ellipsis">{f.name}</span>
+      {props.folders.map((f) => {
+        const access = accessTo(lib, 'folders', f.id);
+        const may = {
+          rename: mayEdit(access),
+          del: mayOwn(access),
+          leave: mayLeaveBooth(access) && !!access.owner,
+        };
+        return (
+          <span
+            key={f.id}
+            className={`link ${folderId === f.id ? 'active' : ''}${owned}`}
+            title={owned ? f.name : undefined}
+            onClick={() => setUi({ libraryFolderId: f.id })}
+            onContextMenu={(e) => {
+              openContextMenu(
+                e,
+                [
+                  { label: 'Open folder', onSelect: () => setUi({ libraryFolderId: f.id }) },
+                  ...(may.rename ? [{ label: 'Rename folder…', onSelect: () => void rename(f) }] : []),
+                  ...(may.leave ? [{ label: 'Remove from Booth…', onSelect: () => void leave(f) }] : []),
+                  ...(may.del
+                    ? [
+                        { kind: 'separator' as const },
+                        { label: 'Delete folder…', danger: true, onSelect: () => void del(f) },
+                      ]
+                    : []),
+                ],
+                { ariaLabel: `Folder ${f.name} actions` },
+              );
+            }}
+          >
+            <span className="grow ellipsis row" style={{ gap: 6, alignItems: 'center' }}>
+              <Icon name="folder" size={13} />
+              <span className="col" style={{ gap: 0, minWidth: 0 }}>
+                <span className="ellipsis folder-name">{f.name}</span>
+                <OwnerLine access={access} />
+              </span>
+            </span>
+            <span className="folder-acts">
+              {may.rename && (
+                <button
+                  type="button"
+                  className="ghost small"
+                  aria-label={`Rename ${f.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void rename(f);
+                  }}
+                >
+                  <Icon name="edit" size={12} />
+                  <span className="touch-label">Rename</span>
+                </button>
+              )}
+              {may.leave && (
+                <button
+                  type="button"
+                  className="ghost small"
+                  aria-label={`Remove ${f.name} from Booth`}
+                  title="Remove from Booth"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void leave(f);
+                  }}
+                >
+                  <Icon name="close" size={12} />
+                  <span className="touch-label">Remove from Booth</span>
+                </button>
+              )}
+              {may.del && (
+                <button
+                  type="button"
+                  className="ghost small"
+                  aria-label={`Delete ${f.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void del(f);
+                  }}
+                >
+                  <Icon name="trash" size={12} />
+                  <span className="touch-label">Delete</span>
+                </button>
+              )}
+            </span>
           </span>
-          <button
-            type="button"
-            className="ghost small"
-            aria-label={`Rename ${f.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              void rename(f);
-            }}
-          >
-            <Icon name="edit" size={12} />
-            <span className="touch-label">Rename</span>
-          </button>
-          <button
-            type="button"
-            className="ghost small"
-            aria-label={`Delete ${f.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              void del(f);
-            }}
-          >
-            <Icon name="trash" size={12} />
-            <span className="touch-label">Delete</span>
-          </button>
-        </span>
-      ))}
+        );
+      })}
       <div className="row" style={{ marginTop: 6 }}>
         <input
           className="grow"
@@ -236,10 +298,33 @@ export function PresentationsTab() {
     return folderId === null ? list.filter((p) => p.archived) : list;
   }, [docs, folderId, byId]);
   const folders = lib.folders;
+  const accounts = hasOwners(lib);
+  useChunk(BOOTH_ACTIONS, accounts);
 
   const unsavedItems = useUnsaved((s) => s.items);
   const setArchived = (p: Presentation, archived: boolean) => void savePresentation({ ...p, archived });
-  const move = (p: Presentation, fid: string) => void savePresentation({ ...p, folderId: fid || undefined });
+  const may = (p: Presentation) => {
+    const a = accessTo(lib, 'presentations', p.id);
+    return {
+      a,
+      edit: mayEdit(a),
+      manage: mayManage(a),
+      del: mayOwn(a),
+      leave: mayLeaveBooth(a, p.kind === 'song'),
+    };
+  };
+  const leaveBooth = (p: Presentation) => asBooth((a) => a.removeDeckFromBooth(p, locked.has(p.id)));
+  // Without accounts a move changes nothing for anyone, and is not asked about.
+  const agreed = async (p: Presentation, fid: string) => !accounts || asBooth((a) => a.moveAgreed(p, fid));
+  const move = async (p: Presentation, fid: string) => {
+    if ((p.folderId ?? '') === fid || !(await agreed(p, fid))) return;
+    const now = useLibrary.getState().data.presentations.find((x) => x.id === p.id) ?? p;
+    await savePresentation({ ...now, folderId: fid || undefined });
+  };
+  /** The folders a deck may go into: those Booth may change, and the one it is in. */
+  const foldersFor = (p: Presentation) =>
+    folders.filter((f) => f.id === p.folderId || mayEdit(accessTo(lib, 'folders', f.id)));
+  const closedFolder = !!folderId && !mayEdit(accessTo(lib, 'folders', folderId));
   const del = async (p: Presentation) => {
     const dirtyEntry = useUnsaved.getState().items[`pres:${p.id}`];
     if (
@@ -319,6 +404,8 @@ export function PresentationsTab() {
         <button
           type="button"
           className="primary small"
+          disabled={closedFolder}
+          title={closedFolder ? CLOSED_FOLDER : undefined}
           aria-busy={newSong && newSongStatus.status === 'loading' ? true : undefined}
           onPointerEnter={() => warmNewSong()}
           onFocus={() => warmNewSong()}
@@ -333,6 +420,8 @@ export function PresentationsTab() {
         <button
           type="button"
           className="small"
+          disabled={closedFolder}
+          title={closedFolder ? CLOSED_FOLDER : undefined}
           onClick={() => void createPresentation('slides', folderId ?? undefined)}
         >
           New slides
@@ -340,6 +429,8 @@ export function PresentationsTab() {
         <button
           type="button"
           className="small"
+          disabled={closedFolder}
+          title={closedFolder ? CLOSED_FOLDER : undefined}
           onClick={() => void createPresentation('loop', folderId ?? undefined)}
         >
           New announcement loop
@@ -355,19 +446,23 @@ export function PresentationsTab() {
         onRowContextMenu={(e, p) => {
           setSelectedId(p.id);
           const isLocked = locked.has(p.id);
+          const { edit, manage, del: mayDel, leave } = may(p);
           const isExpanded = expandedId === p.id;
           const editablePlaylists = lib.playlists.filter((pl) => pl.id !== livePlaylistId);
           openContextMenu(
             e,
             [
-              { label: 'Edit presentation', onSelect: () => navigate({ name: 'edit', id: p.id }) },
+              {
+                label: edit ? 'Edit presentation' : 'View presentation',
+                onSelect: () => navigate({ name: 'edit', id: p.id }),
+              },
               {
                 label: isExpanded ? 'Collapse slide preview' : 'Preview slides',
                 onSelect: () => setExpandedId(isExpanded ? null : p.id),
               },
               { label: 'Duplicate', onSelect: () => void duplicatePresentation(p) },
               { kind: 'separator' },
-              ...(folders.length > 0
+              ...(manage && folders.length > 0
                 ? [
                     {
                       kind: 'submenu' as const,
@@ -378,13 +473,13 @@ export function PresentationsTab() {
                           label: 'No folder',
                           checked: !p.folderId,
                           disabled: isLocked,
-                          onSelect: () => move(p, ''),
+                          onSelect: () => void move(p, ''),
                         },
-                        ...folders.map((f) => ({
+                        ...foldersFor(p).map((f) => ({
                           label: f.name,
                           checked: p.folderId === f.id,
                           disabled: isLocked,
-                          onSelect: () => move(p, f.id),
+                          onSelect: () => void move(p, f.id),
                         })),
                       ],
                     },
@@ -402,18 +497,35 @@ export function PresentationsTab() {
                     },
                   ]
                 : []),
-              {
-                label: p.archived ? 'Unarchive' : 'Archive',
-                disabled: isLocked,
-                onSelect: () => setArchived(p, !p.archived),
-              },
-              { kind: 'separator' },
-              {
-                label: 'Delete…',
-                danger: true,
-                disabled: isLocked,
-                onSelect: () => void del(p),
-              },
+              ...(manage
+                ? [
+                    {
+                      label: p.archived ? 'Unarchive' : 'Archive',
+                      disabled: isLocked,
+                      onSelect: () => setArchived(p, !p.archived),
+                    },
+                  ]
+                : []),
+              ...(leave || mayDel ? [{ kind: 'separator' as const }] : []),
+              ...(leave
+                ? [
+                    {
+                      label: 'Remove from Booth…',
+                      danger: !mayDel,
+                      onSelect: () => void leaveBooth(p),
+                    },
+                  ]
+                : []),
+              ...(mayDel
+                ? [
+                    {
+                      label: 'Delete…',
+                      danger: true,
+                      disabled: isLocked,
+                      onSelect: () => void del(p),
+                    },
+                  ]
+                : []),
             ],
             { ariaLabel: `${p.title} actions` },
           );
@@ -421,6 +533,7 @@ export function PresentationsTab() {
         onRowDoubleClick={(p) => navigate({ name: 'edit', id: p.id })}
         render={(p) => {
           const isExpanded = expandedId === p.id;
+          const { a, edit, manage, del: mayDel, leave } = may(p);
           return (
             <>
               <div className="row" style={{ alignItems: 'center', gap: 7, width: '100%', minHeight: 34 }}>
@@ -442,10 +555,13 @@ export function PresentationsTab() {
                 <div
                   className="col grow"
                   style={{ gap: 0, cursor: 'pointer', minWidth: 0 }}
-                  title="Click to inspect, double-click to edit"
+                  title={
+                    edit ? 'Click to inspect, double-click to edit' : 'Click to inspect, double-click to view'
+                  }
                 >
                   <span className="ellipsis row" style={{ gap: 5, alignItems: 'center' }}>
                     <b className="ellipsis">{p.title}</b>
+                    <OwnerTag access={a} />
                     {Boolean(unsavedItems[`pres:${p.id}`]) && <span className="tag amber">unsaved</span>}
                     {locked.has(p.id) && <span className="tag red">live · locked</span>}
                     {p.archived && <span className="tag">archived</span>}
@@ -464,32 +580,48 @@ export function PresentationsTab() {
                 </div>
                 <span className="row row-hover-actions" style={{ gap: 3, flexShrink: 0 }}>
                   <a className="btn small" href={`#/edit/${p.id}`} onClick={(e) => e.stopPropagation()}>
-                    <Icon name="edit" size={11} />
-                    Edit
+                    <Icon name={edit ? 'edit' : 'eye'} size={11} />
+                    {edit ? 'Edit' : 'View'}
                   </a>
-                  <button
-                    type="button"
-                    className="small ghost"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setArchived(p, !p.archived);
-                    }}
-                  >
-                    {p.archived ? 'Unarchive' : 'Archive'}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost icon-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void del(p);
-                    }}
-                    title="Delete"
-                    aria-label="Delete"
-                  >
-                    <Icon name="trash" size={12} />
-                    <span className="touch-label">Delete</span>
-                  </button>
+                  {manage && (
+                    <button
+                      type="button"
+                      className="small ghost"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setArchived(p, !p.archived);
+                      }}
+                    >
+                      {p.archived ? 'Unarchive' : 'Archive'}
+                    </button>
+                  )}
+                  {leave && !mayDel && (
+                    <button
+                      type="button"
+                      className="small ghost"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void leaveBooth(p);
+                      }}
+                    >
+                      Remove from Booth
+                    </button>
+                  )}
+                  {mayDel && (
+                    <button
+                      type="button"
+                      className="ghost icon-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void del(p);
+                      }}
+                      title="Delete"
+                      aria-label="Delete"
+                    >
+                      <Icon name="trash" size={12} />
+                      <span className="touch-label">Delete</span>
+                    </button>
+                  )}
                 </span>
               </div>
               {isExpanded && (
@@ -523,7 +655,7 @@ export function PresentationsTab() {
                       Close preview
                     </button>
                     <a className="btn small primary" href={`#/edit/${p.id}`}>
-                      <Icon name="edit" size={11} />
+                      <Icon name={edit ? 'edit' : 'eye'} size={11} />
                       Open in Editor
                     </a>
                   </div>
@@ -536,92 +668,125 @@ export function PresentationsTab() {
     </div>
   );
 
-  const inspectorPane = selectedPres ? (
-    <div className="pl-pane pl-pane-alt">
-      <div className="pl-pane-head">
-        <span className="prop-section-title ellipsis grow" style={{ margin: 0 }}>
-          Presentation Inspector
-        </span>
-        <a className="btn small primary" href={`#/edit/${selectedPres.id}`}>
-          <Icon name="edit" size={11} />
-          Edit
-        </a>
-      </div>
-      <div className="pl-pane-scroll">
-        <div className="prop-section">
-          <div className="prop-section-title">Slide Preview</div>
-          <SlidePreviewRoll p={selectedPres} compact />
+  const sel = selectedPres && may(selectedPres);
+  const inspectorPane =
+    selectedPres && sel ? (
+      <div className="pl-pane pl-pane-alt">
+        <div className="pl-pane-head">
+          <span className="prop-section-title ellipsis grow" style={{ margin: 0 }}>
+            Presentation Inspector
+          </span>
+          <a className="btn small primary" href={`#/edit/${selectedPres.id}`}>
+            <Icon name={sel.edit ? 'edit' : 'eye'} size={11} />
+            {sel.edit ? 'Edit' : 'View'}
+          </a>
         </div>
-        <div className="prop-section">
-          <div className="prop-section-title">Metadata</div>
-          <PropertyRow label="Type">
-            <span className="tag">
-              {selectedPres.kind === 'song'
-                ? 'Song'
-                : selectedPres.kind === 'loop'
-                  ? 'Announcement loop'
-                  : 'Slides'}
-            </span>
-          </PropertyRow>
-          {folders.length > 0 && (
-            <PropertyRow label="Folder">
-              <Select
-                ariaLabel="Folder"
-                value={selectedPres.folderId ?? ''}
-                disabled={locked.has(selectedPres.id)}
-                options={[
-                  { value: '', label: 'No folder' },
-                  ...folders.map((f) => ({ value: f.id, label: f.name })),
-                ]}
-                onChange={(fid) => move(selectedPres, fid)}
-              />
+        <div className="pl-pane-scroll">
+          <div className="prop-section">
+            <div className="prop-section-title">Slide Preview</div>
+            <SlidePreviewRoll p={selectedPres} compact />
+          </div>
+          <div className="prop-section">
+            <div className="prop-section-title">Metadata</div>
+            <PropertyRow label="Type">
+              <span className="tag">
+                {selectedPres.kind === 'song'
+                  ? 'Song'
+                  : selectedPres.kind === 'loop'
+                    ? 'Announcement loop'
+                    : 'Slides'}
+              </span>
             </PropertyRow>
-          )}
-          {selectedPres.meta.author && (
-            <PropertyRow label="Author">
-              <span className="small">{selectedPres.meta.author}</span>
+            {sel.a.owner && (
+              <PropertyRow label="Owner">
+                <span className="small ellipsis" title={sel.a.owner.name}>
+                  {sel.a.owner.name || 'Someone'}
+                  {sel.a.mine ? ' (you)' : ''}
+                </span>
+              </PropertyRow>
+            )}
+            {!sel.edit && (
+              <PropertyRow label="In Booth">
+                <span className="small">Can view: use it, but not change it</span>
+              </PropertyRow>
+            )}
+            {sel.manage && folders.length > 0 && (
+              <PropertyRow label="Folder">
+                <Select
+                  ariaLabel="Folder"
+                  value={selectedPres.folderId ?? ''}
+                  disabled={locked.has(selectedPres.id)}
+                  options={[
+                    { value: '', label: 'No folder' },
+                    ...foldersFor(selectedPres).map((f) => ({ value: f.id, label: f.name })),
+                  ]}
+                  onChange={(fid) => void move(selectedPres, fid)}
+                />
+              </PropertyRow>
+            )}
+            {selectedPres.meta.author && (
+              <PropertyRow label="Author">
+                <span className="small">{selectedPres.meta.author}</span>
+              </PropertyRow>
+            )}
+            {selectedPres.meta.ccli && (
+              <PropertyRow label="CCLI">
+                <span className="small mono">{selectedPres.meta.ccli}</span>
+              </PropertyRow>
+            )}
+            <PropertyRow label="Sections">
+              <span className="small">{selectedPres.sections.length}</span>
             </PropertyRow>
-          )}
-          {selectedPres.meta.ccli && (
-            <PropertyRow label="CCLI">
-              <span className="small mono">{selectedPres.meta.ccli}</span>
-            </PropertyRow>
-          )}
-          <PropertyRow label="Sections">
-            <span className="small">{selectedPres.sections.length}</span>
-          </PropertyRow>
-        </div>
-        <div className="prop-section">
-          <div className="row wrap" style={{ gap: 6 }}>
-            <button type="button" className="small" onClick={() => void duplicatePresentation(selectedPres)}>
-              <Icon name="copy" size={12} />
-              Duplicate
-            </button>
-            <button
-              type="button"
-              className="small"
-              disabled={locked.has(selectedPres.id)}
-              onClick={() => setArchived(selectedPres, !selectedPres.archived)}
-            >
-              {selectedPres.archived ? 'Unarchive' : 'Archive'}
-            </button>
-            <span className="spacer" />
-            <button
-              type="button"
-              className="danger small"
-              disabled={locked.has(selectedPres.id)}
-              onClick={() => void del(selectedPres)}
-            >
-              <Icon name="trash" size={12} />
-              Delete
-            </button>
+          </div>
+          <div className="prop-section">
+            <div className="row wrap" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="small"
+                onClick={() => void duplicatePresentation(selectedPres)}
+              >
+                <Icon name="copy" size={12} />
+                Duplicate
+              </button>
+              {sel.manage && (
+                <button
+                  type="button"
+                  className="small"
+                  disabled={locked.has(selectedPres.id)}
+                  onClick={() => setArchived(selectedPres, !selectedPres.archived)}
+                >
+                  {selectedPres.archived ? 'Unarchive' : 'Archive'}
+                </button>
+              )}
+              {sel.leave && (
+                <button
+                  type="button"
+                  className="small"
+                  data-remove-from-booth
+                  onClick={() => void leaveBooth(selectedPres)}
+                >
+                  Remove from Booth
+                </button>
+              )}
+              <span className="spacer" />
+              {sel.del && (
+                <button
+                  type="button"
+                  className="danger small"
+                  disabled={locked.has(selectedPres.id)}
+                  onClick={() => void del(selectedPres)}
+                >
+                  <Icon name="trash" size={12} />
+                  Delete
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  ) : (
-    <div className="pl-pane pl-pane-alt center muted small">Select a presentation to preview.</div>
-  );
+    ) : (
+      <div className="pl-pane pl-pane-alt center muted small">Select a presentation to preview.</div>
+    );
 
   return (
     <>

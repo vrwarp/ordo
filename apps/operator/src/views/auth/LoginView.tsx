@@ -1,19 +1,32 @@
-import { api, ApiFailure } from '@ordo/client';
-import { type AuthPinReq, type AuthPinRes, ROUTES } from '@ordo/protocol';
-import { useState } from 'react';
+import { api, ApiFailure, DEMO } from '@ordo/client';
+import {
+  ACCOUNT_ROUTES,
+  type AuthPinReq,
+  type AuthPinRes,
+  type MeBoothComputer,
+  ROUTES,
+} from '@ordo/protocol';
+import { type ReactNode, useState } from 'react';
+import { useDemoWho } from '../../components/DemoPeople.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { PageHost } from '../../components/PageHost.tsx';
 import { t } from '../../i18n/index.ts';
 import { thisIsPhone, useCurrentLayout } from '../../lib/layout.ts';
 import {
   hubGrants,
   readResignFlag,
   refreshSession,
+  thisApp,
   useSession,
   writeResignFlag,
 } from '../../state/session.ts';
+import { errorText } from '../../state/toasts.ts';
+import { SIGN_IN } from './chunks.ts';
 import { phoneSignIn, safariNotInstalled, signInError } from './phoneSignIn.ts';
 
 /**
+ * The sign-in. On a hub with accounts (design/32 §3) the booth computer opens with its PIN, and everywhere else a person
+ * signs in with Google (SignIn.tsx, a chunk of its own). On a hub without, and for "Use a PIN":
  * PIN login with a large keypad and "remember this device" (prd/09). `autoFocus` is off when the card sits
  * beside a running service (design/15 "Session expiry"): a focused PIN field would take the GO key. A phone
  * gets its own form (design/28 §2.2 "Sign-in"); every other device today's, nothing autofocused on the compact
@@ -22,8 +35,11 @@ import { phoneSignIn, safariNotInstalled, signInError } from './phoneSignIn.ts';
 export function LoginView({
   autoFocus = true,
   phone = thisIsPhone(),
+  over = false,
 }: {
   autoFocus?: boolean;
+  /** It lies over a page that must stay as it is: a running service or show, unsaved work. */
+  over?: boolean;
   /**
    * This device is a phone (design/28 §3.2: from the screen, so Request Desktop Website still is one). The
    * default is the page's one decision (lib/layout.ts thisIsPhone), so the sign-in and the page agree: an iPad
@@ -32,11 +48,115 @@ export function LoginView({
   phone?: boolean;
 } = {}) {
   const compact = useCurrentLayout() === 'compact';
+  const me = useSession((s) => s.me);
+  const [own, setOwn] = useState(false);
+  const focus = autoFocus && !compact;
+  if (me?.accounts) {
+    const booth = thisApp() === 'booth' ? me.boothComputer : undefined;
+    if (booth && !own)
+      return (
+        <BoothComputerLogin booth={booth} autoFocus={focus} phone={phone} onAccount={() => setOwn(true)} />
+      );
+    return (
+      <PageHost
+        name="signin"
+        chunk={SIGN_IN}
+        props={{ autoFocus: focus, phone, over, ...(booth ? { onBack: () => setOwn(false) } : {}) }}
+      />
+    );
+  }
   if (phone) return <PhoneLoginView />;
-  return <RegularLoginView autoFocus={autoFocus && !compact} />;
+  return <RegularLoginView autoFocus={focus} />;
 }
 
-function RegularLoginView({ autoFocus }: { autoFocus: boolean }) {
+/** The booth computer (design/32 §5): the keypad under its name, or one button where the PIN is switched off. */
+function BoothComputerLogin(props: {
+  booth: MeBoothComputer;
+  autoFocus: boolean;
+  phone: boolean;
+  onAccount: () => void;
+}) {
+  const { booth } = props;
+  const [err, setErr] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const account = (
+    <>
+      {DEMO && booth.pin && <DemoPin />}
+      <button type="button" className="ghost small" data-use-account onClick={props.onAccount}>
+        Sign in with your account
+      </button>
+    </>
+  );
+  if (booth.pin)
+    return (
+      <PinLogin
+        autoFocus={props.autoFocus}
+        phone={props.phone}
+        title={booth.name}
+        prompt="Enter the booth PIN"
+        foot={account}
+      />
+    );
+  const open = async () => {
+    setBusy(true);
+    setErr(undefined);
+    try {
+      await api(ACCOUNT_ROUTES.booth, { method: 'POST', json: props.phone ? { cap: 'light' } : {} });
+      await refreshSession();
+    } catch (e) {
+      setErr(errorText(e));
+      // An admin may have switched the PIN on again meanwhile: the page asks what this computer is now.
+      void refreshSession();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="center">
+      <div className="card col" style={CARD} data-booth-open>
+        <h2 style={NAME}>{booth.name}</h2>
+        <button type="button" className="primary big" disabled={busy} onClick={() => void open()}>
+          {busy ? 'Opening…' : 'Open Booth'}
+        </button>
+        {err && (
+          <div className="banner red" role="alert">
+            {err}
+          </div>
+        )}
+        {account}
+      </div>
+    </div>
+  );
+}
+
+/** The demo's PIN is no secret: whoever tried "Lock now" there must get in again. */
+function DemoPin() {
+  const pin = useDemoWho()?.pin;
+  return pin ? (
+    <span className="muted small" data-demo-pin>
+      The PIN of this demo is {pin}
+    </span>
+  ) : null;
+}
+
+const CARD = { alignItems: 'center', gap: 14, padding: 28 } as const;
+/** A name someone typed: as wide as the keypad, over as many lines as it needs. */
+const NAME = { maxWidth: 260, margin: 0, textAlign: 'center', overflowWrap: 'anywhere' } as const;
+
+/** What the keypad says when it is not the whole sign-in: a hub with accounts names its PINs, and leads elsewhere too. */
+export type PinWords = { title?: string; prompt?: string; foot?: ReactNode };
+
+/** The keypad of this device: a phone's own, or the regular one. */
+export function PinLogin({ phone, autoFocus, ...words }: PinWords & { phone: boolean; autoFocus: boolean }) {
+  return phone ? <PhoneLoginView {...words} /> : <RegularLoginView {...words} autoFocus={autoFocus} />;
+}
+
+function RegularLoginView({
+  autoFocus,
+  title,
+  prompt = 'Enter the operate or edit PIN',
+  foot,
+}: PinWords & { autoFocus: boolean }) {
   const [pin, setPin] = useState('');
   const [remember, setRemember] = useState(true);
   const [err, setErr] = useState<string>();
@@ -70,8 +190,8 @@ function RegularLoginView({ autoFocus }: { autoFocus: boolean }) {
           void submit();
         }}
       >
-        <h2>ordo</h2>
-        <span className="muted">Enter the operate or edit PIN</span>
+        <h2 style={title ? NAME : undefined}>{title ?? 'ordo'}</h2>
+        <span className="muted">{prompt}</span>
         <input
           className="pin"
           type="password"
@@ -87,6 +207,7 @@ function RegularLoginView({ autoFocus }: { autoFocus: boolean }) {
           Remember this device (12 hours)
         </label>
         {err && <div className="banner red">{err}</div>}
+        {foot}
       </form>
     </div>
   );
@@ -128,7 +249,7 @@ const NOTE = { maxWidth: 260, margin: 0, textAlign: 'center' } as const;
  * home-screen note, nothing focused on open, and a lockout's end in the phone's own time. After the one
  * sign-out of a pre-upgrade session it says why (state/session.ts).
  */
-function PhoneLoginView() {
+function PhoneLoginView({ title, prompt = t('signin.prompt'), foot }: PinWords) {
   const me = useSession((s) => s.me);
   const [pin, setPin] = useState('');
   const [err, setErr] = useState<string>();
@@ -162,7 +283,7 @@ function PhoneLoginView() {
           void submit();
         }}
       >
-        <h2>ordo</h2>
+        <h2 style={title ? NAME : undefined}>{title ?? 'ordo'}</h2>
         <span className="muted" data-signin-host>
           {t('signin.host', { host })}
         </span>
@@ -171,13 +292,13 @@ function PhoneLoginView() {
             {t('signin.reSignIn')}
           </div>
         )}
-        <span className="muted">{t('signin.prompt')}</span>
+        <span className="muted">{prompt}</span>
         <input
           className="pin"
           type="password"
           inputMode="numeric"
           autoComplete="current-password"
-          aria-label={t('signin.prompt')}
+          aria-label={prompt}
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
         />
@@ -195,6 +316,7 @@ function PhoneLoginView() {
             {t('signin.homeScreen')}
           </p>
         )}
+        {foot}
       </form>
     </div>
   );

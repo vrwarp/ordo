@@ -8,6 +8,7 @@ import { PlaylistPicker } from '../../components/PlaylistPicker.tsx';
 import { PlaylistReadinessStrip } from '../../components/PlaylistReadinessStrip.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
+import { deckLink } from '../../lib/access.ts';
 import { moveItem } from '../../lib/arrangement.ts';
 import { itemNumbers, itemSubtitle, itemTitle, KIND_ICON } from '../../lib/playlistItems.ts';
 import { duplicatePlaylistPayload, nextSundayIso } from '../../lib/playlists.ts';
@@ -22,6 +23,7 @@ import { useUnsaved } from '../../state/unsaved.ts';
 import { requestScrollToPlaylistItem, setUi, useUi } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
 import { AddItemsPanel } from '../playlists/AddItemsPanel.tsx';
+import { RefusedItems } from '../playlists/MissingDecks.tsx';
 import { OfflineControl } from '../playlists/OfflineControl.tsx';
 import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
 
@@ -153,11 +155,12 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
           label: 'Scroll to item',
           onSelect: () => requestScrollToPlaylistItem(i),
         },
-        ...(it.kind === 'presentation'
+        ...(it.kind === 'presentation' && deckLink(lib, it.presentationId)
           ? [
               { kind: 'separator' as const },
               {
-                label: 'Edit presentation…',
+                label:
+                  deckLink(lib, it.presentationId) === 'edit' ? 'Edit presentation…' : 'View presentation…',
                 onSelect: () => navigate({ name: 'edit', id: it.presentationId }),
               },
             ]
@@ -253,11 +256,13 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
               </div>
             )}
           </div>
+          {storedBase && <RefusedItems playlist={storedBase} />}
           <PlaylistReadinessStrip
             playlist={op.playlist}
             presentations={lib.presentations}
             media={lib.media}
             unsavedItems={unsavedItems}
+            missing={op.missing}
             compact
             offlineSlot={
               !demoWithoutHub() ? (

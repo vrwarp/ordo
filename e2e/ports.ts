@@ -123,6 +123,12 @@ export const PORT_TABLE = {
   decks: { offset: 83, count: 1, spec: 'decks.spec.ts', what: 'hub' },
   'decks-files': { offset: 88, count: 1, spec: 'decks-files.spec.ts', what: 'hub' },
   'decks-editing': { offset: 84, count: 1, spec: 'decks-editing.spec.ts', what: 'hub' },
+  accounts: {
+    offset: 89,
+    count: 2,
+    spec: 'accounts.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
   'pages-demo': {
     offset: 85,
     count: 1,

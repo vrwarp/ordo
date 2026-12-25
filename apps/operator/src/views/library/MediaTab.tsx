@@ -11,6 +11,7 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLockedIds } from '../../hooks.ts';
+import { accessTo, isShared, mayEdit, mayOwn } from '../../lib/access.ts';
 import {
   isPresentationPicture,
   mediaInUseText,
@@ -18,6 +19,7 @@ import {
   presentationsUsing,
 } from '../../lib/mediaUse.ts';
 import { useSearch } from '../../services/search.ts';
+import { addToSharedMedia } from '../../services/sharedMedia.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
 import { canTrimMedia, formatTrimMs } from '../../lib/mediaTrim.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
@@ -55,6 +57,11 @@ export function MediaTab() {
 
   const byId = useMemo(() => new Map(lib.media.map((m) => [m.id, m])), [lib.media]);
   const docs = useSearch(q, { kind: 'media' });
+  // What is kept with someone's deck is here only to draw that deck. One's own shows, to add it to the shared media.
+  const may = (m: Media) => {
+    const a = accessTo(lib, 'media', m.id);
+    return { edit: mayEdit(a), del: mayOwn(a), add: !!a.held && !!a.mine };
+  };
   const list = useMemo(
     () =>
       docs
@@ -62,11 +69,12 @@ export function MediaTab() {
         .filter(
           (m) =>
             m &&
+            (isShared(lib, m.id) || lib.access?.media[m.id]?.mine) &&
             (!kind || m.kind === kind) &&
             (!bgOnly || m.isBackground) &&
             (showPictures || !isPresentationPicture(m)),
         ),
-    [docs, kind, bgOnly, showPictures, byId],
+    [docs, kind, bgOnly, showPictures, byId, lib],
   );
 
   const selected = list.find((m) => m.id === selectedId) ?? list[0];
@@ -95,7 +103,8 @@ export function MediaTab() {
       try {
         await remove(used);
       } catch (e) {
-        if (!(e instanceof ApiFailure && e.code === 'media_in_use')) throw e;
+        // `more`: a deck that is not shown to this person needs it, and then the hub refuses however often it is confirmed.
+        if (!(e instanceof ApiFailure && e.code === 'media_in_use') || e.details?.more) throw e;
         if (!(await confirmDialog('Delete media', `${e.message} Delete it anyway?`, 'Delete', true))) return;
         await remove(true);
       }
@@ -123,6 +132,7 @@ export function MediaTab() {
 
   const openMediaMenu = (e: React.MouseEvent, m: Media) => {
     setSelectedId(m.id);
+    const { edit, del: mayDel, add } = may(m);
     openContextMenu(
       e,
       [
@@ -135,8 +145,9 @@ export function MediaTab() {
               },
             ]
           : []),
-        { kind: 'separator' },
-        ...(m.kind !== 'audio'
+        ...(add ? [{ label: 'Add to shared media…', onSelect: () => void addToSharedMedia(m) }] : []),
+        ...(edit ? [{ kind: 'separator' as const }] : []),
+        ...(edit && m.kind !== 'audio'
           ? [
               {
                 label: 'Show in background picker',
@@ -145,7 +156,7 @@ export function MediaTab() {
               },
             ]
           : []),
-        ...(m.kind !== 'image'
+        ...(edit && m.kind !== 'image'
           ? [
               {
                 label: 'Loop playback',
@@ -154,7 +165,7 @@ export function MediaTab() {
               },
             ]
           : []),
-        ...(m.state === 'failed'
+        ...(edit && m.state === 'failed'
           ? [
               { kind: 'separator' as const },
               {
@@ -166,8 +177,9 @@ export function MediaTab() {
               },
             ]
           : []),
-        { kind: 'separator' },
-        { label: 'Delete…', danger: true, onSelect: () => void del(m) },
+        ...(mayDel
+          ? [{ kind: 'separator' as const }, { label: 'Delete…', danger: true, onSelect: () => void del(m) }]
+          : []),
       ],
       { ariaLabel: `${m.name} media actions` },
     );
@@ -303,6 +315,7 @@ export function MediaTab() {
                   >
                     {!still && <Icon name={m.kind === 'audio' ? 'audio' : 'video'} size={22} />}
                     <div className="media-tile-badges">
+                      {may(m).add && <span className="tag">yours</span>}
                       {m.state !== 'ready' && stateTag(m)}
                       {m.isBackground && (
                         <span className="tag" style={{ background: 'rgba(0,0,0,0.65)', color: '#fff' }}>
@@ -377,6 +390,7 @@ export function MediaTab() {
                 <span className="col grow" style={{ gap: 1, minWidth: 0 }}>
                   <span className="row" style={{ gap: 6, alignItems: 'center' }}>
                     <b className="ellipsis">{m.name}</b>
+                    {may(m).add && <span className="tag">yours</span>}
                     {m.state !== 'ready' && stateTag(m)}
                     {m.isBackground && <span className="tag">BG</span>}
                   </span>
@@ -407,208 +421,229 @@ export function MediaTab() {
     </div>
   );
 
-  const inspectorPane = selected ? (
-    <div className="pl-pane pl-pane-alt">
-      <div className="pl-pane-head">
-        <span className="prop-section-title" style={{ margin: 0 }}>
-          Media Inspector
-        </span>
-        <span className="spacer" />
-        <button type="button" className="small" onClick={() => setPreviewing(selected)}>
-          <Icon name="eye" size={12} />
-          Preview
-        </button>
-      </div>
-      <div className="pl-pane-scroll">
-        <div style={{ padding: 8, borderBottom: '1px solid var(--line)', background: 'var(--bg)' }}>
-          <div
-            className="media-tile-thumb"
-            style={{
-              borderRadius: 3,
-              border: '1px solid var(--line)',
-              cursor: 'pointer',
-              ...(tileHash(selected)
-                ? { backgroundImage: `url(${fileUrl(tileHash(selected)!)})` }
-                : undefined),
-            }}
-            onClick={() => setPreviewing(selected)}
-          >
-            {!tileHash(selected) && <Icon name={selected.kind === 'audio' ? 'audio' : 'video'} size={24} />}
-          </div>
-          <div className="col" style={{ gap: 2, marginTop: 6 }}>
-            <b className="ellipsis" style={{ fontSize: 12.5 }}>
-              {selected.name}
-            </b>
-            <span className="muted" style={{ fontSize: 11 }}>
-              {selected.kind}
-              {selected.width && selected.height ? ` · ${selected.width}×${selected.height}` : ''}
-              {selected.durationMs ? ` · ${formatDuration(selected.durationMs)}` : ''}
-              {selected.hasAlpha ? ' · alpha' : ''}
-            </span>
-            {svgNote(selected) && (
-              <span className="muted" style={{ fontSize: 10.5 }} data-svg-note>
-                {svgNote(selected)}
-              </span>
-            )}
-          </div>
+  const selMay = selected && may(selected);
+  const inspectorPane =
+    selected && selMay ? (
+      <div className="pl-pane pl-pane-alt">
+        <div className="pl-pane-head">
+          <span className="prop-section-title" style={{ margin: 0 }}>
+            Media Inspector
+          </span>
+          <span className="spacer" />
+          <button type="button" className="small" onClick={() => setPreviewing(selected)}>
+            <Icon name="eye" size={12} />
+            Preview
+          </button>
         </div>
-
-        <div className="prop-section">
-          <div className="prop-section-title">Properties</div>
-          {selected.kind !== 'audio' && (
-            <PropertyRow label="Background">
-              <Check
-                label="Show in background picker"
-                value={selected.isBackground}
-                onChange={(isBackground) => void patch(selected, { isBackground })}
-              />
-            </PropertyRow>
-          )}
-          {selected.kind !== 'image' && (
-            <PropertyRow label="Loop">
-              <Check
-                label="Loop playback"
-                value={selected.loop}
-                onChange={(loop) => void patch(selected, { loop })}
-              />
-            </PropertyRow>
-          )}
-          {!DEMO && canTrimMedia(selected) && (
-            <PropertyRow label="Trim">
-              <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                <span className="muted small grow ellipsis">
-                  {selected.trim
-                    ? `${formatTrimMs(selected.trim.startMs)} – ${formatTrimMs(selected.trim.endMs)}`
-                    : 'Full length'}
+        <div className="pl-pane-scroll">
+          <div style={{ padding: 8, borderBottom: '1px solid var(--line)', background: 'var(--bg)' }}>
+            <div
+              className="media-tile-thumb"
+              style={{
+                borderRadius: 3,
+                border: '1px solid var(--line)',
+                cursor: 'pointer',
+                ...(tileHash(selected)
+                  ? { backgroundImage: `url(${fileUrl(tileHash(selected)!)})` }
+                  : undefined),
+              }}
+              onClick={() => setPreviewing(selected)}
+            >
+              {!tileHash(selected) && <Icon name={selected.kind === 'audio' ? 'audio' : 'video'} size={24} />}
+            </div>
+            <div className="col" style={{ gap: 2, marginTop: 6 }}>
+              <b className="ellipsis" style={{ fontSize: 12.5 }}>
+                {selected.name}
+              </b>
+              <span className="muted" style={{ fontSize: 11 }}>
+                {selected.kind}
+                {selected.width && selected.height ? ` · ${selected.width}×${selected.height}` : ''}
+                {selected.durationMs ? ` · ${formatDuration(selected.durationMs)}` : ''}
+                {selected.hasAlpha ? ' · alpha' : ''}
+              </span>
+              {svgNote(selected) && (
+                <span className="muted" style={{ fontSize: 10.5 }} data-svg-note>
+                  {svgNote(selected)}
                 </span>
+              )}
+            </div>
+          </div>
+
+          {selMay.add && (
+            <div className="prop-section" data-add-to-shared>
+              <span className="muted small">
+                This is yours: it is kept with your decks, and only you see it in this list.
+              </span>
+              <div>
+                <button type="button" className="small" onClick={() => void addToSharedMedia(selected)}>
+                  Add to shared media
+                </button>
+              </div>
+            </div>
+          )}
+          {selMay.edit && (
+            <div className="prop-section">
+              <div className="prop-section-title">Properties</div>
+              {selected.kind !== 'audio' && (
+                <PropertyRow label="Background">
+                  <Check
+                    label="Show in background picker"
+                    value={selected.isBackground}
+                    onChange={(isBackground) => void patch(selected, { isBackground })}
+                  />
+                </PropertyRow>
+              )}
+              {selected.kind !== 'image' && (
+                <PropertyRow label="Loop">
+                  <Check
+                    label="Loop playback"
+                    value={selected.loop}
+                    onChange={(loop) => void patch(selected, { loop })}
+                  />
+                </PropertyRow>
+              )}
+              {!DEMO && canTrimMedia(selected) && (
+                <PropertyRow label="Trim">
+                  <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                    <span className="muted small grow ellipsis">
+                      {selected.trim
+                        ? `${formatTrimMs(selected.trim.startMs)} – ${formatTrimMs(selected.trim.endMs)}`
+                        : 'Full length'}
+                    </span>
+                    <button
+                      type="button"
+                      className="small"
+                      disabled={locked.has(selected.id) || selected.state === 'processing'}
+                      onClick={() => {
+                        setTrimming(selected);
+                        if (!TrimDialogComp) {
+                          void import('./MediaTrimDialog.tsx').then((mod) =>
+                            setTrimDialogComp(() => mod.MediaTrimDialog),
+                          );
+                        }
+                      }}
+                    >
+                      Trim…
+                    </button>
+                  </div>
+                </PropertyRow>
+              )}
+              {selected.kind !== 'audio' &&
+                shouldShowMidiUi(lib.settings.surfaces, Boolean(selected.midi)) && (
+                  <PropertyRow label="Bg lighting">
+                    {(() => {
+                      const midiPresets = lib.settings.surfaces.midiPresets ?? [];
+                      const selectedMidiId = selected.midi?.kind === 'preset' ? selected.midi.presetId : '';
+                      const isCustom = selected.midi?.kind === 'cues';
+                      const missing = Boolean(
+                        selectedMidiId && !midiPresets.some((p) => p.id === selectedMidiId),
+                      );
+                      return (
+                        <Select
+                          ariaLabel="Linked lighting (when used as background)"
+                          value={isCustom ? '__custom' : selectedMidiId}
+                          options={[
+                            { value: '', label: 'None' },
+                            ...midiPresets.map((p) => ({ value: p.id, label: p.name })),
+                            ...(missing ? [{ value: selectedMidiId, label: '(missing preset)' }] : []),
+                            ...(isCustom ? [{ value: '__custom', label: 'Custom MIDI' }] : []),
+                          ]}
+                          onChange={(v) => {
+                            if (v === '__custom') return;
+                            const nextMidi: MidiTrigger | null = v ? { kind: 'preset', presetId: v } : null;
+                            void patch(selected, { midi: nextMidi });
+                          }}
+                        />
+                      );
+                    })()}
+                  </PropertyRow>
+                )}
+              {selected.kind !== 'image' && (
+                <>
+                  <PropertyRow label="Audio pair">
+                    <Select
+                      ariaLabel="Audio output pair"
+                      value={selected.audio?.pairId ?? ''}
+                      options={[
+                        { value: '', label: 'Default pair' },
+                        ...pairs.map((p) => ({ value: p.id, label: p.name })),
+                      ]}
+                      onChange={(pairId) =>
+                        void patch(selected, {
+                          audio: { pairId: pairId || undefined, gainDb: selected.audio?.gainDb ?? 0 },
+                        })
+                      }
+                    />
+                  </PropertyRow>
+                  <PropertyRow label="Gain">
+                    <NumberField
+                      value={selected.audio?.gainDb ?? 0}
+                      min={-40}
+                      max={20}
+                      step={1}
+                      suffix="dB"
+                      stepper
+                      width={58}
+                      onChange={(gainDb) =>
+                        void patch(selected, { audio: { pairId: selected.audio?.pairId, gainDb } })
+                      }
+                    />
+                  </PropertyRow>
+                </>
+              )}
+            </div>
+          )}
+
+          <div className="prop-section">
+            <div className="row wrap" style={{ gap: 6 }}>
+              {selected.kind !== 'image' && (
+                <button type="button" className="small" onClick={() => void audition(selected)}>
+                  <Icon name={playing === selected.id ? 'pause' : 'play'} size={12} />
+                  {playing === selected.id ? 'Stop audition' : 'Audition'}
+                </button>
+              )}
+              {selMay.edit && selected.state === 'failed' && (
                 <button
                   type="button"
                   className="small"
-                  disabled={locked.has(selected.id) || selected.state === 'processing'}
-                  onClick={() => {
-                    setTrimming(selected);
-                    if (!TrimDialogComp) {
-                      void import('./MediaTrimDialog.tsx').then((mod) =>
-                        setTrimDialogComp(() => mod.MediaTrimDialog),
-                      );
-                    }
-                  }}
+                  onClick={() =>
+                    void api(`/media/${selected.id}/retry`, { method: 'POST' }).catch((err) =>
+                      toast(errorText(err), 'error'),
+                    )
+                  }
                 >
-                  Trim…
+                  Retry
                 </button>
-              </div>
-            </PropertyRow>
-          )}
-          {selected.kind !== 'audio' && shouldShowMidiUi(lib.settings.surfaces, Boolean(selected.midi)) && (
-            <PropertyRow label="Bg lighting">
-              {(() => {
-                const midiPresets = lib.settings.surfaces.midiPresets ?? [];
-                const selectedMidiId = selected.midi?.kind === 'preset' ? selected.midi.presetId : '';
-                const isCustom = selected.midi?.kind === 'cues';
-                const missing = Boolean(selectedMidiId && !midiPresets.some((p) => p.id === selectedMidiId));
+              )}
+              <span className="spacer" />
+              {selMay.del && (
+                <button
+                  type="button"
+                  className="danger small"
+                  disabled={locked.has(selected.id)}
+                  onClick={() => void del(selected)}
+                >
+                  <Icon name="trash" size={12} />
+                  Delete
+                </button>
+              )}
+            </div>
+            {selected.midi &&
+              (() => {
+                const b = midiTriggerBadge(selected.midi, lib.settings.surfaces.midiPresets);
+                if (!b) return null;
                 return (
-                  <Select
-                    ariaLabel="Linked lighting (when used as background)"
-                    value={isCustom ? '__custom' : selectedMidiId}
-                    options={[
-                      { value: '', label: 'None' },
-                      ...midiPresets.map((p) => ({ value: p.id, label: p.name })),
-                      ...(missing ? [{ value: selectedMidiId, label: '(missing preset)' }] : []),
-                      ...(isCustom ? [{ value: '__custom', label: 'Custom MIDI' }] : []),
-                    ]}
-                    onChange={(v) => {
-                      if (v === '__custom') return;
-                      const nextMidi: MidiTrigger | null = v ? { kind: 'preset', presetId: v } : null;
-                      void patch(selected, { midi: nextMidi });
-                    }}
-                  />
+                  <span className="muted" style={{ fontSize: 10.5 }}>
+                    Linked lighting: {b.label}
+                  </span>
                 );
               })()}
-            </PropertyRow>
-          )}
-          {selected.kind !== 'image' && (
-            <>
-              <PropertyRow label="Audio pair">
-                <Select
-                  ariaLabel="Audio output pair"
-                  value={selected.audio?.pairId ?? ''}
-                  options={[
-                    { value: '', label: 'Default pair' },
-                    ...pairs.map((p) => ({ value: p.id, label: p.name })),
-                  ]}
-                  onChange={(pairId) =>
-                    void patch(selected, {
-                      audio: { pairId: pairId || undefined, gainDb: selected.audio?.gainDb ?? 0 },
-                    })
-                  }
-                />
-              </PropertyRow>
-              <PropertyRow label="Gain">
-                <NumberField
-                  value={selected.audio?.gainDb ?? 0}
-                  min={-40}
-                  max={20}
-                  step={1}
-                  suffix="dB"
-                  stepper
-                  width={58}
-                  onChange={(gainDb) =>
-                    void patch(selected, { audio: { pairId: selected.audio?.pairId, gainDb } })
-                  }
-                />
-              </PropertyRow>
-            </>
-          )}
-        </div>
-
-        <div className="prop-section">
-          <div className="row wrap" style={{ gap: 6 }}>
-            {selected.kind !== 'image' && (
-              <button type="button" className="small" onClick={() => void audition(selected)}>
-                <Icon name={playing === selected.id ? 'pause' : 'play'} size={12} />
-                {playing === selected.id ? 'Stop audition' : 'Audition'}
-              </button>
-            )}
-            {selected.state === 'failed' && (
-              <button
-                type="button"
-                className="small"
-                onClick={() =>
-                  void api(`/media/${selected.id}/retry`, { method: 'POST' }).catch((err) =>
-                    toast(errorText(err), 'error'),
-                  )
-                }
-              >
-                Retry
-              </button>
-            )}
-            <span className="spacer" />
-            <button
-              type="button"
-              className="danger small"
-              disabled={locked.has(selected.id)}
-              onClick={() => void del(selected)}
-            >
-              <Icon name="trash" size={12} />
-              Delete
-            </button>
           </div>
-          {selected.midi &&
-            (() => {
-              const b = midiTriggerBadge(selected.midi, lib.settings.surfaces.midiPresets);
-              if (!b) return null;
-              return (
-                <span className="muted" style={{ fontSize: 10.5 }}>
-                  Linked lighting: {b.label}
-                </span>
-              );
-            })()}
         </div>
       </div>
-    </div>
-  ) : (
-    <div className="pl-pane pl-pane-alt center muted small">Select a media item to inspect.</div>
-  );
+    ) : (
+      <div className="pl-pane pl-pane-alt center muted small">Select a media item to inspect.</div>
+    );
 
   return (
     <>

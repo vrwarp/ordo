@@ -2,6 +2,7 @@ import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { type MessageKey, t } from '../../i18n/index.ts';
+import { isShared } from '../../lib/access.ts';
 import { isPresentationPicture } from '../../lib/mediaUse.ts';
 import { useVenueLive } from '../../lib/venueLive.ts';
 import { tileHash } from '../../services/thumbs.ts';
@@ -25,13 +26,17 @@ const STATE_TAG: Record<Media['state'], string> = {
  */
 export function MediaP0() {
   const media = useLibrary((s) => s.data.media);
+  const access = useLibrary((s) => s.data.access);
   const loaded = useLibrary((s) => s.loaded);
   const phonesOn = useLibrary((s) => s.data.settings.phones?.enabled === true);
   const live = useVenueLive((s) => s.live !== undefined);
   const [previewing, setPreviewing] = useState<Media>();
   const list = useMemo(
-    () => media.filter((m) => !isPresentationPicture(m)).sort((a, b) => a.name.localeCompare(b.name)),
-    [media],
+    () =>
+      media
+        .filter((m) => !isPresentationPicture(m) && isShared({ access }, m.id))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [media, access],
   );
   return (
     <div className="compact-body" data-compact-media>

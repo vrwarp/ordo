@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CommentBox, CommentThread, threads } from '../../components/Comments.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
+import { mayEdit, useAccess } from '../../lib/access.ts';
 import {
   addComment,
   deleteComment,
@@ -49,6 +50,8 @@ export function CommentsPanel(props: {
 }) {
   const { p, slideId } = props;
   const list = useComments((s) => s.list);
+  // Whoever may only look says what they think, and takes back their own words (design/32 §4.2).
+  const edits = mayEdit(useAccess('presentations', p.id));
   const [all, setAll] = useState(false);
   const [resolved, setResolved] = useState(false);
   const slides = p.sections.flatMap((s) => s.slides);
@@ -95,7 +98,8 @@ export function CommentsPanel(props: {
             <CommentThread
               {...t}
               onAnswer={(text) => addComment(p.id, t.first.slideId, text, t.first.id)}
-              onResolve={(v) => void resolveComment(p.id, t.first.id, v)}
+              onResolve={edits ? (v) => void resolveComment(p.id, t.first.id, v) : undefined}
+              mayDelete={(c) => edits || !!c.mine}
               onDelete={(c) =>
                 void confirmDialog(
                   'Delete this comment?',

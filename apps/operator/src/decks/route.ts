@@ -9,7 +9,9 @@ export type DecksRoute =
   | { name: 'edit'; id: string }
   | { name: 'import' }
   | { name: 'present'; id: string }
-  | { name: 'print'; id: string };
+  | { name: 'print'; id: string }
+  /** People, teams and the history of access, for admins (design/32 §4.1). */
+  | { name: 'people'; tab: 'people' | 'teams' | 'history' };
 
 export function parseDecksRoute(hash: string): DecksRoute {
   const [head, a] = hash
@@ -28,6 +30,7 @@ export function parseDecksRoute(hash: string): DecksRoute {
   if (head === 'present' && a) return { name: 'present', id: a };
   if (head === 'print' && a) return { name: 'print', id: a };
   if (head === 'import' || (head === 'library' && a === 'import')) return { name: 'import' };
+  if (head === 'people') return { name: 'people', tab: a === 'teams' || a === 'history' ? a : 'people' };
   return { name: 'home' };
 }
 

@@ -57,7 +57,7 @@ beforeEach(() => {
   };
   g.location = { hash: '', reload };
   // As much of IndexedDB as JsonStore and deleteDatabase use.
-  const later = (r: { onsuccess?: () => void }) => queueMicrotask(() => r.onsuccess?.());
+  const later = (r: object) => queueMicrotask(() => (r as { onsuccess?: () => void }).onsuccess?.());
   g.indexedDB = {
     deleteDatabase: (name: string) => {
       dropped.push(name);
@@ -228,6 +228,7 @@ describe('drafts', () => {
 });
 
 describe('what each item is to me', () => {
+  const BEN = { id: 'ben', name: 'Ben' };
   const p = (id: string) => ({ id, title: id }) as never;
   const snap = (access?: LibrarySnapshot['access']) =>
     fromSnapshot({
@@ -237,19 +238,19 @@ describe('what each item is to me', () => {
     } as never);
   it('comes with the library, follows its changes, and reaches the page as a patch', () => {
     const one = snap({
-      presentations: { a: { can: 'own', mine: true }, b: { can: 'view', owner: 'Ben' } },
+      presentations: { a: { can: 'own', mine: true }, b: { can: 'view', owner: BEN } },
       folders: {},
       media: {},
     });
     expect(mayEdit(accessTo(one, 'presentations', 'b'))).toBe(false);
     const two = applyLibraryDelta(one, [
-      { kind: 'presentation', id: 'b', entity: p('b'), access: { can: 'edit', owner: 'Ben' } },
+      { kind: 'presentation', id: 'b', entity: p('b'), access: { can: 'edit', owner: BEN } },
       { kind: 'presentation', id: 'a', deleted: true },
     ]).data;
-    expect(two.access?.presentations).toEqual({ b: { can: 'edit', owner: 'Ben' } });
+    expect(two.access?.presentations).toEqual({ b: { can: 'edit', owner: BEN } });
     expect(one.access?.presentations.a).toBeDefined();
     const patch = diffLibrary(one, two)!;
-    expect(patch.access).toEqual({ presentations: { a: null, b: { can: 'edit', owner: 'Ben' } } });
+    expect(patch.access).toEqual({ presentations: { a: null, b: { can: 'edit', owner: BEN } } });
     expect(applyLibPatch(one, patch).access).toEqual(two.access);
     // Without accounts any more: every limit goes.
     const off = { ...two };
@@ -265,6 +266,6 @@ describe('what each item is to me', () => {
     const lib = snap({ presentations: {}, folders: {}, media: {} });
     expect(accessTo(lib, 'presentations', 'new')).toMatchObject({ can: 'own', mine: true });
     expect(mayManage({ can: 'edit' })).toBe(true);
-    expect(mayManage({ can: 'edit', owner: 'Ben' })).toBe(false);
+    expect(mayManage({ can: 'edit', owner: BEN })).toBe(false);
   });
 });

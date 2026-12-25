@@ -1,3 +1,4 @@
+import type { AuthMeRes } from '@ordo/protocol';
 import type { Authority, Reconcile } from './liveCore.ts';
 
 /** The slice of the live store the hub status line and the sign-in overlay read. */
@@ -52,4 +53,12 @@ export function sessionEndedMessage(fallback: boolean): string {
   return fallback
     ? 'Your session ended while this PC is running the outputs. They keep running from this PC, and the keys, Stream Deck and MIDI keep working. Sign in (between songs) to hand the service back to the hub.'
     : 'Your session ended. Sign in again to keep operating. The outputs keep showing the service from the hub.';
+}
+
+/** The same for whoever is here now: on a hub with accounts someone may be signed in and have lost Booth (design/32). */
+export function signedOutMessage(me: AuthMeRes | undefined, fallback: boolean): string {
+  if (!me?.person) return sessionEndedMessage(fallback);
+  return fallback
+    ? 'Booth is no longer part of your access. This PC is still running the outputs, and the keys, Stream Deck and MIDI keep working. Someone with Booth can sign in here to hand the service back to the hub.'
+    : 'Booth is no longer part of your access. The outputs keep showing the service from the hub.';
 }

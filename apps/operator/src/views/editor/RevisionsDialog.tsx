@@ -6,6 +6,7 @@ import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useMediaLookup } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
+import { useHasOwners } from '../../lib/access.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { discardPresentationById, replaceBase, save, useEditor } from './editorStore.ts';
 
@@ -30,6 +31,16 @@ function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   );
 }
 
+/**
+ * Who saved a version, with accounts: the person's name, without the role and address the hub writes beside it; one saved
+ * with a PIN has no name.
+ */
+export function savedByWords(by: string | undefined): string {
+  if (!by) return '';
+  const name = by.replace(/\s*\([^()]*@[^()]*\)$/, '');
+  return name === by && /^[a-z]+@\S+$/.test(by) ? 'With a PIN' : name;
+}
+
 /** Visual Revision History with live slide thumbnail preview & one-click restore (prd/05). */
 export function RevisionsDialog({
   id,
@@ -40,6 +51,7 @@ export function RevisionsDialog({
   onClose: () => void;
   readOnly: boolean;
 }) {
+  const owners = useHasOwners();
   const draft = useEditor((s) => s.draft);
   const baseRev = useEditor((s) => (s.id === id ? s.base?.rev : undefined));
   const dirty = useEditor((s) => s.id === id && s.dirty);
@@ -174,7 +186,7 @@ export function RevisionsDialog({
                       <b>#{r.rev}</b> {i === 0 && <span className="tag green">current</span>}
                     </td>
                     <td className="small">{new Date(r.savedAt).toLocaleString()}</td>
-                    <td className="muted small">{r.savedBy ?? ''}</td>
+                    <td className="muted small">{owners ? savedByWords(r.savedBy) : (r.savedBy ?? '')}</td>
                     <td>
                       {i > 0 && (
                         <button

@@ -8,6 +8,8 @@ import { journalFlushNow, markBypassBeforeUnload, setDraftScope } from './draftJ
 const LAST_ROLE = 'ordo.op.lastRole';
 /** Beside LAST_ROLE when a person was signed in (design/32 §3.4): whose copy an offline start opens. */
 const LAST_PERSON = 'ordo.op.lastPerson';
+/** A person signed out here while the hub was away: it hears of it before anything else is asked. */
+const SIGN_OUT = 'ordo.op.signOut';
 
 /** Which of the two front doors this page is. Each entry says so before anything else runs (main.tsx, decks/main.tsx). */
 let app: OrdoApp = 'booth';
@@ -110,9 +112,15 @@ type SessionState = {
   offlineRole?: 'operate' | 'edit';
   /** The person whose copy an offline start opened. */
   offlinePerson?: LastPerson;
+  /**
+   * Whose sign-in ended here without "Sign out": the sign-in page says why it asks again (design/32 §3.3). With their
+   * teams and Booth when they were signed in on this page, which goes on showing what it showed them.
+   */
+  ended?: LastPerson & Partial<Pick<MePerson, 'teams' | 'booth'>>;
 };
 
-type LastPerson = Pick<MePerson, 'id' | 'name' | 'until'>;
+/** `keep` is absent on what an older build wrote down. */
+export type LastPerson = Pick<MePerson, 'id' | 'name' | 'until'> & { keep?: boolean };
 
 export const useSession = create<SessionState>(() => ({ status: 'loading' }));
 
@@ -133,9 +141,21 @@ export const scopeNow = (): string => {
 /** The session error while the hub cannot be reached at all (the compact layout words it its own way). */
 export const HUB_UNREACHABLE = 'The hub is unreachable. Retrying…';
 
+/** Requests of `refreshSession` in the order they were sent: an old answer never replaces a newer one. */
+let asked = 0;
+let answered = 0;
+const isOld = (n: number): boolean => {
+  if (n < answered) return true;
+  answered = n;
+  return false;
+};
+
 export async function refreshSession(): Promise<void> {
+  const n = ++asked;
   try {
+    await finishSignOut();
     const me = await api<AuthMeRes>(ROUTES.me);
+    if (isOld(n)) return;
     if (phoneMustSignInAgain(me, thisIsPhone(), readResignFlag()) && writeResignFlag('signed-out')) {
       await logout();
       return;
@@ -153,14 +173,20 @@ export async function refreshSession(): Promise<void> {
       remember(role, me.person);
       setDraftScope(scopeOf(me));
     }
+    const was = useSession.getState();
     useSession.setState({
       status: 'ready',
       me,
+      ended:
+        me.role || me.person || me.boothComputer
+          ? undefined
+          : (was.ended ?? was.me?.person ?? was.offlinePerson ?? storedPerson()),
       error: undefined,
       offlineRole: undefined,
       offlinePerson: undefined,
     });
   } catch (e) {
+    if (isOld(n)) return;
     if (e instanceof ApiFailure && e.status > 0 && e.status < 500) {
       useSession.setState({ status: 'error', error: e.message });
       return;
@@ -178,11 +204,20 @@ function remember(role: 'operate' | 'edit', p: MePerson | undefined): void {
   try {
     localStorage.setItem(LAST_ROLE, role);
     if (p) {
-      const last: LastPerson = { id: p.id, name: p.name, until: p.until };
+      const last: LastPerson = { id: p.id, name: p.name, until: p.until, keep: p.keep };
       localStorage.setItem(LAST_PERSON, JSON.stringify(last));
     } else localStorage.removeItem(LAST_PERSON);
   } catch {
     /* storage unavailable */
+  }
+}
+
+function storedPerson(): LastPerson | undefined {
+  try {
+    const raw = localStorage.getItem(LAST_PERSON);
+    return raw ? (JSON.parse(raw) as LastPerson) : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -194,9 +229,8 @@ function lastSignedIn(): { role: 'operate' | 'edit'; person?: LastPerson } | und
   try {
     const role = localStorage.getItem(LAST_ROLE);
     if (role !== 'operate' && role !== 'edit') return undefined;
-    const raw = localStorage.getItem(LAST_PERSON);
-    if (!raw) return { role };
-    const person = JSON.parse(raw) as LastPerson;
+    const person = storedPerson();
+    if (!person) return { role };
     if (app === 'decks' && !(Date.parse(person.until) > Date.now())) return undefined;
     return { role, person };
   } catch {
@@ -216,6 +250,30 @@ export const setRunning = (r: Running | undefined): void => {
   running = r;
 };
 
+/** Ends the session at the hub. True once there is none: a hub that answered has none left for this browser. */
+async function endSession(): Promise<boolean> {
+  try {
+    await api(ROUTES.logout, { method: 'POST' });
+    return true;
+  } catch (e) {
+    return e instanceof ApiFailure && e.status > 0 && e.status < 500;
+  }
+}
+
+/**
+ * Someone signed out here while the hub did not answer. Their sign-in is a cookie no script can remove, so the hub ends
+ * it now; until it answers this page is as if the hub were away, or the next person would find them signed in.
+ */
+async function finishSignOut(): Promise<void> {
+  try {
+    if (!localStorage.getItem(SIGN_OUT)) return;
+  } catch {
+    return;
+  }
+  if (!(await endSession())) throw new Error('signed out, but the hub does not know yet');
+  localStorage.removeItem(SIGN_OUT);
+}
+
 /**
  * Sign out and start again. A person's copies leave the computer with them (design/32 §3.3); a PIN session, and the
  * booth computer, keep theirs as before.
@@ -225,12 +283,9 @@ export async function logout(): Promise<void> {
   const person = !!(s.me?.person ?? s.offlinePerson);
   const booth = !!s.me?.boothComputer;
   const scope = scopeNow();
+  const ended = await endSession();
   try {
-    await api(ROUTES.logout, { method: 'POST' });
-  } catch {
-    /* ignore */
-  }
-  try {
+    if (!ended && person) localStorage.setItem(SIGN_OUT, '1');
     localStorage.removeItem(LAST_ROLE);
     localStorage.removeItem(LAST_PERSON);
   } catch {
@@ -242,6 +297,6 @@ export async function logout(): Promise<void> {
     const what: Forget = { scope, service: app === 'booth' };
     if (!(what.service && serviceRuns)) await forgetCopies(what).catch(() => undefined);
   }
-  location.hash = '#/live';
+  location.hash = thisApp() === 'decks' ? '#/' : '#/live';
   location.reload();
 }

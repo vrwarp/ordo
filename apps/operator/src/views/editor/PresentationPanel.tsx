@@ -8,6 +8,7 @@ import { authoringArrangement, upsertArrangement } from '../../lib/arrangement.t
 import { useLibrary } from '../../state/library.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { ReplaceOnAllSlides } from './BackgroundReplace.tsx';
+import { mayBeSong } from './deckAccess.ts';
 import { change } from './editorStore.ts';
 import { applyTheme, themeChangeCount } from './ops.ts';
 import { PptxReport } from './PptxReport.tsx';
@@ -27,6 +28,7 @@ export function PresentationPanel({
   // Decks has its own Theme (DeckTools), and no lyric themes or songs.
   const { decks } = useAppMode();
   const themes = useLibrary((s) => s.data.themes);
+  const songs = useLibrary((s) => mayBeSong(s.data, p.id, decks)) && songTools;
   const [theme, setTheme] = useState(p.themeId ?? '');
   const set = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
   const meta = p.meta;
@@ -73,7 +75,7 @@ export function PresentationPanel({
           </span>
         </div>
       </div>
-      {songTools && !readOnly && <SongKindTools p={p} />}
+      {songs && !readOnly && <SongKindTools p={p} />}
       <TextField
         label="Tags (comma separated)"
         value={(meta.tags ?? []).join(', ')}
@@ -108,6 +110,7 @@ export function PresentationPanel({
             min={1}
             max={600}
             step={0.5}
+            disabled={readOnly}
             onChange={(v) => set((q) => ({ ...q, loop: { defaultSlideMs: Math.round(v * 1000) } }))}
           />
           <span className="muted small">
@@ -263,6 +266,7 @@ export function PresentationPanel({
           <TransitionEditor
             value={p.transition}
             allowInherit
+            disabled={readOnly}
             onChange={(transition) => set((q) => ({ ...q, transition }))}
           />
         </label>

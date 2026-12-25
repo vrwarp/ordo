@@ -28,6 +28,7 @@ import {
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
+import { useClosed } from './useDeckEditing.ts';
 import { useLibrary } from '../../state/library.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { applyNoteFormatting, handleSpeakerNoteKeyDown, type NoteFormatAction } from './noteEditing.ts';
@@ -151,6 +152,7 @@ function ManuscriptSlideRow(props: {
     onEditCanvas,
   } = props;
   const media = useMediaLookup();
+  const closed = useClosed(p.id);
   const [cardRef, visible] = useVisible<HTMLDivElement>();
   const stageFrameRef = useRef<HTMLDivElement | null>(null);
   const richClipRef = useRef<HTMLDivElement | null>(null);
@@ -302,8 +304,9 @@ function ManuscriptSlideRow(props: {
     );
   };
 
-  const placeholder =
-    p.kind === 'song'
+  const placeholder = closed
+    ? 'No notes on this slide'
+    : p.kind === 'song'
       ? 'Click to add band cues (e.g. Key: G · **Build on bridge** · [HOLD])…'
       : 'Click to add speaker notes… (**highlight**, • bullet, [PAUSE])';
 

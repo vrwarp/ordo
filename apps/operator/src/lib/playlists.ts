@@ -1,4 +1,5 @@
 import { newId, type Media, type Playlist, type PlaylistItem, type Presentation } from '@ordo/domain';
+import { type MissingDeck, placeOf } from './leftOut.ts';
 import { serviceItemCount } from './playlistItems.ts';
 
 /** Local calendar date in YYYY-MM-DD format. */
@@ -81,12 +82,16 @@ export function duplicatePlaylistPayload(p: Playlist): Omit<Playlist, 'createdAt
 
 export type ReadinessIssue = { level: 'error' | 'warn'; text: string };
 
-/** Compute pre-service readiness issues for a playlist (used on both Playlists and Live Preview). */
+/**
+ * Compute pre-service readiness issues for a playlist (used on both Playlists and Live Preview). `missing`: on a hub with
+ * accounts, why Booth does not have a deck (design/32 §4.4); the service then goes on without the item.
+ */
 export function computePlaylistReadiness(
   playlist: Playlist,
   presentations: readonly Presentation[],
   media: readonly Media[],
   unsavedItems: Record<string, unknown>,
+  missing?: (deck: string) => MissingDeck | undefined,
 ): ReadinessIssue[] {
   const issues: ReadinessIssue[] = [];
   // SO-1: a playlist of headers only has nothing to show.
@@ -97,6 +102,8 @@ export function computePlaylistReadiness(
   const presMap = new Map(presentations.map((p) => [p.id, p]));
   const mediaMap = new Map(media.map((m) => [m.id, m]));
   let missingPres = 0;
+  const notShared: string[] = [];
+  const deleted: string[] = [];
   let missingMedia = 0;
   let pendingMedia = 0;
   let unsavedCount = 0;
@@ -109,11 +116,14 @@ export function computePlaylistReadiness(
     if (!m) missingMedia++;
     else if (m.state !== 'ready') pendingMedia++;
   };
-  for (const it of playlist.items) {
+  for (const [i, it] of playlist.items.entries()) {
     if (it.kind === 'presentation') {
       const p = presMap.get(it.presentationId);
       if (!p) {
-        missingPres++;
+        const why = missing?.(it.presentationId)?.why;
+        if (why === 'not_shared') notShared.push(placeOf(playlist.items, i));
+        else if (why === 'gone') deleted.push(placeOf(playlist.items, i));
+        else missingPres++;
         continue;
       }
       if (!seenPres.has(p.id)) {
@@ -126,6 +136,9 @@ export function computePlaylistReadiness(
       checkMedia(it.mediaId);
     }
   }
+  if (notShared.length)
+    issues.push({ level: 'error', text: `Not shared with Booth: ${placesText(notShared)}` });
+  if (deleted.length) issues.push({ level: 'error', text: `Deleted deck: ${placesText(deleted)}` });
   if (missingPres > 0)
     issues.push({
       level: 'error',
@@ -147,4 +160,10 @@ export function computePlaylistReadiness(
       text: `${unsavedCount} presentation${unsavedCount === 1 ? '' : 's'} with unsaved editor edits`,
     });
   return issues;
+}
+
+/** "item 3; item 5, under “Message”", a few at most. */
+function placesText(places: readonly string[]): string {
+  const shown = places.slice(0, 3).join('; ');
+  return places.length > 3 ? `${shown} and ${places.length - 3} more` : shown;
 }

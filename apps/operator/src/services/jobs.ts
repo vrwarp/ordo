@@ -1,4 +1,4 @@
-import { api, DEMO } from '@ordo/client';
+import { api, ApiFailure, DEMO } from '@ordo/client';
 import type { Job } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { loadLibrary, useLibrary } from '../state/library.ts';
@@ -21,8 +21,9 @@ export function useJob(id: string | undefined): Job | undefined {
           if (DEMO && j.state === 'done') loadLibrary();
           return;
         }
-      } catch {
-        /* retry */
+      } catch (e) {
+        // Not this person's to follow (design/32 §6): asking again brings the same answer.
+        if (e instanceof ApiFailure && e.status === 403) return;
       }
       if (alive) timer = setTimeout(tick, 1500);
     };

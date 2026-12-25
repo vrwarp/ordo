@@ -23,13 +23,16 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { moveItem } from '../../lib/arrangement.ts';
+import { deckLink } from '../../lib/access.ts';
 import { deviceProfile } from '../../lib/capabilities.ts';
+import type { MissingDeck } from '../../lib/leftOut.ts';
 import { itemNumbers, itemTitle, renamedHeader } from '../../lib/playlistItems.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { useMissingDecks } from '../../state/playlistCheck.ts';
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -39,6 +42,7 @@ import { navigate } from '../../useRoute.ts';
 import { SlideThumb } from '../live/SlideThumb.tsx';
 import { AddItemsPanel } from './AddItemsPanel.tsx';
 import { ItemSettings } from './ItemSettings.tsx';
+import { MissingDeckNote, RefusedItems } from './MissingDecks.tsx';
 import { OfflineControl } from './OfflineControl.tsx';
 
 /**
@@ -50,6 +54,7 @@ export function SelectedItemSlidePreview({
   playlistName,
   locked,
   presentation,
+  viewOnly,
   op,
   onChangeSections,
   onToggleHiddenSlide,
@@ -59,7 +64,10 @@ export function SelectedItemSlidePreview({
   playlistName: string;
   locked: boolean;
   presentation?: Presentation;
+  /** Booth may use this deck and not change it (design/32 §4.2). */
+  viewOnly?: boolean;
   op: {
+    missing?: (deck: string) => MissingDeck | undefined;
     presentation: (id: string) => Presentation | undefined;
     media: (id: string) => import('@ordo/domain').Media | undefined;
     presentationsMap: Record<string, Presentation>;
@@ -125,8 +133,8 @@ export function SelectedItemSlidePreview({
         )}
         {presentation && (
           <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
-            <Icon name="edit" size={11} />
-            Edit slides…
+            <Icon name={viewOnly ? 'eye' : 'edit'} size={11} />
+            {viewOnly ? 'View slides…' : 'Edit slides…'}
           </a>
         )}
       </div>
@@ -141,7 +149,7 @@ export function SelectedItemSlidePreview({
             sectionsOverride={item.sections}
             locked={locked}
             onChangeSections={onChangeSections}
-            onPromoteToSong={onPromoteToSong}
+            onPromoteToSong={viewOnly ? undefined : onPromoteToSong}
           />
         )}
       <div className="pl-pane-scroll" style={{ padding: 10 }}>
@@ -302,6 +310,7 @@ export function PlaylistEditor(props: {
     }
   };
 
+  const missing = useMissingDecks(props.playlist.id);
   const op = useMemo(() => {
     const presentationsMap: Record<string, Presentation> = {};
     for (const p of lib.presentations) presentationsMap[p.id] = p;
@@ -312,12 +321,26 @@ export function PlaylistEditor(props: {
       media: (id: string) => mediaMap[id],
       presentationsMap,
       mediaMap,
+      ...(missing ? { missing } : {}),
     };
-  }, [lib.presentations, lib.media]);
+  }, [lib.presentations, lib.media, missing]);
 
   const selected = draft.items.find((it) => it.id === sel) ?? draft.items[0];
   const selectedPres =
     selected?.kind === 'presentation' ? op.presentation(selected.presentationId) : undefined;
+  const viewOnly = !!selectedPres && deckLink(lib, selectedPres.id) === 'view';
+  const why =
+    selected?.kind === 'presentation' && !selectedPres ? missing?.(selected.presentationId) : undefined;
+  // In place of the item's settings: on an iPad the preview above them is only a strip.
+  const missingNote = selected?.kind === 'presentation' && why && (
+    <MissingDeckNote
+      playlistId={props.playlist.id}
+      deck={selected.presentationId}
+      missing={why}
+      locked={props.locked}
+      onRemove={() => update((p) => ({ ...p, items: p.items.filter((x) => x.id !== selected.id) }))}
+    />
+  );
 
   const rundownPane = (
     <div className="pl-pane pl-pane-alt">
@@ -433,11 +456,14 @@ export function PlaylistEditor(props: {
         </div>
       )}
 
+      <RefusedItems playlist={props.playlist} />
+
       <PlaylistReadinessStrip
         playlist={draft}
         presentations={lib.presentations}
         media={lib.media}
         unsavedItems={unsavedItems}
+        missing={missing}
         compact
         offlineSlot={
           props.canOperate && !demoWithoutHub() ? (
@@ -475,10 +501,13 @@ export function PlaylistEditor(props: {
               openContextMenu(
                 e,
                 [
-                  ...(it.kind === 'presentation'
+                  ...(it.kind === 'presentation' && deckLink(lib, it.presentationId)
                     ? [
                         {
-                          label: 'Edit presentation…',
+                          label:
+                            deckLink(lib, it.presentationId) === 'edit'
+                              ? 'Edit presentation…'
+                              : 'View presentation…',
                           onSelect: () => navigate(`#/edit/${it.presentationId}`),
                         },
                         { kind: 'separator' as const },
@@ -655,6 +684,7 @@ export function PlaylistEditor(props: {
               playlistName={draft.name}
               locked={props.locked}
               presentation={selectedPres}
+              viewOnly={viewOnly}
               op={op}
               onChangeSections={(sections) =>
                 setItem(selected.id, (it) => {
@@ -710,13 +740,15 @@ export function PlaylistEditor(props: {
                 </span>
               </div>
               <div className="pl-pane-scroll">
-                <ItemSettings
-                  key={selected.id}
-                  item={selected}
-                  disabled={props.locked}
-                  onChange={(it) => setItem(selected.id, () => it)}
-                  onSaveArrangement={saveArrangement}
-                />
+                {missingNote || (
+                  <ItemSettings
+                    key={selected.id}
+                    item={selected}
+                    disabled={props.locked}
+                    onChange={(it) => setItem(selected.id, () => it)}
+                    onSaveArrangement={saveArrangement}
+                  />
+                )}
               </div>
             </div>
           ),
@@ -744,6 +776,7 @@ export function PlaylistEditor(props: {
                 playlistName={draft.name}
                 locked={props.locked}
                 presentation={selectedPres}
+                viewOnly={viewOnly}
                 op={op}
                 onChangeSections={(sections) =>
                   setItem(selected.id, (it) => {
@@ -784,13 +817,15 @@ export function PlaylistEditor(props: {
           )}
           {selected && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 4, background: 'var(--bg2)' }}>
-              <ItemSettings
-                key={selected.id}
-                item={selected}
-                disabled={props.locked}
-                onChange={(it) => setItem(selected.id, () => it)}
-                onSaveArrangement={saveArrangement}
-              />
+              {missingNote || (
+                <ItemSettings
+                  key={selected.id}
+                  item={selected}
+                  disabled={props.locked}
+                  onChange={(it) => setItem(selected.id, () => it)}
+                  onSaveArrangement={saveArrangement}
+                />
+              )}
             </div>
           )}
         </div>

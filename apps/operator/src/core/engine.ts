@@ -54,7 +54,7 @@ import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
 import { SearchIndex } from '../lib/search.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { diffLibrary, LibraryStore } from './libraryStore.ts';
-import { localResolveCaps, ownCacheFiles } from './localResolve.ts';
+import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
 import {
   COPY_SCOPE,
   CORE_KEY,
@@ -942,7 +942,7 @@ export class CoreEngine {
     return resolvePlaylist(
       playlist
         ? {
-            playlist,
+            ...localPlaylist(playlist, d),
             presentation: (id) => pres.get(id),
             media: (id) => media.get(id),
             fonts: () => d.fonts,

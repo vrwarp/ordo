@@ -90,7 +90,9 @@ export type IconName =
   | 'star'
   | 'history'
   | 'zap'
-  | 'fileText';
+  | 'fileText'
+  | 'lock'
+  | 'users';
 
 const PATHS: Record<IconName, string> = {
   playlists: 'M4 5h12M4 9.5h8M4 14h6M13.5 10v5.5M11 12.75h5',
@@ -185,6 +187,9 @@ const PATHS: Record<IconName, string> = {
   history: 'M4.5 10a5.5 5.5 0 1 0 1.4-3.7M4.5 4.5v3h3M10 7v3.2l2.2 1.4',
   zap: 'M11 3.5 5.5 10.5H10l-1 6 5.5-7H10l1-6z',
   fileText: 'M5 3.5h6.5L15 7v9.5H5zM11.5 3.5V7H15M7.5 10.5h5M7.5 13.5h3.5',
+  lock: 'M5 9h10v7.5H5zM7 9V6.8a3 3 0 0 1 6 0V9M10 12v1.5',
+  users:
+    'M7.5 9.5a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM2.8 15.8a4.7 4.7 0 0 1 9.4 0M12.8 4.6a2.6 2.6 0 0 1 0 4.6M14 11.6a4.7 4.7 0 0 1 3.2 4.2',
 };
 
 export function Icon({

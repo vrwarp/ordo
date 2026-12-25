@@ -28,6 +28,34 @@ export const mayOwn = (a: ItemAccess): boolean => a.can === 'own';
 /** Archive it and make links to it: its owner, or, for one of the church's, whoever may change it. */
 export const mayManage = (a: ItemAccess): boolean => a.can === 'own' || (a.can === 'edit' && !a.owner);
 
+/**
+ * Whether "Remove from Booth" is offered for a deck or folder: a person's, and one of the church's that stays with
+ * everyone in Decks. What only Booth has is deleted or archived instead, and songs are always Booth's.
+ */
+export function mayLeaveBooth(a: ItemAccess, song = false): boolean {
+  return !!a.booth && !song && (!!a.owner || !!a.everyone);
+}
+
+/**
+ * What a link to a deck on a page of Booth may offer: to change it, to look at it, or nothing (a service may be running a
+ * deck that has left Booth since).
+ */
+export function deckLink(
+  lib: Pick<LibraryData, 'access' | 'presentations'>,
+  id: string,
+): 'edit' | 'view' | undefined {
+  if (!lib.access) return 'edit';
+  if (!lib.presentations.some((p) => p.id === id)) return undefined;
+  return mayEdit(accessTo(lib, 'presentations', id)) ? 'edit' : 'view';
+}
+
+/**
+ * The shared media, for a list to choose from: media kept with someone's deck is left out, though the page may hold it to
+ * draw that deck.
+ */
+export const isShared = (lib: Pick<LibraryData, 'access'>, mediaId: string): boolean =>
+  !lib.access?.media[mediaId]?.held;
+
 export const useAccess = (kind: AccessKind, id: string): ItemAccess =>
   useLibrary((s) => accessTo(s.data, kind, id));
 export const useHasOwners = (): boolean => useLibrary((s) => hasOwners(s.data));

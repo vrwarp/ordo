@@ -1,8 +1,10 @@
 import { ApiFailure, api } from '@ordo/client';
 import type { Playlist } from '@ordo/domain';
+import { ACCOUNT_CODES } from '@ordo/protocol';
 import { create } from 'zustand';
 import { deviceProfile } from '../lib/capabilities.ts';
 import { same } from '../lib/jsonEqual.ts';
+import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
 import { currentRole } from './session.ts';
@@ -15,6 +17,11 @@ export type PlaylistOutboxEntry = {
   draft: Playlist;
   status: 'pending' | 'saving' | 'error';
   error?: string;
+  /**
+   * The hub refused the save: these decks are new in the playlist and Booth does not have them (design/32 §4.4). It would
+   * refuse it again, so nothing is sent until they are in Booth or out of the draft.
+   */
+  refused?: string[];
 };
 
 type PlaylistOutboxState = {
@@ -39,6 +46,46 @@ function playlistContent(p: Playlist): Omit<Playlist, 'rev' | 'createdAt' | 'upd
   return rest;
 }
 
+const deckIds = (p: Playlist | undefined): Set<string> =>
+  new Set(p?.items.flatMap((it) => (it.kind === 'presentation' ? [it.presentationId] : [])));
+
+/** Of the decks the hub refused, those the draft still names and Booth still does not have. */
+function stillRefused(entry: Pick<PlaylistOutboxEntry, 'draft' | 'refused'>): string[] {
+  if (!entry.refused) return [];
+  const named = deckIds(entry.draft);
+  const here = new Set(useLibrary.getState().data.presentations.map((p) => p.id));
+  return entry.refused.filter((id) => named.has(id) && !here.has(id));
+}
+
+/** The items that keep a playlist from being saved, for the page to name and to offer what can be done. */
+export function refusedItems(entry: PlaylistOutboxEntry | undefined): LeftOutItem[] {
+  if (!entry?.refused) return [];
+  const refused = new Set(stillRefused(entry));
+  return leftOutItems(entry.draft, [], () => ({ why: 'not_shared' })).filter((l) => refused.has(l.deck));
+}
+
+export function refusedText(items: readonly LeftOutItem[]): string {
+  const places = items.map((l) => l.place).join('; ');
+  return `The playlist is not saved: ${places} ${items.length === 1 ? 'is' : 'are'} not shared with Booth.`;
+}
+
+/** Once the refused decks have come into Booth, the playlist that waits for them is saved. */
+let watching: (() => void) | undefined;
+function watchForDecks(): void {
+  watching ??= useLibrary.subscribe((s, was) => {
+    if (s.data.presentations === was.data.presentations) return;
+    const waiting = Object.values(usePlaylistOutbox.getState().entries).filter((e) => e.refused);
+    if (!waiting.length) {
+      watching?.();
+      watching = undefined;
+    }
+    const before = new Set(was.data.presentations.map((p) => p.id));
+    const came = s.data.presentations.filter((p) => !before.has(p.id)).map((p) => p.id);
+    for (const e of waiting)
+      if (came.some((id) => e.refused?.includes(id)) && !stillRefused(e).length) void flushPlaylist(e.id);
+  });
+}
+
 function syncOutboxRegistry(entry: PlaylistOutboxEntry | undefined, id: string): void {
   const regKey = `playlist:${id}`;
   if (!entry) {
@@ -55,7 +102,7 @@ function syncOutboxRegistry(entry: PlaylistOutboxEntry | undefined, id: string):
     saving: entry.status === 'saving',
     debouncePending: entry.status !== 'error',
     error: entry.error,
-    save: () => flushPlaylist(id),
+    save: () => saveAsked(id),
     discard: () => discardPlaylistDraft(id),
   });
   journalPut(regKey, {
@@ -87,11 +134,13 @@ export function updatePlaylistDraft(basePlaylist: Playlist, fn: (p: Playlist) =>
     syncOutboxRegistry(undefined, id);
     return;
   }
+  const refused = cur?.refused ? stillRefused({ draft: next, refused: cur.refused }) : [];
   const entry: PlaylistOutboxEntry = {
     id,
     baseRev,
     draft: next,
-    status: cur?.status === 'saving' ? 'saving' : 'pending',
+    status: cur?.status === 'saving' ? 'saving' : refused.length ? 'error' : 'pending',
+    ...(refused.length ? { refused, error: cur?.error } : {}),
   };
   usePlaylistOutbox.setState((s) => ({
     entries: { ...s.entries, [id]: entry },
@@ -99,6 +148,10 @@ export function updatePlaylistDraft(basePlaylist: Playlist, fn: (p: Playlist) =>
   syncOutboxRegistry(entry, id);
   const oldTimer = timers.get(id);
   if (oldTimer) clearTimeout(oldTimer);
+  if (refused.length) {
+    timers.delete(id);
+    return;
+  }
   timers.set(
     id,
     setTimeout(() => {
@@ -106,6 +159,13 @@ export function updatePlaylistDraft(basePlaylist: Playlist, fn: (p: Playlist) =>
       void flushPlaylist(id);
     }, 600),
   );
+}
+
+/** Someone asked for this save: say why nothing is sent, where an autosave stays quiet. */
+function saveAsked(id: string): Promise<boolean> {
+  const items = refusedItems(usePlaylistOutbox.getState().entries[id]);
+  if (items.length) toast(refusedText(items), 'warn', 8000);
+  return flushPlaylist(id);
 }
 
 export async function flushPlaylist(id: string): Promise<boolean> {
@@ -118,11 +178,13 @@ export async function flushPlaylist(id: string): Promise<boolean> {
   if (running) return running;
   const cur = usePlaylistOutbox.getState().entries[id];
   if (!cur) return true;
+  if (stillRefused(cur).length) return false;
 
   const task = (async (): Promise<boolean> => {
     const sent = cur.draft;
     const rev = cur.baseRev;
-    const savingEntry: PlaylistOutboxEntry = { ...cur, status: 'saving', error: undefined };
+    const { refused: _refused, ...kept } = cur;
+    const savingEntry: PlaylistOutboxEntry = { ...kept, status: 'saving', error: undefined };
     usePlaylistOutbox.setState((s) => ({ entries: { ...s.entries, [id]: savingEntry } }));
     syncOutboxRegistry(savingEntry, id);
     try {
@@ -153,6 +215,22 @@ export async function flushPlaylist(id: string): Promise<boolean> {
       syncOutboxRegistry(undefined, id);
       return true;
     } catch (e) {
+      if (e instanceof ApiFailure && e.code === ACCOUNT_CODES.notInBooth) {
+        const at = usePlaylistOutbox.getState().entries[id] ?? cur;
+        const entry: PlaylistOutboxEntry = {
+          ...at,
+          status: 'error',
+          error: errorText(e),
+          refused: newDecks(sent),
+        };
+        const items = refusedItems(entry);
+        entry.error = items.length ? refusedText(items) : errorText(e);
+        usePlaylistOutbox.setState((s) => ({ entries: { ...s.entries, [id]: entry } }));
+        syncOutboxRegistry(entry, id);
+        watchForDecks();
+        toast(entry.error, 'warn', 8000);
+        return false;
+      }
       if (e instanceof ApiFailure && e.status === 409) {
         toast(
           'The playlist was changed elsewhere. Reloaded the latest version; redo your last change.',
@@ -197,6 +275,12 @@ export async function flushPlaylist(id: string): Promise<boolean> {
   return task;
 }
 
+/** The decks a refused save names and no saved playlist does: the hub refused one of them, what is saved may stay. */
+function newDecks(sent: Playlist): string[] {
+  const before = new Set(useLibrary.getState().data.playlists.flatMap((p) => [...deckIds(p)]));
+  return [...deckIds(sent)].filter((id) => !before.has(id));
+}
+
 export function discardPlaylistDraft(id: string): void {
   const t = timers.get(id);
   if (t) {
@@ -234,6 +318,8 @@ export function restorePlaylistDraftFromJournal(id: string, baseRev: number, dra
 export function resetPlaylistOutboxForTests(): void {
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
+  watching?.();
+  watching = undefined;
   inFlight.clear();
   for (const id of Object.keys(usePlaylistOutbox.getState().entries)) {
     removeUnsaved(`playlist:${id}`);

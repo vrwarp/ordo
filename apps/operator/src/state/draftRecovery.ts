@@ -1,12 +1,16 @@
+import { ApiFailure, api } from '@ordo/client';
 import type { Playlist, Presentation, Theme } from '@ordo/domain';
 import { choiceDialog } from '../components/Confirm.tsx';
+import { accessTo, hasOwners, mayEdit } from '../lib/access.ts';
 import { same } from '../lib/jsonEqual.ts';
 import { type JournalEntry, journalClearAll, journalReadAll, journalRemove } from './draftJournal.ts';
 import { useLibrary } from './library.ts';
 import { restorePlaylistDraftFromJournal } from './playlistOutbox.ts';
 import { restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
 import { restoreThemeDraftFromJournal } from './themeDrafts.ts';
-import { toast } from './toasts.ts';
+import { errorText, toast } from './toasts.ts';
+
+export { mayPromptRecovery, type RecoveryGate } from './recoveryGate.ts';
 
 let checkedThisLoad = false;
 
@@ -62,39 +66,17 @@ function describeEntry(entry: JournalEntry): string {
   }
 }
 
-/** What the page knows when it decides whether "Restore unsaved drafts?" may open (`mayPromptRecovery`). */
-export type RecoveryGate = {
-  /** The library has loaded. */
-  loaded: boolean;
-  /** The regular layout (the venue PC, a tablet), not a phone's. */
-  regular: boolean;
-  /** A phone or a capped session. */
-  restricted: boolean;
-  signedOut: boolean;
-  /** This device runs services (its core's role is operate): its live keys must never meet a modal dialog. */
-  operate: boolean;
-  liveRunning: boolean;
-  /** This PC is the fallback authority. */
-  fallback: boolean;
-  /** The page has had a live state from the hub since it loaded. */
-  liveKnown: boolean;
-  hubConnected: boolean;
-  /** The page has given the hub its start-up wait (the Shell's 3 s) to answer. */
-  waited: boolean;
-};
-
 /**
- * Whether the draft prompt may open now. On a device that runs services it waits until the page knows the live
- * state: after a reload the library can be there before the hub's first live state, and deciding on the empty
- * state the page starts with put the dialog over a running service, where it keeps Right and Escape to itself
- * until it is answered. With the hub unreachable nothing will say more than the page restored itself, so it
- * decides on that once the start-up wait is over.
+ * A draft of a deck the library does not have (with accounts): taken away from this person or deleted, `gone`; there
+ * after all (a person's own deck out of Booth), `there`; or not known while the hub does not answer.
  */
-export function mayPromptRecovery(g: RecoveryGate): boolean {
-  if (!g.loaded || !g.regular || g.restricted || g.signedOut) return false;
-  if (!g.operate) return true;
-  if (g.liveRunning || g.fallback) return false;
-  return g.liveKnown || (g.waited && !g.hubConnected);
+async function lookedFor(id: string): Promise<'gone' | 'there' | 'unknown'> {
+  try {
+    await api(`/presentations/${encodeURIComponent(id)}`);
+    return 'there';
+  } catch (e) {
+    return e instanceof ApiFailure && e.status === 404 ? 'gone' : 'unknown';
+  }
 }
 
 /**
@@ -116,15 +98,26 @@ export async function checkStartupDraftRecovery(
 
   const lib = useLibrary.getState().data;
   const recoverable: { key: string; entry: JournalEntry }[] = [];
+  /** Drafts of decks this person may not change any more (design/32 §4.2): they come back as a copy. */
+  const asCopies = new Set<string>();
+  /** Left as they are, for a start on which the hub answers. */
+  let left = 0;
 
   for (const item of stored) {
     const { key, entry } = item;
     switch (entry.kind) {
       case 'presentation': {
         const remote = lib.presentations.find((p) => p.id === entry.id);
-        if (!remote || same(presContent(entry.draft), presContent(remote))) {
+        if (!remote && hasOwners(lib)) {
+          const found = await lookedFor(entry.id);
+          if (found === 'gone') {
+            asCopies.add(key);
+            recoverable.push(item);
+          } else left++;
+        } else if (!remote || same(presContent(entry.draft), presContent(remote))) {
           journalRemove(key);
         } else {
+          if (!mayEdit(accessTo(lib, 'presentations', entry.id))) asCopies.add(key);
           recoverable.push(item);
         }
         break;
@@ -166,7 +159,11 @@ export async function checkStartupDraftRecovery(
 
   const choice = await choiceDialog<'restore' | 'discard'>({
     title: 'Restore unsaved drafts?',
-    text: `Unsaved changes from an earlier session were found:\n${recoverable.map((r) => `• ${describeEntry(r.entry)}`).join('\n')}`,
+    text: `Unsaved changes from an earlier session were found:\n${recoverable
+      .map((r) => `• ${describeEntry(r.entry)}${asCopies.has(r.key) ? ' (*)' : ''}`)
+      .join(
+        '\n',
+      )}${asCopies.size ? '\n(*) You cannot change this deck any more. Your version is saved as a copy.' : ''}`,
     choices: [
       { value: 'discard', label: 'Discard all', tone: 'danger' },
       { value: 'restore', label: 'Restore', tone: 'primary', autoFocus: true },
@@ -174,7 +171,8 @@ export async function checkStartupDraftRecovery(
   });
 
   if (choice === 'discard') {
-    await journalClearAll();
+    if (left) for (const r of recoverable) journalRemove(r.key);
+    else await journalClearAll();
     toast('Discarded unsaved drafts.', 'ok');
     return;
   }
@@ -182,7 +180,21 @@ export async function checkStartupDraftRecovery(
   const hasPres = recoverable.some((r) => r.entry.kind === 'presentation');
   const editorMod = hasPres ? await import('../views/editor/editorStore.ts') : undefined;
 
-  for (const { entry } of recoverable) {
+  let restored = 0;
+  for (const { key, entry } of recoverable) {
+    if (entry.kind === 'presentation' && asCopies.has(key)) {
+      const { keptWords, saveAsCopy } = await import('../views/editor/deckCopy.ts');
+      try {
+        const kept = await saveAsCopy(entry.draft);
+        journalRemove(key);
+        toast(keptWords(kept.saved.title, kept.left), kept.left ? 'warn' : 'ok', 10_000);
+      } catch (e) {
+        // The draft stays in the journal: the next start offers it again.
+        toast(`“${entry.draft.title}” could not be saved as a copy yet: ${errorText(e)}`, 'warn', 10_000);
+      }
+      continue;
+    }
+    restored++;
     switch (entry.kind) {
       case 'presentation':
         editorMod?.restorePresentationDraftFromJournal(
@@ -205,8 +217,6 @@ export async function checkStartupDraftRecovery(
     }
   }
 
-  toast(
-    recoverable.length === 1 ? 'Restored 1 unsaved draft.' : `Restored ${recoverable.length} unsaved drafts.`,
-    'ok',
-  );
+  if (restored)
+    toast(restored === 1 ? 'Restored 1 unsaved draft.' : `Restored ${restored} unsaved drafts.`, 'ok');
 }

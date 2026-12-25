@@ -193,6 +193,7 @@ export function SlidePanel({
           min={1}
           max={600}
           step={0.5}
+          disabled={readOnly}
           onChange={(v) => set((s) => ({ ...s, durationMs: Math.round(v * 1000) }))}
         />
       )}

@@ -11,7 +11,14 @@
 
 type Target = Pick<Window, 'addEventListener' | 'removeEventListener'>;
 
-const open: object[] = [];
+const open: { over?: boolean }[] = [];
+
+/** On top, unless a layer that lies over every dialog is there (the lock of a booth computer): then just below it. */
+function put<T extends { over?: boolean }>(list: T[], me: T): void {
+  const at = me.over ? -1 : list.findIndex((o) => o.over);
+  if (at < 0) list.push(me);
+  else list.splice(at, 0, me);
+}
 
 /**
  * Every mounted Dialog, closable or not. While one is open no live key acts (`modalOpen`, the operator's
@@ -24,7 +31,7 @@ const open: object[] = [];
  * above every backdrop, so a click on it would act behind the dialog. The Stream Deck and MIDI are not keys and
  * keep working (design/15 "Dialogs", design/19).
  */
-const modals: { box?: FocusBox }[] = [];
+const modals: { box?: FocusBox; over?: boolean }[] = [];
 
 /** What the focus trap needs of a dialog's box (an HTMLElement; tests pass a fake). */
 export interface FocusBox {
@@ -108,11 +115,12 @@ export function inDialog(box: FocusBox, t: unknown, depth = 0): boolean {
  * focus back to its trigger, and the Tab goes on from there). The Tab is handled on the document, after the
  * popup's own handler, since a popup's keys never pass through the box. A popup open when it registers that is
  * not its own (the page's, or the dialog's below) is closed (`registerPopup`'s `close`); without a box, every one
- * is. When it closes, the dialog below it (if any) gets the focus back.
+ * is. When it closes, the dialog below it (if any) gets the focus back. `over`: it stays the topmost, whatever opens
+ * after it (a question asked while the computer is locked waits behind the lock).
  */
-export function registerModal(box?: FocusBox, doc?: FocusDoc): () => void {
-  const me: { box?: FocusBox } = box ? { box } : {};
-  modals.push(me);
+export function registerModal(box?: FocusBox, doc?: FocusDoc, over = false): () => void {
+  const me: { box?: FocusBox; over?: boolean } = { ...(box ? { box } : {}), ...(over ? { over } : {}) };
+  put(modals, me);
   for (const p of popups.slice()) if (p.close && !(box && inDialog(box, p.anchor))) p.close();
   const top = () => modals[modals.length - 1] === me;
   const onKey = (e: KeyboardEvent) => {
@@ -165,11 +173,12 @@ export function openDialogCount(): number {
 
 /**
  * Register a dialog's Escape handler; returns its removal. `onClose` is read on every Escape, so a caller
- * may pass a getter for the latest callback without re-registering (which would change the stacking order).
+ * may pass a getter for the latest callback without re-registering (which would change the stacking order). `over`:
+ * as `registerModal`'s.
  */
-export function installDialogEscape(onClose: () => void, target: Target = window): () => void {
-  const me = {};
-  open.push(me);
+export function installDialogEscape(onClose: () => void, target: Target = window, over = false): () => void {
+  const me = over ? { over } : {};
+  put(open, me);
   const capture = (e: Event) => {
     if ((e as KeyboardEvent).key === 'Escape') e.preventDefault();
   };

@@ -1,21 +1,21 @@
 import { DEMO } from '@ordo/client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
-import { DemoDialog } from '../components/DemoBanner.tsx';
+import { confirmDialog } from '../components/Confirm.tsx';
+import { DemoHost } from '../components/DemoHost.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { usePopupOf } from '../components/popupOf.ts';
 import { useLockedIds } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import type { Route } from '../lib/route.ts';
 import { useVenueLive, venueChip } from '../lib/venueLive.ts';
-import { journalClearAll, markBypassBeforeUnload } from '../state/draftJournal.ts';
+import { lockNow } from '../services/lock.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { logout, useSession } from '../state/session.ts';
+import { useSession } from '../state/session.ts';
+import { guardedLogout } from '../state/signOut.ts';
 import { focusThemeDraft } from '../state/themeDrafts.ts';
 import {
-  flushDebouncedItems,
   type UnsavedItem,
   useAnyLibraryDraftDirty,
   useAnySettingsDirty,
@@ -23,41 +23,7 @@ import {
   visibleUnsavedItems,
 } from '../state/unsaved.ts';
 import { navigate } from '../useRoute.ts';
-
-/**
- * Guard explicit Sign out when unsaved drafts exist: prompts "Save all & Sign out" / "Discard & Sign out" / "Cancel",
- * clearing the IndexedDB draft journal on Discard & Sign out so a shared device starts clean for the next volunteer.
- */
-export async function guardedLogout(): Promise<void> {
-  await flushDebouncedItems();
-  const items = visibleUnsavedItems();
-  if (items.length > 0) {
-    const choice = await choiceDialog<'save' | 'discard' | 'cancel'>({
-      title: 'Unsaved changes',
-      text: `You have unsaved changes:\n${items.map((it) => `• ${it.label}`).join('\n')}\n\nSave them before signing out?`,
-      cancelValue: 'cancel',
-      choices: [
-        { value: 'cancel', label: 'Cancel' },
-        { value: 'discard', label: 'Discard & Sign out', tone: 'danger' },
-        { value: 'save', label: 'Save all & Sign out', tone: 'primary', autoFocus: true },
-      ],
-    });
-    if (choice === 'cancel') return;
-    if (choice === 'save') {
-      for (const it of items) {
-        if (!(await it.save())) return;
-      }
-      await journalClearAll();
-    } else {
-      for (const it of items) {
-        await it.discard();
-      }
-      await journalClearAll();
-    }
-  }
-  markBypassBeforeUnload(true);
-  await logout();
-}
+import { NavAccountButton } from './account/AccountButton.tsx';
 
 /**
  * "Live now: <playlist>, <cue>" on an edit-profile device, so the worship lead knows which playlist is
@@ -434,7 +400,33 @@ export function Nav({
     </button>
   ) : null;
 
-  const signOutBtn = (
+  // A person signs out in their account's window; a PIN session has this button, as before.
+  const person = useSession((s) => s.me?.person ?? s.offlinePerson);
+  // The booth computer is locked instead of signed out: the PIN, or the person's account, opens it again.
+  const locks = useSession((s) => !!s.me?.boothComputer);
+  const lockBtn = (
+    <button
+      type="button"
+      className="nav-mode-btn"
+      onClick={() => void lockNow()}
+      title="Lock this computer. The screens go on as they are."
+      aria-label="Lock"
+      data-lock
+    >
+      <span className="nav-mode-ico">
+        <Icon name="lock" size={16} />
+      </span>
+      <span className="nav-mode-lbl">Lock</span>
+    </button>
+  );
+  const signOutBtn = person ? (
+    <>
+      {locks && lockBtn}
+      <NavAccountButton name={person.name} />
+    </>
+  ) : locks ? (
+    lockBtn
+  ) : (
     <button
       type="button"
       className="nav-mode-btn"
@@ -479,7 +471,7 @@ export function Nav({
           <span className="nav-divider" aria-hidden="true" />
           {signOutBtn}
         </nav>
-        {demoOpen && <DemoDialog onClose={() => setDemoOpen(false)} />}
+        {demoOpen && <DemoHost onClose={() => setDemoOpen(false)} />}
       </>
     );
 
@@ -505,7 +497,7 @@ export function Nav({
         <span className="nav-divider" aria-hidden="true" />
         {signOutBtn}
       </nav>
-      {demoOpen && <DemoDialog onClose={() => setDemoOpen(false)} />}
+      {demoOpen && <DemoHost onClose={() => setDemoOpen(false)} />}
     </>
   );
 }

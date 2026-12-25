@@ -1,10 +1,12 @@
 import { api } from '@ordo/client';
 import { useEffect, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 
 export function BackupsPage() {
   const [files, setFiles] = useState<string[]>();
+  const accounts = useSession((s) => !!s.me?.accounts);
   const [busy, setBusy] = useState(false);
   const load = () =>
     api<{ files: string[] }>('/backup/list').then(
@@ -23,6 +25,13 @@ export function BackupsPage() {
         is a command on the NAS: <span className="mono">ordo-hub restore &lt;date&gt;</span>. Offsite copies
         come from the venue's Hyper Backup.
       </p>
+      {accounts && (
+        <p className="muted" style={{ margin: 0 }} data-restore-people>
+          After a restore, everyone signs in again with their account, and open invitations have ended. Booth
+          computers and the PINs go on working. People, teams and shares are as they were at the backup: look
+          at <a href="#/settings/people">People</a>, someone you removed since may be back.
+        </p>
+      )}
       <div className="row">
         <button
           type="button"
