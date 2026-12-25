@@ -7,6 +7,7 @@ import {
   type LiveAck,
   type LiveDeltaMsg,
   type LiveStateMsg,
+  type OrdoApp,
   PROTOCOL_VERSION,
   type Role,
   type ServerMessage,
@@ -60,6 +61,8 @@ export type HubEvents = {
 export type HubConnectionOptions = {
   role: Role;
   appVersion: string;
+  /** Which app the socket belongs to (protocol `Hello.app`): Booth hears of what is shared with Booth only. */
+  app?: OrdoApp;
   outputId?: string;
   /** A Pulpit Lectern on the stage output's link (protocol `Hello.view`): not the output's own window. */
   view?: 'lectern';
@@ -266,6 +269,7 @@ export class HubConnection extends Emitter<HubEvents> {
           v: PROTOCOL_VERSION,
           role: this.opts.role,
           outputId: this.opts.outputId,
+          ...(this.opts.app ? { app: this.opts.app } : {}),
           ...(this.opts.view ? { view: this.opts.view } : {}),
           appVersion: this.opts.appVersion,
           lastSeq: this.lastSeq,

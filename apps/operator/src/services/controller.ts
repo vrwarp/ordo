@@ -1,7 +1,7 @@
 import { api, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { LiveEvent, LiveState, Playlist, Presentation, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
-import { APP_VERSION, type OutputHealthEntry } from '@ordo/protocol';
+import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
 import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
@@ -14,7 +14,15 @@ import {
   useLibrary,
 } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { refreshSession, useSession } from '../state/session.ts';
+import {
+  keepsCopy,
+  refreshSession,
+  roleOf,
+  scopeNow,
+  setRunning,
+  thisApp,
+  useSession,
+} from '../state/session.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
 import { deviceProfile } from '../lib/capabilities.ts';
@@ -102,7 +110,10 @@ export class Controller {
   ) {
     this.role = role;
     const test = testMode();
-    this.core = new CoreClient(role, APP_VERSION, factory, { test });
+    this.core = new CoreClient(role, APP_VERSION, factory, {
+      test,
+      home: { app: thisApp(), scope: scopeNow(), keep: keepsCopy(useSession.getState().me) },
+    });
     this.hub = new HubProxy(this.core);
     const c = this.core;
     connectLibrary({ op: (op) => c.libOp(op), reload: () => c.reloadLibrary() });
@@ -129,7 +140,11 @@ export class Controller {
         if (useSession.getState().status !== 'ready') void refreshSession();
         this.hub.emit('welcome', w);
       }),
-      c.on('bye', (b) => this.hub.emit('bye', b)),
+      c.on('bye', (b) => {
+        this.hub.emit('bye', b);
+        // What this person may open changed (design/32): the page asks who it is now; the core reconnects by itself.
+        if (b.reason === BYE_ACCESS) void refreshSession();
+      }),
       // The hub refused the session (expired, logged out elsewhere): not a hub loss. Ask the hub who we
       // are, which routes to the sign-in view; once signed in, the core reconnects at once (review item 5).
       c.on('auth', ({ reason }) => {
@@ -155,8 +170,9 @@ export class Controller {
     // Signed in again after a refusal: reconnect the core's hub socket now instead of at its slow retry.
     let signedIn = signedInRole() !== null;
     this.offs.push(
-      useSession.subscribe(() => {
+      useSession.subscribe((s) => {
         const now = signedInRole() !== null;
+        if (now) this.core.setKeep(keepsCopy(s.me));
         if (now && !signedIn && useLive.getState().hubRefused) this.core.hubResume();
         signedIn = now;
       }),
@@ -475,8 +491,7 @@ function installTestHooks(ctl: Controller): void {
 }
 
 function signedInRole(): 'operate' | 'edit' | null {
-  const r = useSession.getState().me?.role;
-  return r === 'operate' || r === 'edit' ? r : null;
+  return roleOf(useSession.getState().me);
 }
 
 let current: Controller | undefined;
@@ -491,7 +506,16 @@ export function startController(requested: 'operate' | 'edit'): Controller {
   const role = deviceProfile(requested) === 'edit' ? 'edit' : requested;
   if (current && current.role === role) return current;
   current?.stop();
-  current = new Controller(role);
+  const ctl = new Controller(role);
+  current = ctl;
+  setRunning({
+    scope: ctl.core.home.scope ?? '',
+    stop: () => {
+      const serviceRuns = ctl.state.mode === 'live';
+      ctl.stop();
+      return { serviceRuns };
+    },
+  });
   return current;
 }
 

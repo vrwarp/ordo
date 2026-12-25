@@ -1,9 +1,41 @@
-import { api, ApiFailure } from '@ordo/client';
-import { type AuthMeRes, ROUTES, type SessionCap } from '@ordo/protocol';
+import { api, ApiFailure, setApiApp } from '@ordo/client';
+import { type AuthMeRes, type MePerson, type OrdoApp, ROUTES, type SessionCap } from '@ordo/protocol';
 import { create } from 'zustand';
 import { thisIsPhone } from '../lib/layout.ts';
+import { type Forget, forgetCopies } from './copies.ts';
+import { journalFlushNow, markBypassBeforeUnload, setDraftScope } from './draftJournal.ts';
 
 const LAST_ROLE = 'ordo.op.lastRole';
+/** Beside LAST_ROLE when a person was signed in (design/32 §3.4): whose copy an offline start opens. */
+const LAST_PERSON = 'ordo.op.lastPerson';
+
+/** Which of the two front doors this page is. Each entry says so before anything else runs (main.tsx, decks/main.tsx). */
+let app: OrdoApp = 'booth';
+export function startApp(a: OrdoApp): void {
+  app = a;
+  setApiApp(a);
+}
+export const thisApp = (): OrdoApp => app;
+
+/**
+ * What a session may do in this app, as today's two roles: in Decks everyone edits; in Booth `prepare` is the edit role
+ * and `run` the operate role, which the hub has put in `me.role` already.
+ */
+export function roleOf(me: AuthMeRes | undefined, of: OrdoApp = app): 'operate' | 'edit' | null {
+  if (of === 'decks' && me?.person) return me.person.decks ? 'edit' : null;
+  return me?.role === 'operate' || me?.role === 'edit' ? me.role : null;
+}
+
+/**
+ * Whose copies this page keeps on the computer (core/storeKeys.ts `scoped`): in Decks, each person's own. Booth's are
+ * the same for everyone who may open Booth, since it holds only what is shared with Booth.
+ */
+export const scopeOf = (me: AuthMeRes | undefined, of: OrdoApp = app): string =>
+  of === 'decks' && me?.person ? me.person.id : '';
+
+/** Whether the library may stay on this computer: not for a person who did not ask to stay signed in. */
+export const keepsCopy = (me: AuthMeRes | undefined): boolean =>
+  !me?.person || me.person.keep || !!me.boothComputer;
 
 export type { SessionCap };
 
@@ -76,15 +108,27 @@ type SessionState = {
   error?: string;
   /** Role used when the hub is unreachable at startup (fallback after an operator reload). */
   offlineRole?: 'operate' | 'edit';
+  /** The person whose copy an offline start opened. */
+  offlinePerson?: LastPerson;
 };
+
+type LastPerson = Pick<MePerson, 'id' | 'name' | 'until'>;
 
 export const useSession = create<SessionState>(() => ({ status: 'loading' }));
 
 export function currentRole(): 'operate' | 'edit' | null {
-  const s = useSession.getState();
-  const r = s.me?.role ?? s.offlineRole ?? null;
-  return r === 'operate' || r === 'edit' ? r : null;
+  return roleNow(useSession.getState());
 }
+
+/** The role of the session, or of the offline start; for a component: `useSession(roleNow)`. */
+export const roleNow = (s: Pick<SessionState, 'me' | 'offlineRole'>): 'operate' | 'edit' | null =>
+  s.me ? roleOf(s.me) : (s.offlineRole ?? null);
+
+/** Whose copies are open now: the session's, or those an offline start opened. */
+export const scopeNow = (): string => {
+  const s = useSession.getState();
+  return s.me ? scopeOf(s.me) : app === 'decks' ? (s.offlinePerson?.id ?? '') : '';
+};
 
 /** The session error while the hub cannot be reached at all (the compact layout words it its own way). */
 export const HUB_UNREACHABLE = 'The hub is unreachable. Retrying…';
@@ -96,32 +140,91 @@ export async function refreshSession(): Promise<void> {
       await logout();
       return;
     }
-    if (me.role === 'operate' || me.role === 'edit') {
-      try {
-        localStorage.setItem(LAST_ROLE, me.role);
-      } catch {
-        /* storage unavailable */
-      }
+    const role = roleOf(me);
+    if (role && running && running.scope !== scopeOf(me)) {
+      // Someone else signed in over this page: nothing on it is theirs. The drafts stay with whoever wrote them.
+      remember(role, me.person);
+      await journalFlushNow();
+      markBypassBeforeUnload(true);
+      location.reload();
+      return;
     }
-    useSession.setState({ status: 'ready', me, error: undefined, offlineRole: undefined });
+    if (role) {
+      remember(role, me.person);
+      setDraftScope(scopeOf(me));
+    }
+    useSession.setState({
+      status: 'ready',
+      me,
+      error: undefined,
+      offlineRole: undefined,
+      offlinePerson: undefined,
+    });
   } catch (e) {
     if (e instanceof ApiFailure && e.status > 0 && e.status < 500) {
       useSession.setState({ status: 'error', error: e.message });
       return;
     }
     // Hub unreachable. If this device was signed in before, continue offline from the local cache.
-    let last: string | null = null;
-    try {
-      last = localStorage.getItem(LAST_ROLE);
-    } catch {
-      /* ignore */
-    }
-    if (last === 'operate' || last === 'edit') useSession.setState({ status: 'offline', offlineRole: last });
-    else useSession.setState({ status: 'error', error: HUB_UNREACHABLE });
+    const last = lastSignedIn();
+    if (last) {
+      setDraftScope(app === 'decks' ? (last.person?.id ?? '') : '');
+      useSession.setState({ status: 'offline', offlineRole: last.role, offlinePerson: last.person });
+    } else useSession.setState({ status: 'error', error: HUB_UNREACHABLE });
   }
 }
 
+function remember(role: 'operate' | 'edit', p: MePerson | undefined): void {
+  try {
+    localStorage.setItem(LAST_ROLE, role);
+    if (p) {
+      const last: LastPerson = { id: p.id, name: p.name, until: p.until };
+      localStorage.setItem(LAST_PERSON, JSON.stringify(last));
+    } else localStorage.removeItem(LAST_PERSON);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/**
+ * Who was signed in here last. In Decks a person's copy opens until their session's last day (design/32 §3.3). Booth's
+ * opens after it too: it may be the computer that runs the service, and a session never ends one.
+ */
+function lastSignedIn(): { role: 'operate' | 'edit'; person?: LastPerson } | undefined {
+  try {
+    const role = localStorage.getItem(LAST_ROLE);
+    if (role !== 'operate' && role !== 'edit') return undefined;
+    const raw = localStorage.getItem(LAST_PERSON);
+    if (!raw) return { role };
+    const person = JSON.parse(raw) as LastPerson;
+    if (app === 'decks' && !(Date.parse(person.until) > Date.now())) return undefined;
+    return { role, person };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The core that runs in this page (services/controller.ts), if any. */
+type Running = {
+  /** Whose copies it keeps (`scopeOf`). */
+  scope: string;
+  /** Stop it, so that it writes nothing more; says whether a service was running on this computer. */
+  stop(): { serviceRuns: boolean };
+};
+let running: Running | undefined;
+export const setRunning = (r: Running | undefined): void => {
+  running = r;
+};
+
+/**
+ * Sign out and start again. A person's copies leave the computer with them (design/32 §3.3); a PIN session, and the
+ * booth computer, keep theirs as before.
+ */
 export async function logout(): Promise<void> {
+  const s = useSession.getState();
+  const person = !!(s.me?.person ?? s.offlinePerson);
+  const booth = !!s.me?.boothComputer;
+  const scope = scopeNow();
   try {
     await api(ROUTES.logout, { method: 'POST' });
   } catch {
@@ -129,8 +232,15 @@ export async function logout(): Promise<void> {
   }
   try {
     localStorage.removeItem(LAST_ROLE);
+    localStorage.removeItem(LAST_PERSON);
   } catch {
     /* ignore */
+  }
+  if (person && !booth) {
+    const serviceRuns = running?.stop().serviceRuns ?? false;
+    // A service running here goes on after the next sign-in, as it does today: Booth's copies stay until it ended.
+    const what: Forget = { scope, service: app === 'booth' };
+    if (!(what.service && serviceRuns)) await forgetCopies(what).catch(() => undefined);
   }
   location.hash = '#/live';
   location.reload();

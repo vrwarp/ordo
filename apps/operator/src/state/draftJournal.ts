@@ -1,6 +1,7 @@
 import { JsonStore } from '@ordo/cache';
 import type { Playlist, Presentation, Theme } from '@ordo/domain';
 import type { Settings } from '@ordo/protocol';
+import { scoped } from '../core/storeKeys.ts';
 
 export type EditorUiPersist = {
   tab?: 'object' | 'slide' | 'presentation';
@@ -61,6 +62,10 @@ export type RemovalMarkStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem
  * once the removal has reached IndexedDB.
  */
 const MARKS_KEY = 'ordo-drafts-removed';
+const JOURNAL = 'ordo-drafts';
+/** Whose drafts these are (design/32 §6): a person in Decks, or nobody in particular (Booth, and PINs). */
+let scope = '';
+const marksKey = () => scoped(MARKS_KEY, scope);
 
 function defaultMarks(): RemovalMarkStore | undefined {
   try {
@@ -70,7 +75,7 @@ function defaultMarks(): RemovalMarkStore | undefined {
   }
 }
 
-let store: DraftStoreBackend = new JsonStore('ordo-drafts');
+let store: DraftStoreBackend = new JsonStore(JOURNAL);
 let marks: RemovalMarkStore | undefined = defaultMarks();
 /** Active keys persisted (or pending write) in the journal. */
 let activeKeys = new Set<string>();
@@ -92,13 +97,40 @@ export function setDraftJournalBackendForTests(next?: DraftStoreBackend, nextMar
   indexLoaded = false;
   chain = Promise.resolve();
   bypassUnload = false;
-  store = next ?? new JsonStore('ordo-drafts');
+  scope = '';
+  store = next ?? new JsonStore(JOURNAL);
   marks = nextMarks;
 }
 
-function readMarks(): Record<string, number> {
+/**
+ * The drafts of this person from here on. Set when the page learns who is signed in, before an editor opens; what was
+ * queued goes to the store it was meant for.
+ */
+export function setDraftScope(
+  next: string,
+  open: (name: string) => DraftStoreBackend = (n) => new JsonStore(n),
+): void {
+  if (next === scope) return;
+  void journalFlushNow();
+  scope = next;
+  const to = open(scoped(JOURNAL, next));
+  // Behind the last write to the store before it.
+  chain = chain.then(() => {
+    store = to;
+    activeKeys = new Set();
+    indexLoaded = false;
+  });
+}
+
+/** The journal's database and mark of one person, for signing out (state/copies.ts). */
+export const draftStoreNames = (s: string): { db: string; marks: string } => ({
+  db: scoped(JOURNAL, s),
+  marks: scoped(MARKS_KEY, s),
+});
+
+function readMarks(key = marksKey()): Record<string, number> {
   try {
-    const raw = marks?.getItem(MARKS_KEY);
+    const raw = marks?.getItem(key);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
   } catch {
@@ -106,19 +138,19 @@ function readMarks(): Record<string, number> {
   }
 }
 
-function writeMarks(m: Record<string, number>): void {
+function writeMarks(m: Record<string, number>, key = marksKey()): void {
   try {
-    if (Object.keys(m).length === 0) marks?.removeItem(MARKS_KEY);
-    else marks?.setItem(MARKS_KEY, JSON.stringify(m));
+    if (Object.keys(m).length === 0) marks?.removeItem(key);
+    else marks?.setItem(key, JSON.stringify(m));
   } catch {
     /* storage unavailable: the IndexedDB removal still lands unless the page unloads first */
   }
 }
 
 /** Clear the marks of keys whose removal (made at the given time) has reached IndexedDB. */
-function clearMarks(landed: Map<string, number>): void {
+function clearMarks(landed: Map<string, number>, key: string): void {
   if (landed.size === 0 || !marks) return;
-  const m = readMarks();
+  const m = readMarks(key);
   let changed = false;
   for (const [k, at] of landed) {
     // A mark lowered by a later journalPut is older than this removal too; a newer removal keeps its own.
@@ -127,7 +159,7 @@ function clearMarks(landed: Map<string, number>): void {
       changed = true;
     }
   }
-  if (changed) writeMarks(m);
+  if (changed) writeMarks(m, key);
 }
 
 /** Suppress `beforeunload` during an intentional reload (automated hub version update, Discard & Sign out). */
@@ -159,6 +191,8 @@ function enqueueCommit(): Promise<void> {
   const m = marks ? readMarks() : {};
   const removed = new Map<string, number>();
   for (const [k, v] of batch) if (v === null && m[k] !== undefined) removed.set(k, m[k]);
+  // Another person may sign in before this lands (`setDraftScope`).
+  const at = marksKey();
   chain = chain.then(async () => {
     await ensureIndex();
     for (const [k, v] of batch) {
@@ -170,7 +204,7 @@ function enqueueCommit(): Promise<void> {
       for (const [k, v] of batch) {
         await store.set(k, v);
       }
-      clearMarks(removed);
+      clearMarks(removed, at);
     } catch {
       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
     }

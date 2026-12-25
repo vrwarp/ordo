@@ -21,7 +21,7 @@ import { useCoarsePointer, useMedia } from '../../components/pointer.ts';
 import { useLockedIds, useMediaLookup } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
 import { useLibrary } from '../../state/library.ts';
-import { useSession } from '../../state/session.ts';
+import { roleNow, useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
 import {
   addToSlide,
@@ -355,10 +355,7 @@ export function EditorView({
   // A finger gets one compact toolbar row with menus and the object tools floating by the selection; a
   // mouse keeps the full toolbar (design/15 "Touch").
   const coarse = useCoarsePointer();
-  const role = useSession((s) => {
-    const r = s.me?.role ?? s.offlineRole;
-    return r === 'operate' || r === 'edit' ? r : null;
-  });
+  const role = useSession(roleNow);
   const profile = useProfile(role);
   const [looksOpen, setLooksOpen] = useState<boolean | null>(storedLooksOpen);
   const root = useRef<HTMLDivElement>(null);

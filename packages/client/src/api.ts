@@ -1,4 +1,4 @@
-import { API_PREFIX, type ApiError, HEADER_CLIENT } from '@ordo/protocol';
+import { API_PREFIX, type ApiError, HEADER_APP, HEADER_CLIENT, type OrdoApp } from '@ordo/protocol';
 
 export class ApiFailure extends Error {
   public status: number;
@@ -31,13 +31,23 @@ export function setApiToken(token: string | undefined): void {
   authToken = token;
 }
 
+let app: OrdoApp | undefined;
+/** Which of the two apps this page or worker belongs to: what is made in Decks is its maker's own (design/32 §4.2). */
+export function setApiApp(a: OrdoApp | undefined): void {
+  app = a;
+}
+/** The headers every request of an app carries, for the few that do not go through `api` (an upload's chunks). */
+export function appHeaders(): Record<string, string> {
+  return { [HEADER_CLIENT]: '1', ...(app ? { [HEADER_APP]: app } : {}) };
+}
+
 /**
  * A hub request. Every one carries `x-ordo: 1` (design/28 §4): the hub needs it on writes from capped sessions,
  * and from signed-in full sessions once Phones is on, so a page made elsewhere cannot write with the cookie.
  */
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set(HEADER_CLIENT, '1');
+  for (const [k, v] of Object.entries(appHeaders())) headers.set(k, v);
   if (authToken) headers.set('x-ordo-token', authToken);
   let body = init.body;
   if (init.json !== undefined) {
@@ -81,7 +91,7 @@ export function upload<T>(path: string, form: FormData, onProgress?: (frac: numb
     const xhr = new XMLHttpRequest();
     xhr.open('POST', API_PREFIX + path);
     xhr.withCredentials = true;
-    xhr.setRequestHeader(HEADER_CLIENT, '1');
+    for (const [k, v] of Object.entries(appHeaders())) xhr.setRequestHeader(k, v);
     if (authToken) xhr.setRequestHeader('x-ordo-token', authToken);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => {

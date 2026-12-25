@@ -20,7 +20,7 @@ import { installUpdateGuard, useUpdate } from '../services/update.ts';
 import { shouldBypassBeforeUnload } from '../state/draftJournal.ts';
 import { checkStartupDraftRecovery } from '../state/draftRecovery.ts';
 import { useLibrary } from '../state/library.ts';
-import { capOf, logout, refreshSession, useSession } from '../state/session.ts';
+import { capOf, logout, refreshSession, roleNow, useSession } from '../state/session.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { LoginView } from '../views/auth/LoginView.tsx';
 import { copyDeck, newDeck } from './actions.ts';
@@ -86,7 +86,7 @@ export function DecksApp() {
         </div>
       </Centre>
     );
-  const role = session.me?.role ?? session.offlineRole;
+  const role = roleNow(session);
   if (role !== 'operate' && role !== 'edit') {
     // The session ended under a running show: the show and its keys go on, with the sign-in beside them.
     if (controller()) return <Shell signedOut />;

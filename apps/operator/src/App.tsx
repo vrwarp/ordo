@@ -28,7 +28,7 @@ import { shouldBypassBeforeUnload } from './state/draftJournal.ts';
 import { checkStartupDraftRecovery, mayPromptRecovery, type RecoveryGate } from './state/draftRecovery.ts';
 import { useLibrary } from './state/library.ts';
 import { useLive } from './state/live.ts';
-import { capOf, HUB_UNREACHABLE, refreshSession, useSession } from './state/session.ts';
+import { capOf, HUB_UNREACHABLE, refreshSession, roleNow, useSession } from './state/session.ts';
 import { hasAnyPendingWork } from './state/unsaved.ts';
 import { navigate, useRoute } from './useRoute.ts';
 import { LoginView } from './views/auth/LoginView.tsx';
@@ -90,7 +90,7 @@ export function App() {
   // The first-run setup comes from the registry (B2 Q99.a); while it loads, the session wait's words stay.
   if (session.me?.setupRequired)
     return <PageHost name="hubSetup" chunk={PAGES.hubSetup} props={{}} loading={connecting} />;
-  const role = session.me?.role ?? session.offlineRole;
+  const role = roleNow(session);
   if (role !== 'operate' && role !== 'edit') {
     // The session ended under a running operator (review item 5): keep the shell, its output windows and
     // the core mounted (the outputs stay on the hub) and sign in over it.

@@ -6,8 +6,8 @@ import {
   DEFAULT_SURFACES,
   upgradeStoredSurfaces,
 } from '@ordo/domain';
-import type { LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
-import { applyLibraryDelta, fromSnapshot, type LibraryData } from '../lib/libraryData.ts';
+import type { AccessMap, LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
+import { ACCESS_KINDS, applyLibraryDelta, fromSnapshot, type LibraryData } from '../lib/libraryData.ts';
 import { LIB_KEYS, type LibKey, type LibOp, type LibPatch } from './protocol.ts';
 
 export const EMPTY_SETTINGS: Settings = {
@@ -91,6 +91,8 @@ export function applyLibPatch(d: LibraryData, p: LibPatch): LibraryData {
     }
     out = { ...out, [key]: list };
   }
+  if (p.access === null) delete out.access;
+  else if (p.access) out.access = patchAccess(out.access, p.access);
   if (p.settings) out.settings = p.settings;
   if (p.jobs) out.jobs = p.jobs;
   if (p.seq !== undefined) out.seq = p.seq;
@@ -123,6 +125,11 @@ export function diffLibrary(a: LibraryData, b: LibraryData): LibPatch | null {
       any = true;
     }
   }
+  const access = b.access ? diffAccess(a.access, b.access) : a.access && null;
+  if (access !== undefined) {
+    p.access = access;
+    any = true;
+  }
   if (a.settings !== b.settings) {
     p.settings = b.settings;
     any = true;
@@ -136,6 +143,40 @@ export function diffLibrary(a: LibraryData, b: LibraryData): LibPatch | null {
     any = true;
   }
   return any ? p : null;
+}
+
+type AccessPatch = NonNullable<LibPatch['access']>;
+
+function patchAccess(a: AccessMap | undefined, p: AccessPatch): AccessMap {
+  const out: AccessMap = { presentations: {}, folders: {}, media: {}, ...a };
+  for (const kind of ACCESS_KINDS) {
+    const changed = p[kind];
+    if (!changed) continue;
+    const next = { ...out[kind] };
+    for (const [id, v] of Object.entries(changed)) {
+      if (v) next[id] = v;
+      else delete next[id];
+    }
+    out[kind] = next;
+  }
+  return out;
+}
+
+function diffAccess(a: AccessMap | undefined, b: AccessMap): AccessPatch | undefined {
+  if (a === b) return undefined;
+  const out: AccessPatch = {};
+  let any = !a;
+  for (const kind of ACCESS_KINDS) {
+    const before = a?.[kind] ?? {};
+    const changed: NonNullable<AccessPatch[typeof kind]> = {};
+    for (const [id, v] of Object.entries(b[kind])) if (before[id] !== v) changed[id] = v;
+    for (const id of Object.keys(before)) if (!(id in b[kind])) changed[id] = null;
+    if (Object.keys(changed).length) {
+      out[kind] = changed;
+      any = true;
+    }
+  }
+  return any ? out : undefined;
 }
 
 export type LibraryStoreDeps = {
