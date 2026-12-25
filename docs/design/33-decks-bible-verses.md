@@ -5,37 +5,140 @@ Packages and apps involved:
 - `apps/operator`: the slide canvas (a reference typed in a box), a passage row under the slide in place of
   `BibleDialog`, the splitter in `ops/bible.ts`.
 - `packages/domain`: verse marks on a text object, kept in place by `textEdit.ts`.
-- `apps/hub`: `bible.ts` also serves the WEBP, whose text comes with ordo (§5). No new route; the keys, limits and
+- `apps/hub`: `bible.ts` also serves the WEBP, whose text comes with ordo (§6). No new route; the keys, limits and
   cache of the other translations stay.
 
 **WEBP in this document is a Bible, not a picture**: the World English Bible, Protestant edition. It has nothing to do
-with the WebP image format, which ordo also handles. §5 "Its name" says how code keeps the two apart.
+with the WebP image format, which ordo also handles. §6 "Its name" says how code keeps the two apart.
 
 Status: proposed (2026-12-25). It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
-and the dialog, and journey J15 in [prd/11](../prd/11-presenting-decks.md). The owner settled §2 to §4 on a clickable
+and the dialog, and journey J15 in [prd/11](../prd/11-presenting-decks.md). The owner settled §3 to §5 on a clickable
 mockup with public-domain text. Nothing here is built.
 
 ## 1. What it is for
 
-A speaker's three jobs, most frequent first:
-
-1. **Add a verse** beside a point, without leaving the box they are typing in.
-2. **Add a long reading** over several slides that look like the deck's other scripture slides.
-3. **Fix the split** when a slide breaks in the wrong place.
+Speakers put verses beside their points, put long readings on several slides, and move the breaks until they read well.
+Today each verse means leaving the slide for a dialog, and a new slide in a look of its own; after that ordo offers no
+help with it.
 
 A verse on a slide is **ordinary text**. Bold, colour, highlight, size and position are the editor's own tools, and
 there is no formatting tool for verses only. What this design adds is that ordo knows where each verse begins, so
 that verses can move between slides and formatting moves with them.
 
-Out of scope: stepping through phrases without copying the slide. That is wanted for any text, not for verses, and
-belongs with the reveal steps (design/31 W9 and §6, 10). Also out: suggested verses, search by words, two translations
-side by side, verses in Booth.
+## 2. The journeys
 
-## 2. A verse in a box
+Four journeys, most important first, and two conditions that hold in all of them. The examples use the WEBP and the
+mockup's sample deck, and give what the mockup does, except where marked †. The owner ranked 25 candidate journeys on
+2026-12-25. B1 to B4 are made of those ranked medium or higher that are about verses. The order is a judgement from
+that ranking, not a count.
 
-**When it is offered.** The box holds one reference and nothing else ("John 3:16", "jn 3 16", "Rom 8:28-39"), the
+### B1. Put a verse beside my point
+
+_Saturday night. The speaker is writing a slide called "What fills your mind shapes you". There is a line of their own on
+it, and they want John 3:16 under it. They know the reference._
+
+| The speaker                         | Decks                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| Clicks an empty box, types `john 3 16` | Shows the verse faintly under the typing, and **Turn into John 3:16** `Tab` on the frame |
+| Presses `Tab`                       | The box holds "For God so loved the world…" and "— John 3:16 (WEBP)", in the box's own font, size and colour. The box is selected |
+| Presses **ESV** on the frame †      | The same box in the ESV                                                                     |
+| Carries on with the next box        | Nothing to close or confirm                                                                 |
+
+Variations:
+
+- **Two or three verses on one slide.** The same again in another box; each keeps its own reference.
+- **Parts of a chapter.** `heb 11:8,17` becomes one box with verses 8 and 17, their numbers shown, and "Hebrews 11:8, 17".
+- **The translation in the reference.** `john 3:16 esv` chooses the ESV for this verse †.
+- **Only a mention.** "see Romans 8:28" stays as typed, and nothing is offered.
+- **Too long for the box.** `romans 8 28-39` offers **Make 4 slides** instead.
+- **A slide of its own.** `Ctrl+Enter` makes the verse a new slide and leaves the box alone.
+- **Changed their mind.** Undo gives back `john 3 16`, as typed.
+
+**Good when:** nothing is touched but the keyboard after the click; it takes under three seconds from the last digit; the
+speaker never restyles the verse.
+
+### B2. Put a long reading on slides
+
+_The passage for the message is Luke 1:26–38, too long for one slide. The deck already has a scripture slide the team
+likes: a dark band with the reference, and the words beside it._
+
+| The speaker                                       | Decks                                                                            |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Presses **Bible passage**, types `luke 1 26-38`   | Four dashed slides in the list, looking like slide 3: 26–28, 29–31, 32–35, 36–38 |
+| Looks through them; sees Mary's question in the middle of slide 3 | Shows whichever slide is pointed at, large                       |
+| Presses **By paragraph**                          | Still four slides: 26–28, 29–33, 34–37, 38                                       |
+| Presses `Enter`                                   | The slides are in the deck, each with its own reference. One Undo removes them   |
+
+Variations:
+
+- **More or fewer.** **+** and **−** change the number of slides before adding.
+- **Separate parts.** `heb 11:8-10, 17-19` makes two slides, 8–10 and 17–19 †. The mockup puts verse 10 with 17–19.
+- **No scripture slide in the deck yet.** The deck's own quote layout is used.
+- **Another translation.** **Paste the words** takes text copied from elsewhere and splits it the same way †.
+
+**Good when:** a twelve-verse passage is in the deck in under fifteen seconds; the new slides cannot be told from the
+team's own; most passages need no change to the split.
+
+### B3. Fix where it splits
+
+_Reading it through, the speaker wants "For nothing spoken by God is impossible" (verse 37) to finish the angel's answer,
+and Mary's reply to stand alone._
+
+| The speaker                                         | Decks                                                                      |
+| --------------------------------------------------- | -------------------------------------------------------------------------- |
+| Opens the slide with verses 32–35                   | The bar has **− 4 slides +**, **Move verse 35 to next slide**, **Bring verse 36 here** |
+| Points at **Bring verse 36 here**                   | Shows the slide as it would be, the arriving words faded                   |
+| Presses it, and then **Bring verse 37 here**        | 32–37, and 38 on its own. Both references have changed to match            |
+
+Variations:
+
+- **Inside a verse.** Click before a word and press `Ctrl+Enter`: the rest goes to a new slide. Backspace at its start
+  brings it back.
+- **The whole passage again.** **−** gives three slides: 26–29, 30–34, 35–38.
+- **Words already bold or corrected** stay so, whichever slide they land on.
+
+**Good when:** one verse moves with one press; references never have to be typed; nothing the speaker did to the words is
+lost.
+
+### B4. Work on the words of a verse
+
+_The speaker wants "gave" to stand out, and to leave out the end of a long verse._
+
+| The speaker                                 | Decks                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| Selects a word, presses `Ctrl+B`, or picks a colour or highlight | The editor's usual tools; nothing is special about a verse   |
+| Deletes the end and types "…"               | Usual typing. The lower third shows the same shortened words †                    |
+| Changes the translation afterwards          | Bold stays where the same words are found. If their own changes are replaced, a message says so, with Undo |
+
+**Good when:** no speaker has to learn anything for this one.
+
+### Always: it works in our church, today
+
+_A church has just installed ordo. No one has asked for a Bible key, and the building's internet is down._
+
+`john 3 16` and `Tab` still gives the verse, in the WEBP. With a key, the ESV comes first. When the ESV cannot be
+reached, a line under the box says so and offers **Use the WEBP**; it is never swapped in unasked †.
+
+### Always: the publishers' rules are kept without the speaker thinking of them
+
+Every verse carries its translation. Past 500 verses of one licensed translation, or half a book, Decks says so when the
+verses are added; it does not stop the speaker. The church never runs out of lookups because someone typed slowly †.
+
+### Left for elsewhere
+
+| Wish                                                                 | Where it goes                                       |
+| -------------------------------------------------------------------- | --------------------------------------------------- |
+| Step through the phrases of a verse without copying the slide (often done) | Its own design, for any text (design/31 §6, 10) |
+| Put up a verse nobody planned, during a service                      | Booth, later                                        |
+| Search by words; paste an outline of many references; two translations side by side; check quotes for mistakes; change a whole deck's translation | Not planned: rare, or quicker another way |
+
+## 3. A verse in a box
+
+**When it is offered.** The box holds one reference and nothing else ("John 3:16", "jn 3 16", "Rom 8:28-39", "Heb 11:8-10,
+17-19", "John 3:16 ESV"), the
 cursor is in it and typing has paused for about half a second. A reference after other words ("see Romans 8:28") is a
-citation: nothing is offered.
+citation: nothing is offered. `parseBibleRef` reads only one unbroken range today, and has to learn the space, the comma
+and the translation.
 
 **What is shown.**
 
@@ -50,7 +153,7 @@ citation: nothing is offered.
 | Key                 | Does                                                                                                     |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | `Tab`               | The box becomes the verse, with "— John 3:16 (ESV)" under it. The box is selected, with no cursor in it   |
-| `Ctrl+Enter`, `⌘↵`  | The verse becomes a slide, or slides, after this one (§3), and the box keeps what was typed               |
+| `Ctrl+Enter`, `⌘↵`  | The verse becomes a slide, or slides, after this one (§4), and the box keeps what was typed               |
 | `Escape`            | The offer goes, and does not return until the words change                                               |
 | anything else       | Types as usual                                                                                           |
 
@@ -67,7 +170,7 @@ speaker had changed the words, a message says so and Undo brings them back.
 up: one quiet line under the box gives the reason, and typing is never blocked. Where the WEBP has the verse, the line
 offers it: **Use the WEBP**. ordo never changes the translation by itself.
 
-## 3. A long reading
+## 4. A long reading
 
 **Bible passage** opens a row under the slide. There is no dialog.
 
@@ -75,14 +178,14 @@ offers it: **Use the WEBP**. ordo never changes the translation by itself.
 - **−  4 slides  +**, from the fewest that stay readable to one a verse.
 - **Like slide 3**: the look is copied from a slide in this deck that already holds a passage. The menu lists the others,
   and **Plain**, which is the deck's own quote layout.
-- **By paragraph**: only when it would split differently (§6). It keeps the number of slides.
+- **By paragraph**: only when it would split differently (§7). It keeps the number of slides.
 - **Add 4 slides** (`Enter`), **Cancel** (`Escape`). One undo step takes them all back.
 
 Two things from the present dialog stay and are **not in the mockup**: **Paste the words**, for a translation ordo
 does not have, and the links to API.Bible, esv.org and the copyright page, which the services
 require (design/31 W12 "Duties").
 
-## 4. Fixing the split
+## 5. Fixing the split
 
 With a slide of a longer passage open, the bar under the slide has:
 
@@ -96,7 +199,7 @@ Pointing at a button shows the result, with the words that would move faded. Ref
 ("Psalm 23:1–3"). Changed words and formatting are kept, because the slides are joined and cut again, never fetched
 again.
 
-## 5. Translations
+## 6. Translations
 
 | Translation              | Where the words come from                 | Needs                    |
 | ------------------------ | ----------------------------------------- | ------------------------ |
@@ -138,14 +241,16 @@ label map knows the word "WEBP". A search of the code for `webp` finds pictures 
 note about adding keys. With the WEBP the list is never empty, so these must ask `configured` instead. The copyright
 page stays tied to the keys; the WEBP needs no notice.
 
-## 6. Where a passage splits
+## 7. Where a passage splits
 
 Given a number of slides:
 
 1. Break **between verses**. A single verse that does not fit a slide on its own is cut at a sentence, else a clause
    (`partsOf`, as today).
 2. Share the **words evenly**, preferring to end a slide on a finished sentence.
-3. Two chapters never share a slide, as today. (The mockup lets them.)
+3. Where verses are skipped ("Hebrews 11:8–10, 17–19"), break there first, as long as there are slides enough. (The
+   mockup does not.) Parts that share a slide run on, with their numbers shown; ordo adds no "…".
+4. Two chapters never share a slide, as today. (The mockup lets them.)
 
 The number of slides, when nobody has chosen, is the fewest that draw the words at 92 % of the layout's size or larger.
 Fewer can be asked for, down to 68 % (49 px of 72). This replaces today's splitter, which fills each slide in turn and
@@ -168,14 +273,14 @@ The rules agreed on 10 passages; of the other 8, even words was closer on 7. Ele
 better overall. It is a small sample. The cost is known: 1 Corinthians 13 in the KJV breaks inside verses 4 to 7 unless
 **By paragraph** is pressed.
 
-## 7. What is stored
+## 8. What is stored
 
 On the text object, all optional; an older build drops it and keeps the words:
 
 ```ts
 passage?: {
   id: Id;                    // the same on every slide of one reading
-  translation: string;       // "ESV", "web-protestant" (§5)
+  translation: string;       // "ESV", "web-protestant" (§6)
   book: string;
   provider: string;          // "ordo" (the WEBP), "esv.org", "api.bible", "pasted"
   fetchedAt: string;
@@ -199,7 +304,7 @@ corrected on its slide would still show the old words there.
 **Removing it.** Delete every word of the verse, or paste over it, and the marks go, and with them the verse tools.
 Duplicating a slide gives the copy a new `id`, so that the two are not spread as one reading.
 
-## 8. Lookups, limits and speed
+## 9. Lookups, limits and speed
 
 - **When.** The WEBP is answered from the hub, so its faint words can follow the typing at once. The others are looked up
   only for a whole, valid reference, after the pause, once for each reference and translation; the hub's cache answers
@@ -214,7 +319,7 @@ Duplicating a slide gives the copy a new `id`, so that the two are not spread as
   plan. Measurements must be shared between plans and the size found by halving (1.4 s in the mockup, then under 0.1 s).
   Target: no pause over 100 ms, so a long passage is measured in slices, or by canvas text as `lineCount` does.
 
-## 9. Building it
+## 10. Building it
 
 Each step can ship alone.
 
@@ -222,29 +327,26 @@ Each step can ship alone.
 | ---- | -------------------------------------------------------------------------------------- | ---- |
 | V0   | The WEBP on the hub, in today's dialog and in the demo                                 | 1    |
 | V1   | `passage` with its marks, kept through every edit; `Slide.scripture` written from it   | 2    |
-| V2   | The new splitter, behind today's dialog                                                | 1    |
+| V2   | References in parts; the new splitter, behind today's dialog                                                | 1    |
 | V3   | A verse in a box: the offer, Tab, Ctrl+Enter, the frame's translations                 | 3    |
 | V4   | The passage row, "Like slide 3", pasting; `BibleDialog` goes                           | 2    |
 | V5   | Fixing the split                                                                       | 2    |
 
 V0 needs none of the others, and is useful by itself. V3 to V5 rest on V1. V3 is the one speakers will feel most.
 
-**Done when**
+**Done when** the journeys of §2 can be done as written, by hand and in an e2e test each, and:
 
 - On a new hub with no keys and no internet, "john 3 16" and Tab gives the verse in the WEBP.
 - A `web-protestant` passage and a `.webp` picture on the same slide both save, reopen, export and draw.
 - The WEBP's text in ordo equals the source's, verse by verse, in a test over all 66 books.
-- "john 3 16" and Tab, in an empty box, gives the verse and its reference in under three seconds, on a warm connection.
-- "see Romans 8:28" offers nothing. Tab in a list and in a table does what it did.
+- Tab in a list and in a table does what it did.
 - Undo after each action gives back the deck exactly, words, formatting and reference.
 - Property tests: after any run of edits every mark still stands before its own verse; spreading a passage over any
   number of slides and joining it again gives the same words and runs.
-- A word bold in verse 2 is still bold after verse 2 moves and after − and +.
-- A verse corrected on its slide shows corrected in the lower third.
 - Psalm 119 previews with no pause over 100 ms.
 - The keys, the row and the previews work with a screen reader and at 390 px wide; Booth's editor suite is unchanged.
 
-## 10. Open questions
+## 11. Open questions
 
 1. **iPad.** There is no Tab or Ctrl+Enter without a keyboard. _Default: the label's two parts are buttons._
 2. **A tie-in with PowerPoint files.** Text imported or pasted with a reference beside it has no marks. _Default: no

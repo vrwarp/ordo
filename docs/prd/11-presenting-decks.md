@@ -390,7 +390,8 @@ a slide replaces its text and keeps the look.
 
 **Today.** **Bible passage…** looks a passage up (ESV, NIV, NLT, NIrV, with the church's keys) or takes pasted words, and
 makes slides that fit, with verse numbers and the reference. The reference on a slide cannot be changed afterwards, and
-a verse cannot be put in a box beside a point. [design/33](../design/33-decks-bible-verses.md) proposes both.
+a verse cannot be put in a box beside a point. [design/33](../design/33-decks-bible-verses.md)
+proposes both, and breaks this journey into four (its §2).
 
 ### J16. Find a slide I made before
 
