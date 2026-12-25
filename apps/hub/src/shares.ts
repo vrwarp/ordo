@@ -339,6 +339,7 @@ export class Shares {
     const next = this.mustHaveDecks(to);
     const n = writeTx(lib.db, () => {
       const moved = lib.access.handOver(from, to);
+      lib.access.notePeople([from, to]);
       logAccess(lib.db, {
         by: by.principal,
         ip: by.ip,

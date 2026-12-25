@@ -496,6 +496,7 @@ export async function createLibraryProcess(
   await fonts.settled(cfg.fontsWaitMs);
   // Loopback only, on a port of the OS's choosing: the live process is the only way in.
   await app.listen({ port: 0, host: '127.0.0.1' });
+  lib.tellUntold();
   const addr = app.server.address();
   const url = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   log.info({ url, data: cfg.dataDir }, 'library process listening');

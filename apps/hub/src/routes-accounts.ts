@@ -424,7 +424,11 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
         req,
         'person',
         (c) => c.about,
-        () => people.update(id, patch),
+        () => {
+          const c = people.update(id, patch);
+          if (c.reload) lib.access.notePeople([id]);
+          return c;
+        },
       ),
     );
     return people.person(id);
@@ -512,6 +516,11 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
     return people.teams({ ...(p ? { id: p.id } : {}), admin: p?.admin === true });
   });
+  /** Whose teams change: written with it, so that they are told also when this process ends now. */
+  const noted = <T extends { reload: string[] }>(t: T): T => {
+    lib.access.notePeople(t.reload);
+    return t;
+  };
   const teamChanged = (reload: string[]) => {
     if (reload.length) lib.accessChanged({ reload });
   };
@@ -522,7 +531,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   route('POST', R.teams, 'admin', 'full', 'none', async (req, reply): Promise<TeamRow> => {
     accountsOn();
     const b = validate(TeamReq, req.body);
-    const { team, reload } = change(req, 'team', teamWords, () => people.makeTeam(b));
+    const { team, reload } = change(req, 'team', teamWords, () => noted(people.makeTeam(b)));
     teamChanged(reload);
     reply.code(201);
     return team;
@@ -530,7 +539,9 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   route('PUT', `${R.teams}/:id`, 'admin', 'full', 'none', async (req): Promise<TeamRow> => {
     accountsOn();
     const b = validate(TeamPatch, req.body);
-    const { team, reload } = change(req, 'team', teamWords, () => people.changeTeam(params(req).id!, b));
+    const { team, reload } = change(req, 'team', teamWords, () =>
+      noted(people.changeTeam(params(req).id!, b)),
+    );
     teamChanged(reload);
     return team;
   });
@@ -540,7 +551,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       req,
       'team_removed',
       (t) => t.team.name,
-      () => people.removeTeam(params(req).id!),
+      () => noted(people.removeTeam(params(req).id!)),
     );
     // Also when nobody was in it: whoever shared something with it is told.
     lib.accessChanged({ reload });

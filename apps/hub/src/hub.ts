@@ -298,6 +298,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       // list: the bundled fonts are registered before the first request, at most `fontsWaitMs`.
       await fonts.settled(cfg.fontsWaitMs);
       await app.listen({ port: port ?? cfg.port, host: cfg.host });
+      lib.tellUntold();
       const addr = app.server.address();
       const p = typeof addr === 'object' && addr ? addr.port : (port ?? cfg.port);
       log.info({ port: p, domain: cfg.domain, data: cfg.dataDir }, 'ordo hub listening');

@@ -38,7 +38,7 @@ import type {
 } from '@ordo/protocol';
 import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
-import { type DB, nowIso, writeTx } from './db.ts';
+import { ACCESS_UNTOLD_SQL, type DB, nowIso, writeTx } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
 import {
   type AccessNotice,
@@ -414,6 +414,8 @@ export class Library {
     this.prerenderIndex = new PrerenderIndex(db);
     this.refs = new RefIndex(db);
     this.seed(opts.timeZone);
+    // A folder that this version's first builds opened already has no such table.
+    db.exec(ACCESS_UNTOLD_SQL);
     this.unowned = access.adopt();
     access.indexNames();
     access.settle();
@@ -437,6 +439,7 @@ export class Library {
       for (const c of changes) if (c.kind !== 'job') ins.run(seq, c.kind, c.id, c.deleted ? 1 : 0);
       if (seq % 1000 === 0)
         this.db.prepare(`DELETE FROM library_changes WHERE seq < ?`).run(seq - LIBRARY_CHANGES_KEEP);
+      this.access.told();
     })();
     for (const l of this.listeners) l(changes, seq, notice);
     return seq;
@@ -450,6 +453,15 @@ export class Library {
   accessChanged(notice: AccessNotice): number {
     if (notice.reload?.length) this.access.bump();
     return this.emit([], notice);
+  }
+
+  /**
+   * Once somebody listens: tells what the process before this one changed and did not come to tell, because it was ended in
+   * that moment. Whoever's page was open all the time then loses, or gets, what they would have.
+   */
+  tellUntold(): void {
+    const reload = this.access.takeMissed();
+    if (reload) this.accessChanged({ reload });
   }
 
   /**

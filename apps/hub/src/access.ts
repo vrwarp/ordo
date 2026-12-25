@@ -828,7 +828,38 @@ export class AccessStore {
   remember(kind: OwnedKind, id: string): void {
     if (!this.on) return;
     const k = this.key(kind, id);
-    if (!this.before.has(k)) this.before.set(k, this.grants(kind, id) ?? {});
+    const was = this.before.get(k) ?? this.grants(kind, id) ?? {};
+    this.before.set(k, was);
+    this.note(kind, id, was);
+  }
+  private note(kind: OwnedKind | 'person', id: string, was: Grants): void {
+    this.q(`INSERT OR IGNORE INTO access_untold (kind, id, was) VALUES (?, ?, ?)`).run(
+      kind,
+      id,
+      JSON.stringify(was),
+    );
+  }
+  /** These people are told to read everything again after this change (`Library.accessChanged`). In its transaction. */
+  notePeople(ids: readonly string[]): void {
+    if (this.on) for (const id of ids) this.note('person', id, {});
+  }
+  /**
+   * All of it has been told. In the transaction of the library's next sequence number. Not while something missed waits to
+   * be told (`takeMissed`): what the start itself says must not cross it out.
+   */
+  told(): void {
+    if (this.on && !this.missed?.length) this.q(`DELETE FROM access_untold`).run();
+  }
+  /** What an earlier process did not come to tell, read at the start (`settle`). */
+  private missed?: { kind: OwnedKind | 'person'; id: string; was: string }[];
+  /** Takes it up again: its items are told by the next `drain`. Answers whose apps read again, or undefined: nothing was missed. */
+  takeMissed(): string[] | undefined {
+    const rows = this.missed;
+    this.missed = undefined;
+    if (!rows?.length) return undefined;
+    for (const r of rows)
+      if (r.kind !== 'person') this.before.set(this.key(r.kind, r.id), JSON.parse(r.was) as Grants);
+    return rows.filter((r) => r.kind === 'person').map((r) => r.id);
   }
 
   /** The same for everything that follows a deck's or folder's shares: folders inside, decks, the media they hold. */
@@ -1158,7 +1189,10 @@ export class AccessStore {
   settle(): void {
     if (!this.on) return;
     writeTx(this.db, () => {
-      let found = false;
+      this.missed = this.q(`SELECT kind, id, was FROM access_untold`).all() as NonNullable<
+        AccessStore['missed']
+      >;
+      let found = this.missed.length > 0;
       for (const { id } of this.q(
         `SELECT p.id AS id FROM presentations p WHERE p.kind = 'song' AND NOT EXISTS
            (SELECT 1 FROM shares s WHERE s.kind = 'presentation' AND s.id = p.id AND s.with_kind = 'booth')`,

@@ -3,6 +3,15 @@ import Database from 'better-sqlite3';
 export type DB = Database.Database;
 
 /**
+ * What an item granted before a change that the open apps have not been told of yet (`AccessStore.remember`); `person`: whose
+ * teams changed. Written with the change, empty again once it is told (`Library.emit`): a process that ends in between
+ * tells it at its next start (`Library.tellUntold`), or a page that lost a deck would go on showing it.
+ */
+export const ACCESS_UNTOLD_SQL = `CREATE TABLE IF NOT EXISTS access_untold (
+  kind TEXT NOT NULL, id TEXT NOT NULL, was TEXT NOT NULL, PRIMARY KEY (kind, id)) WITHOUT ROWID;
+`;
+
+/**
  * Numbered migrations. Each is idempotent (IF NOT EXISTS everywhere) so re-running one after a crash
  * mid-migration is safe. `PRAGMA user_version` records the last applied number.
  */
@@ -394,7 +403,7 @@ CREATE TABLE IF NOT EXISTS booth_sessions (session_id TEXT PRIMARY KEY, booth_id
 CREATE TABLE IF NOT EXISTS access_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT, who_name TEXT, what TEXT NOT NULL, about TEXT,
   ip TEXT);
-`,
+${ACCESS_UNTOLD_SQL}`,
   },
 ];
 

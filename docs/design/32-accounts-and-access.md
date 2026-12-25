@@ -378,6 +378,9 @@ Decided while building:
   left out of this service" (`LEFT_OUT_REASON`, `packages/domain/src/goLive.ts`), and says after which item it was, never its own title.
 - **What Booth has always stays reachable.** The church's things keep a share with Booth or with everyone. Giving a deck to the church
   shares it with Booth, and whoever gives a deck away can still edit it until the new owner ends that.
+- **A change of access is told even when the library process ends in that moment.** What the items granted before, and whose teams changed,
+  is written with the change (`access_untold`) and taken out once the open apps were told. The next process tells what is left, so no page
+  goes on showing a deck that was taken away while the hub was restarting.
 - **What counts is the moment Go live is pressed**, whichever copy the service starts from: the library's, the one prepared a minute
   before, or the hub's saved copy while the library is away. The live process asks `ordo.db` itself. Only when that file cannot be read, or
   is a new one that knows nothing of the playlist, does the saved copy go live as it is: the service comes first, and Booth

@@ -290,6 +290,51 @@ describe('the records', () => {
     expect(lib.changesSince(lib.seq(), { withTokens: false, viewer: ben })?.changes).toEqual([]);
   });
 
+  it('what a process did not come to tell is told by the next one, once', () => {
+    const f = folder(MARIA);
+    const d = deck(MARIA, { folderId: f.id });
+    access.share('folder', f.id, { kind: 'user', id: 'ben' }, 'view');
+    lib.emit([]);
+    const had = lib.seq();
+    const untold = () => (db.prepare(`SELECT COUNT(*) AS n FROM access_untold`).get() as { n: number }).n;
+    expect(untold()).toBe(0);
+    // Ended in the moment after the change: nobody heard of it, and the sequence is as it was.
+    access.share('folder', f.id, { kind: 'user', id: 'ben' }, null);
+    access.notePeople(['ruth']);
+    expect(untold()).toBeGreaterThan(1);
+    sent = [];
+    const notices: unknown[] = [];
+    open();
+    lib.onChange((_c, _s, n) => notices.push(n));
+    // A stored copy of before is not called up to date, also not by a request that comes first.
+    expect(lib.changesSince(had, { withTokens: false, viewer: ben })).toBeUndefined();
+    // Something else that is told meanwhile takes nothing away.
+    lib.emit([]);
+    expect(untold()).toBeGreaterThan(1);
+    lib.tellUntold();
+    const deckTold = sent.filter((c) => c.id === d.id);
+    expect(deckTold).toHaveLength(1);
+    expect(levelOf(ben, deckTold[0]!.was)).toBe('view');
+    expect(levelOf(ben, deckTold[0]!.grants)).toBeUndefined();
+    expect(notices).toEqual([undefined, { reload: ['ruth'] }]);
+    expect(untold()).toBe(0);
+    // Not again at the start after that.
+    sent = [];
+    open();
+    lib.tellUntold();
+    expect(sent).toEqual([]);
+  });
+
+  it('without accounts nothing is written down', () => {
+    db.close();
+    db = openDb(':memory:');
+    open(false);
+    const f = folder(BOOTH);
+    access.rememberTree('folder', f.id);
+    access.notePeople(['ruth']);
+    expect(db.prepare(`SELECT * FROM access_untold`).all()).toEqual([]);
+  });
+
   it('a stranger’s changes do not name what they may not see, deleted or not', () => {
     const from = lib.seq();
     const d = deck(MARIA);
