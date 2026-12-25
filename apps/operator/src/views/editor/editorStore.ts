@@ -851,14 +851,15 @@ export function change(
 export function onlyThisOne(): void {
   const { songEdit: e, draft: was } = useEditor.getState();
   if (!e || e.alone) return;
-  change((p) => makeDifferent(p, e.before, e.use, e.part));
+  // A whole-slide write (follow-up 0.17.0 item 2): the repeats get back their slides as they were, objects and all.
+  change((p) => makeDifferent(p, e.before, e.use, e.part), { lockExempt: 'slide' });
   // Refused when someone else has one of them.
   if (useEditor.getState().draft !== was) useEditor.setState({ songEdit: { ...e, alone: true } });
 }
 
 /** "Make it match again": the open slide's part shows what its section shows elsewhere. */
 export function matchAgain(use: string, part: string): void {
-  change((p) => makeSame(p, use, part));
+  change((p) => makeSame(p, use, part), { lockExempt: 'slide' });
   useEditor.setState({ songEdit: undefined });
 }
 

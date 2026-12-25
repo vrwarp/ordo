@@ -1,9 +1,17 @@
 // Follow-up locks beside main's songs in a deck (#91): the repeats of a section stay the same, a user lock included,
 // and the lock guard holds behind the edit that a repeat takes over.
 import { DEFAULT_THEME, parseLyrics, Presentation, type Slide, songFromParsed } from '@ordo/domain';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useToasts } from '../src/state/toasts.ts';
-import { change, openPresentation, selectSlide, useEditor } from '../src/views/editor/editorStore.ts';
+import {
+  change,
+  matchAgain,
+  onlyThisOne,
+  openPresentation,
+  selectSlide,
+  useEditor,
+} from '../src/views/editor/editorStore.ts';
 import { pasteSlides } from '../src/views/editor/ops/clipboard.ts';
 import { followSongs, songAt, songSlides } from '../src/views/editor/ops/deckSongs.ts';
 import { DEFAULT_LOOK } from '../src/views/editor/ops/deckLook.ts';
@@ -137,5 +145,46 @@ describe('a song pasted into a deck in its look, as the Song dialog adds it', ()
     const followed = followSongs(p, typed, first).p;
     expect(songFollowGuard(typed, followed, undefined, ON)).toBe(LOCK_REFUSAL);
     expect(songFollowGuard(typed, followed, undefined, { objectLock: false })).toBeUndefined();
+  });
+});
+
+describe("the song's own commands on a pasted song: whole-slide and song-wide writes", () => {
+  beforeEach(() => useToasts.setState({ list: [] }));
+  const typedChorus = () => {
+    const p = deck(true);
+    openPresentation(p);
+    const second = chorus(p, 1).id;
+    selectSlide(second);
+    change((d) => edit(d, second, (o) => ({ ...o, text: 'we will shout' }) as typeof o), { tools: ON });
+    return second;
+  };
+  const codes = () =>
+    all(useEditor.getState().draft!)
+      .filter((s) => s.song)
+      .map((s) => s.song!.code)
+      .join(' ');
+
+  it('"Only this one" gives the other chorus back what it had, and "Make it match again" undoes that', () => {
+    const second = typedChorus();
+    onlyThisOne();
+    expect(useToasts.getState().list).toEqual([]);
+    expect(codes()).toBe('V1 C V2 C2');
+    const now = useEditor.getState().draft!;
+    expect(lyric(chorus(now, 0))).not.toBe('we will shout');
+    const own = all(now).find((s) => s.id === second)!;
+    expect(lyric(own)).toBe('we will shout');
+    matchAgain(own.song!.use, own.song!.part);
+    expect(useToasts.getState().list).toEqual([]);
+    expect(codes()).toBe('V1 C V2 C');
+  });
+
+  it("the Song bar passes the exemption of its kind: order and lines a whole-slide write, the look deck-wide, the background the Background controls'", () => {
+    const src = readFileSync(new URL('../src/views/editor/DeckSongs.tsx', import.meta.url), 'utf8');
+    const call = (fn: string) =>
+      new RegExp(`${fn}\\([\\s\\S]{0,160}?\\}?\\)?,\\s*\\{ lockExempt: '(\\w+)' \\}`).exec(src)?.[1];
+    expect(call('setSongOrder')).toBe('slide');
+    expect(call('setSongLines')).toBe('slide');
+    expect(call('setSongLook')).toBe('deck');
+    expect(call('setSongBackground')).toBe('background');
   });
 });

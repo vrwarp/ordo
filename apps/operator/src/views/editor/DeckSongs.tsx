@@ -285,11 +285,15 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
   const order = () => {
     if (typed === current) return setWrong('');
     let unknown: string[] = [];
-    change((d) => {
-      const r = setSongOrder(d, use, typed);
-      unknown = r.unknown;
-      return r.p;
-    });
+    // The song's own commands rewrite its slides whole (follow-up 0.17.0 item 2): whole-slide writes, as Duplicate.
+    change(
+      (d) => {
+        const r = setSongOrder(d, use, typed);
+        unknown = r.unknown;
+        return r.p;
+      },
+      { lockExempt: 'slide' },
+    );
     if (unknown.length)
       return setWrong(`This song has no ${unknown.join(', ')}. It has ${codes.join(', ')}.`);
     setWrong('');
@@ -306,11 +310,14 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
   };
   const lines = (n: number) => {
     let skipped = 0;
-    change((d) => {
-      const r = setSongLines(d, use, n);
-      skipped = r.skipped;
-      return r.p;
-    });
+    change(
+      (d) => {
+        const r = setSongLines(d, use, n);
+        skipped = r.skipped;
+        return r.p;
+      },
+      { lockExempt: 'slide' },
+    );
     const now = useEditor.getState().draft;
     if (now && !getSlide(now, slide.id)) {
       const first = now.sections.flatMap((s) => s.slides).find((s) => s.song?.part === part.part);
@@ -358,11 +365,13 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
             {
               label: library ? 'The song’s look' : 'The song’s look (no longer in the library)',
               disabled: !library,
-              onSelect: () => library && change((d) => setSongLook(d, use, { kind: 'song', song: library })),
+              onSelect: () =>
+                library &&
+                change((d) => setSongLook(d, use, { kind: 'song', song: library }), { lockExempt: 'deck' }),
             },
             {
               label: 'This deck’s theme',
-              onSelect: () => change((d) => setSongLook(d, use, { kind: 'deck' })),
+              onSelect: () => change((d) => setSongLook(d, use, { kind: 'deck' }), { lockExempt: 'deck' }),
             },
             { label: 'Background for the whole song…', onSelect: () => setPicking(true) },
           ]}
@@ -405,7 +414,7 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
           onClose={() => setPicking(false)}
           onPick={(m) => {
             setPicking(false);
-            change((d) => setSongBackground(d, use, m.id));
+            change((d) => setSongBackground(d, use, m.id), { lockExempt: 'background' });
           }}
         />
       )}
