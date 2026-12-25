@@ -1,4 +1,5 @@
-import type { LibrarySnapshot, Presentation } from '@ordo/protocol';
+import type { Presentation } from '@ordo/domain';
+import type { LibrarySnapshot } from '@ordo/protocol';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_SETTINGS, LibraryStore } from '../src/core/libraryStore.ts';
 
