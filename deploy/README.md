@@ -135,13 +135,20 @@ Google deletes a client that nobody used for six months.
 1. An address in `ORDO_ADMIN_EMAILS` opens `https://decks.<venue>.synology.me`, **Continue with Google**, then **People**. Invite
    the others by address, link or QR code. Each invitation says whether they may use Decks, and prepare or run in Booth.
 2. On the computer in the booth: Settings, Booth computers, **This is the booth computer**. It opens with the operate PIN.
-3. When everyone who works from home has an account: Settings, PINs, and let the booth PIN count **only on booth computers**. "Also
-   from the church network" is a way back in when a browser's data was cleared. **Check it first**: open Settings, PINs on a phone
-   that uses mobile data and not the church's Wi-Fi. If the page says that this visit comes from the church network, the router
-   hides where visitors come from; then leave that switch off.
+3. When everyone who works from home has an account: Settings, PINs, **Where the booth PIN works**, and choose **On booth computers,
+   and from the church network**. The church network is a way back in when a browser's data was cleared. **Check it first**: open
+   that page on a computer that is online through the mobile data of a phone, not the church's Wi-Fi. If it says that the visit
+   comes from the church network, the router hides where visitors come from; then choose **On booth computers only**. The page asks
+   about booth computers that somebody set up with only the PIN. Retire those you do not know.
 
 What existed before stays open to everyone in Booth and in Decks. What a person makes in Decks from now on is private until they
 share it.
+
+### When somebody leaves
+
+People, the person: hand over their files to somebody, then remove them. **Suspend** shuts them out at once and keeps everything.
+Whoever ran services has also seen the addresses of the output windows, and those open the screens without signing in. Give each
+output a new token under Settings, Outputs, but not during a service: its window is opened again.
 
 ### When Google, or the only admin, is not available
 

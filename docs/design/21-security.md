@@ -107,7 +107,8 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
   longer make it, asked at every use. `apps/hub/test/sharing.test.ts` holds
   what a guest cannot reach.
 - Output tokens authorise `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
-  WebSocket as role `output`, nothing else.
+  WebSocket as role `output`, nothing else. A token opens any file whose hash is known, also of a deck that Booth does not
+  have (design/32): whoever ran services has seen the tokens, so they are renewed when somebody leaves (`deploy/README.md` section 6).
 
 ## Transport and headers
 
