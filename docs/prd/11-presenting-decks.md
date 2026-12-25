@@ -450,9 +450,15 @@ words by hand.
 2. Either way another background can be chosen for the whole song, and the lines per slide changed. All of it can be
    changed later, for the whole song at once.
 3. A moving background plays on across the song's slides, and across two songs that share it.
+4. The order is typed, as in Booth: `v1 v2 c v3 v4 c b`, when the song is added or later. The song's slides follow. A
+   section left out is hidden, not deleted (J22).
+5. A section that repeats is the same everywhere. While one chorus is edited, it and the others are outlined and a note
+   beside the slide says "Changing all 3 choruses", with "Only this one". That makes this chorus a section of its own,
+   which the order shows as `c2`; "Make it match again" takes it back. No dialog interrupts the typing.
 
 **Done when.** No lyric slide is styled by hand; the background never restarts within a song, however the operator
-jumps about, and is gone on the first slide after it; nothing done in the deck changes the song that Sunday uses.
+jumps about, and is gone on the first slide after it; nothing done in the deck changes the song that Sunday
+uses; someone who edits a repeated chorus can say, without being told, which choruses changed.
 
 **Today.** The live state keeps a background running while the slides name the same one, so the parts are there.
 Nothing puts a song's background into a deck.

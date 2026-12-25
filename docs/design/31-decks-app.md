@@ -357,8 +357,23 @@ Proposed (owner, 2026-12-25). It takes back a part of W2: Decks still lists no s
   - _Not a plain copy_: the grid could not name sections, and nothing could be changed for the whole song.
   - _Not a pointer to the library's song_: a change made for Sunday would show in Friday's deck unasked, and everything
     that reads a deck would have to follow pointers.
-- **The order.** The slides follow the arrangement, a repeated chorus written out each time. Editing one offers to change
-  the others.
+- **The order** is typed in codes, when the song is added and later in the editor, read by Booth's own
+  `parseArrangement` (`lib/arrangement.ts`). The slides follow it, a repeated section written out each time; slides outside
+  the song stay where they are. A section left out is hidden, not deleted. A code the song does not have is named, and
+  nothing changes. A running show keeps its order until Update show (W7).
+- **Repeats are the same by default** (owner, 2026-12-25). An edit of one goes to all of them at once: words, styling, and
+  slides added to or deleted from the section.
+  - _Said while it happens, never asked first_: a question before every edit would interrupt each typo fix. The slide's
+    tile always says "Chorus · 1 of 3". From the first change until the slide is left, the slide on the canvas and the
+    tiles of its repeats have a thick outline, and a note beside the slide says "Changing all 3 choruses · Only this one".
+  - _The outline is amber_, with the note in the same colour. Red marks what is live in Booth and reads as an error, and
+    blue is the selection.
+  - _Only this one_ gives the others back what they had before this edit and makes the whole section, not the one slide,
+    a section of its own with the next free code (`freeCode`): `v1 c v2 c b c` becomes `v1 c v2 c b c2`. The note then
+    offers "Make it match again". Each is one undo step.
+  - _Slide locks (W4)_: an edit needs the locks of all the repeats it changes, so nobody else edits one meanwhile.
+    To settle: what happens to the repeats when both versions of one are kept.
+  - If the note is missed in use, asking first can replace it without a change to what is stored.
 - **Sections the arrangement leaves out** come along `hidden`, each near its place in the song's own order and not all at
   the end: Next after a jump goes to the next slide that is not hidden, and must stay in the song.
 - **The look**, for the whole song. The add dialog draws the song's first lyric slides in both looks, side by side, and a
@@ -382,8 +397,9 @@ Proposed (owner, 2026-12-25). It takes back a part of W2: Decks still lists no s
 - **The Decks PIN (W8)** leaves songs out of the library it sends. It would have to allow reading them; adding and
   changing them stays with Booth.
 - **Tests.** A show whose background keeps its start time over Next, a jump and a hidden section, and is cleared by the
-  slide after the song; a changed library song that leaves the deck as it was; an older build that opens the deck.
-- **Size.** 6, a rough guess.
+  slide after the song; a changed library song that leaves the deck as it was; an older build that opens the deck; an order typed twice that
+  gives the first slides back; Only this one, and undo.
+- **Size.** 8, a rough guess.
 
 ## 4. Phases
 
@@ -397,7 +413,7 @@ by the owner's choice.
 | B     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
 | C     | A good tool to speak with, safe to hand out | W7, W8, W9, W12 (phone) | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
 | D     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
-| E     | Songs in a deck                             | W14                     | about 6  | A real youth night run by someone new to Decks: three songs, a repeated chorus, a skipped verse, a part that was not planned                                              |
+| E     | Songs in a deck                             | W14                     | about 8  | A real youth night run by someone new to Decks: three songs, a repeated chorus, a skipped verse, a part that was not planned                                              |
 
 E waits for nothing in C or D; when it comes is open (§6, 12).
 
