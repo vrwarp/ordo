@@ -25,6 +25,7 @@ import {
 import { CommentsButton } from './CommentsPanel.tsx';
 import { layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
 import { change, redo, selectObjects, undo, useEditor } from './editorStore.ts';
+import { useEditorTools } from './editorTools.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
 import { editLayouts } from './LayoutsPanel.tsx';
@@ -32,6 +33,7 @@ import { moveSlide } from './ops.ts';
 import { hasGroup } from './ops/group.ts';
 import { isBackdrop } from './ops/deckLook.ts';
 import { deckLayouts, hasNumbers, setNumbers } from './ops/layouts.ts';
+import { lockRefusals, userLockOf } from './ops/userLock.ts';
 import { FORMATS } from './formatMenu.ts';
 import {
   deleteSlides,
@@ -43,7 +45,7 @@ import {
 } from './slidePicks.ts';
 import { nextMistake } from './spellingMenu.ts';
 import {
-  canSpread,
+  spreadable,
   copyLook,
   pasteLook,
   spreadSelection,
@@ -171,7 +173,12 @@ export function DecksHeader(h: DecksHeaderProps) {
   const objectIds = useEditor((s) => s.objectIds);
   const picked = slide?.objects.filter((o) => objectIds.includes(o.id)) ?? [];
   const noObj = readOnly || !obj;
-  const noText = readOnly || !obj || obj.type !== 'text';
+  // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): what the selection's locks refuse is disabled, not refused with a toast
+  // (`lockRefusals`); Link…, Description… and brightness act on one object, the first selected. Off: nothing.
+  const tools = useEditorTools();
+  const refused = lockRefusals(picked, tools);
+  const firstHeld = !!picked[0] && userLockOf(picked[0], tools) === 'all';
+  const noText = readOnly || !obj || obj.type !== 'text' || refused.content;
   useSlidePicks((s) => s.ids);
   const several = pickedSlides(p, slide?.id);
   /** What changes slides waits while the layouts are open. */
@@ -235,7 +242,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           label: 'Cut',
           shortcut: fmtShortcut('X'),
-          disabled: readOnly || !slide,
+          disabled: readOnly || !slide || (!!obj && refused.delete),
           onSelect: () => void (obj ? cutSelection() : cutSlideSelection()),
         },
         {
@@ -269,7 +276,12 @@ export function DecksHeader(h: DecksHeaderProps) {
           disabled: noObj,
           onSelect: () => duplicateSelection(),
         },
-        { label: 'Delete', shortcut: 'Del', disabled: noObj, onSelect: () => deleteSelection() },
+        {
+          label: 'Delete',
+          shortcut: 'Del',
+          disabled: noObj || refused.delete,
+          onSelect: () => deleteSelection(),
+        },
         LINE,
         { label: 'Find and replace', shortcut: fmtShortcut('F'), onSelect: h.onFind },
       ],
@@ -342,7 +354,12 @@ export function DecksHeader(h: DecksHeaderProps) {
           disabled: readOnly || !slide,
           onSelect: () => h.onTool('characters'),
         },
-        { label: 'Link…', shortcut: fmtShortcut('K'), disabled: noObj, onSelect: () => h.onTool('link') },
+        {
+          label: 'Link…',
+          shortcut: fmtShortcut('K'),
+          disabled: noObj || firstHeld,
+          onSelect: () => h.onTool('link'),
+        },
         LINE,
         { label: 'Bible passage…', disabled: noSlides, onSelect: () => h.onTool('bible') },
         { label: 'Slides from a deck or file…', disabled: noSlides, onSelect: () => h.onTool('find') },
@@ -372,13 +389,13 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           label: 'Paste formatting',
           shortcut: fmtShortcut('V', { alt: true }),
-          disabled: noObj || !paint.copied,
+          disabled: noObj || !paint.copied || refused.content,
           onSelect: pasteLook,
         },
         LINE,
         {
           label: 'Picture brightness and contrast',
-          disabled: obj?.type !== 'image',
+          disabled: obj?.type !== 'image' || userLockOf(obj, tools) === 'all',
           onSelect: () => {
             if (obj) openPanelSection(obj.id, 'content');
             h.onDrawer('object');
@@ -387,7 +404,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           label: 'Description…',
           shortcut: fmtShortcut('Y', { alt: true }),
-          disabled: noObj,
+          disabled: noObj || firstHeld,
           onSelect: () => h.onTool('alt'),
         },
         LINE,
@@ -440,7 +457,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           kind: 'submenu',
           label: 'Order',
-          disabled: noObj,
+          disabled: noObj || refused.reorder,
           items: [
             { label: 'Bring to front', onSelect: () => reorderSelection('front') },
             { label: 'Bring forward', onSelect: () => reorderSelection('forward') },
@@ -451,13 +468,13 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           kind: 'submenu',
           label: 'Align on slide',
-          disabled: noObj,
+          disabled: noObj || refused.move,
           items: ALIGN.map(([to, label]) => ({ label, onSelect: () => alignSelection(to) })),
         },
         {
           kind: 'submenu',
           label: 'Space evenly',
-          disabled: readOnly || !canSpread(picked),
+          disabled: readOnly || !spreadable(slide?.objects ?? [], picked, tools),
           items: [
             { label: 'Left to right', onSelect: () => spreadSelection('x') },
             { label: 'Top to bottom', onSelect: () => spreadSelection('y') },

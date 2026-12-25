@@ -144,6 +144,27 @@ export function lockPins(objects: readonly Member[], tools: LockTools = tools018
   return objects.map((o) => !!tools.objectLock && userLockOf(o, tools) === 'all');
 }
 
+/** What a selection's locks refuse of the editor's object edits: content, move (and resize, align, spread), delete, z-order. */
+export interface LockRefusals {
+  readonly content: boolean;
+  readonly move: boolean;
+  readonly delete: boolean;
+  readonly reorder: boolean;
+}
+
+/**
+ * What the menus disable for `selected` (item 2, "The UI disables what the guard would refuse"): when every member is
+ * a Lock, every edit (content, move, delete, z-order); when every member is locked (some Lock position only), move and
+ * delete, as content and z-order are free under Lock position only. A mixed selection's commands act on its unlocked
+ * members, so nothing is refused. Nothing with OBJECT_LOCK_ON off or for no object.
+ */
+export function lockRefusals(selected: readonly Member[], tools: LockTools = tools018Of()): LockRefusals {
+  const locks = tools.objectLock ? selected.map((o) => userLockOf(o, tools)) : [];
+  const all = locks.length > 0 && locks.every((l) => l === 'all');
+  const held = locks.length > 0 && locks.every((l) => l);
+  return { content: all, move: held, delete: held, reorder: all };
+}
+
 /** The one toast of a mixed selection: what of it a lock kept as it was. */
 export function lockedStayed(n: number): string {
   return `${n} locked object${n === 1 ? '' : 's'} stayed`;

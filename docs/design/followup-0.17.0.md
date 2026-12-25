@@ -293,6 +293,14 @@ through "Unlock background" (item 1). Once unlocked they behave as any object an
 **Floating context bar.** A locked object shows only Unlock, Copy and Duplicate (`'all'`). For `'position'` it shows
 the content tools without the position ones.
 
+**Decks' top bar and keys** (main's object edits). `lockRefusals` in `ops/userLock.ts` says what a selection's locks
+refuse, and the menus are disabled by it. When every selected object is a Lock: Link…, Description…, Picture brightness
+and contrast, Paste formatting, the Format menu's text commands, Cut, Delete and Arrange (Order, Align on slide, Space
+evenly). When every one is locked and some are Lock position only: Cut, Delete, Align on slide and Space evenly; z-order
+and content stay. Ctrl/Cmd+K and Alt+Ctrl/Cmd+Y open nothing on a Lock. In a mixed selection the text commands, Paste
+formatting, the painter and Space evenly act on the unlocked members and pass over a Lock, as they pass over `locked`.
+Copy formatting and starting the painter read the object and stay enabled.
+
 **Shortcut: Alt+Shift+L** (⌥⇧L on a Mac). It is the shortcut Canva uses for Lock.
 
 - What it does:
