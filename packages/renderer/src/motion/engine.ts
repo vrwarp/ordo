@@ -25,6 +25,17 @@ const LEVEL = 0.5;
 /** The most light any part of the picture gives, so white words on it always read (design/32 "Rules"). */
 const CEILING = 0.18;
 
+/**
+ * Look 2 weighs its light, and draws the glow round what is bright, from a small copy of the picture and smaller ones of
+ * that (mipmaps). The copy halves this often without a rest, so every graphics card makes the same of it.
+ */
+const SMALL = [160, 96, 5] as const;
+/** The glow of look 2 is drawn at this part of the layers' size. */
+const GLOW_DIVIDE = 4;
+
+/** Look 2 has brighter lights: no part may grow bright or dark quickly, so at energy 1 its times are stretched by this. */
+const PACE = 0.8;
+
 /** How often a grace note may pass, ms, and how many of those times one does. */
 const GRACE_SLOT_MS = 47_000;
 const GRACE_ODDS = 0.34;
@@ -51,7 +62,7 @@ export type MotionEngineOpts = {
   divide?: number;
   /** Take a software WebGL too (tests, and drawing one still); otherwise a machine without a GPU gets no engine. */
   software?: boolean;
-  /** How many programs to keep, `PROGRAMS_KEPT` without it. */
+  /** How many programs to keep, `PROGRAMS_KEPT` without it. One picture can need 15 of them, so never fewer. */
   keep?: number;
   onError?: (message: string) => void;
   /** The GPU time of a frame of `scene`, ms, some frames after it was drawn, where the browser tells it. */
@@ -204,11 +215,12 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
 
   const layerW = Math.ceil(width / divide);
   const layerH = Math.ceil(height / divide);
-  function target(): Target {
+  /** `levels`: 1, or with smaller copies of itself, each half the size of the one before. */
+  function target(w = layerW, h = layerH, levels = 1): Target {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, layerW, layerH);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA16F, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -220,12 +232,20 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
   /** The picture so far, and the other one a pass that reads it draws into; they change places after it. */
   let layers = target();
   let other = target();
+  const small = target(...SMALL);
+  /** One pixel: how strong the light is over the whole picture, and behind the words (program.ts `WEIGH`). */
+  const weight = target(1, 1);
+  const glowW = Math.ceil(layerW / GLOW_DIVIDE);
+  const glowH = Math.ceil(layerH / GLOW_DIVIDE);
+  const glow = target(glowW, glowH);
   gl.bindFramebuffer(gl.FRAMEBUFFER, layers.buffer);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost())
     return undefined;
 
   // The values of the frame being drawn.
   const phases = new Float32Array(PERIODS.length);
+  /** Look 2: those of the light, which may have a pace of its own (lights.ts). */
+  const own = new Float32Array(PERIODS.length);
   const sun = new Float32Array(3);
   const symbol = new Float32Array(3);
   const grace = new Float32Array(4);
@@ -240,7 +260,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     const u = p.at;
     gl.useProgram(p.program);
     gl.uniform2f(u.uRes ?? null, resW, resH);
-    if (u.uPh) gl.uniform1fv(u.uPh, phases);
+    if (u.uPh) gl.uniform1fv(u.uPh, s.look === 2 && key.startsWith('light/') ? own : phases);
     if (u.uP0) gl.uniform3fv(u.uP0, s.palette[0]);
     if (u.uP1) gl.uniform3fv(u.uP1, s.palette[1]);
     if (u.uP2) gl.uniform3fv(u.uP2, s.palette[2]);
@@ -250,8 +270,11 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     if (u.uDepth) gl.uniform1f(u.uDepth, depth);
     if (u.uCx) gl.uniform1f(u.uCx, s.x);
     if (u.uSeed) gl.uniform1i(u.uSeed, s.seed);
+    if (u.uWords) gl.uniform2f(u.uWords, s.words[0], s.words[1]);
     if (u.uMirror) gl.uniform1i(u.uMirror, s.mirror);
     if (u.uCast) gl.uniform1i(u.uCast, s.shadow);
+    if (u.uCore) gl.uniform1f(u.uCore, LIGHTS[s.light!]!.core ?? 1);
+    if (u.uAlso) gl.uniform1i(u.uAlso, 1);
     if (u.uFlat) gl.uniform1f(u.uFlat, s.finish && FINISHES[s.finish]!.flat ? 1 : 0);
     return u;
   }
@@ -292,6 +315,43 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     gl.bindTexture(gl.TEXTURE_2D, below.texture);
   }
 
+  /** Look 2: the next pass reads `t`, and `also` beside it. */
+  function read(t: Target, also: Target | null = null): void {
+    /* @hot */
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, also && also.texture);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t.texture);
+    if (t === small) gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /** Sets where layer `k` is drawn, how it goes onto what is there, and what it reads. */
+  function begin(k: string, s: MotionScene): void {
+    /* @hot */
+    if (k.startsWith('air')) {
+      gl.disable(gl.BLEND);
+      swap();
+      read(other, glow);
+    } else if (k.startsWith('shine')) {
+      read(other, weight);
+      blend('add');
+      onto(layers.buffer, layerW, layerH);
+    } else if (s.look === 2 && (k.startsWith('light/') || /^(small|weigh|glow)/.test(k))) {
+      gl.disable(gl.BLEND);
+      if (k.startsWith('light/')) {
+        // Drawn alone first; `shine` puts it on the picture.
+        onto(other.buffer, layerW, layerH);
+      } else if (k.startsWith('small/')) {
+        read(k.startsWith('small/light') ? other : layers);
+        onto(small.buffer, SMALL[0], SMALL[1]);
+      } else {
+        read(small);
+        if (k.startsWith('glow')) onto(glow.buffer, glowW, glowH);
+        else onto(weight.buffer, 1, 1);
+      }
+    } else if (meets(k, s)) swap();
+  }
+
   function onto(buffer: WebGLFramebuffer | null, w: number, h: number): void {
     /* @hot */
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
@@ -300,15 +360,37 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     resH = h;
   }
 
-  function place(s: MotionScene, time: number): void {
-    const speed = 1.5 - s.energy * 0.95;
+  /** The phases at `time`. Look 2 never lets one be quite 0, by which its noise knows what stands still (common.ts `vn`). */
+  function turn(to: Float32Array, time: number, speed: number, least = 0): void {
     for (let i = 0; i < PERIODS.length; i++) {
       const period = PERIODS[i]! * 1000 * speed;
-      phases[i] = (time % period) / period;
+      to[i] = Math.max((time % period) / period, least);
     }
+  }
+
+  function place(s: MotionScene, time: number): void {
+    if (s.look === 2) {
+      const slow = 1.8 - 0.8 * s.energy;
+      turn(phases, time, PACE * slow, 1e-6);
+      turn(own, time, (LIGHTS[s.light ?? '']?.pace ?? PACE) * slow, 1e-6);
+    } else turn(phases, time, 1.5 - s.energy * 0.95);
     const x = s.sun * 2 - 1;
     if (s.light) sun.set(LIGHTS[s.light]!.sun(x, 1 - x * x, s.x));
     else sun.set([x * 0.6, 0.3, 0]);
+    if (s.look === 2) {
+      // A mirror that shows the right half twice (common.ts `pos`: sides, quarters, both) shows the light too.
+      if (s.mirror >= 2 && s.mirror <= 4) sun[0] = Math.abs(sun[0]!);
+      // A light that would stand behind the words stands above them, or below them if it is nearer to that. What lies
+      // right in their middle is a wide glow or a ring, and stays; between the two it goes over smoothly.
+      const mid = s.words[0] * 0.637;
+      const y = sun[1]!;
+      const to = y > mid ? Math.max(y, Math.min(mid + 0.28, 0.42)) : Math.min(y, Math.max(mid - 0.23, -0.24));
+      const far = Math.min(Math.abs(y - mid) / 0.09, 1);
+      const up = (to - y) * far * far * (3 - 2 * far) * s.words[1];
+      sun[1] = y + up;
+      // The sun over the plain stands that much higher in its own measure (lights.ts `hill`).
+      sun[2]! += up * 24;
+    }
     depth = s.shade ? 1 - (SHADES[s.shade]!.fade ?? SHADE_FADE) * LEVEL : 1;
     // On the plain the symbol stands on the low hill, as high as the ground's own distance makes it.
     if (s.onHill && s.y === undefined) symbol.set([s.x, -0.2 + 0.045 - 0.5 / 6, (3.3 * 0.5) / 6]);
@@ -360,18 +442,17 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     for (const k of ks) {
       if (k.startsWith('finish')) break;
       if (k.startsWith('grace/') && !grace[3]) continue;
-      const reads = meets(k, s);
-      if (reads) swap();
+      begin(k, s);
       const u = use(k, s)!;
       if (k.startsWith('dust/'))
         gl.uniform1f(u.uDens ?? null, (0.18 + 0.85 * LEVEL) * (0.7 + 0.3 * s.energy));
       else if (k.startsWith('grace/')) gl.uniform4fv(u.uGr ?? null, grace);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (reads) gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.disable(gl.BLEND);
     onto(null, width, height);
-    gl.bindTexture(gl.TEXTURE_2D, layers.texture);
+    read(layers);
     const u = use(ks[ks.length - 1]!, s)!;
     gl.uniform1f(u.uCeil ?? null, CEILING * 0.955);
     gl.uniform1f(u.uZone ?? null, 1);
@@ -384,15 +465,12 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
 
   /** Draws one pixel with a program, set up as `draw` does it: a driver makes its code for just that. */
   function warm(p: Program, s: MotionScene): void {
-    let reads = true;
+    onto(layers.buffer, layerW, layerH);
     if (p.key.startsWith('finish')) {
       gl.disable(gl.BLEND);
       onto(null, width, height);
-    } else {
-      reads = meets(p.key, s);
-      onto(layers.buffer, layerW, layerH);
-    }
-    gl.bindTexture(gl.TEXTURE_2D, reads ? other.texture : null);
+      gl.bindTexture(gl.TEXTURE_2D, other.texture);
+    } else begin(p.key, s);
     gl.useProgram(p.program);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);

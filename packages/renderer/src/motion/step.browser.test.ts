@@ -40,8 +40,8 @@ describe.skipIf(!canOpenPages)('the steps to a generated scene in headless Chrom
   }, 60_000);
 
   it('hold no more programs than the engine is to keep', async () => {
-    const { held, back } = await page.evaluate(() => (window as unknown as Run).__mostHeld(12));
-    expect(held).toBe(12);
+    const { held, back } = await page.evaluate(() => (window as unknown as Run).__mostHeld(20));
+    expect(held).toBe(20);
     expect(back).toBeGreaterThan(1);
     // With room for all of them the first scene is still there.
     expect((await page.evaluate(() => (window as unknown as Run).__mostHeld(96))).back).toBe(1);

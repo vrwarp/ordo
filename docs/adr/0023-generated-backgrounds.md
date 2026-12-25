@@ -86,3 +86,19 @@ finder (design/32 §0 "Finding one"): five pictures at a time, "More like this" 
 - The finder draws in a worker of the page, like the mixer, but in small steps, because the same computer often draws the
   screens. That this leaves a live screen alone was not measured on the presentation PC.
 - That it learns was measured with simulated people only (design/32 §0). Whether a volunteer feels it has to be seen.
+
+## Amendment 2026-12-25: light that shines, as version 2 of the recipe
+
+The owner found the light the weakest part: a ceiling on the whole picture made every sun a grey disc.
+
+11. **Only the place of the words is kept dark enough for white text; elsewhere light may be bright.** The recipe names
+    that place (`words`), as the background does not know the slide. A slide whose words stand elsewhere needs the choice
+    changed in the mixer: the program does not notice it by itself.
+12. **The new light is version 2 of the recipe, and version 1 is kept as it was.** The still in the library is the
+    picture's first moment (point 4); drawn differently, every background in use would jump when it starts to move. So both
+    ways are in the shaders, a song keeps its look until somebody uses its background again from the mixer, and a released
+    version never changes its look.
+
+- The price is a longer shader file, up to 15 programs for one picture, and about a tenth more drawing time
+  (measured on a processor only).
+- An older build does not know version 2: it shows the still and does not move it.

@@ -49,6 +49,14 @@ describe.skipIf(!canOpenPages)('the generated scenes in headless Chromium', () =
     expect(rows.filter((r) => r.mean > 0.4).map((r) => `${r.name} ${r.mean}`)).toEqual([]);
   });
 
+  it('lets white words be read on it, two lines and four, at any of three moments', () => {
+    const least = (lines: 'two' | 'four') => Math.min(...rows.map((r) => r.words[lines])).toFixed(2);
+    console.log(`white words over the scenes: ${least('two')}:1 at least, four lines ${least('four')}:1`);
+    expect(rows.filter((r) => r.words.two < 4.5 || r.words.four < 3).map((r) => [r.name, r.words])).toEqual(
+      [],
+    );
+  });
+
   it('is a function of its recipe and the time, and moves', () => {
     expect(rows.filter((r) => r.again > 0).map((r) => `${r.name} ${r.again}`)).toEqual([]);
     expect(rows.filter((r) => r.moved < 0.3).map((r) => `${r.name} ${r.moved}`)).toEqual([]);

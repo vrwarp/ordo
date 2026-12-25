@@ -9,6 +9,7 @@ import { LIGHTS } from './lights.ts';
 import { oklab } from './oklab.ts';
 import { SHADES } from './shades.ts';
 import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
+import { MOTION_RECIPE } from './size.ts';
 
 /** The mirrors, in the order the shaders number them (common.ts `pos`); the first is none. */
 export const MIRRORS = [
@@ -66,6 +67,18 @@ export type MotionScene = {
   y?: number;
   height?: number;
   seed: number;
+  /** The way light is drawn: 1 as in 0.18.0, 2 the new light. */
+  look: 1 | 2;
+  /** Where the words stand (`WORDS`), look 2 only: the height of their middle, and how much they are cared for, 0 to 1. */
+  words: readonly [number, number];
+};
+
+/** Where words stand over the picture: the middle of two lines in the default lyric box, as `p.y`; none: no words. */
+export const WORDS: Record<string, readonly [number, number]> = {
+  middle: [0, 1],
+  top: [0.259, 1],
+  bottom: [-0.259, 1],
+  none: [0, 0],
 };
 
 const has = (table: object, k: string | undefined) => k === undefined || Object.hasOwn(table, k);
@@ -77,7 +90,7 @@ const clamp = (n: number, lo: number, hi: number) => (n >= lo ? Math.min(n, hi) 
  * with a part missing. Numbers are clamped again here (design/25: clamp at the point of use).
  */
 export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
-  if (spec.v !== 1) return undefined;
+  if (spec.v !== 1 && spec.v !== MOTION_RECIPE) return undefined;
   if (
     !Object.hasOwn(FIELDS, spec.field) ||
     !has(LIGHTS, spec.light) ||
@@ -86,7 +99,8 @@ export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
     !has(DUSTS, spec.dust) ||
     !has(SYMBOLS, spec.symbol) ||
     !has(SYMBOL_STYLES, spec.symbolStyle) ||
-    !has(GRACES, spec.grace)
+    !has(GRACES, spec.grace) ||
+    !has(WORDS, spec.words)
   )
     return undefined;
   const shadeBlend = spec.shadeBlend ?? 'mul';
@@ -125,6 +139,8 @@ export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
     sun: clamp(spec.sun, 0, 1),
     x: clamp(spec.x, -1, 1),
     seed: Math.round(clamp(spec.seed, 0, 1_000_000)),
+    look: spec.v,
+    words: WORDS[spec.words ?? 'middle']!,
   };
   if (spec.y !== undefined) scene.y = clamp(spec.y, -1, 1);
   if (spec.height !== undefined) scene.height = clamp(spec.height, 0, 2);

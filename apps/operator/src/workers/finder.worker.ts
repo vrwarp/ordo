@@ -42,7 +42,7 @@ export type FinderRes =
 const SIZE = { width: 960, height: 540, divide: 1.5 };
 const FRAME_MS = 33;
 const SMALL = { width: 320, height: 180 };
-/** Five pictures and the two that may come next have up to 45 programs; what was shown before stays quick too. */
+/** Five pictures and the two that may come next have up to 62 programs; what was shown before stays quick too. */
 const KEEP = 96;
 /** How soon to ask again whether the graphics card is done. */
 const ASK_MS = 4;

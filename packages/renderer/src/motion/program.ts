@@ -15,7 +15,28 @@ import type { MotionScene } from './spec.ts';
  * The fragment programs of a generated background (design/32), put together from the options (fields.ts,
  * lights.ts, shades.ts, shapes.ts, dusts.ts, finishes.ts). One program draws one layer, named by a key such as
  * `light/horizon`: a picture needs four to eight of them, and pictures that share an option share its program.
+ *
+ * Look 2 (`uLook`) draws the light alone first; `shine` finds its brightest parts and puts it on the picture with a core
+ * there, `glow` draws what shines round all that is bright, `air` lays that on the picture, and the last pass (`lit`)
+ * keeps the ground low and the words' place dark, and lets a light go far above both.
  */
+
+/**
+ * Look 2: how much a place is kept calm for the words, 0 to 1: `two` lines of them; how far it is from four wide ones
+ * (`four`). With words at the top or bottom, four lines reach further into the picture than two.
+ */
+const WORDS = `uniform vec2 uWords;
+float two(vec2 p) {
+  return uWords.y*sm(.12, 0., length(max(abs(p-vec2(0., uWords.x))-vec2(.65, .095), 0.)));
+}
+float four(vec2 p) {
+  return length(max(abs(p-vec2(0., uWords.x*.637))-vec2(.76, .19), 0.)*vec2(.4, 1.));
+}
+// where a light does not shine out: softer than those, so that no edge of them shows in it
+float calm(vec2 p) {
+  return uWords.y*sm(1., 0., length(max(abs(p-vec2(0., uWords.x*.637))-vec2(.50, .10), 0.)/vec2(.80, .22)));
+}
+`;
 
 /** Every layer that works from the light: the place, the way to the light, and the palette's three colours. */
 const HEAD = `
@@ -34,11 +55,14 @@ function out(k: string, from: Record<BlendOption['source'], string>): string {
   const o: BlendOption = BLENDS[k]!;
   const s = from[o.source];
   if (o.gpu) return o.gpu === 'screen' ? `o = vec4(min(${s}, 1.), 1);` : `o = vec4(${s}, 1);`;
-  return `vec3 b = enc(texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb*1.6), s = clamp(${s}, 0., 1.), r;
+  // Look 2: what is brighter than these formulas can tell is worked out one step darker, and brought back.
+  return `vec3 b = texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb*1.6, s = clamp(${s}, 0., 1.), r;
+  float hi = uLook == 2 ? max(1., max(b.r, max(b.g, b.b))) : 1.;
+  b = enc(b/hi);
   {${o.glsl}}
   r = clamp(r, 0., 1.);
   ${o.source === 'mask' ? 'r = mix(b, r, clamp(A, 0., 1.));' : ''}
-  o = vec4(dec(r)/1.6, 1);`;
+  o = vec4(dec(r)*hi/1.6, 1);`;
 }
 /** What a blend that reads the picture below needs before `main`. */
 const reads = (k: string) => (BLENDS[k]!.gpu ? '' : 'uniform sampler2D uBelow;\n');
@@ -89,17 +113,26 @@ void main() {
 function light(k: string, symbol: string | undefined): string {
   const o = LIGHTS[k]!;
   const symbols = symbol ? SYMBOL_LIBRARY + symbolFn(symbol) + symbolFn(PLAIN[symbol] ?? symbol, 'symS') : '';
-  return `${o.lib || symbol ? LIBRARY : ''}${o.lib ? LIGHT_LIBRARY : ''}${symbols}${o.helpers ?? ''}
+  return `${WORDS}${o.lib || symbol ? LIBRARY : ''}${o.lib ? LIGHT_LIBRARY : ''}${symbols}${o.helpers ?? ''}
 float rays(vec2 d, float f) {
   vec2 u = normalize(d);
-  return sm(.28, .95, vn(u*f+20., P3, 5).x*.62+vn(u*f*2.3+40., P4, 7).y*.5);
+  float n = sm(.28, .95, vn(u*f+20., P3, 5).x*.62+vn(u*f*2.3+40., P4, 7).y*.5);
+  // Look 2: they run together well before they meet, or the light in the middle would have teeth.
+  return uLook == 2 ? mix(.38, n, sm(.05, .24, length(d))) : n;
 }
 void main() {${HEAD}
   ${o.lib ? SOFT_EDGE : ''}
+  // Look 2: a bright light turns pale by itself (lit), so one of the same kind of colour as its body is deeper here:
+  // where it must stay dim it glows like an ember, and turns neither olive nor grey.
+  if (uLook == 2) c = pal(mix(.95, .84, sm(.3, .9, dot(uP1.yz, uP2.yz)/(length(uP1.yz)*length(uP2.yz)+1e-4))));
   vec3 s = vec3(0);
   float L = .35+.95*uLev;
   ${o.glsl}
-  o = vec4(max(s, 0.), 1);
+  s = max(s, 0.);
+  // Look 2 weighs it by the fourth power of its strength (WEIGH), three times as much so that a faint one is not lost;
+  // 15: more would not fit in half floats.
+  float t_ = min(3.*max(s.r, max(s.g, s.b)), 15.);
+  o = vec4(s, uLook == 2 ? t_*t_*t_*t_ : 1.);
 }`;
 }
 
@@ -116,7 +149,10 @@ float T(vec2 p) {${o.glsl}}
 void main() {
   vec2 p = pos();
   ${o.lib ? SOFT_EDGE : `SB = ${softEdge('p')};`}
-  float t = mix(1., clamp(T(p), 0., 1.), uDepth), A = 1.-t;
+  float t = mix(1., clamp(T(p), 0., 1.), uDepth);
+  // Look 2: no sun shines through what is solid.
+  ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
+  float A = 1.-t;
   vec3 ti = pal(.42);
   ti /= max(max(ti.r, ti.g), max(ti.b, 1e-3));
   ${out(blend, {
@@ -251,7 +287,8 @@ void main() {${HEAD}
     float d = d_, a = 1.4/uRes.y;
     vec3 m;
     ${SYMBOL_STYLES[style]!.glsl}
-    o = vec4(m, 1);
+    // Look 2: a light so much brighter shines through less of what stands before it.
+    o = vec4(${SYMBOL_STYLES[style]!.blend === 'mul' ? 'uLook == 2 ? m*m*sm(vec3(.2), vec3(.7), m) : m' : 'm'}, 1);
   }
 }`;
 }
@@ -275,8 +312,11 @@ void main() {${HEAD}
 
 /** The picture under a pass, read at a place `q`, never past its edge. */
 const BELOW = `uniform sampler2D uBelow;
+vec4 under(vec2 q) {
+  return max(texture(uBelow, clamp(vec2(q.x*uRes.y/uRes.x, q.y)+.5, .003, .997)), 0.);
+}
 vec3 below(vec2 q) {
-  return max(texture(uBelow, clamp(vec2(q.x*uRes.y/uRes.x, q.y)+.5, .003, .997)).rgb, 0.);
+  return under(q).rgb;
 }
 `;
 
@@ -301,19 +341,130 @@ void main() {
 }`;
 }
 
+/** What look 2 reads: exact numbers on phones too, where a `sampler2D` alone may be rough. */
+const FROM = `uniform highp sampler2D uBelow, uAlso;
+`;
+
+/** Look 2: a small copy of the picture, for the two passes after it. The blend 'subtract' can leave less than no light. */
+const SMALL = `${FROM}
+void main() {
+  vec2 z = .25/uRes, q = gl_FragCoord.xy/uRes;
+  o = (max(texture(uBelow, q+z), 0.)+max(texture(uBelow, q-z), 0.)
+      +max(texture(uBelow, q+vec2(z.x, -z.y)), 0.)+max(texture(uBelow, q-vec2(z.x, -z.y)), 0.))*.25;
+}`;
+
+/**
+ * Look 2: how strong the light is, for `shine`: the fourth root of the mean of t^4 (`light`) over the picture, in which
+ * the strongest parts count most; and how much more of it than elsewhere stands behind the words.
+ */
+const WEIGH = `${FROM}
+${WORDS}
+void main() {
+  ivec2 z = textureSize(uBelow, 3);
+  float M = 0., H = 0., N = 1e-4;
+  for (int y = 0; y < z.y; y++) for (int x = 0; x < z.x; x++) {
+    float a = texelFetch(uBelow, ivec2(x, y), 3).a,
+      w = calm(((vec2(x, y)+.5)/vec2(z)-.5)*vec2(16./9., 1.));
+    M += a;
+    H += a*w;
+    N += w;
+  }
+  M = M/float(z.x*z.y)+1e-6;
+  o = vec4(sqrt(sqrt(M)), H/N/M, 0, 1);
+}`;
+
+/**
+ * Look 2: puts the light on the picture. How bright its parts are is told by the light itself: what stands out of its
+ * strength over the picture becomes a core. So a faint light has one as well as a strong one, a small sun has a bright
+ * one, and an even glow has none. `uCore`: how much of a core the light is given (lights.ts).
+ */
+const SHINE = `${FROM}
+${WORDS}
+uniform float uCore;
+void main() {
+  vec3 s = texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb;
+  vec4 w = texelFetch(uAlso, ivec2(0), 0);
+  float t = max(s.r, max(s.g, s.b))+1e-5, k = max(3.*t/max(w.x, .06)-1.6, 0.);
+  k *= k;
+  // The more of the light stands behind the words, the less all of it shines, so that no edge runs through it.
+  k = uCore*32.*k/(k+9.)*exp2(-1.5*calm(raw()))/(1.+uWords.y*1.5*w.y);
+  o = vec4(s*(1.+k/t), 1);
+}`;
+
+/**
+ * Look 2: the glow round what is bright, small and soft (engine.ts `GLOW_DIVIDE`): the picture on coarser and coarser
+ * grids, each read smoothly. The fourth number: how bright it is in a wide round about.
+ */
+const GLOW = `${FROM}
+vec3 soft(int l) {
+  vec2 z = vec2(textureSize(uBelow, l)), q = gl_FragCoord.xy/uRes*z-.5, i = floor(q), f = q-i, g = 1.-f,
+    a = g*g*g/6., b = 2./3.-.5*f*f*(2.-f), c = 2./3.-.5*g*g*(2.-g), d = f*f*f/6.,
+    A = a+b, B = c+d, x = (i-.5+b/A)/z, y = (i+1.5+d/B)/z;
+  float n = float(l);
+  return (textureLod(uBelow, x, n).rgb*A.x+textureLod(uBelow, vec2(y.x, x.y), n).rgb*B.x)*A.y
+      +(textureLod(uBelow, vec2(x.x, y.y), n).rgb*A.x+textureLod(uBelow, y, n).rgb*B.x)*B.y;
+}
+void main() {
+  vec3 a = soft(4);
+  o = vec4(soft(1)*.32+soft(2)*.26+soft(3)*.22+a*.20, dot(a, vec3(.2126, .7152, .0722)));
+}`;
+
+/** Look 2: lays the glow on the picture. It lies in the air behind what stands dark before a light. */
+const AIR = `${FROM}
+void main() {
+  vec4 g = texture(uAlso, gl_FragCoord.xy/uRes);
+  vec3 c = max(texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb, 0.);
+  float y = dot(c, vec3(.2126, .7152, .0722))+.004;
+  o = vec4(c+.36*g.rgb*y/(y+.35*g.a), g.a);
+}`;
+
 /**
  * The last pass, at full size: darker edges, a quieter middle for the words, and the ceiling no part of the
  * picture may pass (`uCeil`, luminance), so white text always reads; then the finish, if it has one. Then sRGB,
  * with noise under one step of the screen's levels, so slow gradients show no bands.
  */
-const finish = (k: string | undefined) => `${BELOW}
+const finish = (k: string | undefined) => `${BELOW}${WORDS}
 uniform float uCeil, uZone, uGrain;
 const vec3 Y = vec3(.2126, .7152, .0722);
 vec3 srgb(vec3 c) {
   c = clamp(c, 0., 1.);
   return mix(12.92*c, 1.055*pow(c, vec3(1./2.4))-.055, step(.0031308, c));
 }
+// Look 2, once for all the places a finish asks for at this pixel: how near it is to two lines of words (0 to 1), how far
+// from four, and how calm it is
+float T_, F_, Q;
+// Look 2: the most light: little behind the words, somewhat more behind four lines of them (softer by w), free elsewhere
+float most(float w) {
+  return exp2(mix(mix(2.6, -1.62, uWords.y*sm(w, 0., F_)), -2.45, T_));
+}
+// Look 2: light as the screen shows it, each colour levelling off on its own: gold turns to pale yellow, not to grey
+vec3 show(vec3 c) {
+  c = 1.+.5*c;
+  return 1.-1./(c*c);
+}
+vec3 lit(vec2 p) {
+  vec4 g = under(p);
+  vec3 c = g.rgb;
+  if ((uMirror == 1 || uMirror == 4) && p.y < -.16) c *= .62;
+  c *= 1.-.36*sm(.35, 1.1, length(p*vec2(.85, 1.15)));
+  vec2 q = (p-vec2(0., uWords.x))/vec2(.85, .30);
+  c *= 1.-.32*uWords.y*exp(-dot(q, q));
+  float y = dot(c, Y)+1e-5;
+  // More colour, most in what is pale and not bright: gold that must stay dim is amber, not olive, and no moon is grey.
+  c = max(mix(vec3(y), c, 1.+sm(.01, .12, y)*(.12+.38*min(c.r, min(c.g, c.b))/(max(c.r, max(c.g, c.b))+1e-5))), 0.);
+  // What only the ground, shades and patterns give stays low everywhere; a light may go on from there.
+  float l = max(y-.2, 0.), k = .08, C = mix(.23, .165, max(Q, sm(.2, .6, g.a))), z = y;
+  if (y > k) z = k+(C-k)*(1.-exp(-(y-k)/(C-k)));
+  // The eye gets used to much light in one place: a wide one shines less than a small one.
+  l *= l/(l+.5)/(1.+g.a*g.a*8.)*(1.-.8*Q);
+  float M = max(most(.15+.18*sm(.2, 1., g.a))-z, 1e-3);
+  z += l*M/(l+M);
+  // What is bright turns pale; what is not keeps its colour, or orange would come out as olive.
+  c /= y;
+  return mix(c*show(vec3(z)), show(mix(c, vec3(1), .7*sm(.3, 1.8, z))*z), sm(.12, .30, z));
+}
 vec3 V(vec2 p) {
+  if (uLook == 2) return lit(p);
   vec3 c = below(p);
   if ((uMirror == 1 || uMirror == 4) && p.y < -.16) c *= .62;
   c *= 1.-.42*sm(.35, 1.1, length(p*vec2(.85, 1.15)));
@@ -326,29 +477,45 @@ vec3 V(vec2 p) {
   }
   return max(mix(vec3(y), c, 1.+.22*sm(.02, .16, y)), 0.);
 }
+// the tone (ink) of a colour, and the highest there is: in look 2 the brightest light has one more than the ground
+const float TOP = uLook == 2 ? 1.65 : 1.;
+float tone(vec3 c) {
+  return sqrt(clamp(dot(c, Y)/uCeil, 0., TOP*TOP));
+}
 float Tn(vec2 q) {
-  return sqrt(clamp(dot(V(q), Y)/uCeil, 0., 1.));
+  return tone(V(q));
 }
 vec3 ink(float t) {
   vec3 k = pal(.04+.92*t);
   return k*(uCeil*t*t)/max(dot(k, Y), 1e-4);
 }
 float tones(float t, float w) {
-  return .11+.17*sm(.20-w, .20+w, t)+.19*sm(.38-w, .38+w, t)+.20*sm(.57-w, .57+w, t)+.22*sm(.78-w, .78+w, t);
+  return .11+.17*sm(.20-w, .20+w, t)+.19*sm(.38-w, .38+w, t)+.20*sm(.57-w, .57+w, t)+.22*sm(.78-w, .78+w, t)
+      +(uLook == 2 ? .6*sm(1.22-w, 1.22+w, t) : 0.);
 }
 void main() {
   vec2 p = raw();
   vec3 c;
+  if (uLook == 2) {
+    T_ = two(p);
+    F_ = four(p);
+    Q = calm(p);
+  }
   {${k ? FINISHES[k]!.glsl : '\n  c = V(p);\n'}}
+  // Without a finish look 2 needs no limit here: lit() has kept it.
+  float top = uLook == 2 ? ${k ? 'show(vec3(most(.2))).x' : '1.'} : uCeil;
   float z = dot(c, Y);
-  if (z > uCeil) c *= uCeil/z;
+  if (z > top) c *= top/z;
   vec3 n = vec3(pcg(uvec3(gl_FragCoord.xy, uint(uGrain))))/4294967295.;
   o = vec4(srgb(c)+(n.x+n.y-1.)*1.3/255., 1);
 }`;
 
+const LOOK_2: Record<string, string> = { small: SMALL, weigh: WEIGH, shine: SHINE, glow: GLOW, air: AIR };
+
 /** The full source of a program, from its key (`programKeys`). */
 export function programSource(key: string): string {
-  const [kind, a = '', b = ''] = key.split('/');
+  const [name, look = '1'] = key.split('@') as [string, string?];
+  const [kind, a = '', b = ''] = name.split('/') as [string, ...string[]];
   const body =
     kind === 'field'
       ? field(a)
@@ -366,8 +533,8 @@ export function programSource(key: string): string {
                   ? grace(a)
                   : kind === 'haze'
                     ? haze(a)
-                    : finish(a || undefined);
-  return `#version 300 es\n${COMMON}\n${body}`;
+                    : (LOOK_2[kind] ?? finish(a || undefined));
+  return `#version 300 es\n#define uLook ${look}\n${COMMON}\n${body}`;
 }
 
 /** The programs a picture is drawn with, in drawing order, the finish last. */
@@ -375,12 +542,15 @@ export function programKeys(s: MotionScene): string[] {
   const keys = [`field/${s.field}`];
   // The light over the plain holds the symbol's shadow on the ground, so its program holds the symbol.
   if (s.light) keys.push(s.onHill ? `light/${s.light}/${s.symbol}` : `light/${s.light}`);
+  if (s.light && s.look === 2) keys.push('small/light', 'weigh', 'shine');
   if (s.shade) keys.push(`shade/${s.shade}/${s.shadeBlend}`);
   if (s.shape) keys.push(`shape/${s.shape}/${s.shapeBlend}`);
   if (s.symbolStyle) keys.push(`symbol/${s.symbol}/${s.symbolStyle}`);
   if (s.dust) keys.push(`dust/${s.dust}/${s.dustBlend}`);
   if (s.grace) keys.push(`grace/${s.grace}`);
   if (s.haze) keys.push(`haze/${s.haze}`);
+  if (s.look === 2) keys.push('small/all', 'glow', 'air');
   keys.push(s.finish ? `finish/${s.finish}` : 'finish');
-  return keys;
+  // Look 2 has programs of its own, and those of look 1 stay as they were.
+  return s.look === 2 ? keys.map((k) => `${k}@2`) : keys;
 }

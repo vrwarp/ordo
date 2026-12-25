@@ -80,6 +80,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // High thin cloud
   cirrus: {
+    air: true,
     lib: true,
     glsl: `
   vec2 q = rot(.35)*p;
@@ -92,6 +93,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // Mackerel sky
   mackerel: {
+    air: true,
     lib: true,
     glsl: `
   vec2 q = rot(-.22)*p;
@@ -105,6 +107,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // Cloud bank below
   bank: {
+    air: true,
     lib: true,
     glsl: `
   float n = vn(vec2(p.x*2.1, P5*0.+1.), P5, 5).x*.22+vn(p*vec2(5., 5.), P6, 7).y*.13
@@ -115,6 +118,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // A gap in the cloud
   breakc: {
+    air: true,
     lib: true,
     glsl: `
   vec3 w = vn(p*2.2, P5, 7)-.5;
@@ -125,6 +129,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // Cloud down to one bright line
   dawnline: {
+    air: true,
     lib: true,
     glsl: `
   float w = .05*(vn(vec2(p.x*1.6, 2.), P5, 5).x-.5);
@@ -135,6 +140,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // Cloud turning on itself
   swirlc: {
+    air: true,
     lib: true,
     glsl: `
   vec2 q = p-vec2(uCx*.6, .05);
@@ -146,6 +152,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // Rays of shadow
   darkrays: {
+    air: true,
     lib: true,
     glsl: `
   vec2 q = p-uSun.xy;
@@ -156,6 +163,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // A squall far off
   squall: {
+    air: true,
     lib: true,
     glsl: `
   float x = p.x-uCx*.8;
@@ -261,6 +269,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // Slow bands
   wavebands: {
+    air: true,
     lib: true,
     glsl: `
   float y = p.y+.07*sin(p.x*3.+TAU*P5)+.05*sin(p.x*5.3-TAU*P6);
@@ -298,6 +307,7 @@ export const MORE_SHADES: Record<string, ShadeOption> = {
   },
   // Marble veins
   marblev: {
+    air: true,
     lib: true,
     glsl: `
   vec3 w = vn(p*1.4, P5, 5)-.5;
@@ -1190,6 +1200,7 @@ float folds(vec2 p, float fr) {
   },
   // Gauze moving
   gauze: {
+    air: true,
     lib: true,
     glsl: `
   float t = 0.;
@@ -2045,6 +2056,7 @@ float folds(vec2 p, float fr) {
   },
   // Behind a waterfall
   falls: {
+    air: true,
     lib: true,
     glsl: `
   vec3 w = vn(vec2(p.x*3., p.y*.8), P5, 7)-.5;

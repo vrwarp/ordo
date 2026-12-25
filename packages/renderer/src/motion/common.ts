@@ -5,7 +5,7 @@
  *
  * `p` is the place on the picture: 0,0 the middle, y -.5 to .5, x wider by the frame's shape. `uPh` are the eight
  * phases (0 to 1, engine.ts `PERIODS`): every movement goes round with one of them and closes on itself. `uMirror`
- * is the place of the scene's mirror in `MIRRORS` (spec.ts).
+ * is the place of the scene's mirror in `MIRRORS` (spec.ts). `uLook` is a constant of the program: 1, or 2, the new light.
  */
 export const COMMON = `precision highp float;
 precision highp int;
@@ -45,6 +45,19 @@ vec2 qf(vec2 f) {
 vec3 vn(vec2 p, float ph, int n) {
   float z = ph*float(n);
   ivec2 i = ivec2(floor(p));
+  if (uLook == 2 && ph > 0.) {
+    // Look 2: each corner changes at a time of its own. If all did at once, they would all be halfway at once, and
+    // everything drawn with the noise would grow brighter and darker together.
+    ivec4 x = i.xxxx+ivec4(0, 1, 0, 1), y = i.yyyy+ivec4(0, 0, 1, 1);
+    vec4 t = z+fract(vec4(x&1023)*.7548777+vec4(y&1023)*.5698403), j = floor(t), m = t-j, N = vec4(n);
+    ivec4 a = ivec4(j-N*step(N, j)), b = ivec4(j+1.-N*step(N, j+1.));
+    m *= m*(3.-2.*m);
+    vec2 f = qf(fract(p));
+    return mix(mix(mix(h3(ivec3(x.x, y.x, a.x)), h3(ivec3(x.x, y.x, b.x)), m.x),
+        mix(h3(ivec3(x.y, y.y, a.y)), h3(ivec3(x.y, y.y, b.y)), m.y), f.x),
+        mix(mix(h3(ivec3(x.z, y.z, a.z)), h3(ivec3(x.z, y.z, b.z)), m.z),
+        mix(h3(ivec3(x.w, y.w, a.w)), h3(ivec3(x.w, y.w, b.w)), m.w), f.x), f.y);
+  }
   int k = int(floor(z)), a = k%n, b = (k+1)%n;
   vec2 f = qf(fract(p));
   float w = fract(z);
@@ -53,6 +66,10 @@ vec3 vn(vec2 p, float ph, int n) {
       mix(h3(ivec3(i+ivec2(0, 1), a)), h3(ivec3(i+ivec2(1), a)), f.x), f.y),
       mix(mix(h3(ivec3(i, b)), h3(ivec3(i+ivec2(1, 0), b)), f.x),
       mix(h3(ivec3(i+ivec2(0, 1), b)), h3(ivec3(i+ivec2(1), b)), f.x), f.y), w);
+}
+// Look 2: how often a phase the strength of a light may change. Seldom, or it seems to grow bright by itself.
+int sl(int n) {
+  return uLook == 2 ? max(n/3, 2) : n;
 }
 // noise that rises M cells per phase
 vec3 vr(vec2 p, float ph, int M) {
@@ -116,9 +133,14 @@ vec3 toLab(vec3 c) {
   return vec3(.2104542553*q.x+.793617785*q.y-.0040720468*q.z, 1.9779984951*q.x-2.428592205*q.y
       +.4505937099*q.z, .0259040371*q.x+.7827717662*q.y-.808675766*q.z);
 }
+// the palette at t. Look 2: half way from a cold colour to a warm one it keeps some of their colour, not grey
 vec3 pal(float t) {
   t = clamp(t, 0., 1.);
-  return lin(t < .5 ? mix(uP0, uP1, t*2.) : mix(uP1, uP2, t*2.-1.));
+  vec3 a = t < .5 ? uP0 : uP1, b = t < .5 ? uP1 : uP2;
+  t = t < .5 ? t*2. : t*2.-1.;
+  vec3 c = mix(a, b, t);
+  if (uLook == 2) c.yz /= .35+.65*length(c.yz)/max(mix(length(a.yz), length(b.yz), t), 1e-4);
+  return lin(c);
 }
 vec2 raw() {
   vec2 p = gl_FragCoord.xy/uRes-.5;
