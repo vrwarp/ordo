@@ -45,7 +45,9 @@ import { cookieName, sessionNames } from './cookies.ts';
 import { forbidden, HttpError } from './errors.ts';
 import {
   appOfHost,
+  appOfState,
   appOrigin,
+  appPage,
   atAppHost,
   fitsFlow,
   FLOW_MS,
@@ -186,7 +188,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   const toPage = (req: FastifyRequest, reply: FastifyReply, a: OrdoApp, fragment = '') =>
     reply
       .header('Cache-Control', 'no-store')
-      .redirect(`${appOrigin(cfg, a, req.host)}/${fragment && `#/${fragment}`}`, 302);
+      .redirect(`${appPage(cfg, a, req.host)}${fragment && `#/${fragment}`}`, 302);
   const toError = (req: FastifyRequest, reply: FastifyReply, a: OrdoApp, code: SigninError, email?: string) =>
     toPage(req, reply, a, `signin-error/${code}${email ? `/${encodeURIComponent(email)}` : ''}`);
 
@@ -237,8 +239,8 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     if (!google) return toError(req, reply, a, 'accounts_off');
     const cap = SessionCap.safeParse(q.cap).data ?? 'full';
     const keep = q.keep === '1';
-    // `hub.` and the bare domain are other names for Booth. The way back is to the app's own name, and the cookie has
-    // to be there, so it starts there. Once: a proxy that hides the host name would send it round for ever.
+    // The way back is to the name it starts at, where the cookie is: the app's own, or the bare domain, where someone
+    // stays who began there. `hub.` and any other name are sent to the app's own first. Once: a proxy that hides the host name would send it round for ever.
     if (!atAppHost(cfg, a, req.host)) {
       if (q.hop !== undefined) {
         log.error(
@@ -297,7 +299,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   route('GET', R.googleCallback, 'public', 'view', 'none', async (req, reply) => {
     if (req.method === 'HEAD') return reply.code(204).send();
     let flow = readFlow(req.cookies[named(req, COOKIE_GOOGLE)]);
-    const a = flow?.app ?? appOfHost(req.host);
+    const a = flow?.app ?? appOfState(query(req).state) ?? appOfHost(req.host);
     if (!google) return toError(req, reply, a, 'accounts_off');
     // Once, whatever comes of it: the same address opened again finds no cookie. Kept when it is another sign-in's: of
     // two tabs the second one's, which is still at Google.
@@ -501,7 +503,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     // To the app it opens; Decks when it opens both.
     return {
       ...made,
-      url: `${appOrigin(cfg, made.decks ? 'decks' : 'booth', req.host)}/#/join/${made.secret}`,
+      url: `${appPage(cfg, made.decks ? 'decks' : 'booth', req.host)}#/join/${made.secret}`,
     };
   });
   route('DELETE', `${R.invitations}/:id`, 'admin', 'full', 'none', async (req, reply) => {

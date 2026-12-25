@@ -13,7 +13,8 @@
 ## Hostnames to verify first (M1 task 1)
 
 The design depends on `op`, `hub`, `out1`..`out6` and `stage` under `<venue>.synology.me`
-resolving to the NAS and on a wildcard certificate covering them.
+resolving to the NAS and on a wildcard certificate covering them. A hub also works on the bare domain alone, with the apps
+under paths and without a process for each window: `deploy/README.md`, section 1.
 
 1. In DSM, Control Panel, External Access, DDNS: confirm the synology.me hostname and that
    subdomain resolution works by resolving `op.<venue>.synology.me` from outside the LAN.

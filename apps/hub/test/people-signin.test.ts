@@ -92,6 +92,9 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(urls).toEqual([
         ['Decks', DECKS],
         ['Booth', 'op.localhost'],
+        // the same, for a hub without role hosts
+        ['Decks', 'localhost'],
+        ['Booth', 'localhost'],
       ]);
       expect(text).toContain('Each link works once, for ten minutes');
       expect(link('ben@example.org', '--app=booth').url).toContain('//op.localhost:');
@@ -176,6 +179,7 @@ describe('signin beside other databases', () => {
     migrate(db);
     const ok = signinCommand(cfg, ['admin@example.org']);
     expect(ok.text).toContain('https://decks.church.example.org/#/signin/');
+    expect(ok.text).toContain('https://church.example.org/decks/#/signin/');
     db.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, '99')`).run(NEEDS_FORMAT);
     expect(signinCommand(cfg, ['admin@example.org'])).toMatchObject({ ok: false });
     db.close();
