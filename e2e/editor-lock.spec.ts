@@ -86,9 +86,9 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 
 /**
  * The background checks on the open slide: `at` a point on the background only, `from`-`to` a drag from the
- * background that covers `covered` (the ids it must select) and no background. The drags start at the top-right
- * corner: with OBJECT_LOCK_ON the top-left corner holds the background's padlock badge ("Unlock background"), a
- * button a press there goes to.
+ * background that covers `covered` (the ids it must select) and no background. The drags start at the top-left
+ * corner, where a fixed background has no padlock badge (it is unlocked from the menu and the Background section),
+ * so a press there is empty space.
  */
 async function backgroundIsFixed(
   page: Page,
@@ -150,8 +150,8 @@ test('the church deck: a click on the white background selects nothing, a drag f
 
   await backgroundIsFixed(page, {
     at: { x: 40, y: 1040 },
-    from: { x: 1900, y: 20 },
-    to: { x: 20, y: 1060 },
+    from: { x: 20, y: 20 },
+    to: { x: 1900, y: 1060 },
     covered: [text.id],
   });
 
@@ -228,8 +228,8 @@ test("an imported 4:3 deck's alpha-on-white background behaves the same; Replace
 
   await backgroundIsFixed(page, {
     at: { x: pic.box.x + 60, y: 1040 },
-    from: { x: pic.box.x + pic.box.w - 20, y: 20 },
-    to: { x: pic.box.x + 20, y: 1060 },
+    from: { x: pic.box.x + 20, y: 20 },
+    to: { x: pic.box.x + pic.box.w - 20, y: 1060 },
     covered: [title.id],
   });
   const saved = await saveAndReload(page, a, p.id);
@@ -398,8 +398,8 @@ test('Ctrl+A and a box select leave a locked object out; Duplicate slide keeps t
   await expect.poll(() => ids(page)).toEqual([caption.id]);
   await page.keyboard.press('Escape');
   await expect.poll(() => ids(page)).toEqual([]);
-  // A box over the whole slide (from the top-right corner, clear of the background's badge): the same.
-  await drag(page, { x: 1910, y: 10 }, { x: 10, y: 1070 });
+  // A box over the whole slide (from the top-left corner, where a fixed background has no badge): the same.
+  await drag(page, { x: 10, y: 10 }, { x: 1910, y: 1070 });
   await expect.poll(() => ids(page)).toEqual([caption.id]);
   await page.keyboard.press('Escape');
 
@@ -417,6 +417,56 @@ test('Ctrl+A and a box select leave a locked object out; Duplicate slide keeps t
   const saved = await saveAndReload(page, a, p.id);
   expect(slidesOf(saved)[4]!.objects.find((o) => o.id === copied.id)!.lock).toBe('all');
   expect(slidesOf(saved)[3]!.objects.find((o) => o.id === photo.id)!.lock).toBe('all');
+});
+
+test('Ctrl+X on a selection with a Lock cuts only the unlocked member; Ctrl+V gives it back, never a second Lock', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, deck);
+  const s4 = slidesOf(p)[3]!;
+  const photo = s4.objects.find((o) => o.type === 'image' && o.origin?.role !== 'bg')!;
+  const caption = s4.objects.find((o) => o.type === 'text')!;
+  await openEditor(page, PORT, p.id);
+  await openSlide(page, 4);
+  await pick(page, photo);
+  await page.keyboard.press('Alt+Shift+L');
+  await expect.poll(async () => (await objectOf(page, photo.id))?.lock).toBe('all');
+  const before = await slideObjects(page);
+
+  // The Lock and the caption selected (Shift-click), then Ctrl+X: the browser's cut event follows the keydown.
+  await page.keyboard.down('Shift');
+  try {
+    await clickObject(page, caption);
+  } finally {
+    await page.keyboard.up('Shift');
+  }
+  await expect.poll(async () => [...(await ids(page))].sort()).toEqual([photo.id, caption.id].sort());
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Control+x');
+  await expect
+    .poll(async () => (await slideObjects(page)).map((o) => o.id))
+    .toEqual(before.filter((o) => o.id !== caption.id).map((o) => o.id));
+  expect(await objectOf(page, photo.id), 'the Lock stays as it was').toEqual(
+    before.find((o) => o.id === photo.id),
+  );
+  expect(await ids(page), 'the Lock stays selected').toEqual([photo.id]);
+  await expect(page.getByText('1 locked object stayed')).toBeVisible();
+  await expect(page.getByText('Locked. Unlock it to change it.')).toHaveCount(0);
+
+  // Ctrl+V: one copy, the caption's, in its place; the Lock is not doubled.
+  await page.keyboard.press('Escape');
+  await clickAt(page, 40, 1060);
+  await expect.poll(() => ids(page)).toEqual([]);
+  await page.keyboard.press('Control+v');
+  await expect.poll(async () => (await slideObjects(page)).length).toBe(before.length);
+  const now = await slideObjects(page);
+  expect(now.filter((o) => o.type === 'image' && o.origin?.role !== 'bg')).toHaveLength(1);
+  const pasted = now.find((o) => !before.some((b) => b.id === o.id))!;
+  expect(pasted.type).toBe('text');
+  expect(pasted.text).toBe(caption.text);
+  expect(pasted.box).toEqual(caption.box);
 });
 
 test('"Unlock background" makes an imported background draggable; a later Lock makes it fixed again', async ({

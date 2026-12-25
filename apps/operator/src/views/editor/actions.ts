@@ -1421,10 +1421,7 @@ export function alignSelection(to: AlignTo): void {
 export type ClipboardReadable = Pick<DataTransfer, 'getData'>;
 
 /** Copy the selected slide objects to the clipboard (in-memory + system `text/html`). */
-export function copySelection(
-  clipboardData?: DataTransfer | null,
-  only?: readonly string[],
-): boolean {
+export function copySelection(clipboardData?: DataTransfer | null, only?: readonly string[]): boolean {
   const objs = only ? currentObjects().filter((o) => only.includes(o.id)) : currentObjects();
   const slideId = openSlide();
   if (!objs.length || !slideId) return false;

@@ -239,7 +239,11 @@ describe('the selection actions on a mixed selection', () => {
     const pasted = pasteCopiedObjects();
     expect(pasted).toHaveLength(1);
     // The one copy is the cut 'a', back where it was; the locked ones were never on the clipboard.
-    expect(objs().filter((x) => pasted.includes(x.id)).map((x) => x.box)).toEqual([B(100, 100, 100, 100)]);
+    expect(
+      objs()
+        .filter((x) => pasted.includes(x.id))
+        .map((x) => x.box),
+    ).toEqual([B(100, 100, 100, 100)]);
     expect(objs()).toHaveLength(5);
   });
   it("Ctrl+X then the browser's cut event: the second call cuts nothing, keeps the clip and says nothing more", () => {
@@ -250,7 +254,11 @@ describe('the selection actions on a mixed selection', () => {
     expect(objs().map((x) => x.id)).toEqual(['bg', 'L', 'P', 'b']);
     expect(toasts()).toEqual(['1 locked object stayed']);
     const pasted = pasteCopiedObjects();
-    expect(objs().filter((x) => pasted.includes(x.id)).map((x) => x.box)).toEqual([B(100, 100, 100, 100)]);
+    expect(
+      objs()
+        .filter((x) => pasted.includes(x.id))
+        .map((x) => x.box),
+    ).toEqual([B(100, 100, 100, 100)]);
   });
   it("Cut of locked objects only: no copy, no delete, the guard's words; the clip is the one before", () => {
     sel(['b']);
@@ -262,7 +270,11 @@ describe('the selection actions on a mixed selection', () => {
     expect(st().draft).toBe(before);
     expect(toasts()).toEqual([LOCK_REFUSAL]);
     const pasted = pasteCopiedObjects();
-    expect(objs().filter((x) => pasted.includes(x.id)).map((x) => x.box)).toEqual([B(700, 100, 100, 100)]);
+    expect(
+      objs()
+        .filter((x) => pasted.includes(x.id))
+        .map((x) => x.box),
+    ).toEqual([B(700, 100, 100, 100)]);
   });
   it('off: Cut takes and deletes every member, no toast (0.16.1)', () => {
     sel(['a', 'L']);
