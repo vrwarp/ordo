@@ -66,6 +66,9 @@ const ENV: Record<string, string> = {
   // The guest's disk is the visitor's browser storage; the hub's free-space floor would measure the 4 GiB disk.
   ORDO_MIN_FREE_GB: '0',
   ORDO_DEV_PIN: PIN,
+  // A cold boot in the browser takes a hub process about half a minute on a good computer, which is the supervisor's
+  // normal limit for one that has not answered yet.
+  ORDO_START_GRACE_MS: '300000',
   // Accounts without Google: people sign in with one-time links made in the machine (vm-people.ts).
   ORDO_ACCOUNTS: 'on',
   ORDO_ADMIN_EMAILS: 'ruth@example.org',

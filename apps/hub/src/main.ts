@@ -5,7 +5,7 @@ import { createHub } from './hub.ts';
 import { HEARTBEAT_MS, isToChild, parseLocks, sendToParent } from './ipc.ts';
 import { createLogger, LogRing } from './log.ts';
 import { SIGNIN_USAGE, signinCommand } from './signin.ts';
-import { stallOverrides, Supervisor } from './supervisor.ts';
+import { stallOverrides, startGraceOverride, Supervisor } from './supervisor.ts';
 
 export { createHub } from './hub.ts';
 export { loadConfig } from './config.ts';
@@ -52,11 +52,13 @@ async function runSupervisor(): Promise<void> {
   const cfg = loadConfig();
   const log = createLogger({ level: cfg.logLevel, stdout: true, ring: new LogRing(200), proc: 'supervisor' });
   const stallMs = stallOverrides(process.env);
+  const startGraceMs = startGraceOverride(process.env);
   const sup = new Supervisor({
     entry: fileURLToPath(import.meta.url),
     dataDir: cfg.dataDir,
     log,
     ...(Object.keys(stallMs).length ? { stallMs } : {}),
+    ...(startGraceMs === undefined ? {} : { startGraceMs }),
   });
   onSignals(
     () => sup.shutdown('signal'),

@@ -539,9 +539,9 @@ test('the demo has people: a private deck, shared with Booth, and a booth that l
   const seen = await hubCall<{ id: string }[]>(page, 'presentations');
   expect(seen.map((d) => d.id)).toContain(draft.id);
 
-  // Lock now: the PIN is on the page, and opens it again.
+  // Lock: the PIN is on the page, and opens it again.
   await page.bringToFront();
-  await page.getByRole('button', { name: 'Lock now' }).first().click();
+  await page.locator('[data-lock]').first().click();
   await expect(page.locator('[data-demo-pin]')).toContainText('246810', { timeout: 30_000 });
   await page.locator('input.pin').fill('246810');
   await page.getByRole('button', { name: 'OK' }).click();
