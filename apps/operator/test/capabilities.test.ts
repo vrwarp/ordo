@@ -271,6 +271,12 @@ describe('venue live summary', () => {
     ).toEqual({ playlistId: 'pl', playlistName: 'Sunday', cueLabel: 'Verse 1', presentationIds: ['a', 'b'] });
   });
 
+  it('a person without Booth learns that a service runs and holds their deck, not which playlist (design/34 §6)', () => {
+    const live = fromSummary({ seq: 4, mode: 'live', lockedPresentationIds: ['mine'] });
+    expect(live).toEqual({ playlistName: '', cueLabel: undefined, presentationIds: ['mine'] });
+    expect(live && 'playlistId' in live).toBe(false);
+  });
+
   it('reads the summary with either PIN and falls back to GET /live only for operate on an older hub', async () => {
     const seen: string[] = [];
     const summary = async <T>(path: string): Promise<T> => {

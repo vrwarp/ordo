@@ -212,6 +212,24 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
         },
       }),
     );
+    await page.route('**/api/v1/bible/credits', (r) =>
+      r.fulfill({
+        json: {
+          credits: [
+            { id: 'ESV', name: 'English Standard Version', by: 'esv', notice: ['An ESV notice'] },
+            { id: 'NIV', name: 'New International Version', by: 'apiBible', notice: ['A NIV notice'] },
+          ],
+        },
+      }),
+    );
+    // No key on this hub yet, so no link; with one, the copyright page.
+    await expect(page.getByRole('button', { name: /^Lesson/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Bible copyright' })).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('link', { name: 'Bible copyright' }).click();
+    await expect(page.locator('[data-bible-credit]')).toHaveCount(2);
+    await expect(page.locator('[data-bible-credit="ESV"]')).toContainText('An ESV notice');
+    await page.goto(`${DECKS}/#/`);
     await page.getByRole('button', { name: /^Lesson/ }).click();
     await page.getByRole('link', { name: 'Decks home' }).first().click();
     await page.getByRole('button', { name: /^Announcements/ }).click();
@@ -231,10 +249,9 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
     const tools = page.getByRole('button', { name: 'Insert', exact: true });
     await tools.click();
     await page.getByRole('menuitem', { name: 'Bible passage…' }).click();
-    await page.getByPlaceholder('John 3:16-18').fill('ps 23');
+    await page.getByLabel('Passage', { exact: true }).fill('ps 23');
     await expect(page.locator('[data-bible-ref]')).toHaveText('Psalm 23');
     await page.getByLabel('Translation').selectOption('NIV');
-    await page.getByRole('button', { name: 'Look up' }).click();
     await expect(page.getByRole('link', { name: 'Bible text from API.Bible' })).toBeVisible();
     await page.getByRole('button', { name: /^Add \d slides$/ }).click();
     await expect.poll(async () => (await slides()).filter((s) => s.scripture).length).toBeGreaterThan(1);

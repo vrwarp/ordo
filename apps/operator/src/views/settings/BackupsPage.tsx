@@ -1,6 +1,7 @@
 import { api } from '@ordo/client';
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
+import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 
 /** 'Dec 24, 2026' or 'Dec 24, 2026, 10:15 AM' of `ordo-2026-12-24.db` and `ordo-2026-12-24-101502.db` (venue time). */
@@ -22,6 +23,7 @@ export function backupTime(file: string): string {
 
 export function BackupsPage() {
   const [files, setFiles] = useState<string[]>();
+  const accounts = useSession((s) => !!s.me?.accounts);
   const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
   const load = async () => {
@@ -53,6 +55,13 @@ export function BackupsPage() {
         Media files are not in the backup, only a list of them. To go back to one, stop the hub and run its
         restore command on the hub's computer.
       </p>
+      {accounts && (
+        <p className="muted" style={{ margin: 0 }} data-restore-people>
+          After a restore, everyone signs in again with their account, and open invitations have ended. Booth
+          computers and the PINs go on working. People, teams and shares are as they were at the backup: look
+          at <a href="#/settings/people">People</a>, someone you removed since may be back.
+        </p>
+      )}
       <div className="row">
         <button
           type="button"

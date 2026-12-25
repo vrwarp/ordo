@@ -1,5 +1,6 @@
 import type { Media, Playlist, Presentation } from '@ordo/domain';
 import type { ReactNode } from 'react';
+import type { MissingDeck } from '../lib/leftOut.ts';
 import { computePlaylistReadiness } from '../lib/playlists.ts';
 
 /**
@@ -12,6 +13,7 @@ export function PlaylistReadinessStrip({
   presentations,
   media,
   unsavedItems,
+  missing,
   note,
   offlineSlot,
 }: {
@@ -19,10 +21,12 @@ export function PlaylistReadinessStrip({
   presentations: readonly Presentation[];
   media: readonly Media[];
   unsavedItems: Record<string, unknown>;
+  /** On a hub with accounts: why Booth does not have a deck (state/playlistCheck.ts). */
+  missing?: (deck: string) => MissingDeck | undefined;
   note?: string;
   offlineSlot?: ReactNode;
 }) {
-  const issues = computePlaylistReadiness(playlist, presentations, media, unsavedItems);
+  const issues = computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing);
   const status = issues.length === 0 ? 'ok' : issues.some((i) => i.level === 'error') ? 'error' : 'warn';
 
   // Nothing wrong and nothing to offer: no strip.

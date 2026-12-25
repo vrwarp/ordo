@@ -5,8 +5,11 @@ import { keyOf, keysOf, withKey } from './keyLabel.ts';
 
 export type ChecklistSection = { title: string; items: string[]; ordered?: boolean };
 
-/** The one-page service runbook generated from the current settings (prd/08, design/15). It names what is on the page. */
-export function buildChecklist(s: Settings, opUrl: string): ChecklistSection[] {
+/**
+ * The one-page service runbook generated from the current settings (prd/08, design/15). It names what is on the page.
+ * `accounts`: the hub has them (design/34), so there are the booth computer's PIN, and decks not shared with Booth.
+ */
+export function buildChecklist(s: Settings, opUrl: string, accounts = false): ChecklistSection[] {
   const km = s.keymap;
   /** `Next slide: Space or →. Previous slide: ←.`, without the actions that have no key; '' when none has one. */
   const keys = (...actions: [string, ActionId][]): string =>
@@ -33,9 +36,16 @@ export function buildChecklist(s: Settings, opUrl: string): ChecklistSection[] {
         // Q133 (owner's words): pictures of heavy slides are made by an open operator page, never during a service
         'After importing or editing slides, leave ordo open on this computer for a few minutes before the service so it can make pictures.',
         'Turn on the projectors and TVs, then the presentation computer.',
-        `Open Chrome and go to ${opUrl}. Sign in with the operate PIN (tick "Remember this device").`,
+        accounts
+          ? `Open Chrome and go to ${opUrl}. Enter the booth PIN, or sign in with your account.`
+          : `Open Chrome and go to ${opUrl}. Sign in with the operate PIN (tick "Remember this device").`,
         'Open Live. "Hub not reachable" at the top means the network: check the cables of this computer and the hub.',
         'Choose today\'s service at the top of the playlist on the left (check the date), then press Go live. Wait until "Media ready" is gone from the foot of the page.',
+        ...(accounts
+          ? [
+              'If an item says "Not shared with Booth", ask whoever made the deck to share it. Go live leaves it out and starts the rest.',
+            ]
+          : []),
         `Press ${launch}. Each screen opens on its display${screens.length ? `: ${screens.join('; ')}` : ''}.`,
         'Check that the Audience and Stage lamps at the top are green and that Program shows each screen.',
         'Start the countdown to the service under Timers if it is not in the playlist.',

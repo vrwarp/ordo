@@ -100,10 +100,7 @@ async function useIt(page: Page): Promise<void> {
 const mixer = (page: Page) => page.getByRole('dialog').last();
 /** Opens a layer of the mixer by its name; the button says what it has now too. */
 const layer = (page: Page, name: string) =>
-  mixer(page)
-    .getByRole('group', { name: 'What it is made of' })
-    .getByRole('button', { name, exact: true })
-    .click();
+  mixer(page).getByRole('group', { name: 'What it is made of' }).getByRole('button', { name }).click();
 
 test('a scene chosen for a song moves on the screen, and one switch makes it a still', async ({
   context,
@@ -147,7 +144,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
     isBackground: true,
     width: 1920,
     height: 1080,
-    generated: { v: 1, preset: 'Over the Waters' },
+    generated: { v: 2, preset: 'Over the Waters' },
   });
 
   // Live on an Audience screen: it moves, and the words over it do not.
@@ -290,184 +287,6 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   expect(made.name).toMatch(/, Lapis$/);
 });
 
-test('a background is found by liking some and skipping others', async ({ page }) => {
-  await api.put('settings/motion', { data: { enabled: true, moving: true } });
-  const { songId } = await makeService(api);
-  await login(page, OP);
-  await page.evaluate((id) => {
-    location.hash = `#/edit/${id}`;
-  }, songId);
-  const finder = page.getByRole('dialog', { name: 'Find a background' });
-  const drawn = () =>
-    expect(finder.locator('.mixer-preview')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
-  const set = finder.getByRole('group', { name: 'These five' }).getByRole('button');
-  const liked = finder.getByRole('group', { name: 'The ones you like' }).getByRole('button');
-  const says = finder.getByRole('status');
-  const back = finder.getByRole('button', { name: 'Back', exact: true });
-  const answer = async (name: 'Like' | 'Skip') => {
-    await finder.getByRole('button', { name, exact: true }).click();
-    await drawn();
-  };
-
-  const openFinder = async () => {
-    await page.getByRole('button', { name: 'Help me find one' }).click();
-    await drawn();
-  };
-  const startOver = finder.getByRole('button', { name: 'Start over' });
-  /** Four answers were given, two of them "Like", and the fifth picture is shown. */
-  const isLeft = async () => {
-    await expect(says).toHaveText('You are back where you left off.');
-    await expect(startOver).toBeVisible();
-    await expect(finder.locator('.said')).toHaveCount(4);
-    await expect(set.nth(4)).toHaveAttribute('aria-current', 'true');
-    await expect(liked).toHaveCount(2);
-  };
-
-  await openPicker(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
-  await openFinder();
-  await expect(set).toHaveCount(5);
-  await expect(says).toHaveText('What you like shapes the next five.');
-  await expect(back).toHaveCount(0);
-
-  // A double click is one answer.
-  await finder.getByRole('button', { name: 'Skip', exact: true }).dblclick({ delay: 100 });
-  await drawn();
-  await expect(finder.locator('.said')).toHaveCount(1);
-  await back.click();
-  await drawn();
-  // Four answers with the buttons and the fifth with the arrow key; each brings the next picture.
-  for (const [i, name] of (['Like', 'Skip', 'Like', 'Skip'] as const).entries()) {
-    await expect(set.nth(i)).toHaveAttribute('aria-current', 'true');
-    await answer(name);
-  }
-  const fifth = (await set.nth(4).getAttribute('aria-label'))!;
-  await expect(liked).toHaveCount(2);
-  await page.keyboard.press('ArrowRight');
-  await drawn();
-  // The next five, closer to what was liked.
-  await expect(says).toHaveText(/you liked/);
-  await expect(liked).toHaveCount(3);
-  await expect(finder.locator('.said')).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath('finder.png') });
-  // Back takes the fifth answer back.
-  await back.click();
-  await drawn();
-  await expect(set.nth(4)).toHaveAttribute('aria-current', 'true');
-  await expect(set.nth(4)).toHaveAccessibleName(fifth);
-  await expect(liked).toHaveCount(2);
-
-  // The mixer over the finder over the picker: the X and Escape close the one on top, and only that.
-  const dialogs = page.getByRole('dialog');
-  const closeTwo = async (close: () => Promise<void>) => {
-    await finder.getByRole('button', { name: 'Adjust' }).click();
-    await expect(dialogs).toHaveCount(3);
-    await close();
-    await expect(dialogs).toHaveCount(2);
-    await close();
-    await expect(finder).toHaveCount(0);
-    await expect(page.getByRole('dialog', { name: 'Choose a background' })).toBeVisible();
-    // Opened again it goes on where it was left.
-    await openFinder();
-    await isLeft();
-  };
-  await closeTwo(() => mixer(page).getByRole('button', { name: 'Close', exact: true }).click());
-  await closeTwo(() => page.keyboard.press('Escape'));
-
-  // So it does after the page was loaded again, with the way back. Start over is a step like any other.
-  await page.reload();
-  await openPicker(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
-  await openFinder();
-  await isLeft();
-  await expect(set.nth(4)).toHaveAccessibleName(fifth);
-  await page.screenshot({ path: test.info().outputPath('finder-again.png') });
-  await back.click();
-  await drawn();
-  await expect(finder.locator('.said')).toHaveCount(3);
-  await expect(startOver).toHaveCount(0);
-  await answer('Skip');
-  await finder.getByRole('button', { name: 'Close', exact: true }).click();
-  await openFinder();
-  await startOver.click();
-  await drawn();
-  await expect(says).toHaveText('What you like shapes the next five.');
-  await expect(startOver).toHaveCount(0);
-  await expect(finder.locator('.said')).toHaveCount(0);
-  await back.click();
-  await drawn();
-  await expect(finder.locator('.said')).toHaveCount(4);
-  await finder.getByRole('button', { name: 'Close', exact: true }).click();
-  await openFinder();
-
-  // In a narrow window everything is in sight.
-  const was = page.viewportSize()!;
-  await page.setViewportSize({ width: 500, height: 800 });
-  for (const name of ['Skip', 'Like', 'Next five', 'Start over', 'Use this background'])
-    await expect(finder.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
-  expect(
-    await finder.evaluate((d) =>
-      [d, ...d.querySelectorAll('.body, .finder, footer')].filter((e) => e.scrollWidth > e.clientWidth),
-    ),
-  ).toEqual([]);
-  await page.screenshot({ path: test.info().outputPath('finder-narrow.png') });
-  await page.setViewportSize(was);
-
-  // One of an earlier search is shown again, chosen among all the liked ones, and used.
-  await startOver.click();
-  await drawn();
-  await answer('Like');
-  const all = page.getByRole('dialog', { name: 'The ones you like' });
-  const seeAll = finder.getByRole('button', { name: 'See all 3' });
-  const earlier = all.getByRole('region', { name: 'Earlier' }).getByRole('button');
-  await seeAll.click();
-  await expect(all.getByRole('heading', { name: 'This search' })).toBeVisible();
-  await expect(all.getByRole('region', { name: 'This search' }).getByRole('button')).toHaveCount(1);
-  await expect(earlier).toHaveCount(2);
-  await page.screenshot({ path: test.info().outputPath('finder-all.png') });
-  await page.keyboard.press('Escape');
-  await expect(all).toHaveCount(0);
-  await expect(finder).toBeVisible();
-  await seeAll.click();
-  const name = (await earlier.last().getAttribute('aria-label'))!;
-  await earlier.last().click();
-  await expect(all).toHaveCount(0);
-  await drawn();
-  await expect(says).toHaveText('You liked this one.');
-  await expect(
-    finder.getByRole('group', { name: 'These five' }).locator('[aria-current="true"]'),
-  ).toHaveCount(0);
-  await expect(finder.getByRole('button', { name: 'Like', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await useIt(page);
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect.poll(async () => (await song(songId)).backgroundMediaId).toBeTruthy();
-  const id = (await song(songId)).backgroundMediaId;
-  const made = (await json<{ id: string; name: string; generated?: object }[]>(api.get('media'))).find(
-    (m) => m.id === id,
-  )!;
-  expect(made.generated).toMatchObject({ v: 1 });
-  expect(made.generated).not.toHaveProperty('preset');
-  // It is named by its parts, as the mixer names a mix.
-  for (const part of made.name.split(', ')) expect(name).toContain(part);
-
-  // That search is finished, also when the page is loaded again: a new one begins, and Back is in the old one.
-  await page.reload();
-  await openPicker(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
-  await openFinder();
-  await expect(says).toHaveText('What you like shapes the next five.');
-  await expect(startOver).toHaveCount(0);
-  await expect(finder.locator('.said')).toHaveCount(0);
-  await expect(liked).toHaveCount(3);
-  await back.click();
-  await drawn();
-  await expect(says).toHaveText('You liked this one.');
-  await expect(finder.locator('.said')).toHaveCount(1);
-});
-
 test('a screen drawing with WebGPU moves it too', async ({ context }) => {
   // The first test's item (the specs of a file run in order, on one hub).
   const item = (await json<Item[]>(api.get('media'))).find((m) => m.generated);
@@ -490,48 +309,4 @@ test('a screen drawing with WebGPU moves it too', async ({ context }) => {
   await screen.waitForTimeout(3000);
   expect(changed(a, await shot(screen), 2), 'the background moved').toBeGreaterThan(0.02);
   expect(words(a).length, 'the words are on the screen').toBeGreaterThan(2000);
-});
-
-test('the finder stops when the graphics card goes, and goes on when it is opened again', async ({
-  page,
-}) => {
-  await api.put('settings/motion', { data: { enabled: true, moving: true } });
-  const { songId } = await makeService(api);
-  await login(page, OP);
-  await page.evaluate((id) => {
-    location.hash = `#/edit/${id}`;
-  }, songId);
-  await openPicker(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
-  const started = page.waitForEvent('worker', (w) => w.url().includes('finder'));
-  await page.getByRole('button', { name: 'Help me find one' }).click();
-  const worker = await started;
-  const finder = page.getByRole('dialog', { name: 'Find a background' });
-  const state = (is: string) =>
-    expect(finder.locator('.mixer-preview')).toHaveAttribute('data-state', is, { timeout: 60_000 });
-  const more = finder.getByRole('button', { name: 'Like', exact: true });
-  await state('shown');
-  await more.click();
-  await state('shown');
-  // It goes under the canvas the worker draws on, as that hands over its next picture.
-  await worker.evaluate(() => {
-    const own = OffscreenCanvas.prototype.transferToImageBitmap;
-    OffscreenCanvas.prototype.transferToImageBitmap = function () {
-      const picture = own.call(this);
-      this.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
-      return picture;
-    };
-  });
-  await state('lost');
-  await expect(finder.getByText('The graphics card stopped drawing.')).toBeVisible();
-  await expect(more).toBeDisabled();
-  await expect(finder.getByRole('button', { name: 'Use this background' })).toBeDisabled();
-
-  await finder.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('button', { name: 'Help me find one' }).click();
-  await state('shown');
-  await expect(finder.getByRole('status')).toHaveText('You are back where you left off.');
-  await expect(finder.locator('.said')).toHaveCount(1);
-  await more.click();
-  await state('shown');
 });

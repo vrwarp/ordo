@@ -1,5 +1,8 @@
 import type { Rgba } from '@ordo/domain';
+import { contrastRatio } from '../../components/colorMath.ts';
 import type { InsertBackground } from './ops/insert.ts';
+
+export { contrastRatio };
 
 /*
  * The deck colour rule of new objects (design-editor-tools §3 "Deck colour rule", P9): a new shape, line or
@@ -32,19 +35,6 @@ const ok = (c: unknown): c is Rgba =>
   [(c as Rgba).r, (c as Rgba).g, (c as Rgba).b, (c as Rgba).a].every(
     (v) => typeof v === 'number' && Number.isFinite(v),
   );
-
-const lin = (v: number) => {
-  const s = Math.min(255, Math.max(0, v)) / 255;
-  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-};
-const luminance = (c: Rgba) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
-
-/** WCAG 2 contrast ratio of two opaque colours (1 to 21). */
-export function contrastRatio(a: Rgba, b: Rgba): number {
-  const la = luminance(a);
-  const lb = luminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
 
 function saturation(c: Rgba): number {
   const v = [c.r, c.g, c.b].map((x) => Math.min(255, Math.max(0, x)) / 255);

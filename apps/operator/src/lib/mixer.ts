@@ -59,36 +59,6 @@ export const WORD_PLACES = [
 export const upToDate = (spec: GeneratedSpec): GeneratedSpec =>
   spec.v < MOTION_RECIPE ? { ...spec, v: MOTION_RECIPE } : spec;
 
-/**
- * Whether this version can draw the recipe. The renderer's `motionScene` says it too, but brings all the shaders into
- * the page; this goes by the names of the options.
- */
-export function isKnown(spec: GeneratedSpec): boolean {
-  const has = (layer: Parameters<typeof families>[0], key: string | undefined) =>
-    key === undefined || families(layer).some(([, list]) => list.some(([k]) => k === key));
-  return (
-    (spec.v === 1 || spec.v === MOTION_RECIPE) &&
-    (
-      [
-        'field',
-        'light',
-        'shade',
-        'shape',
-        'dust',
-        'symbol',
-        'symbolStyle',
-        'grace',
-        'mirror',
-        'finish',
-      ] as const
-    ).every((layer) => has(layer, spec[layer])) &&
-    (['shadeBlend', 'shapeBlend', 'dustBlend'] as const).every((blend) => has('blend', spec[blend])) &&
-    (!spec.symbolStyle || !!spec.symbol) &&
-    ['none', 'ground', 'air'].includes(spec.shadow ?? 'none') &&
-    WORD_PLACES.some(([key]) => key === (spec.words ?? 'middle'))
-  );
-}
-
 /** Where a new mix starts: a quiet glow with a little dust, so that every layer added shows. */
 export const NEW_MIX: GeneratedSpec = {
   v: MOTION_RECIPE,
@@ -152,10 +122,6 @@ const paletteOf = (colors: GeneratedSpec['colors']) =>
     PALETTE[id].every((c, i) => c === colors[i]?.toLowerCase()),
   );
 
-/** The option of a layer that the picture shows: on the plain a recipe may hold a symbol that it does not. */
-export const shows = (spec: GeneratedSpec | undefined, layer: OptionLayer): string | undefined =>
-  layer === 'symbol' && !spec?.symbolStyle ? undefined : spec?.[layer];
-
 /** What the recipe has on a layer, in words, for the list of layers. */
 export function layerValue(spec: GeneratedSpec, layer: MixLayer): string {
   if (layer === 'colors') {
@@ -163,13 +129,17 @@ export function layerValue(spec: GeneratedSpec, layer: MixLayer): string {
     return id ? paletteName(id) : 'Your own';
   }
   if (layer === 'place') return spec.energy < 0.2 ? 'Barely moves' : spec.energy < 0.6 ? 'Slow' : 'Lively';
-  const key = shows(spec, layer);
-  return key ? optionName(layer, key) : 'None';
+  const key = spec[layer];
+  // On the plain a recipe may hold a symbol that is not shown.
+  if (!key || (layer === 'symbol' && !spec.symbolStyle)) return 'None';
+  return optionName(layer, key);
 }
 
 /** A name for a mix that has none yet. */
 export function mixName(spec: GeneratedSpec): string {
-  const what = (['symbol', 'light', 'shade', 'shape', 'dust'] as const).find((l) => shows(spec, l));
+  const what = (['symbol', 'light', 'shade', 'shape', 'dust'] as const).find(
+    (l) => spec[l] && (l !== 'symbol' || spec.symbolStyle),
+  );
   return `${what ? layerValue(spec, what) : layerValue(spec, 'field')}, ${layerValue(spec, 'colors')}`;
 }
 
@@ -205,33 +175,20 @@ export function suggestedName(spec: GeneratedSpec, start: MixStart, taken: reado
 }
 
 /** Blends that behave with any picture under them; the others are for a deliberate choice. */
-export const SAFE = {
+const SAFE = {
   shade: ['mul', 'mul', 'mul', 'soft', 'overlay', 'burn'],
   shape: ['add', 'add', 'screen', 'dodge', 'reveal'],
   dust: ['add', 'add', 'screen', 'reveal'],
 };
 
 /** Grounds that stay behind any light; the others are for a deliberate choice, and the calm one comes most often. */
-export const GROUNDS = [
+const GROUNDS = [
   ...['haze', 'haze', 'haze', 'void', 'middle', 'edges', 'slope', 'rise', 'fall'],
   ...['milky', 'clouds', 'smoke', 'marble', 'curtains', 'silk', 'ridges', 'water'],
 ];
 
 /** Mirrors that leave the picture one picture, without a figure in its middle. */
-export const MIRRORS = [
-  'water',
-  'overhead',
-  'sides',
-  'both',
-  'slant',
-  'glass',
-  'ripples',
-  'lens',
-  'tilt',
-  'swirl',
-];
-/** And the finishes: the ones that leave the picture calm. */
-export const FINISHES = ['thin', 'haze', 'frost'];
+const MIRRORS = ['water', 'overhead', 'sides', 'both', 'slant', 'glass', 'ripples', 'lens', 'tilt', 'swirl'];
 
 /**
  * A mix nobody chose: any light and colours, some of the other layers and never all of them at once. `random` gives
@@ -265,6 +222,6 @@ export function surprise(random: () => number = Math.random): GeneratedSpec {
     spec = withOption(spec, 'symbol', option('symbol'));
   if (odds(0.5)) spec = withOption(spec, 'grace', option('grace'));
   if (odds(0.1)) spec = withOption(spec, 'mirror', any(MIRRORS));
-  if (odds(0.25)) spec = withOption(spec, 'finish', any(FINISHES));
+  if (odds(0.25)) spec = withOption(spec, 'finish', any(['thin', 'haze', 'frost']));
   return spec;
 }

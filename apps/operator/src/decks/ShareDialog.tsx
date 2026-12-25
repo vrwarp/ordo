@@ -1,13 +1,550 @@
-import { api } from '@ordo/client';
-import { useEffect, useState } from 'react';
-import { create } from 'zustand';
+import { api, ApiFailure } from '@ordo/client';
+import {
+  ACCOUNT_ROUTES,
+  type ShareCan,
+  type SharesRes,
+  type ShareTargetReq,
+  type ShareTargetRes,
+  type ShareTargets,
+  type ShareWith,
+} from '@ordo/protocol';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { confirmDialog } from '../components/Confirm.tsx';
 import { Dialog } from '../components/Dialog.tsx';
+import { Icon, type IconName } from '../components/Icons.tsx';
+import { accessTo, mayManage } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
+import { useSession } from '../state/session.ts';
 import { errorText, toast } from '../state/toasts.ts';
+import { pathOf, putShare, refused } from './actions.ts';
+import { ask } from './dialogs.ts';
 import { savedDeck } from './download.ts';
 import { sharedUrl } from './route.ts';
+import {
+  askWhom,
+  boothWarning,
+  CAN,
+  fromFolder,
+  knownShares,
+  nobodyFound,
+  openTo,
+  type Shared,
+  type ShareLine,
+  shareChoices,
+  shareLines,
+  shareSent,
+  type Target,
+  targetsFor,
+  wholeAddress,
+} from './shareRules.ts';
 
-/** Links to one deck for people without a PIN (ADR 0022). */
+/**
+ * Who has a deck or folder (design/34 §4.2): people, teams, Booth and everyone, each change made at once. Below it, for a
+ * deck, the links for people without an account; on a hub without accounts they are all there is.
+ */
+export function ShareDialog(props: { what: Shared; id: string; name: string; onClose: () => void }) {
+  const { what, id, name, onClose } = props;
+  const accounts = useLibrary((s) => !!s.data.access);
+  const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
+  const links = what === 'deck' && mayManage(access);
+  if (!accounts)
+    return (
+      <Dialog title={`Share “${name}”`} onClose={onClose} width={520}>
+        <Links id={id} />
+      </Dialog>
+    );
+  return (
+    <Dialog title={`Share ${what === 'folder' ? 'the folder ' : ''}“${name}”`} onClose={onClose} width={600}>
+      <div className="share" data-share={what}>
+        <People key={id} what={what} id={id} name={name} onClose={onClose} />
+        {links && <LinksFolded id={id} />}
+      </div>
+    </Dialog>
+  );
+}
+
+// ---- people, teams, Booth, everyone ----
+
+function People({
+  what,
+  id,
+  name,
+  onClose,
+}: {
+  what: Shared;
+  id: string;
+  name: string;
+  onClose: () => void;
+}) {
+  const at = pathOf(what, id);
+  // Someone else changes who has it, or its folder's shares change: the hub says so with the item, and it is read again.
+  const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
+  const me = useSession((s) => s.me?.person);
+  const [res, setRes] = useState<SharesRes>();
+  const [failed, setFailed] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [giving, setGiving] = useState(false);
+  const asked = useRef(0);
+  const read = async () => {
+    const mine = ++asked.current;
+    try {
+      const r = await api<SharesRes>(`${at}/shares`);
+      if (mine !== asked.current) return;
+      setRes(r);
+      setFailed(undefined);
+    } catch (e) {
+      if (mine === asked.current) setFailed(refused(e, what));
+    }
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever the hub says something new about it
+  useEffect(() => void read(), [at, access]);
+
+  /** One change; its answer is the list as it is now. */
+  const change = async (send: () => Promise<SharesRes>): Promise<SharesRes | undefined> => {
+    setBusy(true);
+    asked.current++;
+    try {
+      const r = await send();
+      if (r.can) setRes(r);
+      else onClose();
+      return r;
+    } catch (e) {
+      toast(refused(e, what), 'error', 8000);
+      void read();
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const put = async (w: ShareWith, can: ShareCan | null) => {
+    if (w.kind === 'booth' && can === null) {
+      // Asked for now: a playlist may have taken the deck in since this window opened.
+      const latest = await api<SharesRes>(`${at}/shares`).catch(() => res);
+      const warning = boothWarning(latest?.playlists, what);
+      if (warning && !(await confirmDialog('Remove from Booth?', warning, 'Remove from Booth', true))) return;
+    }
+    const r = await change(() => putShare(at, { with: w, can }));
+    if (r && !r.can) toast(`“${name}” is not in Booth any more.`, 'ok');
+  };
+
+  if (!res)
+    return failed ? (
+      <div className="banner red">{failed}</div>
+    ) : (
+      <p className="muted" style={{ margin: 0 }}>
+        Asking who has it…
+      </p>
+    );
+  if (res.may !== 'share')
+    return (
+      <LookOnly
+        what={what}
+        id={id}
+        res={res}
+        busy={busy}
+        onUnbooth={() => void put({ kind: 'booth' }, null)}
+      />
+    );
+  const { booth, everyone, others } = shareLines(res);
+  if (giving)
+    return (
+      <Give
+        what={what}
+        res={res}
+        me={me?.id}
+        busy={busy}
+        onBack={() => setGiving(false)}
+        onGive={async (to, who) => {
+          const r = await change(() => api<SharesRes>(`${at}/owner`, { method: 'PUT', json: { to } }));
+          if (!r) return;
+          setGiving(false);
+          toast(`“${name}” belongs to ${who} now.`, 'ok');
+        }}
+      />
+    );
+  return (
+    <>
+      <Finder
+        label="Share with a person or a team"
+        lines={others}
+        owner={res.owner?.id}
+        busy={busy}
+        onPick={(t, can) => void put(t.with, can)}
+      />
+      <ul className="share-list" aria-label="Who has it" aria-busy={busy}>
+        <Line
+          icon="user"
+          name={res.owner ? `${res.owner.name}${res.owner.id === me?.id ? ' (you)' : ''}` : 'The church'}
+          note={res.owner ? undefined : 'Admins and people with Booth look after it'}
+        >
+          <span className="share-fixed">Owner</span>
+        </Line>
+        <ShareRow
+          icon="monitor"
+          name="Booth"
+          note="For services: it can be put into a playlist"
+          line={booth}
+          busy={busy}
+          onSet={(can) => void put({ kind: 'booth' }, can)}
+        />
+        <ShareRow
+          icon="layers"
+          name="Everyone in Decks"
+          line={everyone}
+          busy={busy}
+          onSet={(can) => void put({ kind: 'everyone' }, can)}
+        />
+        {others.map((l) => (
+          <ShareRow
+            key={l.key}
+            icon={l.with.kind === 'team' ? 'users' : 'user'}
+            name={`${l.name}${'id' in l.with && l.with.id === me?.id ? ' (you)' : ''}`}
+            note={l.with.kind === 'team' ? 'Team' : undefined}
+            line={l}
+            busy={busy}
+            onSet={(can) => void put(l.with, can)}
+          />
+        ))}
+      </ul>
+      <p className="muted small">
+        {openTo(res, what)} Whoever runs the church's server can still read it.
+        {what === 'folder' && ' Decks inside keep their owners.'}
+      </p>
+      <div>
+        <button type="button" className="ghost" disabled={busy} onClick={() => setGiving(true)}>
+          Give to someone else…
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Line(props: { icon: IconName; name: string; note?: ReactNode; children?: ReactNode }) {
+  return (
+    <li>
+      <Icon name={props.icon} size={20} />
+      <span className="grow">
+        <span className="share-name" title={props.name}>
+          {props.name}
+        </span>
+        {props.note && <span className="muted small">{props.note}</span>}
+      </span>
+      {props.children}
+    </li>
+  );
+}
+
+const CHOICE = { none: 'Not shared', view: 'Can view', edit: 'Can edit' } as const;
+
+/** Booth and everyone are always there and can be "Not shared"; a person's or team's line goes with its share. */
+function ShareRow(props: {
+  icon: IconName;
+  name: string;
+  note?: string;
+  line: Partial<ShareLine>;
+  busy: boolean;
+  onSet: (can: ShareCan | null) => void;
+}) {
+  const { line, busy, onSet } = props;
+  const always = !line.key || line.key === 'booth' || line.key === 'everyone';
+  const choices = shareChoices(line).filter((c) => always || c !== 'none');
+  const folder = line.folder;
+  return (
+    <Line
+      icon={props.icon}
+      name={props.name}
+      note={
+        folder ? (
+          <>
+            {fromFolder(line)}.{' '}
+            {folder.id && (
+              <button
+                type="button"
+                className="share-link"
+                onClick={() => ask({ do: 'share', what: 'folder', id: folder.id! })}
+              >
+                Change it there
+              </button>
+            )}
+          </>
+        ) : (
+          props.note
+        )
+      }
+    >
+      {choices.length ? (
+        <select
+          aria-label={`${props.name}: what they can do`}
+          value={line.can ?? 'none'}
+          disabled={busy}
+          onChange={(e) => onSet(shareSent(line, e.target.value as ShareCan | 'none'))}
+        >
+          {choices.map((c) => (
+            <option key={c} value={c}>
+              {CHOICE[c]}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className="share-fixed">{CHOICE[line.can ?? 'none']}</span>
+      )}
+      {!always && line.own ? (
+        <button
+          type="button"
+          className="gs-round"
+          aria-label={`Remove ${props.name}`}
+          title="Remove"
+          disabled={busy}
+          onClick={() => onSet(null)}
+        >
+          <Icon name="close" size={16} />
+        </button>
+      ) : (
+        <span className="gs-round" aria-hidden="true" />
+      )}
+    </Line>
+  );
+}
+
+type Found = ShareTargetRes & { failed?: string };
+
+/** Finds people and teams by name. The names are asked for once, when the window opens. */
+function Finder(props: {
+  label: string;
+  lines: readonly ShareLine[];
+  owner?: string;
+  busy: boolean;
+  only?: 'people';
+  onPick: (t: Target, can: ShareCan) => void;
+}) {
+  const { lines, owner, only, onPick } = props;
+  const [all, setAll] = useState<ShareTargets>();
+  const [failed, setFailed] = useState<string>();
+  const [typed, setTyped] = useState('');
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const [can, setCan] = useState<ShareCan>('view');
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    api<ShareTargets>(ACCOUNT_ROUTES.shareTargets).then(setAll, (e) => setFailed(errorText(e)));
+  }, []);
+  const named = all ? targetsFor(all, lines, owner, typed, only) : [];
+  // Somebody may have several Google accounts, and others see the address of one: by another the hub finds them.
+  const address = all && !named.length ? wholeAddress(typed) : undefined;
+  const [answer, setAnswer] = useState<Found & { address: string }>();
+  useEffect(() => {
+    if (!address) return;
+    let here = true;
+    const say = (r: Found) => here && setAnswer({ ...r, address });
+    const timer = setTimeout(() => {
+      const json: ShareTargetReq = { address };
+      api<ShareTargetRes>(ACCOUNT_ROUTES.shareTargets, { method: 'POST', json }).then(say, (e) =>
+        say({ failed: errorText(e) }),
+      );
+    }, 400);
+    return () => {
+      here = false;
+      clearTimeout(timer);
+    };
+  }, [address]);
+  const asked = address && answer?.address === address ? answer : undefined;
+  const found = asked?.person
+    ? targetsFor({ people: [asked.person], teams: [] }, lines, owner, '', only)
+    : named;
+  const shown = found.slice(0, 50);
+  const pick = (t: Target | undefined) => {
+    if (!t || props.busy) return;
+    setTyped('');
+    setAt(0);
+    setOpen(false);
+    onPick(t, can);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (step && shown.length) {
+      e.preventDefault();
+      setOpen(true);
+      setAt((n) => (open ? (n + step + shown.length) % shown.length : 0));
+    } else if (e.key === 'Enter' && open) {
+      e.preventDefault();
+      pick(shown[at]);
+    } else if (e.key === 'Escape' && open) {
+      // The list closes first; the window at the next Escape.
+      e.stopPropagation();
+      setOpen(false);
+    }
+  };
+  useEffect(() => {
+    if (open) box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [open]);
+  return (
+    <div
+      ref={box}
+      className="share-find"
+      onKeyDown={onKey}
+      onBlur={(e) => {
+        if (!box.current?.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <div className="row">
+        <input
+          type="text"
+          role="combobox"
+          className="grow"
+          aria-label={props.label}
+          aria-expanded={open}
+          aria-controls="share-found"
+          placeholder={props.label}
+          value={typed}
+          disabled={!!failed}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setAt(0);
+            setOpen(true);
+          }}
+        />
+        {!only && (
+          <select
+            aria-label="What they can do"
+            value={can}
+            onChange={(e) => setCan(e.target.value as ShareCan)}
+          >
+            <option value="view">{CHOICE.view}</option>
+            <option value="edit">{CHOICE.edit}</option>
+          </select>
+        )}
+      </div>
+      {failed && <span className="error-text">The names could not be read: {failed}</span>}
+      {open && all && (
+        <div id="share-found" className="share-found" role="listbox" aria-label="People and teams">
+          {shown.map((t, i) => (
+            <button
+              key={`${t.with.kind} ${'id' in t.with ? t.with.id : ''}`}
+              type="button"
+              role="option"
+              aria-selected={i === at}
+              className={i === at ? 'at' : ''}
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(t)}
+            >
+              <Icon name={t.with.kind === 'team' ? 'users' : 'user'} size={18} />
+              <span className="share-name">{t.name}</span>
+              <span className="muted small ellipsis">{t.about}</span>
+            </button>
+          ))}
+          {!shown.length && (
+            <p className="muted" role="status">
+              {nobodyFound(typed, asked)}
+            </p>
+          )}
+          {found.length > shown.length && <p className="muted small">Type a name to see more.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "Give to someone else…": who owns it, and what that means, before it happens. */
+function Give(props: {
+  what: Shared;
+  res: SharesRes;
+  me?: string;
+  busy: boolean;
+  onBack: () => void;
+  onGive: (to: string | null, who: string) => void;
+}) {
+  const { what, res, busy } = props;
+  const [to, setTo] = useState<{ id: string | null; name: string }>();
+  const mine = !!res.owner && res.owner.id === props.me;
+  return (
+    <div className="col" data-give>
+      <b>Give this {what} to someone else</b>
+      {to ? (
+        <p style={{ margin: 0 }}>
+          {to.id
+            ? `${to.name} will be the owner: only they can share it, move it or delete it.`
+            : `The church will own it, and Booth has it. Admins and people with Booth can share it, move it or delete it.`}{' '}
+          {mine && 'You can still edit it. '}
+          {what === 'folder' && 'The decks inside keep their owners.'}
+        </p>
+      ) : (
+        <>
+          <Finder
+            label="Who will own it?"
+            lines={[]}
+            owner={res.owner?.id}
+            busy={busy}
+            only="people"
+            onPick={(t) => 'id' in t.with && setTo({ id: t.with.id, name: t.name })}
+          />
+          {res.owner && (
+            <div>
+              <button type="button" className="ghost" onClick={() => setTo({ id: null, name: 'the church' })}>
+                Give it to the church
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button type="button" onClick={to ? () => setTo(undefined) : props.onBack} disabled={busy}>
+          Back
+        </button>
+        {to && (
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => props.onGive(to.id, to.name)}
+          >
+            Give it to {to.name}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** For whoever may not change the shares: whose it is, what they know of it, and whom to ask. */
+function LookOnly(props: { what: Shared; id: string; res: SharesRes; busy: boolean; onUnbooth: () => void }) {
+  const { what, id, res } = props;
+  const a = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
+  const me = useSession((s) => s.me);
+  const known = knownShares(a, me?.person?.teams ?? []);
+  return (
+    <>
+      <ul className="share-list" aria-label="Who has it">
+        <Line icon="user" name={a.owner?.name || 'The church'}>
+          <span className="share-fixed">Owner</span>
+        </Line>
+        {known.map((k) => (
+          <Line
+            key={k}
+            icon={k.startsWith('Booth:') ? 'monitor' : k.startsWith('Everyone') ? 'layers' : 'users'}
+            name={k}
+          />
+        ))}
+      </ul>
+      <p style={{ margin: 0 }}>
+        You {CAN[a.can === 'view' ? 'view' : 'edit']} this {what}. {askWhom(a, what)}
+      </p>
+      {res.may === 'unbooth' && (
+        <div>
+          <button type="button" disabled={props.busy} onClick={props.onUnbooth}>
+            Remove from Booth
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---- links for people without an account (ADR 0022) ----
+
+/** Links to one deck for people without a PIN or an account. */
 type Link = {
   id: string;
   can: 'view' | 'comment';
@@ -17,33 +554,52 @@ type Link = {
   comments: number;
 };
 
-const useShare = create<{ id?: string }>(() => ({}));
-export const shareDeck = (id: string): void => useShare.setState({ id });
-
-export function ShareHost() {
-  const id = useShare((s) => s.id);
-  return id ? <ShareDialog key={id} id={id} onClose={() => useShare.setState({ id: undefined })} /> : null;
-}
-
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 /** Whether other people's devices can open this address at all. */
 const onlyHere = () => /^(localhost|127\.|\[::1\])|\.localhost$/.test(location.hostname);
 
-function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const title = useLibrary((s) => s.data.presentations.find((p) => p.id === id)?.title ?? '');
+/** With accounts the links come second: folded away, with how many work now. */
+function LinksFolded({ id }: { id: string }) {
+  const [n, setN] = useState(0);
+  return (
+    <details className="share-links">
+      <summary>Links for people without an account{n > 0 && ` (${n})`}</summary>
+      <Links id={id} onCount={setN} />
+    </details>
+  );
+}
+
+function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
   const at = `/presentations/${encodeURIComponent(id)}/links`;
   const [links, setLinks] = useState<Link[]>();
   const [can, setCan] = useState<Link['can']>('comment');
   const [notes, setNotes] = useState(false);
   const [days, setDays] = useState(14);
   const [made, setMade] = useState<{ id: string; url: string }>();
+  const making = useRef(false);
+  const fresh = useRef<HTMLDivElement>(null);
+  const once = useId();
+  // Under the people and teams the new link comes below the edge of the window, and it is shown only once.
   useEffect(() => {
-    api<Link[]>(at).then(setLinks, (e) => toast(`Links could not be read: ${errorText(e)}`, 'error'));
-  }, [at]);
+    if (!made || !onCount) return;
+    fresh.current?.querySelector('button')?.focus({ preventScroll: true });
+    fresh.current?.scrollIntoView({ block: 'nearest' });
+  }, [made, onCount]);
+  useEffect(() => {
+    api<Link[]>(at).then(setLinks, (e) => {
+      // Not theirs to see since a moment: the window above says so.
+      if (onCount && e instanceof ApiFailure && (e.status === 403 || e.status === 404)) return;
+      toast(`Links could not be read: ${errorText(e)}`, 'error');
+    });
+  }, [at, onCount]);
+  useEffect(() => onCount?.(links?.length ?? 0), [links, onCount]);
   const make = async () => {
-    // The link shows the saved deck: what is on screen now goes first.
-    if (!(await savedDeck(id))) return;
+    // Pressed twice while the hub answers: one link.
+    if (making.current) return;
+    making.current = true;
     try {
+      // The link shows the saved deck: what is on screen now goes first.
+      if (!(await savedDeck(id))) return;
       const { secret, ...l } = await api<Link & { secret: string }>(at, {
         method: 'POST',
         json: { can, notes, days },
@@ -52,6 +608,8 @@ function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
       setMade({ id: l.id, url: sharedUrl(l.id, secret) });
     } catch (e) {
       toast(`The link was not made: ${errorText(e)}`, 'error');
+    } finally {
+      making.current = false;
     }
   };
   const copy = async () => {
@@ -72,9 +630,10 @@ function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
     }
   };
   return (
-    <Dialog title={`Share “${title}”`} onClose={onClose} width={520}>
+    <>
       <p className="muted" style={{ marginTop: 0 }}>
-        Anyone with the link sees this deck and nothing else, without a PIN. Hidden slides are never shown.
+        Anyone with the link sees this deck and nothing else, without {onCount ? 'signing in' : 'a PIN'}.
+        Hidden slides are never shown.
       </p>
       {onlyHere() && (
         <div className="banner amber">
@@ -108,8 +667,8 @@ function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
         </button>
       </div>
       {made && (
-        <div className="card col" data-new-link>
-          <b>Copy it now: it is not shown again</b>
+        <div ref={fresh} className="card col" data-new-link>
+          <b id={once}>Copy it now: it is not shown again</b>
           <div className="row">
             <input
               readOnly
@@ -118,7 +677,7 @@ function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
               value={made.url}
               onFocus={(e) => e.target.select()}
             />
-            <button type="button" onClick={() => void copy()}>
+            <button type="button" aria-describedby={once} onClick={() => void copy()}>
               Copy
             </button>
           </div>
@@ -145,6 +704,6 @@ function ShareDialog({ id, onClose }: { id: string; onClose: () => void }) {
           ))}
         </div>
       )}
-    </Dialog>
+    </>
   );
 }

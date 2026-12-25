@@ -7,10 +7,9 @@ import { StatusBar } from '../components/StatusBar.tsx';
 import { Toasts } from '../components/Toasts.tsx';
 import { UpdatingOverlay } from '../components/UpdatingScreen.tsx';
 import type { Profile } from '../lib/capabilities.ts';
-import { sessionEndedMessage } from '../lib/hubStatus.ts';
 import type { Layout } from '../lib/layout.ts';
 import type { Route } from '../lib/route.ts';
-import { LoginView } from './auth/LoginView.tsx';
+import { LockCover } from './LockCover.tsx';
 import { Nav } from './Nav.tsx';
 
 const CommandPalette = lazy(() => import('../components/CommandPalette.tsx'));
@@ -77,17 +76,7 @@ export function RegularFrame({ role, route, profile, signedOut, fallback, body }
       <ConfirmHost />
       <ContextMenuHost />
       <UpdatingOverlay />
-      {signedOut && (
-        <div
-          className={fallback ? 'signin-overlay nonmodal' : 'signin-overlay'}
-          data-session-expired
-          data-session-expired-mode={fallback ? 'fallback' : 'hub'}
-        >
-          <div className="banner">{sessionEndedMessage(fallback)}</div>
-          {/* No autofocus on the PIN while the keys run the service: a focused text field eats Space. */}
-          <LoginView autoFocus={!fallback} />
-        </div>
-      )}
+      {signedOut && <LockCover fallback={fallback} />}
     </div>
   );
 }

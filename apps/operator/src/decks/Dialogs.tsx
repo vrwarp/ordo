@@ -1,0 +1,41 @@
+import { useEffect, useRef } from 'react';
+import { useLibrary } from '../state/library.ts';
+import { toast } from '../state/toasts.ts';
+import { type Ask, ask, useAsk } from './dialogs.ts';
+import { MoveDialog, NewFolderDialog } from './FolderDialogs.tsx';
+import { ShareDialog } from './ShareDialog.tsx';
+
+export function Dialogs() {
+  const a = useAsk((s) => s.ask);
+  if (!a) return null;
+  const close = () => ask(undefined);
+  if (a.do === 'folder') return <NewFolderDialog inside={a.inside} place={a.place} onClose={close} />;
+  return <About key={`${a.do} ${a.id}`} a={a} onClose={close} />;
+}
+
+/** A dialog about a deck or folder closes when that is not there any more, and says so. */
+function About({ a, onClose }: { a: Exclude<Ask, { do: 'folder' }>; onClose: () => void }) {
+  const item = useLibrary((s) => {
+    if (a.what === 'folder') {
+      const f = s.data.folders.find((x) => x.id === a.id);
+      return f?.name;
+    }
+    return s.data.presentations.find((p) => p.id === a.id)?.title;
+  });
+  const hub = useLibrary((s) => s.source === 'hub');
+  const had = useRef<string>(undefined);
+  if (item !== undefined) had.current = item;
+  const gone = hub && item === undefined && had.current !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when it goes
+  useEffect(() => {
+    if (!gone) return;
+    toast(`“${had.current}” is not here for you any more. It was deleted, or nobody shares it with you now.`);
+    onClose();
+  }, [gone]);
+  const name = item ?? had.current ?? '';
+  return a.do === 'share' ? (
+    <ShareDialog what={a.what} id={a.id} name={name} onClose={onClose} />
+  ) : (
+    <MoveDialog what={a.what} id={a.id} name={name} onClose={onClose} />
+  );
+}

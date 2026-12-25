@@ -1,5 +1,8 @@
 import type { SlideObject, TextObject } from '@ordo/domain';
 import { useMemo, useSyncExternalStore } from 'react';
+import { scoped } from '../core/storeKeys.ts';
+import { WORDS } from '../state/copies.ts';
+import { pageScope } from '../state/session.ts';
 import type { SpellAnswer, SpellAsk } from './worker.ts';
 
 /*
@@ -7,20 +10,34 @@ import type { SpellAnswer, SpellAsk } from './worker.ts';
  * looked up once and remembered; until the dictionaries have answered, nothing is marked.
  */
 
-const KEEP = 'ordo.words';
 const OFF = 'ordo.spelling.off';
 
 const known = new Map<string, boolean>();
 /** Words on their way to the dictionaries. */
 const asked = new Map<string, Promise<void>>();
-const mine = new Set<string>();
 let on = true;
 try {
-  for (const w of JSON.parse(localStorage.getItem(KEEP) ?? '[]') as unknown[])
-    if (typeof w === 'string') mine.add(w);
   on = !localStorage.getItem(OFF);
 } catch {
   /* private mode */
+}
+
+let mine = new Set<string>();
+/** Where `mine` was read from. */
+let keptAt: string | undefined;
+/** The words called right by whoever is here: each person's own in Decks, as today's in Booth and with a PIN. */
+function myWords(): Set<string> {
+  const at = scoped(WORDS, pageScope());
+  if (at === keptAt) return mine;
+  keptAt = at;
+  mine = new Set();
+  try {
+    for (const w of JSON.parse(localStorage.getItem(at) ?? '[]') as unknown[])
+      if (typeof w === 'string') mine.add(w);
+  } catch {
+    /* private mode */
+  }
+  return mine;
 }
 
 let version = 0;
@@ -81,7 +98,10 @@ export function boxWords(o: TextObject): Word[] {
   return wordsOf(o.text).filter((w) => !foreign.some((r) => r.start < w.end && w.start < r.end));
 }
 
-const right = (w: string) => mine.has(w) || mine.has(w.toLowerCase()) || known.get(w) !== false;
+const right = (w: string) => {
+  const own = myWords();
+  return own.has(w) || own.has(w.toLowerCase()) || known.get(w) !== false;
+};
 
 async function look(words: readonly string[]): Promise<void> {
   const all = [...new Set(words)].filter((w) => !known.has(w));
@@ -136,9 +156,9 @@ export async function suggestionsFor(word: string): Promise<string[]> {
 
 /** A word right for good on this computer. */
 export function keepWord(word: string): void {
-  mine.add(word);
+  const own = myWords().add(word);
   try {
-    localStorage.setItem(KEEP, JSON.stringify([...mine]));
+    localStorage.setItem(scoped(WORDS, pageScope()), JSON.stringify([...own]));
   } catch {
     /* private mode: right until the page is closed */
   }

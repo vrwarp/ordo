@@ -559,6 +559,7 @@ describe('pptx-native: pool batches, budgets and fallbacks', () => {
   };
   const spy = (calls: Call[], fail?: (input: SceneTaskInput) => Error | undefined): NativeJobEnv['pool'] => ({
     run: ((kind: 'pptx-scene', input: SceneTaskInput, opts: { transfer?: ArrayBuffer[] }) => {
+      if ((kind as string) !== 'pptx-scene') return pool.run(kind, input, opts);
       const slides = [...input.parts]
         .filter(
           ([k, v]) =>

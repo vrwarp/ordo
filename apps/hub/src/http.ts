@@ -6,12 +6,27 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
-import { API_PREFIX, COOKIE_SESSION, HEADER_CLIENT, HEADER_TOKEN, type SessionCap } from '@ordo/protocol';
-import Fastify, { type FastifyInstance, type FastifyServerFactory, LogController } from 'fastify';
+import {
+  ACCOUNT_CODES,
+  API_PREFIX,
+  HEADER_CLIENT,
+  HEADER_PERSON,
+  HEADER_TOKEN,
+  NOBODY,
+  type SessionCap,
+} from '@ordo/protocol';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyRequest,
+  type FastifyServerFactory,
+  LogController,
+} from 'fastify';
 import type { Logger } from 'pino';
+import { type AccessStore, type Need, type OwnedKind, type Viewer, viewerOf } from './access.ts';
 import { type Access, type Auth, allowed, type Principal } from './auth.ts';
 import { capRefusal } from './caps.ts';
 import type { HubConfig } from './config.ts';
+import { sessionToken } from './cookies.ts';
 import { errorMessage, forbidden, HttpError, unauthorized } from './errors.ts';
 import { redactUrl } from './log.ts';
 import { hostAllowed, hostnameOf, ipInAny, normaliseIp, originAllowed } from './net.ts';
@@ -23,13 +38,37 @@ declare module 'fastify' {
     access?: Access;
     /** The lowest session cap the route accepts (design/28 §3.2); every route declares one. */
     cap?: SessionCap;
+    /** How it is kept from telling of an item the caller may not see (design/34 §6); every route declares one. */
+    guard?: Guard;
   }
   interface FastifyRequest {
     principal: Principal | null;
+    /** Who asks, for the access rule; `all` on a hub without accounts. */
+    viewer: Viewer;
+    /**
+     * Asks again who this is and whether they may still do this, for a request that took its time: a body sent slowly, a
+     * wait for the CPU pool. Throws as at the start. Costs nothing while nothing can have changed since it was last asked:
+     * false then, and what the handler checked itself since still holds.
+     */
+    askAgain(): boolean;
+    /** What `askAgain` compares: when it was last asked, and what the database had seen by then. */
+    asked: { at: number; stamp: string | undefined } | null;
   }
 }
 
-export type RouteInfo = { method: string; url: string; access: Access; cap: SessionCap };
+/**
+ * How a route is kept from telling of an item its caller may not see.
+ *
+ * - An object: the item the URL names is checked before the handler runs, here, by the one rule: 404 when the caller may
+ *   not see it, 403 when they may but not enough.
+ * - `filtered`: the handler asks the rule itself (a list, a body that names items, a file).
+ * - `booth`: only things that are Booth's alone (playlists, the service), which the access level keeps to Booth.
+ * - `link`: a deck link's own secret decides.
+ * - `none`: the answer holds nothing about any deck, folder, media item or job.
+ */
+export type Guard = 'none' | 'filtered' | 'booth' | 'link' | { of: OwnedKind; need: Need; param?: string };
+
+export type RouteInfo = { method: string; url: string; access: Access; cap: SessionCap; guard: Guard };
 
 /** Header carrying the per-boot secret between the hub processes (set by the supervisor). */
 export const HEADER_INTERNAL = 'x-ordo-internal';
@@ -37,24 +76,48 @@ export const HEADER_INTERNAL = 'x-ordo-internal';
 export const HEADER_LIBRARY_SEQ = 'x-ordo-library-seq';
 
 /**
- * Throws when a route does not declare its access role or its lowest cap (design/21 "Authorisation", design/28
- * §3.2): the process does not start with such a route (fail closed).
+ * Throws when a route does not declare its access role, its lowest cap or its guard (design/21 "Authorisation",
+ * design/28 §3.2, design/34 §6): the process does not start with such a route (fail closed).
  */
 export function checkRouteAccess(opts: {
   method: string | string[];
   url: string;
   config?: unknown;
 }): RouteInfo {
-  const config = opts.config as { access?: Access; cap?: SessionCap } | undefined;
+  const config = opts.config as { access?: Access; cap?: SessionCap; guard?: Guard } | undefined;
   const method = String(opts.method);
   if (!config?.access) throw new Error(`Route ${method} ${opts.url} does not declare an access role`);
   if (!config.cap) throw new Error(`Route ${method} ${opts.url} does not declare a cap`);
-  return { method, url: opts.url, access: config.access, cap: config.cap };
+  const { access, cap, guard } = config;
+  if (!guard) throw new Error(`Route ${method} ${opts.url} does not declare a guard`);
+  if (typeof guard === 'object' && !opts.url.includes(`:${guard.param ?? 'id'}`))
+    throw new Error(`Route ${method} ${opts.url} guards a parameter it does not have`);
+  if (guard === 'booth' && !['edit', 'operate', 'token', 'live'].includes(access))
+    throw new Error(`Route ${method} ${opts.url} is Booth's, but its access lets others in`);
+  return { method, url: opts.url, access, cap, guard };
 }
 
 /** What a write without the `x-ordo` header is told (design/28 §4): the page runs a bundle older than the hub. */
 export const X_ORDO_REQUIRED = 'Reload ordo: this page is older than the hub.';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** An answer older than this is asked again even when nothing was written: a session ends by the clock alone. */
+const ASKED_MS = 1000;
+
+/**
+ * Differs once anything was written to the database, by this connection or by the hub's other process. No counter that
+ * a write to people, teams or shares could forget to raise. Undefined: it cannot be read just now (the live process,
+ * while the library's file is not there).
+ */
+function stampOf(auth: Auth | undefined): string | undefined {
+  try {
+    if (!auth) return undefined;
+    const own = auth.db.prepare('SELECT total_changes() AS n').get() as { n: number };
+    return `${String(auth.db.pragma('data_version', { simple: true }))}:${own.n}`;
+  } catch {
+    return undefined;
+  }
+}
 
 export function isLoopback(addr: string): boolean {
   const a = normaliseIp(addr);
@@ -89,6 +152,11 @@ export async function createHttpApp(opts: {
    * from signed-in full sessions need the `x-ordo` header too (capped sessions always do). Default: off.
    */
   phonesEnabled?: () => boolean;
+  /**
+   * The records behind the access rule: the process that has the library checks the routes' object guards. The live
+   * process has none, and does not start with a route that needs one.
+   */
+  access?: AccessStore;
 }): Promise<HttpApp> {
   const { cfg, log } = opts;
   const behind = opts.behindLiveProxy;
@@ -135,9 +203,71 @@ export async function createHttpApp(opts: {
   // Every route must declare who may call it (design/21): fail at startup otherwise.
   const routes: RouteInfo[] = [];
   app.addHook('onRoute', (o) => {
-    routes.push(checkRouteAccess(o));
+    const r = checkRouteAccess(o);
+    if (typeof r.guard === 'object' && !opts.access)
+      throw new Error(
+        `Route ${r.method} ${r.url} needs the access records, which this process does not have`,
+      );
+    routes.push(r);
   });
   app.decorateRequest('principal', null);
+  // Set for every request before its handler; one that got none would fail, never pass.
+  app.decorateRequest('viewer', null as never);
+
+  app.decorateRequest('asked', null);
+
+  type RouteConfig = { access?: Access; cap?: SessionCap; guard?: Guard } | undefined;
+  /** Who asks, by the session or token as it is now, and whether they may use the route at all. */
+  const checkCaller = (req: FastifyRequest): void => {
+    const tokenHeader = req.headers[HEADER_TOKEN];
+    const q = req.query as Record<string, unknown> | undefined;
+    const token =
+      typeof tokenHeader === 'string' ? tokenHeader : typeof q?.token === 'string' ? q.token : undefined;
+    // Read before the rest is, so that whatever changes from here on is seen by `askAgain`.
+    if (!SAFE_METHODS.has(req.method)) req.asked = { at: performance.now(), stamp: stampOf(opts.auth()) };
+    req.principal = opts.auth()?.principal({ cookie: sessionToken(req.cookies), token }) ?? null;
+    req.viewer = opts.access?.viewer(req.principal) ?? viewerOf(req.principal);
+    const config = req.routeOptions.config as RouteConfig;
+    // A capped session's cap comes before its role (design/28 §3.2), so a phone on an operate route is told it
+    // is a phone ('cap'), never 'forbidden'; a route without a cap needs full. Full sessions, tokens and
+    // anonymous callers are not checked here.
+    const refused = capRefusal(req.principal, config?.cap);
+    if (refused) throw refused;
+    const access = config?.access ?? 'public';
+    if (!allowed(access, req.principal, cfg.accounts.on)) {
+      if (token && !req.principal) log.warn({ url: redactUrl(req.url), ip: req.ip }, 'invalid output token');
+      if (!req.principal) throw unauthorized();
+      const operate = !cfg.accounts.on && (access === 'operate' || access === 'admin');
+      throw forbidden(operate ? 'Sign in with the operate PIN to do this' : undefined);
+    }
+    // A tab that was left open asks with the session of whoever signed in after its person. Who is signed in now, and
+    // signing in and out, anyone may ask.
+    const page = req.headers[HEADER_PERSON];
+    const p = req.principal;
+    if (
+      access !== 'public' &&
+      page !== undefined &&
+      p?.kind === 'session' &&
+      page !== (p.person?.id ?? NOBODY)
+    )
+      throw new HttpError(401, ACCOUNT_CODES.otherPerson, 'Someone else is signed in on this computer now');
+  };
+  /** The item the URL names, by the one rule. */
+  const checkItem = (req: FastifyRequest): void => {
+    const guard = (req.routeOptions.config as RouteConfig)?.guard;
+    if (typeof guard !== 'object') return;
+    const id = (req.params as Record<string, string>)[guard.param ?? 'id'] ?? '';
+    opts.access!.need(req.viewer, guard.of, id, guard.need);
+  };
+  app.decorateRequest('askAgain', function (this: FastifyRequest): boolean {
+    const now = stampOf(opts.auth());
+    // Only the live process may find the file away for a moment: what it said a moment ago stands, or a GO would fail.
+    if (this.asked && now === undefined) return false;
+    if (this.asked?.stamp === now && performance.now() - this.asked!.at < ASKED_MS) return false;
+    checkCaller(this);
+    checkItem(this);
+    return true;
+  });
 
   app.addHook('onRequest', async (req, reply) => {
     if (behind && req.headers[HEADER_INTERNAL] !== behind.secret)
@@ -170,23 +300,7 @@ export async function createHttpApp(opts: {
       host,
     });
     for (const [k, v] of Object.entries(sec)) reply.header(k, v);
-    const tokenHeader = req.headers[HEADER_TOKEN];
-    const q = req.query as Record<string, unknown> | undefined;
-    const token =
-      typeof tokenHeader === 'string' ? tokenHeader : typeof q?.token === 'string' ? q.token : undefined;
-    req.principal = opts.auth()?.principal({ cookie: req.cookies?.[COOKIE_SESSION], token }) ?? null;
-    const config = req.routeOptions.config as { access?: Access; cap?: SessionCap } | undefined;
-    // A capped session's cap comes before its role (design/28 §3.2), so a phone on an operate route is told it
-    // is a phone ('cap'), never 'forbidden'; a route without a cap needs full. Full sessions, tokens and
-    // anonymous callers are not checked here.
-    const refused = capRefusal(req.principal, config?.cap);
-    if (refused) throw refused;
-    const access = config?.access ?? 'public';
-    if (!allowed(access, req.principal)) {
-      if (token && !req.principal) log.warn({ url: redactUrl(req.url), ip: req.ip }, 'invalid output token');
-      if (!req.principal) throw unauthorized();
-      throw forbidden(access === 'operate' ? 'Sign in with the operate PIN to do this' : undefined);
-    }
+    checkCaller(req);
     // Writes (design/28 §4): a present Origin must be this host or a role host of the domain (the socket
     // upgrade's rule; `null` refused); a session's write needs `x-ordo` when it is capped, and when Phones is on
     // for a full one too. Tokens and anonymous callers (sign-in, setup, sign-out) never need the header.
@@ -204,6 +318,24 @@ export async function createHttpApp(opts: {
       )
         throw new HttpError(403, 'x_ordo_required', X_ORDO_REQUIRED);
     }
+    // A method `registerApiNotFound` does not name (OPTIONS, QUERY): nothing is there, said before the body is read, or a
+    // stranger could hold the front door's places for the library with requests they never finish (proxy.ts). In
+    // Fastify's words, as it says it after the body.
+    if (behind && req.is404)
+      return reply.code(404).send({
+        message: `Route ${req.method}:${req.url} not found`,
+        error: 'Not Found',
+        statusCode: 404,
+      });
+    checkItem(req);
+  });
+
+  // The checks above ran when the headers came. The body may have come minutes later, and access ended meanwhile, so
+  // they run again once it is there. In two processes the library's does this for what the front door passes on: it has
+  // the caller's own cookie, and reads their session and the records itself. A route that streams its body (uploads,
+  // pictures) starts before the last byte and asks again after it (routes.ts).
+  app.addHook('preHandler', async (req) => {
+    if (!SAFE_METHODS.has(req.method)) req.askAgain();
   });
 
   app.addHook('onResponse', async (req, reply) => {

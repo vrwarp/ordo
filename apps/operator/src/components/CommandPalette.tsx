@@ -5,11 +5,11 @@ import { createPortal } from 'react-dom';
 import type { Profile } from '../lib/capabilities.ts';
 import { keyOf } from '../lib/keyLabel.ts';
 import { itemCountLabel, serviceDateLabel, sortPlaylistsUpcoming } from '../lib/playlists.ts';
-import { EDIT_PROFILE_SETTINGS } from '../lib/route.ts';
-import { SETTINGS_PAGES } from '../lib/settingsPages.ts';
+import { settingsPages } from '../lib/settingsPages.ts';
 import { dispatch } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
+import { useSession } from '../state/session.ts';
 import { navigate } from '../useRoute.ts';
 import { Icon, type IconName } from './Icons.tsx';
 
@@ -51,6 +51,7 @@ export function CommandPalette({
   const playlists = useLibrary((s) => s.data.playlists);
   const presentations = useLibrary((s) => s.data.presentations);
   const keymap = useLibrary((s) => s.data.settings.keymap);
+  const me = useSession((s) => s.me);
   const isLive = useLive((s) => s.state.mode === 'live');
   const canOperate = role === 'operate' && profile === 'full';
   // Commands the open page registered (the editor's Insert group, track I): listed first while it is mounted.
@@ -177,8 +178,7 @@ export function CommandPalette({
     }
 
     if (role === 'operate') {
-      for (const [page, label, icon] of SETTINGS_PAGES) {
-        if (profile === 'edit' && !EDIT_PROFILE_SETTINGS.includes(page)) continue;
+      for (const [page, label, icon] of settingsPages(profile, me)) {
         items.push({
           id: `set-${page}`,
           group: 'Settings',
@@ -243,7 +243,7 @@ export function CommandPalette({
     }
 
     return items;
-  }, [registered, playlists, presentations, keymap, canOperate, role, profile, isLive]);
+  }, [registered, playlists, presentations, keymap, canOperate, role, profile, isLive, me]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -300,3 +300,32 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
   await expect(page.locator('[data-bar-action="effects"]')).toBeDisabled();
   expect((await editorState(page)).draft).toEqual(before);
 });
+
+test('the bend previews draw as Effects opens, without waiting for an idle page', async ({ page }) => {
+  // Chrome often gives no idle period after the menu opens. Here it never does to a callback with no timeout, so a
+  // preview that waits for one fails every time and not only on most opens.
+  await page.addInitScript(() => {
+    const ask = window.requestIdleCallback.bind(window);
+    window.requestIdleCallback = (f, o) => (o?.timeout ? ask(f, o) : 0);
+  });
+  const p = await deck('Bend previews');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await login(page, opOrigin(PORT));
+  await page.goto(`${opOrigin(PORT)}/#/edit/${encodeURIComponent(p.id)}`);
+  await editorReady(page, p.id);
+  const o = (await objects(page))[0]!;
+  const c = await canvasPoint(page, o.box.x + o.box.w / 2, o.box.y + o.box.h / 2);
+  await page.mouse.click(c.x, c.y);
+  const menu = page.locator('[data-text-effects]');
+  // The first open loads the warp painter; the second has it.
+  for (let i = 0; i < 2; i++) {
+    // The pointer comes to the button from elsewhere, as a person's does.
+    const away = await canvasPoint(page, 60, 1040);
+    await page.mouse.move(away.x, away.y);
+    await page.locator('[data-bar-action="effects"]').click();
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('canvas.bend-art[data-drawn="1"]')).toHaveCount(6, { timeout: 5_000 });
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  }
+});

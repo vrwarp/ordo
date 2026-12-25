@@ -112,6 +112,8 @@ export type MainToLink =
       arm?: 'wait';
       /** The audience window of a show (design/31): no hub, no token; absent: one of the venue's outputs. */
       show?: true;
+      /** Generated backgrounds move in this show. */
+      moving?: true;
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
   | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }

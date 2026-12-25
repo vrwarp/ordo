@@ -10,116 +10,173 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '../src/auth.ts';
 import { CAP_MESSAGES, capRefusal } from '../src/caps.ts';
 import { loadConfig } from '../src/config.ts';
-import { createHttpApp, type RouteInfo } from '../src/http.ts';
+import { createHttpApp, type Guard, type RouteInfo } from '../src/http.ts';
 import { startHub, type TestHub } from './helpers.ts';
 import { refusal, type TwoProcesses, twoProcesses } from './phones-helpers.ts';
 
-type Row = readonly [method: string, url: string, access: string, cap: 'view' | 'light' | 'full'];
+/** `guard`: how the route is kept from telling of an item its caller may not see (design/34 §6), as `guardOf` writes it. */
+type Row = readonly [
+  method: string,
+  url: string,
+  access: string,
+  cap: 'view' | 'light' | 'full',
+  guard: string,
+];
+const guardOf = (g: Guard) => (typeof g === 'object' ? `${g.of}:${g.need}` : g);
 
 /** The live process's API (routes.ts registerLiveApi), in both process models. */
 const LIVE_API: Row[] = [
-  ['GET', '/api/v1/auth/me', 'public', 'view'],
-  ['GET', '/api/v1/output/config', 'token', 'full'],
-  ['GET', '/api/v1/live', 'live', 'full'],
-  ['GET', '/api/v1/live/summary', 'edit', 'view'],
-  ['GET', '/api/v1/cache/manifest', 'live', 'full'],
-  ['POST', '/api/v1/live/events', 'operate', 'full'],
-  ['POST', '/api/v1/live/prepare', 'operate', 'full'],
-  ['POST', '/api/v1/actions', 'operate', 'full'],
-  ['GET', '/api/v1/health', 'public', 'view'],
+  ['GET', '/api/v1/auth/me', 'public', 'view', 'none'],
+  ['POST', '/api/v1/auth/pin', 'public', 'view', 'none'],
+  ['POST', '/api/v1/auth/booth', 'public', 'view', 'none'],
+  ['POST', '/api/v1/auth/logout', 'public', 'view', 'none'],
+  ['GET', '/api/v1/output/config', 'token', 'full', 'none'],
+  ['GET', '/api/v1/live', 'live', 'full', 'booth'],
+  ['GET', '/api/v1/live/summary', 'decks', 'view', 'filtered'],
+  ['GET', '/api/v1/cache/manifest', 'live', 'full', 'booth'],
+  ['POST', '/api/v1/live/events', 'operate', 'full', 'booth'],
+  ['POST', '/api/v1/live/prepare', 'operate', 'full', 'booth'],
+  ['POST', '/api/v1/actions', 'operate', 'full', 'booth'],
+  ['GET', '/api/v1/health', 'public', 'view', 'none'],
 ];
 
 /** The library API (routes.ts registerLibraryApi), in both process models. */
 const LIBRARY_API: Row[] = [
-  ['POST', '/api/v1/auth/setup', 'public', 'full'],
-  ['POST', '/api/v1/auth/pin', 'public', 'view'],
-  ['POST', '/api/v1/auth/logout', 'public', 'view'],
-  ['PUT', '/api/v1/auth/pins', 'operate', 'full'],
-  ['GET', '/api/v1/library/snapshot', 'edit', 'view'],
-  ['GET', '/api/v1/presentations', 'edit', 'view'],
-  ['GET', '/api/v1/presentations/:id', 'edit', 'view'],
-  ['POST', '/api/v1/presentations', 'edit', 'light'],
-  ['PUT', '/api/v1/presentations/:id', 'edit', 'light'],
-  ['POST', '/api/v1/presentations/:id/editing', 'edit', 'light'],
-  ['GET', '/api/v1/presentations/:id/comments', 'edit', 'view'],
-  ['POST', '/api/v1/presentations/:id/comments', 'edit', 'light'],
-  ['PUT', '/api/v1/presentations/:id/comments/:comment', 'edit', 'light'],
-  ['DELETE', '/api/v1/presentations/:id/comments/:comment', 'edit', 'full'],
-  ['GET', '/api/v1/presentations/:id/links', 'edit', 'full'],
-  ['POST', '/api/v1/presentations/:id/links', 'edit', 'full'],
-  ['POST', '/api/v1/presentations/:id/fonts-from', 'edit', 'light'],
-  ['DELETE', '/api/v1/presentations/:id/links/:link', 'edit', 'full'],
-  ['POST', '/api/v1/shared/:link/open', 'public', 'view'],
-  ['GET', '/api/v1/shared/:link', 'public', 'view'],
-  ['GET', '/api/v1/shared/:link/files/:hash', 'public', 'view'],
-  ['GET', '/api/v1/shared/:link/comments', 'public', 'view'],
-  ['POST', '/api/v1/shared/:link/comments', 'public', 'view'],
-  ['DELETE', '/api/v1/presentations/:id', 'edit', 'full'],
-  ['GET', '/api/v1/presentations/:id/revisions', 'edit', 'light'],
-  ['GET', '/api/v1/presentations/:id/revisions/:rev', 'edit', 'light'],
-  ['POST', '/api/v1/presentations/:id/restore/:rev', 'edit', 'light'],
-  ['POST', '/api/v1/presentations/:id/slides/:slideId/make-editable', 'edit', 'full'],
-  ['POST', '/api/v1/presentations/:id/pptx-reference', 'edit', 'full'],
-  ['GET', '/api/v1/presentations/:id/pptx-reimport', 'edit', 'full'],
-  ['POST', '/api/v1/presentations/:id/pptx-reimport', 'edit', 'full'],
-  ['GET', '/api/v1/playlists', 'edit', 'view'],
-  ['GET', '/api/v1/playlists/:id', 'edit', 'view'],
-  ['POST', '/api/v1/playlists', 'edit', 'light'],
-  ['PUT', '/api/v1/playlists/:id', 'edit', 'light'],
-  ['DELETE', '/api/v1/playlists/:id', 'edit', 'full'],
-  ['GET', '/api/v1/themes', 'edit', 'view'],
-  ['GET', '/api/v1/themes/:id', 'edit', 'view'],
-  ['POST', '/api/v1/themes', 'edit', 'full'],
-  ['PUT', '/api/v1/themes/:id', 'edit', 'full'],
-  ['DELETE', '/api/v1/themes/:id', 'edit', 'full'],
-  ['GET', '/api/v1/themes/:id/revisions', 'edit', 'full'],
-  ['GET', '/api/v1/themes/:id/revisions/:rev', 'edit', 'full'],
-  ['POST', '/api/v1/themes/:id/restore/:rev', 'edit', 'full'],
-  ['GET', '/api/v1/folders', 'edit', 'view'],
-  ['POST', '/api/v1/folders', 'edit', 'full'],
-  ['PUT', '/api/v1/folders/:id', 'edit', 'full'],
-  ['DELETE', '/api/v1/folders/:id', 'edit', 'full'],
-  ['GET', '/api/v1/media', 'edit', 'view'],
-  ['GET', '/api/v1/media/:id', 'edit', 'view'],
-  ['POST', '/api/v1/media', 'edit', 'light'],
-  ['PUT', '/api/v1/media/:id', 'edit', 'light'],
-  ['DELETE', '/api/v1/media/:id', 'edit', 'full'],
-  ['POST', '/api/v1/media/:id/retry', 'edit', 'full'],
-  ['PUT', '/api/v1/media/:id/trim', 'edit', 'full'],
-  ['PUT', '/api/v1/media/:id/still', 'edit', 'light'],
-  ['POST', '/api/v1/media/uploads', 'edit', 'light'],
-  ['GET', '/api/v1/media/uploads/:id', 'edit', 'light'],
-  ['PATCH', '/api/v1/media/uploads/:id', 'edit', 'light'],
-  ['GET', '/api/v1/fonts', 'edit', 'view'],
-  ['POST', '/api/v1/fonts/upload', 'edit', 'full'],
-  ['DELETE', '/api/v1/fonts/:id', 'edit', 'full'],
-  ['GET', '/api/v1/fonts/google/search', 'edit', 'full'],
-  ['POST', '/api/v1/fonts/google', 'edit', 'full'],
-  ['POST', '/api/v1/fonts/matches', 'edit', 'full'],
-  ['DELETE', '/api/v1/fonts/matches/:family', 'edit', 'full'],
-  ['POST', '/api/v1/import/songselect', 'edit', 'full'],
-  ['POST', '/api/v1/import/pro7', 'edit', 'full'],
-  ['POST', '/api/v1/import/document', 'edit', 'full'],
-  ['POST', '/api/v1/import/google-picture', 'edit', 'full'],
-  ['GET', '/api/v1/capabilities', 'edit', 'full'],
-  ['GET', '/api/v1/jobs', 'edit', 'full'],
-  ['GET', '/api/v1/jobs/:id', 'edit', 'full'],
-  ['GET', '/api/v1/bible', 'edit', 'light'],
-  ['GET', '/api/v1/bible/passage', 'edit', 'light'],
-  ['PUT', '/api/v1/bible/keys', 'operate', 'full'],
-  ['GET', '/api/v1/settings', 'edit', 'view'],
-  ['GET', '/api/v1/settings/:key', 'edit', 'view'],
-  ['PUT', '/api/v1/settings/:key', 'operate', 'full'],
-  ['POST', '/api/v1/outputs/:id/token/rotate', 'operate', 'full'],
-  ['GET', '/api/v1/files/:hash', 'any', 'view'],
-  ['PUT', '/api/v1/files/slide/:hash', 'edit', 'full'],
-  ['PUT', '/api/v1/presentations/:id/prerenders/:key', 'edit', 'full'],
-  ['GET', '/api/v1/presentations/:id/prerenders', 'edit', 'full'],
-  ['DELETE', '/api/v1/presentations/:id/prerenders/:key', 'edit', 'full'],
-  ['POST', '/api/v1/presentations/:id/prerenders/:key/failed', 'edit', 'full'],
-  ['GET', '/api/v1/diagnostics/export', 'operate', 'full'],
-  ['POST', '/api/v1/backup/run', 'operate', 'full'],
-  ['GET', '/api/v1/backup/list', 'operate', 'full'],
+  ['POST', '/api/v1/auth/setup', 'public', 'full', 'none'],
+  ['PUT', '/api/v1/auth/pins', 'operate', 'full', 'none'],
+  ['GET', '/api/v1/auth/google/start', 'public', 'view', 'none'],
+  ['POST', '/api/v1/auth/google/start', 'public', 'view', 'none'],
+  ['GET', '/api/v1/auth/google/callback', 'public', 'view', 'none'],
+  ['POST', '/api/v1/auth/link', 'public', 'view', 'none'],
+  ['POST', '/api/v1/auth/invitation', 'public', 'view', 'none'],
+  ['GET', '/api/v1/auth/join', 'public', 'view', 'none'],
+  ['POST', '/api/v1/auth/join', 'public', 'view', 'none'],
+  ['PUT', '/api/v1/me', 'person', 'light', 'none'],
+  ['GET', '/api/v1/sessions', 'person', 'view', 'none'],
+  ['DELETE', '/api/v1/sessions', 'person', 'view', 'none'],
+  ['DELETE', '/api/v1/sessions/:id', 'person', 'view', 'none'],
+  ['GET', '/api/v1/people', 'admin', 'full', 'none'],
+  ['PUT', '/api/v1/people/:id', 'admin', 'full', 'none'],
+  ['DELETE', '/api/v1/people/:id', 'admin', 'full', 'none'],
+  ['DELETE', '/api/v1/people/:id/accounts/:account', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/people/:id/sessions', 'admin', 'full', 'none'],
+  ['DELETE', '/api/v1/people/:id/sessions', 'admin', 'full', 'none'],
+  ['DELETE', '/api/v1/people/:id/sessions/:session', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/invitations', 'admin', 'full', 'none'],
+  ['POST', '/api/v1/invitations', 'admin', 'full', 'none'],
+  ['DELETE', '/api/v1/invitations/:id', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/teams', 'decks', 'view', 'none'],
+  ['POST', '/api/v1/teams', 'admin', 'full', 'none'],
+  ['PUT', '/api/v1/teams/:id', 'admin', 'full', 'none'],
+  ['DELETE', '/api/v1/teams/:id', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/access-log', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/booth-computers', 'decks', 'full', 'none'],
+  ['POST', '/api/v1/booth-computers', 'decks', 'full', 'none'],
+  ['PUT', '/api/v1/booth-computers/:id', 'admin', 'full', 'none'],
+  ['DELETE', '/api/v1/booth-computers/:id', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/booth-pin', 'admin', 'full', 'none'],
+  ['PUT', '/api/v1/booth-pin', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/library/snapshot', 'decks', 'view', 'filtered'],
+  ['GET', '/api/v1/presentations', 'decks', 'view', 'filtered'],
+  ['GET', '/api/v1/presentations/:id', 'decks', 'view', 'presentation:view'],
+  ['POST', '/api/v1/presentations', 'decks', 'light', 'filtered'],
+  ['PUT', '/api/v1/presentations/:id', 'decks', 'light', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/editing', 'decks', 'light', 'presentation:edit'],
+  ['GET', '/api/v1/presentations/:id/comments', 'decks', 'view', 'presentation:view'],
+  ['POST', '/api/v1/presentations/:id/comments', 'decks', 'light', 'presentation:view'],
+  ['PUT', '/api/v1/presentations/:id/comments/:comment', 'decks', 'light', 'presentation:edit'],
+  ['DELETE', '/api/v1/presentations/:id/comments/:comment', 'decks', 'full', 'presentation:view'],
+  ['GET', '/api/v1/presentations/:id/links', 'decks', 'full', 'presentation:manage'],
+  ['POST', '/api/v1/presentations/:id/links', 'decks', 'full', 'presentation:manage'],
+  ['POST', '/api/v1/presentations/:id/fonts-from', 'decks', 'light', 'presentation:edit'],
+  ['DELETE', '/api/v1/presentations/:id/links/:link', 'decks', 'full', 'presentation:manage'],
+  ['POST', '/api/v1/shared/:link/open', 'public', 'view', 'link'],
+  ['GET', '/api/v1/shared/:link', 'public', 'view', 'link'],
+  ['GET', '/api/v1/shared/:link/files/:hash', 'public', 'view', 'link'],
+  ['GET', '/api/v1/shared/:link/comments', 'public', 'view', 'link'],
+  ['POST', '/api/v1/shared/:link/comments', 'public', 'view', 'link'],
+  ['DELETE', '/api/v1/presentations/:id', 'decks', 'full', 'presentation:own'],
+  ['GET', '/api/v1/presentations/:id/revisions', 'decks', 'light', 'presentation:edit'],
+  ['GET', '/api/v1/presentations/:id/revisions/:rev', 'decks', 'light', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/restore/:rev', 'decks', 'light', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/slides/:slideId/make-editable', 'decks', 'full', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/pptx-reference', 'decks', 'full', 'presentation:edit'],
+  ['GET', '/api/v1/presentations/:id/pptx-reimport', 'decks', 'full', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/pptx-reimport', 'decks', 'full', 'presentation:edit'],
+  ['GET', '/api/v1/playlists', 'edit', 'view', 'booth'],
+  ['GET', '/api/v1/playlists/:id', 'edit', 'view', 'booth'],
+  ['GET', '/api/v1/playlists/:id/check', 'edit', 'view', 'booth'],
+  ['POST', '/api/v1/playlists', 'edit', 'light', 'filtered'],
+  ['PUT', '/api/v1/playlists/:id', 'edit', 'light', 'filtered'],
+  ['DELETE', '/api/v1/playlists/:id', 'edit', 'full', 'booth'],
+  ['GET', '/api/v1/themes', 'decks', 'view', 'none'],
+  ['GET', '/api/v1/themes/:id', 'decks', 'view', 'none'],
+  ['POST', '/api/v1/themes', 'edit', 'full', 'none'],
+  ['PUT', '/api/v1/themes/:id', 'edit', 'full', 'none'],
+  ['DELETE', '/api/v1/themes/:id', 'edit', 'full', 'none'],
+  ['GET', '/api/v1/themes/:id/revisions', 'edit', 'full', 'none'],
+  ['GET', '/api/v1/themes/:id/revisions/:rev', 'edit', 'full', 'none'],
+  ['POST', '/api/v1/themes/:id/restore/:rev', 'edit', 'full', 'none'],
+  ['GET', '/api/v1/folders', 'decks', 'view', 'filtered'],
+  ['POST', '/api/v1/folders', 'decks', 'full', 'filtered'],
+  ['PUT', '/api/v1/folders/:id', 'decks', 'full', 'folder:edit'],
+  ['DELETE', '/api/v1/folders/:id', 'decks', 'full', 'folder:own'],
+  ['GET', '/api/v1/media', 'decks', 'view', 'filtered'],
+  ['GET', '/api/v1/media/:id', 'decks', 'view', 'media:view'],
+  ['POST', '/api/v1/media', 'decks', 'light', 'filtered'],
+  ['PUT', '/api/v1/media/:id', 'decks', 'light', 'media:edit'],
+  ['DELETE', '/api/v1/media/:id', 'decks', 'full', 'media:own'],
+  ['POST', '/api/v1/media/:id/share', 'decks', 'full', 'media:own'],
+  ['POST', '/api/v1/media/:id/retry', 'decks', 'full', 'media:edit'],
+  ['PUT', '/api/v1/media/:id/trim', 'decks', 'full', 'media:edit'],
+  ['PUT', '/api/v1/media/:id/still', 'decks', 'light', 'media:edit'],
+  ['POST', '/api/v1/media/uploads', 'decks', 'light', 'filtered'],
+  ['GET', '/api/v1/media/uploads/:id', 'decks', 'light', 'filtered'],
+  ['PATCH', '/api/v1/media/uploads/:id', 'decks', 'light', 'filtered'],
+  ['GET', '/api/v1/fonts', 'decks', 'view', 'filtered'],
+  ['POST', '/api/v1/fonts/upload', 'decks', 'full', 'none'],
+  ['DELETE', '/api/v1/fonts/:id', 'edit', 'full', 'none'],
+  ['GET', '/api/v1/fonts/google/search', 'decks', 'full', 'none'],
+  ['POST', '/api/v1/fonts/google', 'decks', 'full', 'none'],
+  ['POST', '/api/v1/fonts/matches', 'edit', 'full', 'none'],
+  ['DELETE', '/api/v1/fonts/matches/:family', 'edit', 'full', 'none'],
+  ['POST', '/api/v1/import/songselect', 'edit', 'full', 'booth'],
+  ['POST', '/api/v1/import/pro7', 'edit', 'full', 'booth'],
+  ['POST', '/api/v1/import/document', 'decks', 'full', 'filtered'],
+  ['POST', '/api/v1/import/google-picture', 'decks', 'full', 'none'],
+  ['GET', '/api/v1/capabilities', 'decks', 'full', 'none'],
+  ['GET', '/api/v1/jobs', 'decks', 'full', 'filtered'],
+  ['GET', '/api/v1/jobs/:id', 'decks', 'full', 'job:view'],
+  ['GET', '/api/v1/bible', 'decks', 'light', 'none'],
+  ['GET', '/api/v1/bible/credits', 'decks', 'light', 'none'],
+  ['GET', '/api/v1/bible/passage', 'decks', 'light', 'none'],
+  ['PUT', '/api/v1/bible/keys', 'operate', 'full', 'none'],
+  ['GET', '/api/v1/settings', 'decks', 'view', 'filtered'],
+  ['GET', '/api/v1/settings/:key', 'decks', 'view', 'filtered'],
+  ['PUT', '/api/v1/settings/:key', 'operate', 'full', 'none'],
+  ['POST', '/api/v1/outputs/:id/token/rotate', 'operate', 'full', 'none'],
+  ['GET', '/api/v1/files/:hash', 'any', 'view', 'filtered'],
+  ['PUT', '/api/v1/files/slide/:hash', 'decks', 'full', 'filtered'],
+  ['PUT', '/api/v1/presentations/:id/prerenders/:key', 'decks', 'full', 'presentation:edit'],
+  ['GET', '/api/v1/presentations/:id/prerenders', 'decks', 'full', 'presentation:view'],
+  ['DELETE', '/api/v1/presentations/:id/prerenders/:key', 'decks', 'full', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/prerenders/:key/failed', 'decks', 'full', 'presentation:edit'],
+  ['GET', '/api/v1/diagnostics/export', 'operate', 'full', 'filtered'],
+  // owners, shares and handing over (routes-shares.ts)
+  ['GET', '/api/v1/presentations/:id/shares', 'decks', 'light', 'presentation:view'],
+  ['PUT', '/api/v1/presentations/:id/shares', 'decks', 'full', 'presentation:view'],
+  ['PUT', '/api/v1/presentations/:id/owner', 'decks', 'full', 'filtered'],
+  ['GET', '/api/v1/presentations/:id/move', 'decks', 'full', 'presentation:manage'],
+  ['GET', '/api/v1/folders/:id/shares', 'decks', 'light', 'folder:view'],
+  ['PUT', '/api/v1/folders/:id/shares', 'decks', 'full', 'folder:view'],
+  ['PUT', '/api/v1/folders/:id/owner', 'decks', 'full', 'filtered'],
+  ['GET', '/api/v1/folders/:id/move', 'decks', 'full', 'folder:manage'],
+  ['GET', '/api/v1/share-targets', 'person', 'full', 'none'],
+  ['POST', '/api/v1/share-targets', 'person', 'full', 'none'],
+  ['GET', '/api/v1/decks/mine', 'edit', 'full', 'filtered'],
+  ['POST', '/api/v1/people/:id/hand-over', 'admin', 'full', 'none'],
+  ['POST', '/api/v1/backup/run', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/backup/list', 'admin', 'full', 'none'],
 ];
 
 /**
@@ -127,30 +184,31 @@ const LIBRARY_API: Row[] = [
  * process: operate sessions, full cap. A hub with it off serves none of these (bench-page.test.ts).
  */
 const BENCH: Row[] = [
-  ['GET', '/bench/venue', 'operate', 'full'],
-  ['GET', '/bench/venue.js', 'operate', 'full'],
-  ['GET', '/bench/venue.css', 'operate', 'full'],
-  ['GET', '/bench/slides.js', 'operate', 'full'],
-  ['GET', '/bench/gpu-venue.js', 'operate', 'full'],
-  ['GET', '/bench/font/:face', 'operate', 'full'],
+  ['GET', '/bench/venue', 'operate', 'full', 'none'],
+  ['GET', '/bench/venue.js', 'operate', 'full', 'none'],
+  ['GET', '/bench/venue.css', 'operate', 'full', 'none'],
+  ['GET', '/bench/slides.js', 'operate', 'full', 'none'],
+  ['GET', '/bench/gpu-venue.js', 'operate', 'full', 'none'],
+  ['GET', '/bench/font/:face', 'operate', 'full', 'none'],
 ];
 
-const API_NOT_FOUND: Row = ['GET,POST,PUT,PATCH,DELETE', '/api/v1/*', 'public', 'view'];
-const STATIC: Row = ['GET,HEAD', '/*', 'public', 'view'];
+const API_NOT_FOUND: Row = ['GET,POST,PUT,PATCH,DELETE', '/api/v1/*', 'public', 'view', 'none'];
+const STATIC: Row = ['GET,HEAD', '/*', 'public', 'view', 'none'];
 
 const EXPECTED = {
   hub: [...LIVE_API, ...LIBRARY_API, ...BENCH, API_NOT_FOUND, STATIC],
   live: [
     ...LIVE_API,
     ...BENCH,
-    ['GET', '/api/v1/files/:hash', 'any', 'view'],
-    ['GET', '/internal/diag', 'public', 'full'],
+    ['GET', '/api/v1/files/:hash', 'any', 'view', 'filtered'],
+    ['GET', '/internal/diag', 'public', 'full', 'none'],
     STATIC,
   ],
   library: [
     ...LIBRARY_API,
-    ['GET', '/internal/context', 'public', 'full'],
-    ['GET', '/internal/golive/:playlistId', 'public', 'full'],
+    ['GET', '/internal/context', 'public', 'full', 'none'],
+    ['GET', '/internal/golive/:playlistId', 'public', 'full', 'none'],
+    ['POST', '/internal/seen', 'public', 'full', 'none'],
     API_NOT_FOUND,
   ],
 } satisfies Record<string, Row[]>;
@@ -161,11 +219,12 @@ function withHead(rows: readonly Row[]): string[] {
   for (const r of rows) {
     out.push(r.join(' '));
     const m = r[0].split(',');
-    if (m.includes('GET') && !m.includes('HEAD')) out.push(['HEAD', r[1], r[2], r[3]].join(' '));
+    if (m.includes('GET') && !m.includes('HEAD')) out.push(['HEAD', r[1], r[2], r[3], r[4]].join(' '));
   }
   return out.sort();
 }
-const actual = (rs: RouteInfo[]) => rs.map((r) => [r.method, r.url, r.access, r.cap].join(' ')).sort();
+const actual = (rs: RouteInfo[]) =>
+  rs.map((r) => [r.method, r.url, r.access, r.cap, guardOf(r.guard)].join(' ')).sort();
 
 describe('route caps: the table', () => {
   let hub: TestHub | undefined;
@@ -175,7 +234,7 @@ describe('route caps: the table', () => {
     await two?.close();
   });
 
-  it('every route of the single-process hub and of both processes declares the cap in this table', async () => {
+  it('every route of the single-process hub and of both processes declares the access, cap and guard in this table', async () => {
     hub = await startHub();
     two = await twoProcesses();
     expect(actual(hub.routes)).toEqual(withHead(EXPECTED.hub));
@@ -274,6 +333,14 @@ describe('route caps: fail closed', () => {
     expect(() =>
       app.route({ method: 'GET', url: '/api/v1/old', config: { cap: 'view' }, handler: async () => 1 }),
     ).toThrow(/does not declare an access role/);
+    const get = (url: string, config: object) =>
+      app.route({ method: 'GET', url, config, handler: async () => 1 });
+    expect(() => get('/api/v1/open', { access: 'edit', cap: 'view' })).toThrow(/does not declare a guard/);
+    const guard = { of: 'presentation', need: 'view' };
+    expect(() => get('/api/v1/deck', { access: 'edit', cap: 'view', guard })).toThrow(/does not have/);
+    // The live process has no access records: a route that needs them stops it.
+    expect(() => get('/api/v1/deck/:id', { access: 'edit', cap: 'view', guard })).toThrow(/access records/);
+    expect(() => get('/api/v1/lists', { access: 'decks', cap: 'view', guard: 'booth' })).toThrow(/Booth's/);
     await app.close();
     const phone: Principal = { kind: 'session', role: 'edit', sessionId: 's', cap: 'light' };
     expect(capRefusal(phone, undefined)).toMatchObject({ status: 403, code: 'cap', extra: { need: 'full' } });

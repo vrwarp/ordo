@@ -161,6 +161,7 @@ record whole until the copy is saved.
    32 MiB it is refused (W58), and past the GO-lead size it carries W59's line ("Going live
    beside the running service" below); a service between 15 and 32 MiB is held after an
    outage as described here until handback-ref (design/29 M3) removes the limit.
+
 4. If the hub has a different live playlist (another operator went live meanwhile), the
    operator shows a conflict dialog: keep local (adopt with `force`) or take the hub's.
 
@@ -219,6 +220,10 @@ When the PC starts with the NAS already down, every page loads from its service 
 starts offline with the last role used on this PC, and Launch opens windows that load from their
 own caches and remember their configuration.
 
+With accounts, the booth's PIN is checked by the hub's live process, so it works without the internet and while the library process
+restarts. With the whole hub away nobody can check it, and the page opens from its own copy as above (design/34 §3.4). Decks
+that are not shared with Booth are not in that copy: they are left out of the service, and the dialog lists them.
+
 ### The hold: the hub never takes over a service in progress
 
 A service the PC started is held to its end. The hub never had it, and handing a running service to it
@@ -242,10 +247,12 @@ Services the hub started keep the existing behaviour below (_Hub returns_).
 ## A GO never waits for drawing
 
 <!-- r2b:units-live -->
+
 Owner decision 2026-11-13 ("fill in when ready with a fade"). An output flips a GO on its scheduled frame with
 what it has: a slide whose slow parts (geometry units now; effect units and decorations from effect-units) are
 not ready is shown at once without them, their simple stand-ins drawn this time, and they fade in over 0.3 s as
 soon as they are made (design/14 "Late units"). Nothing that can take more than one task runs on a GO's path:
+
 - a jump to a slide that was not prepared draws it in its own live job without waiting for units; a GO while the
   slide's arm or warm job is still preparing it hurries that job (it stops waiting at its next turn);
 - the late parts are made below the live and armed cues' work, and drawn again in place with a cross-fade at

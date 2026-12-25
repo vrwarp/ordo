@@ -9,18 +9,21 @@
  *   503 `library_unavailable` with Retry-After: 1.
  * - Its own SQLite file (live.db) for journal, snapshots and the cached library copies (librarylink.ts).
  * - Sessions are read from the library's ordo.db (WAL; writes are best effort) so one cookie works for
- *   both processes.
+ *   both processes. Signing in with a PIN and out again is served here too (booth.ts) and writes there, waiting for
+ *   its turn off the event loop.
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { join, resolve, sep } from 'node:path';
-import type { Media, ResolvedPlaylist } from '@ordo/domain';
+import { HEADER_TOKEN } from '@ordo/protocol';
 import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth, type AuthStore } from './auth.ts';
 import { type HubConfig, loadConfig, logPrerender, movingOn } from './config.ts';
+import { type AccessNotice, AccessStore, mayBooth, viewerOf } from './access.ts';
+import { sessionToken } from './cookies.ts';
 import { type DB, openLiveDb, openSharedDb } from './db.ts';
 import { forbidden, notFound } from './errors.ts';
 import { liveDiagOf } from './hub.ts';
@@ -28,16 +31,17 @@ import { applyHubEvent as applyHubEventTo } from './hubevents.ts';
 import { createHttpApp, HEADER_INTERNAL, type RouteInfo, withTimeout } from './http.ts';
 import type { ChildState, LocksMsg, ProcessStatus } from './ipc.ts';
 import type { Change } from './library.ts';
-import { type LiveContext, LibraryLink } from './librarylink.ts';
+import { LibraryLink, libraryTiming } from './librarylink.ts';
 import type { LibraryStats } from './libstats.ts';
 import { LiveService } from './live.ts';
+import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
 import { registerLiveApi } from './routes.ts';
 import { isActiveMime, sendFile } from './send.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
-import { SocketHub } from './ws.ts';
+import { parseCookies, SocketHub } from './ws.ts';
 
 /** API paths (after /api/v1) the live process answers itself; everything else under /api/v1 is proxied. */
 export const LIVE_API_PATHS = new Set([
@@ -51,6 +55,11 @@ export const LIVE_API_PATHS = new Set([
   '/actions',
   '/health',
 ]);
+/**
+ * Signing in and out (booth.ts): a locked booth opens while the library restarts. Only as they are posted: anything else
+ * to these paths is the library process's "unknown", as before.
+ */
+export const LIVE_API_POSTS = new Set(['/auth/pin', '/auth/booth', '/auth/logout']);
 
 /** Resolve once `port` can be bound on `host` (or after `ms`; the listen that follows then reports why). */
 export async function waitForPort(port: number, host: string, ms: number): Promise<void> {
@@ -67,36 +76,13 @@ export async function waitForPort(port: number, host: string, ms: number): Promi
   }
 }
 
+/** Library changes waiting to be told are told for so long before the loop turns: a GO comes in between. */
+const CHANGES_TURN_MS = 4;
+
 /** The longest the proxy holds the answer to a library write for the live process to apply it. */
 export const LIBRARY_APPLIED_WAIT_MS = 2500;
 
-export type FileEntry = { path: string; mime: string };
-
-/**
- * Content-store files the live process serves itself: the live playlist's media, geometry files
- * (`ResolvedPlaylist.geoms`) and fonts, fonts, logo.
- */
-export function liveFiles(
-  resolved: ResolvedPlaylist | undefined,
-  ctx: LiveContext | undefined,
-): Map<string, FileEntry> {
-  const out = new Map<string, FileEntry>();
-  const add = (f: { hash: string; path: string; mime: string } | undefined) => {
-    if (f?.hash && f.path) out.set(f.hash, { path: f.path, mime: f.mime });
-  };
-  const addMedia = (m: Media | undefined) => {
-    if (!m) return;
-    add(m.original);
-    add(m.delivery);
-    add(m.poster);
-  };
-  for (const m of Object.values(resolved?.media ?? {})) addMedia(m);
-  for (const f of resolved?.geoms ?? []) add(f);
-  for (const f of resolved?.fonts ?? []) add(f.file);
-  for (const f of ctx?.fonts ?? []) add(f.file);
-  addMedia(ctx?.logo);
-  return out;
-}
+export { liveFiles };
 
 /** Does a request go to the library process? */
 export function proxied(
@@ -109,7 +95,7 @@ export function proxied(
   const path = q < 0 ? u : u.slice(0, q);
   if (!path.startsWith('/api/v1/')) return false;
   const sub = path.slice('/api/v1'.length);
-  if (LIVE_API_PATHS.has(sub)) return false;
+  if (LIVE_API_PATHS.has(sub) || (method === 'POST' && LIVE_API_POSTS.has(sub))) return false;
   if (sub.startsWith('/files/') && (method === 'GET' || method === 'HEAD'))
     return !known(sub.slice('/files/'.length));
   return true;
@@ -167,7 +153,7 @@ export type LiveProcess = {
   setLibrary(url: string | undefined, state: ChildState): void;
   setStatus(p: ProcessStatus[]): void;
   /** Library changes relayed by the supervisor; `seq` is the library sequence after them. */
-  onLibraryChanges(changes: Change[], seq?: number): void;
+  onLibraryChanges(changes: Change[], seq?: number, access?: AccessNotice): void;
   /** The library's size, relayed by the supervisor for `GET /health` (design/27 §3.4). */
   setLibraryStats(s: LibraryStats): void;
   /** An event only the hub makes (`prerender.add`, relayed from the library process): applied if the service has it. */
@@ -191,9 +177,8 @@ export async function createLiveProcess(
   const ordoDbPath = join(cfg.dataDir, 'ordo.db');
   const liveDb = openLiveDb(join(cfg.dataDir, 'live.db'));
   importLegacyLiveState(liveDb, ordoDbPath, log);
-  const link = new LibraryLink(liveDb, log, opts.secret, undefined, {}, cfg.dataDir);
 
-  // ordo.db for sessions and the PIN flag, opened on first use (the library process creates it).
+  // ordo.db for sessions, signing in and what Booth has at Go live, opened on first use (the library process creates it).
   let shared: DB | undefined;
   let sharedFailedAt = 0;
   const sharedDb = (): DB => {
@@ -207,7 +192,48 @@ export async function createLiveProcess(
       throw e;
     }
   };
-  const lazyDb = { prepare: (sql: string) => sharedDb().prepare(sql) } as unknown as DB;
+  /**
+   * Which of these decks Booth may not have, by the one rule over ordo.db as it is this moment (one read transaction,
+   * which waits for no writer): the library process need not answer, or run. Made anew for each Go live, so that nothing
+   * of an earlier database is kept. A deck without a record in a library that never had a private one is what the start
+   * of the library gives Booth (`AccessStore.adopt`): it may not have come to that yet. Throws when ordo.db has never heard
+   * of the playlist nor of any of the decks: it is a new one, made because the old was lost, and cannot tell.
+   */
+  const askBooth = (decks: readonly string[], playlistId?: string) => {
+    const db = sharedDb();
+    return db.transaction(() => {
+      const access = new AccessStore(db, cfg.accounts.on);
+      const out = new Map<string, WhyLeftOut>();
+      if (!access.on) return out;
+      const row = db.prepare(`SELECT 1 FROM presentations WHERE id = ?`);
+      if (
+        !db.prepare(`SELECT 1 FROM playlists WHERE id = ?`).get(playlistId ?? '') &&
+        !decks.some((id) => row.get(id) || access.goneGrants('presentation', id))
+      )
+        throw new Error('ordo.db is a new one: it knows neither this playlist nor any of its decks');
+      const strict = access.marked();
+      for (const id of decks) {
+        const why = whyLeftOut(access, (deck) => !!row.get(deck), id);
+        if (why && (why === 'gone' || strict || access.grants('presentation', id))) out.set(id, why);
+      }
+      return out;
+    })();
+  };
+  const link = new LibraryLink(
+    liveDb,
+    log,
+    opts.secret,
+    undefined,
+    libraryTiming(process.env),
+    cfg.dataDir,
+    askBooth,
+  );
+
+  const lazyDb = {
+    prepare: (sql: string) => sharedDb().prepare(sql),
+    pragma: (sql: string, o?: { simple?: boolean }) => sharedDb().pragma(sql, o),
+    transaction: (fn: () => unknown) => sharedDb().transaction(fn),
+  } as unknown as DB;
   const authStore: AuthStore = {
     getInternal<T>(key: string) {
       try {
@@ -224,7 +250,11 @@ export async function createLiveProcess(
     },
     getSetting: () => link.outputs(),
   };
-  const auth = new Auth(lazyDb, authStore, log, { shared: true });
+  const auth = new Auth(lazyDb, authStore, log, {
+    shared: true,
+    accounts: cfg.accounts.on,
+    live: () => live.state.mode === 'live',
+  });
 
   const live = new LiveService(liveDb, link, log, {
     snapshotIntervalMs: cfg.snapshotIntervalMs,
@@ -249,6 +279,23 @@ export async function createLiveProcess(
     return files;
   };
 
+  /**
+   * On a hub with accounts, may this caller have the running service's files as they are (design/34 §6)? The outputs by
+   * their link, asked first and without the database, and whoever may open Booth: also a deck's that was unshared since, for
+   * the service runs on. Anyone else is sent on to the library, which knows what they may see.
+   */
+  const servedHere = (req: IncomingMessage): boolean => {
+    if (!cfg.accounts.on) return true;
+    const header = req.headers[HEADER_TOKEN];
+    const q = (req.url ?? '').indexOf('?');
+    const query = q < 0 ? null : new URLSearchParams(req.url!.slice(q)).get('token');
+    const p = auth.principal({
+      cookie: sessionToken(parseCookies(req.headers.cookie)),
+      token: typeof header === 'string' ? header : (query ?? undefined),
+    });
+    return p?.kind === 'token' || mayBooth(viewerOf(p));
+  };
+
   let proxy!: HubProxy;
   const http = await createHttpApp({
     cfg,
@@ -258,7 +305,7 @@ export async function createLiveProcess(
     phonesEnabled: () => link.context?.settings.phones?.enabled === true,
     serverFactory: (handler) =>
       createServer((req, res) => {
-        if (proxied(req.method, req.url, (h) => fileIndex().has(h))) proxy(req, res);
+        if (proxied(req.method, req.url, (h) => fileIndex().has(h) && servedHere(req))) proxy(req, res);
         else handler(req, res);
       }),
   });
@@ -268,7 +315,7 @@ export async function createLiveProcess(
   // its config on the delta gets the new look (review 2026-11-04 item 4). Batches that arrive meanwhile
   // share that refresh.
   let appliedSeq = 0;
-  let pendingChanges: { changes: Change[]; seq?: number }[] = [];
+  let pendingChanges: { changes: Change[]; seq?: number; access?: AccessNotice }[] = [];
   let draining = false;
   let changeRefresh = false;
   const seqWaiters = new Set<{ seq: number; done: () => void }>();
@@ -290,8 +337,20 @@ export async function createLiveProcess(
             changeRefresh = false;
           }
         }
+        let turn = performance.now();
         for (const b of batch) {
-          sockets.broadcastLibrary(b.changes, (ch) => link.forOutputs(ch));
+          if (performance.now() - turn > CHANGES_TURN_MS) {
+            await new Promise((r) => setImmediate(r));
+            turn = performance.now();
+          }
+          // Whoever lost their access goes first: none of the changes that came with it reaches them. A batch that cannot
+          // be sent is logged and costs no later one its place.
+          try {
+            if (b.access) sockets.accessChanged(b.access);
+            sockets.broadcastLibrary(b.changes, (ch) => link.forOutputs(ch));
+          } catch (e) {
+            log.error({ err: (e as Error).message, seq: b.seq }, 'telling the open apps of a change failed');
+          }
           if (b.seq !== undefined && b.seq > appliedSeq) appliedSeq = b.seq;
         }
         releaseWaiters();
@@ -326,6 +385,7 @@ export async function createLiveProcess(
     log,
     trusted: http.trusted,
     effectiveHost: (req: IncomingMessage) => http.effectiveHost(req),
+    clientIp: http.clientIp,
     barrier: libraryApplied,
   });
 
@@ -335,6 +395,9 @@ export async function createLiveProcess(
     clientIp: http.clientIp,
     contextReady: () => link.context !== undefined,
     byRef: cfg.liveByRef,
+    // The library says who may have what with each change; a library that still checks with accounts switched off
+    // (it holds private decks) does so too, and its changes are recognised by that.
+    checksAccess: () => cfg.accounts.on,
   });
   // A context refresh that is not part of applying a library delta (the library came back, or this process
   // restarted and fetched it for the first time) may hold settings the outputs have not seen: tell them to
@@ -390,6 +453,7 @@ export async function createLiveProcess(
     live,
     log,
     outputConfig: (id) => link.outputConfig(id),
+    seenOf: (v, decks) => link.seenOf(v, decks),
     healthExtra: () => ({
       library: link.state,
       processes: status.map((p) => ({ name: p.name, state: p.state, restarts: p.restarts })),
@@ -406,11 +470,12 @@ export async function createLiveProcess(
   app.route({
     method: 'GET',
     url: '/api/v1/files/:hash',
-    config: { access: 'any', cap: 'view' },
+    config: { access: 'any', cap: 'view', guard: 'filtered' },
     handler: async (req, reply) => {
       const hash = (req.params as { hash: string }).hash;
       const f = /^[0-9a-f]{64}$/.test(hash) ? fileIndex().get(hash) : undefined;
-      if (!f) throw notFound();
+      // `servedHere` sent everyone else to the library; the same answer as for a file that is not there.
+      if (!f || (req.principal?.kind !== 'token' && !mayBooth(req.viewer))) throw notFound();
       const root = resolve(cfg.dataDir);
       const abs = resolve(root, f.path);
       if (!abs.startsWith(root + sep)) throw notFound();
@@ -425,7 +490,7 @@ export async function createLiveProcess(
   app.route({
     method: 'GET',
     url: '/internal/diag',
-    config: { access: 'public', cap: 'full' },
+    config: { access: 'public', cap: 'full', guard: 'none' },
     handler: async (req) => {
       if (req.headers[HEADER_INTERNAL] !== opts.secret) throw forbidden();
       const d = liveDiagOf(live, sockets);
@@ -447,7 +512,7 @@ export async function createLiveProcess(
   app.route({
     method: ['GET', 'HEAD'],
     url: '/*',
-    config: { access: 'public', cap: 'view' },
+    config: { access: 'public', cap: 'view', guard: 'none' },
     handler: (req, reply) => statics.serve(req, reply),
   });
   app.server.on('upgrade', (req, socket, head) => {
@@ -502,8 +567,8 @@ export async function createLiveProcess(
     setStatus(p) {
       status = p;
     },
-    onLibraryChanges(changes, seq) {
-      pendingChanges.push({ changes, seq });
+    onLibraryChanges(changes, seq, access) {
+      pendingChanges.push({ changes, seq, access });
       void drainChanges();
     },
     libraryApplied,

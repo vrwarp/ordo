@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { handle, setScope } from './hub.ts';
 import { getDoc, putDoc } from './store.ts';
-import type { DemoHubMode, RelayReply, RelayRequest } from './vm-wire.ts';
+import type { DemoApp, DemoHubMode, RelayReply, RelayRequest } from './vm-wire.ts';
 
 /**
  * The demo hub service worker (GitHub Pages). Registered by the operator, output and stage apps built with
@@ -31,14 +31,36 @@ const ACCEPT_MS = 5000;
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+/**
+ * The app a request is from: as it says itself (`x-ordo-app`), or by its page for what carries no header (pictures, videos).
+ * A worker has no page address, and an output window belongs to either app: not told, and the host tries both.
+ */
+async function appOf(request: Request, clientId: string): Promise<DemoApp | undefined> {
+  const said = request.headers.get('x-ordo-app');
+  if (said === 'booth' || said === 'decks') return said;
+  const client = clientId ? await self.clients.get(clientId) : undefined;
+  if (client?.type !== 'window') return undefined;
+  const page = new URL(client.url).pathname.slice(new URL(self.registration.scope).pathname.length);
+  if (page === 'decks.html') return 'decks';
+  return page === '' || page === 'index.html' ? 'booth' : undefined;
+}
+
 /** One request to the VM host in a window of this site, streamed back. */
-async function relay(request: Request, path: string): Promise<Response> {
+async function relay(request: Request, path: string, clientId: string): Promise<Response> {
   const body = ['GET', 'HEAD'].includes(request.method) ? null : await request.arrayBuffer();
   const headers: [string, string][] = [];
   request.headers.forEach((v, k) => {
     headers.push([k, v]);
   });
-  const msg: RelayRequest = { t: 'ordo-vm-fetch', method: request.method, path, headers, body };
+  const app = await appOf(request, clientId);
+  const msg: RelayRequest = {
+    t: 'ordo-vm-fetch',
+    method: request.method,
+    path,
+    headers,
+    body,
+    ...(app ? { app } : {}),
+  };
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   return new Promise<Response>((resolve) => {
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -106,12 +128,12 @@ async function relay(request: Request, path: string): Promise<Response> {
   });
 }
 
-async function route(request: Request): Promise<Response> {
+async function route(request: Request, clientId: string): Promise<Response> {
   const url = new URL(request.url);
   const at = url.pathname.indexOf('/api/v1/');
   const path = url.pathname.slice(at) + url.search;
   if (path.startsWith('/api/v1/__demo/mode')) return json({ mode: await currentMode() }, 200);
-  if ((await currentMode()) === 'vm') return relay(request, path);
+  if ((await currentMode()) === 'vm') return relay(request, path, clientId);
   return handle(request);
 }
 
@@ -134,5 +156,5 @@ self.addEventListener('message', (e: ExtendableMessageEvent) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin || !url.pathname.includes('/api/v1/')) return;
-  e.respondWith(route(e.request));
+  e.respondWith(route(e.request, e.clientId));
 });

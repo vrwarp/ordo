@@ -99,14 +99,14 @@ export function registerBenchPage(
   app.route({
     method: 'GET',
     url: '/bench/venue',
-    config: { access: 'operate', cap: 'full' },
+    config: { access: 'operate', cap: 'full', guard: 'none' },
     handler: async (_req, reply) =>
       reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(PAGE),
   });
   app.route({
     method: 'GET',
     url: '/bench/venue.css',
-    config: { access: 'operate', cap: 'full' },
+    config: { access: 'operate', cap: 'full', guard: 'none' },
     handler: async (_req, reply) =>
       reply.type('text/css; charset=utf-8').header('cache-control', 'no-cache').send(CSS),
   });
@@ -115,7 +115,7 @@ export function registerBenchPage(
     app.route({
       method: 'GET',
       url: `/bench/${name}`,
-      config: { access: 'operate', cap: 'full' },
+      config: { access: 'operate', cap: 'full', guard: 'none' },
       handler: async (_req, reply) =>
         reply
           .type('text/javascript; charset=utf-8')
@@ -125,7 +125,7 @@ export function registerBenchPage(
   app.route({
     method: 'GET',
     url: '/bench/font/:face',
-    config: { access: 'operate', cap: 'full' },
+    config: { access: 'operate', cap: 'full', guard: 'none' },
     handler: async (req, reply) => {
       const face = (req.params as { face: string }).face;
       if (!fonts || (face !== 'regular' && face !== 'bold'))

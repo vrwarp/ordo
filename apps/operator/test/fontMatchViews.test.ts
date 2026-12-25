@@ -6,11 +6,15 @@
 import type { Font, Slide } from '@ordo/domain';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FontPicker, FontTag } from '../src/components/FontPicker.tsx';
+import { useHubCapsStore } from '../src/lib/hubCaps.ts';
 import { type MatchEntries, matchedFamilies } from '../src/lib/fontMatches.ts';
 import { fontFamilies } from '../src/services/fonts.ts';
 import { PptxSlideCardView } from '../src/views/editor/PptxSlideCard.tsx';
+import { useMayMatch } from '../src/services/fontMatches.ts';
+import { startApp, useSession } from '../src/state/session.ts';
+import { FontsLink, keepsFonts } from '../src/views/library/FontsLink.tsx';
 import { MissingFontRowsView } from '../src/views/library/FontMatchRows.tsx';
 import {
   MatchedFontsSection,
@@ -87,6 +91,60 @@ describe('the rows of an import', () => {
       expect(text(h)).not.toContain(SCOPE);
       expect(text(h)).toMatch(/Upload (Tahoma|Avenir) for exact line breaks\. /);
     }
+  });
+  it('to a person without Booth says what is used and whom to ask: no Use, no Undo, no upload', () => {
+    // As `useMayMatch` and `useKeepsFonts` answer for them.
+    const none = { may: false, adds: false };
+    for (const h of [
+      rows({ ...none, families: ['Avenir', 'Tahoma'] }),
+      rows({ ...none, fonts: AVENIR }),
+      rows({ ...none, families: ['Helvetica Neue'], fonts: [font('Inter')] }),
+    ]) {
+      expect(buttons(h)).toEqual([]);
+      // The link under the rows asks the session itself (the next test).
+      expect(text(h)).not.toMatch(/Upload (?!fonts)/);
+      expect(text(h)).not.toContain(SCOPE);
+    }
+    expect(text(rows({ ...none, fonts: AVENIR }))).toContain('Avenir is drawn with Geom now.');
+    expect(text(rows({ ...none, families: ['Tahoma'] }))).toContain(
+      'Tahoma is not on the hub. A close font is used.',
+    );
+  });
+  it('a person without Booth may not add a match, whose slides change on every screen', () => {
+    const may = (me?: object) => {
+      Object.assign(useSession.getInitialState(), { me });
+      Object.assign(useHubCapsStore.getInitialState(), { caps: { fontMatches: true } });
+      const h = html(() => createElement('b', null, String(useMayMatch())), {});
+      Object.assign(useSession.getInitialState(), { me: undefined });
+      Object.assign(useHubCapsStore.getInitialState(), { caps: undefined });
+      return h;
+    };
+    const person = (booth: string) => ({ role: null, person: { id: 'm', decks: true, booth } });
+    expect(may(person('none'))).toBe('<b>false</b>');
+    for (const me of [person('prepare'), { role: 'edit', accounts: {} }, { role: 'edit' }])
+      expect(may(me)).toBe('<b>true</b>');
+  });
+  it('the Fonts page is linked only for whoever may change fonts', () => {
+    const link = (me?: object) => {
+      Object.assign(useSession.getInitialState(), { me });
+      const h = html(FontsLink as FunctionComponent<object>, { children: 'Upload fonts', many: true });
+      Object.assign(useSession.getInitialState(), { me: undefined });
+      return h;
+    };
+    const person = (booth: string) => ({ role: null, person: { id: 'm', decks: true, booth } });
+    expect(link(person('none'))).toBe('<span class="muted small">Ask someone with Booth to add them.</span>');
+    // A person with Booth, a PIN and a hub without accounts: as before.
+    for (const me of [person('prepare'), { role: 'edit', accounts: {} }, { role: 'edit' }, undefined])
+      expect(link(me)).toMatch(/^<a class="btn small" href="#\/library\/fonts"[^>]*>Upload fonts<\/a>$/);
+    // Decks has no Fonts page: a person with Booth is taken to Booth's, a PIN gets no link (0.18.1).
+    startApp('decks');
+    expect(link(person('none'))).toContain('Ask someone with Booth to add them.');
+    vi.stubGlobal('location', { protocol: 'https:', hostname: 'decks.example.org', port: '', search: '' });
+    expect(link(person('prepare'))).toContain('href="https://op.example.org/#/library/fonts"');
+    vi.unstubAllGlobals();
+    expect(link({ role: 'edit' })).toBe('');
+    startApp('booth');
+    expect(keepsFonts(person('none') as never)).toBe(false);
   });
   it('says it is being added, with a bar once it takes a while', () => {
     const h = rows({ entries: entry({}) });

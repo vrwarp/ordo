@@ -57,6 +57,7 @@ import { addNote, type SlideRef } from '@ordo/pptx-scene';
 import { digestOf } from '@ordo/pptx-scene/emit.ts';
 import { digestMatches, importDigest } from './digest.ts';
 import { PAGE_BACKGROUNDS, type PageBackground, type RenderCopyPage } from '@ordo/pptx-scene/rendercopy.ts';
+import { writeTx } from '../db.ts';
 import { errorMessage } from '../errors.ts';
 import type { Job } from '@ordo/protocol';
 import { JobDeferred, type JobCtx, type JobHandler } from '../jobs.ts';
@@ -944,14 +945,14 @@ export async function withoutLibreOffice(
       ? pl.hash
       : undefined;
   let reimportJobId: string | undefined;
-  const saved = deps.lib.db.transaction(() => {
+  const saved = writeTx(deps.lib.db, () => {
     const s = deps.lib.savePresentation({ ...p, sections } as Presentation, {
       expectedRev: p.rev,
       by: 'pptx-lo',
     });
     if (deck) reimportJobId = env.reimport?.(s.id, deck, cleared)?.id;
     return s;
-  })();
+  });
   deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
   ctx.log(
     `${why}: ${cleared.length} slide(s) no longer wait for it` +

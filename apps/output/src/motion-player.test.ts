@@ -43,9 +43,6 @@ function rig(opts: { guard?: boolean; busy?: number; acks?: boolean; field?: str
       left = opts.busy ?? 0;
       return true;
     },
-    // The player prepares whole scenes and leaves the small steps to the operator's pages.
-    step: () => 'failed',
-    held: () => 0,
     plain: () => undefined,
     busy: () => left-- > 0,
     lost: () => lost,

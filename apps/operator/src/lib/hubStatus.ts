@@ -1,3 +1,4 @@
+import type { AuthMeRes } from '@ordo/protocol';
 import type { Authority, Reconcile } from './liveCore.ts';
 
 /** The slice of the live store the hub status line and the sign-in overlay read. */
@@ -47,9 +48,34 @@ export function hubStatus(l: HubStatusInput): HubStatus {
   return { text, dot, fallback, refused };
 }
 
+const STILL_THERE = 'What was open is still there, and the screens go on as they are.';
+
 /** The sign-in overlay's banner: what the outputs are doing meanwhile, and what signing in does. */
 export function sessionEndedMessage(fallback: boolean): string {
   return fallback
     ? 'Your session ended while this PC is running the screens. They keep running from this PC, and the keys, Stream Deck and MIDI keep working. Sign in (between songs) to hand the service back to the hub.'
     : 'Your session ended. Sign in again to keep operating. The screens keep showing the service from the hub.';
+}
+
+/**
+ * The same for whoever is here now: on a hub with accounts someone may be signed in and have lost Booth, and a booth
+ * computer may have been `locked` (design/34). That is said of Booth only: Decks has a sign-in of its own. Why a PIN's
+ * sign-in ended the hub does not say, so neither does this.
+ */
+export function signedOutMessage(me: AuthMeRes | undefined, fallback: boolean, locked = false): string {
+  if (!fallback && locked) return `Booth is locked on this computer. ${STILL_THERE}`;
+  if (!fallback && me?.boothComputer) {
+    const pin = me.boothComputer.pin;
+    if (me.person)
+      return `Booth is no longer part of your access. ${pin ? 'Enter the booth PIN, or ask an admin.' : 'Ask an admin if you need it.'} ${STILL_THERE}`;
+    return `Your sign-in on this computer has ended. ${pin ? 'The booth PIN may have been changed: ask an admin if yours does not work. ' : ''}${STILL_THERE}`;
+  }
+  if (!me?.person) return sessionEndedMessage(fallback);
+  const lost =
+    me.role === 'edit'
+      ? 'Your access no longer lets you run the service.'
+      : 'Booth is no longer part of your access.';
+  return fallback
+    ? `${lost} This PC is still running the outputs, and the keys, Stream Deck and MIDI keep working. Someone who may run it can sign in here to hand the service back to the hub.`
+    : `${lost} The outputs keep showing the service from the hub.`;
 }

@@ -7,7 +7,8 @@
  *   (a Web Lock); a second operator tab uses the first one's hub through the relay.
  * - HTTP: the service worker hands every `/api/v1/*` request of every demo window here (vm-wire.ts `RelayRequest`);
  *   it goes to the hub over a raw HTTP/1.1 connection into the guest (`guestHttp`), so the response's Set-Cookie can
- *   be read: a browser keeps the hub's session cookie in this tab's jar, never in `document.cookie`.
+ *   be read: the hub's cookies stay in this tab's jars, one for Booth and one for Decks (vm-people.ts), never in
+ *   `document.cookie`.
  * - WebSocket: the apps' sockets (packages/client demoSocket.ts) reach the hub's `/ws` through a BroadcastChannel and
  *   a client here (`GuestWebSocket`), one per socket.
  * - Persistence: the guest's data disk lives in IndexedDB, but it changes every second (the hub logs, checkpoints its
@@ -29,9 +30,11 @@ import {
   resetDataDisk,
 } from 'unkernel/web';
 import { VM_GUEST } from './vm-config.ts';
+import { choicesFor, DemoPeople, type Who } from './vm-people.ts';
 import {
   ALIVE_MS,
   ALIVE_TIMEOUT_MS,
+  type DemoApp,
   type RelayReply,
   type RelayRequest,
   WS_CHANNEL,
@@ -338,6 +341,10 @@ type GuestResponse = {
   headers: [string, string][];
   body: AsyncGenerator<Uint8Array>;
 };
+
+const APP_HEADER = 'x-ordo-app';
+/** The app this page is, for what the host asks for itself. */
+const HERE: DemoApp = location.pathname.endsWith('/decks.html') ? 'decks' : 'booth';
 
 /** Request headers the host sets itself or that must not reach the guest. */
 const DROP_REQUEST = new Set([
@@ -648,57 +655,56 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
   };
   let kernel: WorkerKernel = vm ?? (await bootMachine());
 
-  // ------------------------------------------------ HTTP into the guest
+  // ------------------------------------------------ who is signed in (vm-people.ts)
 
-  // The hub's cookies, kept for this build across reloads (the hub keeps its sessions on its disk; a fresh start
-  // has none of them).
-  const JAR_KEY = `ordo-vm-cookies:${manifest.id}`;
-  const jar = new Map<string, string>();
-  try {
-    const saved = (started as VmHost['started']) === 'snapshot' ? null : localStorage.getItem(JAR_KEY);
-    for (const [k, v] of saved ? (JSON.parse(saved) as [string, string][]) : []) jar.set(k, v);
-  } catch {
-    /* no storage: sign in below */
-  }
-  const saveJar = () => {
-    try {
-      localStorage.setItem(JAR_KEY, JSON.stringify([...jar]));
-    } catch {
-      /* no storage */
-    }
-  };
-  const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
-  const takeCookies = (headers: [string, string][]) => {
-    for (const [k, v] of headers) {
-      if (k !== 'set-cookie') continue;
-      const [pair, ...attrs] = v.split(';');
-      const eq = pair!.indexOf('=');
-      if (eq <= 0) continue;
-      const name = pair!.slice(0, eq).trim();
-      const value = pair!.slice(eq + 1).trim();
-      const gone = attrs.some((a) => {
-        const [ak, av] = a.split('=').map((s) => s.trim().toLowerCase());
-        return (
-          (ak === 'max-age' && Number(av) <= 0) || (ak === 'expires' && Date.parse(av ?? '') < Date.now())
-        );
-      });
-      if (gone || value === '') jar.delete(name);
-      else jar.set(name, value);
-      saveJar();
-    }
-  };
+  // Kept for this build across reloads (the hub keeps its sessions on its disk; a fresh start has none of them).
+  const PEOPLE_KEY = `ordo-vm-people:${manifest.id}`;
+  let signInText: ((name: string) => void) | undefined;
+  const people = new DemoPeople(
+    {
+      ask: (app, method, path, json) => hubJson(app, method, path, json, 60_000),
+      command: async (args) => {
+        const r = await kernel.exec('sh', ['-c', VM_GUEST.command(args)], { user: 'root' });
+        if (r.exitCode !== 0)
+          throw new Error(`the hub's command failed: ${(r.stderr || r.stdout).slice(-400)}`);
+        return r.stdout;
+      },
+      onSignIn: (name) => signInText?.(name),
+      load: () => {
+        try {
+          return localStorage.getItem(PEOPLE_KEY);
+        } catch {
+          return null;
+        }
+      },
+      save: (state) => {
+        try {
+          localStorage.setItem(PEOPLE_KEY, state);
+        } catch {
+          /* no storage: signs in again after a reload */
+        }
+      },
+    },
+    (started as VmHost['started']) === 'snapshot',
+  );
+
+  // ------------------------------------------------ HTTP into the guest
 
   const guestHttp = async (
     method: string,
     path: string,
     headers: [string, string][],
     body: Uint8Array | null,
-    withCookies = true,
+    app: DemoApp,
+    tellApp = true,
   ): Promise<GuestResponse> => {
     const sock = await kernel.connect(VM_GUEST.port);
     const lines = [`${method} ${path} HTTP/1.1`, `Host: localhost:${VM_GUEST.port}`, 'Connection: close'];
     for (const [k, v] of headers) if (!DROP_REQUEST.has(k.toLowerCase())) lines.push(`${k}: ${v}`);
-    if (withCookies && jar.size) lines.push(`Cookie: ${cookieHeader()}`);
+    if (tellApp && !headers.some(([k]) => k.toLowerCase() === APP_HEADER))
+      lines.push(`${APP_HEADER}: ${app}`);
+    const cookies = people.cookieHeader(app);
+    if (cookies) lines.push(`Cookie: ${cookies}`);
     if (body || !['GET', 'HEAD'].includes(method)) lines.push(`Content-Length: ${body?.byteLength ?? 0}`);
     const w = sock.writable.getWriter();
     await w.write(enc.encode(`${lines.join('\r\n')}\r\n\r\n`));
@@ -712,7 +718,7 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
       h = parseHead(head);
       if (h.status >= 200 || h.status === 101) break;
     }
-    takeCookies(h.headers);
+    people.takeCookies(app, h.headers);
     const get = (k: string) => h.headers.find(([n]) => n === k)?.[1];
     const close = () => void sock.close().catch(() => undefined);
     async function* bodyOf(): AsyncGenerator<Uint8Array> {
@@ -740,7 +746,7 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
     return { ...h, body: bodyOf() };
   };
 
-  const hubJson = async (method: string, path: string, json?: unknown, timeoutMs = 30_000) => {
+  const hubJson = async (app: DemoApp, method: string, path: string, json?: unknown, timeoutMs = 30_000) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -749,12 +755,12 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
       );
     });
     try {
-      return await Promise.race([hubJsonNow(method, path, json), late]);
+      return await Promise.race([hubJsonNow(app, method, path, json), late]);
     } finally {
       clearTimeout(timer);
     }
   };
-  const hubJsonNow = async (method: string, path: string, json?: unknown) => {
+  const hubJsonNow = async (app: DemoApp, method: string, path: string, json?: unknown) => {
     const r = await guestHttp(
       method,
       `/api/v1/${path}`,
@@ -763,6 +769,7 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
         ...(json === undefined ? [] : ([['content-type', 'application/json']] as [string, string][])),
       ],
       json === undefined ? null : enc.encode(JSON.stringify(json)),
+      app,
     );
     const parts: Uint8Array[] = [];
     for await (const p of r.body) parts.push(p);
@@ -778,7 +785,7 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
     for (;;) {
       let why = '';
       try {
-        const h = await hubJson('GET', 'health', undefined, 8000);
+        const h = await hubJson(HERE, 'GET', 'health', undefined, 8000);
         if (h.status === 200 && h.json.library === 'up') return true;
         why = `HTTP ${h.status}, library ${String(h.json.library)}`;
       } catch (e) {
@@ -806,13 +813,12 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
   void machine.exited.then((x) => vmLog.warn('[vm] the machine ended', x));
 
   vmLog.debug(`[vm] ${(performance.now() - t0).toFixed(0)} ms: hub healthy`);
-  // The demo signs the operator in with its published PIN, so the visitor never types it.
+  // Nobody signs in by hand: Booth is the booth computer, opened with the demo's published PIN, and Decks is Maria. The
+  // other app follows when it first asks for something.
   progress({ stage: 'sign-in', text: 'Signing in' });
-  const me = await hubJson('GET', 'auth/me');
-  if (me.json.role !== 'operate') {
-    const s = await hubJson('POST', 'auth/pin', { pin: VM_GUEST.pin, remember: true });
-    if (s.status !== 200) throw new Error(`signing in to the demo hub: HTTP ${s.status}`);
-  }
+  signInText = (name) => progress({ stage: 'sign-in', text: `Signing in as ${name}` });
+  await people.ready(HERE);
+  signInText = undefined;
 
   // ------------------------------------------------ persistence
 
@@ -927,6 +933,22 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
 
   // ------------------------------------------------ the relay
 
+  /** GET /demo/people: whom a visitor may be in this app; POST /demo/person `{ id }`: be them. */
+  const choose = async (app: DemoApp, body: ArrayBuffer | null) => {
+    if (body) {
+      const { id } = JSON.parse(dec.decode(body)) as { id: Who };
+      try {
+        await people.become(app, id);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        return { status: 502, json: { error: { code: 'demo_sign_in', message } } };
+      }
+      markWrite();
+      await durable();
+    }
+    return { status: 200, json: { ...people.who(app), people: choicesFor(app), pin: VM_GUEST.pin } };
+  };
+
   const answer = async (req: RelayRequest, port: MessagePort) => {
     const post = (m: RelayReply, transfer: Transferable[] = []) => port.postMessage(m, transfer);
     post({ t: 'accept' });
@@ -938,12 +960,29 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
         post({ t: 'end' });
         return;
       }
-      const r = await guestHttp(
-        req.method,
-        guestPath,
-        req.headers,
-        req.body ? new Uint8Array(req.body) : null,
-      );
+      const chosen = /^\/api\/v1\/demo\/(people|person)$/.exec(guestPath)?.[1];
+      if (chosen && req.app) {
+        const r = await choose(req.app, req.method === 'POST' && chosen === 'person' ? req.body : null);
+        post({
+          t: 'head',
+          status: r.status,
+          statusText: '',
+          headers: [['content-type', 'application/json']],
+        });
+        const data = enc.encode(JSON.stringify(r.json)).slice().buffer as ArrayBuffer;
+        post({ t: 'chunk', data }, [data]);
+        post({ t: 'end' });
+        return;
+      }
+      if (req.app) await people.ready(req.app);
+      const body = req.body ? new Uint8Array(req.body) : null;
+      let r = await guestHttp(req.method, guestPath, req.headers, body, req.app ?? 'booth', !!req.app);
+      // Neither app said it asks (a worker, an output window): a file that one may not open, the other may.
+      if (!req.app && ['GET', 'HEAD'].includes(req.method) && [401, 403, 404].includes(r.status)) {
+        for await (const _ of r.body);
+        r = await guestHttp(req.method, guestPath, req.headers, null, 'decks', false);
+      }
+      if (req.app) people.noticed(req.app, req.method, guestPath, r.status);
       const head: RelayReply = {
         t: 'head',
         status: r.status,
@@ -995,8 +1034,18 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
       };
       sockets.set(m.id, entry);
       // An output or stage window carries its token in the URL; only the operator's sockets use the session.
-      const headers: [string, string][] = /[?&]token=/.test(m.path) ? [] : [['Cookie', cookieHeader()]];
-      GuestWebSocket.open(() => kernel.connect(VM_GUEST.port), m.path, headers, m.protocols)
+      const app = /[?&]token=/.test(m.path) ? undefined : (m.app ?? 'booth');
+      const open = async () => {
+        if (app) await people.ready(app);
+        const headers: [string, string][] = app
+          ? [
+              ['Cookie', people.cookieHeader(app)],
+              [APP_HEADER, app],
+            ]
+          : [];
+        return GuestWebSocket.open(() => kernel.connect(VM_GUEST.port), m.path, headers, m.protocols);
+      };
+      open()
         .then((ws) => {
           if (!sockets.has(m.id)) return ws.close(1001, 'gone');
           entry.ws = ws;

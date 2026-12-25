@@ -3,11 +3,13 @@ import type { Duplex } from 'node:stream';
 import type { LiveState, Output } from '@ordo/domain';
 import {
   APP_VERSION,
-  COOKIE_SESSION,
+  BYE_ACCESS,
   HEADER_TOKEN,
   type LibraryKind,
+  NOBODY,
   type OutputHealth,
   type OutputHealthEntry,
+  type OrdoApp,
   parseClientMessage,
   PROTOCOL_VERSION,
   type Role,
@@ -16,9 +18,12 @@ import {
 } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import { WebSocket, WebSocketServer } from 'ws';
-import { type Auth, capAtLeast, type Principal } from './auth.ts';
+import { type Auth, capAtLeast, type Person, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
+import { sessionToken } from './cookies.ts';
 import { errorMessage, HttpError } from './errors.ts';
+import { type AccessNotice, viewerOf } from './access.ts';
+import { type Audience, AudienceFrames, audienceOf } from './audience.ts';
 import type { Change } from './library.ts';
 import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
 import { LiveRejection, type LiveService } from './live.ts';
@@ -53,6 +58,10 @@ type Client = {
    */
   cap: SessionCap;
   role?: Role;
+  /** Which app the hello said the socket belongs to; absent: Booth. */
+  app?: OrdoApp;
+  /** On a hub that checks access: which library changes this session's socket hears of (audience.ts). */
+  audience?: Audience;
   outputId?: string;
   /**
    * A Pulpit Lectern on the stage output's link (hello `view: 'lectern'`): it gets the live state as the stage
@@ -94,6 +103,10 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return out;
 }
 
+/** What a session may open, to tell whether it changed: names do not count. */
+const mayKey = ({ person: p }: { person?: Person }): string =>
+  p ? JSON.stringify([p.id, p.decks, p.booth, p.admin, p.teams.map((t) => t.id).sort()]) : '';
+
 const EMPTY_HEALTH: OutputHealth = {
   presented: 0,
   missed: 0,
@@ -121,6 +134,7 @@ export class SocketHub {
   private health = new Map<string, { health: OutputHealth; lastSeen: number }>();
   private healthTimer?: NodeJS.Timeout;
   private pingTimer?: NodeJS.Timeout;
+  private accessTimer?: NodeJS.Timeout;
   /** Command id -> journal seq for the last RECENT_CMD_IDS accepted commands (insertion ordered). */
   private recentCmds = new Map<string, number>();
   /** Commands accepted for submission but not yet applied (queued behind a goLive). */
@@ -151,6 +165,7 @@ export class SocketHub {
     contextReady?: () => boolean;
     /** ORDO_LIVE_BYREF (default on): states go by name to sockets that hold the copy. */
     byRef?: boolean;
+    checksAccess?: () => boolean;
   };
   constructor(
     auth: Auth,
@@ -170,6 +185,11 @@ export class SocketHub {
       byRef?: boolean;
       /** d/svc 10b: pace the states hellos ask for. Absent: `HELLO_PACING_ON`. */
       helloPacing?: boolean;
+      /**
+       * Does this hub check who may open what (design/34)? Then each session socket hears only of what its person may
+       * see, and open sockets follow what may be opened. Absent: no, every socket gets every change, as before accounts.
+       */
+      checksAccess?: () => boolean;
     },
   ) {
     this.auth = auth;
@@ -194,6 +214,7 @@ export class SocketHub {
     for (const r of live.recentCommandIds(RECENT_CMD_IDS)) this.recentCmds.set(r.id, r.seq);
     live.onDelta((d) => this.broadcastDelta(d));
     live.onState((s) => this.broadcastState(s));
+    auth.whenSignedOut((sessions) => this.accessChanged({ end: { sessions } }));
   }
 
   start(): void {
@@ -212,11 +233,14 @@ export class SocketHub {
       }
     }, 30_000);
     this.pingTimer.unref();
+    this.accessTimer = setInterval(() => this.checkSessions(), SESSION_TOUCH_MS);
+    this.accessTimer.unref();
   }
 
   async close(): Promise<void> {
     clearInterval(this.healthTimer);
     clearInterval(this.pingTimer);
+    clearInterval(this.accessTimer);
     for (const c of this.clients) {
       this.send(c, { t: 'bye', v: 1, reason: 'shutdown' });
       c.ws.close(1001, 'shutdown');
@@ -255,7 +279,7 @@ export class SocketHub {
     const token =
       url.searchParams.get('token') ?? (typeof tokenHeader === 'string' ? tokenHeader : undefined);
     const principal = this.auth.principal({
-      cookie: parseCookies(req.headers.cookie)[COOKIE_SESSION],
+      cookie: sessionToken(parseCookies(req.headers.cookie)),
       token,
     });
     const ip = this.opts.clientIp(req);
@@ -360,7 +384,9 @@ export class SocketHub {
    */
   private touchSession(c: Client, now = Date.now()): boolean {
     const p = c.principal;
-    if (p?.kind !== 'session') return true;
+    // A person's session does not slide (design/34 §3.3); it is read again on a timer (`checkSessions`), not here, where
+    // the message may be a GO.
+    if (p?.kind !== 'session' || p.person) return true;
     if (now - c.touched < SESSION_TOUCH_MS) return true;
     c.touched = now;
     if (this.auth.touchSession(p.sessionId, now)) return true;
@@ -368,6 +394,41 @@ export class SocketHub {
     c.principal = null;
     this.bye(c, 'unauthorized');
     return false;
+  }
+
+  /**
+   * On a hub that checks access, every SESSION_TOUCH_MS: is each session still running, and may it still open what it
+   * could when its socket came? The library says so at once when either changes (`accessChanged`); this catches what was
+   * said while the library or this process restarted, and a socket that never sends anything. The end date of a person who
+   * runs services is not reached during one (`Auth.standing`). A session that cannot be read now is asked about again.
+   */
+  checkSessions(now = Date.now()): void {
+    if (!this.checksAccess()) return;
+    const read = new Map<string, ReturnType<Auth['standing']>>();
+    for (const c of [...this.clients]) {
+      const p = c.principal;
+      if (p?.kind !== 'session') continue;
+      if (!read.has(p.sessionId)) read.set(p.sessionId, this.auth.standing(p.sessionId, now));
+      const s = read.get(p.sessionId);
+      if (s === undefined) continue;
+      if (s === null) this.end(c, 'unauthorized');
+      else if (s.role !== p.role || s.cap !== p.cap || mayKey(s) !== mayKey(p)) this.end(c, BYE_ACCESS);
+    }
+  }
+
+  private checksAccess(): boolean {
+    return this.opts.checksAccess?.() ?? false;
+  }
+
+  /** Close a session's socket; from here on it is nobody's, so nothing more is sent to it or taken from it. */
+  private end(c: Client, reason: string): void {
+    this.log.info({ role: c.role, reason }, 'websocket session ended or changed; closing socket');
+    c.principal = null;
+    c.role = undefined;
+    c.audience = undefined;
+    c.needsState = false;
+    this.pacer?.drop(c);
+    this.bye(c, reason);
   }
 
   /** Remember an accepted command id so a re-submission after a reconnect is acknowledged, not re-applied. */
@@ -517,11 +578,16 @@ export class SocketHub {
           role = p.role;
           c.outputId = p.outputId;
         } else {
+          // A tab that was left open, with the session of whoever signed in after its person.
+          if (m.person !== undefined && m.person !== (p.person?.id ?? NOBODY))
+            return this.bye(c, 'unauthorized');
           if (m.role === 'operate' && p.role === 'operate') role = 'operate';
           else if (m.role === 'edit') role = 'edit';
           else return this.bye(c, 'forbidden');
         }
         c.role = role;
+        c.app = m.app;
+        c.audience = undefined;
         c.holds = this.byRef ? m.resolvedId : undefined;
         // Only the stage output has a lectern; any other window that says so is the output's own window.
         if (role === 'stage' && m.view === 'lectern') c.view = 'lectern';
@@ -704,11 +770,19 @@ export class SocketHub {
   /**
    * Library changes to every client. Outputs and the stage get only ids of what their config holds:
    * `forOutputs` picks those (default: settings; the live process adds fonts and the logo media).
+   *
+   * On a hub that checks access each session's socket gets only what its person may see in its app (audience.ts), and no
+   * message when that is nothing: clients take the library sequence from the snapshot they read on connecting, never from
+   * a delta, so nothing is missed. A batch with grants on it is always treated so, whatever this process was told.
    */
   broadcastLibrary(
     changes: Change[],
     forOutputs: (ch: Change) => boolean = (ch) => ch.kind === 'settings',
   ): void {
+    if (this.checksAccess() || changes.some((ch) => ch.grants || ch.was)) {
+      this.broadcastByAccess(changes, forOutputs);
+      return;
+    }
     const tokens = (ch: Change) => ch.kind === 'settings' && ch.id === 'outputs' && Array.isArray(ch.entity);
     const strip = (ch: Change): Change =>
       tokens(ch)
@@ -729,18 +803,52 @@ export class SocketHub {
       stripped ??= JSON.stringify({ t: 'library.delta', v: PROTOCOL_VERSION, changes: changes.map(strip) });
       return stripped;
     };
-    const relevant = changes.filter(forOutputs);
-    const toOutputs = relevant.length
-      ? JSON.stringify({
-          t: 'library.delta',
-          v: PROTOCOL_VERSION,
-          changes: relevant.map((ch) => ({ kind: ch.kind, id: ch.id, rev: ch.rev })),
-        })
-      : undefined;
+    const toOutputs = this.idsFrame(changes.filter(forOutputs));
     for (const c of this.clients) {
       if (c.role === 'operate') this.send(c, fullMsg());
       else if (c.role === 'edit') this.send(c, strippedMsg());
       else if ((c.role === 'output' || c.role === 'stage') && toOutputs) this.send(c, toOutputs);
+    }
+  }
+
+  /** What outputs and the stage hear of a batch: the ids of what their config holds. */
+  private idsFrame(relevant: Change[]): string | undefined {
+    if (!relevant.length) return undefined;
+    return JSON.stringify({
+      t: 'library.delta',
+      v: PROTOCOL_VERSION,
+      changes: relevant.map((ch) => ({ kind: ch.kind, id: ch.id, rev: ch.rev })),
+    });
+  }
+
+  private broadcastByAccess(changes: Change[], forOutputs: (ch: Change) => boolean): void {
+    if (!changes.length) return;
+    const frames = new AudienceFrames(changes);
+    const toOutputs = this.idsFrame(changes.filter(forOutputs));
+    for (const c of this.clients) {
+      if (c.role === 'operate' || c.role === 'edit') {
+        c.audience ??= audienceOf(viewerOf(c.principal), c.app, c.role === 'operate');
+        const frame = frames.for(c.audience);
+        if (frame) this.send(c, frame);
+      } else if ((c.role === 'output' || c.role === 'stage') && toOutputs) this.send(c, toOutputs);
+    }
+  }
+
+  /**
+   * Whose access changed (design/34 §6). `reload`: that person's sockets close with BYE_ACCESS, and their apps read who
+   * they are and the library again; what is lost needs no message of its own, their copy is dropped whole. `end`: closed
+   * as `unauthorized`. Called before the changes it came with go out, so none of them reaches someone who may no longer
+   * have it. Outputs are never touched.
+   */
+  accessChanged(notice: AccessNotice): void {
+    const reload = new Set(notice.reload);
+    const people = new Set(notice.end?.people);
+    const sessions = new Set(notice.end?.sessions);
+    for (const c of [...this.clients]) {
+      const p = c.principal;
+      if (p?.kind !== 'session') continue;
+      if (sessions.has(p.sessionId) || (p.person && people.has(p.person.id))) this.end(c, 'unauthorized');
+      else if (p.person && reload.has(p.person.id)) this.end(c, BYE_ACCESS);
     }
   }
 

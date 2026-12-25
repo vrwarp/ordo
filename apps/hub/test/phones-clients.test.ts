@@ -3,20 +3,21 @@
  * full session's write without it, so a write path that forgot it would fail on the venue PC. This scans the
  * clients' sources for every non-GET request (a literal non-GET method, an XHR, a fetch whose init comes from a
  * variable) and fails on one that neither goes through `@ordo/client`'s api()/upload() (which send it) nor sets
- * the header itself. One request is allowlisted, with its reason.
+ * the header itself, by name or with that package's appHeaders(), which has a test of its own below. One request is
+ * allowlisted, with its reason.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { appHeaders, setApiApp } from '../../../packages/client/src/api.ts';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+/** Every app and package but the hub itself, which answers these requests. */
 const TREES = [
-  'apps/operator/src',
-  'apps/output/src',
-  'apps/stage/src',
-  'packages/client/src',
-  'packages/cache/src',
+  ...['apps', 'packages']
+    .flatMap((d) => readdirSync(join(ROOT, d)).map((n) => `${d}/${n}/src`))
+    .filter((t) => t !== 'apps/hub/src' && existsSync(join(ROOT, t))),
   'apps/demo/scripts',
   'tools/soak/src',
   'tools/pptx-fidelity/src',
@@ -42,7 +43,12 @@ function sources(dir: string): string[] {
   return out;
 }
 
-const SETS_HEADER = /HEADER_CLIENT|['"]x-ordo['"]/;
+/** The header's own name. */
+const NAMES_HEADER = /HEADER_CLIENT|['"]x-ordo['"]/;
+/** `@ordo/client`'s headers put into a request: spread, or set one by one. Its import and its definition are no use of it. */
+const USES_APP_HEADERS = /\.\.\.appHeaders\(\)|Object\.entries\(appHeaders\(\)\)/;
+const API_FILE = 'packages/client/src/api.ts';
+const HAS_APP_HEADERS = /import\s*\{[^}]*\bappHeaders\b[^}]*\}\s*from\s*'@ordo\/client'/;
 const VIA_CLIENT = /import\s*\{[^}]*\b(api|upload)\b[^}]*\}\s*from\s*'@ordo\/client'/;
 
 type Finding = { file: string; line: number; what: string };
@@ -56,6 +62,9 @@ export function unsent(file: string, src: string): Finding[] {
       /\b(api|upload|fetch|request\.fetch)\s*(<[^>(]*>)?\s*\(|\.open\(\s*['"](POST|PUT|PATCH|DELETE)['"]/g,
     ),
   ];
+  // Only the package's own appHeaders() is known to send the header, not a local function of that name.
+  const known = file === API_FILE || HAS_APP_HEADERS.test(src);
+  const sends = (text: string) => NAMES_HEADER.test(text) || (known && USES_APP_HEADERS.test(text));
   const near = (i: number) => src.slice(Math.max(0, i - 800), i + 600);
   const allowed = (i: number) =>
     ALLOWED.some((a) => file === a.file && src.slice(i, i + 200).includes(a.contains));
@@ -66,9 +75,9 @@ export function unsent(file: string, src: string): Finding[] {
     const via = call?.[1];
     if (allowed(call?.index ?? i)) continue;
     if (via === 'api' || via === 'upload') {
-      if (VIA_CLIENT.test(src) || file === 'packages/client/src/api.ts' || SETS_HEADER.test(src)) continue;
+      if (VIA_CLIENT.test(src) || file === API_FILE || sends(src)) continue;
       out.push({ file, line: lineOf(i), what: `${m[1]} through a local ${via}() that does not send x-ordo` });
-    } else if (!SETS_HEADER.test(near(call?.index ?? i)))
+    } else if (!sends(near(call?.index ?? i)))
       out.push({ file, line: lineOf(i), what: `${m[1]} by ${via ?? 'an unknown call'} without x-ordo` });
   }
   // XHR writes, and fetches whose init (method included) comes from a variable.
@@ -80,7 +89,7 @@ export function unsent(file: string, src: string): Finding[] {
     const varInit =
       (c[1] === 'fetch' || c[1] === 'request.fetch') &&
       /\.\.\.init\b|\bmethod\s*[,}]|\bmethod:\s*[a-z]/.test(args.slice(0, 300));
-    if ((isXhr || varInit) && !SETS_HEADER.test(near(i)))
+    if ((isXhr || varInit) && !sends(near(i)))
       out.push({
         file,
         line: lineOf(i),
@@ -113,6 +122,40 @@ describe('every ordo client sends x-ordo on its writes', () => {
       unsent('x.ts', "import { api } from '@ordo/client';\nawait api('/x', { method: 'DELETE' });"),
     ).toEqual([]);
     expect(unsent('x.ts', "await fetch(fileUrl(h), { credentials: 'same-origin' });")).toEqual([]);
+  });
+
+  it('knows appHeaders(), where it is the client package’s own and where it is used', () => {
+    const own = "import { appHeaders } from '@ordo/client';\n";
+    const send = "await fetch('/x', { method: 'PATCH', headers: { ...appHeaders() } });";
+    expect(unsent('x.ts', own + send)).toEqual([]);
+    // Imported and not used, or a function of the same name that nobody knows.
+    expect(unsent('x.ts', `${own}await fetch('/x', { method: 'PATCH' });`)).toHaveLength(1);
+    expect(unsent('x.ts', `const appHeaders = () => ({});\n${send}`)).toHaveLength(1);
+    const xhr = "xhr.open('POST', url);";
+    expect(unsent('x.ts', own + xhr)).toHaveLength(1);
+    expect(
+      unsent(
+        'x.ts',
+        `${own}${xhr}\nfor (const [k, v] of Object.entries(appHeaders())) xhr.setRequestHeader(k, v);`,
+      ),
+    ).toEqual([]);
+    // Taken out of the two writes that use it, each is found.
+    for (const [file, was] of [
+      ['apps/operator/src/services/upload.ts', '...appHeaders(),'],
+      [API_FILE, 'for (const [k, v] of Object.entries(appHeaders())) xhr.setRequestHeader(k, v);'],
+      ['apps/operator/src/state/slideLocks.ts', ', ...appHeaders()'],
+    ] as const) {
+      const src = readFileSync(join(ROOT, file), 'utf8');
+      expect(src, file).toContain(was);
+      expect(unsent(file, src.replace(was, '')), file).toHaveLength(1);
+    }
+  });
+
+  afterEach(() => setApiApp(undefined));
+  it('appHeaders() carries x-ordo, and the app once a page has said which it is', () => {
+    expect(appHeaders()).toEqual({ 'x-ordo': '1' });
+    setApiApp('decks');
+    expect(appHeaders()).toEqual({ 'x-ordo': '1', 'x-ordo-app': 'decks' });
   });
 
   it('the allowlist names only requests that exist', () => {

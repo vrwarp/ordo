@@ -4,12 +4,15 @@ import {
   type Media,
   type Playlist,
   type Presentation,
+  shownDeck,
   withSongTitleSlide,
 } from '@ordo/domain';
 import { useMemo } from 'react';
+import type { MissingDeck } from '../../lib/leftOut.ts';
 import { pickDefaultPlaylist } from '../../lib/playlists.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { useMissingDecks } from '../../state/playlistCheck.ts';
 import { usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { useUi } from '../../state/ui.ts';
 
@@ -19,6 +22,8 @@ export type OperatorPlaylist = {
   cues: Cue[];
   presentation: (id: string) => Presentation | undefined;
   media: (id: string) => Media | undefined;
+  /** On a hub with accounts, before the service: why Booth does not have a deck (design/34 §4.4). */
+  missing?: (deck: string) => MissingDeck | undefined;
 };
 
 /**
@@ -31,6 +36,8 @@ export function useOperatorPlaylist(): OperatorPlaylist {
   const lib = useLibrary((s) => s.data);
   const selectedId = useUi((s) => s.selectedPlaylistId);
   const outbox = usePlaylistOutbox((s) => s.entries);
+  const running = state.mode === 'live' && !!state.resolved;
+  const missing = useMissingDecks(running ? undefined : pickDefaultPlaylist(lib.playlists, selectedId)?.id);
   return useMemo(() => {
     if (state.mode === 'live' && state.resolved) {
       const r = state.resolved;
@@ -47,10 +54,12 @@ export function useOperatorPlaylist(): OperatorPlaylist {
     const playlist = base ? (outbox[base.id]?.draft ?? base) : undefined;
     const presMap: Record<string, Presentation> = {};
     for (const p of lib.presentations) {
-      presMap[p.id] = withSongTitleSlide(p, {
-        themes: lib.themes,
-        ccliLicense: lib.settings.general.ccliLicense,
-      });
+      presMap[p.id] = shownDeck(
+        withSongTitleSlide(p, {
+          themes: lib.themes,
+          ccliLicense: lib.settings.general.ccliLicense,
+        }),
+      );
     }
     const mediaMap: Record<string, Media> = {};
     for (const m of lib.media) mediaMap[m.id] = m;
@@ -68,6 +77,7 @@ export function useOperatorPlaylist(): OperatorPlaylist {
       cues,
       presentation: (id) => presMap[id],
       media: (id) => mediaMap[id],
+      ...(missing ? { missing } : {}),
     };
   }, [
     state.mode,
@@ -81,5 +91,6 @@ export function useOperatorPlaylist(): OperatorPlaylist {
     lib.settings.surfaces.midiPresets,
     selectedId,
     outbox,
+    missing,
   ]);
 }

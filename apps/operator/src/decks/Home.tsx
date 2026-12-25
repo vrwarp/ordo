@@ -1,184 +1,63 @@
-import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
+import type { Presentation } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { api } from '@ordo/client';
 import { useEffect, useMemo, useState } from 'react';
-import { Icon } from '../components/Icons.tsx';
-import { Menu } from '../components/Menu.tsx';
-import { useLockedIds, useMediaLookup, useVisible } from '../hooks.ts';
+import type { MenuItem } from '../components/Menu.tsx';
+import { useLockedIds, useMediaLookup } from '../hooks.ts';
 import { useFileDrop } from '../lib/fileDrop.ts';
 import { matches, normalize } from '../lib/deckSearch.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
-import { stillHash, useThumb } from '../services/thumbs.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
-import { copyDeck, newDeck, patchDeck, removeDeck, restoreDeck } from './actions.ts';
-import { ago, coverSlide, listDecks, slideCount } from './deckList.ts';
+import { copyDeck, patchDeck, removeDeck } from './actions.ts';
+import { useBibleOn } from './bibleOn.ts';
+import { DeckCard, renameItem } from './DeckCard.tsx';
+import { listDecks } from './deckList.ts';
+import { shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
-import { startPresenting } from './PresentDialog.tsx';
-import { importFiles, SERVICE_RUNS, useFolder } from './importing.ts';
-import { editHash } from './route.ts';
-import { shareDeck } from './ShareDialog.tsx';
-import { STARTERS, starterDeck } from './starters.ts';
+import { useFolder, useHomeLists } from './homeStore.ts';
+import { importFiles, SERVICE_RUNS } from './importing.ts';
+import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
+import { Shelves } from './Shelves.tsx';
 
-/** The cards drawn at first; "Show more" adds as many again. */
-const PAGE = 24;
+/** What a card's menu offers on a hub without accounts: everyone may do everything. */
+const plainMenu =
+  (folders: readonly Folder[]) =>
+  (p: Presentation, locked: boolean): MenuItem[] => [
+    { label: 'Make a copy', onSelect: () => void copyDeck(p) },
+    renameItem(p, locked),
+    { label: 'Share a link…', onSelect: () => shareDeck(p.id) },
+    ...downloadItems(p.id),
+    ...(p.folderId
+      ? [
+          {
+            label: 'Take out of its folder',
+            disabled: locked,
+            onSelect: () => void patchDeck(p, { folderId: undefined }),
+          },
+        ]
+      : []),
+    ...folders
+      .filter((f) => f.id !== p.folderId)
+      .map((f) => ({
+        label: `Move to ${f.name}`,
+        disabled: locked,
+        onSelect: () => void patchDeck(p, { folderId: f.id }),
+      })),
+    { label: 'Remove…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
+  ];
 
-function DeckCard({
-  p,
-  locked,
-  phone,
-  folders,
-}: {
-  p: Presentation;
-  locked: boolean;
-  phone: boolean;
-  folders: Folder[];
-}) {
-  const media = useMediaLookup();
-  const [ref, visible] = useVisible<HTMLDivElement>();
-  const slide = coverSlide(p);
-  const bg = slide?.backgroundMediaId ?? p.backgroundMediaId;
-  const url = useThumb(
-    slide && dressedSlide(p, slide),
-    { isSong: false, presentationId: p.id, media, bg: bg ? stillHash(media(bg)) : undefined, width: 480 },
-    visible,
-  );
-  const n = slideCount(p);
-  return (
-    <div className="deck-card" ref={ref} data-deck={p.id}>
-      <a className="deck-cover" href={editHash(p.id)} aria-label={`Edit ${p.title}`}>
-        {url ? <img src={url} alt="" draggable={false} /> : <span className="ph" />}
-      </a>
-      <div className="deck-foot">
-        <div className="grow">
-          <div className="deck-name" title={p.title}>
-            {p.title}
-          </div>
-          <div className="deck-meta">
-            {n} slide{n === 1 ? '' : 's'} · {ago(p.updatedAt)}
-            {locked && <span className="tag amber">in the live service</span>}
-          </div>
-        </div>
-        {p.archived && (
-          <>
-            <button type="button" aria-label={`Restore ${p.title}`} onClick={() => void restoreDeck(p)}>
-              Restore
-            </button>
-            <button
-              type="button"
-              className="gs-round"
-              aria-label={`Delete ${p.title}`}
-              title="Delete"
-              disabled={locked}
-              onClick={() => void removeDeck(p.id)}
-            >
-              <Icon name="trash" size={16} />
-            </button>
-          </>
-        )}
-        {!phone && !p.archived && (
-          <>
-            <button
-              type="button"
-              className="gs-round"
-              aria-label="Present"
-              title="Present"
-              onClick={() => startPresenting(p.id)}
-            >
-              <Icon name="play" size={18} />
-            </button>
-            <Menu
-              label="More"
-              icon="moreHorizontal"
-              align="right"
-              items={[
-                { label: 'Make a copy', onSelect: () => void copyDeck(p) },
-                {
-                  label: 'Rename…',
-                  disabled: locked,
-                  onSelect: () => {
-                    const t = prompt('Name of this deck', p.title)?.trim();
-                    if (t && t !== p.title) void patchDeck(p, { title: t });
-                  },
-                },
-                { label: 'Share a link…', onSelect: () => shareDeck(p.id) },
-                ...downloadItems(p.id),
-                ...(p.folderId
-                  ? [
-                      {
-                        label: 'Take out of its folder',
-                        disabled: locked,
-                        onSelect: () => void patchDeck(p, { folderId: undefined }),
-                      },
-                    ]
-                  : []),
-                ...folders
-                  .filter((f) => f.id !== p.folderId)
-                  .map((f) => ({
-                    label: `Move to ${f.name}`,
-                    disabled: locked,
-                    onSelect: () => void patchDeck(p, { folderId: f.id }),
-                  })),
-                {
-                  label: 'Remove…',
-                  danger: true,
-                  disabled: locked,
-                  onSelect: () => void removeDeck(p.id),
-                },
-              ]}
-            />
-          </>
-        )}
-      </div>
-    </div>
-  );
+/**
+ * Decks' home. With accounts it has a place for each way a deck comes to someone (Shelves.tsx); without them it is one
+ * list.
+ */
+export function Home(props: { phone: boolean; q: string; onSearch: (q: string) => void }) {
+  const lists = useHomeLists();
+  return lists ? <Shelves {...props} lists={lists} /> : <EveryDeck {...props} />;
 }
 
-function StarterPic({ slide }: { slide: Slide }) {
-  const media = useMediaLookup();
-  const [ref, visible] = useVisible<HTMLSpanElement>();
-  const url = useThumb(slide, { isSong: false, media, width: 320 }, visible);
-  return (
-    <span ref={ref} className="slide-pic">
-      {url && <img src={url} alt="" draggable={false} />}
-    </span>
-  );
-}
-
-/** "Start a new deck": a blank one, or a starting point, as pictures of their first slides. */
-function NewDeckStrip({ folderId }: { folderId?: string }) {
-  const tiles = useMemo(() => STARTERS.map((s) => ({ ...s, slide: starterDeck(s.id).slides[0]! })), []);
-  return (
-    <section className="decks-start" aria-label="Start a new deck">
-      <div>
-        <h2>Start a new deck</h2>
-        <div className="decks-starters">
-          {tiles.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="starter"
-              title={s.what}
-              onClick={() => void newDeck(s.id, folderId)}
-            >
-              {s.id === 'blank' ? (
-                <span className="slide-pic starter-blank">
-                  <Icon name="plus" size={40} />
-                </span>
-              ) : (
-                <StarterPic slide={s.slide} />
-              )}
-              <span>{s.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/** Decks' home: every deck, newest first, with folders and search. Songs are not listed (design/31 W2). */
-export function Home({ phone, q }: { phone: boolean; q: string }) {
+/** Every deck, newest first, with folders and search. Songs are not listed (design/31 W2). */
+function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
   const lib = useLibrary((s) => s.data);
   const locked = useLockedIds();
   const wanted = useFolder((s) => s.id);
@@ -196,6 +75,7 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
     setArchive(false);
     useFolder.setState({ id });
   };
+  const bible = useBibleOn((s) => s.on);
   const serviceLive = useVenueLive((s) => !!s.live);
   const dropping = useFileDrop(phone ? undefined : (files) => importFiles(files, folder));
   const [shown, setShown] = useState(PAGE);
@@ -209,6 +89,8 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
     return words ? all.filter((p) => matches(p, words)) : all;
   }, [lib.presentations, folder, words, archived]);
   const folders = lib.folders;
+  const media = useMediaLookup();
+  const menu = useMemo(() => plainMenu(folders), [folders]);
   const newFolder = async () => {
     const name = prompt('Name of the new folder')?.trim();
     if (!name) return;
@@ -282,7 +164,7 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
         ) : (
           <div className="deck-grid">
             {decks.slice(0, shown).map((p) => (
-              <DeckCard key={p.id} p={p} locked={locked.has(p.id)} phone={phone} folders={folders} />
+              <DeckCard key={p.id} p={p} media={media} locked={locked.has(p.id)} phone={phone} menu={menu} />
             ))}
           </div>
         )}
@@ -290,6 +172,11 @@ export function Home({ phone, q }: { phone: boolean; q: string }) {
           <button type="button" className="decks-more" onClick={() => setShown((n) => n + PAGE)}>
             Show more ({decks.length - shown} left)
           </button>
+        )}
+        {bible && (
+          <a className="decks-legal" href="#/copyright">
+            Bible copyright
+          </a>
         )}
       </div>
     </>

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BIBLE_BOOKS, bibleRefText, parseBibleRef, readVerses } from './bibleRef.ts';
+import {
+  BIBLE_BOOKS,
+  bibleRefText,
+  parseBibleRef,
+  readTypedRef,
+  readVerses,
+  typedRefText,
+} from './bibleRef.ts';
 
 const say = (t: string) => {
   const r = parseBibleRef(t);
@@ -21,6 +28,9 @@ describe('Bible references', () => {
     ['II Tim 3:16', '2 Timothy 3:16'],
     ['1jn 1:9', '1 John 1:9'],
     ['Gen 1:1-2:3', 'Genesis 1:1–2:3'],
+    ['john 3 16', 'John 3:16'],
+    ['luke 1 26-38', 'Luke 1:26–38'],
+    ['1 john 1 9', '1 John 1:9'],
     ['Jude 3', 'Jude 1:3'],
     ['Jude 1', 'Jude 1'],
     ['Phil. 4:6-7', 'Philippians 4:6–7'],
@@ -30,6 +40,34 @@ describe('Bible references', () => {
     'refuses "%s"',
     (typed) => expect(say(typed)).toBeUndefined(),
   );
+});
+
+describe('a reference as it is typed', () => {
+  const names = ['ESV', 'NIrV', 'WEBP'];
+  const typed = (t: string) => {
+    const r = readTypedRef(t, names);
+    return r && `${typedRefText(r.parts)}${r.translation ? ` ${r.translation}` : ''}`;
+  };
+  it.each([
+    ['john 3 16', 'John 3:16'],
+    [' heb 11:8-10, 17-19 ', 'Hebrews 11:8–10, 17–19'],
+    ['heb 11:8,17', 'Hebrews 11:8, 17'],
+    ['John 3:16; 4:2-3', 'John 3:16, 4:2–3'],
+    ['john 3:16 esv', 'John 3:16 ESV'],
+    ['ps 23 (nirv)', 'Psalm 23 NIrV'],
+    ['john 3 16 webp', 'John 3:16 WEBP'],
+  ])('%s', (t, said) => expect(typed(t)).toBe(said));
+  it.each([
+    'see Romans 8:28',
+    'Romans 8:28 is good news',
+    'john 3:16b',
+    'john 3:16 kjv',
+    'John 3:18, 16',
+    'Psalm 23, 24',
+    'John 3:16, ',
+    'John 3:16, Mark 1:1',
+    'we are 3 16',
+  ])('"%s" is not one', (t) => expect(typed(t)).toBeUndefined());
 });
 
 describe('readVerses', () => {

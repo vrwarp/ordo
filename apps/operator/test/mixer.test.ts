@@ -7,7 +7,6 @@ import {
   asOwn,
   families,
   freeName,
-  isKnown,
   layerValue,
   MIX_LAYERS,
   mixName,
@@ -16,8 +15,11 @@ import {
   type OptionLayer,
   suggestedName,
   surprise,
+  upToDate,
+  WORD_PLACES,
   withBlend,
   withOption,
+  withWords,
 } from '../src/lib/mixer.ts';
 
 /* The mixer's rules (lib/mixer.ts): whatever is clicked, the recipe is one the hub keeps and the engine draws. */
@@ -48,33 +50,20 @@ const optionLayers = MIX_LAYERS.map((l) => l.id).filter(
   (l): l is OptionLayer => l !== 'colors' && l !== 'place',
 );
 
-describe('whether a recipe is known', () => {
-  const both = (spec: GeneratedSpec) => {
-    expect(isKnown(spec), JSON.stringify(spec)).toBe(motionScene(spec) !== undefined);
-    return isKnown(spec);
-  };
+describe('the light and the words', () => {
+  it('shows an older background in the new light, and leaves its own recipe as it was', () => {
+    const old = { ...hill, v: 1 };
+    expect(upToDate(old)).toEqual({ ...hill, v: 2 });
+    expect(old.v).toBe(1);
+    expect(upToDate(hill)).toBe(hill);
+    for (const v of [1, 2]) expect(motionScene({ ...hill, v })).toBeDefined();
+    expect(motionScene({ ...hill, v: 3 })).toBeUndefined();
+  });
 
-  it('is answered as the engine answers it: every option, one nobody knows, and any mix', () => {
-    const options = [...optionLayers, 'symbolStyle', 'shadeBlend', 'shapeBlend', 'dustBlend'] as const;
-    let n = 0;
-    for (const field of options) {
-      const list = field.endsWith('Blend') ? 'blend' : (field as OptionLayer);
-      for (const [key] of families(list).flatMap(([, all]) => all)) {
-        expect(both({ ...NEW_MIX, symbol: 'cross', [field]: key })).toBe(true);
-        n++;
-      }
-      // Of a later version, of another layer, and a word every object of the page has.
-      for (const key of ['later', field === 'light' ? 'gothic' : 'hill', 'constructor'])
-        expect(both({ ...NEW_MIX, symbol: 'cross', [field]: key })).toBe(false);
-    }
-    expect(n).toBeGreaterThan(500);
-    for (const shadow of ['none', 'ground', 'air']) expect(both({ ...hill, shadow })).toBe(true);
-    expect(both({ ...hill, shadow: 'later' })).toBe(false);
-    expect(both({ ...NEW_MIX, symbolStyle: 'glow' })).toBe(false);
-    expect(both({ ...NEW_MIX, v: 2 })).toBe(false);
-    for (const scene of MOTION_SCENES) expect(both(presetSpec(scene))).toBe(true);
-    const random = numbers(11);
-    for (let i = 0; i < 2000; i++) expect(both(surprise(random))).toBe(true);
+  it('keeps where the words stand, and does not write down the middle', () => {
+    for (const [place] of WORD_PLACES) good(withWords(NEW_MIX, place), place);
+    expect(withWords(withWords(NEW_MIX, 'top'), 'middle')).toEqual(NEW_MIX);
+    expect(motionScene({ ...NEW_MIX, words: 'later' })).toBeUndefined();
   });
 });
 

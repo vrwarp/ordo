@@ -1,0 +1,152 @@
+import type { ItemAccess, ShareCan, SharesRes, ShareTargets, ShareWith } from '@ordo/protocol';
+
+/** What the Share window shows and offers (design/34 §4.2), apart from how it is drawn. */
+
+export type Shared = 'deck' | 'folder';
+export const CAN: Record<ShareCan, string> = { view: 'can view', edit: 'can edit' };
+
+const keyOf = (w: ShareWith): string => ('id' in w ? `${w.kind}:${w.id}` : w.kind);
+
+/** Everything one person, team, Booth or everyone has of an item: its own share, and those of the folders above. */
+export type ShareLine = {
+  key: string;
+  with: ShareWith;
+  name: string;
+  own?: ShareCan;
+  /** What comes from a folder: the strongest one. Without a name: a folder this person may not see. */
+  folder?: { can: ShareCan; id?: string; name?: string };
+  can: ShareCan;
+};
+
+/** Booth and everyone always have a line; people and teams by name, those with a share of their own first. */
+export function shareLines(res: Pick<SharesRes, 'shares'>): {
+  booth: Partial<ShareLine>;
+  everyone: Partial<ShareLine>;
+  others: ShareLine[];
+} {
+  const lines = new Map<string, ShareLine>();
+  for (const s of res.shares) {
+    const key = keyOf(s.with);
+    const line: ShareLine = lines.get(key) ?? { key, with: s.with, name: s.name ?? '', can: s.can };
+    if (!s.folder) line.own = s.can;
+    else if (!line.folder || (line.folder.can === 'view' && s.can === 'edit'))
+      line.folder = { ...s.folder, can: s.can };
+    if (s.can === 'edit') line.can = 'edit';
+    lines.set(key, line);
+  }
+  const { booth, everyone, ...rest } = Object.fromEntries(lines) as Record<string, ShareLine>;
+  return {
+    booth: booth ?? {},
+    everyone: everyone ?? {},
+    others: Object.values(rest).sort(
+      (a, b) => Number(!a.own) - Number(!b.own) || a.name.localeCompare(b.name),
+    ),
+  };
+}
+
+/**
+ * What can be chosen for a line. A folder's share cannot be made less on what is inside it: with "can edit" from a folder
+ * there is nothing to choose, with "can view" only to give more.
+ */
+export function shareChoices(line: Pick<ShareLine, 'folder'>): (ShareCan | 'none')[] {
+  if (line.folder?.can === 'edit') return [];
+  return line.folder ? ['view', 'edit'] : ['none', 'view', 'edit'];
+}
+
+/** What choosing it sends: with "can view" from the folder, choosing that ends the item's own share. */
+export const shareSent = (line: Pick<ShareLine, 'folder'>, choice: ShareCan | 'none'): ShareCan | null =>
+  choice === 'none' || (choice === 'view' && line.folder) ? null : choice;
+
+/** Said of a line that has something from a folder; how much, when it has a share of its own too. */
+export function fromFolder(line: Pick<ShareLine, 'own' | 'folder'>): string | undefined {
+  const f = line.folder;
+  if (!f) return undefined;
+  const where = f.name === undefined ? 'the folder it is in' : `the folder “${f.name}”`;
+  if (!line.own) return `Through ${where}`;
+  return f.can === 'edit' ? `Can edit through ${where}` : `Can view through ${where}`;
+}
+
+export type Target = { with: ShareWith; name: string; about: string };
+
+const plain = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase();
+
+/**
+ * Who can still be added: teams first, then people, by the words typed (in the name or the address), without the owner,
+ * and without those who have a share of their own already.
+ */
+export function targetsFor(
+  t: ShareTargets,
+  has: readonly ShareLine[],
+  owner: string | undefined,
+  typed: string,
+  only?: 'people',
+): Target[] {
+  const taken = new Set(has.filter((l) => l.own).map((l) => l.key));
+  const words = plain(typed).split(/\s+/).filter(Boolean);
+  const fits = (s: string) => {
+    const text = plain(s);
+    return words.every((w) => text.includes(w));
+  };
+  return [
+    ...(only
+      ? []
+      : t.teams.map((x): Target => ({ with: { kind: 'team', id: x.id }, name: x.name, about: 'Team' }))),
+    ...t.people
+      .filter((x) => x.id !== owner)
+      .map((x): Target => ({ with: { kind: 'user', id: x.id }, name: x.name, about: x.email })),
+  ].filter((x) => !taken.has(keyOf(x.with)) && fits(`${x.name} ${x.with.kind === 'user' ? x.about : ''}`));
+}
+
+/** A whole address: somebody may sign in with one that the list does not show, and is then asked for by it. */
+export function wholeAddress(typed: string): string | undefined {
+  const s = typed.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(s) ? s : undefined;
+}
+
+/** Said when nobody can be added for what was typed. `asked`: the hub's answer about a whole address, once it came. */
+export function nobodyFound(typed: string, asked?: { person?: { name: string }; failed?: string }): string {
+  const s = typed.trim();
+  if (!s) return 'There is nobody else to share with yet. An admin can invite people.';
+  if (asked?.failed) return `Could not look for ${s}: ${asked.failed}`;
+  if (asked?.person) return `${asked.person.name} has it already.`;
+  if (!wholeAddress(s)) return `Nobody here is called “${s}”. An admin can invite them.`;
+  return asked ? `Nobody here signs in with ${s}. An admin can invite them.` : `Looking for ${s}…`;
+}
+
+/** Asked before Booth loses something that playlists use; undefined: nothing to ask. */
+export function boothWarning(n: number | undefined, what: Shared): string | undefined {
+  if (!n) return undefined;
+  const lists = n === 1 ? '1 playlist uses' : `${n} playlists use`;
+  return `${lists} ${what === 'deck' ? 'this deck' : 'decks in this folder'}. There it will say “Not shared with Booth”, and a service goes on without it.\n\nA service that is running now keeps its copy.`;
+}
+
+/** One line on who can open the item now, for whoever may see its shares. */
+export function openTo(res: SharesRes, what: Shared): string {
+  if (res.shares.length)
+    return what === 'folder'
+      ? 'These people can open everything in the folder.'
+      : 'These people can open it.';
+  return what === 'folder' ? 'Only you can open this folder.' : 'Only you can open this deck.';
+}
+
+/** What someone who may not change the shares is told: as much as the hub tells with the item itself. */
+export function knownShares(a: ItemAccess, teams: readonly { id: string; name: string }[]): string[] {
+  return [
+    ...(a.booth ? [`Booth: ${CAN[a.booth]}`] : []),
+    ...(a.everyone ? [`Everyone in Decks: ${CAN[a.everyone]}`] : []),
+    ...(a.teams ?? []).flatMap((id) => {
+      const t = teams.find((x) => x.id === id);
+      return t ? [`${t.name}, your team`] : [];
+    }),
+  ];
+}
+
+/** Who can be asked to share it. */
+export function askWhom(a: ItemAccess, what: Shared): string {
+  if (a.owner) return `Only ${a.owner.name || 'its owner'} can share this ${what}. Ask them to share it.`;
+  return `This ${what} belongs to the church. An admin or someone with Booth can share it.`;
+}

@@ -8,6 +8,8 @@ import {
   HubConnection,
   portEndpoint,
   api,
+  setApiApp,
+  setApiPerson,
   type ClientMessageBody,
 } from '@ordo/client';
 import { joinSaved, loadCopy, saveCopy, slimState } from '@ordo/client/savedLive.ts';
@@ -34,6 +36,7 @@ import {
   isLiveStateShape,
 } from '@ordo/live-state';
 import {
+  BYE_ACCESS,
   LIVE_PREPARE_PATH,
   type LibrarySnapshot,
   type LivePrepareRes,
@@ -48,12 +51,23 @@ import { SharedDownloads } from '../lib/downloads.ts';
 import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '../lib/liveCore.ts';
+import { personHeader } from '../lib/personHeader.ts';
 import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
 import { SearchIndex } from '../lib/search.ts';
 import { commandLabel } from './commandLabel.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { diffLibrary, LibraryStore } from './libraryStore.ts';
-import { localResolveCaps, ownCacheFiles } from './localResolve.ts';
+import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
+import {
+  COPY_SCOPE,
+  CORE_KEY,
+  LEGACY_LIVE_KEY,
+  LIB_KEY,
+  OFFLINE_KEY,
+  scoped,
+  SHOW_DECK_KEY,
+  SHOW_STATE_KEY,
+} from './storeKeys.ts';
 import type {
   CallName,
   CoreStats,
@@ -88,13 +102,7 @@ export function savedCopyAgo(ms: number): string {
   return `${Math.round(h / 24)} days ago`;
 }
 
-/** Persisted core state (live state, authority, unconfirmed commands, processed action ids). */
-export const CORE_KEY = 'core';
-/** A show (design/31): its deck, stored once, and its state without the deck, stored at every change. */
-const SHOW_DECK_KEY = 'show-deck';
-const SHOW_STATE_KEY = 'show-state';
-const LEGACY_LIVE_KEY = 'live';
-const LIB_KEY = 'library';
+export { CORE_KEY };
 /** A window whose bus has been silent this long is offered a fresh port. */
 export const REOFFER_MS = 10_000;
 /**
@@ -137,9 +145,6 @@ export type CoreSnapshot = {
   copy?: string;
 };
 
-const OFFLINE_KEY = 'ordo.offline';
-/** The scope of the saved copy of the running service in the core's store (`saveCopy`, packages/client). */
-const COPY_SCOPE = 'operate';
 /** The copy is saved this long after a change names it, in a task of its own (never on the persist path). */
 const COPY_SAVE_AFTER_MS = 1000;
 
@@ -151,6 +156,11 @@ type Post = (m: CoreToMain, transfer?: Transferable[]) => void;
  */
 export class CoreEngine {
   role: 'operate' | 'edit' = 'operate';
+  private scope?: string;
+  private decks = false;
+  /** Without "Keep me signed in" the library stays in memory only (design/34 §3.3). */
+  private keep = true;
+  private opensToRun = false;
   generation = 0;
   hub!: HubConnection;
   readonly fallback = new FallbackHost();
@@ -240,8 +250,11 @@ export class CoreEngine {
     this.lib = new LibraryStore({
       fetchSnapshot: () => api<LibrarySnapshot>(ROUTES.snapshot),
       fetchSettings: () => api<Settings>(ROUTES.settings),
-      cacheGet: () => this.store.get<LibraryData>(LIB_KEY),
-      cacheSet: (d) => this.store.set(LIB_KEY, d),
+      cacheGet: () => this.store.get<LibraryData>(this.key(LIB_KEY)),
+      keepsTokens: () => this.opensToRun,
+      cacheSet: async (d) => {
+        if (this.keep || this.runsLive()) await this.store.set(this.key(LIB_KEY), d);
+      },
       onChange: () => this.scheduleVm(),
     });
     this.fallback.getFile = async (hash) => (await this.files.get(hash).catch(() => undefined)) ?? undefined;
@@ -282,9 +295,20 @@ export class CoreEngine {
     this.started = true;
     this.role = m.role;
     this.generation = m.generation;
-    this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion });
+    this.scope = m.scope;
+    this.decks = m.app === 'decks';
+    this.keep = m.keep ?? true;
+    this.opensToRun = !!m.opensToRun;
+    setApiApp(m.app);
+    // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
+    // whatever other tabs of this browser do with its cookie (design/34 §6).
+    const person = personHeader(m.app, m.scope);
+    setApiPerson(person);
+    this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion, app: m.app, person });
     // The library copy loads alongside; the UI gets its first library post once it settled.
     void withTimeout(this.lib.loadCached(), 1500).finally(() => {
+      // Kept at an earlier sign-in, and not asked for at this one. Booth waits until it knows that no service runs.
+      if (!this.keep && this.role === 'edit') this.dropLibrary();
       this.libReady = true;
       this.scheduleVm();
     });
@@ -357,6 +381,10 @@ export class CoreEngine {
     this.hub?.stop();
     this.core?.dispose();
     this.fallback.dispose();
+  }
+
+  private key(k: string): string {
+    return scoped(k, this.scope);
   }
 
   private async loadSnapshot(): Promise<CoreSnapshot | undefined> {
@@ -481,7 +509,9 @@ export class CoreEngine {
       if (auth && this.hubRefused) return;
       this.log('warn', `hub said bye: ${m.reason}`);
       this.post({ t: 'hub', e: 'bye', reason: m.reason });
-      if (m.reason !== 'version' && !auth)
+      // 'access': what this person may see changed; the page asks who it is now and the reconnect brings it.
+      // Decks says it in one line of its own, for as long as it lasts (decks/HubAway.tsx).
+      if (m.reason !== 'version' && m.reason !== BYE_ACCESS && !auth && !this.decks)
         this.toast('The hub closed the connection. Connecting again…', 'warn');
     });
     // The hub is up but refuses this operator's session: never the fallback authority for that; the host
@@ -529,6 +559,14 @@ export class CoreEngine {
         return;
       case 'hub.kick':
         this.hub.kick();
+        return;
+      case 'keep':
+        this.opensToRun = !!m.opensToRun;
+        if (m.keep === this.keep) return;
+        this.keep = m.keep;
+        this.keptForLive = this.runsLive();
+        if (m.keep) this.lib.save();
+        else this.dropLibrary();
         return;
       case 'hub.resume':
         // Signed in again: reconnect now. The grace applies again only if the hub is really gone.
@@ -924,7 +962,7 @@ export class CoreEngine {
     return resolvePlaylist(
       playlist
         ? {
-            playlist,
+            ...localPlaylist(playlist, d),
             presentation: (id) => pres.get(id),
             media: (id) => media.get(id),
             fonts: () => d.fonts,
@@ -1181,8 +1219,35 @@ export class CoreEngine {
     this.assertInvariants();
     this.afterChange();
     this.scheduleVm();
-    if (this.role === 'operate') void this.persist();
-    else this.saveShow();
+    if (this.role === 'operate') {
+      void this.persist();
+      this.keepWhileLive();
+    } else this.saveShow();
+  }
+
+  private runsLive(): boolean {
+    return this.role === 'operate' && this.core?.view.mode === 'live';
+  }
+
+  /** Whether the library is on this computer only because a service runs (`keepWhileLive`). */
+  private keptForLive?: boolean;
+  /**
+   * Without "Keep me signed in" the library is not kept on this computer, except while a service runs from it: after a
+   * reload without the hub, the screens and the playlist are known from this copy alone. It goes when the service ends,
+   * and at a start that finds none, once the hub has said so: not knowing never takes it away.
+   */
+  private keepWhileLive(): void {
+    if (this.keep) return;
+    const live = this.runsLive();
+    if (live === this.keptForLive || !(live || this.keptForLive || this.stateKnown)) return;
+    this.keptForLive = live;
+    if (live) this.lib.save();
+    else this.dropLibrary();
+  }
+
+  private dropLibrary(): void {
+    if (this.runsLive()) return;
+    void this.store.set(this.key(LIB_KEY), null).catch(() => undefined);
   }
 
   private showDeck?: ResolvedPlaylist;
@@ -1192,25 +1257,25 @@ export class CoreEngine {
     if (!this.core?.show) {
       if (!this.showDeck) return;
       this.showDeck = undefined;
-      void this.store.set(SHOW_STATE_KEY, null).catch(() => undefined);
-      void this.store.set(SHOW_DECK_KEY, null).catch(() => undefined);
+      void this.store.set(this.key(SHOW_STATE_KEY), null).catch(() => undefined);
+      void this.store.set(this.key(SHOW_DECK_KEY), null).catch(() => undefined);
       return;
     }
     const { resolved, cues, ...state } = this.core.view;
     if (!resolved) return;
     if (resolved !== this.showDeck) {
       this.showDeck = resolved;
-      void this.store.set(SHOW_DECK_KEY, { resolved, cues }).catch(() => undefined);
+      void this.store.set(this.key(SHOW_DECK_KEY), { resolved, cues }).catch(() => undefined);
     }
-    void this.store.set(SHOW_STATE_KEY, { state, at: this.now() }).catch(() => undefined);
+    void this.store.set(this.key(SHOW_STATE_KEY), { state, at: this.now() }).catch(() => undefined);
   }
 
   private async loadShow(): Promise<LiveState | undefined> {
     try {
       const got = await withTimeout(
         Promise.all([
-          this.store.get<{ state: LiveState; at: number }>(SHOW_STATE_KEY),
-          this.store.get<{ resolved: ResolvedPlaylist; cues: Cue[] }>(SHOW_DECK_KEY),
+          this.store.get<{ state: LiveState; at: number }>(this.key(SHOW_STATE_KEY)),
+          this.store.get<{ resolved: ResolvedPlaylist; cues: Cue[] }>(this.key(SHOW_DECK_KEY)),
         ]),
         3000,
       );
@@ -1454,7 +1519,14 @@ export class CoreEngine {
       case 'fallback-on':
         this.log('warn', 'hub lost: operator is now the authority (fallback bus)');
         this.recordBudget('fallback', 'hub lost while live');
-        this.toast('The hub is not reachable: the service keeps running from this PC.', 'warn', 8000);
+        // Without a copy of the library the screens are not known, so none follows.
+        this.toast(
+          this.lib.settings.outputs.length
+            ? 'The hub is not reachable: the service keeps running from this PC.'
+            : 'The hub is not reachable: the service keeps running from this PC. The screens stay as they are: this computer has no copy of which there are.',
+          'warn',
+          8000,
+        );
         return;
       case 'fallback-off':
         this.log('info', 'hub back: authority returned to the hub');

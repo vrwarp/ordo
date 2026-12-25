@@ -117,6 +117,7 @@ describe('a link to one deck', () => {
       '/media',
       '/settings',
       '/bible',
+      '/bible/credits',
       '/live',
       '/live/summary',
       `/files/${'a'.repeat(64)}`,

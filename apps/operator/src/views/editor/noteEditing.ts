@@ -1,8 +1,9 @@
 import type { KeyboardEvent } from 'react';
+import { NOTE_LINK, noteAddress, safeLink } from '@ordo/domain';
 import { historyKey } from './editorKeys.ts';
 import { redo, undo } from './editorStore.ts';
 
-export type NoteFormatAction = 'highlight' | 'bullet' | 'cue';
+export type NoteFormatAction = 'highlight' | 'bullet' | 'cue' | 'link';
 
 export type NoteEditResult = {
   next: string;
@@ -55,10 +56,53 @@ function toggleInlineWrap(
   };
 }
 
+/** The link marks a selection touches, one without its address yet included. */
+function linksAt(current: string, start: number, end: number) {
+  const marks = new RegExp(`${NOTE_LINK.source}|\\[([^[\\]\\n]{1,300})\\]\\(https?:\\/\\/\\)`, 'gi');
+  return [...current.matchAll(marks)]
+    .map((m) => ({ from: m.index, to: m.index + m[0].length, words: m[1] ?? m[3] ?? '' }))
+    .filter((l) => (start === end ? l.from <= start && start < l.to : l.from < end && start < l.to));
+}
+
+function toggleLink(current: string, start: number, end: number): NoteEditResult {
+  const on = linksAt(current, start, end);
+  if (on.length) {
+    const from = on[0]!.from;
+    const to = on.at(-1)!.to;
+    let words = '';
+    let last = from;
+    for (const l of on) {
+      words += current.slice(last, l.from) + l.words;
+      last = l.to;
+    }
+    return {
+      next: `${current.slice(0, from)}${words}${current.slice(to)}`,
+      selStart: from,
+      selEnd: from + words.length,
+    };
+  }
+  const picked = current.slice(start, end);
+  // One line's words are a link's.
+  const said = picked.trim().split('\n')[0]!.trim();
+  const isAddress = /^(https?:\/\/|www\.)\S+$/i.test(said);
+  const words = isAddress ? 'link' : said.replace(/[[\]]|\*\*/g, '').slice(0, 300) || 'link';
+  const to = noteAddress((isAddress && safeLink(said)) || 'https://');
+  const from = start + (said ? picked.indexOf(said) : 0);
+  const till = from + Math.min(said.length, isAddress || said.length <= 300 ? said.length : 300);
+  // Half of a highlight picked: its other half stays one.
+  const half = !isAddress && said.split('**').length % 2 === 0 ? '**' : '';
+  const next = `${current.slice(0, from)}[${words}](${to})${half}${current.slice(till)}`;
+  // What is still to be typed is picked: the address, or the words of an address.
+  const at = isAddress ? from + 1 : from + words.length + 3;
+  return { next, selStart: at, selEnd: at + (isAddress ? words : to).length };
+}
+
 /**
  * Pure transformation for speaker-note toolbar toggle actions (Highlight, Bullet, Cue):
  * - `highlight`: toggles `**...**` on selection, or inserts `**|**` with caret inside when collapsed.
  * - `cue`: toggles `[...]` on selection, or inserts `[|]` with caret inside when collapsed.
+ * - `link`: `[words](https://|)` with the caret where the address goes; a picked address goes in, and the caret where
+ *   the words go. On a link it takes the link off and leaves the words.
  * - `bullet`: toggles `• ` on current/selected lines while preserving caret/selection offsets.
  */
 export function computeNoteFormatting(
@@ -68,11 +112,22 @@ export function computeNoteFormatting(
   action: NoteFormatAction,
 ): NoteEditResult {
   if (action === 'highlight') {
-    return toggleInlineWrap(current, start, end, '**', '**');
+    // A link is highlighted whole.
+    const on = linksAt(current, start, end);
+    return toggleInlineWrap(
+      current,
+      Math.min(start, on[0]?.from ?? start),
+      Math.max(end, on.at(-1)?.to ?? end),
+      '**',
+      '**',
+    );
   }
   if (action === 'cue') {
+    // A link cannot be a cue.
+    if (linksAt(current, start, end).length) return { next: current, selStart: start, selEnd: end };
     return toggleInlineWrap(current, start, end, '[', ']');
   }
+  if (action === 'link') return toggleLink(current, start, end);
 
   // `bullet`: toggle `• ` on every line touched by [start, end]
   const lineStart = current.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
@@ -182,6 +237,7 @@ export function applyNoteFormatting(
   const start = el ? el.selectionStart : current.length;
   const end = el ? el.selectionEnd : current.length;
   const edit = computeNoteFormatting(current, start, end, action);
+  if (edit.next === current) return;
   commitNoteEdit(el, edit, commit, true);
 }
 
@@ -190,6 +246,7 @@ export function applyNoteFormatting(
  * - Routes Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z / Ctrl+Y to Ordo's `editorStore` undo/redo so programmatic
  *   toolbar edits never desync with the browser's native `<textarea>` undo stack.
  * - Cmd/Ctrl+B toggles `**highlight**`.
+ * - Cmd/Ctrl+K makes a link, in Decks.
  * - Enter on a bullet line continues (or exits) the bullet list.
  * - Backspace right after `• ` removes the whole bullet prefix in one keypress.
  */
@@ -200,6 +257,7 @@ export function handleSpeakerNoteKeyDown(
     notes: string;
     readOnly: boolean;
     commit: (next: string, discrete?: boolean) => void;
+    links?: boolean;
     onEscape?: () => void;
     onStepSlide?: (delta: -1 | 1) => void;
   },
@@ -216,6 +274,13 @@ export function handleSpeakerNoteKeyDown(
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'b') {
     e.preventDefault();
     if (!readOnly) applyNoteFormatting(el, notes, 'highlight', commit);
+    return;
+  }
+
+  if (opts.links && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!readOnly) applyNoteFormatting(el, notes, 'link', commit);
     return;
   }
 

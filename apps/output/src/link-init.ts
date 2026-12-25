@@ -26,6 +26,7 @@ export function linkInit(o: {
   arm?: 'wait' | undefined;
   /** The audience window of a show (design/31). */
   show?: boolean | undefined;
+  moving?: boolean | undefined;
 }): LinkInit {
   return {
     t: 'init',
@@ -43,5 +44,6 @@ export function linkInit(o: {
     ...(o.goCounter ? { goCounter: o.goCounter } : {}),
     ...(o.arm === 'wait' ? { arm: 'wait' as const } : {}),
     ...(o.show ? { show: true as const } : {}),
+    ...(o.show && o.moving ? { moving: true as const } : {}),
   };
 }

@@ -2,6 +2,7 @@ import { api } from '@ordo/client';
 import type { LiveState } from '@ordo/domain';
 import { type LiveRes, type LiveSummaryRes, ROUTES } from '@ordo/protocol';
 import { create } from 'zustand';
+import { useLive } from '../state/live.ts';
 import { refreshSession } from '../state/session.ts';
 import { currentLayout } from './layout.ts';
 
@@ -14,7 +15,8 @@ import { currentLayout } from './layout.ts';
  * started on the venue PC (the full profile reads the core's live state).
  */
 export type VenueLive = {
-  playlistId: string;
+  /** Absent for someone who may not open Booth: that a service runs and holds their decks is all they learn (design/34 §6). */
+  playlistId?: string;
   playlistName: string;
   cueLabel?: string;
   presentationIds: string[];
@@ -83,9 +85,9 @@ export function pollVenueLiveNow(): void {
 
 /** The hub's summary as the store keeps it (undefined when idle). */
 export function fromSummary(r: LiveSummaryRes): VenueLive | undefined {
-  if (r.mode !== 'live' || !r.playlistId) return undefined;
+  if (r.mode !== 'live') return undefined;
   return {
-    playlistId: r.playlistId,
+    ...(r.playlistId ? { playlistId: r.playlistId } : {}),
     playlistName: r.playlistName ?? '',
     cueLabel: r.liveLabel,
     presentationIds: [...r.lockedPresentationIds].sort(),
@@ -126,6 +128,15 @@ export async function fetchVenueLive(
   }
 }
 
+/** Whether a service runs now, on whatever computer; what this page knows of it when the hub does not say. */
+export async function serviceRuns(): Promise<boolean> {
+  try {
+    return (await api<LiveSummaryRes>(ROUTES.liveSummary)).mode === 'live';
+  } catch {
+    return useLive.getState().state.mode === 'live' || !!useVenueLive.getState().live;
+  }
+}
+
 /**
  * Poll the venue's live summary while the page is visible; returns the stop function. On the compact layout a
  * 401 means the hub is there but refused the session (a PIN change, an expiry): `onRefused` asks the hub who
@@ -154,7 +165,9 @@ export function watchVenueLive(
       const st = useVenueLive.getState();
       // d/svc 9b: the time of the answer, for the chip's stale mark (not kept with the mark off: 0.15.0's store).
       const at = LIVE_STALE_MARK_ON ? { okAt: Date.now() } : {};
-      if (seq === st.seq) {
+      // The seq counts what the service does. What this person may see of it can change between two cues (a deck they
+      // were given, or lost), so an answer with the same seq is compared too.
+      if (seq === st.seq && same(live, st.live)) {
         if (st.status !== 'ok') useVenueLive.setState({ status: 'ok', ...at });
         else if (LIVE_STALE_MARK_ON) useVenueLive.setState(at);
         return;

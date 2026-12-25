@@ -206,9 +206,12 @@ export async function removeMatch(family: string): Promise<void> {
   await settle(key, id, false);
 }
 
-/** Whether this screen may add and remove matches: the hub has them, and this session has full access. */
+/**
+ * Whether this screen may add and remove matches: the hub has them, and this session has full access and, for a person,
+ * Booth, whose slides they change too.
+ */
 export function useMayMatch(): boolean {
   const caps = useHubCaps();
-  const full = useSession((s) => capOf(s.me) === 'full');
+  const full = useSession((s) => capOf(s.me) === 'full' && s.me?.person?.booth !== 'none');
   return full && caps?.fontMatches === true;
 }

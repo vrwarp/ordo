@@ -185,6 +185,7 @@ function ownSettings(s: Slide): boolean {
     s.midiCues?.length ||
     s.secondOf ||
     s.layout ||
+    s.theme ||
     s.audio ||
     s.bottomThirdText !== undefined ||
     s.backgroundMediaId ||
@@ -199,6 +200,7 @@ function ownSettings(s: Slide): boolean {
     s.draw !== undefined ||
     s.cut?.length ||
     s.scripture ||
+    s.song ||
     // 0.16.0 SO-3: a ProPresenter label and hot key are the slide's own (absent unless PRO7_KEEP_ON imported them).
     s.label !== undefined ||
     s.hotKey !== undefined

@@ -9,12 +9,14 @@ import {
   isHiddenCue,
   withoutBackdrops,
 } from '@ordo/domain';
+import { withoutNoteLinks } from '@ordo/domain/noteLinks.ts';
 import { autoAdvance } from '@ordo/live-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Kbd } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
+import { deckLink } from '../../lib/access.ts';
 import { armDot, waitingForLive } from '../../lib/health.ts';
 import { keyOf } from '../../lib/keyLabel.ts';
 import {
@@ -251,6 +253,8 @@ function PlaylistItemSection({
       )?.text;
   const groups: CueGroup[] = useMemo(() => groupCues(cues), [cues]);
   const presentation = item.kind === 'presentation' ? op.presentation(item.presentationId) : undefined;
+  const link = useLibrary((s) => (presentation ? deckLink(s.data, presentation.id) : undefined));
+  const leftOut = item.kind === 'presentation' && !presentation && !!op.missing;
   const isSong = presentation?.kind === 'song';
   const blankKey = keyOf(
     useLibrary((s) => s.data.settings.keymap),
@@ -286,9 +290,21 @@ function PlaylistItemSection({
             {number ?? itemIndex + 1}
           </span>
           <span className="kind-badge" title={itemKindLabel(item.kind, presentation)}>
-            <Icon name={playlistItemIconName(item.kind, presentation?.kind)} size={12} />
+            <Icon
+              name={leftOut ? 'warning' : playlistItemIconName(item.kind, presentation?.kind)}
+              size={12}
+            />
           </span>
-          <span className="bold ellipsis" style={skipped ? { textDecoration: 'line-through' } : undefined}>
+          <span
+            className="bold ellipsis"
+            style={
+              skipped
+                ? { textDecoration: 'line-through' }
+                : leftOut
+                  ? { color: 'var(--warn, #fbbf24)' }
+                  : undefined
+            }
+          >
             {itemTitle(item, op)}
           </span>
           {subtitle && <span className="muted small ellipsis">{subtitle}</span>}
@@ -339,10 +355,10 @@ function PlaylistItemSection({
           >
             <Icon name="sliders" size={13} />
           </button>
-          {presentation && (
+          {presentation && link && (
             <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
-              <Icon name="edit" size={11} />
-              {liveHere ? 'View' : 'Edit'}
+              <Icon name={link === 'edit' && !liveHere ? 'edit' : 'eye'} size={11} />
+              {link === 'edit' && !liveHere ? 'Edit' : 'View'}
             </a>
           )}
         </div>
@@ -460,7 +476,7 @@ function PlaylistItemSection({
               const slide = c.backgroundOverride && own ? withoutBackdrops(own) : own;
               const tags = slideMediaTags(slide, op.media);
               const hidden = isHiddenCue(c);
-              const notesText = slide?.notes?.trim() ?? '';
+              const notesText = withoutNoteLinks(slide?.notes?.trim() ?? '');
               const hasNotes = notesText.length > 0;
               const editObj = liveHere ? editableTextObject(own) : undefined;
               // A fix of the slide on air (this cue, or an earlier showing of the same slide) waits until it leaves.
@@ -880,6 +896,11 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
               ctl?.editSlideText(hotfix.presentationId, hotfix.slideId, hotfix.objectId, text);
               if (slideOnAir(useLive.getState().state, hotfix.presentationId, hotfix.slideId))
                 toast(`${hotfix.label}: the fix is made when the slide leaves the screen.`, 'info');
+              if (deckLink(useLibrary.getState().data, hotfix.presentationId) !== 'edit')
+                toast(
+                  'This fix is for this service only. Booth can use this deck but not change it.',
+                  'info',
+                );
             }}
             onClose={() => setHotfix(null)}
           />

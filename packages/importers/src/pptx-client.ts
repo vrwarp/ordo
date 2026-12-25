@@ -56,6 +56,7 @@ import {
   type PptxLoSlide,
   sweep,
   unplace,
+  usedPlaceholders,
   wholeParse,
   wanted,
 } from './pptx-core.ts';
@@ -70,6 +71,13 @@ import {
 import { type BrowserFace, browserEmbeddedFaces, type FaceDecode } from './pptx-embedded.ts';
 import { deckFaceNeeds, type FaceFile, loadDeckFaces } from './pptx-faces.ts';
 import { withoutFiles } from './pptx-ladder.ts';
+import {
+  numberedSlides,
+  placed,
+  readLayouts,
+  type SceneLayouts,
+  withoutLayoutFiles,
+} from './pptx-layouts.ts';
 import { clearExifOrientation, pictureHeader } from './pptx-pictures.ts';
 import { ImportLog, logSafe } from './pptx-report.ts';
 import { extrasOf, PPTX_IMPORT_LIMITS, type SceneScan, type SceneSlideExtra, scanDeck } from './pptx-scan.ts';
@@ -193,6 +201,8 @@ export type PptxClientScene = {
    * objects that name them (`withoutFiles`).
    */
   geomOver?: number[];
+  /** The file's layouts and themes for new slides (`pptx-layouts.ts`; their shape files are in `geomFiles`). Absent: none. */
+  layouts?: SceneLayouts;
   /**
    * M9: false when parsed without LibreOffice (`PptxClientOptions.libreoffice`); absent: with it. The hub
    * uses the scene only when this is what it has, else it parses the deck itself.
@@ -537,6 +547,12 @@ export async function parsePptxScene(
     spilled += bytes;
     checkAborted(signal);
   }
+  const extra = Math.max(0, Math.min(L.layoutPictureBytes, L.spillBytes - spilled));
+  for (const part of budgeted(zip, scan.layoutPictures ?? [], L.layoutPictures, extra).keys()) {
+    const px = await headSize(zip, part);
+    if (px) sizes.set(part, px);
+    checkAborted(signal);
+  }
   const kinds = new Map<string, 'video' | 'audio'>();
   for (const part of budgeted(zip, scan.clips ?? [], L.clips, L.spillBytes - spilled).keys()) {
     try {
@@ -567,6 +583,14 @@ export async function parsePptxScene(
     ...(fontFace ? { fontFace } : {}),
   });
   const extras = extrasOf(openPackage(parts), result);
+  checkAborted(signal);
+  // 2d. The layouts of the slides' masters, for new slides.
+  const layouts = readLayouts(parts, {
+    ...base,
+    range: { from: 0, to: listed.length },
+    pictureSize: (p) => sizes.get(p),
+    numbered: numberedSlides(result.slides),
+  });
   parts.clear();
   checkAborted(signal);
   onProgress?.(0.85);
@@ -591,7 +615,8 @@ export async function parsePptxScene(
   });
   const decoder = new TextDecoder();
   const files = new Map<string, string>();
-  for (const f of named.files) if (!files.has(f.hash)) files.set(f.hash, decoder.decode(f.bytes));
+  for (const f of [...named.files, ...(layouts?.files ?? [])])
+    if (!files.has(f.hash)) files.set(f.hash, decoder.decode(f.bytes));
   const scene: PptxClientScene = {
     version: CONVERTER_VERSION,
     m9Writes: [...M9_WRITES],
@@ -607,6 +632,7 @@ export async function parsePptxScene(
     extras,
     geomFiles: [...files].map(([hash, json]) => ({ hash, json })),
     ...(over.size ? { geomOver: [...over] } : {}),
+    ...(layouts ? { layouts: layouts.layouts } : {}),
     ...(withLo ? {} : { libreoffice: false }),
     ...(whole ? { wholeSlides: true as const } : {}),
     ...(anchored ? { wholeAnchored: true as const } : {}),
@@ -684,6 +710,7 @@ export async function assemblePptxScene(
   for (const n of scene.notes) log.add('info', n);
   // Shape files as the hub admits a client's: each checked and re-hashed by its kind (`storedShapeFileOf`).
   const names = new Map<string, string>();
+  // The slides' files first: what only a layout names is the first to go past the budget.
   for (const g of scene.geomFiles) {
     let parsed: unknown;
     try {
@@ -729,40 +756,62 @@ export async function assemblePptxScene(
     for (const ob of d.slide.objects)
       if (ob.type === 'image' && ob.mediaId.startsWith(MEDIA_PREFIX)) used.add(ob.mediaId);
   }
+  // Then those only the layouts show, within their own share.
+  if (scene.layouts) {
+    const l = placed(scene.layouts);
+    core.layouts = withoutLayoutFiles(l, (ref) => names.get(ref) === ref && core.geomFiles.has(ref));
+  }
+  const usedParts = new Set<string>();
+  for (const id of used) {
+    const part = media.get(id);
+    if (part !== undefined) usedParts.add(part);
+  }
+  const extraParts = new Set<string>();
+  const laid = core.layouts;
+  if (laid)
+    for (const id of usedPlaceholders(laid.layouts.map((x) => x.slide))) {
+      const part = laid.media.get(id);
+      if (part !== undefined && !usedParts.has(part)) extraParts.add(part);
+    }
+  let extraBytes = 0;
   const title = logSafe(o.fileName.replace(/\.[^.]+$/, ''), 300) || 'PowerPoint';
   const pictures = new Map<string, PptxClientPicture>();
   const stored = new Map<string, string>();
   let total = 0;
   let n = 0;
-  for (const id of used) {
-    const part = media.get(id);
-    if (part === undefined || stored.has(part)) continue;
+  for (const part of [...usedParts, ...extraParts]) {
+    // A layout without one of its pictures is no news of the import.
+    const layoutOnly = extraParts.has(part);
+    const warn = (msg: string) => {
+      if (!layoutOnly) core.warn('picture', msg);
+    };
     if (!zip.has(part)) {
-      core.warn('picture', `a picture is missing from the deck (${logSafe(part)})`);
+      warn(`a picture is missing from the deck (${logSafe(part)})`);
       continue;
     }
     const declared = zip.declared(part);
     if (declared > L.pictureBytes || total + declared > L.picturesTotalBytes) {
-      core.warn('picture', `${logSafe(part)} is past what the browser import reads: not imported`);
+      warn(`${logSafe(part)} is past what the browser import reads: not imported`);
       continue;
     }
+    if (layoutOnly && (extraBytes += declared) > L.layoutPictureBytes) break;
     let bytes: Uint8Array;
     try {
       bytes = await zip.read(part, L.pictureBytes);
     } catch {
-      core.warn('picture', `a picture could not be read (${logSafe(part)})`);
+      warn(`a picture could not be read (${logSafe(part)})`);
       continue;
     }
     total += bytes.length;
     const header = pictureHeader(bytes, { complete: true });
     if (!header || header.format === 'other') {
-      core.warn('picture', `a picture could not be imported: ${logSafe(part)} is not a picture ordo reads`);
+      warn(`a picture could not be imported: ${logSafe(part)} is not a picture ordo reads`);
       continue;
     }
     // 0.16.0 N6: an SVG (a blip without a raster) is stored as it is, as the hub stores it (`SVG_BLIP_ON`).
     const svg = SVG_BLIP_ON && header.format === 'svg';
     if (svg && bytes.length > SVG_SCREEN_MAX_BYTES) {
-      core.warn('picture', `${logSafe(part)} is an SVG over ${SVG_SCREEN_MAX_BYTES / MiB} MB: not imported`);
+      warn(`${logSafe(part)} is an SVG over ${SVG_SCREEN_MAX_BYTES / MiB} MB: not imported`);
       continue;
     }
     const key = `${MEDIA_PREFIX}${n++}`;
@@ -801,6 +850,7 @@ export async function assemblePptxScene(
   if (p.backgroundMediaId) bg.add(p.backgroundMediaId);
   for (const sec of p.sections)
     for (const sl of sec.slides) if (sl.backgroundMediaId) bg.add(sl.backgroundMediaId);
+  for (const l of p.meta.layouts ?? []) if (l.slide.backgroundMediaId) bg.add(l.slide.backgroundMediaId);
   for (const pic of pictures.values()) if (bg.has(pic.key)) pic.isBackground = true;
   const slides = p.sections.flatMap((s) => s.slides);
   const classes = slides.map((sl) => sl.pptx?.class ?? 'native');

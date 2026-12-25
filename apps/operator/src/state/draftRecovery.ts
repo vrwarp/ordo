@@ -1,12 +1,25 @@
+import { ApiFailure, api } from '@ordo/client';
 import type { Playlist, Presentation, Theme } from '@ordo/domain';
 import { choiceDialog } from '../components/Confirm.tsx';
+import { accessTo, hasOwners, mayEdit } from '../lib/access.ts';
 import { same } from '../lib/jsonEqual.ts';
-import { type JournalEntry, journalClearAll, journalReadAll, journalRemove } from './draftJournal.ts';
+import {
+  type JournalEntry,
+  journalDrop,
+  journalLeftBehind,
+  journalReadAll,
+  ownKey,
+  type StoredDraft,
+} from './draftJournal.ts';
 import { useLibrary } from './library.ts';
 import { restorePlaylistDraftFromJournal } from './playlistOutbox.ts';
+import { thisApp } from './session.ts';
 import { PAGE_LABELS, restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
 import { restoreThemeDraftFromJournal } from './themeDrafts.ts';
-import { toast } from './toasts.ts';
+import { errorText, toast } from './toasts.ts';
+import { useUnsaved } from './unsaved.ts';
+
+export { mayPromptRecovery, type RecoveryGate } from './recoveryGate.ts';
 
 let checkedThisLoad = false;
 
@@ -37,7 +50,7 @@ function playlistContent(p: Playlist) {
   return rest;
 }
 
-function describeEntry(entry: JournalEntry): string {
+export function describeEntry(entry: JournalEntry): string {
   switch (entry.kind) {
     case 'presentation':
       return `Presentation: ${entry.draft.title || 'Untitled presentation'}`;
@@ -50,39 +63,86 @@ function describeEntry(entry: JournalEntry): string {
   }
 }
 
-/** What the page knows when it decides whether "Restore unsaved drafts?" may open (`mayPromptRecovery`). */
-export type RecoveryGate = {
-  /** The library has loaded. */
-  loaded: boolean;
-  /** The regular layout (the venue PC, a tablet), not a phone's. */
-  regular: boolean;
-  /** A phone or a capped session. */
-  restricted: boolean;
-  signedOut: boolean;
-  /** This device runs services (its core's role is operate): its live keys must never meet a modal dialog. */
-  operate: boolean;
-  liveRunning: boolean;
-  /** This PC is the fallback authority. */
-  fallback: boolean;
-  /** The page has had a live state from the hub since it loaded. */
-  liveKnown: boolean;
-  hubConnected: boolean;
-  /** The page has given the hub its start-up wait (the Shell's 3 s) to answer. */
-  waited: boolean;
-};
+/**
+ * A draft of a deck the library does not have (with accounts): taken away from this person or deleted, `gone`; there
+ * after all (in Booth: one that is not shared with Booth any more, but still theirs or shared with them), `there`; or not
+ * known while the hub does not answer.
+ */
+async function lookedFor(id: string): Promise<'gone' | 'there' | 'unknown'> {
+  try {
+    await api(`/presentations/${encodeURIComponent(id)}`);
+    return 'there';
+  } catch (e) {
+    return e instanceof ApiFailure && e.status === 404 ? 'gone' : 'unknown';
+  }
+}
 
 /**
- * Whether the draft prompt may open now. On a device that runs services it waits until the page knows the live
- * state: after a reload the library can be there before the hub's first live state, and deciding on the empty
- * state the page starts with put the dialog over a running service, where it keeps Right and Escape to itself
- * until it is answered. With the hub unreachable nothing will say more than the page restored itself, so it
- * decides on that once the start-up wait is over.
+ * What earlier page loads left unsaved, looked at against the library; what is on the hub already is forgotten. `asCopies`
+ * (by key): of decks this person may not change any more (design/34 §4.2), they come back as a copy. `unsure`: of a deck
+ * the library does not have while the hub does not answer; left as it is, for another start.
  */
-export function mayPromptRecovery(g: RecoveryGate): boolean {
-  if (!g.loaded || !g.regular || g.restricted || g.signedOut) return false;
-  if (!g.operate) return true;
-  if (g.liveRunning || g.fallback) return false;
-  return g.liveKnown || (g.waited && !g.hubConnected);
+export async function draftsLeft(
+  role: 'operate' | 'edit',
+  more: readonly StoredDraft[] = [],
+): Promise<{ drafts: StoredDraft[]; asCopies: Set<string>; unsure: StoredDraft[] }> {
+  // What is unsaved on this page itself is not from an earlier session: someone may have typed before this was asked.
+  const stored = [...(await journalLeftBehind()), ...more]
+    .filter((d) => !useUnsaved.getState().items[ownKey(d) ?? ''])
+    .sort((a, b) => a.entry.updatedAt - b.entry.updatedAt);
+  const { data: lib, loaded } = useLibrary.getState();
+  // Without a library there is nothing to look at them against (signing out before it came).
+  if (!loaded && stored.length) return { drafts: [], asCopies: new Set(), unsure: stored };
+  const drafts: StoredDraft[] = [];
+  const asCopies = new Set<string>();
+  const unsure: StoredDraft[] = [];
+  for (const item of stored) {
+    const { key, entry } = item;
+    switch (entry.kind) {
+      case 'presentation': {
+        const remote = lib.presentations.find((p) => p.id === entry.id);
+        if (!remote && hasOwners(lib)) {
+          const found = await lookedFor(entry.id);
+          if (found === 'gone') asCopies.add(key);
+          (found === 'unknown' ? unsure : drafts).push(item);
+        } else if (!remote || same(presContent(entry.draft), presContent(remote))) {
+          journalDrop(item);
+        } else {
+          if (!mayEdit(accessTo(lib, 'presentations', entry.id))) asCopies.add(key);
+          drafts.push(item);
+        }
+        break;
+      }
+      case 'theme': {
+        const remote = lib.themes.find((t) => t.id === entry.id);
+        if (!remote || same(themeContent(entry.draft), themeContent(remote))) {
+          journalDrop(item);
+        } else {
+          drafts.push(item);
+        }
+        break;
+      }
+      case 'settings': {
+        if (role !== 'operate' || same(entry.draft, lib.settings[entry.key])) {
+          journalDrop(item);
+        } else {
+          drafts.push(item);
+        }
+        break;
+      }
+      case 'playlist': {
+        const remote = lib.playlists.find((p) => p.id === entry.id);
+        if (!remote || same(playlistContent(entry.draft), playlistContent(remote))) {
+          journalDrop(item);
+        } else {
+          drafts.push(item);
+        }
+        break;
+      }
+    }
+  }
+
+  return { drafts, asCopies, unsure };
 }
 
 /**
@@ -99,53 +159,7 @@ export async function checkStartupDraftRecovery(
   if (checkedThisLoad) return;
   checkedThisLoad = true;
 
-  const stored = await journalReadAll();
-  if (stored.length === 0) return;
-
-  const lib = useLibrary.getState().data;
-  const recoverable: { key: string; entry: JournalEntry }[] = [];
-
-  for (const item of stored) {
-    const { key, entry } = item;
-    switch (entry.kind) {
-      case 'presentation': {
-        const remote = lib.presentations.find((p) => p.id === entry.id);
-        if (!remote || same(presContent(entry.draft), presContent(remote))) {
-          journalRemove(key);
-        } else {
-          recoverable.push(item);
-        }
-        break;
-      }
-      case 'theme': {
-        const remote = lib.themes.find((t) => t.id === entry.id);
-        if (!remote || same(themeContent(entry.draft), themeContent(remote))) {
-          journalRemove(key);
-        } else {
-          recoverable.push(item);
-        }
-        break;
-      }
-      case 'settings': {
-        if (role !== 'operate' || same(entry.draft, lib.settings[entry.key])) {
-          journalRemove(key);
-        } else {
-          recoverable.push(item);
-        }
-        break;
-      }
-      case 'playlist': {
-        const remote = lib.playlists.find((p) => p.id === entry.id);
-        if (!remote || same(playlistContent(entry.draft), playlistContent(remote))) {
-          journalRemove(key);
-        } else {
-          recoverable.push(item);
-        }
-        break;
-      }
-    }
-  }
-
+  const { drafts: recoverable, asCopies } = await draftsLeft(role);
   if (recoverable.length === 0) return;
   if (!stillClear()) {
     checkedThisLoad = false;
@@ -154,7 +168,11 @@ export async function checkStartupDraftRecovery(
 
   const choice = await choiceDialog<'restore' | 'discard'>({
     title: 'Restore unsaved drafts?',
-    text: `Unsaved changes from an earlier session were found:\n${recoverable.map((r) => `• ${describeEntry(r.entry)}`).join('\n')}`,
+    text: `Unsaved changes from an earlier session were found:\n${recoverable
+      .map((r) => `• ${describeEntry(r.entry)}${asCopies.has(r.key) ? ' (*)' : ''}`)
+      .join(
+        '\n',
+      )}${asCopies.size ? '\n(*) You cannot change this deck any more. Your version is saved as a copy.' : ''}`,
     choices: [
       { value: 'discard', label: 'Discard all', tone: 'danger' },
       { value: 'restore', label: 'Restore', tone: 'primary', autoFocus: true },
@@ -162,39 +180,107 @@ export async function checkStartupDraftRecovery(
   });
 
   if (choice === 'discard') {
-    await journalClearAll();
+    for (const r of recoverable) journalDrop(r);
     toast('Discarded unsaved drafts.', 'ok');
     return;
   }
 
-  const hasPres = recoverable.some((r) => r.entry.kind === 'presentation');
-  const editorMod = hasPres ? await import('../views/editor/editorStore.ts') : undefined;
+  await restoreDrafts(recoverable);
+}
 
-  for (const { entry } of recoverable) {
-    switch (entry.kind) {
-      case 'presentation':
-        editorMod?.restorePresentationDraftFromJournal(
+/**
+ * Puts drafts back: into the page they are edited on, unsaved, or into a copy where the deck cannot be changed by this
+ * person. Looked at again now, since the question may have stood open while a deck was taken away. What could not be
+ * restored stays in the journal; answers its label.
+ */
+export async function restoreDrafts(items: readonly StoredDraft[]): Promise<string | undefined> {
+  const hasPres = items.some((r) => r.entry.kind === 'presentation');
+  const editorMod = hasPres ? await import('../views/editor/editorStore.ts') : undefined;
+  // In Decks what comes back is saved at once, from whatever page this is (decks/unsavedDecks.ts).
+  if (hasPres && thisApp() === 'decks') (await import('../views/editor/useDeckEditing.ts')).savesItself();
+
+  // Another tab may have asked the same, and somebody answered there.
+  const stillThere = await journalReadAll();
+  const taken = (d: StoredDraft) =>
+    !stillThere.some((x) => x.entry.page === d.entry.page && x.entry.updatedAt === d.entry.updatedAt);
+
+  let failed: string | undefined;
+  const not = (entry: JournalEntry, words: string) => {
+    failed ??= describeEntry(entry);
+    toast(words, 'warn', 12_000);
+  };
+  let restored = 0;
+  for (const item of items) {
+    const { entry } = item;
+    if (taken(item)) continue;
+    if (entry.kind === 'presentation') {
+      const { title } = entry.draft;
+      const had = useLibrary.getState().data.presentations.some((p) => p.id === entry.id);
+      const found = had ? 'there' : await lookedFor(entry.id);
+      if (found === 'unknown') {
+        not(
+          entry,
+          `“${title}” could not be restored now. The draft is kept, and offered again at the next start.`,
+        );
+        continue;
+      }
+      const lib = useLibrary.getState().data;
+      const here = lib.presentations.some((p) => p.id === entry.id);
+      if (found === 'gone' || (here && !mayEdit(accessTo(lib, 'presentations', entry.id)))) {
+        const { keptWords, saveAsCopy } = await import('../views/editor/deckCopy.ts');
+        try {
+          const kept = await saveAsCopy(entry.draft);
+          journalDrop(item);
+          toast(keptWords(kept.saved.title, kept.left), kept.left ? 'warn' : 'ok', 10_000);
+        } catch (e) {
+          // The draft stays in the journal: the next start offers it again.
+          not(entry, `“${title}” could not be saved as a copy yet: ${errorText(e)}`);
+        }
+        continue;
+      }
+      if (
+        !editorMod?.restorePresentationDraftFromJournal(
           entry.id,
           entry.base,
           entry.draft,
           entry.slideId,
           entry.ui,
+          entry.sent,
+        )
+      ) {
+        not(
+          entry,
+          `“${title}” was changed on this page too, so the older draft is not put into it. It is kept, and offered again at the next start.`,
         );
-        break;
-      case 'theme':
+        continue;
+      }
+    } else {
+      const { data } = useLibrary.getState();
+      if (
+        (entry.kind === 'theme' && !data.themes.some((t) => t.id === entry.id)) ||
+        (entry.kind === 'playlist' && !data.playlists.some((p) => p.id === entry.id))
+      ) {
+        // Nothing to put it into, as at the start.
+        journalDrop(item);
+        toast(
+          `${describeEntry(entry)} was deleted meanwhile, so there is nothing to restore.`,
+          'warn',
+          12_000,
+        );
+        continue;
+      }
+      if (entry.kind === 'theme')
         restoreThemeDraftFromJournal(entry.id, entry.base, entry.draft, entry.editing);
-        break;
-      case 'settings':
+      else if (entry.kind === 'settings')
         restoreSettingsDraftFromJournal(entry.key, entry.base, entry.draft, entry.page);
-        break;
-      case 'playlist':
-        restorePlaylistDraftFromJournal(entry.id, entry.baseRev, entry.draft);
-        break;
+      else restorePlaylistDraftFromJournal(entry.id, entry.baseRev, entry.draft, entry.base, entry.sent);
     }
+    restored++;
+    // It is this page's own draft now.
+    journalDrop(item);
   }
 
-  toast(
-    recoverable.length === 1 ? 'Restored 1 unsaved draft.' : `Restored ${recoverable.length} unsaved drafts.`,
-    'ok',
-  );
+  if (restored)
+    toast(restored === 1 ? 'Restored 1 unsaved draft.' : `Restored ${restored} unsaved drafts.`, 'ok');
+  return failed;
 }

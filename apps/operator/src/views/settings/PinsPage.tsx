@@ -1,8 +1,13 @@
 import { api } from '@ordo/client';
 import { useState } from 'react';
+import { confirmDialog } from '../../components/Confirm.tsx';
 import { Check, SegmentedControl } from '../../components/fields.tsx';
+import { PageHost } from '../../components/PageHost.tsx';
+import { serviceRuns } from '../../lib/venueLive.ts';
 import { useLibrary } from '../../state/library.ts';
+import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import { BOOTH_PIN } from './peopleChunk.ts';
 
 /** What the Phones switch says it does (design/28 §9, owner question 5: off by default). */
 export const PHONES_HELP =
@@ -19,6 +24,26 @@ const SIGNED_OUT = {
 type Which = keyof typeof SIGNED_OUT;
 export const pinChangedText = (which: Which): string =>
   `${which === 'operatePin' ? 'Operate' : 'Edit'} PIN changed. ${SIGNED_OUT[which]}`;
+
+/** The same with accounts on, where the operate PIN is called the booth PIN (design/34 §5). */
+const SIGNED_OUT_ACCOUNTS: Record<Which, string> = {
+  operatePin: 'Computers and phones that were opened with it are signed out.',
+  editPin:
+    'Whoever signed in with it and every phone opened with a PIN are signed out, and links to decks made with a PIN end.',
+};
+export const pinChangedAccounts = (which: Which): string =>
+  `${which === 'operatePin' ? 'Booth' : 'Edit'} PIN changed. ${SIGNED_OUT_ACCOUNTS[which]}`;
+
+/** With accounts the booth PIN opens the booth computer, which asks for the new one within a minute, also in a service. */
+export async function mayChangeNow(which: 'operatePin' | 'editPin'): Promise<boolean> {
+  if (which !== 'operatePin' || !(await serviceRuns())) return true;
+  return confirmDialog(
+    'A service is running',
+    'The booth computer will ask for the new PIN at once, and nobody can run the service there until it is typed. The screens go on as they are.',
+    'Change PIN',
+    true,
+  );
+}
 
 /** The switch as drawn: the hub's value, or the one being saved. */
 export function PhonesSwitch(props: { enabled: boolean; saving?: boolean; onChange: (v: boolean) => void }) {
@@ -62,7 +87,17 @@ export function PhonesSection() {
   );
 }
 
+/** What each PIN is for once people have accounts. */
+const PIN_IS_FOR = {
+  operatePin: 'Opens Booth to run services, without an account.',
+  editPin:
+    'Still lets someone without an account prepare songs, media and playlists, from anywhere. When everyone who helps has an account, change it and tell nobody.',
+};
+
+const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+
 export function PinsPage() {
+  const accounts = useSession((s) => !!s.me?.accounts);
   const [which, setWhich] = useState<Which>('operatePin');
   const [a, setA] = useState('');
   const [b, setB] = useState('');
@@ -75,8 +110,9 @@ export function PinsPage() {
   const submit = async () => {
     setBusy(true);
     try {
+      if (accounts && !(await mayChangeNow(which))) return;
       await api('/auth/pins', { method: 'PUT', json: { [which]: a } });
-      toast(pinChangedText(which), 'ok', 8000);
+      toast((accounts ? pinChangedAccounts : pinChangedText)(which), 'ok', 8000);
       setA('');
       setB('');
     } catch (e) {
@@ -92,7 +128,7 @@ export function PinsPage() {
         ariaLabel="Which PIN"
         value={which}
         options={[
-          { value: 'operatePin', label: 'Operate PIN' },
+          { value: 'operatePin', label: accounts ? 'Booth PIN' : 'Operate PIN' },
           { value: 'editPin', label: 'Edit PIN' },
         ]}
         onChange={(next) => {
@@ -101,6 +137,7 @@ export function PinsPage() {
           setB('');
         }}
       />
+      {accounts && <span className="muted small">{PIN_IS_FOR[which]}</span>}
       <input
         type="password"
         inputMode="numeric"
@@ -118,11 +155,14 @@ export function PinsPage() {
         onChange={(e) => setB(e.target.value.replace(/\D/g, ''))}
       />
       <span className="muted small" role="status">
-        {a && problem ? problem : `When it changes: ${SIGNED_OUT[which].toLowerCase()}`}
+        {a && problem
+          ? problem
+          : `When it changes: ${lowerFirst((accounts ? SIGNED_OUT_ACCOUNTS : SIGNED_OUT)[which])}`}
       </span>
       <button type="button" className="primary" disabled={!!problem || busy} onClick={() => void submit()}>
-        Change {which === 'operatePin' ? 'operate' : 'edit'} PIN
+        Change {which === 'editPin' ? 'edit' : accounts ? 'booth' : 'operate'} PIN
       </button>
+      {accounts && <PageHost name="booth-pin" chunk={BOOTH_PIN} props={{}} />}
       <PhonesSection />
     </div>
   );

@@ -13,6 +13,7 @@ import {
   startInlineEditing,
   useEditor,
 } from './editorStore.ts';
+import { useClosed } from './useDeckEditing.ts';
 import { type FindOptions, findText, type TextMatch } from './ops/slides.ts';
 import { scriptTarget } from './songScript.ts';
 
@@ -175,6 +176,8 @@ export type FindReplaceViewProps = {
   /** Where the card looks, when the view beside it could say otherwise. */
   scope?: string;
   readOnly: boolean;
+  /** The deck is only looked at: there is nothing to replace with. */
+  findOnly?: boolean;
   onFind: (v: string) => void;
   onRepl: (v: string) => void;
   onOpts: (o: FindOptions) => void;
@@ -212,7 +215,7 @@ export function FindReplaceView(props: FindReplaceViewProps) {
     >
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <h3 id={titleId} style={{ margin: 0, fontSize: 13 }}>
-          Find and replace
+          {props.findOnly ? 'Find' : 'Find and replace'}
         </h3>
         <div className="row" style={{ gap: 4, alignItems: 'center' }}>
           <button
@@ -278,16 +281,18 @@ export function FindReplaceView(props: FindReplaceViewProps) {
             data-find-input
           />
         </label>
-        <label className="field">
-          <span>Replace with</span>
-          <input
-            value={props.repl}
-            spellCheck={false}
-            disabled={props.readOnly}
-            onChange={(e) => props.onRepl(e.target.value)}
-            data-replace-input
-          />
-        </label>
+        {!props.findOnly && (
+          <label className="field">
+            <span>Replace with</span>
+            <input
+              value={props.repl}
+              spellCheck={false}
+              disabled={props.readOnly}
+              onChange={(e) => props.onRepl(e.target.value)}
+              data-replace-input
+            />
+          </label>
+        )}
 
         <div className="row wrap" style={{ gap: 10, justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="row wrap" style={{ gap: 10 }}>
@@ -308,19 +313,21 @@ export function FindReplaceView(props: FindReplaceViewProps) {
               Whole words
             </label>
           </div>
-          <button
-            type="button"
-            className="primary"
-            disabled={props.readOnly || !props.total}
-            onClick={() => {
-              props.onReplace();
-              // With nothing left to replace this button disables itself and would drop the focus on the page:
-              // keep it in the card, so Escape still closes it and the next search can be typed at once.
-              findRef.current?.focus();
-            }}
-          >
-            Replace all
-          </button>
+          {!props.findOnly && (
+            <button
+              type="button"
+              className="primary"
+              disabled={props.readOnly || !props.total}
+              onClick={() => {
+                props.onReplace();
+                // With nothing left to replace this button disables itself and would drop the focus on the page:
+                // keep it in the card, so Escape still closes it and the next search can be typed at once.
+                findRef.current?.focus();
+              }}
+            >
+              Replace all
+            </button>
+          )}
         </div>
 
         <span id={`${id}-count`} role="status" aria-live="polite" className="small muted" data-find-count>
@@ -376,7 +383,8 @@ export function FindReplaceView(props: FindReplaceViewProps) {
         )}
         {props.total > props.rows.length && (
           <span className="muted small">
-            The first {props.rows.length} are listed; Replace all replaces every match.
+            The first {props.rows.length} are listed
+            {props.findOnly ? '.' : '; Replace all replaces every match.'}
           </span>
         )}
       </div>
@@ -446,6 +454,7 @@ export function FindReplaceDialog({
   onClose: () => void;
 }) {
   const draft = useEditor((s) => s.draft);
+  const closed = useClosed(draft?.id ?? '');
   const { find, repl, opts } = query;
   const [activeIdx, setActiveIdx] = useState(0);
   const [done, setDone] = useState<string>();
@@ -508,6 +517,7 @@ export function FindReplaceDialog({
       done={done}
       scope={view === 'notes' ? 'Looks in the words on the slides, not in the notes.' : undefined}
       readOnly={readOnly}
+      findOnly={!!closed}
       onFind={(v) => edit({ find: v })}
       onRepl={(v) => edit({ repl: v })}
       onOpts={(v) => edit({ opts: v })}

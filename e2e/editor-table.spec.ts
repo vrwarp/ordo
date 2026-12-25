@@ -95,14 +95,23 @@ async function touchDrag(
   steps = 8,
 ): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+  // The finger's own times: a page that is slow to answer does not make a quick swipe a long press.
+  let at = Date.now() / 1000;
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    touchPoints: { x: number; y: number; id: number }[],
+  ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: at });
+  await send('touchStart', [{ ...a, id: 1 }]);
   if (holdMs) await page.waitForTimeout(holdMs);
+  at += holdMs / 1000;
   for (let i = 1; i <= steps; i++) {
-    const p = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 };
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    at += 0.016;
+    await send('touchMove', [
+      { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 },
+    ]);
     await page.waitForTimeout(16);
   }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await send('touchEnd', []);
   await cdp.detach();
 }
 
@@ -783,6 +792,80 @@ test('touch: a long press then a drag on a row handle moves the row; a swipe doe
     // A tap opens the handle's menu.
     await page.touchscreen.tap((await centre(2)).x, (await centre(2)).y);
     await expect(page.getByRole('menuitem', { name: 'Insert below' })).toBeVisible();
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
+ * A quick tap whose lift reaches the page after the long press's timer (a page busy right after the press: the first
+ * table of a cold start) is still a tap by its own times: it opens no menu, and the next tap selects the cell. The
+ * menu it opened took that tap ("a table's cell tools are 44 px touch targets", one CI run in 30).
+ */
+test('touch: a quick tap on a table handled late opens no menu; the next tap selects the cell', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1194, height: 834 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Late lift');
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const leader = await canvasPoint(page, 1290, 195);
+    const cdp = await context.newCDPSession(page);
+    const at = Date.now() / 1000;
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ ...leader, id: 1 }],
+      timestamp: at,
+    });
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(800); // past LONG_PRESS_MENU_MS (500)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: at + 0.004 });
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(2);
+    await expect(page.locator(TABLE_TOOLS).getByLabel('Cell text')).toBeVisible();
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
+ * After a long press on the canvas the next tap, however soon, is its own press: its click is not taken for the long
+ * press's. Before, a tap within 400 ms of the menu's opening closed the menu and did nothing (e2e/ipad/group.spec.ts,
+ * 'Select the group' right after a long press, failed 13 of 70 tries in CI).
+ */
+test('touch: a tap on a panel button right after a long press on the canvas presses it', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1194, height: 834 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Tap after a hold');
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const leader = await canvasPoint(page, 1290, 195);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    const slideTab = page.getByRole('button', { name: 'Slide', exact: true });
+    const b = (await slideTab.boundingBox())!;
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...leader, id: 1 }] });
+    await expect(page.getByRole('menu')).toBeVisible();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(slideTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('menu')).toHaveCount(0);
   } finally {
     await context.close();
     hub.kill();

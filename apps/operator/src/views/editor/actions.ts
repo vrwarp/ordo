@@ -24,6 +24,9 @@ import {
   slideContent,
   type TextOverflow,
   withTextOverflow,
+  type DeckLayout,
+  isPictureFrame,
+  type ShapeObject,
 } from '@ordo/domain';
 import {
   change,
@@ -91,6 +94,7 @@ import {
   reorderObjects,
   replaceBackground,
   replaceBackgroundOf,
+  fillFrame,
   replacePicture,
   resizeColDivider,
   resizeRange,
@@ -127,7 +131,8 @@ import {
 import { groupObjects, selectAllIds } from './ops/group.ts';
 import { TABLE_TAB_ROW_ON } from './editorTools018.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
-import { addObject, getSlide, markOverride, updateSlide, type ZOrder } from './ops.ts';
+import { addObject, getSlide, markOverride, updateObject, updateSlide, type ZOrder } from './ops.ts';
+import { layoutsOf, openLayout } from './ops/layouts.ts';
 import { deleteSlides, KEEP_ONE_SLIDE, pickedWith, useSlidePicks } from './slidePicks.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
 import { type AlignTo, alignedBox, movedBy, placeObjects, placementArea } from './placement.ts';
@@ -909,6 +914,7 @@ let lastObjectClip: {
 } | null = null;
 let lastSlideClip: {
   slides: Slide[];
+  layouts: DeckLayout[];
   sourcePresentationId?: string;
   plain: string;
   html: string;
@@ -1574,9 +1580,11 @@ export function copySlideSelection(clipboardData?: DataTransfer | null, slideId?
   const of = new Set(id ? pickedWith(id) : []);
   const slides = st.draft?.sections.flatMap((s) => s.slides).filter((s) => of.has(s.id)) ?? [];
   if (!slides.length || !st.draft) return false;
-  const { html, text } = serializeSlidesToHtml(slides, st.draft.id);
+  const layouts = layoutsOf(st.draft, slides);
+  const { html, text } = serializeSlidesToHtml(slides, st.draft.id, layouts);
   const clip = {
     slides: structuredClone(slides) as Slide[],
+    layouts,
     sourcePresentationId: st.draft.id,
     plain: text,
     html,
@@ -1624,7 +1632,11 @@ export function cutSlideSelection(clipboardData?: DataTransfer | null, slideId?:
 }
 
 /** Paste `slides` into the open presentation after `afterSlideId`, selecting the first pasted slide. */
-export function pasteCopiedSlides(slides?: readonly Slide[], afterSlideId?: string): string[] {
+export function pasteCopiedSlides(
+  slides?: readonly Slide[],
+  afterSlideId?: string,
+  layouts: readonly DeckLayout[] = slides ? [] : (lastSlideClip?.layouts ?? []),
+): string[] {
   const st = useEditor.getState();
   if (!st.draft) return [];
   const srcSlides = slides ?? lastSlideClip?.slides;
@@ -1633,7 +1645,7 @@ export function pasteCopiedSlides(slides?: readonly Slide[], afterSlideId?: stri
   let ids: string[] = [];
   let full = false;
   change((p) => {
-    const r = pasteSlides(p, targetAfter, srcSlides);
+    const r = pasteSlides(p, targetAfter, srcSlides, layouts);
     ids = r.ids;
     full = !!r.full;
     return r.p;
@@ -1670,7 +1682,7 @@ export function tryPasteSlidesFromClipboard(
             toast('The pasted slides could not be read: nothing was added.', 'warn', 8000);
             return [];
           }
-          return pasteCopiedSlides(clean.slides, afterSlideId);
+          return pasteCopiedSlides(clean.slides, afterSlideId, clean.layouts);
         },
         () => {
           toast('The pasted slides could not be read: nothing was added.', 'warn', 8000);
@@ -1687,7 +1699,7 @@ export function tryPasteSlidesFromClipboard(
       (plain === lastSlideClip.plain && !html) ||
       (!lastSlideClip.wroteSystem && !lastSlideClip.externalPossible));
   if (canUseMemory && lastSlideClip) {
-    return Promise.resolve(pasteCopiedSlides(lastSlideClip.slides, afterSlideId));
+    return Promise.resolve(pasteCopiedSlides(undefined, afterSlideId));
   }
   return null;
 }
@@ -1775,8 +1787,30 @@ export function flipPicture(objectId: string, flip: PictureFlip): void {
   onImage(objectId, (o) => setFlip(o, flip));
 }
 
+/**
+ * Puts a picture in an empty picture place of a slide: the selected one, else the topmost one `fits` allows. False when
+ * there is none, and the picture is then added on its own.
+ */
+export function fillPictureFrame(
+  slideId: string,
+  media: PictureSize,
+  fits: (o: ShapeObject) => boolean = () => true,
+): boolean {
+  const s = useEditor.getState();
+  const slide = s.draft && getSlide(s.draft, slideId);
+  if (!slide || s.liveLocked || openLayout(s.draft, slideId)) return false;
+  const free = slide.objects.filter(isPictureFrame).filter((o) => !o.locked && fits(o));
+  const frame = free.find((o) => s.objectIds.includes(o.id)) ?? free.at(-1);
+  if (!frame) return false;
+  change((p) => updateObject(p, slideId, frame.id, (o) => (isPictureFrame(o) ? fillFrame(o, media) : o)));
+  if (s.slideId === slideId) selectObject(frame.id);
+  return true;
+}
+
 /** 'Replace' a picture (aspect-preserving re-crop). */
 export function replacePictureWith(objectId: string, media: PictureSize): void {
+  const s = useEditor.getState();
+  if (s.slideId && fillPictureFrame(s.slideId, media, (o) => o.id === objectId)) return;
   onImage(objectId, (o) => replacePicture(o, media));
 }
 

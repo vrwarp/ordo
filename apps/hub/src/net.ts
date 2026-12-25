@@ -93,8 +93,41 @@ export function isPrivateAddress(ip: string): boolean {
   if (isIPv6(a)) return LAN_V6.some((c) => ipInCidr(a, c));
   return false;
 }
+/**
+ * Whom an address is counted as: itself, but a public IPv6 address as its /64, for whoever has one address there has them
+ * all. A private one stays itself: on the LAN everyone may share a /64. `bits`: 56 where it matters that a home or a
+ * rented server often has a whole /56, hundreds of /64s.
+ */
+export function networkOf(ip: string, bits: 56 | 64 = 64): string {
+  const a = normaliseIp(ip.trim());
+  if (!isIPv6(a) || isPrivateAddress(a)) return a;
+  const host = 64n - BigInt(bits);
+  const net = ((v6ToBig(a) >> 64n) >> host) << host;
+  return `${[48n, 32n, 16n, 0n].map((s) => ((net >> s) & 0xffffn).toString(16)).join(':')}::/${bits}`;
+}
 const LAN_V4 = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16'];
 const LAN_V6 = ['::1/128', 'fc00::/7', 'fe80::/10'];
+
+/**
+ * Is a visit from the church's own network (design/34 §5)? `client` is the address the hub worked out through its trusted
+ * proxies (`req.ip`, `clientIp`), never a header's. An address of a trusted proxy itself is no: the request then said
+ * nothing of who is behind it, and everyone from outside would look the same.
+ */
+export function fromChurchNetwork(client: string, trustedProxies: string[]): boolean {
+  return isPrivateAddress(client) && !ipInAny(normaliseIp(client.trim()), trustedProxies);
+}
+
+/** The role host each app is served on, under the venue's domain. */
+export const ROLE_HOST = { booth: 'op', decks: 'decks' } as const;
+/**
+ * The address Google sends a person back to, for the app they started from: built from ORDO_DOMAIN and never from the
+ * request (design/34 §2). It has to be registered with Google letter for letter, so Settings shows it for copying.
+ */
+export function googleReturnAddress(cfg: { domain: string; port: number }, app: 'booth' | 'decks'): string {
+  const host = `${ROLE_HOST[app]}.${cfg.domain}`;
+  const origin = cfg.domain === 'localhost' ? `http://${host}:${cfg.port}` : `https://${host}`;
+  return `${origin}/api/v1/auth/google/callback`;
+}
 
 /** Hostname of a Host header value: lower-cased, port and IPv6 brackets removed. */
 export function hostnameOf(host: string): string {

@@ -71,7 +71,6 @@ const NOT_PIXELS: Record<string, string> = {
   'motion/library/shared.ts': MOTION,
   'motion/library/symbols.ts': MOTION,
   'motion/lights.ts': MOTION,
-  'motion/oklab.ts': MOTION,
   'motion/palettes.ts': MOTION,
   'motion/program.ts': MOTION,
   'motion/scenes.ts': MOTION,
@@ -629,7 +628,9 @@ const RECORDED = {
   // never drawn. Every slide stored before draws the same pixels.
   // Generated backgrounds (design/32, ADR 0023; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
   // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
-  digest: 'ef16ed7534b32db5155ca16cdf7f2a2955a422f8c7e0509af90cec4f071e15b5',
+  // Bible verses in boxes (design/33; same pixels, PRERENDER_VERSION unchanged): text2d.ts's lower third takes a verse's
+  // words from its box (`scriptureOf`) where the slide says so. A picture holds a slide's objects, never a lower third.
+  digest: 'd219a2e813908c81f1f7ba098f6775a29112895cfd283b7e5514dbe4bcabfb4f',
 };
 
 /** The source without comments and layout. */

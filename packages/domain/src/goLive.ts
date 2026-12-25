@@ -78,7 +78,20 @@ export type GoLiveInputs = {
    * The goLive carries it as a `degraded` entry (cueIndex -1) so the operator sees it.
    */
   cachedCopy?: string;
+  /**
+   * Rows of the playlist whose deck this service goes without, on a hub with accounts (design/34 §4.4): not shared with
+   * Booth, or gone from the library. The hub took them out of `playlist` already; each is a `degraded` line that names the
+   * row and never the deck. `not_here`: the operator PC went live by itself, and cannot tell which of the two it is.
+   */
+  leftOut?: readonly { itemId: string; why: keyof typeof LEFT_OUT_REASON }[];
 };
+
+/** The `degraded` reasons of the rows a service goes without (`GoLiveInputs.leftOut`). */
+export const LEFT_OUT_REASON = {
+  not_shared: 'Not shared with Booth, so left out of this service',
+  gone: 'No longer in the library, so left out of this service',
+  not_here: 'Not shared with Booth, or deleted, so left out of this service',
+} as const;
 
 export type Degraded = NonNullable<ResolvedPlaylist['degraded']>[number];
 
@@ -93,7 +106,7 @@ export type PrerenderRow = {
 };
 
 /** A playlist entry whose content failed validation and was replaced (before cue indices are known). */
-export type GoLiveProblem = { presentationId?: string; slideId?: string; reason: string };
+export type GoLiveProblem = { presentationId?: string; slideId?: string; itemId?: string; reason: string };
 
 /** At most this many degraded entries are carried in a resolved playlist. */
 export const DEGRADED_MAX = 200;
@@ -255,6 +268,7 @@ export function degradedEntries(resolved: ResolvedPlaylist, problems: GoLiveProb
       reason: p.reason,
       ...(p.presentationId ? { presentationId: p.presentationId } : {}),
       ...(p.slideId ? { slideId: p.slideId } : {}),
+      ...(p.itemId ? { itemId: p.itemId } : {}),
     };
     if (!hits.length) out.push({ cueIndex: -1, ...base });
     // A damaged presentation is reported once, at its first cue; a bad slide at every cue showing it.
@@ -345,6 +359,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     problems.unshift({ reason: inputs.cachedCopy.slice(0, 500) });
     opts.warn?.('goLive from a cached copy of the playlist', { playlistId, takenAt: inputs.takenAt });
   }
+  for (const x of inputs.leftOut ?? []) problems.push({ itemId: x.itemId, reason: LEFT_OUT_REASON[x.why] });
   const presentations: Record<string, Presentation> = {};
   for (const [i, item] of playlist.items.entries()) {
     if (item.kind !== 'presentation' || presentations[item.presentationId]) continue;

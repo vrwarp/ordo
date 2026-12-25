@@ -1,5 +1,5 @@
 import type { Font, Media, Playlist, Presentation, Theme } from '@ordo/domain';
-import type { Folder, Job, LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
+import type { AccessMap, Folder, Job, LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
 
 export type LibraryData = {
   seq: number;
@@ -11,6 +11,17 @@ export type LibraryData = {
   folders: Folder[];
   settings: Settings;
   jobs: Record<string, Job>;
+  /** What each deck, folder and media item is to whoever is signed in (design/34); absent without accounts. */
+  access?: AccessMap;
+};
+
+/** The kinds of items that have an owner and shares. */
+export type AccessKind = keyof AccessMap;
+export const ACCESS_KINDS: readonly AccessKind[] = ['presentations', 'folders', 'media'];
+const KIND_OF: Partial<Record<LibraryDelta['changes'][number]['kind'], AccessKind>> = {
+  presentation: 'presentations',
+  folder: 'folders',
+  media: 'media',
 };
 
 export function fromSnapshot(s: LibrarySnapshot): LibraryData {
@@ -24,6 +35,7 @@ export function fromSnapshot(s: LibrarySnapshot): LibraryData {
     folders: s.folders,
     settings: s.settings,
     jobs: {},
+    ...(s.access ? { access: s.access } : {}),
   };
 }
 
@@ -64,7 +76,20 @@ export function applyLibraryDelta(
 ): { data: LibraryData; refetchSettings: boolean } {
   let out = d;
   let refetchSettings = false;
+  // Copied once however many changes a message brings, and only when one of them says something about access.
+  let access: AccessMap | undefined;
   for (const c of changes) {
+    const of = out.access && KIND_OF[c.kind];
+    if (of && (c.deleted ? c.id in out.access![of] : c.access !== undefined)) {
+      access ??= {
+        presentations: { ...out.access!.presentations },
+        folders: { ...out.access!.folders },
+        media: { ...out.access!.media },
+      };
+      if (c.deleted) delete access[of][c.id];
+      else access[of][c.id] = c.access!;
+      out = { ...out, access };
+    }
     switch (c.kind) {
       case 'presentation':
         out = {

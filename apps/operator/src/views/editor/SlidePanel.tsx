@@ -1,5 +1,5 @@
 import { api } from '@ordo/client';
-import { type Presentation, SONG_TOOLS_ON, type Slide, strapText } from '@ordo/domain';
+import { type Presentation, SONG_TOOLS_ON, type Slide, strapText, scriptureOf } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -9,6 +9,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { SlideBackgroundSection } from './BackgroundReplace.tsx';
 import { change, replaceBase, save, useEditor } from './editorStore.ts';
 import { SlideSoundPanel } from './MediaPanels.tsx';
+import { NoteLinks } from '../../components/NoteText.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import {
   MidiTriggerPicker,
@@ -87,9 +88,8 @@ export function SlidePanel({
   const set = (fn: (s: Slide) => Slide, key?: string) =>
     !readOnly && change((q) => updateSlide(q, slide.id, fn), key);
   const texts = slide.objects.filter((o) => o.type === 'text');
-  const defaultStrap = slide.scripture
-    ? `${slide.scripture.ref.book} ${slide.scripture.ref.chapter}:${slide.scripture.ref.verseFrom}${slide.scripture.ref.verseTo ? `-${slide.scripture.ref.verseTo}` : ''}\n${slide.scripture.text}`
-    : strapText(slide);
+  const scripture = scriptureOf(slide);
+  const defaultStrap = scripture ? `${scripture.ref}\n${scripture.text}` : strapText(slide);
   const strapShown =
     editingStrapFor === slide.id ||
     (slide.bottomThirdText !== undefined
@@ -260,6 +260,7 @@ export function SlidePanel({
 
 /** The slide's speaker notes with their emphasis buttons, where there is no Speaker Notes dock (touch). */
 function SlideNotesField({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
+  const { decks } = useAppMode();
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const setNotes = (notes: string, discrete = false) => {
     if (!readOnly) setSlideNotes(slide.id, notes, discrete);
@@ -289,12 +290,14 @@ function SlideNotesField({ slide, readOnly }: { slide: Slide; readOnly: boolean 
               el: notesRef.current,
               notes: slide.notes ?? '',
               readOnly,
+              links: decks,
               commit: setNotes,
             })
           }
           onChange={(e) => setNotes(e.target.value)}
         />
       </div>
+      {decks && <NoteLinks notes={slide.notes ?? ''} />}
     </div>
   );
 }

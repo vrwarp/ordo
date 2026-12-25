@@ -3,7 +3,14 @@ import { OutputHost } from './host.ts';
 import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
 import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
-import { installShowBar, installShowLinks, showKeyAction, showWhere, tellOpener } from './show-mode.ts';
+import {
+  closeWithShow,
+  installShowBar,
+  installShowLinks,
+  showKeyAction,
+  showWhere,
+  tellOpener,
+} from './show-mode.ts';
 import './style.css';
 import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
 
@@ -173,6 +180,7 @@ window.addEventListener('pointerdown', (e) => {
 });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
+if (show && outputId) closeWithShow(outputId, q.get('who') ?? '');
 if (show === 'here') installShowBar(() => void goFullscreen());
 if (show === undefined)
   fullScreenPrompt(() => {

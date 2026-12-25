@@ -52,71 +52,6 @@ each other sensible: the plain's sun brings its ground, on which a symbol stands
 floats. _Surprise me_ takes any light and colours and some of the other parts, never all of them, and only blends
 that behave with any picture. Leaving with a change asks first; every step can be undone.
 
-**Finding one** (after 0.18.0). For somebody who does not know what to look for, the _Generated_ tab has _Help me find
-one_: a large moving picture under two lines of a hymn, the five pictures of the set beside it as small stills, and two
-answers, _Less like this_ and _More like this_. After the fifth answer the next five come by themselves, closer to what
-was liked, and a sentence says what a picture has of a liked one. Nothing has to be answered (_Next five_ skips the
-rest), a double click counts as one, and _Back_ takes back the last steps. What was liked stays in a row at the bottom,
-and _See all_ shows all of it large enough to compare, this search apart from earlier ones. The large picture can be
-used at any moment, or opened in the mixer first. A search that was closed goes on where it was left, also after the
-page was loaded again; _Start over_ begins a new one, and so does the finder after a picture was used. `apps/operator`:
-the dialog (`views/editor/BackgroundFinder.tsx`), its rules (`lib/finder.ts`) and the choosing (`lib/explore.ts`), both
-pure, and the drawing (`workers/finder.worker.ts`).
-
-What an answer teaches: a recipe is described by its traits, about 25 of them. They are its option in each layer, the
-family of that option, that there is such a layer at all, how many layers there are, the palette and its group, how
-light, red and yellow the colours are, and how lively it is. The answers of the last 16 sets are fitted by ridge
-regression, and every trait gets a worth. So "more" on one candle helps every fire a little: nobody meets the same of
-107 lights twice by chance. A picture passed over beside one that got an answer counts as a weak answer between the two.
-
-The five of a set:
-
-| Place              | What it is                                                                                                                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| In the first set   | One thing at a time, so that an answer tells what it was about: a light alone, one with a shadow, one with particles, one with a pattern, and a fuller picture; each as unlike the others as a dozen tries allow    |
-| First, up to three | A relative of each picture liked in the last two sets, the newest first. Four parts of five are to stay as they were                                                                                                |
-| Then               | New pictures: _Surprise me_ with its odds multiplied by what was learned, of large parts not shown before, with at most two of shadow, pattern, particles and symbol                                                |
-| The last           | One from outside, so that nobody gets stuck in one corner: a plain surprise that keeps its own odds, of a dozen the one least like all that was shown and without what got "less". What got "more" has no say in it |
-
-No recipe comes twice, nor the same large parts in the same kind of colours. After only "less" the odds of what was in
-those pictures fall, so other things come. The same answers and the same seed bring the same pictures.
-
-What is stored: on the hub nothing, until a picture is used; then it goes the way of every generated background. In the
-browser (`localStorage`) there are two things:
-
-| Key                  | What it is                                                                                                                                                                                                                                                                             |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ordo.finder.search` | The last 60 steps of the search, every recipe once and in the steps its number: 6 KB after 4 sets, 58 KB after 25, twice that with 200 liked ones. Written after every step, but never within the click. If anything in it is broken or not known to this version, a new search begins |
-| `ordo.finder.liked`  | The 200 newest liked recipes, the first 24 with their small stills (4 to 15 KB each); the stills of the others are drawn when _See all_ is opened                                                                                                                                      |
-
-What was liked in earlier searches is shown but does not steer a new one: this Sunday's song is not last Sunday's. With
-two windows the last to write wins. Where the browser stores nothing, both last until the page is closed. Nothing is sent
-anywhere, and it works offline.
-
-The drawing: one worker with one engine draws the large picture and the small stills, so a picture whose still is there
-is shown large at once. Compiling shaders is what could make a live screen on the same computer late, so the engine
-takes small steps (`step` in `engine.ts`): at most four programs at the graphics driver for the picture that is waited
-for, one at a time for the stills, and a short pause after each step. When the graphics
-card goes down, the finder stops until it is opened again, and the picture it went down with is replaced by another: if
-that happens twice in a short time, Chromium leaves every window without WebGL, the screens included. The picture stops
-moving when nothing was pressed for two minutes.
-
-Measured with **simulated people only**, whose taste is a rule; no volunteer has used it yet. The number is the average
-place of the pictures of a set among random ones, in that person's taste: .50 is chance, 1 the best there is. One
-standard error of the average of a row from the second set on is about .01.
-
-| Set                                                        | 1   | 2   | 3   | 4   | 6   | 8   |
-| ---------------------------------------------------------- | --- | --- | --- | --- | --- | --- |
-| Taste in the recipe (308 people)                           | .54 | .62 | .68 | .70 | .74 | .76 |
-| Taste in the drawn picture, its pixels (56 people, 6 sets) | .48 | .58 | .65 | .68 | .70 |     |
-
-Choosing five took 2.4 ms on average, and writing the search after 125 answers with 200 liked ones 1 to 3 ms. The drawing
-was timed in the dialog on a computer **without a graphics card** (software WebGL), from the click to the picture: the
-first after 0.3 to 0.9 s, the next one after an answer mostly within 0.1 s and at most 0.25 s, or up to 0.55 s for somebody
-who answers four times a second. All five stills took 1.3 to 4.4 s. Not measured: the presentation PC and phones, and
-whether the finder really leaves a live screen on the same computer alone. Try that once before it is relied on in a
-service.
-
 **The drawing.** `packages/renderer/src/motion`: the scenes (`scenes.ts`), the options of each layer (`fields`,
 `lights`, `shades`, `shapes`, `dusts`, `blends`, `finishes`, with the larger lists of §12.2 in `library/`), the shader
 of a scene put together from its options (`program.ts`) and the
@@ -124,7 +59,7 @@ WebGL 2 engine (`engine.ts`), which only knows a scene and a time. The operator'
 the tests all use this engine. Quality is the prototype's Medium: layers at a third of the size, the last pass full.
 The haze layers use the cheaper of the prototype's two forms.
 
-**The light** (recipes of version 2, after 0.18.0). In 0.18.0 the whole picture was pressed under a luminance of 0.18
+**The light** (recipes of version 2, after 0.21.0). In 0.18.0 the whole picture was pressed under a luminance of 0.18
 (§7.1), with a darker box behind the words (§7.2): a sun was a grey disc, colours went dull, and a dark oval stood in the
 middle. Now only the place of the words is held down, and light may be bright everywhere else:
 
@@ -185,10 +120,9 @@ for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ord
 the thumbnails again after a change). `options.browser.test.ts` draws every option of the mixer. `look.browser.test.ts` holds the light to its promises: the
 contrast of white words over 40 mixes made by chance, at the place their recipe names, a steady path of the moon, and
 version 1 as it was (`golden/look1.webp`, never to be drawn anew). `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the
-rules above with fakes, `mixer.test.ts` the mixer's, `finder.test.ts` and `explore.test.ts` the finder's, that it goes on
-after a reload and that it learns; `step.browser.test.ts` checks that a picture drawn in small steps is the same picture.
+rules above with fakes, `mixer.test.ts` the mixer's.
 `e2e/generated-backgrounds.spec.ts` goes from the picker to a moving screen and back to a still, on both compositors,
-adjusts a scene, makes a mix and finds one.
+adjusts a scene and makes a mix.
 
 ## 1. Summary
 

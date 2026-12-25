@@ -22,10 +22,15 @@ export const enCompact = {
   'more.version': 'ordo {version}',
   'more.demoAbout': 'About the demo',
   'more.signOut': 'Sign out',
+  'more.signingOut': 'Signing out…',
+  'more.signedInAs': 'Signed in as {name}',
+  'more.account': 'Your account and devices',
   // ---- Library ----
   'library.search': 'Search presentations',
   'library.searchLabel': 'Search presentations: title, lyrics, CCLI, tag',
   'library.locked': 'Live · locked',
+  // Whose deck it is, on a hub with accounts.
+  'library.owner': 'Shared by {name}',
   'library.empty': 'Nothing in the library yet.',
   'library.notLoaded': 'The library is not on this phone yet: it loads when ordo can be reached.',
   'library.noMatch': 'No presentations match “{q}”.',
@@ -81,6 +86,9 @@ export const enCompact = {
   'signin.endedPhone':
     'Signed out. A phone signs in for an hour at a time, and a PIN change signs it out. Enter the PIN to keep looking.',
   'signin.ended': 'Signed out. Enter the PIN to carry on.',
+  // On a hub with accounts the sign-in below says why.
+  'signin.endedAccount': 'Signed out. Sign in again to carry on.',
+  'signin.noAccess': 'Booth is no longer part of your access.',
   // ---- freshness ----
   'fresh.offlineAt': 'Offline · copy from {when}',
   'fresh.unreachableAt': "Can't reach ordo · copy from {when}",

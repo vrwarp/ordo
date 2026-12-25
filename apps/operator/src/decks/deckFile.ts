@@ -10,6 +10,7 @@ import {
   type Slide,
   slideContent,
   slideMediaIds,
+  slideWithNumber,
 } from '@ordo/domain';
 import { readZip, writeZip } from '../lib/zip.ts';
 import { drawSlide } from '../services/slidePictures.ts';
@@ -50,8 +51,9 @@ type DeckFile = {
   sections: Presentation['sections'];
   backgroundMediaId?: string;
   look?: Presentation['meta']['look'];
-  /** The deck's own layouts and guides. */
+  /** The deck's own layouts, the themes of its file they belong to, and guides. */
   layouts?: Presentation['meta']['layouts'];
+  themes?: Presentation['meta']['themes'];
   guides?: Presentation['meta']['guides'];
   media: FileMedia[];
   fonts: FileFont[];
@@ -138,7 +140,7 @@ export async function saveDeckFile(
       pictured++;
       const id = newId();
       const name = `picture-${id}`;
-      files.set(name, await drawSlide(s, p, media));
+      files.set(name, await drawSlide(slideWithNumber(p, s), p, media));
       list.push({
         id,
         name: `${p.title} (slide)`,
@@ -153,6 +155,7 @@ export async function saveDeckFile(
         ...(s.notes ? { notes: s.notes } : {}),
         ...(s.hidden ? { hidden: true } : {}),
         ...(s.layout ? { layout: s.layout } : {}),
+        ...(s.theme ? { theme: s.theme } : {}),
         objects: [
           {
             id: newId(),
@@ -198,6 +201,7 @@ export async function saveDeckFile(
     ...sections,
     { id: '', label: '', short: '', slides: (p.meta.layouts ?? []).map((l) => l.slide) },
   ]);
+  for (const t of p.meta.themes ?? []) families.add(t.look.titleFont).add(t.look.bodyFont);
   const faces: FileFont[] = [];
   for (const f of fonts) {
     if (!families.has(f.family) || f.scope || f.standIn || f.source === 'bundled' || f.unicodeRange) continue;
@@ -218,6 +222,7 @@ export async function saveDeckFile(
     ...(p.backgroundMediaId ? { backgroundMediaId: p.backgroundMediaId } : {}),
     ...(p.meta.look ? { look: p.meta.look } : {}),
     ...(p.meta.layouts ? { layouts: p.meta.layouts } : {}),
+    ...(p.meta.themes ? { themes: p.meta.themes } : {}),
     ...(p.meta.guides ? { guides: p.meta.guides } : {}),
     media: list,
     fonts: faces,
@@ -280,6 +285,7 @@ export function readDeckJson(text: string): DeckFile {
     ...(str(v.backgroundMediaId) ? { backgroundMediaId: v.backgroundMediaId } : {}),
     ...(v.look ? { look: v.look } : {}),
     ...(Array.isArray(v.layouts) ? { layouts: v.layouts } : {}),
+    ...(Array.isArray(v.themes) ? { themes: v.themes } : {}),
     ...(v.guides ? { guides: v.guides } : {}),
     media,
     fonts,
@@ -306,9 +312,14 @@ export async function openDeckFile(
   const sections = Presentation.shape.sections.safeParse(d.sections);
   if (!sections.success) throw new Error(DAMAGED);
   d.sections = sections.data;
-  const own = Presentation.shape.meta.safeParse({ tags: [], layouts: d.layouts, guides: d.guides });
+  const own = Presentation.shape.meta.safeParse({
+    tags: [],
+    layouts: d.layouts,
+    themes: d.themes,
+    guides: d.guides,
+  });
   if (!own.success) throw new Error(DAMAGED);
-  const { layouts, guides } = own.data;
+  const { layouts, themes, guides } = own.data;
   const used = JSON.stringify([d.sections, layouts ?? [], d.backgroundMediaId ?? '']);
   const wanted = d.media.filter((m) => used.includes(JSON.stringify(m.id)));
   if (wanted.length > MEDIA_MAX || d.fonts.length > FONTS_MAX) throw new Error(DAMAGED);
@@ -378,6 +389,7 @@ export async function openDeckFile(
             tags: [],
             ...(d.look ? { look: d.look } : {}),
             ...(layouts ? { layouts } : {}),
+            ...(themes ? { themes } : {}),
             ...(guides ? { guides } : {}),
           },
           sections: d.sections,

@@ -4,6 +4,12 @@
  * its own copy of the socket messages, which must match these).
  */
 
+/**
+ * Which app a request or socket is from: each has cookies of its own in the host (vm-people.ts). Absent when it cannot be
+ * told, as for an output window, which a service and a deck's show both open.
+ */
+export type DemoApp = 'booth' | 'decks';
+
 /** The service worker asks the window clients for one hub request; the VM host answers on `port`. */
 export type RelayRequest = {
   t: 'ordo-vm-fetch';
@@ -12,6 +18,7 @@ export type RelayRequest = {
   path: string;
   headers: [string, string][];
   body: ArrayBuffer | null;
+  app?: DemoApp;
 };
 
 /** The VM host's answers on the request's port, in this order: accept, head, chunks, end (or error). */
@@ -27,7 +34,7 @@ export const WS_CHANNEL = 'ordo-vm-ws';
 
 /** Shim → host. `alive` lists the shim's open sockets every ALIVE_MS; the host closes the ones nobody lists. */
 export type WsUp =
-  | { t: 'open'; id: string; path: string; protocols: string[] }
+  | { t: 'open'; id: string; path: string; protocols: string[]; app?: DemoApp }
   | { t: 'send'; id: string; data: string | ArrayBuffer }
   | { t: 'close'; id: string; code?: number; reason?: string }
   | { t: 'alive'; ids: string[] };

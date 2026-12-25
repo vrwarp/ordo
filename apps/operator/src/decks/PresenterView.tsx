@@ -1,5 +1,6 @@
 import type { Media, Presentation, Slide } from '@ordo/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../hooks.ts';
 import { linkAreas } from '../lib/linkAreas.ts';
@@ -28,6 +29,7 @@ import {
   stepNotes,
 } from './presenterPrefs.ts';
 import { editHash } from './route.ts';
+import { gridGroups } from './songGrid.ts';
 
 function ShownSlide({
   slide,
@@ -104,11 +106,6 @@ function GridSlide(props: {
   );
 }
 
-/** `**words**` in the notes stand out, as on the church's stage screen. */
-const marked = (notes: string) =>
-  // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in order
-  notes.split('**').map((t, i) => (i % 2 ? <mark key={i}>{t}</mark> : t));
-
 /**
  * The speaker's own screen during a show (design/31 W5, W7): the slide on screen with Back, Next and End show under
  * it and what comes next, or every slide to jump by; beside that the notes. The line between them moves. This browser
@@ -120,6 +117,7 @@ export function PresenterView({ id }: { id: string }) {
   const live = useLive((s) => s.state.live);
   const deck = useLive((s) => s.state.resolved?.presentations[id]);
   const media = useMediaLookup();
+  const wordsOff = useLive((s) => !!s.state.blankText);
   const running = deckId === id;
   const ending = useRef(false);
 
@@ -251,28 +249,43 @@ export function PresenterView({ id }: { id: string }) {
         <section className="presenter-left" aria-label={prefs.grid ? 'All slides' : 'On screen'}>
           {prefs.grid && deck ? (
             <div className="presenter-grid">
-              {cues
-                .filter((c) => c.kind === 'slide')
-                .map((c, n) => {
-                  const s = slides.find((x) => x.id === c.slideId);
-                  return (
-                    s && (
-                      <GridSlide
-                        key={c.index}
-                        slide={s}
-                        deck={deck}
-                        media={media}
-                        n={n + 1}
-                        hidden={!!c.hidden}
-                        state={c.index === live ? 'now' : c.index === nextCue?.index ? 'next' : ''}
-                        onPick={() => jumpTo(c)}
-                      />
-                    )
-                  );
-                })}
+              {gridGroups(cues, slides).map((g) => {
+                const tiles = (of: typeof g.tiles) =>
+                  of.map(({ cue: c, slide: s, n }) => (
+                    <GridSlide
+                      key={c.index}
+                      slide={s}
+                      deck={deck}
+                      media={media}
+                      n={n}
+                      hidden={!!c.hidden}
+                      state={c.index === live ? 'now' : c.index === nextCue?.index ? 'next' : ''}
+                      onPick={() => jumpTo(c)}
+                    />
+                  ));
+                if (!g.song) return tiles(g.tiles);
+                return (
+                  <section key={g.key} className="presenter-song" aria-label={g.song}>
+                    <h3>{g.song}</h3>
+                    {g.parts.map((x) => (
+                      <div
+                        key={x.key}
+                        className={`presenter-part${x.hidden ? ' spare' : ''}${x.tiles.some((t) => t.cue.index === live) ? ' now' : ''}`}
+                      >
+                        <h4>
+                          {x.label}
+                          {x.hidden && <span> · not in the plan</span>}
+                        </h4>
+                        <div>{tiles(x.tiles)}</div>
+                      </div>
+                    ))}
+                  </section>
+                );
+              })}
             </div>
           ) : (
             <div className="presenter-slide" data-live-slide={slideId}>
+              {wordsOff && <span className="words-tag">Words hidden</span>}
               {slide && deck ? (
                 <ShownSlide slide={slide} deck={deck} media={media} alt="The slide on screen" />
               ) : (
@@ -291,6 +304,17 @@ export function PresenterView({ id }: { id: string }) {
               {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
             </span>
             <span className="spacer" />
+            <button
+              type="button"
+              className={wordsOff ? 'words-off' : ''}
+              title="The key W"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                controller()?.dispatch({ id: 'toggleBlankText' });
+              }}
+            >
+              {wordsOff ? 'Show words' : 'Hide words'}
+            </button>
             <button
               type="button"
               aria-pressed={prefs.grid}
@@ -330,7 +354,7 @@ export function PresenterView({ id }: { id: string }) {
           {prefs.grid && (
             <div className="presenter-previews">
               <figure>
-                <figcaption>On screen</figcaption>
+                <figcaption>On screen{wordsOff && ' · words hidden'}</figcaption>
                 <span className="slide-pic" data-live-slide={slideId}>
                   {slide && deck && (
                     <ShownSlide
@@ -370,7 +394,7 @@ export function PresenterView({ id }: { id: string }) {
             </header>
             {slide?.notes?.trim() ? (
               <div className="notes-text" style={{ fontSize: prefs.notes }}>
-                {marked(slide.notes)}
+                <NoteText key={slide.id} notes={slide.notes} highlights />
               </div>
             ) : (
               <span className="muted">No notes on this slide.</span>

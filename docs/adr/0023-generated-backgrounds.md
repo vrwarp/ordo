@@ -1,6 +1,6 @@
 # ADR 0023: Generated backgrounds, first version (0.18.0)
 
-Status: accepted. Date: 2026-12-24, amended 2026-12-25 (the finder, at the end). Accepts the first step of
+Status: accepted. Date: 2026-12-24, amended 2026-12-25 (the light, at the end). Accepts the first step of
 [design/32](../design/32-motion-background-generator.md) and departs from it where this record says so. Adds one
 exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on the GPU".
 
@@ -68,33 +68,14 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
 - Measured after the decision, on the presentation PC (NVIDIA T600): at most 5.1 ms a scene (design/32 §0). To be
   checked by the owner before it is used in a service: ordo itself with both projectors on, and the look on them.
 
-## Amendment 2026-12-25: the finder learns in the browser
-
-The mixer asks for a choice in eleven lists. For somebody who only knows a good one when they see it, the picker got a
-finder (design/32 §0 "Finding one"): five pictures at a time, "More like this" or "Less like this" to each.
-
-9. **What was liked is learned in the operator's browser, by simple statistics, and nothing is sent.** A ridge regression
-   over the answers of this search changes the odds of _Surprise me_ (`lib/explore.ts`, a pure function of a few
-   milliseconds). No AI service, no account, nothing on the hub: it works offline, and the same answers and seed give the
-   same pictures. The hub, the protocol and the screens do not change; what is used is a picture with its recipe, as in
-   points 1 and 2.
-10. **A search and the liked ones are kept in that browser, and a search learns from its own answers only.** It goes on
-    after a reload, until a picture is used or the user starts over; the 200 newest liked ones stay for later. They do not
-    steer a new search, and a venue has no common taste: the next song asks for something else. To keep searches on the hub
-    would need a place for them there, in the protocol and in the backup; what is used is in the library anyway.
-
-- The finder draws in a worker of the page, like the mixer, but in small steps, because the same computer often draws the
-  screens. That this leaves a live screen alone was not measured on the presentation PC.
-- That it learns was measured with simulated people only (design/32 §0). Whether a volunteer feels it has to be seen.
-
 ## Amendment 2026-12-25: light that shines, as version 2 of the recipe
 
 The owner found the light the weakest part: a ceiling on the whole picture made every sun a grey disc.
 
-11. **Only the place of the words is kept dark enough for white text; elsewhere light may be bright.** The recipe names
-    that place (`words`), as the background does not know the slide. A slide whose words stand elsewhere needs the choice
-    changed in the mixer: the program does not notice it by itself.
-12. **The new light is version 2 of the recipe, and version 1 is kept as it was.** The still in the library is the
+9. **Only the place of the words is kept dark enough for white text; elsewhere light may be bright.** The recipe names
+   that place (`words`), as the background does not know the slide. A slide whose words stand elsewhere needs the choice
+   changed in the mixer: the program does not notice it by itself.
+10. **The new light is version 2 of the recipe, and version 1 is kept as it was.** The still in the library is the
     picture's first moment (point 4); drawn differently, every background in use would jump when it starts to move. So both
     ways are in the shaders, a song keeps its look until somebody uses its background again from the mixer, and a released
     version never changes its look.

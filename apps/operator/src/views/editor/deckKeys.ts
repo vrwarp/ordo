@@ -1,7 +1,7 @@
 import type { DeckTool } from './DecksHeader.tsx';
 import { newSlideOf } from './DeckTools.tsx';
 import { keyLetter } from './editorKeys.ts';
-import { currentObject, currentSlide, useEditor } from './editorStore.ts';
+import { currentObject, useEditor } from './editorStore.ts';
 import { nextMistake } from './spellingMenu.ts';
 import { copyLook, paragraphOf, pasteLook, setList, stopPaint, usePaint } from './textCommands.ts';
 
@@ -38,7 +38,7 @@ export function deckKey(
       pasteLook();
       return 'done';
     case 'm':
-      if (!layouts && !useEditor.getState().inlineEditingId) newSlideOf(currentSlide()?.layout ?? 'points');
+      if (!layouts && !useEditor.getState().inlineEditingId) newSlideOf();
       return 'done';
     case 'Shift+Digit8':
       setList(paragraphOf()?.bullet?.char ? 'none' : 'char:•');

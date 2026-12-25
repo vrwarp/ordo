@@ -1,4 +1,5 @@
 import { en } from './en.ts';
+import type { enAccounts } from './enAccounts.ts';
 import type { enCompact } from './enCompact.ts';
 
 /**
@@ -9,8 +10,8 @@ import type { enCompact } from './enCompact.ts';
  * (and an override in More), with `<html lang dir>` following it.
  */
 export type Plural = { readonly one: string; readonly other: string };
-/** Every key: the entry's (en.ts) and the compact chunk's (enCompact.ts, a type import: not bundled here). */
-export type MessageKey = keyof typeof en | keyof typeof enCompact;
+/** Every key: the entry's (en.ts), and those of the chunks that bring their own (type imports: not bundled here). */
+export type MessageKey = keyof typeof en | keyof typeof enCompact | keyof typeof enAccounts;
 export type UiLanguage = 'en';
 export type Params = Readonly<Record<string, string | number>>;
 type Entry = string | Plural;
@@ -92,6 +93,11 @@ function format(at: number | Date, o: Intl.DateTimeFormatOptions, opts: FormatOp
 /** A time of day ("21:40" in en-GB, "9:40 PM" in en-US). */
 export function formatTime(at: number | Date, opts: FormatOptions = {}): string {
   return format(at, { hour: 'numeric', minute: '2-digit' }, opts);
+}
+
+/** A day ("3 December" in en-GB). */
+export function formatDay(at: number | Date, opts: FormatOptions = {}): string {
+  return format(at, { day: 'numeric', month: 'long' }, opts);
 }
 
 /** A weekday and a time ("Thu 21:14" in en-GB). */

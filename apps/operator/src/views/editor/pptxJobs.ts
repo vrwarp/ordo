@@ -100,6 +100,11 @@ export function followReimport(
     getJob: (id) => api<Job>(`/jobs/${id}`),
     wait: (ms) => new Promise((r) => setTimeout(r, ms)),
     seen: (j) => track(pid, j, what, slideId),
+    gone: () =>
+      useReimport.setState((s) => {
+        const { [pid]: _gone, ...runs } = s.runs;
+        return { runs };
+      }),
     ended: async (j) => {
       if (j.state === 'failed') {
         toast(`${REIMPORT_FAILED[what]}: ${j.error ?? 'unknown error'}`, 'error', 10_000);

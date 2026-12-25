@@ -78,8 +78,6 @@ export type IconName =
   | 'layers'
   | 'link'
   | 'paint'
-  | 'thumbUp'
-  | 'skip'
   | 'undo'
   | 'redo'
   | 'scissors'
@@ -92,6 +90,8 @@ export type IconName =
   | 'history'
   | 'zap'
   | 'fileText'
+  | 'lock'
+  | 'users'
   | 'eraser'
   | 'highlighter'
   | 'merge'
@@ -179,9 +179,6 @@ const PATHS: Record<IconName, string> = {
   layers: 'M10 4 3.5 7.5 10 11l6.5-3.5zM3.5 11l6.5 3.5L16.5 11M3.5 14l6.5 3.5L16.5 14',
   link: 'M8.5 11.5l3-3M9 6.5l1.5-1.5a3 3 0 0 1 4.5 4.5L13.5 11M11 13.5 9.5 15A3 3 0 0 1 5 10.5L6.5 9',
   paint: 'M5 4h9v4H5zM14 6h2v4.5h-6V13M8.7 13h2.6v4H8.7z',
-  thumbUp:
-    'M7 9.2 10 3.6c1.1 0 1.9.8 1.9 1.9v2.8h3.4a1.5 1.5 0 0 1 1.5 1.8l-.9 4.9a1.5 1.5 0 0 1-1.5 1.2H7zM7 9.2H3.6v7H7',
-  skip: 'M5 5l5 5-5 5M11 5l5 5-5 5',
   undo: 'M7 7.5H4.5V5M4.8 7.5a5.8 5.8 0 1 1-.6 5.5',
   redo: 'M13 7.5h2.5V5M15.2 7.5a5.8 5.8 0 1 0 .6 5.5',
   scissors:
@@ -195,6 +192,9 @@ const PATHS: Record<IconName, string> = {
   history: 'M4.5 10a5.5 5.5 0 1 0 1.4-3.7M4.5 4.5v3h3M10 7v3.2l2.2 1.4',
   zap: 'M11 3.5 5.5 10.5H10l-1 6 5.5-7H10l1-6z',
   fileText: 'M5 3.5h6.5L15 7v9.5H5zM11.5 3.5V7H15M7.5 10.5h5M7.5 13.5h3.5',
+  lock: 'M5 9h10v7.5H5zM7 9V6.8a3 3 0 0 1 6 0V9M10 12v1.5',
+  users:
+    'M7.5 9.5a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM2.8 15.8a4.7 4.7 0 0 1 9.4 0M12.8 4.6a2.6 2.6 0 0 1 0 4.6M14 11.6a4.7 4.7 0 0 1 3.2 4.2',
   eraser: 'M8 16h8.5M7.5 16 3.8 12.3 11.5 4.6l4.9 4.9L10 16zM7.4 8.7l4.9 4.9',
   highlighter: 'M12.8 3.6l3.6 3.6-6.7 6.7-3.6-3.6zM6.1 10.3 4.4 15.6l5.3-1.7',
   merge: 'M3.5 4.5h13v11h-13zM5.5 10h3.2M7.4 8.6 8.8 10l-1.4 1.4M14.5 10h-3.2M12.6 8.6 11.2 10l1.4 1.4',

@@ -604,6 +604,45 @@ const common = {
   link: z.string().max(2000).optional().catch(undefined),
 };
 
+/**
+ * Where a verse begins in the text of a box (design/33 §8): `digits` is the length of its number when that is shown.
+ * `verse` 0: pasted words with no verse known. `para`: it begins a paragraph (2), or goes on from a quotation in one (1).
+ */
+export const VerseMark = z.object({
+  at: z.number().int().min(0).max(MAX.text),
+  digits: z.number().int().min(0).max(3),
+  chapter: z.number().int().min(0).max(1000),
+  verse: z.number().int().min(0).max(1000),
+  para: z
+    .union([z.literal(1), z.literal(2)])
+    .optional()
+    .catch(undefined),
+});
+export type VerseMark = z.infer<typeof VerseMark>;
+
+/**
+ * The Bible passage in a box. Its marks move with the words in every edit (textEdit.ts); `end` is where the words stop
+ * and the box's own reference line may follow. `id` is the same on every slide of one reading. An older build drops it
+ * and keeps the words.
+ */
+export const Passage = z.object({
+  id: Id,
+  /** "ESV", "web-protestant": `translationLabel` gives what people read. */
+  translation: z.string().max(200),
+  book: z.string().max(200),
+  provider: z.string().max(200),
+  fetchedAt: z.string().max(100),
+  /** Its slides were made for it: the verses can go over more or fewer of them. Absent: a verse in someone's box. */
+  reading: z.boolean().optional().catch(undefined),
+  /** How the reading is shared over its slides; absent: even words. */
+  split: z.literal('paragraphs').optional().catch(undefined),
+  /** `passageMade` of the words as they were added, while nobody has changed them. */
+  made: z.string().max(20).optional().catch(undefined),
+  end: z.number().int().min(0).max(MAX.text),
+  marks: z.array(VerseMark).min(1).max(1000),
+});
+export type Passage = z.infer<typeof Passage>;
+
 export const TextObject = z.object({
   id: Id,
   type: z.literal('text'),
@@ -624,6 +663,7 @@ export const TextObject = z.object({
   centerBlock: z.boolean().optional().catch(undefined),
   /** M9: the text's 3-D look (with its shape's, unless `flat`). */
   look3d: Look3d.optional().catch(undefined),
+  passage: Passage.optional().catch(undefined),
   ...common,
 });
 export type TextObject = z.infer<typeof TextObject>;
@@ -969,8 +1009,37 @@ export const ScriptureSlideSource = z.object({
   text: z.string().max(MAX.text),
   fetchedAt: z.string().max(100),
   provider: z.string().max(200),
+  /**
+   * The words are those of the box with a `passage` on this slide (`scriptureOf`), as they are now; `ref` and `text`
+   * are what they were, for builds that do not know this.
+   */
+  follows: z.boolean().optional().catch(undefined),
 });
 export type ScriptureSlideSource = z.infer<typeof ScriptureSlideSource>;
+
+/**
+ * A slide of a song put into a deck (design/31 W14): a copy that knows what it is a copy of. Nothing is drawn from it.
+ * The slides of one `part` are one singing of a section; parts with the same `code` in the same `use` are its repeats,
+ * and their slides with the same `key` show the same.
+ */
+export const SongSlide = z.object({
+  /** The library's song and its revision then. */
+  of: Id,
+  rev: z.number().int().min(0),
+  title: z.string().max(1000),
+  /** Which adding of the song: it may be in a deck twice. */
+  use: Id,
+  part: Id,
+  key: Id,
+  /** What the order is typed with: "C", "V1". Unlike in one use whenever the words may differ. */
+  code: z.string().min(1).max(100),
+  label: z.string().max(200),
+  /** The section's place in the song itself: where one the order leaves out is kept. */
+  n: z.number().int().min(0).max(2000),
+  /** The code it had before it was made different from its repeats. */
+  was: z.string().max(100).optional(),
+});
+export type SongSlide = z.infer<typeof SongSlide>;
 
 export const Transition = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cut') }),
@@ -1127,6 +1196,44 @@ export const DeckLook = z.object({
 });
 export type DeckLook = z.infer<typeof DeckLook>;
 
+/**
+ * Bounds of what a file brings along for new slides. Of 21 real decks the largest has 9 themes and 116 layouts, whose
+ * slides are 0.2 to 0.35 MB as stored; every save, sync and kept revision carries them. A list past its count is dropped
+ * whole by the schema, so whoever writes one stops at it. The bytes are an import's bound on all its layouts and themes.
+ */
+export const DECK_THEMES_MAX = 20;
+export const DECK_LAYOUTS_MAX = 240;
+export const DECK_THEMES_BYTES = 1024 * 1024;
+
+/** The colours of a PowerPoint theme, by their names in the file, resolved. */
+export const DeckColors = z.object({
+  dk1: Rgba,
+  lt1: Rgba,
+  dk2: Rgba,
+  lt2: Rgba,
+  accent1: Rgba,
+  accent2: Rgba,
+  accent3: Rgba,
+  accent4: Rgba,
+  accent5: Rgba,
+  accent6: Rgba,
+  hlink: Rgba,
+  folHlink: Rgba,
+});
+export type DeckColors = z.infer<typeof DeckColors>;
+
+/**
+ * A theme a deck's file brought along (design/31 §4.7): one slide master of it. `look` has the master's own mapping of
+ * its text and background colours worked in; `colors` are the theme's as they are named.
+ */
+export const DeckTheme = z.object({
+  id: z.string().min(1).max(100),
+  name: name(),
+  colors: DeckColors,
+  look: DeckLook,
+});
+export type DeckTheme = z.infer<typeof DeckTheme>;
+
 export const Slide = z.object({
   id: Id,
   objects: z.array(SlideObject).max(1000).default([]),
@@ -1171,6 +1278,8 @@ export const Slide = z.object({
     })
     .optional(),
   scripture: ScriptureSlideSource.optional(),
+  /** Set on the slides of a song in a deck; a song's own slides have none. */
+  song: SongSlide.optional().catch(undefined),
   /** The slide's own sound (design/27 §8); it can play on across `slides` shown slides. */
   audio: SlideSound.optional(),
   /** Outgoing MIDI cues to fire when this slide goes live (legacy; prefer `midi`). */
@@ -1195,6 +1304,11 @@ export const Slide = z.object({
   hotKey: HotKey,
   /** The deck layout the slide was made with (`DeckLayout.id`): what is on that layout is drawn on it too. */
   layout: z.string().max(100).optional().catch(undefined),
+  /**
+   * The theme (`DeckTheme.id`) an imported slide was made with: a new slide after it is offered that theme's layouts. Such a
+   * slide has no `layout`, because what its layout draws is among its own objects.
+   */
+  theme: z.string().max(100).optional().catch(undefined),
 });
 export type Slide = z.infer<typeof Slide>;
 
@@ -1209,6 +1323,8 @@ export const DeckLayout = z.object({
   slide: Slide,
   /** Its slides do not show what `every` holds. */
   plain: z.boolean().optional(),
+  /** The theme it belongs to (`DeckTheme.id`); absent, or a theme the deck has not: one of the deck's own. */
+  theme: z.string().max(100).optional().catch(undefined),
 });
 export type DeckLayout = z.infer<typeof DeckLayout>;
 
@@ -1281,7 +1397,9 @@ export const Presentation = z.object({
       /** The deck's look (design/31 W3); absent: read from its boxes when it is changed. */
       look: DeckLook.optional().catch(undefined),
       /** The deck's own layouts; absent: the ready-made ones. */
-      layouts: z.array(DeckLayout).max(60).optional().catch(undefined),
+      layouts: z.array(DeckLayout).max(DECK_LAYOUTS_MAX).optional().catch(undefined),
+      /** The themes of the file the deck was read from. */
+      themes: z.array(DeckTheme).max(DECK_THEMES_MAX).optional().catch(undefined),
       guides: DeckGuides.optional().catch(undefined),
     })
     .default({ tags: [] }),
