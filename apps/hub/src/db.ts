@@ -349,14 +349,14 @@ CREATE INDEX IF NOT EXISTS deck_links_presentation ON deck_links(presentation_id
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, decks INTEGER NOT NULL DEFAULT 0,
   booth TEXT NOT NULL DEFAULT 'none', admin INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'active',
-  created_at INTEGER NOT NULL, last_seen INTEGER);
+  created_at INTEGER NOT NULL, last_seen INTEGER, named INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS identities (
   sub TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, created_at INTEGER NOT NULL, last_used INTEGER);
 CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
 CREATE TABLE IF NOT EXISTS invitations (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, email TEXT, email_key TEXT, secret_hash TEXT, decks INTEGER NOT NULL,
   booth TEXT NOT NULL, admin INTEGER NOT NULL, teams TEXT NOT NULL DEFAULT '[]', created_by TEXT,
-  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_by TEXT, used_at INTEGER);
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_by TEXT, used_at INTEGER, person TEXT);
 CREATE INDEX IF NOT EXISTS invitations_email ON invitations(email_key);
 CREATE INDEX IF NOT EXISTS invitations_secret ON invitations(secret_hash);
 CREATE TABLE IF NOT EXISTS user_sessions (
@@ -448,13 +448,15 @@ export function openLiveDb(file: string): DB {
 }
 
 /**
- * The live process's connection to ordo.db, for sessions and the PIN-setup flag only. No migrations, a
+ * The live process's connection to ordo.db, for sessions, signing in and the PIN-setup flag only. No migrations, a
  * short busy timeout (a write waits at most 50 ms for the library process's lock, and callers treat a busy
  * error as "skip this time"), and no automatic checkpoints: the library process owns the WAL.
  */
 export function openSharedDb(file: string): DB {
   const db = new Database(file, { fileMustExist: true });
   db.pragma('busy_timeout = 50');
+  // As the library's own connection: a commit here waits for no disk (a sign-in must not hold up a GO).
+  db.pragma('synchronous = NORMAL');
   db.pragma('wal_autocheckpoint = 0');
   return db;
 }

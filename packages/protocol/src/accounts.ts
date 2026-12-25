@@ -4,6 +4,7 @@
  * client then behaves as it did with PINs only.
  */
 import { z } from 'zod';
+import { SessionCap } from './api.ts';
 
 /** What a person may do in Booth: nothing, what the edit PIN allows, or what the operate PIN allows. */
 export const BoothLevel = z.enum(['none', 'prepare', 'run']);
@@ -32,6 +33,8 @@ export const HEADER_APP = 'x-ordo-app';
 export const COOKIE_BOOTH = 'ordo_booth';
 /** One sign-in with Google on its way: state, nonce and PKCE verifier (ten minutes). */
 export const COOKIE_GOOGLE = 'ordo_google';
+/** A Google account that came back with an unused invitation link and was not asked "Join as …?" yet (ten minutes). */
+export const COOKIE_JOIN = 'ordo_join';
 
 const Id = z.string().min(1).max(200);
 const Name = z.string().trim().min(1).max(80);
@@ -103,6 +106,8 @@ export type PersonPatch = z.infer<typeof PersonPatch>;
 /** POST /people/:id/hand-over: every deck, folder and held media item of one person becomes another's. */
 export const HandOverReq = z.object({ to: Id }).strict();
 export type HandOverReq = z.infer<typeof HandOverReq>;
+/** Its answer: how many, never which. */
+export type HandOverRes = { decks: number; folders: number; media: number };
 
 /** POST /invitations */
 export const InvitationReq = PersonAccess.extend({
@@ -110,6 +115,11 @@ export const InvitationReq = PersonAccess.extend({
   kind: z.enum(['address', 'link', 'qr']),
   email: Address.optional(),
   teams: z.array(Id).max(200).default([]),
+  /**
+   * One more Google account for a person who is here already: whoever accepts it becomes this person, and what they may
+   * open stays as People has it (the access and teams sent here are not used).
+   */
+  person: Id.optional(),
 }).strict();
 export type InvitationReq = z.input<typeof InvitationReq>;
 export type InvitationRow = PersonAccess & {
@@ -117,20 +127,81 @@ export type InvitationRow = PersonAccess & {
   kind: 'address' | 'link' | 'qr';
   email?: string;
   teams: string[];
+  /** For a person who is here already (`InvitationReq.person`). */
+  person?: { id: string; name: string };
   by?: string;
   createdAt: string;
   expiresAt: string;
 };
-/** The answer to POST /invitations: `secret` is told once (a link or QR code), the hub keeps its hash. */
-export type InvitationMade = InvitationRow & { secret?: string };
+/**
+ * The answer to POST /invitations: `url` is the link or what the QR code says, with its secret. It is told once; the hub
+ * keeps the secret's hash.
+ */
+export type InvitationMade = InvitationRow & { secret?: string; url?: string };
 
 /** POST /auth/invitation: what a link or QR code invites to, before anyone signs in with it. */
 export const SecretReq = z.object({ secret: z.string().min(10).max(200) }).strict();
 export type SecretReq = z.infer<typeof SecretReq>;
-export type InvitationInfo = { by?: string; decks: boolean; booth: BoothLevel; expiresAt: string };
+export type InvitationInfo = {
+  by?: string;
+  /** The person here already it adds a Google account to. */
+  person?: string;
+  decks: boolean;
+  booth: BoothLevel;
+  expiresAt: string;
+};
+
+/** What every sign-in of a person says: for which app, whether to stay signed in (90 days), a phone's cap. */
+const SignIn = z.object({ app: OrdoApp, keep: z.boolean().default(false), cap: SessionCap.optional() });
+/**
+ * POST /auth/google/start: the same as opening it, for whoever holds an invitation link, whose secret must be in no
+ * address. `again`: with the invitation that waits for "Join as …?", to choose another Google account. Answers where to
+ * go (`GoogleStartRes`); 409 `other_host` with `host` when the page is not at the app's own host name.
+ */
+export const GoogleStartReq = SignIn.extend({
+  secret: SecretReq.shape.secret.optional(),
+  again: z.literal(true).optional(),
+}).strict();
+export type GoogleStartReq = z.input<typeof GoogleStartReq>;
+export type GoogleStartRes = { url: string };
+/** POST /auth/link: signs in with the one-time link `node main.js signin <address>` made. */
+export const SigninLinkReq = SignIn.extend({ secret: SecretReq.shape.secret }).strict();
+export type SigninLinkReq = z.input<typeof SigninLinkReq>;
+
+/** Why a sign-in ended without one: the code in `/#/signin-error/<code>/<address?>`. */
+export type SigninError =
+  /** Nobody invited this address (it is given, to copy). */
+  | 'refused'
+  /** The person is suspended (the address is given). */
+  | 'suspended'
+  /** Signed in as someone who may open the other app only (the address is given). */
+  | 'no_decks'
+  | 'no_booth'
+  /** The invitation link was used, withdrawn or ran out meanwhile (the address is given). */
+  | 'invitation_ended'
+  /** Google has not verified the address (it is given). */
+  | 'unverified'
+  /** "Cancel" on Google's page. */
+  | 'cancelled'
+  /** It took over ten minutes, was started in another tab, or the page was opened twice: start again. */
+  | 'expired'
+  /** The hub could not reach Google: PINs and people already signed in go on working. */
+  | 'google_down'
+  /** Google does not accept this hub's settings (client id, secret or return address): for the admin. */
+  | 'google_setup'
+  /** The hub's clock is wrong by more than a few minutes. */
+  | 'clock'
+  /** The library is restarting: try again in a moment. */
+  | 'restarting'
+  | 'accounts_off'
+  | 'failed';
 
 /** GET /auth/join: the Google account that came back with an unused link ("Join as …?"); POST accepts it. */
 export type JoinInfo = InvitationInfo & { email: string; name: string };
+
+/** PUT /me: a person's own name, as others see it; it is not overwritten by Google's any more. */
+export const MeReq = z.object({ name: Name }).strict();
+export type MeReq = z.infer<typeof MeReq>;
 
 /** GET /sessions (own) and GET /people/:id/sessions (admin). */
 export type SessionRow = {
@@ -205,9 +276,16 @@ export type ShareRow = {
 /** GET (and the answer to PUT) `…/shares`. */
 export type SharesRes = {
   owner?: { id: string; name: string };
-  can: ItemLevel;
+  /** What the caller may do with it; absent: they can no longer open it (they took it out of Booth, or gave it away). */
+  can?: ItemLevel;
+  /** What the caller may change here: everything, or only take it out of Booth; absent: nothing. */
+  may?: 'share' | 'unbooth';
+  /** Told only to whoever may change them (`may: 'share'`). */
   shares: ShareRow[];
-  /** Playlists that use the deck, for the warning before Booth loses it. A number, never names. */
+  /**
+   * Playlists that use the deck (or a deck in the folder), for the warning before Booth loses it, and in the answer that
+   * took it out of Booth. A number, never names; absent when Booth does not have it.
+   */
   playlists?: number;
 };
 /** PUT `…/owner`: `null` gives it to the church. */
@@ -218,15 +296,32 @@ export type ShareTargets = { people: { id: string; name: string; email: string }
 
 /**
  * GET /presentations/:id/move?to=<folder id or empty>: who gains and who loses access if the deck moves there (also
- * /folders/:id/move). Names of people and teams, "Booth", "Everyone in Decks".
+ * /folders/:id/move). Names of people and teams, "Booth", "Everyone in Decks", ready to show; whoever may not see the
+ * share list gets people and teams as numbers ("2 people"). "Ben (can still view)" is among those who lose, "Ben (can now
+ * edit)" among those who gain.
  */
 export type MoveEffect = { gains: string[]; loses: string[] };
 
 /** GET /decks/mine: a person's own decks that Booth cannot use yet ("Your decks" in the playlist's picker). */
 export type OwnDeckRow = { id: string; title: string; updatedAt: string };
 
-/** GET /access-log */
-export type AccessLogRow = { at: string; who?: string; what: string; about?: string; ip?: string };
+/**
+ * GET /playlists/:id/check: why decks a saved playlist names are not in Booth, by item, never by title. `yours`: the
+ * caller's own deck, which they can share with Booth.
+ */
+export type PlaylistCheckRes = {
+  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true }[];
+};
+
+/** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */
+export type AccessLogRow = {
+  id: number;
+  at: string;
+  who?: string;
+  what: string;
+  about?: string;
+  ip?: string;
+};
 
 /**
  * What one library item is to whoever it is sent to, beside the item and never in it. Absent (a hub without accounts):
@@ -242,6 +337,8 @@ export type ItemAccess = {
   everyone?: ShareCan;
   /** The caller's own teams it is shared with. */
   teams?: string[];
+  /** Said to its owner: people or teams have it by name (the Share window lists them), so it is not private. */
+  shared?: true;
   /** Media kept with its deck, not in the shared media. */
   held?: true;
 };
@@ -256,6 +353,7 @@ export type AccessMap = {
 export const ACCOUNT_ROUTES = {
   googleStart: '/auth/google/start',
   googleCallback: '/auth/google/callback',
+  me: '/me',
   signinLink: '/auth/link',
   invitation: '/auth/invitation',
   join: '/auth/join',
@@ -280,11 +378,31 @@ export const ACCOUNT_CODES = {
   notOwner: 'not_owner',
   /** A deck put into a playlist, or taken live, that is not shared with Booth. */
   notInBooth: 'not_shared_with_booth',
+  /** A save that names a picture, clip or file the caller may not open. Which one is not said. */
+  notYours: 'not_yours_to_use',
   /** A PIN session asked for something only a person may do. */
   needsAccount: 'needs_account',
+  /** A share that comes from a folder cannot be ended on what is inside it. */
+  fromFolder: 'from_folder',
+  /** The church's things stay in Booth or with everyone, or nobody could look after them. */
+  lastShare: 'last_share',
+  /** Someone who cannot open Decks (or is not here any more) cannot be given or shown a deck. */
+  noTarget: 'no_target',
+  /** Songs are Booth's: not shared in Decks, not given to a person. */
+  boothsOwn: 'booths_own',
   /** The hub has no accounts. */
   accountsOff: 'accounts_off',
   lastAdmin: 'last_admin',
+  /** A person with decks, folders or media of their own is not removed: hand them over first. */
+  hasFiles: 'has_files',
+  /** An invitation, a one-time link or a join that was used, withdrawn or ran out, or never was. */
+  linkEnded: 'link_ended',
+  /** The person may not open this app, only the other one. */
+  noDecks: 'no_decks',
+  noBooth: 'no_booth',
+  suspended: 'suspended',
+  /** The page is not at the app's own host name (the answer's `host`). */
+  otherHost: 'other_host',
 } as const;
 
 /** `Bye.reason` when what a socket's session may open changed: reconnect and read everything again. */

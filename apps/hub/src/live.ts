@@ -30,7 +30,7 @@ import type { Logger } from 'pino';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
 import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
-import { playlistPresentationIds } from './liveview.ts';
+import { playlistPresentationIds, servicePlaylist } from './liveview.ts';
 
 export class LiveRejection extends Error {}
 
@@ -179,16 +179,17 @@ export function librarySource(lib: Library, keys?: () => KeysState | undefined):
     // undefined (no wait at all, the goLive applies in order on this turn) when nothing of the playlist is dirty
     ready(playlistId) {
       const k = keys?.();
-      const ids = k ? playlistPresentationIds(lib.playlists.get(playlistId)) : [];
+      const ids = k ? playlistPresentationIds(servicePlaylist(lib, playlistId)?.playlist) : [];
       if (!k || !ids.some((id) => k.dirty(id))) return undefined;
       return k.fillNow(ids).then(() => undefined);
     },
     goLiveInputs(playlistId) {
-      const playlist = lib.playlists.get(playlistId);
-      if (!playlist) return undefined;
+      const service = servicePlaylist(lib, playlistId);
+      if (!service) return undefined;
       const s = lib.getSettings();
       return {
-        playlist,
+        playlist: service.playlist,
+        ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
         presentation: (id) => lib.presentations.get(id),
         media: (id) => lib.media.get(id),
         file: (hash) => lib.getFile(hash),

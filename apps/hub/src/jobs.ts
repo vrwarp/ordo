@@ -205,7 +205,10 @@ export class JobQueue {
     if (inPacedScope()) this.db.prepare(`INSERT OR IGNORE INTO job_paced (job_id) VALUES (?)`).run(id);
     // Whose it is: of whoever's request or job queued it. The hub's own jobs have no maker, are shown to nobody on a
     // hub with accounts, and make nothing new unless they work on a deck (then it is the deck owner's).
-    if (makerScope.getStore()) this.access?.made('job', id);
+    // A match for a missing font is the library's: every screen follows it (`adoptMatchJobs`), whoever asked first.
+    if (kind === FONT_MATCH_JOB)
+      this.access?.made('job', id, false, { owner: null, booth: true, everyone: true });
+    else if (makerScope.getStore()) this.access?.made('job', id);
     const job = this.get(id);
     this.notify(job);
     queueMicrotask(() => this.pump());
@@ -243,16 +246,26 @@ export class JobQueue {
     return toJob(r, this.heldNow(r));
   }
 
-  /** The newest jobs, and every font match still to be added: a page that opens learns from it what is under way. */
-  list(limit = 100): Job[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created_at DESC LIMIT ?)
+  /**
+   * The newest jobs, and every font match still to be added: a page that opens learns from it what is under way. `ids`: of
+   * these only (one person's: other people's newer jobs do not push theirs off the list).
+   */
+  list(limit = 100, ids?: Iterable<string>): Job[] {
+    const rows = ids
+      ? this.db
+          .prepare(
+            `WITH mine AS (SELECT value AS id FROM json_each(?))
+             SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs WHERE id IN mine ORDER BY created_at DESC LIMIT ?)
+               OR (kind = ? AND state IN ('queued','running') AND id IN mine) ORDER BY created_at DESC`,
+          )
+          .all(JSON.stringify([...ids]), limit, FONT_MATCH_JOB)
+      : this.db
+          .prepare(
+            `SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created_at DESC LIMIT ?)
              OR (kind = ? AND state IN ('queued','running')) ORDER BY created_at DESC`,
-        )
-        .all(limit, FONT_MATCH_JOB) as JobRow[]
-    ).map((r) => toJob(r, this.heldNow(r)));
+          )
+          .all(limit, FONT_MATCH_JOB);
+    return (rows as JobRow[]).map((r) => toJob(r, this.heldNow(r)));
   }
 
   /**
@@ -321,7 +334,8 @@ export class JobQueue {
       const lines = [...(JSON.parse(r.log) as string[]), `error: ${error}`];
       this.update(r.id, { state: 'failed', error, log: JSON.stringify(lines) });
       try {
-        this.giveUps.get(r.kind)?.(JSON.parse(r.payload) as never, error);
+        const payload = JSON.parse(r.payload) as unknown;
+        this.asMaker(r.id, payload, () => this.giveUps.get(r.kind)?.(payload as never, error));
       } catch (e) {
         this.log.warn({ job: r.id, err: errorMessage(e) }, 'job give-up handler failed');
       }
@@ -547,6 +561,21 @@ export class JobQueue {
     }
   }
 
+  /** Runs `fn` as the maker of what this job makes (`AccessStore.jobMaker`); on a hub without accounts, as it is. */
+  private asMaker<T>(id: string, payload: unknown, fn: () => T): T {
+    return this.access?.on ? makerScope.run(this.access.jobMaker(id, payload) as Maker, fn) : fn();
+  }
+
+  /**
+   * What the hub's log says of a failed job. The log goes to whoever helps with a problem, and an error may quote the
+   * file: a person's own job says what went wrong in the job itself only.
+   */
+  private logged(id: string, e: unknown): string {
+    return this.access?.on && this.access.ownerOf('job', id)
+      ? 'left out: a person’s own import'
+      : errorMessage(e);
+  }
+
   private launch(row: JobRow): void {
     const ctrl = new AbortController();
     const handler = this.handlers.get(row.kind);
@@ -591,10 +620,7 @@ export class JobQueue {
     const inPace = (fn: () => Promise<void>) =>
       paced || pacedScope.getStore() !== undefined ? pacedScope.run(paced, fn) : fn();
     // The same for whose the things are that it makes (`makerScope`); never the maker of the request that pumped.
-    const inScope = (fn: () => Promise<void>) =>
-      this.access?.on
-        ? makerScope.run(this.access.jobMaker(row.id, payload) as Maker, () => inPace(fn))
-        : inPace(fn);
+    const inScope = (fn: () => Promise<void>) => this.asMaker(row.id, payload, () => inPace(fn));
     const done = inScope(async () => {
       await Promise.resolve();
       try {
@@ -643,7 +669,7 @@ export class JobQueue {
           this.update(row.id, { state: 'queued', log: JSON.stringify(logLines) });
         } else {
           logLines.push(`error: ${errorMessage(e)}`);
-          this.log.warn({ job: row.id, kind: row.kind, err: errorMessage(e) }, 'job failed');
+          this.log.warn({ job: row.id, kind: row.kind, err: this.logged(row.id, e) }, 'job failed');
           this.update(row.id, { state: 'failed', error: errorMessage(e), log: JSON.stringify(logLines) });
           this.db.prepare(`DELETE FROM job_paced WHERE job_id = ?`).run(row.id);
         }

@@ -35,6 +35,7 @@ import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { bundleInputs, type GoLiveBundle } from './golive-worker.ts';
 import { HEADER_INTERNAL } from './http.ts';
+import type { Viewer } from './access.ts';
 import type { ChildState } from './ipc.ts';
 import type { Change } from './library.ts';
 import {
@@ -147,10 +148,14 @@ export function contextMediaIds(
 /**
  * Does a library change affect the live process's context copy and the outputs' config: a settings or font
  * change, or a change to a media item the settings name (the logo, a holding image). Before P0 every media
- * change counted when no logo was set, so a photo upload made every output refetch its config three times.
+ * change counted when no logo was set, so a photo upload made every output refetch its config three times. A face that
+ * came with a deck (on a hub with accounts its change says who has the deck) is in no output's config: sharing the deck
+ * asks nothing of the screens.
  */
 export function affectsContext(c: Change, mediaIds: ReadonlySet<string>): boolean {
-  return c.kind === 'settings' || c.kind === 'font' || (c.kind === 'media' && mediaIds.has(c.id));
+  return (
+    c.kind === 'settings' || (c.kind === 'font' && !c.grants) || (c.kind === 'media' && mediaIds.has(c.id))
+  );
 }
 
 /**
@@ -284,14 +289,19 @@ export class LibraryLink implements LiveSource {
     for (const w of [...this.upWaiters]) w();
   }
 
-  private async get<T>(path: string): Promise<T | undefined> {
+  /** A question to the library, answered within FETCH_TIMEOUT_MS; undefined: a 404, or it is not up. */
+  private async get<T>(path: string, body?: unknown): Promise<T | undefined> {
     const base = this.url;
     if (!base) return undefined;
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     try {
       const res = await this.fetcher(`${base}${path}`, {
-        headers: { [HEADER_INTERNAL]: this.secret },
+        headers: {
+          [HEADER_INTERNAL]: this.secret,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
         signal: ctrl.signal,
       });
       if (res.status === 404) return undefined;
@@ -303,6 +313,17 @@ export class LibraryLink implements LiveSource {
       throw e;
     } finally {
       clearTimeout(t);
+    }
+  }
+
+  /** Which of these decks a viewer may see (`LiveApiCtx.seenOf`); none when the library does not answer. Never throws. */
+  async seenOf(viewer: Viewer, decks: readonly string[]): Promise<readonly string[]> {
+    try {
+      const r = await this.get<{ decks: string[] }>('/internal/seen', { viewer, decks });
+      return Array.isArray(r?.decks) ? r.decks : [];
+    } catch (e) {
+      this.log.debug({ err: (e as Error).message }, 'the library did not say which decks someone may see');
+      return [];
     }
   }
 

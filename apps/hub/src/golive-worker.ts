@@ -51,6 +51,8 @@ export type GoLiveBundle = {
   general: GeneralSettings;
   themes?: import('@ordo/domain').Theme[];
   midiPresets?: import('@ordo/domain').MidiPreset[];
+  /** Rows of the playlist taken out of it, their decks not shared with Booth or gone (`servicePlaylist`). */
+  leftOut?: GoLiveInputs['leftOut'];
   takenAt: number;
 };
 
@@ -69,6 +71,7 @@ export function bundleInputs(
   const keys = obj<string[]>(b.prerenderKeys);
   return {
     playlist: b.playlist,
+    ...(Array.isArray(b.leftOut) ? { leftOut: b.leftOut } : {}),
     presentation: (id) => (Object.hasOwn(presentations, id) ? presentations[id] : undefined),
     media: (id) => (Object.hasOwn(media, id) ? media[id] : undefined),
     file: (hash) => (Object.hasOwn(files, hash) ? files[hash] : undefined),

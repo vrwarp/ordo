@@ -1,0 +1,214 @@
+/**
+ * What the library's routes ask of the access rule beyond the one item in the path (design/32 §6): what a save names,
+ * where a deck is put, what Booth may use, and whom a message may name. The rule itself and its records are access.ts's;
+ * nothing here decides who may open what.
+ *
+ * Everything here says yes at once to the viewer `all`: a hub without accounts answers as it did before them.
+ */
+import type { Playlist, Presentation } from '@ordo/domain';
+import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
+import { mayBooth, type OwnedKind, type Viewer } from './access.ts';
+import { badRequest, conflict, HttpError } from './errors.ts';
+import { type Library, slideFilesMissing } from './library.ts';
+import { mediaIdsIn, playlistPresentationIds } from './liveview.ts';
+import { type Maker, makerScope } from './reqctx.ts';
+
+/** What Booth has, whoever sits there: what it is shown and may go live with (§4.4). */
+const BOOTH: Viewer = { kind: 'pin' };
+/** Whose songs and imported ProPresenter libraries are, from whichever app they are made. */
+const BOOTHS_OWN: Maker = { owner: null, booth: true, everyone: false };
+
+/** Runs `fn` as Booth: what it makes is the church's, and Booth's to use. */
+export const asBooth = <T>(v: Viewer, fn: () => T): T =>
+  v.kind === 'all' ? fn() : makerScope.run(BOOTHS_OWN, fn);
+
+/** A name in a save that the saver may not see. It says nothing about which, or whether it is there at all. */
+const notYours = (message: string) => new HttpError(403, ACCOUNT_CODES.notYours, message);
+
+/**
+ * A deck may name only what its saver may see, or naming a picture or a file would be a way to open it (§6 "Saving a
+ * deck"). A slide's file they may not see is asked for like one the hub does not have: they send it, and have shown
+ * that they have it. What the deck named before stays (`AccessStore.mayNotName`).
+ */
+export function checkNames(lib: Library, v: Viewer, p: Presentation, deck?: string): void {
+  if (v.kind === 'all') return;
+  const refs = p.sections.flatMap((s) => s.slides.flatMap((sl) => sl.prerender?.file?.ref ?? []));
+  const hidden = new Set(lib.access.mayNotOpen(v, refs, deck));
+  if (hidden.size) {
+    const have = lib.slideFiles.have(refs);
+    throw slideFilesMissing(refs.filter((r) => hidden.has(r) || !have.has(r)));
+  }
+  if (lib.access.mayNotName(v, JSON.stringify(p), deck).length)
+    throw notYours(
+      'This deck uses a picture, clip or file that you cannot open. Add the picture again from your computer, or ask its owner to share it.',
+    );
+}
+
+/** The id a client chose for a new item: taken for good once used, whoever's it was (`AccessStore.mayMakeAs`). */
+export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string, what: string): void {
+  if (!lib.access.mayMakeAs(v, kind, id)) throw conflict(`${what} ${id} already exists`);
+}
+
+/** Songs are Booth's (§4.1): made by someone with Booth, and a person's deck becomes one only where Booth has it. */
+export function checkSong(lib: Library, v: Viewer, deck?: string): void {
+  if (v.kind === 'all') return;
+  if (!mayBooth(v))
+    throw new HttpError(403, ACCOUNT_CODES.boothsOwn, 'Songs belong to Booth, which you cannot open.');
+  if (deck === undefined || lib.access.church('presentation', deck)) return;
+  lib.access.need(v, 'presentation', deck, 'own');
+  if (!lib.access.inBooth(deck))
+    throw badRequest('Songs belong to Booth. Share this deck with Booth first.', ACCOUNT_CODES.boothsOwn);
+}
+
+/**
+ * What a save of a stored deck does besides changing its slides: moving it, archiving it, making it a song. `next` is
+ * what the client sent, on the stored revision: against an older one every one of these would be somebody else's change.
+ */
+export function checkDeckChange(lib: Library, v: Viewer, id: string, next: Presentation): void {
+  if (v.kind === 'all') return;
+  const row = lib.db
+    .prepare(`SELECT folder_id AS folderId, archived, kind FROM presentations WHERE id = ?`)
+    .get(id) as { folderId: string | null; archived: number; kind: string } | undefined;
+  if (!row) return;
+  if ((next.folderId || null) !== (row.folderId || null))
+    lib.access.needMove(v, 'presentation', id, next.folderId || undefined);
+  if ((next.archived === true) !== (row.archived === 1)) lib.access.need(v, 'presentation', id, 'manage');
+  if (next.kind === 'song' && row.kind !== 'song') checkSong(lib, v, id);
+}
+
+/** A folder goes into another one: whose it is, and never into itself. */
+export function checkFolderMove(lib: Library, v: Viewer, id: string, to: string | undefined): void {
+  if (v.kind === 'all' || (to ?? undefined) === lib.access.folderOf('folder', id)) return;
+  lib.access.needMove(v, 'folder', id, to);
+  if (to !== undefined && lib.access.folderInside(to, id))
+    throw badRequest('A folder cannot go into itself.', 'into_itself');
+}
+
+/**
+ * Pictures that settings name (the logo, an output's holding picture) are drawn for everyone, so they come from the shared media: one kept with a deck
+ * would show it to people the deck is not shared with. What was named before stays.
+ */
+export function checkSharedMedia(lib: Library, v: Viewer, next: unknown, before: unknown): void {
+  if (v.kind === 'all') return;
+  const had = mediaIdsIn(before);
+  if ([...mediaIdsIn(next)].some((m) => !had.has(m) && !lib.access.church('media', m)))
+    throw notYours(
+      'Only shared media can be used here. Open the picture and choose “Add to shared media” first.',
+    );
+}
+
+/**
+ * A playlist is Booth's, and holds only what Booth has (§4.4). A deck that is not shared with Booth and one that is not
+ * there are refused alike. What some playlist holds already stays, or a playlist could not be saved or copied after a deck
+ * was taken out of Booth: Go live leaves it out.
+ */
+export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
+  if (v.kind === 'all') return;
+  const { access } = lib;
+  const decks = playlistPresentationIds(next).filter((d) => !access.inBooth(d));
+  const media = [...mediaIdsIn(next)].filter((m) => !access.level(BOOTH, 'media', m));
+  if (!decks.length && !media.length) return;
+  const stored = lib.playlists.list();
+  const had = new Set(stored.flatMap(playlistPresentationIds));
+  const refused = decks.filter((d) => !had.has(d));
+  if (refused.length) {
+    const seen = refused.filter((d) => access.level(v, 'presentation', d));
+    throw new HttpError(
+      409,
+      ACCOUNT_CODES.notInBooth,
+      refused.length === 1
+        ? 'This deck is not shared with Booth, so it cannot go into a playlist. Its owner can share it.'
+        : `${refused.length} decks are not shared with Booth, so they cannot go into a playlist. Their owners can share them.`,
+      seen.length ? { presentations: seen } : undefined,
+    );
+  }
+  const hadMedia = mediaIdsIn(stored);
+  if (media.some((m) => !hadMedia.has(m)))
+    throw notYours(
+      'This playlist uses a picture or clip that Booth cannot open. Open it in Decks and choose “Add to shared media” first.',
+    );
+}
+
+/** `GET /playlists/:id/check`: the items Go live will leave out, and why. */
+export function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes {
+  const missing: PlaylistCheckRes['missing'] = [];
+  for (const it of p.items) {
+    if (it.kind !== 'presentation') continue;
+    if (!lib.presentations.has(it.presentationId)) missing.push({ itemId: it.id, why: 'gone' });
+    else if (!lib.access.inBooth(it.presentationId))
+      missing.push({
+        itemId: it.id,
+        why: 'not_shared',
+        ...(v.kind === 'person' && lib.access.ownerOf('presentation', it.presentationId) === v.id
+          ? { yours: true as const }
+          : {}),
+      });
+  }
+  return { missing };
+}
+
+/** Of the decks and playlists that use something, those the caller may know of; `more`: how many others there are. */
+export function namedTo<D extends { id: string }, P extends { id: string }>(
+  lib: Library,
+  v: Viewer,
+  decks: D[],
+  playlists: P[],
+): { decks: D[]; playlists: P[]; more: number } {
+  if (v.kind === 'all') return { decks, playlists, more: 0 };
+  const seen = decks.filter((d) => lib.access.level(v, 'presentation', d.id));
+  const lists = mayBooth(v) ? playlists : [];
+  return {
+    decks: seen,
+    playlists: lists,
+    more: decks.length - seen.length + playlists.length - lists.length,
+  };
+}
+
+/**
+ * The people's own things Booth does not have, as words a file for a helper must not hold: ids, titles and names. The
+ * hub's log names an import by its job.
+ */
+function privateWords(lib: Library): string[] {
+  const out: string[] = [];
+  for (const [kind, table, name] of [
+    ['presentation', 'presentations', 'title'],
+    ['folder', 'folders', `json_extract(json, '$.name')`],
+    ['media', 'media', 'name'],
+    ['job', 'jobs', 'NULL'],
+  ] as const) {
+    const booths = lib.access.visible(BOOTH, kind);
+    if (!booths) return [];
+    for (const r of lib.db.prepare(`SELECT id, ${name} AS name FROM ${table}`).all() as {
+      id: string;
+      name: string | null;
+    }[])
+      if (!booths.has(r.id)) out.push(r.id, r.name ?? '');
+  }
+  return [...out, ...lib.access.goneHidden(BOOTH)];
+}
+
+/**
+ * Leaves the private words out of the texts of the diagnostics file (§6): it goes to whoever helps with a problem. The
+ * hub's own log lines name decks by id only, so this is for what an error or an address quotes. A title of a few letters
+ * would blot out half a log; those stay, they say little.
+ */
+export function redactor(lib: Library): (text: string) => string {
+  const words = privateWords(lib)
+    .filter((w) => w.trim().length >= 5)
+    .flatMap((w) => [w, JSON.stringify(w).slice(1, -1), encodeURIComponent(w)]);
+  if (!words.length) return (t) => t;
+  const unique = [...new Set(words)].sort((a, b) => b.length - a.length);
+  const parts: RegExp[] = [];
+  // In pieces: one pattern of tens of thousands of words is more than a regular expression takes.
+  for (let i = 0; i < unique.length; i += 1000)
+    parts.push(
+      new RegExp(
+        unique
+          .slice(i, i + 1000)
+          .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('|'),
+        'g',
+      ),
+    );
+  return (t) => parts.reduce((s, re) => s.replace(re, '[private]'), t);
+}

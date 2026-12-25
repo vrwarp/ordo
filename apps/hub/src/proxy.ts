@@ -50,9 +50,21 @@ export type Proxy = ((req: IncomingMessage, res: ServerResponse) => void) & {
   close(): void;
 };
 
-function unavailable(res: ServerResponse, status: number, code: string, message: string): void {
+function unavailable(
+  res: ServerResponse,
+  status: number,
+  code: string,
+  message: string,
+  req?: IncomingMessage,
+): void {
   if (res.headersSent) {
     res.destroy();
+    return;
+  }
+  // A browser on its way to Google or back is a person looking at a page: the app says it, not JSON (design/32 §3.1).
+  if (req?.method === 'GET' && /^\/api\/v1\/auth\/google\//.test(req.url ?? '')) {
+    res.writeHead(302, { location: '/#/signin-error/restarting', 'cache-control': 'no-store' });
+    res.end();
     return;
   }
   const body = JSON.stringify({ error: { code, message } });
@@ -107,7 +119,13 @@ export function createProxy(opts: ProxyOpts): Proxy {
     if (!target) {
       stats.unavailable++;
       req.resume();
-      return unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment');
+      return unavailable(
+        res,
+        503,
+        'library_unavailable',
+        'The library is restarting; try again in a moment',
+        req,
+      );
     }
     const url = new URL(target);
     const preq = http.request({
@@ -122,7 +140,7 @@ export function createProxy(opts: ProxyOpts): Proxy {
     preq.setTimeout(PROXY_IDLE_MS, () => {
       stats.failed++;
       preq.destroy();
-      if (!responded) unavailable(res, 504, 'library_timeout', 'The library did not answer in time');
+      if (!responded) unavailable(res, 504, 'library_timeout', 'The library did not answer in time', req);
       else res.destroy();
     });
     preq.on('response', (pres) => {
@@ -149,7 +167,7 @@ export function createProxy(opts: ProxyOpts): Proxy {
       if (!responded) {
         stats.unavailable++;
         opts.log.warn({ err: e.message, url: req.url?.split('?')[0] }, 'library unreachable');
-        unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment');
+        unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment', req);
         req.resume();
       } else {
         stats.failed++;

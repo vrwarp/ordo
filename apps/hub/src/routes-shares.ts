@@ -1,7 +1,114 @@
 /**
  * Owners and shares of decks and folders, and handing over a person’s files (design/32 §4.2, §4.4). Library process.
  */
-import type { FastifyInstance } from 'fastify';
-import type { LibraryApiCtx } from './routes.ts';
+import {
+  ACCOUNT_CODES,
+  ACCOUNT_ROUTES,
+  HandOverReq,
+  type HandOverRes,
+  type MoveEffect,
+  type OwnDeckRow,
+  OwnerReq,
+  ShareReq,
+  type SharesRes,
+  type ShareTargets,
+} from '@ordo/protocol';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { mayBooth, mayDecks } from './access.ts';
+import { forbidden, HttpError } from './errors.ts';
+import { type LibraryApiCtx, routeFn } from './routes.ts';
+import { type Asker, type Shared, Shares } from './shares.ts';
+import { validate } from './validate.ts';
 
-export function registerShareRoutes(_app: FastifyInstance, _ctx: LibraryApiCtx): void {}
+const MoveQuery = z.object({ to: z.string().max(200).optional() });
+
+export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): void {
+  const route = routeFn(app, { paced: true });
+  const shares = new Shares(ctx.lib);
+  const idOf = (req: FastifyRequest) => (req.params as { id: string }).id;
+  /** Who asks. A hub without accounts has nobody to share with. */
+  const asker = (req: FastifyRequest): Asker => {
+    if (!ctx.cfg.accounts.on)
+      throw new HttpError(
+        404,
+        ACCOUNT_CODES.accountsOff,
+        'This hub has no accounts, so there is nobody to share with.',
+      );
+    return { viewer: req.viewer, principal: req.principal, ip: req.ip };
+  };
+
+  for (const [path, kind] of [
+    ['presentations', 'presentation'],
+    ['folders', 'folder'],
+  ] as const satisfies readonly (readonly [string, Shared])[]) {
+    route(
+      'GET',
+      `/${path}/:id/shares`,
+      'decks',
+      'light',
+      { of: kind, need: 'view' },
+      async (req): Promise<SharesRes> => shares.read(asker(req).viewer, kind, idOf(req)),
+    );
+    route(
+      'PUT',
+      `/${path}/:id/shares`,
+      'decks',
+      'full',
+      { of: kind, need: 'view' },
+      async (req): Promise<SharesRes> => {
+        const by = asker(req);
+        return shares.put(by, kind, idOf(req), validate(ShareReq, req.body));
+      },
+    );
+    // An admin hands over what they may not open, so the handler asks the rule itself.
+    route('PUT', `/${path}/:id/owner`, 'decks', 'full', 'filtered', async (req): Promise<SharesRes> => {
+      const by = asker(req);
+      return shares.setOwner(by, kind, idOf(req), validate(OwnerReq, req.body).to);
+    });
+    route(
+      'GET',
+      `/${path}/:id/move`,
+      'decks',
+      'full',
+      { of: kind, need: 'manage' },
+      async (req): Promise<MoveEffect> => {
+        const { viewer } = asker(req);
+        return shares.moveEffect(
+          viewer,
+          kind,
+          idOf(req),
+          validate(MoveQuery, req.query, 'query').to || undefined,
+        );
+      },
+    );
+  }
+
+  // Names and addresses: for people signed in, never for a PIN. Someone with Booth only shares the church's decks.
+  route('GET', ACCOUNT_ROUTES.shareTargets, 'person', 'full', 'none', async (req): Promise<ShareTargets> => {
+    const { viewer } = asker(req);
+    if (!mayDecks(viewer) && !mayBooth(viewer)) throw forbidden();
+    return shares.targets();
+  });
+
+  route(
+    'GET',
+    ACCOUNT_ROUTES.ownDecks,
+    'edit',
+    'full',
+    'filtered',
+    async (req): Promise<OwnDeckRow[]> => shares.mine(asker(req).viewer),
+  );
+
+  route(
+    'POST',
+    `${ACCOUNT_ROUTES.people}/:id/hand-over`,
+    'admin',
+    'full',
+    'none',
+    async (req): Promise<HandOverRes> => {
+      const by = asker(req);
+      return shares.handOver(by, idOf(req), validate(HandOverReq, req.body).to);
+    },
+  );
+}

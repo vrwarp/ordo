@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ResolvedPlaylist } from '@ordo/domain';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
@@ -23,6 +24,7 @@ import { PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
 import { Library, phonesSwitch } from './library.ts';
 import { LiveService, librarySource } from './live.ts';
+import { liveFiles, type LiveView } from './liveview.ts';
 import { contextMediaIds, forOutputs } from './librarylink.ts';
 import { LibraryStatsCache } from './libstats.ts';
 import { createLogger, LogRing } from './log.ts';
@@ -211,6 +213,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     healthIntervalMs: cfg.healthIntervalMs,
     clientIp: http.clientIp,
     byRef: cfg.liveByRef,
+    checksAccess: () => lib.access.on,
   });
   // Outputs hear of what their config holds: settings, fonts and the logo media.
   lib.onChange((changes, _seq, access) => {
@@ -218,8 +221,9 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     const ids = changes.some((c) => c.kind === 'media')
       ? contextMediaIds({ general: lib.getSetting('general'), looks: lib.getSetting('looks') })
       : NO_MEDIA;
-    sockets.broadcastLibrary(changes, (ch) => forOutputs(ch, ids));
+    // Whoever lost their access goes first: none of the changes that came with it reaches them.
     if (access) sockets.accessChanged(access);
+    sockets.broadcastLibrary(changes, (ch) => forOutputs(ch, ids));
   });
 
   const prerenderKeys = new PrerenderKeys(lib, store, cpuPool, {
@@ -230,7 +234,17 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   });
   keysJob = prerenderKeys;
   // One process: the service's state is always known.
-  const liveView = { locks: () => live.locks(), mode: () => live.state.mode, known: () => true };
+  let served: { of?: ResolvedPlaylist; files: ReadonlyMap<string, unknown> } = { files: new Map() };
+  const liveView: LiveView = {
+    locks: () => live.locks(),
+    mode: () => live.state.mode,
+    known: () => true,
+    serves(hash) {
+      const of = live.state.mode === 'live' ? live.state.resolved : undefined;
+      if (served.of !== of) served = { of, files: liveFiles(of, undefined) };
+      return served.files.has(hash);
+    },
+  };
   const prerenders = new PrerenderStore(lib, store, liveView, { log, open: () => cfg.prerender.store });
   // A picture accepted for a key of the running service goes straight to the live loop (one process).
   prerenders.onAccepted((e) =>
@@ -338,6 +352,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     auth,
     live,
     log,
+    seenOf: async (v, decks) => decks.filter((id) => lib.access.level(v, 'presentation', id)),
     healthExtra: () => ({
       librarySnapshotBytes: libStats.get().snapshotBytes,
       ...disk.healthFields(),

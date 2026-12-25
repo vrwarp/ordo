@@ -26,7 +26,6 @@ import {
   API_PREFIX,
   APP_VERSION,
   type AuthMeRes,
-  COOKIE_SESSION,
   FontMatchesReq,
   FONTS_LIVE_MESSAGE,
   HEADER_APP,
@@ -49,8 +48,18 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteH
 import JSZip from 'jszip';
 import { z } from 'zod';
 import type { Logger } from 'pino';
-import type { Access, Auth, LowerCap, Principal } from './auth.ts';
+import { type Access, type Auth, DEVICE_COOKIE, type Principal } from './auth.ts';
 import type { Backups } from './backup.ts';
+import {
+  cookieOpts,
+  logLater,
+  meBooth,
+  OPEN_BODY_LIMIT,
+  registerSignIn,
+  seenBooth,
+  setCookies,
+  whereFrom,
+} from './booth.ts';
 import {
   type FieldRefusal,
   fieldRefusalError,
@@ -67,13 +76,27 @@ import type { PrerenderKeys } from './prerenderkeys.ts';
 import { PICTURE_SIZES, type PrerenderStore } from './prerenders.ts';
 import type { SlideFiles } from './slidefiles.ts';
 import type { JobQueue } from './jobs.ts';
-import { FolderSchema, type Library, newToken, SETTINGS_KEYS, stripTokens } from './library.ts';
+import { FolderSchema, type Library, newToken, SETTINGS_KEYS, settingsFor, stripTokens } from './library.ts';
 import { LiveRejection, type LiveService } from './live.ts';
 import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
 import { makerScope, pacedScope } from './reqctx.ts';
 import type { Guard } from './http.ts';
-import { makerOf } from './access.ts';
+import { makerOf, mayBooth, type OwnedKind, type Viewer } from './access.ts';
+import { logAccess } from './accesslog.ts';
+import {
+  asBooth,
+  checkDeckChange,
+  checkFolderMove,
+  checkNames,
+  checkNewId,
+  checkPlaylist,
+  checkSharedMedia,
+  checkSong,
+  namedTo,
+  playlistMissing,
+  redactor,
+} from './enforce.ts';
 import type { Store } from './store.ts';
 import { searchGoogleFonts } from './fonts/google.ts';
 import {
@@ -98,13 +121,7 @@ import { extOf, MAX_UPLOAD_BYTES, readHead, sniff, tooLarge } from './store.ts';
 import type { HubTools } from './tools.ts';
 import { validate } from './validate.ts';
 
-export const DEVICE_COOKIE = 'ordo_device';
-
 // ---- request bodies (design/25): strict at the top level (unknown keys are refused) and bounded ----
-/** `cap`: the cap a device asks for (design/28 §3.2); 'full' or absent is a sign-in as before. */
-const PinBody = z
-  .object({ pin: z.string().max(64), remember: z.boolean().optional(), cap: SessionCap.optional() })
-  .strict();
 const SetupBody = z.object({ operatePin: z.string().max(64), editPin: z.string().max(64) }).strict();
 const PinsBody = z
   .object({ operatePin: z.string().max(64).optional(), editPin: z.string().max(64).optional() })
@@ -333,6 +350,11 @@ export type LiveApiCtx = {
   live: LiveService;
   log: Logger;
   outputConfig(outputId: string): OutputConfigRes | undefined;
+  /**
+   * Which of these decks a person without Booth may see, for `/live/summary` (design/32 §6). Asked of the library, which
+   * has the records; an empty list when it does not answer.
+   */
+  seenOf(v: Viewer, decks: readonly string[]): Promise<readonly string[]>;
   /** Extra fields for GET /health (process supervision state). */
   healthExtra?(): Record<string, unknown>;
 };
@@ -476,8 +498,6 @@ const EditingBody = z
   .strict();
 
 /** Comments and links of a deck (design/31 W11). */
-/** The body of a request anyone may send without a PIN: read before the hub knows who asks. */
-const OPEN_BODY_LIMIT = 32 * 1024;
 const CommentBody = z
   .object({
     slideId: EditingId,
@@ -506,18 +526,19 @@ function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined
  * tokens, no full state. `locked` is what the hub refuses saves to with 423 (LiveService.locks). The output is
  * validated so a change to the live state can never leak more than the contract says. `label`: the live cue's
  * label (slide text), for full sessions only (the iPad's chip); a phone never gets it (design/28 §10 item 9).
+ * `playlist: false`: without the playlist's id and name either, for someone who may not open Booth (design/32 §6).
  */
 export function liveSummary(
   state: LiveState,
   locked: Iterable<string>,
-  opts: { label: boolean } = { label: true },
+  opts: { label: boolean; playlist?: boolean } = { label: true },
 ): LiveSummaryRes {
   const r = state.mode === 'live' ? state.resolved : undefined;
   const cue = r && state.live !== undefined ? state.cues[state.live] : undefined;
   return LiveSummaryRes.parse({
     seq: state.seq,
     mode: r ? 'live' : 'idle',
-    ...(r ? { playlistId: r.playlist.id, playlistName: r.playlist.name } : {}),
+    ...(r && opts.playlist !== false ? { playlistId: r.playlist.id, playlistName: r.playlist.name } : {}),
     ...(opts.label && cue?.label ? { liveLabel: cue.label.slice(0, 1000) } : {}),
     lockedPresentationIds: r ? [...locked] : [],
   });
@@ -576,7 +597,7 @@ export function appOf(req: FastifyRequest): OrdoApp | undefined {
 export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
   const { auth, live, cfg } = ctx;
   const route = routeFn(app, { paced: false });
-  route('GET', '/auth/me', 'public', 'view', 'none', async (req): Promise<AuthMeRes> => {
+  route('GET', '/auth/me', 'public', 'view', 'none', async (req, reply): Promise<AuthMeRes> => {
     const p = req.principal;
     return {
       role: p?.role === 'decks' ? null : (p?.role ?? null),
@@ -587,8 +608,29 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
       // that lists it: an older hub refuses the key).
       ...(p?.kind === 'session' && p.cap !== 'full' ? { cap: p.cap } : {}),
       caps: [...SESSION_CAPS],
+      ...(cfg.accounts.on ? whoAsks(req, reply) : {}),
     };
   });
+  /** What a hub with accounts adds: how one may sign in here, the person signed in, and the booth computer this is. */
+  const whoAsks = (req: FastifyRequest, reply: FastifyReply): Partial<AuthMeRes> => {
+    const p = req.principal?.kind === 'session' ? req.principal : undefined;
+    let here: ReturnType<typeof whereFrom> | undefined;
+    try {
+      here = whereFrom(auth, cfg, req);
+      if (here.booth) seenBooth(auth, req, reply, here.booth);
+    } catch (e) {
+      // ordo.db cannot be read for a moment: the PIN is offered, and typing it says what is wrong.
+      ctx.log.warn({ err: (e as Error).message }, 'booth computers unreadable');
+    }
+    return {
+      accounts: { google: !!cfg.accounts.google, pinHere: here?.pinCounts ?? true },
+      ...(p?.person && p.until !== undefined
+        ? { person: { ...p.person, until: new Date(p.until).toISOString(), keep: p.keep === true } }
+        : {}),
+      ...(here?.booth ? { boothComputer: meBooth(here.booth) } : {}),
+    };
+  };
+  registerSignIn(route, ctx);
   route('GET', '/output/config', 'token', 'full', 'none', async (req): Promise<OutputConfigRes> => {
     const p = req.principal;
     if (p?.kind !== 'token') throw unauthorized();
@@ -598,15 +640,18 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
   });
   route('GET', '/live', 'live', 'full', 'booth', async () => ({ seq: live.state.seq, state: live.state }));
   // `edit` admits both session roles (an operate session satisfies it too); never output tokens.
-  route(
-    'GET',
-    '/live/summary',
-    'decks',
-    'view',
-    'filtered',
-    async (req): Promise<LiveSummaryRes> =>
-      liveSummary(live.state, live.locks().presentations, { label: !isCapped(req.principal) }),
-  );
+  route('GET', '/live/summary', 'decks', 'view', 'filtered', async (req): Promise<LiveSummaryRes> => {
+    const locked = live.locks().presentations;
+    if (mayBooth(req.viewer)) return liveSummary(live.state, locked, { label: !isCapped(req.principal) });
+    // Someone without Booth learns that a service runs and which of the decks they see are held by it, no more.
+    const state = live.state;
+    const seen = new Set(locked.size ? await ctx.seenOf(req.viewer, [...locked]) : []);
+    return liveSummary(
+      state,
+      [...locked].filter((id) => seen.has(id)),
+      { label: false, playlist: false },
+    );
+  });
   route('GET', '/cache/manifest', 'live', 'full', 'booth', async (): Promise<ManifestRes> => {
     const r = live.state.mode === 'live' ? live.state.resolved : undefined;
     return r ? { manifestId: r.manifestId, files: r.files, resolved: r } : null;
@@ -699,39 +744,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const editing = new Editing();
   const sharing = new Sharing(lib);
   const bible = new Bible(lib);
-  const cookieOpts = (req: FastifyRequest, maxAgeS: number) => ({
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: req.protocol === 'https',
-    maxAge: maxAgeS,
-  });
-  /**
-   * With a cap below full (design/28 §3.2, a phone): role `edit` whatever PIN matched (`role` is that PIN), never
-   * remembered (any device cookie is cleared and its row forgotten), one hour sliding. Without: as before.
-   */
-  const startSession = (
-    req: FastifyRequest,
-    reply: FastifyReply,
-    role: 'operate' | 'edit',
-    remember: boolean,
-    cap?: LowerCap,
-  ) => {
-    const ua = req.headers['user-agent'] ?? '';
-    if (cap) {
-      auth.forgetDevice(req.cookies[DEVICE_COOKIE]);
-      reply.setCookie(DEVICE_COOKIE, '', cookieOpts(req, 0));
-      const token = auth.createSession('edit', ua, false, Date.now(), { cap, pin: role });
-      reply.setCookie(COOKIE_SESSION, token, cookieOpts(req, 3600));
-      return;
-    }
-    const deviceOk = auth.deviceValid(req.cookies[DEVICE_COOKIE], ua);
-    if (remember && !deviceOk)
-      reply.setCookie(DEVICE_COOKIE, auth.createDevice(ua), cookieOpts(req, 365 * 86400));
-    const remembered = remember || deviceOk;
-    const token = auth.createSession(role, ua, remembered);
-    reply.setCookie(COOKIE_SESSION, token, cookieOpts(req, (remembered ? 12 : 1) * 3600));
-  };
   /**
    * A slide kept as a slide file (import-files, Q54) keeps its simple copy as it is beside its file: the picture and the
    * key come from the FILE, so a changed copy would leave both as they were while the screens drew something else. A
@@ -758,6 +770,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       throw locked('This playlist is live and is locked until the service ends');
   };
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
+  /** Of a list, what whoever asks may see in the app they ask from (design/32 §6). */
+  const mine = <T extends { id: string }>(req: FastifyRequest, kind: OwnedKind, all: T[]): T[] => {
+    const seen = lib.access.visible(req.viewer, kind, appOf(req));
+    return seen ? all.filter((x) => seen.has(x.id)) : all;
+  };
   /**
    * B4 (deepen round 2, s-1): a save that converts a deck to a song (Convert to song splits its sections) remaps every
    * playlist item's per-service section order (`sections`) that names a split section to its parts
@@ -827,54 +844,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const b = validate(SetupBody, req.body);
       await auth.setPins(b.operatePin, b.editPin);
       hub.log.warn({ ip: req.ip }, 'first-run setup: PINs set');
-      startSession(req, reply, 'operate', false);
+      const o = { ua: req.headers['user-agent'] ?? '', remember: false, device: req.cookies[DEVICE_COOKIE] };
+      setCookies(req, reply, auth.openSession('operate', o).cookies);
       return { role: 'operate' };
-    },
-    { bodyLimit: OPEN_BODY_LIMIT },
-  );
-
-  route(
-    'POST',
-    '/auth/pin',
-    'public',
-    'view',
-    'none',
-    async (req, reply) => {
-      if (auth.setupRequired()) throw new HttpError(409, 'setup_required', 'Set the PINs first');
-      // Counted as a failure before the PIN is verified, in the tick that checks the buckets (Auth.beginAttempt):
-      // a burst of concurrent guesses gets at most the bucket's 5 verified.
-      const attempt = auth.beginAttempt(req.ip);
-      let b: z.infer<typeof PinBody>;
-      try {
-        b = validate(PinBody, req.body);
-      } catch (e) {
-        // A malformed body is not a guess.
-        auth.cancelAttempt(attempt);
-        throw e;
-      }
-      const role = await auth.matchPin(b.pin);
-      auth.settleAttempt(attempt, !!role);
-      if (!role) throw new HttpError(401, 'wrong_pin', 'Wrong PIN');
-      if (b.cap && b.cap !== 'full') {
-        startSession(req, reply, role, false, b.cap);
-        return { role: 'edit', cap: b.cap };
-      }
-      startSession(req, reply, role, !!b.remember);
-      return { role };
-    },
-    { bodyLimit: OPEN_BODY_LIMIT },
-  );
-
-  route(
-    'POST',
-    '/auth/logout',
-    'public',
-    'view',
-    'none',
-    async (req, reply) => {
-      auth.endSession(req.cookies[COOKIE_SESSION]);
-      reply.clearCookie(COOKIE_SESSION, { path: '/' });
-      return reply.code(204).send();
     },
     { bodyLimit: OPEN_BODY_LIMIT },
   );
@@ -888,6 +860,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       // As it ends every phone: links to a deck are doors the edit PIN opened (ADR 0022).
       sharing.endAllLinks();
     }
+    const about = [b.operatePin && 'booth PIN', b.editPin && 'edit PIN'].filter(Boolean).join(' and ');
+    if (about) logLater(auth, cfg, { by: req.principal, what: 'pin_changed', about, ip: req.ip });
     return { ok: true };
   });
 
@@ -910,7 +884,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
 
   // presentations
-  route('GET', '/presentations', 'decks', 'view', 'filtered', async () => lib.presentations.list());
+  route('GET', '/presentations', 'decks', 'view', 'filtered', async (req) =>
+    mine(req, 'presentation', lib.presentations.list()),
+  );
   route('GET', '/presentations/:id', 'decks', 'view', { of: 'presentation', need: 'view' }, async (req) =>
     lib.presentations.must(params(req).id!),
   );
@@ -918,16 +894,23 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const p = validate(PresentationBody, { ...body, id: body.id || newId(), rev: 1 });
     if (lib.presentations.get(p.id)) throw conflict(`Presentation ${p.id} already exists`);
+    const v = req.viewer;
+    checkNewId(lib, v, 'presentation', p.id, 'Presentation');
     refuseFields(req, () => presentationRefusal(undefined, p));
     // A duplicate (`?copyOf=<id>`, B3): the source's deck-embedded faces are the copy's too (same files). They are
     // copied before the keys are made, so the copy's first keys already count them (never a library-only key that
     // the keys job would only replace later); a save that then fails takes them away again.
     const copyOf = (req.query as Record<string, unknown>).copyOf;
+    if (typeof copyOf === 'string' && copyOf) lib.access.need(v, 'presentation', copyOf, 'view');
+    if (p.folderId) lib.access.needFolder(v, p.folderId);
+    if (p.kind === 'song') checkSong(lib, v);
+    checkNames(lib, v, p);
     if (typeof copyOf === 'string' && copyOf && copyOf !== p.id) hub.fonts.copyScoped(copyOf, p.id);
     let saved: Presentation;
     try {
       const keys = await hub.prerenderKeys.keysFor(p);
-      saved = lib.savePresentation(p, { create: true, by: by(req), keys });
+      const save = () => lib.savePresentation(p, { create: true, by: by(req), keys });
+      saved = p.kind === 'song' ? asBooth(v, save) : save();
     } catch (e) {
       if (!lib.presentations.get(p.id)) await hub.fonts.dropScoped(p.id);
       throw e;
@@ -948,6 +931,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return !stored || stored.rev === body.rev ? presentationRefusal(stored, p) : undefined;
     });
     refuseStaleStandIns(id, p, body.rev);
+    // The same for what only some may do: against an older version, someone else's move would look like this save's.
+    if (req.viewer.kind !== 'all' && lib.presentations.get(id)?.rev === body.rev) {
+      checkDeckChange(lib, req.viewer, id, p);
+      checkNames(lib, req.viewer, p, id);
+    }
     // B2 (plan 4.2.4): the inline records of slides that carry one, and of their reveal siblings, planned again with the
     // hub's answer, so an edit never leaves a stale live set; off, the body as sent.
     const planned = replanOnSave(p, { moving: movingOn(hub.cfg), isMotion: mediaMotion(lib) });
@@ -979,6 +967,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const { from } = validate(z.object({ from: z.string().min(1).max(200) }).strict(), req.body);
       assertPresentationUnlocked(id);
       lib.presentations.mustExist(id);
+      lib.access.need(req.viewer, 'presentation', from, 'view');
       lib.presentations.mustExist(from);
       return { faces: from === id ? 0 : hub.fonts.copyScoped(from, id, true) };
     },
@@ -993,9 +982,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req) => {
       const b = validate(EditingBody, req.body);
       lib.presentations.mustExist(params(req).id!);
-      return editing.handle(params(req).id!, b);
+      // The others in the deck see who it is: a person by their account's name.
+      return editing.handle(params(req).id!, { ...b, name: nameOf(req) ?? b.name });
     },
   );
+  /** A signed-in person's name; undefined: a PIN session, which says a name itself. */
+  const nameOf = (req: FastifyRequest) =>
+    req.principal?.kind === 'session' ? req.principal.person?.name : undefined;
+  const userOf = (req: FastifyRequest) => (req.viewer.kind === 'person' ? req.viewer.id : undefined);
   // Comments (design/31 W11): beside the deck, never a save of it.
   const deckOf = (req: FastifyRequest) => {
     const id = params(req).id!;
@@ -1008,7 +1002,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'decks',
     'view',
     { of: 'presentation', need: 'view' },
-    async (req) => sharing.comments(deckOf(req)),
+    async (req) => sharing.comments(deckOf(req), userOf(req)),
   );
   route(
     'POST',
@@ -1016,7 +1010,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'decks',
     'light',
     { of: 'presentation', need: 'view' },
-    async (req) => sharing.comment(deckOf(req), validate(CommentBody, req.body)),
+    async (req) => {
+      const b = validate(CommentBody, req.body);
+      return sharing.comment(deckOf(req), { ...b, name: nameOf(req) ?? b.name }, undefined, userOf(req));
+    },
   );
   route(
     'PUT',
@@ -1026,7 +1023,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'edit' },
     async (req) => {
       const b = validate(z.object({ resolved: z.boolean(), name: z.string().max(100) }).strict(), req.body);
-      return sharing.resolve(deckOf(req), params(req).comment!, b.resolved ? b.name : undefined);
+      const name = nameOf(req) ?? b.name;
+      return sharing.resolve(deckOf(req), params(req).comment!, b.resolved ? name : undefined, userOf(req));
     },
   );
   route(
@@ -1035,7 +1033,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'decks',
     'full',
     { of: 'presentation', need: 'view' },
-    async (req) => sharing.removeComment(deckOf(req), params(req).comment!),
+    async (req) => {
+      const deck = deckOf(req);
+      // Whoever may only look at the deck takes back their own words, nobody else's.
+      if (!sharing.wrote(deck, params(req).comment!, userOf(req)))
+        lib.access.need(req.viewer, 'presentation', deck, 'edit');
+      return sharing.removeComment(deck, params(req).comment!, userOf(req));
+    },
   );
   // Links to one deck (ADR 0022), made and ended by an editor.
   route(
@@ -1052,7 +1056,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'decks',
     'full',
     { of: 'presentation', need: 'manage' },
-    async (req, reply) => reply.code(201).send(sharing.createLink(deckOf(req), validate(LinkBody, req.body))),
+    async (req, reply) =>
+      reply.code(201).send(sharing.createLink(deckOf(req), validate(LinkBody, req.body), userOf(req))),
   );
   route(
     'DELETE',
@@ -1228,8 +1233,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         try {
           if (!f) throw badRequest('No PDF');
           if (!stored) throw badRequest('This presentation has no stored PowerPoint file', 'no_pptx');
-          // The upload took a while: the presentation may have gone live meanwhile.
+          // The upload took a while: the presentation may have gone live meanwhile, or be shared no longer.
           assertPresentationUnlocked(id);
+          lib.access.need(req.viewer, 'presentation', id, 'edit');
           if (sniff(await readHead(f.path))?.kind !== 'pdf')
             throw new HttpError(415, 'unsupported', 'Add the PDF PowerPoint exports (File, Export, PDF)');
           await tools.settled();
@@ -1253,6 +1259,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           hash: f.hash,
           bytes: f.bytes,
         });
+        lib.access.uploaded(req.viewer, ref.hash);
         return reply
           .code(202)
           .send(hub.imports.pptx.queueReference(id, fileId!, by(req), showPicture, ref.hash));
@@ -1306,11 +1313,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   // playlists
   route('GET', '/playlists', 'edit', 'view', 'booth', async () => lib.playlists.list());
   route('GET', '/playlists/:id', 'edit', 'view', 'booth', async (req) => lib.playlists.must(params(req).id!));
+  // The items Go live will leave out, and why: Booth is not told of a deck that is taken out of it (design/32 §4.4).
+  route('GET', '/playlists/:id/check', 'edit', 'view', 'booth', async (req) =>
+    playlistMissing(lib, req.viewer, lib.playlists.must(params(req).id!)),
+  );
   route('POST', '/playlists', 'edit', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const p = validate(PlaylistBody, { ...body, id: body.id || newId(), rev: 1 });
     if (lib.playlists.get(p.id)) throw conflict(`Playlist ${p.id} already exists`);
     refuseFields(req, () => playlistRefusal(undefined, p));
+    checkPlaylist(lib, req.viewer, p);
     const saved = lib.playlists.insert(p);
     lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
     return reply.code(201).send(saved);
@@ -1325,6 +1337,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const stored = lib.playlists.get(id);
       return stored && stored.rev === body.rev ? playlistRefusal(stored, next) : undefined;
     });
+    checkPlaylist(lib, req.viewer, next);
     const saved = lib.playlists.update(id, next, body.rev);
     lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
     return saved;
@@ -1381,21 +1394,27 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
 
   // folders
-  route('GET', '/folders', 'decks', 'view', 'filtered', async () => lib.folders.list());
+  route('GET', '/folders', 'decks', 'view', 'filtered', async (req) =>
+    mine(req, 'folder', lib.folders.list()),
+  );
   route('POST', '/folders', 'decks', 'full', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const saved = lib.folders.insert(validate(FolderBody, { ...body, id: body.id || newId() }));
+    const f = validate(FolderBody, { ...body, id: body.id || newId() });
+    checkNewId(lib, req.viewer, 'folder', f.id, 'Folder');
+    if (f.parentId) lib.access.needFolder(req.viewer, f.parentId);
+    const saved = lib.folders.insert(f);
     lib.emit([{ kind: 'folder', id: saved.id, rev: saved.rev, entity: saved }]);
     return reply.code(201).send(saved);
   });
   route('PUT', '/folders/:id', 'decks', 'full', { of: 'folder', need: 'edit' }, async (req) => {
     const id = params(req).id!;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const saved = lib.folders.update(
-      id,
-      validate(FolderBody, { ...body, id }),
-      typeof body.rev === 'number' ? body.rev : undefined,
-    );
+    const f = validate(FolderBody, { ...body, id });
+    const rev = typeof body.rev === 'number' ? body.rev : undefined;
+    // An older version answers its 409 first: someone else's move would look like this one's.
+    if (rev === undefined || lib.folders.get(id)?.rev === rev)
+      checkFolderMove(lib, req.viewer, id, f.parentId || undefined);
+    const saved = lib.folders.update(id, f, rev);
     lib.emit([{ kind: 'folder', id, rev: saved.rev, entity: saved }]);
     return saved;
   });
@@ -1407,7 +1426,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
 
   // ---------------- media ----------------
-  route('GET', '/media', 'decks', 'view', 'filtered', async () => lib.media.list());
+  route('GET', '/media', 'decks', 'view', 'filtered', async (req) => mine(req, 'media', lib.media.list()));
   route('GET', '/media/:id', 'decks', 'view', { of: 'media', need: 'view' }, async (req) =>
     lib.media.must(params(req).id!),
   );
@@ -1469,6 +1488,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         : {}),
     };
     refuseFields(req, () => mediaPatchRefusal(cur, next));
+    const pair = next.audio?.pairId;
+    if (pair && pair !== cur.audio?.pairId) lib.access.need(req.viewer, 'media', pair, 'view');
     const saved = lib.media.update(id, next, patch.rev);
     lib.emit([{ kind: 'media', id, rev: saved.rev, entity: saved }]);
     return saved;
@@ -1480,17 +1501,40 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // A missing picture refuses goLive (design/27 §11 item 15): media that stored presentations or playlists
     // use (an item's media, background or music) is deleted only with `?force=1`, which the operator sends
     // once the user has confirmed.
-    const users = presentationsUsingMedia(lib, id);
-    const lists = playlistsUsingMedia(lib, id);
-    if ((users.length || lists.length) && !isForced(req.query))
-      throw new HttpError(409, 'media_in_use', mediaInUseMessage(m.name, users, lists), {
+    const all = presentationsUsingMedia(lib, id);
+    const {
+      decks: users,
+      playlists: lists,
+      more,
+    } = namedTo(lib, req.viewer, all, playlistsUsingMedia(lib, id));
+    // A deck they cannot see still needs it (a copy someone made while this one was shared): no confirming takes it away.
+    if (((users.length || lists.length) && !isForced(req.query)) || more)
+      throw new HttpError(409, 'media_in_use', mediaInUseMessage(m.name, users, lists, more), {
         presentations: users,
         playlists: lists,
+        ...(more ? { more } : {}),
       });
     lib.media.delete(id);
     lib.emit([{ kind: 'media', id, deleted: true }]);
     for (const h of [m.original.hash, m.delivery?.hash, m.poster?.hash]) await hub.store.release(h);
     return reply.code(204).send();
+  });
+  // "Add to shared media" (design/32 §4.3): from now on the church's, for everyone. Nothing about who had it stays.
+  route('POST', '/media/:id/share', 'decks', 'full', { of: 'media', need: 'own' }, async (req) => {
+    const id = params(req).id!;
+    const m = lib.media.must(id);
+    if (lib.access.church('media', id)) return m;
+    lib.db.transaction(() => {
+      lib.access.setOwner('media', id, null);
+      logAccess(lib.db, {
+        by: req.principal,
+        what: 'share',
+        about: 'a picture or clip: added to the shared media',
+        ip: req.ip,
+      });
+    })();
+    lib.emit([]);
+    return m;
   });
   route('POST', '/media/:id/retry', 'decks', 'full', { of: 'media', need: 'edit' }, async (req) =>
     hub.media.retry(params(req).id!),
@@ -1528,27 +1572,43 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       .prepare(
         `INSERT INTO uploads (id, name, size, offset, fields, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)`,
       )
-      .run(id, b.name, b.size, JSON.stringify({ isBackground: b.isBackground, tags: b.tags }), now, now);
+      .run(
+        id,
+        b.name,
+        b.size,
+        JSON.stringify({ isBackground: b.isBackground, tags: b.tags, by: uploader(req) }),
+        now,
+        now,
+      );
     await appendFile(join(hub.store.uploads, `${id}.part`), '');
     reply.header('Upload-Offset', '0');
     return reply.code(201).send({ id, offset: 0, size: b.size });
   });
-  const uploadRow = (id: string) => {
-    const row = lib.db.prepare(`SELECT * FROM uploads WHERE id = ?`).get(id) as
+  /** Whose a resumable upload is: a person's (on any of their devices), or a PIN session's. Without accounts, anyone's. */
+  const uploader = (req: FastifyRequest): string | undefined => {
+    const p = req.principal;
+    return req.viewer.kind === 'all' || p?.kind !== 'session' ? undefined : (p.person?.id ?? p.sessionId);
+  };
+  const uploadRow = (req: FastifyRequest) => {
+    const row = lib.db.prepare(`SELECT * FROM uploads WHERE id = ?`).get(params(req).id!) as
       | { id: string; name: string; size: number; offset: number; fields: string }
       | undefined;
-    if (!row) throw notFound('Upload not found or expired');
+    if (
+      !row ||
+      (req.viewer.kind !== 'all' && (JSON.parse(row.fields) as { by?: string }).by !== uploader(req))
+    )
+      throw notFound('Upload not found or expired');
     return row;
   };
   route('GET', '/media/uploads/:id', 'decks', 'light', 'filtered', async (req, reply) => {
-    const row = uploadRow(params(req).id!);
+    const row = uploadRow(req);
     reply.header('Upload-Offset', String(row.offset));
     return { id: row.id, offset: row.offset, size: row.size };
   });
   route('PATCH', '/media/uploads/:id', 'decks', 'light', 'filtered', async (req, reply) => {
     // The .part and its row stay when this is refused: the upload resumes when room is made.
     await room(req);
-    const row = uploadRow(params(req).id!);
+    const row = uploadRow(req);
     const offset = Number(req.headers['upload-offset']);
     if (!Number.isInteger(offset) || offset !== row.offset) {
       reply.header('Upload-Offset', String(row.offset));
@@ -1582,7 +1642,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
 
   // ---------------- fonts ----------------
-  route('GET', '/fonts', 'decks', 'view', 'filtered', async () => lib.listFonts());
+  route('GET', '/fonts', 'decks', 'view', 'filtered', async (req) => {
+    const decks = lib.access.visible(req.viewer, 'presentation', appOf(req));
+    // A face a deck brought along is the deck's.
+    return lib.listFonts().filter((f) => !decks || !f.scope || decks.has(f.scope));
+  });
   route('POST', '/fonts/upload', 'decks', 'full', 'none', async (req, reply) => {
     await room(req);
     const { files, fields } = await readMultipart(hub, req, { limit: 50 * 1024 * 1024 });
@@ -1600,6 +1664,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     return reply.code(201).send(out);
   });
   route('DELETE', '/fonts/:id', 'edit', 'full', 'none', async (req, reply) => {
+    const deck = lib.getFont(params(req).id!)?.scope;
+    if (deck && !lib.access.may(req.viewer, 'presentation', deck, 'view')) throw notFound();
     if (live.locks().fonts.has(params(req).id!)) throw locked('This font is used by the live playlist');
     if (!(await hub.fonts.remove(params(req).id!))) throw notFound();
     return reply.code(204).send();
@@ -1652,7 +1718,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       text = b.text;
       title = b.title;
     }
-    return reply.code(201).send(hub.imports.songselect(text, { title, by: by(req) }));
+    const song = asBooth(req.viewer, () => hub.imports.songselect(text, { title, by: by(req) }));
+    return reply.code(201).send(song);
   });
   route('POST', '/import/pro7', 'edit', 'full', 'booth', async (req, reply) => {
     await room(req);
@@ -1681,10 +1748,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           throw pro7TooLarge(f.filename, size);
         }
       }
-      return reply.code(202).send(hub.imports.queuePro7FromUpload(f.path, f.filename));
+      const job = asBooth(req.viewer, () => hub.imports.queuePro7FromUpload(f.path, f.filename));
+      return reply.code(202).send(job);
     }
     const b = validate(z.object({ path: z.string().min(1).max(1000) }).strict(), req.body);
-    return reply.code(202).send(await hub.imports.queuePro7FromPath(b.path));
+    return reply.code(202).send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path)));
   });
   route('POST', '/import/document', 'decks', 'full', 'filtered', async (req, reply) => {
     await room(req);
@@ -1711,6 +1779,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     let form: DocumentImportForm;
     try {
       form = documentImportForm(fields, hub.cfg.pptxPreviewRetired ?? PPTX_PREVIEW_RETIRED);
+      if (form.into?.folderId) lib.access.needFolder(req.viewer, form.into.folderId);
     } catch (e) {
       await cleanupFiles();
       throw e;
@@ -1741,6 +1810,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       hash: f.hash,
       bytes: f.bytes,
     });
+    lib.access.uploaded(req.viewer, ref.hash);
     if (kind === 'pptx' && form.renderer === 'native') {
       let sceneHash: string | undefined;
       if (sceneFile) {
@@ -1770,7 +1840,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
 
   // ---------------- jobs ----------------
-  route('GET', '/jobs', 'decks', 'full', 'filtered', async () => hub.jobs.list());
+  route('GET', '/jobs', 'decks', 'full', 'filtered', async (req) =>
+    hub.jobs.list(undefined, lib.access.visible(req.viewer, 'job', appOf(req))?.keys()),
+  );
   route('GET', '/jobs/:id', 'decks', 'full', { of: 'job', need: 'view' }, async (req) =>
     hub.jobs.get(params(req).id!),
   );
@@ -1814,13 +1886,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
 
   // ---------------- settings and outputs ----------------
   route('GET', '/settings', 'decks', 'view', 'filtered', async (req) => {
-    const s = lib.getSettings();
+    const s = settingsFor(lib.getSettings(), req.viewer);
     return sessionRole(req.principal) === 'operate' ? s : stripTokens(s);
   });
   route('GET', '/settings/:key', 'decks', 'view', 'filtered', async (req) => {
     const key = params(req).key as SettingsKey;
     if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
-    const v = lib.getSetting(key);
+    // What is Booth's reads as it is out of the box for whoever has no Booth, as in the snapshot.
+    const v = mayBooth(req.viewer) ? lib.getSetting(key) : settingsFor(lib.getSettings(), req.viewer)[key];
     return key === 'outputs' && sessionRole(req.principal) !== 'operate'
       ? (v as Output[]).map(({ token: _t, ...o }) => o)
       : v;
@@ -1845,6 +1918,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       }
       assertOneAudioMaster(value as Output[]);
     }
+    checkSharedMedia(lib, req.viewer, value, lib.getSetting(key));
     return lib.putSetting(key, value);
   });
   route('POST', '/outputs/:id/token/rotate', 'operate', 'full', 'none', async (req) => {
@@ -1866,7 +1940,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const hash = params(req).hash!;
     if (!/^[0-9a-f]{64}$/.test(hash)) throw notFound();
     const f = lib.getFile(hash);
-    if (!f) throw notFound();
+    // An output draws what the service shows it, whatever that is, and Booth sees what it draws, whatever was unshared
+    // since. Anyone else opens what something in their sight names.
+    const may =
+      req.principal?.kind === 'token' ||
+      (mayBooth(req.viewer) && hub.live.serves?.(hash) === true) ||
+      lib.access.mayOpenFile(req.viewer, hash);
+    if (!f || !may) throw notFound();
     return sendFile(req, reply, hub.store.abs(f.path), {
       mime: f.mime,
       etag: `"${hash}"`,
@@ -1892,8 +1972,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         throw badRequest('Send a slide page or head as JSON', 'bad_page');
       const isHead = Array.isArray((body as { pages?: unknown }).pages);
       const out = isHead
-        ? await hub.slideFiles.putHead(hash, body)
-        : await hub.slideFiles.putPage(hash, body);
+        ? await hub.slideFiles.putHead(hash, body, req.viewer)
+        : await hub.slideFiles.putPage(hash, body, req.viewer);
       return reply.code(out.status).send({
         hash: out.hash,
         bytes: out.bytes,
@@ -1986,13 +2066,17 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const zip = new JSZip();
     const s = stripTokens(lib.getSettings());
     const d = await hub.liveDiag();
-    zip.file('logs.ndjson', hub.ring.snapshot().join('\n'));
-    if (d?.log) zip.file('logs-live.ndjson', d.log.join('\n'));
-    zip.file('journal.json', JSON.stringify(d?.journal ?? 'the live process did not answer', null, 1));
-    zip.file('settings.json', JSON.stringify(s, null, 1));
-    zip.file('health.json', JSON.stringify(d?.health ?? {}, null, 1));
-    zip.file('capabilities.json', JSON.stringify(capabilitiesAnswer(), null, 1));
-    zip.file(
+    // It goes to whoever helps with a problem, so what Booth does not have is not in it (design/32 §6).
+    const redact = redactor(lib);
+    const booths = lib.access.on ? lib.access.visible({ kind: 'pin' }, 'job') : undefined;
+    const add = (name: string, text: string) => zip.file(name, redact(text));
+    add('logs.ndjson', hub.ring.snapshot().join('\n'));
+    if (d?.log) add('logs-live.ndjson', d.log.join('\n'));
+    add('journal.json', JSON.stringify(d?.journal ?? 'the live process did not answer', null, 1));
+    add('settings.json', JSON.stringify(s, null, 1));
+    add('health.json', JSON.stringify(d?.health ?? {}, null, 1));
+    add('capabilities.json', JSON.stringify(capabilitiesAnswer(), null, 1));
+    add(
       'hub.json',
       JSON.stringify(
         {
@@ -2006,9 +2090,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           sockets: d?.sockets,
           live: d?.extra,
           processes: hub.diagExtra?.(),
-          jobs: hub.jobs
-            .list(50)
-            .map((j) => ({ id: j.id, kind: j.kind, state: j.state, error: j.error, updatedAt: j.updatedAt })),
+          jobs: hub.jobs.list(50).map((j) => ({
+            id: j.id,
+            kind: j.kind,
+            state: j.state,
+            // An error quotes the file: a person's own import keeps its reason to itself.
+            error: j.error && booths && !booths.has(j.id) ? '[private]' : j.error,
+            updatedAt: j.updatedAt,
+          })),
           backups: (await hub.backups.list()).files.slice(0, 10),
           exportedAt: new Date().toISOString(),
         },
@@ -2139,7 +2228,12 @@ function usersText(kind: string, names: string[]): string {
 }
 
 /** What the operator shows before deleting media that presentations or playlists use. */
-function mediaInUseMessage(name: string, users: { title: string }[], lists: { name: string }[] = []): string {
+function mediaInUseMessage(
+  name: string,
+  users: { title: string }[],
+  lists: { name: string }[] = [],
+  more = 0,
+): string {
   const parts = [
     ...(users.length
       ? [
@@ -2162,6 +2256,10 @@ function mediaInUseMessage(name: string, users: { title: string }[], lists: { na
   const after = lists.length
     ? 'Until it is replaced they go live without it, or cannot go live.'
     : 'Without it they cannot go live until it is replaced.';
+  if (more) {
+    const hidden = `${more} ${more === 1 ? 'deck or playlist' : 'decks or playlists'} you cannot open`;
+    return `“${name}” is used by ${[...parts, hidden].join(' and ')}, so it stays.`;
+  }
   return `“${name}” is used by ${parts.join(' and ')}. ${after}`;
 }
 

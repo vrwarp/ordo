@@ -4,6 +4,7 @@ import { loadConfig } from './config.ts';
 import { createHub } from './hub.ts';
 import { HEARTBEAT_MS, isToChild, parseLocks, sendToParent } from './ipc.ts';
 import { createLogger, LogRing } from './log.ts';
+import { SIGNIN_USAGE, signinCommand } from './signin.ts';
 import { stallOverrides, Supervisor } from './supervisor.ts';
 
 export { createHub } from './hub.ts';
@@ -16,7 +17,8 @@ const USAGE = `ordo hub
   node main.js --single        start the hub as one process (also ORDO_SINGLE_PROCESS=1)
   node main.js restore <ref>   restore a backup (file name, path or YYYY-MM-DD) into ORDO_DATA/ordo.db
                                add --force to restore even if media verification fails
-                               stop the hub first`;
+                               stop the hub first
+${SIGNIN_USAGE}`;
 
 /** Exit on SIGTERM/SIGINT after `close()`, with a hard backstop. */
 function onSignals(close: () => Promise<void>, log: (sig: string) => void, backstopMs = 5000): void {
@@ -167,6 +169,13 @@ async function main(argv: string[]): Promise<void> {
       console.error(`restore failed: ${(e as Error).message}`);
       process.exit(1);
     }
+    return;
+  }
+  if (cmd === 'signin') {
+    const done = signinCommand(loadConfig(), rest);
+    if (done.ok) console.log(done.text);
+    else console.error(done.text);
+    process.exitCode = done.ok ? 0 : 1;
     return;
   }
   if (cmd === '--single' || (!cmd && process.env.ORDO_SINGLE_PROCESS === '1')) return runSingle();

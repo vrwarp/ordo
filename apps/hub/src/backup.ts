@@ -333,13 +333,27 @@ export async function restoreBackup(
   return { restored: db, verified, missing, mismatched };
 }
 
-/** Links to decks (ADR 0022) ended since the backup would work again: every link of the backup is ended instead. */
+/**
+ * Whatever lets someone in and was ended since the backup would work again: links to decks (ADR 0022), and people's
+ * sessions, one-time sign-in links, invitations and joins on their way (design/32 §7). All of the backup's are ended
+ * instead: people sign in again with Google. The booth computers and the PINs stay, or nobody could open the booth.
+ */
 function endRestoredLinks(file: string, print: (s: string) => void): void {
   const db = new Database(file);
   try {
-    if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'deck_links'`).get()) return;
-    const n = db.prepare(`DELETE FROM deck_links`).run().changes;
-    if (n) print(`ended ${n} links to decks: make new ones in Decks`);
+    // An older backup has none of these tables yet.
+    const has = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`);
+    const end = (table: string) => (has.get(table) ? db.prepare(`DELETE FROM ${table}`).run().changes : 0);
+    const links = end('deck_links');
+    end('link_makers');
+    if (links) print(`ended ${links} links to decks: make new ones in Decks`);
+    const sessions = end('user_sessions');
+    if (sessions) print(`ended ${sessions} sessions of people: they sign in again`);
+    const invitations = end('invitations') + end('signin_links') + end('pending_joins');
+    if (invitations)
+      print(`ended ${invitations} invitations and sign-in links: make new ones on the People page`);
+    if (has.get('users') && db.prepare(`SELECT 1 FROM users LIMIT 1`).get())
+      print('people, teams and shares are as they were at the backup: look at the People page');
   } finally {
     db.close();
   }

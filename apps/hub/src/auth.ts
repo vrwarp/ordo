@@ -1,7 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { Output } from '@ordo/domain';
-import type { BoothLevel, OrdoApp, SessionCap } from '@ordo/protocol';
+import { type BoothLevel, COOKIE_SESSION, type OrdoApp, type SessionCap } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { badRequest, HttpError } from './errors.ts';
@@ -28,6 +29,9 @@ export type Principal =
       cap: SessionCap;
       /** Whose session it is; absent: a PIN's. */
       person?: Person;
+      /** A person's session: its end (ms) and "Keep me signed in". */
+      until?: number;
+      keep?: boolean;
       /** A PIN session on an enrolled booth computer. */
       booth?: { id: string; name: string };
     }
@@ -66,11 +70,23 @@ export const DEVICE_MS = 365 * 86400_000;
 /** A person's session: fixed, from the sign-in, not renewed by use (design/32 §3.3). */
 export const KEPT_PERSON_MS = 90 * 86400_000;
 export const PERSON_MS = 12 * 3600_000;
+/** The browser "Remember this device" was ticked on; a capped sign-in clears it. */
+export const DEVICE_COOKIE = 'ordo_device';
+/** How long a sign-in waits for its turn to write, at most, each time it has to; then it is refused (503). */
+export const WRITE_WAIT_MS = 3000;
+/** Between two tries. */
+const WRITE_RETRY_MS = 25;
+/** How long a write nobody waits for (`Auth.later`) goes on trying. */
+const LATER_MS = 60_000;
+/** PINs verified at once: each takes a thread that the files the screens load are read with too (Node has four). */
+const VERIFY_AT_ONCE = 2;
 export const RATE_WINDOW_MS = 15 * 60_000;
 export const RATE_PER_IP = 5;
 export const RATE_GLOBAL = 50;
 
-type PinHashes = { operate: string; edit: string };
+export type PinHashes = { operate: string; edit: string };
+/** A cookie a sign-in sets; `maxAgeS` 0 clears it. */
+export type SetCookie = { name: string; value: string; maxAgeS: number };
 type SessionRow = {
   id: string;
   role: SessionRole;
@@ -95,11 +111,14 @@ export type SessionInfo = {
   role: SessionRole | 'decks';
   cap: SessionCap;
   person?: Person;
+  until?: number;
+  keep?: boolean;
   booth?: { id: string; name: string };
 };
 type PersonSessionRow = {
   id: string;
   cap: string;
+  keep: number;
   last_seen: number;
   expires_at: number;
   user_id: string;
@@ -130,7 +149,7 @@ export type AuthOpts = {
 };
 
 export class Auth {
-  private db: DB;
+  readonly db: DB;
   private lib: AuthStore;
   private log: Logger;
   /**
@@ -157,6 +176,53 @@ export class Auth {
     } catch (e) {
       this.log.debug({ err: (e as Error).message }, 'session write skipped');
     }
+  }
+
+  /**
+   * A write that has to happen, without holding up the process it runs in: in the live process a GO comes before any
+   * sign-in. `fn` is tried in one transaction, at once or not at all (no waiting in SQLite, which would stop everything
+   * else here), and again after a short sleep while the library process holds the lock, for `ms`; then 503 with a hint
+   * when to try again. A refusal (`HttpError`) from `fn` is the answer and writes nothing. `read`: no transaction, for a
+   * check that needs none.
+   */
+  async soon<T>(fn: () => T, o: { ms?: number; read?: boolean } = {}): Promise<T> {
+    const end = performance.now() + (o.ms ?? WRITE_WAIT_MS);
+    for (;;) {
+      try {
+        const before = this.db.pragma('busy_timeout', { simple: true });
+        this.db.pragma('busy_timeout = 0');
+        try {
+          return o.read ? fn() : this.db.transaction(fn).immediate();
+        } finally {
+          this.db.pragma(`busy_timeout = ${Number(before)}`);
+        }
+      } catch (e) {
+        if (e instanceof HttpError) throw e;
+        const busy = String((e as { code?: unknown }).code).startsWith('SQLITE_BUSY');
+        if (!busy || performance.now() >= end) {
+          this.log.warn({ err: (e as Error).message }, 'sign-in data could not be read or written');
+          throw new HttpError(503, 'hub_busy', 'The hub is busy. Try again in a moment.', { retryAfterS: 2 });
+        }
+      }
+      await sleep(WRITE_RETRY_MS);
+    }
+  }
+
+  /** `soon` for a write nobody waits for: goes on for a minute, then gives up (the log says so). Never throws. */
+  later(fn: () => void): void {
+    this.soon(fn, { ms: LATER_MS }).catch(() => undefined);
+  }
+
+  /** One of the hub's own settings, read from the database now; throws when it cannot be read. */
+  stored<T>(key: string): T | undefined {
+    const r = this.db.prepare(`SELECT json FROM settings WHERE key = ?`).get(key) as
+      | { json: string }
+      | undefined;
+    return r ? (JSON.parse(r.json) as T) : undefined;
+  }
+  /** The PIN hashes, for a sign-in: "no PINs yet" is never guessed from a database that cannot be read. */
+  storedPins(): PinHashes | undefined {
+    return this.stored<PinHashes>('_auth.pins');
   }
 
   pins(): PinHashes | undefined {
@@ -275,14 +341,27 @@ export class Auth {
     }
   }
 
-  /** Verify a PIN against both hashes. */
-  async matchPin(pin: string): Promise<SessionRole | null> {
-    const p = this.pins();
+  /**
+   * Verify a PIN against both hashes. `operate: false`: the operate PIN does not count where this one was typed, and is
+   * not looked at, so neither the answer nor its time tells whether it was right (design/32 §5).
+   */
+  async matchPin(pin: string, o: { pins?: PinHashes; operate?: boolean } = {}): Promise<SessionRole | null> {
+    const p = o.pins ?? this.pins();
     if (!p || typeof pin !== 'string' || pin.length > 64) return null;
-    if (await argonVerify(p.operate, pin)) return 'operate';
-    if (await argonVerify(p.edit, pin)) return 'edit';
-    return null;
+    // The hash runs on Node's threads (argon2 `verify` is asynchronous), a few at a time: whoever comes next waits.
+    while (this.verifying >= VERIFY_AT_ONCE) await new Promise<void>((r) => this.waiting.push(r));
+    this.verifying++;
+    try {
+      if (o.operate !== false && (await argonVerify(p.operate, pin))) return 'operate';
+      if (await argonVerify(p.edit, pin)) return 'edit';
+      return null;
+    } finally {
+      this.verifying--;
+      this.waiting.shift()?.();
+    }
   }
+  private verifying = 0;
+  private waiting: (() => void)[] = [];
 
   // ---- sessions ----
   /**
@@ -315,6 +394,50 @@ export class Auth {
       .run(sha256(token), role, sha256(ua), remembered ? 1 : 0, now, now, now + ttl);
     this.db.prepare(`DELETE FROM sessions WHERE expires_at < ?`).run(now);
     return token;
+  }
+
+  /**
+   * What a right PIN (or a booth computer without one) opens, and the cookies for it; in the caller's transaction.
+   * With `cap` below full (design/28 §3.2, a phone): role `edit` whatever PIN matched (`role` is that PIN), never
+   * remembered (any device cookie is cleared and its row forgotten), one hour sliding. `booth`: the booth computer it
+   * was typed on; the session ends when that is retired. `long`: twelve hours, without remembering the device.
+   */
+  openSession(
+    role: SessionRole,
+    o: { ua: string; remember: boolean; device?: string; cap?: LowerCap; booth?: string; long?: boolean },
+    now = Date.now(),
+  ): { sessionId: string; cookies: SetCookie[] } {
+    const cookies: SetCookie[] = [];
+    let token: string;
+    if (o.cap) {
+      this.forgetDevice(o.device);
+      cookies.push({ name: DEVICE_COOKIE, value: '', maxAgeS: 0 });
+      token = this.createSession('edit', o.ua, false, now, { cap: o.cap, pin: role });
+      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: 3600 });
+    } else {
+      const deviceOk = this.deviceValid(o.device, o.ua, now);
+      if (o.remember && !deviceOk)
+        cookies.push({ name: DEVICE_COOKIE, value: this.createDevice(o.ua, now), maxAgeS: 365 * 86400 });
+      const remembered = o.remember || deviceOk || o.long === true;
+      token = this.createSession(role, o.ua, remembered, now);
+      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: (remembered ? 12 : 1) * 3600 });
+    }
+    const sessionId = sha256(token);
+    if (o.booth) this.tieToBooth(sessionId, o.booth);
+    return { sessionId, cookies };
+  }
+
+  /** A PIN session belongs to a booth computer from now on; rows of sessions that are gone go. */
+  tieToBooth(sessionId: string, boothId: string): void {
+    this.db
+      .prepare(`INSERT OR REPLACE INTO booth_sessions (session_id, booth_id) VALUES (?, ?)`)
+      .run(sessionId, boothId);
+    this.db
+      .prepare(
+        `DELETE FROM booth_sessions WHERE session_id NOT IN
+           (SELECT id FROM sessions UNION ALL SELECT id FROM capped_sessions)`,
+      )
+      .run();
   }
 
   /**
@@ -365,19 +488,19 @@ export class Auth {
     return { token, until };
   }
 
-  /** A person's running session: not ended, not suspended. */
-  private personSession(id: string, now: number): SessionInfo | null {
+  /** A person's running session: not ended, not suspended. `seenEvery`: when it was last used is noted at most so often. */
+  private personSession(id: string, now: number, seenEvery = 30_000): SessionInfo | null {
     if (!this.opts.accounts) return null;
     const r = this.db
       .prepare(
-        `SELECT s.id, s.cap, s.last_seen, s.expires_at, s.user_id, u.name, u.email, u.decks, u.booth, u.admin, u.state
+        `SELECT s.id, s.cap, s.keep, s.last_seen, s.expires_at, s.user_id, u.name, u.email, u.decks, u.booth, u.admin, u.state
          FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
       )
       .get(id) as PersonSessionRow | undefined;
     if (!r || r.state !== 'active') return null;
     const booth = readBooth(r.booth);
     if (r.expires_at < now && !(booth === 'run' && this.opts.live?.())) return null;
-    if (now - r.last_seen > 30_000)
+    if (now - r.last_seen > seenEvery)
       this.write(() => {
         this.db.prepare(`UPDATE user_sessions SET last_seen = ? WHERE id = ?`).run(now, id);
         this.db.prepare(`UPDATE users SET last_seen = ? WHERE id = ?`).run(now, r.user_id);
@@ -403,6 +526,8 @@ export class Auth {
         admin: !!r.admin,
         teams,
       },
+      until: r.expires_at,
+      keep: !!r.keep,
     };
   }
 
@@ -432,7 +557,7 @@ export class Auth {
           .prepare(`UPDATE capped_sessions SET last_seen = ?, expires_at = ? WHERE id = ?`)
           .run(now, now + SESSION_MS, id),
       );
-    return { id, role: 'edit', cap: readCap(row.cap) };
+    return { id, role: 'edit', cap: readCap(row.cap), ...this.boothOf(id) };
   }
 
   /**
@@ -489,6 +614,38 @@ export class Auth {
         .run(now, now + SESSION_MS, id),
     );
     return true;
+  }
+
+  /**
+   * The session behind an open socket as it is now, by its id: null when it is over, undefined when it cannot be read just
+   * now. Asked about every socket every half minute (ws.ts `checkSessions`), so it slides no PIN's session: only use does.
+   */
+  standing(id: string, now = Date.now()): SessionInfo | null | undefined {
+    try {
+      const row = this.db.prepare(`SELECT role, expires_at FROM sessions WHERE id = ?`).get(id) as
+        | Pick<SessionRow, 'role' | 'expires_at'>
+        | undefined;
+      if (row) return row.expires_at < now ? null : { id, role: row.role, cap: 'full' };
+      const capped = this.cappedRow(id);
+      if (capped) return capped.expires_at < now ? null : { id, role: 'edit', cap: readCap(capped.cap) };
+      return this.personSession(id, now, 5 * 60_000);
+    } catch (e) {
+      this.log.debug({ err: (e as Error).message }, 'session not readable now');
+      return undefined;
+    }
+  }
+
+  /** Is there any session behind this cookie, running or not? `true` when it cannot be read now. */
+  knows(token: string | undefined): boolean {
+    if (!token) return false;
+    const id = sha256(token);
+    try {
+      return ['sessions', 'capped_sessions', 'user_sessions'].some((t) =>
+        this.db.prepare(`SELECT 1 FROM ${t} WHERE id = ?`).get(id),
+      );
+    } catch {
+      return true;
+    }
   }
 
   endSession(token: string | undefined): void {

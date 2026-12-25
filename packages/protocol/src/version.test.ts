@@ -186,9 +186,14 @@ import { APP_VERSION } from './index.ts';
 // 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
 // only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
 // A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
+// 0.18.0 for accounts, private decks and the booth computer (design/32): accounts.ts is new, Hello gains the optional `app`,
+// changes and the library snapshot the optional `access`, and live.ts ResolvedPlaylist.degraded the optional `itemId`; goLive.ts
+// leaves out the items it is told to. A tab still running 0.17.0 says no app, so what is made in Booth there would become
+// private, and it knows neither a view-only deck nor why it is refused: it reloads on the hub's bye version. A hub without
+// accounts sends none of these, and everything computes as in 0.17.0.
 const RECORDED = {
-  version: '0.17.0',
-  digest: '98826d20655bf1bdb0ca267641ae22443aca3192b7daaaf5bfe71d2d15cbaff5',
+  version: '0.18.0',
+  digest: '1c62858e6b9d1192df0afc3ff4b5f2a4a4b08f83b527d1ea010ad3c5a324a60b',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

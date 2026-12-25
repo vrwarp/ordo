@@ -286,6 +286,13 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
 }
 
+/** A save names slide files the hub does not have: the client sends them, then saves again. */
+export function slideFilesMissing(refs: readonly string[]): HttpError {
+  return new HttpError(409, 'slide_files_missing', 'Upload the slides’ full copies first', {
+    refs: [...new Set(refs)].slice(0, NAMED_MAX),
+  });
+}
+
 export type FileRow = { hash: string; bytes: number; mime: string; path: string };
 
 /** One row of `prerender_keys` as a save writes it (design/29 §1.3): the slide, its key and stand-by id, and `sig`. */
@@ -455,12 +462,15 @@ export class Library {
     }
     // The faces a deck brought along go where the deck goes.
     for (const c of out.filter((c) => c.kind === 'font')) {
-      const deck = (c.entity as Font | undefined)?.scope;
-      if (deck) c.grants = access.grants('presentation', deck) ?? {};
+      const deck =
+        (c.entity as Font | undefined)?.scope ?? (c.deleted ? this.goneFaces.get(c.id) : undefined);
+      if (deck)
+        c.grants = access.grants('presentation', deck) ?? access.goneGrants('presentation', deck) ?? {};
     }
     if (this.embeddedFonts)
+      // A new deck's faces are stored before the deck is, when nobody had it yet: they are told again with it.
       for (const c of [...out])
-        if (c.kind === 'presentation' && c.was)
+        if (c.kind === 'presentation' && !c.deleted && (c.was || c.rev === 1))
           for (const f of this.scopedFonts(c.id))
             out.push({ kind: 'font', id: f.id, entity: f, grants: c.grants, was: c.was });
     return out;
@@ -693,10 +703,7 @@ export class Library {
     if (!refs.length) return p;
     const have = this.slideFiles.have(refs);
     const missing = [...new Set(refs.filter((r) => !have.has(r)))];
-    if (missing.length)
-      throw new HttpError(409, 'slide_files_missing', 'Upload the slides’ full copies first', {
-        refs: missing.slice(0, NAMED_MAX),
-      });
+    if (missing.length) throw slideFilesMissing(missing);
     const rows = new Map<string, NonNullable<ReturnType<SlideFileIndex['head']>>>();
     const rowOf = (ref: string) => {
       let r = rows.get(ref);
@@ -761,7 +768,17 @@ export class Library {
   restoreRevision(id: string, rev: number, by?: string, keys?: readonly PrerenderKeyRow[]): Presentation {
     const old = this.revision(id, rev);
     const cur = this.presentations.must(id);
-    return this.savePresentation({ ...old, id, rev: cur.rev }, { expectedRev: cur.rev, by, keys });
+    return this.savePresentation(
+      { ...old, id, rev: cur.rev, ...this.whereItIs(cur) },
+      { expectedRev: cur.rev, by, keys },
+    );
+  }
+  /**
+   * With accounts, bringing back an older version leaves the deck in its folder, and in the archive or out of it: where it
+   * is decides who has it, and whoever may edit the slides may not move it.
+   */
+  private whereItIs(cur: Presentation): Partial<Presentation> {
+    return this.access.on ? { folderId: cur.folderId, archived: cur.archived } : {};
   }
 
   // ---- themes with revisions ----
@@ -1154,8 +1171,14 @@ export class Library {
         .run(font.id, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
     return font;
   }
+  /** The deck of each face that came with one and was deleted since this start: its end is told where the deck goes. */
+  private goneFaces = new Map<string, string>();
   deleteFont(id: string): Font | undefined {
     const f = this.getFont(id);
+    if (f?.scope && this.access.on) {
+      if (this.goneFaces.size >= GONE_FACES_KEPT) this.goneFaces.delete(this.goneFaces.keys().next().value!);
+      this.goneFaces.set(id, f.scope);
+    }
     const table = f?.standIn ? 'stand_in_fonts' : f?.scope ? 'deck_fonts' : 'fonts';
     if (f) this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
     return f;
@@ -1354,6 +1377,8 @@ function standInOf(json: string): Font | undefined {
     return undefined;
   }
 }
+
+const GONE_FACES_KEPT = 5000;
 
 /** The entity tables a library snapshot lists in full. */
 const SNAPSHOT_TABLES = ['presentations', 'playlists', 'media', 'fonts', 'themes', 'folders'] as const;

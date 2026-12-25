@@ -80,6 +80,16 @@ describe('the rule', () => {
     expect(JSON.stringify(accessOf(person('ben'), g))).not.toContain('youth');
   });
 
+  it('its owner is told that people or teams have it, nobody else is', () => {
+    const own = accessOf(person('maria'), { ...maria, users: { ben: 'view' } });
+    expect(own).toEqual({ can: 'own', owner: { id: 'maria', name: 'Maria' }, mine: true, shared: true });
+    expect(accessOf(person('maria'), { ...maria, teams: { youth: 'view' } })?.shared).toBe(true);
+    expect(accessOf(person('maria'), maria)?.shared).toBeUndefined();
+    expect(
+      accessOf(person('ben'), { ...maria, users: { ben: 'view', ann: 'view' } })?.shared,
+    ).toBeUndefined();
+  });
+
   it('songs are not listed in Decks', () => {
     const song: Grants = { booth: 'edit', song: true };
     expect(levelOf(person('ben', { booth: 'run' }), song, 'decks')).toBeUndefined();
@@ -357,7 +367,9 @@ describe('the records', () => {
     expect(access.mayNotName(ben, JSON.stringify({ ref: h }))).toEqual([h]);
     expect(access.mayNotName(maria, json)).toEqual([]);
     // an id nobody has is no news
-    expect(access.mayNotName(ben, JSON.stringify({ mediaId: newId(), ref: 'e'.repeat(64) }))).toEqual([]);
+    expect(access.mayNotName(ben, JSON.stringify({ mediaId: newId() }))).toEqual([]);
+    // a file nobody has is answered like one somebody has: the difference would tell which files are here
+    expect(access.mayNotName(ben, JSON.stringify({ ref: 'e'.repeat(64) }))).toEqual(['e'.repeat(64)]);
   });
 
   it('everything from before accounts is the church’s, and a second start changes nothing', () => {

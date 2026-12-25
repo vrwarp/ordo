@@ -9,12 +9,15 @@
  * - GET /internal/golive/:playlistId: the stored playlist, its stored presentations (unvalidated: the live
  *   process validates and quarantines), the media they reference, the geometry files their shapes name
  *   (`ShapeGeom.ref`), fonts, looks and general settings.
+ * - POST /internal/seen: which of the running service's decks a person without Booth may see.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isGeomFileRef } from '@ordo/domain';
+import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
+import { z } from 'zod';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
 import { type AccessNotice, logAccounts } from './access.ts';
@@ -38,7 +41,7 @@ import { cpuPool } from './pool.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { Collector, RefBackfill } from './collect.ts';
-import { playlistPresentationIds } from './liveview.ts';
+import { mediaIdsIn, playlistPresentationIds, servicePlaylist } from './liveview.ts';
 import { goLiveExtras, PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
 import {
@@ -53,20 +56,7 @@ import { registerAccountRoutes } from './routes-accounts.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
 import { Store } from './store.ts';
-
-/** Every string value under a key ending in `mediaId` (any case), anywhere in a value. Never throws. */
-export function mediaIdsIn(value: unknown, out = new Set<string>(), depth = 0): Set<string> {
-  if (depth > 64 || value === null || typeof value !== 'object') return out;
-  if (Array.isArray(value)) {
-    for (const v of value) mediaIdsIn(v, out, depth + 1);
-    return out;
-  }
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof v === 'string' && v && /mediaid$/i.test(k)) out.add(v);
-    else if (typeof v === 'object') mediaIdsIn(v, out, depth + 1);
-  }
-  return out;
-}
+import { validate } from './validate.ts';
 
 /**
  * The geometry files a stored value names (`ShapeGeom.ref` of shapes and masks, design/27 §3.1): every
@@ -85,6 +75,27 @@ export function geomRefsIn(value: unknown, out = new Set<string>(), max = 20_000
   }
   return out;
 }
+
+/** The most items of a change of access sent to the live process at once. */
+const CHANGES_PER_PART = 25;
+
+/** POST /internal/seen: a person as the live process knows them, and the decks it asks about. */
+const Id = z.string().min(1).max(200);
+const SeenReq = z
+  .object({
+    viewer: z
+      .object({
+        kind: z.literal('person'),
+        id: Id,
+        decks: z.boolean(),
+        booth: BoothLevel,
+        admin: z.boolean(),
+        teams: z.array(Id).max(1000),
+      })
+      .strict(),
+    decks: z.array(Id).max(10_000),
+  })
+  .strict();
 
 /** How long after a library change its size is measured for hub health (changes in between share it). */
 const STATS_DELAY_MS = 3000;
@@ -327,12 +338,21 @@ export async function createLibraryProcess(
       seq: lib.seq(),
     };
   });
+  app.route({
+    method: 'POST',
+    url: '/internal/seen',
+    config: { access: 'public', cap: 'full', guard: 'none' },
+    handler: async (req) => {
+      const b = validate(SeenReq, req.body);
+      return { decks: b.decks.filter((id) => lib.access.level(b.viewer, 'presentation', id)) };
+    },
+  });
   route('/internal/golive/:playlistId', async (req) => {
     const id = (req.params as { playlistId: string }).playlistId;
     // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
     // upload just before Go live must not leave the old picture serving as the slide's own. During a service (a
     // second playlist prepared, W67) nothing is filled: the rows of a dirty presentation are just not listed.
-    const presIds = playlistPresentationIds(lib.playlists.get(id));
+    const presIds = playlistPresentationIds(servicePlaylist(lib, id)?.playlist);
     const stillDirty = new Set(
       locks.mode === 'live'
         ? presIds.filter((i) => prerenderKeys.dirty(i))
@@ -343,8 +363,10 @@ export async function createLibraryProcess(
         { presentations: [...stillDirty] },
         'going live without the pictures of presentations whose keys are not ready',
       );
-    const playlist = lib.playlists.get(id);
-    if (!playlist) throw notFound(`Playlist ${id} not found`);
+    // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/32 §4.4).
+    const service = servicePlaylist(lib, id);
+    if (!service) throw notFound(`Playlist ${id} not found`);
+    const { playlist, leftOut } = service;
     const presentations: Record<string, unknown> = {};
     const items = Array.isArray(playlist.items) ? playlist.items : [];
     for (const it of items)
@@ -373,6 +395,7 @@ export async function createLibraryProcess(
     Object.assign(files, extras.files);
     return {
       playlist,
+      ...(leftOut.length ? { leftOut } : {}),
       presentations,
       media,
       files,
@@ -388,7 +411,19 @@ export async function createLibraryProcess(
   });
   registerApiNotFound(app);
 
-  lib.onChange((changes, seq, access) => opts.onChanges?.(changes, seq, access));
+  lib.onChange((changes, seq, access) => {
+    // A folder of a thousand decks that is shared is a thousand decks to tell: in parts, so that a GO is never behind
+    // more than one of them in the live process. Who lost their access goes with the first, and only the last says that
+    // everything up to `seq` was told.
+    const parts = changes.length > CHANGES_PER_PART && changes.some((c) => c.was);
+    if (!parts) return opts.onChanges?.(changes, seq, access);
+    for (let i = 0; i < changes.length; i += CHANGES_PER_PART)
+      opts.onChanges?.(
+        changes.slice(i, i + CHANGES_PER_PART),
+        i + CHANGES_PER_PART < changes.length ? seq - 1 : seq,
+        i === 0 ? access : undefined,
+      );
+  });
   // Measured STATS_DELAY_MS after a change that is not only job progress, so an import or an editing session
   // costs one measurement every few seconds (a summed SQL scan of the stored JSON, no parsing).
   let statsTimer: NodeJS.Timeout | undefined;

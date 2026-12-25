@@ -334,7 +334,8 @@ export class MediaService {
   /**
    * The media item made from these original bytes with this trim (none: the untrimmed one), if any. Imports
    * deduplicate on both, so one file used whole and trimmed gives two clips (design/27 §8 "Hub"). An image
-   * (GIFs included) ignores trims, so it matches whatever the trim.
+   * (GIFs included) ignores trims, so it matches whatever the trim. With accounts, only one that whoever imports may
+   * use again (`AccessStore.mayReuse`).
    */
   findClip(hash: string, trim?: MediaTrim): Media | undefined {
     const t = normTrim(trim);
@@ -342,7 +343,9 @@ export class MediaService {
       .list()
       .find(
         (m) =>
-          m.original.hash === hash && (m.original.mime.startsWith('image/') || sameTrim(normTrim(m.trim), t)),
+          m.original.hash === hash &&
+          (m.original.mime.startsWith('image/') || sameTrim(normTrim(m.trim), t)) &&
+          this.lib.access.mayReuse(m.id),
       );
   }
 

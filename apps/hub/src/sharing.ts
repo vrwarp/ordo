@@ -51,6 +51,8 @@ export type Comment = {
   at: string;
   /** Written through a link, so by someone without a PIN. */
   guest?: true;
+  /** Written by whoever reads it, signed in with their own account: they may delete it. */
+  mine?: true;
   resolvedBy?: string;
 };
 export type DeckLink = {
@@ -93,6 +95,7 @@ type CommentRow = {
   at: string;
   link_id: string | null;
   resolved_by: string | null;
+  user_id: string | null;
 };
 type View = {
   rev: number;
@@ -166,11 +169,12 @@ export class Sharing {
   }
 
   // ---- comments ----
-  comments(deck: string): Comment[] {
+  /** `reader`: the person who asks, on a hub with accounts. */
+  comments(deck: string, reader?: string): Comment[] {
     const rows = this.lib.db
       .prepare(
-        `SELECT id, slide_id, reply_to, name, text, at, link_id, resolved_by FROM deck_comments
-         WHERE presentation_id = ? ORDER BY at, rowid`,
+        `SELECT c.id, slide_id, reply_to, name, text, at, link_id, resolved_by, a.user_id FROM deck_comments c
+         LEFT JOIN comment_authors a ON a.comment_id = c.id WHERE presentation_id = ? ORDER BY at, c.rowid`,
       )
       .all(deck) as CommentRow[];
     return rows.map((r) => ({
@@ -181,6 +185,7 @@ export class Sharing {
       at: r.at,
       ...(r.reply_to ? { replyTo: r.reply_to } : {}),
       ...(r.link_id ? { guest: true as const } : {}),
+      ...(reader && r.user_id === reader ? { mine: true as const } : {}),
       ...(r.resolved_by ? { resolvedBy: r.resolved_by } : {}),
     }));
   }
@@ -189,6 +194,7 @@ export class Sharing {
     deck: string,
     c: { slideId: string; replyTo?: string; name: string; text: string },
     link?: string,
+    author?: string,
   ): Comment[] {
     // Control characters and the marks that turn the reading direction around; joiners stay (emoji, some scripts).
     const text = c.text.replace(/[^\P{Cc}\n]|[\u202a-\u202e\u2066-\u2069]/gu, '').trim();
@@ -201,40 +207,68 @@ export class Sharing {
     const parent = c.replyTo ? have.find((x) => x.id === c.replyTo && !x.replyTo) : undefined;
     if (c.replyTo && !parent) throw notFound('That comment is gone');
     if (link) this.pace(link);
-    this.lib.db
-      .prepare(
-        `INSERT INTO deck_comments (id, presentation_id, slide_id, reply_to, name, text, at, link_id)
+    const id = newId();
+    this.lib.db.transaction(() => {
+      this.lib.db
+        .prepare(
+          `INSERT INTO deck_comments (id, presentation_id, slide_id, reply_to, name, text, at, link_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        newId(),
-        deck,
-        parent?.slideId ?? c.slideId,
-        parent?.id ?? null,
-        cleanName(c.name),
-        text,
-        new Date(this.now()).toISOString(),
-        link ?? null,
-      );
-    return this.comments(deck);
+        )
+        .run(
+          id,
+          deck,
+          parent?.slideId ?? c.slideId,
+          parent?.id ?? null,
+          cleanName(c.name),
+          text,
+          new Date(this.now()).toISOString(),
+          link ?? null,
+        );
+      if (author)
+        this.lib.db
+          .prepare(`INSERT INTO comment_authors (comment_id, user_id) VALUES (?, ?)`)
+          .run(id, author);
+    })();
+    return this.comments(deck, author);
   }
 
-  resolve(deck: string, id: string, by: string | undefined): Comment[] {
+  /** Did this person write this comment? */
+  wrote(deck: string, id: string, person: string | undefined): boolean {
+    return (
+      person !== undefined &&
+      !!this.lib.db
+        .prepare(
+          `SELECT 1 FROM comment_authors a JOIN deck_comments c ON c.id = a.comment_id
+           WHERE c.id = ? AND c.presentation_id = ? AND a.user_id = ?`,
+        )
+        .get(id, deck, person)
+    );
+  }
+
+  resolve(deck: string, id: string, by: string | undefined, reader?: string): Comment[] {
     const r = this.lib.db
       .prepare(
         `UPDATE deck_comments SET resolved_by = ? WHERE id = ? AND presentation_id = ? AND reply_to IS NULL`,
       )
       .run(by === undefined ? null : cleanName(by), id, deck);
     if (!r.changes) throw notFound('That comment is gone');
-    return this.comments(deck);
+    return this.comments(deck, reader);
   }
 
   /** A comment, with its answers. */
-  removeComment(deck: string, id: string): Comment[] {
+  removeComment(deck: string, id: string, reader?: string): Comment[] {
     this.lib.db
       .prepare(`DELETE FROM deck_comments WHERE presentation_id = ? AND (id = ? OR reply_to = ?)`)
       .run(deck, id, id);
-    return this.comments(deck);
+    this.sweep('comment');
+    return this.comments(deck, reader);
+  }
+
+  /** The records of who wrote or made what is gone. */
+  private sweep(what: 'comment' | 'link'): void {
+    const [table, of] =
+      what === 'comment' ? ['comment_authors', 'deck_comments'] : ['link_makers', 'deck_links'];
+    this.lib.db.prepare(`DELETE FROM ${table} WHERE ${what}_id NOT IN (SELECT id FROM ${of})`).run();
   }
 
   // ---- links ----
@@ -243,13 +277,32 @@ export class Sharing {
     const rows = this.lib.db
       .prepare(`SELECT * FROM deck_links WHERE presentation_id = ? ORDER BY created_at, rowid`)
       .all(deck) as LinkRow[];
-    return rows.map((r) => this.linkOf(r));
+    this.sweep('link');
+    return rows.filter((r) => this.stands(r)).map((r) => this.linkOf(r));
+  }
+
+  /**
+   * A link stands only as long as whoever made it could make it now (design/32 §6): it ends for good when they lose the
+   * deck or their account, asked at each use, so no way of losing either is forgotten. One made with a PIN was made by
+   * Booth.
+   */
+  private stands(r: LinkRow): boolean {
+    const { access } = this.lib;
+    if (!access?.on) return true;
+    const maker = this.lib.db.prepare(`SELECT user_id FROM link_makers WHERE link_id = ?`).get(r.id) as
+      | { user_id: string }
+      | undefined;
+    const v = maker ? access.person(maker.user_id) : ({ kind: 'pin' } as const);
+    if (v && access.may(v, 'presentation', r.presentation_id, 'manage')) return true;
+    this.endLink(r.presentation_id, r.id);
+    return false;
   }
 
   /** A new link. Its secret is in this answer only: the hub keeps the hash. */
   createLink(
     deck: string,
     o: { can: DeckLink['can']; notes: boolean; days: number },
+    maker?: string,
   ): DeckLink & { secret: string } {
     if (this.links(deck).length >= LINKS_PER_DECK)
       throw new HttpError(409, 'links_full', `A deck has at most ${LINKS_PER_DECK} links. End one first.`);
@@ -265,12 +318,16 @@ export class Sharing {
       created_at: nowIso(),
       expires_at: expires,
     };
-    this.lib.db
-      .prepare(
-        `INSERT INTO deck_links (id, presentation_id, secret_hash, can, notes, created_at, expires_at)
+    this.lib.db.transaction(() => {
+      this.lib.db
+        .prepare(
+          `INSERT INTO deck_links (id, presentation_id, secret_hash, can, notes, created_at, expires_at)
          VALUES (@id, @presentation_id, @secret_hash, @can, @notes, @created_at, @expires_at)`,
-      )
-      .run(row);
+        )
+        .run(row);
+      if (maker)
+        this.lib.db.prepare(`INSERT INTO link_makers (link_id, user_id) VALUES (?, ?)`).run(id, maker);
+    })();
     return { ...this.linkOf(row), secret };
   }
 
@@ -284,19 +341,39 @@ export class Sharing {
         )
         .run({ deck, id });
     this.lib.db.prepare(`DELETE FROM deck_links WHERE id = ? AND presentation_id = ?`).run(id, deck);
+    if (o.comments) this.sweep('comment');
+    this.sweep('link');
     this.views.delete(id);
   }
 
-  /** Every link of every deck (the edit PIN changed). */
+  /**
+   * The edit PIN changed: the links it opened end. With accounts, a person's own do not: they follow the person
+   * (`stands`).
+   */
   endAllLinks(): void {
-    this.lib.db.prepare(`DELETE FROM deck_links`).run();
+    this.lib.db
+      .prepare(
+        `DELETE FROM deck_links${this.lib.access.on ? ' WHERE id NOT IN (SELECT link_id FROM link_makers)' : ''}`,
+      )
+      .run();
+    this.sweep('link');
     this.views.clear();
+  }
+
+  /** Every link a person made: they are suspended or removed, or signed out everywhere. */
+  endLinksOf(person: string): void {
+    this.lib.db
+      .prepare(`DELETE FROM deck_links WHERE id IN (SELECT link_id FROM link_makers WHERE user_id = ?)`)
+      .run(person);
+    this.sweep('link');
   }
 
   /** The deck is deleted. */
   dropDeck(deck: string): void {
     this.lib.db.prepare(`DELETE FROM deck_comments WHERE presentation_id = ?`).run(deck);
     this.lib.db.prepare(`DELETE FROM deck_links WHERE presentation_id = ?`).run(deck);
+    this.sweep('comment');
+    this.sweep('link');
   }
 
   // ---- what a link opens ----
@@ -306,6 +383,7 @@ export class Sharing {
     const r = this.lib.db.prepare(`SELECT * FROM deck_links WHERE id = ?`).get(id) as LinkRow | undefined;
     if (!r || r.expires_at <= this.now()) throw ended();
     if (!timingSafeEqual(hash(secret), Buffer.from(r.secret_hash, 'hex'))) throw ended();
+    if (!this.stands(r)) throw ended();
     return { ...this.linkOf(r), deck: r.presentation_id, expires: r.expires_at };
   }
 
