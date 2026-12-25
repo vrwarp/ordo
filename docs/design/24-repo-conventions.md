@@ -68,7 +68,11 @@ ordo/
   editor canvas before they draw). The service worker precaches by device class (every built file on the
   venue PC and tablets, the compact set on a phone: `apps/operator/src/sw/sets.ts`), so the pages open
   offline. `apps/operator/test/entry.test.ts` fails, before a build, on a static import from the entry into
-  editor, live, settings, Setup or output code. A PR whose growth is accepted re-records the baseline with
+  editor, live, settings, Setup or output code. The packages `cache`, `client`, `domain`,
+  `live-state` and `protocol` say `"sideEffects": false`, so a page takes from them only what it uses and no schema
+  or table their `index.ts` merely names; a module of theirs must therefore do nothing when it is loaded (the same
+  test checks it). What only a hub with accounts needs (sign-in pages, account window, People, booth computers) is a
+  chunk of its own, but not the lock of a booth computer: it must cover the page at once, whatever loads. A PR whose growth is accepted re-records the baseline with
   `--write` and gives the numbers in its description.
 
 ## TypeScript that Node can run as it is

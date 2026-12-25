@@ -1,0 +1,82 @@
+/**
+ * The names the accounts API uses (design/32): the two apps, routes, refusals, headers and cookies. Apart from the
+ * schemas of accounts.ts, which the hub checks bodies with: a page only needs the names, and does not carry those
+ * schemas in its first load (design/24 "Bundle budget"; `sideEffects` in package.json lets the build leave them out).
+ */
+import { z } from 'zod';
+
+/** Which of the two apps a request comes from (`HEADER_APP`, the socket's hello, `?app=`). */
+export const OrdoApp = z.enum(['booth', 'decks']);
+export type OrdoApp = z.infer<typeof OrdoApp>;
+
+/**
+ * Sent by both apps with every request: what is made in Decks is private and what is made in Booth is Booth's. It gives
+ * no access. A person's request without it counts as Decks, so a client that forgets it makes private things.
+ */
+export const HEADER_APP = 'x-ordo-app';
+
+/** The booth computer's own long-lived cookie (its key; the hub keeps the hash). */
+export const COOKIE_BOOTH = 'ordo_booth';
+/** One sign-in with Google on its way: state, nonce and PKCE verifier (ten minutes). */
+export const COOKIE_GOOGLE = 'ordo_google';
+/** A Google account that came back with an unused invitation link and was not asked "Join as …?" yet (ten minutes). */
+export const COOKIE_JOIN = 'ordo_join';
+
+/** The routes of accounts, beside `ROUTES`. */
+export const ACCOUNT_ROUTES = {
+  googleStart: '/auth/google/start',
+  googleCallback: '/auth/google/callback',
+  me: '/me',
+  signinLink: '/auth/link',
+  invitation: '/auth/invitation',
+  join: '/auth/join',
+  /** Opens a booth computer that has no PIN. */
+  booth: '/auth/booth',
+  sessions: '/sessions',
+  people: '/people',
+  invitations: '/invitations',
+  teams: '/teams',
+  boothComputers: '/booth-computers',
+  boothPin: '/booth-pin',
+  shareTargets: '/share-targets',
+  ownDecks: '/decks/mine',
+  accessLog: '/access-log',
+} as const;
+
+/** Refusals with a code of their own (the body's `error.code`). */
+export const ACCOUNT_CODES = {
+  /** The item is the caller's to look at, not to change. */
+  viewOnly: 'view_only',
+  /** Only the owner may do this. */
+  notOwner: 'not_owner',
+  /** A deck put into a playlist, or taken live, that is not shared with Booth. */
+  notInBooth: 'not_shared_with_booth',
+  /** A save that names a picture, clip or file the caller may not open. Which one is not said. */
+  notYours: 'not_yours_to_use',
+  /** A PIN session asked for something only a person may do. */
+  needsAccount: 'needs_account',
+  /** A share that comes from a folder cannot be ended on what is inside it. */
+  fromFolder: 'from_folder',
+  /** The church's things stay in Booth or with everyone, or nobody could look after them. */
+  lastShare: 'last_share',
+  /** Someone who cannot open Decks (or is not here any more) cannot be given or shown a deck. */
+  noTarget: 'no_target',
+  /** Songs are Booth's: not shared in Decks, not given to a person. */
+  boothsOwn: 'booths_own',
+  /** The hub has no accounts. */
+  accountsOff: 'accounts_off',
+  lastAdmin: 'last_admin',
+  /** A person with decks, folders or media of their own is not removed: hand them over first. */
+  hasFiles: 'has_files',
+  /** An invitation, a one-time link or a join that was used, withdrawn or ran out, or never was. */
+  linkEnded: 'link_ended',
+  /** The person may not open this app, only the other one. */
+  noDecks: 'no_decks',
+  noBooth: 'no_booth',
+  suspended: 'suspended',
+  /** The page is not at the app's own host name (the answer's `host`). */
+  otherHost: 'other_host',
+} as const;
+
+/** `Bye.reason` when what a socket's session may open changed: reconnect and read everything again. */
+export const BYE_ACCESS = 'access';

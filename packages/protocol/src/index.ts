@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LiveCommand, LiveEvent, type LiveState, type ResolvedPlaylist, Id } from '@ordo/domain';
-import { type ItemAccess, OrdoApp } from './accounts.ts';
+import { OrdoApp } from './account-names.ts';
+import type { ItemAccess } from './accounts.ts';
 
 export const PROTOCOL_VERSION = 1;
 

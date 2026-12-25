@@ -191,9 +191,11 @@ import { APP_VERSION } from './index.ts';
 // leaves out the items it is told to. A tab still running 0.17.0 says no app, so what is made in Booth there would become
 // private, and it knows neither a view-only deck nor why it is refused: it reloads on the hub's bye version. A hub without
 // accounts sends none of these, and everything computes as in 0.17.0.
+// Re-recorded at 0.18.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
+// they do not use. The same enum: nothing is computed or sent differently.
 const RECORDED = {
   version: '0.18.0',
-  digest: '1c62858e6b9d1192df0afc3ff4b5f2a4a4b08f83b527d1ea010ad3c5a324a60b',
+  digest: '7adfe96ccf2bbf874595ea65c9621b2af69c65dbe7b43dbaef17c9a872f0a1c3',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
