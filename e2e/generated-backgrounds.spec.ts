@@ -46,10 +46,11 @@ const go = (cueIndex: number) =>
 
 const song = (id: string) => json<{ backgroundMediaId?: string }>(api.get(`presentations/${id}`));
 
+/** The window without its "Enter full screen" prompt, which comes and goes by itself (see pptxlive.ts). */
 async function shot(p: Page): Promise<Pixels> {
   await p.bringToFront();
   await p.waitForTimeout(150);
-  return decodePng(await p.screenshot());
+  return decodePng(await p.screenshot({ style: '.fs-prompt { display: none !important; }' }));
 }
 
 /** The share of pixels whose colour differs by more than `by` in a channel; the test pixel's corner left out. */
