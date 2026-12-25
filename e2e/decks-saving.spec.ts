@@ -126,10 +126,11 @@ test('the history of a deck somebody else has open: an older version can come ba
     await page.locator('[data-notes-dock="expanded"] textarea').fill('From Maria');
     await expect(tom.locator('[data-lock-held]')).toContainText('Maria is editing this slide');
     await tom.getByRole('button', { name: 'History' }).click();
-    await tom.getByRole('row', { name: /^#1\b/ }).getByRole('button', { name: 'Restore' }).click();
+    await tom.getByRole('button', { name: 'Version 1', exact: true }).click();
+    await tom.getByRole('button', { name: 'Restore version 1' }).click();
     const ask = tom.getByRole('dialog').last();
     await expect(ask).toContainText('Maria has this deck open.');
-    await shot(tom, 'restore-revision');
+    await shot(tom, 'restore-version');
     await ask.getByRole('button', { name: 'Restore', exact: true }).click();
     await expect.poll(() => saved(PORT, id)).not.toBe('The second version');
   } finally {

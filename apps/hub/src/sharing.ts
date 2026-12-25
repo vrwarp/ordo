@@ -10,6 +10,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   dressedDeck,
+  withoutFrames,
   drawnMediaIds,
   type FileRef,
   type Font,
@@ -282,7 +283,7 @@ export class Sharing {
   }
 
   /**
-   * A link stands only as long as whoever made it could make it now (design/32 §6): it ends for good when they lose the
+   * A link stands only as long as whoever made it could make it now (design/33 §6): it ends for good when they lose the
    * deck or their account, asked at each use, so no way of losing either is forgotten. One made with a PIN was made by
    * Booth.
    */
@@ -438,7 +439,7 @@ export class Sharing {
     const slides = dressedDeck(p)
       .sections.flatMap((s) => s.slides)
       .filter((s) => !s.hidden && !s.secondOf)
-      .map((s) => sharedSlide(s, l.notes));
+      .map((s) => sharedSlide(withoutFrames(s), l.notes));
     const json = JSON.stringify(slides);
     const files = new Map<string, FileRef | undefined>();
     for (const h of refsIn(json)) files.set(h, undefined);

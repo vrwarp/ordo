@@ -1,5 +1,5 @@
 /**
- * The addresses that sign someone in (design/32 §3; views/auth/arrival.ts and links.ts): what each one is, that a secret
+ * The addresses that sign someone in (design/33 §3; views/auth/arrival.ts and links.ts): what each one is, that a secret
  * leaves the address bar and the history before anything else and is kept nowhere, that a page that runs already stays
  * where it was, and what a tab remembers on its way to Google and back.
  */

@@ -141,7 +141,7 @@ async function openPanelAllGroups(page: Page): Promise<void> {
 }
 
 async function closePanel(page: Page): Promise<void> {
-  const btn = page.getByRole('button', { name: 'Close inspector' });
+  const btn = page.getByRole('button', { name: 'Close panel' });
   if (await btn.isVisible().catch(() => false)) await btn.click();
   await frames(page);
 }
@@ -214,7 +214,7 @@ async function walk(page: Page, label: string): Promise<{ diffs: Diff[]; walked:
   await openPanelAllGroups(page);
   all.push(...(await lateSheetDiffs(page, `${label} text panel`)));
   // Deepen 2: the Text look's All bends view (its tiles draw as they come: wait for the first).
-  // (0.16.0 Look cuts: the Bend row is one "Bend: … ▾" button opening All bends.)
+  // (0.16.0 Look cuts: the Bend row is one "Bend: …" button opening All bends.)
   const allBends = page.locator('[data-options-panel] [data-look-bend-open]');
   if (await allBends.isVisible().catch(() => false)) {
     await allBends.click();
@@ -252,7 +252,7 @@ async function walk(page: Page, label: string): Promise<{ diffs: Diff[]; walked:
   // The Insert island's shape gallery.
   await page.keyboard.press('Escape');
   const island = page.getByRole('group', { name: 'Insert onto slide' });
-  const shapes = island.getByRole('button', { name: 'Shapes', exact: true });
+  const shapes = island.getByRole('button', { name: 'Shape', exact: true });
   if (await shapes.isVisible().catch(() => false)) {
     await shapes.click();
     await frames(page);
@@ -275,7 +275,8 @@ test('the editor tools CSS changes nothing when it loads after the entry sheets 
   page,
 }) => {
   test.setTimeout(240_000);
-  await page.setViewportSize({ width: 1600, height: 900 });
+  // Wide enough for Chart on the island (below that it is under More…).
+  await page.setViewportSize({ width: 1920, height: 1000 });
   const p = await deck();
   await open(page, p.id);
   const { diffs, walked } = await walk(page, 'laptop');

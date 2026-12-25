@@ -4,13 +4,13 @@ import type { Controller } from './controller.ts';
 import { setShowsOutputs } from './lock.ts';
 import { installOutputWindows, useLaunch } from './outputs.ts';
 import { installProgramViews } from './programView.ts';
-import { launchedEarlier, reacquireOnFirstGesture } from './reacquire.ts';
+import { launchedEarlier, reacquireOnGesture } from './reacquire.ts';
 import { installSurfaces } from './surfaces.ts';
 
 /**
  * What only an operator core runs (design/15 "iPad editing", design/28 §2.1): output windows, program views,
- * the keyboard, Stream Deck and MIDI, the service-cache check and the first-gesture reacquire of output
- * windows, installed in this order. A module of its own (src/pages.ts OPERATE) so the entry never holds the
+ * the keyboard, Stream Deck and MIDI, the service-cache check and the re-acquiring of output windows
+ * on gestures, installed in this order. A module of its own (src/pages.ts OPERATE) so the entry never holds the
  * output and control-surface code: the venue PC loads it before its Shell mounts and installs it in the
  * controller's effect, synchronously, so the keyboard effect after it finds the surfaces. Returns the cache
  * check's off.
@@ -20,7 +20,7 @@ export function installOperate(ctl: Controller): () => void {
   installProgramViews(ctl);
   installSurfaces(ctl);
   const offCacheCheck = installCacheCheck();
-  reacquireOnFirstGesture();
+  reacquireOnGesture();
   // A booth computer does not lock itself while its output windows are open; after a reload of this tab, those the hub
   // still sees.
   setShowsOutputs(

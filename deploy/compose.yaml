@@ -13,7 +13,7 @@ services:
       ORDO_TRUSTED_PROXY: 172.16.0.0/12 # DSM reverse proxy source on the Docker bridge
       ORDO_TZ: America/Los_Angeles # venue time zone on first run; Settings → General → Time zone afterwards
       ORDO_PORT: "8080"
-      # Accounts (deploy/README.md section 6), from ordo 0.18.0 on: a newer image than the one named above.
+      # Accounts (deploy/README.md section 6), from ordo 0.19.0 on: a newer image than the one named above.
       # ORDO_GOOGLE_CLIENT_ID: "….apps.googleusercontent.com"
       # ORDO_GOOGLE_CLIENT_SECRET: "…"
       # ORDO_ADMIN_EMAILS: name@example.org

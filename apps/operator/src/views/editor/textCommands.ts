@@ -2,7 +2,7 @@ import { type SlideObject, safeLink, type TextObject } from '@ordo/domain';
 import { wordRangeAt } from '@ordo/renderer';
 import { create } from 'zustand';
 import { formatSelection, inlineText, resizeSelection, setParagraphs, typeText } from './actions.ts';
-import { barState, togglePatch } from './FormatBar.tsx';
+import { barState, togglePatch } from './textFormat.ts';
 import {
   change,
   currentObjects,

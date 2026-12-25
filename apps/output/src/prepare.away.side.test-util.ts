@@ -7,7 +7,7 @@ import { AwayClient, type FromPrepare } from './prepare-away.ts';
  * The asset side of prepare.away.browser.test.ts (track H, H2-9, H2-10), run in a dedicated worker as the asset
  * worker is: the real prepare worker (bundled, reached through the port the page hands over) against this thread's
  * own in-thread prepare (decode.ts `createDecoder` + its `prepare`, as the asset worker's): the bytes of both, and
- * this thread's longest gap between heartbeats (a MessageChannel ping every turn) while a 3840 target is prepared
+ * this thread's longest gap between heartbeats (a MessageChannel ping, then a 0.5 ms sleep) while a 3840 target is prepared
  * away, and while it is prepared here.
  */
 
@@ -109,7 +109,20 @@ function start(port: MessagePort): AwayClient {
   return client;
 }
 
-/** This thread's longest gap between two heartbeats while `fn` runs. */
+/** How long the heartbeat sleeps between two beats. */
+const BEAT_SLEEP_MS = 0.5;
+/** Something to sleep on (`Atomics.wait`): a shared WebAssembly memory needs no cross-origin isolation. */
+const sleepCell = new Int32Array(new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }).buffer);
+
+/**
+ * This thread's longest gap between two heartbeats while `fn` runs. A beat is a message this thread posts to
+ * itself: the gap is how long that message waited for the event loop, so every task that runs on this thread while
+ * `fn` is awaited falls inside one (a task cannot run during the sleep). Between beats the thread sleeps
+ * BEAT_SLEEP_MS, as the asset worker sleeps while it awaits a prepare: a heartbeat that spins is a CPU-bound thread
+ * to the kernel, which then takes it off its CPU for one or two scheduler ticks (4 or 8 ms) whenever the machine
+ * has more busy threads than CPUs, with nothing blocking it (docs/handoff-prepare-away-gap.md, "Resolution"). The
+ * sleep is not counted: a late wake-up is the kernel's, and no task of this thread ran in it.
+ */
 async function heartbeat<T>(fn: () => Promise<T>): Promise<{ value: T; gapMs: number; beats: number }> {
   const ch = new MessageChannel();
   let last = performance.now();
@@ -117,11 +130,12 @@ async function heartbeat<T>(fn: () => Promise<T>): Promise<{ value: T; gapMs: nu
   let beats = 0;
   let on = true;
   ch.port1.onmessage = () => {
-    const t = performance.now();
-    worst = Math.max(worst, t - last);
-    last = t;
+    worst = Math.max(worst, performance.now() - last);
     beats++;
-    if (on) ch.port2.postMessage(0);
+    if (!on) return;
+    Atomics.wait(sleepCell, 0, 0, BEAT_SLEEP_MS);
+    last = performance.now();
+    ch.port2.postMessage(0);
   };
   ch.port2.postMessage(0);
   await new Promise((r) => setTimeout(r, 30));
@@ -131,10 +145,27 @@ async function heartbeat<T>(fn: () => Promise<T>): Promise<{ value: T; gapMs: nu
   return { value, gapMs: worst, beats };
 }
 
+/** The heartbeat's own check: a task that keeps this thread busy for `ms` while the heartbeat runs; the gap it saw. */
+async function seenBlock(ms: number): Promise<number> {
+  const h = await heartbeat(
+    () =>
+      new Promise<void>((ok) => {
+        setTimeout(() => {
+          const t0 = performance.now();
+          while (performance.now() - t0 < ms);
+          setTimeout(ok, 20);
+        }, 20);
+      }),
+  );
+  return h.gapMs;
+}
+
 export type BytesCase = { name: string; w: number; h: number; differing: number; awayOk: boolean };
 export type BlockRun = {
   /** This thread's longest gap between heartbeats while the target was prepared away. */
   awayGapMs: number;
+  /** The heartbeat's own check: the gap it saw while a task kept this thread busy for the page's `blockMs`. */
+  seenBlockMs: number;
   awayBeats: number;
   awayOk: boolean;
   /** The same target prepared on this thread in the asset worker's bands (decode.ts `prepareSteps`): the longest band, the first. */
@@ -170,7 +201,7 @@ async function bytes(client: AwayClient): Promise<BytesCase[]> {
   return out;
 }
 
-async function blocking(client: AwayClient, runs: number): Promise<BlockRun[]> {
+async function blocking(client: AwayClient, runs: number, blockMs: number): Promise<BlockRun[]> {
   const out: BlockRun[] = [];
   const blob = await picture('image/png');
   const t = target();
@@ -185,6 +216,7 @@ async function blocking(client: AwayClient, runs: number): Promise<BlockRun[]> {
     inThread.bmp?.close();
     out.push({
       awayGapMs: away.gapMs,
+      seenBlockMs: await seenBlock(blockMs),
       awayBeats: away.beats,
       awayOk: !!away.value,
       hereLongestBandMs: Math.max(...inThread.bands),
@@ -196,12 +228,13 @@ async function blocking(client: AwayClient, runs: number): Promise<BlockRun[]> {
   return out;
 }
 
-/** The page's one request: the prepare worker's port and how many blocking runs; answered with both results. */
-self.onmessage = async (e: MessageEvent<{ port: MessagePort; runs: number }>) => {
+/** The page's one request: the prepare worker's port, how many blocking runs and how long the
+ * heartbeat's own check blocks; answered with both results. */
+self.onmessage = async (e: MessageEvent<{ port: MessagePort; runs: number; blockMs: number }>) => {
   try {
     const client = start(e.data.port);
     const b = await bytes(client);
-    const r = await blocking(client, e.data.runs);
+    const r = await blocking(client, e.data.runs, e.data.blockMs);
     self.postMessage({ bytes: b, runs: r });
   } catch (err) {
     self.postMessage({ error: String(err) });

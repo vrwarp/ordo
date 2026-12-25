@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Compositor, FrameInputs } from './compositor.ts';
 import { GPU_LOSS_FRESH_CANVAS_ON, RenderEngine } from './engine.ts';
+import { MOTION_TEST_RGB } from './messages.ts';
 
 /**
  * The engine's compositor selection: WebGPU first, Canvas 2D on failure, and the slow retry of WebGPU
@@ -37,6 +38,7 @@ class FakeGpu implements Compositor {
   readonly height = 1080;
   draws = 0;
   destroyed = false;
+  sampleFrame?: (frame: VideoFrame) => Promise<readonly number[] | null>;
   draw(_f: FrameInputs): void {
     this.draws++;
   }
@@ -104,6 +106,47 @@ function makeEngine(gpuResults: (FakeGpu | Error)[], gpuRetryMs = 1000, freshCan
   const lose = (reason: string) => lost[lost.length - 1]!(reason);
   return { engine, timers, events, canvases, fire, lose, created: () => created };
 }
+
+describe('RenderEngine.testMotionFrame', () => {
+  beforeEach(() => {
+    vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+  });
+  const frame = {} as VideoFrame;
+  const with_ = async (sample?: FakeGpu['sampleFrame']) => {
+    const gpu = new FakeGpu();
+    gpu.sampleFrame = sample;
+    const m = makeEngine([gpu, new FakeGpu()]);
+    await m.engine.start();
+    return m;
+  };
+
+  it('takes the frame only when the compositor draws its colour', async () => {
+    const [r, g, b] = MOTION_TEST_RGB as [number, number, number];
+    expect(await (await with_(async () => [r + 2, g - 3, b])).engine.testMotionFrame(frame)).toBe(true);
+    // Black (another GPU's memory), refused, thrown, or a compositor that cannot tell.
+    expect(await (await with_(async () => [0, 0, 0])).engine.testMotionFrame(frame)).toBe(false);
+    expect(await (await with_(async () => null)).engine.testMotionFrame(frame)).toBe(false);
+    expect(await (await with_(() => Promise.reject(new Error('x')))).engine.testMotionFrame(frame)).toBe(
+      false,
+    );
+    expect(await (await with_()).engine.testMotionFrame(frame)).toBe(false);
+  });
+
+  it('says to ask again when the device went meanwhile, or there is none', async () => {
+    let answer!: (rgb: readonly number[]) => void;
+    const m = await with_(
+      () =>
+        new Promise((ok) => {
+          answer = ok;
+        }),
+    );
+    const asked = m.engine.testMotionFrame(frame);
+    m.lose('test');
+    answer(MOTION_TEST_RGB);
+    expect(await asked).toBeNull();
+    expect(await m.engine.testMotionFrame(frame)).toBeNull();
+  });
+});
 
 describe('RenderEngine compositor selection', () => {
   beforeEach(() => {

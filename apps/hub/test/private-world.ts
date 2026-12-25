@@ -1,5 +1,5 @@
 /**
- * Shared by the private tests (design/32 §6): a hub in one process or two, with one person's private things on it, each
+ * Shared by the private tests (design/33 §6): a hub in one process or two, with one person's private things on it, each
  * with a name that is nowhere else, so that a test can look for them in any answer.
  */
 import { type Media, newId, type Presentation } from '@ordo/domain';

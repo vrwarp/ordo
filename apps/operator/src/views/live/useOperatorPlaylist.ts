@@ -4,6 +4,7 @@ import {
   type Media,
   type Playlist,
   type Presentation,
+  shownDeck,
   withSongTitleSlide,
 } from '@ordo/domain';
 import { useMemo } from 'react';
@@ -21,7 +22,7 @@ export type OperatorPlaylist = {
   cues: Cue[];
   presentation: (id: string) => Presentation | undefined;
   media: (id: string) => Media | undefined;
-  /** On a hub with accounts, before the service: why Booth does not have a deck (design/32 §4.4). */
+  /** On a hub with accounts, before the service: why Booth does not have a deck (design/33 §4.4). */
   missing?: (deck: string) => MissingDeck | undefined;
 };
 
@@ -53,10 +54,12 @@ export function useOperatorPlaylist(): OperatorPlaylist {
     const playlist = base ? (outbox[base.id]?.draft ?? base) : undefined;
     const presMap: Record<string, Presentation> = {};
     for (const p of lib.presentations) {
-      presMap[p.id] = withSongTitleSlide(p, {
-        themes: lib.themes,
-        ccliLicense: lib.settings.general.ccliLicense,
-      });
+      presMap[p.id] = shownDeck(
+        withSongTitleSlide(p, {
+          themes: lib.themes,
+          ccliLicense: lib.settings.general.ccliLicense,
+        }),
+      );
     }
     const mediaMap: Record<string, Media> = {};
     for (const m of lib.media) mediaMap[m.id] = m;

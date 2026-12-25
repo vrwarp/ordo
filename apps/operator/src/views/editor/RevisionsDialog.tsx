@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useMediaLookup } from '../../hooks.ts';
+import { savedByText } from '../../lib/savedBy.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useHasOwners } from '../../lib/access.ts';
 import { useAppMode } from '../../components/appMode.ts';
@@ -43,7 +44,7 @@ export function savedByWords(by: string | undefined): string {
   return name === by && /^[a-z]+@\S+$/.test(by) ? 'With a PIN' : name;
 }
 
-/** What bringing back revision `rev` asks first. `here`: who else has the deck open now. */
+/** What bringing back version `rev` asks first. `here`: who else has the deck open now. */
 export function restoreWords(rev: number, here: readonly string[]): string {
   const who =
     here.length === 1
@@ -51,10 +52,13 @@ export function restoreWords(rev: number, here: readonly string[]): string {
       : here.length
         ? `${here.slice(0, 3).join(', ')}${here.length > 3 ? ' and others' : ''} have this deck open. `
         : '';
-  return `${who}Restore revision ${rev}? This creates a new revision; nothing is lost.`;
+  return `${who}Restore version ${rev}? It becomes the newest version; the others stay in the history.`;
 }
 
-/** Visual Revision History with live slide thumbnail preview & one-click restore (prd/05). */
+/** The slides of a version the preview draws. */
+const SHOWN = 12;
+
+/** The version history: the list, the chosen version's slides, and Restore (prd/05). */
 export function RevisionsDialog({
   id,
   onClose,
@@ -117,17 +121,27 @@ export function RevisionsDialog({
 
   const restore = async (rev: number) => {
     const here = useLocks.getState().others.map((o) => o.name || 'Someone');
-    if (!(await confirmDialog('Restore revision', restoreWords(rev, here), 'Restore'))) return;
+    const text = restoreWords(rev, here);
+    if (
+      !(await confirmDialog(
+        'Restore version',
+        dirty && !decks ? `${text} Your unsaved changes are saved first.` : text,
+        'Restore',
+      ))
+    )
+      return;
     // Decks says that every change is saved: what was typed just now is, before the older version comes back.
     if (decks) await flushDeck(id);
     if (decks && useEditor.getState().dirty) {
       toast('Not restored: your last changes are not saved yet. Try again in a moment.', 'warn', 8000);
       return;
     }
+    // A save that cannot go through says why; the unsaved changes stay.
+    if (!decks && dirty && !(await save())) return;
     try {
       const p = await api<Presentation>(`/presentations/${id}/restore/${rev}`, { method: 'POST' });
       replaceBase(p);
-      toast(`Restored revision ${rev} as revision ${p.rev}.`, 'ok');
+      toast(`Restored version ${rev} as version ${p.rev}.`, 'ok');
       onClose();
     } catch (e) {
       toast(`Could not restore: ${errorText(e)}`, 'error');
@@ -138,7 +152,7 @@ export function RevisionsDialog({
     if (
       !(await confirmDialog(
         'Discard unsaved changes',
-        `Discard unsaved changes to “${draft?.title ?? 'this presentation'}” and revert to revision #${baseRev ?? list?.[0]?.rev ?? 1}?`,
+        `Discard the unsaved changes to “${draft?.title ?? 'this presentation'}” and go back to version ${baseRev ?? list?.[0]?.rev ?? 1}?`,
         'Discard',
         true,
       ))
@@ -154,11 +168,11 @@ export function RevisionsDialog({
   const isCurrent = list?.[0]?.rev === selectedRev;
 
   return (
-    <Dialog title="Revision history" onClose={onClose} width={860}>
+    <Dialog title="Version history" onClose={onClose} width={860}>
       {dirty && (
         <div className="banner row" style={{ marginBottom: 10 }} data-unsaved-revisions-banner>
           <span className="grow">
-            You have unsaved changes since revision #{baseRev ?? list?.[0]?.rev ?? 1}.
+            You have unsaved changes since version {baseRev ?? list?.[0]?.rev ?? 1}.
           </span>
           <button
             type="button"
@@ -189,7 +203,7 @@ export function RevisionsDialog({
       )}
       {err && <div className="banner red">{err}</div>}
       {!list && !err && <span className="muted">Loading…</span>}
-      {list && list.length === 0 && <span className="muted">No prior revisions recorded yet.</span>}
+      {list && list.length === 0 && <span className="muted">No versions yet.</span>}
       {list && list.length > 0 && (
         <div className="rev-visual-layout">
           <div className="rev-timeline-col">
@@ -203,24 +217,19 @@ export function RevisionsDialog({
                     style={{ cursor: 'pointer' }}
                   >
                     <td>
-                      <b>#{r.rev}</b> {i === 0 && <span className="tag green">current</span>}
+                      <button
+                        type="button"
+                        className="small ghost"
+                        aria-pressed={selectedRev === r.rev}
+                        aria-label={`Version ${r.rev}`}
+                      >
+                        <b>#{r.rev}</b>
+                      </button>{' '}
+                      {i === 0 && <span className="tag green">current</span>}
                     </td>
                     <td className="small">{new Date(r.savedAt).toLocaleString()}</td>
-                    <td className="muted small">{owners ? savedByWords(r.savedBy) : (r.savedBy ?? '')}</td>
-                    <td>
-                      {i > 0 && (
-                        <button
-                          type="button"
-                          className="small"
-                          disabled={readOnly}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void restore(r.rev);
-                          }}
-                        >
-                          Restore
-                        </button>
-                      )}
+                    <td className="muted small" title={owners ? undefined : r.savedBy}>
+                      {owners ? savedByWords(r.savedBy) : savedByText(r.savedBy)}
                     </td>
                   </tr>
                 ))}
@@ -230,12 +239,12 @@ export function RevisionsDialog({
 
           <div className="rev-preview-col">
             {previewLoading ? (
-              <span className="muted small">Loading visual snapshot…</span>
+              <span className="muted small">Loading…</span>
             ) : preview ? (
               <div className="col" style={{ gap: 10 }}>
                 <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
-                    <strong>Revision #{preview.rev}</strong>
+                    <strong>Version {preview.rev}</strong>
                     <div className="muted small">
                       “{preview.title}” · {previewSlides.length} slide{previewSlides.length === 1 ? '' : 's'}{' '}
                       across {previewSections.length} section{previewSections.length === 1 ? '' : 's'}
@@ -248,12 +257,12 @@ export function RevisionsDialog({
                       disabled={readOnly}
                       onClick={() => void restore(selectedRev)}
                     >
-                      Restore #{selectedRev}
+                      Restore version {selectedRev}
                     </button>
                   )}
                 </div>
                 <div className="rev-thumb-grid">
-                  {previewSlides.slice(0, 12).map((sl, idx) => (
+                  {previewSlides.slice(0, SHOWN).map((sl, idx) => (
                     <div key={sl.id} className="col" style={{ gap: 3 }}>
                       <RevisionSlideThumb slide={sl} p={preview} />
                       <span className="muted" style={{ fontSize: 10 }}>
@@ -262,9 +271,12 @@ export function RevisionsDialog({
                     </div>
                   ))}
                 </div>
+                {previewSlides.length > SHOWN && (
+                  <span className="muted small">…and {previewSlides.length - SHOWN} more</span>
+                )}
               </div>
             ) : (
-              <span className="muted small">Select a revision to inspect its slides.</span>
+              <span className="muted small">Choose a version to see its slides.</span>
             )}
           </div>
         </div>

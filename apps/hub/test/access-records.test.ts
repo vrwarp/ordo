@@ -1,5 +1,5 @@
 /**
- * The records of access where a review found them wanting (design/32 §4 and §6), by the hub's answers, in one process and in
+ * The records of access where a review found them wanting (design/33 §4 and §6), by the hub's answers, in one process and in
  * two: a deleted folder's id, slide files of older versions, songs that nobody finds, and whose a job is. The records by
  * themselves are access.test.ts's.
  */

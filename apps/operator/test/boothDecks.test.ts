@@ -1,5 +1,5 @@
 /**
- * Booth's side of private decks (design/32 §4.4): why a playlist's deck is not in Booth, the refused save of a playlist,
+ * Booth's side of private decks (design/33 §4.4): why a playlist's deck is not in Booth, the refused save of a playlist,
  * Go live's question, the offline Go live, and what a hub without accounts must not notice.
  */
 import {
@@ -598,6 +598,7 @@ describe('during the service', () => {
     expect(summarizeDegraded(live, [], 20, p)).toEqual({
       service: ['cached copy'],
       cues: [],
+      counts: {},
       leftOut: [
         'After “Amazing Grace”: not shared with Booth',
         'After “Amazing Grace”: no longer in the library',
@@ -682,10 +683,10 @@ describe('Duplicate', () => {
       if (accounts) lib.access = accessMap({ folders: { theirs: { can: 'view' }, open: { can: 'edit' } } });
       return duplicateOf({ ...deck('d', 'Sermon'), folderId }, lib);
     };
-    expect(await of('open')).toMatchObject({ title: 'Sermon (copy)', folderId: 'open', rev: 1 });
+    expect(await of('open')).toMatchObject({ title: 'Sermon copy', folderId: 'open', rev: 1 });
     expect(await of('theirs')).not.toHaveProperty('folderId');
     expect(await of('never')).not.toHaveProperty('folderId');
-    expect(await of('never', false)).toMatchObject({ title: 'Sermon (copy)', folderId: 'never' });
+    expect(await of('never', false)).toMatchObject({ title: 'Sermon copy', folderId: 'never' });
   });
 });
 

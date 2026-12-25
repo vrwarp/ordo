@@ -50,7 +50,7 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 4. Two apps, served by the same hub.
 5. The first version of Decks has the editor.
 6. Everyone who signs in to Decks sees every deck. No accounts and no private decks. **Changed the next day**: the owner asked
-   for accounts, private files and teams, built as [design/32](32-accounts-and-access.md). It still holds on a hub with
+   for accounts, private files and teams, built as [design/33](33-accounts-and-access.md). It still holds on a hub with
    PINs only.
 7. The first version is a small Google Slides: the editor first, presenting kept simple.
 8. One person edits a slide at a time; if a lock is lost, both versions are kept (W4).
@@ -125,7 +125,7 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 - Recent decks (this device's), folders and search. A deck is a presentation of kind `slides` or `loop`; songs
   are not listed, and search does not find them.
-- New (W3's starting decks), Import (.pptx, .pdf), and per deck: Present, Edit, Duplicate, Move, Archive.
+- New (W3's starting decks), Import (.pptx, .pdf), and per deck: Present, Edit, Make a copy, Move, Remove… (Archive or Delete).
 - Import reuses the browser parse and the import card (design/15 "PowerPoint imports"), without its LibreOffice
   and renderer choices.
 - **Known limit until W10.** The hub refuses every import while a service is live at the church, so nobody can
@@ -224,6 +224,10 @@ prevents loss, so a lock that fails never costs work.
 
 ### W7. The full presenter view, and a fix while it is up (J2, J3, J5)
 
+- **Built so far:** the next slides under the controls, a grid of every slide to jump by (hidden ones too), the
+  notes' size (A− and A+), and a line between the slide and the notes that is dragged. The browser remembers the
+  line, the grid and the size (`presenterPrefs.ts`). The clock, a number then Enter, black and **Update show** are
+  still to come.
 - Added to W5's view: the next slide, a notes size control, the time and the time since Present, a strip of every
   slide to jump by, the time left of a playing video. A number, then Enter, goes to that slide (`goToSlideItem`).
 - **Black that comes back.** A new `toggleBlack` action on `B` and the full stop, which is a clicker's blank
@@ -242,7 +246,7 @@ prevents loss, so a lock that fails never costs work.
 ### W8. A PIN for Decks, and shows without the internet (J13)
 
 **The PIN for Decks was not built.** A person with Decks and without Booth is what it was meant to be
-([design/32](32-accounts-and-access.md)): the hub leaves songs, playlists and the booth's settings out of what it sends them.
+([design/33](33-accounts-and-access.md)): the hub leaves songs, playlists and the booth's settings out of what it sends them.
 "Before leaving" is still to do.
 
 - **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is
@@ -269,7 +273,7 @@ prevents loss, so a lock that fails never costs work.
 ### W10. Sunday (J5, J6, J7)
 
 - **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth gets the deck itself and not a copy, once it is
-  shared with Booth (design/32 §4.4).
+  shared with Booth (design/33 §4.4).
 - **Edits and late decks during a service.** An operate session may save a deck the live service uses, while the
   service keeps its frozen copy; Booth then goes live again with W7's carry-over, prepared beside the running
   service as today. Imports are accepted from a computer that runs no screens, with heavy jobs held until End
@@ -331,7 +335,10 @@ prevents loss, so a lock that fails never costs work.
   - **NIV, NLT and NIrV** from API.Bible's free plan: non-commercial, three copyrighted Bibles, 5,000 calls a month.
     The account offers NIV and NIrV (owner, 2026-12-24); NLT is the third. Tyndale's own NLT service closes on 2027-01-01.
   - **Keys** are the church's own (neither service lets a key be shared), kept on the hub, never sent to a browser.
-  - **Duties.** The translation's initials on each passage; a credits page; on the free plan a visible
+  - **Duties.** The translation's initials on each passage; a copyright page in Decks (`#/copyright`), linked from the
+    home screen, the File menu and the passage picker, with a notice only for a service that has a key: Crossway's
+    wording for the ESV, API.Bible's own `copyright` of each Bible for the others; at most half of a book of the ESV
+    in one lookup and in the hub's short cache; on the free plan a visible
     "Bible text from API.Bible" with its link in Decks (under the passage picker, not on the slides); API.Bible's usage
     report (FUMS), sent by
     the hub; the words never changed by ordo.
@@ -416,6 +423,11 @@ What differs from §3, and why:
 - **W4, locks.** Over HTTP (`POST /presentations/:id/editing`, every 2 s, or 5 s alone in a deck), not over the socket: they
   run in the library process, so they cannot delay the live one. `apps/hub/src/editing.ts`, `state/slideLocks.ts`.
 - **W5.** A show survives a reload of Decks: the core keeps its deck and state and takes the open window up again.
+- **Links in notes.** Notes stay plain text; a link is a mark in it, `[words](https://…)`, and an address written out
+  is a link as it stands (`domain/noteLinks.ts`). A PowerPoint file and slides pasted from Google Slides keep the links
+  of their notes. They open in a new tab from the presenter's screen, a shared deck, the printed page and a line under
+  the notes field, and a PowerPoint export has them as links. The Stage screen shows only the words. "Link" by the notes
+  (Ctrl/Cmd+K) makes one.
 - **W6.** `#/print/<id>`: a page a slide, or a portrait page with the notes as text.
 - **W11.** Comments and links: `apps/hub/src/sharing.ts`, [ADR 0022](../adr/0022-links-to-one-deck.md). A link looks or
   comments; it does not edit. PowerPoint export writes its own small package (`decks/pptxExport.ts`): a JPEG a slide, with
@@ -498,6 +510,57 @@ Both are ordinary, editable slides and objects. Only Chromium browsers can do th
 - Paste in a menu cannot see Google's formats in any browser; it says to press Ctrl+V.
 - Not checked: copying while signed in to a restricted deck. A deck whose owner forbids copying seems to give nothing.
 
+### 4.7 Themes and layouts from a file (built 2026-12-25)
+
+What an imported PowerPoint file brings along for new slides, as Google Slides shows it. Stored in `schemas.ts`, all optional.
+
+- **`Presentation.meta.themes`**: a `DeckTheme` for each slide master: its name, the twelve theme colours as the file names them, and a
+  `DeckLook` with the master's own mapping of text and background colours worked in. At most 20.
+- **`Presentation.meta.layouts`** also holds the file's layouts. `DeckLayout.theme` names the theme; without one, or with one the deck
+  has not, a layout is the deck's own. At most 240 in all. A longer list is dropped whole when it is read, so nothing may write one; an
+  import keeps 232 at most, with room for "Every slide" and the ready-made ones.
+- **A layout from a file** is a slide with `plain` set: first its background (`origin.role` `bg`, one object or a few, or
+  `backgroundMediaId`), then the art of layout and master, empty text boxes with `origin.ph`, and picture places. A new slide takes the
+  background and the boxes as its own (`backgroundOf`), and the art is drawn on it (`layoutArt`).
+- **The Theme dialog** lists the deck's own themes first, then ready-made ones. "Use on every slide" stores the choice in `meta.look`,
+  which from then on goes before `Slide.theme` for new slides and the picker's Theme row (`newSlideLook`, `themeColors`). Slides and
+  layouts change where they still have what their own theme, or most of the deck, gave them; `meta.themes` stays, to be chosen again. What
+  lies under each text box is looked at: words over a picture, or on a colour the new one cannot be read on, keep theirs, and words of
+  another colour that the new background would hide take the new one. A theme a file has several times over is offered once. The switch
+  over the layouts then reads "Layouts from": the deck is in the look that was chosen, whatever theme a layout came with.
+- **`Slide.theme`** is on an imported slide, so that a new slide after it is offered that theme's layouts. An imported slide has no
+  `Slide.layout`: its layout's art is among its own objects and would be drawn twice.
+- **Ids** of themes and layouts are new with each import, so a slide pasted into another deck never finds a wrong theme there.
+- **Size.** In 21 real decks the most is 9 themes and 116 layouts, whose slides take 0.2 to 0.35 MB. An import keeps all of it within
+  1 MB (`DECK_THEMES_BYTES`), after its slides have their room: a layout is left out before a slide loses anything.
+- **The import** (`packages/pptx-scene/src/layouts.ts`, `packages/importers/src/pptx-layouts.ts`) reads each layout as an empty slide on it,
+  after the slides and apart from them: on the hub a pool task of its own (`pptx-layouts`), in the browser with the scene. Whatever fails
+  there is an import without them. The date and footer are left out, the number is kept where slides of that master show it, and layouts
+  that are the same are one. A layout with so much art that its boxes went past a slide's object budget is left out. The hub prepares the
+  slides' pictures first, at the size the slides need, and those only layouts show from what is left of the picture budget. "Re-import
+  from PowerPoint" leaves the deck's themes and layouts, and each slide's theme, as they are.
+- **New slide and Layout** show the layouts of the open slide's theme (its own, else its layout's, else the first), with a switch when there
+  are several. Tiles show the empty boxes and picture places; slides on a screen never do. A theme with no layouts gets the ready-made ones
+  in its look. Layouts of no theme are "Basic layouts". An empty box on the canvas asks in the colour of its words, or in black or white
+  where that could not be read there, and in as many words as fit (`prompts.ts`).
+- **Layout on an imported slide** drops the copies of the old layout's art and, unless the slide had its own, its background: the new layout
+  draws its own. Words move to the new boxes in its style; what was styled by hand, pictures, and words found in no layout stay.
+  Where a picture or shape of the slide's own covers the new background, a message says so.
+- **The number on an imported slide** (`domain/dressed.ts` `numbered`, `liveNumbers`). A number that comes from the file's layout is
+  stored as the file has it, `‹#›`, and the slide's place is put in wherever the slide is shown, so decks imported before this show it
+  too. A slide's own number box (`sldNum`) follows the slide when it holds the slide's number at import; otherwise it stays as the file
+  has it. Hidden slides count, as in the slide list, PowerPoint and Google Slides. A slide kept as a ready-made picture has its number
+  written in at import, and keeps it when it moves (one imported before this shows the mark until the file is imported again). What is typed
+  and what a service saves back (`liveHotfix.ts`) is the stored text, with the mark. Typing over a number makes it plain words.
+- **"Every slide"** is added when the layouts are first edited or slide numbers are turned on, and the file's layouts then stop being
+  `plain`, so it shows on slides old and new. Slide numbers replace a number box the file's layouts have.
+- **A deck file** (`.ordo`) has the themes and layouts too.
+- **Slides copied** to a deck without their layout take its art along as objects; within the same deck they keep the layout.
+- **On screens**: `shownDeck` leaves themes and layouts out. An older build drops the new fields when it saves; the slides stay as they are.
+- **Checked** in a browser with four real decks (4 to 8 themes), and by `e2e/decks-files.spec.ts` with a deck made in code.
+- **Not done**: decks imported before this need a new import; a layout's date and footer; dark drawings (a picture or an outline) stay dark
+  on a slide whose background a theme turns dark; fonts only a layout uses are not in the missing-fonts list.
+
 ## 5. What changes for Booth
 
 - Phase A: the editor shows who holds a slide in Decks and does not let two people edit it. The live view, the
@@ -526,15 +589,15 @@ Each has a default the plan assumes. None blocks A1.
 
 ## 7. Risks
 
-| Risk                                                                      | What limits it                                                                                                                                                                      |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request                                                                                                            |
-| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                                                                                          |
-| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                                                                                               |
-| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                                                                                               |
-| Anyone can edit or delete anyone's deck                                   | With accounts, only whom the owner lets edit, and only the owner deletes (design/32). With PINs only it is accepted: revisions restore an edit; Decks offers Archive and not Delete |
-| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                                                                                       |
-| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                                                                                               |
+| Risk                                                                      | What limits it                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An editor change for speakers breaks Booth                                | The app context defaults to today; both suites run on every pull request                                                                                                                                                 |
+| A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                                                                                                                               |
+| Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                                                                                                                                    |
+| Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                                                                                                                                    |
+| Anyone can edit or delete anyone's deck                                   | With accounts, only whom the owner lets edit, and only the owner deletes (design/33). With PINs only it is accepted (§1.1, 6): revisions restore an edit; **Remove…** asks: Archive (restored from “Archived”) or Delete |
+| Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                                                                                                                            |
+| The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                                                                                                                                    |
 
 ## 8. Documents to change with each phase (design/24)
 

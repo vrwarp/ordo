@@ -1,5 +1,5 @@
 /**
- * The People, Teams and Booth computers pages and Settings → PINs (design/32 §4.1, §4.3, §5), drawn for each state: who
+ * The People, Teams and Booth computers pages and Settings → PINs (design/33 §4.1, §4.3, §5), drawn for each state: who
  * sees which page in the two apps, what may not be offered, and that a hub without accounts shows none of it.
  */
 import type { AuthMeRes, BoothComputerRow, BoothPinRes, MePerson, PersonRow, TeamRow } from '@ordo/protocol';
@@ -41,7 +41,8 @@ const { BoothPinRulesView, strangersQuestion, whereOf } = await import(
   '../src/views/settings/BoothPinSection.tsx'
 );
 const { pinChangedAccounts, PinsPage } = await import('../src/views/settings/PinsPage.tsx');
-const { SettingsView, settingsPages } = await import('../src/views/settings/SettingsView.tsx');
+const { settingsPages } = await import('../src/lib/settingsPages.ts');
+const { SettingsView } = await import('../src/views/settings/SettingsView.tsx');
 const { BOOTH_PIN, PEOPLE_PAGES } = await import('../src/views/settings/peopleChunk.ts');
 const { whyNot } = await import('../src/state/toasts.ts');
 

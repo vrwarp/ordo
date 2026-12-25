@@ -7,6 +7,7 @@ import {
   type TextRun,
   type TextStyle,
   canRefit,
+  withoutTypedNumber,
 } from '@ordo/domain';
 import { CLAMP } from '@ordo/renderer';
 import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
@@ -24,7 +25,7 @@ import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
  *   being typed in; formatting it does make it rich).
  *
  * Values are bounded as the schema bounds them (a size scale of 0.01-50, a baseline of -1..1, colour
- * channels, the paragraph spacings), so whatever the format bar sends, the save never fails validation.
+ * channels, the paragraph spacings), so whatever the text controls send, the save never fails validation.
  *
  * Theme override paths for runs (design/27 §11 "Themes"; `themedRuns`): a slide's `overrides` may hold
  * `runs.<field>` for each of `VISUAL_RUN_FIELDS` (`runs.color`, `runs.fontFamily`, `runs.sizeScale`,
@@ -107,7 +108,7 @@ const MAX_OVERRIDES = 1000;
  * (`refitText`) clears `fitScale`.
  */
 export function editText(o: TextObject, next: string, caret?: number): TextObject {
-  return editRichText(o, next, caret);
+  return withoutTypedNumber(o, editRichText(o, next, caret));
 }
 
 /**
@@ -131,7 +132,7 @@ export function formatRange(o: TextObject, start: number, end: number, patch: Ru
 }
 
 /**
- * The format bar's Size ± for text[start, end): every character's size (`sizeScale`, relative to the box's
+ * Size ± for text[start, end): every character's size (`sizeScale`, relative to the box's
  * `fontSizePx`, so the box Size control still scales every run) multiplied by `factor`, within the clamp's
  * bounds (an effective size of 2-1,000 px, design/27 §3.2); a size equal to the box's drops `sizeScale`.
  * Scales are kept to four decimals, so Size + then Size − comes back to the box's size exactly.
@@ -151,7 +152,7 @@ export function resizeRange(o: TextObject, start: number, end: number, factor: n
   });
 }
 
-/** What the format bar shows for a selection. */
+/** What the text controls show for a selection. */
 export type SelectionStyle = {
   /**
    * The formatting the selection has: a field is present when every character of the range agrees, with
@@ -164,7 +165,7 @@ export type SelectionStyle = {
 };
 
 /**
- * The formatting of text[start, end), for the format bar's pressed states and values. Values are resolved
+ * The formatting of text[start, end), for the text controls' pressed states and values. Values are resolved
  * as the engine resolves them (renderer `itemize.ts` `resolveRunStyle`): a field a run does not set takes
  * the box's value (`fontFamily`, `fontWeight`, `fontStyle`, `color`, `letterSpacing`, `underline`,
  * `outline` and `shadow`, `null` for none, `lang`), or for fields the box has not, the default: `sizeScale`

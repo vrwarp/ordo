@@ -186,17 +186,25 @@ import { APP_VERSION } from './index.ts';
 // 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
 // only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
 // A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
-// 0.18.0 for accounts, private decks and the booth computer (design/32): accounts.ts is new, Hello gains the optional `app`,
+// Generated backgrounds (design/32, ADR 0023), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
+// GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
+// ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
+// request's one bump, its last commit, covers it.
+// Rebased on the roadmap release (#76) and on Decks (#78, 0.17.0), digest recorded on the merged sources.
+// 0.18.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
+// DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.18.0 would drop a deck's themes, and
+// all its layouts when there are more than 60, on its next save, so it must reload on the hub's bye version.
+// 0.19.0 for accounts, private decks and the booth computer (design/33): accounts.ts is new, Hello gains the optional `app`,
 // changes and the library snapshot the optional `access`, and live.ts ResolvedPlaylist.degraded the optional `itemId`; goLive.ts
-// leaves out the items it is told to. A tab still running 0.17.0 says no app, so what is made in Booth there would become
+// leaves out the items it is told to. A tab still running 0.18.1 says no app, so what is made in Booth there would become
 // private, and it knows neither a view-only deck nor why it is refused: it reloads on the hub's bye version. A hub without
-// accounts sends none of these, and everything computes as in 0.17.0.
-// Re-recorded at 0.18.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
+// accounts sends none of these, and everything computes as in 0.18.1.
+// Re-recorded at 0.19.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
 // they do not use. The same enum: nothing is computed or sent differently.
-// Again at 0.18.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
+// Again at 0.19.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
 const RECORDED = {
-  version: '0.18.0',
-  digest: '37344eb4cd5e5fca59e654b6dc25d080111a66a811af2a71f1864c0eb480e088',
+  version: '0.19.0',
+  digest: '768a71b29393daa611086ca5db090be3f4c9eca29b102b18241d5aec6fc36c14',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

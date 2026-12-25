@@ -15,7 +15,7 @@ import { currentLayout } from './layout.ts';
  * started on the venue PC (the full profile reads the core's live state).
  */
 export type VenueLive = {
-  /** Absent for someone who may not open Booth: that a service runs and holds their decks is all they learn (design/32 §6). */
+  /** Absent for someone who may not open Booth: that a service runs and holds their decks is all they learn (design/33 §6). */
   playlistId?: string;
   playlistName: string;
   cueLabel?: string;

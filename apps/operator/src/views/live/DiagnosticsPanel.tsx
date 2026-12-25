@@ -3,16 +3,17 @@ import { useEffect, useState } from 'react';
 import { BENCH_PAGE_URL, benchPageServed } from '../../lib/benchPage.ts';
 import { keyed } from '../../lib/keys.ts';
 import { Dialog } from '../../components/Dialog.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { BUDGET_INFO, type BudgetKind } from '../../lib/budgets.ts';
 import { outputDot, outputIssues, rasterText } from '../../lib/health.ts';
 import { APP_VERSION, controller } from '../../services/controller.ts';
 import { logLines, onLog } from '../../services/log.ts';
 import { useImportParse } from '../../services/pptxParse.ts';
-import { outputWindows, useLaunch } from '../../services/outputs.ts';
+import { useLaunch } from '../../services/outputs.ts';
+import { reconnectScreens } from '../../services/reacquire.ts';
 import { runRedAction } from '../../services/redState.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { toast } from '../../state/toasts.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 
 /**
@@ -63,7 +64,7 @@ export function HealthTable() {
       <thead>
         <tr>
           <th />
-          <th>Output</th>
+          <th>Screen</th>
           <th>Window</th>
           <th>Bus</th>
           <th>Frames</th>
@@ -86,7 +87,7 @@ export function HealthTable() {
               <td>
                 <span className={`dot sm ${outputDot(h)}`} />
               </td>
-              <td>{o.name}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{o.name}</td>
               <td>{open[o.id] ? 'open' : '—'}</td>
               <td>{h?.connected ? (h.bus ?? 'hub') : 'offline'}</td>
               <td>{h?.presented ?? '—'}</td>
@@ -98,7 +99,13 @@ export function HealthTable() {
               <td>{h ? `${h.cache.ready}/${h.cache.total}` : '—'}</td>
               <td>
                 {h?.armed ?? '—'}
-                {h?.armedOk === false ? ' ✕' : ''} / {h?.live ?? '—'}
+                {h?.armedOk === false && (
+                  <span title="Not armed" style={{ color: 'var(--red)' }}>
+                    {' '}
+                    <Icon name="close" size={11} />
+                  </span>
+                )}{' '}
+                / {h?.live ?? '—'}
               </td>
               <td>{h?.audio ?? '—'}</td>
               <td className="small" style={{ color: 'var(--red)' }}>
@@ -128,12 +135,12 @@ export function PerformanceTable() {
     <table className="list" data-performance>
       <thead>
         <tr>
-          <th>Output</th>
+          <th>Screen</th>
           <th title="Asset worker, last slides drawn: p50 / p95">Slide drawing</th>
           <th title="Render worker, longest frame of strip uploads in the last minute (CPU time)">
             Upload per frame
           </th>
-          <th title="Layer and scene textures: fixed by the output's size, and a scene's over textures">
+          <th title="Layer and scene textures: fixed by the screen's size, and a scene's over textures">
             GPU memory
           </th>
           <th>Fonts</th>
@@ -148,7 +155,9 @@ export function PerformanceTable() {
           const issues = outputIssues(h, state);
           const fonts = [
             h?.fontFallbacks?.length ? `missing ${h.fontFallbacks.join(', ')}` : '',
-            h?.fontCoverage?.count ? `${h.fontCoverage.count} character(s) without a font` : '',
+            h?.fontCoverage?.count
+              ? `${h.fontCoverage.count} character${h.fontCoverage.count === 1 ? '' : 's'} without a font`
+              : '',
           ].filter(Boolean);
           return (
             <tr key={o.id} data-performance-output={o.id}>
@@ -235,7 +244,7 @@ export function OutputLogs() {
             <span className="small">
               <b>{o.name}</b>{' '}
               <span className="muted">
-                {h?.connected ? `${lines.length} lines` : 'not connected'}
+                {h?.connected ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : 'not connected'}
                 {h?.compositor ? `, ${h.compositor} compositor` : ''}
                 {h?.gpuMB !== undefined ? `, ${h.gpuMB} MB GPU` : ''}
                 {h?.mainThreadStallMs !== undefined && h.mainThreadStallMs > STALL_REPORT_MS
@@ -253,7 +262,7 @@ export function OutputLogs() {
           </div>
         );
       })}
-      {outputs.length === 0 && <span className="muted">No outputs configured.</span>}
+      {outputs.length === 0 && <span className="muted">No screens yet.</span>}
     </div>
   );
 }
@@ -440,14 +449,18 @@ export function DiagnosticsPanel() {
     <Dialog title="Diagnostics" onClose={() => setUi({ showDiagnostics: false })} width={1100}>
       <div className="col" style={{ gap: 14 }}>
         <div className="row wrap">
-          <span className="tag">seq {live.state.seq}</span>
-          <span className="tag">authority {live.authority}</span>
-          <span className="tag">hub {live.hubConnected ? 'connected' : 'disconnected'}</span>
+          <span className="tag">
+            {live.authority === 'fallback'
+              ? 'the service runs from this PC'
+              : 'the service runs from the hub'}
+          </span>
+          <span className="tag">hub {live.hubConnected ? 'connected' : 'not reachable'}</span>
+          <span className="tag">live state {live.state.seq}</span>
           <span className="tag">
             clock offset {live.clock.offset.toFixed(0)} ms, rtt {live.clock.rtt.toFixed(0)} ms
           </span>
           <span className="tag">
-            operator cache {live.ownCache.ready}/{live.ownCache.total}
+            media on this page {live.ownCache.ready}/{live.ownCache.total}
             {live.ownCache.failed ? `, ${live.ownCache.failed} failed` : ''}
           </span>
         </div>
@@ -456,13 +469,13 @@ export function DiagnosticsPanel() {
         <PerformanceTable />
         {live.cacheCheck && (
           <div className={`banner ${live.cacheCheck.message ? '' : 'blue'}`}>
-            {live.cacheCheck.message ?? 'Service cache complete on every output'} (checked{' '}
+            {live.cacheCheck.message ?? 'Media ready on every screen'} (checked{' '}
             {new Date(live.cacheCheck.at).toLocaleTimeString()})
           </div>
         )}
-        <h4>Isolation and supervision</h4>
+        <h4>Windows and workers</h4>
         <IsolationPanel />
-        <h4>Output window logs</h4>
+        <h4>Logs of the screens</h4>
         <OutputLogs />
         <BenchPageLink />
         <h4>Operator log (last 50 lines)</h4>
@@ -474,17 +487,15 @@ export function DiagnosticsPanel() {
           <button type="button" onClick={downloadOperatorLog}>
             Download operator log
           </button>
+          <button type="button" onClick={() => void reconnectScreens()}>
+            Reconnect screens
+          </button>
           <button
             type="button"
-            onClick={() => {
-              const n = outputWindows()?.reacquire() ?? 0;
-              toast(`Re-acquired ${n} output window${n === 1 ? '' : 's'}.`);
-            }}
+            title="This page takes what is live on the hub again"
+            onClick={() => ctl?.resync()}
           >
-            Re-acquire output windows
-          </button>
-          <button type="button" onClick={() => ctl?.resync()}>
-            Resync live state
+            Reload from the hub
           </button>
         </div>
       </div>

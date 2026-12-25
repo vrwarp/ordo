@@ -1,35 +1,34 @@
-import { api, demoWithoutHub } from '@ordo/client';
-import { newId, type Playlist, type PlaylistItem } from '@ordo/domain';
+import { demoWithoutHub } from '@ordo/client';
+import type { Playlist, PlaylistItem } from '@ordo/domain';
 import { useState } from 'react';
-import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { promptDialog } from '../../components/Confirm.tsx';
+import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { PlaylistItemRowContent } from '../../components/PlaylistItemRow.tsx';
 import { PlaylistPicker } from '../../components/PlaylistPicker.tsx';
 import { PlaylistReadinessStrip } from '../../components/PlaylistReadinessStrip.tsx';
+import { useCoarsePointer } from '../../components/pointer.ts';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { deckLink } from '../../lib/access.ts';
 import { moveItem } from '../../lib/arrangement.ts';
-import { itemNumbers, itemSubtitle, itemTitle, KIND_ICON } from '../../lib/playlistItems.ts';
-import { duplicatePlaylistPayload, nextSundayIso } from '../../lib/playlists.ts';
+import { itemNumbers, itemTitle } from '../../lib/playlistItems.ts';
+import { newPlaylistName } from '../../lib/playlists.ts';
 import { itemGoTarget } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
 import { controller } from '../../services/controller.ts';
-import { upsertLocal, useLibrary } from '../../state/library.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
-import { errorText, toast } from '../../state/toasts.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { requestScrollToPlaylistItem, setUi, useUi } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
 import { AddItemsPanel } from '../playlists/AddItemsPanel.tsx';
 import { RefusedItems } from '../playlists/MissingDecks.tsx';
+import { withSkipped } from '../playlists/itemActions.ts';
 import { OfflineControl } from '../playlists/OfflineControl.tsx';
+import { useMakePlaylist } from '../playlists/useMakePlaylist.ts';
 import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
-
-// Re-exported from their own module (lib/playlistItems.ts), which the playlist editor imports without the
-// live view's controller and startService.
-export { KIND_ICON, itemSubtitle, itemTitle };
 
 export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem: number }) {
   const lib = useLibrary((s) => s.data);
@@ -38,6 +37,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
   const selectedId = useUi((s) => s.selectedPlaylistId);
   const unsavedItems = useUnsaved((s) => s.items);
   const [showAdd, setShowAdd] = useState(false);
+  const coarse = useCoarsePointer();
 
   const items = op.playlist?.items ?? [];
   const numbers = itemNumbers(items);
@@ -89,147 +89,155 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
     return false;
   };
 
+  const remove = (it: PlaylistItem) =>
+    updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) }));
+
+  const toggleSkip = (it: PlaylistItem) => {
+    if (op.live) controller()?.skipItem(it.id, !it.skipped);
+    else
+      updatePreview((p) => ({
+        ...p,
+        items: p.items.map((x) => (x.id === it.id ? withSkipped(x, !it.skipped) : x)),
+      }));
+  };
+
   const openRowMenu = (e: React.MouseEvent, it: PlaylistItem, i: number) => {
     const first = firstCueOf(i);
-    const active = isItemActive(i);
+    const now: ContextMenuEntry[] =
+      first === undefined
+        ? []
+        : [
+            { label: 'Show now', onSelect: () => controller()?.go(first) },
+            { label: 'Arm', onSelect: () => controller()?.select(first) },
+            { kind: 'separator' },
+          ];
     openContextMenu(
       e,
       [
+        ...now,
+        // A header is a divider: nothing to show or skip (0.16.0 SO-1).
         ...(it.kind === 'header'
-          ? op.live
-            ? []
-            : [
-                {
-                  label: 'Remove from playlist',
-                  danger: true,
-                  onSelect: () =>
-                    updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) })),
-                },
-              ]
-          : op.live
-            ? [
-                {
-                  label: it.skipped ? 'Go to first cue (unskips item)' : 'Go to first cue',
-                  disabled: first === undefined,
-                  onSelect: () => {
-                    if (first !== undefined) controller()?.go(first);
-                  },
-                },
-                {
-                  label: 'Arm first cue',
-                  disabled: first === undefined,
-                  onSelect: () => {
-                    if (first !== undefined) controller()?.select(first);
-                  },
-                },
-                {
-                  label: it.skipped ? 'Include item in service' : 'Skip item in service',
-                  disabled: !it.skipped && active,
-                  onSelect: () => controller()?.skipItem(it.id, !it.skipped),
-                },
-              ]
-            : [
-                {
-                  label: it.skipped ? 'Include item' : 'Skip item',
-                  onSelect: () =>
-                    updatePreview((p) => ({
-                      ...p,
-                      items: p.items.map((x) => {
-                        if (x.id !== it.id || x.kind === 'header') return x;
-                        if (it.skipped) {
-                          const { skipped: _s, ...rest } = x;
-                          return rest;
-                        }
-                        return { ...x, skipped: true };
-                      }),
-                    })),
-                },
-                {
-                  label: 'Remove from playlist',
-                  danger: true,
-                  onSelect: () =>
-                    updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) })),
-                },
-              ]),
-        {
-          label: 'Scroll to item',
-          onSelect: () => requestScrollToPlaylistItem(i),
-        },
+          ? []
+          : [
+              {
+                label: it.skipped ? "Don't skip" : 'Skip',
+                disabled: !it.skipped && isItemActive(i),
+                onSelect: () => toggleSkip(it),
+              },
+            ]),
         ...(it.kind === 'presentation' && deckLink(lib, it.presentationId)
           ? [
-              { kind: 'separator' as const },
               {
                 label:
-                  deckLink(lib, it.presentationId) === 'edit' ? 'Edit presentation…' : 'View presentation…',
+                  op.live || deckLink(lib, it.presentationId) !== 'edit'
+                    ? 'View presentation…'
+                    : 'Edit presentation…',
                 onSelect: () => navigate({ name: 'edit', id: it.presentationId }),
               },
             ]
           : []),
-        ...(op.playlist
-          ? [
+        ...(op.live
+          ? []
+          : [
               { kind: 'separator' as const },
-              {
-                label: op.live ? 'View playlist…' : 'Open in Playlists…',
-                onSelect: () => navigate({ name: 'playlists', id: op.playlist!.id }),
-              },
-            ]
-          : []),
+              { label: 'Remove from playlist', danger: true, onSelect: () => remove(it) },
+            ]),
       ],
       { ariaLabel: `${itemTitle(it, op)} actions` },
     );
   };
 
-  const createPlaylist = async (rawName: string) => {
-    const n = rawName.trim() || `Service ${nextSundayIso()}`;
-    try {
-      const p = await api<Playlist>('/playlists', {
-        method: 'POST',
-        json: { id: newId(), rev: 1, name: n, items: [], serviceDate: nextSundayIso() },
-      });
-      upsertLocal('playlists', p);
-      setUi({ selectedPlaylistId: p.id, followLive: true });
-      requestScrollToPlaylistItem(0);
-    } catch (e) {
-      toast(`Could not create playlist: ${errorText(e)}`, 'error');
-    }
+  const show = (id: string) => {
+    setUi({ selectedPlaylistId: id });
+    requestScrollToPlaylistItem(0);
+  };
+  const make = useMakePlaylist((p) => show(p.id));
+  const createPlaylist = async () => {
+    const name = await promptDialog({
+      title: 'New playlist',
+      label: 'Name',
+      initial: newPlaylistName(),
+      ok: 'Create',
+    });
+    if (name) await make.create(name);
   };
 
-  const duplicatePlaylist = async (p: Playlist) => {
-    try {
-      const copy = await api<Playlist>('/playlists', {
-        method: 'POST',
-        json: duplicatePlaylistPayload(p),
-      });
-      upsertLocal('playlists', copy);
-      setUi({ selectedPlaylistId: copy.id, followLive: true });
-      requestScrollToPlaylistItem(0);
-    } catch (e) {
-      toast(`Could not duplicate playlist: ${errorText(e)}`, 'error');
-    }
+  const row = (it: PlaylistItem, i: number) => {
+    const active = isItemActive(i);
+    return (
+      <PlaylistItemRowContent
+        item={it}
+        index={i}
+        number={numbers[i]}
+        lookup={op}
+        presets={presets}
+        isLive={op.live && i === liveItem}
+        unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
+        leading={<DragHandle label="Drag to reorder" disabled={op.live} {...sort.handle(i)} />}
+        trailing={
+          // A double click on these is two clicks, never the row's own (which shows the item).
+          <span className="row pl-row-actions" onDoubleClick={(e) => e.stopPropagation()}>
+            {!op.live && (
+              <button
+                type="button"
+                className="ghost icon-btn row-hover-actions"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  remove(it);
+                }}
+                title="Remove from playlist"
+                aria-label={`Remove ${itemTitle(it, op)}`}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            )}
+            {it.kind !== 'header' && (
+              <button
+                type="button"
+                className={`ghost small pl-skip${it.skipped ? '' : ' row-hover-actions'}`}
+                disabled={!it.skipped && active}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSkip(it);
+                }}
+                title={
+                  it.skipped
+                    ? 'Next steps over this item. Click to play it again.'
+                    : active
+                      ? 'On the screens now: it cannot be skipped'
+                      : 'Next steps over this item'
+                }
+                data-skip-item={it.id}
+              >
+                {it.skipped ? "Don't skip" : 'Skip'}
+              </button>
+            )}
+          </span>
+        }
+      />
+    );
   };
 
   return (
-    <div className="pane pl-pane pl-pane-alt" style={{ borderRight: 0, position: 'relative' }}>
+    <div className="pane pl-pane pl-pane-alt" style={{ borderRight: 0 }}>
       <div className="pane-head" style={{ alignItems: 'flex-start', padding: '10px 12px 8px' }}>
         <PlaylistPicker
           variant="compact"
           playlists={playlists}
           selectedId={op.playlist?.id}
-          liveId={op.live ? op.playlist?.id : undefined}
           locked={op.live}
-          onSelect={(id) => {
-            setUi({ selectedPlaylistId: id, followLive: true });
-            requestScrollToPlaylistItem(0);
-          }}
-          onCreate={(rawName) => void createPlaylist(rawName)}
-          onDuplicate={(p) => void duplicatePlaylist(p)}
+          busy={make.busy}
+          onSelect={show}
+          onCreate={() => void createPlaylist()}
+          onDuplicate={(p) => void make.duplicate(p)}
           trailing={
             op.playlist && (
               <button
                 type="button"
                 className="small"
+                style={{ minWidth: 46 }}
                 onClick={() => navigate({ name: 'playlists', id: op.playlist!.id })}
-                title={op.live ? 'View playlist' : 'Edit in Playlists'}
+                title={op.live ? 'View in Playlists' : 'Edit in Playlists'}
               >
                 {op.live ? 'View' : 'Edit'}
               </button>
@@ -237,46 +245,32 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
           }
         />
       </div>
-      {!op.live && op.playlist && (
-        <>
-          <div style={{ padding: '6px 8px', borderBottom: '1px solid var(--line)' }}>
+      {op.playlist && (
+        <div className="pl-golive">
+          {op.live ? (
+            <span className="row pl-golive-live">
+              <span className="dot sm red" />
+              This playlist is live
+            </span>
+          ) : (
             <button
               type="button"
               className="primary tactical-btn btn-golive"
-              style={{ width: '100%' }}
               disabled={items.length === 0}
+              title={items.length === 0 ? 'Add an item first' : undefined}
               onClick={() => void handleGoLive()}
             >
               <Icon name="live" size={13} />
               Go live with this playlist
             </button>
-            {selectedId === undefined && (
-              <div className="muted" style={{ marginTop: 4, fontSize: 10.5 }}>
-                Auto-selected next service. Confirm date before going live.
-              </div>
-            )}
-          </div>
-          {storedBase && <RefusedItems playlist={storedBase} />}
-          <PlaylistReadinessStrip
-            playlist={op.playlist}
-            presentations={lib.presentations}
-            media={lib.media}
-            unsavedItems={unsavedItems}
-            missing={op.missing}
-            compact
-            offlineSlot={
-              !demoWithoutHub() ? (
-                <OfflineControl playlistId={op.playlist.id} rev={op.playlist.rev} />
-              ) : undefined
-            }
-          />
-        </>
+          )}
+        </div>
       )}
 
       {op.live ? (
         <VirtualList
           items={items}
-          rowHeight={34}
+          rowHeight={coarse ? 60 : 44}
           style={{ flex: 1 }}
           keyOf={(it) => it.id}
           scrollToIndex={liveItem}
@@ -287,38 +281,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
             if (c !== undefined) controller()?.go(c);
           }}
           onRowContextMenu={(e, it, i) => openRowMenu(e, it, i)}
-          render={(it, i) => {
-            const active = isItemActive(i);
-            return (
-              <PlaylistItemRowContent
-                item={it}
-                index={i}
-                number={numbers[i]}
-                lookup={op}
-                presets={presets}
-                isLive={i === liveItem}
-                unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
-                trailing={
-                  !active &&
-                  it.kind !== 'header' && (
-                    <button
-                      type="button"
-                      className={`ghost small${it.skipped ? '' : ' row-hover-actions'}`}
-                      style={{ fontSize: 10.5, padding: '0 5px', flexShrink: 0 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        controller()?.skipItem(it.id, !it.skipped);
-                      }}
-                      title={it.skipped ? 'Include this item again' : 'Skip this item during sequential play'}
-                      data-skip-item={it.id}
-                    >
-                      {it.skipped ? 'Unskip' : 'Skip'}
-                    </button>
-                  )
-                }
-              />
-            );
-          }}
+          render={row}
         />
       ) : (
         <div ref={sort.ref} className="col" style={{ flex: 1, minHeight: 0, overflow: 'auto', gap: 0 }}>
@@ -333,30 +296,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
               onClick={() => requestScrollToPlaylistItem(i)}
               onContextMenu={(e) => openRowMenu(e, it, i)}
             >
-              <PlaylistItemRowContent
-                item={it}
-                index={i}
-                number={numbers[i]}
-                lookup={op}
-                presets={presets}
-                unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
-                leading={<DragHandle label="Drag to reorder" {...sort.handle(i)} />}
-                trailing={
-                  <button
-                    type="button"
-                    className="ghost icon-btn row-hover-actions"
-                    style={{ flexShrink: 0 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) }));
-                    }}
-                    title="Remove from playlist"
-                    aria-label={`Remove ${itemTitle(it, op)}`}
-                  >
-                    <Icon name="close" size={12} />
-                  </button>
-                }
-              />
+              {row(it, i)}
             </div>
           ))}
           {items.length === 0 && (
@@ -367,70 +307,48 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         </div>
       )}
 
+      {!op.live && showAdd && op.playlist && (
+        <div className="pl-add-drawer" data-live-add-popover>
+          <AddItemsPanel onAdd={addPreviewItems} title={`Add to ${op.playlist.name}`} />
+        </div>
+      )}
+
+      {!op.live && storedBase && <RefusedItems playlist={storedBase} />}
       {!op.live && op.playlist && (
-        <div style={{ padding: '5px 8px', borderTop: '1px solid var(--line)' }}>
+        <PlaylistReadinessStrip
+          playlist={op.playlist}
+          presentations={lib.presentations}
+          media={lib.media}
+          unsavedItems={unsavedItems}
+          missing={op.missing}
+          note={
+            selectedId === undefined
+              ? op.playlist.serviceDate
+                ? 'Chosen for you: the next service by date. Check it before going live.'
+                : 'Chosen for you. Check that it is the right playlist before going live.'
+              : undefined
+          }
+          offlineSlot={
+            !demoWithoutHub() ? (
+              <OfflineControl playlistId={op.playlist.id} rev={op.playlist.rev} />
+            ) : undefined
+          }
+        />
+      )}
+
+      {op.playlist && (
+        <div className="pl-foot">
           <button
             type="button"
             className="small"
-            style={{ width: '100%' }}
+            disabled={op.live}
+            title={op.live ? 'End the service to add items' : undefined}
             onClick={() => setShowAdd((v) => !v)}
             data-live-add-toggle
           >
-            <Icon name={showAdd ? 'close' : 'plus'} size={12} />
-            {showAdd ? 'Close add panel' : 'Add song, media, timer…'}
+            <Icon name={showAdd && !op.live ? 'close' : 'plus'} size={12} />
+            {showAdd && !op.live ? 'Done adding' : 'Add song, media, timer…'}
           </button>
-        </div>
-      )}
-
-      {op.live && (
-        <div
-          className="muted"
-          style={{
-            padding: '5px 8px',
-            borderTop: '1px solid var(--line)',
-            fontSize: 10.5,
-            lineHeight: 1.3,
-          }}
-        >
-          Assets cached offline. End service to add new items.
-        </div>
-      )}
-
-      {!op.live && showAdd && op.playlist && (
-        <div
-          className="card"
-          style={{
-            position: 'absolute',
-            left: 6,
-            right: 6,
-            bottom: 38,
-            top: 44,
-            zIndex: 30,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.55)',
-            padding: 0,
-          }}
-          data-live-add-popover
-        >
-          <div
-            className="row"
-            style={{
-              padding: '6px 8px',
-              borderBottom: '1px solid var(--line)',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <b className="small">Add to {op.playlist.name}</b>
-            <button type="button" className="ghost small" onClick={() => setShowAdd(false)}>
-              Done
-            </button>
-          </div>
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <AddItemsPanel onAdd={addPreviewItems} />
-          </div>
         </div>
       )}
     </div>

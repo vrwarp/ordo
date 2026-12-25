@@ -1,5 +1,5 @@
 /**
- * A pretend Google (design/32 §2): the two addresses the hub uses, with Google's own rules (one use of each code, PKCE, the
+ * A pretend Google (design/33 §2): the two addresses the hub uses, with Google's own rules (one use of each code, PKCE, the
  * registered return addresses, the client's secret), and every way in which it can go wrong.
  *
  * - `startPretendGoogle()` is a small server on localhost. Its page asks nothing: it sends the browser straight back as

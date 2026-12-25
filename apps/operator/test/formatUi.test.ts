@@ -1,5 +1,5 @@
 /**
- * The editor's format UI (M4 item C; design/27 §11 items 2-4): the format bar, the paragraph strip, the text
+ * The editor's format UI (M4 item C; design/27 §11 items 2-4): the text controls, the paragraph strip, the text
  * box options of TextStyleEditor, the overflow test and the canvas guides. The patches each control sends
  * are pure functions tested here; the components are split into a store-bound wrapper and a props-only
  * view rendered to markup (as `pptxImportUi.test.ts` does); `e2e/editor-format.spec.ts` drives them in the
@@ -27,6 +27,7 @@ import {
   withField,
   withInset,
 } from '../src/components/TextStyleEditor.tsx';
+import { DECK_SWATCHES, deckColors, STANDARD_COLORS } from '../src/components/deckSwatches.ts';
 import { useLibrary } from '../src/state/library.ts';
 import {
   barsOutside,
@@ -38,19 +39,19 @@ import {
 import { openPresentation, selectObject, selectSlide, useEditor } from '../src/views/editor/editorStore.ts';
 import {
   barState,
-  DECK_SWATCHES,
-  deckColors,
-  FormatBarView,
   HIGHLIGHTS,
   SIZE_STEP,
-  STANDARD_COLORS,
+  steppedSize,
   SUBSCRIPT,
   SUPERSCRIPT,
   shortcutOf,
   togglePatch,
   validLang,
   valuePatch,
-} from '../src/views/editor/FormatBar.tsx';
+  withAlign,
+  withTextColor,
+} from '../src/views/editor/textFormat.ts';
+import { UnifiedTypography } from '../src/views/editor/UnifiedTypography.tsx';
 import { CLEAR_FORMATTING, type SelectionParas, type SelectionStyle } from '../src/views/editor/ops/text.ts';
 import {
   alignOf,
@@ -313,9 +314,9 @@ describe('the canvas guides: the overflow edge and the 4:3 guide', () => {
   });
 });
 
-// ---- the format bar ------------------------------------------------------------------------------------
+// ---- the text controls ------------------------------------------------------------------------------------
 
-describe('the format bar: what each control applies', () => {
+describe('the text controls: what each applies', () => {
   const plainBox = text();
   const boldBox = text({ style: style({ fontWeight: 700, fontStyle: 'italic', underline: true }) });
 
@@ -423,7 +424,8 @@ describe('the format bar: what each control applies', () => {
       letterSpacing: undefined,
     });
     expect(valuePatch.letterSpacing(plainBox, 2)).toEqual({ letterSpacing: 2 });
-    expect(valuePatch.outline(plainBox, true).outline).toMatchObject({ width: 3 });
+    // The outline and shadow the contrast choices give.
+    expect(valuePatch.outline(plainBox, true).outline).toMatchObject({ width: 4 });
     expect(valuePatch.outline(plainBox, false)).toEqual({ outline: undefined });
     const outlined = text({
       style: style({ outline: { width: 2, color: red }, shadow: { dx: 1, dy: 1, blur: 2, color: red } }),
@@ -484,13 +486,13 @@ describe('the format bar: what each control applies', () => {
     ]);
     const sw = deckColors(p);
     expect(sw.slice(0, 3).map((s) => s.color)).toEqual([navy, white, red]);
-    expect(sw[0]!.name).toBe('Deck colour #1f4e79');
+    expect(sw[0]!.name).toBe('Deck color #1f4e79');
     // White is the deck's already: the standard list does not repeat it.
     expect(sw.filter((s) => s.color.r === 255 && s.color.g === 255 && s.color.b === 255)).toHaveLength(1);
     expect(sw.length).toBe(3 + STANDARD_COLORS.length - 1);
     const theme: Theme = { ...DEFAULT_THEME, text: { ...DEFAULT_THEME.text, color: red } };
     const themed = deckColors(p, theme);
-    expect(themed[0]).toEqual({ color: red, name: 'Theme colour #c82828' });
+    expect(themed[0]).toEqual({ color: red, name: 'Theme color #c82828' });
     expect(themed.slice(1, 3).map((s) => s.color)).toEqual([navy, white]);
     // At most DECK_SWATCHES of the deck's own.
     const many = deck(
@@ -498,90 +500,96 @@ describe('the format bar: what each control applies', () => {
         text({ id: `t${i}`, style: style({ color: { r: i, g: 0, b: 0, a: 1 } }) }),
       ),
     );
-    const own = deckColors(many).filter((s) => s.name.startsWith('Deck colour'));
+    const own = deckColors(many).filter((s) => s.name.startsWith('Deck color'));
     expect(own).toHaveLength(DECK_SWATCHES);
     expect(deckColors(undefined)).toEqual([...STANDARD_COLORS]);
   });
 });
 
-describe('the format bar markup', () => {
-  const o = text({ runs: [{ start: 11, end: 24, fontWeight: 700, color: red }] });
-  const view = (range: { start: number; end: number }, s: SelectionStyle, more = false, readOnly = false) =>
-    html(
-      createElement(FormatBarView, {
-        o,
-        range,
-        readOnly,
-        sel: s,
-        swatches: deckColors(undefined),
-        onFormat: noop,
-        onResize: noop,
-        moreOpen: more,
-      }),
-    );
+describe('the text controls on the whole box', () => {
+  it('+ and - go to the next size of the scale from any size, and stop at its ends', () => {
+    expect(steppedSize(40, 1)).toBe(44);
+    expect(steppedSize(40, -1)).toBe(36);
+    expect(steppedSize(28.08, 1)).toBeGreaterThan(28.08);
+    expect(steppedSize(400, 1)).toBe(400);
+    expect(steppedSize(8, -1)).toBe(8);
+    // An imported size past the scale is not pulled back by a step away from it.
+    expect(steppedSize(500, 1)).toBe(500);
+  });
 
-  it('a toolbar labelled Text format, its toggles pressed by the selection', () => {
-    const h = view({ start: 11, end: 24 }, sel({ fontWeight: 700, color: red }));
+  it('a text color takes the place of a gradient, so the color picked is the one drawn', () => {
+    const gradient = {
+      kind: 'linear' as const,
+      angle: 90,
+      stops: [
+        { at: 0, color: red },
+        { at: 1, color: navy },
+      ],
+    };
+    const s = withTextColor(style({ color: white, paint: gradient }), navy);
+    expect(s.color).toEqual(navy);
+    expect(s.paint).toBeUndefined();
+  });
+
+  it('an alignment ends Justify', () => {
+    const s = withAlign(style({ align: 'left', justify: true }), 'left');
+    expect(s.align).toBe('left');
+    expect('justify' in s && s.justify).toBeFalsy();
+  });
+});
+
+describe('the Typography controls (markup)', () => {
+  const o = text({ runs: [{ start: 11, end: 24, fontWeight: 700, color: red }] });
+  const view = (range: { start: number; end: number }, over: Partial<TextObject> = {}, readOnly = false) =>
+    html(createElement(UnifiedTypography, { o: { ...o, ...over }, range, readOnly, setStyle: noop }));
+
+  it('a toolbar whose toggles are pressed by the selection', () => {
+    const h = view({ start: 11, end: 24 });
     expect(h).toContain('role="toolbar"');
-    expect(h).toContain('aria-label="Text format"');
+    expect(h).toContain('aria-label="Typography"');
     expect(tag(h, 'aria-label="Bold"')).toContain('aria-pressed="true"');
-    expect(tag(h, 'aria-label="Bold"')).toContain('class="small on"');
     expect(tag(h, 'aria-label="Italic"')).toContain('aria-pressed="false"');
-    for (const name of ['Underline', 'Strikethrough', 'Superscript', 'Subscript'])
+    for (const name of ['Underline', 'All caps', 'Strikethrough', 'Superscript', 'Subscript'])
       expect(tag(h, `aria-label="${name}"`)).toContain('aria-pressed="false"');
     expect(plain(h)).toContain('Clear formatting');
-    expect(plain(h)).toContain('Size −');
-    expect(plain(h)).toContain('40 px');
-    expect(tag(h, 'aria-label="Size − (smaller text)"')).toContain('type="button"');
-    expect(tag(h, 'aria-label="Size + (larger text)"')).toContain('type="button"');
-    // Enabled for a selection; no note.
-    expect(h).not.toMatch(/<fieldset disabled/);
-    expect(plain(h)).not.toContain('Select text to format it.');
+    expect(tag(h, 'aria-label="Decrease font size"')).toContain('type="button"');
+    expect(tag(h, 'aria-label="Increase font size"')).toContain('type="button"');
+    expect(h).toContain('value="#c82828"');
+    expect(h).not.toContain('disabled=""');
   });
 
   it('a mixed selection shows as mixed', () => {
-    const h = view({ start: 0, end: 24 }, sel({}, ['fontWeight', 'color', 'sizeScale', 'caps']));
+    const h = view({ start: 0, end: 24 }, { runs: [{ start: 11, end: 24, fontWeight: 700, caps: 'all' }] });
     expect(tag(h, 'aria-label="Bold"')).toContain('aria-pressed="mixed"');
-    expect(plain(h)).toContain('Mixed');
     expect(h).toMatch(/<option value="mixed" disabled="" selected="">Mixed<\/option>/);
-    // No colour swatch is pressed.
-    expect(h.match(/aria-label="Deck colour[^"]*" aria-pressed="true"/g)).toBeNull();
   });
 
-  it('colours: the automatic choice, the swatches by name, another colour; highlights with None', () => {
-    const h = view({ start: 11, end: 24 }, sel({ color: red }));
-    expect(h).toContain('aria-label="Text colour"');
-    expect(tag(h, 'aria-label="Auto (the box colour)"')).toContain('aria-pressed="false"');
-    expect(tag(h, 'aria-label="White"')).toContain('aria-pressed="false"');
-    expect(tag(h, 'aria-label="Other text colour"')).toContain('type="button"');
-    expect(h).toContain('aria-label="Highlight"');
-    expect(tag(h, 'aria-label="None (no highlight)"')).toContain('aria-pressed="true"');
-    for (const s of HIGHLIGHTS) expect(h).toContain(`aria-label="${s.name}"`);
-    const boxColour = view({ start: 0, end: 4 }, sel({ color: white }));
-    expect(tag(boxColour, 'aria-label="Auto (the box colour)"')).toContain('aria-pressed="true"');
-    expect(tag(boxColour, 'aria-label="White"')).toContain('aria-pressed="true"');
+  it('has the same controls in the same places for the whole box, those for characters disabled with the reason', () => {
+    const controls = (h: string) => [...h.matchAll(/<(button|select|input)\b[^>]*>/g)].length;
+    const box = view({ start: 3, end: 3 });
+    const chars = view({ start: 0, end: 4 });
+    expect(controls(box)).toBe(controls(chars));
+    for (const name of ['Strikethrough', 'Superscript', 'Subscript']) {
+      expect(tag(box, `aria-label="${name}"`)).toContain('disabled=""');
+      expect(tag(box, `aria-label="${name}"`)).toContain('select some characters first');
+      expect(tag(chars, `aria-label="${name}"`)).not.toContain('disabled=""');
+    }
+    // Bold, italic, underline and caps work on the whole box as well.
+    for (const name of ['Bold', 'Italic', 'Underline', 'All caps'])
+      expect(tag(box, `aria-label="${name}"`)).not.toContain('disabled=""');
+    expect(plain(box)).toContain('Whole box');
+    expect(plain(chars)).toContain('Selection');
+    expect(view({ start: 0, end: 4 }, {}, true)).toMatch(/<fieldset disabled=""/);
   });
 
-  it('a caret disables the controls and says to select text; read-only disables them without the note', () => {
-    const h = view({ start: 3, end: 3 }, sel());
-    expect(h).toMatch(/<fieldset disabled=""/);
-    expect(plain(h)).toContain('Select text to format it.');
-    const ro = view({ start: 0, end: 4 }, sel(), false, true);
-    expect(ro).toMatch(/<fieldset disabled=""/);
-    expect(plain(ro)).not.toContain('Select text to format it.');
-  });
-
-  it("the advanced controls are behind 'More'", () => {
-    const closed = view({ start: 0, end: 4 }, sel());
-    expect(closed).toMatch(/aria-expanded="false"[^>]*>More<\/button>/);
-    expect(plain(closed)).not.toContain('Letter spacing');
-    const open = view({ start: 0, end: 4 }, sel(), true);
-    expect(tag(open, 'aria-expanded="true"')).toBeTruthy();
-    expect(open).toContain('aria-label="More text formatting"');
-    for (const t of ['Letter spacing', 'Language (for example he, ar, en-GB)'])
-      expect(plain(open)).toContain(t);
-    expect(tag(open, 'aria-label="Outline"')).toContain('aria-pressed="false"');
-    expect(tag(open, 'aria-label="Shadow"')).toContain('aria-pressed="false"');
+  it('what only a selection has is under More: caps, letter spacing, outline, shadow, language', () => {
+    const h = view({ start: 0, end: 4 });
+    expect(h).toContain('<summary>More for selected characters</summary>');
+    for (const t of ['Caps', 'Letter spacing', 'Language (for example he, ar, en-GB)'])
+      expect(plain(h)).toContain(t);
+    expect(tag(h, 'aria-label="Outline"')).toContain('aria-pressed="false"');
+    expect(tag(h, 'aria-label="Shadow"')).toContain('aria-pressed="false"');
+    expect(HIGHLIGHTS.map((x) => x.name)).toContain('Yellow');
   });
 
   it('Size ± steps come back to the box size', () => {
@@ -729,7 +737,7 @@ describe('the paragraph strip markup', () => {
     const radios = h.match(/<button[^>]*role="radio"[^>]*>[^<]*/g)!;
     expect(radios.map((r) => r.replace(/.*>/, ''))).toEqual([
       'Left',
-      'Centre',
+      'Center',
       'Right',
       'Justify',
       'Auto',
@@ -743,19 +751,10 @@ describe('the paragraph strip markup', () => {
       'Right',
       'Auto',
     ]);
-    for (const t of [
-      'List',
-      'Level −',
-      'Level 1',
-      'Level +',
-      'Indent −',
-      'Indent 0 px',
-      'Indent +',
-      'Space before',
-      'Space after',
-      'Line spacing',
-    ])
+    for (const t of ['List', 'Level 1', 'Indent 0 px', 'Space before', 'Space after', 'Line spacing'])
       expect(plain(h)).toContain(t);
+    for (const name of ['Decrease level', 'Increase level', 'Decrease indent', 'Increase indent'])
+      expect(h).toContain(`aria-label="${name}"`);
     expect(plain(h)).not.toContain('Start at');
     expect(h).not.toMatch(/<fieldset disabled/);
   });
@@ -834,7 +833,7 @@ describe('TextStyleEditor: the text box options', () => {
       'Inset right',
       'Inset bottom',
       'Direction',
-      'Line spacing model',
+      'Line spacing like',
       'Fallback font',
     ])
       expect(plain(h)).toContain(t);
@@ -850,7 +849,7 @@ describe('TextStyleEditor: the text box options', () => {
     );
     const btn = /<button[^>]*>Re-fit text<\/button>/.exec(h)![0];
     expect(btn).not.toContain('disabled');
-    expect(plain(h)).toContain('Shrunk to 90 %, kept while the text fits.');
+    expect(plain(h)).toContain('Shrunk to 90%');
     // Read-only (no onRefit) or no stored scale: disabled.
     const ro = html(createElement(TextStyleEditor, { value: fitted, onChange: noop, box: true }));
     expect(/<button[^>]*>Re-fit text<\/button>/.exec(ro)![0]).toContain('disabled');
@@ -870,7 +869,6 @@ describe('TextStyleEditor: the text box options', () => {
     const h = html(createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }));
     expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
     expect(plain(h)).toContain('Drawn at full size, as PowerPoint draws the file.');
-    expect(plain(h)).not.toContain('Shrunk as far as the text needs.');
   });
 
   it('owner answer "Turn it off": a held box drawn with a stand-in is shrunk as far as needed, Re-fit still offered', () => {
@@ -884,7 +882,6 @@ describe('TextStyleEditor: the text box options', () => {
         createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }),
       );
       expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
-      expect(plain(h)).toContain('Shrunk as far as the text needs.');
       expect(plain(h)).not.toContain('Drawn at full size');
       // Injected on ("Keep stored scale"): drawn at full size on the stand-in too.
       const back = setFitSwitches({ fitHoldSubstitutes: true });
@@ -941,8 +938,8 @@ describe('the Object panel of a text box', () => {
     expect(field).toBeGreaterThan(bar);
     expect(strip).toBeGreaterThan(field);
     expect(boxOpts).toBeGreaterThan(strip);
-    // With a collapsed caret, UnifiedTypography edits Whole Box without duplicating Font/Size/Align below.
-    expect(plain(h)).toContain('Whole Box');
+    // With a collapsed caret, UnifiedTypography edits the whole box without duplicating Font/Size/Align below.
+    expect(plain(h)).toContain('Whole box');
     expect(h).toContain('<div role="status"></div>');
 
     // Selecting characters automatically switches UnifiedTypography and FloatingContextBar to Selection scope.
@@ -957,16 +954,15 @@ describe('the Object panel of a text box', () => {
     const selMarkup = html(panel015(createElement(ObjectPanel, { o, readOnly: false })));
     expect(plain(selMarkup)).toContain('Selection');
     expect(selMarkup).toContain('Clear formatting');
-    expect(selMarkup).toContain('aria-label="Add highlight"');
+    expect(tag(selMarkup, 'aria-label="Highlight color')).not.toContain('disabled');
 
     const floating = html(
       createElement(FloatingContextBar, {
         readOnly: false,
-        drawerOpen: false,
         onToggleDrawer: () => undefined,
       }),
     );
-    expect(plain(floating)).toContain('Selection');
+    expect(plain(floating)).toContain('Selected characters');
     expect(floating).toContain('aria-label="Bold"');
     expect(floating).toContain('More…');
     setTextRange({ start: 0, end: 0 });
@@ -990,6 +986,6 @@ describe('the Object panel of a text box', () => {
     expect(bar).toBeGreaterThan(0);
     expect(field).toBeGreaterThan(bar);
     expect(strip).toBeGreaterThan(field);
-    expect(plain(content)).toContain('Whole Box');
+    expect(plain(content)).toContain('Whole box');
   });
 });

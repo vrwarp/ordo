@@ -105,7 +105,7 @@ export type ChaosMsg =
   | { k: 'throw'; reason: string }
   | { k: 'hang'; ms: number };
 
-/** Whose core this is (design/32 §6): the app, and where on this computer its copies are kept. */
+/** Whose core this is (design/33 §6): the app, and where on this computer its copies are kept. */
 export type CoreHome = {
   app?: OrdoApp;
   /** Added to the keys of the library copy and the show: one for each person in Decks. Empty: Booth, and PINs. */

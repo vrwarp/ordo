@@ -14,6 +14,7 @@ import {
   releaseBackingField,
   slideNavKey,
   stepSlide,
+  keyLetter,
 } from '../src/views/editor/editorKeys.ts';
 
 /**
@@ -183,7 +184,7 @@ describe('the hidden backing text field gives the keys back when inline editing 
     expect(keyPlace({ tagName: 'BODY' } as unknown as EventTarget, page())).toBe('canvas');
   });
 
-  it('leaves a visible text field (the Tune drawer’s, the floating bar’s font) and the page alone', () => {
+  it('leaves a visible text field (the side panel’s, the floating bar’s font) and the page alone', () => {
     const visible = field({ id: 'ordo-text-editor' });
     expect(releaseBackingField({ activeElement: visible.e })).toBe(false);
     expect(visible.blurred()).toBe(0);
@@ -224,5 +225,23 @@ describe('canEditorClipboard', () => {
     expect(canEditorClipboard('control', 'cut', 'Selected label')).toBe(false);
     expect(canEditorClipboard('control', 'paste', 'Selected label')).toBe(true);
     expect(canEditorClipboard('canvas', 'copy', '')).toBe(true);
+  });
+});
+
+describe('the letter of a shortcut (keyLetter)', () => {
+  const key = (key: string, code: string, keyCode = 0) => keyLetter({ key, code, keyCode });
+  it('is what the layout writes, not the place of the key', () => {
+    // Dvorak: Z is where QWERTY has its slash, and the slash where it has its left bracket.
+    expect(key('z', 'Slash', 90)).toBe('z');
+    expect(key('/', 'BracketLeft', 191)).toBeUndefined();
+    expect(key('k', 'KeyV', 75)).toBe('k');
+    expect(key('K', 'KeyK', 75)).toBe('k');
+  });
+  it('looks past Option and another script', () => {
+    expect(key('ç', 'KeyI', 67)).toBe('c');
+    expect(key('∆', 'KeyC', 74)).toBe('j');
+    expect(key('л', 'KeyK', 75)).toBe('k');
+    expect(key('Dead', 'KeyN', 229)).toBe('n');
+    expect(key('*', 'Digit8', 56)).toBeUndefined();
   });
 });

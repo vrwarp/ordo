@@ -16,6 +16,19 @@
  *   the text, Escape to drop the selection).
  */
 
+/**
+ * The letter a shortcut's key stands for, lower case, on any layout (Dvorak's Z is where QWERTY has its slash). What the
+ * key writes, unless Alt or another script changed that; then the browser's own answer (`keyCode`), which looks past
+ * both; last the key's place.
+ */
+export function keyLetter(e: Pick<KeyboardEvent, 'key' | 'code' | 'keyCode'>): string | undefined {
+  if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase();
+  if (e.keyCode >= 65 && e.keyCode <= 90) return String.fromCharCode(e.keyCode).toLowerCase();
+  // 229: a key that waits for the next one (Option+N on a Mac), or an input method's.
+  if (!e.keyCode || e.keyCode === 229) return /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase();
+  return undefined;
+}
+
 export type KeyPlace = 'field' | 'dialog' | 'control' | 'canvas';
 
 type El = {

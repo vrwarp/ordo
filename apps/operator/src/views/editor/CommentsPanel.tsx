@@ -50,7 +50,7 @@ export function CommentsPanel(props: {
 }) {
   const { p, slideId } = props;
   const list = useComments((s) => s.list);
-  // Whoever may only look says what they think, and takes back their own words (design/32 §4.2).
+  // Whoever may only look says what they think, and takes back their own words (design/33 §4.2).
   const edits = mayEdit(useAccess('presentations', p.id));
   const [all, setAll] = useState(false);
   const [resolved, setResolved] = useState(false);
@@ -66,7 +66,7 @@ export function CommentsPanel(props: {
         <b>Comments</b>
         <span className="spacer" />
         <button type="button" className="small ghost" aria-label="Close comments" onClick={props.onClose}>
-          ✕
+          <Icon name="close" size={13} />
         </button>
       </div>
       <div className="row">

@@ -4,7 +4,7 @@ import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
 /**
- * A computer that several people use (design/32 §3.3, §5): what one of them had open in Decks is not there for the next,
+ * A computer that several people use (design/33 §3.3, §5): what one of them had open in Decks is not there for the next,
  * however their sign-in ended, and nobody reaches what is behind a lock. Google is the pretend one of the hub's tests.
  */
 const PIN = '246810';
@@ -401,11 +401,11 @@ test('who runs a service without "Keep me signed in" still has the screens after
 
     await page.reload();
     await expect(page.locator('[data-out-dot], .nav-mode-lbl').first()).toBeVisible();
-    await expect(page.getByText('No outputs configured.')).toHaveCount(0);
+    await expect(page.getByText('No screens yet.')).toHaveCount(0);
 
     // The hub is back, and the service ends: the copy goes with it.
     await p.hub.start();
-    await expect(page.getByText(/Hub reconnected/)).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByText(/The hub is back/)).toBeVisible({ timeout: 45_000 });
     await ask(page, 'POST', 'live/events', { id: 'end-1', event: { k: 'endService', at: Date.now() } });
     await expect.poll(library, { timeout: 30_000 }).toBe(false);
   });

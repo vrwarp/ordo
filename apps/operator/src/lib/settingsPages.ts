@@ -1,0 +1,40 @@
+import type { AuthMeRes } from '@ordo/protocol';
+import type { IconName } from '../components/Icons.tsx';
+import type { Profile } from './capabilities.ts';
+import { EDIT_PROFILE_SETTINGS } from './route.ts';
+
+/** The settings pages in the order of the side list: route key, name, icon (the side list and ⌘K read it). */
+export const SETTINGS_PAGES: readonly [string, string, IconName][] = [
+  ['outputs', 'Screens', 'monitor'],
+  ['looks', 'Looks', 'layers'],
+  ['audio', 'Audio', 'audio'],
+  ['keys', 'Keyboard', 'keyboard'],
+  ['streamdeck', 'Stream Deck', 'streamdeck'],
+  ['midi', 'MIDI', 'midi'],
+  ['messages', 'Stage messages', 'message'],
+  ['general', 'General', 'sliders'],
+  ['pins', 'PINs and phones', 'shield'],
+  ['people', 'People', 'user'],
+  ['teams', 'Teams', 'users'],
+  ['booths', 'Booth computers', 'lock'],
+  ['access', 'History of access', 'history'],
+  ['backups', 'Backups', 'backup'],
+  ['diagnostics', 'Diagnostics', 'activity'],
+];
+
+/** Pages of a hub with accounts (design/33 §4, §5): they are not there without. */
+export const ACCOUNT_PAGES: readonly string[] = ['people', 'teams', 'booths', 'access'];
+/** With accounts, for admins only; a PIN is never one. */
+export const ADMIN_PAGES: readonly string[] = ['people', 'teams', 'access', 'backups'];
+
+/** The settings pages this device and this session have, in order. */
+export function settingsPages(
+  profile: Profile,
+  me: Pick<AuthMeRes, 'accounts' | 'person'> | undefined,
+): readonly [string, string, IconName][] {
+  return SETTINGS_PAGES.filter(
+    ([k]) =>
+      (profile !== 'edit' || EDIT_PROFILE_SETTINGS.includes(k)) &&
+      (me?.accounts ? me.person?.admin || !ADMIN_PAGES.includes(k) : !ACCOUNT_PAGES.includes(k)),
+  );
+}

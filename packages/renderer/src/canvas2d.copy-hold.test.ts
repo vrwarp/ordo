@@ -136,7 +136,9 @@ describe('Canvas 2D GPU copies wait while a flip is due (close-016 hold)', () =>
     expect((ls.armedStack.bitmap as Tagged).tag).toBe('own@gpu');
   });
 
-  it("copies a stand-in whose own flip is due on that flip's frame", () => {
+  it("does not copy a stand-in on its own flip's frame; a later frame copies it where the layer holds it", () => {
+    // PR 76 nightly (arm L hook), 2 CPUs under load: with the GPU behind, no frame before the give-up had copied the
+    // stand-in, and its flip's frame made the copy (11-29 ms; CI's runner takes 30-45 ms a copy, past the next GO).
     const c = compositor();
     const f = inputs();
     const ls = f.layers[SLIDE]!;
@@ -145,6 +147,89 @@ describe('Canvas 2D GPU copies wait while a flip is due (close-016 hold)', () =>
     ls.putStandIn(si, 9);
     ls.flipStandIn(0);
     c.copyPending(f, true);
+    expect(copied, "no upload on the stand-in's frame").toEqual([]);
+    ls.tick(0, 16);
+    expect(ls.liveStack.key).toBe('si:A');
+    expect((ls.liveStack.bitmap as Tagged).tag, 'drawn as it came').toBe('si');
+    c.copyPending(f, false);
+    expect(copied).toEqual(['si']);
+    expect((ls.liveStack.bitmap as Tagged).tag).toBe('si@gpu');
+  });
+
+  it("does not copy a cue's picture on the frame its stand-in flips; it waits for its GPU copy until the next frame", () => {
+    // PR 76 nightly, arm L's hooked window (both hubs at 702f8ae6): the picture came 11 ms after the give-up asked for
+    // the stand-in's flip, before that flip's frame. The frame uploaded the picture (30-45 ms on CI's runner), ended
+    // after the next GO, and the GO guard took it back: the GO was never drawn.
+    const c = compositor();
+    const f = inputs();
+    const ls = f.layers[SLIDE]!;
+    const si = { key: 'si:A', kind: SRC_BITMAP, bitmap: bitmap('si') as ImageBitmap };
+    c.adopt(si);
+    ls.putStandIn(si, 9);
+    ls.flipStandIn(0);
+    const pic = { key: 'pic:A', kind: SRC_BITMAP, bitmap: bitmap('own') as ImageBitmap };
+    c.adopt(pic, true);
+    ls.offer(pic);
+    ls.requestFlip('pic:A', 0, 300, 0);
+    expect(c.copyWaits(pic.bitmap)).toBe(true);
+    // The stand-in's frame: no upload.
+    c.copyPending(f, true);
+    expect(copied, "no upload on the stand-in's frame").toEqual([]);
+    expect(c.copyWaits(pic.bitmap)).toBe(true);
+    ls.tick(0, 16, true);
+    expect(ls.liveStack.key).toBe('si:A');
+    expect(ls.flipPending).toBe(true);
+    // The next frame: the picture's own flip is due, it is copied and flips.
+    c.copyPending(f, true);
+    expect(copied, 'only what the due flip shows').toEqual(['own']);
+    expect(c.copyWaits(pic.bitmap)).toBe(false);
+    ls.tick(16, 16);
+    expect(ls.liveStack.key).toBe('pic:A');
+    expect((ls.liveStack.bitmap as Tagged).tag).toBe('own@gpu');
+    // The stand-in the picture replaced is let go or copied on a frame with no flip due.
+    c.copyPending(f, false);
+    expect(copied.slice(1).every((t) => t === 'si')).toBe(true);
+  });
+
+  it("does not copy the stand-in of a cue whose GO has come while it waits in its slot: the cue's own slide is on its way (S7e)", () => {
+    // Nightly S7e (LibreOffice hub), 7 of 46 CI runs over 183.3 ms: a window opened on a live cue copied its stand-in on
+    // the first frame with no flip due, the uploader's first copy (62-81 ms on 2 pinned CPUs), and the cue's slide, made
+    // meanwhile, waited behind it. The slide replaces the stand-in, so the copy was made for nothing.
+    const c = compositor();
+    const f = inputs();
+    const ls = f.layers[SLIDE]!;
+    const si = { key: 'si:A', kind: SRC_BITMAP, bitmap: bitmap('si') as ImageBitmap };
+    c.adopt(si);
+    ls.putStandIn(si, 9);
+    ls.standInGo = true;
+    c.copyPending(f, false);
+    c.copyPending(f, false);
+    expect(copied, 'no upload while the GO waits for its slide').toEqual([]);
+    // Another picture behind it in the queue is still copied.
+    const other = { key: 'pic:B', kind: SRC_BITMAP, bitmap: bitmap('other') as ImageBitmap };
+    c.adopt(other, true);
+    ls.offer(other);
+    c.copyPending(f, false);
+    expect(copied).toEqual(['other']);
+    // The give-up: the stand-in is shown as it came, and copied once it is on the screen.
+    ls.flipStandIn(0);
+    c.copyPending(f, true);
+    ls.tick(0, 16);
+    expect(ls.liveStack.key).toBe('si:A');
+    expect((ls.liveStack.bitmap as Tagged).tag).toBe('si');
+    c.copyPending(f, false);
+    expect(copied).toEqual(['other', 'si']);
+    expect((ls.liveStack.bitmap as Tagged).tag).toBe('si@gpu');
+  });
+
+  it("copies an armed cue's stand-in in its slot, before its GO (as before)", () => {
+    const c = compositor();
+    const f = inputs();
+    const ls = f.layers[SLIDE]!;
+    const si = { key: 'si:A', kind: SRC_BITMAP, bitmap: bitmap('si') as ImageBitmap };
+    c.adopt(si);
+    ls.putStandIn(si, 9);
+    c.copyPending(f, false);
     expect(copied).toEqual(['si']);
     expect((ls.standIn.bitmap as Tagged).tag).toBe('si@gpu');
   });

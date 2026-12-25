@@ -1,4 +1,4 @@
-/** A show belongs to whoever runs it (services/show.ts, design/32 §3.3): its window goes with them. */
+/** A show belongs to whoever runs it (services/show.ts, design/33 §3.3): its window goes with them. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Controller } from '../src/services/controller.ts';
 

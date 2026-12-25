@@ -38,7 +38,7 @@ import { insertBlocked } from '../src/views/editor/insertKinds.ts';
 import { mediaTabOf, mediaTabs, namesIn } from '../src/views/editor/mediaTabs.ts';
 import { savedByWords } from '../src/views/editor/RevisionsDialog.tsx';
 
-/* The editor for decks that are shared (design/32 §4.2): looking only, refused saves, and drafts that become copies. */
+/* The editor for decks that are shared (design/33 §4.2): looking only, refused saves, and drafts that become copies. */
 
 const HASH = 'a'.repeat(64);
 const image = (id: string, mediaId: string) => ({

@@ -2,14 +2,8 @@
 import { PLAYLIST_HEADERS_ON } from '@ordo/domain/serviceOrder.ts';
 import type { PlaylistItem } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
-import {
-  headerAddEntry,
-  itemNumbers,
-  itemSubtitle,
-  itemTitle,
-  KIND_ICON,
-  newHeader,
-} from './playlistItems.ts';
+import { playlistItemIconName } from '../components/Icons.tsx';
+import { headerAddEntry, itemNumbers, itemSubtitle, itemTitle, newHeader } from './playlistItems.ts';
 
 const op = { presentation: () => undefined, media: () => undefined };
 const items: PlaylistItem[] = [
@@ -24,7 +18,7 @@ describe('header items in the operator helpers', () => {
     expect(itemTitle(items[0]!, op)).toBe('Worship');
     expect(itemTitle(items[2]!, op)).toBe('Header');
     expect(itemSubtitle(items[0]!, op)).toBe('');
-    expect(KIND_ICON.header).toBeTruthy();
+    expect(playlistItemIconName('header')).toBe('list');
   });
   it('item numbers count items that are not headers (as goToItem does)', () => {
     expect(itemNumbers(items)).toEqual([undefined, 1, undefined, 2]);

@@ -1,5 +1,5 @@
 import { Canvas2DCompositor } from '../src/canvas2d.ts';
-import type { FrameInputs } from '../src/compositor.ts';
+import { type FrameInputs, MAX_VIDEO_SLOTS } from '../src/compositor.ts';
 import { PLANE_FLOATS, type PlaneSource, encodePlane, planeSample } from '../src/scene.ts';
 import { LAYERS, LAYER_INDEX, LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from '../src/stacks.ts';
 
@@ -300,8 +300,8 @@ async function runCase(cs: Case, tolerance: number, images: boolean): Promise<Ca
   ls.tick(fades ? 1000 : 0, 16);
   const now = cs.now ?? 0;
 
-  const frames: (VideoFrame | null)[] = [null, null, null, null];
-  const gen = Int32Array.from([-1, -1, -1, -1]);
+  const frames: (VideoFrame | null)[] = Array(MAX_VIDEO_SLOTS).fill(null);
+  const gen = new Int32Array(MAX_VIDEO_SLOTS).fill(-1);
   if (!cs.noFrame)
     CLIPS.forEach((c, i) => {
       frames[slotOf(i)] = new VideoFrame(c, { timestamp: 0 });
@@ -309,7 +309,7 @@ async function runCase(cs: Case, tolerance: number, images: boolean): Promise<Ca
     });
   const f: FrameInputs = {
     layers,
-    video: { frames, version: new Int32Array(4), gen },
+    video: { frames, version: new Int32Array(MAX_VIDEO_SLOTS), gen },
     now,
     clear: new Float32Array([CLEAR.r / 255, CLEAR.g / 255, CLEAR.b / 255, 1]),
     testPixel: Int32Array.from([-1, 0, 0]),

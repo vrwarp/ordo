@@ -1127,6 +1127,44 @@ export const DeckLook = z.object({
 });
 export type DeckLook = z.infer<typeof DeckLook>;
 
+/**
+ * Bounds of what a file brings along for new slides. Of 21 real decks the largest has 9 themes and 116 layouts, whose
+ * slides are 0.2 to 0.35 MB as stored; every save, sync and kept revision carries them. A list past its count is dropped
+ * whole by the schema, so whoever writes one stops at it. The bytes are an import's bound on all its layouts and themes.
+ */
+export const DECK_THEMES_MAX = 20;
+export const DECK_LAYOUTS_MAX = 240;
+export const DECK_THEMES_BYTES = 1024 * 1024;
+
+/** The colours of a PowerPoint theme, by their names in the file, resolved. */
+export const DeckColors = z.object({
+  dk1: Rgba,
+  lt1: Rgba,
+  dk2: Rgba,
+  lt2: Rgba,
+  accent1: Rgba,
+  accent2: Rgba,
+  accent3: Rgba,
+  accent4: Rgba,
+  accent5: Rgba,
+  accent6: Rgba,
+  hlink: Rgba,
+  folHlink: Rgba,
+});
+export type DeckColors = z.infer<typeof DeckColors>;
+
+/**
+ * A theme a deck's file brought along (design/31 §4.7): one slide master of it. `look` has the master's own mapping of
+ * its text and background colours worked in; `colors` are the theme's as they are named.
+ */
+export const DeckTheme = z.object({
+  id: z.string().min(1).max(100),
+  name: name(),
+  colors: DeckColors,
+  look: DeckLook,
+});
+export type DeckTheme = z.infer<typeof DeckTheme>;
+
 export const Slide = z.object({
   id: Id,
   objects: z.array(SlideObject).max(1000).default([]),
@@ -1195,6 +1233,11 @@ export const Slide = z.object({
   hotKey: HotKey,
   /** The deck layout the slide was made with (`DeckLayout.id`): what is on that layout is drawn on it too. */
   layout: z.string().max(100).optional().catch(undefined),
+  /**
+   * The theme (`DeckTheme.id`) an imported slide was made with: a new slide after it is offered that theme's layouts. Such a
+   * slide has no `layout`, because what its layout draws is among its own objects.
+   */
+  theme: z.string().max(100).optional().catch(undefined),
 });
 export type Slide = z.infer<typeof Slide>;
 
@@ -1209,6 +1252,8 @@ export const DeckLayout = z.object({
   slide: Slide,
   /** Its slides do not show what `every` holds. */
   plain: z.boolean().optional(),
+  /** The theme it belongs to (`DeckTheme.id`); absent, or a theme the deck has not: one of the deck's own. */
+  theme: z.string().max(100).optional().catch(undefined),
 });
 export type DeckLayout = z.infer<typeof DeckLayout>;
 
@@ -1281,7 +1326,9 @@ export const Presentation = z.object({
       /** The deck's look (design/31 W3); absent: read from its boxes when it is changed. */
       look: DeckLook.optional().catch(undefined),
       /** The deck's own layouts; absent: the ready-made ones. */
-      layouts: z.array(DeckLayout).max(60).optional().catch(undefined),
+      layouts: z.array(DeckLayout).max(DECK_LAYOUTS_MAX).optional().catch(undefined),
+      /** The themes of the file the deck was read from. */
+      themes: z.array(DeckTheme).max(DECK_THEMES_MAX).optional().catch(undefined),
       guides: DeckGuides.optional().catch(undefined),
     })
     .default({ tags: [] }),
@@ -1342,6 +1389,56 @@ export const MediaTrim = z.object({
 });
 export type MediaTrim = z.infer<typeof MediaTrim>;
 
+/** The name of an option of a generated background (`packages/renderer/src/motion`), a plain word. */
+const MotionOption = z
+  .string()
+  .max(40)
+  .regex(/^[a-z][a-z0-9-]*$/);
+const MotionColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+
+/**
+ * A generated background (design/32, ADR 0023): the recipe of a picture the screens draw themselves, moving, in
+ * place of the media item's still. The recipe is whole, not a pointer to a scene of the app's list, so a song keeps
+ * its background when a later version changes the list. The item is an ordinary image: its `original` is the
+ * recipe's first moment, drawn by the operator's browser. A reader that does not know this field, a screen that
+ * cannot draw the recipe and a venue that wants no movement all show that still.
+ *
+ * `v` 1 is the only version; a screen plays no other. An option left out is not in the picture.
+ */
+export const GeneratedSpec = z.object({
+  v: z.number().int().min(1).max(1000),
+  /** The scene of the app's list it was made from (its name in the picker), for finding the item again. */
+  preset: z.string().max(80).optional(),
+  field: MotionOption,
+  light: MotionOption.optional(),
+  shade: MotionOption.optional(),
+  shadeBlend: MotionOption.optional(),
+  shape: MotionOption.optional(),
+  shapeBlend: MotionOption.optional(),
+  dust: MotionOption.optional(),
+  dustBlend: MotionOption.optional(),
+  symbol: MotionOption.optional(),
+  symbolStyle: MotionOption.optional(),
+  grace: MotionOption.optional(),
+  finish: MotionOption.optional(),
+  /** The picture mirrored: in water below, from side to side and so on. */
+  mirror: MotionOption.optional(),
+  /** The symbol on the plain throws a long shadow: over the 'ground', or through the 'air' too. */
+  shadow: MotionOption.optional(),
+  /** Ground, body and light. */
+  colors: z.tuple([MotionColor, MotionColor, MotionColor]),
+  /** How lively: 0 barely moves, 1 moves fastest. */
+  energy: z.number().min(0).max(1),
+  /** Where the light stands on its arc, 0 left to 1 right. */
+  sun: z.number().min(0).max(1),
+  /** The symbol's place: x from the middle, y of its foot, its height; the picture is 1 high. */
+  x: z.number().min(-1).max(1).default(0),
+  y: z.number().min(-1).max(1).optional(),
+  height: z.number().min(0).max(2).optional(),
+  seed: z.number().int().min(0).max(1_000_000),
+});
+export type GeneratedSpec = z.infer<typeof GeneratedSpec>;
+
 export const Media = z.object({
   id: Id,
   rev: z.number().int().min(0).default(1),
@@ -1379,6 +1476,8 @@ export const Media = z.object({
   trim: MediaTrim.optional(),
   /** Optional MIDI trigger (e.g. stage color preset) fired when this media is used as a slide background. */
   midi: MidiTrigger.optional().catch(undefined),
+  /** The recipe of a generated background; `original` is its still. One that does not read is left out: the still stays. */
+  generated: GeneratedSpec.optional().catch(undefined),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),
 });
@@ -1735,6 +1834,17 @@ export const PhoneSettings = z.object({
   enabled: z.boolean().default(false),
 });
 export type PhoneSettings = z.infer<typeof PhoneSettings>;
+
+/**
+ * Generated backgrounds (design/32, design/24 "Feature flags are settings"). `enabled` offers them in the background
+ * picker and lets the screens move them; off by default. `moving` is the still switch: off, every generated
+ * background shows its still, at once and also during a service, whichever songs use one.
+ */
+export const MotionSettings = z.object({
+  enabled: z.boolean().default(false),
+  moving: z.boolean().default(true),
+});
+export type MotionSettings = z.infer<typeof MotionSettings>;
 
 export const GeneralSettings = z.object({
   venueName: z.string().max(200).default('ordo'),

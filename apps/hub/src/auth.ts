@@ -24,7 +24,7 @@ export type SessionRole = 'operate' | 'edit';
 export type Principal =
   | {
       kind: 'session';
-      /** What they may do in Booth; 'decks': a person who may not open Booth (design/32 §4.1). */
+      /** What they may do in Booth; 'decks': a person who may not open Booth (design/33 §4.1). */
       role: SessionRole | 'decks';
       sessionId: string;
       cap: SessionCap;
@@ -68,7 +68,7 @@ export function readCap(v: unknown): LowerCap {
 export const SESSION_MS = 3600_000;
 export const REMEMBERED_SESSION_MS = 12 * 3600_000;
 export const DEVICE_MS = 365 * 86400_000;
-/** A person's session: fixed, from the sign-in, not renewed by use (design/32 §3.3). */
+/** A person's session: fixed, from the sign-in, not renewed by use (design/33 §3.3). */
 export const KEPT_PERSON_MS = 90 * 86400_000;
 export const PERSON_MS = 12 * 3600_000;
 /**
@@ -160,7 +160,7 @@ export function validPin(pin: unknown): pin is string {
 
 export type AuthOpts = {
   shared?: boolean;
-  /** People's sessions count (design/32); a hub without accounts ignores any that are stored. */
+  /** People's sessions count (design/33); a hub without accounts ignores any that are stored. */
   accounts?: boolean;
   /** A service is running: the session of a person who may run it does not end meanwhile. */
   live?: () => boolean;
@@ -255,9 +255,8 @@ export class Auth {
   }
 
   private async hashPins(operatePin: string, editPin: string): Promise<PinHashes> {
-    if (!validPin(operatePin) || !validPin(editPin))
-      throw badRequest('PINs must be 6 to 12 digits', 'weak_pin');
-    if (operatePin === editPin) throw badRequest('Operate and edit PINs must differ', 'same_pin');
+    if (!validPin(operatePin) || !validPin(editPin)) throw badRequest('PINs are 6 to 12 digits.', 'weak_pin');
+    if (operatePin === editPin) throw badRequest('Use different PINs for operate and edit.', 'same_pin');
     return { operate: await argonHash(operatePin), edit: await argonHash(editPin) };
   }
   async setPins(operatePin: string, editPin: string): Promise<void> {
@@ -284,10 +283,11 @@ export class Auth {
 
   async changePin(role: SessionRole, pin: string, keepSessionId?: string): Promise<void> {
     const cur = this.pins();
-    if (!cur) throw badRequest('Run setup first');
-    if (!validPin(pin)) throw badRequest('PINs must be 6 to 12 digits', 'weak_pin');
+    if (!cur) throw badRequest('Set the PINs first');
+    if (!validPin(pin)) throw badRequest('PINs are 6 to 12 digits.', 'weak_pin');
     const other = role === 'operate' ? cur.edit : cur.operate;
-    if (await argonVerify(other, pin)) throw badRequest('Operate and edit PINs must differ', 'same_pin');
+    if (await argonVerify(other, pin))
+      throw badRequest('Use different PINs for operate and edit.', 'same_pin');
     this.lib.putInternal('_auth.pins', { ...cur, [role]: await argonHash(pin) });
     // Changing a PIN ends every other session of that role. Changing the edit PIN ends every capped session (every
     // phone, whichever PIN it typed: design/28 §4 "Change the edit PIN to cut off every phone"); changing the
@@ -386,7 +386,7 @@ export class Auth {
 
   /**
    * Verify a PIN against both hashes. `operate: false`: the operate PIN does not count where this one was typed, and is
-   * not looked at, so neither the answer nor its time tells whether it was right (design/32 §5).
+   * not looked at, so neither the answer nor its time tells whether it was right (design/33 §5).
    */
   async matchPin(pin: string, o: { pins?: PinHashes; operate?: boolean } = {}): Promise<SessionRole | null> {
     const p = o.pins ?? this.pins();
@@ -512,7 +512,7 @@ export class Auth {
     return { id, role: row.role, cap: 'full', ...this.boothOf(id) };
   }
 
-  // ---- people's sessions (design/32 §3.3) ----
+  // ---- people's sessions (design/33 §3.3) ----
   /** A person's session cookie's token. `keep`: 90 days, else 12 hours, either way from now and never longer. */
   createPersonSession(
     userId: string,

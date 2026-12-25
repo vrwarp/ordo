@@ -1,5 +1,5 @@
 /**
- * The editor's 'Show original' (design/27 §5 "Operator fallback", §11; M3 item H): the slide canvas shows
+ * The editor's 'Compare with PowerPoint' (design/27 §5 "Operator fallback", §11; M3 item H): the slide canvas shows
  * the PowerPoint picture of the slide (`Slide.pptx.refMediaId`, drawn by LibreOffice) over the rebuilt
  * objects, so a volunteer can compare the two. It is a view of the editor, per presentation; it changes
  * nothing stored and nothing the screens show.
@@ -133,10 +133,10 @@ async function takeOver(pid: string): Promise<void> {
 }
 
 /**
- * Turn 'Show original' on for a presentation whose slides have no PowerPoint picture yet: save unsaved
+ * Turn 'Compare with PowerPoint' on for a presentation whose slides have no PowerPoint picture yet: save unsaved
  * edits first (the job saves a new revision), then ask the hub for the pictures and follow the job.
  * `showPicture`: the slides the job also sets to show their picture on the screens (the PowerPoint card's
- * 'Show the PowerPoint picture on the screens', M4 item F); none by default.
+ * 'Show the PowerPoint picture', M4 item F); none by default.
  * Resolves once the request is queued (true) or refused (false).
  */
 export async function requestOriginals(
@@ -155,7 +155,7 @@ export async function requestOriginals(
     toast(`Could not ask for the PowerPoint pictures: ${errorText(e)}`, 'error');
     return false;
   }
-  follow(p.id, job, 'LibreOffice could not draw the PowerPoint pictures');
+  follow(p.id, job, 'The hub could not draw the PowerPoint pictures');
   return true;
 }
 

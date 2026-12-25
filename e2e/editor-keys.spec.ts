@@ -34,9 +34,9 @@ import { apiJson } from './pptxlive.ts';
  * - Backspace on a focused format button deletes nothing;
  * - in the Find dialog, Enter on 'Replace all' replaces, and Delete on its Close button does not delete the
  *   text box selected behind the dialog;
- * - in the Presenter Notes Studio over a selected text box and over a selected picture, and in the Lyric
+ * - in the Speaker Notes view over a selected text box and over a selected picture, and in the Lyric
  *   Script over a selected lyric box, the canvas is not shown, so its keys leave the hidden slide alone (with
- *   the box copied first, Ctrl+V pastes nothing there); Up and Down move between slides in the studio.
+ *   the box copied first, Ctrl+V pastes nothing there); Up and Down move between slides in that view.
  * Its port: e2e/ports.ts row 'editor-keys'.
  */
 const PORT = portOf('editor-keys');
@@ -295,8 +295,8 @@ test('arrow up and down navigate slides when nothing has focus', async ({ page }
 
 /**
  * Every key the slide canvas takes for a selection: the arrows' nudge, Enter (inline editing), Escape
- * (deselect), Delete and Backspace, duplicate, paste, copy and cut (design/15 "Keyboard"). In the Presenter
- * Notes Studio and the Lyric Script the canvas is not shown, so none of them may act on what it had selected.
+ * (deselect), Delete and Backspace, duplicate, paste, copy and cut (design/15 "Keyboard"). In the Speaker
+ * Notes view and the Lyric Script the canvas is not shown, so none of them may act on what it had selected.
  * Each test copies the selected object on the canvas first (`copyOnCanvas`), so Ctrl+V has a copy to paste.
  */
 const CANVAS_KEYS = [
@@ -389,7 +389,7 @@ async function keysLeaveHiddenSlide(
   }
 }
 
-test('in the Presenter Notes Studio no key acts on the text box or picture selected on the hidden canvas, and Up and Down move between slides', async ({
+test('in the Speaker Notes view no key acts on the text box or picture selected on the hidden canvas, and Up and Down move between slides', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -462,12 +462,15 @@ test('in the Presenter Notes Studio no key acts on the text box or picture selec
   const before = await objectsOf(page, 'welcome');
   const studio = page.locator('[data-deck-notes-studio]');
 
-  // 1. The text box selected and copied on the canvas, then the dock's Manuscript Studio: the button goes away
+  // 1. The text box selected and copied on the canvas, then the slide list's Speaker Notes: the button goes away
   // with the canvas, so the focus falls to the page, where the window's key handler reads keys as the canvas's.
   await selectOnCanvas(page, { id: 'words', box: words });
   await copyOnCanvas(page, 'welcome', { id: 'words', box: words });
   await expect(page.locator('[data-notes-dock]')).toHaveAttribute('data-notes-dock', 'expanded');
-  await page.getByRole('button', { name: /Manuscript Studio/ }).click();
+  await page
+    .locator('.ed-slides')
+    .getByRole('button', { name: /^Speaker Notes/ })
+    .click();
   await expect(studio).toHaveCount(1, { timeout: 20_000 });
   await keysLeaveHiddenSlide(page, 'welcome', before, 'words', studio);
 
@@ -485,13 +488,13 @@ test('in the Presenter Notes Studio no key acts on the text box or picture selec
   await page.keyboard.press('Control+z');
   await expect.poll(wordsNow).toBe(words.x);
 
-  // 3. The picture selected and copied, then the slide list's Presenter Notes: no nudge, no delete, no copy.
+  // 3. The picture selected and copied, then the slide list's Speaker Notes again: no nudge, no delete, no copy.
   await page.keyboard.press('Escape');
   await selectOnCanvas(page, { id: 'photo', box: picture });
   await copyOnCanvas(page, 'welcome', { id: 'photo', box: picture });
   await page
-    .getByRole('button', { name: /Presenter Notes/ })
-    .first()
+    .locator('.ed-slides')
+    .getByRole('button', { name: /^Speaker Notes/ })
     .click();
   await expect(studio).toHaveCount(1, { timeout: 20_000 });
   await keysLeaveHiddenSlide(page, 'welcome', before, 'photo', studio);

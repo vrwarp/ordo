@@ -1,5 +1,5 @@
 /**
- * Shared by the accounts tests (design/32): a hub with accounts and without Google, in one process or two, and people on
+ * Shared by the accounts tests (design/33): a hub with accounts and without Google, in one process or two, and people on
  * it. A person here is a row and a session, as if they had signed in; signing in itself has its own tests.
  */
 import { newId } from '@ordo/domain';

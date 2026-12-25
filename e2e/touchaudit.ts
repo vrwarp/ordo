@@ -17,11 +17,10 @@ export const COMPACT_SELECTOR = `${TARGET_SELECTOR}, a[href], [role="button"], l
 
 /**
  * The iPad audits' allowed exceptions, by CSS selector, with why (as e2e/ipad/touch-targets.spec.ts names them):
- * the picker's 32 px swatch grid, the gradient ramp's stop pins (drag handles; the stop bar is the touch way)
+ * the gradient ramp's stop pins (drag handles; the stop bar is the touch way)
  * and a colour pill's 32 px chip (its hex field or summary is full-size).
  */
 export const TABLET_EXCEPTIONS: readonly [selector: string, why: string][] = [
-  ['.color-swatch-btn', 'colour swatch grid (32 px quick picks beside full-size fields)'],
   ['.grad-ramp-pin', 'gradient stop pins (drag handles; the stop bar is the touch way)'],
   [
     '.color-pill-chip',

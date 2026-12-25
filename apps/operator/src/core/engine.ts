@@ -54,6 +54,7 @@ import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '
 import { personHeader } from '../lib/personHeader.ts';
 import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
 import { SearchIndex } from '../lib/search.ts';
+import { commandLabel } from './commandLabel.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { diffLibrary, LibraryStore } from './libraryStore.ts';
 import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
@@ -157,7 +158,7 @@ export class CoreEngine {
   role: 'operate' | 'edit' = 'operate';
   private scope?: string;
   private decks = false;
-  /** Without "Keep me signed in" the library stays in memory only (design/32 §3.3). */
+  /** Without "Keep me signed in" the library stays in memory only (design/33 §3.3). */
   private keep = true;
   private opensToRun = false;
   generation = 0;
@@ -300,7 +301,7 @@ export class CoreEngine {
     this.opensToRun = !!m.opensToRun;
     setApiApp(m.app);
     // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
-    // whatever other tabs of this browser do with its cookie (design/32 §6).
+    // whatever other tabs of this browser do with its cookie (design/33 §6).
     const person = personHeader(m.app, m.scope);
     setApiPerson(person);
     this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion, app: m.app, person });
@@ -511,7 +512,7 @@ export class CoreEngine {
       // 'access': what this person may see changed; the page asks who it is now and the reconnect brings it.
       // Decks says it in one line of its own, for as long as it lasts (decks/HubAway.tsx).
       if (m.reason !== 'version' && m.reason !== BYE_ACCESS && !auth && !this.decks)
-        this.toast(`Hub closed the connection: ${m.reason}`, 'warn');
+        this.toast('The hub closed the connection. Connecting again…', 'warn');
     });
     // The hub is up but refuses this operator's session: never the fallback authority for that; the host
     // routes to the sign-in view and posts `hub.resume` once signed in.
@@ -1086,7 +1087,7 @@ export class CoreEngine {
         bytesTotal,
         at: this.now(),
         error: p.failed.length
-          ? `${p.failed.length} file(s) could not be downloaded${this.hub.connected ? '' : ' (the hub is unreachable)'}`
+          ? `${p.failed.length} file${p.failed.length === 1 ? '' : 's'} could not be downloaded${this.hub.connected ? '' : ': the hub is not reachable'}`
           : undefined,
       });
       this.log(
@@ -1101,7 +1102,7 @@ export class CoreEngine {
         failed: total,
         bytesReady: 0,
         bytesTotal,
-        error: String(e),
+        error: (e as Error).message,
       });
     } finally {
       if (this.offlineAbort?.ac === ac) this.offlineAbort = undefined;
@@ -1502,13 +1503,18 @@ export class CoreEngine {
         // A goLive cancelled by End service (pressed after it, design/29 M8) is what the operator asked for.
         if (n.command.k === 'goLive' && n.reason === GOLIVE_ENDED_REASON) return;
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
-        else if (n.local) this.toast(`${n.command.k} was not sent: ${n.reason}`, 'warn');
-        else this.toast(`Hub refused ${n.command.k}: ${n.reason}`, 'warn');
+        else
+          this.toast(
+            n.local
+              ? `Not done: ${commandLabel(n.command)}. Something in it is missing or too long.`
+              : `Not done: ${commandLabel(n.command)}. The hub did not accept it.`,
+            'warn',
+          );
         return;
       }
       case 'unavailable':
-        this.toast(`${n.command.k === 'goLive' ? 'Go live' : n.command.k}: ${n.reason}`, 'warn');
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
+        else this.toast(`Not done: ${commandLabel(n.command)}. ${n.reason}`, 'warn');
         return;
       case 'fallback-on':
         this.log('warn', 'hub lost: operator is now the authority (fallback bus)');
@@ -1516,21 +1522,21 @@ export class CoreEngine {
         // Without a copy of the library the screens are not known, so none follows.
         this.toast(
           this.lib.settings.outputs.length
-            ? 'Hub unreachable — running from this PC. Outputs follow the operator.'
-            : 'Hub unreachable — running from this PC. The screens stay as they are: this computer has no copy of which there are.',
+            ? 'The hub is not reachable: the service keeps running from this PC.'
+            : 'The hub is not reachable: the service keeps running from this PC. The screens stay as they are: this computer has no copy of which there are.',
           'warn',
           8000,
         );
         return;
       case 'fallback-off':
         this.log('info', 'hub back: authority returned to the hub');
-        this.toast('Hub reconnected. Service state handed back to the hub.', 'ok');
+        this.toast('The hub is back and runs the service again.', 'ok');
         // A conflict dialog still open (End service pressed while it asked) has nothing left to decide.
         this.post({ t: 'ui', e: { k: 'conflict' } });
         return;
       case 'hub-newer':
         this.log('warn', 'hub state newer than local: took the hub state');
-        this.toast('The hub had newer live state; the operator now follows the hub.', 'warn', 8000);
+        this.toast('The hub was further along in the service. This page follows it now.', 'warn', 8000);
         return;
       case 'conflict':
         this.post({
@@ -1542,7 +1548,7 @@ export class CoreEngine {
         this.log('warn', `went live from this PC without the hub: ${n.playlist}`);
         if (!demoWithoutHub())
           this.toast(
-            `Live from this PC: ${n.playlist}. The outputs follow this PC until End service.`,
+            `Running from this PC: ${n.playlist}. The screens follow this PC until End service.`,
             'warn',
             10_000,
           );
@@ -1561,7 +1567,7 @@ export class CoreEngine {
         this.toast(
           n.hubConnected
             ? 'Service ended. The hub takes over again.'
-            : 'Service ended. The hub is still unreachable; this PC stays in charge until it returns.',
+            : 'Service ended. The hub is still not reachable; this PC runs the screens until it is back.',
           'ok',
           8000,
         );

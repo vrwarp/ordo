@@ -87,7 +87,11 @@ export function MediaTrimDialog({ m, onClose }: { m: Media; onClose: () => void 
         json: { trim },
       });
       upsertLocal('media', updated);
-      toast(trim ? `Trimmed “${m.name}” — re-processing…` : `Reset trim on “${m.name}” — re-processing…`);
+      toast(
+        trim
+          ? `Trimmed ${m.name}. The hub is preparing it…`
+          : `${m.name} is whole again. The hub is preparing it…`,
+      );
       onClose();
     } catch (e) {
       toast(`Could not trim ${m.name}: ${errorText(e)}`, 'error');
@@ -101,7 +105,33 @@ export function MediaTrimDialog({ m, onClose }: { m: Media; onClose: () => void 
   const valid = endMs > startMs;
 
   return (
-    <Dialog title={`Trim — ${m.name}`} onClose={onClose} width={720}>
+    <Dialog
+      title={`Trim · ${m.name}`}
+      onClose={onClose}
+      width={720}
+      footer={
+        <>
+          {m.trim && (
+            <button type="button" disabled={saving} onClick={() => void submit(null)}>
+              Back to full length
+            </button>
+          )}
+          <span className="spacer" />
+          <button type="button" disabled={saving} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            style={{ minWidth: 84 }}
+            disabled={saving || !valid}
+            onClick={() => void submit(isFullLength ? null : { startMs, endMs })}
+          >
+            {saving ? 'Saving…' : 'Trim'}
+          </button>
+        </>
+      }
+    >
       <div className="col" style={{ gap: 12 }}>
         {canPreview ? (
           m.kind === 'video' ? (
@@ -117,8 +147,8 @@ export function MediaTrimDialog({ m, onClose }: { m: Media; onClose: () => void 
           )
         ) : (
           <div className="banner small">
-            This file’s original format cannot preview in the browser. Enter start and end timestamps below;
-            the Hub will trim from the original file.
+            This browser cannot play this kind of file. Set the start and the end below; the hub trims it all
+            the same.
           </div>
         )}
 
@@ -195,41 +225,21 @@ export function MediaTrimDialog({ m, onClose }: { m: Media; onClose: () => void 
           {canPreview && (
             <>
               <button type="button" className="small" onClick={() => syncStart(playheadMs)}>
-                Set start ({formatTrimMs(playheadMs)})
+                Start here
               </button>
               <button type="button" className="small" onClick={() => syncEnd(playheadMs)}>
-                Set end ({formatTrimMs(playheadMs)})
+                End here
               </button>
               <button type="button" className="small" onClick={previewSelection}>
-                Preview trim
+                Play the part kept
               </button>
             </>
           )}
           <span className="spacer" />
-          <span className="muted">
-            Kept: {formatTrimMs(keptMs)}
+          <span className="muted mono">
+            Kept {formatTrimMs(keptMs)}
             {totalMs > 0 ? ` of ${formatTrimMs(totalMs)}` : ''}
           </span>
-        </div>
-
-        <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-          {m.trim && (
-            <button type="button" className="small" disabled={saving} onClick={() => void submit(null)}>
-              Reset to full length
-            </button>
-          )}
-          <span className="spacer" />
-          <button type="button" className="small" disabled={saving} onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="primary small"
-            disabled={saving || !valid}
-            onClick={() => void submit(isFullLength ? null : { startMs, endMs })}
-          >
-            {saving ? 'Saving…' : 'Apply trim'}
-          </button>
         </div>
       </div>
     </Dialog>

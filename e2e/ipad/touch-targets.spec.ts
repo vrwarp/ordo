@@ -15,15 +15,12 @@ import { auditTargets, type Miss } from '../touchaudit.ts';
 
 /**
  * Controls allowed under 44 px, by CSS selector, and why. Everything else must be a 44 px target.
- * - The picker's colour swatches: a 32 px grid of quick picks (the hex field and the colour square beside
- *   them are full-size); 44 px squares would not fit eight to a row in the 296 px popover.
  * - The gradient ramp's stop pins: drag handles on a 270 px ramp, picked with the stop bar's full-size
  *   fields and buttons too.
  * - A colour pill's chip: 32 px under a finger by the owner's own touch rule (styles.css); beside it in
  *   its pill are the full-size hex field (a solid colour) or the summary button (opening the same picker).
  */
 const EXCEPTIONS: [selector: string, why: string][] = [
-  ['.color-swatch-btn', 'colour swatch grid (32 px quick picks beside full-size fields)'],
   ['.grad-ramp-pin', 'gradient stop pins (drag handles; the stop bar is the touch way)'],
   [
     '.color-pill-chip',
@@ -76,7 +73,7 @@ test('every control of the editor is a 44 px touch target, apart from the named 
 
     // A rectangle's fill in the paint picker: solid, then a linear gradient.
     // Add opens the Insert panel (track I): Shape, then Rectangle.
-    await page.getByRole('button', { name: /^Add/ }).first().tap();
+    await page.getByRole('button', { name: 'Add', exact: true }).tap();
     await page.locator('[data-insert-tile="shape"]').tap();
     await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).tap();
     // 0.16.0 OPTIONS_PANEL_ON (owner-approved): the fill is in the docked panel's Look group, folded for a shape made
@@ -92,7 +89,7 @@ test('every control of the editor is a 44 px touch target, apart from the named 
     await expect(pop).toBeVisible();
     misses.push(...(await audit(page, 'paint picker solid', '.color-popover')));
     await pop.getByRole('tab', { name: 'Linear' }).tap();
-    await expect(pop.getByText('Gradient Ramp')).toBeVisible();
+    await expect(pop.getByText('Gradient', { exact: true })).toBeVisible();
     misses.push(...(await audit(page, 'paint picker linear', '.color-popover')));
     await shot(page, 'targets-paint');
     await page.locator('.ed-title').tap();

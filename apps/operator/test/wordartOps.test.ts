@@ -6,17 +6,10 @@
  * the contrast hint's thresholds and effective background (outline, box, glow and shadow counted; picture and
  * video backgrounds sampled). Red first.
  */
-import {
-  DEFAULT_THEME,
-  Presentation,
-  Slide as SlideSchema,
-  TEXT_WARPS,
-  TextObject,
-  TextStyle,
-} from '@ordo/domain';
+import { DEFAULT_THEME, Slide as SlideSchema, TEXT_WARPS, TextObject, TextStyle } from '@ordo/domain';
 import { drawnPart } from '@ordo/domain/prerender.ts';
 import { describe, expect, it } from 'vitest';
-import { NOT_BUILT, newWordArt, withWarp } from '../src/views/editor/ops/insert.ts';
+import { newWordArt, withWarp } from '../src/views/editor/ops/insert.ts';
 import {
   applyLook,
   CARD_OUTLINE,
@@ -24,7 +17,6 @@ import {
   GLOW_SIZES,
   glowFor,
   INSERT_LOOK_ORDER,
-  insertBackgroundOf,
   lookActive,
   oppositeShade,
   TEXT_LOOKS,
@@ -92,15 +84,6 @@ describe('textLooks.ts (track W)', () => {
     const halo = applyLook({ ...DEFAULT_THEME.textBoxDefaults, color: black }, 'halo');
     expect(halo.glow).toEqual({ radius: 18, color: { ...white, a: 0.8 } });
   });
-
-  it('the insert background: a picture or video, else black (the screens draw no background as black)', () => {
-    const s = SlideSchema.parse({ id: 's', objects: [] });
-    const p = Presentation.parse({ id: 'p', title: 'T', kind: 'slides', sections: [], arrangements: [] });
-    expect(insertBackgroundOf(s, p)).toEqual(dark);
-    expect(insertBackgroundOf({ ...s, backgroundMediaId: 'm' }, p)).toEqual({ kind: 'media' });
-    expect(insertBackgroundOf(s, { ...p, backgroundMediaId: 'm' })).toEqual({ kind: 'media' });
-    expect(insertBackgroundOf(undefined, undefined)).toEqual(dark);
-  });
 });
 
 describe('ops/insert.ts: newWordArt and withWarp (track W)', () => {
@@ -157,7 +140,6 @@ describe('ops/insert.ts: newWordArt and withWarp (track W)', () => {
       warp: { preset: 'textWave1' as const, adj: [['adj1', 20000]] as [string, number][] },
     };
     expect(withWarp(adj, 'textArchDown').warp).toEqual({ preset: 'textArchDown' });
-    expect(() => withWarp(o, 'textCircle')).not.toThrow(NOT_BUILT);
   });
 });
 

@@ -193,6 +193,12 @@ export class LayerStack<B> {
   readonly standIn = new Stack<B>();
   /** The cue that owns the slot; -1 when empty. */
   standInCue = -1;
+  /**
+   * S7e: the GO of the slot's cue has come (`CueFlips` sets it), so its own slide is on its way and the slot waits only
+   * for the give-up: the compositor does not copy it to the GPU meanwhile (`standInAwaitsSlide`). Read only while the
+   * slot is owned; false for an armed cue's stand-in.
+   */
+  standInGo = false;
   /** A stand-in flip is pending: the slot moves into the live stack on the first frame at or after `standInAt`. */
   standInPending = false;
   standInAt = 0;
@@ -244,6 +250,12 @@ export class LayerStack<B> {
     return false;
   }
 
+  /** S7e: whether `b` waits in the stand-in slot of a cue whose GO has come (`standInGo`). */
+  standInAwaitsSlide(b: B): boolean {
+    /* @hot */
+    return this.standInCue !== -1 && this.standInGo && this.standIn.bitmap === b;
+  }
+
   /**
    * close-016 hold: whether a flip of this layer (its stacks' or its stand-in slot's) is pending and due by the next frame
    * after `now` (hub time): the render worker draws that flip's frame next, so off-screen work waits for it.
@@ -263,21 +275,38 @@ export class LayerStack<B> {
     return (this.flipPending && key === this.flipKey) || (this.standInPending && key === this.standInKey);
   }
 
-  /** close-016 hold: whether `b` is a bitmap (or over) of the content a pending flip of this layer shows. */
+  /**
+   * close-016 hold: whether `b` is a bitmap (or over) of the content a pending real flip of this layer shows, so its
+   * GPU copy may be made on that flip's frame. Never while a stand-in's flip is pending.
+   */
   flipShowsBitmap(b: B): boolean {
     /* @hot */
-    if (
-      this.standInPending &&
-      this.standInCue !== -1 &&
-      (this.standIn.bitmap === b || this.standIn.over === b)
-    )
-      return true;
+    // PR 76 nightly (arm L hook): a stand-in's frame uploads nothing. It is the frame a GO's give-up waits for, and an
+    // upload holds the render worker while the GPU is busy. The stand-in is drawn as it came and copied on a later
+    // frame; the layer's real flip comes a frame after it (`flipBehindStandIn`), so its picture is not copied yet.
+    if (this.standInPending && this.standInCue !== -1) return false;
     if (!this.flipPending) return false;
     for (let i = 0; i < 3; i++) {
       const s = this.ownStacks(i);
       if (s.key === this.flipKey && (s.bitmap === b || s.over === b)) return true;
     }
     return false;
+  }
+
+  /**
+   * PR 76 nightly (arm L hook, lost GOs): the content of a pending real flip that would flip on the frame this layer's
+   * stand-in flips (both due at `now`), or null. The engine holds that flip one frame while the content still waits
+   * for its GPU copy (`Compositor.copyWaits`), so the stand-in's frame is drawn without the picture's upload.
+   */
+  flipBehindStandIn(now: number, frameMs: number): Stack<B> | null {
+    /* @hot */
+    if (!this.standInPending || this.standInCue === -1 || !this.flipPending) return null;
+    if (!flipDue(now, this.standInAt, frameMs) || !flipDue(now, this.flipAt, frameMs)) return null;
+    const key = this.flipKey;
+    if (key === '') return null;
+    if (this.armedStack.key === key) return this.armedStack;
+    if (this.hasQueued && this.queued.key === key) return this.queued;
+    return null;
   }
 
   /**
@@ -576,6 +605,7 @@ export class LayerStack<B> {
     }
     this.assign(this.standIn, c);
     this.standInCue = cue;
+    this.standInGo = false;
     this.dirty = true;
     return true;
   }

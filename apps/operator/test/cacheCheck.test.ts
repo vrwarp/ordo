@@ -22,7 +22,7 @@ const outputs = [
   { id: 'l', name: 'Lobby' },
 ];
 
-describe('cache integrity at Launch outputs (prd/08)', () => {
+describe('cache integrity at Launch (prd/08)', () => {
   it('reports missing files per window and windows that do not report', () => {
     const rows = cacheIntegrity(outputs, { a: entry('a', 41, 44) });
     expect(rows).toEqual([
@@ -30,9 +30,7 @@ describe('cache integrity at Launch outputs (prd/08)', () => {
       { outputId: 'l', name: 'Lobby', ready: 0, total: 0, missing: 0, unknown: true },
     ]);
     expect(cacheSettled(rows)).toBe(false);
-    expect(cacheIntegrityMessage(rows)).toBe(
-      'Service cache: 3 missing on Audience 1 (41/44), Lobby not reporting',
-    );
+    expect(cacheIntegrityMessage(rows)).toBe('3 files are not on Audience 1 yet, Lobby does not answer');
   });
 
   it('is silent when every window holds the whole manifest', () => {

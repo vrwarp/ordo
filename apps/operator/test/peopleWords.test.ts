@@ -1,5 +1,5 @@
 /**
- * The words and rules of the People, Teams and History of access pages (design/32 §4.1, §4.3; src/views/people): every
+ * The words and rules of the People, Teams and History of access pages (design/33 §4.1, §4.3; src/views/people): every
  * kind of row the hub writes has a sentence, read from the hub's own source, so that a new kind fails here first.
  */
 import { readdirSync, readFileSync } from 'node:fs';

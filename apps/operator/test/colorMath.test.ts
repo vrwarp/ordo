@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clearRecentColors,
   getRecentColors,
   hsvToRgba,
   parseHexInput,
   recordRecentColor,
   rgbaCssString,
   rgbaToHsv,
+  typedColor,
 } from '../src/components/colorMath.ts';
 
 describe('colorMath', () => {
@@ -36,7 +36,6 @@ describe('colorMath', () => {
   });
 
   it('deduplicates recent colors and caps at 8 entries', () => {
-    clearRecentColors();
     for (let i = 0; i < 10; i++) {
       recordRecentColor({ r: i * 20, g: 100, b: 200, a: 1 });
     }
@@ -47,7 +46,15 @@ describe('colorMath', () => {
     recordRecentColor({ r: 40, g: 100, b: 200, a: 1 });
     expect(getRecentColors()).toHaveLength(8);
     expect(getRecentColors()[0]).toEqual({ r: 40, g: 100, b: 200, a: 1 });
-    clearRecentColors();
+  });
+
+  it('leaving a hex field sets a colour only when another one was typed', () => {
+    const now = { r: 59, g: 130, b: 246, a: 0.5 };
+    expect(typedColor('#3b82f6', now, true)).toBeUndefined();
+    expect(typedColor('#3b82f6', now, false)).toBeUndefined();
+    expect(typedColor('#12', now, true)).toBeUndefined();
+    expect(typedColor('#f0a', now, true)).toEqual({ r: 255, g: 0, b: 170, a: 0.5 });
+    expect(typedColor('#f0a', now, false)).toEqual({ r: 255, g: 0, b: 170, a: 1 });
   });
 
   it('formats CSS rgba string', () => {

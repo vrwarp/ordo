@@ -26,6 +26,8 @@ POST /import/document  (423 while live, ≤ 1 GiB, zip + .pptx sniff, stored by 
        clip parts (SceneScan.clips, ≤ 50) spilled after the pictures, sniffed: the batches get their kinds      [w2 A]
        the library's font files listed (faces.ts, ≤ 2,000): a batch reads one when a table row is measured    [M6]
      2b geometry files (geoms.ts): each batch's pptxgeom placeholders named by the file's SHA-256           [M6 r2]
+     2d pool 'pptx-layouts' (≤ 30 s): the masters' themes and layouts for new slides (`meta.themes`, `meta.layouts`,
+       `Slide.theme`, design/31 §4.7); pictures only they show ≤ 200, ≤ 64 MiB; whatever fails: the import without them
      3 classification and size budgets (@ordo/domain planImportSizes): over budget → picture class (logged)    [B]
        a slide whose new geometry files pass PPTX_LIMITS.geomFileBytes (32 MB an import) is compact too       [M6 r2]
      3b geometry files the kept slides name ─► store.putBytes (application/json), once each                [M6 r2]
@@ -348,8 +350,7 @@ Done (`apps/hub/test/fonts-bundled.test.ts`, `fonts-google.test.ts`, domain `res
 ### F: budgets
 
 Files: `packages/domain/src/size.ts` (refine; add `previewSlice`), `goLive.ts` (a `degraded` warning above
-`SIZE_BUDGETS.resolvedWarn`, additive; since design/29 D13 the W58 refusal above 32 MiB and the W59 line), `apps/operator/src/views/editor/PreviewControl.tsx` (send
-`previewSlice`), `apps/operator/src/core/engine.ts` (refuse `live.adopt` locally above `adoptMax`), the
+`SIZE_BUDGETS.resolvedWarn`, additive; since design/29 D13 the W58 refusal above 32 MiB and the W59 line), `apps/operator/src/core/engine.ts` (refuse `live.adopt` locally above `adoptMax`), the
 library snapshot size in hub health.
 
 - The importer's checks: B calls `planImportSizes` and `slideBytes`; F owns their definitions, any change
@@ -368,7 +369,7 @@ library snapshot size in hub health.
 ### G: repair and media hygiene
 
 Files: `textRepair.ts`; `packages/domain/src/cues.ts` (`firstText`'s fallback only), `apps/stage/src/model.ts`
-(`slideText`), `apps/operator/src/lib/search.ts`, `lib/preview.ts` (`previewMedia`),
+(`slideText`), `apps/operator/src/lib/search.ts`,
 `views/library/MediaTab.tsx`, `views/editor/SlideCanvas.tsx` and `ObjectPanel.tsx` (the M1 crop wiring),
 `apps/hub/src/imports.ts` (the LibreOffice path's text boxes), media delete in `routes.ts`.
 

@@ -4,7 +4,7 @@ import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
 /**
- * The lock of the booth computer and the ways in, by what they say and where they lead (design/32 §3 and §5): each is
+ * The lock of the booth computer and the ways in, by what they say and where they lead (design/33 §3 and §5): each is
  * read by a volunteer on a Sunday morning, so none may name the wrong reason or end somewhere without a way on.
  */
 const PORT = portOf('accounts-lock', 0);
@@ -154,7 +154,7 @@ test('during a service the cover says what ended the sign-in, and every way in l
     await ruth.goto(`${BOOTH}/#/settings/pins`);
     await ruth.getByPlaceholder('New PIN', { exact: true }).fill(NEW_PIN);
     await ruth.getByPlaceholder('Repeat new PIN').fill(NEW_PIN);
-    await ruth.getByRole('button', { name: 'Change PIN' }).click();
+    await ruth.getByRole('button', { name: 'Change booth PIN' }).click();
     const sure = ruth.locator('.backdrop');
     await expect(sure).toContainText('A service is running');
     await expect(cover(page)).toHaveCount(0);
@@ -170,7 +170,7 @@ test('during a service the cover says what ended the sign-in, and every way in l
     await page.waitForTimeout(2000);
     hub.kill();
     await page.reload();
-    await expect(page.getByText('offline: hub unreachable')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Hub not reachable').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-lock]')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
     await expect(page.getByText('running from this PC').first()).toBeVisible({ timeout: 30_000 });
@@ -208,7 +208,7 @@ test('"Lock now" asks before it stops an upload', async ({ browser }) => {
     await asks.getByRole('button', { name: 'Cancel' }).click();
     await expect(cover(page)).toHaveCount(0);
     go();
-    await expect(page.getByText('uploaded', { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText('Uploaded', { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.locator('[data-lock]').click();
     await expect(cover(page)).toBeVisible();
   });

@@ -139,6 +139,15 @@ export class Canvas2DCompositor implements Compositor {
   readonly canvas: OffscreenCanvas;
   readonly width: number;
   readonly height: number;
+
+  /** See Compositor.sampleFrame. */
+  async sampleFrame(frame: VideoFrame): Promise<readonly number[] | null> {
+    const ctx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(frame, 0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data.subarray(0, 3)];
+  }
+
   constructor(canvas: OffscreenCanvas, width: number, height: number, assist: GpuAssist = NO_ASSIST) {
     this.canvas = canvas;
     this.width = width;
@@ -234,6 +243,7 @@ export class Canvas2DCompositor implements Compositor {
     // the render worker, which waits there while the GPU is busy (44-46 ms each at 1920x1080 on 2 pinned CPUs, one after
     // another), and the stand-in is what a GO's give-up waits for: its held report must not wait for uploads. Most are
     // let go within a GO or two (the next stand-in takes the slot, the cue's slide comes) and are then never copied.
+    // Nor is it copied on its own flip's frame (`copyPending`): a later frame copies it while a layer still holds it.
     const urgent = isStandInKey(c.key);
     if (c.bitmap && u.fits(c.bitmap)) {
       const g = !later && !urgent && u.ready() ? u.copy(c.bitmap) : null;
@@ -324,6 +334,17 @@ export class Canvas2DCompositor implements Compositor {
    * (`restoreOriginals`). Returns true when the frame on the screen must be drawn again (a lost GPU).
    * close-016 hold: `flipComing` (a flip is due on this frame or the next): only a bitmap that flip shows is copied (its
    * frame draws it anyway); the others wait in the queue for a frame with no flip due, so no upload delays a flip.
+   * PR 76 nightly (arm L hook, lost GOs at 702f8ae6 on both hubs): nothing is copied on the frame a stand-in flips
+   * (`LayerStack.flipShowsBitmap` is false while its flip is pending). Not the cue's own picture: it came 11 ms after
+   * the give-up asked for the stand-in's flip, its upload held that frame 30 to 45 ms on CI's runner, past the next GO
+   * 170 ms after the first, and the GO guard took the whole frame back, so neither was ever drawn. Nor the stand-in:
+   * one that no earlier frame copied is drawn as it came and copied on a later frame. That is no gain in time (drawing
+   * it uploads it too: 10 to 36 ms in the draw on 2 pinned CPUs, as its copy took), only one upload on that frame, not
+   * two.
+   * S7e: nor is a stand-in copied while it waits in its slot for a GO that has come (`LayerStack.standInAwaitsSlide`).
+   * The cue's own slide is on its way, mostly 20 to 90 ms after a new window's first send on 2 pinned CPUs, and takes
+   * the stand-in's place unseen; the copy held the render worker 62 to 81 ms (the uploader's first), so the slide was
+   * shown at 102 to 188 ms (nightly S7e, 7 of 46 runs on the LibreOffice hub over 183.3 ms).
    */
   copyPending(f: FrameInputs, flipComing = false): boolean {
     /* @hot */
@@ -338,12 +359,14 @@ export class Canvas2DCompositor implements Compositor {
       const b = q[i]!;
       let held = false;
       let shown = false;
+      let awaits = false;
       if (b.width !== 0)
         for (const ls of f.layers) {
           if (ls.holdsBitmap(b)) held = true;
+          if (ls.standInAwaitsSlide(b)) awaits = true;
           if (flipComing && ls.flipShowsBitmap(b)) shown = true;
         }
-      if (held && flipComing && !shown) {
+      if (awaits || (held && flipComing && !shown)) {
         i++;
         continue;
       }
@@ -356,6 +379,16 @@ export class Canvas2DCompositor implements Compositor {
       this.keep(g, b);
       return false;
     }
+    return false;
+  }
+
+  /** Whether `b` is a memory bitmap still queued for its GPU copy (`later`, `copyPending`). Allocation free. */
+  copyWaits(b: ImageBitmap): boolean {
+    /* @hot */
+    const u = this.assist.upload;
+    if (!u || this.gpuGone) return false;
+    const q = this.pending;
+    for (let i = 0; i < q.length; i++) if (q[i] === b) return b.width !== 0;
     return false;
   }
 

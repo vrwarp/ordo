@@ -2,7 +2,7 @@ import { newId } from '@ordo/domain';
 import { FONT_MATCH_JOB, type Job } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import { type DB, nowIso } from './db.ts';
-import { errorMessage, notFound } from './errors.ts';
+import { errorMessage, gone } from './errors.ts';
 import type { JobPacing } from './pacing.ts';
 import type { AccessStore } from './access.ts';
 import { inPacedScope, type Maker, makerScope, pacedScope } from './reqctx.ts';
@@ -114,7 +114,7 @@ export class JobQueue {
   private announcedWaiting = new Set<string>();
   /** Jobs paced while live (design/28 §5.3); absent: nothing is ever held. */
   readonly pacing?: JobPacing;
-  /** Whose each job is (design/32). */
+  /** Whose each job is (design/33). */
   private access?: AccessStore;
   /** `notifyMany`: several job changes as one library change (default: `notify` for each). */
   constructor(
@@ -242,7 +242,7 @@ export class JobQueue {
 
   get(id: string): Job {
     const r = this.db.prepare(`SELECT * FROM jobs WHERE id = ?`).get(id) as JobRow | undefined;
-    if (!r) throw notFound(`job ${id}`);
+    if (!r) throw gone('job');
     return toJob(r, this.heldNow(r));
   }
 

@@ -33,19 +33,20 @@ import {
   setShowOriginal,
   useOriginal,
 } from './original.ts';
+import { REIMPORT_FAILED, REIMPORT_RUNNING } from '../../lib/pptxReimport.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
 
 /**
  * The PowerPoint card of a slide imported natively (design/27 §5, §11 item 12; M3 item H, M4 item F): what
  * kind of slide it became, what the import approximated (`Slide.pptx.notes`), LibreOffice work still to
- * come, the fonts this hub lacks for it ('Upload font', the Fonts tab), 'Show original' (the PowerPoint
- * picture over the slide in the editor, to compare), 'Show the PowerPoint picture on the screens'
+ * come, the fonts this hub lacks for it ('Upload font', the Fonts tab), 'Compare with PowerPoint' (the PowerPoint
+ * picture over the slide in the editor, to compare), 'Show the PowerPoint picture'
  * (`Slide.pptx.show`; it warns when the slide was edited, since the picture does not show edits, and asks
  * LibreOffice for the pictures when there are none yet) and 'Reset slide from PowerPoint' (a re-import of
  * this slide, `reset`).
  *
  * Design/27 M9: what nothing draws on the slide ('Not drawn: a chart', `Slide.pptx.missing`); on a hub
- * without LibreOffice (`useHubCaps`) 'Show original' needs a picture the slide already has, and the card offers
+ * without LibreOffice (`useHubCaps`) 'Compare with PowerPoint' needs a picture the slide already has, and the card offers
  * 'Add PowerPoint's pictures (PDF)…' instead of asking LibreOffice.
  */
 export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Presentation; readOnly: boolean }) {
@@ -64,9 +65,9 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
       return;
     }
     const ok = await confirmDialog(
-      'Show the original slides',
-      `LibreOffice draws every slide of this presentation as PowerPoint shows it, so you can compare. This takes a minute or two and does not change what the screens show.${savedFirst}`,
-      'Draw the originals',
+      'Compare with PowerPoint',
+      `The hub first draws every slide of this presentation as PowerPoint shows it. This takes a minute or two and does not change what the screens show.${savedFirst}`,
+      'Draw the pictures',
     );
     if (ok) await requestOriginals(p);
   };
@@ -89,7 +90,7 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
     }
     const ok = await confirmDialog(
       'Show the PowerPoint picture',
-      `LibreOffice first draws every slide of this presentation as PowerPoint shows it (a minute or two); then the screens show this slide's picture instead of its objects.${warn}${savedFirst}`,
+      `The hub first draws every slide of this presentation as PowerPoint shows it (a minute or two); then the screens show this slide's picture instead of its objects.${warn}${savedFirst}`,
       'Draw the pictures',
     );
     if (ok) await requestOriginals(p, [slide.id]);
@@ -97,7 +98,7 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
   const reset = async () => {
     const ok = await confirmDialog(
       'Reset slide from PowerPoint',
-      `The slide becomes again what the PowerPoint file has: the changes made to its text, pictures and shapes in ordo are replaced. Objects you added in ordo stay on top, and its notes, timing and background stay.${holdsRaster(slide) ? ` ${RASTER_RESET_CONFIRM}` : ''} History keeps the slide as it is now.${savedFirst}`,
+      `The slide becomes again what the PowerPoint file has: the changes made to its text, pictures and shapes in ordo are replaced. Objects you added in ordo stay on top, and its notes, timing and background stay.${holdsRaster(slide) ? ` ${RASTER_RESET_CONFIRM}` : ''} The version history keeps the slide as it is now.${savedFirst}`,
       'Reset slide',
       true,
     );
@@ -137,7 +138,7 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
 export function PptxSlideCardView(props: {
   slide: Slide;
   readOnly: boolean;
-  /** 'Show original' is on for this presentation. */
+  /** 'Compare with PowerPoint' is on for this presentation. */
   on: boolean;
   /** The reference job asked for in this visit. */
   job?: ReferenceJob;
@@ -181,36 +182,34 @@ export function PptxSlideCardView(props: {
     hint =
       props.caps && !props.caps.pptx.reference
         ? `The PowerPoint pictures are made from the PDF (${Math.round((job?.progress ?? 0) * 100)}%).`
-        : `LibreOffice is drawing the PowerPoint pictures (${Math.round((job?.progress ?? 0) * 100)}%).`;
+        : `The hub is drawing the PowerPoint pictures (${Math.round((job?.progress ?? 0) * 100)}%).`;
   else if (has)
     hint = props.on
-      ? 'The canvas shows the PowerPoint slide as LibreOffice draws it. The screens still show the slide as rebuilt.'
-      : 'Compare this slide with the PowerPoint slide.';
+      ? 'The canvas shows the PowerPoint picture of this slide. The screens still show the slide as rebuilt.'
+      : 'Shows the PowerPoint picture of this slide on the canvas. The screens do not change.';
   else if (!canDrawOriginal(slide)) hint = 'A hidden slide has no PowerPoint picture to compare with.';
   else if (!drawable)
     hint = pdf
       ? 'Export the deck as PDF from PowerPoint to compare with the original.'
       : 'This hub has no LibreOffice to draw the PowerPoint pictures.';
   else if (props.readOnly) hint = 'The PowerPoint pictures can be drawn after the service.';
-  else hint = 'LibreOffice first draws every slide of the presentation as PowerPoint shows it.';
+  else hint = 'The hub first draws every slide of the presentation as PowerPoint shows it.';
   const resetting = !!reimport && reimportRunning(reimport) && reimport.slideId === slide.id;
   const busy = reimportRunning(reimport);
   // Showing the picture needs one that exists (a write) or LibreOffice to draw it (a revision): not while live.
   const canShowPicture =
     pptx.class !== 'picture' && !showsPicture(slide) && (has || drawable) && !!props.onShowPicture;
   let resetHint: string;
-  if (resetting)
-    resetHint = `Resetting the slide from the PowerPoint file (${Math.round((reimport?.progress ?? 0) * 100)}%).`;
+  if (resetting) resetHint = `${REIMPORT_RUNNING[reimport.what]} (${Math.round(reimport.progress * 100)}%).`;
   else if (props.readOnly) resetHint = 'The slide can be reset after the service.';
   else if (busy) resetHint = 'A re-import of this presentation is running.';
   else if (holdsRaster(slide)) resetHint = RASTER_RESET_HINT;
-  else if (edited || pptx.failed)
+  else
     resetHint = 'Brings back the slide as the PowerPoint file has it. Objects you added in ordo stay on top.';
-  else resetHint = 'Nothing to reset: the slide is as it was imported.';
   return (
-    <section className="card col small" aria-label="From PowerPoint" data-pptx-card>
+    <section className="card col small" aria-label="PowerPoint options" data-pptx-card>
       <div className="row">
-        <b className="grow">From PowerPoint</b>
+        <b className="grow">PowerPoint options</b>
         <span className={`tag ${cls.tone}`} data-class={pptx.class}>
           {cls.label}
         </span>
@@ -233,13 +232,13 @@ export function PptxSlideCardView(props: {
       )}
       {pptx.pending && (
         <div className="banner small" role="status">
-          LibreOffice is still drawing part of this slide; it appears when it is ready.
+          Part of this slide is still being drawn; it appears when it is ready.
         </div>
       )}
       {pptx.failed && !pptx.pending && (
         <div className="banner small" data-failed>
-          LibreOffice could not draw part of this slide: it shows what ordo rebuilt. Reset the slide from
-          PowerPoint to try again.
+          Part of this slide could not be drawn: it shows what ordo rebuilt. Reset the slide from PowerPoint
+          to try again.
         </div>
       )}
       {notes.length > 0 && (
@@ -273,7 +272,7 @@ export function PptxSlideCardView(props: {
       {pptx.class !== 'picture' && (
         <div className="col" style={{ gap: 2 }}>
           <Check
-            label="Show original"
+            label="Compare with PowerPoint"
             value={props.on && (has || running)}
             disabled={disabled}
             onChange={props.onToggle}
@@ -303,7 +302,7 @@ export function PptxSlideCardView(props: {
         <div className="banner red small" role="alert">
           {props.caps && !props.caps.pptx.reference
             ? "The PDF's pages could not be used as the PowerPoint pictures"
-            : 'LibreOffice could not draw the PowerPoint pictures'}
+            : 'The hub could not draw the PowerPoint pictures'}
           {job.error ? `: ${job.error}` : '.'}
         </div>
       )}
@@ -316,7 +315,7 @@ export function PptxSlideCardView(props: {
             onClick={props.onShowPicture}
             style={{ alignSelf: 'flex-start' }}
           >
-            Show the PowerPoint picture on the screens
+            Show the PowerPoint picture
           </button>
           <span className="muted">
             {edited
@@ -340,12 +339,12 @@ export function PptxSlideCardView(props: {
           </button>
         </div>
       )}
-      {props.onReset && (
+      {props.onReset && (edited || pptx.failed || holdsRaster(slide) || resetting) && (
         <div className="col" style={{ gap: 2 }} data-reset>
           <button
             type="button"
             className="small"
-            disabled={props.readOnly || busy || !(edited || pptx.failed || holdsRaster(slide))}
+            disabled={props.readOnly || busy}
             onClick={props.onReset}
             style={{ alignSelf: 'flex-start' }}
           >
@@ -358,7 +357,8 @@ export function PptxSlideCardView(props: {
       )}
       {reimport?.state === 'failed' && reimport.slideId === slide.id && (
         <div className="banner red small" role="alert">
-          The slide could not be reset from PowerPoint{reimport.error ? `: ${reimport.error}` : '.'}
+          {REIMPORT_FAILED[reimport.what]}
+          {reimport.error ? `: ${reimport.error}` : '.'}
         </div>
       )}
     </section>

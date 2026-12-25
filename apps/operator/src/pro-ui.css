@@ -184,7 +184,8 @@
   flex-direction: column;
   gap: 10px;
 }
-.prop-section:last-child {
+.prop-section:last-child,
+.prop-section:has(+ .studio-savebar) {
   border-bottom: 0;
 }
 .prop-section-title {
@@ -205,6 +206,11 @@
   align-items: center;
   gap: 12px;
   min-height: 32px;
+}
+/* The library browser is narrow: its short labels leave the room to the fields. */
+.add-items .prop-row {
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
 }
 .prop-row.prop-row-start {
   align-items: start;
@@ -234,6 +240,7 @@
 .prop-control > .select-trigger,
 .prop-control > select,
 .prop-control > input:not([type="checkbox"]):not([type="color"]):not([type="number"]) {
+  min-width: 0;
   max-width: 280px;
   flex: 1 1 160px;
 }
@@ -530,6 +537,9 @@
     box-shadow: none;
     color: var(--fg2);
   }
+  /* An open menu's button, a pressed toggle: as under the pointer, and it stays. */
+  button.ghost.on,
+  .btn.ghost.on,
   button.ghost:hover:not(:disabled),
   .btn.ghost:hover:not(:disabled) {
     background: var(--surface-active);
@@ -553,7 +563,8 @@
     font-size: 13.5px;
   }
 
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  /* `:where`: a field's own class (a hex box, the title in the editor's bar) wins over this. */
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])),
   select,
   textarea {
     border-radius: 4px;
@@ -818,24 +829,16 @@
     position: absolute;
     top: -4px;
     right: -6px;
-    font-size: 9px;
-    line-height: 1;
+    width: 6px;
+    height: 6px;
   }
-  .nav .nav-end-btn .nav-mode-ico {
+  .nav .nav-end-btn:not(:disabled) .nav-mode-ico {
     color: #f87171;
   }
   .nav .nav-end-btn:hover:not(:disabled) {
     background: rgba(239, 68, 68, 0.16);
     border-color: rgba(239, 68, 68, 0.32);
     color: #fecaca;
-  }
-  .nav .nav-warn-btn .nav-mode-ico {
-    color: #fbbf24;
-  }
-  .nav .nav-warn-btn:hover:not(:disabled) {
-    background: rgba(245, 158, 11, 0.16);
-    border-color: rgba(245, 158, 11, 0.32);
-    color: #fde68a;
   }
   .nav-divider {
     width: 1px;
@@ -903,6 +906,24 @@
     border: 0;
     box-shadow: none;
     flex-wrap: nowrap;
+    min-width: 0;
+  }
+  /* The warnings, left of everything else in the bar: one that comes or goes moves no button. */
+  .topbar-tags {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    margin-right: 6px;
+    overflow: hidden;
+  }
+  .topbar-tags .tag {
+    display: block;
+    min-width: 48px;
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .live-clock-bezel {
     display: inline-flex;
@@ -938,6 +959,7 @@
     font-weight: 700;
     letter-spacing: 0.05em;
     white-space: nowrap;
+    min-width: 62px;
   }
   .bezel-tally.live {
     color: #fca5a5;
@@ -1003,6 +1025,7 @@
     font-size: 11px;
   }
   .side {
+    height: 100%;
     padding: 8px;
     background: var(--panel);
     gap: 2px;
@@ -1024,11 +1047,6 @@
     border-bottom: 1px solid var(--chassis);
     box-shadow: var(--bevel);
   }
-  a.btn,
-  a.btn:hover,
-  a.btn:visited {
-    text-decoration: none;
-  }
   .vrow {
     padding: 0 12px;
     gap: 8px;
@@ -1046,14 +1064,33 @@
   .vrow:focus-within .row-hover-actions {
     opacity: 1;
   }
+  /* A playlist row's grip lies in its margin and its buttons over the end of its name, so a name has the
+     whole row until the pointer (or the focus) is on it. "Don't skip" stays: it has its own place. */
+  /* During a service the rows are a virtual list's, which places each one itself (.vrow is absolute). */
+  .pl-item:not(.vrow) {
+    position: relative;
+  }
+  .pl-item > .sort-handle {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 16px;
+  }
+  .pl-row-actions:has(.pl-skip.row-hover-actions) {
+    position: absolute;
+    right: 8px;
+    border-radius: 4px;
+  }
+  .pl-item:hover .pl-row-actions,
+  .pl-item:focus-within .pl-row-actions {
+    background: var(--bg4);
+  }
 
   /* Slide grid recessed well + generous section rhythm + bottom scroll runway */
   .slides {
     background: var(--well);
     padding: 12px 14px 60vh;
-  }
-  .slides .sec-grid {
-    gap: 12px;
   }
   .slides [data-playlist-item-index] {
     margin-bottom: 20px;
@@ -1102,28 +1139,15 @@
     border-bottom: 1px solid var(--chassis);
     box-shadow: var(--bevel);
   }
-  .lib-subbar a,
-  .lib-subbar button {
+  .lib-subbar a {
     border-color: transparent;
     background: transparent;
     box-shadow: none;
   }
-  .lib-subbar a:hover,
-  .lib-subbar button:hover:not(:disabled) {
+  .lib-subbar a.on,
+  .lib-subbar a:hover {
     background: var(--surface-active);
-  }
-  .ed-top {
-    background: var(--surface);
-    border-bottom: 1px solid var(--chassis);
-    box-shadow: var(--bevel);
-  }
-  .ed-top button:not(.danger):not(.btn-golive) {
     border-color: transparent;
-    background: transparent;
-    box-shadow: none;
-  }
-  .ed-top button:not(.danger):not(.btn-golive):hover:not(:disabled) {
-    background: var(--surface-active);
   }
 
   /* Quiet Matte-Graphite context & dropdown menus (zero leaked bevels or browser focus rings) */
@@ -1233,7 +1257,7 @@
 }
 .output-telemetry-popover {
   z-index: 180;
-  width: 320px;
+  width: 380px;
   max-width: calc(100vw - 16px);
   background: var(--panel);
   border: 1px solid var(--line-strong);
@@ -1257,22 +1281,6 @@
   font-weight: 600;
   color: var(--fg);
 }
-.otp-sys-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--well);
-}
-.otp-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--fg2);
-  white-space: nowrap;
-}
 .otp-list {
   display: flex;
   flex-direction: column;
@@ -1291,6 +1299,7 @@
 }
 .otp-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
@@ -1326,11 +1335,6 @@
   gap: 6px;
   white-space: nowrap;
   color: var(--fg2);
-}
-.sb-onair {
-  color: #fca5a5;
-  font-weight: 600;
-  letter-spacing: 0.03em;
 }
 .sb-job {
   color: #93c5fd;
@@ -1613,36 +1617,29 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.program-dock .pv {
-  position: relative;
-  border-radius: 4px;
-  overflow: hidden;
-  background: #000;
-  aspect-ratio: 16 / 9;
-  border: 1px solid var(--line);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-  cursor: pointer;
+/* A small monitor is a button that makes it the large one. */
+.program-dock button.pv {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-weight: inherit;
+  text-align: left;
 }
-.program-dock .pv.is-primary {
+.program-dock .pv-screen {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+.program-dock .pv.is-primary .pv-screen {
   border-color: var(--line-strong);
 }
-.program-dock .pv video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
 .program-dock .pv .ov {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 4px 8px;
+  padding: 4px 2px 0;
   font-size: 11.5px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.88));
 }
 .pv-standby {
   position: absolute;
@@ -1678,6 +1675,13 @@
   flex: 1 1 0;
   justify-content: center;
 }
+.stage-banner-on {
+  align-items: center;
+  padding: 5px 8px;
+  border: 1px solid var(--green);
+  border-radius: 3px;
+  background: rgba(34, 197, 94, 0.12);
+}
 .stage-dock-body {
   flex: 1 1 0;
   min-height: 0;
@@ -1689,6 +1693,10 @@
 }
 
 /* ---- Tactical Console LayerBar (borderless clear keys on matte-graphite) ---- */
+/* Wide enough for its count, so the transport beside it stays where it is. */
+.layerbar-console > :first-child button {
+  min-width: 132px;
+}
 .layerbar-console {
   display: flex;
   align-items: center;
@@ -1700,69 +1708,6 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   flex-shrink: 0;
   overflow-x: auto;
-}
-.tally-key {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  max-width: 184px;
-  min-width: 92px;
-  padding: 0 10px;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  background: transparent;
-  box-shadow: none;
-  color: var(--fg3);
-  font-size: 12px;
-  text-align: left;
-  cursor: default;
-  flex-shrink: 0;
-}
-.tally-key.on {
-  background: rgba(34, 197, 94, 0.14);
-  border-color: rgba(34, 197, 94, 0.45);
-  color: var(--fg);
-  cursor: pointer;
-}
-.tally-key.on:hover {
-  background: rgba(34, 197, 94, 0.22);
-  border-color: #22c55e;
-}
-.tally-key-led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #48484d;
-  flex-shrink: 0;
-}
-.tally-key.on .tally-key-led {
-  background: #22c55e;
-  box-shadow: 0 0 6px rgba(34, 197, 94, 0.7);
-}
-.tally-key-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.2;
-  flex: 1 1 0;
-}
-.tally-key-lbl {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--fg3);
-}
-.tally-key.on .tally-key-lbl {
-  color: #86efac;
-}
-.tally-key-val {
-  font-size: 12px;
-  color: var(--fg2);
-}
-.tally-key.on .tally-key-val {
-  color: var(--fg);
-  font-weight: 500;
 }
 
 .console-sep {
@@ -1802,6 +1747,29 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+/* A button whose words change is as wide as the longest of them, so its neighbours stay where they are. */
+.steady-label {
+  display: inline-grid;
+  justify-items: center;
+}
+.steady-label::after {
+  content: attr(data-widest);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.op .tactical-btn[data-blank-slide] {
+  flex-shrink: 0;
+}
+.op .tactical-btn[data-blank-state="blank"] {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.op .tactical-btn[data-blank-state="held"] {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
 }
 .op .clear-all-console {
   position: relative;
@@ -1852,7 +1820,7 @@
   flex-shrink: 0;
 }
 
-/* ---- Slim 40px docked settings SaveBar (appears only when dirty) ---- */
+/* ---- Slim 40px settings SaveBar at the foot of each settings page ---- */
 .studio-savebar {
   position: sticky;
   bottom: 0;
@@ -1863,10 +1831,11 @@
   height: 40px;
   min-height: 40px;
   padding: 0 14px;
-  margin-top: 16px;
+  margin-top: auto;
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: 5px;
+  flex-shrink: 0;
   box-shadow:
     var(--bevel),
     0 8px 24px rgba(0, 0, 0, 0.45);
@@ -1894,6 +1863,9 @@
   box-shadow: var(--bevel);
   flex-shrink: 0;
 }
+.pl-pane-head.wrap {
+  flex-wrap: wrap;
+}
 .pl-pane-scroll {
   flex: 1 1 0;
   min-height: 0;
@@ -1911,11 +1883,6 @@
   border-bottom: 1px solid var(--chassis, var(--line));
   box-shadow: var(--bevel);
   flex-shrink: 0;
-}
-.lib-subbar a,
-.lib-subbar a:hover,
-.lib-subbar a:visited {
-  text-decoration: none;
 }
 .media-grid {
   display: grid;
@@ -1977,14 +1944,41 @@
   color: var(--fg);
   pointer-events: none;
 }
+/* The uploads over the bottom of the media list: they come and go without moving it. */
+.upload-float {
+  position: absolute;
+  inset: auto 8px 8px;
+  z-index: 20;
+  max-height: 40%;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--panel);
+}
 
 /* ---- Settings & Preferences desktop layout ---- */
 .prefs-body {
-  padding: 18px 24px 36px;
-  max-width: 840px;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 18px 24px 14px;
+  max-width: 920px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.prefs-body > .col {
+  flex: 1 0 auto;
+}
+.prefs-body .segmented {
+  flex-wrap: wrap;
+}
+/* The key is the button (Keyboard page): one frame, not a frame in a frame. */
+.prefs-body button .kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
 /* ---- Editor & Reflow studio refinements (Stage 3) ---- */
@@ -2017,25 +2011,8 @@
     min-height: 26px;
     font-size: 12.5px;
   }
-  .ed-floating-bar,
-  .floating-bar {
+  .ed-floating-inner {
     border-radius: 4px;
-  }
-  .ed-slides-pane {
-    background: var(--panel);
-    height: 100%;
-    overflow-y: auto;
-  }
-  .ed-stage-well {
-    background: var(--well);
-  }
-  .ed-inspector-dock {
-    background: var(--panel);
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
   }
 }
 
@@ -2060,8 +2037,9 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35);
 }
-.reflow-gutter {
-  display: none;
+/* The open slide's notes have their buttons; the others keep the place. */
+.reflow-slide-row:not(.active) .reflow-note-tools {
+  visibility: hidden;
 }
 .reflow-slide-body {
   flex: 1 1 0;
@@ -2099,18 +2077,14 @@
 .display-map {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
   gap: 14px;
-  padding: 16px;
-  background: var(--well);
-  border-bottom: 1px solid var(--line);
-  min-height: 120px;
 }
 .display-map-screen {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
+  text-align: left;
   width: 176px;
   height: 102px;
   padding: 10px 12px;
@@ -2118,7 +2092,6 @@
   border: 1.5px solid var(--line-strong);
   background: var(--panel);
   cursor: pointer;
-  text-align: left;
   transition:
     border-color 0.12s ease,
     background 0.12s ease;
@@ -2134,6 +2107,29 @@
 }
 .display-map-screen.disabled {
   opacity: 0.5;
+}
+
+/* ---- Setup: one row a thing, its buttons at the right, always there ---- */
+.setup-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setup-row + .setup-row {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.setup-row > .col {
+  gap: 3px;
+  min-width: 0;
+}
+.setup-row-actions {
+  flex-shrink: 0;
+  gap: 6px;
+}
+/* As wide as "Bring to front", so that Close stays where it is. */
+.setup-open {
+  min-width: 104px;
 }
 
 /* ---- Studio 2-pane empty / specimen wells ---- */
@@ -2246,7 +2242,8 @@ button.font-match[aria-disabled="true"] {
   min-width: 0;
   max-width: 100%;
 }
-.font-pick > select {
+.font-pick > select,
+.font-pick > .select-trigger {
   min-width: 0;
 }
 .font-pick > .tag {
@@ -2263,7 +2260,7 @@ button.font-match[aria-disabled="true"] {
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
-/* Whose deck a row is (design/32 §4.2), and the reader's own decks beside Booth's list. */
+/* Whose deck a row is (design/33 §4.2), and the reader's own decks beside Booth's list. */
 .tag.owner-tag {
   display: inline-flex;
   gap: 4px;

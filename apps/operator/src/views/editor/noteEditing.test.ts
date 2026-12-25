@@ -134,6 +134,42 @@ describe('computeNoteFormatting', () => {
   });
 });
 
+describe('a link in the notes', () => {
+  const link = (text: string, start: number, end = start) => {
+    const r = computeNoteFormatting(text, start, end, 'link');
+    return [r.next, r.next.slice(r.selStart, r.selEnd)];
+  };
+  it('is made of the picked words, with the address to type picked', () => {
+    expect(link('See Calendar now', 4, 13)).toEqual(['See [Calendar](https://) now', 'https://']);
+    expect(link('', 0)).toEqual(['[link](https://)', 'https://']);
+  });
+  it('takes a picked address, with its words to type picked', () => {
+    expect(link('www.a.org/x', 0, 11)).toEqual(['[link](https://www.a.org/x)', 'link']);
+  });
+  it('keeps an address with brackets whole', () => {
+    expect(link('https://a.org/F_(b)', 0, 19)[0]).toBe('[link](https://a.org/F_%28b%29)');
+  });
+  it('comes off whatever part of it is picked, and before it has its address', () => {
+    expect(link('[words](https://)', 8, 16)).toEqual(['words', 'words']);
+    expect(link('open [words](https://x.com) now', 2, 8)[0]).toBe('open words now');
+    expect(link('open [words](https://x.com) now', 0, 31)[0]).toBe('open words now');
+  });
+  it('leaves the other half of a highlight one', () => {
+    expect(link('a **b c** d', 0, 5)[0]).toBe('[a b](https://)** c** d');
+  });
+  it('is highlighted whole, on and off, and is never a cue', () => {
+    const text = 'open [words](https://x.com) now';
+    const on = computeNoteFormatting(text, 6, 11, 'highlight');
+    expect(on.next).toBe('open **[words](https://x.com)** now');
+    expect(computeNoteFormatting(on.next, on.selStart, on.selEnd, 'highlight').next).toBe(text);
+    expect(computeNoteFormatting(text, 6, 11, 'cue').next).toBe(text);
+  });
+  it('comes off again', () => {
+    expect(link('a [b c](https://x.org/) d', 4)).toEqual(['a b c d', 'b c']);
+    expect(link('[b](https://x.org/) d', 21)[0]).toBe('[b](https://x.org/) d[link](https://)');
+  });
+});
+
 describe('computeBulletEnter', () => {
   it('continues a bullet list on Enter when the line has content', () => {
     expect(computeBulletEnter('• First item', 12, 12)).toEqual({

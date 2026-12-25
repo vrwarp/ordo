@@ -21,7 +21,6 @@ export const enCompact = {
   'more.signedInDevice': 'Signed in on this device',
   'more.version': 'ordo {version}',
   'more.demoAbout': 'About the demo',
-  'more.demoReset': 'Reset the demo',
   'more.signOut': 'Sign out',
   'more.signingOut': 'Signing out…',
   'more.signedInAs': 'Signed in as {name}',
@@ -32,7 +31,7 @@ export const enCompact = {
   'library.locked': 'Live · locked',
   // Whose deck it is, on a hub with accounts.
   'library.owner': 'Shared by {name}',
-  'library.empty': 'No songs yet.',
+  'library.empty': 'Nothing in the library yet.',
   'library.notLoaded': 'The library is not on this phone yet: it loads when ordo can be reached.',
   'library.noMatch': 'No presentations match “{q}”.',
   'library.more': { one: '1 more: search to find it.', other: '{n} more: search to find them.' },
@@ -40,7 +39,7 @@ export const enCompact = {
   'kind.slides': 'Slides',
   'kind.loop': 'Announcement loop',
   // ---- Media ----
-  'media.empty': 'No pictures yet.',
+  'media.empty': 'No media yet.',
   'media.kind.image': 'Picture',
   'media.kind.video': 'Video',
   'media.kind.audio': 'Audio',
@@ -54,7 +53,7 @@ export const enCompact = {
   'plans.items': { one: '{n} item', other: '{n} items' },
   'plans.rowMeta': '{date} · {items}',
   'plans.live': 'Live at the venue',
-  'plans.liveBanner': 'Live at the venue: locked until the service ends',
+  'plans.past': '{meta} (past)',
   'plans.noItems': 'No items yet.',
   'plans.missing': 'This plan is not in the library.',
   // ---- previews ----
@@ -65,17 +64,24 @@ export const enCompact = {
   'preview.noSlides': 'No slides yet.',
   'preview.missing': 'This presentation is not in the library.',
   // ---- Live now ----
-  'live.strip': 'Live at the venue: {name} · {n} locked',
-  'live.unknownOffline': 'Live status unknown: offline',
-  'live.unknownUnreachable': "Live status unknown: can't reach ordo",
+  'live.strip': {
+    one: 'Live at the venue: {name} · {n} presentation locked',
+    other: 'Live at the venue: {name} · {n} presentations locked',
+  },
+  'live.stripNoneLocked': 'Live at the venue: {name}',
+  'live.unknown': 'Live status unknown',
   'live.sheetTitle': 'Live at the venue',
   'live.sheet': {
-    one: 'A service is running at the venue. {name} and its {n} presentation are locked until it ends. You can still look at everything and change anything else.',
+    one: 'A service is running at the venue. {name} and its {n} presentation are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
     other:
-      'A service is running at the venue. {name} and its {n} presentations are locked until it ends. You can still look at everything and change anything else.',
+      'A service is running at the venue. {name} and its {n} presentations are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
   },
-  'live.sheetUnknown':
-    'This phone cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.',
+  'live.sheetNoneLocked':
+    'A service is running at the venue. {name} is locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+  'live.sheetOffline':
+    'This device is offline, so it cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.',
+  'live.sheetUnreachable':
+    "This device can't reach ordo, so it cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.",
   // ---- the sign-in over an ended session ----
   'signin.endedPhone':
     'Signed out. A phone signs in for an hour at a time, and a PIN change signs it out. Enter the PIN to keep looking.',

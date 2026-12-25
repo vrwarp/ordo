@@ -1,5 +1,5 @@
 /**
- * `node main.js signin <address>` (design/32 §8.1): a one-time sign-in link, made in a shell on the hub's own computer. It is
+ * `node main.js signin <address>` (design/33 §8.1): a one-time sign-in link, made in a shell on the hub's own computer. It is
  * for the day Google, or the only admin's account, does not work, and how the demo chooses a person. It cannot be asked for
  * over the network.
  *

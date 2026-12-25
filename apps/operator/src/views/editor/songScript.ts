@@ -7,7 +7,7 @@ import { editText } from './ops/text.ts';
  * shows the slide's lyric object's own stored text and writes through `editText`, never `firstText` with
  * `{ ...o, text }`: `firstText` writes automatic numbers and bullets into the text for bands and labels
  * (`readableText`), so storing it back added the labels again at every keystroke ('1. 1. Amazing grace') and
- * left bold and italic on other letters. The splits (Split at Cursor, Alt+Enter, Auto-Split, '---' and Enter)
+ * left bold and italic on other letters. The splits (Split at cursor, Alt+Enter, Auto-split, '---' and Enter)
  * cut that same raw text, at the real caret, through the domain's slide split (`splitSlidePieces`), so runs
  * and paragraph styles stay on their letters on both sides.
  */
@@ -66,7 +66,7 @@ function trimmed(t: string, start: number, end: number): TextPiece {
 }
 
 /**
- * Where Split at Cursor and Alt+Enter cut `text` with the caret at `caret`: the words before it and after it,
+ * Where Split at cursor and Alt+Enter cut `text` with the caret at `caret`: the words before it and after it,
  * without the line breaks at the cut. A caret at the end (only line breaks after it) gives an empty next
  * slide, as '---' and Enter does; a caret at the start (only line breaks before it) gives nothing, and so does
  * no caret: never a cut in the middle of a word the volunteer did not choose.
@@ -92,7 +92,7 @@ export function scriptLines(text: string): TextPiece[] {
   return out;
 }
 
-/** Auto-Split (2 lines): the non-empty lines of `text` two by two; null with two lines or fewer. */
+/** Auto-split (2 lines): the non-empty lines of `text` two by two; null with two lines or fewer. */
 export function twoLinePieces(text: string): TextPiece[] | null {
   const lines = scriptLines(text);
   if (lines.length <= 2) return null;

@@ -94,7 +94,7 @@ export function useDeckSaving(id: string, on: boolean, readOnly: boolean): void 
   }, [on, id, theirs, base, saving, closed]);
 }
 
-/** Why the deck cannot be changed by whoever is signed in, as it is now (design/32 §4.2). */
+/** Why the deck cannot be changed by whoever is signed in, as it is now (design/33 §4.2). */
 export function useClosed(id: string): Closed | undefined {
   const access = useLibrary((s) => s.data.access);
   const refused = useEditor((s) => s.refused[id]);

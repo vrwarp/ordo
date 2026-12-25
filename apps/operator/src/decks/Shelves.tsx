@@ -11,6 +11,7 @@ import { useVenueLive } from '../lib/venueLive.ts';
 import { useSession } from '../state/session.ts';
 import { guardedLogout } from '../state/signOut.ts';
 import { deleteFolder, patchFolder } from './actions.ts';
+import { useBibleOn } from './bibleOn.ts';
 import { DeckCard } from './DeckCard.tsx';
 import {
   deckAccess,
@@ -56,7 +57,7 @@ function placeWords(s: Shelf): string {
     case 'everyone':
       return 'Everyone in Decks can open these.';
     case 'archive':
-      return 'Decks that were put away. Nobody has them in a list until they are brought back.';
+      return 'Decks that were put away. Nobody has them in a list until they are restored.';
     case 'all':
       return '';
     default:
@@ -65,7 +66,7 @@ function placeWords(s: Shelf): string {
 }
 
 /**
- * Home on a hub with accounts (design/32 §4.2): on the left the places a deck can be in, with the folders of the open one
+ * Home on a hub with accounts (design/33 §4.2): on the left the places a deck can be in, with the folders of the open one
  * under it; on the right what is there, newest first, whatever folder it is in. The search looks in all of it.
  */
 export function Shelves(props: {
@@ -78,6 +79,7 @@ export function Shelves(props: {
   const locked = useLockedIds();
   const media = useMediaLookup();
   const pin = useSession(isPin);
+  const bible = useBibleOn((s) => s.on);
   const open = useFolder();
   const { shelf, row } = opened(lists, open);
   const words = normalize(useDeferredValue(q));
@@ -184,11 +186,16 @@ export function Shelves(props: {
           )}
           {!!found?.archived && (
             <p className="muted decks-also">
-              {found.archived} more in Archive.{' '}
+              {found.archived} more archived.{' '}
               <button type="button" className="share-link" onClick={() => go('archive')}>
-                Open Archive
+                Show them
               </button>
             </p>
+          )}
+          {bible && (
+            <a className="decks-legal" href="#/copyright">
+              Bible copyright
+            </a>
           )}
         </section>
       </div>
@@ -246,7 +253,7 @@ function Side(props: {
   const { lists, shelf, row, searching, phone, onOpen } = props;
   const archive: Shelf[] =
     lists.archive.length && !phone
-      ? [{ place: 'archive', name: 'Archive', decks: lists.archive, folders: [] }]
+      ? [{ place: 'archive', name: 'Archived', decks: lists.archive, folders: [] }]
       : [];
   return (
     <nav className="decks-side" aria-label="Places and folders">

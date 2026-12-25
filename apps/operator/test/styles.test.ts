@@ -32,7 +32,6 @@ describe('operator styles (prd/02 usability)', () => {
   it('live-view controls are at least 36 px high', () => {
     const rule = css.match(/\.op button,[\s\S]*?\{([\s\S]*?)\}/);
     expect(rule?.[1]).toMatch(/min-height:\s*36px/);
-    expect(css).toMatch(/\.section-head button \{\s*min-height: 36px;/);
   });
 
   it('contrast helper agrees with known values', () => {

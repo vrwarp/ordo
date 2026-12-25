@@ -6,15 +6,14 @@
 import type { Font, Slide } from '@ordo/domain';
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FontPicker, FontTag } from '../src/components/FontPicker.tsx';
-import { ImportSummary } from '../src/decks/ImportHost.tsx';
 import { useHubCapsStore } from '../src/lib/hubCaps.ts';
 import { type MatchEntries, matchedFamilies } from '../src/lib/fontMatches.ts';
 import { fontFamilies } from '../src/services/fonts.ts';
 import { PptxSlideCardView } from '../src/views/editor/PptxSlideCard.tsx';
 import { useMayMatch } from '../src/services/fontMatches.ts';
-import { useSession } from '../src/state/session.ts';
+import { startApp, useSession } from '../src/state/session.ts';
 import { FontsLink, keepsFonts } from '../src/views/library/FontsLink.tsx';
 import { MissingFontRowsView } from '../src/views/library/FontMatchRows.tsx';
 import {
@@ -125,19 +124,6 @@ describe('the rows of an import', () => {
     for (const me of [person('prepare'), { role: 'edit', accounts: {} }, { role: 'edit' }])
       expect(may(me)).toBe('<b>true</b>');
   });
-  it('the summary of an import into Decks says who adds the fonts', () => {
-    const report = { done: [], failed: [], fonts: [{ family: 'Avenir', decks: 2 }] };
-    const said = (me?: object) => {
-      Object.assign(useSession.getInitialState(), { me });
-      const h = text(html(ImportSummary, { total: 2, report }));
-      Object.assign(useSession.getInitialState(), { me: undefined });
-      return h;
-    };
-    expect(said({ role: null, person: { id: 'm', decks: true, booth: 'none' } })).toContain(
-      'A close one is used until someone with Booth adds them.',
-    );
-    expect(said()).toContain("A close one is used until someone adds them in ordo's Fonts page.");
-  });
   it('the Fonts page is linked only for whoever may change fonts', () => {
     const link = (me?: object) => {
       Object.assign(useSession.getInitialState(), { me });
@@ -150,6 +136,14 @@ describe('the rows of an import', () => {
     // A person with Booth, a PIN and a hub without accounts: as before.
     for (const me of [person('prepare'), { role: 'edit', accounts: {} }, { role: 'edit' }, undefined])
       expect(link(me)).toMatch(/^<a class="btn small" href="#\/library\/fonts"[^>]*>Upload fonts<\/a>$/);
+    // Decks has no Fonts page: a person with Booth is taken to Booth's, a PIN gets no link (0.18.1).
+    startApp('decks');
+    expect(link(person('none'))).toContain('Ask someone with Booth to add them.');
+    vi.stubGlobal('location', { protocol: 'https:', hostname: 'decks.example.org', port: '', search: '' });
+    expect(link(person('prepare'))).toContain('href="https://op.example.org/#/library/fonts"');
+    vi.unstubAllGlobals();
+    expect(link({ role: 'edit' })).toBe('');
+    startApp('booth');
     expect(keepsFonts(person('none') as never)).toBe(false);
   });
   it('says it is being added, with a bar once it takes a while', () => {
@@ -465,8 +459,8 @@ describe('the Fonts page', () => {
       onText: noop,
       onUpload: noop,
     });
-    expect(h.match(/Weight 400, drawn with Asta Sans 400/g)).toHaveLength(1);
-    expect(h.match(/Weight \d+/g)).toHaveLength(2);
+    expect(h.match(/Regular 400, drawn with Asta Sans Regular 400/g)).toHaveLength(1);
+    expect(h.match(/, drawn with /g)).toHaveLength(2);
     expect(buttons(h).map((b) => b.text)).toEqual(['Upload Apple SD Gothic Neo']);
     expect(text(h)).toContain('a line can break elsewhere');
     const georgia = html(MatchSpecimen, {
@@ -485,9 +479,9 @@ describe('the Fonts page', () => {
       onText: noop,
       onUpload: noop,
     });
-    expect(text(h)).toContain('Weights from ordo');
-    expect(h).toContain('>Weight 400</span>');
-    expect(h).toContain('>Weight 700, drawn with weight 400</span>');
+    expect(text(h)).toContain('Styles from ordo');
+    expect(h).toContain('>Regular 400</span>');
+    expect(h).toContain('>Bold 700, drawn with Regular 400</span>');
     expect(text(h)).toContain(
       'This is Bebas Neue Book itself, from the copy that comes with ordo. A copy you upload is used everywhere instead.',
     );
@@ -504,18 +498,14 @@ describe('the font picker', () => {
     expect(h).toContain('class="tag"');
     expect(h).toContain('title="Avenir is not on the hub: screens draw it with Geom and Nunito Sans"');
     expect(text(h).trim()).toBe('Drawn with Geom');
-    const small = tag({ fonts: AVENIR, compact: true });
-    expect(small).not.toContain('amber');
-    expect(small).toContain(
-      'aria-label="Avenir is not on the hub: screens draw it with Geom and Nunito Sans"',
-    );
+    // The bar has room for a warning only.
+    expect(tag({ fonts: AVENIR, compact: true })).toBe('');
   });
   it('says that the font itself is from ordo', () => {
     const own = { family: 'TeX Gyre Adventor', fonts: ADVENTOR };
     expect(tag(own)).toBe(
       '<span class="tag" title="TeX Gyre Adventor is drawn with the copy that comes with ordo">From ordo</span>',
     );
-    expect(text(tag({ ...own, compact: true })).trim()).toBe('ordo');
     expect(text(tag({ family: 'Century Gothic', fonts: GOTHIC })).trim()).toBe(
       'Drawn with TeX Gyre Adventor',
     );

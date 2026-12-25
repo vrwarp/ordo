@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { covered } from './dialogEscape.ts';
+import { Icon } from './Icons.tsx';
 
 export type ContextMenuAction = {
   kind?: 'item';
@@ -74,7 +75,7 @@ function getSnapshot(): ContextMenuState {
   return currentState;
 }
 
-const isMac =
+export const isMac =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
 /** Format a keyboard shortcut hint using the platform modifier (`⌘` on Mac/iPad, `Ctrl+` elsewhere). */
@@ -364,7 +365,7 @@ function ContextMenuPanel({
               {hasChecks && <span className="ctx-check" aria-hidden="true" />}
               <span className="ctx-text">{entry.label}</span>
               <span className="ctx-arrow" aria-hidden="true">
-                ▸
+                <Icon name="chevronRight" size={12} />
               </span>
             </button>
           );
@@ -388,7 +389,7 @@ function ContextMenuPanel({
           >
             {hasChecks && (
               <span className="ctx-check" aria-hidden="true">
-                {entry.checked ? '✓' : ''}
+                {entry.checked && <Icon name="check" size={12} />}
               </span>
             )}
             <span className="ctx-text">{entry.label}</span>

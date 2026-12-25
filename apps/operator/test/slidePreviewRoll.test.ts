@@ -33,9 +33,9 @@ describe('SlidePreviewRoll', () => {
     expect(html).not.toContain('<select');
     expect(html).toContain('Default');
     expect(html).toContain('(default)');
-    expect(html).toContain('2 secs · 3 slides');
+    expect(html).toContain('2 sections · 3 slides');
     expect(html).toContain('Extended');
-    expect(html).toContain('3 secs · 4 slides');
+    expect(html).toContain('3 sections · 4 slides');
     expect(html).not.toContain('>Add</button>');
   });
 
@@ -57,16 +57,16 @@ describe('SlidePreviewRoll', () => {
     const html = renderToStaticMarkup(createElement(SlidePreviewRoll, { p }));
     expect(html).toContain('Default');
     expect(html).not.toContain('(default)');
-    expect(html).toContain('1 sec · 2 slides');
+    expect(html).toContain('1 section · 2 slides');
   });
 
-  it('falls back to Authoring order when a presentation has no arrangements', () => {
+  it('falls back to the order in the song when a presentation has no arrangements', () => {
     const p = makePresentation({ arrangements: [] });
     const html = renderToStaticMarkup(
       createElement(SlidePreviewRoll, { p, onAddArrangement: () => undefined }),
     );
-    expect(html).toContain('Authoring order');
-    expect(html).toContain('2 secs · 3 slides');
+    expect(html).toContain('Order in the song');
+    expect(html).toContain('2 sections · 3 slides');
     expect(html.match(/>Add<\/button>/g) ?? []).toHaveLength(1);
   });
 

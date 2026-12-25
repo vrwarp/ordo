@@ -17,6 +17,7 @@ import {
   type PresentationRec,
   saveAndReload,
   slidesOf,
+  openPanel,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { uploadMedia } from './helpers.ts';
@@ -241,7 +242,7 @@ test('replace the background on all slides with a picture of another aspect (the
 
     await openEditor(page, PORT, p.id);
     await openSlide(page, 1);
-    await page.getByRole('button', { name: 'Slide', exact: true }).click();
+    await openPanel(page, 'Slide');
     const section = page.locator('[data-slide-background]');
     await expect(section).toContainText("The presentation's default");
     // All slides using it: the presentation's background, which every slide shows.
@@ -304,7 +305,7 @@ test("replace an imported 4:3 deck's background pictures on all slides, re-cropp
     const media = await apiJson<{ width: number; height: number }>(a, `media/${wide.id}`);
 
     await openEditor(page, PORT, p.id);
-    await page.getByRole('button', { name: 'Presentation', exact: true }).click();
+    await openPanel(page, 'Presentation');
     const all = page.locator('[data-replace-all-backgrounds]');
     await expect(all).toContainText('is the background of 3 slides');
     await all.getByRole('button', { name: 'Replace on all slides…' }).click();

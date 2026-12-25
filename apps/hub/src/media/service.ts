@@ -1,5 +1,5 @@
 import { readFile, rm, stat, writeFile } from 'node:fs/promises';
-import type { FileRef, Media, MediaTrim } from '@ordo/domain';
+import type { FileRef, GeneratedSpec, Media, MediaTrim } from '@ordo/domain';
 import {
   isSvgMime,
   newId,
@@ -12,7 +12,7 @@ import {
 } from '@ordo/domain';
 import type { Logger } from 'pino';
 import type { HubConfig } from '../config.ts';
-import { errorMessage, HttpError } from '../errors.ts';
+import { errorMessage, gone, HttpError } from '../errors.ts';
 import type { Job } from '@ordo/protocol';
 import type { JobCtx, JobQueue } from '../jobs.ts';
 import type { Library } from '../library.ts';
@@ -80,9 +80,13 @@ export function checkDecodeLimits(
 }
 
 export type IngestOpts = {
+  /** The item's name as the user wrote it; without one it is the file's, less its extension. */
+  title?: string;
   isBackground?: boolean;
   tags?: string[];
   loop?: boolean;
+  /** The picture is the still of a generated background (design/32): its recipe, kept on an image only. */
+  generated?: GeneratedSpec;
   checkExtension?: boolean;
   /**
    * Keep only [startMs, endMs] of a video or audio source (PowerPoint's p14:trim, design/27 §8 "Hub"). It is
@@ -229,7 +233,7 @@ export class MediaService {
     const media = this.lib.media.insert({
       id: newId(),
       rev: 1,
-      name: baseName(name),
+      name: opts.title || baseName(name),
       tags: opts.tags ?? [],
       kind,
       original,
@@ -239,6 +243,7 @@ export class MediaService {
       isBackground: opts.isBackground ?? false,
       ...(kind === 'audio' ? { audio: { gainDb: 0 } } : {}),
       ...(trim ? { trim } : {}),
+      ...(kind === 'image' && opts.generated ? { generated: opts.generated } : {}),
     });
     this.lib.emit([{ kind: 'media', id: media.id, rev: media.rev, entity: media }]);
     if (opts.queue !== false) this.queue(media.id);
@@ -282,7 +287,7 @@ export class MediaService {
     const cur = this.lib.media.get(id);
     if (!cur || cur.delivery || cur.state === 'processing') {
       await this.store.release(delivery.hash);
-      if (!cur) throw new HttpError(404, 'not_found', 'Media not found');
+      if (!cur) throw gone('media item');
       throw new HttpError(409, cur.delivery ? 'has_still' : 'busy', `${cur.name}: try again`);
     }
     const saved = this.save({ ...cur, delivery, state: 'uploaded', error: undefined });

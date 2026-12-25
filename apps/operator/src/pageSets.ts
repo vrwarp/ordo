@@ -24,6 +24,12 @@ export const COMPACT_LAZY: readonly string[] = [];
 export const COMPACT_WORKERS: readonly string[] = ['core.worker', 'thumb.worker'];
 
 /**
+ * Files that are not script and that only pages outside the compact path show, by the start of their name: a phone
+ * does not precache them. The thumbnail sheets of the generated backgrounds (design/32) are the picker's and the mixer's.
+ */
+export const COMPACT_LEFT_OUT: readonly string[] = ['generated'];
+
+/**
  * The WordArt warp code (B3; track H's `warpcore` chunk; C3 X2b's outline reader): the painter's glue and core, the
  * warp geometry core and its 40-preset table, and the TrueType glyph outline reader only the warp painter asks for.
  * A phone never draws a warp bent (its thumbnail worker never registers the painter), so none of it may reach the
@@ -93,7 +99,7 @@ export const INITIAL_FORBIDDEN: readonly string[] = [
   'lib/pictureWords.ts',
   'views/editor/PictureCard.tsx',
   'components/PictureSlot.tsx',
-  // Accounts (design/32): the sign-in pages, the account window and what Booth does with others' decks. A hub without
+  // Accounts (design/33): the sign-in pages, the account window and what Booth does with others' decks. A hub without
   // accounts never asks for them.
   'views/auth/SignIn.tsx',
   'views/auth/Arrivals.tsx',

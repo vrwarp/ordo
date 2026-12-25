@@ -100,7 +100,7 @@ test('a PowerPoint sent with renderer=pptx-preview is drawn by pptx-preview', as
     expect(pres?.source).toEqual(expect.objectContaining({ kind: 'pptx', renderer: 'pptx-preview' }));
     expect(pres?.sections[0]?.slides).toHaveLength(2);
     // The import screen lists the job with the others.
-    await expect(page.getByText(/^done$/).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/^Done$/).first()).toBeVisible({ timeout: 15_000 });
   } finally {
     hub.kill();
     rmSync(dir, { recursive: true, force: true });

@@ -108,7 +108,7 @@ describe('things to check on an output (design/27 §13, M7)', () => {
     }
     expect(issues[0]!.detail).toMatch(/p50 6 ms, p95 12 ms over the last 40 slides; target p95 ≤ 10 ms/);
     expect(issues[1]!.detail).toMatch(/up to 5.1 ms in one frame over the last minute; target ≤ 4 ms/);
-    expect(issues[1]!.detail).toMatch(/2 frame\(s\) uploaded what was on screen whole .* up to 9.1 ms/);
+    expect(issues[1]!.detail).toMatch(/2 frames uploaded what was on screen whole .* up to 9.1 ms/);
     // The label does not blame the graphics card for what the render worker's CPU time shows.
     expect(issues[1]!.label).toMatch(/^This computer/);
     expect(outputDot(entry({ ...perf, alarms: ['upload'] }))).toBe('amber');
@@ -144,7 +144,7 @@ describe('things to check on an output (design/27 §13, M7)', () => {
     ]);
     expect(issues[0]!.detail).toMatch(/Not loaded here: calibri, aptos/);
     expect(issues[1]!.detail).toMatch(
-      /3 characters no font of this output has: ☧ 中 … \(scripts Hani, Zyyy\)/,
+      /3 characters no font of this screen has: ☧ 中 … \(scripts Hani, Zyyy\)/,
     );
     // Notes for the tech: the dot stays green (nothing to do during the service) and the tooltip lists them.
     expect(outputDot(entry({ fontFallbacks: ['calibri'] }))).toBe('green');
@@ -159,7 +159,7 @@ describe('things to check on an output (design/27 §13, M7)', () => {
     // design 29 §3, W49, word for word.
     expect(issues[0]!.label).toBe('Parts of 2 slides appeared a moment late on this screen.');
     expect(issues[0]!.detail).toMatch(
-      /41 parts made ahead on this screen; 2 slide\(s\) shown before all were ready, the rest faded in/,
+      /41 parts made ahead on this screen; 2 slides shown before all were ready, the rest faded in/,
     );
     expect(issues[0]!.detail).toMatch(/Unit cache 101 MB of 201 MB/);
     expect(outputIssues(entry({ unitsLate: 1 }))[0]!.label).toBe(

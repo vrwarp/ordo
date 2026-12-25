@@ -30,7 +30,7 @@ export function useDemoWho(): DemoWho | null | undefined {
 }
 
 /**
- * The demo has sample people instead of Google (docs/design/32-accounts-and-access.md §8.1): in the demo dialog, and on the
+ * The demo has sample people instead of Google (docs/design/33-accounts-and-access.md §8.1): in the demo dialog, and on the
  * sign-in page after signing out. Being someone else loads the page again, as signing in does; unsaved work stays with
  * whose it was.
  */

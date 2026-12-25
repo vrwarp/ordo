@@ -78,7 +78,7 @@ export function wholeFile(m: Media): boolean {
 /**
  * The media items the index records for `hash` as `role` that `accept` takes, oldest first. Rows of items
  * that no longer exist are dropped on the way; a `content` row must still match the item's original. With accounts, only
- * the shared list's and the importer's own (design/32 §6): every import looks for stored bytes here, and a picture kept
+ * the shared list's and the importer's own (design/33 §6): every import looks for stored bytes here, and a picture kept
  * with someone else's deck is made again rather than borrowed or mentioned.
  */
 export function findMedia(

@@ -1,6 +1,5 @@
-import { api, demoWithoutHub } from '@ordo/client';
+import { demoWithoutHub } from '@ordo/client';
 import {
-  type Arrangement,
   type Cue,
   expandCues,
   isHiddenCue,
@@ -9,6 +8,7 @@ import {
   type PlaylistItem,
   type Presentation,
   type Slide,
+  shownDeck,
   withoutBackdrops,
 } from '@ordo/domain';
 import { useEffect, useMemo, useState } from 'react';
@@ -26,21 +26,35 @@ import { moveItem } from '../../lib/arrangement.ts';
 import { deckLink } from '../../lib/access.ts';
 import { deviceProfile } from '../../lib/capabilities.ts';
 import type { MissingDeck } from '../../lib/leftOut.ts';
-import { itemNumbers, itemTitle, renamedHeader } from '../../lib/playlistItems.ts';
+import {
+  cueKindLabel,
+  itemKindLabel,
+  itemNumbers,
+  itemTitle,
+  renamedHeader,
+} from '../../lib/playlistItems.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
-import { upsertLocal, useLibrary } from '../../state/library.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { useMissingDecks } from '../../state/playlistCheck.ts';
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
-import { errorText, toast } from '../../state/toasts.ts';
 import { setUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
-import { SlideThumb } from '../live/SlideThumb.tsx';
+import { HiddenSlideTag, SlideThumb } from '../live/SlideThumb.tsx';
 import { AddItemsPanel } from './AddItemsPanel.tsx';
+import {
+  saveArrangement,
+  saveOrderToSong,
+  skippedHere,
+  slideMenu,
+  withSections,
+  withSkipped,
+  withSkippedSlides,
+} from './itemActions.ts';
 import { ItemSettings } from './ItemSettings.tsx';
 import { MissingDeckNote, RefusedItems } from './MissingDecks.tsx';
 import { OfflineControl } from './OfflineControl.tsx';
@@ -57,14 +71,14 @@ export function SelectedItemSlidePreview({
   viewOnly,
   op,
   onChangeSections,
-  onToggleHiddenSlide,
+  onSkipSlides,
   onPromoteToSong,
 }: {
   item: PlaylistItem;
   playlistName: string;
   locked: boolean;
   presentation?: Presentation;
-  /** Booth may use this deck and not change it (design/32 §4.2). */
+  /** Booth may use this deck and not change it (design/33 §4.2). */
   viewOnly?: boolean;
   op: {
     missing?: (deck: string) => MissingDeck | undefined;
@@ -74,10 +88,13 @@ export function SelectedItemSlidePreview({
     mediaMap: Record<string, import('@ordo/domain').Media>;
   };
   onChangeSections: (sections: string[] | null) => void;
-  onToggleHiddenSlide: (slideId: string) => void;
+  onSkipSlides: (slideIds: string[]) => void;
   onPromoteToSong: (sectionIds: string[]) => void;
 }) {
-  const [showArrange, setShowArrange] = useState(false);
+  const hasCustomOrder = item.kind === 'presentation' && item.sections !== undefined;
+  // An item with an order of its own shows it until the button hides it.
+  const [arrange, setArrange] = useState<boolean>();
+  const showArrange = arrange ?? hasCustomOrder;
   const cues: Cue[] = useMemo(() => {
     const mini: Playlist = { id: '__preview', rev: 1, name: playlistName, items: [item] };
     return expandCues({
@@ -89,7 +106,6 @@ export function SelectedItemSlidePreview({
 
   const groups = useMemo(() => groupCues(cues), [cues]);
   const isSong = presentation?.kind === 'song';
-  const hasCustomOrder = item.kind === 'presentation' && item.sections !== undefined;
 
   const slideOf = (c: Cue): Slide | undefined => {
     if (!c.presentationId || !c.slideId || !presentation) return undefined;
@@ -102,10 +118,10 @@ export function SelectedItemSlidePreview({
       <div className="pl-pane" data-playlist-slide-preview>
         <div className="pl-pane-head">
           <span className="small bold ellipsis grow">{itemTitle(item, op)}</span>
-          <span className="tag">{item.kind}</span>
+          <span className="tag">{itemKindLabel(item.kind)}</span>
         </div>
         <div className="center muted small" style={{ padding: 20 }}>
-          Configure this {item.kind} cue in the inspector below.
+          The settings for this {item.kind} are below.
         </div>
       </div>
     );
@@ -117,15 +133,16 @@ export function SelectedItemSlidePreview({
         <span className="small bold ellipsis grow">
           {itemTitle(item, op)}{' '}
           <span className="muted" style={{ fontWeight: 400 }}>
-            · {cues.length} {cues.length === 1 ? 'cue' : 'cues'}
+            {item.kind === 'presentation' && `· ${cues.length} ${cues.length === 1 ? 'slide' : 'slides'}`}
           </span>
         </span>
         {isSong && presentation && presentation.sections.length > 0 && item.kind === 'presentation' && (
           <button
             type="button"
-            className={showArrange || hasCustomOrder ? 'on small' : 'ghost small'}
-            onClick={() => setShowArrange((v) => !v)}
-            title="Show or hide song section order"
+            className={showArrange ? 'on small' : 'ghost small'}
+            aria-pressed={showArrange}
+            onClick={() => setArrange(!showArrange)}
+            title="Show or hide the order of the song's sections"
           >
             <Icon name="arrange" size={12} />
             Arrange
@@ -133,8 +150,8 @@ export function SelectedItemSlidePreview({
         )}
         {presentation && (
           <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
-            <Icon name={viewOnly ? 'eye' : 'edit'} size={11} />
-            {viewOnly ? 'View slides…' : 'Edit slides…'}
+            <Icon name={viewOnly || locked ? 'eye' : 'edit'} size={11} />
+            {viewOnly || locked ? 'View slides…' : 'Edit slides…'}
           </a>
         )}
       </div>
@@ -142,7 +159,7 @@ export function SelectedItemSlidePreview({
         presentation &&
         presentation.sections.length > 0 &&
         item.kind === 'presentation' &&
-        (showArrange || hasCustomOrder) && (
+        showArrange && (
           <InlineArrangementStrip
             presentation={presentation}
             arrangementId={item.arrangementId}
@@ -153,7 +170,12 @@ export function SelectedItemSlidePreview({
           />
         )}
       <div className="pl-pane-scroll" style={{ padding: 10 }}>
-        <div className="slide-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))' }}>
+        {/* Keyed by item: another item's tiles never start out showing this one's pictures. */}
+        <div
+          key={item.id}
+          className="slide-grid"
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))' }}
+        >
           {groups.flatMap((g) => {
             const tone = g.pos >= 0 ? sectionTone(g.label, g.short) : undefined;
             return g.cues.map((c, idxInGroup) => {
@@ -165,9 +187,6 @@ export function SelectedItemSlidePreview({
                 const own = slideOf(c);
                 const slide = c.backgroundOverride && own ? withoutBackdrops(own) : own;
                 const hidden = isHiddenCue(c);
-                const hiddenByService =
-                  item.kind === 'presentation' &&
-                  Boolean(c.slideId && item.hiddenSlides?.includes(c.slideId));
                 return (
                   <SlideThumb
                     key={c.index}
@@ -182,28 +201,20 @@ export function SelectedItemSlidePreview({
                     width={148}
                     hidden={hidden}
                     sectionBand={band}
-                    onContextMenu={
-                      !locked && c.slideId && item.kind === 'presentation'
-                        ? (e) =>
-                            openContextMenu(
-                              e,
-                              [
-                                {
-                                  label: hiddenByService
-                                    ? 'Include slide in this service'
-                                    : 'Skip slide in this service',
-                                  onSelect: () => onToggleHiddenSlide(c.slideId!),
-                                },
-                              ],
-                              { ariaLabel: `Slide ${c.label} actions` },
-                            )
-                        : undefined
+                    onContextMenu={(e) =>
+                      openContextMenu(
+                        e,
+                        slideMenu({
+                          item,
+                          slide: own,
+                          presentation,
+                          locked,
+                          ...(locked ? {} : { onSkipSlides }),
+                        }),
+                        { ariaLabel: `Slide ${c.label} actions` },
+                      )
                     }
-                    footer={
-                      hidden ? (
-                        <span className="tag">{hiddenByService ? 'skipped' : 'hidden'}</span>
-                      ) : undefined
-                    }
+                    footer={hidden ? <HiddenSlideTag skipped={skippedHere(item, own)} /> : undefined}
                   />
                 );
               }
@@ -216,7 +227,7 @@ export function SelectedItemSlidePreview({
                   label={c.label}
                   marks={{ live: false, armed: false }}
                   width={148}
-                  footer={<span className="tag">{c.kind === 'media' ? c.mediaKind : c.kind}</span>}
+                  footer={<span className="tag">{cueKindLabel(c)}</span>}
                 />
               );
             });
@@ -292,28 +303,10 @@ export function PlaylistEditor(props: {
     });
     if (items[0]) setSel(items[0].id);
   };
-  const saveArrangement = async (presentationId: string, a: Arrangement): Promise<boolean> => {
-    const p = lib.presentations.find((x) => x.id === presentationId);
-    if (!p) return false;
-    const i = p.arrangements.findIndex((x) => x.id === a.id);
-    const arrangements = i >= 0 ? p.arrangements.map((x) => (x.id === a.id ? a : x)) : [...p.arrangements, a];
-    try {
-      const saved = await api<typeof p>(`/presentations/${p.id}`, {
-        method: 'PUT',
-        json: { ...p, arrangements },
-      });
-      upsertLocal('presentations', saved);
-      return true;
-    } catch (e) {
-      toast(`Could not save the arrangement: ${errorText(e)}`, 'error');
-      return false;
-    }
-  };
-
   const missing = useMissingDecks(props.playlist.id);
   const op = useMemo(() => {
     const presentationsMap: Record<string, Presentation> = {};
-    for (const p of lib.presentations) presentationsMap[p.id] = p;
+    for (const p of lib.presentations) presentationsMap[p.id] = shownDeck(p);
     const mediaMap: Record<string, (typeof lib.media)[number]> = {};
     for (const m of lib.media) mediaMap[m.id] = m;
     return {
@@ -365,25 +358,26 @@ export function PlaylistEditor(props: {
             aria-label="Playlist name"
             onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
           />
-          {!props.locked && (
-            <button
-              type="button"
-              className={`ghost icon-btn${showBrowser ? ' on' : ''}`}
-              onClick={toggleBrowser}
-              title={showBrowser ? 'Hide library browser' : 'Show library browser'}
-              aria-label={showBrowser ? 'Hide library browser' : 'Show library browser'}
-            >
-              <Icon name="panelRight" size={14} />
-            </button>
-          )}
+          <button
+            type="button"
+            className={`ghost icon-btn${showBrowser ? ' on' : ''}`}
+            onClick={toggleBrowser}
+            title={showBrowser ? 'Hide library browser' : 'Show library browser'}
+            aria-label={showBrowser ? 'Hide library browser' : 'Show library browser'}
+          >
+            <Icon name="panelRight" size={14} />
+          </button>
           <Menu
-            label="⋯"
+            label="Playlist actions"
+            icon="moreHorizontal"
             align="right"
             items={[
               ...(props.canOperate && !props.locked
                 ? [
                     {
                       label: 'Open on Live',
+                      // While another playlist is live, Live shows that one.
+                      disabled: isLive,
                       onSelect: () => {
                         setUi({ selectedPlaylistId: draft.id, followLive: true });
                         navigate({ name: 'live' });
@@ -391,11 +385,8 @@ export function PlaylistEditor(props: {
                     },
                   ]
                 : []),
-              ...(props.canOperate && props.locked
-                ? [{ label: 'Open operator view', onSelect: () => (location.hash = '#/live') }]
-                : []),
-              { label: 'Duplicate playlist', onSelect: props.onDuplicate },
-              { label: 'Delete playlist', danger: true, disabled: props.locked, onSelect: props.onDelete },
+              { label: 'Duplicate', onSelect: props.onDuplicate },
+              { label: 'Delete…', danger: true, disabled: props.locked, onSelect: props.onDelete },
             ]}
           />
         </div>
@@ -420,7 +411,13 @@ export function PlaylistEditor(props: {
               type="button"
               className="primary small btn-golive"
               disabled={isLive || draft.items.length === 0}
-              title={isLive ? 'Another playlist is live: End service first' : 'Go live with this playlist'}
+              title={
+                isLive
+                  ? 'Another playlist is live: end that service first'
+                  : draft.items.length === 0
+                    ? 'Add an item first'
+                    : 'Go live with this playlist'
+              }
               onClick={async () => {
                 await flushPlaylist(draft.id);
                 if (await startService(draft.id)) {
@@ -433,44 +430,14 @@ export function PlaylistEditor(props: {
             </button>
           )}
           {props.canOperate && props.locked && (
-            <button type="button" className="small" onClick={() => (location.hash = '#/live')}>
-              Open Live
+            <button type="button" className="small" onClick={() => navigate({ name: 'live' })}>
+              Open on Live
             </button>
           )}
         </div>
       </div>
 
-      {props.locked && (
-        <div className="banner" style={{ margin: 6, padding: '6px 8px', fontSize: 11.5 }}>
-          {deviceProfile(currentRole()) === 'edit' ? (
-            <>
-              This playlist is <b>live</b> at the venue. It and its presentations can be edited again after
-              the service.
-            </>
-          ) : (
-            <>
-              This playlist is <b>live</b>. Use the Live view to skip items, arrange upcoming songs, or hotfix
-              off-air text; End service to add new items.
-            </>
-          )}
-        </div>
-      )}
-
       <RefusedItems playlist={props.playlist} />
-
-      <PlaylistReadinessStrip
-        playlist={draft}
-        presentations={lib.presentations}
-        media={lib.media}
-        unsavedItems={unsavedItems}
-        missing={missing}
-        compact
-        offlineSlot={
-          props.canOperate && !demoWithoutHub() ? (
-            <OfflineControl playlistId={draft.id} rev={draft.rev} />
-          ) : undefined
-        }
-      />
 
       <div
         ref={sort.ref}
@@ -505,9 +472,9 @@ export function PlaylistEditor(props: {
                     ? [
                         {
                           label:
-                            deckLink(lib, it.presentationId) === 'edit'
-                              ? 'Edit presentation…'
-                              : 'View presentation…',
+                            locked || deckLink(lib, it.presentationId) !== 'edit'
+                              ? 'View presentation…'
+                              : 'Edit presentation…',
                           onSelect: () => navigate(`#/edit/${it.presentationId}`),
                         },
                         { kind: 'separator' as const },
@@ -517,21 +484,13 @@ export function PlaylistEditor(props: {
                     ? []
                     : [
                         {
-                          label: it.skipped ? 'Include item' : 'Skip item',
+                          label: it.skipped ? "Don't skip" : 'Skip',
                           disabled: locked,
-                          onSelect: () =>
-                            setItem(it.id, (x) => {
-                              if (x.kind === 'header') return x;
-                              if (x.skipped) {
-                                const { skipped: _s, ...rest } = x;
-                                return rest;
-                              }
-                              return { ...x, skipped: true };
-                            }),
+                          onSelect: () => setItem(it.id, (x) => withSkipped(x, !it.skipped)),
                         },
                       ]),
                   {
-                    label: 'Duplicate item',
+                    label: 'Duplicate',
                     disabled: locked,
                     onSelect: () => {
                       const copy = { ...structuredClone(it), id: newId() };
@@ -546,7 +505,7 @@ export function PlaylistEditor(props: {
                   ...(it.kind === 'presentation' && it.backgroundMediaId
                     ? [
                         {
-                          label: 'Clear background override',
+                          label: "Use the presentation's own background",
                           disabled: locked,
                           onSelect: () =>
                             setItem(it.id, (x) =>
@@ -663,13 +622,78 @@ export function PlaylistEditor(props: {
           </div>
         ))}
         {draft.items.length === 0 && (
-          <div className="muted" style={{ padding: 14, fontSize: 11.5 }}>
-            Add songs, media, timers, or actions from the Library Browser on the right.
+          <div className="col muted small" style={{ padding: 14, gap: 8, alignItems: 'flex-start' }}>
+            This playlist is empty.
+            {!props.locked && ' Add songs, media, timers or actions from the library browser.'}
+            {!props.locked && !showBrowser && (
+              <button type="button" className="small" onClick={toggleBrowser}>
+                Show library browser
+              </button>
+            )}
           </div>
         )}
       </div>
+
+      {/* Below the list: a line that comes or goes here moves no item. */}
+      {props.locked ? (
+        <div className="readiness ok">
+          {deviceProfile(currentRole()) === 'edit' ? (
+            <>
+              This playlist is <b>live</b> at the venue. It and its presentations can be edited again after
+              the service.
+            </>
+          ) : (
+            <>
+              This playlist is <b>live</b>. On Live you can skip items, arrange songs that are still to come
+              and fix words. End the service to change anything else.
+            </>
+          )}
+        </div>
+      ) : (
+        <PlaylistReadinessStrip
+          playlist={draft}
+          presentations={lib.presentations}
+          media={lib.media}
+          unsavedItems={unsavedItems}
+          missing={missing}
+          offlineSlot={
+            props.canOperate && !demoWithoutHub() ? (
+              <OfflineControl playlistId={draft.id} rev={draft.rev} />
+            ) : undefined
+          }
+        />
+      )}
     </div>
   );
+
+  const slidePreview = selected && (
+    <SelectedItemSlidePreview
+      key={selected.id}
+      item={selected}
+      playlistName={draft.name}
+      locked={props.locked}
+      presentation={selectedPres}
+      viewOnly={viewOnly}
+      op={op}
+      onChangeSections={(sections) => setItem(selected.id, (it) => withSections(it, sections))}
+      onSkipSlides={(ids) => setItem(selected.id, (it) => withSkippedSlides(it, ids))}
+      onPromoteToSong={(ids) =>
+        selectedPres && void saveOrderToSong(selectedPres, ids, (fn) => setItem(selected.id, fn))
+      }
+    />
+  );
+  const itemSettings =
+    missingNote ||
+    (selected && (
+      <ItemSettings
+        key={selected.id}
+        item={selected}
+        disabled={props.locked}
+        onChange={(it) => setItem(selected.id, () => it)}
+        onSaveArrangement={saveArrangement}
+      />
+    ));
+  const browser = <AddItemsPanel onAdd={addItems} locked={props.locked} />;
 
   const centerWorkspace = selected ? (
     <SplitPane
@@ -678,54 +702,7 @@ export function PlaylistEditor(props: {
       panels={[
         {
           id: 'item-slides',
-          content: (
-            <SelectedItemSlidePreview
-              item={selected}
-              playlistName={draft.name}
-              locked={props.locked}
-              presentation={selectedPres}
-              viewOnly={viewOnly}
-              op={op}
-              onChangeSections={(sections) =>
-                setItem(selected.id, (it) => {
-                  if (it.kind !== 'presentation') return it;
-                  if (sections === null) {
-                    const { sections: _s, ...rest } = it;
-                    return rest;
-                  }
-                  return { ...it, sections };
-                })
-              }
-              onToggleHiddenSlide={(slideId) =>
-                setItem(selected.id, (it) => {
-                  if (it.kind !== 'presentation') return it;
-                  const cur = it.hiddenSlides ?? [];
-                  const next = cur.includes(slideId) ? cur.filter((x) => x !== slideId) : [...cur, slideId];
-                  if (!next.length) {
-                    const { hiddenSlides: _h, ...rest } = it;
-                    return rest;
-                  }
-                  return { ...it, hiddenSlides: next };
-                })
-              }
-              onPromoteToSong={async (sectionIds) => {
-                if (!selectedPres) return;
-                const arr: Arrangement = {
-                  id: newId(),
-                  name: draft.name,
-                  sectionIds,
-                };
-                if (await saveArrangement(selectedPres.id, arr)) {
-                  setItem(selected.id, (it) => {
-                    if (it.kind !== 'presentation') return it;
-                    const { sections: _s, ...rest } = it;
-                    return { ...rest, arrangementId: arr.id };
-                  });
-                  toast(`Saved "${arr.name}" to ${selectedPres.title}`);
-                }
-              }}
-            />
-          ),
+          content: slidePreview,
         },
         {
           id: 'item-inspector',
@@ -736,27 +713,17 @@ export function PlaylistEditor(props: {
             <div className="pl-pane pl-pane-alt">
               <div className="pl-pane-head">
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Inspector · {itemTitle(selected, op)}
+                  {props.locked ? 'Settings (read only during the service)' : 'Settings'}
                 </span>
               </div>
-              <div className="pl-pane-scroll">
-                {missingNote || (
-                  <ItemSettings
-                    key={selected.id}
-                    item={selected}
-                    disabled={props.locked}
-                    onChange={(it) => setItem(selected.id, () => it)}
-                    onSaveArrangement={saveArrangement}
-                  />
-                )}
-              </div>
+              <div className="pl-pane-scroll">{itemSettings}</div>
             </div>
           ),
         },
       ]}
     />
   ) : (
-    <div className="pl-pane center muted small">Select an item in the rundown to preview and inspect.</div>
+    <div className="pl-pane center muted small">Nothing to preview yet.</div>
   );
 
   const coarse = useCoarsePointer();
@@ -764,74 +731,25 @@ export function PlaylistEditor(props: {
   if (coarse) {
     return (
       <div
-        className={`pl-editor ${props.locked ? 'locked' : ''}`}
+        className={`pl-editor ${showBrowser ? '' : 'alone'}`}
         style={{ display: 'grid', height: '100%', minHeight: 0 }}
       >
         <div className="col" style={{ minHeight: 0, overflow: 'auto', padding: 10, gap: 10 }}>
           {rundownPane}
           {selected && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 4, overflow: 'hidden' }}>
-              <SelectedItemSlidePreview
-                item={selected}
-                playlistName={draft.name}
-                locked={props.locked}
-                presentation={selectedPres}
-                viewOnly={viewOnly}
-                op={op}
-                onChangeSections={(sections) =>
-                  setItem(selected.id, (it) => {
-                    if (it.kind !== 'presentation') return it;
-                    if (sections === null) {
-                      const { sections: _s, ...rest } = it;
-                      return rest;
-                    }
-                    return { ...it, sections };
-                  })
-                }
-                onToggleHiddenSlide={(slideId) =>
-                  setItem(selected.id, (it) => {
-                    if (it.kind !== 'presentation') return it;
-                    const cur = it.hiddenSlides ?? [];
-                    const next = cur.includes(slideId) ? cur.filter((x) => x !== slideId) : [...cur, slideId];
-                    if (!next.length) {
-                      const { hiddenSlides: _h, ...rest } = it;
-                      return rest;
-                    }
-                    return { ...it, hiddenSlides: next };
-                  })
-                }
-                onPromoteToSong={async (sectionIds) => {
-                  if (!selectedPres) return;
-                  const arr: Arrangement = { id: newId(), name: draft.name, sectionIds };
-                  if (await saveArrangement(selectedPres.id, arr)) {
-                    setItem(selected.id, (it) => {
-                      if (it.kind !== 'presentation') return it;
-                      const { sections: _s, ...rest } = it;
-                      return { ...rest, arrangementId: arr.id };
-                    });
-                    toast(`Saved "${arr.name}" to ${selectedPres.title}`);
-                  }
-                }}
-              />
+              {slidePreview}
             </div>
           )}
           {selected && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 4, background: 'var(--bg2)' }}>
-              {missingNote || (
-                <ItemSettings
-                  key={selected.id}
-                  item={selected}
-                  disabled={props.locked}
-                  onChange={(it) => setItem(selected.id, () => it)}
-                  onSaveArrangement={saveArrangement}
-                />
-              )}
+              {itemSettings}
             </div>
           )}
         </div>
-        {!props.locked && (
+        {showBrowser && (
           <div className="pl-add" style={{ minHeight: 0, overflow: 'hidden' }}>
-            <AddItemsPanel onAdd={addItems} />
+            {browser}
           </div>
         )}
       </div>
@@ -839,30 +757,17 @@ export function PlaylistEditor(props: {
   }
 
   return (
-    <div className={`pl-editor ${props.locked ? 'locked' : ''}`} style={{ height: '100%', minHeight: 0 }}>
+    <div className="pl-editor" style={{ height: '100%', minHeight: 0 }}>
       <SplitPane
         storageKey="playlists-inner"
         panels={[
           { id: 'rundown', size: 300, min: 240, max: 440, content: rundownPane },
           { id: 'workspace', content: centerWorkspace },
-          ...(!props.locked && showBrowser
-            ? [
-                {
-                  id: 'browser',
-                  size: 280,
-                  min: 220,
-                  max: 420,
-                  className: 'pl-add',
-                  content: <AddItemsPanel onAdd={addItems} />,
-                },
-              ]
+          ...(showBrowser
+            ? [{ id: 'browser', size: 280, min: 220, max: 420, className: 'pl-add', content: browser }]
             : []),
         ]}
       />
     </div>
   );
-}
-
-export function newPresentationItem(presentationId: string, arrangementId?: string): PlaylistItem {
-  return { id: newId(), kind: 'presentation', presentationId, arrangementId };
 }

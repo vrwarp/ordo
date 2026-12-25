@@ -1,5 +1,5 @@
 /**
- * Locking the booth computer (design/32 §5): "Lock now", and by itself after a time when nobody uses it. Locking ends the
+ * Locking the booth computer (design/33 §5): "Lock now", and by itself after a time when nobody uses it. Locking ends the
  * session; the page stays as it is under the sign-in (App keeps the Shell mounted, as when a session runs out), so
  * unsaved work is kept, the output windows go on and the PIN brings everything back.
  *
@@ -196,7 +196,7 @@ async function lock(): Promise<void> {
 }
 
 /**
- * Opens a locked page while the hub does not answer, from this computer's own copy (design/32 §3.4). It opens to run a
+ * Opens a locked page while the hub does not answer, from this computer's own copy (design/33 §3.4). It opens to run a
  * service, whoever used it last: nobody can enter the operate PIN now. When the hub is back it refuses the ended session,
  * and the PIN is asked for.
  */

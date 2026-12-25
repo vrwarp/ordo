@@ -44,6 +44,7 @@ import {
   canMoveCol,
   canMoveRow,
   canSplitCell,
+  cellRangeOf,
   cellsInRange,
   hasBandedRows,
   hasHeaderRow,
@@ -58,8 +59,11 @@ import {
   resizeColDivider,
   resizeRowDivider,
   setCellsPaint,
+  setCellsStyle,
   setTableBorders,
   splitCell,
+  toggleBandedRows,
+  toggleHeaderRow,
 } from '../src/views/editor/ops/table.ts';
 
 function makeDeck(tbl: ShapeObject) {
@@ -137,7 +141,7 @@ describe('newTable & starter styles', () => {
     expect(huge.table!.rows.length * huge.table!.cols.length).toBeLessThanOrEqual(TABLE_LIMITS.grid);
   });
 
-  it('toggles header row and alternating row bands with undo', () => {
+  it('toggles header row and banded rows with undo', () => {
     const tbl = newTable(DEFAULT_THEME, { rows: 4, cols: 3, headerRow: true, bandedRows: true });
     openWith(tbl);
     setTableHeaderRow(tbl.id, false);
@@ -148,6 +152,59 @@ describe('newTable & starter styles', () => {
     expect(hasBandedRows(currentTable(tbl.id).table!)).toBe(true);
     undo();
     expect(hasHeaderRow(currentTable(tbl.id).table!)).toBe(true);
+  });
+});
+
+describe('the ticks Header row and Banded rows', () => {
+  const plain = (rows: number, cells?: string[][]) =>
+    newTable(DEFAULT_THEME, { rows, cols: 2, headerRow: false, bandedRows: false, cells });
+  const ticks = (o: ShapeObject) => [hasHeaderRow(o.table!), hasBandedRows(o.table!)];
+
+  it('each follows its click on tables of any height, the other unchanged', () => {
+    for (const rows of [1, 2, 3, 6]) {
+      const o = plain(rows);
+      expect(ticks(o), `${rows} plain`).toEqual([false, false]);
+      const banded = toggleBandedRows(o, true);
+      expect(ticks(banded), `${rows} banded`).toEqual([false, true]);
+      const header = toggleHeaderRow(o, true);
+      expect(ticks(header), `${rows} header`).toEqual([true, false]);
+      if (rows === 1) continue;
+      const both = toggleHeaderRow(banded, true);
+      expect(ticks(both), `${rows} both`).toEqual([true, true]);
+      expect(ticks(toggleHeaderRow(both, false)), `${rows} header off`).toEqual([false, true]);
+      expect(ticks(toggleBandedRows(both, false)), `${rows} bands off`).toEqual([true, false]);
+    }
+  });
+
+  it('a bold first row made by hand is not the tick, and taking the tick off leaves other fills and weights', () => {
+    const o = plain(3);
+    const bold = setCellsStyle(o, [0, 1], (s) => ({ ...s, fontWeight: 700 }));
+    expect(hasHeaderRow(bold.table!)).toBe(false);
+    const red = { color: { r: 200, g: 0, b: 0, a: 1 } };
+    const own = setCellsPaint(toggleHeaderRow(o, true), [1], red);
+    const off = toggleHeaderRow(own, false).table!;
+    expect(off.cells[0]!.fill).toBeUndefined();
+    expect(off.fills![off.cells[1]!.fill!]).toEqual(red);
+  });
+});
+
+describe('the borders of one cell', () => {
+  it('are the borders of its own range: a merged cell’s is every row and column it covers', () => {
+    const tbl = newTable(DEFAULT_THEME, { rows: 3, cols: 3 });
+    expect(cellRangeOf(tbl.table!, 4)).toEqual({ r0: 1, c0: 1, r1: 1, c1: 1 });
+    const merged = mergeCells(tbl, { r0: 0, c0: 0, r1: 0, c1: 1 });
+    expect(cellRangeOf(merged.table!, 0)).toEqual({ r0: 0, c0: 0, r1: 0, c1: 1 });
+    const line = { width: 3, color: { r: 59, g: 130, b: 246, a: 1 } };
+    const bare = setTableBorders(tbl, undefined, 'none', null);
+    const one = setTableBorders(bare, cellRangeOf(bare.table!, 4), 'all', line);
+    expect(one.table!.h).toEqual([
+      [1, 1, 2, 0],
+      [2, 1, 2, 0],
+    ]);
+    expect(one.table!.v).toEqual([
+      [1, 1, 2, 0],
+      [2, 1, 2, 0],
+    ]);
   });
 });
 
@@ -225,7 +282,7 @@ describe('multi-cell range selection, merge/split, gradient fills & borders', ()
     expect(rangeScopeLabel(tbl.table!, 0, { r0: 0, c0: 0, r1: 0, c1: 3 })).toBe('Row 1 (4 cells)');
     expect(rangeScopeLabel(tbl.table!, 1, { r0: 0, c0: 1, r1: 2, c1: 1 })).toBe('Column 2 (3 cells)');
     expect(rangeScopeLabel(tbl.table!, 0, { r0: 0, c0: 0, r1: 1, c1: 2 })).toBe(
-      'Rows 1–2, col 1–3 (6 cells)',
+      'Rows 1–2, columns 1–3 (6 cells)',
     );
   });
 });
@@ -366,11 +423,12 @@ describe('spreadsheet clipboard paste, keyboard range ops & UI rendering', () =>
     seedInitial();
 
     const barHtml = renderToStaticMarkup(
-      createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} }),
     );
-    expect(barHtml).toContain('Row 1, col 1–2 (2 cells) ×');
+    expect(barHtml).toContain('Row 1, columns 1–2 (2 cells)');
     expect(barHtml).toContain('aria-label="Borders"');
-    expect(barHtml).toContain('>Merge</button>');
+    // Merging has its own button while it applies (TABLE_MENUS_ON; e2e/editor-table.spec.ts).
+    expect(barHtml).toContain('title="Merge selected cells"');
 
     // The 0.15.0 section (0.18 TABLE_PANEL_ON / TABLE_MENUS_ON off; the revised one: tableTools018.test.ts).
     const panelHtml = renderToStaticMarkup(
@@ -384,9 +442,9 @@ describe('spreadsheet clipboard paste, keyboard range ops & UI rendering', () =>
     expect(panelHtml).toContain('aria-label="Vertical alignment"');
     expect(panelHtml).toContain('aria-label="Cell padding"');
     expect(panelHtml).toContain('Header row');
-    expect(panelHtml).toContain('Alternating row bands');
+    expect(panelHtml).toContain('Banded rows');
     expect(panelHtml).toContain('>Merge cells</button>');
-    expect(panelHtml).toContain('>Distribute cols</button>');
+    expect(panelHtml).toContain('>Distribute columns</button>');
     expect(panelHtml).toContain('>Distribute rows</button>');
   });
 

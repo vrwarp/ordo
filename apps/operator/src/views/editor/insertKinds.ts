@@ -65,7 +65,7 @@ export const INSERT_KINDS: readonly InsertKind[] = [
   }),
   kind({
     id: 'image',
-    tile: 'Image',
+    tile: 'Picture',
     icon: 'image',
     act: 'action',
     title: 'Add a picture',
@@ -82,15 +82,15 @@ export const INSERT_KINDS: readonly InsertKind[] = [
   kind({
     id: 'shape',
     tile: 'Shape',
-    icon: 'star',
+    icon: 'shapes',
     act: 'gallery',
     title: 'Insert a shape',
     ships: always,
   }),
   kind({
     id: 'line',
-    tile: 'Line/Arrow',
-    icon: 'arrowDown',
+    tile: 'Line',
+    icon: 'line',
     act: 'gallery',
     title: 'Insert a line or an arrow',
     keywords: 'line or arrow',
@@ -127,7 +127,7 @@ export const INSERT_KINDS: readonly InsertKind[] = [
   kind({
     id: 'chart',
     tile: 'Chart',
-    icon: 'sliders',
+    icon: 'chart',
     act: 'gallery',
     title: 'Insert a chart',
     // Its Progress tile is the progress-to-goal concept's second path (ux-6): "goal" and "progress" find both.
@@ -177,7 +177,7 @@ export const panelEntries = insertEntries;
 /** The palette's Insert group. */
 export const paletteEntries = insertEntries;
 
-/** How many leading island entries never fold into More (`+ Text`, `+ Image`). */
+/** How many leading island entries never fold into More (`+ Text`, `+ Picture`). */
 export const ISLAND_PINNED = 2;
 
 /**

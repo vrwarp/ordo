@@ -56,7 +56,6 @@ import {
   type RawGo,
   rng,
 } from './ranktest.ts';
-import { knownFailure, verdictFailed } from './known-failures.ts';
 import { gatedWith, hookedStandinHolds, mainAt3840, reportOnlyFor } from './reportonly.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -1901,19 +1900,7 @@ export function pictureArms(o: ArmsOptions): void {
             const hookLost = holds.blocking.length
               ? `hook: ${holds.blocking.length} lost GOs${holds.reported.length ? ` (+${holds.reported.length} report-only, O37)` : ''}`
               : null;
-            // KNOWN FAILURE (owner, PR #76): at 1920 this lost-GO verdict alone warns instead of failing
-            // (e2e/known-failures.ts); arm L 3840 and the hooked window's other checks are unchanged.
-            if (res === RES_4K) {
-              if (hookLost) failures.push(hookLost);
-            } else
-              await knownFailure(
-                'arm-l-hook-lost-go',
-                () => {
-                  if (hookLost)
-                    verdictFailed(`${name} ${hookLost}; ${countLine(`${name} hook pictures`, c)}`);
-                },
-                { annotate: (a) => test.info().annotations.push(a) },
-              );
+            if (hookLost) failures.push(hookLost);
             failures.push(...rep.failures);
             expect(si.length, 'void: the hooked window showed no stand-in (O22 not reached)').toBeGreaterThan(
               0,

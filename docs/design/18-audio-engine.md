@@ -48,7 +48,7 @@ MediaElementSource (audio cue) ──────────────┤
   video ingested from then on plays its sound normalised to −16 LUFS like an audio cue
   (±12 dB at most), whether a media cue, a video in a slide or a PowerPoint clip; before,
   video sound played at its file level. Videos already in the library keep playing
-  unnormalised until they are processed again (Retry). A video whose measurement fails
+  unnormalised until they are processed again (Try again). A video whose measurement fails
   still becomes ready and plays unnormalised; its job log says why.
 
 ## Preview

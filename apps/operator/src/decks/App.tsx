@@ -29,7 +29,8 @@ import { AccountButton } from '../views/account/AccountButton.tsx';
 import { useArrival } from '../views/auth/arrival.ts';
 import { ArrivalOver, ArrivalPage, useMustStay } from '../views/auth/ArrivalHost.tsx';
 import { LoginView } from '../views/auth/LoginView.tsx';
-import { copyDeck, newDeck } from './actions.ts';
+import { copyDeck, newDeck, removeDeck } from './actions.ts';
+import { checkBibleOn, useBibleOn } from './bibleOn.ts';
 import { shareDeck, useAsk } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
@@ -43,6 +44,7 @@ const EditorView = lazy(() =>
   import('../views/editor/EditorView.tsx').then((m) => ({ default: m.EditorView })),
 );
 const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
+const CopyrightPage = lazy(() => import('./CopyrightPage.tsx').then((m) => ({ default: m.CopyrightPage })));
 const ImportHost = lazy(() => import('./ImportHost.tsx').then((m) => ({ default: m.ImportHost })));
 const Dialogs = lazy(() => import('./Dialogs.tsx').then((m) => ({ default: m.Dialogs })));
 const PeopleHome = lazy(() =>
@@ -83,7 +85,7 @@ function DecksPage() {
     return () => clearInterval(t);
   }, [session.status]);
   if (updateFailed) return <UpdateFailedScreen />;
-  // A sign-in link, an invitation or the way back from Google (design/32 §3) comes before the shell mounts.
+  // A sign-in link, an invitation or the way back from Google (design/33 §3) comes before the shell mounts.
   if (arrival && !controller()) return <ArrivalPage />;
   if (session.status === 'loading')
     return (
@@ -135,6 +137,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   const [timedOut, setTimedOut] = useState(false);
   const [q, setQ] = useState('');
   const cap = useSession((s) => capOf(s.me));
+  const bible = useBibleOn((s) => s.on);
   const phone = thisIsPhone() || cap !== 'full';
   useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), 3000);
@@ -164,6 +167,9 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   // Which decks the service at the church locks (GET /live/summary).
   useEffect(() => (signedOut ? undefined : watchVenueLive('edit')), [signedOut]);
   useEffect(saveForOthers, []);
+  useEffect(() => {
+    if (!signedOut) void checkBibleOn();
+  }, [signedOut]);
   useEffect(() => syncFonts(fonts), [fonts]);
   useEffect(() => thumbs.warm(), []);
   useEffect(() => {
@@ -176,15 +182,19 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
       downloads: downloadItems,
       share: shareDeck,
       copy: copyDeck,
+      remove: (id) => void removeDeck(id),
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
       googleSlides: async (copy, tell) => (await import('./googlePaste.ts')).googleSlides(copy, tell),
       file: (p) => [
         { label: 'New deck', onSelect: () => void newDeck('blank', p.folderId) },
         { label: 'Import a deck…', onSelect: () => void (location.hash = '#/import') },
         { label: 'Make a copy', onSelect: () => void copyDeck(p) },
+        ...(bible
+          ? [{ label: 'Bible copyright', onSelect: () => void (location.hash = '#/copyright') }]
+          : []),
       ],
     }),
-    [],
+    [bible],
   );
 
   let body: ReactNode;
@@ -211,6 +221,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     );
   else if (route.name === 'edit') body = <EditorView key={route.id} id={route.id} />;
   else if (route.name === 'import') body = <ImportPage />;
+  else if (route.name === 'copyright') body = <CopyrightPage />;
   else if (route.name === 'print') body = <PrintPage key={route.id} id={route.id} />;
   else if (route.name === 'present') body = <PresenterView id={route.id} />;
   else if (route.name === 'people') body = <PeopleHome tab={route.tab} />;
@@ -273,7 +284,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
 
 /**
  * Over a page whose sign-in ended: on a hub with accounts it is somebody's own, so it is covered whole until they, or
- * somebody else, sign in (design/32 §3.3). What they had typed waits behind it. While a show runs it is a card in the
+ * somebody else, sign in (design/33 §3.3). What they had typed waits behind it. While a show runs it is a card in the
  * corner: the show and its keys go on.
  */
 function SignedOut({ showing }: { showing: boolean }) {
@@ -344,7 +355,7 @@ function TopBar({
       {demo && <DemoHost onClose={() => setDemo(false)} />}
       {route.name === 'import' || route.name === 'people' ? (
         <span className="muted">{route.name === 'import' ? 'Import' : 'People and teams'}</span>
-      ) : (
+      ) : route.name === 'copyright' ? null : (
         <input
           type="search"
           className="decks-search"

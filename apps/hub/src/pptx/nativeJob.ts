@@ -68,7 +68,8 @@
 import { MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
 import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { queueFinish } from './finishJob.ts';
-import { open, rm, stat } from 'node:fs/promises';
+import { mkdtemp, open, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { type Box, drawnShapeFileRefs, type Font, newId, type Presentation, type Slide } from '@ordo/domain';
 import {
   bodyBoxes,
@@ -82,6 +83,14 @@ import {
 } from '@ordo/importers/pptx-core.ts';
 import { embeddedFaceKey } from '@ordo/importers/fonts/keys.ts';
 import { withoutFiles } from '@ordo/importers/pptx-ladder.ts';
+import {
+  keptLayouts,
+  layoutFileRefs,
+  numberedSlides,
+  placed,
+  type SceneLayouts,
+  withoutLayoutFiles,
+} from '@ordo/importers/pptx-layouts.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import { ImportLog } from '@ordo/importers/pptx-report.ts';
 import {
@@ -514,6 +523,8 @@ class NativeImport {
   private deferred = new Map<string, number>();
   /** Media ids of the deck's clips: queued after version 1 and its follow-up, never the presentation's background. */
   private clipIds = new Set<string>();
+  /** Bytes of the clips spilled (what the layouts' pictures leave them). */
+  private clipBytes = 0;
   /** The clips this run created (`ClipImport.created`). */
   private clipsCreated: string[] = [];
   /** Baked pictures by their key in the drafts' part maps (M6, `bakes.ts`): source part and recipe. */
@@ -951,6 +962,11 @@ class NativeImport {
     // 2c. The slides, in batches (a re-import: only those it asks for; HD-4: only this part's).
     const want = this.partWant(listed, this.only?.(listed));
     const converted = await this.convert(parts, listed, pictureSizes, mediaKinds, want);
+    // 2d. The layouts and themes for new slides, after everything the slides need: their pictures get what is left.
+    const extra = this.wantsLayouts
+      ? await this.spillLayouts(deck, scratch, scan, budget - spilledBytes - this.clipBytes)
+      : undefined;
+    if (extra) await this.layouts(parts, listed, [...pictureSizes, ...extra.sizes], converted);
     parts.clear();
     ctx.log(
       `converted in ${Math.round(this.poolMs)} ms of pool time, worker heap ${Math.round(this.heapMb)} MB`,
@@ -972,6 +988,7 @@ class NativeImport {
     // 3b. Geometry files the kept slides name (M6 round 2, `geoms.ts`); the objects that name one that could
     // not be stored are left out (they would draw nothing where their outline is).
     await this.storeGeoms(drafts);
+    await this.storeLayoutGeoms();
     this.checkCancelled();
 
     // 3c. Clips: stored (their media jobs queued with version 1), placeholders replaced.
@@ -979,7 +996,11 @@ class NativeImport {
     this.checkCancelled();
 
     // 4. Pictures.
-    const stored = await this.pictures(drafts, spilled, new Map(pictureSizes));
+    const stored = await this.pictures(
+      drafts,
+      new Map([...spilled, ...(extra?.files ?? [])]),
+      new Map([...pictureSizes, ...(extra?.sizes ?? [])]),
+    );
     ctx.progress(0.95);
 
     // 5. Version 1, assembled (`saveVersion1` saves it).
@@ -1138,7 +1159,18 @@ class NativeImport {
     await this.clips(drafts, clipFiles);
     this.checkCancelled();
 
-    const stored = await this.pictures(drafts, spilled, new Map(pictureSizes));
+    const extra =
+      this.wantsLayouts && raw.layouts
+        ? await this.spillLayouts(deck, scratch, scan, PPTX_LIMITS.spillBytes - spilledBytes - this.clipBytes)
+        : undefined;
+    if (extra) this.takeLayouts(raw.layouts!);
+    await this.storeLayoutGeoms();
+
+    const stored = await this.pictures(
+      drafts,
+      new Map([...spilled, ...(extra?.files ?? [])]),
+      new Map([...pictureSizes, ...(extra?.sizes ?? [])]),
+    );
     ctx.progress(0.95);
 
     const built = this.assemble(drafts, stored, raw.sections ?? [], raw.slideRect, scan);
@@ -1300,6 +1332,11 @@ class NativeImport {
     if (!parts.length) return new Map();
     try {
       const got = await spillClips(deck, scratch, parts, bytesLeft, this.ctx.signal);
+      for (const f of got.files.values())
+        this.clipBytes += await stat(f.file).then(
+          (s) => s.size,
+          () => 0,
+        );
       if (got.skipped)
         this.warn(
           'clip',
@@ -1314,6 +1351,104 @@ class NativeImport {
       );
       return new Map();
     }
+  }
+
+  /** Whether this run takes the file's layouts: an import does; a rebuild merges slides into a deck that has its own. */
+  private get wantsLayouts(): boolean {
+    return !this.rebuild && !this.only && !this.putBack;
+  }
+
+  /** The pictures only the layouts show (`SceneScan.layoutPictures`), spilled within what is left, and their sizes. */
+  private async spillLayouts(
+    deck: string,
+    scratch: string,
+    scan: SceneScan,
+    bytesLeft: number,
+  ): Promise<{ files: Map<string, string>; sizes: [string, PictureHeader][] }> {
+    const bytes = Math.min(PPTX_LIMITS.layoutPictureBytes, bytesLeft);
+    const none = { files: new Map<string, string>(), sizes: [] };
+    if (!scan.layoutPictures?.length || bytes <= 0) return none;
+    try {
+      const { files } = await spillDeckParts(
+        deck,
+        await mkdtemp(join(scratch, 'layouts-')),
+        scan.layoutPictures,
+        this.ctx.signal,
+        { parts: PPTX_LIMITS.layoutPictures, bytes },
+      );
+      const sizes: [string, PictureHeader][] = [];
+      for (const [part, path] of files) {
+        const px = await spilledSize(path);
+        if (px) sizes.push([part, px]);
+      }
+      return { files, sizes };
+    } catch {
+      this.checkCancelled();
+      return none; // the layouts are kept without these pictures
+    }
+  }
+
+  /**
+   * Step 2d: the layouts and themes of the slides' masters (`readLayouts`, one pool call of its own), kept in the import
+   * core until step 5. A call that fails, or a deck whose slides used up the pool time, is an import without them.
+   */
+  private async layouts(
+    parts: Map<string, Uint8Array>,
+    listed: readonly SlideRef[],
+    pictureSizes: [string, PictureHeader][],
+    converted: ReadonlyMap<number, Converted>,
+  ): Promise<void> {
+    const indexes = [...converted.keys()];
+    if (!indexes.length || this.poolMs > this.limits.importPoolMs) return;
+    const send = new Map([...parts].filter(([k]) => !NOTES_PART.test(k)));
+    for (const r of listed) send.set(r.part, r.hidden ? STUB_HIDDEN : STUB_SHOWN);
+    try {
+      const t0 = performance.now();
+      const r = await this.pool
+        .run(
+          'pptx-layouts',
+          {
+            parts: send,
+            pictureSizes,
+            range: indexes.reduce((a, i) => ({ from: Math.min(a.from, i), to: Math.max(a.to, i + 1) }), {
+              from: Number.POSITIVE_INFINITY,
+              to: 0,
+            }),
+            options: this.options,
+            numbered: numberedSlides([...converted].map(([index, c]) => ({ index, slide: c.s.slide }))),
+          },
+          { signal: this.ctx.signal },
+        )
+        .finally(() => {
+          this.poolMs += performance.now() - t0;
+        });
+      this.heapMb = Math.max(this.heapMb, r.heapMb);
+      if (!r.layouts) return;
+      for (const g of r.geomFiles ?? []) this.core.addGeomFile({ hash: g.hash, bytes: g.bytes });
+      this.takeLayouts(r.layouts);
+      this.ctx.log(`${r.layouts.layouts.length} layout(s) of ${r.layouts.themes.length} theme(s) read`);
+    } catch (e) {
+      this.checkCancelled();
+      this.ctx.log(
+        `the deck's layouts could not be read (${logSafe(errorMessage(e), 200)}): imported without them`,
+      );
+    }
+  }
+
+  /** The layouts read, for step 5: without what names a shape file the import's budget did not take. */
+  private takeLayouts(l: SceneLayouts): void {
+    const kept = placed(l, (m) => (m.bake ? this.bakeKeyOf(m.part, m.bake) : m.part));
+    this.core.layouts = keptLayouts(withoutLayoutFiles(kept, (ref) => this.core.geomFiles.has(ref)));
+  }
+
+  /** Step 3b for the layouts: their shape files stored, what names one that was not left out. */
+  private async storeLayoutGeoms(): Promise<void> {
+    const l = this.core.layouts;
+    const names = l && layoutFileRefs(l);
+    if (!l || !names?.length) return;
+    const r = await storeGeomFiles(this.deps.store, this.deps.lib, this.core.geomFiles, names, () => {});
+    const failed = new Set(r.failed);
+    if (failed.size) this.core.layouts = withoutLayoutFiles(l, (ref) => !failed.has(ref));
   }
 
   /** Step 3b: every clip the drafts keep stored and put in place of its placeholder (`ClipImport`). */
@@ -1730,21 +1865,52 @@ class NativeImport {
   /**
    * Step 4: every picture the kept slides use, prepared to its display need and stored once (`storePictures`,
    * item C: deduplicated through the media hash index, one decode budget per import, resume pairs in
-   * `done.media`); part → media id.
+   * `done.media`); part → media id. Those only the layouts show come after them, from what is left of the budget.
    */
   private async pictures(
     drafts: Draft[],
     spilled: Map<string, string>,
     sizes: Map<string, PictureHeader>,
   ): Promise<Map<string, string>> {
-    // The display need of each part: its widest use, over every batch (placeholders are per batch).
-    const needs = new Map<string, number>();
     const byBatch = new Map<Map<string, string>, Slide[]>();
     for (const d of drafts) {
       const list = byBatch.get(d.media) ?? [];
       list.push(d.slide);
       byBatch.set(d.media, list);
     }
+    const stored = await this.picturesOf(byBatch, spilled, sizes);
+    const laid = this.core.layouts;
+    if (!laid?.layouts.length) return stored;
+    // One that a slide shows too is used as it was prepared for the slide.
+    const more = new Map(
+      [...laid.media].filter(
+        ([, part]) => !stored.has(part) && spilled.has(this.bakes.get(part)?.part ?? part),
+      ),
+    );
+    if (!more.size) return stored;
+    const extra = await this.picturesOf(
+      new Map([[more, laid.layouts.map((l) => l.slide)]]),
+      spilled,
+      sizes,
+      true,
+    );
+    return new Map([...extra, ...stored]);
+  }
+
+  /** `quiet`: a layout without one of its pictures is no news of the import. */
+  private async picturesOf(
+    byBatch: ReadonlyMap<Map<string, string>, Slide[]>,
+    spilled: Map<string, string>,
+    sizes: Map<string, PictureHeader>,
+    quiet = false,
+  ): Promise<Map<string, string>> {
+    const say = (msg: string, warn: boolean) => {
+      if (quiet) this.ctx.log(`a layout's picture: ${logSafe(msg, 400)}`);
+      else if (warn) this.warn('picture', msg);
+      else this.log.add('info', msg);
+    };
+    // The display need of each part: its widest use, over every batch (placeholders are per batch).
+    const needs = new Map<string, number>();
     // A recoloured picture's need is measured with its source's size; a tile fills its box.
     const sizeOf = (key: string) => {
       const b = this.bakes.get(key);
@@ -1763,7 +1929,7 @@ class NativeImport {
         got = displayNeeds(slides, list, sizeOf);
       } catch (e) {
         // Without a measured need every picture is prepared for the widest output.
-        this.warn('picture', `picture sizes could not be measured (${logSafe(errorMessage(e))})`);
+        say(`picture sizes could not be measured (${logSafe(errorMessage(e))})`, true);
         got = new Map(list.map((m) => [m.part, DEFAULT_NEED_PX]));
       }
       for (const m of list) if (!got.has(m.part)) got.set(m.part, DEFAULT_NEED_PX);
@@ -1777,11 +1943,11 @@ class NativeImport {
       if (b && file) bakeItems.push({ key: part, part: b.part, file, bake: b.bake, need });
       else if (file) items.push({ part, file, need });
       else if (!this.done.media.some(([p]) => p === part))
-        this.warn('picture', `a picture is missing from the deck (${logSafe(b ? b.part : part)})`);
+        say(`a picture is missing from the deck (${logSafe(b ? b.part : part)})`, true);
     }
     // M6: recoloured pictures and tiled fills, baked; one that cannot be shows its source picture as it is.
     const budget = this.pictureBudget;
-    const baked = await this.storeBakes(bakeItems, budget);
+    const baked = await this.storeBakes(bakeItems, budget, say);
     for (const [key] of baked.failed) {
       const b = bakeItems.find((i) => i.key === key)!;
       const plain = items.find((i) => i.part === b.part);
@@ -1812,15 +1978,14 @@ class NativeImport {
         `${this.title} – ${baseName(logSafe(part.slice(part.lastIndexOf('/') + 1), 100))}`.slice(0, 200),
       tags: ['pptx'],
       log: (msg) => {
-        if (msg.startsWith('[warn] '))
-          this.warn('picture', `a picture could not be imported: ${msg.slice(7)}`);
-        else this.log.add('info', msg);
+        if (msg.startsWith('[warn] ')) say(`a picture could not be imported: ${msg.slice(7)}`, true);
+        else say(msg, false);
       },
       progress: (n, of) => this.ctx.progress(0.6 + (0.35 * n) / Math.max(1, of)),
     });
     if (this.ctx.signal.aborted) throw new Cancelled();
     for (const part of res.metafiles)
-      this.warn('picture', `${logSafe(part)} is a metafile under another name: not imported`);
+      say(`${logSafe(part)} is a metafile under another name: not imported`, true);
     this.save();
     this.ctx.log(
       `${res.media.size} of ${items.length} picture(s) stored (${res.prepared} prepared, ${res.reused} found already, ${res.resumed} resumed)`,
@@ -1970,7 +2135,11 @@ class NativeImport {
   }
 
   /** Step 4, baked pictures (M6, `bakes.ts`): each stored once, with resume pairs in `done.media`. */
-  private async storeBakes(items: BakeItem[], budget: PictureBudget) {
+  private async storeBakes(
+    items: BakeItem[],
+    budget: PictureBudget,
+    say: (msg: string, warn: boolean) => void,
+  ) {
     if (!items.length) return { media: new Map<string, string>(), failed: [] as [string, string][] };
     const res = await storeBakes(this.deps, this.pool, items, {
       dir: this.scratch,
@@ -1983,8 +2152,8 @@ class NativeImport {
         `${this.title} – ${baseName(logSafe(part.slice(part.lastIndexOf('/') + 1), 100))}`.slice(0, 200),
       tags: ['pptx'],
       log: (msg) => {
-        if (msg.startsWith('[warn] ')) this.warn('picture', logSafe(msg.slice(7), 400));
-        else this.log.add('info', msg);
+        if (msg.startsWith('[warn] ')) say(logSafe(msg.slice(7), 400), true);
+        else say(msg, false);
       },
       // Bakes run on the pool too: their time counts against the import's (§12: 15 minutes).
       poolTime: {

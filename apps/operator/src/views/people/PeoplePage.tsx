@@ -23,7 +23,7 @@ import {
 /** More people than this: a search field. */
 const MANY = 8;
 
-/** Who there is and what they may open (design/32 §4.1); admins only. */
+/** Who there is and what they may open (design/33 §4.1); admins only. */
 export function PeoplePage() {
   const me = useSession((s) => s.me?.person?.id);
   const [q, setQ] = useState('');

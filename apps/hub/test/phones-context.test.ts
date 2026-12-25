@@ -68,7 +68,7 @@ describe('contextMediaIds and affectsContext', () => {
     for (const [key, schema] of Object.entries(SETTINGS_SCHEMAS)) mediaIdPaths(schema, key, found);
     expect([...found].sort()).toEqual([...CONTEXT_MEDIA_FIELDS].sort());
     expect(Object.keys(SETTINGS_SCHEMAS).sort()).toEqual(
-      ['audio', 'general', 'keymap', 'looks', 'outputs', 'phones', 'surfaces'].sort(),
+      ['audio', 'general', 'keymap', 'looks', 'motion', 'outputs', 'phones', 'surfaces'].sort(),
     );
   });
 

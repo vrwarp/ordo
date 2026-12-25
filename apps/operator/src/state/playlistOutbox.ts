@@ -24,7 +24,7 @@ export type PlaylistOutboxEntry = {
   status: 'pending' | 'saving' | 'error';
   error?: string;
   /**
-   * The hub refused the save: these decks are new in the playlist and Booth does not have them (design/32 §4.4). It would
+   * The hub refused the save: these decks are new in the playlist and Booth does not have them (design/33 §4.4). It would
    * refuse it again, so nothing is sent until they are in Booth or out of the draft.
    */
   refused?: string[];
@@ -271,7 +271,7 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
           }
           if (r && !r.lost) return true;
           toast(
-            'The playlist was changed elsewhere. Reloaded the latest version; redo your last change.',
+            'Someone else changed this playlist. The latest version is loaded: make your last change again.',
             'warn',
             8000,
           );
@@ -390,7 +390,7 @@ export function restorePlaylistDraftFromJournal(
     draft,
     sent,
     status: 'error',
-    error: 'Unsaved from previous session',
+    error: 'Not saved in the last session',
   };
   usePlaylistOutbox.setState((s) => ({
     entries: { ...s.entries, [id]: entry },

@@ -1,5 +1,5 @@
 /**
- * What may not become a way around a private deck (design/32 §6): what a save names, bytes that are here already, copies,
+ * What may not become a way around a private deck (design/33 §6): what a save names, bytes that are here already, copies,
  * moves, links, uploads, imports and restores. The routes' answers to strangers are private.test.ts's.
  */
 import { cpSync } from 'node:fs';

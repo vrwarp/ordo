@@ -1,5 +1,5 @@
 /**
- * Going live and running a service on a hub with accounts (design/32 §4.4 and §6): decks that are not shared with Booth are
+ * Going live and running a service on a hub with accounts (design/33 §4.4 and §6): decks that are not shared with Booth are
  * left out and stay a secret, a running service keeps its copy whatever is unshared since, the files it draws reach the
  * outputs and Booth and nobody else by way of the live process, and someone without Booth learns little of it. In one
  * process and in two, with the copy sent by name (ORDO_LIVE_BYREF) and whole.
@@ -387,6 +387,6 @@ it('without accounts a playlist is taken as it is stored, and a deck that is gon
   const ben = await pinIn(hub, 'booth');
   const res = await ben.fetch('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
   expect(res.status).toBe(409);
-  expect((await refusal(res)).message).toMatch(/no longer exists/);
+  expect((await refusal(res)).message).toMatch(/was deleted from the library/);
   await hub.cleanup();
 });

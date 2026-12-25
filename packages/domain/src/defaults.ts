@@ -6,6 +6,7 @@ import type {
   Look,
   MidiMapping,
   Rgba,
+  MotionSettings,
   PhoneSettings,
   SurfaceSettings,
   TextStyle,
@@ -242,8 +243,11 @@ export const QUICKQ_STARTER_MIDI_PRESETS = [
   },
 ];
 
-/** Phones are not used during services until Settings → PINs says so (design/28 §9, owner question 5). */
+/** Phones are not used during services until Settings → PINs and phones says so (design/28 §9, owner question 5). */
 export const DEFAULT_PHONES: PhoneSettings = { enabled: false };
+
+/** Generated backgrounds are off until Settings → General says so (design/32); once on, they move. */
+export const DEFAULT_MOTION: MotionSettings = { enabled: false, moving: true };
 
 /**
  * Stored surface settings written before MIDI became opt-in (2026-11-09) have no `midiEnabled`: MIDI always

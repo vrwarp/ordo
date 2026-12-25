@@ -34,7 +34,7 @@ import {
   unseenSlides,
 } from '../src/views/editor/FindReplaceDialog.tsx';
 import { ObjectSlideOpsView, similarQuestion } from '../src/views/editor/ObjectSlideOps.tsx';
-import { HIDDEN_DIM, HideSlideToggle } from '../src/views/editor/SlidesPanel.tsx';
+import { HIDDEN_DIM } from '../src/views/editor/SlidesPanel.tsx';
 import {
   openPresentation,
   selectObject,
@@ -438,6 +438,16 @@ describe('slideBackground and the slides using it', () => {
   });
 });
 
+const MADE = {
+  v: 1,
+  field: 'haze',
+  colors: ['#000000', '#101010', '#202020'] as [string, string, string],
+  energy: 0.2,
+  sun: 0.5,
+  x: 0,
+  seed: 1,
+};
+
 describe('replaceBackground: backgroundMediaId (cover-fit, never distorted)', () => {
   /** A 16:9 deck whose slides share the presentation's background, one with its own copy of it. */
   const p = deck(
@@ -506,6 +516,11 @@ describe('replaceBackground: backgroundMediaId (cover-fit, never distorted)', ()
     const one = replaceBackground(q, 's2', { id: 'loop', kind: 'video' }, 'slide');
     expect(sl(one, 's2').backgroundMediaId).toBe('loop');
     expect(sl(one, 's1')).toBe(sl(q, 's1'));
+    // A generated background moves as a background only, so it takes the picture's place the same way (design/32).
+    const made = { id: 'made', width: 1920, height: 1080, kind: 'image' as const, generated: MADE };
+    const g = replaceBackground(q, 's2', made, 'slide');
+    expect(g).toEqual(replaceBackground(q, 's2', { ...made, kind: 'video' }, 'slide'));
+    expect(sl(g, 's2').backgroundMediaId).toBe('made');
   });
 
   it("replaceBackgroundOf: the Presentation panel's 'Replace on all slides'", () => {
@@ -1292,7 +1307,8 @@ describe('the background sections', () => {
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, count: 1 }),
     );
     expect(textOf(none)).toContain('No background picture');
-    expect(textOf(none)).toContain('All 1 slide without a background picture');
+    // One slide shows it: there is no scope to choose.
+    expect(none).not.toContain('type="radio"');
     const locked = html(createElement(BackgroundReplaceView, { ...props, readOnly: true }));
     expect(locked).toMatch(/<button type="button" class="small" disabled="">Replace…/);
     expect(locked).toMatch(/<fieldset[^>]*disabled=""/);
@@ -1331,17 +1347,6 @@ describe('the Object panel and slide list actions', () => {
     expect(textOf(both)).toContain('Use as background');
     expect(similarQuestion(12, 12)).toMatch(/^Apply to 12 boxes on 12 slides\?/);
     expect(similarQuestion(1, 1)).toMatch(/^Apply to 1 box on 1 slide\?/);
-  });
-
-  it("'Hidden' is a toggle button", () => {
-    const on = html(createElement(HideSlideToggle, { hidden: true, onToggle: noop }));
-    expect(on).toMatch(
-      /<button type="button" class="small ed-vis-pill is-hidden" aria-pressed="true"[^>]*>Hidden in service<\/button>/,
-    );
-    expect(on).toContain('Next skips this slide; a click in the slide grid shows it.');
-    const off = html(createElement(HideSlideToggle, { hidden: false, onToggle: noop }));
-    expect(off).toContain('aria-pressed="false"');
-    expect(off).toContain('Visible in service');
   });
 
   const ui = deck(

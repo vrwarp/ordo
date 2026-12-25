@@ -7,6 +7,7 @@
  * Pure TypeScript: no DOM, no zip, no fs, no runtime dependency. The input is the deck's parts by name
  * (`extractZip`'s `files`); media parts may be empty (spilled to disk), only their names are used.
  */
+import type { Slide } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
 import { XmlBoundError } from './xml.ts';
 import { type BudgetPlan, wholeAnchorKinds } from './budget.ts';
@@ -35,7 +36,21 @@ import { rasterRegistry } from './raster-emit.ts';
 import { applyUnclaimedForms, planRasters, type RasterMode } from './raster-plan.ts';
 import type { Background, DeckScene, Element, Frame, SectionInfo, SlideScene } from './ir.ts';
 import { clean, type Log, noteList } from './log.ts';
-import { openPackage, type PartSource } from './opc.ts';
+import {
+  type FileLayout,
+  type FileTheme,
+  fileTheme,
+  finishLayout,
+  layoutKey,
+  lostBoxes,
+  layoutName,
+  type LayoutPlans,
+  madeUpSlide,
+  paintPlaces,
+  planLayouts,
+  withMadeUp,
+} from './layouts.ts';
+import { openPackage, type Package, type PartSource } from './opc.ts';
 import { readSlideSounds } from './media.ts';
 import type { FaceMetrics, FaceSource } from './metrics.ts';
 import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
@@ -55,6 +70,7 @@ import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 export type { BlipReader, ColorCtx } from './color.ts';
 export type { SlideCtx, Source } from './context.ts';
 export type { DeckInfo, SlideRef } from './deck.ts';
+export type { FileLayout, FileTheme } from './layouts.ts';
 export type { EmitOptions, EmitResult, EmittedSlide, M9Field } from './emit.ts';
 export {
   ALL_M9_FIELDS,
@@ -408,13 +424,18 @@ interface SceneReader {
   notes: string[];
 }
 
-function openScene(src: PartSource, opts: ParseOptions): SceneReader {
+/** `made`: the package and slides to read in place of the deck's own (`convertLayouts`). */
+function openScene(
+  src: PartSource,
+  opts: ParseOptions,
+  made?: (pkg: Package, deck: DeckInfo) => { pkg: Package; refs: SlideRef[] },
+): SceneReader {
   const deckNotes = noteList();
   const log: Log = (msg) => {
     deckNotes.log(msg);
     opts.log?.(msg);
   };
-  const pkg = openPackage(src, log);
+  let pkg = openPackage(src, log);
   const deck = readDeck(pkg, opts.listMax !== undefined ? { listMax: opts.listMax } : {});
   const frame = frameOf(deck.size.cx, deck.size.cy);
   const pictureSize = pictureSizes(opts.pictureSize);
@@ -422,7 +443,8 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
   const fontFace = faceSources(opts.fontFace);
   const range = opts.range;
   const rasterMode: RasterMode = opts.rasters ?? 'off';
-  const refs = range ? deck.slides.filter((r) => r.index >= range.from && r.index < range.to) : deck.slides;
+  let refs = range ? deck.slides.filter((r) => r.index >= range.from && r.index < range.to) : deck.slides;
+  if (made) ({ pkg, refs } = made(pkg, { ...deck, slides: refs }));
   const readSlide = (ref: SlideRef): SlideScene => {
     const t0 = performance.now();
     const { notes, log: slideLog } = noteList();
@@ -572,7 +594,11 @@ export interface ConvertResult extends EmitResult {
  * of 150 slides within the pool's heap); the result is what `emitSlides(parseDeck(src, opts), opts)` gives.
  */
 export function convertDeck(src: PartSource, opts: ConvertOptions = {}): ConvertResult {
-  const r = openScene(src, opts);
+  return convertRefs(openScene(src, opts), opts);
+}
+
+/** The slides `r.refs` read and emitted one by one; `until` stops before a slide (`convertLayouts`' time). */
+function convertRefs(r: SceneReader, opts: ConvertOptions, until?: () => boolean): ConvertResult {
   // Ids numbered across the slides of the call, as `emitDeck` numbers them over a whole scene.
   let n = 0;
   const newId = opts.newId ?? (() => `pptx-${++n}`);
@@ -643,6 +669,7 @@ export function convertDeck(src: PartSource, opts: ConvertOptions = {}): Convert
   const sheets = new Map<string, EmitResult['sheets'][number]>();
   const slides: EmittedSlide[] = [];
   for (const ref of r.refs) {
+    if (until?.()) break;
     const scene: DeckScene = { frame: r.frame, slides: [r.readSlide(ref)], sections: [], notes: [] };
     const one = emitDeck(scene, {
       ...opts,
@@ -675,5 +702,117 @@ export function convertDeck(src: PartSource, opts: ConvertOptions = {}): Convert
     frame: r.frame,
     sections: r.deck.sections,
     listed: r.deck.slides,
+  };
+}
+
+export interface LayoutOptions extends ConvertOptions {
+  /** The slides (`SlideRef.index`) that show their number: the layouts of their masters keep a number box. */
+  numbered?: Iterable<number>;
+  /** Time after which no further layout is read (ms, default 10,000): the ones read are kept. */
+  maxMs?: number;
+}
+
+/** The layouts and themes of a deck (`convertLayouts`), its placeholder ids numbered apart from the slides'. */
+export interface FileLayouts extends Pick<EmitResult, 'media' | 'geoms' | 'decors'> {
+  themes: FileTheme[];
+  /** Each master's in the file's order; a layout that could not be read or repeats another is left out. */
+  layouts: FileLayout[];
+  /** The theme of each slide of the range: [`SlideRef.index`, its place in `themes`]. */
+  slides: [number, number][];
+}
+
+/**
+ * The layouts of every master a slide of `range` uses, as slides with empty boxes, and the masters' themes (`layouts.ts`,
+ * design/31 §4.7). Read apart from the slides, after them: it changes nothing `convertDeck` gives. Throws only when the
+ * deck cannot be opened.
+ */
+export function convertLayouts(src: PartSource, opts: LayoutOptions = {}): FileLayouts {
+  const {
+    range,
+    numbered,
+    maxMs = 10_000,
+    rasters: _r,
+    wholeSlides: _w,
+    wholeAnchored: _wa,
+    onBudget: _b,
+    mediaKind: _m,
+    ...rest
+  } = opts;
+  // Nothing draws a layout but ordo: no art is planned for LibreOffice, no picture for the hub's browser.
+  const own: ConvertOptions = { ...rest, ...(range ? { range } : {}), libreoffice: false, sheets: false };
+  const t0 = performance.now();
+  let plan: LayoutPlans | undefined;
+  let file: Package | undefined;
+  const numbers = new Set<string>();
+  const reader = openScene(src, own, (pkg, deck) => {
+    file = pkg;
+    plan = planLayouts(pkg, deck.slides);
+    const of = new Map(plan.slides);
+    for (const i of numbered ?? []) {
+      const at = of.get(i);
+      if (at !== undefined) numbers.add(plan.masters[at]!);
+    }
+    return { pkg: withMadeUp(pkg, plan.plans, numbers), refs: plan.plans.map((p) => p.ref) };
+  });
+  const { masters, plans, slides } = plan!;
+  const out = convertRefs(reader, own, () => performance.now() - t0 > maxMs);
+  const xml = (part: string | undefined) => {
+    try {
+      return part === undefined ? undefined : file!.xml(part);
+    } catch {
+      return undefined; // its names are the fallbacks
+    }
+  };
+  const groups = masters.map((master, at) => {
+    const seen = new Map<string, { used: number }>();
+    const layouts: { name: string; used: number; slide: Slide }[] = [];
+    out.slides.forEach((s, i) => {
+      const p = plans[i]!;
+      if (p.master !== master || s.classification.class === 'picture') return;
+      const root = xml(p.layout);
+      if (!root) return;
+      const { kinds } = madeUpSlide(root, numbers.has(master));
+      // More art than a slide holds: without its boxes there is nothing to fill in.
+      if (s.missing?.includes('element') && lostBoxes(s.slide, kinds)) return;
+      const slide = finishLayout(s.slide, kinds);
+      const key = layoutKey(slide);
+      const had = seen.get(key);
+      if (had) {
+        had.used += p.used;
+        return;
+      }
+      const l = { name: layoutName(root, layouts.length + 1), used: p.used, slide };
+      seen.set(key, l);
+      layouts.push(l);
+    });
+    const theme = fileTheme(
+      xml(master),
+      xml(file!.relOfType(master, 'theme')?.target),
+      layouts.map((l) => l.slide),
+      at + 1,
+    );
+    return { theme, layouts, key: JSON.stringify([theme, [...seen.keys()]]) };
+  });
+  // A master copied into the file twice is one theme.
+  const themes: FileTheme[] = [];
+  const layouts: FileLayout[] = [];
+  const first = new Map<string, number>();
+  const placed = groups.map((g) => {
+    let at = first.get(g.key);
+    if (at === undefined) {
+      at = themes.push(g.theme) - 1;
+      first.set(g.key, at);
+      for (const l of g.layouts)
+        layouts.push({ ...l, theme: at, slide: paintPlaces(l.slide, g.theme.look.body) });
+    }
+    return at;
+  });
+  return {
+    themes,
+    layouts,
+    slides: slides.map(([i, m]) => [i, placed[m]!]),
+    media: out.media,
+    geoms: out.geoms,
+    decors: out.decors,
   };
 }

@@ -20,7 +20,7 @@ The live events of pre-rendered slides (`prerender.add`, `prerender.use`) are de
 | `rtc.signal`     | operator, output | `{ to: outputId                                          | 'operator', sdp?, ice? }`                                                                                                                                      | Program-view signalling |
 | `surface.event`  | operator         | `{ device, control, value }`                             | Optional telemetry of surface presses                                                                                                                          |
 
-`hello`'s `view: 'lectern'` marks a Pulpit Lectern on the stage output's link (design/16 "Pulpit Lectern"): the hub
+`hello`'s `view: 'lectern'` marks a lectern on the stage output's link (design/16 "Lectern"): the hub
 then neither lets it replace the output's own window nor replaces it with one.
 
 ### Per-message caps (design/28 P0)
@@ -42,7 +42,7 @@ stripped `library.delta` an edit socket gets; never `live.state`, `live.delta`, 
 | `live.state`     | `{ seq, state: LiveState }`                     | Full state; sent on connect, resync, overflow                                                                                             |
 | `live.delta`     | `{ seq, fromSeq, event: LiveEvent, at: hubMs }` | One applied event. Clients apply via the shared reducer; a gap in `fromSeq` triggers `live.resync`                                        |
 | `live.ack`       | `{ id, seq                                      | rejected: reason }`                                                                                                                       | Reply to the operator's `live.event`                                                                                                                                |
-| `library.delta`  | `{ seq, changes: [{ kind, id, rev, entity       | deleted }] }`                                                                                                                             | Library changes for cache maintenance. With accounts each session hears only of what it may see, with `access`; what it just lost comes as `deleted` (design/32 §6) |
+| `library.delta`  | `{ seq, changes: [{ kind, id, rev, entity       | deleted }] }`                                                                                                                             | Library changes for cache maintenance. With accounts each session hears only of what it may see, with `access`; what it just lost comes as `deleted` (design/33 §6) |
 | `cache.manifest` | `ManifestRef`                                   | New live manifest                                                                                                                         |
 | `health.summary` | `{ outputs: Record<Id, OutputHealth>, hub? }`   | To the operator, once per second; `hub.unsaved.since` while the hub cannot save the live state (ADR 0019), sent at once when that changes |
 | `rtc.signal`     | as above                                        | Relayed                                                                                                                                   |
@@ -53,25 +53,40 @@ stripped `library.delta` an edit socket gets; never `live.state`, `live.delta`, 
 
 ```ts
 type LiveEvent =
-  | { k: 'goLive'; playlistId: Id; resolved: ResolvedPlaylist; manifest: ManifestRef }
-  | { k: 'endService' }
-  | { k: 'select'; cueIndex: number } // arms
-  | { k: 'go'; cueIndex: number; at: number } // at = hub ms, ~2 frames ahead
-  | { k: 'next' }
-  | { k: 'prev' }
-  | { k: 'nextItem' }
-  | { k: 'prevItem' }
-  | { k: 'clear'; layer: 'slide' | 'lowerThird' | 'props' | 'media' | 'background' | 'all'; at: number }
-  | { k: 'logo'; at: number }
-  | { k: 'lowerThird'; text?: string; presentationId?: Id; at: number }
-  | { k: 'media.play' | 'media.pause' | 'media.restart'; at: number }
-  | { k: 'media.ended'; cueIndex: number } // from the audio master output
-  | { k: 'timer.start' | 'timer.stop' | 'timer.reset'; timerId: Id; at: number }
-  | { k: 'message.send'; id: Id; text: string; ttlMs?: number }
-  | { k: 'message.dismiss'; id: Id }
-  | { k: 'output.register'; output: Output }
-  | { k: 'output.health'; outputId: Id; health: OutputHealth }
-  | { k: 'output.armed'; outputId: Id; cueIndex: number; ok: boolean; error?: string };
+  | {
+      k: "goLive";
+      playlistId: Id;
+      resolved: ResolvedPlaylist;
+      manifest: ManifestRef;
+    }
+  | { k: "endService" }
+  | { k: "select"; cueIndex: number } // arms
+  | { k: "go"; cueIndex: number; at: number } // at = hub ms, ~2 frames ahead
+  | { k: "next" }
+  | { k: "prev" }
+  | { k: "nextItem" }
+  | { k: "prevItem" }
+  | {
+      k: "clear";
+      layer: "slide" | "lowerThird" | "props" | "media" | "background" | "all";
+      at: number;
+    }
+  | { k: "logo"; at: number }
+  | { k: "lowerThird"; text?: string; presentationId?: Id; at: number }
+  | { k: "media.play" | "media.pause" | "media.restart"; at: number }
+  | { k: "media.ended"; cueIndex: number } // from the audio master output
+  | { k: "timer.start" | "timer.stop" | "timer.reset"; timerId: Id; at: number }
+  | { k: "message.send"; id: Id; text: string; ttlMs?: number }
+  | { k: "message.dismiss"; id: Id }
+  | { k: "output.register"; output: Output }
+  | { k: "output.health"; outputId: Id; health: OutputHealth }
+  | {
+      k: "output.armed";
+      outputId: Id;
+      cueIndex: number;
+      ok: boolean;
+      error?: string;
+    };
 ```
 
 `next` and `prev` are resolved by the reducer into `select` plus `go` using the state's

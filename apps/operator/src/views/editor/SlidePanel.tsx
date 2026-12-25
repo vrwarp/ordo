@@ -9,14 +9,17 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { SlideBackgroundSection } from './BackgroundReplace.tsx';
 import { change, replaceBase, save, useEditor } from './editorStore.ts';
 import { SlideSoundPanel } from './MediaPanels.tsx';
+import { NoteLinks } from '../../components/NoteText.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import {
   MidiTriggerPicker,
   shouldShowMidiUi,
   slideMidiTrigger,
 } from '../../components/MidiTriggerPicker.tsx';
-import { applyNoteFormatting, handleSpeakerNoteKeyDown } from './noteEditing.ts';
-import { resetSlideToTheme, themeOf, updateSlide } from './ops.ts';
+import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
+import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
+import { resetSlideToTheme, updateSlide } from './ops.ts';
+import { themeNow } from './slideActions.ts';
 import { canSplitReveal, revealInfo, translationChoices } from './ops/song.ts';
 import { showAllLinesAction, splitRevealAction, translationAction } from './songActions.ts';
 import { PptxSlideCard } from './PptxSlideCard.tsx';
@@ -61,31 +64,29 @@ export async function makeSlideEditable(
 
 /**
  * Slide-level properties: lyric box, background override, the slide's own sound, loop duration, notes, theme
- * overrides, import.
+ * overrides, import. `notes`: false where the Speaker Notes dock under the canvas has the same field.
  */
 export function SlidePanel({
   slide,
   p,
   readOnly,
+  notes = true,
   songTools = SONG_TOOLS_ON,
 }: {
   slide: Slide;
   p: Presentation;
   readOnly: boolean;
+  notes?: boolean;
   /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
   songTools?: boolean;
 }) {
   const { decks } = useAppMode();
-  const themes = useLibrary((s) => s.data.themes);
   const media = useLibrary((s) => s.data.media);
   const dirty = useEditor((s) => s.dirty);
   const [busy, setBusy] = useState(false);
   const [editingStrapFor, setEditingStrapFor] = useState<string | null>(null);
-  const notesRef = useRef<HTMLTextAreaElement>(null);
   const set = (fn: (s: Slide) => Slide, key?: string) =>
     !readOnly && change((q) => updateSlide(q, slide.id, fn), key);
-  const setNotes = (notes: string, discrete = false) =>
-    set((s) => ({ ...s, notes: notes || undefined }), discrete ? undefined : `notes:${slide.id}`);
   const texts = slide.objects.filter((o) => o.type === 'text');
   const defaultStrap = slide.scripture
     ? `${slide.scripture.ref.book} ${slide.scripture.ref.chapter}:${slide.scripture.ref.verseFrom}${slide.scripture.ref.verseTo ? `-${slide.scripture.ref.verseTo}` : ''}\n${slide.scripture.text}`
@@ -98,11 +99,10 @@ export function SlidePanel({
   const makeEditable = () => makeSlideEditable(slide, p, dirty, setBusy);
   return (
     <div className="col" style={{ gap: 10 }}>
-      <b>Slide</b>
       <SlideLabelField slide={slide} />
       {p.kind === 'song' && texts.length > 1 && (
-        <label className="field">
-          <span>Lyric box (read by lower-third and stage looks)</span>
+        <label className="field" title="The words the Stage screen and lower-third looks show">
+          <span>Box with the lyrics</span>
           <select
             value={slide.lyricObjectId ?? ''}
             disabled={readOnly}
@@ -120,40 +120,25 @@ export function SlidePanel({
       {songTools && <SongSlideTools slide={slide} readOnly={readOnly} />}
       {p.kind === 'slides' && !decks && (
         <div className="card col small" style={{ gap: 6, padding: 8 }}>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <label className="check" style={{ fontWeight: 600 }}>
-              <input
-                type="checkbox"
-                checked={strapShown}
-                disabled={readOnly}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  setEditingStrapFor(on ? slide.id : null);
-                  set((s) => ({
-                    ...s,
-                    bottomThirdText: on ? (s.bottomThirdText ? s.bottomThirdText : defaultStrap) : '',
-                  }));
-                }}
-              />
-              Show on Bottom-Third Stream
-            </label>
-            {slide.bottomThirdText !== undefined && !readOnly && (
-              <button
-                type="button"
-                className="small ghost"
-                onClick={() => {
-                  setEditingStrapFor(null);
-                  set((s) => ({ ...s, bottomThirdText: undefined }));
-                }}
-                title="Use slide text automatically"
-              >
-                Auto
-              </button>
-            )}
-          </div>
+          <label className="check" style={{ fontWeight: 600 }}>
+            <input
+              type="checkbox"
+              checked={strapShown}
+              disabled={readOnly}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setEditingStrapFor(on ? slide.id : null);
+                set((s) => ({
+                  ...s,
+                  bottomThirdText: on ? (s.bottomThirdText ? s.bottomThirdText : defaultStrap) : '',
+                }));
+              }}
+            />
+            Show on the Bottom-third stream
+          </label>
           {strapShown ? (
             <TextField
-              label="Bottom-third text (1–2 lines on livestream/lobby)"
+              label="Bottom-third text (1 or 2 lines)"
               multiline
               rows={2}
               value={slide.bottomThirdText ?? defaultStrap}
@@ -164,8 +149,25 @@ export function SlidePanel({
               }}
             />
           ) : (
-            <span className="muted">Suppressed on livestream &amp; lobby lower-third screens.</span>
+            <span className="muted">Not shown on the Bottom-third stream or on a lower-third look.</span>
           )}
+          <button
+            type="button"
+            className="small ghost"
+            style={{ alignSelf: 'flex-start' }}
+            disabled={readOnly || slide.bottomThirdText === undefined}
+            onClick={() => {
+              setEditingStrapFor(null);
+              set((s) => ({ ...s, bottomThirdText: undefined }));
+            }}
+            title={
+              slide.bottomThirdText === undefined
+                ? "It shows the slide's own words"
+                : "Show the slide's own words again"
+            }
+          >
+            Use the slide's words
+          </button>
         </div>
       )}
       <SlideBackgroundSection slide={slide} p={p} readOnly={readOnly} />
@@ -176,12 +178,12 @@ export function SlidePanel({
         if (decks || !shouldShowMidiUi(surfaces, Boolean(trigger))) return null;
         return (
           <div className="card col small" style={{ gap: 6 }}>
-            <b>Lighting / MIDI on this slide</b>
+            <b>Lighting</b>
             <MidiTriggerPicker
               value={trigger}
               disabled={readOnly}
               onChange={(midi) => set((s) => ({ ...s, midi, midiCues: undefined }))}
-              hint="Fires when landing on this specific slide."
+              hint="Fires when this slide is shown."
             />
           </div>
         );
@@ -197,90 +199,29 @@ export function SlidePanel({
           onChange={(v) => set((s) => ({ ...s, durationMs: Math.round(v * 1000) }))}
         />
       )}
-      {(slide.hidden || slide.pptx) && (
-        <label className="check" data-hidden-toggle>
-          <input
-            type="checkbox"
-            checked={!!slide.hidden}
-            disabled={readOnly}
-            onChange={(e) => set((s) => ({ ...s, hidden: e.target.checked || undefined }))}
-          />
-          {decks
-            ? 'Hidden: not shown when you present'
-            : 'Hidden: Next skips it, a click in the slide grid shows it (as in PowerPoint)'}
-        </label>
-      )}
-      <div className="col" style={{ gap: 4 }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <span className="small" style={{ color: 'var(--fg2)' }}>
-            Speaker Notes
-          </span>
-          {!readOnly && (
-            <div className="row" style={{ gap: 2 }}>
-              <button
-                type="button"
-                className="small ghost"
-                style={{ padding: '1px 6px', fontSize: 11 }}
-                title="Toggle **highlight** (Cmd/Ctrl+B)"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() =>
-                  applyNoteFormatting(notesRef.current, slide.notes ?? '', 'highlight', setNotes)
-                }
-              >
-                ★ Highlight
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                style={{ padding: '1px 6px', fontSize: 11 }}
-                title="Toggle bullet on current line"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyNoteFormatting(notesRef.current, slide.notes ?? '', 'bullet', setNotes)}
-              >
-                • Bullet
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                style={{ padding: '1px 6px', fontSize: 11 }}
-                title="Toggle [cue] badge"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyNoteFormatting(notesRef.current, slide.notes ?? '', 'cue', setNotes)}
-              >
-                [Cue]
-              </button>
-            </div>
-          )}
-        </div>
-        <label className="field">
-          <span>Notes</span>
-          <textarea
-            ref={notesRef}
-            rows={4}
-            value={slide.notes ?? ''}
-            disabled={readOnly}
-            onKeyDown={(e) =>
-              handleSpeakerNoteKeyDown(e, {
-                el: notesRef.current,
-                notes: slide.notes ?? '',
-                readOnly,
-                commit: setNotes,
-              })
-            }
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </label>
-      </div>
-      {p.kind === 'song' && slide.overrides && slide.overrides.length > 0 && (
+      <label
+        className="check"
+        title={decks ? undefined : 'Next skips a hidden slide; a click in the slide grid still shows it'}
+        data-hidden-toggle
+      >
+        <input
+          type="checkbox"
+          checked={!!slide.hidden}
+          disabled={readOnly}
+          onChange={(e) => set((s) => ({ ...s, hidden: e.target.checked || undefined }))}
+        />
+        Hide slide
+        <span className="muted small">{decks ? 'Not shown when you present' : 'Next skips it'}</span>
+      </label>
+      {notes && <SlideNotesField slide={slide} readOnly={readOnly} />}
+      {slide.overrides && slide.overrides.length > 0 && (
         <div className="col">
-          <span className="override-mark">
-            ● This slide overrides the theme: {slide.overrides.join(', ')}
-          </span>
+          <span className="override-mark">This slide's text has a look or a place of its own.</span>
           <button
             type="button"
             className="small"
             disabled={readOnly}
-            onClick={() => set((s) => resetSlideToTheme(s, themeOf(p, themes)))}
+            onClick={() => set((s) => resetSlideToTheme(s, themeNow(p)))}
           >
             Reset to theme
           </button>
@@ -289,10 +230,7 @@ export function SlidePanel({
       <PptxSlideCard slide={slide} p={p} readOnly={readOnly} />
       {slide.imported && (
         <div className="card col small">
-          <span>
-            Imported page {slide.imported.page}
-            {slide.imported.textBoxes?.length ? ` · ${slide.imported.textBoxes.length} text runs found` : ''}
-          </span>
+          <span>Page {slide.imported.page}, imported as a picture</span>
           {slide.imported.textBoxes?.length ? (
             <button
               type="button"
@@ -303,7 +241,7 @@ export function SlidePanel({
               Make editable
             </button>
           ) : (
-            <span className="muted">No extractable text (PDF pages stay images).</span>
+            <span className="muted">This page has no text to edit.</span>
           )}
           {slide.objects.length > 0 && (
             <button
@@ -312,11 +250,55 @@ export function SlidePanel({
               disabled={readOnly}
               onClick={() => set((s) => ({ ...s, imported: undefined }))}
             >
-              Remove the original page image
+              Remove the page picture
             </button>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The slide's speaker notes with their emphasis buttons, where there is no Speaker Notes dock (touch). */
+function SlideNotesField({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
+  const { decks } = useAppMode();
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const setNotes = (notes: string, discrete = false) => {
+    if (!readOnly) setSlideNotes(slide.id, notes, discrete);
+  };
+  return (
+    <div className="col" style={{ gap: 4 }}>
+      <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <span className="small" style={{ color: 'var(--fg2)' }}>
+          Speaker notes
+        </span>
+        <NoteFormatButtons
+          field={notesRef}
+          slideId={slide.id}
+          notes={slide.notes ?? ''}
+          disabled={readOnly}
+        />
+      </div>
+      <div className="field">
+        <textarea
+          aria-label="Speaker notes"
+          ref={notesRef}
+          rows={4}
+          value={slide.notes ?? ''}
+          disabled={readOnly}
+          onKeyDown={(e) =>
+            handleSpeakerNoteKeyDown(e, {
+              el: notesRef.current,
+              notes: slide.notes ?? '',
+              readOnly,
+              links: decks,
+              commit: setNotes,
+            })
+          }
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </div>
+      {decks && <NoteLinks notes={slide.notes ?? ''} />}
     </div>
   );
 }
@@ -364,8 +346,11 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
         )
       )}
       {choices.length > 0 && (
-        <label className="field">
-          <span>Translation box (shown with the lyric on lower-third and stream looks)</span>
+        <label
+          className="field"
+          title="Shown with the lyric on the Bottom-third stream and lower-third looks"
+        >
+          <span>Translation box</span>
           <select
             value={marked?.id ?? ''}
             disabled={readOnly}

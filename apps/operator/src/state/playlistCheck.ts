@@ -10,7 +10,7 @@ import { useOwnDecks } from './ownDecks.ts';
 import { usePlaylistOutbox } from './playlistOutbox.ts';
 
 /**
- * Why a playlist's decks are not in Booth (design/32 §4.4). The page knows by itself that a deck is missing: it is not in
+ * Why a playlist's decks are not in Booth (design/33 §4.4). The page knows by itself that a deck is missing: it is not in
  * its library. Only the hub knows whether the deck was taken out of Booth or deleted, and whether it belongs to whoever is
  * signed in. It is asked when a deck goes missing, not at every change, and never on a hub without accounts.
  */

@@ -1,5 +1,5 @@
 /**
- * Whom decks and folders are shared with, whose they are, and what a move changes (design/32 §4.2-§4.4), for the Share
+ * Whom decks and folders are shared with, whose they are, and what a move changes (design/33 §4.2-§4.4), for the Share
  * window. The rule and the records are access.ts's; this puts names to them and says no in plain words.
  */
 import type {
@@ -17,7 +17,7 @@ import { type Grants, levelOf, mayDecks, type Viewer } from './access.ts';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
 import type { Principal } from './auth.ts';
 import { writeTx } from './db.ts';
-import { badRequest, HttpError, notFound } from './errors.ts';
+import { badRequest, gone, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { playlistPresentationIds } from './liveview.ts';
 
@@ -206,7 +206,7 @@ export class Shares {
     const { access } = this.lib;
     const { viewer: v } = by;
     const admin = v.kind === 'person' && v.admin;
-    if (!this.exists(kind, id)) throw notFound(`${kind} ${id} not found`);
+    if (!this.exists(kind, id)) throw gone(kind);
     if (!admin && access.mayShare(v, kind, id) !== 'share') this.refuse(v, kind, id, 'give');
     const was = access.ownerOf(kind, id);
     if (was === (to ?? undefined)) return this.read(v, kind, id);

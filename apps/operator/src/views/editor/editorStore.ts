@@ -41,7 +41,6 @@ export type EditorUiState = {
   tab: 'object' | 'slide' | 'presentation';
   drawerOpen: boolean;
   stageLens: 'canvas' | string;
-  keepLoop: boolean;
   songMode: 'reflow' | 'canvas' | null;
   deckMode: 'canvas' | 'notes';
   notesDockOpen: boolean | null;
@@ -52,7 +51,6 @@ export const DEFAULT_EDITOR_UI: EditorUiState = {
   tab: 'slide',
   drawerOpen: false,
   stageLens: 'canvas',
-  keepLoop: false,
   songMode: null,
   deckMode: 'canvas',
   notesDockOpen: null,
@@ -121,7 +119,7 @@ export type EditorState = {
    * slide (undo, delete), when the editor is left and when a presentation is opened (`openChartGrid`).
    */
   chartGrid?: { readonly slideId: string; readonly id: string };
-  /** By deck: what the hub said about whether it may be changed, ahead of the library (design/32 §4.2). */
+  /** By deck: what the hub said about whether it may be changed, ahead of the library (design/33 §4.2). */
   refused: Readonly<Record<string, Refused>>;
   /** The draft the hub would not save because it names something that is not this person's to use. */
   notYours?: Presentation;
@@ -265,7 +263,6 @@ function fromUiPersist(p?: EditorUiPersist): EditorUiState {
     tab: p?.tab ?? DEFAULT_EDITOR_UI.tab,
     drawerOpen: p?.drawerOpen ?? DEFAULT_EDITOR_UI.drawerOpen,
     stageLens: p?.stageLens ?? DEFAULT_EDITOR_UI.stageLens,
-    keepLoop: false,
     songMode: p?.songMode ?? DEFAULT_EDITOR_UI.songMode,
     deckMode: p?.deckMode ?? DEFAULT_EDITOR_UI.deckMode,
     notesDockOpen: p?.notesDockOpen ?? DEFAULT_EDITOR_UI.notesDockOpen,
@@ -382,6 +379,19 @@ export function setEditorUi(
       if (sess.dirty) syncRegistryForSession(sess, cur.id);
     }
   }
+}
+
+/**
+ * The side panel after the selection changed: Object while something is selected, then back to the panel the user had
+ * open, which the caller keeps as `back` in between. A panel picked by hand while something is selected stays.
+ */
+export function panelForSelection(
+  tab: EditorUiState['tab'],
+  back: EditorUiState['tab'] | undefined,
+  selected: boolean,
+): { tab: EditorUiState['tab']; back?: EditorUiState['tab'] } {
+  if (selected) return tab === 'object' ? { tab, back } : { tab: 'object', back: tab };
+  return { tab: tab === 'object' && back ? back : tab };
 }
 
 export function setTextRange(range: { start: number; end: number; caret?: number }): void {

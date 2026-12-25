@@ -50,7 +50,7 @@ export class StageHost {
   readonly token: string;
   readonly testMode: boolean;
   /**
-   * Opened as a Pulpit Lectern (`?view=lectern` when the page loaded): the link's hello says so (protocol
+   * Opened as a lectern (`?view=lectern` when the page loaded): the link's hello says so (protocol
    * `Hello.view`). The window keeps this for its life: the in-page switch between the Stage Display and the
    * lectern changes what is drawn, not which window of the output this is (a reload takes the URL's view).
    */
@@ -213,7 +213,7 @@ export class StageHost {
         clock.offset = m.view.clockOffset;
         clock.fallback = m.view.clockFallback;
         this.update({ view: m.view, linkDown: false });
-        if (m.view.title) document.title = `ordo — ${m.view.title}`;
+        if (m.view.title) document.title = `ordo · ${m.view.title}`;
         return;
       }
       case 'font':

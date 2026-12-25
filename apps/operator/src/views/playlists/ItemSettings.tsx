@@ -14,7 +14,7 @@ import {
   type TimerSpec,
 } from '@ordo/domain';
 import { effectiveCountdownPreset, propsModel, rasterProps } from '@ordo/renderer';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import {
   Check,
@@ -33,23 +33,16 @@ import {
 } from '../../components/MidiTriggerPicker.tsx';
 import { authoringArrangement } from '../../lib/arrangement.ts';
 import { deckLink, isShared } from '../../lib/access.ts';
+import { COUNTDOWN_CORNERS, COUNTDOWN_PRESETS, isTimeOfDay } from '../../lib/countdownStyle.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { ACTIONS } from './AddItemsPanel.tsx';
+import { withArrangement } from './itemActions.ts';
 
-const COUNTDOWN_PRESETS: readonly { id: CountdownPreset; label: string }[] = [
-  { id: 'cornerCircle', label: 'Corner Circle' },
-  { id: 'cornerPill', label: 'Corner Pill' },
-  { id: 'centerHero', label: 'Center Hero' },
-];
-
-const COUNTDOWN_CORNERS: readonly { id: CountdownCorner; label: string }[] = [
-  { id: 'topLeft', label: 'Top Left' },
-  { id: 'topRight', label: 'Top Right' },
-  { id: 'bottomLeft', label: 'Bottom Left' },
-  { id: 'bottomRight', label: 'Bottom Right' },
-];
+/** The Select's value while the item has its own order of sections, which no arrangement is. */
+const CUSTOM_ORDER = '__custom';
+const AS_THE_LOOK = { value: '', label: 'Same as the look' } as const;
 
 const PREVIEW_NOW = Date.UTC(2026, 10, 1, 9, 55, 0);
 
@@ -75,7 +68,7 @@ function TimerPreviewCanvas({ timer, baseLook }: { timer: TimerSpec; baseLook: L
     ctx.font = '600 13px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Welcome Slide Content', c.width / 2, c.height / 2);
+    ctx.fillText('The slide behind it', c.width / 2, c.height / 2);
     ctx.restore();
 
     const spec: TimerSpec =
@@ -121,7 +114,7 @@ function TimerPreviewCanvas({ timer, baseLook }: { timer: TimerSpec; baseLook: L
       width={320}
       height={180}
       style={{
-        width: 240,
+        width: 200,
         maxWidth: '100%',
         aspectRatio: '16 / 9',
         borderRadius: 3,
@@ -150,6 +143,19 @@ export function ItemSettings(props: {
 
   if (it.kind === 'header')
     return <HeaderSettings item={it} disabled={props.disabled} onChange={props.onChange} />;
+  const lighting = (hint: string, before?: ReactNode, after?: ReactNode) => (
+    <PropertyRow label="Lighting" hint={hint} align="start">
+      <div className="col" style={{ gap: 5, flex: 1, minWidth: 0 }}>
+        {before}
+        <MidiTriggerPicker
+          value={it.kind === 'action' ? undefined : it.midi}
+          disabled={props.disabled}
+          onChange={(midi) => it.kind !== 'action' && props.onChange({ ...it, midi })}
+        />
+        {after}
+      </div>
+    </PropertyRow>
+  );
 
   if (it.kind === 'presentation') {
     const p = lib.presentations.find((x) => x.id === it.presentationId);
@@ -171,7 +177,8 @@ export function ItemSettings(props: {
     const effBg = effBgId ? lib.media.find((m) => m.id === effBgId) : undefined;
     const bgBadge = effBg?.midi ? midiTriggerBadge(effBg.midi, lib.settings.surfaces.midiPresets) : null;
     const inner = countPresentationMidi(p);
-    const hasAnyMidi = Boolean(it.midi || bgBadge || inner.sections > 0 || inner.slides > 0);
+    const innerCues = inner.sections + inner.slides;
+    const hasAnyMidi = Boolean(it.midi || bgBadge || innerCues > 0);
     const audioFiles = lib.media.filter((m) => m.kind === 'audio' && isShared(lib, m.id));
     // A deck Booth may use and not change: its arrangements are its owner's.
     const viewOnly = deckLink(lib, p.id) === 'view';
@@ -179,60 +186,36 @@ export function ItemSettings(props: {
     return (
       <div className="col" style={{ gap: 0 }}>
         <div className="prop-section">
-          <div className="prop-section-title">
-            <span>Playback &amp; Visuals</span>
-            {it.sections && (
-              <span className="tag amber" style={{ textTransform: 'none' }}>
-                Custom ({it.sections.length})
-              </span>
-            )}
-          </div>
           <PropertyRow label="Arrangement">
             <Select
-              value={it.arrangementId ?? ''}
+              value={it.sections ? CUSTOM_ORDER : p.arrangements.length > 0 ? current.id : ''}
               disabled={props.disabled}
               ariaLabel="Arrangement"
               options={[
-                {
-                  value: '',
-                  label: p.arrangements[0] ? `${p.arrangements[0].name} (default)` : 'Authoring order',
-                },
-                ...p.arrangements.map((a) => ({ value: a.id, label: a.name })),
+                ...(it.sections ? [{ value: CUSTOM_ORDER, label: 'Custom order' }] : []),
+                ...(p.arrangements.length > 0
+                  ? p.arrangements.map((a) => ({ value: a.id, label: a.name }))
+                  : [{ value: '', label: 'Order in the song' }]),
               ]}
               onChange={(v) => {
-                const { sections: _s, ...rest } = it;
-                props.onChange({ ...rest, arrangementId: v || undefined });
+                if (v !== CUSTOM_ORDER) props.onChange(withArrangement(it, v || undefined));
               }}
             />
-            {it.sections && !props.disabled && (
-              <button
-                type="button"
-                className="small"
-                onClick={() => {
-                  const { sections: _s, ...rest } = it;
-                  props.onChange(rest);
-                }}
-                title="Clear per-service custom section order"
-              >
-                Clear custom
-              </button>
-            )}
             {!props.disabled && !viewOnly && (
               <>
-                <button type="button" className="small" onClick={() => setEditing({ ...current })}>
+                <button
+                  type="button"
+                  className="small"
+                  title="Change this arrangement, everywhere the song is used"
+                  onClick={() => setEditing({ ...current })}
+                >
                   Edit
                 </button>
                 <button
                   type="button"
                   className="small"
-                  onClick={() =>
-                    setEditing({
-                      ...current,
-                      id: newId(),
-                      name: `${lib.playlists.find((x) => x.items.some((y) => y.id === it.id))?.name ?? 'This service'}`,
-                    })
-                  }
-                  title="Create a new arrangement saved on the song"
+                  onClick={() => setEditing({ ...current, id: newId(), name: 'New arrangement' })}
+                  title="Make a new arrangement, saved on the song"
                 >
                   New…
                 </button>
@@ -251,6 +234,11 @@ export function ItemSettings(props: {
                 gap: 8,
               }}
             >
+              <span className="muted small">
+                {p.arrangements.some((a) => a.id === editing.id)
+                  ? 'Changes this arrangement everywhere the song is used.'
+                  : 'Saved on the song: other playlists can use it too.'}
+              </span>
               <PropertyRow label="Name">
                 <TextField
                   value={editing.name}
@@ -271,7 +259,7 @@ export function ItemSettings(props: {
                     });
                     upsertLocal('presentations', saved);
                   } catch (e) {
-                    toast(`Could not save custom section: ${errorText(e)}`, 'error');
+                    toast(`Could not add the verse: ${errorText(e)}`, 'error');
                   }
                 }}
               />
@@ -281,7 +269,7 @@ export function ItemSettings(props: {
                   className="primary small"
                   onClick={async () => {
                     if (await props.onSaveArrangement(p.id, editing)) {
-                      props.onChange({ ...it, arrangementId: editing.id });
+                      props.onChange(withArrangement(it, editing.id));
                       setEditing(null);
                     }
                   }}
@@ -312,7 +300,7 @@ export function ItemSettings(props: {
                 disabled={props.disabled}
               />
               <Check
-                label="Keep previous background (medley)"
+                label="Keep the background of the item before"
                 value={it.keepBackground ?? false}
                 disabled={props.disabled}
                 onChange={(keepBackground) =>
@@ -334,50 +322,35 @@ export function ItemSettings(props: {
             </div>
           </PropertyRow>
 
-          {shouldShowMidiUi(lib.settings.surfaces, hasAnyMidi) && (
-            <PropertyRow
-              label="Lighting / MIDI"
-              hint="Fires once when entering this item (this service only)."
-              align="start"
-            >
-              <div className="col" style={{ gap: 5, flex: 1, minWidth: 0 }}>
-                {bgBadge && effBg && (
-                  <div className="row wrap small" style={{ gap: 5, alignItems: 'center' }}>
-                    <span className="muted">From bg:</span>
-                    <span
-                      className="tag"
-                      title={bgBadge.title}
-                      style={{ borderLeft: bgBadge.color ? `3px solid ${bgBadge.color}` : undefined }}
-                    >
-                      <Icon name="lights" size={10} /> {bgBadge.label}
-                    </span>
-                  </div>
-                )}
-                <MidiTriggerPicker
-                  value={it.midi}
-                  disabled={props.disabled}
-                  onChange={(midi) => props.onChange({ ...it, midi })}
-                />
-                {(inner.sections > 0 || inner.slides > 0) && (
-                  <span className="muted" style={{ fontSize: 10.5 }}>
-                    +{inner.sections > 0 ? `${inner.sections} section` : ''}
-                    {inner.sections > 0 && inner.slides > 0 ? ', ' : ''}
-                    {inner.slides > 0 ? `${inner.slides} slide` : ''} cues inside presentation.
+          {shouldShowMidiUi(lib.settings.surfaces, hasAnyMidi) &&
+            lighting(
+              'Fires once when this item starts, in this service only.',
+              bgBadge && (
+                <div className="row wrap small" style={{ gap: 5, alignItems: 'center' }}>
+                  <span className="muted">From the background:</span>
+                  <span
+                    className="tag"
+                    title={bgBadge.title}
+                    style={{ borderLeft: bgBadge.color ? `3px solid ${bgBadge.color}` : undefined }}
+                  >
+                    <Icon name="lights" size={10} /> {bgBadge.label}
                   </span>
-                )}
-              </div>
-            </PropertyRow>
-          )}
+                </div>
+              ),
+              innerCues > 0 && (
+                <span className="muted small">
+                  The presentation has {innerCues} lighting cue{innerCues === 1 ? '' : 's'} of its own.
+                </span>
+              ),
+            )}
         </div>
 
         {p.kind === 'loop' && (
           <div className="prop-section">
-            <div
-              className="prop-section-title"
-              title="Starting this loop can automatically start background music and an audience countdown. Leaving fades out the music and clears the countdown."
-            >
-              <span>Pre-Service Loop Automation</span>
-            </div>
+            <div className="prop-section-title">With the loop</div>
+            <span className="muted small">
+              These start with the loop. Leaving it fades the music out and takes the countdown away.
+            </span>
             <PropertyRow label="Background music">
               <Select
                 value={it.audioMediaId ?? ''}
@@ -396,13 +369,13 @@ export function ItemSettings(props: {
                   type="time"
                   value={it.countdownTimer?.kind === 'countdownTo' ? it.countdownTimer.timeOfDay : ''}
                   disabled={props.disabled}
-                  style={{ width: 96 }}
+                  style={{ width: 118 }}
                   onChange={(e) => {
                     const val = e.target.value.slice(0, 5);
                     const prev = it.countdownTimer?.kind === 'countdownTo' ? it.countdownTimer : undefined;
                     props.onChange({
                       ...it,
-                      countdownTimer: /^\d{2}:\d{2}$/.test(val)
+                      countdownTimer: isTimeOfDay(val)
                         ? {
                             kind: 'countdownTo',
                             timeOfDay: val,
@@ -436,10 +409,7 @@ export function ItemSettings(props: {
                       ariaLabel="Countdown style"
                       value={it.countdownTimer.preset ?? ''}
                       disabled={props.disabled}
-                      options={[
-                        { value: '', label: 'Look default' },
-                        ...COUNTDOWN_PRESETS.map((pr) => ({ value: pr.id, label: pr.label })),
-                      ]}
+                      options={[AS_THE_LOOK, ...COUNTDOWN_PRESETS]}
                       onChange={(v) =>
                         props.onChange({
                           ...it,
@@ -460,10 +430,7 @@ export function ItemSettings(props: {
                         ariaLabel="Countdown corner"
                         value={it.countdownTimer.corner ?? ''}
                         disabled={props.disabled}
-                        options={[
-                          { value: '', label: 'Look corner' },
-                          ...COUNTDOWN_CORNERS.map((c) => ({ value: c.id, label: c.label })),
-                        ]}
+                        options={[AS_THE_LOOK, ...COUNTDOWN_CORNERS]}
                         onChange={(v) =>
                           props.onChange({
                             ...it,
@@ -503,11 +470,11 @@ export function ItemSettings(props: {
     const pairs = lib.settings.audio.pairs;
     return (
       <div className="prop-section">
-        <div className="prop-section-title">Media Item · {m?.name ?? 'Missing media'}</div>
+        {!m && <div className="banner red">This file no longer exists.</div>}
         {m && m.kind !== 'image' && (
           <PropertyRow label="Loop">
             <Check
-              label="Loop playback"
+              label="Play it again and again"
               value={it.loop ?? m.loop}
               disabled={props.disabled}
               onChange={(loop) => props.onChange({ ...it, loop })}
@@ -544,12 +511,12 @@ export function ItemSettings(props: {
         )}
         {m && m.kind !== 'image' && (
           <>
-            <PropertyRow label="Audio pair">
+            <PropertyRow label="Sound output">
               <Select
                 value={it.audio?.pairId ?? ''}
                 disabled={props.disabled}
                 options={[
-                  { value: '', label: 'Media default' },
+                  { value: '', label: 'Same as the file' },
                   ...pairs.map((p) => ({ value: p.id, label: p.name })),
                 ]}
                 onChange={(pairId) =>
@@ -557,7 +524,7 @@ export function ItemSettings(props: {
                 }
               />
             </PropertyRow>
-            <PropertyRow label="Gain">
+            <PropertyRow label="Volume">
               <NumberField
                 value={it.audio?.gainDb ?? m.audio?.gainDb ?? 0}
                 min={-40}
@@ -571,19 +538,8 @@ export function ItemSettings(props: {
             </PropertyRow>
           </>
         )}
-        {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) && (
-          <PropertyRow
-            label="Lighting / MIDI"
-            hint="Fires once when this media item goes live."
-            align="start"
-          >
-            <MidiTriggerPicker
-              value={it.midi}
-              disabled={props.disabled}
-              onChange={(midi) => props.onChange({ ...it, midi })}
-            />
-          </PropertyRow>
-        )}
+        {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
+          lighting('Fires once when this item starts.')}
       </div>
     );
   }
@@ -596,15 +552,15 @@ export function ItemSettings(props: {
     return (
       <div className="prop-section">
         <div className="row wrap" style={{ alignItems: 'flex-start', gap: 12 }}>
-          <div className="col grow" style={{ gap: 6, minWidth: 240 }}>
-            <div className="prop-section-title">Timer Cue</div>
+          {/* 340 px holds a name and its field: the preview goes below them where both do not fit. */}
+          <div className="col" style={{ gap: 6, flex: '1 1 340px', minWidth: 0 }}>
             <PropertyRow label="Kind">
               <Select
                 value={t.kind}
                 disabled={props.disabled}
                 options={[
                   { value: 'countdownTo', label: 'Countdown to time of day' },
-                  { value: 'elapsed', label: 'Elapsed (starts when live)' },
+                  { value: 'elapsed', label: 'Elapsed, from when it is shown' },
                 ]}
                 onChange={(k) =>
                   props.onChange({
@@ -623,8 +579,12 @@ export function ItemSettings(props: {
                   type="time"
                   value={t.timeOfDay}
                   disabled={props.disabled}
-                  style={{ width: 96 }}
-                  onChange={(e) => props.onChange({ ...it, timer: { ...t, timeOfDay: e.target.value } })}
+                  style={{ width: 118 }}
+                  // An emptied or half-typed time is no change: the item keeps the time it had.
+                  onChange={(e) =>
+                    isTimeOfDay(e.target.value) &&
+                    props.onChange({ ...it, timer: { ...t, timeOfDay: e.target.value } })
+                  }
                 />
               </PropertyRow>
             )}
@@ -638,65 +598,38 @@ export function ItemSettings(props: {
             </PropertyRow>
             {t.kind === 'countdownTo' && (
               <>
-                <PropertyRow label="Audience style">
-                  <div className="row wrap" style={{ gap: 3 }}>
-                    <button
-                      type="button"
-                      className={`small ${t.preset === undefined ? 'on' : ''}`}
-                      disabled={props.disabled}
-                      onClick={() => props.onChange({ ...it, timer: { ...t, preset: undefined } })}
-                    >
-                      Default
-                    </button>
-                    {COUNTDOWN_PRESETS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className={`small ${t.preset === p.id ? 'on' : ''}`}
-                        disabled={props.disabled}
-                        onClick={() => props.onChange({ ...it, timer: { ...t, preset: p.id } })}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
+                <PropertyRow label="Style">
+                  <Select
+                    value={t.preset ?? ''}
+                    disabled={props.disabled}
+                    options={[AS_THE_LOOK, ...COUNTDOWN_PRESETS]}
+                    onChange={(v) =>
+                      props.onChange({
+                        ...it,
+                        timer: { ...t, preset: (v || undefined) as CountdownPreset | undefined },
+                      })
+                    }
+                  />
                 </PropertyRow>
                 {effectivePreset !== 'centerHero' && (
                   <PropertyRow label="Corner">
-                    <div className="row wrap" style={{ gap: 3 }}>
-                      <button
-                        type="button"
-                        className={`small ${t.corner === undefined ? 'on' : ''}`}
-                        disabled={props.disabled}
-                        onClick={() => props.onChange({ ...it, timer: { ...t, corner: undefined } })}
-                      >
-                        Default
-                      </button>
-                      {COUNTDOWN_CORNERS.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          className={`small ${t.corner === c.id ? 'on' : ''}`}
-                          disabled={props.disabled}
-                          onClick={() => props.onChange({ ...it, timer: { ...t, corner: c.id } })}
-                        >
-                          {c.label}
-                        </button>
-                      ))}
-                    </div>
+                    <Select
+                      value={t.corner ?? ''}
+                      disabled={props.disabled}
+                      options={[AS_THE_LOOK, ...COUNTDOWN_CORNERS]}
+                      onChange={(v) =>
+                        props.onChange({
+                          ...it,
+                          timer: { ...t, corner: (v || undefined) as CountdownCorner | undefined },
+                        })
+                      }
+                    />
                   </PropertyRow>
                 )}
               </>
             )}
-            {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) && (
-              <PropertyRow label="Lighting / MIDI" hint="Fires once when this timer goes live." align="start">
-                <MidiTriggerPicker
-                  value={it.midi}
-                  disabled={props.disabled}
-                  onChange={(midi) => props.onChange({ ...it, midi })}
-                />
-              </PropertyRow>
-            )}
+            {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
+              lighting('Fires once when this timer is shown.')}
           </div>
           {t.kind === 'countdownTo' && (
             <div className="col" style={{ gap: 4 }}>
@@ -713,7 +646,6 @@ export function ItemSettings(props: {
 
   return (
     <div className="prop-section">
-      <div className="prop-section-title">Action Cue</div>
       <PropertyRow label="Action">
         <Select
           value={it.action}
@@ -756,8 +688,8 @@ function HeaderSettings(props: {
           onChange={(title) => props.onChange({ ...it, title: title.slice(0, 200) })}
         />
       </PropertyRow>
-      <PropertyRow label="Colour">
-        <span className="row" style={{ gap: 4 }} role="radiogroup" aria-label="Header colour">
+      <PropertyRow label="Color">
+        <span className="row" style={{ gap: 4 }} role="radiogroup" aria-label="Header color">
           <button
             type="button"
             className={`small ${it.color ? '' : 'sel'}`}

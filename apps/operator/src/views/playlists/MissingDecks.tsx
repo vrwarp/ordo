@@ -11,7 +11,7 @@ import {
 } from '../../state/playlistOutbox.ts';
 
 /*
- * What to do about playlist items whose deck Booth does not have (design/32 §4.4), shared by the playlist editor and the
+ * What to do about playlist items whose deck Booth does not have (design/33 §4.4), shared by the playlist editor and the
  * live view's playlist pane.
  */
 

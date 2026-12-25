@@ -17,6 +17,8 @@
  *   `convertDeck` does not read: only the part's tail after `p:cSld` is parsed for it.
  * - **Rescue** (`input.rescue`, M9 `ladder`): the slides of `range` as their text alone (`rescueDeck`), for
  *   slides whose conversion failed; no geometry, picture or extra is read.
+ *
+ * `layoutsTask` (`pptx-layouts`) reads the layouts and themes of the slides' masters, for new slides, and no slide.
  */
 import { getHeapStatistics } from 'node:v8';
 import { newId } from '@ordo/domain';
@@ -29,6 +31,7 @@ import {
   PPTX_IMPORT_LIMITS,
   scanDeck,
 } from '@ordo/importers/pptx-scan.ts';
+import { readLayouts } from '@ordo/importers/pptx-layouts.ts';
 import { convertDeck, rescueDeck } from '@ordo/pptx-scene';
 import { MAX_LISTED, MAX_SLIDES, type SlideRef, splitParts } from '@ordo/pptx-scene/deck.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
@@ -36,7 +39,15 @@ import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { WIDE_GEOMETRY } from '@ordo/pptx-scene/raster-wide.ts';
 import { libraryFaces } from './faces.ts';
 import type { RasterPutBack } from '@ordo/pptx-scene';
-import { M9_WRITES, PPTX_LIMITS, PPTX_SHEETS, type SceneTaskInput, type SceneTaskOutput } from './shared.ts';
+import {
+  type LayoutsTaskInput,
+  type LayoutsTaskOutput,
+  M9_WRITES,
+  PPTX_LIMITS,
+  PPTX_SHEETS,
+  type SceneTaskInput,
+  type SceneTaskOutput,
+} from './shared.ts';
 
 // The scan, the extras and shape-file naming are the import core's (`@ordo/importers`), which the client
 // parse shares: re-exported for the hub's tests and tools.
@@ -116,6 +127,26 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
   out.ms = performance.now() - t0;
   out.heapMb = getHeapStatistics().used_heap_size / (1024 * 1024);
   return out;
+}
+
+/** Worker side of the `pptx-layouts` pool task. */
+export function layoutsTask(input: LayoutsTaskInput): LayoutsTaskOutput {
+  const t0 = performance.now();
+  const sizes = new Map(input.pictureSizes);
+  const got = readLayouts(input.parts, {
+    range: input.range,
+    numbered: input.numbered,
+    pictureSize: (part) => sizes.get(part),
+    extendBackgrounds: input.options.extendBackgrounds ?? true,
+    m9Writes: M9_WRITES,
+    ...(PPTX_SPLIT_ON ? { listMax: MAX_LISTED } : {}),
+    newId,
+  });
+  return {
+    ...(got ? { layouts: got.layouts, geomFiles: got.files } : {}),
+    ms: performance.now() - t0,
+    heapMb: getHeapStatistics().used_heap_size / (1024 * 1024),
+  };
 }
 
 /**

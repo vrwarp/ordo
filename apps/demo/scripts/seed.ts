@@ -8,7 +8,7 @@
  * The content is public domain or invented: hymns by Newton, Heber and Robinson; Luke 10 in the World
  * English Bible; a welcome loop; backgrounds drawn here.
  *
- * The sample people (src/vm-config.ts VM_PEOPLE, docs/design/32 §8.1) are made here too, with what is theirs: Maria's sermon,
+ * The sample people (src/vm-config.ts VM_PEOPLE, docs/design/33 §8.1) are made here too, with what is theirs: Maria's sermon,
  * which Booth has, and a draft only she sees; the team Youth with its folder. The published snapshot is what Booth sees, so
  * it has none of the private ones, and the service-worker hub, which has no accounts, gets no more than that.
  *
@@ -365,7 +365,7 @@ async function main() {
       async <T>(path: string, init: Init = {}): Promise<T> => {
         const headers = new Headers(init.headers);
         headers.set('cookie', cookie);
-        // As every ordo client (design/28 §4, design/32 §4.4).
+        // As every ordo client (design/28 §4, design/33 §4.4).
         headers.set('x-ordo', '1');
         headers.set('x-ordo-app', app);
         let body = init.body;
@@ -611,11 +611,7 @@ async function main() {
         'loop',
         'Announcements',
         [
-          card(
-            'Welcome',
-            'We’re glad you’re here',
-            'This is the ordo demo. Press Go live, then Launch outputs.',
-          ),
+          card('Welcome', 'We’re glad you’re here', 'This is the ordo demo. Press Go live, then Launch.'),
           card(
             'Try it',
             'Import a ProPresenter file',

@@ -1,6 +1,6 @@
-import { parseBibleRef } from '@ordo/domain';
+import { BIBLE_BOOKS, parseBibleRef } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
-import { Bible } from '../src/bible.ts';
+import { Bible, SHORT_BOOKS } from '../src/bible.ts';
 
 function setup(answers: (url: string) => { status?: number; body?: unknown }) {
   const kept = new Map<string, unknown>();
@@ -83,6 +83,67 @@ describe('Bible passages', () => {
     expect(calls).toHaveLength(4);
     await bible.passage('ESV', ref('Psalm 1'));
     expect(calls).toHaveLength(5);
+  });
+
+  it('asks for and keeps at most half of a book of the ESV', async () => {
+    for (const b of BIBLE_BOOKS.filter((x) => x.chapters <= 6)) {
+      expect(SHORT_BOOKS[b.id], b.name).toHaveLength(b.chapters);
+      expect(
+        SHORT_BOOKS[b.id]!.reduce((a, n) => a + n, 0),
+        b.name,
+      ).toBe(b.verses);
+    }
+    const { bible, calls } = setup((url) => {
+      const c = Number(/Ruth\+(\d)/.exec(url)?.[1] ?? 1);
+      const n = SHORT_BOOKS.RUT![c - 1]!;
+      return { body: { passages: [Array.from({ length: n }, (_, i) => `[${i + 1}] w`).join(' ')] } };
+    });
+    bible.setKeys({ esv: 'k' });
+    for (const t of ['Ruth 1-3', 'Ruth 1-2', 'Jude 1', 'Jude 1-13', 'Haggai 2'])
+      await expect(bible.passage('ESV', ref(t)), t).rejects.toMatchObject({ code: 'bible_long' });
+    expect(calls).toHaveLength(0);
+    // Two chapters looked up one after the other are over half together: only the later one is kept.
+    await bible.passage('ESV', ref('Ruth 1'));
+    await bible.passage('ESV', ref('Ruth 2'));
+    await bible.passage('ESV', ref('Ruth 2'));
+    expect(calls).toHaveLength(2);
+    await bible.passage('ESV', ref('Ruth 1'));
+    expect(calls).toHaveLength(3);
+  });
+
+  it('gives the copyright notices of the services that have a key, and no others', async () => {
+    const { bible, calls } = setup((url) =>
+      url.includes('/bibles?')
+        ? { body: { data: [{ id: 'niv-1', name: 'New International Version' }] } }
+        : { body: { data: { copyright: 'Line one\nLine two' } } },
+    );
+    expect(await bible.credits()).toEqual({ credits: [] });
+    expect(calls).toHaveLength(0);
+    bible.setKeys({ esv: 'k' });
+    const esv = await bible.credits();
+    expect(esv.credits.map((c) => c.id)).toEqual(['ESV']);
+    expect(esv.credits[0]!.notice.join(' ')).toMatch(
+      /Used by permission\. All rights reserved\..*one half of any book/,
+    );
+    expect(calls).toHaveLength(0);
+    bible.setKeys({ esv: null, apiBible: 'k' });
+    const niv = {
+      id: 'NIV',
+      name: 'New International Version',
+      by: 'apiBible',
+      notice: ['Line one', 'Line two'],
+    };
+    expect(await bible.credits()).toEqual({ credits: [niv] });
+    await bible.credits();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('still gives the ESV notice when API.Bible does not answer', async () => {
+    const { bible } = setup(() => ({ status: 500 }));
+    bible.setKeys({ esv: 'k', apiBible: 'k' });
+    const r = await bible.credits();
+    expect(r.credits.map((c) => c.id)).toEqual(['ESV']);
+    expect(r.problem).toMatch(/API\.Bible/);
   });
 
   it('says plainly what went wrong, without the key', async () => {

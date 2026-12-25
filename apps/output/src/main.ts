@@ -1,4 +1,4 @@
-import { DEMO, ensureDemoHub, isShowWindow, registerWindowProbe } from '@ordo/client';
+import { DEMO, ensureDemoHub, fullScreenPrompt, isShowWindow, registerWindowProbe } from '@ordo/client';
 import { OutputHost } from './host.ts';
 import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
@@ -64,6 +64,7 @@ const host = new OutputHost({
   picture: switches.picture,
   armH: switches.armH,
   prepareAway: switches.prepareAway,
+  forceMotion: switches.forceMotion,
 });
 
 declare global {
@@ -99,50 +100,23 @@ void ensureDemoHub('../hub-sw.js', '../').then((ok) => {
   try {
     host.start();
   } catch (err) {
-    host.diag.showFatal('The output failed to start.', (err as Error).message);
+    host.fail(`failed to start: ${(err as Error).message}`);
   }
 });
 
 // ---- window behaviour: fullscreen, wake lock, keys, cursor ----
 
-let promptEl: HTMLButtonElement | null = null;
 /** A show's window was clicked once. */
 let clicked = false;
 
-function syncFullscreenUI(): void {
-  const isFs = !!document.fullscreenElement;
-  document.body.classList.toggle('not-fullscreen', !isFs);
-  if (isFs) {
-    if (promptEl) {
-      promptEl.remove();
-      promptEl = null;
-    }
-  } else if (!promptEl && show === undefined) {
-    promptEl = document.createElement('button');
-    promptEl.className = 'fs-prompt';
-    promptEl.type = 'button';
-    promptEl.innerHTML = '⛶ Enter full screen';
-    promptEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      void goFullscreen();
-      host.onGesture();
-    });
-    document.body.appendChild(promptEl);
-  }
-}
-
 async function goFullscreen(): Promise<void> {
   if (show === 'window') return; // a window shared in a call stays a window
-  if (document.fullscreenElement) {
-    syncFullscreenUI();
-    return;
-  }
+  if (document.fullscreenElement) return;
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   } catch {
     /* needs a user gesture or the window-management permission; retried on click/keypress */
   }
-  syncFullscreenUI();
 }
 
 // Chrome releases the sentinel whenever the window is hidden or covered; the keeper watches the
@@ -158,10 +132,7 @@ const wake = new WakeLockKeeper({
 const keepAwake = (): Promise<void> => wake.acquire();
 
 document.addEventListener('visibilitychange', () => void keepAwake());
-document.addEventListener('fullscreenchange', () => {
-  syncFullscreenUI();
-  void keepAwake();
-});
+document.addEventListener('fullscreenchange', () => void keepAwake());
 window.addEventListener('focus', () => void keepAwake());
 
 window.addEventListener(
@@ -211,7 +182,16 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 if (show && outputId) closeWithShow(outputId, q.get('who') ?? '');
 if (show === 'here') installShowBar(() => void goFullscreen());
-syncFullscreenUI();
+if (show === undefined)
+  fullScreenPrompt(() => {
+    void goFullscreen();
+    host.onGesture();
+  });
+else {
+  const sync = () => document.body.classList.toggle('not-fullscreen', !document.fullscreenElement);
+  document.addEventListener('fullscreenchange', sync);
+  sync();
+}
 void goFullscreen();
 void keepAwake();
 

@@ -1,51 +1,54 @@
 import { ApiFailure, api, DEMO, fileUrl } from '@ordo/client';
-import { formatDuration, type Media, type MidiTrigger } from '@ordo/domain';
-import { PreviewPlayer } from '@ordo/audio';
-import { useMemo, useRef, useState } from 'react';
+import { formatDuration, type Media } from '@ordo/domain';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Check, NumberField, PropertyRow, SegmentedControl, Select } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import { midiTriggerBadge, shouldShowMidiUi } from '../../components/MidiTriggerPicker.tsx';
+import { DELETED_PRESET, shouldShowMidiUi } from '../../components/MidiTriggerPicker.tsx';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
-import { useLockedIds } from '../../hooks.ts';
+import { useLiveMediaIds } from '../../hooks.ts';
 import { accessTo, isShared, mayEdit, mayOwn } from '../../lib/access.ts';
+import { movesNote } from '../../lib/generated.ts';
 import {
   isPresentationPicture,
   mediaInUseText,
   playlistsUsing,
   presentationsUsing,
 } from '../../lib/mediaUse.ts';
+import { patchMedia } from '../../services/mediaPatch.ts';
+import { canPlayPreview, previewPlayer } from '../../services/previewPlayer.ts';
 import { useSearch } from '../../services/search.ts';
 import { addToSharedMedia } from '../../services/sharedMedia.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
 import { canTrimMedia, formatTrimMs } from '../../lib/mediaTrim.ts';
-import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
+import { removeLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
-import { MEDIA_ACCEPT, MediaPreview, stateTag, UploadProgress, uploadFiles } from './mediaShared.tsx';
+import {
+  MEDIA_ACCEPT,
+  MediaPreview,
+  mediaFacts,
+  stateTag,
+  UploadProgress,
+  uploadFiles,
+} from './mediaShared.tsx';
 import type { MediaTrimDialog as MediaTrimDialogType } from './MediaTrimDialog.tsx';
 
-let preview: PreviewPlayer | undefined;
-function previewPlayer(): PreviewPlayer {
-  const dev = useLibrary.getState().data.settings.audio.previewDeviceId;
-  if (!preview) preview = new PreviewPlayer(dev);
-  else preview.setDevice(dev);
-  return preview;
-}
+const LIVE = 'A service is running with it. It can be changed after the service.';
+const LIGHTING_HINT = 'Fires when this is the background of a slide.';
 
 export function MediaTab() {
   const lib = useLibrary((s) => s.data);
   const coarse = useCoarsePointer();
-  const pairs = lib.settings.audio.pairs;
-  const locked = useLockedIds();
+  const { audio } = lib.settings;
+  const locked = useLiveMediaIds();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'' | Media['kind']>('');
   const [bgOnly, setBgOnly] = useState(false);
   const [showPictures, setShowPictures] = useState(false);
-  const [asBackground, setAsBackground] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [tileSize, setTileSize] = useState(168);
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -80,16 +83,9 @@ export function MediaTab() {
   const selected = list.find((m) => m.id === selectedId) ?? list[0];
 
   const handleUpload = async (files: File[]) => {
-    const added = await uploadFiles(files, { isBackground: asBackground });
+    // Files added while only backgrounds show are backgrounds (they would not show in the list otherwise).
+    const added = await uploadFiles(files, { isBackground: bgOnly });
     if (added[0]) setSelectedId(added[0].id);
-  };
-
-  const patch = async (m: Media, p: Record<string, unknown>) => {
-    try {
-      upsertLocal('media', await api<Media>(`/media/${m.id}`, { method: 'PUT', json: { ...p, rev: m.rev } }));
-    } catch (e) {
-      toast(`Could not update ${m.name}: ${errorText(e)}`, 'error');
-    }
   };
 
   const del = async (m: Media) => {
@@ -114,21 +110,39 @@ export function MediaTab() {
     }
   };
 
-  const audition = async (m: Media) => {
-    const p = previewPlayer();
-    if (playing === m.id) {
-      p.stop();
-      setPlaying(undefined);
-      return;
-    }
-    const f = m.delivery ?? m.original;
+  // The sound being listened to ends by itself, with the Stop buttons, or when the tab is left.
+  const stopListening = useRef<() => void>(undefined);
+  useEffect(() => () => stopListening.current?.(), []);
+  const listen = async (m: Media) => {
+    const again = playing === m.id;
+    stopListening.current?.();
+    if (again) return;
     try {
-      await p.play(fileUrl(f.hash), m.audio?.gainDb ?? 0);
+      const p = await previewPlayer(audio);
+      const stop = () => {
+        if (stopListening.current !== stop) return;
+        stopListening.current = undefined;
+        p.onChange = undefined;
+        p.stop();
+        setPlaying(undefined);
+      };
+      stopListening.current = stop;
+      await p.play(fileUrl((m.delivery ?? m.original).hash), m.audio?.gainDb ?? 0);
+      if (stopListening.current !== stop) return;
       setPlaying(m.id);
+      p.onChange = (on) => !on && stop();
     } catch (e) {
-      toast(`Preview failed: ${errorText(e)}`, 'error');
+      stopListening.current?.();
+      toast(`Could not play ${m.name}: ${errorText(e)}`, 'error');
     }
   };
+  const canListen = canPlayPreview(audio);
+  const closePreview = () => {
+    if (previewing?.kind === 'audio') stopListening.current?.();
+    setPreviewing(undefined);
+  };
+  const tryAgain = (m: Media) =>
+    void api(`/media/${m.id}/retry`, { method: 'POST' }).catch((e) => toast(errorText(e), 'error'));
 
   const openMediaMenu = (e: React.MouseEvent, m: Media) => {
     setSelectedId(m.id);
@@ -140,8 +154,9 @@ export function MediaTab() {
         ...(m.kind !== 'image'
           ? [
               {
-                label: playing === m.id ? 'Stop audio preview' : 'Audition audio',
-                onSelect: () => void audition(m),
+                label: playing === m.id ? 'Stop' : 'Listen',
+                disabled: !canListen,
+                onSelect: () => void listen(m),
               },
             ]
           : []),
@@ -150,40 +165,42 @@ export function MediaTab() {
         ...(edit && m.kind !== 'audio'
           ? [
               {
-                label: 'Show in background picker',
+                label: 'Show in the background picker',
                 checked: m.isBackground,
-                onSelect: () => void patch(m, { isBackground: !m.isBackground }),
+                onSelect: () => void patchMedia(m, { isBackground: !m.isBackground }),
               },
             ]
           : []),
         ...(edit && m.kind !== 'image'
           ? [
               {
-                label: 'Loop playback',
+                label: 'Loop',
                 checked: m.loop,
-                onSelect: () => void patch(m, { loop: !m.loop }),
+                onSelect: () => void patchMedia(m, { loop: !m.loop }),
               },
             ]
           : []),
         ...(edit && m.state === 'failed'
-          ? [
-              { kind: 'separator' as const },
-              {
-                label: 'Retry processing',
-                onSelect: () =>
-                  void api(`/media/${m.id}/retry`, { method: 'POST' }).catch((err) =>
-                    toast(errorText(err), 'error'),
-                  ),
-              },
-            ]
+          ? [{ kind: 'separator' as const }, { label: 'Try again', onSelect: () => tryAgain(m) }]
           : []),
         ...(mayDel
-          ? [{ kind: 'separator' as const }, { label: 'Delete…', danger: true, onSelect: () => void del(m) }]
+          ? [
+              { kind: 'separator' as const },
+              { label: 'Delete…', danger: true, disabled: locked.has(m.id), onSelect: () => void del(m) },
+            ]
           : []),
       ],
       { ariaLabel: `${m.name} media actions` },
     );
   };
+
+  const emptyText = q.trim()
+    ? `No media match “${q.trim()}”.`
+    : kind || bgOnly
+      ? 'No media of this kind.'
+      : coarse
+        ? 'No media yet. Press Upload media to add video, pictures or audio.'
+        : 'No media yet. Drop video, pictures or audio here, or press Upload media.';
 
   const browserPane = (
     <div
@@ -233,11 +250,15 @@ export function MediaTab() {
           options={[
             { value: '', label: 'All' },
             { value: 'video', label: 'Video' },
-            { value: 'image', label: 'Images' },
+            { value: 'image', label: 'Pictures' },
             { value: 'audio', label: 'Audio' },
           ]}
         />
-        <label className="check small" style={{ gap: 5 }}>
+        <label
+          className="check small"
+          style={{ gap: 5 }}
+          title="Show backgrounds only. Files you upload while this is on become backgrounds."
+        >
           <input type="checkbox" checked={bgOnly} onChange={(e) => setBgOnly(e.target.checked)} />
           Backgrounds
         </label>
@@ -250,19 +271,18 @@ export function MediaTab() {
           Slide pictures
         </label>
         <span className="spacer" />
-        {viewMode === 'grid' && (
-          <input
-            type="range"
-            min={120}
-            max={260}
-            step={16}
-            value={tileSize}
-            onChange={(e) => setTileSize(Number(e.target.value))}
-            title="Thumbnail size"
-            aria-label="Media thumbnail size"
-            style={{ width: 72 }}
-          />
-        )}
+        <input
+          type="range"
+          min={120}
+          max={260}
+          step={16}
+          value={tileSize}
+          disabled={viewMode === 'list'}
+          onChange={(e) => setTileSize(Number(e.target.value))}
+          title={viewMode === 'list' ? 'Thumbnail size, in the grid view' : 'Thumbnail size'}
+          aria-label="Media thumbnail size"
+          style={{ width: 72 }}
+        />
         <SegmentedControl<'grid' | 'list'>
           size="xs"
           ariaLabel="Media view mode"
@@ -273,21 +293,19 @@ export function MediaTab() {
             { value: 'list', label: <Icon name="list" size={12} />, title: 'List view' },
           ]}
         />
-        <label className="check small" style={{ gap: 4 }} title="Mark newly uploaded files as backgrounds">
-          <input type="checkbox" checked={asBackground} onChange={(e) => setAsBackground(e.target.checked)} />
-          As bg
-        </label>
         <button type="button" className="primary small" onClick={() => fileInputRef.current?.click()}>
           <Icon name="upload" size={12} />
-          {coarse ? 'Choose video, images or audio' : 'Upload media'}
+          Upload media
         </button>
       </div>
 
-      <div style={{ padding: '0 8px' }}>
-        <UploadProgress />
-      </div>
+      <UploadProgress floating />
 
-      {viewMode === 'grid' ? (
+      {list.length === 0 ? (
+        <div className="center muted small" style={{ flex: 1, padding: 32, textAlign: 'center' }}>
+          {emptyText}
+        </div>
+      ) : viewMode === 'grid' ? (
         <div className="pl-pane-scroll">
           <div
             className="media-grid"
@@ -319,7 +337,7 @@ export function MediaTab() {
                       {m.state !== 'ready' && stateTag(m)}
                       {m.isBackground && (
                         <span className="tag" style={{ background: 'rgba(0,0,0,0.65)', color: '#fff' }}>
-                          BG
+                          Background
                         </span>
                       )}
                       {m.durationMs && (
@@ -335,8 +353,7 @@ export function MediaTab() {
                   <span className="col media-tile-cap">
                     <b className="ellipsis">{m.name}</b>
                     <span className="muted ellipsis" style={{ fontSize: 10 }}>
-                      {m.kind}
-                      {m.width ? ` · ${m.width}×${m.height}` : ''}
+                      {mediaFacts({ ...m, durationMs: undefined })}
                       {note && (
                         <span title={note} data-svg-note>
                           {' '}
@@ -349,11 +366,6 @@ export function MediaTab() {
               );
             })}
           </div>
-          {list.length === 0 && (
-            <div className="center muted small" style={{ padding: 32 }}>
-              Drop video, images, or audio anywhere here — or click Upload media.
-            </div>
-          )}
         </div>
       ) : (
         <VirtualList
@@ -392,12 +404,11 @@ export function MediaTab() {
                     <b className="ellipsis">{m.name}</b>
                     {may(m).add && <span className="tag">yours</span>}
                     {m.state !== 'ready' && stateTag(m)}
-                    {m.isBackground && <span className="tag">BG</span>}
+                    {m.isBackground && <span className="tag">Background</span>}
+                    {m.generated && <span className="tag">Generated</span>}
                   </span>
                   <span className="muted" style={{ fontSize: 10.5 }}>
-                    {m.kind}
-                    {m.durationMs ? ` · ${formatDuration(m.durationMs)}` : ''}
-                    {m.width ? ` · ${m.width}×${m.height}` : ''}
+                    {mediaFacts(m)}
                     {note && (
                       <span title={note} data-svg-note>
                         {' '}
@@ -415,7 +426,7 @@ export function MediaTab() {
       {dragOver && (
         <div className="drop-overlay">
           <Icon name="upload" size={28} />
-          <b>Drop video, images, or audio to upload</b>
+          <b>Drop video, pictures or audio to upload</b>
         </div>
       )}
     </div>
@@ -426,10 +437,9 @@ export function MediaTab() {
     selected && selMay ? (
       <div className="pl-pane pl-pane-alt">
         <div className="pl-pane-head">
-          <span className="prop-section-title" style={{ margin: 0 }}>
-            Media Inspector
+          <span className="prop-section-title ellipsis grow" style={{ margin: 0 }}>
+            {selected.name}
           </span>
-          <span className="spacer" />
           <button type="button" className="small" onClick={() => setPreviewing(selected)}>
             <Icon name="eye" size={12} />
             Preview
@@ -452,18 +462,22 @@ export function MediaTab() {
               {!tileHash(selected) && <Icon name={selected.kind === 'audio' ? 'audio' : 'video'} size={24} />}
             </div>
             <div className="col" style={{ gap: 2, marginTop: 6 }}>
-              <b className="ellipsis" style={{ fontSize: 12.5 }}>
-                {selected.name}
-              </b>
               <span className="muted" style={{ fontSize: 11 }}>
-                {selected.kind}
-                {selected.width && selected.height ? ` · ${selected.width}×${selected.height}` : ''}
-                {selected.durationMs ? ` · ${formatDuration(selected.durationMs)}` : ''}
-                {selected.hasAlpha ? ' · alpha' : ''}
+                {mediaFacts(selected)}
               </span>
+              {selected.state === 'failed' && (
+                <span style={{ fontSize: 11, color: 'var(--red)' }}>
+                  Failed{selected.error ? `: ${selected.error}` : '.'}
+                </span>
+              )}
               {svgNote(selected) && (
                 <span className="muted" style={{ fontSize: 10.5 }} data-svg-note>
                   {svgNote(selected)}
+                </span>
+              )}
+              {selected.generated && (
+                <span className="muted" style={{ fontSize: 10.5 }} data-generated-note>
+                  {movesNote(selected, lib.settings.motion)}
                 </span>
               )}
             </div>
@@ -485,22 +499,18 @@ export function MediaTab() {
             <div className="prop-section">
               <div className="prop-section-title">Properties</div>
               {selected.kind !== 'audio' && (
-                <PropertyRow label="Background">
-                  <Check
-                    label="Show in background picker"
-                    value={selected.isBackground}
-                    onChange={(isBackground) => void patch(selected, { isBackground })}
-                  />
-                </PropertyRow>
+                <Check
+                  label="Show in the background picker"
+                  value={selected.isBackground}
+                  onChange={(isBackground) => void patchMedia(selected, { isBackground })}
+                />
               )}
               {selected.kind !== 'image' && (
-                <PropertyRow label="Loop">
-                  <Check
-                    label="Loop playback"
-                    value={selected.loop}
-                    onChange={(loop) => void patch(selected, { loop })}
-                  />
-                </PropertyRow>
+                <Check
+                  label="Loop"
+                  value={selected.loop}
+                  onChange={(loop) => void patchMedia(selected, { loop })}
+                />
               )}
               {!DEMO && canTrimMedia(selected) && (
                 <PropertyRow label="Trim">
@@ -514,6 +524,7 @@ export function MediaTab() {
                       type="button"
                       className="small"
                       disabled={locked.has(selected.id) || selected.state === 'processing'}
+                      title={locked.has(selected.id) ? LIVE : undefined}
                       onClick={() => {
                         setTrimming(selected);
                         if (!TrimDialogComp) {
@@ -530,7 +541,7 @@ export function MediaTab() {
               )}
               {selected.kind !== 'audio' &&
                 shouldShowMidiUi(lib.settings.surfaces, Boolean(selected.midi)) && (
-                  <PropertyRow label="Bg lighting">
+                  <PropertyRow label="Lighting" hint={LIGHTING_HINT}>
                     {(() => {
                       const midiPresets = lib.settings.surfaces.midiPresets ?? [];
                       const selectedMidiId = selected.midi?.kind === 'preset' ? selected.midi.presetId : '';
@@ -540,18 +551,17 @@ export function MediaTab() {
                       );
                       return (
                         <Select
-                          ariaLabel="Linked lighting (when used as background)"
+                          ariaLabel="Lighting"
                           value={isCustom ? '__custom' : selectedMidiId}
                           options={[
                             { value: '', label: 'None' },
                             ...midiPresets.map((p) => ({ value: p.id, label: p.name })),
-                            ...(missing ? [{ value: selectedMidiId, label: '(missing preset)' }] : []),
+                            ...(missing ? [{ value: selectedMidiId, label: DELETED_PRESET }] : []),
                             ...(isCustom ? [{ value: '__custom', label: 'Custom MIDI' }] : []),
                           ]}
                           onChange={(v) => {
                             if (v === '__custom') return;
-                            const nextMidi: MidiTrigger | null = v ? { kind: 'preset', presetId: v } : null;
-                            void patch(selected, { midi: nextMidi });
+                            void patchMedia(selected, { midi: v ? { kind: 'preset', presetId: v } : null });
                           }}
                         />
                       );
@@ -560,16 +570,16 @@ export function MediaTab() {
                 )}
               {selected.kind !== 'image' && (
                 <>
-                  <PropertyRow label="Audio pair">
+                  <PropertyRow label="Stereo pair">
                     <Select
-                      ariaLabel="Audio output pair"
+                      ariaLabel="Stereo pair"
                       value={selected.audio?.pairId ?? ''}
                       options={[
                         { value: '', label: 'Default pair' },
-                        ...pairs.map((p) => ({ value: p.id, label: p.name })),
+                        ...audio.pairs.map((p) => ({ value: p.id, label: p.name })),
                       ]}
                       onChange={(pairId) =>
-                        void patch(selected, {
+                        void patchMedia(selected, {
                           audio: { pairId: pairId || undefined, gainDb: selected.audio?.gainDb ?? 0 },
                         })
                       }
@@ -585,7 +595,7 @@ export function MediaTab() {
                       stepper
                       width={58}
                       onChange={(gainDb) =>
-                        void patch(selected, { audio: { pairId: selected.audio?.pairId, gainDb } })
+                        void patchMedia(selected, { audio: { pairId: selected.audio?.pairId, gainDb } })
                       }
                     />
                   </PropertyRow>
@@ -597,22 +607,21 @@ export function MediaTab() {
           <div className="prop-section">
             <div className="row wrap" style={{ gap: 6 }}>
               {selected.kind !== 'image' && (
-                <button type="button" className="small" onClick={() => void audition(selected)}>
-                  <Icon name={playing === selected.id ? 'pause' : 'play'} size={12} />
-                  {playing === selected.id ? 'Stop audition' : 'Audition'}
-                </button>
-              )}
-              {selMay.edit && selected.state === 'failed' && (
                 <button
                   type="button"
                   className="small"
-                  onClick={() =>
-                    void api(`/media/${selected.id}/retry`, { method: 'POST' }).catch((err) =>
-                      toast(errorText(err), 'error'),
-                    )
-                  }
+                  style={{ minWidth: 78 }}
+                  disabled={!canListen}
+                  title={canListen ? undefined : 'Audio can be played on the venue PC.'}
+                  onClick={() => void listen(selected)}
                 >
-                  Retry
+                  <Icon name={playing === selected.id ? 'stop' : 'play'} size={12} />
+                  {playing === selected.id ? 'Stop' : 'Listen'}
+                </button>
+              )}
+              {selMay.edit && selected.state === 'failed' && (
+                <button type="button" className="small" onClick={() => tryAgain(selected)}>
+                  Try again
                 </button>
               )}
               <span className="spacer" />
@@ -621,6 +630,7 @@ export function MediaTab() {
                   type="button"
                   className="danger small"
                   disabled={locked.has(selected.id)}
+                  title={locked.has(selected.id) ? LIVE : undefined}
                   onClick={() => void del(selected)}
                 >
                   <Icon name="trash" size={12} />
@@ -628,21 +638,13 @@ export function MediaTab() {
                 </button>
               )}
             </div>
-            {selected.midi &&
-              (() => {
-                const b = midiTriggerBadge(selected.midi, lib.settings.surfaces.midiPresets);
-                if (!b) return null;
-                return (
-                  <span className="muted" style={{ fontSize: 10.5 }}>
-                    Linked lighting: {b.label}
-                  </span>
-                );
-              })()}
           </div>
         </div>
       </div>
     ) : (
-      <div className="pl-pane pl-pane-alt center muted small">Select a media item to inspect.</div>
+      <div className="pl-pane pl-pane-alt center muted small">
+        {list.length ? 'Select a media item to see its details.' : ''}
+      </div>
     );
 
   return (
@@ -654,7 +656,17 @@ export function MediaTab() {
           { id: 'media-inspector', size: 286, min: 230, max: 420, content: inspectorPane },
         ]}
       />
-      {previewing && <MediaPreview m={previewing} onClose={() => setPreviewing(undefined)} />}
+      {previewing && (
+        <MediaPreview
+          m={previewing}
+          onClose={closePreview}
+          listen={
+            canListen
+              ? { playing: playing === previewing.id, toggle: () => void listen(previewing) }
+              : undefined
+          }
+        />
+      )}
       {trimming && TrimDialogComp && <TrimDialogComp m={trimming} onClose={() => setTrimming(undefined)} />}
     </>
   );

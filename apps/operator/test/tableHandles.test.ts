@@ -93,9 +93,9 @@ describe('the overlay with handles', async () => {
     const on = html(true);
     for (const l of ['Column A', 'Column B', 'Column C', 'Column D', 'Row 1', 'Row 5'])
       expect(on).toContain(l);
-    expect(on).not.toContain('⠿');
+    expect(on).not.toMatch(/tbl-grip-dots[^>]*><svg/);
     const off = html(false);
-    expect(off).toContain('⠿');
+    expect(off).toMatch(/tbl-grip-dots[^>]*><svg/);
     expect(off).not.toContain('Column A');
   });
   it('under a finger: the coarse (44 px) handles and edge buttons', () => {

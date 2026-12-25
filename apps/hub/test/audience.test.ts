@@ -1,5 +1,5 @@
 /**
- * Who hears of which library change over the sockets of a hub with accounts (design/32 §6, "library.delta"), in one
+ * Who hears of which library change over the sockets of a hub with accounts (design/33 §6, "library.delta"), in one
  * process and in two; what a socket of someone with Decks only may do; and how open sockets follow who may open what.
  */
 import { newId } from '@ordo/domain';

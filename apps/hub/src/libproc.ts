@@ -24,7 +24,7 @@ import { type AccessNotice, logAccounts } from './access.ts';
 import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
-import { errorMessage, notFound } from './errors.ts';
+import { errorMessage, gone } from './errors.ts';
 import { outputFonts } from './fonts/bundled.ts';
 import { FontService, MATCH_RELEASE_MS } from './fonts/service.ts';
 import { venueTimeZone } from './hub.ts';
@@ -364,9 +364,9 @@ export async function createLibraryProcess(
         { presentations: [...stillDirty] },
         'going live without the pictures of presentations whose keys are not ready',
       );
-    // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/32 §4.4).
+    // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/33 §4.4).
     const service = servicePlaylist(lib, id);
-    if (!service) throw notFound(`Playlist ${id} not found`);
+    if (!service) throw gone('playlist');
     const { playlist, leftOut } = service;
     const presentations: Record<string, unknown> = {};
     const items = Array.isArray(playlist.items) ? playlist.items : [];

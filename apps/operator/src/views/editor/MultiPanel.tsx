@@ -1,5 +1,6 @@
 import type { SlideObject } from '@ordo/domain';
 import { useState } from 'react';
+import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
 import { SliderNumberField } from '../../components/fields.tsx';
 import { moveSelectionUnits, placeSelection, setSelectionOpacity } from './actions.ts';
 import { useEditor } from './editorStore.ts';
@@ -22,13 +23,13 @@ import {
  * the actions other tracks register (`registerSelectionAction`: d/ed2's Group). Each action is one undo step.
  */
 
-const ALIGNS: readonly [AlignTo, string, string][] = [
-  ['left', 'left', '⇤'],
-  ['cx', 'centre', '⇹'],
-  ['right', 'right', '⇥'],
-  ['top', 'top', '⤒'],
-  ['cy', 'middle', '⇳'],
-  ['bottom', 'bottom', '⤓'],
+const ALIGNS: readonly [AlignTo, string][] = [
+  ['left', 'left'],
+  ['cx', 'center'],
+  ['right', 'right'],
+  ['top', 'top'],
+  ['cy', 'middle'],
+  ['bottom', 'bottom'],
 ];
 
 let drags = 0;
@@ -56,8 +57,9 @@ export function MultiPanel({
       <b>{objects.length} objects</b>
       <section className="col" style={{ gap: 8 }}>
         <h4>Arrange</h4>
+        <span className="muted small">Align to each other</span>
         <div className="ed-align-bar" role="group" aria-label="Align to each other">
-          {ALIGNS.map(([k, word, icon]) => (
+          {ALIGNS.map(([k, word]) => (
             <button
               key={k}
               type="button"
@@ -67,12 +69,13 @@ export function MultiPanel({
               aria-label={`Align ${word} to each other`}
               onClick={() => moveSelectionUnits(alignToSelection(objects, k))}
             >
-              {icon}
+              <BoxAlignIcon to={k} />
             </button>
           ))}
         </div>
+        <span className="muted small">Align to the slide</span>
         <div className="ed-align-bar" role="group" aria-label="Align to slide">
-          {ALIGNS.map(([k, word, icon]) => (
+          {ALIGNS.map(([k, word]) => (
             <button
               key={k}
               type="button"
@@ -82,7 +85,7 @@ export function MultiPanel({
               aria-label={`Align ${word} to the slide`}
               onClick={() => placeSelection((from) => alignedBox(from, area, k))}
             >
-              {icon}
+              <BoxAlignIcon to={k} />
             </button>
           ))}
         </div>

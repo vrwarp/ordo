@@ -12,6 +12,7 @@ import {
   openEditor,
   opOrigin,
   wholeSettled,
+  openPanel,
   ED1_OFF,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -140,12 +141,9 @@ async function selectAt(page: Page, id: string, at: { x: number; y: number }): P
   }).toPass({ timeout: 15_000 });
 }
 
-/** The Object tab of the inspector drawer, open (the canvas gives it room: the drawer is closed by default on a desktop). */
+/** The Object tab of the side panel, open (the canvas gives it room: it is closed by default on a desktop). */
 async function openObjectPanel(page: Page): Promise<void> {
-  const drawer = page.getByLabel('Inspector drawer');
-  if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Tune', exact: true }).click();
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole('button', { name: 'Object', exact: true }).click();
+  await openPanel(page, 'Object');
 }
 
 /** The note: how many there are in the panel (0 or 1). */
@@ -199,7 +197,7 @@ async function referenceOf(page: Page): Promise<Pixels> {
 async function openAt(page: Page, url: string, id: string): Promise<void> {
   await page.goto(url);
   const pin = page.locator('input.pin');
-  const launch = page.getByRole('button', { name: 'Launch outputs' });
+  const launch = page.getByRole('button', { name: 'Launch screens', exact: true });
   await expect(pin.or(launch)).toBeVisible({ timeout: 20_000 });
   if (await pin.isVisible()) {
     await pin.fill('246810');
@@ -328,6 +326,14 @@ test('(C) while a service is live the editor keeps the lighter drawing, and draw
   // End service: the three are queued and drawn whole.
   await expect.poll(async () => (await editorState(page)).whole?.live, { timeout: 30_000 }).toBe(false);
   await expect
+    .poll(async () => (await wholeSettled(page), (await editorState(page)).whole), { timeout: 30_000 })
+    .toMatchObject({ drawn: 3, blocked: 0, pending: 0 });
+  // The whole drawing has landed: the note under the Object panel is gone, with the object still selected.
+  expect((await editorState(page)).objectId).toBe('p11');
+  await expect(page.locator('[data-whole-note]')).toHaveCount(0);
+  // The shadows show; with another object selected, as the frame has a white edge just where they are measured.
+  await selectAt(page, 'p0', { x: 100, y: 100 });
+  await expect
     .poll(
       async () => {
         await wholeSettled(page);
@@ -337,10 +343,6 @@ test('(C) while a service is live the editor keeps the lighter drawing, and draw
       { timeout: 30_000 },
     )
     .toBeGreaterThanOrEqual(DARKER);
-  expect((await editorState(page)).whole).toMatchObject({ drawn: 3, blocked: 0, pending: 0 });
-  // The whole drawing has landed: the note under the Object panel is gone, with the object still selected.
-  expect((await editorState(page)).objectId).toBe('p11');
-  await expect(page.locator('[data-whole-note]')).toHaveCount(0);
 });
 
 test('(D) the technician switch ?editor=light keeps the lighter drawing', async ({ page }) => {
@@ -384,6 +386,9 @@ test('(E) a move keeps a whole object whole: no flash of the lighter copy', asyn
   const ref = await referenceOf(page);
   await openEditor(page, PORT, await fullOf());
   await expect.poll(async () => (await wholeSettled(page))?.drawn, { timeout: 30_000 }).toBe(3);
+  await expect
+    .poll(async () => darkerBy(await capture(page), ref, POINTS[0]!), { timeout: 30_000 })
+    .toBeGreaterThanOrEqual(DARKER);
   const p11 = effectsSlide().objects.find((o) => o.id === 'p11')!;
   await expect(async () => {
     await clickObject(page, p11);
@@ -398,6 +403,9 @@ test('(E) a move keeps a whole object whole: no flash of the lighter copy', asyn
   );
   expect(covering, 'the canvas is what lies at the point').toBe(true);
 
+  // Its frame's white edge is drawn over the shadow here, so the move is held to the picture just before it.
+  await frames(page);
+  const before = await capture(page);
   await page.keyboard.press('ArrowRight');
   await expect
     .poll(async () => {
@@ -410,10 +418,7 @@ test('(E) a move keeps a whole object whole: no flash of the lighter copy', asyn
     .toBe(p11.box.x + 1);
   await frames(page);
   const img = await capture(page);
-  expect(
-    darkerBy(img, ref, { x: 1701, y: 985 }),
-    'p11 keeps its shadow after the move',
-  ).toBeGreaterThanOrEqual(DARKER);
+  expect(differsBy(img, before, POINTS[0]!), 'p11 keeps its shadow after the move').toBeLessThanOrEqual(SAME);
   const w = (await editorState(page)).whole!;
   expect(w.drawn, 'no whole drawing was lost to the move').toBe(drawnBefore);
   expect(w.pending).toBe(0);

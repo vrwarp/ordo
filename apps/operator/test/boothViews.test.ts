@@ -1,5 +1,5 @@
 /**
- * The words Booth shows about decks people share with it, or do not (design/32 §4.4): the rows, the notes, the banner of a
+ * The words Booth shows about decks people share with it, or do not (design/33 §4.4): the rows, the notes, the banner of a
  * running service and the phone's lists. A private deck's title is in none of them, and without accounts nothing is new.
  */
 import {

@@ -1,5 +1,5 @@
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
-import { firstText } from '@ordo/domain';
+import { firstText, slideWithNumber } from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { flatSlides } from '../../lib/lookPreviews.ts';
@@ -24,7 +24,7 @@ function StripSlide(props: { p: Presentation; slide: Slide; index: number; selec
     },
     visible,
   );
-  const text = firstText(props.slide);
+  const text = firstText(slideWithNumber(props.p, props.slide));
   return (
     <button
       ref={ref}
@@ -42,8 +42,7 @@ function StripSlide(props: { p: Presentation; slide: Slide; index: number; selec
 
 /**
  * Look previews for a whole presentation (design/15 "iPad editing"): pick a song, step through its slides
- * in the strip, and see each one on the main screen, the lobby lower third, the livestream key and the
- * stage display, as the outputs will draw them.
+ * in the strip, and see each one under every look, as the screens will draw them.
  */
 export function PreviewsView({ id, slideId }: { id?: string; slideId?: string }) {
   const presentations = useLibrary((s) => s.data.presentations);
@@ -80,29 +79,25 @@ export function PreviewsView({ id, slideId }: { id?: string; slideId?: string })
           >
             <span className="ellipsis grow">{p.title}</span>
             {Boolean(unsavedItems[`pres:${p.id}`]) && (
-              <span className="unsaved-dot" title="Unsaved edits in editor" aria-label="Unsaved edits">
-                ●
-              </span>
+              <span
+                className="unsaved-dot"
+                role="img"
+                title="Unsaved changes in the editor"
+                aria-label="Unsaved changes in the editor"
+              />
             )}
           </a>
         ))}
-        {!list.length && <span className="muted small">No presentations.</span>}
+        {!list.length && (
+          <span className="muted small">{filter.trim() ? 'Nothing found.' : 'No presentations yet.'}</span>
+        )}
       </div>
       <div className="col previews-main" style={{ minHeight: 0, overflow: 'auto', padding: 16, gap: 12 }}>
         {current ? (
           <>
             {currentHasUnsaved && (
               <div className="banner row" data-unsaved-preview-banner>
-                <span className="grow">
-                  Showing the last saved version (rev {current.rev}). Unsaved edits are open in the editor.
-                </span>
-                <button
-                  type="button"
-                  className="small primary"
-                  onClick={() => navigate({ name: 'edit', id: current.id })}
-                >
-                  Open in editor
-                </button>
+                Showing the last saved version.
               </div>
             )}
             <div className="row">

@@ -27,6 +27,8 @@ describe('t', () => {
     expect(t('plans.items', { n: 0 })).toBe('0 items');
     expect(t('live.sheet', { name: 'Sunday Service', n: 1 })).toContain('its 1 presentation are locked');
     expect(t('live.sheet', { name: 'Sunday Service', n: 6 })).toContain('its 6 presentations are locked');
+    expect(t('live.strip', { name: 'Sunday Service', n: 1 })).toContain('1 presentation locked');
+    expect(t('live.strip', { name: 'Sunday Service', n: 6 })).toContain('6 presentations locked');
   });
 
   it('never throws on a count that is not a number', () => {

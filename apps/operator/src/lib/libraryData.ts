@@ -11,7 +11,7 @@ export type LibraryData = {
   folders: Folder[];
   settings: Settings;
   jobs: Record<string, Job>;
-  /** What each deck, folder and media item is to whoever is signed in (design/32); absent without accounts. */
+  /** What each deck, folder and media item is to whoever is signed in (design/33); absent without accounts. */
   access?: AccessMap;
 };
 
@@ -54,7 +54,7 @@ function upsert<T extends { id: string }>(
   return out;
 }
 
-/** The settings keys a `library.delta` carries by value (`phones`: read as `settings.phones?.enabled === true`). */
+/** The settings keys a `library.delta` carries by value (`phones` and `motion`: read as `settings.phones?.enabled === true`). */
 export const SETTINGS_KEYS = [
   'general',
   'looks',
@@ -63,6 +63,7 @@ export const SETTINGS_KEYS = [
   'keymap',
   'surfaces',
   'phones',
+  'motion',
 ] as const;
 
 /**
@@ -131,12 +132,4 @@ export function applyLibraryDelta(
     }
   }
   return { data: out, refetchSettings };
-}
-
-/** Ids of presentations referenced by a playlist (used for the live lock). */
-export function playlistPresentationIds(p: Playlist | undefined): Set<string> {
-  const ids = new Set<string>();
-  if (!p) return ids;
-  for (const it of p.items) if (it.kind === 'presentation') ids.add(it.presentationId);
-  return ids;
 }

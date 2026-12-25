@@ -5,6 +5,7 @@ import { installGlobalErrorLog } from '../services/log.ts';
 import { finishForgetting } from '../state/copies.ts';
 import { startApp } from '../state/session.ts';
 import '../styles.css';
+import '../views/editor/editorTools.css';
 import '../ipad.css';
 import '../pro-ui.css';
 import './decks.css';

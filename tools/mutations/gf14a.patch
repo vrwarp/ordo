@@ -3,13 +3,13 @@ Run: pnpm mutate gf14a -- npx vitest run packages/renderer/src/engine.idle.test.
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > does not draw the frames before a pending flip is due, with the GO guard; the frame due flips and draws \(GateFix14\)
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index c0f4746..a096519 100644
+index 81efb37..e094748 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -619,7 +619,7 @@ export class RenderEngine {
-     // GateFix14: a frame whose pending flip is not due yet shows what the canvas shows, so it is not drawn either (with
-     // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
-     // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+@@ -839,7 +839,7 @@ export class RenderEngine {
+       }
+       this.drawnBy = null;
+     }
 -    const same = c === this.drawnBy && this.showsDrawn();
 +    const same = !cp && c === this.drawnBy && this.showsDrawn();
      if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {

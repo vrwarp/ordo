@@ -13,7 +13,7 @@ export type LiveView = {
   /** Whether the service's state has been told yet: false in a library process until the supervisor's first word. */
   known(): boolean;
   /**
-   * Is this a file the running service draws? Booth may have it whatever became of its deck since (design/32 §6). Only the
+   * Is this a file the running service draws? Booth may have it whatever became of its deck since (design/33 §6). Only the
    * one-process hub answers it: in two processes the live process serves these files before the library is asked.
    */
   serves?(hash: string): boolean;
@@ -53,7 +53,7 @@ type LeftOutRow = NonNullable<GoLiveInputs['leftOut']>[number];
 export type WhyLeftOut = LeftOutRow['why'];
 
 /**
- * The playlist as a service takes it (design/32 §4.4), the one place that decides it, for both process modes. On a hub
+ * The playlist as a service takes it (design/33 §4.4), the one place that decides it, for both process modes. On a hub
  * that checks access a deck that is not shared with Booth is left out, and one that is gone too, since whoever deletes a
  * deck of theirs may not even know Booth: neither stops Go live. Everything after this (the picture keys filled, media,
  * fonts, files, the bundle saved for a library that is down) follows from the playlist it answers. Without accounts the

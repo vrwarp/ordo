@@ -215,7 +215,8 @@ describe('leaving a deck', () => {
     hub(() => 'away');
     await save();
     await save();
-    expect(toasts()).toEqual(['Could not save: Failed to fetch', 'Could not save: Failed to fetch']);
+    const AWAY = 'Could not save: No connection. Check the network and try again.';
+    expect(toasts()).toEqual([AWAY, AWAY]);
   });
 
   it('a deck left behind that does not merge opens no page by itself in Decks', async () => {
@@ -446,8 +447,10 @@ describe('the name others see', () => {
 
 describe('the history of a deck', () => {
   it('asks before it brings a version back under somebody who has the deck open', () => {
-    expect(restoreWords(4, [])).toBe('Restore revision 4? This creates a new revision; nothing is lost.');
-    expect(restoreWords(4, ['Tom'])).toMatch(/^Tom has this deck open\. Restore revision 4\?/);
+    expect(restoreWords(4, [])).toBe(
+      'Restore version 4? It becomes the newest version; the others stay in the history.',
+    );
+    expect(restoreWords(4, ['Tom'])).toMatch(/^Tom has this deck open\. Restore version 4\?/);
     expect(restoreWords(4, ['Tom', 'Ruth'])).toMatch(/^Tom, Ruth have/);
     expect(restoreWords(4, ['A', 'B', 'C', 'D'])).toMatch(/^A, B, C and others have/);
   });

@@ -469,6 +469,8 @@ const KEPT = [
   'bottomThirdText',
   'midiCues',
   'midi',
+  // The deck keeps the themes it has, and the slide its own.
+  'theme',
 ] as const;
 
 /**

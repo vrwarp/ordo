@@ -138,7 +138,8 @@ export const LIBREOFFICE_NOT_ANSWERING =
 export const NO_LIBREOFFICE_PREVIEW_FALLBACK =
   'pptx-preview could not draw the deck and this hub has no LibreOffice: import it as editable slides';
 /** A PDF on a hub without pdftoppm (the route's 501 `pdf_unavailable`). */
-export const NO_PDF_IMPORT = 'PDF import needs poppler-utils (pdftoppm) on the hub.';
+export const NO_PDF_IMPORT =
+  'This hub cannot read PDF files. Ask whoever set it up (poppler-utils is missing).';
 
 /** Files the importer sees: documents in memory, media as empty placeholders backed by `onDisk`. */
 type ImportFiles = { files: Map<string, Uint8Array>; onDisk: Map<string, string> };
@@ -238,11 +239,11 @@ export class ImportService {
   async queuePro7FromPath(path: string) {
     const abs = resolve(path);
     const real = await realpath(abs).catch(() => {
-      throw badRequest(`Path not found: ${path}`);
+      throw badRequest(`The hub finds nothing at ${path}`);
     });
     const roots = await Promise.all(this.cfg.importRoots.map((r) => realpath(r).catch(() => r)));
     if (!roots.some((r) => real === r || real.startsWith(r + sep)))
-      throw forbidden(`Imports may only read from ${this.cfg.importRoots.join(', ')}`);
+      throw forbidden(`The hub may only import from ${this.cfg.importRoots.join(', ')}`);
     const st = await stat(real);
     if (st.isFile()) {
       // A file on the NAS: a ProPresenter document, playlist, bundle or library zip only, and a document
@@ -251,7 +252,7 @@ export class ImportService {
         throw new HttpError(
           415,
           'unsupported',
-          'A NAS path names a ProPresenter library folder, a .pro file, .proPlaylist, .probundle or a .zip of the library',
+          'Give the folder of a ProPresenter library, or one .pro, .proPlaylist, .probundle or .zip file',
         );
       if (st.size > MAX_INLINE_BYTES && sniff(await readHead(real))?.kind !== 'zip')
         throw pro7TooLarge(basename(real), st.size);
@@ -840,9 +841,10 @@ export class ImportService {
         return boxesOverPage(sl, theme);
       }),
     }));
-    if (!found) throw badRequest(`Slide ${slideId} not found`, 'not_found');
+    if (!found) throw badRequest('This slide is no longer in the presentation', 'not_found');
     // A slide kept as a slide file is not a door: laying boxes over its page would change its simple copy beside its file.
-    if (!found.imported || found.prerender?.file) throw badRequest('Not an imported slide', 'not_imported');
+    if (!found.imported || found.prerender?.file)
+      throw badRequest('This slide was not imported', 'not_imported');
     const saved = this.lib.savePresentation({ ...p, sections }, { expectedRev: p.rev, by });
     this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
     return saved;

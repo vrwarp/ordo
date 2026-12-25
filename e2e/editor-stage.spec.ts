@@ -24,8 +24,8 @@ import { apiJson, liveEvent, type OutputRec, roleWindow } from './pptxlive.ts';
  * and after a reload the same presentation), the stage look's 'Notes' turned on in the look editor, and
  * then, live, the stage screen shows the live slide's notes in their own box under the next slide, clear
  * of the current lyrics, following the live slide, and draws the Hebrew line right to left beside the
- * English one, each paragraph taking its direction from its own text. Then the Stage Display and a Pulpit
- * Lectern open at once on the stage output's link, as a venue runs them: both follow a GO, a Go live of the
+ * English one, each paragraph taking its direction from its own text. Then the stage screen and a
+ * lectern open at once on the stage output's link, as a venue runs them: both follow a GO, a Go live of the
  * next service mid-service and its first GO, and neither closes the other. Its port: e2e/ports.ts row
  * 'editor-stage'.
  */
@@ -99,10 +99,10 @@ test('the stage shows the live slide’s notes and a Hebrew line right to left',
       location.hash = '#/settings/looks';
     });
     await page.getByRole('button', { name: 'Stage', exact: true }).click();
-    const notesOn = page.getByRole('checkbox', { name: /^Notes: show the live slide’s notes/ });
+    const notesOn = page.getByRole('checkbox', { name: 'Speaker notes', exact: true });
     await expect(notesOn).toBeChecked();
-    // The default box is shown, under the next slide; nothing covers the lyrics.
-    await expect(page.getByText('Notes box (default: under the next slide)')).toBeVisible();
+    // The stage lays the notes out: the look has no box of its own.
+    await expect(page.getByRole('button', { name: 'Use my own notes box and text' })).toBeVisible();
     await expect(page.locator('[data-stage-notes] .banner')).toHaveCount(0);
     const looks = await apiJson<{ id: string; layers: { props: { notes?: boolean } } }[]>(
       a,
@@ -126,7 +126,7 @@ test('the stage shows the live slide’s notes and a Hebrew line right to left',
     );
     await stage.bringToFront();
 
-    // The live slide's notes, in their own Preacher Split column beside the current slide, clear of the current lyrics.
+    // The live slide's notes, in their own Side by side column beside the current slide, clear of the current lyrics.
     const notes = stage.locator('.notes');
     await expect(notes).toHaveText(CHURCH.announcement.notes, { timeout: 30_000 });
     await expect(stage.locator('.current')).toContainText(HEBREW);
@@ -168,7 +168,7 @@ test('the stage shows the live slide’s notes and a Hebrew line right to left',
     await expect(notes).toHaveText(CHURCH.welcome.notes);
     await stage.close();
 
-    // ---- Pulpit Lectern view (?view=lectern): interactive scrollable preacher manuscript + peek ahead.
+    // ---- The lectern (?view=lectern): the speaker notes, scrollable, and a peek ahead.
     const lectern = await roleWindow(
       context,
       PORT,
@@ -180,9 +180,9 @@ test('the stage shows the live slide’s notes and a Hebrew line right to left',
     await expect(lectern.locator('[data-lectern-view]')).toBeVisible({ timeout: 20_000 });
     await expect(lectern.locator('[data-lectern-notes]')).toContainText(CHURCH.welcome.notes);
     // Peeking next shows slide 2's notes on the lectern without changing the live cue on the hub.
-    await lectern.getByRole('button', { name: /^Peek Next/ }).click();
+    await lectern.getByRole('button', { name: /^Peek ahead/ }).click();
     await expect(lectern.locator('[data-lectern-notes]')).toContainText(CHURCH.announcement.notes);
-    await lectern.getByRole('button', { name: 'Full Manuscript' }).click();
+    await lectern.getByRole('button', { name: 'All notes' }).click();
     await expect(lectern.locator('[data-lectern-manuscript]')).toContainText('Point 1: tell the story');
     await lectern.screenshot({ path: join(OUT, 'stage-lectern.png') });
     await lectern.close();
@@ -191,7 +191,7 @@ test('the stage shows the live slide’s notes and a Hebrew line right to left',
   }
 });
 
-test('the Stage Display and a Pulpit Lectern open at once both follow a GO, a Go live mid-service and its first GO', async ({
+test('the stage screen and a lectern open at once both follow a GO, a Go live mid-service and its first GO', async ({
   context,
 }) => {
   test.setTimeout(300_000);
@@ -212,7 +212,7 @@ test('the Stage Display and a Pulpit Lectern open at once both follow a GO, a Go
     await liveEvent(a, { k: 'go', cueIndex: 1, at: Date.now() });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const out = outs.find((o) => o.kind === 'stage')!;
-    // The Outputs page's "Open Pulpit Lectern" is the stage output's own URL and token with view=lectern.
+    // "Open lectern" (Settings → Screens) is the stage output's own URL and token with view=lectern.
     const stage = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, 'test=1');
     const told: string[] = [];
     const watch = (w: Page, name: string) => {

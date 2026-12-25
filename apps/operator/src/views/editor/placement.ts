@@ -61,17 +61,6 @@ export function presetIn(preset: Box, area: SlideRect): Box {
   };
 }
 
-/** Whether the block `b` is (about) at `preset` (the active placement card). */
-export function nearBox(b: Box | undefined, preset: Box): boolean {
-  return (
-    !!b &&
-    Math.abs(b.x - preset.x) < 20 &&
-    Math.abs(b.y - preset.y) < 20 &&
-    Math.abs(b.w - preset.w) < 30 &&
-    Math.abs(b.h - preset.h) < 30
-  );
-}
-
 /**
  * `ids` of slide `slideId` placed as one block: their group box moved and scaled to `target(groupBox)`
  * (`transformGroup`: centres follow, sizes scale along each member's own axes, turns kept; a locked picture

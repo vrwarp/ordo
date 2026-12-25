@@ -1,6 +1,7 @@
 import {
   dressedSlide,
   firstText,
+  slideWithNumber,
   type Media,
   type Presentation,
   type Section,
@@ -12,18 +13,6 @@ import { useMediaLookup, useVisible } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 
-export function getSectionSlides(s: Section): { id: string; text: string }[] {
-  return (s.slides ?? []).map((sl) => {
-    const lines: string[] = [];
-    for (const obj of sl.objects ?? []) {
-      if (obj.type === 'text' && obj.text?.trim()) {
-        lines.push(obj.text.trim());
-      }
-    }
-    return { id: sl.id, text: lines.join('\n') };
-  });
-}
-
 function SlideMiniThumb({
   slide,
   p,
@@ -33,6 +22,7 @@ function SlideMiniThumb({
 }: {
   slide: Slide;
   p: Presentation;
+  /** Its place in the whole arrangement, from 0. */
   index: number;
   media: (id: string) => Media | undefined;
   compact: boolean;
@@ -52,7 +42,7 @@ function SlideMiniThumb({
     visible,
   );
 
-  const text = firstText(slide);
+  const text = firstText(slideWithNumber(p, slide));
   // Large thumbnails (twice as big): 272x153 for library, 224x126 in playlist sidebar (exact 16:9)
   const cardWidth = compact ? 224 : 272;
   const cardHeight = compact ? 126 : 153;
@@ -101,7 +91,7 @@ function SlideMiniThumb({
               userSelect: 'none',
             }}
           >
-            {text ? text.slice(0, 60) : `${index + 1}`}
+            {text.slice(0, 60)}
           </div>
         )}
         <span
@@ -175,7 +165,7 @@ export function SlidePreviewRoll({
         {
           key: 'authoring',
           id: undefined as string | undefined,
-          name: 'Authoring order',
+          name: 'Order in the song',
           isDefault: false,
           orderedSections: authoring,
         },
@@ -204,7 +194,13 @@ export function SlidePreviewRoll({
   return (
     <div className="col" style={{ gap: compact ? 10 : 14, width: '100%', minHeight: 0 }}>
       {entries.map((entry, entryIdx) => {
-        const slideCount = entry.orderedSections.reduce((acc, { s }) => acc + (s.slides?.length ?? 0), 0);
+        // How many slides come before each section, and in all.
+        const before: number[] = [];
+        let slideCount = 0;
+        for (const { s } of entry.orderedSections) {
+          before.push(slideCount);
+          slideCount += s.slides.length;
+        }
         return (
           <div
             key={entry.key}
@@ -237,8 +233,8 @@ export function SlidePreviewRoll({
                   )}
                 </span>
                 <span className="muted small" style={{ opacity: 0.8, flexShrink: 0 }}>
-                  {entry.orderedSections.length} {entry.orderedSections.length === 1 ? 'sec' : 'secs'} ·{' '}
-                  {slideCount} {slideCount === 1 ? 'slide' : 'slides'}
+                  {entry.orderedSections.length} {entry.orderedSections.length === 1 ? 'section' : 'sections'}{' '}
+                  · {slideCount} {slideCount === 1 ? 'slide' : 'slides'}
                 </span>
               </div>
 
@@ -272,7 +268,6 @@ export function SlidePreviewRoll({
                 </div>
               ) : (
                 entry.orderedSections.map(({ s, key }, secIdx) => {
-                  const slides = s.slides ?? [];
                   return (
                     <div
                       key={key}
@@ -305,12 +300,12 @@ export function SlidePreviewRoll({
                       </div>
 
                       <div className="row" style={{ gap: compact ? 6 : 8 }}>
-                        {slides.map((sl, slideIdx) => (
+                        {s.slides.map((sl, slideIdx) => (
                           <SlideMiniThumb
                             key={sl.id}
                             slide={sl}
                             p={p}
-                            index={slideIdx}
+                            index={before[secIdx]! + slideIdx}
                             media={media}
                             compact={compact}
                           />

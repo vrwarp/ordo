@@ -1,7 +1,7 @@
 import { chunk } from '../../pages.ts';
 
 /**
- * The pages of signing in with an account and of the account window (design/32 §3), loaded when first shown: neither app
+ * The pages of signing in with an account and of the account window (design/33 §3), loaded when first shown: neither app
  * starts with them, and a hub without accounts never asks for them. Apart from `PAGES`, whose pages a computer preloads.
  */
 export const SIGN_IN = chunk('./SignIn.tsx', () => import('./SignIn.tsx').then((m) => m.SignIn));

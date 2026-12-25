@@ -91,6 +91,16 @@ describe('host routing and static apps', () => {
     expect((await get('/../../etc/passwd', 'op.venue.example')).body).not.toContain('root:');
     expect((await get('/%2e%2e/%2e%2e/etc/hostname', 'op.venue.example')).body).toContain('<title>operator');
 
+    // A person at a wrong address reads a page; a request that is no page load gets the API's error.
+    const lost = await get('/a%2f..%2f..%2fx', 'op.venue.example', { accept: 'text/html' });
+    expect(lost.status).toBe(404);
+    expect(lost.body).toContain('<h1>This page does not exist</h1>');
+    expect(JSON.parse((await get('/a%2f..%2f..%2fx', 'op.venue.example')).body).error.code).toBe('not_found');
+    const other = await get('/', 'evil<b>.example', { accept: 'text/html' });
+    expect(other.status).toBe(421);
+    expect(other.body).toContain('This hub does not answer at');
+    expect(other.body).not.toContain('evil<b>');
+
     const stage = await get('/', 'stage.venue.example');
     expect(stage.body).toMatch(/has not been built/);
 

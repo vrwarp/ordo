@@ -42,10 +42,6 @@ export function recordRecentColor(c: Rgba): void {
   if (recentStore.length > MAX_RECENT) recentStore.length = MAX_RECENT;
 }
 
-export function clearRecentColors(): void {
-  recentStore.length = 0;
-}
-
 /** Convert RGBA (0..255, a in 0..1) to HSV (h in 0..360, s/v in 0..100). */
 export function rgbaToHsv(c: Rgba): Hsv {
   const r = Math.max(0, Math.min(255, c.r)) / 255;
@@ -114,6 +110,29 @@ export function parseHexInput(raw: string): { r: number; g: number; b: number } 
   return null;
 }
 
+/**
+ * The colour a hex field sets when it is left: the one typed, at the opacity it has now; undefined when the text is
+ * no colour or names the one already there, so that tabbing through a field changes nothing.
+ */
+export function typedColor(text: string, current: Rgba, alpha: boolean): Rgba | undefined {
+  const c = parseHexInput(text);
+  if (!c || (c.r === current.r && c.g === current.g && c.b === current.b)) return undefined;
+  return { ...c, a: alpha ? current.a : 1 };
+}
+
 export function rgbaCssString(c: Rgba): string {
   return `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})`;
+}
+
+const lin = (v: number) => {
+  const s = Math.min(255, Math.max(0, v)) / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+const luminance = (c: Rgba) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+
+/** WCAG 2 contrast ratio of two opaque colours (1 to 21). */
+export function contrastRatio(a: Rgba, b: Rgba): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }

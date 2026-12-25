@@ -327,7 +327,7 @@
   display: flex;
   flex-flow: row nowrap;
   align-items: center;
-  gap: 2px;
+  gap: 13px;
   padding: 0;
   border: 0;
   background: none;
@@ -348,8 +348,11 @@
 .editor.gs > .gs-top {
   position: relative;
 }
-.gs-sep,
-.gs-tools .ed-fbar-sep {
+.gs-tools .ed-fbar-group::before {
+  left: -7px;
+  background: var(--line-strong);
+}
+.gs-sep {
   flex: none;
   width: 1px;
   height: 20px;
@@ -471,6 +474,10 @@
   text-align: right;
   font-size: 12px;
 }
+.ed-slides.plain .ed-slide-thumb-wrap {
+  flex: 1;
+  min-width: 0;
+}
 .ed-slides.plain .ed-slide-thumb-wrap :is(img, .ph) {
   width: 100%;
   background: transparent;
@@ -514,6 +521,21 @@
   padding: 12px 20px;
   font-size: 15px;
 }
+.note-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  max-height: 44px;
+  overflow: auto;
+  padding: 2px 20px 8px;
+  font-size: 13px;
+}
+.note-links a {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .decks-look .ed-notes-textarea:focus {
   box-shadow: none;
 }
@@ -525,7 +547,7 @@
     border-color: transparent;
     background: transparent;
   }
-  .decks-look .editor > .ed-toolbar-touch .on {
+  .decks-look .editor > .ed-toolbar-touch button.on:not(.primary) {
     background: var(--on);
   }
 }
@@ -542,4 +564,39 @@
     min-width: 44px;
     min-height: 44px;
   }
+}
+
+/* A hidden slide: its picture as large as the others', with a crossed-out eye over it. */
+.ed-hidden-eye {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.ed-hidden-eye svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+  background: rgb(15 23 42 / 0.82);
+  color: #fff;
+}
+.ed-hidden-eye span:not(.sr-only) {
+  position: absolute;
+  inset: auto 6px 6px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(15 23 42 / 0.82);
+  color: #fff;
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A look's sample is light words, so its tile stays dark when it is the picked one. */
+.decks-look .look-tiles .look-tile.on {
+  background: #1f4a7a;
 }

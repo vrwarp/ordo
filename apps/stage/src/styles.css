@@ -86,7 +86,7 @@ body,
   opacity: 0.95;
 }
 
-/* The preacher's notes: cut to their box (never shrunk), the last line faded when something is cut. */
+/* The speaker notes: cut to their box (never shrunk), the last line faded when something is cut. */
 .notes-clip {
   flex: 1 1 auto;
   min-height: 0;
@@ -186,7 +186,7 @@ body:has([data-lectern-view]) .fs-prompt {
   transform: scale(1.02);
 }
 
-/* Stage Notes Emphasis & Scrollable Mode */
+/* Marks in the speaker notes, and the scrollable box */
 .note-bullet {
   padding-inline-start: 1.05em;
   text-indent: -1.05em;
@@ -227,7 +227,7 @@ body:has([data-lectern-view]) .fs-prompt {
   cursor: default;
 }
 
-/* Auto-hiding Stage Touch / Lectern Wake Pill */
+/* The stage screen's own controls (App.tsx), there for a few seconds after a tap */
 .stage-hud-pill {
   position: fixed;
   right: 20px;
@@ -268,13 +268,16 @@ body:has([data-lectern-view]) .fs-prompt {
   background: #2563eb;
   color: #fff;
 }
+.stage-hud-pill .hud-size {
+  min-width: 58px;
+}
 .stage-hud-pill .hud-sep {
   width: 1px;
   height: 18px;
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* Dedicated Interactive Pulpit Lectern View (?view=lectern) */
+/* The lectern page (?view=lectern) */
 .lectern {
   --lec-bg: #0b0d12;
   --lec-surface: #141821;
@@ -464,6 +467,21 @@ body:has([data-lectern-view]) .fs-prompt {
   border-bottom: 1px solid var(--lec-border);
   flex-shrink: 0;
 }
+.lectern-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lectern-chevron {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lectern-seg button:disabled,
 .lectern-step-btn:disabled {
   opacity: 0.35;
   cursor: default;

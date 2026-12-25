@@ -1,5 +1,5 @@
 /**
- * Locking the booth computer (design/32 §5; src/services/lock.ts, src/views/LockCover.tsx): when it locks itself and when
+ * Locking the booth computer (design/33 §5; src/services/lock.ts, src/views/LockCover.tsx): when it locks itself and when
  * never, what "Lock now" does with and without the hub, and what a dialog under the lock may not do.
  */
 import { whileUploading } from '@ordo/client';

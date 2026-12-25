@@ -5,7 +5,7 @@ import { portOf } from './ports.ts';
 
 /**
  * Signing in and out where one page does not see all of it: other tabs of the same browser, a page in full screen, a hub
- * that does not answer, a page that is closed (design/15 "Accounts" and "Unsaved drafts", design/32 §3).
+ * that does not answer, a page that is closed (design/15 "Accounts" and "Unsaved drafts", design/33 §3).
  */
 const PORT = portOf('accounts-tabs', 0);
 const BOOTH = `http://op.localhost:${PORT}`;
@@ -165,13 +165,21 @@ test('a sign-in that ends covers a deck in full screen too', async ({ browser })
     await expect.poll(full).toBe(true);
     await endSignIns(ruth);
     await expect(cover(maria)).toBeVisible();
-    await expect.poll(full).toBe(false);
-    // What the browser draws in the middle of the page is the cover, and its tab says nothing of the deck.
-    expect(
-      await maria.evaluate(
-        () => !!document.elementFromPoint(640, 400)?.closest('[data-locked]') && document.title,
-      ),
-    ).toBe('ordo');
+    // The whole page is in full screen, not the editor alone, so the cover is drawn there too: it is what is in the
+    // middle and the corners of the screen, and the tab says nothing of the deck.
+    const drawn = () =>
+      maria.evaluate(() =>
+        [
+          [0.5, 0.5],
+          [0.01, 0.01],
+          [0.99, 0.99],
+        ].every(
+          ([x, y]) =>
+            !!document.elementFromPoint(innerWidth * x!, innerHeight * y!)?.closest('[data-locked]'),
+        ),
+      );
+    await expect.poll(drawn).toBe(true);
+    expect(await maria.title()).toBe('ordo');
   });
 });
 

@@ -1,29 +1,59 @@
 import { api } from '@ordo/client';
 import { useEffect, useState } from 'react';
-import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+
+/** 'Dec 24, 2026' or 'Dec 24, 2026, 10:15 AM' of `ordo-2026-12-24.db` and `ordo-2026-12-24-101502.db` (venue time). */
+export function backupTime(file: string): string {
+  const m = /(\d{4})-(\d{2})-(\d{2})(?:-(\d{2})(\d{2})\d{2})?/.exec(file);
+  if (!m) return file;
+  const [y, mo, d, h, min] = m.slice(1).map((x) => Number(x ?? 0)) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  return new Date(y, mo - 1, d, h, min).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    ...(m[4] ? { timeStyle: 'short' } : {}),
+  });
+}
 
 export function BackupsPage() {
   const [files, setFiles] = useState<string[]>();
   const accounts = useSession((s) => !!s.me?.accounts);
+  const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const load = () =>
-    api<{ files: string[] }>('/backup/list').then(
-      (r) => setFiles(r.files),
-      (e) => toast(errorText(e), 'error'),
-    );
+  const load = async () => {
+    setFailed(undefined);
+    try {
+      setFiles((await api<{ files: string[] }>('/backup/list')).files);
+    } catch (e) {
+      setFailed(errorText(e));
+    }
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional dependency list
   useEffect(() => {
     void load();
   }, []);
+  const copyRestore = async (file: string) => {
+    const cmd = `ordo-hub restore ${file}`;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      toast(`Copied: ${cmd}`, 'info');
+    } catch {
+      toast('Could not copy to the clipboard.', 'warn');
+    }
+  };
   return (
     <div className="col" style={{ gap: 12, maxWidth: 640 }}>
       <h2>Backups</h2>
       <p className="muted" style={{ margin: 0 }}>
-        The hub writes a database snapshot and media manifest every night at 03:00 and keeps 30 days. Restore
-        is a command on the NAS: <span className="mono">ordo-hub restore &lt;date&gt;</span>. Offsite copies
-        come from the venue's Hyper Backup.
+        Every night at 03:00 (venue time) the hub saves songs, playlists and settings, and keeps 30 days.
+        Media files are not in the backup, only a list of them. To go back to one, stop the hub and run its
+        restore command on the hub's computer.
       </p>
       {accounts && (
         <p className="muted" style={{ margin: 0 }} data-restore-people>
@@ -40,8 +70,8 @@ export function BackupsPage() {
           onClick={async () => {
             setBusy(true);
             try {
-              const r = await api<{ file?: string }>('/backup/run', { method: 'POST' });
-              toast(`Backup written${r?.file ? `: ${r.file}` : ''}.`, 'ok');
+              await api('/backup/run', { method: 'POST' });
+              toast('Backed up.', 'ok');
               await load();
             } catch (e) {
               toast(errorText(e), 'error');
@@ -53,38 +83,34 @@ export function BackupsPage() {
           {busy ? 'Backing up…' : 'Back up now'}
         </button>
       </div>
-      <table className="list">
-        <tbody>
-          {files?.map((f) => (
-            <tr
-              key={f}
-              onContextMenu={(e) => {
-                const dateArg = f.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? f;
-                openContextMenu(e, [
-                  {
-                    label: 'Copy filename',
-                    onSelect: () => {
-                      void navigator.clipboard?.writeText(f);
-                      toast('Copied backup filename.', 'info');
-                    },
-                  },
-                  {
-                    label: 'Copy restore command',
-                    onSelect: () => {
-                      const cmd = `ordo-hub restore ${dateArg}`;
-                      void navigator.clipboard?.writeText(cmd);
-                      toast(`Copied: ${cmd}`, 'info');
-                    },
-                  },
-                ]);
-              }}
-            >
-              <td className="mono">{f}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {files && !files.length && <span className="muted">No backups yet.</span>}
+      {failed ? (
+        <div className="banner warn row" style={{ margin: 0, gap: 10 }}>
+          <span className="grow">Could not read the backups: {failed}</span>
+          <button type="button" className="small" onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        !files?.length && <span className="muted">{files ? 'No backups yet.' : 'Loading…'}</span>
+      )}
+      {!!files?.length && (
+        <table className="list">
+          <tbody>
+            {files.map((f) => (
+              <tr key={f}>
+                <td>{backupTime(f)}</td>
+                <td className="mono muted">{f}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <button type="button" className="small" onClick={() => void copyRestore(f)}>
+                    <Icon name="copy" size={12} />
+                    Copy restore command
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

@@ -85,6 +85,7 @@ import { type FillRanks, fillOrder, pictureRanks, quietWait } from './fill-order
 import { LaneStats } from './lane-stats.ts';
 import { LATE_HOLD_MS, LATE_REDRAW_MAX_MS, LATE_RESTARTS, REFRESH_FADE_MS } from './late.ts';
 import { SlotPair } from './media.ts';
+import { MotionSlots, type MotionWant } from './motion-slots.ts';
 import { PerfHealth, perfDiagnostics } from './perf-health.ts';
 import {
   Downloads,
@@ -116,6 +117,8 @@ const DELIVERED_GRACE_MS = 1500;
  */
 const DELIVERED_REPORT_MS = 250;
 const ERROR_RETRY_MS = 3000;
+/** What the host is told of generated backgrounds while there are none to move (`syncMotion`): not sent again. */
+const MOTION_OFF = JSON.stringify({ t: 'motion', on: false, slots: [] });
 const STATE_CACHE_MAX_AGE_MS = 12 * 3600_000;
 /**
  * The service's copy is saved on this computer (once, in pieces: packages/client savedLive.ts) after the window
@@ -275,6 +278,8 @@ export class LinkCore {
   private offGoSeq = 0;
   private renderNote?: string;
   private fatal?: string;
+  /** The window has had the time it needs to show its first picture. */
+  private pictureDue = false;
 
   // Arm bookkeeping
   private held: HeldKeys[] = [];
@@ -438,6 +443,14 @@ export class LinkCore {
   private sceneVideo = new Map<string, string>();
   /** B2: held slide keys of a pictured cue drawn for another clip slot or generation (the race draws them again). */
   private staleScenes = new Set<string>();
+  /**
+   * Generated backgrounds (design/32): the renderer slots their pictures come in, the slot generation each still was
+   * last sent with, and what the host was last told.
+   */
+  private readonly motionSlots = new MotionSlots();
+  private stillGen = new Map<string, number>();
+  private motionSent = MOTION_OFF;
+  private motionTimer?: ReturnType<typeof setTimeout>;
   private endedSent = new Set<string>();
   /** Ended reports (replayed by the host) that arrived before the live plan was known. */
   private pendingEnded: { key: string; at: number }[] = [];
@@ -703,12 +716,11 @@ export class LinkCore {
     setInterval(() => void this.verifyCache(false), INTEGRITY_EVERY_MS);
     this.scheduleProps();
     setTimeout(() => {
-      if (this.tel.presented + this.telBase.presented === 0)
-        this.post({
-          t: 'fatal',
-          title: 'This output has not presented a frame.',
-          detail: this.fatal ?? this.renderNote ?? 'Waiting for the renderer…',
-        });
+      this.pictureDue = true;
+      if (this.renderTel().presented === 0)
+        this.diagLog(
+          `no frame presented yet: ${this.fatal ?? this.renderNote ?? 'waiting for the renderer'}`,
+        );
     }, 10_000);
   }
 
@@ -1005,7 +1017,7 @@ export class LinkCore {
       resolveLook(cfg.output.lookId, [cfg.looks, state.resolved?.looks ?? [], DEFAULT_LOOKS], LOOK_MAIN),
     );
     this.lookSig = lookSignature(this.look, this.width, this.height);
-    this.post({ t: 'title', text: `ordo — ${cfg.output.name}` });
+    this.post({ t: 'title', text: `ordo · ${cfg.output.name}` });
     this.post({ t: 'audio', cmd: { k: 'config', master: !!cfg.output.audioMaster, settings: cfg.audio } });
     this.ensureFiles();
     this.requestSync();
@@ -1081,6 +1093,7 @@ export class LinkCore {
       this.clearSent = '';
       this.sceneVideo.clear();
       this.staleScenes.clear();
+      this.stillGen.clear();
       this.propsKey = '';
       this.clockOffsetSent = Number.NaN;
       this.telBase = {
@@ -1525,6 +1538,7 @@ export class LinkCore {
     // playing inside the live and armed slides get their slots (the slide jobs below carry them).
     this.markOutgoing(live);
     this.armSlideClips(live, armed);
+    this.syncMotion(live, armed);
 
     const clearSig = JSON.stringify(look.clearColor);
     if (clearSig !== this.clearSent && this.renderPort) {
@@ -1589,6 +1603,39 @@ export class LinkCore {
     this.syncWarmUnits(state);
     this.cancelSuperseded();
     this.checkCover();
+  }
+
+  /**
+   * Give the generated backgrounds of the live, armed and leaving cues their slots, and tell the host which of them
+   * move (design/32 "Screens"). The slots are given out while the feature is on, moving or not: a still sent with a
+   * slot that stays empty is just that still, so the operator's switch never sends a picture again.
+   */
+  private syncMotion(live: FramePlan, armed: FramePlan | undefined): void {
+    const cfg = this.config?.motion;
+    if (cfg?.enabled && this.renderPort) {
+      const want = (p: FramePlan['background']): MotionWant => ({
+        key: p.key,
+        spec: p.desc?.generated,
+        at: p.at,
+        fadeMs: p.fadeMs,
+      });
+      const now = clock.now();
+      const next = this.motionSlots.assign(
+        want(live.background),
+        armed && want(armed.background),
+        now,
+        this.gens.link,
+      );
+      clearTimeout(this.motionTimer);
+      if (next !== undefined)
+        this.motionTimer = setTimeout(() => this.requestSync(), Math.max(20, next - now + 10));
+    }
+    const on = !!cfg?.enabled && cfg.moving;
+    const msg = { t: 'motion' as const, on, slots: on ? this.motionSlots.list() : [] };
+    const sig = JSON.stringify(msg);
+    if (sig === this.motionSent) return;
+    this.motionSent = sig;
+    this.post(msg);
   }
 
   /**
@@ -1869,7 +1916,12 @@ export class LinkCore {
     // A slide whose clip plays in its box: a scene drawn for another slot or load generation (none was
     // free then, or the slot was loaded again since) is drawn again in place.
     const scene = name === 'slide' && plan.slide.desc ? this.slideVideo(plan.slide.desc, plan) : undefined;
-    const stale = !!scene && this.sceneVideo.get(key) !== sceneSig(scene);
+    // A generated background's still carries the slot its motion comes in: sent again when that is another one.
+    const generated = name === 'background' && !!plan.background.desc?.generated;
+    const motion = generated && this.config?.motion?.enabled ? this.motionSlots.find(key) : undefined;
+    const stale = scene
+      ? this.sceneVideo.get(key) !== sceneSig(scene)
+      : !!motion && this.stillGen.get(key) !== motion.gen;
     if (role === 'live' && name === 'slide') {
       // A GO to the cue whose armed job is still running (it is in flight, so nothing is sent for it below), or
       // whose warm job is: that job stops waiting for units, so the GO never waits for them.
@@ -1901,8 +1953,15 @@ export class LinkCore {
     if (this.inflight.has(key) && !stale) return;
     if (name === 'background' && plan.background.desc) {
       const d = plan.background.desc;
-      if (d.kind === 'image') this.job({ kind: 'image', layer, key, hash: d.hash, fit: 'cover' }, role);
-      else this.armVideo(this.bgPair, layer, key, d.hash, true, FIT_COVER);
+      if (d.kind === 'image') {
+        const job: AssetJob = { kind: 'image', layer, key, hash: d.hash, fit: 'cover' };
+        if (motion) {
+          job.motion = { slot: motion.slot, gen: motion.gen };
+          if (this.has(key)) job.refresh = true;
+          this.stillGen.set(key, motion.gen);
+        }
+        this.job(job, role);
+      } else this.armVideo(this.bgPair, layer, key, d.hash, true, FIT_COVER);
     } else if (name === 'slide' && plan.slide.desc) {
       const d = plan.slide.desc;
       // A re-draw for an image that arrived late replaces the renderer's copy in place; one for late units
@@ -2902,18 +2961,21 @@ export class LinkCore {
       else if (f.reason === 'size') empty++;
       if (f.gaveUp) gaveUp++;
     }
-    if (quota) out.push(`storage full: ${quota} file(s) not cached${gaveUp ? ' (gave up)' : ''}`);
+    if (quota)
+      out.push(
+        `storage full: ${count(quota, 'file')} not saved on this computer${gaveUp ? ' (gave up)' : ''}`,
+      );
     else if (store)
-      out.push(`cache storage failing: ${store} file(s) not cached${gaveUp ? ' (gave up)' : ''}`);
-    if (missing) out.push(`${missing} file(s) missing on the hub (HTTP 404)`);
-    if (empty) out.push(`${empty} file(s) arrive empty from the hub`);
+      out.push(`${count(store, 'file')} could not be saved on this computer${gaveUp ? ' (gave up)' : ''}`);
+    if (missing) out.push(`${count(missing, 'file')} missing on the hub`);
+    if (empty) out.push(`${count(empty, 'file')} empty on the hub`);
     let sized = 0;
     for (const f of this.manifestFiles) {
       const a = this.acceptedSizes.get(f.hash);
       if (a !== undefined && f.bytes && a !== f.bytes) sized++;
     }
-    if (sized) out.push(`${sized} cached file(s) differ in size from the manifest`);
-    if (this.budget.exceeded('cache')) out.push('cache error budget exceeded');
+    if (sized) out.push(`${count(sized, 'file')} of another size than the library says`);
+    if (this.budget.exceeded('cache')) out.push('too many files could not be saved on this computer');
     return out;
   }
 
@@ -2991,6 +3053,7 @@ export class LinkCore {
         for (const k of this.remake) if (!this.has(k)) this.remake.delete(k);
         for (const k of this.sceneVideo.keys()) if (!this.has(k)) this.sceneVideo.delete(k);
         for (const k of this.staleScenes) if (!this.has(k)) this.staleScenes.delete(k);
+        for (const k of this.stillGen.keys()) if (!this.has(k)) this.stillGen.delete(k);
         this.requestSync();
         this.queueView();
         return;
@@ -3369,10 +3432,13 @@ export class LinkCore {
     const pos = hs.get((mdSlot ?? (this.config?.output.audioMaster ? auSlot : undefined))?.id ?? -1);
     const errors: string[] = [];
     if (this.fatal) errors.push(this.fatal);
+    else if (this.pictureDue && this.renderTel().presented === 0)
+      errors.push('This screen shows nothing yet.');
     for (const s of host?.slots ?? []) if (s.key && s.error) errors.push(s.error);
-    if (this.quarantine.size) errors.push(`${this.quarantine.size} quarantined`);
+    if (this.quarantine.size)
+      errors.push(`${count(this.quarantine.size, 'part')} could not be drawn and are left out`);
     if (this.missingImages.size)
-      errors.push(`${this.missingImages.size} slide(s) drawn without image(s) not cached yet`);
+      errors.push(`${count(this.missingImages.size, 'slide')} shown without a picture that is not here yet`);
     errors.push(...this.cacheErrors());
     if (host?.reloadRefused) errors.push(host.reloadRefused);
     const master = !!this.config?.output.audioMaster;
@@ -3570,6 +3636,7 @@ export class LinkCore {
       quarantined: [...this.quarantine.keys()],
       missingImages: Object.fromEntries(this.missingImages),
       scenes: Object.fromEntries(this.sceneVideo),
+      motion: this.host?.motion,
       cache: this.cacheProgress,
       cacheRepairs: this.cacheRepairs,
       recentManifests: this.recentManifests.map((r) => ({ at: r.at, files: r.files.length })),
@@ -3609,6 +3676,13 @@ export class LinkCore {
       look: `${this.look.name} [${this.look.id}]`,
       bus: this.link.bus,
       compositor: this.compositor + (this.renderNote ? ` — ${this.renderNote}` : ''),
+      ...(this.config?.motion?.enabled
+        ? {
+            generated: this.config.motion.moving
+              ? (this.host?.motion ?? 'none yet')
+              : 'still pictures (Settings)',
+          }
+        : {}),
       gpuMB: h.gpuMB,
       resolution: `${this.width}x${this.height}`,
       fps: h.fps,
@@ -3639,6 +3713,11 @@ export class LinkCore {
       error: h.error ?? '-',
     };
   }
+}
+
+/** "1 file", "3 files". */
+function count(n: number, thing: string): string {
+  return `${n} ${thing}${n === 1 ? '' : 's'}`;
 }
 
 /** A short hash of a string (FNV-1a, 32 bits), for a key. */

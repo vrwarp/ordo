@@ -30,7 +30,7 @@ import { sessionToken } from './cookies.ts';
 import { errorMessage, forbidden, HttpError, unauthorized } from './errors.ts';
 import { redactUrl } from './log.ts';
 import { hostAllowed, hostnameOf, ipInAny, normaliseIp, originAllowed } from './net.ts';
-import { appFor, securityHeaders } from './static.ts';
+import { appFor, errorPage, securityHeaders } from './static.ts';
 import { MAX_UPLOAD_BYTES } from './store.ts';
 
 declare module 'fastify' {
@@ -38,7 +38,7 @@ declare module 'fastify' {
     access?: Access;
     /** The lowest session cap the route accepts (design/28 §3.2); every route declares one. */
     cap?: SessionCap;
-    /** How it is kept from telling of an item the caller may not see (design/32 §6); every route declares one. */
+    /** How it is kept from telling of an item the caller may not see (design/33 §6); every route declares one. */
     guard?: Guard;
   }
   interface FastifyRequest {
@@ -77,7 +77,7 @@ export const HEADER_LIBRARY_SEQ = 'x-ordo-library-seq';
 
 /**
  * Throws when a route does not declare its access role, its lowest cap or its guard (design/21 "Authorisation",
- * design/28 §3.2, design/32 §6): the process does not start with such a route (fail closed).
+ * design/28 §3.2, design/33 §6): the process does not start with such a route (fail closed).
  */
 export function checkRouteAccess(opts: {
   method: string | string[];
@@ -99,9 +99,6 @@ export function checkRouteAccess(opts: {
 
 /** What a write without the `x-ordo` header is told (design/28 §4): the page runs a bundle older than the hub. */
 export const X_ORDO_REQUIRED = 'Reload ordo: this page is older than the hub.';
-/** The role a refusal names. Without accounts there are only the two PINs, and it reads as it did before them. */
-const roleWord = (access: Access, cfg: HubConfig): string =>
-  cfg.accounts.on ? access : access === 'decks' ? 'edit' : access === 'admin' ? 'operate' : access;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** An answer older than this is asked again even when nothing was written: a session ends by the clock alone. */
@@ -239,7 +236,9 @@ export async function createHttpApp(opts: {
     const access = config?.access ?? 'public';
     if (!allowed(access, req.principal, cfg.accounts.on)) {
       if (token && !req.principal) log.warn({ url: redactUrl(req.url), ip: req.ip }, 'invalid output token');
-      throw req.principal ? forbidden(`This needs the ${roleWord(access, cfg)} role`) : unauthorized();
+      if (!req.principal) throw unauthorized();
+      const operate = !cfg.accounts.on && (access === 'operate' || access === 'admin');
+      throw forbidden(operate ? 'Sign in with the operate PIN to do this' : undefined);
     }
     // A tab that was left open asks with the session of whoever signed in after its person. Who is signed in now, and
     // signing in and out, anyone may ask.
@@ -280,7 +279,11 @@ export async function createHttpApp(opts: {
     // stray DNS name or an IP scan never gets an app page or a session cookie scoped to it.
     if (!hostOk(host)) {
       log.warn({ host, ip: req.ip }, 'request for an unknown host refused');
-      throw new HttpError(421, 'misdirected', `This hub does not serve ${host || 'an empty Host'}`);
+      throw new HttpError(
+        421,
+        'misdirected',
+        `This hub does not answer at ${host || 'an empty address'}. Check the address.`,
+      );
     }
     const xfp = String(req.headers['x-forwarded-proto'] ?? '')
       .split(',')[0]
@@ -290,7 +293,7 @@ export async function createHttpApp(opts: {
     if (xfp === 'http' && trusted(peer) && cfg.domain !== 'localhost') {
       if (req.method === 'GET' || req.method === 'HEAD')
         return reply.redirect(`https://${host || cfg.domain}${req.url}`, 308);
-      throw forbidden('HTTPS required');
+      throw forbidden('Open ordo with https:// in the address');
     }
     const sec = securityHeaders(isApi ? 'api' : appFor(host, req.url.split('?')[0]!, cfg.domain).app, {
       https: req.protocol === 'https',
@@ -355,6 +358,8 @@ export async function createHttpApp(opts: {
       if (err.status === 429) reply.header('Retry-After', String(err.extra?.retryAfterS ?? 900));
       else if (err.status === 503 && typeof err.extra?.retryAfterS === 'number')
         reply.header('Retry-After', String(err.extra.retryAfterS));
+      if (!req.url.startsWith(API_PREFIX) && req.headers.accept?.includes('text/html'))
+        return reply.code(err.status).type('text/html; charset=utf-8').send(errorPage(err));
       return reply.code(err.status).send({ error: { code: err.code, message: err.message, ...err.extra } });
     }
     const e = err as { statusCode?: number; code?: string; message: string };

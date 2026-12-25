@@ -7,6 +7,9 @@ import {
   type OrdoApp,
 } from '@ordo/protocol';
 
+/** A request that got no answer at all, in place of the browser's own words ("Failed to fetch", "Load failed"). */
+export const NO_ANSWER = 'No connection. Check the network and try again.';
+
 export class ApiFailure extends Error {
   public status: number;
   public code: string;
@@ -39,7 +42,7 @@ export function setApiToken(token: string | undefined): void {
 }
 
 let app: OrdoApp | undefined;
-/** Which of the two apps this page or worker belongs to: what is made in Decks is its maker's own (design/32 §4.2). */
+/** Which of the two apps this page or worker belongs to: what is made in Decks is its maker's own (design/33 §4.2). */
 export function setApiApp(a: OrdoApp | undefined): void {
   app = a;
 }
@@ -150,7 +153,7 @@ function send<T>(path: string, form: FormData, onProgress?: (frac: number) => vo
         );
       }
     };
-    xhr.onerror = () => reject(new ApiFailure(0, 'network', 'Network error'));
+    xhr.onerror = () => reject(new ApiFailure(0, 'network', NO_ANSWER));
     xhr.send(form);
   });
 }

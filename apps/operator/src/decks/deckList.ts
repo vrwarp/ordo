@@ -20,10 +20,12 @@ export const slideCount = (p: Presentation): number =>
 
 const time = (p: Presentation) => Date.parse(p.updatedAt ?? p.createdAt ?? '') || 0;
 
-/** The decks of a folder (every folder when undefined), newest change first. */
-export function listDecks(all: readonly Presentation[], folderId?: string): Presentation[] {
+/** The decks of a folder (every folder when undefined), newest change first; or the archived ones. */
+export function listDecks(all: readonly Presentation[], folderId?: string, archived = false): Presentation[] {
   return all
-    .filter((p) => isDeck(p) && !p.archived && (folderId === undefined || p.folderId === folderId))
+    .filter(
+      (p) => isDeck(p) && !!p.archived === archived && (folderId === undefined || p.folderId === folderId),
+    )
     .sort((a, b) => time(b) - time(a));
 }
 
@@ -77,7 +79,7 @@ export function nameForNextUse(title: string, now = new Date()): string {
   return `${title.replace(/ \([A-Z][a-z]{2} \d{1,2}\)$/, '')} (${label})`;
 }
 
-// ---- a hub with accounts (design/32 §4.2): where decks and folders are listed ----
+// ---- a hub with accounts (design/33 §4.2): where decks and folders are listed ----
 
 /**
  * One entry of the side list. `all` is a PIN session's only one: it has no decks of its own, and sees what Booth or
@@ -245,7 +247,7 @@ export function opened(l: HomeLists, open: Open): Opened {
       if (row) return { shelf, row };
     }
   if (open.place === 'archive' && l.archive.length)
-    return { shelf: { place: 'archive', name: 'Archive', decks: l.archive, folders: [] } };
+    return { shelf: { place: 'archive', name: 'Archived', decks: l.archive, folders: [] } };
   return { shelf: at ?? l.shelves[0]! };
 }
 
@@ -294,7 +296,7 @@ export function marksOf(a: ItemAccess): Mark[] {
   ];
 }
 
-export type DeckAct = 'copy' | 'rename' | 'share' | 'downloads' | 'move' | 'archive' | 'restore' | 'delete';
+export type DeckAct = 'copy' | 'rename' | 'share' | 'downloads' | 'move' | 'remove' | 'restore' | 'delete';
 /** What a deck's menu offers: only what its access allows. The hub refuses the rest anyway. */
 export function deckActs(a: ItemAccess, archived = false): DeckAct[] {
   if (archived)
@@ -308,7 +310,7 @@ export function deckActs(a: ItemAccess, archived = false): DeckAct[] {
     ...(mayEdit(a) ? (['rename'] as const) : []),
     'share',
     'downloads',
-    ...(mayManage(a) ? (['move', 'archive'] as const) : []),
+    ...(mayManage(a) ? (['move', 'remove'] as const) : []),
   ];
 }
 

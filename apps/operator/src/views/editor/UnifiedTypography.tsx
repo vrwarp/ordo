@@ -1,37 +1,56 @@
-import { useFieldTag } from '../../components/fieldTag.ts';
-import type { Rgba, SlideObject, TextObject, TextStyle } from '@ordo/domain';
-import { useEffect, useRef } from 'react';
+import type { TextObject, TextStyle } from '@ordo/domain';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { AlignIcon, VAlignIcon } from '../../components/AlignIcons.tsx';
-import { ColorPill } from '../../components/ColorPicker.tsx';
+import { ColorPill, PaintPill } from '../../components/ColorPicker.tsx';
+import { Select } from '../../components/fields.tsx';
+import { useFieldTag } from '../../components/fieldTag.ts';
 import { FontPicker, FontTagLine } from '../../components/FontPicker.tsx';
-import { formatSelection, resizeSelection } from './actions.ts';
+import { fontWeightOptions } from '../../components/fontWeights.ts';
+import { OverrideMark } from '../../components/OverrideMark.tsx';
+import { formatSelection } from './actions.ts';
 import { composing } from './editorKeys.ts';
-import { barState, HIGHLIGHTS, shortcutOf, SIZE_STEP, togglePatch, valuePatch } from './FormatBar.tsx';
-import { refocusText, Toggle, textField } from './formatControls.tsx';
-import { CLEAR_FORMATTING, type RunPatch, selectionStyle, type TextRange } from './ops/text.ts';
+import { useEditorOptions } from './editorTools.ts';
+import { MixedNumber, SizeField, Toggle, textField } from './formatControls.tsx';
+import { LangField } from './LangField.tsx';
+import { selectionStyle, type TextRange } from './ops/text.ts';
+import {
+  barState,
+  HIGHLIGHTS,
+  type SetTextStyle,
+  shortcutOf,
+  type TextFormat,
+  textFormat,
+  togglePatch,
+  valuePatch,
+} from './textFormat.ts';
 
-export interface UnifiedTypographyProps {
+/** Why a control that only works on characters is off. */
+const SELECT_FIRST = 'Select some characters first';
+
+const CAPS = [
+  { value: 'none', label: 'None' },
+  { value: 'all', label: 'All caps' },
+  { value: 'small', label: 'Small caps' },
+];
+
+/**
+ * The Object panel's typography, scope aware (textFormat.ts): the whole box, or the characters selected on the
+ * canvas or in `#ordo-text-editor`. The controls stay where they are when the scope changes; those that only work on
+ * characters (strikethrough, superscript, highlight, Clear formatting, More) are off for the whole box.
+ */
+export function UnifiedTypography(props: {
   o: TextObject;
   range: TextRange;
   readOnly: boolean;
-  marks?: Set<string>;
-  onChangeStyle: (style: TextStyle, key: keyof TextStyle) => void;
-}
+  marks?: ReadonlySet<string>;
+  setStyle: SetTextStyle;
+}) {
+  const { o, marks } = props;
+  const off = props.readOnly || !!o.locked;
+  const f = textFormat({ o, range: props.range, off, setStyle: props.setStyle });
+  const { s, st, selected } = f;
 
-/**
- * Single Scope-Aware Typography Card:
- * - Edits `Whole Box` (`o.style`) when `range.start === range.end`.
- * - Automatically switches to `Selection` scope (`formatSelection` / `resizeSelection`) when characters
- *   are highlighted inline on the canvas or inside `#ordo-text-editor` — eliminating the duplicate 55-control stack.
- */
-export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: UnifiedTypographyProps) {
-  const s = o.style;
-  const off = readOnly || !!o.locked;
-  const hasSelection = range.start < range.end;
-  const sel = selectionStyle(o, range.start, range.end);
-  const st = barState(o, sel);
-
-  // Preserve Ctrl+B / Ctrl+I / Ctrl+U keyboard shortcuts in `#ordo-text-editor`.
+  // Ctrl+B / Ctrl+I / Ctrl+U in `#ordo-text-editor` format its selection.
   const latest = useRef({ o, off });
   latest.current = { o, off };
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-attached per object
@@ -54,40 +73,63 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
     return () => el.removeEventListener('keydown', onKey);
   }, [o.id]);
 
-  const applyRun = (patch: RunPatch, refocus = true) => {
-    if (off || !hasSelection) return;
-    formatSelection(o.id, range.start, range.end, patch);
-    if (refocus) refocusText(range.start, range.end);
-  };
-
-  const setBox = <K extends keyof TextStyle>(k: K, v: TextStyle[K]) => {
-    if (off) return;
-    onChangeStyle({ ...s, [k]: v }, k);
-  };
-
-  const mark = (k: keyof TextStyle) =>
-    !hasSelection && marks?.has(`style.${k}`) ? (
-      <span className="override-mark" title="Overrides the theme">
-        {' '}
-        ●
-      </span>
-    ) : null;
-
-  // ed1 EO-2: inside the options panel each control names what it writes (box style, or the selection's runs).
+  // ed1 EO-2: inside the options panel each control names what it writes (the box's style, or the selection's runs).
   const tag = useFieldTag();
-  // ed1 EO-2b cut 5: inside the options panel the colour pill is a swatch (hex and alpha in its popover).
+  // ed1 EO-2b cut 5: inside the options panel the colour is a swatch (hex and alpha in its popover).
   const inPanel = tag('') !== undefined;
-  const at = (box: string, run: string) => tag(hasSelection ? run : box);
-  const shownFont = hasSelection ? (st.font ?? s.fontFamily) : s.fontFamily;
-  const shownSize = hasSelection
-    ? st.sizePx !== undefined
-      ? Math.round(st.sizePx)
-      : undefined
-    : s.fontSizePx;
-  const shownColor: Rgba = hasSelection ? (st.color ?? s.color) : s.color;
-  const boldState = hasSelection ? st.bold : s.fontWeight >= 600;
-  const italicState = hasSelection ? st.italic : s.fontStyle === 'italic';
-  const capsState = hasSelection ? st.caps === 'all' : s.transform === 'uppercase';
+  const at = (box: string, run: string) => tag(selected ? run : box);
+  // ed1 EO-7: there the panel's own Letter spacing and Language set the selection too.
+  const elsewhere = useEditorOptions().fixes && inPanel;
+
+  /** The theme-override dot of a control that sets `keys` of the box. */
+  const mark = (...keys: (keyof TextStyle)[]) =>
+    !selected && keys.some((k) => marks?.has(`style.${k}`)) ? <OverrideMark /> : null;
+  const runTitle = (name: string) => (selected ? name : `${name}: ${SELECT_FIRST.toLowerCase()}`);
+
+  const clear = (
+    <button
+      type="button"
+      className="small ghost"
+      disabled={!selected}
+      title={selected ? 'The selected characters take the box’s style again' : SELECT_FIRST}
+      data-action={tag('clear-formatting')}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={f.clear}
+    >
+      Clear formatting
+    </button>
+  );
+  const runToggles = (
+    [
+      ['strike', 'Strikethrough', <s key="s">S</s>],
+      ['superscript', 'Superscript', 'x²'],
+      ['subscript', 'Subscript', 'x₂'],
+    ] as const
+  ).map(([k, name, face]) => (
+    <Toggle
+      key={k}
+      label={name}
+      title={runTitle(name)}
+      field={tag(`runs.${k}`)}
+      pressed={selected && st[k]}
+      disabled={!selected}
+      onPress={() => f.run(togglePatch(k, o, st))}
+    >
+      {face}
+    </Toggle>
+  ));
+  const weight = (
+    <div className="prop-line" data-field={at('style.fontWeight', 'runs.weight')}>
+      <span className="prop-line-label">Font weight</span>
+      <Select
+        ariaLabel="Font weight"
+        value={f.weight === undefined ? '' : String(f.weight)}
+        options={fontWeightOptions(f.weight)}
+        disabled={off}
+        onChange={(w) => w && f.setWeight(Number(w))}
+      />
+    </div>
+  );
 
   return (
     <fieldset
@@ -97,243 +139,86 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
       aria-label="Typography"
       style={{ gap: 10, border: 0, margin: 0, padding: 0, minWidth: 0 }}
     >
-      {/* Scope Header Pill */}
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <span
-          className="small bold"
-          style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-        >
-          Typography
-          {mark('fontFamily')}
-        </span>
-        {hasSelection ? (
-          <div className="row" style={{ gap: 4, alignItems: 'center' }}>
-            <span className="ed-scope-pill selection">Selection</span>
-            <button
-              type="button"
-              className="small ghost"
-              style={{ minHeight: 24, padding: '1px 7px', fontSize: 11 }}
-              data-action={tag('clear-formatting')}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => applyRun(CLEAR_FORMATTING)}
-              title="Reset highlighted text to box style"
-            >
-              Clear formatting
-            </button>
-          </div>
-        ) : (
-          <span className="ed-scope-pill">Whole Box</span>
-        )}
+      <div className="row wrap" style={{ gap: 6 }}>
+        <h4 style={{ flex: '1 0 auto' }}>Typography</h4>
+        <ScopePill selected={selected} />
+        {!inPanel && clear}
       </div>
 
-      {/* Row 1: Font Family + Size Stepper */}
-      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+      <div className="row" style={{ gap: 6 }}>
         <div style={{ flex: 1, minWidth: 0 }} data-field={at('style.fontFamily', 'runs.font')}>
-          <FontPicker
-            value={shownFont}
-            label="Font"
-            noTag
-            mixed={hasSelection && st.font === undefined}
-            onChange={(f) => {
-              if (hasSelection) applyRun(valuePatch.font(o, f), false);
-              else setBox('fontFamily', f);
-            }}
-          />
+          <FontPicker value={f.font} label="Font" noTag mixed={f.fontMixed} onChange={f.setFont} />
         </div>
-        <div className="stepper-box" data-field={at('style.fontSizePx', 'runs.sizePx')}>
-          <button
-            type="button"
-            aria-label={hasSelection ? 'Size − (smaller text)' : 'Decrease font size'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              if (hasSelection) {
-                resizeSelection(o.id, range.start, range.end, 1 / SIZE_STEP);
-                refocusText(range.start, range.end);
-              } else {
-                setBox('fontSizePx', Math.max(8, s.fontSizePx - 4));
-              }
-            }}
-          >
-            −
-          </button>
-          {hasSelection ? (
-            <span
-              className="mono small"
-              aria-live="polite"
-              style={{ minWidth: 42, textAlign: 'center', fontWeight: 600 }}
-            >
-              {shownSize === undefined ? 'Mix' : shownSize}
-            </span>
-          ) : (
-            <input
-              type="number"
-              aria-label="Font size in pixels"
-              value={s.fontSizePx}
-              min={8}
-              max={300}
-              onChange={(e) => setBox('fontSizePx', Math.max(8, Math.min(300, Number(e.target.value) || 40)))}
-            />
-          )}
-          <button
-            type="button"
-            aria-label={hasSelection ? 'Size + (larger text)' : 'Increase font size'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              if (hasSelection) {
-                resizeSelection(o.id, range.start, range.end, SIZE_STEP);
-                refocusText(range.start, range.end);
-              } else {
-                setBox('fontSizePx', Math.min(300, s.fontSizePx + 4));
-              }
-            }}
-          >
-            +
-          </button>
-        </div>
+        {mark('fontFamily', 'fontSizePx')}
+        <SizeField
+          size={f.size}
+          onSize={f.setSize}
+          onStep={f.stepSize}
+          field={at('style.fontSizePx', 'runs.sizePx')}
+        />
       </div>
+      {!f.fontMixed && <FontTagLine family={f.font} />}
 
-      {!(hasSelection && st.font === undefined) && <FontTagLine family={shownFont} />}
-
-      {/* Row 2: Style Toggles (B, I, Caps + Run-specific U, S, x², x₂ when selecting characters) */}
       <div className="row wrap" style={{ gap: 4 }}>
-        <Toggle
-          label="Bold"
-          field={at('style.bold', 'runs.bold')}
-          pressed={boldState}
-          onPress={() => {
-            if (hasSelection) applyRun(togglePatch('bold', o, st));
-            else setBox('fontWeight', s.fontWeight >= 600 ? 400 : 700);
-          }}
-        >
+        <Toggle label="Bold" field={at('style.bold', 'runs.bold')} pressed={f.bold} onPress={f.toggleBold}>
           <b>B</b>
         </Toggle>
         <Toggle
           label="Italic"
           field={at('style.fontStyle', 'runs.italic')}
-          pressed={italicState}
-          onPress={() => {
-            if (hasSelection) applyRun(togglePatch('italic', o, st));
-            else setBox('fontStyle', s.fontStyle === 'italic' ? 'normal' : 'italic');
-          }}
+          pressed={f.italic}
+          onPress={f.toggleItalic}
         >
           <i>I</i>
         </Toggle>
         <Toggle
           label="Underline"
           field={at('style.underline', 'runs.underline')}
-          pressed={hasSelection ? st.underline : !!s.underline}
-          onPress={() => {
-            if (hasSelection) applyRun(togglePatch('underline', o, st));
-            else setBox('underline', s.underline ? undefined : true);
-          }}
+          pressed={f.underline}
+          onPress={f.toggleUnderline}
         >
           <u>U</u>
         </Toggle>
         <Toggle
-          label="Uppercase"
+          label="All caps"
           field={at('style.transform', 'runs.caps')}
-          pressed={capsState}
-          onPress={() => {
-            if (hasSelection) applyRun(valuePatch.caps(o, st.caps === 'all' ? 'none' : 'all'));
-            else setBox('transform', s.transform === 'uppercase' ? 'none' : 'uppercase');
-          }}
+          pressed={f.caps}
+          onPress={f.toggleCaps}
         >
           AA
         </Toggle>
-        {hasSelection && (
-          <>
-            <Toggle
-              label="Strikethrough"
-              field={tag('runs.strike')}
-              pressed={st.strike}
-              onPress={() => applyRun(togglePatch('strike', o, st))}
-            >
-              <s>S</s>
-            </Toggle>
-            <Toggle
-              label="Superscript"
-              field={tag('runs.superscript')}
-              pressed={st.superscript}
-              onPress={() => applyRun(togglePatch('superscript', o, st))}
-            >
-              x²
-            </Toggle>
-            <Toggle
-              label="Subscript"
-              field={tag('runs.subscript')}
-              pressed={st.subscript}
-              onPress={() => applyRun(togglePatch('subscript', o, st))}
-            >
-              x₂
-            </Toggle>
-          </>
-        )}
+        {!inPanel && runToggles}
+        {mark('fontWeight', 'fontStyle', 'underline', 'transform')}
       </div>
 
-      {/* Row 3: Color Pill (+ Highlight Pill when characters are selected) */}
+      {!inPanel && weight}
+
       <div className="prop-line" data-field={at('style.color', 'runs.color')}>
         <span className="prop-line-label">
-          {hasSelection ? 'Run color' : 'Text color'}
+          Text color
           {mark('color')}
         </span>
         <ColorPill
-          value={shownColor}
-          alpha={!hasSelection}
+          value={f.color}
           disabled={off}
           ariaLabel="Text color"
           swatchOnly={inPanel}
-          onChange={(c) => {
-            if (hasSelection) applyRun(valuePatch.color(o, c), false);
-            else setBox('color', c);
-          }}
+          onChange={f.setColor}
         />
       </div>
 
-      {hasSelection && (
-        <div className="prop-line" data-field={tag('runs.highlight')}>
-          <span className="prop-line-label">Highlight</span>
-          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-            {typeof st.highlight === 'object' ? (
-              <>
-                <ColorPill
-                  value={st.highlight}
-                  alpha={false}
-                  swatches={HIGHLIGHTS}
-                  disabled={off}
-                  ariaLabel="Highlight color"
-                  onChange={(c) => applyRun(valuePatch.highlight(c), false)}
-                />
-                <button
-                  type="button"
-                  className="small prop-toggle-btn"
-                  aria-label="Remove highlight"
-                  title="Remove highlight"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => applyRun(valuePatch.highlight(undefined))}
-                >
-                  −
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="small prop-toggle-btn"
-                aria-label="Add highlight"
-                title="Highlight selected text"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyRun(valuePatch.highlight(HIGHLIGHTS[0]!.color))}
-              >
-                +
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <div
+        className="prop-line"
+        title={selected ? undefined : SELECT_FIRST}
+        data-field={tag('runs.highlight')}
+      >
+        <span className="prop-line-label">Highlight</span>
+        <HighlightPill f={f} off={off} swatchOnly={inPanel} />
+      </div>
 
-      {/* Row 4: Box Horizontal & Vertical Alignment */}
-      <div className="grid2" style={{ gap: 8 }}>
+      <div className="row" style={{ gap: 8 }}>
         <div
-          className="segmented-bar"
+          className="segmented-bar grow"
           role="group"
           aria-label="Horizontal alignment"
           data-field={tag('style.align')}
@@ -342,16 +227,19 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
             <button
               key={a}
               type="button"
-              className={s.align === a ? 'active' : ''}
-              onClick={() => setBox('align', a)}
+              className={f.align === a ? 'active' : ''}
+              aria-pressed={f.align === a}
               aria-label={`Align ${a}`}
+              title={`Align ${a}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => f.setAlign(a)}
             >
               <AlignIcon align={a} />
             </button>
           ))}
         </div>
         <div
-          className="segmented-bar"
+          className="segmented-bar grow"
           role="group"
           aria-label="Vertical alignment"
           data-field={tag('style.valign')}
@@ -361,20 +249,133 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
               key={v}
               type="button"
               className={s.valign === v ? 'active' : ''}
-              onClick={() => setBox('valign', v)}
+              aria-pressed={s.valign === v}
               aria-label={`Vertical align ${v}`}
+              title={`Vertical align ${v}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => f.box('valign', v)}
             >
               <VAlignIcon valign={v} />
             </button>
           ))}
         </div>
+        {mark('align', 'justify', 'valign')}
       </div>
+
+      <details className="ed-collapsible">
+        {/* The options panel keeps the rarer ones folded (ed1 EO-2b's Look cuts, test/lookCuts.test.ts). */}
+        <summary>{inPanel ? 'More text formatting' : 'More for selected characters'}</summary>
+        {inPanel && (
+          <div className="col" style={{ gap: 8, paddingTop: 8 }}>
+            {weight}
+            <div className="row wrap" style={{ gap: 4 }}>
+              {runToggles}
+              {clear}
+            </div>
+          </div>
+        )}
+        <fieldset
+          disabled={!selected}
+          className="col"
+          title={selected ? undefined : SELECT_FIRST}
+          style={{ gap: 6, border: 0, margin: 0, padding: '8px 0 0', minWidth: 0 }}
+        >
+          <div className="row wrap" style={{ gap: 6, alignItems: 'flex-end' }}>
+            <Select
+              label="Caps"
+              field={tag('runs.capsKind')}
+              value={selected ? st.caps : 'none'}
+              missing="Mixed"
+              options={CAPS}
+              onChange={(v) => f.run(valuePatch.caps(o, v as 'none'), false)}
+            />
+            {!elsewhere && (
+              <MixedNumber
+                label="Letter spacing"
+                field={tag('runs.letterSpacing')}
+                value={selected ? st.letterSpacing : s.letterSpacing}
+                step={0.5}
+                min={-1000}
+                max={1000}
+                suffix="px"
+                commit="blur"
+                onChange={(v) => f.run(valuePatch.letterSpacing(o, v), false)}
+              />
+            )}
+            <Toggle
+              label="Outline"
+              field={tag('runs.outline')}
+              pressed={selected && st.outline}
+              onPress={() => f.run(valuePatch.outline(o, st.outline !== true))}
+            >
+              Outline
+            </Toggle>
+            <Toggle
+              label="Shadow"
+              field={tag('runs.shadow')}
+              pressed={selected && st.shadow}
+              onPress={() => f.run(valuePatch.shadow(o, st.shadow !== true))}
+            >
+              Shadow
+            </Toggle>
+          </div>
+          {!elsewhere && (
+            <div data-field={tag('runs.lang')}>
+              <LangField
+                value={selected ? st.lang : (s.lang ?? '')}
+                onChange={(lang) => f.run(valuePatch.lang(o, lang), false)}
+              />
+            </div>
+          )}
+        </fieldset>
+      </details>
     </fieldset>
   );
 }
 
-export type SetSlideObject = (
-  fn: (x: SlideObject) => SlideObject,
-  key?: string,
-  overridePath?: string,
-) => void;
+/** What the text controls work on now. */
+export function ScopePill({ selected, box = 'Whole box' }: { selected: boolean; box?: string }) {
+  return (
+    <span
+      className={`ed-scope-pill text-scope${selected ? ' selection' : ''}`}
+      // As wide as either word: the buttons after the pill stay put.
+      style={{ minWidth: `${Math.max(9, box.length) + 2}ch` }}
+      aria-live="polite"
+    >
+      {selected ? 'Selection' : box}
+    </span>
+  );
+}
+
+/** The highlight of the selected characters: none, or a marker's colour. */
+export function HighlightPill({
+  f,
+  off,
+  swatchOnly,
+  face,
+}: {
+  f: TextFormat;
+  off: boolean;
+  swatchOnly?: boolean;
+  /** In the floating bar (`PaintFace`). */
+  face?: ReactNode;
+}) {
+  const { highlight } = f.st;
+  return (
+    <PaintPill
+      value={
+        f.selected && typeof highlight === 'object' ? { kind: 'solid', color: highlight } : { kind: 'none' }
+      }
+      modes={['none', 'solid']}
+      alpha={false}
+      swatches={HIGHLIGHTS}
+      defaultSolid={HIGHLIGHTS[0]!.color}
+      disabled={off || !f.selected}
+      ariaLabel="Highlight color"
+      compact
+      swatchOnly={swatchOnly}
+      face={face ? { sign: face, why: f.selected ? undefined : SELECT_FIRST.toLowerCase() } : undefined}
+      onChange={(next) => f.run(valuePatch.highlight(next.kind === 'solid' ? next.color : undefined), false)}
+    />
+  );
+}

@@ -12,7 +12,7 @@ import { GPU_FENCE_ON, type GpuFence, makeGpuFence } from './gpu-fence.ts';
 import { GPU_UPLOAD_ON, type GpuUpload, makeGpuUpload, uploadSize } from './gpu-upload.ts';
 import { type GpuInit, createGpuCompositor } from './gpu.ts';
 import type { RenderTelemetry } from './health.ts';
-import type { HeldKeys } from './messages.ts';
+import { type HeldKeys, MOTION_TEST_RGB } from './messages.ts';
 import { LAYERS, LAYER_INDEX, LayerStack, type StackContent } from './stacks.ts';
 import { FrameClock, flipDue } from './timing.ts';
 
@@ -86,6 +86,8 @@ export type EngineOptions = {
   gpuRetryMs?: number;
   /** A lost WebGPU device is rebuilt on a fresh canvas (`GPU_LOSS_FRESH_CANVAS_ON`, the default). */
   freshCanvasOnLoss?: boolean;
+  /** A Canvas 2D context the browser lost holds the main thread's copy until it is drawn again (`CANVAS2D_LOSS_HOLD_ON`). */
+  holdOn2dLoss?: boolean;
   /** WebGPU upload budget per frame (GpuInit; defaults in gpu.ts), for the venue measurements. */
   uploadBudgetBytes?: number;
   uploadBudgetMs?: number;
@@ -129,6 +131,25 @@ export const GPU_RETRY_MAX_MS = 15 * 60_000;
  * read as an injected default (`EngineOptions.freshCanvasOnLoss`) and tested both ways; a test never edits it.
  */
 export const GPU_LOSS_FRESH_CANVAS_ON = true;
+/**
+ * chaos-output "a GPU process crash under a Canvas 2D window" (docs/handoff-canvas2d-gpu-crash.md): a Canvas 2D context
+ * lost with the GPU process (`contextlost` on the canvas) tells the main thread `onLost` at once, so it shows its copy
+ * of the last frame (the hold) over the lost canvas, and `onRestored('2d')` once the restored context is drawn again.
+ * Before, nothing was told: the window showed the lost canvas, black, from the loss until the browser's restore (about
+ * 0.5 s) and the new GPU process's first frames of it (measured 0.8-2.6 s after the crash on two pinned CPUs, about
+ * 2.9 s on a slow CI runner). A compile-time constant read as an injected default (`EngineOptions.holdOn2dLoss`) and
+ * tested both ways; a test never edits it.
+ *
+ * While the hold covers the canvas nothing is drawn on it and no copy of it is taken: the new GPU process starts cold
+ * (on SwiftShader its threads ran flat out for 1.5 s on two free CPUs, 4-5 s on two loaded ones, redrawing every page
+ * of the browser), a frame drawn then waits behind that, and what it adds (1080p draws, copies, their read-backs) makes
+ * the wait longer for every window. So the context is drawn again CANVAS2D_RESUME_MS after the browser restored it; a
+ * flip (a GO) meanwhile is drawn as soon as the context is back, as a GO frame always is. After CANVAS2D_RESUME_FRAMES
+ * drawn frames `onRestored` is told, and the main thread uncovers the canvas on the copy of that frame.
+ */
+export const CANVAS2D_LOSS_HOLD_ON = true;
+export const CANVAS2D_RESUME_MS = 3000;
+export const CANVAS2D_RESUME_FRAMES = 2;
 
 /** Snapshots (the hold image and the program view) are never taken more often than this. */
 export const SNAP_MIN_MS = 140;
@@ -178,6 +199,16 @@ export class RenderEngine {
   private running = false;
   private rebuilding = false;
   private gpuContextUsed = false;
+  /** CANVAS2D_LOSS_HOLD_ON: the Canvas 2D context is lost (`onLost` told, `onRestored` not yet). */
+  private canvas2dLost = false;
+  /** The frame time (`hubNow`) the browser restored the lost context at; -1 while it is lost or none was. */
+  private canvas2dRestoredAt = -1;
+  /** The restored context is drawn again (CANVAS2D_RESUME_MS passed, or a flip): each frame is drawn, and counted. */
+  private canvas2dResumed = false;
+  private canvas2dDrawn = 0;
+  /** Canvas 2D context losses so far, and their count when the copy on its way was asked (`onSnapDone`). */
+  private losses2d = 0;
+  private snapLosses = 0;
   private gpuDisabled?: string;
   private lossTimes: number[] = [];
   private gpuRetryDelay = 0;
@@ -257,8 +288,9 @@ export class RenderEngine {
   private snapOpts: ImageBitmapOptions = { resizeWidth: 640, resizeHeight: 360, resizeQuality: 'low' };
   private readonly onSnapDone = (b: ImageBitmap) => {
     this.snapBusy = false;
-    if (this.rebuilding || !this.compositor) {
-      // Copied from a canvas whose device was lost meanwhile: its pixels are not the picture (white).
+    if (this.rebuilding || !this.compositor || this.canvas2dLost || this.snapLosses !== this.losses2d) {
+      // Copied from a canvas whose device was lost meanwhile: its pixels are not the picture (white). So is a copy of a
+      // Canvas 2D canvas lost while it was taken, or whose restored context is not on the screen yet (`canvas2dLost`).
       this.snapSeq = -1;
       b.close();
       return;
@@ -461,9 +493,28 @@ export class RenderEngine {
       gpuAssistFor(this.opts.canvas, this.opts),
     );
     // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`showsDrawn`).
-    this.opts.canvas.addEventListener?.('contextrestored', () => {
+    const canvas = this.opts.canvas;
+    const hold = this.opts.holdOn2dLoss ?? CANVAS2D_LOSS_HOLD_ON;
+    canvas.addEventListener?.('contextrestored', () => {
       this.drawnBy = null;
+      if (this.opts.canvas !== canvas || !this.canvas2dLost) return;
+      this.canvas2dRestoredAt = this.hubNow();
+      this.canvas2dResumed = false;
+      this.canvas2dDrawn = 0;
     });
+    // CANVAS2D_LOSS_HOLD_ON: the main thread's hold covers the lost canvas. Only the canvas drawn on counts (one given
+    // up before may still report).
+    if (hold)
+      canvas.addEventListener?.('contextlost', () => {
+        if (this.opts.canvas !== canvas || this.kind !== '2d') return;
+        this.canvas2dRestoredAt = -1;
+        this.canvas2dResumed = false;
+        this.losses2d++;
+        if (this.canvas2dLost) return;
+        this.canvas2dLost = true;
+        this.gpuLost++;
+        this.host.onLost?.('the Canvas 2D context was lost');
+      });
     this.kind = '2d';
     if (note) this.error = note;
     this.adoptStacks(this.compositor);
@@ -690,6 +741,18 @@ export class RenderEngine {
   }
 
   /**
+   * Whether the compositor draws the motion worker's test frame as it is (`MOTION_TEST_RGB`); null when there is no
+   * compositor to ask (starting, or rebuilding after a device loss). The frame stays the caller's.
+   */
+  async testMotionFrame(frame: VideoFrame): Promise<boolean | null> {
+    const c = this.compositor;
+    if (!c) return null;
+    const got = await c.sampleFrame?.(frame).catch(() => null);
+    if (this.compositor !== c) return null;
+    return !!got && MOTION_TEST_RGB.every((v, i) => Math.abs(v - (got[i] ?? -1)) <= 16);
+  }
+
+  /**
    * The copies' period and size. `changedOnly` (GateFix11): a frame is copied only when it shows something the last
    * copy does not (an idle floor redraw is not copied again); the next drawn frame is copied in any case.
    */
@@ -770,6 +833,24 @@ export class RenderEngine {
     // GateFix14: a frame whose pending flip is not due yet shows what the canvas shows, so it is not drawn either (with
     // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
     // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+    if (this.canvas2dLost) {
+      // CANVAS2D_LOSS_HOLD_ON: the main thread's hold covers the canvas. Nothing is drawn on the lost context, nor on
+      // the restored one before CANVAS2D_RESUME_MS (the new GPU process starts cold) unless a flip is to be shown; from
+      // then every frame is drawn, until `onRestored`.
+      if (
+        !this.canvas2dResumed &&
+        this.canvas2dRestoredAt >= 0 &&
+        (now - this.canvas2dRestoredAt >= CANVAS2D_RESUME_MS || this.flipShown())
+      )
+        this.canvas2dResumed = true;
+      if (!this.canvas2dResumed) {
+        // As while a lost WebGPU device is rebuilt: the layers tick, the main thread shows the last frame copy.
+        if (cp) this.commitLayers();
+        this.clock.tick(ts);
+        return;
+      }
+      this.drawnBy = null;
+    }
     const same = c === this.drawnBy && this.showsDrawn();
     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
@@ -819,6 +900,14 @@ export class RenderEngine {
     if (cp) this.commitLayers();
     this.remember(c, ts);
     this.clock.tick(ts);
+    if (this.canvas2dResumed && ++this.canvas2dDrawn >= CANVAS2D_RESUME_FRAMES) {
+      // The restored context's frames are on the screen: the main thread uncovers them on the copy taken now.
+      this.canvas2dLost = false;
+      this.canvas2dResumed = false;
+      this.canvas2dRestoredAt = -1;
+      this.snapLast = 0;
+      this.host.onRestored?.('2d');
+    }
     // Canvas 2D never presents garbage: its first frame can be copied at once (review F2).
     if (this.snapNotBefore === 0) this.snapNotBefore = this.kind === '2d' ? now : now + SNAP_SETTLE_MS;
     if (
@@ -845,6 +934,7 @@ export class RenderEngine {
         if (!fading) this.snapFlips = flips;
         const live = this.layers[LAYER_INDEX.slide]!.liveStack;
         this.snapCue = live.key !== '' ? live.cueIndex : this.markerLive;
+        this.snapLosses = this.losses2d;
         createImageBitmap(this.opts.canvas, this.snapOpts).then(this.onSnapDone, this.onSnapFail);
       }
     }
@@ -1005,6 +1095,18 @@ export class RenderEngine {
       for (let k = 0; k < n; k++) {
         if (waits[k] === l.flipAt) hold = true;
         if (waits[k] === l.standInAt) holdStandIn = true;
+      }
+      // PR 76 nightly (arm L hook): a real flip due on the frame its stand-in flips, whose content still waits for
+      // its GPU copy, flips on the next frame: the stand-in's frame is drawn without that upload (`copyPending` leaves
+      // it queued), so it ends before the next GO, and the picture flips over a stand-in that was shown.
+      const behind = l.flipBehindStandIn(now, frameMs);
+      if (behind !== null && !holdStandIn) {
+        const c = this.compositor;
+        if (c?.copyWaits !== undefined) {
+          const b = behind.bitmap;
+          const o = behind.over;
+          if ((b != null && c.copyWaits(b)) || (o != null && c.copyWaits(o))) hold = true;
+        }
       }
       // A stand-in flipped with layers still uploading (one B1 cue, one `at`) waits for them: one frame.
       l.tick(now, frameMs, hold && l.flipPending, holdStandIn && l.standInPending);

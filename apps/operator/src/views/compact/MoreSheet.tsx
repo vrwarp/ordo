@@ -10,9 +10,9 @@ import { guardedLogout } from '../../state/signOut.ts';
 import { AccountHost } from '../account/AccountButton.tsx';
 
 /**
- * More (design/28 §2.2; P0's minimum, which P1's `#/more` replaces): which ordo this phone is signed in to, the
- * demo's About and Reset on the Pages demo, the app version, and Sign out at the bottom. It asks about unsaved work as
- * the regular layout does: a phone has none, but an iPad narrowed to a Split View may bring some along.
+ * More (design/28 §2.2; P0's minimum, which P1's `#/more` replaces): which ordo this phone is signed in to, About
+ * the demo (with its Reset) on the Pages demo, the app version, and Sign out at the bottom, which asks first when
+ * something is unsaved (an iPad in a narrow Split View may hold editor drafts).
  */
 export function MoreSheet({ onClose }: { onClose: () => void }) {
   const [about, setAbout] = useState(false);
@@ -57,21 +57,9 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
             </button>
           )}
           {DEMO && (
-            <div className="compact-more-demo">
-              <button type="button" className="compact-wide" onClick={() => setAbout(true)}>
-                {t('more.demoAbout')}
-              </button>
-              <button
-                type="button"
-                className="compact-wide danger"
-                onClick={() => {
-                  onClose();
-                  void import('../../components/DemoBanner.tsx').then((m) => m.resetDemo());
-                }}
-              >
-                {t('more.demoReset')}
-              </button>
-            </div>
+            <button type="button" className="compact-wide" onClick={() => setAbout(true)}>
+              {t('more.demoAbout')}
+            </button>
           )}
           <p className="muted small" data-more-version>
             {t('more.version', { version: APP_VERSION })}

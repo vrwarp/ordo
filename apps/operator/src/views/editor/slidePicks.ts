@@ -60,22 +60,26 @@ export function pickAllSlides(): void {
   if (draft) useSlidePicks.setState({ ids: order(draft) });
 }
 
-export function deleteSlides(ids: readonly string[]): void {
+export const KEEP_ONE_SLIDE = 'A presentation keeps at least one slide.';
+
+/** Delete slides; where the open one was among them, the next one left opens, else the one before. */
+export function deleteSlides(ids: readonly string[]): boolean {
   const { draft, slideId } = useEditor.getState();
-  if (!draft || !ids.length) return;
+  if (!draft || !ids.length) return false;
   const all = order(draft);
   if (ids.length >= all.length) {
-    toast('A deck keeps at least one slide.', 'warn');
-    return;
+    toast(KEEP_ONE_SLIDE, 'warn');
+    return false;
   }
   const at = all.indexOf(ids[0]!);
   const left = all.filter((id) => !ids.includes(id));
   change((p) => ids.reduce(deleteSlide, p));
   // Refused (someone else has one of them): the choice stays as it was.
-  if (useEditor.getState().draft === draft) return;
+  if (useEditor.getState().draft === draft) return false;
   useSlidePicks.setState({ ids: [] });
   if (!slideId || ids.includes(slideId))
     selectSlide(all.slice(at).find((id) => left.includes(id)) ?? left.at(-1));
+  return true;
 }
 
 /** Copies of `ids` after the last of them; the copies become the picked slides. */

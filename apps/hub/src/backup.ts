@@ -382,7 +382,7 @@ function boothsNow(was: Here | undefined, now: Here | undefined): Map<string, nu
 
 /**
  * Whatever lets someone in and was ended since the backup would work again: links to decks (ADR 0022), and people's
- * sessions, one-time sign-in links, invitations and joins on their way (design/32 §7). All of the backup's are ended
+ * sessions, one-time sign-in links, invitations and joins on their way (design/33 §7). All of the backup's are ended
  * instead: people sign in again with Google. The booth computers and the PINs stay, or nobody could open the booth; but a
  * computer that was retired since stays so, and one that asks for the PIN now goes on asking (`now`: the library that is
  * replaced). When nothing tells which those are (`boothsNow`), all of them ask for the PIN.

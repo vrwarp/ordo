@@ -1,6 +1,7 @@
 import type { AudioSettings } from '@ordo/domain';
 import type { RtcSignalIn } from '@ordo/client';
 import type { ClientMessageBody } from '@ordo/client';
+import type { MotionSlot } from './motion-player.ts';
 import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
 
 /**
@@ -170,6 +171,8 @@ export type HostStatus = {
   fatal?: string;
   /** The last crash-only reload the host refused (within the reload window), and what it did instead. */
   reloadRefused?: string;
+  /** How the generated backgrounds move (`MotionHost.status`); absent while they need not. */
+  motion?: string;
   /** Lines logged on the main thread since the last status. */
   log: string[];
 };
@@ -181,9 +184,10 @@ export type LinkToMain =
   | { t: 'audio'; cmd: AudioCommand }
   /** Hub clock offset for media scheduling (hub ms = Date.now() + offset). */
   | { t: 'clock'; offset: number }
+  /** The generated backgrounds that move now (design/32); `on` false: the operator wants still pictures only. */
+  | { t: 'motion'; on: boolean; slots: MotionSlot[] }
   | { t: 'title'; text: string }
   | { t: 'rtc'; m: RtcSignalIn }
-  | { t: 'fatal'; title: string; detail: string }
   | { t: 'close'; reason: string }
   /**
    * Crash-only restart: reload the window (the host applies a reload budget). When the budget refuses

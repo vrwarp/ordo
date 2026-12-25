@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
+import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
 
 /** The everyday editing of Decks (design/31 W13): words, slides, layouts, pictures and links. */
@@ -14,7 +15,7 @@ type Obj = {
   text?: string;
   alt?: string;
   link?: string;
-  box: { x: number; y: number; w: number; h: number };
+  box: { x: number; y: number; w: number; h: number; rotation?: number };
   style?: Record<string, unknown>;
   paras?: ({ bullet?: { char?: string; auto?: string }; level?: number } | null)[];
   runs?: { start: number; end: number; link?: string; underline?: boolean }[];
@@ -70,6 +71,7 @@ async function menu(page: Page, name: string, ...items: string[]): Promise<void>
   }
 }
 
+type Box = { x: number; y: number; w: number; h: number };
 const cards = (page: Page) => page.locator('.ed-slide-card');
 const canvas = (page: Page) => page.locator('.canvasbox .konvajs-content').first();
 /** A place on the slide, in its 1920 × 1080. */
@@ -205,6 +207,21 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
       .click({ modifiers: ['Shift'] });
     await expect(page.locator('.ed-slide.picked, .ed-slide.sel')).toHaveCount(2);
     await shot(page, 'several');
+    // A hidden slide's picture is as large as the others, with a crossed-out eye over it.
+    const thumb = cards(page).nth(3).locator('.ed-slide-thumb-wrap');
+    const wide = (await thumb.boundingBox())!.width;
+    await cards(page).nth(3).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /^Hide slide/ }).click();
+    await expect(thumb.locator('[data-hidden-slide] svg')).toBeVisible();
+    expect((await thumb.boundingBox())!.width).toBeCloseTo(wide, 0);
+    await shot(page, 'hidden');
+    await cards(page).nth(3).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /^(Show|Unhide) slide/ }).click();
+    await expect(thumb.locator('[data-hidden-slide]')).toHaveCount(0);
+    await cards(page).nth(1).click();
+    await cards(page)
+      .nth(2)
+      .click({ modifiers: ['Shift'] });
     await page.keyboard.press('Control+d');
     await expect.poll(async () => (await ids()).length).toBe(was.length + 2);
     // The copies are the picked ones now.
@@ -259,6 +276,258 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(cards(page).first()).toBeVisible();
     await shot(page, 'numbered');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('hands: a box drawn around part of the objects picks them, and Undo is where Dvorak has its Z', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Sermon/);
+    const points = (await slides(page)).findIndex((s) => s.layout === 'points');
+    await cards(page).nth(points).click();
+    const objects = async () => (await slides(page))[points]!.objects;
+    const boxes = (await objects()).filter((o) => o.origin?.ph);
+    expect(boxes.length).toBe(2);
+    const [top, under] = boxes.map((o) => o.box).sort((a, b) => a.y - b.y) as [Box, Box];
+    // From the slide's empty edge into both, around neither.
+    const from = await at(page, 8, top.y + top.h / 2);
+    const to = await at(page, top.x + 60, under.y + 60);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 5 });
+    await page.mouse.up();
+    await page.keyboard.press('Shift+ArrowRight');
+    const xs = async () => (await objects()).filter((o) => o.origin?.ph).map((o) => o.box.x);
+    await expect.poll(xs).toEqual(boxes.map((o) => o.box.x + 10));
+    await page.evaluate(() =>
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'z',
+          code: 'Slash',
+          keyCode: 90,
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    await expect.poll(xs).toEqual(boxes.map((o) => o.box.x));
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // The shapes are laid out over the slide, in their own box.
+    const rail = page.getByRole('button', { name: 'Shape', exact: true }).first();
+    await rail.click();
+    const gallery = page.locator('[data-gallery="shape"]');
+    await expect(gallery).toBeInViewport({ ratio: 0.9 });
+    expect((await gallery.boundingBox())!.height).toBeLessThan(700);
+    expect(await gallery.evaluate((el) => getComputedStyle(el).display)).toBe('flex');
+    await shot(page, 'shapes');
+    await page.keyboard.press('Escape');
+    // On the slide's empty edge, so nothing is selected.
+    await press(page, 8, 1000);
+
+    // The rotation is with the position and size, as a slider and a number.
+    await page.keyboard.press('Escape');
+    await press(page, top.x + 60, top.y + top.h / 2);
+    await menu(page, 'Format', 'Format options');
+    const panel = page.getByRole('complementary', { name: 'Side panel' });
+    await panel.locator('.fold-head', { hasText: 'Arrange' }).click();
+    const turn = panel.locator('.ed-box-grid').getByRole('slider', { name: 'Rotation' });
+    await turn.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect
+      .poll(
+        async () =>
+          (await objects()).find((o) => o.id === boxes.find((b) => b.box === top)!.id)?.box.rotation,
+      )
+      .toBeGreaterThan(0);
+    await expect(panel.getByRole('slider', { name: 'Rotation' })).toHaveCount(1);
+    await shot(page, 'rotation');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a blank deck: its + and Layout, the selection on blue, and Remove', async ({ browser }) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const tile = page.locator('.layout-tile').first();
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await expect(tile).toBeInViewport({ ratio: 0.9 });
+    await shot(page, 'plus');
+    await page.getByRole('button', { name: 'Title and points' }).click();
+    await expect(cards(page)).toHaveCount(2);
+    await page.getByRole('button', { name: 'Layout', exact: true }).click();
+    await expect(tile).toBeInViewport({ ratio: 0.9 });
+    await page.keyboard.press('Escape');
+
+    // A slide as blue as the selection's own line, with the drag's box over it.
+    const { id } = await draft(page);
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    const api = await hubApi(PORT);
+    const saved = await (await api.get(`presentations/${id}`)).json();
+    const back = saved.sections[0].slides[1].objects.find((o: Obj) => o.origin?.role === 'bg');
+    back.fill = { r: 59, g: 130, b: 246, a: 1 };
+    expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
+    await page.reload();
+    await expect(cards(page)).toHaveCount(2, { timeout: 30_000 });
+    await cards(page).nth(1).click();
+    const from = await at(page, 15, 300);
+    const to = await at(page, 75, 700);
+    /** How many white dots a line down the screen meets, over the box's upper edge. */
+    const white = async (x: number, y: number) => {
+      const { data } = decodePng(await page.screenshot({ clip: { x, y: y - 6, width: 1, height: 12 } }));
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if (Math.min(data[i]!, data[i + 1]!, data[i + 2]!) > 190) n += 1;
+      return n;
+    };
+    const mid = Math.round((from.x + to.x) / 2);
+    await expect.poll(() => white(mid, Math.round(from.y))).toBe(0);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    await expect.poll(() => white(mid, Math.round(from.y))).toBeGreaterThan(0);
+    await shot(page, 'marquee-blue');
+    await page.mouse.up();
+    const title = (await openSlide(page)).objects.find((o) => o.origin?.ph === 'title')!.box;
+    await press(page, title.x + 60, title.y + title.h / 2);
+    const top = await at(page, title.x + title.w / 4, title.y);
+    await expect.poll(() => white(Math.round(top.x), Math.round(top.y))).toBeGreaterThan(0);
+    await shot(page, 'selected-blue');
+    // The colour stays inside its button.
+    const pill = page.locator('.gs-tools').getByRole('button', { name: 'Text color' });
+    const [out, fill] = [
+      (await pill.boundingBox())!,
+      (await pill.locator('.color-pill-fill').boundingBox())!,
+    ];
+    expect(out.height).toBeLessThanOrEqual(33);
+    expect(fill.y).toBeGreaterThan(out.y + out.height / 2);
+    expect(fill.y + fill.height).toBeLessThan(out.y + out.height);
+    if (SHOTS) await page.locator('.gs-tools').screenshot({ path: `${SHOTS}/toolbar.png` });
+
+    await menu(page, 'File', 'Remove…');
+    await shot(page, 'remove');
+    await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+    await expect(page.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    await expect(page.locator(`[data-deck="${id}"]`)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Archived', exact: true }).click();
+    await shot(page, 'archived');
+    await page
+      .locator(`[data-deck="${id}"]`)
+      .getByRole('button', { name: /^Restore/ })
+      .click();
+    await expect(page.getByRole('button', { name: 'Archived', exact: true })).toHaveCount(0);
+    await expect(page.locator(`[data-deck="${id}"]`).getByRole('button', { name: 'Present' })).toBeVisible();
+    // For good, from its card; a Cancel first changes nothing.
+    const remove = async (answer: string) => {
+      await page.locator(`[data-deck="${id}"]`).getByRole('button', { name: 'More' }).click();
+      await page.getByRole('menuitem', { name: 'Remove…' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: answer }).click();
+    };
+    await remove('Cancel');
+    expect((await api.get(`presentations/${id}`)).status()).toBe(200);
+    await remove('Delete');
+    await expect(page.locator(`[data-deck="${id}"]`)).toHaveCount(0);
+    expect((await api.get(`presentations/${id}`)).status()).toBe(404);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('presenting: the next slide, every slide to jump by, larger notes and a line that moves', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Sermon/);
+    const ids = (await slides(page)).map((s) => s.id);
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    // The second slide has notes, and the third is hidden.
+    const { id } = await draft(page);
+    const api = await hubApi(PORT);
+    const saved = await (await api.get(`presentations/${id}`)).json();
+    const list = saved.sections.flatMap((s: { slides: Sl[] }) => s.slides);
+    Object.assign(list[1], { notes: `[Calendar](https://example.org/c)\n${'Read it slowly.\n'.repeat(60)}` });
+    Object.assign(list[2], { hidden: true });
+    expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
+    await page.reload();
+    await expect(cards(page).nth(2).locator('[data-hidden-slide]')).toBeVisible();
+    await cards(page).nth(0).click();
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
+    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    await opened;
+    await page.bringToFront();
+    const on = page.locator('[data-live-slide]');
+    const next = page.locator('[data-next-slide]');
+    await page.keyboard.press('Home');
+    await expect(on).toHaveAttribute('data-live-slide', ids[0]!);
+    await expect(next).toHaveAttribute('data-next-slide', ids[1]!);
+    await page.getByRole('button', { name: 'Next ›' }).click();
+    // The hidden one is left out, as Next leaves it out.
+    await expect(next).toHaveAttribute('data-next-slide', ids[3]!);
+    await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length - 1}`);
+
+    const notes = page.locator('.notes-text');
+    await expect(notes.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
+      'href',
+      'https://example.org/c',
+    );
+    // Its page opens beside; the clicker's keys do not stay on the link.
+    const beside = page.context().waitForEvent('page');
+    await notes.getByRole('link', { name: 'Calendar' }).click();
+    await (await beside).close();
+    await expect(notes.getByRole('link', { name: 'Calendar' })).not.toBeFocused();
+    const size = () => notes.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    const was = await size();
+    await page.getByRole('button', { name: 'Larger notes' }).click();
+    expect(await size()).toBeGreaterThan(was);
+    // The controls stay in sight, whatever the notes' length.
+    await expect(page.getByRole('button', { name: 'End show' })).toBeInViewport({ ratio: 1 });
+
+    const line = page.getByRole('separator', { name: 'Width of the slide' });
+    const wide = async () => (await page.locator('.presenter-left').boundingBox())!.width;
+    const before = await wide();
+    const b = (await line.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(b.x - 200, b.y + 200, { steps: 4 });
+    await page.mouse.up();
+    expect(await wide()).toBeLessThan(before - 150);
+    await shot(page, 'presenter');
+    await expect(page.getByRole('button', { name: 'End show' })).toBeInViewport({ ratio: 1 });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    // A clicker still turns the slides after the drag.
+    await page.keyboard.press('PageDown');
+    await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+
+    await page.getByRole('button', { name: 'All slides' }).click();
+    await expect(page.locator('.presenter-tile')).toHaveCount(ids.length);
+    await shot(page, 'presenter-grid');
+    await page.getByRole('button', { name: 'Show slide 3 (hidden)' }).click();
+    await expect(on).toHaveAttribute('data-live-slide', ids[2]!);
+    await expect(next).toHaveAttribute('data-next-slide', ids[3]!);
+    await page.keyboard.press('End');
+    await expect(page.getByText('Last slide')).toBeVisible();
+
+    // Remembered by this browser.
+    const [kept, notesKept] = [
+      await wide(),
+      await page.evaluate(() => localStorage.getItem('ordo.presenter')),
+    ];
+    expect(notesKept).toContain('"grid":true');
+    await page.reload();
+    await expect(page.locator('.presenter-tile').first()).toBeVisible();
+    expect(await wide()).toBeCloseTo(kept, 0);
   } finally {
     hub.kill();
   }

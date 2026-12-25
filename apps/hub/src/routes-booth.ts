@@ -1,5 +1,5 @@
 /**
- * Booth computers and where the booth PIN is accepted (design/32 §5). Library process; signing in on one is booth.ts.
+ * Booth computers and where the booth PIN is accepted (design/33 §5). Library process; signing in on one is booth.ts.
  */
 import { randomBytes } from 'node:crypto';
 import { newId } from '@ordo/domain';
@@ -61,8 +61,7 @@ export function registerBoothRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
   const operates = (req: FastifyRequest) => {
     needAccounts(cfg);
     const p = req.principal;
-    if (p?.kind !== 'session' || (p.role !== 'operate' && !p.person?.admin))
-      throw forbidden('This needs the operate role');
+    if (p?.kind !== 'session' || (p.role !== 'operate' && !p.person?.admin)) throw forbidden();
     return p;
   };
 

@@ -1,8 +1,7 @@
 /**
  * The Object panel's sections registry (design/27 M9 render-seams; `views/editor/objectSections.ts`): the
  * panel renders its built-in sections and every registered one by order. With nothing registered it must
- * render exactly today's panels: each case's markup is pinned by its digest, recorded on the panel before the
- * registry. A registered section lands at its order, only for the objects it applies to, and may stand in for
+ * render exactly the built-in panels: each case's markup is pinned by its digest. A registered section lands at its order, only for the objects it applies to, and may stand in for
  * built-in sections it names. (Server-rendered with `createElement`: vitest runs `*.test.ts` files only.)
  */
 import { createHash } from 'node:crypto';
@@ -17,9 +16,8 @@ import { BUILTIN_SECTIONS, ObjectPanel } from '../src/views/editor/ObjectPanel.t
 import {
   OBJECT_SECTION_ORDER,
   OBJECT_SECTIONS,
-  type ObjectSectionContext,
+  type ObjectSection,
   objectSectionsFor,
-  registerObjectSection,
 } from '../src/views/editor/objectSections.ts';
 import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
@@ -161,44 +159,37 @@ function panel(o: SlideObject, readOnly = false, tools = TOOLS_OFF): string {
   );
 }
 
-/** A section a test registers: the object's id, and whether its fields are read-only. */
-function CellsSection({ o, readOnly }: ObjectSectionContext) {
-  return createElement('section', { 'data-cells': o.id }, readOnly ? 'ro' : 'rw');
-}
+const NoSection = () => null;
 
 /**
- * Each case's markup digest on the panel before the registry, recorded then: on main's panel at 1764e05 (its
- * placement presets, align bar, inline-editing text field and the canvas-first editor's typography card,
- * folded paragraph strip and stroke line), which the sections reproduce. The text cases (lyric, note) were
- * re-recorded when the typography card's font select was named 'Font' (e2e/editor-fit.spec.ts), and when 'Text overflow'
- * took the place of the 'Shrink text to fit' switch, and when the font's tag ('System font', 'Drawn with …') moved from
- * beside the select to a line of its own: each time that was their only change.
+ * Each case's markup digest, so that a change made elsewhere cannot alter the panel unseen: the title row with its
+ * actions, the sections' words and their order. A change meant for the panel records them again: `RECORD=1` prints them.
  */
 const BEFORE: Record<string, string> = {
-  clip: 'd07d1eea6ce4acad',
-  'clip locked': 'a8353fb12cc9ea38',
-  'clip read-only': 'ef694d9768642f1d',
-  line: '1febad1893a3857f',
-  'line locked': '46cb9d8f4b94310f',
-  'line read-only': '91e422367cacb421',
-  lyric: '743cef18be812758',
-  'lyric locked': 'ba960179f8c2c5d6',
-  'lyric read-only': '520b646a89c16e42',
-  masked: 'e748fd810491ebb8',
-  'masked locked': '9350270c7b61c4ea',
-  'masked read-only': 'e606cde4b64619b5',
-  note: '69d2a4c66c388380',
-  'note locked': 'e7e6d8aabda6d1ea',
-  'note read-only': 'd03b5f27556f01af',
-  photo: 'c0060acdf3fd63c1',
-  'photo locked': '28d67736d4e8dbfe',
-  'photo read-only': '0d19dc03171c2dbb',
-  rect: '569eae13823cca01',
-  'rect locked': '1f8092f62967d819',
-  'rect read-only': '223f6bde383e96fc',
-  star: '606bcbcbcfcefde3',
-  'star locked': '85e2268772d13750',
-  'star read-only': 'a0340cee01b56026',
+  clip: 'bacc572dc81d2666',
+  'clip locked': '5048488f302aaf10',
+  'clip read-only': '6ba501a8b958d93f',
+  line: 'c01f8ff4297b4b5b',
+  'line locked': '85db2d57438d4289',
+  'line read-only': 'f30f5cd14fdd10a2',
+  lyric: '19c23b268abb9de5',
+  'lyric locked': '38694c7013bb4921',
+  'lyric read-only': '653f938c79b3ccca',
+  masked: '1ec3baa250164d43',
+  'masked locked': 'bbb560fca83d4fa3',
+  'masked read-only': '7f54837530f34e50',
+  note: '826eb3e211bbcd90',
+  'note locked': 'f36c0b24235107cb',
+  'note read-only': 'd2dfd37aa03a8572',
+  photo: '2f1873e48e8fa0dc',
+  'photo locked': '2fb4493120cbc7c7',
+  'photo read-only': 'd50efbe3de5db323',
+  rect: '71d81f46b3f3c212',
+  'rect locked': 'fd80ff60eaabc472',
+  'rect read-only': '80d10729531fe544',
+  star: '8701dc1ee34fc9ab',
+  'star locked': '80151b4a541c4916',
+  'star read-only': '3437386111eccbc7',
 };
 
 describe('the Object panel sections (M9 render-seams)', () => {
@@ -224,6 +215,7 @@ describe('the Object panel sections (M9 render-seams)', () => {
       got[`${o.id} read-only`] = digest(panel(o, true));
       got[`${o.id} locked`] = digest(panel({ ...o, locked: true } as SlideObject));
     }
+    if (process.env.RECORD) console.log(JSON.stringify(got, null, 2));
     expect(got).toEqual(BEFORE);
   });
 
@@ -260,10 +252,10 @@ describe('the Object panel sections (M9 render-seams)', () => {
       'heading',
       'notes',
       'text',
+      'textStyle',
       'placement',
       'box',
       'opacity',
-      'textStyle',
       'slideOps',
     ]);
     expect(ids(photo!)).toEqual([
@@ -271,38 +263,26 @@ describe('the Object panel sections (M9 render-seams)', () => {
       'notes',
       'box',
       'opacity',
+      'video',
       'picture',
       'picture-look',
-      'video',
       'slideOps',
     ]);
     expect(ids(rect!)).toEqual(['heading', 'notes', 'box', 'opacity', 'picture-look', 'slideOps', 'shape']);
     for (const b of BUILTIN_SECTIONS) expect(b.order).toBe(OBJECT_SECTION_ORDER[b.id as 'heading']);
   });
 
-  it('renders a registered section at its order, only where it applies, in place of what it replaces', () => {
-    const rect = useEditor.getState().draft!.sections[0]!.slides[0]!.objects.find((x) => x.id === 'rect')!;
-    const photo = useEditor.getState().draft!.sections[0]!.slides[0]!.objects.find((x) => x.id === 'photo')!;
-    const off = registerObjectSection({
+  it('places an added section at its order, only where it applies, in place of what it replaces', () => {
+    const cells: ObjectSection = {
       id: 'cells',
       order: OBJECT_SECTION_ORDER.opacity + 1,
       applies: (o) => o.type === 'shape',
       replaces: ['shape'],
-      Component: CellsSection,
-    });
-    try {
-      const h = panel(rect);
-      expect(h).toContain('<section data-cells="rect">rw</section>');
-      expect(h).not.toContain('<h4>Shape</h4>');
-      expect(h.indexOf('data-cells')).toBeGreaterThan(h.indexOf('Opacity'));
-      expect(h.indexOf('data-cells')).toBeGreaterThan(h.indexOf('<h4>Position and size</h4>'));
-      expect(h.endsWith('<section data-cells="rect">rw</section></div>')).toBe(true);
-      expect(panel(rect, true)).toContain('<section data-cells="rect">ro</section>');
-      // A picture is not a shape: its panel is today's.
-      expect(digest(panel(photo))).toBe(BEFORE.photo);
-    } finally {
-      off();
-    }
-    expect(digest(panel(rect))).toBe(BEFORE.rect);
+      Component: NoSection,
+    };
+    const ids = (o: SlideObject) => objectSectionsFor(o, [...BUILTIN_SECTIONS, cells]).map((x) => x.id);
+    const [, , photo, , , rect] = OBJECTS;
+    expect(ids(rect!)).toEqual(['heading', 'notes', 'box', 'opacity', 'cells', 'picture-look', 'slideOps']);
+    expect(ids(photo!)).not.toContain('cells');
   });
 });

@@ -6,7 +6,7 @@ import { type ColorSwatch, DEFAULT_SWATCHES } from './colorMath.ts';
 export const STANDARD_COLORS: readonly ColorSwatch[] = [
   { color: hexToRgba('#ffffff'), name: 'White' },
   { color: hexToRgba('#000000'), name: 'Black' },
-  { color: hexToRgba('#7f7f7f'), name: 'Grey' },
+  { color: hexToRgba('#7f7f7f'), name: 'Gray' },
   { color: hexToRgba('#c00000'), name: 'Dark red' },
   { color: hexToRgba('#ed7d31'), name: 'Orange' },
   { color: hexToRgba('#ffc000'), name: 'Gold' },
@@ -97,7 +97,7 @@ function scanColors(p: Presentation | undefined): { color: Rgba; n: number; firs
 export const DECK_COUNT_COLORS = 64;
 
 /**
- * What the deck paints with and how often (design-editor-tools §3 "Deck colour rule"): every colour `deckColors`
+ * What the deck paints with and how often (design-editor-tools §3 "Deck color rule"): every colour `deckColors`
  * reads, counted per use, most used first (ties: first seen), at most `DECK_COUNT_COLORS`. Unlike the picker's
  * list, no theme colour is put first and no curated colour is added: a new object takes a colour the deck uses.
  */
@@ -124,14 +124,19 @@ export function deckColors(p: Presentation | undefined, theme?: Theme): ColorSwa
   }
   const out: ColorSwatch[] = deck.map((color, i) => ({
     color,
-    name: `${i === 0 && theme ? 'Theme colour' : 'Deck colour'} ${rgbaHex(color)}`,
+    name: `${i === 0 && theme ? 'Theme color' : 'Deck color'} ${rgbaHex(color)}`,
   }));
   for (const s of STANDARD_COLORS) if (!deck.some((d) => sameColor(d, s.color))) out.push(s);
   return out;
 }
 
 /** The deck a paint picker offers the colours of, and its theme (DeckSwatchesSource). */
-export type SwatchSource = { presentation?: Presentation; theme?: Theme };
+export type SwatchSource = {
+  presentation?: Presentation;
+  theme?: Theme;
+  /** The colours of the open slide's theme, read when a picker opens. Absent in Booth. */
+  colors?: () => readonly ColorSwatch[];
+};
 
 /**
  * Where a paint picker finds the deck it is editing: the editor provides it (views/editor/EditorView), so
@@ -153,10 +158,25 @@ export function pickerSwatches(src: SwatchSource | undefined): readonly ColorSwa
 }
 
 /**
- * Hook returning up to 8 live `Deck & Theme Swatches` when editing a presentation (the `DeckSwatchesSource`
+ * Hook returning up to 8 swatches of the deck's and the theme's colors when editing a presentation (the `DeckSwatchesSource`
  * the editor provides), else the curated `DEFAULT_SWATCHES`; `explicit` swatches win.
  */
 export function useDeckSwatches(explicit?: readonly ColorSwatch[]): readonly ColorSwatch[] {
   const src = useContext(DeckSwatchesSource);
   return useMemo(() => explicit ?? pickerSwatches(src), [explicit, src]);
 }
+
+const NONE: readonly ColorSwatch[] = [];
+
+/** The colours of the open slide's theme (Decks), for a row of their own; none in Booth. */
+export function useThemeSwatches(): readonly ColorSwatch[] {
+  const src = useContext(DeckSwatchesSource);
+  return useMemo(() => src?.colors?.() ?? NONE, [src]);
+}
+
+/** `list` without what the theme row above it shows. */
+export const withoutTheme = (
+  list: readonly ColorSwatch[],
+  theme: readonly ColorSwatch[],
+): readonly ColorSwatch[] =>
+  theme.length ? list.filter((x) => !theme.some((t) => sameColor(t.color, x.color))) : list;

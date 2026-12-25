@@ -1,5 +1,5 @@
 /**
- * Who hears of which library change, on a hub that checks access (design/32 §6, "library.delta"). A change goes to each
+ * Who hears of which library change, on a hub that checks access (design/33 §6, "library.delta"). A change goes to each
  * session socket as its person may have it, in the app the socket belongs to: with what the item is to them (`access`),
  * as a deletion to whoever just lost it, and not at all, not even its id, to everyone else. The rule is `levelOf` (access.ts)
  * over the grants the library put on the change, so the live process needs no records and asks nobody.

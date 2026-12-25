@@ -14,7 +14,7 @@ import { useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
 
 /**
- * "Your decks" beside Booth's list (design/32 §4.4): someone who prepares a playlist under their own account finds the
+ * "Your decks" beside Booth's list (design/33 §4.4): someone who prepares a playlist under their own account finds the
  * decks they have not shared with Booth yet, and one press shares and adds one. Only they see it, and only while the panel
  * is open. Never there for a PIN, nor on a hub without accounts.
  */

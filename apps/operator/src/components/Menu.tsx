@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type FocusEvent as FocusEv,
   type KeyboardEvent as KeyEvent,
   type ReactNode,
@@ -15,8 +16,16 @@ export type MenuItem = {
   label: ReactNode;
   /** Accessible name when the label is an icon plus text that reads badly. */
   name?: string;
+  /** The key that does the same, shown at the right (Settings → Keyboard). */
+  shortcut?: string;
   disabled?: boolean;
   danger?: boolean;
+  /** One of several choices: whether it is the one in force (a check mark). */
+  checked?: boolean;
+  /** `checked` is this item's own (on or off), not one choice among the others'. */
+  toggle?: boolean;
+  /** The name of the items from this one on, written above it. */
+  heading?: string;
   onSelect: () => void;
 };
 
@@ -41,14 +50,23 @@ export function Menu({
   label,
   items,
   disabled,
-  align = 'left',
+  title,
   icon,
+  face,
+  on,
+  align = 'left',
 }: {
   label: string;
-  /** Drawn in place of the label, which stays its name. */
+  /** Shown on the trigger in place of the label, which is then its name and its tooltip. */
   icon?: IconName;
+  /** A picture on the trigger in place of the label (which is then its name and its tooltip), the arrow after it. */
+  face?: ReactNode;
+  /** The trigger is lit: something in the menu is on. */
+  on?: boolean;
   items: MenuItem[];
   disabled?: boolean;
+  /** The trigger's tooltip: what the menu holds, or why it is off. */
+  title?: string;
   align?: 'left' | 'right';
 }) {
   const [open, setOpen] = useState(false);
@@ -66,7 +84,7 @@ export function Menu({
   /** The items that take the focus, in order. */
   const enabledItems = () =>
     Array.from(
-      listRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+      listRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)') ?? [],
     );
   const focusItem = (which: 'first' | 'last') => {
     const all = enabledItems();
@@ -177,6 +195,8 @@ export function Menu({
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
+  // One item with a check: the words of all start after its place.
+  const checks = items.some((it) => it.checked !== undefined);
   const menuList = open ? (
     <div
       ref={listRef}
@@ -189,21 +209,30 @@ export function Menu({
       onBlur={onFocusLeave}
     >
       {items.map((it, i) => (
-        <button
-          // biome-ignore lint/suspicious/noArrayIndexKey: a static list
-          key={i}
-          type="button"
-          role="menuitem"
-          aria-label={it.name}
-          className={it.danger ? 'danger-text' : undefined}
-          disabled={it.disabled}
-          onClick={() => {
-            closeToTrigger();
-            it.onSelect();
-          }}
-        >
-          {it.label}
-        </button>
+        // biome-ignore lint/suspicious/noArrayIndexKey: a static list
+        <Fragment key={i}>
+          {it.heading && (
+            <div className="menu-heading" role="presentation">
+              {it.heading}
+            </div>
+          )}
+          <button
+            type="button"
+            role={it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
+            aria-checked={it.checked}
+            aria-label={it.name}
+            className={it.danger ? 'danger-text' : undefined}
+            disabled={it.disabled}
+            onClick={() => {
+              closeToTrigger();
+              it.onSelect();
+            }}
+          >
+            {checks && <span className="menu-check">{it.checked && <Icon name="check" size={12} />}</span>}
+            {it.label}
+            {it.shortcut && <span className="menu-shortcut">{it.shortcut}</span>}
+          </button>
+        </Fragment>
       ))}
     </div>
   ) : null;
@@ -214,15 +243,22 @@ export function Menu({
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={icon ? label : undefined}
-        title={icon ? label : undefined}
         disabled={disabled}
-        className={open ? 'on' : ''}
+        title={title ?? (icon || face ? label : undefined)}
+        aria-label={icon || face ? label : undefined}
+        className={`${icon ? 'ghost icon-btn' : ''}${open || on ? ' on' : ''}`.trim()}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKey}
         onBlur={onFocusLeave}
       >
-        {icon ? <Icon name={icon} size={18} /> : `${label} ▾`}
+        {icon ? (
+          <Icon name={icon} size={16} />
+        ) : (
+          <>
+            {face || label}
+            <Icon name="chevronDown" size={12} />
+          </>
+        )}
       </button>
       {menuList && (typeof document !== 'undefined' ? createPortal(menuList, document.body) : menuList)}
     </span>

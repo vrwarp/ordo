@@ -112,7 +112,7 @@ test('loop items arm the next item, preserve custom armed slides across ticks, e
     await page.goto(`${op}/`);
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
-    await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 20_000 });
 
     await page.evaluate(() => {
       location.hash = '#/live';

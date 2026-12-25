@@ -35,13 +35,13 @@ ordo/
   better-sqlite3, pino, argon2.
 - `pnpm dev` starts the hub on `https://localhost:8443` with a self-signed certificate
   and host routing by a `?role=` query for convenience, plus Vite dev servers; `pnpm
-  dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its origin for
+dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its origin for
   isolation testing.
 - **Bundle budget.** `node tools/bundle-report.mjs` prints what each built app (operator, output, stage)
   loads before its first paint (`initial`: index.html's entry and the chunks it imports statically, with
   gzip), its CSS, its workers and its lazy chunks (named by their source maps: the PowerPoint `importer`,
   the `table drawer`, the `editor`, the `live view`, the `operate services`, the `renderer`); `--json
-  <file>` writes the same. CI runs it with `--check` after `pnpm build`: an app's initial JavaScript may
+<file>` writes the same. CI runs it with `--check` after `pnpm build`: an app's initial JavaScript may
   grow at most 8 % over `tools/bundle-baseline.json` (its `budget`: 2 % until wave r2b, 4 % from 2026-11-17 for
   the native tables, 8 % from 2026-11-20; each step a doubling by the owner, with the baseline kept as
   recorded). For the operator it also reports the **compact path**, what a phone loads (design/28 §3.1, §7): the
@@ -62,7 +62,7 @@ ordo/
   `React.lazy`, whose Suspense fallback costs about 300 ms on every first open, even from cache), which a
   regular device preloads at startup in parallel with the session (the venue PC mounts its Shell once every
   regular page and the operate services have settled, so it is no slower; only the live view and the operate
-  services must have loaded, any other page that failed is its own page's error, and a Retry reloads the page
+  services must have loaded, any other page that failed is its own page's error, and Try again reloads the page
   when importing again cannot work, as in Chromium, which keeps a failed import), and a phone never loads; an M9
   object kind's drawer (`registerShapeDrawerLoader`, loaded by the workers' slide prepare steps and the
   editor canvas before they draw). The service worker precaches by device class (every built file on the
@@ -105,7 +105,7 @@ schema does not have, fails the check rather than quietly testing something else
   the start: the hub's two processes both write there, and a plain transaction that starts by reading is refused at once
   when the other one commits in between.
 - Feature flags are settings, not build flags. Example: `settings.phones.enabled` (design/28 P0, "Phones are
-  used during services" in Settings → PINs, off by default, which is today's behaviour). On, the hub holds
+  used during services" in Settings → PINs and phones, off by default, which is today's behaviour). On, the hub holds
   heavy jobs while a service is live and needs the `x-ordo` header on writes from signed-in full sessions;
   off, it does neither. Each hub process caches the value and updates it on the settings delta.
 

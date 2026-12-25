@@ -15,17 +15,11 @@ import {
   undo,
   useEditor,
 } from '../src/views/editor/editorStore.ts';
+import { nearBox } from '../src/lib/placements.ts';
 import { FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
 import { getSlide } from '../src/views/editor/ops.ts';
 import { boundsOf, groupBox } from '../src/views/editor/ops/group.ts';
-import {
-  alignedBox,
-  FRAME,
-  nearBox,
-  placeObjects,
-  placementArea,
-  presetIn,
-} from '../src/views/editor/placement.ts';
+import { alignedBox, FRAME, placeObjects, placementArea, presetIn } from '../src/views/editor/placement.ts';
 
 const FOUR_THREE = { x: 240, y: 0, w: 1440, h: 1080 };
 const LOWER_THIRD: Box = { x: 120, y: 720, w: 1680, h: 280, rotation: 0 };
@@ -213,12 +207,12 @@ describe('the selection actions (the drawer and the floating bar)', () => {
     let h = '';
     try {
       h = renderToStaticMarkup(
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+        createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} }),
       );
     } finally {
       Object.assign(initial, saved);
     }
     expect(h).toContain('2 selected');
-    expect(h).toContain('>Align ▾</button>');
+    expect(h).toMatch(/aria-haspopup="menu"[^>]*>Align</);
   });
 });

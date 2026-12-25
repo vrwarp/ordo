@@ -14,6 +14,7 @@ import {
   type Slide,
   stageNotesEnabled,
   type TextStyle,
+  withoutNoteLinks,
 } from '@ordo/domain';
 import {
   type CSSProperties,
@@ -26,13 +27,25 @@ import {
   useState,
 } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useClosed } from './useDeckEditing.ts';
 import { useLibrary } from '../../state/library.ts';
-import { change, selectSlide, useEditor } from './editorStore.ts';
-import { applyNoteFormatting, handleSpeakerNoteKeyDown, type NoteFormatAction } from './noteEditing.ts';
-import { addSection, addSlide, themeOf, updateSlide } from './ops.ts';
+import { selectSlide, useEditor } from './editorStore.ts';
+import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
+import { useAppMode } from '../../components/appMode.ts';
+import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
+import { addSlideAction } from './slideActions.ts';
+
+/** A preacher's reading pace, words a minute: what the speaking times are reckoned with. */
+const WORDS_PER_MINUTE = 135;
+const PACE = `At ${WORDS_PER_MINUTE} words a minute`;
+
+/** 1 word, 24 words, 1,240 words. */
+const wordsText = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`;
+
+const PLACEHOLDER = 'Click to add speaker notes… (**highlight**, • bullet, [PAUSE])';
 
 function slideStageText(slide: Slide): string {
   const parts: string[] = [];
@@ -137,6 +150,7 @@ function ManuscriptSlideRow(props: {
   selected: boolean;
   readOnly: boolean;
   onEditCanvas: () => void;
+  onFieldFocus: () => void;
   registerTextarea: (slideId: string, el: HTMLTextAreaElement | null) => void;
   onStepSlide: (delta: -1 | 1) => void;
 }) {
@@ -165,7 +179,7 @@ function ManuscriptSlideRow(props: {
   const thumbUrl = useThumb(
     dressedSlide(p, slide),
     {
-      isSong: p.kind === 'song',
+      isSong: false,
       presentationId: p.id,
       media,
       bg: bgId ? stillHash(media(bgId)) : undefined,
@@ -174,13 +188,13 @@ function ManuscriptSlideRow(props: {
     visible,
   );
 
+  const { decks } = useAppMode();
   const notes = slide.notes ?? '';
-  const words = notes.trim() ? notes.trim().split(/\s+/).length : 0;
+  const words = notes.trim() ? withoutNoteLinks(notes.trim()).split(/\s+/).length : 0;
   const currentText = useMemo(() => slideStageText(slide), [slide]);
   const nextText = useMemo(() => (nextSlide ? slideStageText(nextSlide) : ''), [nextSlide]);
-  const stageNotesOn = stageNotesEnabled(stageLook);
 
-  // Track the 16:9 Stage Display frame width so the 1920x1080 logical canvas scales cleanly.
+  // The frame's width, so the 1920x1080 canvas in it scales to fit.
   useEffect(() => {
     const el = stageFrameRef.current;
     if (!el) return;
@@ -195,12 +209,11 @@ function ManuscriptSlideRow(props: {
     return () => ro.disconnect();
   }, []);
 
-  // Compute adaptive Stage regions matching `apps/stage` and `text2d.ts`, always keeping the notes
-  // region visible so empty slides can be edited directly on the Stage Display.
+  // The Stage screen's regions as `apps/stage` and `text2d.ts` lay them out, always with the notes region, so a
+  // slide without notes has a place to write them.
   const adapted = useMemo(() => {
     const fallbackRule = LOOK_STAGE.layers.slide;
     const rule = stageLook.layers.slide.mode === 'lyricOnly' ? stageLook.layers.slide : fallbackRule;
-    const isSong = p.kind === 'song';
     const customNotes = stageLook.layers.props.style.notes;
     const defaultNotesBox: PropBox = customNotes ?? {
       fontFamily: rule.mode === 'lyricOnly' ? rule.style.fontFamily : 'Inter',
@@ -220,14 +233,12 @@ function ManuscriptSlideRow(props: {
     return adaptStageRegions({
       preset: stageLook.layers.props.stagePreset,
       notesScale: stageLook.layers.props.notesScale,
-      isSong,
+      isSong: false,
       hasNotes: true,
       notesEnabled: true,
       hasCustomNotesStyle: Boolean(customNotes),
       current:
-        rule.mode === 'lyricOnly' && !(rule.nonSong === 'none' && !isSong)
-          ? { box: rule.band, style: rule.style }
-          : null,
+        rule.mode === 'lyricOnly' && rule.nonSong !== 'none' ? { box: rule.band, style: rule.style } : null,
       next:
         rule.mode === 'lyricOnly' && rule.nextSlide && p.kind !== 'loop'
           ? { box: rule.nextSlide.band, style: rule.nextSlide.style }
@@ -249,16 +260,7 @@ function ManuscriptSlideRow(props: {
   }, [notes, adapted.notes]);
 
   const setNotes = (val: string, discrete = false) => {
-    if (readOnly) return;
-    change(
-      (q) => updateSlide(q, slide.id, (s) => ({ ...s, notes: val || undefined })),
-      discrete ? undefined : `notes:${slide.id}`,
-    );
-  };
-
-  const format = (action: NoteFormatAction) => {
-    selectSlide(slide.id);
-    applyNoteFormatting(taRef.current, notes, action, setNotes);
+    if (!readOnly) setSlideNotes(slide.id, val, discrete);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -266,6 +268,7 @@ function ManuscriptSlideRow(props: {
       el: taRef.current,
       notes,
       readOnly,
+      links: decks,
       commit: setNotes,
       onEscape: () => taRef.current?.blur(),
       onStepSlide: props.onStepSlide,
@@ -278,7 +281,7 @@ function ManuscriptSlideRow(props: {
       e,
       [
         {
-          label: 'Edit slide on Canvas',
+          label: 'Edit on canvas',
           onSelect: () => {
             selectSlide(slide.id);
             onEditCanvas();
@@ -304,11 +307,7 @@ function ManuscriptSlideRow(props: {
     );
   };
 
-  const placeholder = closed
-    ? 'No notes on this slide'
-    : p.kind === 'song'
-      ? 'Click to add band cues (e.g. Key: G · **Build on bridge** · [HOLD])…'
-      : 'Click to add speaker notes… (**highlight**, • bullet, [PAUSE])';
+  const placeholder = closed || readOnly ? 'No notes on this slide' : PLACEHOLDER;
 
   const notesRegion = adapted.notes;
   const notesFontCss = notesRegion ? textStyleCss(notesRegion) : undefined;
@@ -320,7 +319,7 @@ function ManuscriptSlideRow(props: {
       onClick={() => selectSlide(slide.id)}
       className={`ed-ms-card${selected ? ' sel' : ''}${slide.hidden ? ' hidden-slide' : ''}`}
     >
-      {/* Left Pane: Main Display */}
+      {/* Left: the slide. */}
       <div className="ed-ms-main-pane" onContextMenu={openCardMenu}>
         <div className="ed-ms-pane-hdr">
           <div className="row" style={{ gap: 6, alignItems: 'center', minWidth: 0 }}>
@@ -339,83 +338,45 @@ function ManuscriptSlideRow(props: {
               onEditCanvas();
             }}
           >
-            Edit on Canvas →
+            Edit on canvas
           </button>
         </div>
 
         <div className="ed-ms-thumb-box">
           {thumbUrl ? (
-            <img src={thumbUrl} alt={`Slide ${slideNumber} main display`} draggable={false} />
+            <img src={thumbUrl} alt={`Slide ${slideNumber}`} draggable={false} />
           ) : (
             <div className="ph" />
           )}
         </div>
       </div>
 
-      {/* Right Pane: Directly Editable Stage Display */}
+      {/* Right: the Stage screen, whose notes are the field. */}
       <div className="ed-ms-stage-pane">
         <div className="ed-ms-toolbar">
           <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: 12.5 }}>Stage Display</strong>
-            {words > 0 ? (
-              <span className="muted small">
-                {words} word{words === 1 ? '' : 's'} · ~{Math.max(5, Math.round((words / 135) * 60))}s
+            <span className="muted small">Stage screen</span>
+            {words > 0 && (
+              <span className="muted small" title={PACE}>
+                {wordsText(words)} · about {Math.max(5, Math.round((words / WORDS_PER_MINUTE) * 60))} s
               </span>
-            ) : (
-              <span className="muted small">Empty</span>
             )}
             {overflows && (
               <span
                 className="ed-ms-overflow-pill"
-                title="Notes exceed the Stage Display box height and will fade out at the bottom on stage"
+                title="The notes are taller than their box on the Stage screen: the last lines fade out there"
               >
-                Overflows stage box
-              </span>
-            )}
-            {!stageNotesOn && (
-              <span
-                className="ed-ms-overflow-pill"
-                title="Speaker notes are currently turned off in your Stage Look settings"
-              >
-                Notes off in Stage Look
+                Too long for the Stage screen
               </span>
             )}
           </div>
-          {!readOnly && (
-            <div
-              className="ed-notes-fmt-group"
-              role="group"
-              aria-label={`Slide ${slideNumber} note formatting`}
-            >
-              <button
-                type="button"
-                className="small ghost"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => format('highlight')}
-                title="Toggle **highlight** (Cmd/Ctrl+B)"
-              >
-                ★ Highlight
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => format('bullet')}
-                title="Toggle bullet on current line"
-              >
-                • Bullet
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => format('cue')}
-                title="Toggle [cue] badge"
-              >
-                [Cue]
-              </button>
-            </div>
-          )}
+          <NoteFormatButtons
+            field={taRef}
+            slideId={slide.id}
+            notes={notes}
+            disabled={readOnly}
+            label={`Slide ${slideNumber} note formatting`}
+          />
         </div>
 
         <div
@@ -450,7 +411,7 @@ function ManuscriptSlideRow(props: {
                 }}
               >
                 <div className="ed-ms-stage-slide-text" dir="auto">
-                  {currentText || <span className="ed-ms-stage-empty-slide">(Visual slide)</span>}
+                  {currentText || <span className="ed-ms-stage-empty-slide">(No words on this slide)</span>}
                 </div>
               </div>
             )}
@@ -516,6 +477,7 @@ function ManuscriptSlideRow(props: {
                   disabled={readOnly}
                   onFocus={() => {
                     setEditing(true);
+                    props.onFieldFocus();
                     selectSlide(slide.id);
                   }}
                   onBlur={() => setEditing(false)}
@@ -532,10 +494,24 @@ function ManuscriptSlideRow(props: {
   );
 }
 
+type NoteFilter = 'all' | 'withNotes' | 'missing';
+
 /**
- * Continuous 2-Pane Presenter Notes Studio (`DeckNotesEditor`):
- * Each slide row pairs the Main Display (left) with a directly editable, 1:1 scaled Stage Display (right)
- * matching the live Stage monitor layout, rich note emphasis, and overflow behavior.
+ * The rows a filter shows. `written` (the slides whose field had the focus since the filter was chosen) stay: the
+ * first letter typed under 'Missing' would otherwise take the field away, and leaving it would move every row below.
+ */
+export function filteredRows<R extends { slide: Slide }>(
+  rows: readonly R[],
+  filter: NoteFilter,
+  written: ReadonlySet<string>,
+): readonly R[] {
+  if (filter === 'all') return rows;
+  return rows.filter((r) => written.has(r.slide.id) || !!r.slide.notes?.trim() === (filter === 'withNotes'));
+}
+
+/**
+ * The Speaker Notes view of a deck or a loop: every slide beside the Stage screen it makes, whose notes are typed
+ * right where the Stage screen shows them, with its emphasis and at its size.
  */
 export default function DeckNotesEditor(props: {
   presentation: Presentation;
@@ -546,11 +522,14 @@ export default function DeckNotesEditor(props: {
 }) {
   const { presentation: p, readOnly, selectedSlideId, onSwitchToCanvas, banners } = props;
   const edSlideId = useEditor((s) => s.slideId);
-  const themes = useLibrary((s) => s.data.themes);
   const looks = useLibrary((s) => s.data.settings.looks);
-  const theme = themeOf(p, themes);
   const stageLook = useMemo(() => looks.find((l) => l.kind === 'stage') ?? LOOK_STAGE, [looks]);
-  const [filter, setFilter] = useState<'all' | 'withNotes' | 'missing'>('all');
+  const [filter, setFilter] = useState<NoteFilter>('all');
+  const [written, setWritten] = useState<ReadonlySet<string>>(new Set());
+  const chooseFilter = (f: NoteFilter) => {
+    setFilter(f);
+    setWritten(new Set());
+  };
   const taMap = useRef(new Map<string, HTMLTextAreaElement>());
 
   const flat = useMemo(() => {
@@ -564,7 +543,7 @@ export default function DeckNotesEditor(props: {
     return list;
   }, [p]);
 
-  // Match `slideAndNext` arrangement order for each slide's "Next" preview card on Stage.
+  // The slide the Stage screen names as next, as the service runs them (`slideAndNext`).
   const nextBySlideId = useMemo(() => {
     const ordered = arrangedSections(p).flatMap((s) => s.slides);
     const map = new Map<string, Slide | undefined>();
@@ -587,20 +566,17 @@ export default function DeckNotesEditor(props: {
       const t = item.slide.notes?.trim();
       if (t) {
         notedSlides++;
-        totalWords += t.split(/\s+/).length;
+        totalWords += withoutNoteLinks(t).split(/\s+/).length;
       }
     }
-    const estMinutes = totalWords > 0 ? Math.max(1, Math.round(totalWords / 135)) : 0;
-    return { notedSlides, totalSlides: flat.length, totalWords, estMinutes };
+    const estMinutes = Math.max(1, Math.round(totalWords / WORDS_PER_MINUTE));
+    return { notedSlides, totalWords, estMinutes };
   }, [flat]);
 
-  const visibleRows = useMemo(() => {
-    if (filter === 'withNotes') return flat.filter((r) => Boolean(r.slide.notes?.trim()));
-    if (filter === 'missing') return flat.filter((r) => !r.slide.notes?.trim());
-    return flat;
-  }, [flat, filter]);
+  const visibleRows = useMemo(() => filteredRows(flat, filter, written), [flat, filter, written]);
 
   const activeId = selectedSlideId ?? edSlideId ?? flat[0]?.slide.id;
+  const addTo = flat.find((r) => r.slide.id === activeId)?.sectionId ?? p.sections.at(-1)?.id;
 
   const stepFocus = (fromSlideId: string, delta: -1 | 1) => {
     const idx = visibleRows.findIndex((r) => r.slide.id === fromSlideId);
@@ -616,66 +592,56 @@ export default function DeckNotesEditor(props: {
 
   return (
     <div className="ed-ms-studio" data-deck-notes-studio>
-      {/* Studio Summary & Filter Header */}
       <div className="ed-ms-studio-bar">
         <div className="row wrap" style={{ gap: 12, alignItems: 'center' }}>
-          <strong style={{ fontSize: 14 }}>Presenter Notes Studio</strong>
-          <span className="tag">
-            📝 {stats.notedSlides}/{stats.totalSlides} slides with notes
+          <span className="muted small" title={PACE}>
+            {stats.totalWords > 0
+              ? `${wordsText(stats.totalWords)} · about ${stats.estMinutes} min to speak`
+              : 'No notes yet'}
           </span>
-          <span className="muted small">
-            {stats.totalWords.toLocaleString()} words
-            {stats.estMinutes > 0 ? ` · ~${stats.estMinutes} min speaking time (@ 135 wpm)` : ''}
-          </span>
+          {!stageNotesEnabled(stageLook) && (
+            <span
+              className="ed-ms-overflow-pill"
+              title={`Speaker notes are off in the look “${stageLook.name}” (Settings → Looks)`}
+            >
+              The Stage screen does not show notes
+            </span>
+          )}
         </div>
 
         <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
           <div className="ed-seg-bar">
-            <button
-              type="button"
-              className={`small ${filter === 'all' ? 'on' : ''}`}
-              onClick={() => setFilter('all')}
-            >
-              All ({flat.length})
-            </button>
-            <button
-              type="button"
-              className={`small ${filter === 'withNotes' ? 'on' : ''}`}
-              onClick={() => setFilter('withNotes')}
-            >
-              With Notes ({stats.notedSlides})
-            </button>
-            <button
-              type="button"
-              className={`small ${filter === 'missing' ? 'on' : ''}`}
-              onClick={() => setFilter('missing')}
-            >
-              Missing ({flat.length - stats.notedSlides})
-            </button>
+            {(
+              [
+                ['all', 'All', flat.length],
+                ['withNotes', 'With notes', stats.notedSlides],
+                ['missing', 'Missing', flat.length - stats.notedSlides],
+              ] as const
+            ).map(([id, label, n]) => (
+              <button
+                key={id}
+                type="button"
+                className={`small ${filter === id ? 'on' : ''}`}
+                aria-pressed={filter === id}
+                onClick={() => chooseFilter(id)}
+              >
+                {label} ({n})
+              </button>
+            ))}
           </div>
-          {!readOnly && p.sections[0] && (
+          {addTo && (
             <button
               type="button"
               className="small"
+              disabled={readOnly}
+              title="A new slide after the open one"
               onClick={() => {
-                const secId = p.sections[p.sections.length - 1]!.id;
-                change((q) => addSlide(q, secId, theme));
+                if (filter === 'withNotes') chooseFilter('all');
+                addSlideAction(addTo, activeId);
               }}
             >
-              + Add Slide
-            </button>
-          )}
-          {!readOnly && (
-            <button
-              type="button"
-              className="small ghost"
-              onClick={() =>
-                change((q) =>
-                  addSection(q, `Point ${q.sections.length + 1}`, `P${q.sections.length + 1}`, theme),
-                )
-              }
-            >
-              + Section
+              <Icon name="plus" size={12} />
+              Add slide
             </button>
           )}
         </div>
@@ -683,7 +649,6 @@ export default function DeckNotesEditor(props: {
 
       {banners}
 
-      {/* Full-Width Scrollable 2-Pane Rows: Main Display (Left) + Editable Stage Display (Right) */}
       <div className="ed-ms-scroll">
         {visibleRows.length === 0 ? (
           <div className="card center muted" style={{ padding: 32 }}>
@@ -702,6 +667,7 @@ export default function DeckNotesEditor(props: {
               selected={row.slide.id === activeId}
               readOnly={readOnly}
               onEditCanvas={onSwitchToCanvas}
+              onFieldFocus={() => setWritten((w) => (w.has(row.slide.id) ? w : new Set(w).add(row.slide.id)))}
               registerTextarea={(id, el) => {
                 if (el) taMap.current.set(id, el);
                 else taMap.current.delete(id);

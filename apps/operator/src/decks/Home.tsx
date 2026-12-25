@@ -2,7 +2,6 @@ import type { Presentation } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { api } from '@ordo/client';
 import { useEffect, useMemo, useState } from 'react';
-import { confirmDialog } from '../components/Confirm.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
 import { useLockedIds, useMediaLookup } from '../hooks.ts';
 import { useFileDrop } from '../lib/fileDrop.ts';
@@ -10,7 +9,8 @@ import { matches, normalize } from '../lib/deckSearch.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
-import { copyDeck, patchDeck } from './actions.ts';
+import { copyDeck, patchDeck, removeDeck } from './actions.ts';
+import { useBibleOn } from './bibleOn.ts';
 import { DeckCard, renameItem } from './DeckCard.tsx';
 import { listDecks } from './deckList.ts';
 import { shareDeck } from './dialogs.ts';
@@ -44,19 +44,7 @@ const plainMenu =
         disabled: locked,
         onSelect: () => void patchDeck(p, { folderId: f.id }),
       })),
-    {
-      label: 'Archive…',
-      danger: true,
-      disabled: locked,
-      onSelect: () =>
-        void confirmDialog(
-          'Archive this deck?',
-          `“${p.title}” leaves this page. Nothing is deleted: it can be brought back in ordo's library.`,
-          'Archive',
-        ).then((ok) => {
-          if (ok) void patchDeck(p, { archived: true });
-        }),
-    },
+    { label: 'Remove…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
   ];
 
 /**
@@ -76,7 +64,18 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
   // A folder someone deleted meanwhile is every deck again.
   const inFolder = lib.folders.find((f) => f.id === wanted);
   const folder = inFolder?.id;
-  const setFolder = (id: string | undefined) => useFolder.setState({ id });
+  const [archive, setArchive] = useState(false);
+  const hasArchive = useMemo(
+    () => listDecks(lib.presentations, undefined, true).length > 0,
+    [lib.presentations],
+  );
+  // With the last one restored, the decks are shown again.
+  const archived = archive && hasArchive;
+  const setFolder = (id: string | undefined) => {
+    setArchive(false);
+    useFolder.setState({ id });
+  };
+  const bible = useBibleOn((s) => s.on);
   const serviceLive = useVenueLive((s) => !!s.live);
   const dropping = useFileDrop(phone ? undefined : (files) => importFiles(files, folder));
   const [shown, setShown] = useState(PAGE);
@@ -84,9 +83,11 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: another search starts at the first page
   useEffect(() => setShown(PAGE), [words]);
   const decks = useMemo(() => {
-    const all = listDecks(lib.presentations, folder);
+    const all = archived
+      ? listDecks(lib.presentations, undefined, true)
+      : listDecks(lib.presentations, folder);
     return words ? all.filter((p) => matches(p, words)) : all;
-  }, [lib.presentations, folder, words]);
+  }, [lib.presentations, folder, words, archived]);
   const folders = lib.folders;
   const media = useMediaLookup();
   const menu = useMemo(() => plainMenu(folders), [folders]);
@@ -117,7 +118,7 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
         <nav className="decks-folders" aria-label="Folders">
           <button
             type="button"
-            className={folder === undefined ? 'on' : ''}
+            className={folder === undefined && !archived ? 'on' : ''}
             onClick={() => setFolder(undefined)}
           >
             All decks
@@ -126,7 +127,7 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
             <button
               key={f.id}
               type="button"
-              className={folder === f.id ? 'on' : ''}
+              className={folder === f.id && !archived ? 'on' : ''}
               onClick={() => setFolder(f.id)}
             >
               {f.name}
@@ -135,6 +136,15 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
           {!phone && (
             <button type="button" className="ghost" onClick={() => void newFolder()}>
               + Folder
+            </button>
+          )}
+          {hasArchive && (
+            <button
+              type="button"
+              className={`archive ${archived ? 'on' : 'ghost'}`}
+              onClick={() => setArchive(true)}
+            >
+              Archived
             </button>
           )}
         </nav>
@@ -162,6 +172,11 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
           <button type="button" className="decks-more" onClick={() => setShown((n) => n + PAGE)}>
             Show more ({decks.length - shown} left)
           </button>
+        )}
+        {bible && (
+          <a className="decks-legal" href="#/copyright">
+            Bible copyright
+          </a>
         )}
       </div>
     </>

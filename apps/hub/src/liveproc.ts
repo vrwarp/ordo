@@ -280,7 +280,7 @@ export async function createLiveProcess(
   };
 
   /**
-   * On a hub with accounts, may this caller have the running service's files as they are (design/32 §6)? The outputs by
+   * On a hub with accounts, may this caller have the running service's files as they are (design/33 §6)? The outputs by
    * their link, asked first and without the database, and whoever may open Booth: also a deck's that was unshared since, for
    * the service runs on. Anyone else is sent on to the library, which knows what they may see.
    */

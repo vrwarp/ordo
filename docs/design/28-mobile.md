@@ -47,7 +47,7 @@ the words view of a song (`views/editor/EditorView.tsx:657`; "Script" on the tou
 keep the names the church gives them: a new library has Main, Lobby / overflow, Livestream (key) and Stage
 (`packages/domain/src/defaults.ts:81`, `:96`, `:117`, `:128`), and #24's Stage lens names its pills after
 them (`EditorView.tsx:978-1004`). So a phone captions a preview by role, then look ("Bottom-Third Stream ·
-Livestream (key)"), and repeats the Lyric Script's own tags ("⚠ 3 lines · Clips 2-line Stream",
+Livestream (key)"), and repeats the Lyric Script's own tags ("3 lines: too long for the livestream (2 lines)",
 `views/editor/SongReflowEditor.tsx:455-468`).
 
 ## Today
@@ -276,13 +276,14 @@ The rows marked P1 and later are not built.
 
 - **Live now strip**, pinned under the top safe area (`--safe-top`), outside anything that scrolls or clips.
   It shows only while the venue is live or its state is unknown: "Live at the venue: Sunday Service · 6
-  locked", or "Live status unknown: offline". A dot, a word and a colour together. It comes from the `venue`
+  presentations locked", or "Live status unknown". A dot, a word and a colour together. It comes from the `venue`
   push (§3.3), and never carries a cue label or slide text: today's chip shows `liveLabel`, the live cue's
   label, which is the first text of the live slide (`packages/domain/src/cues.ts:45`, `:62-65`; sent by `GET
   /live/summary`, `apps/hub/src/routes.ts:253`; shown by `views/Nav.tsx:15-34`), and that does not reach a
   phone. Nor does the strip use `health.summary`, which the hub sends only to operate sockets at hello
   (`apps/hub/src/ws.ts:404`). Tapping it opens a sheet: "A service is running at the venue. Sunday Service and
-  its 6 presentations are locked until it ends. You can still look at everything and change anything else."
+  its 6 presentations are locked until it ends. You can look at everything here. Changes are made on a computer
+  or iPad." (P1 and P2, which bring changes to the phone, change that sentence and the sign-in's line below.)
 - **Freshness line**, under the strip when needed: "Offline · copy from Thu 21:14" or "Can't reach ordo ·
   copy from Thu 21:14".
 - **Tab bar**: Plans, Library, Media, More; 56 px plus `--safe-bottom`; labels under icons; no gesture
@@ -305,8 +306,7 @@ The rows marked P1 and later are not built.
   (§8). The docked editor's controls under 44 px on the iPad are #24's regressions, fixed in the same PR
   (§16), not by this design.
 - **Sign-in**: the PIN keypad as today, no "Remember this device", the request carries `cap` (§3.2), and one
-  line under it: "On a phone you can look at everything and make small changes. Services run from the venue
-  PC." Locked out (429): "Too many wrong PINs from this network. Try again at 21:40. Everyone on the same
+  line under it: "On a phone you can look at everything. Changes are made on a computer or iPad." Locked out (429): "Too many wrong PINs from this network. Try again at 21:40. Everyone on the same
   Wi-Fi may share this wait."
 
 Status (P0, as built by the compact shell): the compact frame is its own chunk (`apps/operator/src/views/compact/`,
@@ -317,7 +317,8 @@ the header (`[data-compact-header]`: the tab's name, or the plan's or presentati
 by replace), `.page` as the one scroller (`overflow-x: hidden`; a detail screen padded by `--safe-bottom`) and
 `nav.tabbar` (Plans, Library, Media and a More button that opens a sheet; `aria-current="page"` on the active
 tab; 56 px plus `--safe-bottom`; labels under the mockups' icons; hidden on a detail screen). More holds the
-venue's host, "Signed in on this phone", the demo's About and Reset on the Pages demo, the version and Sign out.
+venue's host, "Signed in on this phone", About the demo (with its Reset) on the Pages demo, the version and Sign
+out, which asks about unsaved changes first as the full page does (`state/guardedLogout.ts`).
 `src/compact.css` holds every rule, each under `html[data-layout="compact"]` (`.app` at `100dvh`, `min-width: 0`
 on the bars' children, toasts above the tab bar with a 44 px close, cards no wider than the screen, 44 px
 controls, `-apple-system-body` on the root under `@supports`, sizes in `rem`, logical properties only).
@@ -328,9 +329,10 @@ Library with bottom search, Song or deck and Media grid replace them): **Library
 (archived ones left out), each a 56 px row (title, "Live · locked" for the live plan's, kind and author) that
 opens its previews; **Media** (`#/library/media`, `MediaP0`) the media by name (import pictures left out) with
 its still, state in words and kind, a tap opening the preview as a sheet; **Plans** (`#/playlists`,
-`PlansP0`) the plans newest first with date and item count and "Live at the venue" on the live one, and a
-plan (`#/playlists/<id>`) its numbered items, a presentation linking to its previews, with "Live at the venue:
-locked until the service ends" on the live plan; a presentation's previews (`#/previews/<id>[/<slide>]`,
+`PlansP0`) the plans in the venue PC's order (`sortPlaylistsUpcoming`: the next service first, past ones after,
+marked "(past)") with date and item count and "Live at the venue" on the live one, and a plan
+(`#/playlists/<id>`) its numbered items, a presentation linking to its previews (the Live now strip above names
+the live plan and its lock); a presentation's previews (`#/previews/<id>[/<slide>]`,
 `PreviewP0`) one slide at a time under every look (`LookPreviews` as it is, its loop rules and
 `bottomThirdText` included), Previous and Next replacing the history entry, "Slide 3 of 8". No compact screen
 offers a write in P0 (no Edit, New, Upload, Rename, Delete or Archive) and none reaches the editor but
@@ -343,8 +345,8 @@ pages only, and at once on `pageshow`, a restored page included, and on `online`
 push: P1 swaps the source behind `liveStrip`'s input, which takes the plan's name and its locked ids only and has
 no field for a cue label, so the live slide's text never reaches the strip (the hub also leaves `liveLabel` out
 for capped sessions, §3.4). The poll's status is `unknown` until its first answer and `failing` after two failed
-polls: "Live status unknown: can't reach ordo"; offline: "Live status unknown: offline". A tap opens the Live
-sheet. The freshness line (`[data-freshness]`, `lib/freshness.ts`) shows 5 s after the hub link drops, at once on
+polls; then, and offline, the strip says "Live status unknown" and the sheet says why. A tap opens the Live
+sheet, which closes when the service ends. The freshness line (`[data-freshness]`, `lib/freshness.ts`) shows 5 s after the hub link drops, at once on
 an offline start, with the time of the last contact (`localStorage` `ordo.op.lastContact`, written when the link
 goes down and on `pagehide` while connected), or "copy on this phone" without one. A session that started
 offline counts as offline only until the core reaches the hub again (the session store keeps 'offline' until a
@@ -382,8 +384,8 @@ than an empty state while nothing has loaded.
   Presentations in the live plan carry a lock and the word "Live".
 - **A row opens the view, not the editor.** On the compact layout a row opens `#/view/<id>` (§2.5); Edit
   is an action of that screen, for `light` sessions only. Today every row has an Edit link to
-  `#/edit/<id>` (`PresentationsTab.tsx:328-330`), a click on the title opens an inline slide preview and a
-  double-click the editor (`:288-292`), and the preview's "Open in Editor" links there too (`:386-388`). On a
+  `#/edit/<id>` (`PresentationsTab.tsx`), a click on the row shows its slides beside the list and a
+  double-click opens the editor. On a
   phone that row is the kind tag and three buttons with no title (§Today).
 - **No Themes, Fonts or Import tab** on the compact layout (`LibraryView.tsx:7-13`). Theme saves and
   restores (`/themes/*`, `apps/hub/src/routes.ts:547-588`) and "Set as default" (a `settings.general`
@@ -412,11 +414,10 @@ than an empty state while nothing has loaded.
   by section and number with tags in words: "Hidden in this service", "Hidden everywhere", "Video",
   "PowerPoint picture", "Doesn't fit" (the editor's overflow check, `views/editor/textFit.ts`). Previews
   draw as they scroll into view (§3.8).
-- **The naming clash.** Main's slide card calls `Slide.hidden`, which hides a slide in every service,
-  "Hidden"/"Visible", and its full label is "Hidden in service"/"Visible in service" (`HideSlideToggle`,
-  `views/editor/SlidesPanel.tsx:471-490`). Per-service hiding (`PlaylistItem.hiddenSlides`, P2) needs
-  "in this service" for itself, so before P2 ships the pill becomes "Hidden everywhere"/"Shown" on every
-  layout, and the phone's two menu items read "Hide in this service" and "Hide everywhere".
+- **Two kinds of hidden.** `Slide.hidden` hides a slide in every service: the editor's menus and Slide panel call
+  it "Hide slide" / "Show slide", and its tag is "Hidden". Per-service hiding (`PlaylistItem.hiddenSlides`, P2)
+  has "in this service" in its words on the phone, whose two menu items read "Hide in this service" and "Hide
+  everywhere".
 - Opened from a plan, the header shows that plan's order for this service as chips; tapping a chip scrolls
   to the section.
 - **Slide preview: #24's Stage lens on a phone.** A row of pills like the lens dock's (All screens, then
@@ -424,7 +425,7 @@ than an empty state while nothing has loaded.
   `SingleLookStagePreview` draws (`views/editor/LookPreviews.tsx:127-200`) at the tile's CSS width ×
   min(devicePixelRatio, 2), at most 720 px, not the editor's 1280 px (`:146`). Captions give the role, then
   the look: Audience · Main full width; Bottom-Third Stream · Lobby / overflow; Bottom-Third Stream ·
-  Livestream (key) composited over the simulated camera with its CAM SIM / RAW KEY toggle (`:56-117`; a key
+  Livestream (key) composited over the made-up camera picture with its 'Show key color' toggle (`:56-117`; a key
   look is drawn with a transparent clear and PNG, `apps/operator/src/workers/thumb.worker.ts:176-178`, not on
   a flat key colour); and Stage with the next slide **in this plan's order** (today the lens and the tray
   follow the first arrangement; the preview job gets the plan's order) and the stage note. Previous and Next
@@ -465,7 +466,7 @@ than an empty state while nothing has loaded.
   the venue PC get the same results:
   - **Split here** at the caret (Alt+Enter with a keyboard, as in the Lyric Script, `:553-557`).
   - **Auto-split (2 lines)** for a slide of more than two lines (`:120-131`, `:470-481`).
-  - **The stream tag**: "✓ 2 lines", or "⚠ 4 lines · Clips 2-line Stream" (`:455-468`). It counts lines and
+  - **The stream tag**: "✓ 2 lines", or "4 lines: too long for the livestream (2 lines)" (`:455-468`). It counts lines and
     measures nothing; the fit check below measures.
   - **Arrangement steps**: the section chips with × and + Step (`:285-327`). Opened from a plan they edit
     that plan's order for this service (`PlaylistItem.sections`, one playlist write, §3.5); opened from the
@@ -610,7 +611,7 @@ than an empty state while nothing has loaded.
 | State                                  | What the phone shows                                                                                                                                |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | First sign-in                          | "Getting the library (1.4 MB)…" with progress; Plans fills first. Later starts paint from the IndexedDB copy at once.                               |
-| Empty                                  | Plans: "No plans yet. Plans are made on a computer or iPad." Library: "No songs yet." Media: "No pictures yet."                                     |
+| Empty                                  | Plans: "No plans yet. Plans are made on a computer or iPad." Library: "Nothing in the library yet." Media: "No media yet."                          |
 | Offline                                | "Offline · copy from Thu 21:14". Previews for kept items, words for all. Edits become drafts; plans are read-only.                                  |
 | Copy expired (14 days without contact) | "This phone has not reached ordo for 14 days. Sign in to see the library again." The copy stays until sign-in or sign-out.                          |
 | Session ended, online                  | The copy stays readable with "Sign in to refresh"; Save opens the sign-in sheet over the editor and continues after it.                             |
@@ -665,7 +666,7 @@ than an empty state while nothing has loaded.
   open (and the operate services on the full profile, `services/operateServices.ts`), in parallel with the
   session request, and the venue PC mounts its Shell once they have settled, so `installOperate` stays
   synchronous and nothing it opens shows a "Loading…"; only the live view and the operate services must have
-  loaded (`VENUE_CRITICAL`): any other page that failed is its own page's error, and the gate's Retry reloads the
+  loaded (`VENUE_CRITICAL`): any other page that failed is its own page's error, and the gate's Try again reloads the
   page when importing again cannot work (repair round 1, §16); a phone or the compact layout preloads nothing of
   that set. The service worker precaches by device class, chosen once at startup (`./sw.js?set=compact` on a
   phone: the entry, the playlists and previews, the core and thumbnail workers). The thumbnail worker starts
@@ -726,7 +727,7 @@ hub downgraded past it never finds a capped cookie and answers 401):
 - **Role**: a capped session's role is `edit` whatever PIN matched, so everything the hub already refuses
   to the edit role stays refused: `live.event` at the socket (`ws.ts:416`), every operate route, live
   state. The cap only narrows it further.
-- **View PIN (P1, optional)**: Settings → PINs gains "View PIN (optional, for musicians)", empty by default
+- **View PIN (P1, optional)**: Settings → PINs and phones gains "View PIN (optional, for musicians)", empty by default
   (off). Its sessions are always `view`. It shares the PIN rate buckets.
 - **Revocation before passes**: changing the edit or view PIN ends those sessions (`apps/hub/src/auth.ts:88-97`).
   The hub's 401 then carries `reason: 'pin-changed'`, on which a phone wipes its copy. It also signs out
@@ -1384,7 +1385,7 @@ first makes write through `editText` (§2.7). #24's own touch-target regressions
 If the church values band access more than phone editing, P3 can come before P2; the view PIN of P1 is the
 cheap step until then.
 
-**The P0 rehearsal (hub side, as built).** Turn **Phones are used during services** on in Settings → PINs
+**The P0 rehearsal (hub side, as built).** Turn **Phones are used during services** on in Settings → PINs and phones
 (owner question 11), run a rehearsal service on the venue PC with its outputs, and beside it `pnpm soak
 --phones 20 --upload-video 500 --upload-photo --minutes 60` (design/23 "Soak test"): 20 capped phones with a
 socket each and the Live now poll, one uploading a 500 MB video and a photo during the service. It passes with
@@ -1682,7 +1683,7 @@ Where this differs from the text above, this is what the code does. Three lanes 
 - **Origin and `x-ordo`** on every API write: a present foreign `Origin` is 403 `origin`; `x-ordo` is needed
   from capped sessions always and from signed-in full sessions once **Phones** is on (403
   `x_ordo_required`, "Reload ordo: this page is older than the hub."). Every ordo client sends it.
-- **The switch** `settings.phones.enabled` ("Phones are used during services", Settings → PINs, off by
+- **The switch** `settings.phones.enabled` ("Phones are used during services", Settings → PINs and phones, off by
   default) gates the full-session header here and the pacing of every heavy job (below); everything else of the hub
   lane is always on.
 - **LAN out of the global PIN bucket** (`auth_global_failures`, migration 12): the 429 says `scope`
@@ -1720,8 +1721,8 @@ Where this differs from the text above, this is what the code does. Three lanes 
   compactViewport)` from `deviceProfile('operate')` (the device's capability profile, never the session's:
   the edit role gives every device the edit profile); `useLayout` once at the top of `App`, deferring regular
   to compact while the editor is open; `startLayout`/`applyLayout` in `main.tsx` before the first render;
-  `html[data-layout="compact"]` on the compact layout only; `window.__ordo.layout`. `isPhone` and `signInCap`
-  read `screen`, never the viewport; the page decides its phone class once (`thisIsPhone`, the integration's
+  `html[data-layout="compact"]` on the compact layout only; `window.__ordo.layout`. `isPhone`
+  reads `screen`, never the viewport; the page decides its phone class once (`thisIsPhone`, the integration's
   fix below). The forced-profile guard is in `profileFor`.
 - **Routes** (`lib/route.ts` `pageFor`, `compactRedirect`): on the compact layout or on a phone (Request Desktop
   Website included; the shell adds a capped session) refused routes are decided during render and replaced, so
@@ -1849,7 +1850,7 @@ before it):
   in one process and through the live proxy. Sequential sign-ins are counted as before. LAN addresses still have
   no hub-wide ceiling (§4, §13 risk 10, owner question 15).
 - **An edit PIN change ends every phone** (§4), whichever PIN it typed; an operate PIN change ends the phones
-  that typed it (`phones-sessions.test.ts`; Settings → PINs says so).
+  that typed it (`phones-sessions.test.ts`; Settings → PINs and phones says so).
 - **More fields refused for `light`**: `Slide.audio`, `Slide.durationMs` and `Presentation.loop` (a looping
   +100 dB slide sound and a 1 ms auto-advance were accepted); a new presentation may name a typed source
   (`manual`, `paste`, `songselect`, no file), the seam for P2's "New song from text" (`capfields.test.ts`,
@@ -1892,13 +1893,13 @@ before it):
   shrinks under the keyboard never signs in capped (`loginView.test.ts`).
 - **A chunk that fails on the venue PC**: the gate waits for every regular page to settle but holds the Shell
   only for the live view and the operate services (`VENUE_CRITICAL`, `gateState`); a page that failed is its own
-  page's error. Retry, there and on a page's error, loads again and, when that cannot work (Chromium keeps a
+  page's error. Try again, there and on a page's error, loads again and, when that cannot work (Chromium keeps a
   failed import for the document), reloads the page if the hub answers and no service runs from it
   (`retryOrReload`). While one runs, a page's Try again that cannot load it says so on the page's error (it
   loads again after the service; `PageHost`'s `retryPage`, `pageHost.test.ts`) instead of leaving the card as
   it was. `e2e/split-full.spec.ts` (f) fails the Import tab once: the live view and its keys come up at
   once, the tab shows its error and loads on Try again; (g) fails the live view's chunk once: the error card, and
-  Retry brings up the live view (by a reload).
+  Try again brings up the live view (by a reload).
 - **The rehearsal tool sees the uploads**: `tools/soak` samples every output before the phones sign in, runs the
   uploads beside its GO loop (it goes on until they are done) and reports their window on its own, failing on a
   missed or late frame in it (`report.test.ts`).

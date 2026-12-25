@@ -95,7 +95,7 @@ test('Go live again during a service with a slow library: GO flips on time, the 
     await event(a, { k: 'goLive', playlistId: first.id });
 
     await signIn(page, port);
-    const launch = page.getByRole('button', { name: 'Launch outputs' });
+    const launch = page.getByRole('button', { name: 'Launch screens', exact: true });
     await expect(launch).toBeVisible({ timeout: 20_000 });
     await launch.click();
     const outputs = () =>

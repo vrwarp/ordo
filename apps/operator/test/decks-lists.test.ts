@@ -1,5 +1,5 @@
 /**
- * The lists of Decks' home on a hub with accounts (design/32 §4.2; `decks/deckList.ts`): which place shows what, where a
+ * The lists of Decks' home on a hub with accounts (design/33 §4.2; `decks/deckList.ts`): which place shows what, where a
  * new deck goes, and what a menu offers. Nothing a person may open may be in no list.
  */
 import type { Presentation } from '@ordo/domain';
@@ -276,9 +276,9 @@ describe('a card', () => {
     expect(deckActs(theirs())).toEqual(['copy', 'share', 'downloads']);
     expect(deckActs(theirs({ can: 'edit' }))).toEqual(['copy', 'rename', 'share', 'downloads']);
     // The church's: whoever may edit it looks after it, but does not delete it.
-    expect(deckActs({ can: 'edit' })).toContain('archive');
+    expect(deckActs({ can: 'edit' })).toContain('remove');
     expect(deckActs({ can: 'edit' }, true)).toEqual(['copy', 'restore']);
-    expect(deckActs(own)).toEqual(['copy', 'rename', 'share', 'downloads', 'move', 'archive']);
+    expect(deckActs(own)).toEqual(['copy', 'rename', 'share', 'downloads', 'move', 'remove']);
     expect(deckActs(own, true)).toEqual(['copy', 'restore', 'delete']);
     expect(folderActs(theirs())).toEqual(['share']);
     expect(folderActs(theirs({ can: 'edit' }))).toEqual(['share', 'inside', 'rename']);

@@ -50,7 +50,7 @@ describe('resolvePlaylist (shared by the hub and the operator PC)', () => {
     expect(() => resolvePlaylist(undefined, 'pl', { digest: localDigest })).toThrow(GoLiveRejection);
     expect(() =>
       resolvePlaylist(inputs({ presentation: () => undefined }), 'pl', { digest: localDigest }),
-    ).toThrow(/no longer exists/);
+    ).toThrow(/Item 1 of the playlist was deleted from the library/);
     expect(() =>
       resolvePlaylist(inputs({ media: () => ({ ...bg, state: 'processing' }) as Media }), 'pl', {
         digest: localDigest,

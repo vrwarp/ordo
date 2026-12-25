@@ -141,7 +141,7 @@ export type BakeLibrarySlice = {
     playlists: Playlist[];
     media: Media[];
     fonts: Font[];
-    /** Who may do what (design/32 §4.2); absent on a hub without accounts. */
+    /** Who may do what (design/33 §4.2); absent on a hub without accounts. */
     access?: AccessMap;
   };
   loaded: boolean;
@@ -615,7 +615,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   // ---- the plan ----
 
   /**
-   * The hub takes the pictures of a deck from someone who may edit it (design/32 §6): one shared with Booth to view is
+   * The hub takes the pictures of a deck from someone who may edit it (design/33 §6): one shared with Booth to view is
    * left to its owner. `refused`: a deck the hub said no to before the library told; asked again when the library changes.
    */
   const refused = new Set<string>();

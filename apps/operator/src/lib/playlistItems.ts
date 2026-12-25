@@ -1,29 +1,26 @@
 import {
+  type ActionId,
   arrangedSections,
+  type Cue,
   LOOP_SLIDE_MAX_MS,
   LOOP_SLIDE_MIN_MS,
   newId,
   type PlaylistItem,
+  type Presentation,
 } from '@ordo/domain';
 import { PLAYLIST_HEADERS_ON } from '@ordo/domain/serviceOrder.ts';
+import { ACTION_LABELS } from './actionLabels.ts';
+import { MEDIA_KIND_LABEL, MEDIA_STATE_LABEL } from './mediaKinds.ts';
 import type { OperatorPlaylist } from '../views/live/useOperatorPlaylist.ts';
 import { type MissingDeck, missingHint, missingTitle } from './leftOut.ts';
 
 /*
- * A playlist item's icon, title and subtitle, shared by the live view's playlist pane and the playlist editor.
+ * A playlist item's title and subtitle, shared by the live view's playlist pane and the playlist editor.
  * Their own module: views/live/PlaylistPane.tsx imports the controller and startService, which the playlist
  * editor (on a phone's compact path) must not pull in (design/28 §3.1 "Code split").
  */
 
-export const KIND_ICON: Record<PlaylistItem['kind'], string> = {
-  presentation: '♪',
-  media: '▶',
-  timer: '⏱',
-  action: '⚡',
-  header: '§',
-};
-
-/** What an item's words are read from. `missing`: on a hub with accounts, why Booth does not have a deck (design/32 §4.4). */
+/** What an item's words are read from. `missing`: on a hub with accounts, why Booth does not have a deck (design/33 §4.4). */
 export type ItemWords = Pick<OperatorPlaylist, 'presentation' | 'media'> & {
   missing?: (deck: string) => MissingDeck | undefined;
 };
@@ -71,6 +68,28 @@ export function formatLoopSeconds(ms: number): string {
   return clamped % 1000 === 0 ? `${clamped / 1000}` : `${(clamped / 1000).toFixed(1)}`;
 }
 
+/** What an action item does when the service reaches it: there the logo is only ever shown, never hidden. */
+export function playlistActionLabel(action: ActionId): string {
+  return action === 'logo' ? 'Show logo' : ACTION_LABELS[action];
+}
+
+const PRESENTATION_KIND_LABEL: Record<Presentation['kind'], string> = {
+  song: 'Song',
+  slides: 'Slides',
+  loop: 'Announcement loop',
+};
+
+/** What kind of thing an item is, in words. */
+export function itemKindLabel(kind: PlaylistItem['kind'], presentation?: Presentation): string {
+  if (kind === 'presentation') return PRESENTATION_KIND_LABEL[presentation?.kind ?? 'slides'];
+  return kind === 'media' ? 'Media' : kind === 'timer' ? 'Timer' : 'Action';
+}
+
+/** The tag of a tile that is not a slide: a video, a picture, a sound, a timer or an action. */
+export function cueKindLabel(c: Pick<Cue, 'kind' | 'mediaKind'>): string {
+  return c.mediaKind ? MEDIA_KIND_LABEL[c.mediaKind] : c.kind === 'timer' ? 'Timer' : 'Action';
+}
+
 export function itemTitle(it: PlaylistItem, op: ItemWords): string {
   switch (it.kind) {
     case 'presentation':
@@ -83,7 +102,7 @@ export function itemTitle(it: PlaylistItem, op: ItemWords): string {
         (it.timer.kind === 'elapsed' ? 'Elapsed timer' : `Countdown to ${it.timer.timeOfDay}`)
       );
     case 'action':
-      return `Action: ${it.action}`;
+      return playlistActionLabel(it.action);
     case 'header':
       return it.title.trim() || 'Header';
   }
@@ -128,19 +147,20 @@ export function itemSubtitle(it: PlaylistItem, op: ItemWords): string {
         .join(' · ');
       parts.push(seq ? `Custom: ${seq}` : 'Custom order');
     } else {
+      // Only when there is a choice: with one arrangement its name ("Default") says nothing.
       const a = p?.arrangements.find((x) => x.id === it.arrangementId) ?? p?.arrangements[0];
-      if (a) parts.push(a.name);
+      if (a && p && p.arrangements.length > 1) parts.push(a.name);
     }
     if (it.hiddenSlides?.length) {
-      parts.push(`${it.hiddenSlides.length} hidden`);
+      parts.push(`${it.hiddenSlides.length} skipped`);
     }
     return parts.join(' · ');
   }
   if (it.kind === 'media') {
     const m = op.media(it.mediaId);
     if (!m) return '';
-    const st = m.state !== 'ready' ? ` · ${m.state}` : '';
-    return `${m.kind}${(it.loop ?? m.loop) ? ' · loop' : ''}${st}`;
+    const st = m.state !== 'ready' ? ` · ${MEDIA_STATE_LABEL[m.state].toLowerCase()}` : '';
+    return `${MEDIA_KIND_LABEL[m.kind]}${(it.loop ?? m.loop) ? ' · loop' : ''}${st}`;
   }
   return '';
 }

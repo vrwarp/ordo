@@ -1,9 +1,27 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KNOWN_FAILURES, isAssertionError, knownFailure, verdictFailed } from './known-failures.ts';
+import {
+  isAssertionError,
+  KNOWN_FAILURES,
+  type KnownFailure,
+  knownFailure,
+  verdictFailed,
+} from './known-failures.ts';
 
-const ID = 'prepare-away-gap';
+const ID = 'example-check';
+
+/** An entry of the test's own: the real registry may be empty. */
+const REGISTRY: Record<string, KnownFailure> = {
+  [ID]: {
+    test: 'an example test',
+    file: 'e2e/example.spec.ts',
+    check: 'an example check',
+    doc: 'docs/handoff-example.md',
+    added: '2026-12-24',
+    decision: 'an example decision',
+  },
+};
 
 function capture() {
   const lines: string[] = [];
@@ -11,7 +29,11 @@ function capture() {
   return {
     lines,
     notes,
-    opts: { log: (l: string) => lines.push(l), annotate: (a: (typeof notes)[0]) => notes.push(a) },
+    opts: {
+      log: (l: string) => lines.push(l),
+      annotate: (a: (typeof notes)[0]) => notes.push(a),
+      registry: REGISTRY,
+    },
   };
 }
 
@@ -22,10 +44,10 @@ describe('knownFailure', () => {
     expect(r.outcome).toBe('failed');
     const out = c.lines.join('\n');
     expect(out).toContain(`KNOWN FAILURE (owner-approved, handed off): ${ID}`);
-    expect(out).toContain(`see ${KNOWN_FAILURES[ID].doc}`);
+    expect(out).toContain(`see ${REGISTRY[ID]!.doc}`);
     expect(out).toContain('7.2');
     const gh = c.lines.find((l) => l.startsWith('::warning '));
-    expect(gh).toMatch(/^::warning title=Known failure prepare-away-gap::/);
+    expect(gh).toMatch(/^::warning title=Known failure example-check::/);
     expect(gh).not.toContain('\n');
     expect(c.notes).toEqual([{ type: 'known failure', description: expect.stringContaining(ID) }]);
   });
@@ -61,12 +83,12 @@ describe('knownFailure', () => {
     const r = await knownFailure(ID, () => expect(3).toBeLessThan(5), c.opts);
     expect(r.outcome).toBe('passed');
     expect(c.lines[0]).toContain(`KNOWN FAILURE ${ID} PASSED - remove it from the registry`);
-    expect(c.lines[1]).toMatch(/^::notice title=Known failure prepare-away-gap passed::/);
+    expect(c.lines[1]).toMatch(/^::notice title=Known failure example-check passed::/);
     expect(c.notes[0]!.type).toBe('known failure passed');
   });
 
   it('refuses an id that is not registered', async () => {
-    await expect(knownFailure('nope' as typeof ID, () => undefined, { log: () => {} })).rejects.toThrow(
+    await expect(knownFailure('nope', () => undefined, { log: () => {} })).rejects.toThrow(
       /not in the registry/,
     );
   });
@@ -104,19 +126,5 @@ describe('knownFailure', () => {
       const src = readFileSync(join(root, e.file), 'utf8');
       expect(src.match(new RegExp(`knownFailure\\(\\s*'${id}'`, 'g'))?.length ?? 0, id).toBe(1);
     }
-  });
-
-  it("arm L: only the 1920 hooked window's lost-GO verdict is wrapped", () => {
-    const src = readFileSync(join(import.meta.dirname, 'prerender-arms.ts'), 'utf8');
-    expect(src.match(/knownFailure\(/g)?.length).toBe(1);
-    const at = src.indexOf("knownFailure(\n                'arm-l-hook-lost-go'");
-    expect(at).toBeGreaterThan(0);
-    // The wrapper is preceded by the 3840 branch, which still fails the arm, and wraps only the hook verdict.
-    expect(src.slice(at - 200, at)).toContain(
-      'if (res === RES_4K) {\n              if (hookLost) failures.push(hookLost);',
-    );
-    const body = src.slice(at, src.indexOf('{ annotate:', at));
-    expect(body).toMatch(/if \(hookLost\)\s+verdictFailed\(/);
-    expect(body).not.toMatch(/expect\(|failures/);
   });
 });

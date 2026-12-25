@@ -33,20 +33,16 @@ const chromeDesktop: CapabilityEnv = {
     storage: { getDirectory: () => undefined },
   },
   window: { getScreenDetails: () => undefined },
-  document: { fullscreenEnabled: true },
   matchMedia: mq({ '(pointer: fine)': true, '(hover: hover)': true }),
   mediaElementProto: { setSinkId: () => undefined },
-  elementProto: { requestFullscreen: () => undefined },
 };
 
 /** iPadOS Safari: none of the venue APIs, a finger, element fullscreen reported on, installed. */
 const ipadSafari: CapabilityEnv = {
   navigator: { storage: { getDirectory: () => undefined, persist: () => undefined }, standalone: true },
   window: {},
-  document: { fullscreenEnabled: true },
   matchMedia: mq({ '(pointer: coarse)': true, '(hover: none)': true }),
   mediaElementProto: {},
-  elementProto: { requestFullscreen: () => undefined },
 };
 
 describe('capability detection (design/15 iPad editing)', () => {
@@ -56,7 +52,6 @@ describe('capability detection (design/15 iPad editing)', () => {
       hid: true,
       midi: true,
       windowManagement: true,
-      fullscreenPopups: true,
       sinkId: true,
       opfs: true,
       webgpu: true,
@@ -72,7 +67,6 @@ describe('capability detection (design/15 iPad editing)', () => {
       hid: false,
       midi: false,
       windowManagement: false,
-      fullscreenPopups: false,
       sinkId: false,
       webgpu: false,
       coarsePointer: true,
@@ -93,7 +87,6 @@ describe('capability detection (design/15 iPad editing)', () => {
       matchMedia: mq({ '(pointer: coarse)': true, '(hover: none)': true }),
     });
     expect(c.coarsePointer).toBe(true);
-    expect(c.fullscreenPopups).toBe(false);
     expect(profileFor(c, 'operate')).toBe('full');
   });
 
@@ -103,7 +96,6 @@ describe('capability detection (design/15 iPad editing)', () => {
       matchMedia: mq({ '(pointer: fine)': true, '(hover: hover)': true }),
     });
     expect(c.coarsePointer).toBe(false);
-    expect(c.fullscreenPopups).toBe(true);
     expect(profileFor(c, 'operate')).toBe('edit');
   });
 
@@ -279,7 +271,7 @@ describe('venue live summary', () => {
     ).toEqual({ playlistId: 'pl', playlistName: 'Sunday', cueLabel: 'Verse 1', presentationIds: ['a', 'b'] });
   });
 
-  it('a person without Booth learns that a service runs and holds their deck, not which playlist (design/32 §6)', () => {
+  it('a person without Booth learns that a service runs and holds their deck, not which playlist (design/33 §6)', () => {
     const live = fromSummary({ seq: 4, mode: 'live', lockedPresentationIds: ['mine'] });
     expect(live).toEqual({ playlistName: '', cueLabel: undefined, presentationIds: ['mine'] });
     expect(live && 'playlistId' in live).toBe(false);
@@ -310,10 +302,8 @@ describe('bake gate (who makes the pictures of heavy slides)', () => {
   const chromeOverHttp: CapabilityEnv = {
     navigator: { storage: { getDirectory: () => undefined } },
     window: {},
-    document: { fullscreenEnabled: true },
     matchMedia: finePointer,
     mediaElementProto: { setSinkId: () => undefined },
-    elementProto: { requestFullscreen: () => undefined },
   };
   /** An iPad with a keyboard and trackpad: fine pointer, hover, installed, none of the Chromium APIs. */
   const ipadWithMouse: CapabilityEnv = { ...ipadSafari, matchMedia: finePointer };
@@ -343,7 +333,6 @@ describe('bake gate (who makes the pictures of heavy slides)', () => {
   it('C4 an iPad with a keyboard and trackpad is not (the editor rule of OQ-LE3 is not borrowed here)', () => {
     const c = detectCapabilities(ipadWithMouse);
     expect(c.coarsePointer).toBe(false);
-    expect(c.fullscreenPopups).toBe(true);
     expect(bakeEngine(ipadWithMouse)).toBe(false);
   });
 
@@ -479,7 +468,6 @@ describe('bake gate (who makes the pictures of heavy slides)', () => {
   type Stub = {
     navigator: unknown;
     window: Record<string, unknown>;
-    document: unknown;
     isSecureContext: boolean;
     search: string;
   };
@@ -488,7 +476,6 @@ describe('bake gate (who makes the pictures of heavy slides)', () => {
     stubbed = s;
     vi.stubGlobal('navigator', s.navigator);
     vi.stubGlobal('window', s.window);
-    vi.stubGlobal('document', s.document);
     vi.stubGlobal('isSecureContext', s.isSecureContext);
     vi.stubGlobal('location', { search: s.search });
     vi.stubGlobal('OffscreenCanvas', class {});
@@ -506,7 +493,6 @@ describe('bake gate (who makes the pictures of heavy slides)', () => {
           deviceMemory: 8,
         },
         window: { getScreenDetails: () => undefined, matchMedia: finePointer },
-        document: chromeDesktop.document,
         isSecureContext: true,
         search: '',
       });
@@ -539,7 +525,6 @@ describe('bake gate (who makes the pictures of heavy slides)', () => {
       stubBrowser({
         navigator: { standalone: true },
         window: { matchMedia: finePointer },
-        document: { fullscreenEnabled: true },
         isSecureContext: true,
         search: '',
       });

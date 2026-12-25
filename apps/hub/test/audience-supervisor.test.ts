@@ -1,7 +1,7 @@
 /**
  * The hub with accounts as it is deployed: the supervisor carries each change, and whose access changed with it, from the
  * library process to the sockets of the live process, in order, also after either of the two was killed; and a deck that
- * was unshared stays in the service that has it (design/32 §4.4, §6).
+ * was unshared stays in the service that has it (design/33 §4.4, §6).
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';

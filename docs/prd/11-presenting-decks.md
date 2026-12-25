@@ -42,7 +42,7 @@ beside it, in its own app, and reuses the same engine (design/31 §1).
 
 ## Whose deck it is
 
-With accounts (owner, 2026-12-25; [prd/09](09-security-and-remote-prep.md), [ADR 0025](../adr/0025-owners-and-shares.md)):
+With accounts (owner, 2026-12-25; [prd/09](09-security-and-remote-prep.md), [ADR 0026](../adr/0026-owners-and-shares.md)):
 
 - A deck made in Decks is its maker's and private. Nobody else sees it, admins and the booth included.
 - The owner shares it with a person, a team, **Booth** or everyone in Decks, as "can view" (and comment) or "can edit". A folder's

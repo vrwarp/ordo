@@ -27,6 +27,8 @@ export type AppMode = {
   copy?: (p: Presentation) => Promise<void>;
   /** Links to this deck for people without a PIN. Absent in Booth. */
   share?: (id: string) => void;
+  /** Archives or deletes a deck, whichever is chosen when asked. Absent in Booth. */
+  remove?: (id: string) => void;
   /** Reads a PowerPoint, PDF or deck file for its slides. Absent in Booth. */
   slidesFrom?: (file: File, tell: (frac: number) => void) => Promise<FileSlides>;
   /** Reads what was copied in Google Slides. Absent in Booth. */

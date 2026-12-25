@@ -1,5 +1,5 @@
 /**
- * Whom decks and folders are shared with, whose they are, what a move changes and handing over (design/32 §4.2-§4.4), in
+ * Whom decks and folders are shared with, whose they are, what a move changes and handing over (design/33 §4.2-§4.4), in
  * one process and in two: who may, who is refused and how, and who hears of it.
  */
 import {

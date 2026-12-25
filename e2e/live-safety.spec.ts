@@ -77,7 +77,7 @@ test('Escape closes Diagnostics and a confirmation and leaves the slide on the s
   await expect(dialog).toHaveCount(0);
 
   await page.getByRole('button', { name: 'End service' }).click();
-  await expect(dialog).toContainText('Clear every output');
+  await expect(dialog).toContainText('Clear every screen');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
@@ -104,7 +104,7 @@ test('Space on a confirmation presses its button: End service ends the service a
 
   const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: 'End service' }).click();
-  await expect(dialog).toContainText('Clear every output');
+  await expect(dialog).toContainText('Clear every screen');
   // The confirmation's own button has the focus: Space presses it (it used to be Next, and the button never
   // pressed: the slide moved on behind a dialog that stayed open).
   await expect(dialog.getByRole('button', { name: 'End service' })).toBeFocused();
@@ -195,7 +195,7 @@ test('the End service confirmation holds the focus: Shift+Tab past Cancel wraps 
 
   const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: 'End service' }).click();
-  await expect(dialog).toContainText('Clear every output');
+  await expect(dialog).toContainText('Clear every screen');
   const ok = dialog.getByRole('button', { name: 'End service' });
   await expect(ok).toBeFocused();
   // OK, Cancel, Close, then out of the dialog without a trap (onto Clear all); with it, back to OK.
@@ -294,25 +294,25 @@ test('after a reload at the venue the operator finds its output windows again', 
     const outs = await launchOutputs(page, context, 2);
     const link = page.locator('[data-fallback-link]');
 
-    // The fallback link button.
+    // The top bar's reconnect tag.
     await page.bringToFront();
     await page.reload();
     await liveView(page);
-    await expect(link).toHaveText('fallback link 0/2', { timeout: 15_000 });
+    await expect(link).toHaveText('2 screens not reachable: reconnect', { timeout: 15_000 });
     await link.click();
     await expect(link).toHaveCount(0);
-    await expect(page.getByText('Re-acquired 2 output windows')).toBeVisible();
+    await expect(page.getByText('Reconnected 2 screens.')).toBeVisible();
     // The same windows: none was closed, none opened.
     expect(outs.every((p) => !p.isClosed())).toBe(true);
     expect(outputPages(context)).toHaveLength(2);
 
-    // Diagnostics' Re-acquire button.
+    // Diagnostics' Reconnect screens.
     await page.reload();
     await liveView(page);
-    await expect(link).toHaveText('fallback link 0/2', { timeout: 15_000 });
+    await expect(link).toHaveText('2 screens not reachable: reconnect', { timeout: 15_000 });
     await page.getByTitle('Diagnostics', { exact: true }).click();
-    await page.getByRole('button', { name: 'Re-acquire output windows' }).click();
-    await expect(page.getByText('Re-acquired 2 output windows.')).toBeVisible();
+    await page.getByRole('button', { name: 'Reconnect screens' }).click();
+    await expect(page.getByText('Reconnected 2 screens.')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(link).toHaveCount(0);
     expect(outputPages(context)).toHaveLength(2);
@@ -348,7 +348,7 @@ test('Go live goes ahead without pre-service music that was deleted, and says so
     location.hash = `#/playlists/${id}`;
   }, pl.id);
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 15_000 });
   expect((await liveState(api)).mode).toBe('live');
   await page.evaluate(() => {
     location.hash = '#/live';

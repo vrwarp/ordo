@@ -1,4 +1,4 @@
-import type { ImageCrop, ImageObject, Media } from '@ordo/domain';
+import type { ImageCrop, ImageObject, Media, ShapeObject } from '@ordo/domain';
 
 /*
  * Picture ops (M4 item D; design/27 §11 item 6 "Pictures", §3.1 ImageObject). Pure functions over one
@@ -19,6 +19,13 @@ export type PictureMask = {
   /** Adjustments as [name, value] pairs, POI's: roundRect's 'adj' is the corner radius (default 16667). */
   adj?: [string, number][];
 };
+
+/** How a picture fills its box, as the panel and the right-click menu name it. */
+export const FITS: readonly { value: ImageObject['fit']; label: string }[] = [
+  { value: 'contain', label: 'Fit inside' },
+  { value: 'cover', label: 'Fill the box' },
+  { value: 'stretch', label: 'Stretch' },
+];
 
 /** A flip change: a key that is present sets it (false removes it). */
 export type PictureFlip = { flipH?: boolean; flipV?: boolean };
@@ -196,6 +203,12 @@ export function coverCrop(
   const keep = pic / box;
   const t = place(cy, keep);
   return normalizeCrop({ l: 0, t, r: 0, b: 1 - keep - t });
+}
+
+/** The picture in an empty picture place (`isPictureFrame`): as large, cropped to fill it, never distorted. */
+export function fillFrame(frame: ShapeObject, media: PictureSize): ImageObject {
+  const { id, box, radius, opacity } = frame;
+  return replacePicture({ id, type: 'image', box, mediaId: '', fit: 'stretch', opacity, radius }, media);
 }
 
 /**

@@ -28,7 +28,7 @@ export function ownCacheFiles(
 }
 
 /**
- * The playlist as this PC takes it live on a hub with accounts (design/32 §4.4), the same rule as the hub's: a row whose
+ * The playlist as this PC takes it live on a hub with accounts (design/33 §4.4), the same rule as the hub's: a row whose
  * deck Booth does not have is left out, and the service starts with the rest. This PC cannot tell a deck that is not
  * shared from one that is deleted, only that it is not in its library. Without accounts nothing is left out, and a
  * missing presentation refuses the service as before.

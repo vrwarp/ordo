@@ -3,7 +3,6 @@ import {
   newId,
   type Rgba,
   type ShapeObject,
-  type SlideObject,
   TEXT_WARPS,
   type TextObject,
   type TextWarpPreset,
@@ -24,15 +23,10 @@ import {
 } from './shapes.ts';
 
 /*
- * The pure insert and restyle ops of tracks W, S and E (design-editor-tools §4.2), landed by track I as typed
- * stubs so that each track fills its own functions and no two tracks edit the same lines. Each stub throws
- * `NOT_BUILT` until its track builds it; nothing calls one while that track's switch (`editorTools.ts`) is off.
+ * The pure insert and restyle ops of tracks W, S and E (design-editor-tools §4.2).
  * Every op is pure: it returns new objects (written with `change()`, one undo step) and writes only fields
  * 0.14.0 already validates (§4.1).
  */
-
-/** What a stub throws: its track has not built it yet. */
-export const NOT_BUILT = 'not built';
 
 /** The slide's background as the insert defaults see it (`pickDeckColour`). */
 export type InsertBackground =
@@ -128,17 +122,3 @@ export function withWarp(o: TextObject, preset: string | undefined): TextObject 
 export function withEffect<T extends ShapeObject | ImageObject>(o: T, effect: EffectName, value: unknown): T {
   return applyEffect(o, effect, value);
 }
-
-/** Every W/S/E op, for the test that pins the ones not built yet throw (S's are built: ops/shapes.ts). */
-export const INSERT_OPS: Readonly<Record<string, (...a: never[]) => SlideObject | SlideObject[]>> = {
-  newWordArt,
-  newPresetShape,
-  newArrow,
-  newCalloutPair,
-  newProgressBar,
-  withWarp,
-  withPreset,
-  withAdj,
-  withEffect,
-  withMask,
-};

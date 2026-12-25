@@ -352,7 +352,7 @@ function SecondWindow({ second }: { second: boolean }) {
   );
 }
 
-/** Signed in, but this app is not among what the person may open (design/32 §4.1). */
+/** Signed in, but this app is not among what the person may open (design/33 §4.1). */
 function NoAccess({ me, over, autoFocus, onPin }: SignInProps & { me: AuthMeRes; onPin: () => void }) {
   const p = me.person!;
   const app = thisApp();

@@ -1,5 +1,5 @@
 /**
- * The stranger test (design/32 §6): one person has private things on the hub, one of each kind and each with a name that is
+ * The stranger test (design/33 §6): one person has private things on the hub, one of each kind and each with a name that is
  * nowhere else, and everyone else asks every route the hub has. No answer, its headers included, may hold an id, a name, a
  * word or a hash of them; an answer about one of them is the answer about something that is not there; and nothing of
  * theirs has changed afterwards.
@@ -282,6 +282,7 @@ const ASKS: Record<string, Asks> = {
   'GET /jobs': nothing,
   'GET /jobs/:id': on((t) => `/jobs/${t.job}`),
   'GET /bible': nothing,
+  'GET /bible/credits': nothing,
   'GET /bible/passage': () => [{ path: '/bible/passage?translation=none&ref=x' }],
   'PUT /bible/keys': () => [{ json: {} }],
   // ---- settings, files, the hub ----
@@ -329,7 +330,7 @@ let themeJson: Record<string, unknown> = {};
 
 /** These end the asker's session, or everyone's: they sign in again. */
 const SIGNS_OUT = ['POST /auth/logout', 'DELETE /sessions', 'PUT /auth/pins'];
-/** The one thing an admin does with a deck they cannot open (design/32 §4.2), in the access log: shares.test.ts. */
+/** The one thing an admin does with a deck they cannot open (design/33 §4.2), in the access log: shares.test.ts. */
 const ADMINS_MAY = ['PUT /presentations/:id/owner', 'PUT /folders/:id/owner'];
 /** Only a process of the hub answers these; asked where they are. */
 const INTERNAL = '/internal/';

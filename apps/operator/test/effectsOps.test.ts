@@ -213,7 +213,11 @@ describe('shadow Options: softness, distance and the direction chips (dx/dy sign
       expect(shadowDistance(t)).toBeCloseTo(shadowDistance(s), 2);
       expect(shadowDirection(t)).toBe(d.id);
     }
-    expect(DIRECTIONS.map((d) => d.arrow).join('')).toBe('↘↙↗↖');
+    // Its arrow (an up arrow turned clockwise by `turn`) points where the shadow falls.
+    for (const d of DIRECTIONS) {
+      const a = (d.turn * Math.PI) / 180;
+      expect([Math.sign(Math.sin(a)), Math.sign(-Math.cos(a))], d.id).toEqual([d.sx, d.sy]);
+    }
     expect(shadowDirection({ ...s, dx: 0 })).toBeUndefined();
     expect(shadowDirection({ ...s, dx: -3, dy: 2 })).toBe('bl');
   });

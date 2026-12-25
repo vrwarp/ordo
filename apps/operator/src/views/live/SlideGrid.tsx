@@ -1,8 +1,6 @@
-import { api, hubNow } from '@ordo/client';
+import { hubNow } from '@ordo/client';
 import {
-  type Arrangement,
   type Cue,
-  firstText,
   type LiveState,
   type Playlist,
   type PlaylistItem,
@@ -11,31 +9,47 @@ import {
   isHiddenCue,
   withoutBackdrops,
 } from '@ordo/domain';
+import { withoutNoteLinks } from '@ordo/domain/noteLinks.ts';
 import { autoAdvance } from '@ordo/live-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Kbd } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
 import { deckLink } from '../../lib/access.ts';
 import { armDot, waitingForLive } from '../../lib/health.ts';
-import { formatLoopSeconds, itemNumbers, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
+import { keyOf } from '../../lib/keyLabel.ts';
+import {
+  cueKindLabel,
+  formatLoopSeconds,
+  itemKindLabel,
+  itemNumbers,
+  itemSubtitle,
+  itemTitle,
+} from '../../lib/playlistItems.ts';
 import { sectionColorTone, sectionTone } from '../../lib/sectionColors.ts';
 import { type CueGroup, groupCues, sectionGoTarget } from '../../lib/sections.ts';
 import { slideMediaTags } from '../../lib/slideMedia.ts';
 import { controller, dispatch } from '../../services/controller.ts';
-import { upsertLocal, useLibrary } from '../../state/library.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { updatePlaylistDraft } from '../../state/playlistOutbox.ts';
-import { errorText, toast } from '../../state/toasts.ts';
+import { toast } from '../../state/toasts.ts';
 import { requestScrollToPlaylistItem, setUi, useUi } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
+import {
+  saveArrangement,
+  saveOrderToSong,
+  skippedHere,
+  slideMenu,
+  withSections,
+  withSkippedSlides,
+} from '../playlists/itemActions.ts';
 import { ItemSettings } from '../playlists/ItemSettings.tsx';
-import { SlideThumb, type ThumbMarks } from './SlideThumb.tsx';
+import { HiddenSlideTag, SlideThumb, type ThumbMarks } from './SlideThumb.tsx';
 import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
 
-/** What the tag of a hidden slide says to a pointer or a screen reader. */
-const HIDDEN_TITLE = 'Hidden slide: Next skips it; click it to show it';
+const DURING_SERVICE = 'Only while a service is live';
 
 type HotfixTarget = {
   presentationId: string;
@@ -67,9 +81,9 @@ function editableTextObject(slide: Slide | undefined): TextObject | undefined {
 }
 
 /**
- * Keyboard-safe inline typo hotfix card (ADR 0015).
+ * Keyboard-safe inline card that fixes a slide's words during the service (ADR 0015).
  * `data-keys="off"` plus capture-phase Escape handling guarantees pressing Esc only closes the text box
- * and never fires Clear slide, while warning the volunteer that Space types inside the field.
+ * and never fires Blank slide, while warning the volunteer that Space types inside the field.
  */
 function SlideTextHotfixCard({
   target,
@@ -122,8 +136,8 @@ function SlideTextHotfixCard({
       >
         <span className="dot amber" />
         <span className="grow">
-          <b>Typing in slide hotfix</b> ({target.label}) — Space types here; press <b>Esc</b> or <b>Done</b>{' '}
-          to restore slide keys (Stream Deck still works).
+          <b>Fixing the words</b> of {target.label}. Space types here: <b>Save &amp; Done</b>, or <b>Esc</b>{' '}
+          to drop it, gives the slide keys back. The Stream Deck still works.
         </span>
       </div>
       {onAir && (
@@ -180,7 +194,6 @@ function PlaylistItemSection({
   onClick,
   onDouble,
   onUpdatePreviewItem,
-  onSaveArrangement,
   onArrangeOpenChange,
   onStartHotfix,
   headerRef,
@@ -202,13 +215,29 @@ function PlaylistItemSection({
   onClick: (c: Cue) => void;
   onDouble: (c: Cue) => void;
   onUpdatePreviewItem: (fn: (it: PlaylistItem) => PlaylistItem) => void;
-  onSaveArrangement: (presentationId: string, a: Arrangement) => Promise<boolean>;
   onArrangeOpenChange: (open: boolean) => void;
   onStartHotfix: (target: HotfixTarget) => void;
   headerRef: (el: HTMLElement | null) => void;
 }) {
   const [showSettings, setShowSettings] = useState(false);
-  const [showArrange, setShowArrange] = useState(false);
+  const hasCustomOrder = item.kind === 'presentation' && item.sections !== undefined;
+  // An item with an order of its own shows it until the button hides it.
+  const [arrange, setArrange] = useState<boolean>();
+  const showArrange = arrange ?? hasCustomOrder;
+  const arrangeLocked = liveHere && isActiveItem;
+  // Opened by hand during a service: the grid does not scroll away from it (Follow live).
+  const arranging = arrange === true && liveHere && !arrangeLocked;
+  useEffect(() => {
+    if (!arranging) return;
+    onArrangeOpenChange(true);
+    return () => onArrangeOpenChange(false);
+  }, [arranging, onArrangeOpenChange]);
+  const slideShown = useLive((s) => s.state.layers.slide.content !== null);
+  /** The hub changes no slides of an item whose slide sound is playing: the sound ends by counting them. */
+  const itsSoundPlays = useLive((s) => {
+    const a = s.state.audio.content;
+    return liveHere && !!a?.slideOwned && s.state.cues[a.cueIndex]?.itemIndex === itemIndex;
+  });
   /** `presentation:slide` of the slide on air (the slide layer's, else the live cue's), '' when none. */
   const onAirSlide = useLive((s) => {
     const on =
@@ -227,6 +256,10 @@ function PlaylistItemSection({
   const link = useLibrary((s) => (presentation ? deckLink(s.data, presentation.id) : undefined));
   const leftOut = item.kind === 'presentation' && !presentation && !!op.missing;
   const isSong = presentation?.kind === 'song';
+  const blankKey = keyOf(
+    useLibrary((s) => s.data.settings.keymap),
+    'clearSlide',
+  );
   const isLoop = presentation?.kind === 'loop';
   const lastShownLoopCueIndex = useMemo(() => {
     if (!isLoop) return undefined;
@@ -235,27 +268,13 @@ function PlaylistItemSection({
   }, [isLoop, cues]);
   const defaultLoopMs =
     presentation?.kind === 'loop' ? (presentation.loop?.defaultSlideMs ?? 8000) : undefined;
-  const hasCustomOrder = item.kind === 'presentation' && item.sections !== undefined;
   const subtitle = itemSubtitle(item, op);
   const ctl = controller();
   const skipped = item.skipped === true;
 
-  const toggleHiddenSlide = (slideId: string) => {
-    if (item.kind !== 'presentation') return;
-    const cur = item.hiddenSlides ?? [];
-    const next = cur.includes(slideId) ? cur.filter((id) => id !== slideId) : [...cur, slideId];
-    if (liveHere) {
-      ctl?.hideItemSlides(item.id, next);
-    } else {
-      onUpdatePreviewItem((it) => {
-        if (it.kind !== 'presentation') return it;
-        if (!next.length) {
-          const { hiddenSlides: _h, ...rest } = it;
-          return rest;
-        }
-        return { ...it, hiddenSlides: next };
-      });
-    }
+  const skipSlides = (slideIds: string[]) => {
+    if (liveHere) ctl?.hideItemSlides(item.id, slideIds);
+    else onUpdatePreviewItem((it) => withSkippedSlides(it, slideIds));
   };
 
   return (
@@ -270,7 +289,7 @@ function PlaylistItemSection({
           <span className="muted small" style={{ minWidth: 16, fontVariantNumeric: 'tabular-nums' }}>
             {number ?? itemIndex + 1}
           </span>
-          <span className="kind-badge" title={item.kind}>
+          <span className="kind-badge" title={itemKindLabel(item.kind, presentation)}>
             <Icon
               name={leftOut ? 'warning' : playlistItemIconName(item.kind, presentation?.kind)}
               size={12}
@@ -294,15 +313,15 @@ function PlaylistItemSection({
             <span
               className="loop-pill-mini"
               data-looping-pill
-              title="Auto-advancing loop; press Space/Next to advance to the armed slide"
+              title="This loop goes on by itself; Next leaves it for the armed slide"
             >
               <Icon name="loop" size={10} />
               LOOPING
             </span>
           )}
           {skipped && (
-            <span className="tag" style={{ fontSize: 10 }}>
-              Skipped
+            <span className="tag xs" title="Next steps over this item">
+              skipped
             </span>
           )}
         </div>
@@ -310,9 +329,15 @@ function PlaylistItemSection({
           {isSong && presentation && presentation.sections.length > 0 && item.kind === 'presentation' && (
             <button
               type="button"
-              className={showArrange || hasCustomOrder ? 'on small' : 'ghost small'}
-              onClick={() => setShowArrange((v) => !v)}
-              title="Show or hide song section order"
+              className={showArrange ? 'on small' : 'ghost small'}
+              aria-pressed={showArrange}
+              disabled={arrangeLocked}
+              onClick={() => setArrange(!showArrange)}
+              title={
+                arrangeLocked
+                  ? 'Locked while this song is ON AIR'
+                  : "Show or hide the order of the song's sections"
+              }
               data-arrange-strip-toggle={item.id}
             >
               <Icon name="arrange" size={12} />
@@ -321,9 +346,10 @@ function PlaylistItemSection({
           )}
           <button
             type="button"
-            className={showSettings ? 'primary icon-btn' : 'ghost icon-btn'}
+            className={showSettings ? 'on icon-btn' : 'ghost icon-btn'}
+            aria-pressed={showSettings}
             onClick={() => setShowSettings((v) => !v)}
-            title={liveHere ? 'View item settings (read-only while live)' : 'Item settings'}
+            title="Item settings"
             aria-label={`Settings for ${itemTitle(item, op)}`}
             data-item-settings-toggle={item.id}
           >
@@ -331,8 +357,8 @@ function PlaylistItemSection({
           </button>
           {presentation && link && (
             <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
-              <Icon name={link === 'edit' ? 'edit' : 'eye'} size={11} />
-              {link === 'edit' ? 'Edit' : 'View'}
+              <Icon name={link === 'edit' && !liveHere ? 'edit' : 'eye'} size={11} />
+              {link === 'edit' && !liveHere ? 'Edit' : 'View'}
             </a>
           )}
         </div>
@@ -342,29 +368,19 @@ function PlaylistItemSection({
         presentation &&
         presentation.sections.length > 0 &&
         item.kind === 'presentation' &&
-        (showArrange || hasCustomOrder) && (
+        showArrange && (
           <InlineArrangementStrip
             presentation={presentation}
             arrangementId={item.arrangementId}
             sectionsOverride={item.sections}
-            liveMode={liveHere}
-            locked={liveHere && isActiveItem}
-            hideLiveToggle={showArrange}
-            onArrangeOpenChange={onArrangeOpenChange}
+            locked={arrangeLocked}
             onChangeSections={(sections) => {
-              if (liveHere) {
-                ctl?.arrangeItem(item.id, sections);
-              } else {
-                onUpdatePreviewItem((it) => {
-                  if (it.kind !== 'presentation') return it;
-                  if (sections === null) {
-                    const { sections: _s, ...rest } = it;
-                    return rest;
-                  }
-                  return { ...it, sections };
-                });
-              }
+              if (liveHere) ctl?.arrangeItem(item.id, sections);
+              else onUpdatePreviewItem((it) => withSections(it, sections));
             }}
+            onPromoteToSong={
+              liveHere ? undefined : (ids) => void saveOrderToSong(presentation, ids, onUpdatePreviewItem)
+            }
           />
         )}
 
@@ -378,32 +394,16 @@ function PlaylistItemSection({
           }}
           data-item-settings-popover={item.id}
         >
-          <div
-            className="row"
-            style={{
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '5px 8px',
-              borderBottom: '1px solid var(--line)',
-            }}
-          >
-            <span className="muted small">
-              {liveHere ? 'Item settings (read-only while live)' : 'Item settings'}
-            </span>
-            <button
-              type="button"
-              className="ghost icon-btn"
-              onClick={() => setShowSettings(false)}
-              aria-label="Close"
-            >
-              <Icon name="close" size={12} />
-            </button>
-          </div>
+          {liveHere && (
+            <div className="muted small" style={{ padding: '6px 12px 0' }}>
+              Read only during the service.
+            </div>
+          )}
           <ItemSettings
             item={item}
             disabled={liveHere}
             onChange={(next) => onUpdatePreviewItem(() => next)}
-            onSaveArrangement={onSaveArrangement}
+            onSaveArrangement={saveArrangement}
           />
         </div>
       )}
@@ -416,41 +416,33 @@ function PlaylistItemSection({
           // 0.16.0 SO-3: a section's own colour (kept from ProPresenter) before the label's tone.
           const ownColor = presentation?.sections.find((sec) => sec.id === g.cues[0]?.sectionId)?.color;
           const tone = g.pos >= 0 ? (sectionColorTone(ownColor) ?? sectionTone(g.label, g.short)) : undefined;
-          const jumpToSection = () => {
-            const i = sectionGoTarget(g);
-            if (!liveHere || i === undefined) return;
-            if (isLiveItem || clickToGo) ctl?.go(i);
-            else ctl?.select(i);
-          };
-          const doubleJumpToSection = () => {
-            const i = sectionGoTarget(g);
-            if (liveHere && i !== undefined) ctl?.go(i);
-          };
+          const target = liveHere ? sectionGoTarget(g) : undefined;
+          const clickGoes = isLiveItem || clickToGo;
+          const jump =
+            target === undefined
+              ? undefined
+              : {
+                  jumpTitle: clickGoes ? `Show ${g.label} now` : `Arm ${g.label}`,
+                  onJump: () => (clickGoes ? ctl?.go(target) : ctl?.select(target)),
+                  // Where one click shows it, the second of a double click shows nothing new.
+                  onDoubleJump: () => !clickGoes && ctl?.go(target),
+                };
           const openSectionMenu = (e: React.MouseEvent) => {
             e.stopPropagation();
-            const target = sectionGoTarget(g);
             openContextMenu(
               e,
               [
-                {
-                  label: `Go to ${g.label}`,
-                  disabled: !liveHere || target === undefined,
-                  onSelect: () => {
-                    if (liveHere && target !== undefined) ctl?.go(target);
-                  },
-                },
-                {
-                  label: `Arm ${g.label}`,
-                  disabled: !liveHere || target === undefined,
-                  onSelect: () => {
-                    if (liveHere && target !== undefined) ctl?.select(target);
-                  },
-                },
+                ...(target === undefined
+                  ? []
+                  : [
+                      { label: `Show ${g.label} now`, onSelect: () => ctl?.go(target) },
+                      { label: `Arm ${g.label}`, onSelect: () => ctl?.select(target) },
+                      { kind: 'separator' as const },
+                    ]),
                 ...(presentation
                   ? [
-                      { kind: 'separator' as const },
                       {
-                        label: 'Edit presentation…',
+                        label: liveHere ? 'View presentation…' : 'Edit presentation…',
                         onSelect: () => navigate(`#/edit/${presentation.id}`),
                       },
                     ]
@@ -459,6 +451,13 @@ function PlaylistItemSection({
               { ariaLabel: `Section ${g.label} actions` },
             );
           };
+          const showOrArm = (c: Cue): ContextMenuEntry[] =>
+            liveHere
+              ? [
+                  { label: 'Show now', onSelect: () => ctl?.go(c.index) },
+                  { label: 'Arm', onSelect: () => ctl?.select(c.index) },
+                ]
+              : [];
           return g.cues.map((c, idxInGroup) => {
             const marks = marksFor(c);
             const band =
@@ -468,8 +467,7 @@ function PlaylistItemSection({
                     short: g.short,
                     tone,
                     isFirst: idxInGroup === 0,
-                    onJump: liveHere ? jumpToSection : undefined,
-                    onDoubleJump: liveHere ? doubleJumpToSection : undefined,
+                    ...jump,
                     onContextMenu: openSectionMenu,
                   }
                 : undefined;
@@ -478,11 +476,8 @@ function PlaylistItemSection({
               const slide = c.backgroundOverride && own ? withoutBackdrops(own) : own;
               const tags = slideMediaTags(slide, op.media);
               const hidden = isHiddenCue(c);
-              const hiddenByService =
-                item.kind === 'presentation' && Boolean(c.slideId && item.hiddenSlides?.includes(c.slideId));
-              const notesText = slide?.notes?.trim() ?? '';
+              const notesText = withoutNoteLinks(slide?.notes?.trim() ?? '');
               const hasNotes = notesText.length > 0;
-              const slideText = slide ? firstText(slide).trim() : '';
               const editObj = liveHere ? editableTextObject(own) : undefined;
               // A fix of the slide on air (this cue, or an earlier showing of the same slide) waits until it leaves.
               const editWaits =
@@ -506,81 +501,49 @@ function PlaylistItemSection({
                   sectionBand={band}
                   onClick={() => onClick(c)}
                   onDoubleClick={() => onDouble(c)}
-                  onContextMenu={(e) => {
+                  onContextMenu={(e) =>
                     openContextMenu(
                       e,
-                      [
-                        {
-                          label: 'Go live (Take)',
-                          disabled: !liveHere,
-                          onSelect: () => ctl?.go(c.index),
-                        },
-                        {
-                          label: 'Arm (Pre-load)',
-                          disabled: !liveHere,
-                          onSelect: () => ctl?.select(c.index),
-                        },
-                        ...(c.slideId && item.kind === 'presentation'
-                          ? [
-                              { kind: 'separator' as const },
-                              {
-                                label: hiddenByService
-                                  ? 'Include slide in this service'
-                                  : 'Skip slide in this service',
-                                onSelect: () => toggleHiddenSlide(c.slideId!),
-                              },
-                            ]
-                          : []),
-                        ...(editObj && c.presentationId && c.slideId
-                          ? [
-                              {
-                                label: editWaits
-                                  ? 'Edit words (on screen now: applied when it leaves)…'
-                                  : 'Edit words (typo hotfix)…',
-                                onSelect: () =>
-                                  onStartHotfix({
-                                    presentationId: c.presentationId!,
-                                    slideId: c.slideId!,
-                                    objectId: editObj.id,
-                                    label: c.label,
-                                    initialText:
-                                      waitingFix(c.presentationId!, c.slideId!, editObj.id) ?? editObj.text,
-                                  }),
-                              },
-                            ]
-                          : []),
-                        ...(marks.live
-                          ? [
-                              { kind: 'separator' as const },
-                              {
-                                label: 'Clear slide layer',
-                                shortcut: 'Esc',
-                                onSelect: () => dispatch({ id: 'clearSlide' }),
-                              },
-                            ]
-                          : []),
-                        ...(slideText
-                          ? [
-                              { kind: 'separator' as const },
-                              {
-                                label: 'Copy slide text',
-                                onSelect: () => void navigator.clipboard?.writeText?.(slideText),
-                              },
-                            ]
-                          : []),
-                        ...(presentation
-                          ? [
-                              { kind: 'separator' as const },
-                              {
-                                label: 'Edit presentation…',
-                                onSelect: () => navigate(`#/edit/${presentation.id}`),
-                              },
-                            ]
-                          : []),
-                      ],
+                      slideMenu({
+                        item,
+                        slide: own,
+                        presentation,
+                        locked: liveHere,
+                        onSkipSlides: skipSlides,
+                        ...(itsSoundPlays ? { skipWaits: 'not while its sound plays' } : {}),
+                        now: [
+                          ...showOrArm(c),
+                          ...(marks.live
+                            ? [
+                                {
+                                  label: 'Blank slide',
+                                  shortcut: blankKey,
+                                  disabled: !slideShown,
+                                  onSelect: () => ctl?.clear('slide'),
+                                },
+                              ]
+                            : []),
+                          ...(editObj && c.presentationId && c.slideId
+                            ? [
+                                {
+                                  label: editWaits ? 'Fix words (once it leaves the screen)…' : 'Fix words…',
+                                  onSelect: () =>
+                                    onStartHotfix({
+                                      presentationId: c.presentationId!,
+                                      slideId: c.slideId!,
+                                      objectId: editObj.id,
+                                      label: c.label,
+                                      initialText:
+                                        waitingFix(c.presentationId!, c.slideId!, editObj.id) ?? editObj.text,
+                                    }),
+                                },
+                              ]
+                            : []),
+                        ],
+                      }),
                       { ariaLabel: `Slide ${c.label} actions` },
-                    );
-                  }}
+                    )
+                  }
                   footer={
                     tags.length > 0 ||
                     hidden ||
@@ -588,11 +551,7 @@ function PlaylistItemSection({
                     c.index === lastShownLoopCueIndex ||
                     (isLoop && own?.durationMs !== undefined && own.durationMs !== defaultLoopMs) ? (
                       <>
-                        {hidden && (
-                          <span className="tag" title={HIDDEN_TITLE} data-hidden-slide>
-                            {hiddenByService ? 'skipped' : 'hidden'}
-                          </span>
-                        )}
+                        {hidden && <HiddenSlideTag skipped={skippedHere(item, own)} />}
                         {hasNotes && (
                           <span
                             className="tag notes"
@@ -634,34 +593,28 @@ function PlaylistItemSection({
                 width={thumbSize}
                 onClick={() => onClick(c)}
                 onDoubleClick={() => onDouble(c)}
-                onContextMenu={(e) => {
-                  openContextMenu(
-                    e,
-                    [
-                      {
-                        label: 'Go live (Take)',
-                        disabled: !liveHere,
-                        onSelect: () => ctl?.go(c.index),
-                      },
-                      {
-                        label: 'Arm (Pre-load)',
-                        disabled: !liveHere,
-                        onSelect: () => ctl?.select(c.index),
-                      },
-                      ...(marks.live && c.kind === 'media'
-                        ? [
-                            { kind: 'separator' as const },
-                            {
-                              label: c.mediaKind === 'audio' ? 'Clear audio' : 'Clear media layer',
-                              onSelect: () => ctl?.clear(c.mediaKind === 'audio' ? 'audio' : 'media'),
-                            },
-                          ]
-                        : []),
-                    ],
-                    { ariaLabel: `Cue ${c.label} actions` },
-                  );
-                }}
-                footer={<span className="tag">{c.kind === 'media' ? c.mediaKind : c.kind}</span>}
+                onContextMenu={
+                  liveHere
+                    ? (e) =>
+                        openContextMenu(
+                          e,
+                          [
+                            ...showOrArm(c),
+                            ...(marks.live && c.kind === 'media'
+                              ? [
+                                  { kind: 'separator' as const },
+                                  {
+                                    label: c.mediaKind === 'audio' ? 'Stop audio' : 'Clear media',
+                                    onSelect: () => ctl?.clear(c.mediaKind === 'audio' ? 'audio' : 'media'),
+                                  },
+                                ]
+                              : []),
+                          ],
+                          { ariaLabel: `${c.label} actions` },
+                        )
+                    : undefined
+                }
+                footer={<span className="tag">{cueKindLabel(c)}</span>}
               />
             );
           });
@@ -684,6 +637,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
   const state = useLive((s) => s.state);
   const health = useLive((s) => s.health);
   const lib = useLibrary((s) => s.data);
+  const blankKey = keyOf(lib.settings.keymap, 'clearSlide');
   const outputs = lib.settings.outputs;
   const { thumbSize, clickToGo, followLive } = useUi();
   const audienceOutputs = outputs.filter((o) => o.enabled);
@@ -700,10 +654,10 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
   const isProgrammaticScroll = useRef(false);
   const scrollTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const liveItem = useLive((s) => {
-    const i = s.state.live ?? s.state.armed;
-    return i !== undefined ? s.state.cues[i]?.itemIndex : undefined;
-  });
+  // Before the first GO nothing is on air, whatever is armed.
+  const liveItem = useLive((s) =>
+    s.state.live === undefined ? undefined : s.state.cues[s.state.live]?.itemIndex,
+  );
 
   const activeItemIndices = useMemo(() => {
     const set = new Set<number>();
@@ -825,28 +779,6 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     [liveHere, storedBase],
   );
 
-  const saveArrangement = useCallback(
-    async (presentationId: string, a: Arrangement): Promise<boolean> => {
-      const p = lib.presentations.find((x) => x.id === presentationId);
-      if (!p) return false;
-      const i = p.arrangements.findIndex((x) => x.id === a.id);
-      const arrangements =
-        i >= 0 ? p.arrangements.map((x) => (x.id === a.id ? a : x)) : [...p.arrangements, a];
-      try {
-        const saved = await api<typeof p>(`/presentations/${p.id}`, {
-          method: 'PUT',
-          json: { ...p, arrangements },
-        });
-        upsertLocal('presentations', saved);
-        return true;
-      } catch (e) {
-        toast(`Could not save the arrangement: ${errorText(e)}`, 'error');
-        return false;
-      }
-    },
-    [lib.presentations],
-  );
-
   const handleArrangeOpenChange = useCallback((open: boolean) => {
     setArrangingOpenCount((c) => Math.max(0, c + (open ? 1 : -1)));
   }, []);
@@ -891,9 +823,10 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
 
   const onDouble = useCallback(
     (c: Cue) => {
-      if (liveHere && ctl) ctl.go(c.index);
+      // With "Click = GO" each click has shown it already.
+      if (liveHere && ctl && !clickToGo) ctl.go(c.index);
     },
-    [liveHere, ctl],
+    [liveHere, ctl, clickToGo],
   );
 
   const slideOf = useCallback(
@@ -906,22 +839,19 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     [op],
   );
 
-  const showBackToOnAir =
-    op.live && liveItem !== undefined && (!followLive || viewItem !== liveItem || arrangingOpenCount > 0);
-
-  if (items.length === 0)
-    return (
-      <div className="pane" style={{ display: 'flex', flexDirection: 'column' }}>
-        <div className="pane-head">
-          <b className="grow ellipsis">{op.playlist?.name ?? 'Live'}</b>
-        </div>
-        <div className="muted" style={{ padding: 20 }}>
-          {op.playlist
-            ? 'This playlist is empty. Use "+ Add" on the left to add items.'
-            : 'Select a playlist.'}
-        </div>
-      </div>
-    );
+  // "Back to ON AIR" is there while the item on air is scrolled out of the pane.
+  const [liveInView, setLiveInView] = useState(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a list of another length has other elements
+  useEffect(() => {
+    const el = op.live && liveItem !== undefined ? itemRefs.current[liveItem] : undefined;
+    setLiveInView(true);
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setLiveInView(!!e?.isIntersecting), {
+      root: scrollPaneRef.current,
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [op.live, liveItem, items.length]);
 
   return (
     <div className="pane slides-pane-shell">
@@ -946,8 +876,8 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
             }}
           >
             <span className="grow">
-              <b>Audience text is held blank</b> — backgrounds, MIDI cues, and Stage Display still advance,
-              while audience &amp; livestream text stay hidden.
+              <b>Held blank:</b> the audience and the livestream see no words. The stage screen, backgrounds
+              and cues keep going.
             </span>
             <button
               type="button"
@@ -955,7 +885,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
               onClick={() => dispatch({ id: 'clearSlide' })}
               data-release-hold-blank
             >
-              Show slide <Kbd>F1</Kbd>
+              Show slide {blankKey && <Kbd>{blankKey}</Kbd>}
             </button>
           </div>
         )}
@@ -974,6 +904,13 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
             }}
             onClose={() => setHotfix(null)}
           />
+        )}
+        {items.length === 0 && (
+          <div className="muted" style={{ padding: 8 }}>
+            {!op.playlist
+              ? 'Create a playlist on the left.'
+              : `This playlist is empty.${op.live ? '' : ' Use “Add song, media, timer…” on the left.'}`}
+          </div>
         )}
         {items.map((it, itemIdx) =>
           it.kind === 'header' ? (
@@ -1016,7 +953,6 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
               onClick={onClick}
               onDouble={onDouble}
               onUpdatePreviewItem={(fn) => updatePreviewItem(it.id, fn)}
-              onSaveArrangement={saveArrangement}
               onArrangeOpenChange={handleArrangeOpenChange}
               onStartHotfix={setHotfix}
               headerRef={(el) => {
@@ -1027,41 +963,47 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
         )}
       </div>
       <div className="slides-util-bar">
-        <span className="muted small ellipsis" style={{ maxWidth: 220, fontWeight: 500 }}>
-          {op.playlist?.name ?? 'Playlist'}
-        </span>
-        {showBackToOnAir && (
-          <button
-            type="button"
-            className="small btn-golive"
-            onClick={() => {
-              setUi({ followLive: true });
-              if (liveItem !== undefined) requestScrollToPlaylistItem(liveItem);
-              setUi({ followLive: true });
-            }}
-            data-back-to-on-air
-          >
-            <Icon name="arrowUp" size={11} />
-            Back to ON AIR
-          </button>
-        )}
-        <label className="check small" title="Single click goes live instead of arming" style={{ gap: 6 }}>
+        <label
+          className={`check small ${liveHere ? '' : 'disabled'}`}
+          title={liveHere ? 'A single click shows a slide instead of arming it' : DURING_SERVICE}
+          style={{ gap: 6 }}
+        >
           <input
             type="checkbox"
             checked={clickToGo}
+            disabled={!liveHere}
             onChange={(e) => setUi({ clickToGo: e.target.checked })}
           />
           Click = GO
         </label>
-        <label className="check small" style={{ gap: 6 }}>
+        <label
+          className={`check small ${liveHere ? '' : 'disabled'}`}
+          title={liveHere ? 'Scroll to the slide on air each time it changes' : DURING_SERVICE}
+          style={{ gap: 6 }}
+        >
           <input
             type="checkbox"
             checked={followLive}
+            disabled={!liveHere}
             onChange={(e) => setUi({ followLive: e.target.checked })}
           />
           Follow live
         </label>
         <span className="spacer" />
+        {op.live && liveItem !== undefined && !liveInView && (
+          <button
+            type="button"
+            className="small btn-golive"
+            onClick={() => {
+              requestScrollToPlaylistItem(liveItem);
+              setUi({ followLive: true });
+            }}
+            data-back-to-on-air
+          >
+            <Icon name="live" size={11} />
+            Back to ON AIR
+          </button>
+        )}
         <span className="muted small" style={{ fontSize: 11 }}>
           Size
         </span>

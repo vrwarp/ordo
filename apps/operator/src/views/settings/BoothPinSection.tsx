@@ -73,7 +73,7 @@ function NotAdmin() {
   );
 }
 
-/** Settings → PINs, with accounts: where the booth PIN works, and how this visit looks to the hub (design/32 §5). */
+/** Settings → PINs, with accounts: where the booth PIN works, and how this visit looks to the hub (design/33 §5). */
 export function BoothPinSection() {
   const admin = useSession((s) => s.me?.person?.admin === true);
   const [res, setRes] = useState<BoothPinRes>();

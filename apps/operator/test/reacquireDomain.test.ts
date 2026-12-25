@@ -50,6 +50,7 @@ function outputWindow() {
       throw new Error('cross-origin');
     },
     close: vi.fn(),
+    focus: vi.fn(),
     closed: false,
   };
 }
@@ -116,7 +117,7 @@ describe('re-acquiring output windows in domain mode', () => {
     expect(ow.isConfirmedLocal('o1')).toBe(false);
   });
 
-  it('the fallback link re-acquires the windows this session launched, by their names', async () => {
+  it('the reconnect tag re-acquires the windows this session launched, by their names', async () => {
     markLaunched(true);
     open.mockImplementation(() => outputWindow());
     expect(await reacquireMissing(true)).toBe(2);
@@ -127,13 +128,13 @@ describe('re-acquiring output windows in domain mode', () => {
     expect(missingHandles(Date.now(), true).ids).toEqual([]);
   });
 
-  it('the fallback link and Diagnostics try the windows the hub reports connected, too', async () => {
+  it('the explicit actions try the windows the hub reports connected, too', async () => {
     useLive.setState({ health: { o2: connected('o2') } });
     open.mockImplementation(() => outputWindow());
     expect(await reacquireMissing(true)).toBe(1);
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith('', 'ordo-out-o2');
-    // Diagnostics' Re-acquire button (no ids): the same outputs.
+    // Without ids: the same outputs.
     ow.closeOne('o2');
     open.mockClear();
     expect(ow.reacquire()).toBe(1);
@@ -222,6 +223,34 @@ describe('re-acquiring output windows in domain mode', () => {
       ['', 'ordo-out-o1'],
       ['', 'ordo-out-o2'],
     ]);
+    expect(open.mock.calls.slice(2).map((c) => c[1])).toEqual(['ordo-out-o1', 'ordo-out-o2']);
+  });
+
+  it('Launch after a reload keeps the windows this session opened: takes them back, loads none again', async () => {
+    markLaunched(true);
+    useLive.setState({ health: { o1: connected('o1'), o2: connected('o2') } });
+    const old = [outputWindow(), outputWindow()];
+    open.mockImplementation((url: string) => (url === '' ? old.shift() : outputWindow()));
+    const done = ow.launch();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(open.mock.calls.map((c) => c[0])).toEqual(['', '']);
+    expect(ow.missing()).toEqual([]);
+  });
+
+  it('Launch opens the windows a reload did not leave, after the search closed its blank ones', async () => {
+    markLaunched(true);
+    useLive.setState({ health: { o1: connected('o1'), o2: connected('o2') } });
+    const blanks = [blankWindow(), blankWindow()];
+    const waiting = [...blanks];
+    open.mockImplementation((url: string) => {
+      if (url === '') return waiting.shift();
+      for (const b of blanks) expect(b.close).toHaveBeenCalled();
+      return outputWindow();
+    });
+    const done = ow.launch();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
     expect(open.mock.calls.slice(2).map((c) => c[1])).toEqual(['ordo-out-o1', 'ordo-out-o2']);
   });
 });

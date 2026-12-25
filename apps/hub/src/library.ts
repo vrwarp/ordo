@@ -5,6 +5,7 @@ import {
   DEFAULT_GENERAL,
   DEFAULT_KEYMAP,
   DEFAULT_LOOKS,
+  DEFAULT_MOTION,
   DEFAULT_PHONES,
   DEFAULT_SURFACES,
   DEFAULT_THEME,
@@ -16,6 +17,7 @@ import {
   Media,
   newId,
   Output,
+  MotionSettings,
   PhoneSettings,
   Playlist,
   PRERENDER_LIMITS,
@@ -39,7 +41,7 @@ import type {
 import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import { ACCESS_UNTOLD_SQL, type DB, nowIso, writeTx } from './db.ts';
-import { badRequest, conflict, HttpError, notFound } from './errors.ts';
+import { badRequest, conflict, gone, HttpError, notFound } from './errors.ts';
 import {
   type AccessNotice,
   AccessStore,
@@ -62,7 +64,7 @@ export type Change = {
   entity?: unknown;
   deleted?: boolean;
   /**
-   * On a hub that checks access (design/32 §6), for a deck, folder, media item or job: what the item grants now (a
+   * On a hub that checks access (design/33 §6), for a deck, folder, media item or job: what the item grants now (a
    * deleted one: what it granted) and, when that changed, what it granted before. Between the hub's processes only:
    * the socket hub chooses who hears of the change by them and never sends them on.
    */
@@ -89,6 +91,7 @@ export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
   keymap: KeyMap,
   surfaces: SurfaceSettings,
   phones: PhoneSettings,
+  motion: MotionSettings,
 };
 export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
 
@@ -189,8 +192,8 @@ type EntityHooks<T> = {
 };
 
 /** The 409 for a save of another version than the stored one: whoever sent it merges and saves again. */
-export const changedSince = (cur: { rev?: number }, rev: number): HttpError =>
-  conflict(`Changed since you opened it (rev ${cur.rev}, yours ${rev})`, { rev: cur.rev, current: cur });
+export const changedSince = (cur: { rev?: number }): HttpError =>
+  conflict('Someone else changed this after you opened it', { rev: cur.rev, current: cur });
 
 /** A JSON entity table with id/rev/json/created_at/updated_at plus optional indexed columns. */
 class EntityTable<T extends { id: string; rev?: number }> {
@@ -229,12 +232,15 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
   must(id: string): T {
     const e = this.get(id);
-    if (!e) throw notFound(`${this.table.replace(/s$/, '')} ${id} not found`);
+    if (!e) throw this.gone();
     return e;
+  }
+  private gone(): Error {
+    return gone(this.table === 'media' ? 'media item' : this.table.replace(/s$/, ''));
   }
   /** Whether the row is there: one lookup, nothing parsed (a presentation's JSON is up to 8 MiB). `must` without the entity. */
   mustExist(id: string): void {
-    if (!this.has(id)) throw notFound(`${this.table.replace(/s$/, '')} ${id} not found`);
+    if (!this.has(id)) throw this.gone();
   }
   /** Whether the row is there (one lookup, nothing parsed). */
   has(id: string): boolean {
@@ -248,7 +254,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
     return r?.rev;
   }
 
-  /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/32). */
+  /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/33). */
   insert(input: T): T {
     return this.db.transaction(() => this.insertRow(input))();
   }
@@ -269,7 +275,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
   /** Replace with rev check. `expectedRev` undefined skips the check (server-side updates). */
   update(id: string, input: T, expectedRev?: number): T {
     const cur = this.must(id);
-    if (expectedRev !== undefined && cur.rev !== expectedRev) throw changedSince(cur, expectedRev);
+    if (expectedRev !== undefined && cur.rev !== expectedRev) throw changedSince(cur);
     const rev = (cur.rev ?? 0) + 1;
     const now = nowIso();
     const createdAt = (cur as { createdAt?: string }).createdAt ?? now;
@@ -344,7 +350,7 @@ export class Library {
    * drawer or a key reads is today's (`listFonts`, the snapshot, deltas); the rows and their files stay.
    */
   readonly embeddedFonts: boolean;
-  /** Whose everything is and who may open it (design/32). */
+  /** Whose everything is and who may open it (design/33). */
   readonly access: AccessStore;
   constructor(db: DB, opts: { timeZone: string; embeddedFonts?: boolean; accounts?: boolean }) {
     this.db = db;
@@ -446,7 +452,7 @@ export class Library {
   }
 
   /**
-   * What a person or a team may open changed (design/32), or sessions ended: said to the open sockets by `notice`. A
+   * What a person or a team may open changed (design/33), or sessions ended: said to the open sockets by `notice`. A
    * change of access is not told item by item, so every copy of the library made before now is read again in full
    * (`changesSince`); a session's end alone changes nobody's copy.
    */
@@ -535,6 +541,7 @@ export class Library {
       keymap: DEFAULT_KEYMAP,
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
+      motion: DEFAULT_MOTION,
     };
     const ins = this.db.prepare(
       `INSERT OR IGNORE INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)`,
@@ -595,6 +602,7 @@ export class Library {
       keymap: DEFAULT_KEYMAP,
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
+      motion: DEFAULT_MOTION,
     };
   }
 
@@ -609,7 +617,7 @@ export class Library {
     return out as Settings;
   }
   getSetting<K extends SettingsKey>(key: K): Settings[K] {
-    if (!SETTINGS_KEYS.includes(key)) throw notFound(`setting ${key}`);
+    if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
     const r = this.db.prepare(`SELECT json FROM settings WHERE key = ?`).get(key) as
       | { json: string }
       | undefined;
@@ -793,7 +801,7 @@ export class Library {
     const r = this.db
       .prepare(`SELECT json FROM presentation_revisions WHERE presentation_id = ? AND rev = ?`)
       .get(id, rev) as { json: string } | undefined;
-    if (!r) throw notFound(`revision ${rev} of ${id}`);
+    if (!r) throw gone('version');
     return JSON.parse(r.json) as Presentation;
   }
 
@@ -871,7 +879,7 @@ export class Library {
     const r = this.db
       .prepare(`SELECT json FROM theme_revisions WHERE theme_id = ? AND rev = ?`)
       .get(id, rev) as { json: string } | undefined;
-    if (!r) throw notFound(`revision ${rev} of theme ${id}`);
+    if (!r) throw gone('version');
     return JSON.parse(r.json) as Theme;
   }
 
@@ -1272,7 +1280,7 @@ export class Library {
   }
 
   /**
-   * What one reader may have of the library (design/32 §6); undefined: everything, and nothing said about access (a hub
+   * What one reader may have of the library (design/33 §6); undefined: everything, and nothing said about access (a hub
    * without accounts). `see`: the item's access, `true` for a kind that has none, undefined when it is not theirs to
    * know of. `had`: may they be told that a deleted item is gone?
    */

@@ -66,7 +66,7 @@ export function RegularFrame({ role, route, profile, signedOut, fallback, body }
           {body}
         </ErrorBoundary>
       </div>
-      {!coarse && <StatusBar />}
+      {!coarse && <StatusBar onLive={route.name === 'live'} />}
       {paletteOpen && !signedOut && (
         <Suspense fallback={null}>
           <CommandPalette role={role} profile={profile} onClose={() => setPaletteOpen(false)} />

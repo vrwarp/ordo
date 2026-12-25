@@ -1,6 +1,8 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import { type ReactNode, useRef } from 'react';
+import { accessTo, mayManage, mayOwn } from '../../lib/access.ts';
 import { setSpelling, spellingOn } from '../../spelling/spelling.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useAppMode } from '../../components/appMode.ts';
 import {
   closeContextMenu,
@@ -32,7 +34,7 @@ import { editLayouts } from './LayoutsPanel.tsx';
 import { moveSlide } from './ops.ts';
 import { hasGroup } from './ops/group.ts';
 import { isBackdrop } from './ops/deckLook.ts';
-import { deckLayouts, hasNumbers, setNumbers } from './ops/layouts.ts';
+import { deckLayouts, hasNumbers, layoutGroupOf, setNumbers } from './ops/layouts.ts';
 import { FORMATS } from './formatMenu.ts';
 import {
   deleteSlides,
@@ -186,11 +188,13 @@ export function DecksHeader(h: DecksHeaderProps) {
       const { guides: _was, ...meta } = q.meta;
       return { ...q, meta: g ? { ...meta, guides: g } : meta };
     });
+  const group = layoutGroupOf(p, slide);
+  const layouts = deckLayouts(p, group);
   const newSlides: Entry = {
     kind: 'submenu',
     label: 'New slide',
     disabled: noSlides,
-    items: deckLayouts(p).map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id) })),
+    items: layouts.map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id, group) })),
   };
   const slides = p.sections.flatMap((sec) => sec.slides.map((s) => ({ s, sec })));
   const at = slides.findIndex((x) => x.s.id === slide?.id);
@@ -207,6 +211,9 @@ export function DecksHeader(h: DecksHeaderProps) {
     );
   };
   const present = () => app.present?.(p.id, slide?.id);
+  // With accounts an editor of somebody's deck neither archives nor deletes it.
+  const access = useLibrary((s) => accessTo(s.data, 'presentations', p.id));
+  const removes = mayManage(access) || mayOwn(access);
 
   const menus: { name: string; items: () => Entry[] }[] = [
     {
@@ -224,6 +231,17 @@ export function DecksHeader(h: DecksHeaderProps) {
         { label: 'Rename', disabled: deckLocked, onSelect: () => title.current?.select() },
         { label: 'Version history', disabled: !!h.closed, onSelect: h.onHistory },
         { label: 'Deck settings', onSelect: () => h.onDrawer('presentation') },
+        ...(removes
+          ? [
+              LINE,
+              {
+                label: 'Remove…',
+                disabled: deckLocked,
+                danger: true,
+                onSelect: () => app.remove?.(p.id),
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -352,7 +370,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           label: 'Slide numbers',
           checked: hasNumbers(p),
           disabled: deckLocked,
-          onSelect: () => change((q) => setNumbers(q, !hasNumbers(q))),
+          onSelect: () => change((q) => setNumbers(q, !hasNumbers(q), slide)),
         },
       ],
     },
@@ -425,7 +443,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           kind: 'submenu',
           label: 'Apply layout',
           disabled: !!h.insertBlocked || h.layouts,
-          items: deckLayouts(p).map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id) })),
+          items: layouts.map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id, group) })),
         },
         { label: 'Edit layouts', disabled: deckLocked || h.layouts, onSelect: () => editLayouts() },
         { label: 'Change background…', disabled: readOnly || !slide, onSelect: h.onBackground },

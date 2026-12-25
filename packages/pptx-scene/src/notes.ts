@@ -13,6 +13,7 @@
 import { clean } from './log.ts';
 import type { Package } from './opc.ts';
 import { chooseAlternate } from './markup.ts';
+import { cutNotes, noteLink } from '@ordo/domain/noteLinks.ts';
 import { child, path, textOf, type XNode } from './xml.ts';
 
 /** Longest notes text kept per slide (`@ordo/importers` `IMPORT_LIMITS.notes`). */
@@ -48,18 +49,38 @@ function bodies(tree: XNode): XNode[] {
 }
 
 /** The text of a text body, paragraphs on their own lines, cut once `budget` characters are read. */
-function bodyText(txBody: XNode | undefined, budget: number): string {
+function bodyText(
+  txBody: XNode | undefined,
+  budget: number,
+  linkOf: (id: string) => string | undefined,
+): string {
   if (!txBody) return '';
   const lines: string[] = [];
   let n = 0;
   for (const p of txBody.children) {
     if (p.name !== 'a:p') continue;
     let line = '';
+    // Runs that lead to the same place are one link.
+    let words = '';
+    let to: string | undefined;
+    const put = () => {
+      line += to ? noteLink(words, to) : words;
+      words = '';
+    };
     for (const r of p.children) {
-      if (r.name === 'a:r' || r.name === 'a:fld') line += textOf(child(r, 'a:t'));
-      else if (r.name === 'a:br') line += '\n';
-      if (n + line.length > budget) break;
+      if (r.name === 'a:r' || r.name === 'a:fld') {
+        const id = child(child(r, 'a:rPr'), 'a:hlinkClick')?.attrs['r:id'];
+        const link = id ? linkOf(id) : undefined;
+        if (link !== to) put();
+        to = link;
+        words += textOf(child(r, 'a:t'));
+      } else if (r.name === 'a:br') {
+        put();
+        line += '\n';
+      }
+      if (n + line.length + words.length > budget) break;
     }
+    put();
     lines.push(line);
     n += line.length + 1;
     if (n > budget) break;
@@ -87,19 +108,23 @@ export function readNotes(pkg: Package, slidePart: string): string | undefined {
   if (!tree) return undefined;
   const parts: string[] = [];
   let left = MAX_NOTES_CHARS;
+  const linkOf = (id: string) => {
+    const to = pkg.rel(rel.target, id);
+    // A file beside the presentation is no address.
+    return to?.external && /^(https?:|mailto:|tel:|www\.)/i.test(to.target.trim()) ? to.target : undefined;
+  };
   for (const sp of bodies(tree)) {
-    const t = bodyText(child(sp, 'p:txBody'), left);
+    const t = bodyText(child(sp, 'p:txBody'), left, linkOf);
     if (!t.trim()) continue;
     parts.push(t);
     left -= t.length + 1;
     if (left <= 0) break;
   }
-  const text = parts
+  const all = parts
     .join('\n')
     .replace(/\r\n?/g, '\n')
     .replace(CONTROL, '')
     .replace(/[ \t]+$/gm, '')
-    .trim()
-    .slice(0, MAX_NOTES_CHARS);
-  return text || undefined;
+    .trim();
+  return cutNotes(all, MAX_NOTES_CHARS) || undefined;
 }

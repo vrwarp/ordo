@@ -186,7 +186,7 @@ export class SocketHub {
       /** d/svc 10b: pace the states hellos ask for. Absent: `HELLO_PACING_ON`. */
       helloPacing?: boolean;
       /**
-       * Does this hub check who may open what (design/32)? Then each session socket hears only of what its person may
+       * Does this hub check who may open what (design/33)? Then each session socket hears only of what its person may
        * see, and open sockets follow what may be opened. Absent: no, every socket gets every change, as before accounts.
        */
       checksAccess?: () => boolean;
@@ -384,7 +384,7 @@ export class SocketHub {
    */
   private touchSession(c: Client, now = Date.now()): boolean {
     const p = c.principal;
-    // A person's session does not slide (design/32 §3.3); it is read again on a timer (`checkSessions`), not here, where
+    // A person's session does not slide (design/33 §3.3); it is read again on a timer (`checkSessions`), not here, where
     // the message may be a GO.
     if (p?.kind !== 'session' || p.person) return true;
     if (now - c.touched < SESSION_TOUCH_MS) return true;
@@ -835,7 +835,7 @@ export class SocketHub {
   }
 
   /**
-   * Whose access changed (design/32 §6). `reload`: that person's sockets close with BYE_ACCESS, and their apps read who
+   * Whose access changed (design/33 §6). `reload`: that person's sockets close with BYE_ACCESS, and their apps read who
    * they are and the library again; what is lost needs no message of its own, their copy is dropped whole. `end`: closed
    * as `unauthorized`. Called before the changes it came with go out, so none of them reaches someone who may no longer
    * have it. Outputs are never touched.

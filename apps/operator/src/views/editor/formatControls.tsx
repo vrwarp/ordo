@@ -1,17 +1,21 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useState } from 'react';
+import { NumberField } from '../../components/fields.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { keepFocus } from '../../components/Radios.tsx';
+import { TEXT_SIZE } from './textLooks.ts';
 
 /*
- * Small controls shared by the format bar and the paragraph strip (M4 item C), built from the design
+ * Small controls shared by the text controls and the paragraph strip (M4 item C), built from the design
  * system's classes (`button.small`, `.on`, `label.field`, `.row`), so they get its 44 px targets and 16 px
  * inputs under a coarse pointer (styles.css) and no new styles:
  * - `Toggle`: a toggle button with `aria-pressed` (true, false or 'mixed') and an accessible name;
+ * - `SizeField`: the font size, typed or stepped;
  * - `MixedNumber`: a labelled number field that shows 'Mixed' when the selection's values differ.
  * Buttons keep the text field's focus under a mouse or a finger (their mousedown does not take it), so the
  * textarea's selection stays visible while a volunteer formats it.
  */
 
-/** The text field the format bar and the paragraph strip work on (ObjectPanel's textarea). */
+/** The text field the text controls and the paragraph strip work on (ObjectPanel's textarea). */
 export const TEXT_FIELD_ID = 'ordo-text-editor';
 
 /** The text field, when it is on the page. */
@@ -35,6 +39,8 @@ export function Toggle(props: {
   label: string;
   pressed: boolean | 'mixed';
   disabled?: boolean;
+  /** Its tooltip: why it is off, else its name. */
+  title?: string;
   onPress: () => void;
   children: ReactNode;
   /** ed1 EO-2: the stored path the toggle writes (`data-field`); absent, no attribute. */
@@ -47,6 +53,7 @@ export function Toggle(props: {
       className={`small${props.pressed === true ? ' on' : ''}`}
       aria-label={props.label}
       aria-pressed={props.pressed}
+      title={props.title ?? props.label}
       disabled={props.disabled}
       onMouseDown={keepFocus}
       onClick={props.onPress}
@@ -56,27 +63,86 @@ export function Toggle(props: {
   );
 }
 
-/** A plain button of the bars: an accessible name and the text field's focus kept under a pointer. */
-export function BarButton(props: {
-  label?: string;
-  disabled?: boolean;
-  onPress: () => void;
-  children: ReactNode;
+/** A value between − and + (`name`: 'level' gives 'Decrease level'); a press keeps the text field's focus. */
+export function Stepper(props: {
+  name: string;
+  /** What the value reads as. */
+  shown: string;
+  atMin?: boolean;
+  atMax?: boolean;
+  onStep: (dir: -1 | 1) => void;
   /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
   field?: string;
 }) {
-  return (
+  const step = (dir: -1 | 1, label: string, end: boolean | undefined) => (
     <button
       type="button"
       className="small"
-      data-field={props.field}
-      aria-label={props.label}
-      disabled={props.disabled}
+      aria-label={label}
+      title={label}
+      disabled={end}
       onMouseDown={keepFocus}
-      onClick={props.onPress}
+      onClick={() => props.onStep(dir)}
     >
-      {props.children}
+      <Icon name={dir > 0 ? 'plus' : 'minus'} size={12} />
     </button>
+  );
+  return (
+    <span className="row" style={{ gap: 4 }} data-field={props.field}>
+      {step(-1, `Decrease ${props.name}`, props.atMin)}
+      <span className="small" aria-live="polite">
+        {props.shown}
+      </span>
+      {step(1, `Increase ${props.name}`, props.atMax)}
+    </span>
+  );
+}
+
+/**
+ * The font size of the box or of the selected characters: a field for an exact one (whole px, 'Mixed' for several)
+ * between − and +.
+ */
+export function SizeField(props: {
+  size: number | undefined;
+  disabled?: boolean;
+  /** In the floating bar. */
+  compact?: boolean;
+  onSize: (px: number) => void;
+  onStep: (dir: -1 | 1) => void;
+  /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
+  field?: string;
+}) {
+  // A press keeps the text field's focus; one from the size field itself leaves it, so that a typed size is set first.
+  const down = (e: MouseEvent<HTMLElement>) => {
+    if (!e.currentTarget.parentElement?.contains(document.activeElement)) e.preventDefault();
+  };
+  const step = (dir: -1 | 1, label: string) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={props.disabled}
+      onMouseDown={down}
+      onClick={() => props.onStep(dir)}
+    >
+      <Icon name={dir > 0 ? 'plus' : 'minus'} size={12} />
+    </button>
+  );
+  return (
+    <div className={`stepper-box${props.compact ? ' compact' : ''}`} data-field={props.field}>
+      {step(-1, 'Decrease font size')}
+      <NumberField
+        ariaLabel="Font size in pixels"
+        value={props.size}
+        min={TEXT_SIZE.min}
+        max={TEXT_SIZE.max}
+        step={TEXT_SIZE.step}
+        width={props.compact ? 44 : 56}
+        disabled={props.disabled}
+        onChange={props.onSize}
+      />
+      {step(1, 'Increase font size')}
+    </div>
   );
 }
 
@@ -98,7 +164,6 @@ export function MixedNumber(props: {
   max?: number;
   step?: number;
   suffix?: string;
-  disabled?: boolean;
   width?: number;
   commit?: 'change' | 'blur';
   /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
@@ -133,7 +198,6 @@ export function MixedNumber(props: {
           step={props.step ?? 1}
           min={props.min}
           max={props.max}
-          disabled={props.disabled}
           style={{ width: props.width ?? 72 }}
           onChange={(e) => {
             setText(e.target.value);

@@ -1,7 +1,8 @@
 import type { TextObject } from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { useRef, useState } from 'react';
-import { BEND_LYRIC_NOTE, BEND_LYRIC_REASON, bendName, COMMON_BENDS } from './bends.ts';
+import { Icon } from '../../components/Icons.tsx';
+import { bendName, COMMON_BENDS } from './bends.ts';
 import { setEditorUi, stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { InsertPopover } from './InsertPopover.tsx';
@@ -13,11 +14,11 @@ import { PresetTiles } from './PresetTiles.tsx';
 import { BendTile, requestAllBends } from './TextLook.tsx';
 
 /*
- * Track W's bar action (design-editor-tools §3.1, §5 "Bar slot registry"): `Bend ▾` on the text bar (desktop, fine
+ * Track W's bar action (design-editor-tools §3.1, §5 "Bar slot registry"): a Bend button on the text bar (desktop, fine
  * pointer), registered through track I's slot registry. Its popover holds None and the six common bends and a
- * "More bends…" link that opens the Object panel's Bend row in its All bends view. A choice made while the box is
+ * "All bends…" link that opens the Object panel's Bend row in its All bends view. A choice made while the box is
  * edited inline ends the edit first, so the bend shows at once. Not offered with WORDART_EDIT_ON or WORDART_ON off;
- * disabled under the live lock, on a locked object and on the lyric box (bends are not drawn on stage or straps).
+ * disabled under the live lock and on a locked object; not on the lyric box (bends are not drawn on stage or straps).
  */
 
 export function BendBarAction({
@@ -39,7 +40,8 @@ export function BendBarAction({
     draft.kind === 'song' &&
     (slide?.lyricObjectId === o.id ||
       (!slide?.lyricObjectId && slide?.objects.find((x) => x.type === 'text')?.id === o.id));
-  const disabled = off || isLyric;
+  // Bends are not drawn on the stage or the straps, so the lyric box has none: the Object panel's Bend row says why.
+  if (isLyric) return null;
   const pick = (p: string | undefined) => {
     if (useEditor.getState().inlineEditingId === o.id) stopInlineEditing();
     setPreviewOverride(undefined);
@@ -56,27 +58,16 @@ export function BendBarAction({
         data-bar-action="bend"
         aria-haspopup="dialog"
         aria-expanded={open}
-        disabled={disabled}
-        title={isLyric ? BEND_LYRIC_REASON : 'Bend the text'}
+        disabled={off}
+        title={editing && t.warp ? 'The bend shows when you finish typing' : 'Bend the text'}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((v) => !v)}
       >
-        Bend ▾
+        Bend <Icon name="chevronDown" size={12} />
       </button>
-      {isLyric && (
-        // ux-9: the reason in words beside the disabled control (a tooltip is not seen on touch nor before a click).
-        <span className="bend-note small" role="note" data-bend-reason="">
-          {BEND_LYRIC_NOTE}
-        </span>
-      )}
-      {editing && t.warp && (
-        <span className="bend-note small" role="status">
-          The bend shows when you finish typing
-        </span>
-      )}
       <InsertPopover
         anchor={anchor}
-        open={open && !disabled}
+        open={open && !off}
         onClose={() => setOpen(false)}
         label="Bend"
         width={360}
@@ -88,7 +79,7 @@ export function BendBarAction({
               id: p,
               label: bendName(p),
               value: p,
-              icon: <BendTile o={t} preset={p} w={64} h={36} />,
+              icon: <BendTile o={t} preset={p} w={72} h={48} />,
             }))}
             current={t.warp?.preset}
             onPick={pick}
@@ -105,7 +96,7 @@ export function BendBarAction({
               requestAllBends(o.id);
             }}
           >
-            More bends…
+            All bends…
           </button>
         </div>
       </InsertPopover>

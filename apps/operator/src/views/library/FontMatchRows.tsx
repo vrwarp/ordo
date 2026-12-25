@@ -1,7 +1,9 @@
 import type { Font } from '@ordo/domain';
 import { FONTS_LIVE_MESSAGE } from '@ordo/protocol';
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { JobProgress } from '../../components/JobProgress.tsx';
+import { useLivePlaylistId } from '../../hooks.ts';
 import {
   type FontStand,
   fontKey,
@@ -21,7 +23,6 @@ import {
   useMayMatch,
 } from '../../services/fontMatches.ts';
 import { useLibrary } from '../../state/library.ts';
-import { useLive } from '../../state/live.ts';
 import { KeepFocus } from './FollowFocus.tsx';
 import { FontsLink, useKeepsFonts } from './FontsLink.tsx';
 
@@ -41,6 +42,7 @@ export function MissingFonts(props: {
   note?: ReactNode;
   action?: ReactNode;
 }) {
+  const { decks } = useAppMode();
   if (!props.families.length) return null;
   return (
     <KeepFocus className="col" style={{ gap: 8 }} data-missing-fonts>
@@ -85,7 +87,7 @@ export type MissingFontRowsProps = {
  */
 export function MissingFontRows(props: MissingFontRowsProps) {
   const fonts = useLibrary((s) => s.data.fonts);
-  const live = useLive((s) => s.state.mode === 'live');
+  const live = useLivePlaylistId() !== undefined;
   const { entries, batch } = useFontMatches();
   const may = useMayMatch();
   const adds = useKeepsFonts();

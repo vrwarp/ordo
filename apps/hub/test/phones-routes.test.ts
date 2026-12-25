@@ -14,7 +14,7 @@ import { createHttpApp, type Guard, type RouteInfo } from '../src/http.ts';
 import { startHub, type TestHub } from './helpers.ts';
 import { refusal, type TwoProcesses, twoProcesses } from './phones-helpers.ts';
 
-/** `guard`: how the route is kept from telling of an item its caller may not see (design/32 §6), as `guardOf` writes it. */
+/** `guard`: how the route is kept from telling of an item its caller may not see (design/33 §6), as `guardOf` writes it. */
 type Row = readonly [
   method: string,
   url: string,
@@ -148,6 +148,7 @@ const LIBRARY_API: Row[] = [
   ['GET', '/api/v1/jobs', 'decks', 'full', 'filtered'],
   ['GET', '/api/v1/jobs/:id', 'decks', 'full', 'job:view'],
   ['GET', '/api/v1/bible', 'decks', 'light', 'none'],
+  ['GET', '/api/v1/bible/credits', 'decks', 'light', 'none'],
   ['GET', '/api/v1/bible/passage', 'decks', 'light', 'none'],
   ['PUT', '/api/v1/bible/keys', 'operate', 'full', 'none'],
   ['GET', '/api/v1/settings', 'decks', 'view', 'filtered'],

@@ -1,6 +1,6 @@
 /**
  * The words someone called right (spelling/spelling.ts) are names, more often than not. In Decks they are each person's
- * own, and leave the computer with the rest of what is theirs (design/32 §3.3); Booth and a PIN keep today's.
+ * own, and leave the computer with the rest of what is theirs (design/33 §3.3); Booth and a PIN keep today's.
  */
 import type { TextObject } from '@ordo/domain';
 import type { AuthMeRes, MePerson } from '@ordo/protocol';

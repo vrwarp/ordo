@@ -1,5 +1,5 @@
 /**
- * Who may open what (design/32 §4 and §6): the one rule, and the records it reads.
+ * Who may open what (design/33 §4 and §6): the one rule, and the records it reads.
  *
  * - `levelOf(viewer, grants)` is the whole rule: what a viewer may do with an item, from the item's grants. Pure, so the
  *   live process applies it to the grants the library process put on a change, without a rule of its own.
@@ -13,7 +13,7 @@ import type { BoothLevel, ItemAccess, ItemLevel, OrdoApp, ShareCan, ShareWith } 
 import type Database from 'better-sqlite3';
 import type { DB } from './db.ts';
 import { LIBRARY_FORMAT, NEEDS_FORMAT, writeTx } from './db.ts';
-import { HttpError, notFound } from './errors.ts';
+import { gone, HttpError } from './errors.ts';
 import type { Logger } from 'pino';
 import type { Principal } from './auth.ts';
 import type { AccountsConfig } from './config.ts';
@@ -453,7 +453,7 @@ export class AccessStore {
   need(v: Viewer, kind: OwnedKind, id: string, need: Need): void {
     if (v.kind === 'all') return;
     const have = this.level(v, kind, id);
-    if (!have) throw notFound(`${kind} ${id} not found`);
+    if (!have) throw gone(kind === 'media' ? 'media item' : kind);
     const level = this.levelFor(need, kind, id);
     if (atLeast(have, level)) return;
     if (level === 'own')

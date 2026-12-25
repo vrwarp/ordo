@@ -8,7 +8,7 @@ const PORT = 8080;
 const PIN = '246810';
 
 /**
- * The demo's sample people (docs/design/32-accounts-and-access.md §8.1), made by scripts/seed.ts. The demo never asks Google:
+ * The demo's sample people (docs/design/33-accounts-and-access.md §8.1), made by scripts/seed.ts. The demo never asks Google:
  * a visitor chooses one of them. `about` is what the choice says.
  */
 export type VmPerson = {

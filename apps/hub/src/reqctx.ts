@@ -16,7 +16,7 @@ export function inPacedScope(): boolean {
 }
 
 /**
- * Whose a deck, folder, media item or job is when it is made (design/32 §4.2): `owner` a person (private to them), or
+ * Whose a deck, folder, media item or job is when it is made (design/33 §4.2): `owner` a person (private to them), or
  * the church's, shared with `booth` and `everyone` in Decks as set.
  */
 export type Maker = { owner: string | null; booth: boolean; everyone: boolean };

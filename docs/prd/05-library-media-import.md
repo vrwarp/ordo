@@ -35,7 +35,14 @@
   3840 px wide), and an SVG from a library made before that is drawn by the output itself. An
   animated SVG shows its first frame on the screens; it moves only in the operator's previews
   (the media library, pickers, background swatches), and those places say so ("moves in
-  previews only"). A moving background should be a video.
+  previews only"). A moving background should be a video or a generated one.
+- Generated backgrounds, off until a venue turns them on (Settings → General): 74 abstract scenes
+  that the Audience screens draw themselves, slowly moving and never repeating, chosen under
+  _Generated_ wherever a background is picked. Each can be adjusted first, and a venue can make its
+  own from the parts (light, shadow, pattern, particles, symbol, colours and more), with the picture
+  moving beside the choices; both are kept in the library as new backgrounds. One switch makes every one of them a still picture
+  at once, also during a service. A screen that cannot draw them, or not fast enough, shows the
+  still by itself (design/32 §0).
 - An uploaded file opened from its link never runs as a page: SVGs download, and every hub API
   response is a sandboxed document that may load nothing (design/21).
 - Audio files are normalised to a delivery format (AAC 256 kbps stereo). Audio files and
@@ -43,7 +50,7 @@
   (design/18 "Gain staging").
 - Media have a name, tags, duration, loop flag, and a "background" flag for use in the
   background picker. Video and audio items also support non-destructive start/end trimming
-  from the Media Inspector (`PUT /media/:id/trim`), re-processed from `original`.
+  from the media's details (`PUT /media/:id/trim`), re-processed from `original`.
 - The media detail view shows the transcoding state. A media item is not selectable in
   a playlist until transcoding is done.
 

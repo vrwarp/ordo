@@ -1,5 +1,5 @@
 /**
- * Whose page asks (protocol `HEADER_PERSON`, design/32 §6): the tabs of a browser share one cookie, so a tab left open
+ * Whose page asks (protocol `HEADER_PERSON`, design/33 §6): the tabs of a browser share one cookie, so a tab left open
  * asks with the session of whoever signed in after its person. The hub gives it nothing of theirs.
  */
 import { ACCOUNT_CODES, HEADER_PERSON, NOBODY } from '@ordo/protocol';

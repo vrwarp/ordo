@@ -901,6 +901,8 @@ describe('the pictures of many-point shapes in a scene (Q53, C-SR10, H4)', () =>
               id: 'x',
               // The digest hashes the objects with their ids (random per import): everything else is compared.
               pptx: { ...sl.pptx, digest: 'x' },
+              // The theme's id is random too: the theme it names is compared.
+              theme: p.meta.themes?.find((t) => t.id === sl.theme)?.name,
               objects: sl.objects.map((o) => ({ ...o, id: 'x' })),
             })),
         );

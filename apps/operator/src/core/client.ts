@@ -413,10 +413,6 @@ export class CoreClient extends Emitter<CoreClientEvents> {
     return Object.fromEntries([...this.windows].map(([id, k]) => [id, k.offers]));
   }
 
-  hasWindow(outputId: string): boolean {
-    return this.windows.has(outputId);
-  }
-
   /** Offer a fresh port to one window and hand it to the core. False when the window is gone. */
   offer(outputId: string): boolean {
     const k = this.windows.get(outputId);

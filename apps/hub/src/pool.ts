@@ -37,6 +37,8 @@ import type {
   BakeTaskOutput,
   RenderCopyTaskInput,
   RenderCopyTaskOutput,
+  LayoutsTaskInput,
+  LayoutsTaskOutput,
   SceneTaskInput,
   SceneTaskOutput,
 } from './pptx/shared.ts';
@@ -57,6 +59,8 @@ export type CpuTasks = {
   eot: { input: { buf: Uint8Array; part: string; contentType?: string }; output: EotTaskOutput };
   /** One batch of a native PowerPoint import: parse and emit (design/27 §2 step 2, `pptx/sceneTask.ts`). */
   'pptx-scene': { input: SceneTaskInput; output: SceneTaskOutput };
+  /** The layouts and themes an import keeps for new slides (`pptx/sceneTask.ts` `layoutsTask`). */
+  'pptx-layouts': { input: LayoutsTaskInput; output: LayoutsTaskOutput };
   /** The minimal deck LibreOffice prints for the follow-up (design/27 §5, `pptx/renderCopyTask.ts`). */
   'pptx-render-copy': { input: RenderCopyTaskInput; output: RenderCopyTaskOutput };
   /** One art slide's transparent picture from its white and black pages (design/27 §5, `pptx/art.ts`). */
@@ -80,6 +84,7 @@ export const TASK_TIMEOUT_MS: Record<CpuTaskKind, number> = {
   eot: 20_000,
   'pptx-font-refs': 60_000,
   'pptx-scene': 2 * 60_000,
+  'pptx-layouts': 30_000,
   'pptx-render-copy': 2 * 60_000,
   'pptx-art': 60_000,
   'pptx-bake': 60_000,

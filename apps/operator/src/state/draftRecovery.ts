@@ -14,7 +14,7 @@ import {
 import { useLibrary } from './library.ts';
 import { restorePlaylistDraftFromJournal } from './playlistOutbox.ts';
 import { thisApp } from './session.ts';
-import { restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
+import { PAGE_LABELS, restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
 import { restoreThemeDraftFromJournal } from './themeDrafts.ts';
 import { errorText, toast } from './toasts.ts';
 import { useUnsaved } from './unsaved.ts';
@@ -50,18 +50,6 @@ function playlistContent(p: Playlist) {
   return rest;
 }
 
-const SETTINGS_LABELS: Record<string, string> = {
-  outputs: 'Screens settings',
-  looks: 'Looks settings',
-  audio: 'Audio settings',
-  keys: 'Keyboard settings',
-  streamdeck: 'Stream Deck settings',
-  midi: 'MIDI settings',
-  messages: 'Stage messages settings',
-  general: 'General settings',
-  pins: 'PINs settings',
-};
-
 export function describeEntry(entry: JournalEntry): string {
   switch (entry.kind) {
     case 'presentation':
@@ -69,7 +57,7 @@ export function describeEntry(entry: JournalEntry): string {
     case 'theme':
       return `Theme: ${entry.draft.name || 'Untitled'}`;
     case 'settings':
-      return SETTINGS_LABELS[entry.page ?? ''] ?? `${entry.key} settings`;
+      return PAGE_LABELS[entry.page ?? ''] ?? `${entry.key} settings`;
     case 'playlist':
       return `Playlist: ${entry.draft.name || 'Untitled'}`;
   }
@@ -91,7 +79,7 @@ async function lookedFor(id: string): Promise<'gone' | 'there' | 'unknown'> {
 
 /**
  * What earlier page loads left unsaved, looked at against the library; what is on the hub already is forgotten. `asCopies`
- * (by key): of decks this person may not change any more (design/32 §4.2), they come back as a copy. `unsure`: of a deck
+ * (by key): of decks this person may not change any more (design/33 §4.2), they come back as a copy. `unsure`: of a deck
  * the library does not have while the hub does not answer; left as it is, for another start.
  */
 export async function draftsLeft(

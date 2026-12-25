@@ -8,7 +8,7 @@ import { removeLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 
-/** What Booth does with the decks and folders others share with it (design/32 §4.4). */
+/** What Booth does with the decks and folders others share with it (design/33 §4.4). */
 
 const OUT: ShareReq = { with: { kind: 'booth' }, can: null };
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type BibleRef, bibleRefText, type BibleVerse, readVerses } from '@ordo/domain';
+import { type BibleBook, type BibleRef, bibleRefText, type BibleVerse, readVerses } from '@ordo/domain';
 import { HttpError } from './errors.ts';
 
 /**
@@ -16,6 +16,8 @@ export type Passage = {
   copyright: string;
   provider: string;
 };
+/** One translation's notice for the copyright page, a string a paragraph. */
+export type BibleCredit = { id: string; name: string; by: 'esv' | 'apiBible'; notice: string[] };
 
 const WANTED: readonly { id: string; name: string; is: RegExp }[] = [
   {
@@ -29,6 +31,46 @@ const WANTED: readonly { id: string; name: string; is: RegExp }[] = [
 const ESV: Translation = { id: 'ESV', name: 'English Standard Version', by: 'esv' };
 const ESV_COPYRIGHT =
   'ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers.';
+
+/** Crossway's notice for a copyright page, word for word (api.esv.org, "What is the standard copyright notice"). */
+const ESV_NOTICE = [
+  'Scripture quotations marked “ESV” are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. The ESV text may not be quoted in any publication made available to the public by a Creative Commons license. The ESV may not be translated into any other language.',
+  'Users may not copy or download more than 500 verses of the ESV Bible or more than one half of any book of the ESV Bible.',
+];
+
+/**
+ * Verses in each chapter of the books short enough for MAX_CHAPTERS to pass half of one, so that the ESV service is
+ * never asked for more than it allows.
+ */
+export const SHORT_BOOKS: Readonly<Record<string, readonly number[]>> = {
+  RUT: [22, 23, 18, 22],
+  LAM: [22, 22, 66, 22, 22],
+  JOL: [20, 32, 21],
+  OBA: [21],
+  JON: [17, 10, 10, 11],
+  NAM: [15, 13, 19],
+  HAB: [17, 20, 19],
+  ZEP: [18, 15, 20],
+  HAG: [15, 23],
+  MAL: [14, 17, 18, 6],
+  GAL: [24, 21, 29, 31, 26, 18],
+  EPH: [23, 22, 21, 32, 33, 24],
+  PHP: [30, 30, 21, 23],
+  COL: [29, 23, 25, 18],
+  '1TH': [10, 20, 13, 18, 28],
+  '2TH': [12, 17, 18],
+  '1TI': [20, 15, 16, 16, 25, 21],
+  '2TI': [18, 26, 17, 22],
+  TIT: [16, 15, 15],
+  PHM: [25],
+  JAS: [27, 26, 18, 17, 20],
+  '1PE': [25, 25, 22, 19, 14],
+  '2PE': [21, 22, 18],
+  '1JN': [10, 29, 24, 21, 21],
+  '2JN': [13],
+  '3JN': [14],
+  JUD: [25],
+};
 
 /** What may be kept, and for how long: under both services' limits (500 verses; API.Bible: 14 days). */
 const KEEP_VERSES = 400;
@@ -53,7 +95,8 @@ export class Bible {
   private store: Store;
   private fetch: Fetch;
   private now: () => number;
-  private cache = new Map<string, { at: number; p: Passage }>();
+  private cache = new Map<string, { at: number; p: Passage; book: BibleBook }>();
+  private notices = new Map<string, { at: number; text: string }>();
   private list?: { at: number; key: string; found: Map<string, { bibleId: string; name: string }> };
   private session: string = randomUUID();
 
@@ -83,6 +126,7 @@ export class Bible {
     }
     this.store.putInternal(KEY, k);
     this.list = undefined;
+    this.notices.clear();
     this.cache.clear();
   }
 
@@ -99,9 +143,47 @@ export class Bible {
     }
   }
 
+  /** The notices for the copyright page: only of the services that have a key. */
+  async credits(): Promise<{ credits: BibleCredit[]; problem?: string }> {
+    const k = this.keys();
+    const credits: BibleCredit[] = k.esv ? [{ ...ESV, notice: ESV_NOTICE }] : [];
+    if (!k.apiBible) return { credits };
+    try {
+      const found = await this.bibles(k.apiBible);
+      for (const w of WANTED) {
+        const b = found.get(w.id);
+        if (!b) continue;
+        const text = await this.notice(k.apiBible, b.bibleId);
+        credits.push({
+          id: w.id,
+          name: w.name,
+          by: 'apiBible',
+          notice: text.split(/\s*\n\s*/).filter(Boolean),
+        });
+      }
+      return { credits };
+    } catch (e) {
+      return { credits, problem: (e as Error).message };
+    }
+  }
+
+  /** A Bible's copyright as API.Bible words it, kept for a day. */
+  private async notice(key: string, bibleId: string): Promise<string> {
+    const had = this.notices.get(bibleId);
+    if (had && this.now() - had.at < LIST_MS) return had.text;
+    const r = (await this.get(`https://rest.api.bible/v1/bibles/${bibleId}`, 'API.Bible', {
+      'api-key': key,
+    })) as { data?: { copyright?: unknown } };
+    const c = r.data?.copyright;
+    const text = typeof c === 'string' ? c.trim().slice(0, 4000) : '';
+    if (text) this.notices.set(bibleId, { at: this.now(), text });
+    return text;
+  }
+
   async passage(translation: string, ref: BibleRef): Promise<Passage> {
     if (ref.endChapter - ref.chapter >= MAX_CHAPTERS)
       throw new HttpError(400, 'bible_long', `At most ${MAX_CHAPTERS} chapters at a time.`);
+    if (translation === ESV.id) withinHalf(ref, shortVerses(ref));
     const reference = bibleRefText(ref);
     const at = `${translation}|${reference}`;
     this.expire();
@@ -119,18 +201,22 @@ export class Bible {
         'bible_long',
         `That is ${p.verses.length} verses. At most ${MAX_VERSES} at a time.`,
       );
-    this.cache.set(at, { at: this.now(), p });
+    if (translation === ESV.id) withinHalf(ref, p.verses.length);
+    this.cache.set(at, { at: this.now(), p, book: ref.book });
     this.expire();
     return p;
   }
 
-  /** Drop what is old, and the oldest of a translation past its verses. */
+  /** Drop what is old, and the oldest of a translation past its verses, or of the ESV past half of a book. */
   private expire(): void {
     const n = new Map<string, number>();
     for (const [key, c] of [...this.cache].reverse()) {
       const total = (n.get(c.p.translation) ?? 0) + c.p.verses.length;
-      if (this.now() - c.at > KEEP_MS || total > KEEP_VERSES) this.cache.delete(key);
-      else n.set(c.p.translation, total);
+      const book = `${c.p.translation}|${c.book.id}`;
+      const ofBook = (n.get(book) ?? 0) + c.p.verses.length;
+      const overHalf = c.p.translation === ESV.id && ofBook * 2 > c.book.verses;
+      if (this.now() - c.at > KEEP_MS || total > KEEP_VERSES || overHalf) this.cache.delete(key);
+      else n.set(c.p.translation, total).set(book, ofBook);
     }
   }
 
@@ -264,6 +350,30 @@ export class Bible {
 function need(key: string | undefined, what: string): string {
   if (key) return key;
   throw new HttpError(409, 'bible_key', `No ${what} key is set in ordo's settings.`);
+}
+
+/** The verses a reference takes in a short book; 0 for the others, where MAX_CHAPTERS is under half. */
+function shortVerses(r: BibleRef): number {
+  const chapters = SHORT_BOOKS[r.book.id];
+  if (!chapters) return 0;
+  let n = 0;
+  for (let c = r.chapter; c <= r.endChapter; c++) {
+    const all = chapters[c - 1] ?? 0;
+    const from = c === r.chapter ? (r.verse ?? 1) : 1;
+    const to = c === r.endChapter ? Math.min(r.endVerse ?? all, all) : all;
+    n += Math.max(0, to - from + 1);
+  }
+  return n;
+}
+
+/** Crossway's limit: never more than half of a book at once. */
+function withinHalf(r: BibleRef, verses: number): void {
+  if (verses * 2 <= r.book.verses) return;
+  throw new HttpError(
+    400,
+    'bible_long',
+    `The ESV may be quoted up to half of a book at a time: ${Math.floor(r.book.verses / 2)} verses of ${r.book.name}.`,
+  );
 }
 
 /** Only the verses asked for. */

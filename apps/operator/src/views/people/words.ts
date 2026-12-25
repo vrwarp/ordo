@@ -7,7 +7,7 @@ import type {
   PersonRow,
 } from '@ordo/protocol';
 
-/** The words of the People, Teams and History of access pages (design/32 §4.1, §4.3), without a page. */
+/** The words of the People, Teams and History of access pages (design/33 §4.1, §4.3), without a page. */
 
 export const BOOTH_LEVELS: readonly { value: BoothLevel; label: string; hint: string }[] = [
   { value: 'none', label: 'None', hint: 'Cannot open Booth.' },

@@ -185,6 +185,7 @@ function ownSettings(s: Slide): boolean {
     s.midiCues?.length ||
     s.secondOf ||
     s.layout ||
+    s.theme ||
     s.audio ||
     s.bottomThirdText !== undefined ||
     s.backgroundMediaId ||

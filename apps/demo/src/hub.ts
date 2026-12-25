@@ -1,7 +1,9 @@
 import {
+  DEFAULT_MOTION,
   DEFAULT_PHONES,
   DEFAULT_THEME,
   type Font,
+  GeneratedSpec,
   isSvgMime,
   type Media,
   newId,
@@ -112,8 +114,16 @@ async function library(): Promise<Lib> {
     for (const f of s.files) seedFiles.add(f);
     const saved = await getDoc<Lib>('lib');
     const l = saved ?? s.snapshot;
-    // Phones are off in the demo, as on a new hub; a seed or a saved library from before the setting has none.
-    lib = l.settings.phones ? l : { ...l, settings: { ...l.settings, phones: { ...DEFAULT_PHONES } } };
+    // Phones and generated backgrounds are off in the demo, as on a new hub; a seed or a saved library from before a
+    // setting has none.
+    lib = {
+      ...l,
+      settings: {
+        ...l.settings,
+        phones: l.settings.phones ?? { ...DEFAULT_PHONES },
+        motion: l.settings.motion ?? { ...DEFAULT_MOTION },
+      },
+    };
     if (!saved) await putDoc('lib', lib);
     return lib;
   })().finally(() => {
@@ -176,7 +186,7 @@ function mimeOf(name: string, given: string): string {
 async function mediaFromBlob(
   blob: Blob,
   name: string,
-  opts: { isBackground?: boolean; tags?: string[] } = {},
+  opts: { isBackground?: boolean; tags?: string[]; generated?: GeneratedSpec } = {},
 ): Promise<Media> {
   const mime = mimeOf(name, blob.type);
   const kind =
@@ -201,6 +211,7 @@ async function mediaFromBlob(
     state: 'ready',
     loop: false,
     isBackground: !!opts.isBackground,
+    ...(kind === 'image' && opts.generated ? { generated: opts.generated } : {}),
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -765,6 +776,7 @@ export async function handle(req: Request): Promise<Res> {
         audio: l.settings.audio,
         general: l.settings.general,
         logo,
+        motion: l.settings.motion,
         fonts: l.fonts,
       });
     }
@@ -788,7 +800,8 @@ export async function handle(req: Request): Promise<Res> {
           }));
           const ids = new Set<string>();
           for (const o of value as Output[]) {
-            if (ids.has(o.id)) return fail(400, 'bad_request', `Duplicate output id ${o.id}`);
+            if (ids.has(o.id))
+              return fail(400, 'bad_request', `Two screens in the list are the same one (${o.name})`);
             ids.add(o.id);
           }
         }
@@ -804,6 +817,7 @@ export async function handle(req: Request): Promise<Res> {
 
     // ---- Decks (design/31): one visitor, so a slide is always theirs; comments are kept; links need a server
     if (path === '/bible') return json({ configured: { esv: false, apiBible: false }, translations: [] });
+    if (path === '/bible/credits') return json({ credits: [] });
     if (seg[0] === 'bible') return notInDemo('Looking up Bible passages');
     if (path === '/import/google-picture') return notInDemo('Pasting pictures from Google Slides');
     if (seg[0] === 'shared') return notInDemo('A link to a deck');
@@ -851,7 +865,7 @@ export async function handle(req: Request): Promise<Res> {
         if (seg[3]) {
           const targetRev = Number(seg[3]);
           const found = revs.find((r) => r.rev === targetRev);
-          if (!found) return fail(404, 'not_found', `Revision ${targetRev} not found`);
+          if (!found) return fail(404, 'not_found', 'This version no longer exists. Reload the page.');
           return json(JSON.parse(found.json) as Presentation);
         }
         return json(revs.map(({ rev, savedAt, savedBy, title }) => ({ rev, savedAt, savedBy, title })));
@@ -870,7 +884,7 @@ export async function handle(req: Request): Promise<Res> {
           updatedAt: nowIso(),
         });
         if (l.presentations.some((x) => x.id === p.id))
-          return fail(409, 'conflict', `Presentation ${p.id} already exists`);
+          return fail(409, 'conflict', 'This presentation already exists');
         await save({ ...l, presentations: upsert(l.presentations, p) });
         return json(p, 201);
       }
@@ -878,7 +892,7 @@ export async function handle(req: Request): Promise<Res> {
         const body = (await req.json()) as Presentation;
         const prev = l.presentations.find((x) => x.id === seg[1]);
         if (prev && typeof body.rev === 'number' && body.rev !== prev.rev)
-          return fail(409, 'conflict', 'This presentation was changed elsewhere; reload it');
+          return fail(409, 'conflict', 'Someone else changed this after you opened it');
         const nextRev = (prev?.rev ?? 0) + 1;
         const p = PresentationSchema.parse({
           ...body,
@@ -929,7 +943,7 @@ export async function handle(req: Request): Promise<Res> {
         type StoredRevision = { rev: number; savedAt: string; savedBy?: string; title: string; json: string };
         const revs = (await getDoc<StoredRevision[]>(`revs:${id}`)) ?? [];
         const old = revs.find((r) => r.rev === targetRev);
-        if (!old) return fail(404, 'not_found', `Revision ${targetRev} not found`);
+        if (!old) return fail(404, 'not_found', 'This version no longer exists. Reload the page.');
         const restored = JSON.parse(old.json) as Presentation;
         const nextRev = (cur.rev ?? 0) + 1;
         const p = PresentationSchema.parse({
@@ -1051,7 +1065,7 @@ export async function handle(req: Request): Promise<Res> {
           updatedAt: nowIso(),
         });
         if (m === 'POST' && l.themes.some((x) => x.id === t.id))
-          return fail(409, 'conflict', `Theme ${t.id} already exists`);
+          return fail(409, 'conflict', 'This theme already exists');
         await save({ ...l, themes: upsert(l.themes, t) });
         return json(t, m === 'POST' ? 201 : 200);
       }
@@ -1090,10 +1104,10 @@ export async function handle(req: Request): Promise<Res> {
       if (m === 'POST' && !seg[1]) {
         const form = await req.formData();
         const files = form.getAll('file').filter((f): f is File => f instanceof File);
-        if (!files.length) return fail(400, 'bad_request', 'No file in the upload (field "file")');
+        if (!files.length) return fail(400, 'bad_request', 'No file in the upload');
         const rasters = form.getAll('raster').filter((f): f is File => f instanceof File);
         if (rasters.length && (rasters.length > 1 || files.length > 1))
-          return fail(400, 'bad_request', 'A still picture (field "raster") comes with exactly one file');
+          return fail(400, 'bad_request', 'A still picture comes with exactly one file');
         const posters = form.getAll('poster').filter((f): f is File => f instanceof File);
         const posInt = (k: string): number | undefined => {
           const v = Number(form.get(k));
@@ -1103,10 +1117,14 @@ export async function handle(req: Request): Promise<Res> {
         const formHeight = files.length === 1 ? posInt('height') : undefined;
         const formDurationMs = files.length === 1 ? posInt('durationMs') : undefined;
         const isBackground = form.get('isBackground') === 'true' || form.get('isBackground') === '1';
+        const recipe = form.get('generated');
+        const generated = typeof recipe === 'string' ? GeneratedSpec.parse(JSON.parse(recipe)) : undefined;
         const out: Media[] = [];
         let media = l.media;
         for (const f of files) {
-          let item = await mediaFromBlob(f, f.name, { isBackground });
+          let item = await mediaFromBlob(f, f.name, { isBackground, ...(generated ? { generated } : {}) });
+          const title = files.length === 1 && String(form.get('name') ?? '').trim();
+          if (title) item = { ...item, name: title.slice(0, 200) };
           if (rasters[0]) {
             try {
               item = await withRaster(item, f, rasters[0]);

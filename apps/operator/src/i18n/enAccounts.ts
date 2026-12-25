@@ -1,5 +1,5 @@
 /**
- * The English strings of signing in with an account and of the account window (design/32 §3), for both apps and every
+ * The English strings of signing in with an account and of the account window (design/33 §3), for both apps and every
  * layout: a phone shows these pages too. Loaded with the pages that use them (src/i18n/accountStrings.ts).
  */
 export const enAccounts = {

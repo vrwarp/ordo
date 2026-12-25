@@ -16,7 +16,7 @@ import './account.css';
 export type AccountWindowProps = { onClose: () => void };
 
 /**
- * The account window of both apps (design/32 §3.3): who is signed in, what they may open in plain words, their teams, and
+ * The account window of both apps (design/33 §3.3): who is signed in, what they may open in plain words, their teams, and
  * where else they are signed in. Started without the hub it shows the name only: everything else needs the hub.
  */
 export function AccountWindow({ onClose }: AccountWindowProps) {
@@ -149,7 +149,7 @@ function OwnName({ person }: { person: MePerson }) {
   );
 }
 
-/** What a person may open, one line each (design/32 §4.1). */
+/** What a person may open, one line each (design/33 §4.1). */
 export function MayOpen({ person }: { person: Pick<MePerson, 'decks' | 'booth' | 'admin'> }) {
   const lines: [string, string][] = [];
   if (opens(person, 'decks')) lines.push([APP_NAME.decks, t('acc.gives.decks')]);

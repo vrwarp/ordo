@@ -1,8 +1,9 @@
-import { FieldHome, useFieldTag } from '../../components/fieldTag.ts';
+import { useFieldTag } from '../../components/fieldTag.ts';
 import { autoNumberLabel, type TextObject, type TextPara } from '@ordo/domain';
 import { setParagraphs } from './actions.ts';
+import { Select } from '../../components/fields.tsx';
 import { Radios } from '../../components/Radios.tsx';
-import { BarButton, MixedNumber } from './formatControls.tsx';
+import { MixedNumber, Stepper } from './formatControls.tsx';
 import {
   type ParaPatch,
   parasTouched,
@@ -55,6 +56,12 @@ export const MAX_SPACE = 2000;
 
 /** What the List control shows: none, a bullet character, or a numbering scheme. */
 export type ListChoice = 'none' | `char:${string}` | `auto:${string}`;
+
+const LISTS: readonly { value: string; label: string }[] = [
+  { value: 'none', label: 'No bullets' },
+  ...BULLET_CHARS.map((c) => ({ value: `char:${c}`, label: `Bullet ${c}` })),
+  ...NUMBERINGS.map((n) => ({ value: `auto:${n.auto}`, label: `Numbers ${n.label}` })),
+];
 
 /** The List choice of a paragraph's bullet (a bullet with neither a character nor a scheme reads as '•'). */
 export function listChoice(b: TextPara['bullet'] | undefined): ListChoice {
@@ -175,6 +182,12 @@ export function paraSteps(
 /** How the paragraphs are spaced: as the box's line height, a multiple of single, exactly, or mixed. */
 export type LineMode = 'box' | 'multiple' | 'exact' | 'mixed';
 
+const LINE_MODES: readonly { value: LineMode; label: string }[] = [
+  { value: 'box', label: 'As the box' },
+  { value: 'multiple', label: 'Multiple' },
+  { value: 'exact', label: 'Exactly' },
+];
+
 export function lineMode(sel: SelectionParas): LineMode {
   if (sel.mixed.includes('lineSpacing') || sel.mixed.includes('lineSpacingPx')) return 'mixed';
   if (sel.para.lineSpacingPx !== undefined) return 'exact';
@@ -196,7 +209,7 @@ const boxAlign = (o: TextObject): NonNullable<TextPara['align']> =>
 type Align = 'left' | 'center' | 'right' | 'justify';
 const ALIGNS: readonly { value: Align; label: string }[] = [
   { value: 'left', label: 'Left' },
-  { value: 'center', label: 'Centre' },
+  { value: 'center', label: 'Center' },
   { value: 'right', label: 'Right' },
   { value: 'justify', label: 'Justify' },
 ];
@@ -294,35 +307,18 @@ export function ParagraphStripView(props: {
           />
         </div>
         <div className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
-          <label className="field" data-field={tag('paras.bullet')}>
-            <span>List</span>
-            <select
-              value={list}
-              onChange={(e) => props.onParas(listPatch(o, props.range, sel, e.target.value as ListChoice))}
-            >
-              {list === 'mixed' && (
-                <option value="mixed" disabled>
-                  Mixed
-                </option>
-              )}
-              <option value="none">No bullets</option>
-              {BULLET_CHARS.map((c) => (
-                <option key={c} value={`char:${c}`}>
-                  Bullet {c}
-                </option>
-              ))}
-              {NUMBERINGS.map((n) => (
-                <option key={n.auto} value={`auto:${n.auto}`}>
-                  Numbers {n.label}
-                </option>
-              ))}
-              {!known && (
-                <option value={list}>
-                  {numbered ? 'Numbers (from PowerPoint)' : `Bullet ${list.slice(5)}`}
-                </option>
-              )}
-            </select>
-          </label>
+          <Select
+            label="List"
+            field={tag('paras.bullet')}
+            value={list}
+            missing="Mixed"
+            options={LISTS.concat(
+              known
+                ? []
+                : { value: list, label: numbered ? 'Numbers (from PowerPoint)' : `Bullet ${list.slice(5)}` },
+            )}
+            onChange={(v) => props.onParas(listPatch(o, props.range, sel, v as ListChoice))}
+          />
           {numbered && (
             <MixedNumber
               label="Start at"
@@ -334,29 +330,25 @@ export function ParagraphStripView(props: {
             />
           )}
         </div>
-        <div className="row wrap" style={{ gap: 4 }}>
-          <FieldHome field={tag('paras.level')}>
-            <BarButton onPress={() => props.onStep('level', -1)} disabled={level === 0}>
-              Level −
-            </BarButton>
-            <span className="small" aria-live="polite">
-              {level === undefined ? 'Levels mixed' : `Level ${level + 1}`}
-            </span>
-            <BarButton onPress={() => props.onStep('level', 1)} disabled={level === MAX_LEVEL}>
-              Level +
-            </BarButton>
-          </FieldHome>
-          <FieldHome field={tag('paras.indentPx')}>
-            <BarButton onPress={() => props.onStep('indentPx', -INDENT_STEP)} disabled={indent === 0}>
-              Indent −
-            </BarButton>
-            <span className="small" aria-live="polite">
-              {indent === undefined ? 'Indents mixed' : `Indent ${Math.round(indent)} px`}
-            </span>
-            <BarButton onPress={() => props.onStep('indentPx', INDENT_STEP)}>Indent +</BarButton>
-          </FieldHome>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <Stepper
+            name="level"
+            field={tag('paras.level')}
+            shown={level === undefined ? 'Levels mixed' : `Level ${level + 1}`}
+            atMin={level === 0}
+            atMax={level === MAX_LEVEL}
+            onStep={(dir) => props.onStep('level', dir)}
+          />
+          <Stepper
+            name="indent"
+            field={tag('paras.indentPx')}
+            shown={indent === undefined ? 'Indents mixed' : `Indent ${Math.round(indent)} px`}
+            atMin={indent === 0}
+            atMax={indent === MAX_INDENT}
+            onStep={(dir) => props.onStep('indentPx', dir * INDENT_STEP)}
+          />
         </div>
-        <div className="grid3">
+        <div className="grid2">
           <MixedNumber
             label="Space before"
             field={tag('paras.spaceBeforePx')}
@@ -379,22 +371,14 @@ export function ParagraphStripView(props: {
           />
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
-          <label className="field grow" style={{ minWidth: 140 }} data-field={tag('paras.lineSpacingMode')}>
-            <span>Line spacing</span>
-            <select
-              value={mode}
-              onChange={(e) => props.onParas(lineModePatch(o, e.target.value as Exclude<LineMode, 'mixed'>))}
-            >
-              {mode === 'mixed' && (
-                <option value="mixed" disabled>
-                  Mixed
-                </option>
-              )}
-              <option value="box">As the box</option>
-              <option value="multiple">Multiple</option>
-              <option value="exact">Exactly</option>
-            </select>
-          </label>
+          <Select<LineMode>
+            label="Line spacing"
+            field={tag('paras.lineSpacingMode')}
+            value={mode}
+            missing="Mixed"
+            options={LINE_MODES}
+            onChange={(v) => props.onParas(lineModePatch(o, v as Exclude<LineMode, 'mixed'>))}
+          />
         </div>
         {mode === 'multiple' && (
           <MixedNumber

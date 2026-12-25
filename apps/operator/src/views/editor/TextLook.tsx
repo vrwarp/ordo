@@ -1,4 +1,13 @@
-import type { Presentation, Rgba, Slide, SlideObject, TextObject, TextStyle, Theme } from '@ordo/domain';
+import type {
+  Presentation,
+  Rgba,
+  Shadow,
+  Slide,
+  SlideObject,
+  TextObject,
+  TextStyle,
+  Theme,
+} from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { fileUrl } from '@ordo/client';
 import { drawTextObject } from '@ordo/renderer';
@@ -6,6 +15,7 @@ import { glyphPainterRegistered, loadGlyphPainters } from '@ordo/renderer/text/p
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { ColorPill, PaintPill } from '../../components/ColorPicker.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { rgbaCssString } from '../../components/colorMath.ts';
 import { deckColorCounts, useDeckSwatches } from '../../components/deckSwatches.ts';
 import { isCoarsePointer } from '../../components/pointer.ts';
@@ -20,22 +30,32 @@ import {
   previewWord,
   WARP_GROUP,
 } from './bends.ts';
+import {
+  RANGES,
+  shadowDistance,
+  withShadowDirection,
+  withShadowDistance,
+  withShadowSoftness,
+} from './effects.ts';
 import { getSlide } from './ops.ts';
 import { stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
-import { ShadowAngleControls } from './ShadowAngle.tsx';
-import { openPanelSection } from './panelFolds.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove, InsertPopover } from './InsertPopover.tsx';
-import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
-import { useSliderWriter } from './sliderWriter.ts';
+import { lockedWrite, setPreviewOverride } from './lockedWrite.ts';
+import { LookSlider, ShadowDirections } from './LookSlider.tsx';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { type InsertBackground, newWordArt, withWarp } from './ops/insert.ts';
+import { openPanelSection } from './panelFolds.ts';
 import { insertBackground } from './shapeInsert.ts';
+import { ShadowAngleControls } from './ShadowAngle.tsx';
 import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
 import { contrastBackground, type MediaUnder, textContrast } from './textContrast.ts';
 import {
   applyLook,
+  CARD_BOX,
+  CARD_OUTLINE,
+  CARD_SHADOW,
   GLOW_SIZES,
   glowFor,
   INSERT_LOOK_ORDER,
@@ -43,6 +63,7 @@ import {
   lookActive,
   type LookControl,
   lookUndoKey,
+  OUTLINE_WIDTH,
   type TextLookId,
   textLook,
 } from './textLooks.ts';
@@ -64,7 +85,7 @@ import {
  * canvas registers it); no operator file imports the painter.
  */
 
-// ---- shared state: the All bends view requested by the bar's "More bends…" ------------------------------------
+// ---- shared state: the All bends view requested by the bar's "All bends…" ------------------------------------
 
 export const useBendUi = create<{ allFor?: string }>(() => ({}));
 export function requestAllBends(objectId: string | undefined): void {
@@ -109,7 +130,14 @@ export function lookSampleStyle(s: TextStyle, px = 0.25): CSSProperties {
     out.borderRadius = Math.min(8, s.fill.radius * px);
     out.padding = '0 6px';
   }
-  if (shadows.length) out.textShadow = shadows.join(', ');
+  if (s.paint) {
+    // A text shadow and an outline would be drawn over the clipped gradient, not behind it.
+    out.WebkitTextStroke = undefined;
+    const edge = s.outline && css(s.outline.color);
+    const edges = edge ? [`1px 0 0 ${edge}`, `-1px 0 0 ${edge}`, `0 1px 0 ${edge}`, `0 -1px 0 ${edge}`] : [];
+    const all = [...edges, ...shadows];
+    if (all.length) out.filter = all.map((x) => `drop-shadow(${x})`).join(' ');
+  } else if (shadows.length) out.textShadow = shadows.join(', ');
   return out;
 }
 
@@ -174,7 +202,7 @@ export function TextLookTiles({
       onKeyDown={(e) => {
         if (!GRID_KEYS.has(e.key)) return;
         e.preventDefault();
-        const next = gridMove(at, e.key, INSERT_LOOK_ORDER.length, cols);
+        const next = gridMove(at, e.key, cols, INSERT_LOOK_ORDER.length);
         setAt(next);
         tiles.current[next]?.focus();
       }}
@@ -247,7 +275,6 @@ export function WordArtGallery({ theme, onInsert }: GalleryProps) {
   const slide = draft && slideId ? getSlide(draft, slideId) : undefined;
   return (
     <div className="ins-gallery" data-gallery="wordart">
-      <div className="ins-gallery-title">WordArt</div>
       <TextLookTiles
         label="WordArt styles"
         size="gallery"
@@ -285,13 +312,24 @@ function enqueue(job: Job) {
   drain();
 }
 
-/** The object a bend tile draws: the first word at the object's aspect, bent by `preset`. */
-function previewObject(o: TextObject, preset: string): TextObject {
+/**
+ * The object a bend tile draws: the first word in the object's face, bent by `preset`. Large in a box of the tile's own
+ * shape and in the panel's text colour: the object's own box and colours can make it too small or too dark to see.
+ */
+function previewObject(o: TextObject, preset: string, w: number, h: number, color: Rgba): TextObject {
+  const { fontFamily, fontWeight, fontStyle } = o.style;
+  // Letters that stand on a curve reach outside the box.
+  const along = /^text(Arch|Circle|Button)/.test(preset);
+  const pad = along ? h * 0.5 : 8;
+  const word = previewWord(o.text);
+  const size = Math.min(h * (along ? 2.6 : 4), ((w - pad) * 13) / [...word].length);
   return {
     ...o,
     id: `bend-preview-${preset}`,
-    text: previewWord(o.text),
-    box: { x: 0, y: 0, w: o.box.w, h: o.box.h, rotation: 0 },
+    text: word,
+    box: { x: 0, y: 0, w: (w - pad) * 10, h: (h - pad) * 10, rotation: 0 },
+    style: { ...SAMPLE_BASE, fontFamily, fontWeight, fontStyle, fontSizePx: size, color },
+    opacity: 1,
     runs: undefined,
     paras: undefined,
     warp: { preset: preset as NonNullable<TextObject['warp']>['preset'] },
@@ -311,12 +349,13 @@ export function BendTile({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const word = previewWord(o.text);
-  const key = `${word}|${o.box.w}x${o.box.h}|${JSON.stringify(o.style)}`;
+  const key = `${word}|${o.style.fontFamily}|${o.style.fontWeight}|${o.style.fontStyle}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when the object's look or words change (key)
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || typeof IntersectionObserver !== 'function') return;
-    const obj = previewObject(o, preset);
+    const [r = 255, g = 255, b = 255] = (getComputedStyle(canvas).color.match(/[\d.]+/g) ?? []).map(Number);
+    const obj = previewObject(o, preset, w, h, { r, g, b, a: 1 });
     let dead = false;
     const draw: Job = () => {
       if (dead) return;
@@ -335,7 +374,7 @@ export function BendTile({
       const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      const scale = Math.min((w - 8) / Math.max(1, obj.box.w), (h - 8) / Math.max(1, obj.box.h));
+      const scale = 0.1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       ctx.translate((w - obj.box.w * scale) / 2, (h - obj.box.h * scale) / 2);
@@ -436,7 +475,7 @@ export function AllBends({
   return (
     <div className="all-bends" data-look-view="all-bends">
       <button type="button" className="small ghost all-bends-back" onClick={onBack}>
-        ← Back
+        <Icon name="chevronLeft" size={12} /> Back
       </button>
       {none && (
         <button
@@ -453,77 +492,9 @@ export function AllBends({
           None (straight text)
         </button>
       )}
-      {group('Follow path', FOLLOW_PATH)}
-      {group('Warp', WARP_GROUP)}
+      {group('Follow a path', FOLLOW_PATH)}
+      {group('Bend the letters', WARP_GROUP)}
     </div>
-  );
-}
-
-// ---- sliders through the shared slider writer ------------------------------------------------------------------
-
-/**
- * A Text look slider (ed1 EO-1: on the panel's shared writer, `useSliderWriter`): one write per frame through the
- * live lock, a pointer drag one undo step (`gestureKey` of the control's key), keys merging as keys; a value pushed
- * for one object is never written to another (the selection changed within the frame), and the lock engaging drops
- * the pending value, the readout going back to what is stored.
- */
-function Slider({
-  objectId,
-  slideId,
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  unit,
-  disabled,
-  undoKey,
-  onValue,
-}: {
-  objectId: string;
-  slideId: string;
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  unit: string;
-  disabled?: boolean;
-  /** The control's undo key (`lookUndoKey`); a pointer drag writes it as one gesture (`gestureKey`). */
-  undoKey: string;
-  onValue(v: number, key: string): void;
-}) {
-  const w = useSliderWriter(objectId, slideId, undoKey, (v, k) => onValue(v, k ?? undoKey));
-  const [shown, setShown] = useState(value);
-  useEffect(() => setShown(value), [value]);
-  useEffect(() => onLockEngage(() => setShown(value)), [value]);
-  return (
-    <label className="look-slider">
-      <span>{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={Math.max(min, Math.min(max, shown))}
-        disabled={disabled}
-        aria-label={label}
-        onPointerDown={() => w.begin()}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          setShown(v);
-          w.push(v);
-        }}
-        onPointerUp={() => w.end()}
-        onPointerCancel={() => w.end()}
-        onKeyUp={() => w.flush()}
-        onBlur={() => w.end()}
-      />
-      <output>
-        {Math.round(shown * 10) / 10}
-        {unit}
-      </output>
-    </label>
   );
 }
 
@@ -587,7 +558,7 @@ function useBackgroundSamples(m: MediaUnder | undefined, o: TextObject): Rgba[] 
 }
 
 /**
- * ed1 EO-2b cut 4 (`OPTIONS_PANEL_ON`): the Look group's Style row as one "Style ▾" button opening the same eight
+ * ed1 EO-2b cut 4 (`OPTIONS_PANEL_ON`): the Look group's Style row as one "Style" button opening the same eight
  * tiles in a popover (keyboard: the tiles' grid keys; Escape closes and returns to the button). A pick closes it
  * and gives the focus back to the button.
  */
@@ -615,7 +586,7 @@ function StyleGalleryButton(props: {
         disabled={props.disabled}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        Style ▾
+        Style <Icon name="chevronDown" size={12} />
       </button>
       <InsertPopover anchor={anchor} open={open && !props.disabled} onClose={close} label="Style" width={380}>
         <div className="look-style-pop" data-look-style-pop>
@@ -641,12 +612,8 @@ function StyleGalleryButton(props: {
 
 // ---- the Text look section ----------------------------------------------------------------------------------
 
-const DIRS = [
-  { id: 'se', label: '↘', sx: 1, sy: 1 },
-  { id: 'sw', label: '↙', sx: -1, sy: 1 },
-  { id: 'ne', label: '↗', sx: 1, sy: -1 },
-  { id: 'nw', label: '↖', sx: -1, sy: -1 },
-] as const;
+/** The corner radius slider of the box behind the text (px). */
+const BOX_RADIUS = [0, 60] as const;
 
 const LYRIC_REASON = BEND_LYRIC_REASON;
 
@@ -695,40 +662,27 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
   const preset = o.warp?.preset;
 
   const sh = s.shadow;
-  const dist = sh ? Math.hypot(sh.dx, sh.dy) : 0;
-  const shadowWith = (
-    st: TextStyle,
-    patch: { blur?: number; dist?: number; dir?: (typeof DIRS)[number] },
-  ) => {
-    const cur = st.shadow ?? { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } };
-    const d = Math.max(0, Math.min(60, patch.dist ?? Math.hypot(cur.dx, cur.dy)));
-    const ux = patch.dir ? patch.dir.sx : cur.dx;
-    let uy = patch.dir ? patch.dir.sy : cur.dy;
-    if (!ux && !uy) uy = 1;
-    const n = Math.hypot(ux, uy);
-    const r = (v: number) => Math.round(v * 100) / 100;
-    return {
-      ...st,
-      shadow: {
-        ...cur,
-        dx: r((ux / n) * d),
-        dy: r((uy / n) * d),
-        blur: Math.max(0, Math.min(60, patch.blur ?? cur.blur)),
+  const noShadow = sh ? undefined : 'Drag Softness or Distance to give the text a shadow';
+  const noBox = s.fill ? undefined : 'Pick a box color to put a box behind the text';
+  const setShadow = (fn: (cur: Shadow) => Shadow, k?: string) =>
+    style((st) => ({ ...st, shadow: fn(st.shadow ?? CARD_SHADOW) }), ['shadow'], k);
+  const drop = (f: 'shadow' | 'fill') =>
+    style(
+      (st) => {
+        const { [f]: _, ...rest } = st;
+        return rest as TextStyle;
       },
-    };
-  };
+      [f],
+    );
 
-  // Shown only while a glow is on, so it never turns the glow off (None does): at 0 the slider would vanish under
-  // the pointer or the keyboard focus.
-  const glowSize = (
-    <Slider
-      objectId={o.id}
+  /** The glow's size from `min` px: 0 is no glow. */
+  const glowSize = (min: number) => (
+    <LookSlider
+      id={o.id}
       slideId={slideId}
       label="Size"
       value={s.glow?.radius ?? 0}
-      min={1}
-      max={80}
-      unit=" px"
+      range={[min, RANGES.glowSize[1]]}
       disabled={readOnly}
       undoKey={key('glowSize')}
       onValue={(v, k) =>
@@ -747,12 +701,169 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
     />
   );
 
+  const groups = (
+    <>
+      <div className="look-option-group">
+        <span className="small bold">Outline</span>
+        <LookSlider
+          id={o.id}
+          slideId={slideId}
+          label="Width"
+          value={s.outline?.width ?? 0}
+          range={[OUTLINE_WIDTH.min, OUTLINE_WIDTH.max]}
+          step={OUTLINE_WIDTH.step}
+          disabled={readOnly}
+          undoKey={key('outline')}
+          onValue={(v, k) =>
+            style(
+              (st) => {
+                if (v <= 0) {
+                  const { outline: _, ...rest } = st;
+                  return rest as TextStyle;
+                }
+                return {
+                  ...st,
+                  outline: { color: CARD_OUTLINE.color, ...st.outline, width: v },
+                };
+              },
+              ['outline'],
+              k,
+            )
+          }
+        />
+        <ColorPill
+          value={(s.outline ?? CARD_OUTLINE).color}
+          swatches={swatches}
+          disabled={readOnly}
+          ariaLabel="Outline color"
+          swatchOnly={options.panel}
+          onChange={(color) =>
+            style(
+              (st) => ({ ...st, outline: { ...(st.outline ?? CARD_OUTLINE), color } }),
+              ['outline'],
+              key('outlineColour'),
+            )
+          }
+        />
+      </div>
+      <div className="look-option-group">
+        <span className="small bold">Shadow</span>
+        {options.shadowAngle ? (
+          <ShadowAngleControls
+            id={o.id}
+            slideId={slideId}
+            shadow={sh}
+            base={() => CARD_SHADOW}
+            disabled={readOnly}
+            undoKey={(c) =>
+              c === 'softness'
+                ? key('shadowBlur')
+                : c === 'distance'
+                  ? key('shadowDistance')
+                  : c === 'colour'
+                    ? key('shadowColour')
+                    : `style:${o.id}:shadowAngle`
+            }
+            write={(v, k) => style((st) => ({ ...st, shadow: v }), ['shadow'], k)}
+            swatches={swatches}
+            chips={!options.panel}
+            swatchOnly={options.panel}
+          />
+        ) : (
+          <>
+            <LookSlider
+              id={o.id}
+              slideId={slideId}
+              label="Softness"
+              value={sh?.blur ?? 0}
+              range={RANGES.shadowSoftness}
+              disabled={readOnly}
+              undoKey={key('shadowBlur')}
+              onValue={(v, k) => setShadow((cur) => withShadowSoftness(cur, v), k)}
+            />
+            <LookSlider
+              id={o.id}
+              slideId={slideId}
+              label="Distance"
+              value={sh ? shadowDistance(sh) : 0}
+              range={RANGES.shadowDistance}
+              disabled={readOnly}
+              undoKey={key('shadowDistance')}
+              onValue={(v, k) => setShadow((cur) => withShadowDistance(cur, v), k)}
+            />
+            <ShadowDirections
+              shadow={sh}
+              disabled={readOnly}
+              onPick={(d) =>
+                // A shadow right behind the text has no direction until it falls some way.
+                setShadow((cur) => withShadowDirection(withShadowDistance(cur, shadowDistance(cur) || 6), d))
+              }
+            >
+              <ColorPill
+                value={(sh ?? CARD_SHADOW).color}
+                swatches={swatches}
+                disabled={readOnly}
+                ariaLabel="Shadow color"
+                onChange={(color) => setShadow((cur) => ({ ...cur, color }), key('shadowColour'))}
+              />
+            </ShadowDirections>
+          </>
+        )}
+        <button
+          type="button"
+          className="small ghost"
+          disabled={readOnly || !sh}
+          title={noShadow}
+          onClick={() => drop('shadow')}
+        >
+          Remove shadow
+        </button>
+      </div>
+      <div className="look-option-group">
+        <span className="small bold">Box</span>
+        <ColorPill
+          value={(s.fill ?? CARD_BOX).color}
+          swatches={swatches}
+          disabled={readOnly}
+          ariaLabel="Box color"
+          swatchOnly={options.panel}
+          onChange={(color) =>
+            style((st) => ({ ...st, fill: { ...(st.fill ?? CARD_BOX), color } }), ['fill'], key('boxColour'))
+          }
+        />
+        <LookSlider
+          id={o.id}
+          slideId={slideId}
+          label="Corner radius"
+          value={s.fill?.radius ?? 0}
+          range={BOX_RADIUS}
+          disabled={readOnly || !s.fill}
+          title={noBox}
+          undoKey={key('boxCorners')}
+          onValue={(v, k) =>
+            style((st) => (st.fill ? { ...st, fill: { ...st.fill, radius: v } } : st), ['fill'], k)
+          }
+        />
+        <button
+          type="button"
+          className="small ghost"
+          disabled={readOnly || !s.fill}
+          title={noBox}
+          onClick={() => drop('fill')}
+        >
+          Remove box
+        </button>
+      </div>
+    </>
+  );
+
   return (
     <div className="text-look col" data-text-look>
-      <span className="small bold look-heading">Text look</span>
+      {/* In the options panel the group this is in says it already. */}
+      {!options.panel && <h4>Text look</h4>}
 
       <div className="look-row" data-look-row="style">
-        {/* ed1 EO-2b cut 4: in the options panel one "Style ▾" button opens the same eight tiles. */}
+        {/* ed1 EO-2b cut 4: in the options panel one "Style" button opens the same eight tiles. */}
         {options.panel ? (
           <StyleGalleryButton
             current={s}
@@ -834,12 +945,12 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             )
           }
         />
-        {s.glow && (
+        <span title={s.glow ? undefined : 'Choose a glow first, then its color'}>
           <ColorPill
-            value={s.glow.color}
+            value={(s.glow ?? glowFor(s, GLOW_SIZES.medium)).color}
             swatches={swatches}
-            disabled={readOnly}
-            ariaLabel="Glow colour"
+            disabled={readOnly || !s.glow}
+            ariaLabel="Glow color"
             swatchOnly={options.panel}
             onChange={(color) =>
               style(
@@ -849,9 +960,10 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               )
             }
           />
-        )}
-        {/* ed1 EO-2b cut 1: in the options panel Glow's Size shows under its row, only while a glow is on. */}
-        {options.panel && s.glow && glowSize}
+        </span>
+        {/* ed1 EO-2b cut 1: in the options panel under its row, only while a glow is on. From 1 px: None turns it off;
+            at 0 the slider would go from under the pointer. */}
+        {options.panel && s.glow && glowSize(1)}
       </div>
 
       {drawn && (
@@ -874,14 +986,15 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               disabled={bendOff}
               onClick={() => requestAllBends(o.id)}
             >
-              {`Bend: ${preset ? bendName(preset) : 'None'} ▾`}
+              {`Bend: ${preset ? bendName(preset) : 'None'} `}
+              <Icon name="chevronDown" size={12} />
             </button>
           ) : (
             <>
               <PresetTiles<string>
                 label="Bend"
                 tiles={COMMON_BENDS.map((p) => ({ id: p, label: bendName(p), value: p }))}
-                current={preset && COMMON_BENDS.includes(preset) ? preset : undefined}
+                current={preset}
                 disabled={bendOff}
                 onPick={(p) => bend(p)}
                 onPreview={(p) => preview(p ? withWarp(o, p) : undefined)}
@@ -899,17 +1012,23 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
           {isLyric && <div className="look-note small">{LYRIC_REASON}</div>}
           {preset && !isLyric && (
             <div className="look-adjust col">
-              <span className="small muted">{bendName(preset)}</span>
+              {!options.panel && (
+                <span
+                  className="small muted"
+                  title={editing ? 'The bend shows when you finish typing' : undefined}
+                >
+                  {bendName(preset)}
+                </span>
+              )}
               {warpAdjSpecs(preset).map((spec) => (
-                <Slider
-                  objectId={o.id}
-                  slideId={slideId}
+                <LookSlider
                   key={`${preset}:${spec.name}`}
+                  id={o.id}
+                  slideId={slideId}
                   label={warpAdjLabel(preset, spec.name)}
                   value={displayValue(spec, adjOf(o.warp!, spec.name))}
-                  min={displayValue(spec, spec.min)}
-                  max={displayValue(spec, spec.max)}
-                  unit={spec.unit === 'angle' ? '°' : '%'}
+                  range={[displayValue(spec, spec.min), displayValue(spec, spec.max)]}
+                  shown={(v) => `${Math.round(v * 10) / 10}${spec.unit === 'angle' ? '°' : '%'}`}
                   disabled={readOnly}
                   undoKey={key('bendAdjust')}
                   onValue={(d, k) =>
@@ -943,7 +1062,6 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               {isHeavyBend(preset) && (
                 <div className="look-note small">Bent text is harder to read: use it for titles.</div>
               )}
-              {editing && <div className="look-note small">The bend shows when you finish typing</div>}
             </div>
           )}
         </div>
@@ -951,338 +1069,34 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
 
       {!verdict.ok && (
         <div className="contrast-hint small" role="status">
-          <span>Hard to read here: add an outline or box.</span>
+          <span>Hard to read here: add an outline or a box.</span>
           <button
             type="button"
             className="small"
             data-contrast-fix
+            title="Add an outline and a soft shadow"
             disabled={readOnly}
-            onClick={() => style((st) => applyLook(st, 'both'), LOOK_FIELDS)}
+            onClick={() =>
+              style((st) => ({ ...st, outline: CARD_OUTLINE, shadow: CARD_SHADOW }), ['outline', 'shadow'])
+            }
           >
             Fix
           </button>
         </div>
       )}
 
-      {/* ed1 EO-2b: with OPTIONS_PANEL_ON the options sit under the rows, no Options disclosure. */}
+      {/* ed1 EO-2b: in the options panel the options are under the rows; elsewhere behind Options. */}
       {options.panel ? (
         <div className="look-options look-options-inline" data-look-options>
-          <div className="look-option-group">
-            <span className="small bold">Outline</span>
-            <Slider
-              objectId={o.id}
-              slideId={slideId}
-              label="Width"
-              value={s.outline?.width ?? 0}
-              min={0}
-              max={16}
-              step={0.5}
-              unit=" px"
-              disabled={readOnly}
-              undoKey={key('outline')}
-              onValue={(v, k) =>
-                style(
-                  (st) => {
-                    if (v <= 0) {
-                      const { outline: _, ...rest } = st;
-                      return rest as TextStyle;
-                    }
-                    return {
-                      ...st,
-                      outline: { color: { r: 0, g: 0, b: 0, a: 1 }, ...st.outline, width: v },
-                    };
-                  },
-                  ['outline'],
-                  k,
-                )
-              }
-            />
-            {s.outline && (
-              <ColorPill
-                value={s.outline.color}
-                swatches={swatches}
-                disabled={readOnly}
-                ariaLabel="Outline colour"
-                swatchOnly
-                onChange={(color) =>
-                  style(
-                    (st) => (st.outline ? { ...st, outline: { ...st.outline, color } } : st),
-                    ['outline'],
-                    key('outlineColour'),
-                  )
-                }
-              />
-            )}
-          </div>
-          <div className="look-option-group">
-            <span className="small bold">Shadow</span>
-            {options.shadowAngle && (
-              <ShadowAngleControls
-                id={o.id}
-                slideId={slideId}
-                shadow={sh}
-                base={() => shadowWith(s, {}).shadow}
-                disabled={readOnly}
-                undoKey={(c) =>
-                  c === 'softness'
-                    ? key('shadowBlur')
-                    : c === 'distance'
-                      ? key('shadowDistance')
-                      : `style:${o.id}:shadow${c === 'angle' ? 'Angle' : 'Colour'}`
-                }
-                write={(v, k) => style((st) => ({ ...st, shadow: v }), ['shadow'], k)}
-                swatches={swatches}
-                chips={false}
-                swatchOnly
-              />
-            )}
-            {!options.shadowAngle && (
-              <>
-                <Slider
-                  objectId={o.id}
-                  slideId={slideId}
-                  label="Softness"
-                  value={sh?.blur ?? 0}
-                  min={0}
-                  max={60}
-                  unit=" px"
-                  disabled={readOnly}
-                  undoKey={key('shadowBlur')}
-                  onValue={(v, k) => style((st) => shadowWith(st, { blur: v }), ['shadow'], k)}
-                />
-                <Slider
-                  objectId={o.id}
-                  slideId={slideId}
-                  label="Distance"
-                  value={Math.round(dist * 10) / 10}
-                  min={0}
-                  max={60}
-                  unit=" px"
-                  disabled={readOnly}
-                  undoKey={key('shadowDistance')}
-                  onValue={(v, k) => style((st) => shadowWith(st, { dist: v }), ['shadow'], k)}
-                />
-                <div className="row look-dirs" role="group" aria-label="Shadow direction">
-                  {DIRS.map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      className={`small look-dir${sh && Math.sign(sh.dx) === d.sx && Math.sign(sh.dy) === d.sy ? ' on' : ''}`}
-                      aria-label={`Shadow ${d.id}`}
-                      disabled={readOnly}
-                      onClick={() => style((st) => shadowWith(st, { dir: d, dist: dist || 6 }), ['shadow'])}
-                    >
-                      {d.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-          <div className="look-option-group">
-            <span className="small bold">Box</span>
-            <ColorPill
-              value={s.fill?.color ?? { r: 0, g: 0, b: 0, a: 0.55 }}
-              swatches={swatches}
-              disabled={readOnly}
-              ariaLabel="Box colour"
-              swatchOnly
-              onChange={(color) =>
-                style(
-                  (st) => ({ ...st, fill: { color, radius: st.fill?.radius ?? 12 } }),
-                  ['fill'],
-                  key('boxColour'),
-                )
-              }
-            />
-            {s.fill && (
-              <Slider
-                objectId={o.id}
-                slideId={slideId}
-                label="Corners"
-                value={s.fill?.radius ?? 0}
-                min={0}
-                max={60}
-                unit=" px"
-                disabled={readOnly}
-                undoKey={key('boxCorners')}
-                onValue={(v, k) =>
-                  style((st) => (st.fill ? { ...st, fill: { ...st.fill, radius: v } } : st), ['fill'], k)
-                }
-              />
-            )}
-          </div>
+          {groups}
         </div>
       ) : (
         <details className="preset-options look-options">
           <summary>Options</summary>
-          <div className="look-option-group">
-            <span className="small bold">Outline</span>
-            <Slider
-              objectId={o.id}
-              slideId={slideId}
-              label="Width"
-              value={s.outline?.width ?? 0}
-              min={0}
-              max={16}
-              step={0.5}
-              unit=" px"
-              disabled={readOnly}
-              undoKey={key('outline')}
-              onValue={(v, k) =>
-                style(
-                  (st) => {
-                    if (v <= 0) {
-                      const { outline: _, ...rest } = st;
-                      return rest as TextStyle;
-                    }
-                    return {
-                      ...st,
-                      outline: { color: { r: 0, g: 0, b: 0, a: 1 }, ...st.outline, width: v },
-                    };
-                  },
-                  ['outline'],
-                  k,
-                )
-              }
-            />
-            {s.outline && (
-              <ColorPill
-                value={s.outline.color}
-                swatches={swatches}
-                disabled={readOnly}
-                ariaLabel="Outline colour"
-                onChange={(color) =>
-                  style(
-                    (st) => (st.outline ? { ...st, outline: { ...st.outline, color } } : st),
-                    ['outline'],
-                    key('outlineColour'),
-                  )
-                }
-              />
-            )}
-          </div>
-          <div className="look-option-group">
-            <span className="small bold">Shadow</span>
-            {options.shadowAngle && (
-              <ShadowAngleControls
-                id={o.id}
-                slideId={slideId}
-                shadow={sh}
-                base={() => shadowWith(s, {}).shadow}
-                disabled={readOnly}
-                undoKey={(c) =>
-                  c === 'softness'
-                    ? key('shadowBlur')
-                    : c === 'distance'
-                      ? key('shadowDistance')
-                      : `style:${o.id}:shadow${c === 'angle' ? 'Angle' : 'Colour'}`
-                }
-                write={(v, k) => style((st) => ({ ...st, shadow: v }), ['shadow'], k)}
-                swatches={swatches}
-              />
-            )}
-            {!options.shadowAngle && (
-              <>
-                <Slider
-                  objectId={o.id}
-                  slideId={slideId}
-                  label="Softness"
-                  value={sh?.blur ?? 0}
-                  min={0}
-                  max={60}
-                  unit=" px"
-                  disabled={readOnly}
-                  undoKey={key('shadowBlur')}
-                  onValue={(v, k) => style((st) => shadowWith(st, { blur: v }), ['shadow'], k)}
-                />
-                <Slider
-                  objectId={o.id}
-                  slideId={slideId}
-                  label="Distance"
-                  value={Math.round(dist * 10) / 10}
-                  min={0}
-                  max={60}
-                  unit=" px"
-                  disabled={readOnly}
-                  undoKey={key('shadowDistance')}
-                  onValue={(v, k) => style((st) => shadowWith(st, { dist: v }), ['shadow'], k)}
-                />
-                <div className="row look-dirs" role="group" aria-label="Shadow direction">
-                  {DIRS.map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      className={`small look-dir${sh && Math.sign(sh.dx) === d.sx && Math.sign(sh.dy) === d.sy ? ' on' : ''}`}
-                      aria-label={`Shadow ${d.id}`}
-                      disabled={readOnly}
-                      onClick={() => style((st) => shadowWith(st, { dir: d, dist: dist || 6 }), ['shadow'])}
-                    >
-                      {d.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-          <div className="look-option-group">
-            <span className="small bold">Box</span>
-            <ColorPill
-              value={s.fill?.color ?? { r: 0, g: 0, b: 0, a: 0.55 }}
-              swatches={swatches}
-              disabled={readOnly}
-              ariaLabel="Box colour"
-              onChange={(color) =>
-                style(
-                  (st) => ({ ...st, fill: { color, radius: st.fill?.radius ?? 12 } }),
-                  ['fill'],
-                  key('boxColour'),
-                )
-              }
-            />
-            {s.fill && (
-              <Slider
-                objectId={o.id}
-                slideId={slideId}
-                label="Corners"
-                value={s.fill?.radius ?? 0}
-                min={0}
-                max={60}
-                unit=" px"
-                disabled={readOnly}
-                undoKey={key('boxCorners')}
-                onValue={(v, k) =>
-                  style((st) => (st.fill ? { ...st, fill: { ...st.fill, radius: v } } : st), ['fill'], k)
-                }
-              />
-            )}
-          </div>
+          {groups}
           <div className="look-option-group">
             <span className="small bold">Glow</span>
-            <Slider
-              objectId={o.id}
-              slideId={slideId}
-              label="Size"
-              value={s.glow?.radius ?? 0}
-              min={0}
-              max={80}
-              unit=" px"
-              disabled={readOnly}
-              undoKey={key('glowSize')}
-              onValue={(v, k) =>
-                style(
-                  (st) => {
-                    if (v <= 0) {
-                      const { glow: _, ...rest } = st;
-                      return rest as TextStyle;
-                    }
-                    return { ...st, glow: st.glow ? { ...st.glow, radius: v } : glowFor(st, v) };
-                  },
-                  ['glow'],
-                  k,
-                )
-              }
-            />
+            {glowSize(0)}
           </div>
         </details>
       )}

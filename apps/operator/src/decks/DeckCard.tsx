@@ -1,13 +1,12 @@
 import { dressedSlide, type Media, type Presentation } from '@ordo/domain';
 import type { ItemAccess } from '@ordo/protocol';
 import { memo } from 'react';
-import { confirmDialog } from '../components/Confirm.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { useVisible } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
-import { useIsPresentationDirty } from '../state/unsaved.ts';
-import { copyDeck, deleteDeck, patchDeck } from './actions.ts';
+import { useUnsaved } from '../state/unsaved.ts';
+import { copyDeck, patchDeck, removeDeck, restoreDeck } from './actions.ts';
 import { ago, coverSlide, deckActs, type DeckAct, type Mark, marksOf, slideCount } from './deckList.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
@@ -45,7 +44,9 @@ export const DeckCard = memo(function DeckCard(props: {
     visible,
   );
   const n = slideCount(p);
-  const unsaved = useIsPresentationDirty(p.id);
+  // Archived, on a hub without accounts: its two buttons in place of the menu.
+  const away = p.archived && !access;
+  const unsaved = useUnsaved((u) => !!u.items[`pres:${p.id}`]);
   return (
     <div className="deck-card" ref={ref} data-deck={p.id}>
       <a
@@ -71,7 +72,24 @@ export const DeckCard = memo(function DeckCard(props: {
           </div>
           {access && <DeckAbout access={access} where={props.where} folder={props.folder} />}
         </div>
-        {!phone && (
+        {away && (
+          <>
+            <button type="button" aria-label={`Restore ${p.title}`} onClick={() => void restoreDeck(p)}>
+              Restore
+            </button>
+            <button
+              type="button"
+              className="gs-round"
+              aria-label={`Delete ${p.title}`}
+              title="Delete"
+              disabled={locked}
+              onClick={() => void removeDeck(p.id)}
+            >
+              <Icon name="trash" size={16} />
+            </button>
+          </>
+        )}
+        {!phone && !away && (
           <>
             <button
               type="button"
@@ -151,33 +169,12 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean):
     move: () => [
       { label: 'Move…', disabled: locked, onSelect: () => ask({ do: 'move', what: 'deck', id: p.id }) },
     ],
-    archive: () => [
-      {
-        label: 'Archive…',
-        danger: true,
-        disabled: locked,
-        onSelect: () =>
-          void confirmDialog(
-            'Archive this deck?',
-            `“${p.title}” leaves everyone's lists${access.booth ? ', and Booth' : ''}. Nothing is deleted: you can bring it back from Archive, at the end of the list on the left.`,
-            'Archive',
-          ).then((ok) => void (ok && patchDeck(p, { archived: true }))),
-      },
+    remove: () => [
+      { label: 'Remove…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
     ],
-    restore: () => [{ label: 'Bring back', onSelect: () => void patchDeck(p, { archived: false }) }],
+    restore: () => [{ label: 'Restore', onSelect: () => void restoreDeck(p) }],
     delete: () => [
-      {
-        label: 'Delete for good…',
-        danger: true,
-        disabled: locked,
-        onSelect: () =>
-          void confirmDialog(
-            'Delete this deck for good?',
-            `“${p.title}” is deleted for everyone who has it. It cannot be brought back.`,
-            'Delete for good',
-            true,
-          ).then((ok) => void (ok && deleteDeck(p))),
-      },
+      { label: 'Delete…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
     ],
   };
   return deckActs(access, p.archived).flatMap((a) => one[a]());

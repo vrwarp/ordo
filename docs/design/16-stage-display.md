@@ -60,8 +60,8 @@ of `defaultNotes`); the Text rules hold for every notes box:
 - While a video or image item of the playlist is on the media layer it is the current cue: the centre shows no
   lyric (the reducer clears the slide layer with the item's GO, design/11) and "Next" is what follows the item,
   never "Next: <the video>" while it plays.
-- The look editor's 'Stage screen' card turns them on and sets their box and text (design/15 "Settings"); the
-  Outputs page's stage card picks the preset and the notes size.
+- 'Speaker notes' turns them on, on Settings → Screens and → Looks, where 'Layout' picks the preset and 'Notes
+  size' the size; Looks also gives them a box and text of their own (design/15 "Settings").
 - **The same look on an output.** An Audience window given a stage look draws its slides with the renderer's
   stage preview (`text2d.ts` `stagePreview`, the same regions): with the split or prompter preset its current
   and next cards move to the preset's places, and `sprite.ts` `slideReach` and `plan.ts` `slideVisible` read
@@ -69,20 +69,21 @@ of `defaultNotes`); the Text rules hold for every notes box:
   (`clampSlide` keeps none), so an output never draws notes; the look editor's preview and the thumbnails,
   which draw a slide with its notes, show them in the preset's notes box.
 
-**Pulpit Lectern** (PR #28; `/stage?view=lectern`, `LecternView.tsx`). The Outputs page's 'Copy Lectern URL' and
-'Open Pulpit Lectern' give the stage output's own URL and token with `view=lectern`: a tablet or laptop at the
-pulpit shows the live slide's notes (Follow Live, or a peek at the previous and next slides), the whole
-manuscript, three themes and a font zoom, and changes nothing on the hub. It is the stage app on the stage
-output's link, so it follows every GO and Go live as the Stage Display does; its `hello` says
-`view: 'lectern'` (design/13), and the hub then keeps it apart from the output's own window: a lectern never
-replaces the Stage Display window and a newer display never replaces a lectern (`bye 'superseded'` goes only
-from display to display), any number of lecterns follow one output, the output's health is the display's
-(a lectern's health message is not stored) and the output shows as connected only while a display window is
-(`ws.ts` `healthTable`). A token rotation or a deleted output closes lecterns too. A window keeps the view it
-was opened with: the in-page switch between the Stage Display and the lectern changes what it draws, not which
+**Lectern** (PR #28; `/stage?view=lectern`, `LecternView.tsx`). 'Copy lectern link' and 'Open lectern' in
+Settings → Screens give the stage output's own URL and token with `view=lectern`: a tablet or laptop at the
+pulpit shows the live slide's notes ('Follow live', or a peek at the slides before and after), all notes of the
+item, three sets of colors and a text size, and changes nothing on the hub. Its slides are matched by cue index,
+so a section that comes back is listed again and only the live one is marked; while the words are blanked it says
+'Audience blank'. It is the stage app on the stage output's link, so it follows every GO and Go live as the stage
+screen does; its `hello` says `view: 'lectern'` (design/13), and the hub then keeps it apart from the output's own
+window: a lectern never replaces the stage screen's window and a newer stage screen never replaces a lectern
+(`bye 'superseded'` goes only from stage screen to stage screen), any number of lecterns follow one output, the
+output's health is the stage screen's (a lectern's health message is not stored) and the output shows as
+connected only while a stage screen's window is (`ws.ts` `healthTable`). A token rotation or a deleted output closes lecterns too. A window keeps the view it
+was opened with: the in-page switch between the stage screen and the lectern changes what it draws, not which
 window of the output it is. The switch rewrites the URL's `view`, so a reload, the upgrade's reload too, makes
 the window what it last showed: a stage screen left on the lectern comes back as a lectern, and the operator
-then shows the stage output as not connected until a Stage Display window opens.
+then shows the stage output as not connected until a stage screen's window opens.
 
 ## Behaviour
 
@@ -91,7 +92,10 @@ then shows the stage output as not connected until a Stage Display window opens.
   scheduled time; a one-frame error is acceptable on the stage screen.
 - Reports `health` with `presented` and `missed` derived from rAF, so the operator sees
   the stage screen as a dot too.
-- Holds a Wake Lock, hides the cursor, fullscreen on its assigned screen.
+- Holds a Wake Lock, hides the cursor, full screen on its assigned display: at the launch, else at the first click
+  or key. Who leaves full screen after that stays out until the 'Enter full screen' button is pressed (there for a
+  few seconds, and again when the pointer moves; `packages/client/src/fullscreen.ts`, shared with the output app).
+  The lectern is never forced: it has its own 'Full screen' button.
 - Works over the fallback bus like an output.
 
 ## Threads (design/25, phase E)
@@ -150,7 +154,7 @@ relay), acceptPorts, Supervisor                 invariant checks, health and the
   own 1 s timer: the phase difference of two timers, 43 to 318 ms on a healthy stage.)
 - **Superseded / new version**: a `bye` from the hub is handled in the worker; `version` asks the host to
   reload, `superseded` stops the worker and the host closes the window. Only a newer Stage Display window
-  supersedes one; a Pulpit Lectern on the same link does not (above).
+  supersedes one; a lectern on the same link does not (above).
 - **Diagnostics and tests**: `ordoStage.telemetry()` / `ordoStage.view()` in the console. With `?test=1`,
   `window.__ordo` exposes `telemetry()`, `view()` and `chaos` (`killWorker('link')`, `inject('delta' |
   'state', msg)`, `badState()`); `e2e/chaos-stage.spec.ts` kills the worker (hub and fallback bus) and

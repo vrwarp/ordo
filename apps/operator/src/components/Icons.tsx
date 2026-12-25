@@ -19,8 +19,6 @@ export type IconName =
   | 'plus'
   | 'minus'
   | 'textBox'
-  | 'shapes'
-  | 'line'
   | 'moreHorizontal'
   | 'grip'
   | 'sliders'
@@ -41,6 +39,7 @@ export type IconName =
   | 'import'
   | 'play'
   | 'pause'
+  | 'stop'
   | 'restart'
   | 'bgLayer'
   | 'slideLayer'
@@ -92,7 +91,14 @@ export type IconName =
   | 'zap'
   | 'fileText'
   | 'lock'
-  | 'users';
+  | 'users'
+  | 'eraser'
+  | 'highlighter'
+  | 'merge'
+  | 'split'
+  | 'shapes'
+  | 'line'
+  | 'chart';
 
 const PATHS: Record<IconName, string> = {
   playlists: 'M4 5h12M4 9.5h8M4 14h6M13.5 10v5.5M11 12.75h5',
@@ -112,8 +118,6 @@ const PATHS: Record<IconName, string> = {
   plus: 'M10 4.5v11M4.5 10h11',
   minus: 'M4.5 10h11',
   textBox: 'M3.5 3.5h13v13h-13zM7 7.5h6M10 7.5V13',
-  shapes: 'M4 8h8v8H4zM8 8V4.5h8v8h-4',
-  line: 'M4.5 15.5l11-11',
   moreHorizontal: 'M5 10h.01M10 10h.01M15 10h.01',
   grip: 'M7.5 5.5h.01M7.5 10h.01M7.5 14.5h.01M12.5 5.5h.01M12.5 10h.01M12.5 14.5h.01',
   sliders: 'M4 6h12M4 10h12M4 14h12M7 4.5v3M13 8.5v3M9 12.5v3',
@@ -135,6 +139,7 @@ const PATHS: Record<IconName, string> = {
   import: 'M10 4.5v9M6.5 10 10 13.5 13.5 10M4 14.5v1.5h12v-1.5',
   play: 'M6.5 5v10l8.5-5z',
   pause: 'M6.5 5v10M13.5 5v10',
+  stop: 'M6 6h8v8H6z',
   restart: 'M5.5 10a4.5 4.5 0 1 1 1.3 3.2M4 6.5v3.5h3.5',
   bgLayer: 'M3.5 5h13v10h-13zM6.5 8.5h.01M4 13.5l3.5-3.5 2.5 2.5 2-2 4 3',
   slideLayer: 'M3.5 5h13v10h-13zM6.5 8.5h7M6.5 11.5h5',
@@ -190,6 +195,13 @@ const PATHS: Record<IconName, string> = {
   lock: 'M5 9h10v7.5H5zM7 9V6.8a3 3 0 0 1 6 0V9M10 12v1.5',
   users:
     'M7.5 9.5a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM2.8 15.8a4.7 4.7 0 0 1 9.4 0M12.8 4.6a2.6 2.6 0 0 1 0 4.6M14 11.6a4.7 4.7 0 0 1 3.2 4.2',
+  eraser: 'M8 16h8.5M7.5 16 3.8 12.3 11.5 4.6l4.9 4.9L10 16zM7.4 8.7l4.9 4.9',
+  highlighter: 'M12.8 3.6l3.6 3.6-6.7 6.7-3.6-3.6zM6.1 10.3 4.4 15.6l5.3-1.7',
+  merge: 'M3.5 4.5h13v11h-13zM5.5 10h3.2M7.4 8.6 8.8 10l-1.4 1.4M14.5 10h-3.2M12.6 8.6 11.2 10l1.4 1.4',
+  split: 'M3.5 4.5h13v11h-13zM10 4.5v11',
+  shapes: 'M3.5 10.5h7v6h-7zM13 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM6.5 3.5l3 4.5h-6z',
+  line: 'M4 16 16 4',
+  chart: 'M3.5 3.5v13h13M7 13.5V10M10.5 13.5V6M14 13.5V8.5',
 };
 
 export function Icon({
@@ -233,5 +245,6 @@ export function playlistItemIconName(
   }
   if (kind === 'media') return 'video';
   if (kind === 'timer') return 'timer';
+  if (kind === 'header') return 'list';
   return 'action';
 }

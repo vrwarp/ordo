@@ -104,7 +104,7 @@ test('(c) the first open of the settings shows no Loading…', async ({ page }) 
   await page.evaluate(() => {
     location.hash = '#/setup';
   });
-  await expect(page.getByRole('heading', { name: 'Outputs & Screen Access' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Screens', exact: true })).toBeVisible();
   await page.waitForTimeout(200);
   expect(await loadingSeen(page)).toEqual([]);
 });
@@ -252,7 +252,9 @@ test('(h) offline from the precache: a reload opens the Media tab and New song w
     if (SPLIT_PAGES.some((s) => chunkOf(s) === path)) chunks.set(path, r.fromServiceWorker());
   });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Launch outputs' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.getByRole('link', { name: 'Library' }).click();
   await page.locator('.lib-subbar a', { hasText: 'Media' }).click();
   await expect(page.getByPlaceholder('Search media…')).toBeVisible();
@@ -269,9 +271,9 @@ test('(h) offline from the precache: a reload opens the Media tab and New song w
 /**
  * A chunk that fails to load on the venue PC (review of P0): the live view waited on every regular page, so one
  * failed Import tab fetch showed "Part of ordo could not be loaded" instead of the live view, and in Chromium its
- * Retry could never succeed (a failed dynamic import stays failed for the document in Chromium 153, the suite's pinned
+ * Try again could never succeed (a failed dynamic import stays failed for the document in Chromium 153, the suite's pinned
  * browser; WebKit, and Chromium 158, fetch again: refetchesFailedImport). Now a
- * page the live view does not need fails on its own page only, and the gate's Retry reloads the page when
+ * page the live view does not need fails on its own page only, and the gate's Try again reloads the page when
  * importing again cannot work. Service workers are blocked, as on a first visit (the worker would serve the
  * chunk from its cache).
  */
@@ -318,8 +320,8 @@ test.describe('a chunk that fails once', () => {
 
   /**
    * Whether this browser fetches a dynamic import again after it failed once in the same document: Chromium 153 (the
-   * suite's pinned browser, CI's) keeps the failure, so the gate's Retry must reload; Chromium 158 (a container's own
-   * build) and WebKit fetch again, so Retry's import itself succeeds and no reload is needed. Measured on a page of
+   * suite's pinned browser, CI's) keeps the failure, so the gate's Try again must reload; Chromium 158 (a container's own
+   * build) and WebKit fetch again, so its import itself succeeds and no reload is needed. Measured on a page of
    * its own (a routed origin, a module that fails once), in the browser the test runs in.
    */
   async function refetchesFailedImport(browser: Browser): Promise<boolean> {
@@ -352,7 +354,7 @@ test.describe('a chunk that fails once', () => {
     }
   }
 
-  test('(g) the live view’s chunk fails: the error card, and Retry brings up the live view', async ({
+  test('(g) the live view’s chunk fails: the error card, and Try again brings up the live view', async ({
     page,
     browser,
   }) => {
@@ -366,12 +368,14 @@ test.describe('a chunk that fails once', () => {
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
     await expect(page.locator('[data-gate-error]')).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Retry' }).click();
-    // Before: Retry imported again, Chromium answered from its failed import, and the card stayed (3 tries).
-    await expect(page.getByRole('button', { name: 'Launch outputs' })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Try again' }).click();
+    // Before: it imported again, Chromium answered from its failed import, and the card stayed (3 tries).
+    await expect(page.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
     expect(live.fetches()).toBe(2);
     // A browser that keeps the failed import (Chromium 153): by a reload; the Shell had not mounted, so no output
-    // window or service was there to lose. A browser that fetches again: Retry's own import, and no reload.
+    // window or service was there to lose. A browser that fetches again: its own import, and no reload.
     expect(loads).toBe(refetches ? 1 : 2);
   });
 

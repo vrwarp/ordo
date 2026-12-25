@@ -31,7 +31,6 @@ import {
   BAKE_PAUSED_MAX_MS,
   BAKE_READY_SIZES,
   BAKE_SEND_SIZES,
-  BAKE_UPLOAD_ORDER,
   BAKE_RESUME_MS,
   BAKE_SETTLE_MS,
   BAKE_START_DELAY_MS,
@@ -1273,11 +1272,11 @@ describe('failures: which are posted and which are retried (B24-B26)', () => {
     expect(/BAKE_DEADLINE_MS = ([\d_]+)/.exec(renderer)?.[1]?.replaceAll('_', '')).toBe(
       String(BAKE_JOB_DEADLINE_MS),
     );
-    expect(/BAKE_UPLOAD_ORDER = \[([^\]]+)\]/.exec(renderer)?.[1]?.replaceAll(' ', '')).toBe('1920,3840,640');
+    const made = /BAKE_UPLOAD_ORDER = \[([^\]]+)\]/.exec(renderer)![1]!.split(',').map(Number);
     // what this release sends (4K uploads a): the picture a screen draws, then the preview; a key is ready with its 1920
     expect([...BAKE_SEND_SIZES]).toEqual([1920, 640]);
     expect([...BAKE_READY_SIZES]).toEqual([1920]);
-    expect(BAKE_SEND_SIZES.every((x) => BAKE_UPLOAD_ORDER.includes(x))).toBe(true);
+    expect(BAKE_SEND_SIZES.every((x) => made.includes(x))).toBe(true);
     // a ready size never sent would leave every key queued and baked again each sweep, forever
     expect(BAKE_READY_SIZES.every((x) => BAKE_SEND_SIZES.includes(x))).toBe(true);
     const hub = readFileSync(new URL('../../../apps/hub/src/prerenders.ts', import.meta.url), 'utf8');
@@ -1953,7 +1952,7 @@ describe('what the cases above are for (the recorded mutations are run against t
   });
 });
 
-// ---- decks of people (design/32) ----
+// ---- decks of people (design/33) ----
 
 describe('a deck this page may only look at', () => {
   const two = () => {

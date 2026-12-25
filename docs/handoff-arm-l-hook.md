@@ -1,7 +1,79 @@
 # Handoff: arm L's hooked window loses 1 or 2 of 13 GOs on CI
 
-> **Known failure, handed off:** this failure is known and owned by the agent this document is given to.
-> Other agents: do not chase it; it is listed in PR 76's known failures.
+> **Fixed (2026-12-24).** The lost-GO verdict blocks again: the
+> `arm-l-hook-lost-go` entry and its `knownFailure()` wrapper are removed. The cause and the fix are in "Resolution"
+> below; the rest of this document is the handoff as it was written, kept as the record.
+
+## Resolution
+
+**Cause.** Read from the two failing CI traces of run 51633999719 (`702f8ae6`, both hubs). Every lost GO has the same
+shape, and no GO that was shown has it:
+
+- The give-up asks for the stand-in's flip at +151 to +153 ms.
+- The cue's own picture is held 11 to 12 ms later (+162 to +165 ms), before the stand-in's frame is drawn, and its
+  flip is asked for at once. The first one or two GOs of the window are the ones where the picture lane is free, so
+  the hooked 150 ms decode ends just after the give-up. That is why GO 0 and GO 1 were the ones lost.
+- The stand-in's frame then flipped both (GateFix16: the picture as a cut). Since the copy-hold fix, `copyPending`
+  uploaded the picture on that frame, as "what the due flip shows". On CI's runner an upload holds the render worker
+  30 to 45 ms.
+- The frame ended after the next GO (+180 to +184 ms), and the GO guard (O46) took the whole frame back. Neither the
+  stand-in nor the picture was ever drawn: `unseen`.
+
+**Fix.** The frame a stand-in flips on uploads nothing.
+
+- `LayerStack.flipShowsBitmap` is false while a stand-in's flip is pending, so `copyPending` copies neither the
+  stand-in nor the cue's picture on that frame. For the picture this is the fix. For a stand-in that no earlier frame
+  copied it is no gain in time: it is drawn as it came, and that draw uploads it too (10 to 36 ms on 2 pinned CPUs,
+  as its copy took).
+- A real flip due on the same frame, whose content still waits for its GPU copy (`Compositor.copyWaits`), is held one
+  frame (`LayerStack.flipBehindStandIn`, `RenderEngine.tickLayers`). The picture is copied and flips on the next
+  frame, over a stand-in that was shown. A picture that needs no copy still flips on the stand-in's frame as a cut.
+- Tests, red before the fix: `canvas2d.copy-hold.test.ts` (two cases) and `engine.copy-hold.test.ts` (two cases).
+
+**Measured.**
+
+- CI, nightly run 51666772356 on the fix (`7d874152`, by `workflow_dispatch`): all three jobs green. Arm L's hooked
+  window lost 0 of 13 on both hubs (lo job 159709051816, no-lo job 159709051358, where the hold bound blocks: 0 of 13
+  over). It is one run for each hub; before the fix 8 of 14 job runs lost a GO.
+- Locally without load, 2 pinned CPUs on the LibreOffice hub and 4 CPUs on the other: the hooked window lost nothing
+  in 36 of 37 and 10 of 10 runs. The one loss (GO 2, never drawn, successor at +199 ms) was not captured: that run
+  had no diagnostics on, and unit suites were running on the machine's other two CPUs. In the 27 runs with
+  diagnostics, all 351 stand-in flips were drawn, 8.5 to 9.8 ms (median) and at most 28.9 ms after they were asked
+  for.
+
+**After the merge (PR 83).**
+
+- CI on the merged code: the hooked window lost 0 of 13 in 6 of 6 nightly jobs (3 on each hub).
+- The one local loss was never captured, but a later one was (one CPU hog, an experimental upload order on), and is
+  its likely cause: the GPU was behind, and drawing the stand-in held the render worker 95 ms, past the next GO. A
+  stand-in needs one full-size upload before it can be shown; when no frame before its flip made it, the flip's own
+  frame pays for it.
+- The LibreOffice hub's jobs of other branches that hold PR 83 (8 jobs, to 2026-12-25 04:12Z): 0 of 13 lost in each.
+- S7e (a window opened on a live pictured cue) failed in 5 of the 27 nightly jobs on the LibreOffice hub read (3 of 7
+  on PR 76, 1 of 3 on PR 83, 1 of 17 on other branches), before and after PR 83. The traces read show the same kind
+  of wait. Diagnostics on CI (run 51692171289, S7e 40 times): with no upload between the cue's first send and its
+  first flip, the flip came within 71 ms (35 runs); with one, it came after 75 to 184 ms (5 runs). In the failing run
+  the stand-in's copy took 84 ms (the window's first, 63 ms of it in `transferToImageBitmap`) and the picture's 39 ms,
+  while the fallback, ready at 76 ms, waited behind both.
+- Three scheduling changes were tried here for S7e and none is in the code:
+  - no upload at all while a cue waits for its first flip: arm L's hooked window lost GOs in 3 of 14 local runs (the
+    stand-in was never copied before its flip);
+  - as that, but the waiting cue's stand-in copied 80 to 110 ms into the wait: S7e on CI failed 12 of 40 (a fallback
+    later than 80 ms waited behind the copy);
+  - as that, but the stand-in copied early as today, so only the picture's copy waits: on one CI runner, each window
+    at random with the change or without (run 51703426055, S7e 90 times), 3 of 37 failed with it and 5 of 44 without,
+    first flip median 72.3 against 66.2 ms. No difference that 81 windows can show.
+- PR 86 (`d67eeac0`) is the fix on main: a stand-in waiting in its slot is not copied once its cue's GO has come
+  (`LayerStack.standInAwaitsSlide`), so the fallback no longer waits behind that copy. A stand-in the give-up shows is
+  drawn as it came. Pictures are copied as before. Nightly run 51729428771 on its code: S7e's first flip at 116.3 ms,
+  the hooked window 0 of 13 lost on both hubs (one run for each).
+- What to watch: in arm L's hooked window every cue is a jump, so with PR 86 its stand-ins are drawn with no GPU copy,
+  and that draw holds the render worker while the GPU is behind (see the later local loss above). If that window
+  loses GOs again, look there first. A stand-in needs one full-size upload before it can be shown; making it off the
+  render worker's thread, or making the stand-in smaller, would end that. Both are design changes.
+
+No rule in "Rules" was changed. Arm L 3840 is unchanged (report-only, O32): 6 and 7 of 13 lost in its hooked window
+in that run.
 
 This document is self-contained. It was written at `702f8ae6` (the head of PR 76, vrwarp/ordo) on 2026-12-24.
 Nothing here needs the machine it was written on: every log line that matters is quoted, and the instrumentation

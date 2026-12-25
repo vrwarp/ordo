@@ -2,11 +2,14 @@ import { DEMO } from '@ordo/client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog } from '../components/Confirm.tsx';
+import { fmtShortcut } from '../components/ContextMenu.tsx';
 import { DemoHost } from '../components/DemoHost.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
+import { useCoarsePointer } from '../components/pointer.ts';
 import { usePopupOf } from '../components/popupOf.ts';
-import { useLockedIds } from '../hooks.ts';
+import { useLockedIds, useRestricted } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
+import { jobsText } from '../lib/jobText.ts';
 import type { Route } from '../lib/route.ts';
 import { useVenueLive, venueChip } from '../lib/venueLive.ts';
 import { isBooth, lockNow } from '../services/lock.ts';
@@ -24,6 +27,7 @@ import {
 } from '../state/unsaved.ts';
 import { navigate } from '../useRoute.ts';
 import { NavAccountButton } from './account/AccountButton.tsx';
+import { OutputLamps } from './OutputLamps.tsx';
 
 /**
  * "Live now: <playlist>, <cue>" on an edit-profile device, so the worship lead knows which playlist is
@@ -51,14 +55,14 @@ function LiveChip() {
       aria-live="polite"
       title={marked ? `Not current: ${stale}` : undefined}
     >
-      ● {text}
+      <span className="dot sm red" aria-hidden="true" /> {text}
       {marked ? ` (${stale})` : ''}
     </span>
   );
 }
 
 /**
- * Compact "● N unsaved ▾" pill in the top Nav with a popover listing every background draft
+ * Compact "N unsaved" pill in the top Nav with a popover listing every background draft
  * (Open, Save, Discard per item + Save all). Hidden when nothing is unsaved.
  */
 function UnsavedNavControl() {
@@ -230,91 +234,11 @@ function UnsavedNavControl() {
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="unsaved-dot" aria-hidden="true">
-          ●
-        </span>
-        <span>{items.length} unsaved ▾</span>
+        <span className="dot sm amber" aria-hidden="true" />
+        <span>{items.length} unsaved</span>
+        <Icon name="chevronDown" size={12} />
       </button>
       {popover && (typeof document !== 'undefined' ? createPortal(popover, document.body) : popover)}
-    </>
-  );
-}
-
-/** ProPresenter-style 14px status ring/disc SVG: hollow coral ring when off, amber ring when degraded, solid green disc when live & healthy. */
-function LampRing({ state }: { state: 'green' | 'amber' | 'off' }) {
-  if (state === 'green') {
-    return (
-      <svg width={15} height={15} viewBox="0 0 16 16" aria-hidden="true" className="ico lamp-ring-svg">
-        <circle cx={8} cy={8} r={5.5} fill="#22c55e" />
-      </svg>
-    );
-  }
-  const stroke = state === 'amber' ? '#f59e0b' : '#ef4444';
-  return (
-    <svg
-      width={15}
-      height={15}
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      className="ico lamp-ring-svg"
-    >
-      <circle cx={8} cy={8} r={5} stroke={stroke} strokeWidth={2} />
-    </svg>
-  );
-}
-
-/** ProPresenter-style Audience & Stage 42px icon-above-label ring lamps shown outside #/live. */
-function NavOutputLamps() {
-  const outputs = useLibrary((s) => s.data.settings.outputs);
-  const health = useLive((s) => s.health);
-  const enabled = outputs.filter((o) => o.enabled);
-  if (enabled.length === 0) return null;
-
-  const aud = enabled.filter((o) => o.kind !== 'stage');
-  const stg = enabled.filter((o) => o.kind === 'stage');
-
-  const groupState = (list: typeof enabled): 'green' | 'amber' | 'off' => {
-    const conn = list.filter((o) => health[o.id]?.connected);
-    if (conn.length === 0) return 'off';
-    if (conn.length < list.length) return 'amber';
-    const degraded = conn.some((o) => {
-      const h = health[o.id];
-      return Boolean(h?.error || (h && h.cache.total > 0 && h.cache.ready < h.cache.total));
-    });
-    return degraded ? 'amber' : 'green';
-  };
-
-  return (
-    <>
-      {aud.length > 0 && (
-        <button
-          type="button"
-          className="nav-mode-btn"
-          onClick={() => navigate('#/settings/outputs')}
-          title="Audience screens — click to configure outputs"
-          aria-label="Audience outputs"
-        >
-          <span className="nav-mode-ico">
-            <LampRing state={groupState(aud)} />
-          </span>
-          <span className="nav-mode-lbl">Audience</span>
-        </button>
-      )}
-      {stg.length > 0 && (
-        <button
-          type="button"
-          className="nav-mode-btn"
-          onClick={() => navigate('#/settings/outputs')}
-          title="Stage display — click to configure outputs"
-          aria-label="Stage outputs"
-        >
-          <span className="nav-mode-ico">
-            <LampRing state={groupState(stg)} />
-          </span>
-          <span className="nav-mode-lbl">Stage</span>
-        </button>
-      )}
     </>
   );
 }
@@ -333,10 +257,13 @@ export function Nav({
   const [demoOpen, setDemoOpen] = useState(false);
   const venue = useLibrary((s) => s.data.settings.general.venueName);
   const offline = useSession((s) => s.status === 'offline');
+  const coarse = useCoarsePointer();
+  const jobLine = useLibrary((s) => jobsText(Object.values(s.data.jobs)));
   const live = useLive((s) => s.state.mode === 'live');
   const libDirty = useAnyLibraryDraftDirty();
   const settingsDirty = useAnySettingsDirty();
   const roleLabel = role === 'operate' ? 'Operator' : 'Editor';
+  const restricted = useRestricted();
 
   const link = (
     href: string,
@@ -349,15 +276,18 @@ export function Nav({
     <a
       href={href}
       className={`nav-mode-btn${active ? ' active' : ''}${isOnAir ? ' on-air' : ''}`}
-      aria-label={isOnAir ? `● ${label}` : undefined}
+      aria-label={isOnAir ? `${label}, on air` : undefined}
     >
       <span className="nav-mode-ico">
         <Icon name={icon} size={17} />
         {isOnAir && <span className="dot sm red nav-live-pip" aria-hidden="true" />}
         {dirty && (
-          <span className="unsaved-dot nav-dirty-pip" title="Unsaved changes" aria-label="Unsaved changes">
-            ●
-          </span>
+          <span
+            className="dot sm amber nav-dirty-pip"
+            role="img"
+            title="Unsaved changes"
+            aria-label="Unsaved changes"
+          />
         )}
       </span>
       <span className="nav-mode-lbl">{label}</span>
@@ -390,8 +320,8 @@ export function Nav({
       type="button"
       className="nav-mode-btn nav-cmd-btn"
       onClick={onOpenPalette}
-      title="Command Palette (Ctrl+K / ⌘K)"
-      aria-label="Command palette"
+      title={`Search and commands (${fmtShortcut('K')})`}
+      aria-label="Search and commands"
     >
       <span className="nav-mode-ico">
         <Icon name="search" size={16} />
@@ -399,6 +329,18 @@ export function Nav({
       <span className="nav-mode-lbl">Search</span>
     </button>
   ) : null;
+
+  // Where there is no status bar (touch), the nav says what it would.
+  const statusTags = coarse && (
+    <>
+      {jobLine && (
+        <span className="tag nav-job" role="status">
+          {jobLine}
+        </span>
+      )}
+      {offline && <span className="tag amber">Hub not reachable</span>}
+    </>
+  );
 
   // A person signs out in their account's window; a PIN session has this button, as before.
   const person = useSession((s) => s.me?.person ?? s.offlinePerson);
@@ -459,13 +401,14 @@ export function Nav({
             route.name === 'library' || route.name === 'edit',
             libDirty,
           )}
-          {link('#/previews', 'Previews', 'previews', route.name === 'previews')}
+          {!restricted && link('#/previews', 'Previews', 'previews', route.name === 'previews')}
           {role === 'operate' &&
+            !restricted &&
             link('#/settings/general', 'Settings', 'settings', route.name === 'settings', settingsDirty)}
           <span className="spacer" />
+          {statusTags}
           <UnsavedNavControl />
           <LiveChip />
-          {offline && <span className="tag amber">offline: hub unreachable</span>}
           {role === 'operate' && (
             <span className="muted small edit-device-note" data-edit-device-note>
               Edit device
@@ -493,10 +436,10 @@ export function Nav({
           link('#/settings/outputs', 'Settings', 'settings', route.name === 'settings', settingsDirty)}
         {DEMO && link(`./decks.html${location.search}`, 'Decks', 'slides', false)}
         <span className="spacer" />
-        {role === 'operate' && route.name === 'live' && <div id="nav-live-slot" className="nav-live-slot" />}
-        {role === 'operate' && route.name !== 'live' && <NavOutputLamps />}
+        {statusTags}
         <UnsavedNavControl />
-        {offline && <span className="tag amber">offline: hub unreachable</span>}
+        {role === 'operate' && route.name === 'live' && <div id="nav-live-slot" className="nav-live-slot" />}
+        {role === 'operate' && <OutputLamps onLive={route.name === 'live'} />}
         <span className="nav-divider" aria-hidden="true" />
         {signOutBtn}
       </nav>

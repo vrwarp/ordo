@@ -153,7 +153,7 @@ Source: a census of 4,897 shown slides of worship decks in the local validation 
 - `MediaSlot.apply` loops modulo the whole clip duration (`media.ts:150-175`). Trims are therefore baked into the clip at import, not applied at run time (§8).
 - `Arrangement` lists `sectionIds`, not slides (`schemas.ts`). A hidden slide cannot be "left out of the arrangement", so hidden slides become flagged cues (§9).
 - `sanitizePresentation` spreads unknown fields through but cuts text at 10,000 characters (`importers/src/sanitize.ts`). Runs and paragraph styles must be cut with the text (§3.2).
-- The operator's preview sends `{...presentation, media}` (`PreviewControl.tsx`). `live.adopt` carries the whole LiveState. Both are capped at 16 MiB and close the socket when they exceed it (`ws.ts:38-39`). Library snapshots send every presentation in full (`library.ts:543-555`). Size is therefore budgeted (§3.4).
+- A `preview` message carries `{...presentation, media}`. `live.adopt` carries the whole LiveState. Both are capped at 16 MiB and close the socket when they exceed it (`ws.ts:38-39`). Library snapshots send every presentation in full (`library.ts:543-555`). Size is therefore budgeted (§3.4).
 - The hub's image ingest downscales pictures over 3840 px (`media/service.ts` transform). A ready-picture path bypasses that, so pictures are prepared explicitly (§4).
 - Legacy `imported.textBoxes` were matched by list index (`imports.ts:550`), so they are wrong after a hidden slide. They are repaired before any reader trusts them (§11).
 - Jobs run FIFO per class (`jobs.ts:160`). The LibreOffice follow-up is therefore queued before the deck's own clip transcodes (§5).
@@ -494,7 +494,6 @@ SlidePptx  += { missing: string[] ≤ 16 of ≤ 40 }                   // '<kind
   - the editor panels and `SlideCanvas`;
   - `referencedMediaIds` and `referencedFontFamilies` / `jobFontFamilies`;
   - both `slideImages` copies (`thumbs.ts:210-222`, `link-core.ts:982-995`);
-  - `previewMedia` (`preview.ts:34-53`);
   - design/11, design/15 and design/20.
 - **`clampObject` rules:**
   - runs that are unsorted, overlapping or out of range are dropped;
@@ -542,7 +541,7 @@ Whole presentations travel in goLive (to every client, into the journal, snapsho
 | Slide JSON        | typical ≤ 8 KB (measured 3.4 KB); hard 64 KB, else picture class                                                                                                                                                                                          | `classify.ts`; `emit.ts` stops writing text formatting past it, writes large geometries once as geometry files (`ShapeGeom.ref`, M6 round 2), measures the slide as the hub stores it (`storedSlideBytes`) and classes a slide still over it picture (`EmittedSlide.overBudget`); the hub's import treats that slide as its own slide budget does, so a slide over 64 KB either way is one compact picture slide, logged once and counted once |
 | Geometry files    | ≤ 400 KB each (8 paths of 40,000 characters); ≤ 32 MB per import, else the slide that needs more is compact                                                                                                                                               | `geoms.ts` (hub), `PPTX_LIMITS.geomFileBytes`; readers refuse a larger file                                                                                                                                                                                                                                                                                                                                                                    |
 | Presentation JSON | ≤ 8 MiB at import (4 MiB until the owner's answer of 2026-11-20, Q1.c). Once the running total passes 6 MiB (3 MiB before), the remaining slides are stored minimal; the import card says so. The editor warns above 8 MiB but saves (PUT allows 32 MiB). | importer, editor                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Preview           | only the previewed slide's section is sent, with the presentation-level fields (`previewSlice`), so it stays far below 16 MiB                                                                                                                             | `PreviewControl.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Preview           | only the previewed slide's section is sent, with the presentation-level fields (`previewSlice`), so it stays far below 16 MiB                                                                                                                             | `size.ts` (no sender)                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Resolved playlist | Since design/29 D13: refused above 32 MiB (W58), a `degraded` critical line above 6 MiB (W59; 3 MiB until 2026-11-21, Q16.b: he wrote 6mb, read as 6 MiB); the 12 MiB takeover warning is gone. The operator refuses `live.adopt` locally above 15 MiB.   | `goLive.ts`, operator engine                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Library snapshot  | its size is reported in hub health; a test keeps a year of weekly 17-slide sermon decks under 6 MB. A summary-only snapshot (bodies fetched on open) is the follow-up if a venue passes 32 MB; it is not part of this design.                             | health, test                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Revisions         | unchanged policy (50 or 30 days); a 1 MB presentation edited often costs ≤ 50 MB, noted in design/12                                                                                                                                                      | docs                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -1640,10 +1639,10 @@ The extensions, in priority order (M4 unless noted):
     - sound: replace, start, loop, volume, 'continue for N slides', with a warning when it replaces running playlist audio;
     - SlideGrid shows a `video` / `audio` tag on slide thumbnails (the `.tag` already used for media cues, `SlideGrid.tsx:154`);
     - one playing video per slide is enforced: the panel says which object plays.
-15. **Media library hygiene (M3).** MediaTab hides media tagged `pptx` or `document` unless 'Show presentation pictures' is ticked. Deleting a media item that stored presentations or playlists reference asks for confirmation and names them, because a missing picture refuses goLive.
+15. **Media library hygiene (M3).** MediaTab hides media tagged `pptx` or `document` unless 'Slide pictures' is ticked. Deleting a media item that stored presentations or playlists reference asks for confirmation and names them, because a missing picture refuses goLive.
 16. **Later (M8):** 'Split reveal into slides'; 'Convert to song' (lyric objects → sections and arrangement, kind song) with a 'Re-flow lyrics' op using the stored but unused `linesPerSlide`; preset adjust handles from the compiled `ahLst`; a bilingual band that also shows the `role:'translation'` box.
-    - As built (B4, `SONG_TOOLS_ON`): Split reveal (§9); 'Convert to song' in the Presentation panel and in the
-      PowerPoint import report (`PptxReport`, for an imported slide deck; domain
+    - As built (B4, `SONG_TOOLS_ON`): Split reveal (§9); 'Convert to song' in the Presentation panel (once: the
+      PowerPoint import report in the same panel does not repeat it; domain
       `convertToSong`: sections at slide labels such as 'Chorus' or 'Verse 1' from a title box or the lyric's first
       line, slides moved and never dropped, each original section keeping its id, arrangements expanded; owner
       decision 'Never merge': a repeated section (a second 'Chorus' after a verse) always stays a section of its
@@ -1752,7 +1751,7 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
 - **Re-import.** 'Re-import from PowerPoint' (a hub job on the stored deck; refused while the presentation is locked):
   - regenerates only slides whose objects still match `pptx.digest`. The digest covers the import's objects only (those with an `origin`): the native import, the re-import and the LibreOffice patch all write it that way (`apps/hub/src/pptx/digest.ts`), so an object added in ordo never makes a slide edited, before or after a re-import kept it;
   - keeps slide ids, sections, arrangements, notes, durations, per-slide backgrounds, the lyric box the volunteer chose (an imported one mapped to the fresh object of the same PowerPoint shape) and the operator's own objects (those without `origin`, kept on top);
-  - saves a new revision that History can restore.
+  - saves a new revision that the version history can restore.
 - **No data migration.** Today's picture slides (`imported`) and made-editable slides render exactly as before.
 - **Legacy text repair (M3).** The fix-now text fallback must not show another slide's text, so it is gated:
   - `firstText`, stage `slideText` and the search haystack fall back to `imported.textBoxes` only when `imported.textAligned` is set (and to `pptx.artText` on hybrid slides).
@@ -2388,7 +2387,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
 - **Sizes:** §3.4 budgets in the importer, `previewSlice`, the resolved-playlist warning and the local adopt check, snapshot size in health.
 - **Route:** `renderer=native` is the default; ImportTab offers 'Editable (recommended)' / 'Pictures (LibreOffice)'.
 - **Wiring left from M1** (M1 changed nothing under `apps/`): the editor's `SlideCanvas` image node passes
-  `o.crop` to `drawImageFit`, and 'Replace image' drops the old picture's crop, so the editor shows the
+  `o.crop` to `drawImageFit`, and 'Replace picture' drops the old picture's crop, so the editor shows the
   `ImageObject.crop` every other drawer already honours (§3.2 "Each field is wired everywhere it is read").
 - **Fix-now and migration:**
   - `previewMedia`;
@@ -2413,7 +2412,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
 - `packages/live-state/src/index.ts` (hidden-cue navigation).
 - `packages/renderer/src/content.ts`, `text2d.ts`, `plan.ts`.
 - `apps/output/src/link-core.ts`.
-- `apps/operator/src/services/thumbs.ts`, `lib/preview.ts`, `lib/search.ts`, `views/editor/SlideCanvas.tsx`, `views/editor/PreviewControl.tsx`, `views/live/SlideGrid.tsx`, `views/library/ImportTab.tsx`, `views/library/MediaTab.tsx`, `core/engine.ts` (adopt size check).
+- `apps/operator/src/services/thumbs.ts`, `lib/search.ts`, `views/editor/SlideCanvas.tsx`, `views/live/SlideGrid.tsx`, `views/library/ImportTab.tsx`, `views/library/MediaTab.tsx`, `core/engine.ts` (adopt size check).
 - `apps/stage/src/model.ts`.
 
 **Exit.**
@@ -2446,7 +2445,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
 - Ops: `editText` (keeps `fitScale` while it fits), `formatRange`, `setParas`, `findReplace`, `hideSlide`, `replaceBackground`, `applyStyleToSimilar`, `newSlideLike`, `setCrop`/`setMask`/`setFlip`, `replacePicture` (aspect-preserving re-crop), group ops (`moveObjects`, `transformGroup`, `deleteObjects`, `duplicateObjects`, `ungroup`).
 - UI:
   - multi-object group selection with the Konva Transformer over the group box; Alt-click for members;
-  - format bar, paragraph strip, TextStyleEditor box options and 'Re-fit text';
+  - text controls, paragraph strip, TextStyleEditor box options and 'Re-fit text';
   - overflow indicator; 4:3 slide-rect guide;
   - crop numeric input then handles;
   - lock badges;
@@ -2458,7 +2457,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
 - Optional: three-way merge on 409.
 - **As built, the scaffold** (`apps/operator/src/views/editor/M4.md`, which assigns the eight items): the ops
   as typed stubs in `views/editor/ops/` (one module per item), applied through `actions.ts`; the multi-object
-  selection in the editor store; `FormatBar`, `ParagraphStrip`, `CropControl` and the canvas guides mounted;
+  selection in the editor store; the text controls, `ParagraphStrip`, `CropControl` and the canvas guides mounted;
   `PropsRule.notes`; `ApiFailure.details`; the re-import route and job stubs; `e2e/editorhelpers.ts`. The
   converter now writes `ObjectOrigin` (shape id, placeholder, role, group: a flattened group or a shape with
   its text), which M3 had left out and groups, 'Apply to similar' and the re-import need.
@@ -2480,24 +2479,21 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
   `actions.ts`, one undo step each; the canvas's Transformer spans every selected node, a drag of any member
   moves the selection (the group box snaps as one), a long press under a finger selects one member; lock
   badges; `GroupPanel.tsx` (the 'From PowerPoint (not editable)' note, the group note with 'Select one',
-  'Select the group' and 'Ungroup', the group box editor with 'Turn by'); Delete, Ctrl+D, arrows, z-order
+  'Select the group' and 'Ungroup', the group box editor with 'Rotate by'); Delete, Ctrl+D, arrows, z-order
   and Ungroup on the selection. Tests: `apps/operator/test/groupOps.test.ts` (properties and 200-step undo),
   `e2e/editor-group.spec.ts`, `e2e/ipad/group.spec.ts`.
-- **As built, item C (format UI):** `FormatBar.tsx` (the 'Text format' toolbar over the text field: font,
-  Size − / +, Bold, Italic, Underline, Strikethrough, Superscript, Subscript, Caps, Clear formatting, the
-  deck's colours first, a highlight; letter spacing, outline, shadow and language behind 'More'),
+- **As built, item C (format UI):** the side panel's typography card (`UnifiedTypography.tsx`: font, size, Bold,
+  Italic, Underline, Strikethrough, Superscript, Subscript, caps, Clear formatting, the deck's colours first, a
+  highlight; letter spacing, outline, shadow and language behind 'More for selected characters') and the
+  floating bar over the selection (`TextControls.tsx`), both on `textFormat.ts` (the whole box or the selected
+  characters), with a hidden backing text field on the stage for a selected text box (design/15 "Keyboard" and
+  "Canvas drawing"),
   `ParagraphStrip.tsx` (align, list with bullets or numbers and 'Start at', level, indent, spacing, line
   spacing, direction), `TextStyleEditor`'s `box` options (four insets, wrap, 'Text overflow' with
   'Re-fit text', the line model, direction, 'Fallback font'), `CanvasGuides.tsx` with `textFit.ts` (the
   dashed red edge of a box whose text does not fit, laid out as the drawers lay it out, the panel's note,
   and the area of a deck that is not 16:9) and `formatControls.tsx` (the shared toggles, radio groups and
-  the text field's refocusing). Each component is a store-bound wrapper and a props-only view. Tests:
-  `apps/operator/test/formatUi.test.ts`, `e2e/editor-format.spec.ts`. _As changed by the canvas-first
-  editor (#24):_ the 'Text format' toolbar is no longer shown; the Tune drawer's typography card
-  (`UnifiedTypography.tsx`, the whole box or the selected characters) and the floating bar over the
-  selection (`FloatingContextBar.tsx`) format text with `FormatBar.tsx`'s pure parts (`barState`,
-  `togglePatch`, `valuePatch`), and a selected text box is typed and formatted through a hidden backing
-  text field on the stage (design/15 "Keyboard" and "Canvas drawing").
+  the text field's refocusing). Tests: `apps/operator/test/formatUi.test.ts`, `e2e/editor-format.spec.ts`.
 - **As built, item D (pictures):** `ImageObject.flipH`, `flipV` and `mask` (a `ShapeGeom`) in the schema,
   `clampObject` (`clampMask`: a preset and 10 adjust pairs) and `drawImageFit` (mirrored about the box's
   centre inside the rotation, then cut by an ellipse or a rounded-rect clip, `pictureCut` reading masks as
@@ -2507,7 +2503,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
   notes them. Goldens `image-shape` (the thumbnails' path), `image-shape-prepared` (the outputs' lookup)
   and `image-shape-editor` (the editor's Konva node transform) compare with one PNG (`SAME_AS`). Ops
   `setCrop`, `setMask`, `setFlip`, `replacePicture` (with `coverCrop`); the Object panel's crop fields,
-  'Keep proportions', 'Crop on the slide' (handles that move and scale the picture at its aspect behind the
+  'Keep proportions', 'Crop' (handles that move and scale the picture at its aspect behind the
   fixed box, `cropGeometry.ts`), mask and flips (design/15 "Editor"); `e2e/editor-pictures.spec.ts`.
   _As merged with M6 wave 2:_ the drawers cut pictures with M6's masks (any preset, freeform paths or a
   geometry file, by an anti-aliased 'destination-in' fill of the geometry's union), and masked and flipped
@@ -2569,8 +2565,8 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
   under the next-slide band, cut clear of the current lyrics, the notes cut to 4,000 characters and to the
   box, never shrunk. Stage direction: the current, next, notes and message text drawn paragraph by
   paragraph with `dir="auto"` and `unicode-bidi: plaintext` (`Paragraphs`, `stageParagraphs`), readable
-  text with its automatic numbers. The look editor's 'Stage screen' card (`StageNotesOptions.tsx`): 'Notes',
-  the box and the text style, the default shown until edited, an overlap banner. Tests:
+  text with its automatic numbers. The look editor's 'Speaker notes' section (`StageNotesOptions.tsx`): the
+  layout, or an own box and text style, an overlap banner. Tests:
   `apps/stage/src/model.test.ts` (a property: the notes never overlap the current lyrics), `App.test.ts`,
   `apps/operator/test/stageNotes.test.ts` (the editor's defaults are the stage's), `e2e/editor-stage.spec.ts`
   (8907). design/16 "Direction" and "Notes region", design/15 "Settings".
@@ -2647,7 +2643,7 @@ Also:
 **Parallel.**
 - ∥ text ops and their property tests;
 - ∥ group selection and group ops;
-- ∥ format bar and paragraph strip UI;
+- ∥ text controls and paragraph strip UI;
 - ∥ picture crop, mask, flip and replace UI;
 - ∥ background, find/replace and hide ops with UI;
 - ∥ PowerPoint card, import report and re-import job;
@@ -3039,7 +3035,7 @@ _Built for M9 (wave 1, track `lo-detect`): LibreOffice optional at run time, wit
   (`budget:3d`, `ResidualRow.drawn`): version 1 draws it flat, as approx 3-D is drawn, so a slide whose art holds
   only that is native without LibreOffice (and a follow-up plan records no kinds for it). A reference PDF is
   released only once no other queued or running reference job names it, and by a job given up after crashes.
-- **'Show original' without LibreOffice**: the PDF PowerPoint exports, sent to `pptx-reference` as multipart;
+- **'Compare with PowerPoint' without LibreOffice**: the PDF PowerPoint exports, sent to `pptx-reference` as multipart;
   its pages (the shown slides, or every listed slide) become the reference pictures through pdftoppm.
 - **Formats**: .ppsx, .potx and .pptm import natively (macros never read); .ppt, .pps, .odp and .key are
   refused with a save-as hint (converting them would hand an unsanitisable upload to LibreOffice).

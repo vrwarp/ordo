@@ -13,7 +13,6 @@ import {
 import { webgpuLaunch } from './chromiumargs.ts';
 import { SONG, fixtures, testPixelCue, uploadMedia, waitCacheReady } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
-import { knownFailure } from './known-failures.ts';
 import { expectCue, go, hubApi, hubLive, launchOutputs, login, outputPages } from './linkhelpers.ts';
 import { PNG } from './png.ts';
 import { portOf } from './ports.ts';
@@ -703,7 +702,7 @@ test('a 14 s file-route outage on a fresh output quarantines nothing', async ({ 
       ).ok(),
     ).toBe(true);
     const before = new Set(context.pages());
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     await expect
       .poll(() => context.pages().filter((p) => !before.has(p)).length, { timeout: 20_000 })
       .toBe(1);
@@ -834,7 +833,7 @@ test('a slide image withheld until after GO is drawn in once its file arrives', 
     proxy.withhold.add(imgHash);
     await login(page, `http://op.localhost:${proxy.port}`);
     const before = new Set(context.pages());
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     await expect
       .poll(() => context.pages().filter((p) => !before.has(p)).length, { timeout: 20_000 })
       .toBe(1);
@@ -918,7 +917,7 @@ test('a full storage quota on an output: never black, the window says storage fu
     const cdp = await context.newCDPSession(page);
     await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: 1024 });
     await expect(page.locator('.program .pv').first()).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await page.getByRole('button', { name: 'Launch screens' }).click();
     await expect.poll(() => outputPages(context).length, { timeout: 20_000 }).toBe(1);
     const o = outputPages(context)[0]!;
     expect(new URL(o.url()).origin).toBe(origin);
@@ -1044,21 +1043,15 @@ test('a GPU process crash under a Canvas 2D window: the pictures come back, the 
     const bs = await browser.newBrowserCDPSession();
     await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
     const [x, y] = await centreXY(o);
-    // KNOWN FAILURE (owner, PR #76): this poll alone warns instead of failing (e2e/known-failures.ts).
-    await knownFailure(
-      'canvas2d-gpu-crash-black',
-      () =>
-        expect
-          .poll(
-            async () => {
-              const px = await pixel(o, x, y);
-              return px.r + px.g + px.b;
-            },
-            { timeout: 3000, intervals: [100] },
-          )
-          .toBeGreaterThan(30),
-      { annotate: (a) => test.info().annotations.push(a) },
-    );
+    await expect
+      .poll(
+        async () => {
+          const px = await pixel(o, x, y);
+          return px.r + px.g + px.b;
+        },
+        { timeout: 3000, intervals: [100] },
+      )
+      .toBeGreaterThan(30);
     await neverBlack(o, 3000);
     expect((await tel()).compositor).toBe('2d');
     await go(page);

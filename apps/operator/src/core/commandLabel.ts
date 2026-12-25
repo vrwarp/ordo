@@ -1,0 +1,49 @@
+import type { LiveCommand } from '@ordo/domain';
+import { ACTION_LABELS as A } from '../lib/actionLabels.ts';
+
+const LABELS: Record<Exclude<LiveCommand['k'], 'clear'>, string> = {
+  goLive: 'Go live',
+  endService: 'End service',
+  select: 'Arm slide',
+  go: 'Show slide',
+  next: A.next,
+  prev: A.prev,
+  nextItem: A.nextItem,
+  prevItem: A.prevItem,
+  goToSection: A.goToSection,
+  blankText: A.toggleBlankText,
+  logo: A.logo,
+  lowerThird: 'Show banner',
+  'media.play': 'Play media',
+  'media.pause': 'Pause media',
+  'media.restart': A.mediaRestart,
+  'media.ended': 'End of the media',
+  'audio.stop': A.audioFadeOut,
+  'audio.ended': 'End of the audio',
+  'timer.start': A.timerStart,
+  'timer.stop': A.timerStop,
+  'timer.reset': A.timerReset,
+  'message.send': 'Send stage message',
+  'message.dismiss': A.messageDismiss,
+  'message.clear': 'Clear stage messages',
+  'prerender.use': 'Use the picture for this slide',
+  'item.skip': 'Skip item',
+  'item.arrange': 'Change the arrangement',
+  'item.hideSlides': 'Hide slides',
+  'slide.editText': 'Fix the text of a slide',
+};
+
+const CLEAR: Record<Extract<LiveCommand, { k: 'clear' }>['layer'], string> = {
+  slide: A.clearSlide,
+  lowerThird: A.clearLowerThird,
+  props: A.clearProps,
+  media: A.clearMedia,
+  background: A.clearBackground,
+  audio: A.audioFadeOut,
+  all: A.clearAll,
+};
+
+/** What a live command is called on the page, for the messages about one that was not done. */
+export function commandLabel(c: LiveCommand): string {
+  return c.k === 'clear' ? CLEAR[c.layer] : LABELS[c.k];
+}

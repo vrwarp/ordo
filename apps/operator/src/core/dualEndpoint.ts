@@ -49,10 +49,6 @@ export class DualEndpoint implements BusEndpoint {
     this.relay = this.swap(this.relay, ep);
   }
 
-  hasPort(): boolean {
-    return !!this.port;
-  }
-
   /** The window has spoken on the current port (it is proven). */
   portSpoke(): boolean {
     return !!this.port?.lastRx;

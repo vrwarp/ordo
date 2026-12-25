@@ -1,5 +1,5 @@
 /**
- * What the live process does by itself on a hub with accounts (design/32 §4.4, §6): whichever copy a Go live is from (kept
+ * What the live process does by itself on a hub with accounts (design/33 §4.4, §6): whichever copy a Go live is from (kept
  * since another day, ready beforehand, or just sent by the library), what Booth has at that moment counts, with the
  * library there or not; a change of access of large decks reaches it in small parts; and health tells nobody of a save.
  */

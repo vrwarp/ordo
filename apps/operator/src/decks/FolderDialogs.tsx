@@ -86,7 +86,7 @@ export function NewFolderDialog(props: { inside?: string; place?: Place; onClose
   );
 }
 
-/** Moves a deck or folder into a folder, after saying who gains and who loses by it (design/32 §4.2). */
+/** Moves a deck or folder into a folder, after saying who gains and who loses by it (design/33 §4.2). */
 export function MoveDialog(props: { what: Shared; id: string; name: string; onClose: () => void }) {
   const { what, id, name, onClose } = props;
   const lists = useHomeLists();

@@ -4,6 +4,7 @@ import {
   type KeyboardEvent as KeyEvent,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,17 +16,33 @@ import { useFieldTag } from './fieldTag.ts';
 import { useCoarsePointer } from './pointer.ts';
 import { usePopupOf } from './popupOf.ts';
 
+/**
+ * A caption over a control. One input is wrapped in its `<label>`; `group` is for several controls (a row of
+ * buttons, a picker, X/Y/W/H), where a label would press the first one when its caption is clicked. `htmlFor`
+ * names the input when buttons stand before it.
+ */
 export function Field(props: {
   label: ReactNode;
   children: ReactNode;
   hint?: ReactNode;
-  style?: CSSProperties;
+  htmlFor?: string;
+  group?: boolean;
 }) {
-  return (
-    <label className="field" style={props.style}>
-      <span>{props.label}</span>
+  const id = useId();
+  const body = (
+    <>
+      <span id={props.group ? id : undefined}>{props.label}</span>
       {props.children}
       {props.hint && <span className="muted small">{props.hint}</span>}
+    </>
+  );
+  return props.group ? (
+    <div className="field" role="group" aria-labelledby={id}>
+      {body}
+    </div>
+  ) : (
+    <label className="field" htmlFor={props.htmlFor}>
+      {body}
     </label>
   );
 }
@@ -39,21 +56,14 @@ export function PropertyRow({
   hint,
   align = 'center',
   children,
-  className,
-  style,
 }: {
   label: ReactNode;
   hint?: string;
   align?: 'center' | 'start';
   children: ReactNode;
-  className?: string;
-  style?: CSSProperties;
 }) {
   return (
-    <div
-      className={`prop-row${align === 'start' ? ' prop-row-start' : ''}${className ? ` ${className}` : ''}`}
-      style={style}
-    >
+    <div className={`prop-row${align === 'start' ? ' prop-row-start' : ''}`}>
       <span className="prop-label" title={hint}>
         <span className="ellipsis">{label}</span>
         {hint && <Icon name="info" size={12} className="prop-hint-ico" />}
@@ -64,8 +74,8 @@ export function PropertyRow({
 }
 
 /** Monospace keyboard shortcut badge (`Esc`, `F1`, `F2`, `Ctrl+Shift+L`). */
-export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
-  return <kbd className={className ? `kbd ${className}` : 'kbd'}>{children}</kbd>;
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
 }
 
 /** Compact flush segmented control for desktop mode/tab switches. */
@@ -75,21 +85,15 @@ export function SegmentedControl<T extends string>({
   onChange,
   size = 'sm',
   ariaLabel,
-  className,
 }: {
   value: T;
   options: readonly { value: T; label: ReactNode; title?: string; badge?: boolean; disabled?: boolean }[];
   onChange: (v: T) => void;
   size?: 'xs' | 'sm';
   ariaLabel?: string;
-  className?: string;
 }) {
   return (
-    <div
-      className={`segmented segmented-${size}${className ? ` ${className}` : ''}`}
-      role="tablist"
-      aria-label={ariaLabel}
-    >
+    <div className={`segmented segmented-${size}`} role="tablist" aria-label={ariaLabel}>
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -112,10 +116,13 @@ export function SegmentedControl<T extends string>({
   );
 }
 
-/** Number input that commits on blur/Enter and accepts typing freely. */
+/** Number input that commits on blur/Enter and accepts typing freely; text that is no number is put back. */
 export function NumberField(props: {
   label?: ReactNode;
-  value: number;
+  /** The input's name when there is no `label` (and the number half of a SliderNumberField's). */
+  ariaLabel?: string;
+  /** Undefined: the values it stands for differ (an empty field with 'Mixed' in it). */
+  value: number | undefined;
   onChange: (v: number) => void;
   step?: number;
   min?: number;
@@ -124,13 +131,16 @@ export function NumberField(props: {
   disabled?: boolean;
   suffix?: string;
   stepper?: boolean;
-  /** The input's accessible name (ed1 EO-1: the number half of a SliderNumberField); absent, none. */
-  ariaLabel?: string;
+  /** 0 means "not set" here (a song's tempo): shown as an empty field, and emptying the field sets it. */
+  blankZero?: boolean;
   /** ed1 EO-2: the stored path the field writes (`data-field`); absent, no attribute. */
   field?: string;
 }) {
-  const [text, setText] = useState(String(props.value));
-  useEffect(() => setText(String(round(props.value))), [props.value]);
+  const shown = (v: number | undefined) =>
+    v === undefined || (props.blankZero && v === 0) ? '' : String(round(v));
+  const [text, setText] = useState(shown(props.value));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` only formats
+  useEffect(() => setText(shown(props.value)), [props.value]);
   const clampVal = (v: number) => {
     let out = v;
     if (props.min !== undefined) out = Math.max(props.min, out);
@@ -138,20 +148,23 @@ export function NumberField(props: {
     return round(out);
   };
   const commit = () => {
-    let v = Number(text);
+    // Left as it was: a stored value outside the range (an import) is not pulled into it.
+    if (text === shown(props.value)) return;
+    let v = text.trim() === '' && !props.blankZero ? Number.NaN : Number(text);
     if (!Number.isFinite(v)) {
-      setText(String(props.value));
+      setText(shown(props.value));
       return;
     }
     v = clampVal(v);
     if (v !== props.value) props.onChange(v);
-    else setText(String(round(props.value)));
+    else setText(shown(props.value));
   };
   const stepBy = (dir: -1 | 1) => {
-    if (props.disabled) return;
+    if (props.disabled || props.value === undefined) return;
     const next = clampVal(props.value + dir * (props.step ?? 1));
     if (next !== props.value) props.onChange(next);
   };
+  const id = useId();
   const input = (
     <span
       className={props.stepper ? 'num-field row has-stepper' : 'row'}
@@ -162,7 +175,11 @@ export function NumberField(props: {
         <button
           type="button"
           className="num-step-btn"
-          disabled={props.disabled || (props.min !== undefined && props.value <= props.min)}
+          disabled={
+            props.disabled ||
+            props.value === undefined ||
+            (props.min !== undefined && props.value <= props.min)
+          }
           onClick={() => stepBy(-1)}
           aria-label="Decrease"
         >
@@ -171,12 +188,14 @@ export function NumberField(props: {
       )}
       <input
         type="number"
+        id={props.stepper ? id : undefined}
+        aria-label={props.ariaLabel}
+        placeholder={props.value === undefined ? 'Mixed' : undefined}
         value={text}
         step={props.step ?? 1}
         min={props.min}
         max={props.max}
         disabled={props.disabled}
-        aria-label={props.ariaLabel}
         style={{ width: props.width ?? 80 }}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
@@ -188,7 +207,11 @@ export function NumberField(props: {
         <button
           type="button"
           className="num-step-btn"
-          disabled={props.disabled || (props.max !== undefined && props.value >= props.max)}
+          disabled={
+            props.disabled ||
+            props.value === undefined ||
+            (props.max !== undefined && props.value >= props.max)
+          }
           onClick={() => stepBy(1)}
           aria-label="Increase"
         >
@@ -198,7 +221,13 @@ export function NumberField(props: {
       {props.suffix && <span className="muted small">{props.suffix}</span>}
     </span>
   );
-  return props.label ? <Field label={props.label}>{input}</Field> : input;
+  return props.label ? (
+    <Field label={props.label} htmlFor={props.stepper ? id : undefined}>
+      {input}
+    </Field>
+  ) : (
+    input
+  );
 }
 
 /**
@@ -340,16 +369,16 @@ function DesktopSelect<T extends string>({
   disabled,
   style,
   ariaLabel,
-  className,
+  missing,
   field,
 }: {
   value: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; style?: CSSProperties }[];
   onChange: (v: T) => void;
   disabled?: boolean;
   style?: CSSProperties;
   ariaLabel?: string;
-  className?: string;
+  missing?: string;
   field?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -362,11 +391,8 @@ function DesktopSelect<T extends string>({
     minWidth: 140,
   });
 
-  const activeIdx = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  );
-  const current = options[activeIdx] ?? options[0];
+  const chosen = options.find((o) => o.value === value);
+  const activeIdx = chosen ? options.indexOf(chosen) : 0;
 
   usePopupOf(listRef, triggerRef, open, () => setOpen(false));
 
@@ -425,6 +451,23 @@ function DesktopSelect<T extends string>({
     };
   }, [open]);
 
+  // The chosen option is in view when the list opens, and the focused one stays in view under the keys.
+  useEffect(() => {
+    if (open) listRef.current?.children[focusIdx]?.scrollIntoView({ block: 'nearest' });
+  }, [open, focusIdx]);
+
+  const typed = useRef({ text: '', at: 0 });
+  /** Letters typed on the open list go to the option that starts with them (the same letter again: the next). */
+  const typeAhead = (key: string) => {
+    const now = Date.now();
+    const t = typed.current;
+    t.text = (now - t.at < 800 ? t.text : '') + key.toLowerCase();
+    t.at = now;
+    const same = [...t.text].every((c) => c === t.text[0]);
+    const i = typeAheadIndex(options, same ? t.text[0]! : t.text, focusIdx + (same ? 1 : 0));
+    if (i >= 0) setFocusIdx(i);
+  };
+
   const openMenu = () => {
     if (disabled) return;
     setFocusIdx(activeIdx);
@@ -468,6 +511,9 @@ function DesktopSelect<T extends string>({
       e.preventDefault();
       const target = options[focusIdx];
       if (target) pick(target.value);
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      typeAhead(e.key);
     }
   };
 
@@ -493,7 +539,9 @@ function DesktopSelect<T extends string>({
             onClick={(e) => pick(o.value, e.detail > 0)}
           >
             <span className="select-opt-check">{selected ? <Icon name="check" size={12} /> : null}</span>
-            <span className="ellipsis">{o.label}</span>
+            <span className="ellipsis" style={o.style}>
+              {o.label}
+            </span>
           </button>
         );
       })}
@@ -511,13 +559,13 @@ function DesktopSelect<T extends string>({
         aria-label={ariaLabel}
         data-field={field}
         disabled={disabled}
-        className={`select-trigger${open ? ' open' : ''}${className ? ` ${className}` : ''}`}
+        className={`select-trigger${open ? ' open' : ''}`}
         style={style}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={onTriggerKey}
       >
         <span className="ellipsis grow" style={{ textAlign: 'left' }}>
-          {current?.label ?? ''}
+          {chosen?.label ?? missing ?? notFoundLabel(value)}
         </span>
         <Icon name="chevronDown" size={12} className="select-caret" />
       </button>
@@ -526,17 +574,29 @@ function DesktopSelect<T extends string>({
   );
 }
 
+/** What a list shows for a value none of its options has (a device that is unplugged, a deleted theme). */
+const notFoundLabel = (value: string) => (value ? '(not found)' : 'Choose…');
+
+/** The first option from `from` on (going round) whose label starts with `text`, or -1. */
+export function typeAheadIndex(options: readonly { label: string }[], text: string, from: number): number {
+  for (let n = 0; n < options.length; n++) {
+    const i = (from + n) % options.length;
+    if (options[i]!.label.toLowerCase().startsWith(text)) return i;
+  }
+  return -1;
+}
+
 export function Select<T extends string>(props: {
   label?: ReactNode;
   value: T;
-  options: { value: T; label: string }[] | readonly { value: T; label: string }[] | readonly T[];
+  /** `style` draws the option's own words (a font family in its own face). */
+  options: readonly { value: T; label: string; style?: CSSProperties }[] | readonly T[];
   onChange: (v: T) => void;
   disabled?: boolean;
   style?: CSSProperties;
   ariaLabel?: string;
-  className?: string;
-  /** Force native `<select>` (e.g. when tests or coarse pointers expect native pickers). */
-  native?: boolean;
+  /** The word for a value none of the options has ('Mixed' for a selection of several), in place of '(not found)'. */
+  missing?: string;
   /** ed1 EO-2: the stored path the select writes (`data-field`); absent, no attribute. */
   field?: string;
 }) {
@@ -544,27 +604,33 @@ export function Select<T extends string>(props: {
   const opts = useMemo(
     () =>
       (props.options as unknown[]).map((o) =>
-        typeof o === 'string' ? { value: o as T, label: o } : (o as { value: T; label: string }),
+        typeof o === 'string'
+          ? { value: o as T, label: o }
+          : (o as { value: T; label: string; style?: CSSProperties }),
       ),
     [props.options],
   );
   const el =
-    typeof document === 'undefined' || coarse || props.native ? (
+    typeof document === 'undefined' || coarse ? (
       <select
         value={props.value}
         disabled={props.disabled}
         style={props.style}
         aria-label={props.ariaLabel}
         data-field={props.field}
-        className={props.className}
         onChange={(e) => {
           props.onChange(e.target.value as T);
           // a native list gives the focus up once chosen from, as the desktop one does after a click
           e.target.blur();
         }}
       >
+        {!opts.some((o) => o.value === props.value) && (
+          <option value={props.value} disabled>
+            {props.missing ?? notFoundLabel(props.value)}
+          </option>
+        )}
         {opts.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} style={o.style}>
             {o.label}
           </option>
         ))}
@@ -577,7 +643,7 @@ export function Select<T extends string>(props: {
         disabled={props.disabled}
         style={props.style}
         ariaLabel={props.ariaLabel ?? (typeof props.label === 'string' ? props.label : undefined)}
-        className={props.className}
+        missing={props.missing}
         field={props.field}
       />
     );
@@ -619,14 +685,10 @@ export function DateField({
   value,
   onChange,
   disabled,
-  ariaLabel = 'Service date',
-  title,
 }: {
   value: string;
   onChange: (iso: string) => void;
   disabled?: boolean;
-  ariaLabel?: string;
-  title?: string;
 }) {
   const coarse = useCoarsePointer();
   const [open, setOpen] = useState(false);
@@ -687,8 +749,7 @@ export function DateField({
     return (
       <input
         type="date"
-        aria-label={ariaLabel}
-        title={title}
+        aria-label="Service date"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
@@ -719,7 +780,7 @@ export function DateField({
       ref={popRef}
       className="date-popover"
       role="dialog"
-      aria-label={ariaLabel}
+      aria-label="Service date"
       style={{ position: 'fixed', left: pos.left, top: pos.top }}
     >
       <div className="date-pop-head row">
@@ -785,10 +846,10 @@ export function DateField({
         type="button"
         className={`date-trigger${open ? ' open' : ''}`}
         disabled={disabled}
-        aria-label={ariaLabel}
+        aria-label="Service date"
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={title ?? (value || 'Set service date')}
+        title={value || 'Set service date'}
         onClick={() => {
           if (disabled) return;
           const base = parseIso(value) ?? new Date();
@@ -810,9 +871,10 @@ export function Check(props: {
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
+  title?: string;
 }) {
   return (
-    <label className="check">
+    <label className="check" title={props.title}>
       <input
         type="checkbox"
         checked={props.value}
@@ -840,7 +902,9 @@ export function BoxEditor(props: {
       <NumberField label="Y" value={b.y} field={tag('box.y')} onChange={(y) => set({ y })} />
       <NumberField label="W" value={b.w} min={1} field={tag('box.w')} onChange={(w) => set({ w })} />
       <NumberField label="H" value={b.h} min={1} field={tag('box.h')} onChange={(h) => set({ h })} />
-      {props.rotation !== false && props.rotationSlider}
+      {props.rotation !== false && props.rotationSlider && (
+        <div style={{ gridColumn: '1 / -1' }}>{props.rotationSlider}</div>
+      )}
       {props.rotation !== false && !props.rotationSlider && (
         <NumberField
           field={tag('box.rotation')}
@@ -865,6 +929,7 @@ export function TransitionEditor(props: {
   return (
     <div className="row wrap" style={{ gap: 6 }}>
       <Select
+        ariaLabel="Transition"
         value={mode}
         disabled={props.disabled}
         options={[
@@ -884,6 +949,7 @@ export function TransitionEditor(props: {
       />
       {t?.kind === 'crossfade' && (
         <NumberField
+          ariaLabel="Transition time"
           value={t.ms}
           min={0}
           max={10000}

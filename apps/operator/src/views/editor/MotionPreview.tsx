@@ -1,0 +1,83 @@
+import type { GeneratedSpec } from '@ordo/domain';
+import { useEffect, useRef, useState } from 'react';
+import type { PreviewReq, PreviewRes } from '../../workers/generated.worker.ts';
+
+const SAYS: Record<PreviewRes['state'], string | undefined> = {
+  waiting: 'Getting ready…',
+  shown: undefined,
+  failed: 'This computer cannot draw this one. Try another option.',
+  webgl:
+    'This browser cannot draw generated backgrounds: it has no WebGL 2. Try an up-to-date Chrome, Edge or Firefox with graphics acceleration turned on.',
+};
+
+/** A generated background, moving. A new `moment` shows its passing moment now. */
+export function MotionPreview(props: {
+  spec: GeneratedSpec;
+  playing: boolean;
+  moment: number;
+  words: readonly string[];
+}) {
+  const { spec, playing, moment } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const worker = useRef<Worker | undefined>(undefined);
+  const [state, setState] = useState<PreviewRes['state']>('waiting');
+  const first = useRef({ spec, playing });
+  first.current = { spec, playing };
+
+  // The canvas is made here, not by React: one that was handed to a worker cannot be handed over again.
+  useEffect(() => {
+    const canvas = document.createElement('canvas');
+    if (typeof canvas.transferControlToOffscreen !== 'function') {
+      setState('webgl');
+      return;
+    }
+    host.current?.prepend(canvas);
+    const w = new Worker(new URL('../../workers/generated.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'ordo-generated-preview',
+    });
+    w.addEventListener('message', (ev: MessageEvent<PreviewRes>) => setState(ev.data.state));
+    w.addEventListener('error', () => setState('failed'));
+    const off = canvas.transferControlToOffscreen();
+    w.postMessage({ t: 'start', canvas: off, ...first.current } satisfies PreviewReq, [off]);
+    worker.current = w;
+    return () => {
+      worker.current = undefined;
+      w.terminate();
+      canvas.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    worker.current?.postMessage({ t: 'spec', spec } satisfies PreviewReq);
+  }, [spec]);
+  // Nobody sees it in a window that is hidden.
+  useEffect(() => {
+    const tell = () =>
+      worker.current?.postMessage({ t: 'play', playing: playing && !document.hidden } satisfies PreviewReq);
+    tell();
+    document.addEventListener('visibilitychange', tell);
+    return () => document.removeEventListener('visibilitychange', tell);
+  }, [playing]);
+  useEffect(() => {
+    if (moment) worker.current?.postMessage({ t: 'moment' } satisfies PreviewReq);
+  }, [moment]);
+
+  const says = SAYS[state];
+  return (
+    <div className="mixer-preview" ref={host} data-state={state}>
+      {props.words.length > 0 && (
+        <div className="mixer-words" aria-hidden="true">
+          {props.words.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </div>
+      )}
+      {says && (
+        <span className="ed-video-badge" role="status">
+          {says}
+        </span>
+      )}
+    </div>
+  );
+}

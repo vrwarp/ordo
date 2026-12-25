@@ -145,7 +145,7 @@ export class SlideFiles {
   /**
    * PUT a head: its pages must be the hub's (409 `pages_missing` names the first 20 it lacks), at most 16 MiB
    * of them (413), and assemble (400 `bad_head`); the hub then records bytes, objects, `uses` and the pages.
-   * With accounts, a page the sender may not open is one the hub lacks (design/32 §6): they send it, which shows that they
+   * With accounts, a page the sender may not open is one the hub lacks (design/33 §6): they send it, which shows that they
    * have it. What the pages draw is checked where a deck names the head (`checkNames`).
    */
   async putHead(name: string, body: unknown, v: Viewer = { kind: 'all' }): Promise<Stored> {

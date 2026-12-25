@@ -1,6 +1,6 @@
 /**
  * What Booth shows before anyone is signed in, and when the hub does not take this sign-in for the service (App.tsx,
- * design/32 §3.4): on the booth computer there is always a way to run it.
+ * design/33 §3.4): on the booth computer there is always a way to run it.
  */
 import type { AuthMeRes, MePerson } from '@ordo/protocol';
 import { createElement } from 'react';
@@ -69,14 +69,14 @@ describe('Booth that was signed out, while the hub is away', () => {
   it('on any other computer has nothing to open: as before', () => {
     away();
     expect(shown()).toContain('data-session-error');
-    expect(shown()).toContain('Retry');
+    expect(shown()).toContain('Try again');
   });
 
   it('a hub that answers with an error is not away', () => {
     localStorage.setItem('ordo.op.boothComputer', boothPc.name);
     session({ status: 'error', error: 'Too many requests' });
     expect(shown()).toContain('Too many requests');
-    expect(shown()).toContain('Retry');
+    expect(shown()).toContain('Try again');
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * The booth computer and its PIN (design/32 §5): which browser is a booth computer, where the operate PIN counts, and
+ * The booth computer and its PIN (design/33 §5): which browser is a booth computer, where the operate PIN counts, and
  * signing in with a PIN. The live process serves the sign-in (registered by `registerLiveApi`), so a locked booth opens
  * while the library process is away; everything here reads and writes ordo.db through `Auth.db`, whichever process it is
  * in. Without accounts there are no booth computers and both PINs count everywhere, as before.

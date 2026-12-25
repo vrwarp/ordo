@@ -51,7 +51,7 @@ test('the worship lead builds a service on the iPad: search, new song, edit, pre
     );
     await signInByTapping(page, url);
 
-    // The edit profile: no live view, no Launch outputs, no checklist, no output settings.
+    // The edit profile: no live view, no Launch, no checklist, no output settings.
     await expect(page.locator('nav[data-profile="edit"]')).toBeVisible();
     const caps = await page.evaluate(
       () => (window as unknown as { __ordo: { capabilities: Record<string, unknown> } }).__ordo.capabilities,
@@ -69,7 +69,7 @@ test('the worship lead builds a service on the iPad: search, new song, edit, pre
     expect(await page.evaluate(() => document.documentElement.hasAttribute('data-layout'))).toBe(false);
     await expect(page.getByRole('link', { name: /Live/ })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Checklist' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Launch outputs' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Launch screens' })).toHaveCount(0);
     await page.evaluate(() => {
       location.hash = '#/live';
     });
@@ -79,7 +79,7 @@ test('the worship lead builds a service on the iPad: search, new song, edit, pre
     });
     await expect(page).toHaveURL(/#\/library$/);
     await page.getByRole('link', { name: 'Settings' }).tap();
-    for (const hidden of ['Outputs', 'Audio', 'Keyboard', 'Stream Deck', 'MIDI', 'Backups', 'Diagnostics'])
+    for (const hidden of ['Screens', 'Audio', 'Keyboard', 'Stream Deck', 'MIDI', 'Backups', 'Diagnostics'])
       await expect(page.getByRole('link', { name: hidden, exact: true })).toHaveCount(0);
     await shot(page, 'settings');
 
@@ -128,7 +128,7 @@ test('the worship lead builds a service on the iPad: search, new song, edit, pre
     // A new playlist with the song in one of its arrangements; no Go live on this device.
     await page.getByRole('link', { name: 'Playlists' }).tap();
     await page.getByPlaceholder('New playlist name').fill('iPad Sunday');
-    await page.getByRole('button', { name: '+', exact: true }).tap();
+    await page.getByRole('button', { name: 'Create playlist' }).tap();
     await expect(page.locator('[data-go-live-note]')).toHaveText('Go live from the venue PC.');
     await expect(page.getByRole('button', { name: 'Go live' })).toHaveCount(0);
     const songRow = page.locator('.add-items .vrow', { hasText: 'Tablet Test Song' }).first();
@@ -175,7 +175,9 @@ test('the previews page shows a slide in four looks and follows text changes', a
     expect(Object.keys(before).sort()).toEqual(['lowerThird', 'main', 'stage', 'stream']);
     for (const src of Object.values(before)) expect(src).toMatch(/^blob:/);
 
-    // The stream look is keyed: its corner is the key green.
+    // The stream look shows over a made-up camera picture; as the screen sends it, its corner is the key green.
+    await page.locator('[data-look-preview="stream"]').getByRole('button', { name: 'Show key color' }).tap();
+    await previewsSettled(page);
     const corner = await page
       .locator('[data-look-preview="stream"] img')
       .evaluate(async (img: HTMLImageElement) => {
@@ -262,20 +264,20 @@ test('with a service live, an iPad signed in with the EDIT PIN sees the live chi
       { timeout: 15_000 },
     );
     await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: /^Add/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
     // The slide thumbnails render in the worker ~100-200 ms after the editor opens (whether or not it is
     // read-only): wait for all of them before the screenshot.
     await thumbsRendered(page, 3);
     await shot(page, 'editor-locked');
 
-    // The live playlist: no Go live and no operator view on this device.
+    // The live playlist: no Go live and no way to Live on this device.
     await page.getByRole('link', { name: 'Playlists' }).tap();
     await page.getByRole('link', { name: /Sunday at the venue/ }).tap();
     await expect(
       page.getByText(/It and its presentations can be edited again after the service/),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Go live' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Open operator view' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open on Live' })).toHaveCount(0);
 
     // The hub still refuses an edit to the live presentation (423), whatever the device.
     const full = await json<Pres>(api.get(`presentations/${song.id}`));

@@ -1,6 +1,6 @@
 import { type MidiCue, type MidiCueType, type MidiMapping, newId } from '@ordo/domain';
 import { formatMidiBytesHex, formatQuickQ } from './quickq.ts';
-import type { Action, Dispatch } from './types.ts';
+import { type Action, COUNTS_FROM_ZERO, type Dispatch, NUMBERED_ACTIONS } from './types.ts';
 
 export type MidiInputInfo = { id: string; name: string };
 export type MidiOutputInfo = { id: string; name: string };
@@ -23,7 +23,9 @@ export type MidiActivityEvent = {
   message: MidiMessage;
   quickq: string | null;
   status: 'sent' | 'dropped' | 'matched' | 'unmatched';
-  /** Matched action(s) for IN, or source/drop reason for OUT. */
+  /** The actions an incoming message fired, or the one it was learned for. */
+  actions?: Action[];
+  /** What else to say: the source or the drop reason of an outgoing message, 'learned' or 'learning' of an incoming one. */
   detail?: string;
   /** True when an incoming message echoes a message we just sent within 50 ms. */
   loopWarning?: boolean;
@@ -69,6 +71,12 @@ export function matchMidi(
     prev = lastCc.get(key) ?? 0;
     lastCc.set(key, msg.value);
   }
+  /** The message's own value is the number, counted from 1; 0 (a released key) names nothing. */
+  const numbered = (m: MidiMapping, n: number) => {
+    const { id } = m.action;
+    if (!NUMBERED_ACTIONS.has(id)) out.push(actionOf(m));
+    else if (n >= 1) out.push({ id, arg: COUNTS_FROM_ZERO.has(id) ? n - 1 : n });
+  };
   for (const m of mappings) {
     if (m.channel !== undefined && m.channel !== msg.channel) continue;
     if (!deviceMatches(m, deviceName)) continue;
@@ -78,21 +86,21 @@ export function matchMidi(
     if (m.kind === 'note' && msg.kind === 'noteOn') {
       if (m.number !== msg.number) continue;
       if (paramSource === 'velocity') {
-        if (msg.value >= 1) out.push({ id: m.action.id, arg: msg.value });
+        numbered(m, msg.value);
       } else {
         if (msg.value >= Math.max(1, threshold)) out.push(actionOf(m));
       }
     } else if (m.kind === 'noteOff' && msg.kind === 'noteOff') {
       if (m.number !== msg.number) continue;
       if (paramSource === 'velocity') {
-        out.push({ id: m.action.id, arg: msg.value });
+        numbered(m, msg.value);
       } else {
         out.push(actionOf(m));
       }
     } else if (m.kind === 'cc' && msg.kind === 'cc') {
       if (m.number !== msg.number) continue;
       if (paramSource === 'ccValue') {
-        if (msg.value !== prev) out.push({ id: m.action.id, arg: msg.value });
+        if (msg.value !== prev) numbered(m, msg.value);
       } else {
         const t = Math.max(1, threshold);
         if (prev < t && msg.value >= t) out.push(actionOf(m));
@@ -100,7 +108,7 @@ export function matchMidi(
     } else if (m.kind === 'programChange' && msg.kind === 'programChange') {
       if (m.number !== msg.number) continue;
       if (paramSource === 'velocity' || paramSource === 'ccValue') {
-        out.push({ id: m.action.id, arg: msg.number + 1 });
+        numbered(m, msg.number + 1);
       } else {
         out.push(actionOf(m));
       }
@@ -201,27 +209,27 @@ export function formatMidiAccessError(err: unknown): MidiAccessErrorInfo {
   if (name === 'NotAllowedError' || name === 'SecurityError') {
     return {
       kind: 'denied',
-      message: 'Web MIDI permission was denied by the browser.',
-      hint: 'Allow MIDI devices for this site in the browser address bar and try again.',
+      message: 'The browser did not allow MIDI.',
+      hint: 'Allow MIDI devices for this site in the browser’s address bar and try again.',
     };
   }
   if (name === 'InvalidStateError' || /platform dependent initialization failed/i.test(raw)) {
     return {
       kind: 'platform',
-      message: 'OS MIDI subsystem failed to initialize.',
+      message: 'MIDI on this computer did not start.',
       hint: 'Browser permission is granted, but the OS MIDI service failed (Chromium caches this until restart). On macOS, open Audio MIDI Setup → MIDI Studio or run "killall MIDIServer"; on Linux, check /dev/snd/seq. Then fully quit and relaunch the browser.',
     };
   }
   if (name === 'NotSupportedError') {
     return {
       kind: 'unsupported',
-      message: 'Web MIDI is not supported by this browser.',
-      hint: 'Use Chrome or Edge on desktop for Web MIDI.',
+      message: 'This browser cannot use MIDI.',
+      hint: 'Use Chrome or Edge on a computer.',
     };
   }
   return {
     kind: 'unknown',
-    message: raw || 'Web MIDI could not be initialized.',
+    message: raw || 'MIDI could not be started.',
     hint: 'Check your MIDI interface and restart the browser.',
   };
 }
@@ -263,8 +271,8 @@ export class MidiDriver {
     if (!MidiDriver.supported) {
       this.lastError = {
         kind: 'unsupported',
-        message: 'Web MIDI is not supported by this browser.',
-        hint: 'Use Chrome or Edge on desktop for Web MIDI.',
+        message: 'This browser cannot use MIDI.',
+        hint: 'Use Chrome or Edge on a computer.',
       };
       return false;
     }
@@ -368,7 +376,7 @@ export class MidiDriver {
         message: parsed,
         quickq,
         status: 'dropped',
-        detail: `${prefix}Web MIDI disabled`,
+        detail: `${prefix}MIDI is off`,
       });
       return false;
     }
@@ -428,11 +436,24 @@ export class MidiDriver {
     this.pendingTimers.clear();
   }
 
-  /** Send one or more slide/macro cues, observing any specified delayMs. */
-  sendCues(cues?: MidiCue[], sourceLabel?: string): void {
-    if (!cues?.length) return;
+  /** Whether a connected output would take a message for this destination now. */
+  private reaches(destinationDevice?: string): boolean {
+    const target = (destinationDevice?.trim() || this.defaultOutput)?.toLowerCase();
+    return this.outputs().some(
+      (o) => !target || o.name.trim().toLowerCase() === target || o.id.toLowerCase() === target,
+    );
+  }
+
+  /**
+   * Send one or more slide/macro cues, observing any specified delayMs. True when an output took every one of them
+   * (for a delayed cue: when its output is connected now).
+   */
+  sendCues(cues?: MidiCue[], sourceLabel?: string): boolean {
+    if (!cues?.length) return false;
+    let all = true;
     for (const cue of cues) {
       if (cue.delayMs && cue.delayMs > 0) {
+        if (!this.reaches(cue.deviceName)) all = false;
         const timer = setTimeout(() => {
           this.pendingTimers.delete(timer);
           this.send(
@@ -448,7 +469,7 @@ export class MidiDriver {
         }, cue.delayMs);
         this.pendingTimers.add(timer);
       } else {
-        this.send(
+        const sent = this.send(
           {
             type: cue.type,
             channel: cue.channel,
@@ -458,8 +479,10 @@ export class MidiDriver {
           cue.deviceName,
           sourceLabel,
         );
+        if (!sent) all = false;
       }
     }
+    return all;
   }
 
   /** Resolve with a mapping for the next qualifying message, or null after `timeoutMs`. */
@@ -512,7 +535,8 @@ export class MidiDriver {
           message: parsed,
           quickq: formatQuickQ(parsed),
           status: m ? 'matched' : 'unmatched',
-          detail: m ? `learned → ${l.action.id}` : 'learning (ignored)',
+          actions: m ? [l.action] : undefined,
+          detail: m ? 'learned' : 'ignored while learning',
           loopWarning: loopWarning || undefined,
         });
       }
@@ -533,9 +557,7 @@ export class MidiDriver {
         message: parsed,
         quickq: formatQuickQ(parsed),
         status: actions.length ? 'matched' : 'unmatched',
-        detail: actions.length
-          ? actions.map((a) => (a.arg !== undefined ? `${a.id}(${a.arg})` : a.id)).join(', ')
-          : undefined,
+        actions: actions.length ? actions : undefined,
         loopWarning: loopWarning || undefined,
       });
     }

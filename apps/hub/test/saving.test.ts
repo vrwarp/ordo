@@ -1,5 +1,5 @@
 /**
- * A save is one step with its checks, and a request is answered by what its sender may do when it is answered (design/32
+ * A save is one step with its checks, and a request is answered by what its sender may do when it is answered (design/33
  * §6): versions that are not the stored one, access that ends while a body is on its way or while the save waits for the
  * CPU pool, and another process that writes at the same moment.
  */
@@ -535,21 +535,20 @@ describe('an older version that was a song', () => {
   });
 });
 
-it('without accounts a refusal names the PINs’ roles, with them the new ones', async () => {
+it('without accounts a refusal names the operate PIN, with them no PIN and no role', async () => {
   const plain = await startHub();
   const people = await accountsHub();
   try {
     const said = async (r: Promise<Response>) => (await refusal(await r)).message;
-    for (const [h, decks, admin] of [
-      [plain, 'edit', 'operate'],
-      [people, 'decks', 'admin'],
+    const no = 'You are not allowed to do this';
+    for (const [h, admin] of [
+      [plain, 'Sign in with the operate PIN to do this'],
+      [people, no],
     ] as const) {
       const token = h.lib.getSetting('outputs')[0]!.token!;
-      expect(await said(fetch(`${h.url}/api/v1/library/snapshot?token=${token}`))).toBe(
-        `This needs the ${decks} role`,
-      );
+      expect(await said(fetch(`${h.url}/api/v1/library/snapshot?token=${token}`))).toBe(no);
       const pin = await pinIn(h, 'booth', EDIT_PIN);
-      expect(await said(pin.fetch('/backup/list'))).toBe(`This needs the ${admin} role`);
+      expect(await said(pin.fetch('/backup/list'))).toBe(admin);
     }
   } finally {
     await plain.cleanup();

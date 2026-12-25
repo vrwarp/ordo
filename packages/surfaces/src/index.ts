@@ -2,7 +2,7 @@
  * Control surfaces (design/19): one action vocabulary, three drivers (keyboard, Stream Deck over WebHID,
  * MIDI over Web MIDI), all in the operator window.
  */
-export type { Action, Dispatch } from './types.ts';
+export { type Action, COUNTS_FROM_ZERO, type Dispatch, NUMBERED_ACTIONS } from './types.ts';
 export {
   normalizeCombo,
   isModifierOnly,
@@ -15,11 +15,13 @@ export {
   type KeyFace,
   BLANK_FACE,
   PAGE_KEY_PREFIX,
+  deckPageNameProblem,
   defaultDeckPages,
   faceKey,
   keyFace,
   lcdText,
   pageTarget,
+  renameDeckPage,
   resolvePageTarget,
   sanitizeDeckPages,
 } from './deck-model.ts';

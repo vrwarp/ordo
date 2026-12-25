@@ -217,20 +217,20 @@ describe('Look cuts (EO-2b, OPTIONS_PANEL_ON)', () => {
     expect(look).toMatch(/aria-label="Angle"/);
   });
 
-  it('Bend is one "Bend: <current> ▾" button; All bends offers None', () => {
+  it('Bend is one "Bend: <current>" button; All bends offers None', () => {
     openAll('wa');
     const look = group(render(obj('wa')), 'look');
-    expect(look).toMatch(/data-look-bend-open[^>]*>Bend: Arch up ▾</);
+    expect(look).toMatch(/data-look-bend-open[^>]*>Bend: Arch up <svg/);
     expect(look).not.toContain('All bends…');
     expect(look).not.toMatch(/data-tile="textArchUp"/);
     openAll('text');
-    expect(group(render(obj('text')), 'look')).toMatch(/data-look-bend-open[^>]*>Bend: None ▾</);
+    expect(group(render(obj('text')), 'look')).toMatch(/data-look-bend-open[^>]*>Bend: None <svg/);
   });
 
-  it('Style is one "Style ▾" button (the tiles open from it)', () => {
+  it('Style is one "Style" button (the tiles open from it)', () => {
     openAll('text');
     const look = group(render(obj('text')), 'look');
-    expect(look).toMatch(/data-look-style-open[^>]*aria-haspopup="dialog"[^>]*>Style ▾</);
+    expect(look).toMatch(/data-look-style-open[^>]*aria-haspopup="dialog"[^>]*>Style <svg/);
     expect(look).not.toContain('data-look=');
   });
 
@@ -243,7 +243,7 @@ describe('Look cuts (EO-2b, OPTIONS_PANEL_ON)', () => {
       expect(part, g).not.toContain('color-pill-alpha');
     }
     const look = group(h, 'look');
-    for (const name of ['Text fill', 'Outline colour', 'Shadow colour', 'Box colour', 'Glow colour'])
+    for (const name of ['Text fill', 'Outline color', 'Shadow color', 'Box color', 'Glow color'])
       expect(look, name).toContain(`aria-label="${name}"`);
     expect(group(h, 'content')).toContain('aria-label="Text color"');
   });

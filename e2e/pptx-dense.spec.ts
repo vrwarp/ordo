@@ -232,7 +232,7 @@ test('a dense deck on the Import tab: the browser parses 12 MB and declines 80 M
     // The 12 MB deck: parsed in the browser, the hub checked its scene.
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(traced);
     const card = page.locator('[data-pptx-import]', { hasText: 'Dense traced' }).first();
-    await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 300_000 });
+    await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 300_000 });
     const first = (await jobsNow())[0]!;
     const full = await apiJson<Job>(a, `jobs/${first.id}`);
     expect(full.log.join('\n')).toMatch(/parsed in the browser: the hub checked its scene/);
@@ -254,7 +254,7 @@ test('a dense deck on the Import tab: the browser parses 12 MB and declines 80 M
     const seen = new Set((await jobsNow()).map((j) => j.id));
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(eighty);
     const card80 = page.locator('[data-pptx-import]', { hasText: 'Dense eighty' }).first();
-    await expect(card80.getByText(/^done$/)).toBeVisible({ timeout: 600_000 });
+    await expect(card80.getByText(/^Done$/)).toBeVisible({ timeout: 600_000 });
     const second = (await jobsNow()).find((j) => !seen.has(j.id) && j.id !== hubJob.id)!;
     const full80 = await apiJson<Job>(a, `jobs/${second.id}`);
     expect(full80.log.join('\n')).not.toMatch(/parsed in the browser/);

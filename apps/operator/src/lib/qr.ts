@@ -1,5 +1,5 @@
 /**
- * A QR code of a short text (an invitation's link, design/32 §3.2), drawn here so that no other service ever sees it.
+ * A QR code of a short text (an invitation's link, design/33 §3.2), drawn here so that no other service ever sees it.
  * ISO/IEC 18004 for what the hub needs: byte mode (UTF-8), error correction M (a phone still reads it with 15 % of it
  * covered), versions 1 to 10, which hold up to 213 bytes. The matrices are checked against another encoder's in
  * test/qr.test.ts.

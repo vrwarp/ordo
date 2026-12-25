@@ -3,7 +3,7 @@
  * panel and the Ctrl/Cmd+K Insert group name every entry with the same word, in the same order. The island shows
  * `+ Text` for an action and `Shape ▾` for a gallery; the panel's tile is the same word; the palette says
  * "Insert: <the word>", with an ellipsis when something opens first (a gallery, a file picker). The draft's
- * palette said "Insert: Line or arrow…" and "Insert: Progress bar…" beside the island's Line/Arrow and Progress.
+ * palette said "Insert: Line or arrow…" and "Insert: Progress bar…" beside the island's Line and Progress.
  * The rendered island and panel (server markup, every switch on) list them in the registry's order. Red first.
  */
 import { DEFAULT_THEME } from '@ordo/domain';

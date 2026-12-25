@@ -1,5 +1,5 @@
 /**
- * What the second look at the hub with accounts found (design/32): requests for nothing that are never finished, an import
+ * What the second look at the hub with accounts found (design/33): requests for nothing that are never finished, an import
  * whose person is removed, a restore on a new disk and over a damaged database, a service from the saved copy when ordo.db
  * was lost, copies and imports into folders that are closed by now, and what an editor may read of the others. Each of
  * these failed before.

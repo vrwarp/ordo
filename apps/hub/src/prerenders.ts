@@ -9,7 +9,7 @@ import { type FileRef, GOLIVE_SLIDE_PAGES, type PrerenderRow } from '@ordo/domai
 import { PRERENDER_VERSION } from '@ordo/domain/prerender.ts';
 import type { Logger } from 'pino';
 import { type DB, writeTx } from './db.ts';
-import { badRequest, HttpError, notFound } from './errors.ts';
+import { badRequest, gone, HttpError } from './errors.ts';
 import type { Library } from './library.ts';
 import { readPictureHeader } from './pptx/pictures.ts';
 import type { LiveView } from './liveview.ts';
@@ -736,7 +736,7 @@ export class PrerenderStore {
     if (ctx.kind !== undefined && ctx.kind !== 'slide')
       return refuse(badRequest('Only pictures of slides are made yet', 'bad_kind'));
     const pres = this.lib.presentations.get(presentationId);
-    if (!pres) return refuse(notFound(`presentation ${presentationId} not found`));
+    if (!pres) return refuse(gone('presentation'));
     if (!dims) return refuse(badRequest('size is 3840, 1920 or 640', 'bad_size'));
     const info = idx.keyInfo(presentationId, key);
     if (!info)
@@ -850,16 +850,14 @@ export class PrerenderStore {
   }
 
   fail(presentationId: string, key: string, reason: string, madeBy: string | undefined): void {
-    if (!this.lib.presentations.get(presentationId))
-      throw notFound(`presentation ${presentationId} not found`);
+    if (!this.lib.presentations.get(presentationId)) throw gone('presentation');
     if (!this.lib.prerenderIndex.hasKey(presentationId, key))
       throw new HttpError(409, 'unknown_key', 'The hub does not know this picture key for the presentation');
     this.lib.prerenderIndex.setFailure(key, reason, madeBy, Date.now());
   }
 
   list(presentationId: string) {
-    if (!this.lib.presentations.get(presentationId))
-      throw notFound(`presentation ${presentationId} not found`);
+    if (!this.lib.presentations.get(presentationId)) throw gone('presentation');
     const l = this.lib.prerenderIndex.listing(presentationId);
     return {
       keys: l.keys,

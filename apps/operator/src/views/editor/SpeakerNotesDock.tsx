@@ -1,13 +1,11 @@
-import type { Presentation, Slide } from '@ordo/domain';
+import { type Presentation, type Slide, withoutNoteLinks } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
-import { change } from './editorStore.ts';
-import { applyNoteFormatting, handleSpeakerNoteKeyDown, type NoteFormatAction } from './noteEditing.ts';
-import { updateSlide } from './ops.ts';
+import { NoteLinks } from '../../components/NoteText.tsx';
+import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
+import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
 import { useClosed } from './useDeckEditing.ts';
-
-export { applyNoteFormatting, type NoteFormatAction };
 
 const LS_DOCK_H = 'ordo.editor.notesDockH';
 
@@ -27,24 +25,18 @@ export function SpeakerNotesDock(props: {
   readOnly: boolean;
   open: boolean;
   onToggleOpen: (open: boolean) => void;
-  onOpenStudio?: () => void;
-  onPreviewStage?: () => void;
 }) {
   const { decks } = useAppMode();
-  const { slide, presentation: p, readOnly, open, onToggleOpen, onOpenStudio, onPreviewStage } = props;
+  const { slide, presentation: p, readOnly, open, onToggleOpen } = props;
   const closed = useClosed(p.id);
   const [height, setHeight] = useState<number>(initialDockHeight);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const notes = slide.notes ?? '';
   const trimmed = notes.trim();
-  const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+  const wordCount = trimmed ? withoutNoteLinks(trimmed).split(/\s+/).length : 0;
 
   const setNotes = (val: string, discrete = false) => {
-    if (readOnly) return;
-    change(
-      (q) => updateSlide(q, slide.id, (s) => ({ ...s, notes: val || undefined })),
-      discrete ? undefined : `notes:${slide.id}`,
-    );
+    if (!readOnly) setSlideNotes(slide.id, val, discrete);
   };
 
   const onResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -78,31 +70,22 @@ export function SpeakerNotesDock(props: {
             onToggleOpen(true);
             requestAnimationFrame(() => textareaRef.current?.focus());
           }}
-          title="Open speaker notes dock (Alt+N)"
+          title="Open speaker notes (Alt+N)"
         >
           <Icon name="notes" size={14} className="ed-notes-icon" />
           <strong className="ed-notes-label">Speaker Notes</strong>
           <span className={`ed-notes-snippet${trimmed ? ' has-text' : ''}`}>
             {trimmed
-              ? trimmed.replace(/\s+/g, ' ')
-              : p.kind === 'song'
-                ? 'Add band chords or arrangement cues for the stage monitor (Alt+N)…'
-                : decks
-                  ? 'Add notes you see while you present (Alt+N)…'
-                  : 'Add preacher notes or cues for Stage & Pulpit Lectern (Alt+N)…'}
+              ? withoutNoteLinks(trimmed).replace(/\s+/g, ' ')
+              : readOnly
+                ? 'No notes on this slide'
+                : p.kind === 'song'
+                  ? 'Add chords or band cues for the Stage screen (Alt+N)…'
+                  : decks
+                    ? 'Add notes you see while you present (Alt+N)…'
+                    : 'Add notes or cues for the Stage screen (Alt+N)…'}
           </span>
         </button>
-        {onOpenStudio && (
-          <button
-            type="button"
-            className="small ghost ed-notes-studio-btn"
-            onClick={onOpenStudio}
-            title="Open full-deck Presenter Notes Studio"
-          >
-            Manuscript Studio
-            <Icon name="external" size={12} />
-          </button>
-        )}
       </div>
     );
   }
@@ -120,76 +103,22 @@ export function SpeakerNotesDock(props: {
             type="button"
             className="small ghost"
             onClick={() => onToggleOpen(false)}
-            title="Collapse speaker notes dock (Alt+N)"
+            title="Close speaker notes (Alt+N)"
             style={{ fontWeight: 700, padding: '2px 8px' }}
           >
             <Icon name="notes" size={14} />
             <span>Speaker Notes</span>
             <Icon name="chevronDown" size={12} />
           </button>
-          <span className="ed-notes-stage-hint">
-            {decks
-              ? 'Only you see these'
-              : p.kind === 'song'
-                ? 'Stage: Band Cue · 42pt'
-                : 'Stage: Preacher Split · 58pt'}
-            {wordCount > 0 ? ` · ${wordCount}w` : ''}
-          </span>
+          {decks && <span className="muted small">Only you see these</span>}
+          {wordCount > 0 && (
+            <span className="muted small">
+              {wordCount} {wordCount === 1 ? 'word' : 'words'}
+            </span>
+          )}
         </div>
 
-        <div className="row" style={{ gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
-          {!readOnly && (
-            <div className="ed-notes-fmt-group" role="group" aria-label="Stage note emphasis">
-              <button
-                type="button"
-                className="small ghost"
-                title="Toggle **highlight** on selected text (Cmd/Ctrl+B)"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyNoteFormatting(textareaRef.current, notes, 'highlight', setNotes)}
-              >
-                ★ Highlight
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                title="Toggle bullet on current line"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyNoteFormatting(textareaRef.current, notes, 'bullet', setNotes)}
-              >
-                • Bullet
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                title="Toggle [cue] badge"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyNoteFormatting(textareaRef.current, notes, 'cue', setNotes)}
-              >
-                [Cue]
-              </button>
-            </div>
-          )}
-          {onPreviewStage && (
-            <button
-              type="button"
-              className="small ghost"
-              onClick={onPreviewStage}
-              title="Preview how this slide and its notes appear on the Stage screen"
-            >
-              Stage Preview
-            </button>
-          )}
-          {onOpenStudio && (
-            <button
-              type="button"
-              className="small ghost"
-              onClick={onOpenStudio}
-              title="Open continuous full-deck Presenter Notes Studio"
-            >
-              Manuscript Studio ↗
-            </button>
-          )}
-        </div>
+        <NoteFormatButtons field={textareaRef} slideId={slide.id} notes={notes} disabled={readOnly} />
       </div>
       <textarea
         ref={textareaRef}
@@ -202,20 +131,22 @@ export function SpeakerNotesDock(props: {
             el: textareaRef.current,
             notes,
             readOnly,
+            links: decks,
             commit: setNotes,
           })
         }
         onChange={(e) => setNotes(e.target.value)}
         placeholder={
-          closed
+          closed || readOnly
             ? 'No notes on this slide'
             : p.kind === 'song'
-              ? 'Type chords or band cues (e.g. Key: G · Capo 2 | **Build on bridge** | [HOLD])…'
+              ? 'Type chords or band cues (Key: G · Capo 2 | **Build on bridge** | [HOLD])…'
               : decks
                 ? 'Click to add speaker notes'
-                : 'Type speaker notes for the preacher… Use **asterisks** for yellow stage highlights, • for bullets, or [PAUSE] for cues.'
+                : 'Type speaker notes… **words** are highlighted on the Stage screen, • starts a bullet, [PAUSE] is a cue.'
         }
       />
+      {decks && <NoteLinks notes={notes} />}
     </div>
   );
 }

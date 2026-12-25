@@ -51,7 +51,7 @@ function storedName(): string {
 }
 
 /**
- * A signed-in person goes by their account's name (design/32), also once their sign-in ended over the open deck; anyone
+ * A signed-in person goes by their account's name (design/33), also once their sign-in ended over the open deck; anyone
  * else by the one they typed on this device.
  */
 function nameNow(): string {

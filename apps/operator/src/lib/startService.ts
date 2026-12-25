@@ -1,5 +1,4 @@
 import { demoWithoutHub } from '@ordo/client';
-import { DEFAULT_THEME } from '@ordo/domain';
 import { type ChoiceOption, choiceDialog } from '../components/Confirm.tsx';
 import { controller } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
@@ -13,6 +12,7 @@ import {
   usePlaylistOutbox,
 } from '../state/playlistOutbox.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
+import { defaultTheme } from './defaultTheme.ts';
 import { goLiveWithout, type LeftOutItem, leftOutItems, leftOutLine } from './leftOut.ts';
 
 /** Collect dirty drafts that directly affect going live with `playlistId`. */
@@ -32,7 +32,7 @@ export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
   add(items[`playlist:${playlistId}`]);
 
   if (playlist) {
-    const defaultThemeId = lib.settings.general.defaultThemeId ?? DEFAULT_THEME.id;
+    const defaultThemeId = defaultTheme(lib.themes, lib.settings.general).id;
     let hasTitleSlide = false;
     for (const item of playlist.items) {
       if (item.kind !== 'presentation') continue;
@@ -70,7 +70,7 @@ const shareAll = async (items: readonly LeftOutItem[]): Promise<boolean> => {
 };
 
 /**
- * The hub refused the last change of the playlist, because of decks that are not shared with Booth (design/32 §4.4), so
+ * The hub refused the last change of the playlist, because of decks that are not shared with Booth (design/33 §4.4), so
  * what is saved is not what is on the page. False: cancelled, or still not saved.
  */
 async function settleRefused(playlistId: string): Promise<boolean> {

@@ -1,5 +1,5 @@
 /**
- * What the library's routes ask of the access rule beyond the one item in the path (design/32 §6): what a save names,
+ * What the library's routes ask of the access rule beyond the one item in the path (design/33 §6): what a save names,
  * where a deck is put, what Booth may use, and whom a message may name. The rule itself and its records are access.ts's;
  * nothing here decides who may open what.
  *
@@ -45,8 +45,8 @@ export function checkNames(lib: Library, v: Viewer, p: Presentation, deck?: stri
 }
 
 /** The id a client chose for a new item: taken for good once used, whoever's it was (`AccessStore.mayMakeAs`). */
-export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string, what: string): void {
-  if (!lib.access.mayMakeAs(v, kind, id)) throw conflict(`${what} ${id} already exists`);
+export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string): void {
+  if (!lib.access.mayMakeAs(v, kind, id)) throw conflict(`This ${kind} already exists`);
 }
 
 /** Songs are Booth's (§4.1): made by someone with Booth, and a deck becomes one only where Booth has it. */

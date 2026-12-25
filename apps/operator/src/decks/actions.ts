@@ -4,6 +4,10 @@ import { ACCOUNT_CODES, type Folder, type ShareReq, type SharesRes } from '@ordo
 import { removeLocal, upsertLocal, useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
 import { toast, whyNot } from '../state/toasts.ts';
+import { choiceDialog } from '../components/Confirm.tsx';
+import { accessTo, hasOwners, mayManage, mayOwn } from '../lib/access.ts';
+import { useUnsaved } from '../state/unsaved.ts';
+import { savedDeck } from './download.ts';
 import { freeName } from '../lib/copyName.ts';
 import { explainSaveError } from '../views/library/PresentationsTab.tsx';
 import { nameForNextUse } from './deckList.ts';
@@ -51,7 +55,7 @@ export async function newDeck(starter: StarterId, wanted?: string): Promise<void
 
 /**
  * "Make a copy": named for the coming Sunday (J14), and opened. Second versions a lost slide lock left hidden
- * (design/31 W4) stay behind. A person's copy is their own and private (design/32 §4.2), so it leaves the folder, whose
+ * (design/31 W4) stay behind. A person's copy is their own and private (design/33 §4.2), so it leaves the folder, whose
  * shares would be the copy's too.
  */
 export async function copyDeck(p: Presentation): Promise<void> {
@@ -103,12 +107,14 @@ export async function patchDeck(p: Presentation, patch: Partial<Presentation>): 
   }
 }
 
-export async function deleteDeck(p: Presentation): Promise<void> {
+async function deleteDeck(p: Presentation): Promise<boolean> {
   try {
     await api(`/presentations/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
     removeLocal('presentations', p.id);
+    return true;
   } catch (e) {
     toast(`Could not delete “${p.title}”: ${refused(e, 'deck')}`, 'error');
+    return false;
   }
 }
 
@@ -167,4 +173,58 @@ export async function deleteFolder(f: Folder): Promise<void> {
   } catch (e) {
     toast(`Could not delete “${f.name}”: ${refused(e, 'folder')}`, 'error');
   }
+}
+
+/**
+ * "Remove…": asks whether a deck is put away (Archive) or deleted for good. An archived one can only be deleted, and with
+ * accounts only its owner deletes one.
+ */
+export async function removeDeck(id: string): Promise<void> {
+  const data = useLibrary.getState().data;
+  const deck = data.presentations.find((p) => p.id === id);
+  if (!deck) return;
+  const access = accessTo(data, 'presentations', id);
+  const archives = !deck.archived && mayManage(access);
+  const deletes = mayOwn(access);
+  if (!archives && !deletes) return;
+  const used = data.playlists.filter((l) =>
+    l.items.some((i) => 'presentationId' in i && i.presentationId === id),
+  );
+  const what = await choiceDialog({
+    title: `Remove “${deck.title}”?`,
+    text: [
+      ...(archives
+        ? [
+            hasOwners(data)
+              ? `Archive puts it away: it leaves everyone's lists${access.booth ? ', and Booth' : ''}. You can restore it from “Archived”, at the end of the list on the left.`
+              : 'Archive puts it away. You can restore it from “Archived” on the home page.',
+          ]
+        : []),
+      ...(deletes ? ['Delete removes it and its history for everyone, for good.'] : []),
+      ...(used.length ? [`It is in ${used.map((l) => `“${l.name}”`).join(', ')}, for a service.`] : []),
+    ].join('\n\n'),
+    cancelValue: 'cancel',
+    choices: [
+      { value: 'cancel', label: 'Cancel' },
+      ...(deletes ? [{ value: 'delete' as const, label: 'Delete', tone: 'danger' as const }] : []),
+      ...(archives
+        ? [{ value: 'archive' as const, label: 'Archive', tone: 'primary' as const, autoFocus: true }]
+        : []),
+    ],
+  });
+  if (what === 'archive') {
+    // What its editor has not saved yet is saved first.
+    const p = await savedDeck(id);
+    if (!p || !(await patchDeck(p, { archived: true }))) return;
+    toast(`“${p.title}” is archived.`, 'ok');
+  } else if (what === 'delete') {
+    if (!(await deleteDeck(deck))) return;
+    await useUnsaved.getState().items[`pres:${id}`]?.discard();
+    toast(`“${deck.title}” is deleted.`, 'ok');
+  } else return;
+  location.hash = '#/';
+}
+
+export async function restoreDeck(p: Presentation): Promise<void> {
+  if (await patchDeck(p, { archived: false })) toast(`“${p.title}” is back with the other decks.`, 'ok');
 }

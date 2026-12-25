@@ -8,14 +8,13 @@
  */
 export const en = {
   'shell.loading': 'Getting the library…',
-  // The waits before the shell, on the compact layout (the regular layout keeps "Connecting to the hub…").
+  // The waits before the shell, on the compact layout (the regular layout says "the hub" for ordo).
   'shell.connecting': 'Connecting to ordo…',
   'shell.unreachable': "Can't reach ordo. Trying again…",
   'shell.retry': 'Try again',
   // ---- sign-in on a phone ----
   'signin.prompt': 'Enter the operate or edit PIN',
-  'signin.phoneLine':
-    'On a phone you can look at everything and make small changes. Services run from the venue PC.',
+  'signin.phoneLine': 'On a phone you can look at everything. Changes are made on a computer or iPad.',
   'signin.host': 'ordo at {host}',
   'signin.homeScreen': 'Using ordo from your home screen? Sign in there; it keeps its own copy.',
   'signin.wrong': 'Wrong PIN.',

@@ -84,7 +84,7 @@ export interface LiveSource {
   /** When the source's saved copy of a playlist was taken (W41's "Go live from the copy saved ..."). */
   savedAt?(playlistId: string): number | undefined;
   /**
-   * Which of these decks a service must go without as things are now, and why (design/32 §4.4): asked at the moment of
+   * Which of these decks a service must go without as things are now, and why (design/33 §4.4): asked at the moment of
    * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
    */
   leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
@@ -936,10 +936,10 @@ export class LiveService {
     if (origin.role === 'output' || origin.role === 'stage') {
       if (cmd.k !== 'media.ended' && cmd.k !== 'audio.ended')
         throw new LiveRejection('Output windows may only report media.ended and audio.ended');
-      if (origin.role === 'stage') throw new LiveRejection('The stage display does not play media');
+      if (origin.role === 'stage') throw new LiveRejection('The stage screen does not play media');
       const master = this.audioMasterId();
       if (master && origin.outputId !== master)
-        throw new LiveRejection(`Only the audio master output reports ${cmd.k}`);
+        throw new LiveRejection(`Only the screen that plays the sound reports ${cmd.k}`);
       const s = this.state;
       if (cmd.k === 'media.ended') {
         const m = s.layers.media.content;
@@ -1246,7 +1246,7 @@ export class LiveService {
       return { ok: false, reason: `Could not get the playlist ready: ${(e as Error).message}` };
     }
     if (prep.ctrl.signal.aborted) return { ok: false, reason: CANCELLED };
-    if (!bundle) return { ok: false, reason: `Playlist ${playlistId} not found` };
+    if (!bundle) return { ok: false, reason: 'This playlist no longer exists. Reload the page.' };
     prep.state = { ...prep.state, pct: 90, ...this.savedAtOf(playlistId) };
     this.changed(prep, true);
     return this.asOfNow(playlistId, await this.check(playlistId, bundle, prep.saved));
@@ -1299,7 +1299,7 @@ export class LiveService {
 
   /**
    * `r` without the decks that left Booth, or went, since its copy was taken: what counts is the moment of Go live
-   * (design/32 §4.4), also for a prepare that was ready before it and for a copy kept since another day. A copy that
+   * (design/33 §4.4), also for a prepare that was ready before it and for a copy kept since another day. A copy that
    * holds one is checked again without it; that takes nothing from the running service.
    */
   private async asOfNow(playlistId: string, r: Prepared): Promise<Prepared> {

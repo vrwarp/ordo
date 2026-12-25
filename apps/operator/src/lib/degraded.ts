@@ -14,7 +14,7 @@ export type DegradedSummary = {
   /** Whole-service warnings (cueIndex -1): a cached copy, a skipped item, an unreadable presentation. */
   service: string[];
   /**
-   * Items the service goes without, on a hub with accounts (design/32 §4.4): which item each comes after, and why. Not its
+   * Items the service goes without, on a hub with accounts (design/33 §4.4): which item each comes after, and why. Not its
    * number in the playlist: the lists of the live page count without it, so the same number is another item there. Never
    * the deck's title. Several in the same place share a line; `leftOutCount` items in all. Absent: none.
    */
@@ -26,6 +26,8 @@ export type DegradedSummary = {
    * the kind the banner groups them by (`degradedKind`).
    */
   cues: { cueIndex: number; label: string; reason: string; kind: DegradedKind; group: BannerGroup }[];
+  /** How many rows each banner group has in all: `cues` is capped for display. */
+  counts: Partial<Record<BannerGroup, number>>;
 };
 
 /** The groups the live banner shows cue rows in (DegradedBanner.tsx), in its order. */
@@ -80,14 +82,22 @@ export function summarizeDegraded(
   const cueRows = list
     .filter((d) => d.cueIndex >= 0)
     .sort((a, b) => a.cueIndex - b.cueIndex)
-    .slice(0, maxCues)
     .map((d) => {
       const c = cues[d.cueIndex];
-      const where = c ? `${c.sectionLabel ? c.sectionLabel + ': ' : ''}${c.label}` : `cue ${d.cueIndex + 1}`;
+      const where = c
+        ? `${c.sectionLabel ? c.sectionLabel + ': ' : ''}${c.label}`
+        : `slide ${d.cueIndex + 1}`;
       const kind = degradedKind(d.reason);
       return { cueIndex: d.cueIndex, label: where, reason: d.reason, kind, group: bannerGroup(kind) };
     });
-  return { service, cues: cueRows, ...(leftOut.length ? { leftOut, leftOutCount: out.length } : {}) };
+  const counts: DegradedSummary['counts'] = {};
+  for (const r of cueRows) counts[r.group] = (counts[r.group] ?? 0) + 1;
+  return {
+    service,
+    cues: cueRows.slice(0, maxCues),
+    counts,
+    ...(leftOut.length ? { leftOut, leftOutCount: out.length } : {}),
+  };
 }
 
 /**

@@ -27,7 +27,7 @@ const resolved = (degraded?: ResolvedPlaylist['degraded']) =>
 
 describe('degraded summary', () => {
   it('is empty when nothing was quarantined', () => {
-    expect(summarizeDegraded(resolved(), cues)).toEqual({ service: [], cues: [] });
+    expect(summarizeDegraded(resolved(), cues)).toEqual({ service: [], cues: [], counts: {} });
     expect(degradedKey(resolved())).toBe('');
     expect(degradedKey(undefined)).toBe('');
   });
@@ -42,7 +42,7 @@ describe('degraded summary', () => {
     ]);
     const s = summarizeDegraded(r, cues);
     expect(s.service).toEqual(['cached copy from 09:12 UTC']);
-    expect(s.cues.map((c) => c.label)).toEqual(['Verse 1: Amazing grace', 'How sweet', 'cue 10']);
+    expect(s.cues.map((c) => c.label)).toEqual(['Verse 1: Amazing grace', 'How sweet', 'slide 10']);
     expect(degradedKey(r)).toBe('m1:5');
   });
 
@@ -158,7 +158,10 @@ describe('degraded summary', () => {
 
   it('caps the cue list for display', () => {
     const r = resolved(Array.from({ length: 50 }, (_, i) => ({ cueIndex: i, reason: 'x' })));
-    expect(summarizeDegraded(r, [], 20).cues).toHaveLength(20);
+    const s = summarizeDegraded(r, [], 20);
+    expect(s.cues).toHaveLength(20);
+    // The title counts them all.
+    expect(s.counts).toEqual({ other: 50 });
   });
 
   it('shows the W33 line of a pre-rendered slide without its picture in the banner, critical and never blocking (design/29 §3)', () => {
