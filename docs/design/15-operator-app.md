@@ -337,7 +337,19 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   draft of the page before it. So the journal knows which page load wrote an entry (`owners`): a page writes and removes only its own,
   and moves another's aside to `<key>#<page>` before it takes the plain key. `Restore` takes them oldest first. A deck that somebody has typed in again since gets both, box by box; where they meet, Decks keeps
   both versions of the slide, and Booth leaves the older draft in the journal for the next start. A draft of a deck this person may no longer
-  change comes back as a copy. With accounts each person has a journal of their own, `ordo-drafts:<person>` ([design/32](32-accounts-and-access.md) §13 says how long it waits).
+  change comes back as a copy: this is looked at when somebody has answered, not when the question opened, since it may stand for an hour. A
+  deck that left Booth and that the person may still open (`GET /presentations/:id`) is offered there and saved into it. With accounts each
+  person has a journal of their own, `ordo-drafts:<person>` ([design/32](32-accounts-and-access.md) §13 says how long it waits).
+- **Which page is still open.** A page holds a Web Lock, `ordo-page-<id>`, from its first draft on. A draft whose page is open is that
+  page's work, and no other tab offers it (`journalLeftBehind`). Without Web Locks (no HTTPS) it is offered, as before.
+- **When it is written.** 400 ms after the last change, and at the latest 2 s after the first one, so typing without a pause is kept too. A page that is asked to
+  close, or goes, cannot count on IndexedDB any more: what is not written yet goes to `localStorage` (`ordo-drafts-last`, `journalLeaving`),
+  and whoever reads the journal next takes it in.
+- **Whose save it was.** A save may be stored by the hub and its answer lost on the way. The next one then meets a newer version, which is the page's
+  own: the editor and the playlists remember what they sent without an answer, and take it for what it is instead of keeping
+  "somebody else's" version beside it. A save that ends lands on whatever holds the deck by then, the open editor or a parked draft.
+- **A playlist changed on two computers** is put together item by item from what both started from (`lib/playlistMerge.ts`): added, taken out,
+  moved, renamed. Where both changed the same thing the hub's stays, and the page says so.
 
 ## Editor
 

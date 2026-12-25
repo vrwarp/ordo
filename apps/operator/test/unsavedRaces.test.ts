@@ -7,9 +7,11 @@ import { mergePlaylists } from '../src/lib/playlistMerge.ts';
 import {
   type DraftStoreBackend,
   journalFlushNow,
+  journalLeaving,
   journalLeftBehind,
   journalPut,
   journalReadAll,
+  markBypassBeforeUnload,
   setDraftJournalBackendForTests,
 } from '../src/state/draftJournal.ts';
 import { checkStartupDraftRecovery, resetDraftRecoveryForTests } from '../src/state/draftRecovery.ts';
@@ -430,6 +432,87 @@ describe('the journal', () => {
     }
     const kept = journal.data.get('pres:d1') as { draft: Presentation } | undefined;
     expect(kept?.draft.title).toMatch(/^Sermon (19|2\d)$/);
+  });
+
+  describe('in the last moment before the page goes', () => {
+    const marks = new Map<string, string>();
+    const local = {
+      getItem: (k: string) => marks.get(k) ?? null,
+      setItem: (k: string, v: string) => void marks.set(k, v),
+      removeItem: (k: string) => void marks.delete(k),
+    };
+    const typed = (title: string) => {
+      const d = deck();
+      journalPut('pres:d1', {
+        kind: 'presentation',
+        id: 'd1',
+        base: d,
+        draft: { ...d, title },
+        updatedAt: Date.now(),
+      });
+    };
+    const titles = async () =>
+      (await journalReadAll()).map((d) => (d.entry.kind === 'presentation' ? d.entry.draft.title : ''));
+    /** Whatever goes to the database from now on does not arrive: the page is gone. */
+    const gone = () => setDraftJournalBackendForTests(journal, local);
+    beforeEach(() => {
+      marks.clear();
+      setDraftJournalBackendForTests(journal, local);
+    });
+
+    it('keeps what is not written yet, once', async () => {
+      typed('Written');
+      await journalFlushNow();
+      await new Promise((r) => setTimeout(r, 2));
+      typed('Written, and the last wo');
+      const set = vi.spyOn(journal, 'set').mockImplementation(() => new Promise(() => undefined));
+      journalLeaving();
+      set.mockRestore();
+      gone();
+      expect(await titles()).toEqual(['Written, and the last wo']);
+      gone();
+      expect(await titles()).toEqual(['Written, and the last wo']);
+      expect([...marks.keys()]).toEqual([]);
+    });
+
+    it('also what was just on its way, and nothing of it stays after "Stay on the page"', async () => {
+      typed('On its way');
+      let land = () => {};
+      const set = vi
+        .spyOn(journal, 'set')
+        .mockImplementationOnce(() => new Promise<void>((r) => (land = r)))
+        .mockImplementation(async () => undefined);
+      const flush = journalFlushNow();
+      await new Promise((r) => setTimeout(r, 5));
+      journalLeaving();
+      expect([...marks.values()].join()).toContain('On its way');
+      land();
+      await flush;
+      await journalFlushNow();
+      set.mockRestore();
+      expect([...marks.keys()]).toEqual([]);
+    });
+
+    it('nothing when the page leaves because someone signs out', () => {
+      typed('Private');
+      markBypassBeforeUnload(true);
+      journalLeaving();
+      expect(marks.size).toBe(0);
+    });
+
+    it('is not put over something newer of the same page', async () => {
+      typed('Older');
+      journalLeaving();
+      const last = marks.get('ordo-drafts-last') ?? '';
+      expect(last).toContain('Older');
+      await journalFlushNow();
+      await new Promise((r) => setTimeout(r, 2));
+      typed('Newer');
+      await journalFlushNow();
+      marks.set('ordo-drafts-last', last);
+      gone();
+      expect(await titles()).toEqual(['Newer']);
+    });
   });
 
   it('says what nobody works on, this page’s own included', async () => {

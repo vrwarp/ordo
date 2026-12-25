@@ -149,7 +149,8 @@ Google deletes a client that nobody used for six months.
    about booth computers that somebody set up with only the PIN. Retire those you do not know.
 
 What existed before stays open to everyone in Booth and in Decks. What a person makes in Decks from now on is private until they
-share it.
+share it. Ask everyone to save before the change: what somebody typed under a PIN and did not save is offered again only after
+signing in with that PIN on the same computer, not to whoever signs in with Google.
 
 ### When somebody leaves
 

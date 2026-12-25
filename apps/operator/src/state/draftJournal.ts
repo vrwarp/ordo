@@ -77,9 +77,15 @@ export type RemovalMarkStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem
  */
 const MARKS_KEY = 'ordo-drafts-removed';
 const JOURNAL = 'ordo-drafts';
+/**
+ * What was typed in the last moment before the page went, in the same synchronous store: IndexedDB gets nothing any more
+ * then (`journalLeaving`). Taken into the journal by whoever reads it next.
+ */
+const LAST_KEY = 'ordo-drafts-last';
 /** Whose drafts these are (design/32 §6): a person in Decks, or nobody in particular (Booth, and PINs). */
 let scope = '';
 const marksKey = () => scoped(MARKS_KEY, scope);
+const lastKey = () => scoped(LAST_KEY, scope);
 
 function defaultMarks(): RemovalMarkStore | undefined {
   try {
@@ -99,6 +105,8 @@ let mine = new Set<string>();
 /** What is not written yet, by slot (`<key>#<page>`). `upTo`: remove what was found at the start, nothing newer. */
 type Op = { key: string; page: string; entry: JournalEntry | null; upTo?: number };
 let pending = new Map<string, Op>();
+/** What is on its way into the store. */
+let writing = new Map<string, Op>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** When the oldest change that is not written yet was made. */
 let since: number | undefined;
@@ -115,6 +123,7 @@ export function setDraftJournalBackendForTests(next?: DraftStoreBackend, nextMar
   since = undefined;
   held = false;
   pending = new Map();
+  writing = new Map();
   page = newPage();
   mine = new Set();
   chain = Promise.resolve();
@@ -144,9 +153,10 @@ export function setDraftScope(
 }
 
 /** The journal's database and mark of one person, for signing out (state/copies.ts). */
-export const draftStoreNames = (s: string): { db: string; marks: string } => ({
+export const draftStoreNames = (s: string): { db: string; marks: string; last: string } => ({
   db: scoped(JOURNAL, s),
   marks: scoped(MARKS_KEY, s),
+  last: scoped(LAST_KEY, s),
 });
 
 function readMarks(key = marksKey()): Record<string, number> {
@@ -226,6 +236,8 @@ async function commit(ops: readonly Op[]): Promise<void> {
         gone.delete(`${o.key}#${holder}`);
       }
     }
+    // Of this page load, and newer: what was kept in the last moment comes in later than what was written after it.
+    if (holder === o.page && (await newer(o.key, o.entry.updatedAt))) continue;
     await store.set(o.key, { ...o.entry, page: o.page });
     index.add(o.key);
     owners[o.key] = o.page;
@@ -242,20 +254,66 @@ function enqueueCommit(): Promise<void> {
   if (pending.size === 0) return chain;
   const batch = [...pending.entries()];
   pending.clear();
+  for (const [slot, o] of batch) writing.set(slot, o);
   const m = marks ? readMarks() : {};
   const removed = new Map<string, number>();
   for (const [slot, o] of batch) if (!o.entry && m[slot] !== undefined) removed.set(slot, m[slot]);
   // Another person may sign in before this lands (`setDraftScope`).
   const at = marksKey();
+  const last = lastKey();
   chain = chain.then(async () => {
     try {
       await commit(batch.map(([, o]) => o));
       clearMarks(removed, at);
+      const kept = readLast(last);
+      if (batch.some(([slot]) => kept[slot])) {
+        for (const [slot] of batch) delete kept[slot];
+        writeLast(kept, last);
+      }
     } catch {
       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
     }
+    for (const [slot, o] of batch) if (writing.get(slot) === o) writing.delete(slot);
   });
   return chain;
+}
+
+// ---- the last moment ----
+
+function readLast(key = lastKey()): Record<string, Op> {
+  try {
+    const v: unknown = JSON.parse(marks?.getItem(key) ?? '{}');
+    return v && typeof v === 'object' ? (v as Record<string, Op>) : {};
+  } catch {
+    return {};
+  }
+}
+function writeLast(m: Record<string, Op>, key = lastKey()): void {
+  try {
+    if (Object.keys(m).length) marks?.setItem(key, JSON.stringify(m));
+    else marks?.removeItem(key);
+  } catch {
+    /* more than there is room for: what the journal has is what is offered */
+  }
+}
+
+/** The page is asked to close, or is going: what is not in the journal yet is kept where that takes no time. */
+export function journalLeaving(): void {
+  // Someone signs out, or the page starts again by itself: nothing of it is to stay, or all of it is written already.
+  if (!bypassUnload) {
+    const kept = readLast();
+    const late = [...writing, ...pending].filter(([, o]) => o.entry);
+    for (const [slot, o] of late) kept[slot] = o;
+    if (late.length) writeLast(kept);
+  }
+  void journalFlushNow();
+}
+
+/** Takes what `journalLeaving` kept into the journal, unless something newer of that page is there. */
+function takeLast(): void {
+  const kept = Object.entries(readLast()).filter(([slot]) => !pending.has(slot) && !writing.has(slot));
+  for (const [slot, o] of kept)
+    if (o?.entry && typeof o.key === 'string' && typeof o.page === 'string') pending.set(slot, o);
 }
 
 function queue(slot: string, op: Op): void {
@@ -360,6 +418,7 @@ export function journalFlushNow(): Promise<void> {
 
 /** Read all persisted journal entries currently stored in IndexedDB. */
 export async function journalReadAll(): Promise<StoredDraft[]> {
+  takeLast();
   await journalFlushNow();
   const removedAt = readMarks();
   const out: StoredDraft[] = [];
@@ -387,6 +446,7 @@ export async function journalClearAll(): Promise<void> {
   timer = undefined;
   pending.clear();
   mine.clear();
+  writeLast({});
   chain = chain.then(async () => {
     try {
       const oldKeys = await readIndex();
@@ -408,7 +468,5 @@ if (typeof document !== 'undefined') {
   });
 }
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => {
-    void journalFlushNow();
-  });
+  window.addEventListener('pagehide', journalLeaving);
 }
