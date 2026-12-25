@@ -36,6 +36,7 @@ type Press = {
   index: number;
   pointerId: number;
   pointerType: string;
+  /** The press event's own time (`timeStamp`), not when the page came to handle it. */
   t0: number;
   start: Point;
   last: Point;
@@ -168,7 +169,8 @@ export function useSortable(o: SortableOptions) {
           return;
         }
         const d = Math.hypot(ev.clientX - p.start.x, ev.clientY - p.start.y);
-        const decision = pressDecision(p.pointerType, performance.now() - p.t0, d);
+        // The finger's own times: a page busy after the press does not make a swipe a long press.
+        const decision = pressDecision(p.pointerType, ev.timeStamp - p.t0, d);
         if (decision === 'start') begin(index);
         else if (decision === 'abort') end(true);
       };
@@ -201,7 +203,7 @@ export function useSortable(o: SortableOptions) {
         index,
         pointerId: id,
         pointerType: e.pointerType || 'mouse',
-        t0: performance.now(),
+        t0: e.timeStamp,
         start: { x: e.clientX, y: e.clientY },
         last: { x: e.clientX, y: e.clientY },
         started: false,
