@@ -18,7 +18,7 @@ import {
 import { journalClearAll, journalFlushNow, markBypassBeforeUnload, setDraftScope } from './draftJournal.ts';
 
 const LAST_ROLE = 'ordo.op.lastRole';
-/** Beside LAST_ROLE when a person was signed in (design/33 §3.4): whose copy an offline start opens. */
+/** Beside LAST_ROLE when a person was signed in (design/34 §3.4): whose copy an offline start opens. */
 const LAST_PERSON = 'ordo.op.lastPerson';
 /** A person signed out here while the hub was away: it hears of it before anything else is asked. */
 const SIGN_OUT = 'ordo.op.signOut';
@@ -155,7 +155,7 @@ type SessionState = {
   /** The person whose copy an offline start opened. */
   offlinePerson?: LastPerson;
   /**
-   * Whose sign-in ended here without "Sign out": the sign-in page says why it asks again (design/33 §3.3). With their
+   * Whose sign-in ended here without "Sign out": the sign-in page says why it asks again (design/34 §3.3). With their
    * teams and Booth when they were signed in on this page, which goes on showing what it showed them.
    */
   ended?: LastPerson & Partial<Pick<MePerson, 'teams' | 'booth'>>;
@@ -241,7 +241,7 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
   const n = ++asked;
   try {
     await finishSignOut();
-    // The booth computer opens for a service whatever has failed (design/33 §3.4): a silent hub is one that is away.
+    // The booth computer opens for a service whatever has failed (design/34 §3.4): a silent hub is one that is away.
     const booth = app === 'booth' && stored(BOOTH) !== null;
     const me = await (booth
       ? inTime(OPEN_MS, (signal) => api<AuthMeRes>(ROUTES.me, { signal }))
@@ -312,7 +312,7 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
 }
 
 /**
- * Opens Booth on a booth computer while nobody can check a PIN (design/33 §3.4). It opens to run a service, whoever used
+ * Opens Booth on a booth computer while nobody can check a PIN (design/34 §3.4). It opens to run a service, whoever used
  * it last, and does so by itself after a reload.
  */
 export function startWithoutHub(): void {
@@ -346,7 +346,7 @@ function storedPerson(): LastPerson | undefined {
 }
 
 /**
- * Who was signed in here last. In Decks a person's copy opens until their session's last day (design/33 §3.3). Booth's
+ * Who was signed in here last. In Decks a person's copy opens until their session's last day (design/34 §3.3). Booth's
  * opens after it too: it may be the computer that runs the service, and a session never ends one. The booth computer opens
  * to run it, also when it was used last to prepare (§3.4); signed out, it asks first (App.tsx).
  */
@@ -389,7 +389,7 @@ export const pageOwner = (): Pick<MePerson, 'id' | 'name'> | undefined => owner;
 
 /**
  * The show this page runs (services/show.ts), if any: ends it, and is done when its window has closed. A show belongs to
- * whoever signed in, so it ends with leaving (design/33 §3.3).
+ * whoever signed in, so it ends with leaving (design/34 §3.3).
  */
 let endShow: (() => Promise<void>) | undefined;
 export const setShowEnd = (fn: (() => Promise<void>) | undefined): void => {
@@ -401,7 +401,7 @@ export const runsShow = (): boolean => !!endShow;
 let forgot: string | undefined;
 /**
  * In Decks, once the hub has said who is signed in here: the copies of a person whose sign-in ended go, and so does what
- * waited for anyone but the one here now (state/copies.ts). Booth's stay: it may be what runs the service (design/33 §3.4).
+ * waited for anyone but the one here now (state/copies.ts). Booth's stay: it may be what runs the service (design/34 §3.4).
  * Not waited for: the page opens meanwhile, and what is not done when it closes is done by the next one.
  */
 function settleCopies(me: AuthMeRes, role: 'operate' | 'edit' | null): void {
@@ -626,7 +626,7 @@ export const signOutForgets = (): boolean => {
 };
 
 /**
- * Sign out and start again. A person's copies leave the computer with them (design/33 §3.3), a show with whoever ran it; a
+ * Sign out and start again. A person's copies leave the computer with them (design/34 §3.3), a show with whoever ran it; a
  * PIN session, and Booth on the booth computer, keep their copies as before. All that the next page and the other tabs
  * have to know is written before anything is waited for: the page may be closed at any moment, and the hub may be silent.
  */

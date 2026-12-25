@@ -24,7 +24,7 @@ export type PlaylistOutboxEntry = {
   status: 'pending' | 'saving' | 'error';
   error?: string;
   /**
-   * The hub refused the save: these decks are new in the playlist and Booth does not have them (design/33 §4.4). It would
+   * The hub refused the save: these decks are new in the playlist and Booth does not have them (design/34 §4.4). It would
    * refuse it again, so nothing is sent until they are in Booth or out of the draft.
    */
   refused?: string[];

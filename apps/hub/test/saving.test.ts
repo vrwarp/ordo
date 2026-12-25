@@ -1,5 +1,5 @@
 /**
- * A save is one step with its checks, and a request is answered by what its sender may do when it is answered (design/33
+ * A save is one step with its checks, and a request is answered by what its sender may do when it is answered (design/34
  * §6): versions that are not the stored one, access that ends while a body is on its way or while the save waits for the
  * CPU pool, and another process that writes at the same moment.
  */

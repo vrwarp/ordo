@@ -1,5 +1,5 @@
 /**
- * The lists of Decks' home on a hub with accounts (design/33 §4.2; `decks/deckList.ts`): which place shows what, where a
+ * The lists of Decks' home on a hub with accounts (design/34 §4.2; `decks/deckList.ts`): which place shows what, where a
  * new deck goes, and what a menu offers. Nothing a person may open may be in no list.
  */
 import type { Presentation } from '@ordo/domain';

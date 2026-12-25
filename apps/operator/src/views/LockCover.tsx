@@ -38,7 +38,7 @@ function useHubAway(on: boolean): boolean {
 
 /**
  * The sign-in of a page that was signed out. A booth computer that cannot ask the hub for its PIN opens without it
- * (design/33 §3.4): a service must be able to start on a Sunday whatever has failed.
+ * (design/34 §3.4): a service must be able to start on a Sunday whatever has failed.
  */
 export function SignInAgain({ autoFocus, over = false }: { autoFocus: boolean; over?: boolean }) {
   const booth = useSession(isBooth);

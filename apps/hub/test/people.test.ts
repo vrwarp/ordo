@@ -1,5 +1,5 @@
 /**
- * People, invitations, teams, sessions and the access log (design/33 §3.3, §4.1, §4.3): who may, what it does to those who
+ * People, invitations, teams, sessions and the access log (design/34 §3.3, §4.1, §4.3): who may, what it does to those who
  * are signed in, and what is refused. In one process and in two.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

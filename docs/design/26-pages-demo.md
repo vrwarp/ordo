@@ -102,7 +102,7 @@ GitHub releases; `ORDO_VM_EXTRA_CA` adds a CA for a TLS-inspecting proxy, `ORDO_
 
 ### Who is signed in (`apps/demo/src/vm-people.ts`)
 
-The VM hub has accounts without Google ([design/33](33-accounts-and-access.md) §8.1): `ORDO_ACCOUNTS=on`, and Ruth named in
+The VM hub has accounts without Google ([design/34](34-accounts-and-access.md) §8.1): `ORDO_ACCOUNTS=on`, and Ruth named in
 `ORDO_ADMIN_EMAILS`. Three sample people (`VM_PEOPLE`) stand in for Google accounts.
 
 - **One jar for each app.** Booth and Decks are one origin here, and two on a church's hub. So the host keeps a cookie jar for
@@ -198,7 +198,8 @@ The service worker answers every `/api/v1/*` request from the pages and workers 
 
 `decks.html` is on the site (design/31): Booth's top bar links to it in the demo only, and its menu links back. The
 service-worker hub answers what Decks asks: a slide is always the visitor's (`editing`), comments are kept in the
-browser, and links to share and Bible lookups say they need a server. A show runs in the page, so it works without a
+browser, and links to share say they need a server. Bible verses work, in the World English Bible, whose file
+(4 MB) is fetched at the first verse; the other translations need a hub with the church's keys. A show runs in the page, so it works without a
 hub; the audience's window opens under the site's folder (`showWindowUrl`).
 
 ## The sample service

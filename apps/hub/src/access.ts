@@ -1,5 +1,5 @@
 /**
- * Who may open what (design/33 §4 and §6): the one rule, and the records it reads.
+ * Who may open what (design/34 §4 and §6): the one rule, and the records it reads.
  *
  * - `levelOf(viewer, grants)` is the whole rule: what a viewer may do with an item, from the item's grants. Pure, so the
  *   live process applies it to the grants the library process put on a change, without a rule of its own.

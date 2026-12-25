@@ -27,7 +27,7 @@ import { SIGN_IN } from './chunks.ts';
 import { phoneSignIn, safariNotInstalled, signInError } from './phoneSignIn.ts';
 
 /**
- * The sign-in. On a hub with accounts (design/33 §3) the booth computer opens with its PIN, and everywhere else a person
+ * The sign-in. On a hub with accounts (design/34 §3) the booth computer opens with its PIN, and everywhere else a person
  * signs in with Google (SignIn.tsx, a chunk of its own). On a hub without, and for "Use a PIN":
  * PIN login with a large keypad and "remember this device" (prd/09). `autoFocus` is off when the card sits
  * beside a running service (design/15 "Session expiry"): a focused PIN field would take the GO key. A phone
@@ -81,7 +81,7 @@ export function LoginView({
   return <RegularLoginView autoFocus={focus} />;
 }
 
-/** The booth computer (design/33 §5): the keypad under its name, or one button where the PIN is switched off. */
+/** The booth computer (design/34 §5): the keypad under its name, or one button where the PIN is switched off. */
 function BoothComputerLogin(props: {
   booth: MeBoothComputer;
   autoFocus: boolean;

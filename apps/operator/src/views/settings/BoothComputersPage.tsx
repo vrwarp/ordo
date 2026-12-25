@@ -53,7 +53,7 @@ export const seenWords = (iso: string) =>
     minute: '2-digit',
   });
 
-/** Settings → Booth computers (design/33 §5): the ones that open with the booth PIN, and this one. */
+/** Settings → Booth computers (design/34 §5): the ones that open with the booth PIN, and this one. */
 export function BoothComputersPage() {
   const here = useSession((s) => s.me?.boothComputer);
   const admin = useSession((s) => s.me?.person?.admin === true);

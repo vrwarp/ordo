@@ -31,7 +31,7 @@ export function Choice(props: {
   );
 }
 
-/** What a person may open (design/33 §4.1). `fixedAdmin`: why the Admin tick cannot be changed. */
+/** What a person may open (design/34 §4.1). `fixedAdmin`: why the Admin tick cannot be changed. */
 export function AccessFields(props: {
   value: PersonAccess;
   onChange: (v: PersonAccess) => void;

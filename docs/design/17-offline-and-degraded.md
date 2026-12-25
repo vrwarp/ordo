@@ -221,7 +221,7 @@ starts offline with the last role used on this PC, and Launch opens windows that
 own caches and remember their configuration.
 
 With accounts, the booth's PIN is checked by the hub's live process, so it works without the internet and while the library process
-restarts. With the whole hub away nobody can check it, and the page opens from its own copy as above (design/33 §3.4). Decks
+restarts. With the whole hub away nobody can check it, and the page opens from its own copy as above (design/34 §3.4). Decks
 that are not shared with Booth are not in that copy: they are left out of the service, and the dialog lists them.
 
 ### The hold: the hub never takes over a service in progress

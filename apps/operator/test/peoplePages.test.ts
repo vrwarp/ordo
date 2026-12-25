@@ -1,5 +1,5 @@
 /**
- * The People, Teams and Booth computers pages and Settings → PINs (design/33 §4.1, §4.3, §5), drawn for each state: who
+ * The People, Teams and Booth computers pages and Settings → PINs (design/34 §4.1, §4.3, §5), drawn for each state: who
  * sees which page in the two apps, what may not be offered, and that a hub without accounts shows none of it.
  */
 import type { AuthMeRes, BoothComputerRow, BoothPinRes, MePerson, PersonRow, TeamRow } from '@ordo/protocol';

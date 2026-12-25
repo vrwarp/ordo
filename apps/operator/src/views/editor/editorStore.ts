@@ -120,7 +120,7 @@ export type EditorState = {
    * slide (undo, delete), when the editor is left and when a presentation is opened (`openChartGrid`).
    */
   chartGrid?: { readonly slideId: string; readonly id: string };
-  /** By deck: what the hub said about whether it may be changed, ahead of the library (design/33 §4.2). */
+  /** By deck: what the hub said about whether it may be changed, ahead of the library (design/34 §4.2). */
   refused: Readonly<Record<string, Refused>>;
   /** The draft the hub would not save because it names something that is not this person's to use. */
   notYours?: Presentation;

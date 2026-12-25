@@ -1,5 +1,5 @@
 /**
- * Whose page this is (design/33 §3.3, §6): the role a session has in each app, whose copies are opened, and what
+ * Whose page this is (design/34 §3.3, §6): the role a session has in each app, whose copies are opened, and what
  * signing out leaves on the computer.
  */
 import type { AuthMeRes, LibrarySnapshot, MePerson } from '@ordo/protocol';

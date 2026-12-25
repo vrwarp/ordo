@@ -122,6 +122,7 @@ export const PORT_TABLE = {
   show: { offset: 82, count: 1, spec: 'show.spec.ts', what: 'hub' },
   decks: { offset: 83, count: 1, spec: 'decks.spec.ts', what: 'hub' },
   'decks-files': { offset: 88, count: 1, spec: 'decks-files.spec.ts', what: 'hub' },
+  'decks-verses': { offset: 90, count: 1, spec: 'decks-verses.spec.ts', what: 'hub' },
   'decks-editing': { offset: 84, count: 1, spec: 'decks-editing.spec.ts', what: 'hub' },
   'decks-saving': {
     offset: 94,
@@ -130,7 +131,7 @@ export const PORT_TABLE = {
     what: '0 hub that is stopped and started, 1 hub that is stopped over a reload',
   },
   accounts: {
-    offset: 89,
+    offset: 718,
     count: 2,
     spec: 'accounts.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',

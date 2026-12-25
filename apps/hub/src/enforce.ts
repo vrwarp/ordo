@@ -1,5 +1,5 @@
 /**
- * What the library's routes ask of the access rule beyond the one item in the path (design/33 §6): what a save names,
+ * What the library's routes ask of the access rule beyond the one item in the path (design/34 §6): what a save names,
  * where a deck is put, what Booth may use, and whom a message may name. The rule itself and its records are access.ts's;
  * nothing here decides who may open what.
  *

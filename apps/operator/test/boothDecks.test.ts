@@ -1,5 +1,5 @@
 /**
- * Booth's side of private decks (design/33 §4.4): why a playlist's deck is not in Booth, the refused save of a playlist,
+ * Booth's side of private decks (design/34 §4.4): why a playlist's deck is not in Booth, the refused save of a playlist,
  * Go live's question, the offline Go live, and what a hub without accounts must not notice.
  */
 import {

@@ -85,7 +85,7 @@ function DecksPage() {
     return () => clearInterval(t);
   }, [session.status]);
   if (updateFailed) return <UpdateFailedScreen />;
-  // A sign-in link, an invitation or the way back from Google (design/33 §3) comes before the shell mounts.
+  // A sign-in link, an invitation or the way back from Google (design/34 §3) comes before the shell mounts.
   if (arrival && !controller()) return <ArrivalPage />;
   if (session.status === 'loading')
     return (
@@ -284,7 +284,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
 
 /**
  * Over a page whose sign-in ended: on a hub with accounts it is somebody's own, so it is covered whole until they, or
- * somebody else, sign in (design/33 §3.3). What they had typed waits behind it. While a show runs it is a card in the
+ * somebody else, sign in (design/34 §3.3). What they had typed waits behind it. While a show runs it is a card in the
  * corner: the show and its keys go on.
  */
 function SignedOut({ showing }: { showing: boolean }) {

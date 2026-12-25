@@ -3,7 +3,7 @@ import type { Job } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { loadLibrary, useLibrary } from '../state/library.ts';
 
-/** Not this person's to follow (design/33 §6), or not there any more: asking again brings the same answer. */
+/** Not this person's to follow (design/34 §6), or not there any more: asking again brings the same answer. */
 export const jobGone = (e: unknown): boolean =>
   e instanceof ApiFailure && (e.status === 403 || e.status === 404);
 

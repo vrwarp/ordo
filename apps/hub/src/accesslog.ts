@@ -1,5 +1,5 @@
 /**
- * The access log (design/33 §7): sign-ins, refusals, PIN unlocks, and every change to people, teams, shares and owners.
+ * The access log (design/34 §7): sign-ins, refusals, PIN unlocks, and every change to people, teams, shares and owners.
  * Admins read it, and an admin may not see private decks: a row never holds a deck's or folder's title or id, only what
  * happened and with whom ("a deck: Ben can edit").
  */

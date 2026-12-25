@@ -79,7 +79,7 @@ export function nameForNextUse(title: string, now = new Date()): string {
   return `${title.replace(/ \([A-Z][a-z]{2} \d{1,2}\)$/, '')} (${label})`;
 }
 
-// ---- a hub with accounts (design/33 §4.2): where decks and folders are listed ----
+// ---- a hub with accounts (design/34 §4.2): where decks and folders are listed ----
 
 /**
  * One entry of the side list. `all` is a PIN session's only one: it has no decks of its own, and sees what Booth or

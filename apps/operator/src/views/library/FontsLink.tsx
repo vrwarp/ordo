@@ -3,7 +3,7 @@ import { thisApp, useSession } from '../../state/session.ts';
 import { appUrl } from '../auth/links.ts';
 
 /**
- * Fonts are Booth's (design/33 §4.2): one changes every deck of the church that uses it. False for a person without Booth;
+ * Fonts are Booth's (design/34 §4.2): one changes every deck of the church that uses it. False for a person without Booth;
  * a PIN, and everyone on a hub without accounts, may change them as before.
  */
 export const keepsFonts = (me: AuthMeRes | undefined): boolean => me?.person?.booth !== 'none';

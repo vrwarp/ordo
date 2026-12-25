@@ -87,7 +87,7 @@ const JOURNAL = 'ordo-drafts';
  * (`<key>#<page>`): the tabs of a window that is closed write in the same moment.
  */
 const LAST_KEY = 'ordo-drafts-last';
-/** Whose drafts these are (design/33 §6): a person in Decks, or nobody in particular (Booth, and PINs). */
+/** Whose drafts these are (design/34 §6): a person in Decks, or nobody in particular (Booth, and PINs). */
 let scope = '';
 const marksKey = () => scoped(MARKS_KEY, scope);
 const lastKey = () => scoped(LAST_KEY, scope);

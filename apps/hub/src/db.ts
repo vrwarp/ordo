@@ -348,7 +348,7 @@ CREATE INDEX IF NOT EXISTS deck_links_presentation ON deck_links(presentation_id
   {
     version: 20,
     name: 'accounts',
-    // People, their sign-ins, teams, booth computers, and whose each deck, folder and media item is (design/33 §7). All of
+    // People, their sign-ins, teams, booth computers, and whose each deck, folder and media item is (design/34 §7). All of
     // it beside today's tables: an older build ignores it, does not find people's sessions (so it asks for a PIN), and
     // would show a private deck to anyone with the edit PIN, which is why the first private item marks the database
     // (`NEEDS_FORMAT`, `AccessStore.markPrivate`) and `openDb` refuses one marked for a newer build. What exists gets its
@@ -495,10 +495,10 @@ export function migrate(
   return db.pragma('user_version', { simple: true }) as number;
 }
 
-/** `meta` key: the library format a build must know to open this database (design/33 §7); absent: any build may. */
+/** `meta` key: the library format a build must know to open this database (design/34 §7); absent: any build may. */
 export const NEEDS_FORMAT = 'needs_format';
 /**
- * The library format this build knows. 1: private decks (design/33), which a build that does not know them would show to
+ * The library format this build knows. 1: private decks (design/34), which a build that does not know them would show to
  * everyone with the edit PIN. Raise it only for the like: data an older build would give away or destroy.
  */
 export const LIBRARY_FORMAT = 1;

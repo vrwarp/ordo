@@ -6,7 +6,7 @@ import { useSession } from './session.ts';
 import { errorText, toast } from './toasts.ts';
 
 /**
- * "Your decks" in Booth (design/33 §4.4): the decks of the person signed in that Booth cannot use yet. They are in no list
+ * "Your decks" in Booth (design/34 §4.4): the decks of the person signed in that Booth cannot use yet. They are in no list
  * of Booth and in no copy on this computer; the hub is asked for their titles when the panel that offers them opens, and
  * they are forgotten when it closes.
  */

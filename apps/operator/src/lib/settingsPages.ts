@@ -22,7 +22,7 @@ export const SETTINGS_PAGES: readonly [string, string, IconName][] = [
   ['diagnostics', 'Diagnostics', 'activity'],
 ];
 
-/** Pages of a hub with accounts (design/33 §4, §5): they are not there without. */
+/** Pages of a hub with accounts (design/34 §4, §5): they are not there without. */
 export const ACCOUNT_PAGES: readonly string[] = ['people', 'teams', 'booths', 'access'];
 /** With accounts, for admins only; a PIN is never one. */
 export const ADMIN_PAGES: readonly string[] = ['people', 'teams', 'access', 'backups'];

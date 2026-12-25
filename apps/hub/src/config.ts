@@ -34,7 +34,7 @@ export type HubConfig = {
   appsDir: string;
   /** Optional `operate[:edit]` PINs for unattended dev/test setup. */
   devPin?: string;
-  /** People's accounts (design/33); off: PINs only. */
+  /** People's accounts (design/34); off: PINs only. */
   accounts: AccountsConfig;
   /** Roots a `POST /import/pro7 { path }` may read from. */
   importRoots: string[];

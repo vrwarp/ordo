@@ -2,7 +2,7 @@ import type { Playlist, Presentation } from '@ordo/domain';
 import type { ItemAccess, MoveEffect } from '@ordo/protocol';
 
 /*
- * What Booth says before a deck or folder leaves it or changes hands (design/33 §4.4).
+ * What Booth says before a deck or folder leaves it or changes hands (design/34 §4.4).
  */
 
 /** The names of the playlists that use a deck. Booth has every playlist, so nobody has to be asked. */

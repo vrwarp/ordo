@@ -1,3 +1,4 @@
+import { joinPassages, shiftPassage } from './passage.ts';
 import type { TextObject, TextPara, TextRun } from './schemas.ts';
 
 /*
@@ -18,12 +19,13 @@ import type { TextObject, TextPara, TextRun } from './schemas.ts';
  *   always starts a new paragraph;
  * - the box style is untouched, so `fitScale` is kept: the engine keeps it while the text still fits
  *   (§6 step 10) and only 'Re-fit text' clears it.
- * An object without `runs` and `paras` gets its new text and nothing else, so a legacy object never turns
+ * - the verses of a Bible passage keep their marks (`shiftPassage`, passage.ts).
+ * An object without `runs`, `paras` and `passage` gets its new text and nothing else, so a legacy object never turns
  * rich by being edited.
  */
 
 /** The fields an edit reads and rewrites. */
-export type RichText = Pick<TextObject, 'text' | 'runs' | 'paras'>;
+export type RichText = Pick<TextObject, 'text' | 'runs' | 'paras' | 'passage'>;
 
 /** Paragraph styles an edit keeps at most (the schema's bound). */
 const MAX_PARAS = 5000;
@@ -52,7 +54,7 @@ function newlines(s: string, start = 0, end = s.length): number {
 export function editText<T extends RichText>(o: T, next: string, caret?: number): T {
   const old = o.text;
   if (next === old) return o;
-  if (o.runs === undefined && o.paras === undefined) return { ...o, text: next };
+  if (o.runs === undefined && o.paras === undefined && !o.passage) return { ...o, text: next };
   const max = Math.min(old.length, next.length);
   let p = 0;
   while (p < max && old.charCodeAt(p) === next.charCodeAt(p)) p++;
@@ -102,6 +104,11 @@ export function replaceText<T extends RichText>(o: T, start: number, end: number
   const out: T = { ...o, text };
   if (o.runs !== undefined) out.runs = shiftRuns(o.runs, old, p, q, insert.length);
   if (o.paras !== undefined) out.paras = shiftParas(o.paras, old, p, q, insert);
+  if (o.passage) {
+    const passage = shiftPassage(o.passage, old, p, q, insert);
+    if (passage) out.passage = passage;
+    else delete out.passage;
+  }
   return out;
 }
 
@@ -109,6 +116,8 @@ export function replaceText<T extends RichText>(o: T, start: number, end: number
 export function joinText<T extends RichText>(a: T, b: RichText): T {
   const text = `${a.text}\n${b.text}`;
   const out: T = { ...a, text };
+  const passage = joinPassages(a, b);
+  if (passage) out.passage = passage;
   if (a.runs === undefined && a.paras === undefined && b.runs === undefined && b.paras === undefined)
     return out;
   const at = a.text.length + 1;

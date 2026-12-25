@@ -1,5 +1,5 @@
 /**
- * A show and the other tabs of its browser (state/copies.ts, design/33 §3.3): whichever of them deletes a person's copies
+ * A show and the other tabs of its browser (state/copies.ts, design/34 §3.3): whichever of them deletes a person's copies
  * leaves what the show still needs, and that goes when the show is over.
  */
 import type { AuthMeRes, MePerson } from '@ordo/protocol';

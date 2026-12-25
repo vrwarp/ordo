@@ -3,7 +3,7 @@ import { PERSONAL_KEYS, scoped, SHOW_DECK_KEY, SHOW_STATE_KEY } from '../core/st
 import { draftStoreNames, forgetLastWords } from './draftJournal.ts';
 
 /**
- * What ordo keeps on this computer for someone (design/33 §3.3, §6), and forgetting it when they sign out: the next
+ * What ordo keeps on this computer for someone (design/34 §3.3, §6), and forgetting it when they sign out: the next
  * person at a shared computer must not find it. Written down before it is done, so a page that closes half way through
  * finishes it the next time it opens.
  */

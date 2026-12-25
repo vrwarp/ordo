@@ -70,7 +70,7 @@ const shareAll = async (items: readonly LeftOutItem[]): Promise<boolean> => {
 };
 
 /**
- * The hub refused the last change of the playlist, because of decks that are not shared with Booth (design/33 §4.4), so
+ * The hub refused the last change of the playlist, because of decks that are not shared with Booth (design/34 §4.4), so
  * what is saved is not what is on the page. False: cancelled, or still not saved.
  */
 async function settleRefused(playlistId: string): Promise<boolean> {

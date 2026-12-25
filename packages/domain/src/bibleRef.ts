@@ -105,10 +105,10 @@ export function findBook(typed: string): BibleBook | undefined {
   return starts.length === 1 ? starts[0] : undefined;
 }
 
-/** "Jn 3:16-18", "Psalm 23", "1 cor 13.4–7", "Gen 1:1-2:3", "Jude 3". Undefined when it is not one passage. */
+/** "Jn 3:16-18", "Psalm 23", "1 cor 13.4–7", "Gen 1:1-2:3", "Jude 3", "john 3 16". Undefined when it is not one passage. */
 export function parseBibleRef(text: string): BibleRef | undefined {
   const m =
-    /^\s*((?:[1-3]|i{1,3}|first|second|third|1st|2nd|3rd)?\s*[a-z][a-z.\s]*?)\s*(\d+)(?:\s*[:.v]\s*(\d+))?(?:\s*[-–—]\s*(\d+)(?:\s*[:.]\s*(\d+))?)?\s*$/i.exec(
+    /^\s*((?:[1-3]|i{1,3}|first|second|third|1st|2nd|3rd)?\s*[a-z][a-z.\s]*?)\s*(\d+)(?:(?:\s*[:.v]\s*|\s+)(\d+))?(?:\s*[-–—]\s*(\d+)(?:\s*[:.]\s*(\d+))?)?\s*$/i.exec(
       text,
     );
   if (!m) return undefined;
@@ -139,7 +139,59 @@ export function bibleRefText(r: BibleRef): string {
   return `${n} ${r.chapter}:${r.verse}${r.endVerse! > r.verse ? `–${r.endVerse}` : ''}`;
 }
 
-export type BibleVerse = { chapter: number; verse: number; text: string };
+/** A reference as it is typed in a box or the passage field: a passage in one or more parts, and maybe a translation. */
+export type TypedRef = { parts: BibleRef[]; translation?: string };
+
+/** Parts of one passage at most. */
+const MAX_PARTS = 12;
+
+/**
+ * "Heb 11:8-10, 17-19", "John 3:16, 4:2", "john 3:16 esv": the parts in the order of the book, none twice.
+ * `translations` are the names that may stand at the end, as people write them. Undefined for anything else.
+ */
+export function readTypedRef(text: string, translations: readonly string[] = []): TypedRef | undefined {
+  let rest = text.trim();
+  let translation: string | undefined;
+  const last = /\s\(?([A-Za-z][A-Za-z-]*)\)?$/.exec(rest);
+  if (last) {
+    translation = translations.find((t) => t.toLowerCase() === last[1]!.toLowerCase());
+    if (!translation) return undefined;
+    rest = rest.slice(0, last.index).trim();
+  }
+  const [first, ...more] = rest.split(/\s*[,;]\s*/);
+  const head = parseBibleRef(first!);
+  if (!head || more.length >= MAX_PARTS) return undefined;
+  const parts = [head];
+  for (const m of more) {
+    const was = parts[parts.length - 1]!;
+    if (was.verse === undefined || !/^\d+(\s*:\s*\d+)?(\s*[-–—]\s*\d+(\s*:\s*\d+)?)?$/.test(m))
+      return undefined;
+    const r = parseBibleRef(
+      `${head.book.name} ${m.includes(':') && /^\d+\s*:/.test(m) ? '' : `${was.endChapter}:`}${m}`,
+    );
+    if (!r || r.verse === undefined) return undefined;
+    if (r.chapter < was.endChapter || (r.chapter === was.endChapter && r.verse <= was.endVerse!))
+      return undefined;
+    parts.push(r);
+  }
+  return { parts, ...(translation ? { translation } : {}) };
+}
+
+/** "Hebrews 11:8–10, 17–19": one passage in its parts. */
+export function typedRefText(parts: readonly BibleRef[]): string {
+  return parts
+    .map((r, i) => {
+      if (!i) return bibleRefText(r);
+      const t = bibleRefText(r).slice(r.book.name.length + 1);
+      return r.chapter === parts[i - 1]!.endChapter && r.endChapter === r.chapter
+        ? t.slice(String(r.chapter).length + 1)
+        : t;
+    })
+    .join(', ');
+}
+
+/** `para`: the verse begins a paragraph (2), or goes on from a quotation inside one (1). */
+export type BibleVerse = { chapter: number; verse: number; text: string; para?: 1 | 2 };
 
 /**
  * The verses of a service's plain text, each begun by "[16]" (or "[4:16]"). The words are left as they came: only

@@ -14,7 +14,7 @@ export type DegradedSummary = {
   /** Whole-service warnings (cueIndex -1): a cached copy, a skipped item, an unreadable presentation. */
   service: string[];
   /**
-   * Items the service goes without, on a hub with accounts (design/33 §4.4): which item each comes after, and why. Not its
+   * Items the service goes without, on a hub with accounts (design/34 §4.4): which item each comes after, and why. Not its
    * number in the playlist: the lists of the live page count without it, so the same number is another item there. Never
    * the deck's title. Several in the same place share a line; `leftOutCount` items in all. Absent: none.
    */

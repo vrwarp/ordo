@@ -165,7 +165,7 @@ export function LocalGoLiveDialog() {
   const accounts = useLibrary((s) => !!s.data.access);
   const why = usePlaylistChecks((s) => (playlistId ? s[playlistId] : undefined));
   if (!playlistId) return null;
-  // On a hub with accounts, what Booth does not have is left out, here as on the hub (design/33 §4.4).
+  // On a hub with accounts, what Booth does not have is left out, here as on the hub (design/34 §4.4).
   const left =
     accounts && playlist
       ? leftOutItems(playlist, presentations, (deck) => missingDeck(deck, why)).filter((l) => !l.skipped)

@@ -3,7 +3,7 @@ import { startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
-/** What the lists and the Share window show on a hub with accounts (design/33 §4), where only a browser can tell. */
+/** What the lists and the Share window show on a hub with accounts (design/34 §4), where only a browser can tell. */
 const PORT = portOf('accounts-lists', 0);
 const BOOTH = `http://op.localhost:${PORT}`;
 const DECKS = `http://decks.localhost:${PORT}`;

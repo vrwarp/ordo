@@ -1,5 +1,5 @@
 /**
- * What the session store knows of accounts (state/session.ts, state/slideLocks.ts; design/33 §3.3): whose sign-in ended,
+ * What the session store knows of accounts (state/session.ts, state/slideLocks.ts; design/34 §3.3): whose sign-in ended,
  * a sign-out the hub did not hear of, answers that come late, and the name others see beside a slide.
  */
 import { ApiFailure } from '@ordo/client';

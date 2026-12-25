@@ -72,7 +72,7 @@ function unavailable(
     res.destroy();
     return;
   }
-  // A browser on its way to Google or back is a person looking at a page: the app says it, not JSON (design/33 §3.1).
+  // A browser on its way to Google or back is a person looking at a page: the app says it, not JSON (design/34 §3.1).
   if (req?.method === 'GET' && /^\/api\/v1\/auth\/google\//.test(req.url ?? '')) {
     res.writeHead(302, { location: '/#/signin-error/restarting', 'cache-control': 'no-store' });
     res.end();

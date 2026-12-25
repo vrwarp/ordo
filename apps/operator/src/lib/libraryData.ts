@@ -11,7 +11,7 @@ export type LibraryData = {
   folders: Folder[];
   settings: Settings;
   jobs: Record<string, Job>;
-  /** What each deck, folder and media item is to whoever is signed in (design/33); absent without accounts. */
+  /** What each deck, folder and media item is to whoever is signed in (design/34); absent without accounts. */
   access?: AccessMap;
 };
 

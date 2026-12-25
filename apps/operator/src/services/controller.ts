@@ -157,7 +157,7 @@ export class Controller {
       }),
       c.on('bye', (b) => {
         this.hub.emit('bye', b);
-        // What this person may open changed (design/33): the page asks who it is now; the core reconnects by itself.
+        // What this person may open changed (design/34): the page asks who it is now; the core reconnects by itself.
         if (b.reason === BYE_ACCESS) void refreshSession();
       }),
       // The hub refused the session (expired, logged out elsewhere): not a hub loss. Ask the hub who we

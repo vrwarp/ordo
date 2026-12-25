@@ -283,7 +283,7 @@ export class Sharing {
   }
 
   /**
-   * A link stands only as long as whoever made it could make it now (design/33 §6): it ends for good when they lose the
+   * A link stands only as long as whoever made it could make it now (design/34 §6): it ends for good when they lose the
    * deck or their account, asked at each use, so no way of losing either is forgotten. One made with a PIN was made by
    * Booth.
    */

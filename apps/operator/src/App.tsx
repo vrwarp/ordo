@@ -95,7 +95,7 @@ function AppPage() {
 
   // A stale tab that could not update: no hub connection is started, so the reload loop stops here.
   if (updateFailed) return <UpdateFailedScreen />;
-  // A sign-in link, an invitation or the way back from Google (design/33 §3) comes before the shell mounts; over one
+  // A sign-in link, an invitation or the way back from Google (design/34 §3) comes before the shell mounts; over one
   // that runs already it is a layer of its own (ArrivalOver).
   if (arrival && !controller()) return <ArrivalPage />;
   // The waits before the shell: the compact layout in its own words (design/28 §2.12), the regular as before.
@@ -108,7 +108,7 @@ function AppPage() {
     </div>
   );
   if (session.status === 'loading') return connecting;
-  // Signed out on the booth computer, and the hub is away: it opens as when it was locked (design/33 §3.4).
+  // Signed out on the booth computer, and the hub is away: it opens as when it was locked (design/34 §3.4).
   if (session.status === 'error' && !session.me && session.error === HUB_UNREACHABLE && isBooth(session))
     return <SignInAgain autoFocus />;
   if (session.status === 'error' && !session.me)

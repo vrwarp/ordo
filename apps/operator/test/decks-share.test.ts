@@ -1,5 +1,5 @@
 /**
- * The Share window's rules (design/33 §4.2; `decks/shareRules.ts`), what Home says before a folder is deleted, and what it
+ * The Share window's rules (design/34 §4.2; `decks/shareRules.ts`), what Home says before a folder is deleted, and what it
  * draws on a hub with accounts and on one without.
  */
 import { ApiFailure } from '@ordo/client';

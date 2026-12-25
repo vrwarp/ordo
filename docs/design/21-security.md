@@ -9,7 +9,7 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
 - A person who finds an output URL (a screenshot, a shared link) trying to view live
   content or to reach the API.
 - A volunteer with the edit PIN who should not be able to control the live service.
-- With accounts ([design/33](33-accounts-and-access.md)): someone signed in who looks for a deck that is not shared with them,
+- With accounts ([design/34](34-accounts-and-access.md)): someone signed in who looks for a deck that is not shared with them,
   someone who left and kept a PIN, a link or a session, and the next person at a shared computer.
 - Not in scope: a compromised NAS or LAN, or a hostile operator.
 
@@ -92,7 +92,7 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
   session.
 - `operate` includes `edit`. With accounts there are also `decks` (whoever may open Decks or Booth), `person` (a person's own session)
   and `admin`; on a hub without accounts `admin` is the operate PIN.
-- **Every route also declares a guard** (design/33 §6, `Guard` in `apps/hub/src/http.ts`): what keeps it from telling of an item its caller
+- **Every route also declares a guard** (design/34 §6, `Guard` in `apps/hub/src/http.ts`): what keeps it from telling of an item its caller
   may not see. A route about one deck, folder, media item or job names it and what it needs (`view`, `edit`, `manage`, `own`), and
   the check runs before its handler: 404 when the caller may not see it, 403 `view_only` or `not_owner` when they may but not enough.
   The others say `filtered` (the handler asks the rule itself), `booth`, `link` or `none`. The startup check fails a route without one.
@@ -114,7 +114,7 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
   what a guest cannot reach.
 - Output tokens authorise `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
   WebSocket as role `output`, nothing else. A token opens any file whose hash is known, also of a deck that Booth does not
-  have (design/33): whoever ran services has seen the tokens, so they are renewed when somebody leaves (`deploy/README.md` section 6).
+  have (design/34): whoever ran services has seen the tokens, so they are renewed when somebody leaves (`deploy/README.md` section 6).
 
 ## Transport and headers
 

@@ -78,7 +78,7 @@ export function SelectedItemSlidePreview({
   playlistName: string;
   locked: boolean;
   presentation?: Presentation;
-  /** Booth may use this deck and not change it (design/33 §4.2). */
+  /** Booth may use this deck and not change it (design/34 §4.2). */
   viewOnly?: boolean;
   op: {
     missing?: (deck: string) => MissingDeck | undefined;

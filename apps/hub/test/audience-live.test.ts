@@ -1,5 +1,5 @@
 /**
- * Going live and running a service on a hub with accounts (design/33 §4.4 and §6): decks that are not shared with Booth are
+ * Going live and running a service on a hub with accounts (design/34 §4.4 and §6): decks that are not shared with Booth are
  * left out and stay a secret, a running service keeps its copy whatever is unshared since, the files it draws reach the
  * outputs and Booth and nobody else by way of the live process, and someone without Booth learns little of it. In one
  * process and in two, with the copy sent by name (ORDO_LIVE_BYREF) and whole.

@@ -55,7 +55,7 @@ export async function newDeck(starter: StarterId, wanted?: string): Promise<void
 
 /**
  * "Make a copy": named for the coming Sunday (J14), and opened. Second versions a lost slide lock left hidden
- * (design/31 W4) stay behind. A person's copy is their own and private (design/33 §4.2), so it leaves the folder, whose
+ * (design/31 W4) stay behind. A person's copy is their own and private (design/34 §4.2), so it leaves the folder, whose
  * shares would be the copy's too.
  */
 export async function copyDeck(p: Presentation): Promise<void> {

@@ -22,7 +22,7 @@ export type OperatorPlaylist = {
   cues: Cue[];
   presentation: (id: string) => Presentation | undefined;
   media: (id: string) => Media | undefined;
-  /** On a hub with accounts, before the service: why Booth does not have a deck (design/33 §4.4). */
+  /** On a hub with accounts, before the service: why Booth does not have a deck (design/34 §4.4). */
   missing?: (deck: string) => MissingDeck | undefined;
 };
 

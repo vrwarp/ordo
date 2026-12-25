@@ -108,7 +108,7 @@ naming that. A playlist the library says does not exist is "not found". When the
 (W41) the entry says "as the operator chose". `ORDO_LIBRARY_ANSWER_MS` (1,500 to 60,000) lengthens both 1.5 s limits, and
 `ORDO_START_GRACE_MS` (30,000 to 900,000) the supervisor's patience with a process that has not answered yet; both are for the
 Pages demo's machine (design/26) and unset elsewhere. With accounts, every one of these copies leaves out what Booth may not
-have at that moment ([design/33](33-accounts-and-access.md) §13).
+have at that moment ([design/34](34-accounts-and-access.md) §13).
 
 **Going live prepared beside the running service** (design/29 §2.3 M8): a goLive is prepared before it
 enters the live process's command queue, so GO, Next and Clear sent meanwhile apply to the running service
@@ -622,7 +622,7 @@ the file is). They live in their own table, `stand_in_fonts` (migration 18), not
 
 ## Auth
 
-With accounts ([design/33](33-accounts-and-access.md)) `apps/hub/src/people.ts` keeps people, invitations, sessions and teams, `google.ts` does
+With accounts ([design/34](34-accounts-and-access.md)) `apps/hub/src/people.ts` keeps people, invitations, sessions and teams, `google.ts` does
 Google's code flow, `booth.ts` the booth computers and the PINs, `access.ts` the owners and shares and the one rule about them,
 `shares.ts` sharing and handing over, `audience.ts` who hears of which change, `accesslog.ts` the log and `signin.ts` the command
 `node main.js signin <address>`. Design/21 says how each is kept safe. Without accounts none of it answers (404 `accounts_off`) and the
@@ -664,7 +664,7 @@ database, and verifies every manifest hash exists. `live.db` (the live journal, 
 and the live process's copies of the library) is not part of a backup: the live state is
 not restored, and a restore clears the cached library copies in `live.db` so the live
 process fetches the restored library's settings and output tokens when it starts. A restore ends every person's session,
-one-time link, invitation and link to a deck (design/33 §7); booth computers and PINs stay. A file collection deletes
+one-time link, invitation and link to a deck (design/34 §7); booth computers and PINs stay. A file collection deletes
 (Storage, "Collection") was unnamed for at least the backups' retention, so it is listed by every backup that can
 still be restored: the restored library finds every file its presentations name.
 

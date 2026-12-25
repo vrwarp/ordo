@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { KEEP_CHOICE } from '../../state/session.ts';
 
 /**
- * What the address brought along to sign in with (design/33 §3): a one-time link, an invitation, the way back from Google,
+ * What the address brought along to sign in with (design/34 §3): a one-time link, an invitation, the way back from Google,
  * or the second window of a sign-in. Read once, as the page starts and before anything else looks at the address: a
  * secret is taken out of the address bar and the history first, and is then only in this page's memory. A reload in the
  * middle finds the address without it, and the page asks to open the link again.

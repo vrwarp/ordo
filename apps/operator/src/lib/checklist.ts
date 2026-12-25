@@ -7,7 +7,7 @@ export type ChecklistSection = { title: string; items: string[]; ordered?: boole
 
 /**
  * The one-page service runbook generated from the current settings (prd/08, design/15). It names what is on the page.
- * `accounts`: the hub has them (design/33), so there are the booth computer's PIN, and decks not shared with Booth.
+ * `accounts`: the hub has them (design/34), so there are the booth computer's PIN, and decks not shared with Booth.
  */
 export function buildChecklist(s: Settings, opUrl: string, accounts = false): ChecklistSection[] {
   const km = s.keymap;

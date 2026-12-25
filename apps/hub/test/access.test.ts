@@ -1,4 +1,4 @@
-/** The access rule (access.ts, design/33 §4) and its records: who may open what, and who is told when that changes. */
+/** The access rule (access.ts, design/34 §4) and its records: who may open what, and who is told when that changes. */
 import { lyricSlide, newId, type Presentation } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {

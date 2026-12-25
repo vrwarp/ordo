@@ -1,5 +1,5 @@
 /**
- * "Use a PIN" where a person's page is open, or was (views/auth/SignIn.tsx, design/33 §3.3): the page says what that ends
+ * "Use a PIN" where a person's page is open, or was (views/auth/SignIn.tsx, design/34 §3.3): the page says what that ends
  * before a PIN can be typed. Clicked through without a browser: each step is what `SignIn` draws next.
  */
 import type { AuthMeRes, MePerson } from '@ordo/protocol';

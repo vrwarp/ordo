@@ -79,7 +79,7 @@ async function lookedFor(id: string): Promise<'gone' | 'there' | 'unknown'> {
 
 /**
  * What earlier page loads left unsaved, looked at against the library; what is on the hub already is forgotten. `asCopies`
- * (by key): of decks this person may not change any more (design/33 §4.2), they come back as a copy. `unsure`: of a deck
+ * (by key): of decks this person may not change any more (design/34 §4.2), they come back as a copy. `unsure`: of a deck
  * the library does not have while the hub does not answer; left as it is, for another start.
  */
 export async function draftsLeft(

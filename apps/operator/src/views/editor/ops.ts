@@ -121,13 +121,20 @@ export function addSlide(
   });
 }
 
-/** Deep-copy a slide with fresh ids. */
-export function cloneSlide(s: Slide): Slide {
+/**
+ * A copy of `s` with ids of its own. Its Bible passage is another reading, so the two are never spread as one (design/33
+ * §8); `readings` keeps slides copied together one reading.
+ */
+export function cloneSlide(s: Slide, readings = new Map<string, string>()): Slide {
   const idMap = new Map<string, string>();
   const objects = s.objects.map((o) => {
     const id = newId();
     idMap.set(o.id, id);
-    return { ...structuredClone(o), id };
+    const copy = { ...structuredClone(o), id };
+    if (copy.type !== 'text' || !copy.passage) return copy;
+    const reading = readings.get(copy.passage.id) ?? newId();
+    readings.set(copy.passage.id, reading);
+    return { ...copy, passage: { ...copy.passage, id: reading } };
   });
   const clone: Slide = {
     ...structuredClone(s),
@@ -367,11 +374,12 @@ export function duplicateSection(p: Presentation, sectionId: string): Presentati
   const si = p.sections.findIndex((s) => s.id === sectionId);
   if (si < 0) return p;
   const orig = p.sections[si]!;
+  const readings = new Map<string, string>();
   const copy: Section = {
     id: newId(),
     label: `${orig.label} copy`,
     short: freeCode(orig.short, p),
-    slides: orig.slides.map(cloneSlide),
+    slides: orig.slides.map((s) => cloneSlide(s, readings)),
   };
   const sections = [...p.sections];
   sections.splice(si + 1, 0, copy);

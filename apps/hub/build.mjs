@@ -86,3 +86,5 @@ for (const part of ['slides', 'gpu-venue'])
   });
 // The font files that come with the hub and their licences (src/fonts/included.ts reads them next to the bundle).
 cpSync(join(here, 'assets/match-fonts'), join(here, 'dist/match-fonts'), { recursive: true });
+// The Bible that comes with ordo (design/33 §6; src/webProtestant.ts).
+cpSync(join(here, 'assets/bible'), join(here, 'dist/bible'), { recursive: true });

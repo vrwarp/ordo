@@ -1,6 +1,6 @@
 /**
  * The copy of the library on this computer for a person who did not tick "Keep me signed in" (core/engine.ts): only while
- * a service runs here, since after a reload without the hub the screens are known from it alone (design/33 §3.4).
+ * a service runs here, since after a reload without the hub the screens are known from it alone (design/34 §3.4).
  */
 import type { JsonStore } from '@ordo/cache';
 import { type LiveState, parseLyrics, type ResolvedPlaylist, songFromParsed } from '@ordo/domain';

@@ -11,7 +11,7 @@ export type DecksRoute =
   | { name: 'copyright' }
   | { name: 'present'; id: string }
   | { name: 'print'; id: string }
-  /** People, teams and the history of access, for admins (design/33 §4.1). */
+  /** People, teams and the history of access, for admins (design/34 §4.1). */
   | { name: 'people'; tab: 'people' | 'teams' | 'history' };
 
 export function parseDecksRoute(hash: string): DecksRoute {

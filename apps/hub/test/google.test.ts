@@ -1,5 +1,5 @@
 /**
- * Signing in with Google (design/33 §3.1, §3.2) against a pretend Google: the way there and back, every refusal and
+ * Signing in with Google (design/34 §3.1, §3.2) against a pretend Google: the way there and back, every refusal and
  * failure ending on a page of the app, and who gets in. The unhappy ways first.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';

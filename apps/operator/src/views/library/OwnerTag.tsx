@@ -2,7 +2,7 @@ import type { ItemAccess } from '@ordo/protocol';
 import { Icon } from '../../components/Icons.tsx';
 import { mayEdit } from '../../lib/access.ts';
 
-/** Whose deck this is, on a deck a person shares with Booth; nothing on the church's own (design/33 §4.4). */
+/** Whose deck this is, on a deck a person shares with Booth; nothing on the church's own (design/34 §4.4). */
 export function OwnerTag({ access }: { access: ItemAccess }) {
   const { owner } = access;
   const view = !mayEdit(access);

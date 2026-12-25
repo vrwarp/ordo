@@ -108,7 +108,7 @@ export type ReadinessIssue = { level: 'error' | 'warn'; text: string };
 
 /**
  * Compute pre-service readiness issues for a playlist (used on both Playlists and Live Preview). `missing`: on a hub with
- * accounts, why Booth does not have a deck (design/33 §4.4); the service then goes on without the item.
+ * accounts, why Booth does not have a deck (design/34 §4.4); the service then goes on without the item.
  */
 export function computePlaylistReadiness(
   playlist: Playlist,

@@ -39,7 +39,7 @@ import {
 } from './shareRules.ts';
 
 /**
- * Who has a deck or folder (design/33 §4.2): people, teams, Booth and everyone, each change made at once. Below it, for a
+ * Who has a deck or folder (design/34 §4.2): people, teams, Booth and everyone, each change made at once. Below it, for a
  * deck, the links for people without an account; on a hub without accounts they are all there is.
  */
 export function ShareDialog(props: { what: Shared; id: string; name: string; onClose: () => void }) {

@@ -271,7 +271,7 @@ describe('venue live summary', () => {
     ).toEqual({ playlistId: 'pl', playlistName: 'Sunday', cueLabel: 'Verse 1', presentationIds: ['a', 'b'] });
   });
 
-  it('a person without Booth learns that a service runs and holds their deck, not which playlist (design/33 §6)', () => {
+  it('a person without Booth learns that a service runs and holds their deck, not which playlist (design/34 §6)', () => {
     const live = fromSummary({ seq: 4, mode: 'live', lockedPresentationIds: ['mine'] });
     expect(live).toEqual({ playlistName: '', cueLabel: undefined, presentationIds: ['mine'] });
     expect(live && 'playlistId' in live).toBe(false);

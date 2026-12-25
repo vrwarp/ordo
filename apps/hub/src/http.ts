@@ -38,7 +38,7 @@ declare module 'fastify' {
     access?: Access;
     /** The lowest session cap the route accepts (design/28 §3.2); every route declares one. */
     cap?: SessionCap;
-    /** How it is kept from telling of an item the caller may not see (design/33 §6); every route declares one. */
+    /** How it is kept from telling of an item the caller may not see (design/34 §6); every route declares one. */
     guard?: Guard;
   }
   interface FastifyRequest {
@@ -77,7 +77,7 @@ export const HEADER_LIBRARY_SEQ = 'x-ordo-library-seq';
 
 /**
  * Throws when a route does not declare its access role, its lowest cap or its guard (design/21 "Authorisation",
- * design/28 §3.2, design/33 §6): the process does not start with such a route (fail closed).
+ * design/28 §3.2, design/34 §6): the process does not start with such a route (fail closed).
  */
 export function checkRouteAccess(opts: {
   method: string | string[];

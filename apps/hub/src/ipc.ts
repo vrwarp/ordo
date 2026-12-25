@@ -53,7 +53,7 @@ export type ProcessStatus = {
   lastExit?: { code: number | null; signal: string | null; at: number };
 };
 
-/** Library process -> supervisor -> live process, in order. `access`: whose access changed with them (design/33). */
+/** Library process -> supervisor -> live process, in order. `access`: whose access changed with them (design/34). */
 export type ChangesMsg = { t: 'changes'; changes: Change[]; seq?: number; access?: AccessNotice };
 
 /** Child -> supervisor. */

@@ -1,5 +1,5 @@
 /**
- * Booth computers and where the booth PIN is accepted (design/33 §5). Library process; signing in on one is booth.ts.
+ * Booth computers and where the booth PIN is accepted (design/34 §5). Library process; signing in on one is booth.ts.
  */
 import { randomBytes } from 'node:crypto';
 import { newId } from '@ordo/domain';

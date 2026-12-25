@@ -5,7 +5,7 @@ import { portOf } from './ports.ts';
 
 /**
  * Signing in and out where one page does not see all of it: other tabs of the same browser, a page in full screen, a hub
- * that does not answer, a page that is closed (design/15 "Accounts" and "Unsaved drafts", design/33 §3).
+ * that does not answer, a page that is closed (design/15 "Accounts" and "Unsaved drafts", design/34 §3).
  */
 const PORT = portOf('accounts-tabs', 0);
 const BOOTH = `http://op.localhost:${PORT}`;

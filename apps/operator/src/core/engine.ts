@@ -158,7 +158,7 @@ export class CoreEngine {
   role: 'operate' | 'edit' = 'operate';
   private scope?: string;
   private decks = false;
-  /** Without "Keep me signed in" the library stays in memory only (design/33 §3.3). */
+  /** Without "Keep me signed in" the library stays in memory only (design/34 §3.3). */
   private keep = true;
   private opensToRun = false;
   generation = 0;
@@ -301,7 +301,7 @@ export class CoreEngine {
     this.opensToRun = !!m.opensToRun;
     setApiApp(m.app);
     // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
-    // whatever other tabs of this browser do with its cookie (design/33 §6).
+    // whatever other tabs of this browser do with its cookie (design/34 §6).
     const person = personHeader(m.app, m.scope);
     setApiPerson(person);
     this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion, app: m.app, person });

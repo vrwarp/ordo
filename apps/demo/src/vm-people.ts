@@ -1,5 +1,5 @@
 /**
- * Who is signed in to the demo's hub (docs/design/33-accounts-and-access.md §8.1). Booth and Decks are one origin here, so
+ * Who is signed in to the demo's hub (docs/design/34-accounts-and-access.md §8.1). Booth and Decks are one origin here, so
  * the VM host keeps a cookie jar for each, as a browser does for the two host names of a church's own hub: Booth starts as
  * the booth computer, Decks as Maria. A sample person signs in with a one-time link that only a shell in the machine can
  * make (`node main.js signin`), so the demo adds no way in to the hub.

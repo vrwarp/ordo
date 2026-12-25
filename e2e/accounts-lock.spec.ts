@@ -4,7 +4,7 @@ import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
 /**
- * The lock of the booth computer and the ways in, by what they say and where they lead (design/33 §3 and §5): each is
+ * The lock of the booth computer and the ways in, by what they say and where they lead (design/34 §3 and §5): each is
  * read by a volunteer on a Sunday morning, so none may name the wrong reason or end somewhere without a way on.
  */
 const PORT = portOf('accounts-lock', 0);

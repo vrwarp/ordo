@@ -1,5 +1,5 @@
 /**
- * What stays on a computer several people use (design/33 §3.3, state/session.ts, state/copies.ts): the other tabs of who
+ * What stays on a computer several people use (design/34 §3.3, state/session.ts, state/copies.ts): the other tabs of who
  * signs out, a sign-in that ended by itself, a show and its window, the tick of the person before.
  */
 import type { AuthMeRes, MePerson } from '@ordo/protocol';

@@ -114,7 +114,7 @@ export class JobQueue {
   private announcedWaiting = new Set<string>();
   /** Jobs paced while live (design/28 §5.3); absent: nothing is ever held. */
   readonly pacing?: JobPacing;
-  /** Whose each job is (design/33). */
+  /** Whose each job is (design/34). */
   private access?: AccessStore;
   /** `notifyMany`: several job changes as one library change (default: `notify` for each). */
   constructor(

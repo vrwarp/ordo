@@ -1,5 +1,5 @@
 /**
- * People, invitations, teams, sessions and signing in with Google (design/33 §3, §4.1, §4.3). Library process.
+ * People, invitations, teams, sessions and signing in with Google (design/34 §3, §4.1, §4.3). Library process.
  *
  * A browser on its way to Google and back is always sent to a page of the app, with what happened in the fragment, which
  * no server sees: `/#/signin-error/<code>/<address?>`, `/#/join-as`. The secrets of links come the other way, posted by the

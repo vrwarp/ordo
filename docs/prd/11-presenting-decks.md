@@ -78,7 +78,7 @@ of the product refuses it). None of them works from end to end.
 | J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), C (handouts), B (PowerPoint) |
 | J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, C (offline), B (deck file)         |
 | J14 | Reuse last week's deck                     | Speaker, collaborator      | Partly  | A                                     |
-| J15 | Add a Bible passage                        | Speaker                    | Partly  | A                                     |
+| J15 | Add a Bible passage                        | Speaker                    | Yes     | A                                     |
 | J16 | Find a slide I made before                 | Speaker, collaborator      | Partly  | A                                     |
 | J17 | Bring over our Google Slides               | Collaborator               | Partly  | A                                     |
 | J18 | Fix a slide from a phone or an iPad        | Speaker, collaborator      | Partly  | A (iPad), C (phone)                   |
@@ -405,8 +405,11 @@ same slides.
 **Done when.** A six-verse passage becomes readable slides in under fifteen seconds, and changing the reference on
 a slide replaces its text and keeps the look.
 
-**Today.** Pasting from Bible Gateway keeps verse numbers and red letters, into one box that the author splits. There
-is no lookup: a slide has a place for its reference (`ScriptureSlideSource`) and nothing fills it.
+**Today.** A reference typed in a box becomes the verse with Tab, in the box's own look. **Bible passage** puts a long
+reading on slides like the deck's own scripture slide, and the bar under one of them moves verses between slides. The
+World English Bible comes with ordo; the ESV, NIV, NLT and NIrV need the church's keys, and words can be pasted. To
+change a reference, type it again. [design/33](../design/33-decks-bible-verses.md) breaks this journey into four
+(its §2).
 
 ### J16. Find a slide I made before
 

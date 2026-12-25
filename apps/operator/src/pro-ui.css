@@ -2260,7 +2260,7 @@ button.font-match[aria-disabled="true"] {
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
-/* Whose deck a row is (design/33 §4.2), and the reader's own decks beside Booth's list. */
+/* Whose deck a row is (design/34 §4.2), and the reader's own decks beside Booth's list. */
 .tag.owner-tag {
   display: inline-flex;
   gap: 4px;

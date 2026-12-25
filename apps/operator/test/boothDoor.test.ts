@@ -1,6 +1,6 @@
 /**
  * What Booth shows before anyone is signed in, and when the hub does not take this sign-in for the service (App.tsx,
- * design/33 §3.4): on the booth computer there is always a way to run it.
+ * design/34 §3.4): on the booth computer there is always a way to run it.
  */
 import type { AuthMeRes, MePerson } from '@ordo/protocol';
 import { createElement } from 'react';

@@ -57,7 +57,7 @@ export type AuthMeRes = {
   domain: string;
   cap?: 'light' | 'view';
   caps?: SessionCap[];
-  /** Accounts (design/33), absent on a hub that has none: PINs only, as before. */
+  /** Accounts (design/34), absent on a hub that has none: PINs only, as before. */
   accounts?: MeAccounts;
   /**
    * The person signed in. `role` is what they may do in Booth ('operate': run, 'edit': prepare) and `null` for one who
@@ -106,7 +106,7 @@ export type LibrarySnapshot = {
   themes: Theme[];
   folders: Folder[];
   settings: Settings;
-  /** What each deck, folder and media item is to the caller (design/33); absent on a hub without accounts. */
+  /** What each deck, folder and media item is to the caller (design/34); absent on a hub without accounts. */
   access?: AccessMap;
 };
 

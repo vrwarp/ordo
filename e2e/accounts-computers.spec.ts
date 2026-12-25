@@ -4,7 +4,7 @@ import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
 /**
- * A computer that several people use (design/33 §3.3, §5): what one of them had open in Decks is not there for the next,
+ * A computer that several people use (design/34 §3.3, §5): what one of them had open in Decks is not there for the next,
  * however their sign-in ended, and nobody reaches what is behind a lock. Google is the pretend one of the hub's tests.
  */
 const PIN = '246810';

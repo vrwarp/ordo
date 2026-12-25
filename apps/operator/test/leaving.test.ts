@@ -1,6 +1,6 @@
 /**
  * Signing out with a hub that is up, away or silent, and the other tabs of the browser (state/session.ts `logout`,
- * `watchOtherTabs`; design/33 §3.3, §3.4): what the next page and the other tabs need is written down before anything is
+ * `watchOtherTabs`; design/34 §3.3, §3.4): what the next page and the other tabs need is written down before anything is
  * waited for, and nobody waits long for a hub that says nothing.
  */
 import type { AuthMeRes, MePerson } from '@ordo/protocol';

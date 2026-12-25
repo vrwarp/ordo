@@ -8,7 +8,7 @@ import { itemSubtitle, itemTitle } from '../lib/playlistItems.ts';
 export type ItemLookup = {
   presentation: (id: string) => Presentation | undefined;
   media: (id: string) => Media | undefined;
-  /** On a hub with accounts: why Booth does not have a deck the playlist names (design/33 §4.4). */
+  /** On a hub with accounts: why Booth does not have a deck the playlist names (design/34 §4.4). */
   missing?: (deck: string) => MissingDeck | undefined;
 };
 

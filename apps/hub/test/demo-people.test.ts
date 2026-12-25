@@ -1,5 +1,5 @@
 /**
- * The demo's sample people (design/33 §8.1; apps/demo/src/vm-people.ts) against the real hub: Booth starts as the booth
+ * The demo's sample people (design/34 §8.1; apps/demo/src/vm-people.ts) against the real hub: Booth starts as the booth
  * computer and Decks as Maria, each with cookies of its own, a visitor can be someone else and go back, and what they did
  * holds over a reload. The machine's shell is played by calling the hub's `signin` command here.
  */

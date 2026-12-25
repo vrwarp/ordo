@@ -3,7 +3,7 @@ import { accessTo, hasOwners, mayEdit, mayOwn } from '../../lib/access.ts';
 import type { LibraryData } from '../../lib/libraryData.ts';
 
 /**
- * Why nothing in a deck can be changed by whoever is signed in (design/33 §4.2): it is theirs to look at only, or it is
+ * Why nothing in a deck can be changed by whoever is signed in (design/34 §4.2): it is theirs to look at only, or it is
  * not there for them any more. Beside the live lock it is the editor's one read-only state (`deckLocked` in EditorView).
  */
 export type Closed = 'view' | 'gone';
@@ -27,7 +27,7 @@ export function closedTo(
 }
 
 /**
- * Whether a deck may be made a song by whoever is signed in. Songs are Booth's (design/33 §4.1): not made in Decks, and
+ * Whether a deck may be made a song by whoever is signed in. Songs are Booth's (design/34 §4.1): not made in Decks, and
  * someone's own deck only by them.
  */
 export function mayBeSong(lib: Pick<LibraryData, 'access'>, id: string, decks: boolean): boolean {

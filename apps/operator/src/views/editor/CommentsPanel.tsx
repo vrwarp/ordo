@@ -50,7 +50,7 @@ export function CommentsPanel(props: {
 }) {
   const { p, slideId } = props;
   const list = useComments((s) => s.list);
-  // Whoever may only look says what they think, and takes back their own words (design/33 §4.2).
+  // Whoever may only look says what they think, and takes back their own words (design/34 §4.2).
   const edits = mayEdit(useAccess('presentations', p.id));
   const [all, setAll] = useState(false);
   const [resolved, setResolved] = useState(false);

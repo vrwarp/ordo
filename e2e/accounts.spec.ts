@@ -4,7 +4,7 @@ import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
 /**
- * People, private decks and the booth computer (design/33), through both apps and the hub's two processes. Google is the
+ * People, private decks and the booth computer (design/34), through both apps and the hub's two processes. Google is the
  * pretend one of the hub's tests: its page sends the browser straight back as whoever `google.person` is.
  */
 const PORT = portOf('accounts', 0);

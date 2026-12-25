@@ -1,4 +1,4 @@
-/** The routes' guards on a hub with accounts, in one process and in two (design/33 §6). */
+/** The routes' guards on a hub with accounts, in one process and in two (design/34 §6). */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LibrarySnapshot } from '@ordo/protocol';
 import {

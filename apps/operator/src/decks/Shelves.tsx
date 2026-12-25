@@ -66,7 +66,7 @@ function placeWords(s: Shelf): string {
 }
 
 /**
- * Home on a hub with accounts (design/33 §4.2): on the left the places a deck can be in, with the folders of the open one
+ * Home on a hub with accounts (design/34 §4.2): on the left the places a deck can be in, with the folders of the open one
  * under it; on the right what is there, newest first, whatever folder it is in. The search looks in all of it.
  */
 export function Shelves(props: {

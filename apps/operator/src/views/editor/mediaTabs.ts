@@ -2,7 +2,7 @@ import type { Media } from '@ordo/domain';
 import type { ItemAccess, OrdoApp } from '@ordo/protocol';
 
 /**
- * With accounts a picture is one of the church's shared media or is kept with a deck (design/33 §4.3): this person's own,
+ * With accounts a picture is one of the church's shared media or is kept with a deck (design/34 §4.3): this person's own,
  * or someone else's in a deck they were given.
  */
 export type MediaTab = 'shared' | 'mine' | 'deck';

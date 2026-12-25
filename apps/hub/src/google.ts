@@ -1,5 +1,5 @@
 /**
- * Signing in with Google (design/33 §3.1): the OAuth code flow with state, nonce and PKCE, done by the hub over HTTPS. No
+ * Signing in with Google (design/34 §3.1): the OAuth code flow with state, nonce and PKCE, done by the hub over HTTPS. No
  * script of Google's, no pop-up: the browser goes there and comes back, and the hub asks Google who it was.
  *
  * Nothing here knows people: `finish` ends with the Google account (`GoogleAccount`), and `People.enter` decides whether it

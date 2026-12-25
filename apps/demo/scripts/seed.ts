@@ -8,7 +8,7 @@
  * The content is public domain or invented: hymns by Newton, Heber and Robinson; Luke 10 in the World
  * English Bible; a welcome loop; backgrounds drawn here.
  *
- * The sample people (src/vm-config.ts VM_PEOPLE, docs/design/33 §8.1) are made here too, with what is theirs: Maria's sermon,
+ * The sample people (src/vm-config.ts VM_PEOPLE, docs/design/34 §8.1) are made here too, with what is theirs: Maria's sermon,
  * which Booth has, and a draft only she sees; the team Youth with its folder. The published snapshot is what Booth sees, so
  * it has none of the private ones, and the service-worker hub, which has no accounts, gets no more than that.
  *
@@ -365,7 +365,7 @@ async function main() {
       async <T>(path: string, init: Init = {}): Promise<T> => {
         const headers = new Headers(init.headers);
         headers.set('cookie', cookie);
-        // As every ordo client (design/28 §4, design/33 §4.4).
+        // As every ordo client (design/28 §4, design/34 §4.4).
         headers.set('x-ordo', '1');
         headers.set('x-ordo-app', app);
         let body = init.body;
@@ -662,6 +662,8 @@ async function main() {
       if (!r.ok) throw new Error(`file ${h}: ${r.status}`);
       writeFileSync(join(out, 'demo', 'files', h), Buffer.from(await r.arrayBuffer()));
     }
+    // The Bible that comes with ordo, for the service-worker hub (src/hub.ts).
+    cpSync(join(REPO, 'apps/hub/assets/bible/web-protestant.json'), join(out, 'demo', 'web-protestant.json'));
     writeFileSync(join(out, 'demo', 'seed.json'), JSON.stringify({ snapshot: snap, files: [...hashes] }));
     console.log(
       `demo seed: ${snap.presentations.length} presentations, ${snap.playlists.length} playlist(s), ${snap.media.length} media, ${hashes.size} file(s)`,

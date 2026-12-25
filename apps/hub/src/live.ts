@@ -84,7 +84,7 @@ export interface LiveSource {
   /** When the source's saved copy of a playlist was taken (W41's "Go live from the copy saved ..."). */
   savedAt?(playlistId: string): number | undefined;
   /**
-   * Which of these decks a service must go without as things are now, and why (design/33 §4.4): asked at the moment of
+   * Which of these decks a service must go without as things are now, and why (design/34 §4.4): asked at the moment of
    * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
    */
   leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
@@ -1299,7 +1299,7 @@ export class LiveService {
 
   /**
    * `r` without the decks that left Booth, or went, since its copy was taken: what counts is the moment of Go live
-   * (design/33 §4.4), also for a prepare that was ready before it and for a copy kept since another day. A copy that
+   * (design/34 §4.4), also for a prepare that was ready before it and for a copy kept since another day. A copy that
    * holds one is checked again without it; that takes nothing from the running service.
    */
   private async asOfNow(playlistId: string, r: Prepared): Promise<Prepared> {

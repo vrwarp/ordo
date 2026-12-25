@@ -731,18 +731,214 @@ footer:has(> .look-note) {
 .finder button.on {
   outline: 2px solid var(--accent);
 }
-.bible-ask {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
+
+/* Bible verses (design/33): what is offered on a box, a verse's frame, and the row and the bar under the slide */
+.verse-over {
+  position: absolute;
+  z-index: 21;
+  pointer-events: none;
 }
-.bible-slides {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin: 12px 0;
-  max-height: 40vh;
-  overflow: auto;
+.verse-ghost {
+  position: absolute;
+  opacity: 0.55;
+}
+.verse-label {
+  position: absolute;
+  left: -2px;
+  bottom: calc(100% + 2px);
+  display: flex;
+  max-width: calc(100% + 4px);
+  height: 32px;
+  padding: 2px;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 7px 7px 0 0;
+  background: #0b57d0;
+  color: #fff;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.verse-label.under {
+  top: calc(100% + 2px);
+  bottom: auto;
+  border-radius: 0 0 7px 7px;
+}
+.verse-label.frame {
+  top: calc(100% + 12px);
+  border-radius: 7px;
+}
+.verse-label.free {
+  max-width: none;
+  width: max-content;
+}
+.verse-label button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.verse-label button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.verse-label button:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+.verse-label button[aria-pressed="true"] {
+  background: #fff;
+  color: #0b57d0;
+}
+.verse-label button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+.verse-label .alt {
+  flex: none;
+}
+.verse-label kbd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font: 600 11px / 1.5 inherit;
+  font-family: inherit;
+}
+.verse-label [role="alert"] {
+  align-self: center;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.verse-over {
+  container-type: size;
+}
+@container (width < 380px) {
+  .verse-label:not(.free) .alt {
+    display: none;
+  }
+}
+/* A finger: no key names, and room to press. The object's tools stand above the box, so the label goes under it. */
+@media (pointer: coarse) {
+  .verse-label {
+    top: calc(100% + 14px);
+    bottom: auto;
+    height: 48px;
+    max-width: none;
+    width: max-content;
+    border-radius: 7px;
+  }
+  .verse-label button {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .verse-label kbd {
+    display: none;
+  }
+  .verse-label .alt {
+    display: flex !important;
+  }
+}
+@media (pointer: coarse) and (width < 700px) {
+  .verse-row:not(.verse-fix) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    box-shadow: 0 -4px 16px rgb(0 0 0 / 0.2);
+  }
+}
+.verse-say {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 460px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg2);
+  color: var(--fg);
+  font-size: 13px;
+  pointer-events: auto;
+}
+.verse-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.verse-row.verse-fix {
+  justify-content: center;
+}
+.verse-row > select {
+  max-width: 190px;
+}
+.verse-row .verse-ask {
+  flex: 0 1 190px;
+  min-width: 130px;
+}
+.verse-row button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.verse-row textarea,
+.verse-row .verse-more {
+  flex: 1 0 100%;
+}
+.verse-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.verse-row .spacer {
+  flex: 1;
+}
+.verse-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.verse-count output {
+  min-width: 62px;
+  text-align: center;
+  font-size: 13px;
+}
+.verse-draft {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+}
+.verse-draft > .small {
+  min-width: 16px;
+}
+.verse-draft .slide-pic {
+  flex: 1;
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+  opacity: 0.85;
+}
+.verse-draft.on .slide-pic {
+  outline-style: solid;
+  opacity: 1;
 }
 
 /* Songs in a deck (design/31 W14) */

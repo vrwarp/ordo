@@ -64,7 +64,7 @@ export type Change = {
   entity?: unknown;
   deleted?: boolean;
   /**
-   * On a hub that checks access (design/33 §6), for a deck, folder, media item or job: what the item grants now (a
+   * On a hub that checks access (design/34 §6), for a deck, folder, media item or job: what the item grants now (a
    * deleted one: what it granted) and, when that changed, what it granted before. Between the hub's processes only:
    * the socket hub chooses who hears of the change by them and never sends them on.
    */
@@ -254,7 +254,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
     return r?.rev;
   }
 
-  /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/33). */
+  /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/34). */
   insert(input: T): T {
     return this.db.transaction(() => this.insertRow(input))();
   }
@@ -350,7 +350,7 @@ export class Library {
    * drawer or a key reads is today's (`listFonts`, the snapshot, deltas); the rows and their files stay.
    */
   readonly embeddedFonts: boolean;
-  /** Whose everything is and who may open it (design/33). */
+  /** Whose everything is and who may open it (design/34). */
   readonly access: AccessStore;
   constructor(db: DB, opts: { timeZone: string; embeddedFonts?: boolean; accounts?: boolean }) {
     this.db = db;
@@ -452,7 +452,7 @@ export class Library {
   }
 
   /**
-   * What a person or a team may open changed (design/33), or sessions ended: said to the open sockets by `notice`. A
+   * What a person or a team may open changed (design/34), or sessions ended: said to the open sockets by `notice`. A
    * change of access is not told item by item, so every copy of the library made before now is read again in full
    * (`changesSince`); a session's end alone changes nobody's copy.
    */
@@ -1280,7 +1280,7 @@ export class Library {
   }
 
   /**
-   * What one reader may have of the library (design/33 §6); undefined: everything, and nothing said about access (a hub
+   * What one reader may have of the library (design/34 §6); undefined: everything, and nothing said about access (a hub
    * without accounts). `see`: the item's access, `true` for a kind that has none, undefined when it is not theirs to
    * know of. `had`: may they be told that a deleted item is gone?
    */

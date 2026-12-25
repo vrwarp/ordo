@@ -1,5 +1,5 @@
 /**
- * The booth computer and its PIN (design/33 §5): enrolling, locking, where the operate PIN counts and that it tells
+ * The booth computer and its PIN (design/34 §5): enrolling, locking, where the operate PIN counts and that it tells
  * nobody else whether it was right, and signing in while the library process is away or busy. In one process and in two.
  */
 import { join } from 'node:path';

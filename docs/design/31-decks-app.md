@@ -50,7 +50,7 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 4. Two apps, served by the same hub.
 5. The first version of Decks has the editor.
 6. Everyone who signs in to Decks sees every deck. No accounts and no private decks. **Changed the next day**: the owner asked
-   for accounts, private files and teams, built as [design/33](33-accounts-and-access.md). It still holds on a hub with
+   for accounts, private files and teams, built as [design/34](34-accounts-and-access.md). It still holds on a hub with
    PINs only.
 7. The first version is a small Google Slides: the editor first, presenting kept simple.
 8. One person edits a slide at a time; if a lock is lost, both versions are kept (W4).
@@ -246,7 +246,7 @@ prevents loss, so a lock that fails never costs work.
 ### W8. A PIN for Decks, and shows without the internet (J13)
 
 **The PIN for Decks was not built.** A person with Decks and without Booth is what it was meant to be
-([design/33](33-accounts-and-access.md)): the hub leaves songs, playlists and the booth's settings out of what it sends them.
+([design/34](34-accounts-and-access.md)): the hub leaves songs, playlists and the booth's settings out of what it sends them.
 "Before leaving" is still to do.
 
 - **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is
@@ -273,7 +273,7 @@ prevents loss, so a lock that fails never costs work.
 ### W10. Sunday (J5, J6, J7)
 
 - **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth gets the deck itself and not a copy, once it is
-  shared with Booth (design/33 §4.4).
+  shared with Booth (design/34 §4.4).
 - **Edits and late decks during a service.** An operate session may save a deck the live service uses, while the
   service keeps its frozen copy; Booth then goes live again with W7's carry-over, prepared beside the running
   service as today. Imports are accepted from a computer that runs no screens, with heavy jobs held until End
@@ -343,11 +343,13 @@ prevents loss, so a lock that fails never costs work.
     report (FUMS), sent by
     the hub; the words never changed by ordo.
   - **A passage in a slide is a quotation** (owner, 2026-12-24), so it stays in the deck like any other words and
-    is not refreshed. To keep it one: the hub stores no Bible text of its own beyond a short cache of recent
+    is not refreshed. To keep it one: the hub stores no licensed Bible text beyond a short cache of recent
     lookups (dropped within 14 days, never over 500 verses), and Decks warns when a deck passes 500 verses of one
     translation or half of a book, the publishers' usual limit for quoting without a licence.
   - Read on 2026-12-24: api.esv.org, api.bible/terms-and-conditions, care.api.bible (articles 378, 384, 396, 401,
     405, 417), api.nlt.to.
+  - **Since 0.20.0** verses go further (the World English Bible included with ordo, a reference typed in a box, a better split, no
+    dialog): [design/33](33-decks-bible-verses.md).
 - **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
 - **Phone (J18, phase C).** The words of a slide's boxes, one field a box, saved by slide and under the slide
   locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
@@ -493,7 +495,7 @@ What differs from §3, and why:
   has (geometry files, slide files, page pictures) goes into it as a picture, and Decks says how many. Fonts a
   PowerPoint file brought for one deck are not passed on.
 - **W12, Bible.** No credits page: the translation's initials are on the slide, and the copyright line and the API.Bible link
-  in the passage dialog. The cache holds at most 400 verses for 13 days.
+  in the passage row. The cache holds at most 400 verses for 13 days.
 
 Not checked: the Bible services with a real key; an iPad (the test machine has no WebKit); an exported file in PowerPoint
 itself (LibreOffice and python-pptx open it); more than two people in a deck.
@@ -678,7 +680,7 @@ Each has a default the plan assumes. None blocks A1.
 | A show closes or follows a venue output                                   | Show windows have no output id or token; a two-browser e2e                                                                                                                                                               |
 | Decks and its audience window share a process and drop frames             | Measured in W5; a host name of its own is the way out                                                                                                                                                                    |
 | Saving by itself loads the hub, or floods the history                     | One slide a save, two seconds apart; revisions folded                                                                                                                                                                    |
-| Anyone can edit or delete anyone's deck                                   | With accounts, only whom the owner lets edit, and only the owner deletes (design/33). With PINs only it is accepted (§1.1, 6): revisions restore an edit; **Remove…** asks: Archive (restored from “Archived”) or Delete |
+| Anyone can edit or delete anyone's deck                                   | With accounts, only whom the owner lets edit, and only the owner deletes (design/34). With PINs only it is accepted (§1.1, 6): revisions restore an edit; **Remove…** asks: Archive (restored from “Archived”) or Delete |
 | Presenting from Decks on the booth PC during a service covers the outputs | Decks on that PC warns when a service is live; the hand-over is the way there                                                                                                                                            |
 | The plan grows into being PowerPoint                                      | prd/11 "Out of scope"                                                                                                                                                                                                    |
 

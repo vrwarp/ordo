@@ -9,7 +9,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { dropDraft } from './editorStore.ts';
 
-/** What is made in Booth is Booth's, what is made in Decks is its maker's (design/33 §4.2): the words say which. */
+/** What is made in Booth is Booth's, what is made in Decks is its maker's (design/34 §4.2): the words say which. */
 const own = () => thisApp() === 'decks';
 /** What a kept draft adds to the name, once: also when it is a second one, with its number. */
 const suffix = () => (own() ? ' (my copy)' : ' (copy)');

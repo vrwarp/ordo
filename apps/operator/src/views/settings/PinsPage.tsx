@@ -25,7 +25,7 @@ type Which = keyof typeof SIGNED_OUT;
 export const pinChangedText = (which: Which): string =>
   `${which === 'operatePin' ? 'Operate' : 'Edit'} PIN changed. ${SIGNED_OUT[which]}`;
 
-/** The same with accounts on, where the operate PIN is called the booth PIN (design/33 §5). */
+/** The same with accounts on, where the operate PIN is called the booth PIN (design/34 §5). */
 const SIGNED_OUT_ACCOUNTS: Record<Which, string> = {
   operatePin: 'Computers and phones that were opened with it are signed out.',
   editPin:

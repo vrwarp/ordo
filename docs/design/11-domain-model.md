@@ -405,6 +405,8 @@ type ScriptureSlideSource = {
 };
 // A slides presentation may carry `scripture?: ScriptureSlideSource` on each slide; a later
 // milestone adds a provider interface (API.Bible, ESV) in the hub that creates such presentations.
+// 0.20.0 (design/33): verses are marked on their text box (`TextObject.passage`), and `scriptureOf(slide)` reads them;
+// `Slide.scripture` is still written for older builds.
 // 0.16.0 (milestone 3.9 stub, `SCRIPTURE_PROVIDERS_ON`): packages/domain/src/scripture.ts names the interface
 // `ScriptureProvider { id; name; translations(); passage(ref, signal) }`, `parseReference('John 3:16-18')` and
 // `slidesFromPassage(ref, text, { linesPerSlide })`; the registry `scriptureProviders()` is empty (no provider ships).
@@ -819,7 +821,7 @@ the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
 
 ## Owners and shares
 
-With accounts ([ADR 0027](../adr/0027-owners-and-shares.md), design/33 §7) decks, folders and media items have an owner, or are
+With accounts ([ADR 0027](../adr/0027-owners-and-shares.md), design/34 §7) decks, folders and media items have an owner, or are
 the church's, and shares. They are not fields of these entities: they are rows of their own on the hub (`owners`, `shares`),
 because an entity's JSON goes to everyone who may view it, is kept in revisions, and is read by older builds. A client gets only what
 the caller may do with an item (`ItemAccess`, `packages/protocol/src/accounts.ts`), beside the item. A copy, an import or a restored

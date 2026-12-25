@@ -1,6 +1,6 @@
 import type { ItemAccess, ShareCan, SharesRes, ShareTargets, ShareWith } from '@ordo/protocol';
 
-/** What the Share window shows and offers (design/33 §4.2), apart from how it is drawn. */
+/** What the Share window shows and offers (design/34 §4.2), apart from how it is drawn. */
 
 export type Shared = 'deck' | 'folder';
 export const CAN: Record<ShareCan, string> = { view: 'can view', edit: 'can edit' };

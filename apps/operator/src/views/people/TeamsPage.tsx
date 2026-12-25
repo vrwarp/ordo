@@ -10,7 +10,7 @@ import { LoadFailed, Picks } from './parts.tsx';
 import './people.css';
 import { namesWords, peopleWords } from './words.ts';
 
-/** Teams (design/33 §4.3): a name and a list of people, to share decks and folders with; admins only. */
+/** Teams (design/34 §4.3): a name and a list of people, to share decks and folders with; admins only. */
 export function TeamsPage() {
   const [open, setOpen] = useState<string>();
   const { data, error } = useLoadPeople(!!open);

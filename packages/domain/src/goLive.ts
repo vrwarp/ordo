@@ -79,7 +79,7 @@ export type GoLiveInputs = {
    */
   cachedCopy?: string;
   /**
-   * Rows of the playlist whose deck this service goes without, on a hub with accounts (design/33 §4.4): not shared with
+   * Rows of the playlist whose deck this service goes without, on a hub with accounts (design/34 §4.4): not shared with
    * Booth, or gone from the library. The hub took them out of `playlist` already; each is a `degraded` line that names the
    * row and never the deck. `not_here`: the operator PC went live by itself, and cannot tell which of the two it is.
    */

@@ -1,5 +1,5 @@
 /**
- * Whom decks and folders are shared with, whose they are, and what a move changes (design/33 §4.2-§4.4), for the Share
+ * Whom decks and folders are shared with, whose they are, and what a move changes (design/34 §4.2-§4.4), for the Share
  * window. The rule and the records are access.ts's; this puts names to them and says no in plain words.
  */
 import type {

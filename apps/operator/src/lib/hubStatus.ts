@@ -59,7 +59,7 @@ export function sessionEndedMessage(fallback: boolean): string {
 
 /**
  * The same for whoever is here now: on a hub with accounts someone may be signed in and have lost Booth, and a booth
- * computer may have been `locked` (design/33). That is said of Booth only: Decks has a sign-in of its own. Why a PIN's
+ * computer may have been `locked` (design/34). That is said of Booth only: Decks has a sign-in of its own. Why a PIN's
  * sign-in ended the hub does not say, so neither does this.
  */
 export function signedOutMessage(me: AuthMeRes | undefined, fallback: boolean, locked = false): string {

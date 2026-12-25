@@ -21,7 +21,7 @@
  *   a cached copy is used and the goLive carries a `degraded` entry naming the copy's time, so the operator
  *   sees it is not the current playlist (the operator may also choose the saved copy after 5 s, W41);
  * - whichever copy it is, a deck that left Booth or was deleted since is left out as Go live is pressed (`leftSince`,
- *   design/33 §4.4), asked of ordo.db itself, so also while the library is away;
+ *   design/34 §4.4), asked of ordo.db itself, so also while the library is away;
  * - no cached copy: refused with a reason that says to try again (never "playlist not found").
  */
 import {

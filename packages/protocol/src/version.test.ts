@@ -197,17 +197,20 @@ import { APP_VERSION } from './index.ts';
 // 0.19.0 for songs in a deck (design/31 W14): schemas.ts adds the optional Slide.song (`.catch(undefined)`), and cues.ts
 // clears a song's background on the deck's slides after it. A tab still running 0.18.1 would drop the field on its next save,
 // and the deck's songs with it (their slides stay as ordinary ones), so it must reload on the hub's bye version.
-// 0.20.0 for accounts, private decks and the booth computer (design/33): accounts.ts is new, Hello gains the optional `app`,
+// 0.20.0 for Bible verses in boxes (design/33): schemas.ts adds the optional TextObject.passage and
+// ScriptureSlideSource.follows. A tab still running 0.19.0 would drop the marks on its next save, so it must reload on the
+// hub's bye version.
+// 0.21.0 for accounts, private decks and the booth computer (design/34): accounts.ts is new, Hello gains the optional `app`,
 // changes and the library snapshot the optional `access`, and live.ts ResolvedPlaylist.degraded the optional `itemId`; goLive.ts
-// leaves out the items it is told to. A tab still running 0.19.0 says no app, so what is made in Booth there would become
+// leaves out the items it is told to. A tab still running 0.20.0 says no app, so what is made in Booth there would become
 // private, and it knows neither a view-only deck nor why it is refused: it reloads on the hub's bye version. A hub without
-// accounts sends none of these, and everything computes as in 0.19.0.
-// Re-recorded at 0.20.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
+// accounts sends none of these, and everything computes as in 0.20.0.
+// Re-recorded at 0.21.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
 // they do not use. The same enum: nothing is computed or sent differently.
-// Again at 0.20.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
+// Again at 0.21.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
 const RECORDED = {
-  version: '0.20.0',
-  digest: 'e64ab870c0dc4cafecdbc9eac78143ec6f00b2299b447a500a6f26fbdfcfe220',
+  version: '0.21.0',
+  digest: '40d2c0dd483e41f77e84c0bf2a81d5c3a1e73d41e6f5cf0ad9bd0b74d8d42fb5',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

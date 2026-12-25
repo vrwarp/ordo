@@ -6,7 +6,7 @@ import type { ItemAccess } from './accounts.ts';
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.20.0';
+export const APP_VERSION = '0.21.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -145,7 +145,7 @@ export const Hello = z.object({
    * not a string reads as absent and a string of any shape is kept and only compared for equality.
    */
   resolvedId: z.string().optional().catch(undefined),
-  /** Which app the socket belongs to (design/33): what its library changes are chosen for. Absent: Booth. */
+  /** Which app the socket belongs to (design/34): what its library changes are chosen for. Absent: Booth. */
   app: OrdoApp.optional().catch(undefined),
   /** Whose page it is (`HEADER_PERSON`): the session has to be theirs. Absent: whoever is signed in. */
   person: z.string().max(100).optional().catch(undefined),
@@ -260,7 +260,7 @@ export type LibraryDelta = {
     rev?: number;
     entity?: unknown;
     deleted?: boolean;
-    /** What the item is to whoever receives this (design/33); absent on a hub without accounts. */
+    /** What the item is to whoever receives this (design/34); absent on a hub without accounts. */
     access?: ItemAccess;
   }[];
 };

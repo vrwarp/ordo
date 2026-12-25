@@ -1,12 +1,21 @@
 import {
   dressedDeck,
+  passageBox,
+  passageLabel,
   type Presentation,
   SONG_TOOLS_ON,
   type Slide,
   withoutNoteLinks,
   withSongTitleSlide,
 } from '@ordo/domain';
-import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from 'react';
+import {
+  Fragment,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
@@ -19,7 +28,8 @@ import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { sectionCode } from '../../lib/arrangement.ts';
 import { useLibrary } from '../../state/library.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
-import { LayoutMenu } from './DeckTools.tsx';
+import { LayoutMenu, SlidePic } from './DeckTools.tsx';
+import { type DraftSlides, showDraft, useVerses } from './verseTools.ts';
 import { buildSectionHeaderContextMenu } from './editorContextMenu.ts';
 import { change, useEditor } from './editorStore.ts';
 import { moveSection, renameSection } from './ops.ts';
@@ -203,6 +213,34 @@ function SlideItem(props: {
   );
 }
 
+/** Bible slides not added yet, dashed where they would go; one of them is on the canvas. */
+function DraftCards({ p, draft, from }: { p: Presentation; draft: DraftSlides; from: number }) {
+  const on = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each new set of slides
+  useEffect(() => {
+    on.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [draft.slides, draft.at]);
+  return draft.slides.map((s, i) => {
+    const box = passageBox(s);
+    return (
+      <button
+        // biome-ignore lint/suspicious/noArrayIndexKey: the slides are made anew with each letter typed
+        key={i}
+        ref={i === Math.max(0, draft.at) ? on : undefined}
+        type="button"
+        className={`verse-draft${i === draft.at ? ' on' : ''}`}
+        aria-label={`New slide ${i + 1}${box ? `: ${passageLabel(box.passage)}` : ''}`}
+        aria-current={i === draft.at}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => showDraft({ ...draft, at: i })}
+      >
+        <span className="muted small">{from + i}</span>
+        <SlidePic slide={s} deck={p} />
+      </button>
+    );
+  });
+}
+
 /** A song's title slide, first in the service: made from the song's title and details, so it opens Song info. */
 function TitleCard({ p, onOpen }: { p: Presentation; onOpen?: () => void }) {
   const media = useMediaLookup();
@@ -277,6 +315,7 @@ export function SlidesPanel({
   const code = songEdit && !songEdit.alone ? tags.get(slideId ?? '')?.code : undefined;
   const isChanging = (t: SongTag | undefined) => !!t && t.code === code && t.use === songEdit?.use;
   const shown = new Map(dressedDeck(p).sections.flatMap((s) => s.slides.map((x) => [x.id, x])));
+  const draft = useVerses((s) => (plain ? s.draft : undefined));
   const [addingSection, setAddingSection] = useState(false);
   const [newSection, setNewSection] = useState('');
   // A deck only looked at keeps what changes nothing in its menu.
@@ -431,7 +470,7 @@ export function SlidesPanel({
             </div>
             {sec.slides.map((sl) => {
               const fi = flatIndex.get(sl.id)!;
-              return (
+              const item = (
                 <SlideItem
                   key={sl.id}
                   slide={sl}
@@ -453,6 +492,13 @@ export function SlidesPanel({
                     cls: slides.cls(fi),
                   }}
                 />
+              );
+              if (draft?.after !== sl.id) return item;
+              return (
+                <Fragment key={sl.id}>
+                  {item}
+                  <DraftCards p={p} draft={draft} from={numbers.get(sl.id)! + 1} />
+                </Fragment>
               );
             })}
             {!onDeckTool && !plain && (

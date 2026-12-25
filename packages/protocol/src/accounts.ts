@@ -1,5 +1,5 @@
 /**
- * Accounts, access and teams (design/33): who is signed in, what they may open, and the requests of the People, Teams,
+ * Accounts, access and teams (design/34): who is signed in, what they may open, and the requests of the People, Teams,
  * Booth computer and Share pages. A hub without Google settings has no accounts: it sends none of these, and every
  * client then behaves as it did with PINs only.
  */

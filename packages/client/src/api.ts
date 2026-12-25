@@ -42,7 +42,7 @@ export function setApiToken(token: string | undefined): void {
 }
 
 let app: OrdoApp | undefined;
-/** Which of the two apps this page or worker belongs to: what is made in Decks is its maker's own (design/33 §4.2). */
+/** Which of the two apps this page or worker belongs to: what is made in Decks is its maker's own (design/34 §4.2). */
 export function setApiApp(a: OrdoApp | undefined): void {
   app = a;
 }

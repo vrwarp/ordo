@@ -1,5 +1,5 @@
 /**
- * What the review of the ways in found (design/21, design/33 §3 and §5): requests a stranger leaves unfinished, wrong PINs
+ * What the review of the ways in found (design/21, design/34 §3 and §5): requests a stranger leaves unfinished, wrong PINs
  * that locked the booth out, sessions that came back or lost their cookie, old links, the first PINs sent twice, and what a
  * restore brings back. Each of these failed before.
  */

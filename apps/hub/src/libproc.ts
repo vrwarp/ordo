@@ -364,7 +364,7 @@ export async function createLibraryProcess(
         { presentations: [...stillDirty] },
         'going live without the pictures of presentations whose keys are not ready',
       );
-    // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/33 §4.4).
+    // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/34 §4.4).
     const service = servicePlaylist(lib, id);
     if (!service) throw gone('playlist');
     const { playlist, leftOut } = service;

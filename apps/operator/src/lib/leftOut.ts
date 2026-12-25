@@ -1,7 +1,7 @@
 import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
 
 /*
- * Playlist items whose deck Booth does not have (design/33 §4.4): not shared with Booth, or deleted. Such an item shows
+ * Playlist items whose deck Booth does not have (design/34 §4.4): not shared with Booth, or deleted. Such an item shows
  * its place and the reason, and never a title: whoever took the deck out of Booth may not want its name seen there.
  * With accounts on, Go live leaves these items out and starts the service with the rest.
  */

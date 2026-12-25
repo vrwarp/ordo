@@ -8,7 +8,7 @@ import { copyAndOpen, onlyMine } from './deckCopy.ts';
 import { change, discardPresentationById, save } from './editorStore.ts';
 
 /**
- * Over a deck that is only to be looked at, or that was taken away while it was open (design/33 §4.2): what it is, and
+ * Over a deck that is only to be looked at, or that was taken away while it was open (design/34 §4.2): what it is, and
  * what can be done. Changes from before are never lost: they are offered as a copy.
  */
 export function ClosedBar({

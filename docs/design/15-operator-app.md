@@ -110,7 +110,7 @@ text) and the outputs return to the hub bus. Covered end to end by `e2e/chaos-op
 
 ### People, and the lock of the booth computer
 
-With accounts ([design/33](33-accounts-and-access.md)) `state/session.ts` knows a person or a PIN, and the copy of the library
+With accounts ([design/34](34-accounts-and-access.md)) `state/session.ts` knows a person or a PIN, and the copy of the library
 and the unsaved drafts are kept for each person apart. A copy is never opened for someone else.
 
 - **Signing out of Decks** asks about unsaved work, that of the person's other tabs too (`state/signOut.ts`), and deletes their library,
@@ -372,7 +372,7 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   both versions of the slide, and Booth leaves the older draft in the journal for the next start. A draft of a deck this person may no longer
   change comes back as a copy: this is looked at when somebody has answered, not when the question opened, since it may stand for an hour. A
   deck that left Booth and that the person may still open (`GET /presentations/:id`) is offered there and saved into it. With accounts each
-  person has a journal of their own, `ordo-drafts:<person>` ([design/33](33-accounts-and-access.md) §13 says how long it waits).
+  person has a journal of their own, `ordo-drafts:<person>` ([design/34](34-accounts-and-access.md) §13 says how long it waits).
 - **Which page is still open.** A page holds a Web Lock, `ordo-page-<id>`, from its first draft on. A draft whose page is open is that
   page's work, and no other tab offers it (`journalLeftBehind`). Without Web Locks (no HTTPS) it is offered, as before.
 - **When it is written.** 400 ms after the last change, and at the latest 2 s after the first one, so typing without a pause is kept too. A page that is asked to

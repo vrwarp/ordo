@@ -1,5 +1,5 @@
 /**
- * People (design/33 §3, §4.1, §4.3): who there is and what they may open, the Google accounts they sign in with,
+ * People (design/34 §3, §4.1, §4.3): who there is and what they may open, the Google accounts they sign in with,
  * invitations, one-time sign-in links, teams, their sessions, and the access log as admins read it.
  *
  * Every change here is one transaction, and answers with what the caller has to tell the open sockets

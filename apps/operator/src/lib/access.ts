@@ -3,7 +3,7 @@ import { useLibrary } from '../state/library.ts';
 import type { AccessKind, LibraryData } from './libraryData.ts';
 
 /**
- * What the person signed in may do with a deck, folder or media item (design/33 §4.2), as the hub said with it. The hub
+ * What the person signed in may do with a deck, folder or media item (design/34 §4.2), as the hub said with it. The hub
  * refuses what is not allowed whatever a page shows; this only keeps a page from offering it. On a hub without accounts
  * everyone may do everything, as before.
  */

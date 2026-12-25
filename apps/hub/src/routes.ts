@@ -13,7 +13,7 @@ import {
   MidiTrigger,
   newId,
   type Output,
-  parseBibleRef,
+  readTypedRef,
   Playlist,
   Presentation,
   remapSectionIds,
@@ -372,7 +372,7 @@ export type LiveApiCtx = {
   log: Logger;
   outputConfig(outputId: string): OutputConfigRes | undefined;
   /**
-   * Which of these decks a person without Booth may see, for `/live/summary` (design/33 §6). Asked of the library, which
+   * Which of these decks a person without Booth may see, for `/live/summary` (design/34 §6). Asked of the library, which
    * has the records; an empty list when it does not answer.
    */
   seenOf(v: Viewer, decks: readonly string[]): Promise<readonly string[]>;
@@ -549,7 +549,7 @@ function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined
  * tokens, no full state. `locked` is what the hub refuses saves to with 423 (LiveService.locks). The output is
  * validated so a change to the live state can never leak more than the contract says. `label`: the live cue's
  * label (slide text), for full sessions only (the iPad's chip); a phone never gets it (design/28 §10 item 9).
- * `playlist: false`: without the playlist's id and name either, for someone who may not open Booth (design/33 §6).
+ * `playlist: false`: without the playlist's id and name either, for someone who may not open Booth (design/34 §6).
  */
 export function liveSummary(
   state: LiveState,
@@ -601,7 +601,7 @@ export function routeFn(app: FastifyInstance, opts: { paced: boolean }) {
               p?.kind === 'session' && p.cap !== 'full'
                 ? pacedScope.run(true, () => handler.call(this, req, reply))
                 : handler.call(this, req, reply);
-            // Whose the things this request makes are (design/33 §4.2): on a hub without accounts everything is the
+            // Whose the things this request makes are (design/34 §4.2): on a hub without accounts everything is the
             // church's, and no scope is entered.
             return req.viewer.kind === 'all' ? run() : makerScope.run(makerOf(p, appOf(req)), run);
           }
@@ -609,7 +609,7 @@ export function routeFn(app: FastifyInstance, opts: { paced: boolean }) {
     });
 }
 
-/** Which app a request says it is from (`HEADER_APP`); it opens nothing, it only narrows (design/33 §4.4). */
+/** Which app a request says it is from (`HEADER_APP`); it opens nothing, it only narrows (design/34 §4.4). */
 export function appOf(req: FastifyRequest): OrdoApp | undefined {
   return OrdoApp.safeParse(req.headers[HEADER_APP]).data;
 }
@@ -812,7 +812,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       throw locked('This playlist is live and is locked until the service ends');
   };
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
-  /** Of a list, what whoever asks may see in the app they ask from (design/33 §6). */
+  /** Of a list, what whoever asks may see in the app they ask from (design/34 §6). */
   const mine = <T extends { id: string }>(req: FastifyRequest, kind: OwnedKind, all: T[]): T[] => {
     const seen = lib.access.visible(req.viewer, kind, appOf(req));
     return seen ? all.filter((x) => seen.has(x.id)) : all;
@@ -1394,7 +1394,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   // playlists
   route('GET', '/playlists', 'edit', 'view', 'booth', async () => lib.playlists.list());
   route('GET', '/playlists/:id', 'edit', 'view', 'booth', async (req) => lib.playlists.must(params(req).id!));
-  // The items Go live will leave out, and why: Booth is not told of a deck that is taken out of it (design/33 §4.4).
+  // The items Go live will leave out, and why: Booth is not told of a deck that is taken out of it (design/34 §4.4).
   route('GET', '/playlists/:id/check', 'edit', 'view', 'booth', async (req) =>
     playlistMissing(lib, req.viewer, lib.playlists.must(params(req).id!)),
   );
@@ -1606,7 +1606,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     for (const h of [m.original.hash, m.delivery?.hash, m.poster?.hash]) await hub.store.release(h);
     return reply.code(204).send();
   });
-  // "Add to shared media" (design/33 §4.3): from now on the church's, for everyone. Nothing about who had it stays.
+  // "Add to shared media" (design/34 §4.3): from now on the church's, for everyone. Nothing about who had it stays.
   route('POST', '/media/:id/share', 'decks', 'full', { of: 'media', need: 'own' }, async (req) => {
     const id = params(req).id!;
     const m = lib.media.must(id);
@@ -1961,9 +1961,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       z.object({ translation: z.string().max(20), ref: z.string().max(100) }).strict(),
       req.query,
     );
-    const ref = parseBibleRef(q.ref);
+    const ref = readTypedRef(q.ref);
     if (!ref) throw badRequest('That is not a passage ordo can read. Write it like “John 3:16-18”.');
-    return bible.passage(q.translation, ref);
+    return bible.passage(q.translation, ref.parts);
   });
   // Write only: a key is never sent back to any browser.
   route('PUT', '/bible/keys', 'operate', 'full', 'none', async (req) => {
@@ -2160,7 +2160,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const zip = new JSZip();
     const s = stripTokens(lib.getSettings());
     const d = await hub.liveDiag();
-    // It goes to whoever helps with a problem, so what Booth does not have is not in it (design/33 §6).
+    // It goes to whoever helps with a problem, so what Booth does not have is not in it (design/34 §6).
     const redact = redactor(lib);
     const booths = lib.access.on ? lib.access.visible({ kind: 'pin' }, 'job') : undefined;
     const add = (name: string, text: string) => zip.file(name, redact(text));

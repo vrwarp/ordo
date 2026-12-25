@@ -1,5 +1,5 @@
 /**
- * Signing in with an account and the account window (design/33 §3; views/auth, views/account), drawn for each state of
+ * Signing in with an account and the account window (design/34 §3; views/auth, views/account), drawn for each state of
  * the hub and of the session: what is offered, what is said, and that nothing is offered that cannot work.
  */
 import type { AuthMeRes, MePerson, SessionRow } from '@ordo/protocol';

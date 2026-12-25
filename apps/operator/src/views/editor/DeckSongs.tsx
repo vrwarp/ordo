@@ -32,7 +32,7 @@ import { getSlide } from './ops.ts';
 /** "Song…" (design/31 W14, J19, J20): one of the library's songs, put in as slides in its own look or the deck's. */
 export function SongDialog({ p, onClose }: { p: Presentation; onClose: () => void }) {
   const all = useLibrary((s) => s.data.presentations);
-  // With accounts on the hub sends Decks no songs: they are Booth's (design/33 §13).
+  // With accounts on the hub sends Decks no songs: they are Booth's (design/34 §13).
   const kept = useHasOwners() && !all.some((x) => x.kind === 'song');
   const [query, setQuery] = useState('');
   const [id, setId] = useState<string>();

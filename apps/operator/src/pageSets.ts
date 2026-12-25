@@ -99,7 +99,7 @@ export const INITIAL_FORBIDDEN: readonly string[] = [
   'lib/pictureWords.ts',
   'views/editor/PictureCard.tsx',
   'components/PictureSlot.tsx',
-  // Accounts (design/33): the sign-in pages, the account window and what Booth does with others' decks. A hub without
+  // Accounts (design/34): the sign-in pages, the account window and what Booth does with others' decks. A hub without
   // accounts never asks for them.
   'views/auth/SignIn.tsx',
   'views/auth/Arrivals.tsx',

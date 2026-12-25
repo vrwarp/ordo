@@ -14,7 +14,7 @@ import { createHttpApp, type Guard, type RouteInfo } from '../src/http.ts';
 import { startHub, type TestHub } from './helpers.ts';
 import { refusal, type TwoProcesses, twoProcesses } from './phones-helpers.ts';
 
-/** `guard`: how the route is kept from telling of an item its caller may not see (design/33 §6), as `guardOf` writes it. */
+/** `guard`: how the route is kept from telling of an item its caller may not see (design/34 §6), as `guardOf` writes it. */
 type Row = readonly [
   method: string,
   url: string,

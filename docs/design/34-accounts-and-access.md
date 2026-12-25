@@ -1,4 +1,4 @@
-# Design 32: Accounts, access and teams (plan)
+# Design 34: Accounts, access and teams (plan)
 
 Packages and apps involved:
 
@@ -9,7 +9,7 @@ Packages and apps involved:
   each person.
 - `packages/protocol`, `packages/client`: who is signed in, what they may open, the new refusals.
 
-Status: **phases 1 to 4 built** (2026-12-25, 0.20.0), phase 5 not. §13 says what differs from the plan below and what has
+Status: **phases 1 to 4 built** (2026-12-25, 0.21.0), phase 5 not. §13 says what differs from the plan below and what has
 not been tried. Nothing was tried against the real Google.
 
 ## 1. The shape
@@ -365,7 +365,7 @@ Each has a default the plan assumes. None blocks phase 1.
 | 4     | prd/11; design/11, 21 and 26                                                                                    |
 | 5     | prd/09; design/21 and 28 §3.2                                                                                   |
 
-## 13. As built: phases 1 to 4 (0.20.0)
+## 13. As built: phases 1 to 4 (0.21.0)
 
 Decision records: [0025](../adr/0025-accounts-with-google.md) (people), [0026](../adr/0026-the-booth-computer.md) (the booth),
 [0027](../adr/0027-owners-and-shares.md) (owners and shares). [Design/21](21-security.md) says how each part is kept safe, and

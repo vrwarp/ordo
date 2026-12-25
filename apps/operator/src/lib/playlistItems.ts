@@ -20,7 +20,7 @@ import { type MissingDeck, missingHint, missingTitle } from './leftOut.ts';
  * editor (on a phone's compact path) must not pull in (design/28 §3.1 "Code split").
  */
 
-/** What an item's words are read from. `missing`: on a hub with accounts, why Booth does not have a deck (design/33 §4.4). */
+/** What an item's words are read from. `missing`: on a hub with accounts, why Booth does not have a deck (design/34 §4.4). */
 export type ItemWords = Pick<OperatorPlaylist, 'presentation' | 'media'> & {
   missing?: (deck: string) => MissingDeck | undefined;
 };

@@ -1,5 +1,5 @@
 /**
- * `node main.js signin <address>` and the one-time link it makes (design/33 §8.1), beside a running hub, in one process and
+ * `node main.js signin <address>` and the one-time link it makes (design/34 §8.1), beside a running hub, in one process and
  * in two.
  */
 import { join } from 'node:path';

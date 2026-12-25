@@ -28,12 +28,16 @@ async function busyAfterPress(page: Page, ms: number): Promise<void> {
   }, ms);
 }
 
-/** A finger from `a` to `b` with exact times: held `holdMs`, moved in 8 steps of 16 ms. Nothing waits for the page. */
+/**
+ * A finger from `a` to `b` with exact times: held `holdMs`, moved in 8 steps of 16 ms. Nothing waits for the page.
+ * `lateMs`: its moves reach the page that much later than they were made (their times stay).
+ */
 async function finger(
   page: Page,
   a: { x: number; y: number },
   b: { x: number; y: number },
   holdMs: number,
+  lateMs = 0,
 ): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   let at = Date.now() / 1000;
@@ -47,7 +51,7 @@ async function finger(
       }),
     );
   send('touchStart', a);
-  await new Promise((r) => setTimeout(r, holdMs));
+  await new Promise((r) => setTimeout(r, holdMs + lateMs));
   at += holdMs / 1000;
   for (let i = 1; i <= 8; i++) {
     at += 0.016;
@@ -93,6 +97,12 @@ test('touch: a quick swipe over a list handle moves nothing on a busy page; a lo
     await finger(page, from, below, 0);
     await page.waitForTimeout(900);
     expect(await order(), 'a swipe').toEqual(['it-a', 'it-b', 'it-c']);
+
+    // The same swipe, its moves given to the page after the long press's timer has fired.
+    await finger(page, from, below, 0, 600);
+    await page.waitForTimeout(900);
+    expect(await order(), 'a swipe, handled late').toEqual(['it-a', 'it-b', 'it-c']);
+    await expect(page.locator('body')).not.toHaveClass(/sorting/);
 
     // As busy, but the finger was held 400 ms before it moved: a drag.
     await busyAfterPress(page, BUSY_MS);

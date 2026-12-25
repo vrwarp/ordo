@@ -25,8 +25,9 @@ import { Icon } from '../../components/Icons.tsx';
 import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
-import { BibleDialog } from './BibleDialog.tsx';
 import { DeckSongBar, SongDialog } from './DeckSongs.tsx';
+import { PassageRow, SplitBar } from './Verses.tsx';
+import { useVerses } from './verseTools.ts';
 import { DecksHeader } from './DecksHeader.tsx';
 import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { insertSlides } from './fileSlides.ts';
@@ -318,7 +319,7 @@ async function reloadTheirs(): Promise<void> {
 const BANNER_MARGIN = '8px 12px 0';
 function EditorBanners(props: {
   readOnly: boolean;
-  /** What this person's own access says over the deck, in place of the lock's words (design/33 §4.2). */
+  /** What this person's own access says over the deck, in place of the lock's words (design/34 §4.2). */
   own?: React.ReactNode;
   /** An edit-only sign-in (at home): the lock is the venue's. */
   remote: boolean;
@@ -433,7 +434,7 @@ export function EditorView({
   const general = useLibrary((s) => s.data.settings.general);
   const allLooks = useLibrary((s) => s.data.settings.looks);
   const locked = useLockedIds();
-  // Only to be looked at by whoever is signed in, or taken away while it is open (design/33 §4.2).
+  // Only to be looked at by whoever is signed in, or taken away while it is open (design/34 §4.2).
   const closed = useClosed(id);
   const media = useMediaLookup();
   const { tab, drawerOpen, stageLens, songMode, deckMode, notesDockOpen, zoom } = ed.ui;
@@ -669,10 +670,16 @@ export function EditorView({
   useEffect(() => {
     if (gone) selectSlide(beforeLayouts.current === ed.slideId ? firstSlide : beforeLayouts.current);
   }, [gone, firstSlide, ed.slideId]);
+  // The Bible verse tools' previews (design/33): a slide not added yet, or the open one as a button would leave it.
+  const passageRow = app.decks && deckTool === 'bible' && !layout && !readOnly;
+  const draftSlide = useVerses((s) => (s.draft ? s.draft.slides[s.draft.at] : undefined));
+  const hovered = useVerses((s) => s.hover);
+  const canvasSlide = draftSlide ?? (hovered && hovered.id === slide?.id ? hovered : undefined);
   const dressed = useMemo(() => {
     if (!app.decks || !p || !slide) return undefined;
+    if (draftSlide) return dressing(p, draftSlide, slideNumber(p, slide.id) + 1);
     return layout ? layoutArtOf(p, layout) : dressing(p, slide, slideNumber(p, slide.id));
-  }, [app.decks, p, slide, layout]);
+  }, [app.decks, p, slide, layout, draftSlide]);
   // An imported deck PowerPoint plays as a loop (`importReport` `loop`): its line on the stage.
   const loopDeck = p?.kind === 'loop' && p.source?.kind === 'pptx';
 
@@ -2113,16 +2120,17 @@ export function EditorView({
                   <SingleLookStagePreview look={activeLensLook} presentation={p} slideId={slide.id} />
                 ) : (
                   <SlideCanvas
-                    slide={slide}
+                    slide={canvasSlide ?? slide}
                     number={slideNumber(p, slide.id)}
                     backgroundMediaId={bgId}
                     media={media}
-                    readOnly={readOnly}
+                    readOnly={readOnly || !!draftSlide}
                     zoom={zoom}
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
                     {...(app.decks
                       ? {
+                          verses: layout ? undefined : p,
                           dressing: dressed,
                           deckGuides: p.meta.guides,
                           onGuides: deckLocked
@@ -2196,6 +2204,9 @@ export function EditorView({
                 {p.sections.some((s) => s.slides.length) ? 'Choose a slide.' : 'Add a slide to start.'}
               </div>
             )}
+
+            {passageRow && <PassageRow p={p} onClose={() => setDeckTool(undefined)} />}
+            {app.decks && slide && !readOnly && !passageRow && !layout && <SplitBar p={p} slide={slide} />}
 
             {/* 0.18 ET5 (CHART_DOCK_ON): the chart's data docked above the speaker notes */}
             {tools.chartDock && (
@@ -2370,7 +2381,6 @@ export function EditorView({
         </div>
       )}
       {app.decks && deckTool === 'song' && <SongDialog p={p} onClose={() => setDeckTool(undefined)} />}
-      {app.decks && deckTool === 'bible' && <BibleDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && comments && (
         <CommentsPanel p={p} slideId={slide?.id} onSlide={selectSlide} onClose={() => setComments(false)} />
       )}
