@@ -75,12 +75,11 @@ GitHub releases; `ORDO_VM_EXTRA_CA` adds a CA for a TLS-inspecting proxy, `ORDO_
 - **Start.** The machine (768 MiB, one CPU) runs in a Web Worker. A first visit (or after Reset demo) loads the
   data disk into IndexedDB (`kwdisk:ordo-vm-v1`) and resumes the build's snapshot. The snapshot's records of its disks
   are replaced by this browser's (same bytes, reached over HTTP and IndexedDB instead of files): safe only because the
-  manifest ties the files together. The host then signs in with the demo's published PIN (`246810`), so the visitor
-  never types it.
+  manifest ties the files together. The host then signs in, so the visitor never does (next section).
 - **HTTP.** The service worker posts each `/api/v1/*` request to every window with a port of its own; the VM host
   accepts it and streams the answer (`src/vm-wire.ts`). The host speaks HTTP/1.1 to the hub over a guest connection
-  (unkernel `connect`), not `vm.fetch`, so it reads the hub's `Set-Cookie`: the session lives in the host's cookie jar
-  (kept per build in `localStorage`). No host within 5 s: 503 "open the operator".
+  (unkernel `connect`), not `vm.fetch`, so it reads the hub's `Set-Cookie`: the sessions live in the host's cookie
+  jars (kept per build in `localStorage`). No host within 5 s: 503 "open the operator".
 - **WebSocket.** `DemoSocket` (`packages/client/src/demoSocket.ts`) stands in for `WebSocket` in the operator's core
   worker and the output and stage link workers. It talks to the host over the BroadcastChannel `ordo-vm-ws`; the host
   opens the real `/ws` in the guest (RFC 6455 client in `vm-host.ts`), with the session cookie for the operator and
@@ -97,6 +96,23 @@ GitHub releases; `ORDO_VM_EXTRA_CA` adds a CA for a TLS-inspecting proxy, `ORDO_
   minute and a half) and keeps everything; a resumed hub that does not answer in 60 s is given up for that boot too.
 - **Reset demo** stops the machine and deletes its disk, its save and the cookie jar with the rest of the demo's
   storage.
+
+### Who is signed in (`apps/demo/src/vm-people.ts`)
+
+The VM hub has accounts without Google ([design/32](32-accounts-and-access.md) §8.1): `ORDO_ACCOUNTS=on`, and Ruth named in
+`ORDO_ADMIN_EMAILS`. Three sample people (`VM_PEOPLE`) stand in for Google accounts.
+
+- **One jar for each app.** Booth and Decks are one origin here, and two on a church's hub. So the host keeps a cookie jar for
+  each, and every request and socket says which app it is from: the `x-ordo-app` header that all of the apps' own requests carry, or
+  the page's address for pictures and videos. What neither tells (a worker's plain download, an output window) goes with Booth's
+  cookies first and with Decks' when Booth may not have it.
+- **At the start** Booth signs in with the published PIN (`246810`) and makes itself the booth computer; Decks signs in as Maria.
+  Each does so once, when it first asks for something. Signed out or locked stays so over a reload.
+- **Someone else.** The demo dialog and the signed-out page offer who may open the app (`GET /demo/people`, `POST /demo/person`,
+  answered by the host). A person signs in with a one-time link from `node main.js signin <address>`, run as root in the machine;
+  the host keeps their session, so going back to someone takes no new link. The page then loads again, after a save.
+
+The service-worker hub has no accounts: one visitor, who sees everything. The demo dialog says so there.
 
 ### Diagnostics
 
@@ -190,7 +206,9 @@ three public-domain hymns, Luke 10 (World English Bible) as a reading, a welcome
 demo, two backgrounds drawn by the script, the second hymn's moving aurora (an 8 s seamless loop the script
 draws frame by frame and encodes with ffmpeg, which the Pages job installs for the hub; its first frame as a
 still picture when ffmpeg cannot make it: an SVG would be a still on the screens), and a "Sample service"
-playlist; and for Decks a short sermon with notes, made of its layouts. One audience output and the stage display are enabled.
+playlist; and for Decks a short sermon with notes, made of its layouts. The sermon is Maria's and
+shared with Booth; a second deck of hers is private; Ben's "Youth night" is in the folder of the team Youth. The exported
+snapshot is what Booth sees, so it has neither of the last two. One audience output and the stage display are enabled.
 
 ## Tests
 

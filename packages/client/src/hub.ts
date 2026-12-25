@@ -254,7 +254,7 @@ export class HubConnection extends Emitter<HubEvents> {
     if (this.stopped) return;
     let ws: WebSocket;
     try {
-      ws = openHubSocket(this.url());
+      ws = openHubSocket(this.url(), this.opts.app);
     } catch {
       this.scheduleReconnect();
       return;

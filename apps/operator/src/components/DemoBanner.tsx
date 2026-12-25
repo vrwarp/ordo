@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from '../state/toasts.ts';
 import { confirmDialog } from './Confirm.tsx';
+import { DemoPeople, useDemoWho } from './DemoPeople.tsx';
 import { Dialog } from './Dialog.tsx';
 
 /** The demo's VM hub, when this page runs it (apps/demo/src/vm-host.ts; packages/client demo.ts sets it). */
@@ -108,6 +109,7 @@ export async function resetDemo(): Promise<void> {
  * Modal dialog displaying the demo description and reset controls when clicking the "demo" badge.
  */
 export function DemoDialog({ onClose }: { onClose: () => void }) {
+  const simple = useDemoWho() === null;
   return (
     <Dialog
       title={
@@ -151,6 +153,13 @@ export function DemoDialog({ onClose }: { onClose: () => void }) {
           Everything runs in this browser and stays in it: import a ProPresenter song or playlist, edit the
           sample service, press <b>Go live</b> and <b>Launch outputs</b>.
         </p>
+        <DemoPeople />
+        {simple && (
+          <p className="small muted" style={{ margin: 0, lineHeight: 1.5 }} data-demo-simple>
+            This is the simple demo, for one person. People, teams and private decks need the full demo, in a
+            current Chrome or Edge.
+          </p>
+        )}
         <VmHubTools onClose={onClose} />
       </div>
     </Dialog>

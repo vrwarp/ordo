@@ -63,7 +63,7 @@ import {
   nodeFs,
   openDisk,
 } from 'unkernel/node';
-import { VM_GUEST } from '../src/vm-config.ts';
+import { VM_GUEST, VM_PEOPLE } from '../src/vm-config.ts';
 
 const [major] = process.versions.node.split('.').map(Number);
 if ((major ?? 0) < 24) {
@@ -361,6 +361,8 @@ async function snapshotHub(
     for (let i = 0; i < 2; i++)
       for (const p of ['auth/me', 'capabilities', 'library/snapshot', 'settings', 'health', 'jobs'])
         await (await hubFetch(vm, `/api/v1/${p}`, { headers: { cookie, 'x-ordo': '1' } })).arrayBuffer();
+    // And the command a visitor's first person signs in with (src/vm-people.ts), whose files are then in memory too.
+    await sh(vm, VM_GUEST.command(['signin', VM_PEOPLE[0]!.email, '--app=decks', '--json']), 'signin');
     await sh(vm, `rm -f ${VM_GUEST.dataDir}/hub.log.1; sync`);
     await new Promise((r) => setTimeout(r, 4000));
     const snap = await vm.snapshot({ stop: true });
