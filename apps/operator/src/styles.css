@@ -4089,4 +4089,5 @@ tr.rev-row-selected td {
   overflow: hidden;
   border: 1px dashed rgba(127, 140, 160, 0.8);
   color: rgba(127, 140, 160, 0.95);
+  line-height: 1.2;
 }

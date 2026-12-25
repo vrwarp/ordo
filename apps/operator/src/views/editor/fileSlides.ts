@@ -1,26 +1,12 @@
 import { api } from '@ordo/client';
-import { dressedSlide, NUMBER_ROLE, type Presentation, type Slide } from '@ordo/domain';
+import type { Presentation, Slide } from '@ordo/domain';
 import type { FileSlides } from '../../components/appMode.ts';
 import { dismissToast, errorText, toast } from '../../state/toasts.ts';
 import { pasteCopiedObjects } from './actions.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { pasteSlides } from './ops/clipboard.ts';
-import { withItsBackground } from './ops/deckLook.ts';
+import { asItStands } from './ops/layouts.ts';
 import { useSlidePicks } from './slidePicks.ts';
-
-/** Slide `s` of `deck` as it looks there, for another deck: its background and what the deck's own layouts put on it. */
-export function asItStands(s: Slide, deck: Presentation): Slide {
-  const own = withItsBackground(s, deck);
-  if (!deck.meta.layouts?.length) return own;
-  const { layout: _of, ...rest } = own;
-  return {
-    ...rest,
-    // Its number there is not its number here.
-    objects: dressedSlide(deck, s).objects.filter(
-      (o) => !(o.id.startsWith('layout:') && o.origin?.role === NUMBER_ROLE),
-    ),
-  };
-}
 
 /** Put slides of other decks after slide `after` (else the open one) and pick them; false when they do not fit. */
 export function joinSlides(from: readonly { slide: Slide; deck: Presentation }[], after?: string): boolean {

@@ -25,6 +25,7 @@ import {
   slideContent,
   type TextOverflow,
   withTextOverflow,
+  type DeckLayout,
   isPictureFrame,
   type ShapeObject,
 } from '@ordo/domain';
@@ -139,7 +140,7 @@ import {
   updateSlide,
   type ZOrder,
 } from './ops.ts';
-import { openLayout } from './ops/layouts.ts';
+import { layoutsOf, openLayout } from './ops/layouts.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
 import { type AlignTo, alignedBox, movedBy, placeObjects, placementArea } from './placement.ts';
 import { lockedWrite } from './lockedWrite.ts';
@@ -901,6 +902,7 @@ let lastObjectClip: {
 } | null = null;
 let lastSlideClip: {
   slides: Slide[];
+  layouts: DeckLayout[];
   sourcePresentationId?: string;
   plain: string;
   html: string;
@@ -1571,9 +1573,11 @@ export function copySlideSelection(clipboardData?: DataTransfer | null, slideId?
   const of = new Set(id ? pickedWith(id) : []);
   const slides = st.draft?.sections.flatMap((s) => s.slides).filter((s) => of.has(s.id)) ?? [];
   if (!slides.length || !st.draft) return false;
-  const { html, text } = serializeSlidesToHtml(slides, st.draft.id);
+  const layouts = layoutsOf(st.draft, slides);
+  const { html, text } = serializeSlidesToHtml(slides, st.draft.id, layouts);
   const clip = {
     slides: structuredClone(slides) as Slide[],
+    layouts,
     sourcePresentationId: st.draft.id,
     plain: text,
     html,
@@ -1632,7 +1636,11 @@ export function hasCopiedSlides(): boolean {
 }
 
 /** Paste `slides` into the open presentation after `afterSlideId`, selecting the first pasted slide. */
-export function pasteCopiedSlides(slides?: readonly Slide[], afterSlideId?: string): string[] {
+export function pasteCopiedSlides(
+  slides?: readonly Slide[],
+  afterSlideId?: string,
+  layouts: readonly DeckLayout[] = slides ? [] : (lastSlideClip?.layouts ?? []),
+): string[] {
   const st = useEditor.getState();
   if (!st.draft) return [];
   const srcSlides = slides ?? lastSlideClip?.slides;
@@ -1641,7 +1649,7 @@ export function pasteCopiedSlides(slides?: readonly Slide[], afterSlideId?: stri
   let ids: string[] = [];
   let full = false;
   change((p) => {
-    const r = pasteSlides(p, targetAfter, srcSlides);
+    const r = pasteSlides(p, targetAfter, srcSlides, layouts);
     ids = r.ids;
     full = !!r.full;
     return r.p;
@@ -1678,7 +1686,7 @@ export function tryPasteSlidesFromClipboard(
             toast('The pasted slides could not be read: nothing was added.', 'warn', 8000);
             return [];
           }
-          return pasteCopiedSlides(clean.slides, afterSlideId);
+          return pasteCopiedSlides(clean.slides, afterSlideId, clean.layouts);
         },
         () => {
           toast('The pasted slides could not be read: nothing was added.', 'warn', 8000);
@@ -1695,7 +1703,7 @@ export function tryPasteSlidesFromClipboard(
       (plain === lastSlideClip.plain && !html) ||
       (!lastSlideClip.wroteSystem && !lastSlideClip.externalPossible));
   if (canUseMemory && lastSlideClip) {
-    return Promise.resolve(pasteCopiedSlides(lastSlideClip.slides, afterSlideId));
+    return Promise.resolve(pasteCopiedSlides(undefined, afterSlideId));
   }
   return null;
 }

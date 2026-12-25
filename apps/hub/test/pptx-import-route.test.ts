@@ -26,13 +26,14 @@ import type { CpuPool } from '../src/pool.ts';
 import { PptxImports } from '../src/pptx/index.ts';
 import { nativeJob } from '../src/pptx/nativeJob.ts';
 import { CLIENT_SCENE_LIMITS, type ClientSceneTaskInput, clientSceneTask } from '../src/pptx/clientScene.ts';
-import { sceneTask } from '../src/pptx/sceneTask.ts';
+import { layoutsTask, sceneTask } from '../src/pptx/sceneTask.ts';
 import {
   CONVERTER_VERSION,
   M9_WRITES,
   type PptxDeps,
   type PptxNativePayload,
   type PptxNativeResult,
+  type LayoutsTaskInput,
   type SceneTaskInput,
 } from '../src/pptx/shared.ts';
 import { documentImportForm } from '../src/routes.ts';
@@ -464,7 +465,9 @@ describe('POST /import/document', () => {
       run: (async (kind: string, input: unknown) =>
         kind === 'pptx-client-scene'
           ? clientSceneTask(input as ClientSceneTaskInput)
-          : sceneTask(input as SceneTaskInput)) as CpuPool['run'],
+          : kind === 'pptx-layouts'
+            ? layoutsTask(input as LayoutsTaskInput)
+            : sceneTask(input as SceneTaskInput)) as CpuPool['run'],
     };
     const run = async (payload: PptxNativePayload) => {
       let cur = payload;

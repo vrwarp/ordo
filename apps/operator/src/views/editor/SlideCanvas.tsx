@@ -13,6 +13,7 @@ import {
   type SlideObject,
   type TextObject,
   isPictureFrame,
+  rgbaCss,
 } from '@ordo/domain';
 import {
   caretPosition,
@@ -102,6 +103,7 @@ import {
   keepsAspect,
   releaseSelection,
 } from './ops/group.ts';
+import { type Prompt, promptFor } from './prompts.ts';
 import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
@@ -1369,6 +1371,12 @@ export function SlideCanvas(props: {
   // PowerPoint picture, only the ones added in ordo, which are all the canvas can select).
   // Track I's hover preview (§4.3): drawn in place of the stored object, before the budget; never stored.
   const preview = useEditor((s) => s.previewOverride);
+  /** With what its layout draws on it: what the empty boxes lie on. */
+  const asShown = useMemo((): Slide => {
+    const d = props.dressing;
+    if (!d?.art.length) return slide;
+    return { ...slide, objects: [...slide.objects.slice(0, d.at), ...d.art, ...slide.objects.slice(d.at)] };
+  }, [slide, props.dressing]);
   const drawn = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
   // The selection (design/27 §11 item 5): every selected object the canvas draws, in z order. The
   // Transformer spans them all (one node per member), so a drag or a transform moves the group as one.
@@ -2253,27 +2261,13 @@ export function SlideCanvas(props: {
           o.origin?.src === 'ordo' &&
           o.origin.ph &&
           inlineEditingId !== o.id ? (
-            <div
+            <EmptyBox
               key={o.id}
-              className="ed-prompt"
-              style={{
-                left: o.box.x * scale,
-                top: o.box.y * scale,
-                width: o.box.w * scale,
-                height: o.box.h * scale,
-                fontSize: Math.max(11, o.style.fontSizePx * 0.55 * scale),
-                justifyContent: o.style.align === 'center' ? 'center' : 'flex-start',
-                alignItems:
-                  o.style.valign === 'middle'
-                    ? 'center'
-                    : o.style.valign === 'bottom'
-                      ? 'flex-end'
-                      : 'flex-start',
-                padding: 8 * scale,
-              }}
-            >
-              {props.readOnly ? '' : promptOf(o.origin.ph)}
-            </div>
+              o={o}
+              prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
+              scale={scale}
+              readOnly={!!props.readOnly}
+            />
           ) : null,
         )}
         {selectedTable && selectedTableLayout && (
@@ -2787,12 +2781,38 @@ function CanvasTextEditor({
   );
 }
 
-/** What an empty box of a layout asks for (design/31 W3). */
-function promptOf(ph: string): string {
-  if (ph === 'title') return 'Double-click to add a title';
-  if (ph === 'subTitle') return 'Subtitle';
-  if (ph === 'body:quote') return 'The words';
-  if (ph === 'body:ref') return 'Where it is from';
-  if (ph === 'body:caption') return 'Caption';
-  return 'Double-click to add words';
+/** An empty box of a layout and what it asks for. */
+function EmptyBox({
+  o,
+  prompt,
+  scale,
+  readOnly,
+}: {
+  o: TextObject;
+  prompt: Prompt;
+  scale: number;
+  readOnly: boolean;
+}) {
+  const { align, valign } = o.style;
+  return (
+    <div
+      className="ed-prompt"
+      style={{
+        left: o.box.x * scale,
+        top: o.box.y * scale,
+        width: o.box.w * scale,
+        height: o.box.h * scale,
+        transform: o.box.rotation ? `rotate(${o.box.rotation}deg)` : undefined,
+        color: rgbaCss(prompt.color),
+        borderColor: 'currentColor',
+        fontSize: prompt.size,
+        justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
+        textAlign: align === 'center' || align === 'right' ? align : undefined,
+        alignItems: valign === 'middle' ? 'center' : valign === 'bottom' ? 'flex-end' : 'flex-start',
+        padding: `0 ${8 * scale}px`,
+      }}
+    >
+      {readOnly ? '' : prompt.text}
+    </div>
+  );
 }

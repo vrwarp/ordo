@@ -28,9 +28,21 @@ function backs(o: SlideObject): boolean {
   return o.type !== 'text' && !b.rotation && b.x <= 2 && b.y <= 2 && b.x + b.w >= 1918 && b.y + b.h >= 1078;
 }
 
+/**
+ * The background objects at the bottom of a slide: one shape, or from a PowerPoint file also the picture or gradient on
+ * it. A new slide takes its layout's as its own, so they are never drawn as the layout's.
+ */
+export function backgroundOf(s: Pick<Slide, 'objects'>): SlideObject[] {
+  const n = s.objects.findIndex((o) => o.origin?.role !== 'bg');
+  return n < 0 ? s.objects : s.objects.slice(0, n);
+}
+
 /** What a layout adds to its slides: all but its boxes to fill in and its background. */
 export function layoutArt(s: Slide): SlideObject[] {
-  return s.objects.filter((o, i) => !o.origin?.ph && o.origin?.role !== 'picture' && !(i === 0 && backs(o)));
+  const under = backgroundOf(s).length;
+  return s.objects.filter(
+    (o, i) => !o.origin?.ph && o.origin?.role !== 'picture' && i >= under && !(i === 0 && backs(o)),
+  );
 }
 
 function numbered(o: SlideObject, n: number): SlideObject {
@@ -119,8 +131,8 @@ export function dressedSlide(p: Pick<Presentation, 'meta' | 'sections'>, s: Slid
 /** What a screen is given of a deck: its slides as they are shown, without what only its editors need. */
 export function shownDeck(p: Presentation): Presentation {
   const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(isPictureFrame)));
-  if (!p.meta.layouts && !p.meta.guides && !frames) return p;
-  const { layouts: _l, guides: _g, ...meta } = p.meta;
+  if (!p.meta.layouts && !p.meta.themes && !p.meta.guides && !frames) return p;
+  const { layouts: _l, themes: _t, guides: _g, ...meta } = p.meta;
   const { sections } = dressedDeck(p);
   return {
     ...p,

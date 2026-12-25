@@ -20,7 +20,7 @@ import { DecksHeader } from './DecksHeader.tsx';
 import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
-import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
+import { LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
 import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { useLive } from '../../state/live.ts';
@@ -123,6 +123,8 @@ import { SlidesPanel } from './SlidesPanel.tsx';
 import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
 import { deckKey } from './deckKeys.ts';
 import { deckTheme } from './deckTheme.ts';
+import { themeColors } from './ops/deckLook.ts';
+import { ThemeDialog } from './ThemeDialog.tsx';
 import type { DeckTool } from './DecksHeader.tsx';
 import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
 import { openLayout } from './ops/layouts.ts';
@@ -285,8 +287,11 @@ export function EditorView({
     () => ({
       presentation: ed.draft,
       theme: ed.draft?.themeId ? themes.find((t) => t.id === ed.draft?.themeId) : undefined,
+      ...(app.decks && ed.draft
+        ? { colors: () => themeColors(ed.draft!, getSlide(ed.draft!, ed.slideId)) }
+        : {}),
     }),
-    [ed.draft, themes],
+    [ed.draft, ed.slideId, themes, app.decks],
   );
 
   const toggleFullScreen = async () => {
@@ -2238,7 +2243,7 @@ export function EditorView({
           }
         />
       )}
-      {app.decks && deckTool === 'look' && <DeckLookDialog p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'look' && <ThemeDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'find' && (
         <SlideFinder
           p={p}

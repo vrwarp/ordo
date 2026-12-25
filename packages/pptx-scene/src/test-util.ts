@@ -1247,3 +1247,129 @@ export function leanDspShapes(n: number): string {
   const one = `<dsp:sp><dsp:nvSpPr><dsp:cNvPr id="0" name=""/></dsp:nvSpPr><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1" cy="1"/></a:xfrm></dsp:spPr></dsp:sp>`;
   return one.repeat(n);
 }
+
+/** `parts` with the master, layouts and theme of `other` added; the slides `slides` (1-based) take its first layout. */
+export function withMasterOf(parts: PartSource, other: PartSource, slides: number[]): PartSource {
+  const out = new Map(parts);
+  const renamed = (s: string) =>
+    s
+      .replaceAll('slideMaster1.xml', 'slideMaster2.xml')
+      .replaceAll('theme1.xml', 'theme2.xml')
+      .replaceAll(/slideLayout(\d+)\.xml/g, 'slideLayoutB$1.xml');
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  for (const [k, v] of other)
+    if (/^ppt\/(slideMasters|slideLayouts|theme)\//.test(k))
+      out.set(renamed(k), enc.encode(renamed(dec.decode(v))));
+    else if (/^ppt\/media\//.test(k)) out.set(k, v);
+  for (const n of slides) {
+    const rel = `ppt/slides/_rels/slide${n}.xml.rels`;
+    out.set(rel, enc.encode(partText(parts, rel).replace(/slideLayout\d+\.xml/, 'slideLayoutB1.xml')));
+  }
+  return out;
+}
+
+/** A layout's name (`p:cSld name`) written into its part. */
+export function nameLayout(parts: PartSource, n: number, name: string): void {
+  const part = `ppt/slideLayouts/slideLayout${n}.xml`;
+  (parts as Map<string, Uint8Array>).set(
+    part,
+    new TextEncoder().encode(partText(parts, part).replace('<p:cSld>', `<p:cSld name="${esc(name)}">`)),
+  );
+}
+
+/**
+ * A deck with two masters, for the layouts and themes an import keeps (design/31 §4.7). The first: "Opening" (title,
+ * subtitle, art picture, footers; slide 1), "Photo" (title, picture place, a filled text box; slide 2), a copy of it, one
+ * no slide uses with a picture of its own, and one that is not XML. The second: dark, mapped dk1 to its background, one
+ * layout without a name; slide 3.
+ */
+export function themedDeck(): PartSource {
+  const IN = 914_400;
+  const at = (x: number, y: number, cx: number, cy: number) => ({
+    x: x * IN,
+    y: y * IN,
+    cx: cx * IN,
+    cy: cy * IN,
+  });
+  const words = body(para(run('Click to edit')) + para(run('Second level'), 'lvl="1"'));
+  const title = sp({ id: 2, ph: 'type="title"', ...at(1, 0.5, 11, 1), txBody: words });
+  const bodyBox = sp({ id: 3, ph: 'type="body" idx="1"', ...at(1, 2, 11, 5), txBody: words });
+  const foot = (t: string, id: number, idx: number, x: number) =>
+    sp({ id, ph: `type="${t}" sz="quarter" idx="${idx}"`, ...at(x, 7, 2, 0.4), txBody: words });
+  const feet = foot('dt', 20, 10, 1) + foot('ftr', 21, 11, 4) + foot('sldNum', 22, 12, 11);
+  const photo =
+    title +
+    sp({ id: 4, ph: 'type="pic" idx="13"', geom: 'roundRect', ...at(1, 2, 5, 4), txBody: words }) +
+    sp({
+      id: 5,
+      ph: 'type="body" idx="14"',
+      ...at(7, 2, 5, 4),
+      fill: solid(scheme('accent1')),
+      txBody: words,
+    });
+  const txStyles =
+    `<p:titleStyle><a:lvl1pPr algn="ctr"><a:defRPr sz="4400"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill>` +
+    `<a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr marL="228600" indent="-228600">` +
+    `<a:buChar char="•"/><a:defRPr sz="2800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/>` +
+    `</a:defRPr></a:lvl1pPr></p:bodyStyle><p:otherStyle/>`;
+  const slide = (text: string, extra = '') =>
+    sp({ id: 2, ph: 'type="title"', txBody: body(para(run(text))) }) + extra;
+  const parts = buildDeck({
+    theme: themeXml({
+      colors: { dk2: '112233', accent1: 'AA5500' },
+      major: 'Georgia',
+      minor: 'Verdana',
+    }).replace(/name="[^"]*"/, 'name="Warm &amp; Calm"'),
+    master: { shapes: title + bodyBox + feet, txStyles },
+    layouts: [
+      {
+        shapes:
+          pic({ id: 9, rId: 'rId2', ...at(0, 6, 2, 1) }) +
+          sp({ id: 2, ph: 'type="ctrTitle"', ...at(1, 2, 11, 2), txBody: words }) +
+          sp({ id: 3, ph: 'type="subTitle" idx="1"', ...at(1, 4, 11, 1), txBody: words }) +
+          feet,
+        rels: [imageRel('rId2', 'logo.png')],
+      },
+      { shapes: photo },
+      { shapes: photo },
+      {
+        shapes: pic({ id: 9, rId: 'rId2', ...at(5, 1, 3, 3) }) + title,
+        rels: [imageRel('rId2', 'extra.png')],
+      },
+      {},
+    ],
+    slides: [
+      {
+        shapes:
+          slide('Welcome') +
+          sp({ id: 6, ph: 'type="sldNum" sz="quarter" idx="12"', txBody: body(para(run('1'))) }),
+      },
+      { shapes: slide('Pictures'), layout: 2 },
+      { shapes: slide('Night') },
+    ],
+  });
+  ['Opening', 'Photo', 'Photo copy', 'Extra picture'].forEach((n, i) => {
+    nameLayout(parts, i + 1, n);
+  });
+  (parts as Map<string, Uint8Array>).set(
+    'ppt/slideLayouts/slideLayout5.xml',
+    new TextEncoder().encode('<!DOCTYPE x [<!ENTITY a "b">]><p:sldLayout/>'),
+  );
+  const night = buildDeck({
+    theme: themeXml({ colors: { dk1: '101010', lt1: 'F0F0F0' }, major: 'Impact', minor: 'Tahoma' }).replace(
+      /name="[^"]*"/,
+      'name=""',
+    ),
+    master: {
+      shapes: title + bodyBox,
+      txStyles,
+      clrMap:
+        'bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2" accent1="accent1" accent2="accent2" accent3="accent3" ' +
+        'accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"',
+    },
+    layouts: [{ shapes: title + bodyBox, attrs: 'type="obj"' }],
+    slides: [{}],
+  });
+  return withMasterOf(parts, night, [3]);
+}

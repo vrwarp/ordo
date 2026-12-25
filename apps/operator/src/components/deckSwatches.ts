@@ -131,7 +131,12 @@ export function deckColors(p: Presentation | undefined, theme?: Theme): ColorSwa
 }
 
 /** The deck a paint picker offers the colours of, and its theme (DeckSwatchesSource). */
-export type SwatchSource = { presentation?: Presentation; theme?: Theme };
+export type SwatchSource = {
+  presentation?: Presentation;
+  theme?: Theme;
+  /** The colours of the open slide's theme, read when a picker opens. Absent in Booth. */
+  colors?: () => readonly ColorSwatch[];
+};
 
 /**
  * Where a paint picker finds the deck it is editing: the editor provides it (views/editor/EditorView), so
@@ -160,3 +165,18 @@ export function useDeckSwatches(explicit?: readonly ColorSwatch[]): readonly Col
   const src = useContext(DeckSwatchesSource);
   return useMemo(() => explicit ?? pickerSwatches(src), [explicit, src]);
 }
+
+const NONE: readonly ColorSwatch[] = [];
+
+/** The colours of the open slide's theme (Decks), for a row of their own; none in Booth. */
+export function useThemeSwatches(): readonly ColorSwatch[] {
+  const src = useContext(DeckSwatchesSource);
+  return useMemo(() => src?.colors?.() ?? NONE, [src]);
+}
+
+/** `list` without what the theme row above it shows. */
+export const withoutTheme = (
+  list: readonly ColorSwatch[],
+  theme: readonly ColorSwatch[],
+): readonly ColorSwatch[] =>
+  theme.length ? list.filter((x) => !theme.some((t) => sameColor(t.color, x.color))) : list;

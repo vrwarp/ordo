@@ -15,6 +15,7 @@
  */
 import type { ConvertResult, SlideRef } from '@ordo/pptx-scene';
 import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
+import { planLayouts } from '@ordo/pptx-scene/layouts.ts';
 import { readNotes } from '@ordo/pptx-scene/notes.ts';
 import { MAX_XML_PART_BYTES, type Package, relType } from '@ordo/pptx-scene/opc.ts';
 import { extensionOf, METAFILE_EXTENSIONS, svgBlipId } from '@ordo/pptx-scene/picture.ts';
@@ -50,6 +51,13 @@ export const PPTX_IMPORT_LIMITS = {
    * would pass it keeps none of them (the objects naming them are left out).
    */
   batchGeomBytes: 32 * MiB,
+  /**
+   * What only layouts no slide uses add, for new slides (design/31 §4.7): their pictures and those pictures' bytes, read
+   * after everything the slides need, and their outline files.
+   */
+  layoutPictures: 200,
+  layoutPictureBytes: 64 * MiB,
+  layoutGeomBytes: 2 * MiB,
 } as const;
 
 /** Metafiles listed per slide (they are converted by part; more on one slide is a hostile deck). */
@@ -80,6 +88,11 @@ export type SceneScan = {
   clips?: string[];
   /** Clip parts past `PPTX_IMPORT_LIMITS.clips` (logged; their posters stay). */
   clipsOver?: number;
+  /**
+   * Picture parts only the other layouts of the slides' masters show, at most `PPTX_IMPORT_LIMITS.layoutPictures`
+   * (`convertLayouts`). Absent: none.
+   */
+  layoutPictures?: string[];
 };
 
 /** A slide's transition and timing (`transition.ts`). */
@@ -236,6 +249,24 @@ export function listedPictures(
   return { pictures: [...pictures], over: picturesOver };
 }
 
+/** `SceneScan.layoutPictures`: what the layouts new slides can take show, but for `have`. */
+function layoutPictures(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  have: readonly string[],
+  imagesOf: ImageIndex,
+): string[] {
+  const seen = new Set(have);
+  const out: string[] = [];
+  for (const { layout } of planLayouts(pkg, listed).plans)
+    for (const p of imagesOf(layout).pictures) {
+      if (seen.has(p) || out.length >= PPTX_IMPORT_LIMITS.layoutPictures) continue;
+      seen.add(p);
+      out.push(p);
+    }
+  return out;
+}
+
 /**
  * What the import needs of the whole deck before its batches (see the module comment). `limits` (0.16.0 HD-4, one part
  * of a split deck): what the parts before it left of the import's picture and clip counts; never above them.
@@ -269,6 +300,13 @@ export function scanDeck(
     listed,
     Math.max(0, Math.min(limits.clips ?? PPTX_IMPORT_LIMITS.clips, PPTX_IMPORT_LIMITS.clips)),
   );
+  // Past the slides' own cap nothing is added; a layout that cannot be read fails later, alone.
+  let extra: string[] = [];
+  try {
+    if (!pics.over) extra = layoutPictures(pkg, listed, pics.pictures, imagesOf);
+  } catch {
+    extra = [];
+  }
   return {
     pictures: pics.pictures,
     picturesOver: pics.over,
@@ -277,6 +315,7 @@ export function scanDeck(
     loop: showLoops(pkg),
     ...(clips.clips.length ? { clips: clips.clips } : {}),
     ...(clips.over ? { clipsOver: clips.over } : {}),
+    ...(extra.length ? { layoutPictures: extra } : {}),
   };
 }
 

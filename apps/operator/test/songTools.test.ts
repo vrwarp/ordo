@@ -313,6 +313,7 @@ describe('Re-flow lyrics', () => {
       label: { label: 'Intro' },
       hotKey: { hotKey: 'Q' },
       layout: { layout: 'points' },
+      theme: { theme: 't' },
       secondOf: { secondOf: { by: 'Sam', of: 'a' } },
     };
     const recut = new Set(['id', 'objects', 'lyricObjectId']);

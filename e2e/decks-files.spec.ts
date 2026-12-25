@@ -5,7 +5,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
-import { textDeck } from './pptxdecks.ts';
+import { layoutsDeck, textDeck } from './pptxdecks.ts';
 
 /** Files of this computer in Decks: dropped on its home and on the editor, and uploaded for some of their slides. */
 const PORT = portOf('decks-files', 0);
@@ -21,7 +21,7 @@ type Deck = {
   archived?: boolean;
   sections: { slides: { id: string }[] }[];
 };
-type Spot = { type: string; box: { w: number; h: number }; origin?: { role?: string } };
+type Spot = { type: string; box: { x: number; y: number; w: number; h: number }; origin?: { role?: string } };
 const slidesOf = (d: Deck) => d.sections.flatMap((s) => s.slides);
 
 async function maria(browser: Browser): Promise<Page> {
@@ -204,6 +204,154 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
       { ...place, type: 'image' },
       { ...place, type: 'image' },
     ]);
+  });
+});
+
+test('editor: an imported file’s own layouts, colours and themes are there for new slides', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  type Obj = Spot & {
+    text?: string;
+    fill?: { r: number; g: number; b: number };
+    origin?: { ph?: string; role?: string };
+  };
+  type Sl = { id: string; layout?: string; theme?: string; objects: Obj[] };
+  type Full = {
+    sections: { slides: Sl[] }[];
+    meta: { themes: { id: string; name: string }[]; layouts: { id: string; name: string }[] };
+  };
+  await onHub(async (a) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ordo-decks-layouts-'));
+    try {
+      const page = await maria(browser);
+      const file = { name: 'Youth.pptx', type: PPTX, data: readFileSync(layoutsDeck(dir)) };
+      // The page says it takes the file before it is let go.
+      await expect(async () => {
+        await drag(page, '.decks-top', [file], true);
+        await expect(page.locator('.page-drop')).toBeVisible({ timeout: 300 });
+      }).toPass();
+      await drag(page, '.decks-top', [file]);
+      await expect(page.locator('[data-deck-import="done"]')).toBeVisible({ timeout: 60_000 });
+      const [{ id }] = (await (await a.get('presentations')).json()) as [Deck];
+      const saved = async () => (await (await a.get(`presentations/${id}`)).json()) as Full;
+      const list = async () => (await saved()).sections.flatMap((s) => s.slides);
+      const first = await saved();
+      const before = await list();
+      expect(first.meta.themes).toHaveLength(2);
+      // A slide of the file has its layout's art already.
+      expect(before.map((s) => s.layout)).toEqual([undefined, undefined, undefined]);
+      await page.getByRole('link', { name: 'Open deck' }).click();
+      await page.locator('[data-import-corner]').getByRole('button', { name: 'Close' }).click();
+      const cards = page.locator('.ed-slide-card');
+      await expect(cards).toHaveCount(3);
+      const plus = page.getByRole('button', { name: 'New slide', exact: true });
+      const theme = page.locator('.layout-theme select');
+      const names = page.locator('.layout-tile');
+      const picked = () => theme.evaluate((e: HTMLSelectElement) => e.selectedOptions[0]!.text);
+
+      // Each slide is offered the layouts of its own theme; the other's are a choice away.
+      await cards.nth(2).click();
+      await plus.click();
+      expect(await picked()).toBe('Theme 2');
+      await expect(names).toHaveText(['Title and content']);
+      await theme.selectOption({ label: 'Warm & Calm' });
+      await expect(names).toHaveText(['Opening', 'Photo', 'Extra picture']);
+      await page.keyboard.press('Escape');
+      await cards.nth(0).click();
+      await plus.click();
+      expect(await picked()).toBe('Warm & Calm');
+      await shot(page, 'layouts-menu');
+
+      // A title slide: its boxes are empty and its picture is drawn, not copied.
+      await page.getByRole('button', { name: 'Opening' }).click();
+      await expect.poll(async () => (await list()).length).toBe(4);
+      const opening = (await list())[1]!;
+      const layout = (name: string) => first.meta.layouts.find((l) => l.name === name)!.id;
+      expect(opening).toMatchObject({ layout: layout('Opening'), theme: first.meta.themes[0]!.id });
+      expect(opening.objects.map((o) => o.origin?.ph ?? o.origin?.role)).toEqual([
+        'bg',
+        'ctrTitle',
+        'subTitle:1',
+      ]);
+      const canvas = page.locator('.canvasbox .konvajs-content').first();
+      const middle = async (o: { box: { x: number; y: number; w: number; h: number } }) => {
+        const b = (await canvas.boundingBox())!;
+        return [
+          b.x + ((o.box.x + o.box.w / 2) / 1920) * b.width,
+          b.y + ((o.box.y + o.box.h / 2) / 1080) * b.height,
+        ] as const;
+      };
+      await page.mouse.dblclick(...(await middle(opening.objects[1]!)));
+      await page.keyboard.type('Hope');
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await list())[1]!.objects[1]!.text).toBe('Hope');
+      // The theme's colours, for the box that is still picked.
+      await page.locator('.gs-tools').getByRole('button', { name: 'Text color' }).click();
+      await expect(page.getByRole('button', { name: /^Theme accent 1/ })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+
+      // A picture layout, its place filled by a dropped picture.
+      await plus.click();
+      await page.getByRole('button', { name: 'Photo' }).click();
+      await expect(page.getByRole('button', { name: 'Add a picture' })).toBeVisible();
+      await expect.poll(async () => (await list()).length).toBe(5);
+      const place = (await list())[2]!.objects.find((o) => o.origin?.role === 'picture')!;
+      const at = await middle(place);
+      const png = readFileSync('apps/operator/public/icon-192.png').toString('base64');
+      await page.evaluate(
+        ({ png, at: [clientX, clientY] }) => {
+          const dt = new DataTransfer();
+          dt.items.add(
+            new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'photo.png', {
+              type: 'image/png',
+            }),
+          );
+          const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX, clientY };
+          const el = document.elementFromPoint(clientX, clientY)!;
+          for (const t of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(t, o));
+        },
+        { png, at },
+      );
+      await expect(page.getByRole('button', { name: 'Add a picture' })).toHaveCount(0);
+      await expect.poll(async () => (await list())[2]!.objects.some((o) => o.type === 'image')).toBe(true);
+      await shot(page, 'layouts-filled');
+
+      // An imported slide in another layout keeps its words, in that layout's box.
+      await cards.nth(3).click();
+      await page.getByRole('button', { name: 'Layout', exact: true }).click();
+      await page.getByRole('button', { name: 'Opening' }).click();
+      await expect
+        .poll(async () => {
+          const s = (await list())[3]!;
+          return [s.layout, s.objects.find((o) => o.origin?.ph === 'ctrTitle')?.text];
+        })
+        .toEqual([layout('Opening'), 'Pictures']);
+
+      // The file's themes, one of them for every slide.
+      await cards.nth(0).click();
+      await page.getByRole('button', { name: 'Theme', exact: true }).click();
+      const own = page.getByRole('region', { name: 'In this deck' }).getByRole('button');
+      await expect(own).toHaveCount(2);
+      await expect(own.nth(0)).toHaveAttribute('aria-pressed', 'true');
+      await own.nth(1).click();
+      await shot(page, 'layouts-theme');
+      await page.getByRole('button', { name: 'Use on every slide' }).click();
+      await expect
+        .poll(async () => (await list()).map((s) => s.objects[0]!.fill?.r))
+        .toEqual([16, 16, 16, 16, 16]);
+
+      // All of it is still there after a reload.
+      await page.reload();
+      await expect(cards).toHaveCount(5);
+      await cards.nth(1).click();
+      await plus.click();
+      expect(await picked()).toBe('Warm & Calm');
+      await expect(names).toHaveText(['Opening', 'Photo', 'Extra picture']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

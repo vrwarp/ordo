@@ -293,6 +293,7 @@ describe('the merge', () => {
       durationMs: 5000,
       backgroundMediaId: 'bg-mine',
       transition: { kind: 'cut' },
+      theme: 'theme-mine',
     });
     s0.objects.push(user);
     const s1 = native(1, [text('b', 'Offering', { origin: PPTX })]);
@@ -321,6 +322,7 @@ describe('the merge', () => {
       durationMs: 5000,
       backgroundMediaId: 'bg-mine',
       transition: { kind: 'cut' },
+      theme: 'theme-mine',
       lyricObjectId: 'A',
     });
     // The digest covers the import's objects only: the one added in ordo is left out (`digest.ts`).

@@ -30,6 +30,7 @@ import {
   sp,
   tableFrame,
   tc,
+  themedDeck,
   timingXml,
   type MediaTimingSpec,
   withPart,
@@ -45,6 +46,24 @@ import { zipDeclared } from '../packages/importers/src/zip-declared.test-util.ts
 
 export function ffmpeg(args: string[]): void {
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
+}
+
+/**
+ * A deck with two masters (`themedDeck`): "Warm & Calm", its layouts "Opening" (a title, a subtitle and a picture as art)
+ * and "Photo" (a title, a picture place, a filled text box), and a dark one. Slides 1 and 2 are the first's, 3 the second's.
+ */
+export function layoutsDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const parts = new Map(themedDeck());
+  for (const [name, colour] of [
+    ['logo', 'red'],
+    ['extra', 'blue'],
+  ]) {
+    const file = join(dir, `${name}.png`);
+    ffmpeg(['-f', 'lavfi', '-i', `color=c=${colour}:s=64x36`, '-frames:v', '1', file]);
+    parts.set(`ppt/media/${name}.png`, readFileSync(file));
+  }
+  return zip(parts, join(dir, 'Layouts.pptx'));
 }
 
 // ---- the text deck (pptxgenjs, as tools/pptx-fidelity/src/corpus.ts writes its decks) -------------------

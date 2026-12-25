@@ -11,7 +11,7 @@ import {
   rgbaToHsv,
 } from './colorMath.ts';
 import { usePopupOf } from './popupOf.ts';
-import { useDeckSwatches } from './deckSwatches.ts';
+import { useDeckSwatches, useThemeSwatches, withoutTheme } from './deckSwatches.ts';
 import {
   activeColorOf,
   addStop,
@@ -91,7 +91,9 @@ export function PaintPopover({
   // a dialog opens over it (popupOf.ts).
   usePopupOf(popoverRef, anchor, !inline, onClose);
   const svRef = useRef<HTMLDivElement>(null);
-  const swatches = useDeckSwatches(explicitSwatches);
+  const themed = useThemeSwatches();
+  const offered = useDeckSwatches(explicitSwatches);
+  const swatches = explicitSwatches ? offered : withoutTheme(offered, themed);
   const recent = getRecentColors();
 
   // ed1 EO-9 (PAINT_TABS_ON, through PaintTabsContext): Solid first, None last, a none value opens on Solid.
@@ -257,6 +259,23 @@ export function PaintPopover({
   const modeLabel = (m: PaintMode) =>
     m === 'none' ? 'None' : m === 'solid' ? 'Solid' : m === 'linear' ? 'Linear' : 'Radial';
 
+  const swatch = (s: ColorSwatch) => (
+    <button
+      key={`${s.name}-${rgbaHex(s.color)}`}
+      type="button"
+      className="color-swatch-btn color-checkerboard"
+      title={s.name}
+      aria-label={s.name}
+      onClick={() => {
+        const next = alpha ? s.color : { ...s.color, a: 1 };
+        recordRecentColor(next);
+        emitColor(next);
+      }}
+    >
+      <span className="color-swatch-fill" style={{ background: rgbaCssString(s.color) }} />
+    </button>
+  );
+
   const content = (
     <div
       ref={popoverRef}
@@ -411,33 +430,28 @@ export function PaintPopover({
             </div>
           )}
 
+          {/* The open slide's theme (Decks) */}
+          {themed.length > 0 && (
+            <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+              <span className="muted small">Theme</span>
+              <div className="color-swatch-grid" role="group" aria-label="Theme">
+                {themed.map(swatch)}
+              </div>
+            </div>
+          )}
+
           {/* Deck & Theme Swatches */}
           {swatches.length > 0 && (
             <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="muted small">Deck &amp; Theme Swatches</span>
+                <span className="muted small">
+                  {themed.length ? 'Other colours' : 'Deck & Theme Swatches'}
+                </span>
                 <span className="muted" style={{ fontSize: 10 }}>
                   1-tap
                 </span>
               </div>
-              <div className="color-swatch-grid">
-                {swatches.map((s) => (
-                  <button
-                    key={`${s.name}-${rgbaHex(s.color)}`}
-                    type="button"
-                    className="color-swatch-btn color-checkerboard"
-                    title={s.name}
-                    aria-label={s.name}
-                    onClick={() => {
-                      const next = alpha ? s.color : { ...s.color, a: 1 };
-                      recordRecentColor(next);
-                      emitColor(next);
-                    }}
-                  >
-                    <span className="color-swatch-fill" style={{ background: rgbaCssString(s.color) }} />
-                  </button>
-                ))}
-              </div>
+              <div className="color-swatch-grid">{swatches.map(swatch)}</div>
             </div>
           )}
 

@@ -737,6 +737,7 @@ describe('the budget ladder without LibreOffice (M9)', () => {
     o: { fail?: (i: SceneTaskInput) => Error | undefined; edit?: (out: SceneTaskOutput) => void } = {},
   ): NativeJobEnv['pool'] => ({
     run: (async (kind: 'pptx-scene', input: SceneTaskInput, opts: { transfer?: ArrayBuffer[] }) => {
+      if ((kind as string) !== 'pptx-scene') return pool.run(kind, input, opts);
       calls.push({ range: input.range, scan: !!input.scan, rescue: !!input.rescue });
       const err = o.fail?.(input);
       if (err) throw err;

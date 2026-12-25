@@ -7,7 +7,8 @@ import { SlidePic } from './DeckTools.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { type Measure, overQuoted, passageSlides, pastedVerses, QUOTE } from './ops/bible.ts';
 import { pasteSlides } from './ops/clipboard.ts';
-import { newSlideLook } from './ops/deckLook.ts';
+import { getSlide } from './ops.ts';
+import { deckThemeOf, inThemeOf, newSlideLook } from './ops/deckLook.ts';
 
 type Status = {
   configured: { esv: boolean; apiBible: boolean };
@@ -64,7 +65,12 @@ export function BibleDialog({ p, onClose }: { p: Presentation; onClose: () => vo
     );
   }, []);
   const ref = useMemo(() => parseBibleRef(typed), [typed]);
-  const look = useMemo(() => newSlideLook(p), [p]);
+  // They come after the open slide, so they are in its theme.
+  const slideId = useEditor((s) => s.slideId);
+  const { deck, look, theme } = useMemo(() => {
+    const after = getSlide(p, slideId);
+    return { deck: inThemeOf(p, after), look: newSlideLook(p, after), theme: deckThemeOf(p, after)?.id };
+  }, [p, slideId]);
   const by = status?.translations.find((t) => t.id === translation)?.by;
 
   const lookUp = async () => {
@@ -87,14 +93,14 @@ export function BibleDialog({ p, onClose }: { p: Presentation; onClose: () => vo
     }
   };
 
-  const slides = useMemo(() => {
+  const made = useMemo(() => {
     const opts = { numbers, measure: measureIn(look), fetchedAt: new Date().toISOString() };
     if (pasting) {
       const verses = pastedVerses(words, ref?.chapter, ref?.verse ?? (ref ? 1 : undefined));
       if (!verses.length) return [];
       return passageSlides(
         { translation: translation.trim(), book: ref?.book.name ?? typed.trim(), verses, provider: 'pasted' },
-        p,
+        deck,
         opts,
       );
     }
@@ -106,10 +112,11 @@ export function BibleDialog({ p, onClose }: { p: Presentation; onClose: () => vo
         verses: found.verses,
         provider: found.provider,
       },
-      p,
+      deck,
       opts,
     );
-  }, [found, words, pasting, numbers, ref, typed, translation, look, p]);
+  }, [found, words, pasting, numbers, ref, typed, translation, look, deck]);
+  const slides = useMemo(() => (theme ? made.map((s) => ({ ...s, theme })) : made), [made, theme]);
 
   const add = () => {
     let ids: string[] = [];

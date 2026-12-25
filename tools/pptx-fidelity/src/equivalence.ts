@@ -10,7 +10,7 @@
  */
 
 /** Keys whose string values are ids (renamed `#n` in order of first appearance). */
-const ID_KEYS = new Set(['id', 'lyricObjectId', 'before', 'slideId', 'objectId', 'presentationId']);
+const ID_KEYS = new Set(['id', 'lyricObjectId', 'before', 'slideId', 'objectId', 'presentationId', 'theme']);
 /** Keys whose string values are media ids (replaced by the file they name). */
 const MEDIA_KEYS = new Set(['mediaId', 'backgroundMediaId', 'imageMediaId', 'refMediaId', 'posterMediaId']);
 /**

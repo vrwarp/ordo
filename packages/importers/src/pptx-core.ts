@@ -49,6 +49,7 @@ import {
   type Section,
   type ShapeObject,
   SIZE_BUDGETS,
+  slideBytes,
   Slide,
   type SlideObject,
   type SlidePptx,
@@ -81,6 +82,7 @@ import {
   trimToCounts,
   withoutFiles,
 } from './pptx-ladder.ts';
+import { type PlacedLayouts, placeLayouts } from './pptx-layouts.ts';
 import { type ImportLog, logSafe, missingFonts } from './pptx-report.ts';
 import type { SceneScan, SceneSlideExtra } from './pptx-scan.ts';
 import { remapMediaIds } from './remap.ts';
@@ -409,6 +411,9 @@ export type ImportCoreOptions = {
   wholeAnchors?: 'own' | 'motion';
 };
 
+/** What a slide's `theme` adds to it. */
+const THEME_BYTES = 64;
+
 /** One import's steps 3-5 and the state they share (see the module comment). */
 export class ImportCore {
   readonly log: ImportLog;
@@ -430,6 +435,8 @@ export class ImportCore {
   whole: boolean;
   /** B2: the gate of `easyPlan`/`planRecord` for this import (`ImportCoreOptions.anchored`), set by the caller with `whole`. */
   anchored: boolean | undefined;
+  /** The file's layouts and themes (`pptx-layouts.ts`), set by the caller before `assemble`; absent: none are kept. */
+  layouts: PlacedLayouts | undefined;
   private readonly heavyReserve: number;
   private readonly wholeAnchors: 'own' | 'motion';
   /** The drafts `budget` found light (`isLight`): `assemble` does not plan their records. */
@@ -924,6 +931,29 @@ export class ImportCore {
     return n;
   }
 
+  /** The file's layouts and themes put into `p`; whatever fails leaves it as it was. */
+  private addLayouts(p: Presentation, stored: ReadonlyMap<string, string>, a: AssembleInput): void {
+    try {
+      const got = placeLayouts(p, this.layouts!, stored, {
+        hasAlpha: a.hasAlpha,
+        onWhite: (id) => backgroundOnWhite(id, a.slideRect),
+        reserve: this.reserve,
+      });
+      if (!got) return;
+      p.meta = { ...p.meta, themes: got.themes, ...(got.layouts.length ? { layouts: got.layouts } : {}) };
+      for (const s of p.sections.flatMap((sec) => sec.slides)) {
+        const theme = s.pptx && got.of.get(s.pptx.index);
+        if (!theme) continue;
+        // A slide at its size bound stays within it: it goes without rather than lose anything.
+        const bytes = slideBytes(s);
+        if (bytes <= SIZE_BUDGETS.slideMax && bytes + THEME_BYTES > SIZE_BUDGETS.slideMax) continue;
+        s.theme = theme;
+      }
+    } catch {
+      // the import is whole without them
+    }
+  }
+
   /** Step 5: remap, assemble, sanitize, digest; the follow-up's plan. */
   assemble(drafts: Draft[], stored: ReadonlyMap<string, string>, a: AssembleInput): Assembled {
     const { hash, slideRect, scan } = a;
@@ -1067,6 +1097,7 @@ export class ImportCore {
     const fonts = missingFonts(fontFamilies(slides), a.libraryFamilies);
     for (const f of fonts) this.log.add('info', `font not available: ${f}`);
     parsed.source.log = this.log.toString();
+    if (this.layouts) this.addLayouts(parsed, stored, a);
     return { p: parsed, lo, missingFonts: fonts, whole: kept };
   }
 }
