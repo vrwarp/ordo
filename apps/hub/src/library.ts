@@ -5,6 +5,7 @@ import {
   DEFAULT_GENERAL,
   DEFAULT_KEYMAP,
   DEFAULT_LOOKS,
+  DEFAULT_MOTION,
   DEFAULT_PHONES,
   DEFAULT_SURFACES,
   DEFAULT_THEME,
@@ -16,6 +17,7 @@ import {
   Media,
   newId,
   Output,
+  MotionSettings,
   PhoneSettings,
   Playlist,
   PRERENDER_LIMITS,
@@ -63,6 +65,7 @@ export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
   keymap: KeyMap,
   surfaces: SurfaceSettings,
   phones: PhoneSettings,
+  motion: MotionSettings,
 };
 export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
 
@@ -359,6 +362,7 @@ export class Library {
       keymap: DEFAULT_KEYMAP,
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
+      motion: DEFAULT_MOTION,
     };
     const ins = this.db.prepare(
       `INSERT OR IGNORE INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)`,
@@ -419,6 +423,7 @@ export class Library {
       keymap: DEFAULT_KEYMAP,
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
+      motion: DEFAULT_MOTION,
     };
   }
 

@@ -57,6 +57,7 @@ const host = new OutputHost({
   picture: switches.picture,
   armH: switches.armH,
   prepareAway: switches.prepareAway,
+  forceMotion: switches.forceMotion,
 });
 
 declare global {

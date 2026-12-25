@@ -186,9 +186,14 @@ import { APP_VERSION } from './index.ts';
 // 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
 // only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
 // A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
+// Generated backgrounds (design/32, ADR 0023), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
+// GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
+// ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
+// request's one bump, its last commit, covers it.
+// Rebased on the roadmap release (#76) and on Decks (#78, 0.17.0), digest recorded on the merged sources.
 const RECORDED = {
-  version: '0.17.0',
-  digest: '98826d20655bf1bdb0ca267641ae22443aca3192b7daaaf5bfe71d2d15cbaff5',
+  version: '0.18.0',
+  digest: '978eba74c76353b9604cf41e95210092c9b764ed623316c4fe7972d6b7132b3d',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

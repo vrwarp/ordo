@@ -547,6 +547,7 @@ export class LibraryLink implements LiveSource {
       audio: c.settings.audio,
       general: c.settings.general,
       logo: c.logo,
+      motion: c.settings.motion,
       fonts: c.fonts,
     };
   }

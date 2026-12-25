@@ -11,10 +11,16 @@ import JSZip from 'jszip';
 import { PPTX_MIME } from '../src/imports.ts';
 import type { TestHub } from './helpers.ts';
 
-/** Zip a deck's parts into `<dir>/<name>`. */
+/** JSZip dates entries (and the folders it adds) with the clock, to 2 seconds. */
+const ZIP_DATE = new Date(Date.UTC(2020, 0, 1));
+
+/** Zip a deck's parts into `<dir>/<name>`: the same parts are the same file, and hash, whenever they are zipped. */
 export async function zipDeck(parts: PartSource, dir: string, name = 'deck.pptx'): Promise<string> {
   const z = new JSZip();
   for (const [k, v] of parts) z.file(k, v);
+  z.forEach((_, entry) => {
+    entry.date = ZIP_DATE;
+  });
   const file = join(dir, name);
   await writeFile(file, await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
   return file;

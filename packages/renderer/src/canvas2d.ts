@@ -139,6 +139,15 @@ export class Canvas2DCompositor implements Compositor {
   readonly canvas: OffscreenCanvas;
   readonly width: number;
   readonly height: number;
+
+  /** See Compositor.sampleFrame. */
+  async sampleFrame(frame: VideoFrame): Promise<readonly number[] | null> {
+    const ctx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(frame, 0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data.subarray(0, 3)];
+  }
+
   constructor(canvas: OffscreenCanvas, width: number, height: number, assist: GpuAssist = NO_ASSIST) {
     this.canvas = canvas;
     this.width = width;

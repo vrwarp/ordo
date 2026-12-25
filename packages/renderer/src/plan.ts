@@ -1,5 +1,6 @@
 import { mediaShown } from '@ordo/domain/serviceOrder.ts';
 import {
+  type GeneratedSpec,
   type LiveState,
   type Look,
   type Media,
@@ -33,6 +34,8 @@ export type BackgroundDesc = {
   mime: string;
   kind: 'image' | 'video';
   holding: boolean;
+  /** The recipe of a generated background (design/32): the still is its picture, the motion is drawn from this. */
+  generated?: GeneratedSpec;
 };
 
 export type SlideDesc = {
@@ -280,6 +283,10 @@ function wordsSig(slide: Slide | undefined): string {
   return sig;
 }
 
+/** A generated background's recipe, for its desc (a still picture only: any other kind plays as itself). */
+const generatedOf = (m: Media): { generated?: GeneratedSpec } =>
+  m.kind === 'image' && m.generated ? { generated: m.generated } : {};
+
 /**
  * Plan every layer of `state` under `look`. Slides and looks are clamped on the way in (design/25): the
  * descriptors carry clamped copies, so nothing unbounded reaches the rasterizer. Never throws.
@@ -327,6 +334,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
           mime: f.mime,
           kind: m.kind,
           holding,
+          ...generatedOf(m),
         },
         at: holding ? 0 : ls.at,
         fadeMs,
@@ -563,6 +571,7 @@ export function planPreview(
         mime: f.mime,
         kind: m.kind,
         holding: !look.layers.background.visible,
+        ...generatedOf(m),
       },
       at: 0,
       fadeMs,

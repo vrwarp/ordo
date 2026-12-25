@@ -1,7 +1,9 @@
 import {
+  DEFAULT_MOTION,
   DEFAULT_PHONES,
   DEFAULT_THEME,
   type Font,
+  GeneratedSpec,
   isSvgMime,
   type Media,
   newId,
@@ -112,8 +114,16 @@ async function library(): Promise<Lib> {
     for (const f of s.files) seedFiles.add(f);
     const saved = await getDoc<Lib>('lib');
     const l = saved ?? s.snapshot;
-    // Phones are off in the demo, as on a new hub; a seed or a saved library from before the setting has none.
-    lib = l.settings.phones ? l : { ...l, settings: { ...l.settings, phones: { ...DEFAULT_PHONES } } };
+    // Phones and generated backgrounds are off in the demo, as on a new hub; a seed or a saved library from before a
+    // setting has none.
+    lib = {
+      ...l,
+      settings: {
+        ...l.settings,
+        phones: l.settings.phones ?? { ...DEFAULT_PHONES },
+        motion: l.settings.motion ?? { ...DEFAULT_MOTION },
+      },
+    };
     if (!saved) await putDoc('lib', lib);
     return lib;
   })().finally(() => {
@@ -176,7 +186,7 @@ function mimeOf(name: string, given: string): string {
 async function mediaFromBlob(
   blob: Blob,
   name: string,
-  opts: { isBackground?: boolean; tags?: string[] } = {},
+  opts: { isBackground?: boolean; tags?: string[]; generated?: GeneratedSpec } = {},
 ): Promise<Media> {
   const mime = mimeOf(name, blob.type);
   const kind =
@@ -201,6 +211,7 @@ async function mediaFromBlob(
     state: 'ready',
     loop: false,
     isBackground: !!opts.isBackground,
+    ...(kind === 'image' && opts.generated ? { generated: opts.generated } : {}),
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -765,6 +776,7 @@ export async function handle(req: Request): Promise<Res> {
         audio: l.settings.audio,
         general: l.settings.general,
         logo,
+        motion: l.settings.motion,
         fonts: l.fonts,
       });
     }
@@ -1103,10 +1115,14 @@ export async function handle(req: Request): Promise<Res> {
         const formHeight = files.length === 1 ? posInt('height') : undefined;
         const formDurationMs = files.length === 1 ? posInt('durationMs') : undefined;
         const isBackground = form.get('isBackground') === 'true' || form.get('isBackground') === '1';
+        const recipe = form.get('generated');
+        const generated = typeof recipe === 'string' ? GeneratedSpec.parse(JSON.parse(recipe)) : undefined;
         const out: Media[] = [];
         let media = l.media;
         for (const f of files) {
-          let item = await mediaFromBlob(f, f.name, { isBackground });
+          let item = await mediaFromBlob(f, f.name, { isBackground, ...(generated ? { generated } : {}) });
+          const title = files.length === 1 && String(form.get('name') ?? '').trim();
+          if (title) item = { ...item, name: title.slice(0, 200) };
           if (rasters[0]) {
             try {
               item = await withRaster(item, f, rasters[0]);

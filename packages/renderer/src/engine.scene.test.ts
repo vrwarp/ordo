@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_VIDEO_SLOTS } from './compositor.ts';
 import { RenderEngine } from './engine.ts';
 import { PLANE_FLOATS } from './scene.ts';
 import { LAYER_INDEX, SRC_SCENE } from './stacks.ts';
@@ -27,7 +28,7 @@ const frame = () => {
 describe('RenderEngine video generations', () => {
   it('records the generation each frame was loaded under and forgets it on clear', () => {
     const e = engine();
-    expect([...e.video.gen]).toEqual([-1, -1, -1, -1]);
+    expect([...e.video.gen]).toEqual(Array(MAX_VIDEO_SLOTS).fill(-1));
     const a = frame();
     e.setVideoFrame(2, a as unknown as VideoFrame, 5);
     expect(e.video.gen[2]).toBe(5);

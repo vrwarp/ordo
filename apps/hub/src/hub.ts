@@ -336,6 +336,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
         audio: s.audio,
         general: s.general,
         logo,
+        motion: s.motion,
         fonts: outputFonts(lib.drawnFonts(), s.looks, (f) => lib.namesFontFamily(f)),
       };
     },
