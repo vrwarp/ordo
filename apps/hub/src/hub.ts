@@ -26,7 +26,7 @@ import { Library, phonesSwitch } from './library.ts';
 import { LiveService, librarySource } from './live.ts';
 import { liveFiles, type LiveView } from './liveview.ts';
 import { contextMediaIds, forOutputs } from './librarylink.ts';
-import { LibraryStatsCache } from './libstats.ts';
+import { LibraryStatsCache, roughSizes } from './libstats.ts';
 import { createLogger, LogRing } from './log.ts';
 import { MediaService } from './media/service.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
@@ -353,12 +353,15 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     live,
     log,
     seenOf: async (v, decks) => decks.filter((id) => lib.access.level(v, 'presentation', id)),
-    healthExtra: () => ({
-      librarySnapshotBytes: libStats.get().snapshotBytes,
-      ...disk.healthFields(),
-      ...collector.healthFields(),
-      ...prerenders.healthFields(),
-    }),
+    healthExtra: () => {
+      const sizes = {
+        librarySnapshotBytes: libStats.get().snapshotBytes,
+        ...disk.healthFields(),
+        ...collector.healthFields(),
+        ...prerenders.healthFields(),
+      };
+      return lib.access.on ? roughSizes(sizes) : sizes;
+    },
     outputConfig: (outputId) => {
       const s = lib.getSettings();
       const output = s.outputs.find((o) => o.id === outputId);

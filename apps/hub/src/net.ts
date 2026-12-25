@@ -93,6 +93,16 @@ export function isPrivateAddress(ip: string): boolean {
   if (isIPv6(a)) return LAN_V6.some((c) => ipInCidr(a, c));
   return false;
 }
+/**
+ * Whom an address is counted as: itself, but a public IPv6 address as its /64, for whoever has one address there has them
+ * all. A private one stays itself: on the LAN everyone may share a /64.
+ */
+export function networkOf(ip: string): string {
+  const a = normaliseIp(ip.trim());
+  if (!isIPv6(a) || isPrivateAddress(a)) return a;
+  const net = v6ToBig(a) >> 64n;
+  return `${[48n, 32n, 16n, 0n].map((s) => ((net >> s) & 0xffffn).toString(16)).join(':')}::/64`;
+}
 const LAN_V4 = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16'];
 const LAN_V6 = ['::1/128', 'fc00::/7', 'fe80::/10'];
 

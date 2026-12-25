@@ -257,7 +257,7 @@ for (const mode of ['one process', 'two processes'] as const)
       const res = await open(s);
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ role: 'operate' });
-      expect(res.headers.getSetCookie()[0]).toMatch(/^ordo_session=[^;]+; Max-Age=43200;/);
+      expect(res.headers.getSetCookie()[0]).toMatch(/^ordo_session=[^;]+; Max-Age=34560000;/);
       expect((await me(s)).role).toBe('operate');
       const phone = from(OUTSIDE, key);
       expect(await (await open(phone, { cap: 'light' })).json()).toEqual({ role: 'edit', cap: 'light' });

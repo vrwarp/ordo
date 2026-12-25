@@ -8,7 +8,7 @@ import type { Readable } from 'node:stream';
 import { type FileRef, GOLIVE_SLIDE_PAGES, type PrerenderRow } from '@ordo/domain';
 import { PRERENDER_VERSION } from '@ordo/domain/prerender.ts';
 import type { Logger } from 'pino';
-import type { DB } from './db.ts';
+import { type DB, writeTx } from './db.ts';
 import { badRequest, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { readPictureHeader } from './pptx/pictures.ts';
@@ -290,14 +290,14 @@ export class PrerenderIndex {
    * the one both had read before streaming); undefined when the row was gone.
    */
   replacePicture(p: PictureRow): string | undefined {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       const before = this.db
         .prepare(`SELECT hash FROM prerenders WHERE presentation_id = ? AND key = ? AND size = ?`)
         .get(p.presentationId, p.key, p.size) as { hash: string } | undefined;
       if (!before) return undefined;
       this.updatePicture(p);
       return before.hash;
-    })();
+    });
   }
 
   private updatePicture(p: PictureRow): void {
@@ -325,7 +325,7 @@ export class PrerenderIndex {
 
   /** Delete a key's pictures (one size, or all) and its failure; the hashes the deleted rows named. */
   deletePictures(presentationId: string, key: string, size?: number): string[] {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       const rows = (
         size === undefined
           ? this.db
@@ -351,7 +351,7 @@ export class PrerenderIndex {
       if (this.hasKey(presentationId, key) && !left)
         this.db.prepare(`DELETE FROM prerender_failures WHERE key = ?`).run(key);
       return rows.map((r) => r.hash);
-    })();
+    });
   }
 
   /** Whether any picture row names this file. */
@@ -568,7 +568,7 @@ export class PrerenderIndex {
 
   /** A deleted presentation's pictures, failures and key rows; the hashes the pictures named. */
   forgetPresentation(presentationId: string): string[] {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       const hashes = (
         this.db.prepare(`SELECT hash FROM prerenders WHERE presentation_id = ?`).all(presentationId) as {
           hash: string;
@@ -578,7 +578,7 @@ export class PrerenderIndex {
       this.db.prepare(`DELETE FROM prerenders WHERE presentation_id = ?`).run(presentationId);
       this.db.prepare(`DELETE FROM prerender_keys WHERE presentation_id = ?`).run(presentationId);
       return hashes;
-    })();
+    });
   }
 }
 
@@ -719,7 +719,8 @@ export class PrerenderStore {
     key: string,
     size: number,
     stream: Readable,
-    ctx: { role: 'operate' | 'edit'; madeBy?: string; kind?: string },
+    /** `still`: may the sender still do this? Asked after the last byte; throws when not. */
+    ctx: { role: 'operate' | 'edit'; madeBy?: string; kind?: string; still?: () => void },
   ): Promise<PutResult> {
     const dims = PICTURE_SIZES[size];
     const idx = this.lib.prerenderIndex;
@@ -766,6 +767,7 @@ export class PrerenderStore {
     const r = await this.store.receive(stream, PICTURE_MAX_BYTES);
     const discard = () => rm(r.path, { force: true });
     try {
+      ctx.still?.();
       const h = await readPictureHeader(r.path).catch(() => undefined);
       if (!h || (h.format !== 'png' && h.format !== 'webp') || h.animated || h.partial)
         throw badRequest('Send a PNG or WebP picture that is not animated', 'bad_picture');

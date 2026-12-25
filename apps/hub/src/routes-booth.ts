@@ -11,7 +11,6 @@ import {
   type BoothComputerRow,
   type BoothPinRes,
   BoothPinRules,
-  COOKIE_BOOTH,
 } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { logAccess } from './accesslog.ts';
@@ -19,6 +18,7 @@ import { sha256 } from './auth.ts';
 import {
   boothByKey,
   boothCookie,
+  boothKey,
   type BoothRow,
   meBooth,
   needAccounts,
@@ -27,6 +27,7 @@ import {
   setCookies,
   whereFrom,
 } from './booth.ts';
+import { writeTx } from './db.ts';
 import { forbidden, HttpError, locked, notFound } from './errors.ts';
 import { googleReturnAddress, ROLE_HOST } from './net.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
@@ -40,6 +41,7 @@ const rowOf = (b: Listed): BoothComputerRow => ({
   createdAt: new Date(b.created_at).toISOString(),
   ...(b.last_seen ? { lastSeen: new Date(b.last_seen).toISOString() } : {}),
   ...(b.by_name ? { by: b.by_name } : {}),
+  ...(b.created_by === null ? { byPin: true as const } : {}),
 });
 
 export function registerBoothRoutes(app: FastifyInstance, ctx: LibraryApiCtx): void {
@@ -79,8 +81,8 @@ export function registerBoothRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
         host: `${ROLE_HOST.booth}.${cfg.domain}`,
       });
     const now = Date.now();
-    const had = req.cookies[COOKIE_BOOTH];
-    const { id, key } = db.transaction(() => {
+    const had = boothKey(req);
+    const { id, key } = writeTx(db, () => {
       // Asked again on the same computer: a new name for it, not a second entry.
       const known = boothByKey(db, had);
       const made = known
@@ -95,7 +97,7 @@ export function registerBoothRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
       if (!p.person) auth.tieToBooth(p.sessionId, made.id);
       logAccess(db, { by: p, what: known ? 'booth_changed' : 'booth_added', about: name, ip: req.ip });
       return made;
-    })();
+    });
     setCookies(req, reply, [boothCookie(key)]);
     return reply.code(201).send(rowOf(list(id)[0]!));
   });
@@ -144,7 +146,7 @@ export function registerBoothRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
   route('DELETE', `${ACCOUNT_ROUTES.boothComputers}/:id`, 'admin', 'full', 'none', async (req, reply) => {
     needAccounts(cfg);
     const b = must(req);
-    const here = boothByKey(db, req.cookies[COOKIE_BOOTH])?.id === b.id;
+    const here = boothByKey(db, boothKey(req))?.id === b.id;
     tellEnded(
       db.transaction(() => {
         db.prepare(`DELETE FROM booth_computers WHERE id = ?`).run(b.id);

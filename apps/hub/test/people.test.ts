@@ -520,9 +520,15 @@ describe('small rules', () => {
     };
     for (let i = 0; i < 9; i++) w.guard('1.1.1.1', () => 1, 0);
     for (let i = 0; i < 3; i++) expect(() => w.guard('1.1.1.1', bad, i)).toThrow('Not found');
-    expect(() => w.guard('1.1.1.1', () => 1, 10)).toThrow(/Too many tries/);
-    expect(w.guard('1.1.1.2', () => 1, 10)).toBe(1);
-    expect(w.guard('1.1.1.1', () => 1, 1001)).toBe(1);
+    expect(() => w.guard('1.1.1.1', bad, 10)).toThrow(/Too many tries/);
+    // A right one is taken all the same: nobody guesses those, but a used-up QR code is scanned by a whole room.
+    expect(w.guard('1.1.1.1', () => 1, 10)).toBe(1);
+    expect(() => w.guard('1.1.1.2', bad, 10)).toThrow('Not found');
+    expect(() => w.guard('1.1.1.1', bad, 1001)).toThrow('Not found');
+    // An IPv6 network is one address.
+    for (let i = 0; i < 3; i++) expect(() => w.guard(`2001:db8:1:1::${i}`, bad, i)).toThrow('Not found');
+    expect(() => w.guard('2001:db8:1:1::9', bad, 10)).toThrow(/Too many tries/);
+    expect(() => w.guard('2001:db8:1:2::9', bad, 10)).toThrow('Not found');
   });
   it('says what to do while nobody is an admin', () => {
     expect(noAdminLine(false, true)).toContain('ORDO_ADMIN_EMAILS');

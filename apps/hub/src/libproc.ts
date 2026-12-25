@@ -34,7 +34,7 @@ import type { LocksMsg, ProcessStatus } from './ipc.ts';
 import { JobQueue } from './jobs.ts';
 import { JobPacing } from './pacing.ts';
 import { type Change, Library, phonesSwitch } from './library.ts';
-import { type LibraryStats, LibraryStatsCache } from './libstats.ts';
+import { type LibraryStats, LibraryStatsCache, roughSizes } from './libstats.ts';
 import { createLogger, LogRing } from './log.ts';
 import { MediaService } from './media/service.ts';
 import { cpuPool } from './pool.ts';
@@ -76,8 +76,9 @@ export function geomRefsIn(value: unknown, out = new Set<string>(), max = 20_000
   return out;
 }
 
-/** The most items of a change of access sent to the live process at once. */
+/** The most items, and about the most JSON, of a change of access sent to the live process at once. */
 const CHANGES_PER_PART = 25;
+const CHANGES_PART_SIZE = 1_000_000;
 
 /** POST /internal/seen: a person as the live process knows them, and the decks it asks about. */
 const Id = z.string().min(1).max(200);
@@ -411,18 +412,33 @@ export async function createLibraryProcess(
   });
   registerApiNotFound(app);
 
+  // A deck's size as it is stored: writing it out once more only to measure it would cost as much as sending it.
+  const deckSize = db.prepare(`SELECT LENGTH(json) AS n FROM presentations WHERE id = ?`);
+  const jsonSize = (c: Change): number =>
+    !c.entity
+      ? 0
+      : c.kind === 'presentation'
+        ? ((deckSize.get(c.id) as { n: number } | undefined)?.n ?? 0)
+        : JSON.stringify(c.entity).length;
   lib.onChange((changes, seq, access) => {
     // A folder of a thousand decks that is shared is a thousand decks to tell: in parts, so that a GO is never behind
-    // more than one of them in the live process. Who lost their access goes with the first, and only the last says that
-    // everything up to `seq` was told.
-    const parts = changes.length > CHANGES_PER_PART && changes.some((c) => c.was);
-    if (!parts) return opts.onChanges?.(changes, seq, access);
-    for (let i = 0; i < changes.length; i += CHANGES_PER_PART)
-      opts.onChanges?.(
-        changes.slice(i, i + CHANGES_PER_PART),
-        i + CHANGES_PER_PART < changes.length ? seq - 1 : seq,
-        i === 0 ? access : undefined,
-      );
+    // more than one of them in the live process, and never behind much more than one large deck. Who lost their access
+    // goes with the first, and only the last says that everything up to `seq` was told.
+    if (changes.length < 2 || !changes.some((c) => c.was)) return opts.onChanges?.(changes, seq, access);
+    const parts: Change[][] = [];
+    let room = 0;
+    for (const c of changes) {
+      const size = jsonSize(c);
+      const part = parts.at(-1);
+      if (part && part.length < CHANGES_PER_PART && size <= room) part.push(c);
+      else {
+        parts.push([c]);
+        room = CHANGES_PART_SIZE;
+      }
+      room -= size;
+    }
+    for (const [i, part] of parts.entries())
+      opts.onChanges?.(part, i < parts.length - 1 ? seq - 1 : seq, i === 0 ? access : undefined);
   });
   // Measured STATS_DELAY_MS after a change that is not only job progress, so an import or an editing session
   // costs one measurement every few seconds (a summed SQL scan of the stored JSON, no parsing).
@@ -430,12 +446,13 @@ export async function createLibraryProcess(
   const reportStats = () => {
     statsTimer = undefined;
     try {
-      opts.onStats?.({
+      const stats: LibraryStats = {
         ...libStats.get(),
         ...disk.healthFields(),
         ...collector.healthFields(),
         ...prerenders.healthFields(),
-      });
+      };
+      opts.onStats?.(lib.access.on ? roughSizes(stats) : stats);
     } catch (e) {
       log.warn({ err: errorMessage(e) }, 'library size measurement failed');
     }

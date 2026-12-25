@@ -1,6 +1,6 @@
 import type { RevisionInfo } from '@ordo/protocol';
 import type { Logger } from 'pino';
-import type { DB } from './db.ts';
+import { type DB, writeTx } from './db.ts';
 
 /**
  * Revision summaries (design/28 P2, pulled forward for the title only). A presentation's revision is a full copy of it (up to
@@ -290,7 +290,7 @@ export class RevisionSummaries {
 
   /** Run `fn` in one transaction (a slice of the backfill: the commits of ten revisions are ten times the cost of one). */
   batch(fn: () => void): void {
-    this.db.transaction(fn)();
+    writeTx(this.db, fn);
   }
 }
 

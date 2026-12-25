@@ -95,6 +95,13 @@ describe('the rule', () => {
     expect(levelOf(person('ben', { booth: 'run' }), song, 'decks')).toBeUndefined();
     expect(levelOf(person('ben', { booth: 'run' }), song, 'booth')).toBe('own');
     expect(levelOf(person('ben'), song)).toBeUndefined();
+    // a person's: Booth's list has it, or else its owner's, never none and never both
+    const hers: Grants = { ...maria, song: true };
+    expect(levelOf(person('maria'), hers, 'decks')).toBe('own');
+    expect(levelOf(person('maria'), { ...hers, booth: 'edit' }, 'decks')).toBeUndefined();
+    expect(levelOf(PIN, { ...hers, booth: 'edit' }, 'booth')).toBe('edit');
+    for (const v of [PIN, person('ben'), person('ruth', { admin: true, booth: 'run' })])
+      for (const app of [undefined, 'decks', 'booth'] as const) expect(levelOf(v, hers, app)).toBeUndefined();
   });
 
   it('media kept with a deck is seen by whoever sees a deck that names it', () => {
@@ -144,6 +151,9 @@ describe('the rule', () => {
     expect(
       coversGrants({ ...maria, teams: { a: 'edit' } }, { ...maria, teams: { a: 'edit', b: 'view' } }),
     ).toBe(false);
+    // a song is in no list of Decks
+    expect(coversGrants({ ...church, song: true }, church)).toBe(false);
+    expect(coversGrants(church, { ...church, song: true })).toBe(true);
   });
 });
 
@@ -405,6 +415,237 @@ describe('the records', () => {
     open();
     expect(lib.unowned).toBe(1);
     expect(access.level(maria, 'presentation', d.id)).toBeUndefined();
+  });
+
+  const EVERYONES: Maker = { owner: null, booth: true, everyone: true };
+  const save = (p: Presentation, o: Partial<Presentation>) => {
+    const saved = lib.savePresentation({ ...lib.presentations.must(p.id), ...o }, {});
+    lib.emit([{ kind: 'presentation', id: p.id, rev: saved.rev, entity: saved }]);
+    return saved;
+  };
+
+  it('a copy that still lists a deck which became a song is read again in full', () => {
+    const d = deck(EVERYONES);
+    const had = lib.seq();
+    expect(lib.changesSince(had, { withTokens: false, viewer: ben, app: 'decks' })?.changes).toEqual([]);
+    save(d, { kind: 'song' });
+    expect(lib.changesSince(had, { withTokens: false, viewer: ben, app: 'decks' })).toBeUndefined();
+  });
+
+  describe('whatever becomes private in any way marks the library', () => {
+    const offAndPin = (id: string, kind: 'presentation' | 'folder' | 'media' = 'presentation') => {
+      expect(access.marked()).toBe(true);
+      open(false);
+      const pin = access.viewer({ kind: 'session', role: 'edit', sessionId: 's', cap: 'full' });
+      expect(access.level(pin, kind, id)).toBeUndefined();
+    };
+    const unmark = () => db.prepare(`DELETE FROM meta WHERE key = ?`).run(NEEDS_FORMAT);
+
+    it('a deck that leaves the folder Booth had it by', () => {
+      const f = folder(EVERYONES);
+      const d = deck(MARIA, { folderId: f.id });
+      expect(access.marked()).toBe(false);
+      save(d, { folderId: undefined });
+      offAndPin(d.id);
+    });
+
+    it('a deck whose folder is deleted', () => {
+      const f = folder(EVERYONES);
+      const d = deck(MARIA, { folderId: f.id });
+      lib.folders.delete(f.id);
+      lib.emit([{ kind: 'folder', id: f.id, deleted: true }]);
+      offAndPin(d.id);
+      unmark();
+      open();
+      expect(access.marked()).toBe(true);
+    });
+
+    it('a folder that leaves the folder Booth had it by', () => {
+      const f = folder(EVERYONES);
+      const sub = folder(MARIA, f.id);
+      expect(access.marked()).toBe(false);
+      const moved = lib.folders.update(sub.id, { ...sub, parentId: undefined });
+      lib.emit([{ kind: 'folder', id: sub.id, rev: moved.rev, entity: moved }]);
+      offAndPin(sub.id, 'folder');
+    });
+
+    it('a picture kept with no deck, and one that no deck of Booth’s shows any more', () => {
+      const m = media(MARIA);
+      offAndPin(m.id, 'media');
+      unmark();
+      open();
+      expect(access.marked()).toBe(true);
+      const d = deck(EVERYONES);
+      const slides = [photoSlide(m.id)];
+      const shown = save(d, { sections: [{ ...d.sections[0]!, slides }] } as never);
+      unmark();
+      open();
+      expect(access.marked()).toBe(false);
+      save(shown, { sections: d.sections });
+      offAndPin(m.id, 'media');
+    });
+
+    it('found at the next start, when the hub stopped before it was written down', () => {
+      const d = deck(MARIA);
+      unmark();
+      open();
+      offAndPin(d.id);
+    });
+  });
+
+  it('the id of a folder is spent while a deck or folder still names it, and for good for strangers', () => {
+    const f = folder(EVERYONES);
+    const sub = folder(EVERYONES, f.id);
+    const d = deck(MARIA, { folderId: sub.id });
+    const remove = (id: string) => {
+      lib.folders.delete(id);
+      lib.emit([{ kind: 'folder', id, deleted: true }]);
+    };
+    remove(f.id);
+    remove(sub.id);
+    // also with nothing known of the folder: it was deleted before accounts
+    db.exec(`DELETE FROM gone_items`);
+    for (const v of [PIN, maria, ben]) expect(access.mayMakeAs(v, 'folder', sub.id)).toBe(false);
+    save(d, { folderId: undefined });
+    expect(access.mayMakeAs(ben, 'folder', sub.id)).toBe(true);
+    // the folder inside a folder
+    const top = folder(MARIA);
+    const inner = folder(MARIA, top.id);
+    remove(top.id);
+    expect(access.mayMakeAs(maria, 'folder', top.id)).toBe(false);
+    lib.folders.update(inner.id, { ...inner, parentId: undefined });
+    expect(access.mayMakeAs(maria, 'folder', top.id)).toBe(true);
+    expect(access.mayMakeAs(ben, 'folder', top.id)).toBe(false);
+    // a hub without accounts makes folders as ever
+    expect(access.mayMakeAs(ALL, 'folder', top.id)).toBe(true);
+  });
+
+  it('thousands of deletions push out what is known of old decks, never of folders', () => {
+    const f = folder(MARIA);
+    const d = deck(MARIA);
+    lib.folders.delete(f.id);
+    lib.presentations.delete(d.id);
+    db.transaction(() => {
+      const ins = db.prepare(`INSERT INTO gone_items (kind, id, grants, at) VALUES (?, ?, '{}', 0)`);
+      for (let i = 0; i < 5000; i++) ins.run(i % 2 ? 'media' : 'folder', `x${i}`);
+      for (let i = 0; i < 2600; i++) ins.run('media', `y${i}`);
+    })();
+    const last = deck(MARIA);
+    lib.presentations.delete(last.id);
+    expect(access.goneGrants('presentation', last.id)).toBeDefined();
+    expect(access.goneGrants('presentation', d.id)).toBeUndefined();
+    expect(access.mayMakeAs(ben, 'folder', f.id)).toBe(false);
+  });
+
+  it('files of older versions open with the deck, also of versions saved before names were recorded', () => {
+    const [head, page, use] = ['1', '2', '3'].map((x) => x.repeat(64)) as [string, string, string];
+    const d = deck(BOOTH);
+    db.prepare(`INSERT INTO file_refs (presentation_id, hash, first_rev, last_rev) VALUES (?, ?, 1, 1)`).run(
+      d.id,
+      head,
+    );
+    db.prepare(`INSERT INTO slide_head_pages (head, pos, page) VALUES (?, 0, ?)`).run(head, page);
+    for (const h of [head, page]) {
+      expect(access.mayOpenFile(PIN, h)).toBe(true);
+      expect(access.mayOpenFile(ben, h)).toBe(false);
+      expect(access.mayNotOpen(PIN, [h])).toEqual([]);
+    }
+    expect(access.mayOpenFile(PIN, use)).toBe(false);
+  });
+
+  it('the files of media are known after an insert, a change, a deletion and one that was undone', () => {
+    const [a, b, c] = ['4', '5', '6'].map((x) => x.repeat(64)) as [string, string, string];
+    const m = media(MARIA, a);
+    for (let i = 0; i < 20; i++) media(MARIA, i.toString(16).padStart(64, '7'));
+    /** The answers of this store, which must be those of one that reads everything now. */
+    const opens = () => {
+      const fresh = new Library(db, { timeZone: 'UTC', accounts: true }).access;
+      const now = [a, b, c].map((h) => access.mayOpenFile(maria, h));
+      expect(now).toEqual([a, b, c].map((h) => fresh.mayOpenFile(maria, h)));
+      return now;
+    };
+    expect(opens()).toEqual([true, false, false]);
+    const file = (hash: string) => ({ hash, bytes: 1, mime: 'image/png', path: `media/${hash}` });
+    lib.addFile(file(b));
+    lib.addFile(file(c));
+    lib.media.update(m.id, { ...m, original: file(b) } as never);
+    // one row is read again, not all of them
+    const all = db.prepare(`SELECT id, json FROM media`);
+    const q = access as unknown as { q(sql: string): unknown };
+    const real = q.q.bind(access);
+    const read: string[] = [];
+    q.q = (sql) => {
+      read.push(sql);
+      return real(sql);
+    };
+    expect(access.mayOpenFile(maria, b)).toBe(true);
+    expect(read).not.toContain(all.source);
+    q.q = real;
+    expect(opens()).toEqual([false, true, false]);
+    // asked in the middle of a step that is then undone
+    expect(() =>
+      db.transaction(() => {
+        lib.media.update(m.id, { ...m, original: file(c) } as never);
+        expect(access.mayOpenFile(maria, c)).toBe(true);
+        throw new Error('undone');
+      })(),
+    ).toThrow('undone');
+    expect(opens()).toEqual([false, true, false]);
+    lib.media.delete(m.id);
+    expect(opens()).toEqual([false, false, false]);
+  });
+
+  it('an import that waits when accounts are turned on is the church’s; a job on a deck or a finished one is left', () => {
+    db.close();
+    db = openDb(':memory:');
+    open(false);
+    const d = deck(BOOTH);
+    const job = (id: string, state: string, payload: object) =>
+      db
+        .prepare(
+          `INSERT INTO jobs (id, kind, class, state, progress, payload, log, created_at, updated_at)
+             VALUES (?, 'x', 'light', ?, 0, ?, '[]', '2026-01-01', '2026-01-01')`,
+        )
+        .run(id, state, JSON.stringify(payload));
+    job('waits', 'queued', { hash: 'x' });
+    job('ran', 'running', {});
+    job('over', 'done', {});
+    job('on a deck', 'queued', { presentationId: d.id });
+    open();
+    expect([...access.visible(PIN, 'job')!.keys()].sort()).toEqual(['ran', 'waits']);
+    expect(access.jobMaker('waits', { hash: 'x' })).toEqual(EVERYONES);
+    expect(access.jobMaker('on a deck', { presentationId: d.id })).toEqual(EVERYONES);
+  });
+
+  it('a start finds the songs that no list shows: the church’s for Booth, a person’s for its owner', () => {
+    const lists = (viewer: Viewer, app: 'booth' | 'decks') =>
+      lib.snapshot({ withTokens: false, viewer, app }).presentations.map((p) => p.id);
+    const f = folder(EVERYONES);
+    const church = deck(EVERYONES, { kind: 'song' });
+    const inFolder = deck(MARIA, { kind: 'song', folderId: f.id });
+    const hers = deck(MARIA, { kind: 'song' });
+    db.prepare(`DELETE FROM shares WHERE kind = 'presentation'`).run();
+    db.prepare(
+      `INSERT INTO shares (kind, id, with_kind, with_id, can) VALUES ('presentation', ?, 'everyone', '', 'edit')`,
+    ).run(church.id);
+    expect(lists(PIN, 'booth')).toEqual([inFolder.id]);
+    const seq = lib.seq();
+    open();
+    expect(lists(PIN, 'booth').sort()).toEqual([church.id, inFolder.id].sort());
+    // nobody was told of it: an older copy is read again
+    expect(lib.changesSince(seq, { withTokens: false, viewer: PIN })).toBeUndefined();
+    // Booth had this one by its folder only
+    lib.folders.delete(f.id);
+    lib.emit([{ kind: 'folder', id: f.id, deleted: true }]);
+    expect(lists(PIN, 'booth')).toContain(inFolder.id);
+    // its owner took this one out of Booth, so it is not given to Booth unasked
+    expect(lists(PIN, 'booth')).not.toContain(hers.id);
+    expect(lists(maria, 'decks')).toEqual([hers.id]);
+    // and the next start has nothing to do
+    lib.emit([]);
+    const again = lib.seq();
+    open();
+    expect(lib.changesSince(again, { withTokens: false, viewer: PIN })?.changes).toEqual([]);
   });
 });
 

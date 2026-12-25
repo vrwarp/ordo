@@ -12,7 +12,7 @@
 import type { BoothLevel, ItemAccess, ItemLevel, OrdoApp, ShareCan, ShareWith } from '@ordo/protocol';
 import type Database from 'better-sqlite3';
 import type { DB } from './db.ts';
-import { LIBRARY_FORMAT, NEEDS_FORMAT } from './db.ts';
+import { LIBRARY_FORMAT, NEEDS_FORMAT, writeTx } from './db.ts';
 import { HttpError, notFound } from './errors.ts';
 import type { Logger } from 'pino';
 import type { Principal } from './auth.ts';
@@ -79,9 +79,12 @@ export const mayDecks = (v: Viewer): boolean =>
 export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLevel | undefined {
   if (v.kind === 'all') return 'own';
   if (v.kind === 'none' || !g) return undefined;
-  // Songs are Booth's: whoever has no Booth opens none, also not one that lies in a folder shared with them.
-  if (g.song && (app === 'decks' || !(mayBooth(v) || (v.kind === 'person' && g.owner === v.id))))
-    return undefined;
+  // Songs are Booth's: whoever has no Booth opens none, also not one that lies in a folder shared with them. A person's
+  // song that Booth does not have (from before that was refused) is theirs in Decks: else no list would show it.
+  if (g.song) {
+    const mine = v.kind === 'person' && g.owner === v.id;
+    if (app === 'decks' ? !mine || !!g.booth : !mine && !mayBooth(v)) return undefined;
+  }
   let best: ItemLevel | undefined;
   // What Booth has: the church's own things are Booth's to manage, a person's deck is only lent to it.
   if (g.booth && mayBooth(v)) best = !g.owner && !g.held && g.booth === 'edit' ? 'own' : g.booth;
@@ -141,6 +144,8 @@ export function accessOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemA
 /** Does `now` give everyone at least what `was` gave? (Then nobody has to be told that they lost something.) */
 export function coversGrants(now: Grants, was: Grants): boolean {
   const at = (a?: ShareCan, b?: ShareCan) => !b || atLeast(a, b);
+  // Decks does not list songs: whoever had it there loses it.
+  if (now.song && !was.song) return false;
   if (was.owner !== now.owner && was.owner && !now.users?.[was.owner]) return false;
   if (!at(now.booth, was.booth) || !at(now.everyone, was.everyone)) return false;
   for (const k of ['users', 'teams'] as const)
@@ -183,6 +188,11 @@ export function stringsIn(json: string, out = new Set<string>()): Set<string> {
   }
   return out;
 }
+/** The deck a job works on. */
+const deckIn = (payload: unknown): string | undefined => {
+  const deck = (payload as { presentationId?: unknown } | null)?.presentationId;
+  return typeof deck === 'string' ? deck : undefined;
+};
 const HEX64 = /^[0-9a-f]{64}$/;
 /** How long a file someone uploaded counts as theirs to name in a deck. */
 const UPLOAD_MS = 24 * 3600_000;
@@ -230,7 +240,9 @@ export class AccessStore {
   private before = new Map<string, Grants>();
   /** Files each person just sent: proof that they have them, before a deck names them. */
   private uploads = new Map<string, number>();
-  private mediaFiles?: Map<string, Set<string>>;
+  private mediaFiles?: { of: Map<string, Set<string>>; by: Map<string, string[]> };
+  /** Media whose files are read again before `mediaFiles` is used. */
+  private mediaChanged = new Set<string>();
   private fontFiles?: { all: Set<string>; decks: Map<string, Set<string>> };
 
   constructor(db: DB, accounts: boolean) {
@@ -383,6 +395,12 @@ export class AccessStore {
       if (decks.length) g.for = decks;
       return g;
     }
+    if (kind === 'job') {
+      // A job on a deck is the deck owner's, whoever asked for it, and is seen for as long as the deck is.
+      const deck = from.deckOf(id);
+      const d = deck ? this.grants('presentation', deck, from) : undefined;
+      if (d) return { ...(d.owner ? { owner: d.owner, ownerName: d.ownerName } : {}), for: [d] };
+    }
     const add = (k: OwnedKind, i: string) => {
       for (const s of from.shares(k, i)) {
         if (s.with.kind === 'booth') g.booth = higher(g.booth, s.can);
@@ -394,12 +412,7 @@ export class AccessStore {
       }
     };
     add(kind, id);
-    if (kind === 'job') {
-      const deck = from.deckOf(id);
-      const d = deck ? this.grants('presentation', deck, from) : undefined;
-      if (d) g.for = [d];
-      return g;
-    }
+    if (kind === 'job') return g;
     if (kind === 'presentation' && from.song(id)) g.song = true;
     for (const f of this.above(kind, id, from)) {
       add('folder', f.id);
@@ -533,10 +546,17 @@ export class AccessStore {
    * that person's, whoever asked), else of whoever queued it.
    */
   jobMaker(job: string, payload: unknown): Maker | undefined {
-    const deck = (payload as { presentationId?: unknown } | null)?.presentationId;
-    return (
-      (typeof deck === 'string' ? this.makerOf('presentation', deck) : undefined) ?? this.makerOf('job', job)
-    );
+    const deck = deckIn(payload);
+    const m = (deck ? this.makerOf('presentation', deck) : undefined) ?? this.makerOf('job', job);
+    // The church's job on a deck that is gone has no shares of its own (`madeJob`): what it makes is Booth's.
+    return m && !m.owner && !m.everyone ? { ...m, booth: true } : m;
+  }
+
+  /** Whose a new job is: the deck's it works on, else of whoever's request or job queued it. */
+  madeJob(job: string, payload: unknown): void {
+    const deck = deckIn(payload);
+    const o = deck ? this.rows.owner('presentation', deck) : undefined;
+    this.made('job', job, false, o && { owner: o.user_id, booth: false, everyone: false });
   }
 
   /**
@@ -585,6 +605,17 @@ export class AccessStore {
         'id' in w ? w.id : '',
       );
     this.markPrivate(kind, id);
+  }
+
+  /**
+   * A deck becomes a song, in the transaction that saves it: Booth has it by a share of its own from now on, as much as it
+   * had. Songs are listed in Booth only, so one that Booth had by its folder would be lost with the folder.
+   */
+  becameSong(id: string): void {
+    const g = this.grants('presentation', id);
+    if (!g || this.sharesOf('presentation', id).some((s) => s.with.kind === 'booth')) return;
+    const can = g.booth ?? (g.owner ? undefined : 'edit');
+    if (can) this.putShare('presentation', id, { kind: 'booth' }, can);
   }
 
   /** Give an item to a person, or to the church (`null`); its shares stay. */
@@ -734,7 +765,9 @@ export class AccessStore {
         Date.now(),
       );
       this.q(
-        `DELETE FROM gone_items WHERE rowid NOT IN (SELECT rowid FROM gone_items ORDER BY rowid DESC LIMIT ?)`,
+        // Never a folder's: whoever made one with its id could open what was in it (`mayMakeAs`).
+        `DELETE FROM gone_items WHERE kind <> 'folder' AND rowid NOT IN
+           (SELECT rowid FROM gone_items WHERE kind <> 'folder' ORDER BY rowid DESC LIMIT ?)`,
       ).run(GONE_KEPT);
     }
     for (const t of ['owners', 'shares']) this.q(`DELETE FROM ${t} WHERE kind = ? AND id = ?`).run(kind, id);
@@ -796,6 +829,7 @@ export class AccessStore {
       // Gone meanwhile: its own deletion is told.
       if (!grants || JSON.stringify(grants) === JSON.stringify(was)) continue;
       if (!coversGrants(grants, was)) lost = true;
+      this.markPrivate(kind, id, grants);
       out.push({ kind, id, grants, was });
     }
     this.before.clear();
@@ -946,11 +980,20 @@ export class AccessStore {
 
   /**
    * May this viewer make a new item with this id? One that was used is taken for good, except for whoever could have
-   * deleted it (undoing that brings it back): the answer to anyone else is the same as for one that is still there.
+   * deleted it (undoing that brings it back): the answer to anyone else is the same as for one that is still there. A
+   * folder's id is nobody's while something still says it lies in that folder: its maker could open all of it.
    */
   mayMakeAs(v: Viewer, kind: OwnedKind, id: string): boolean {
     if (v.kind === 'all') return true;
     if (this.rows.owner(kind, id)) return false;
+    if (
+      kind === 'folder' &&
+      this.q(
+        `SELECT 1 FROM presentations WHERE folder_id = ?
+           UNION ALL SELECT 1 FROM folders WHERE json_extract(json, '$.parentId') = ? LIMIT 1`,
+      ).get(id, id)
+    )
+      return false;
     const was = this.goneGrants(kind, id);
     return !was || levelOf(v, was) === 'own';
   }
@@ -979,32 +1022,51 @@ export class AccessStore {
       for (const d of this.decksNaming(m, false)) if (this.level(v, 'presentation', d)) return true;
     }
     const decks = new Set([...(fonts.decks.get(hash) ?? []), ...this.decksNaming(hash, false)]);
-    for (const r of this.q(`SELECT presentation_id AS id FROM prerenders WHERE hash = ?`).all(hash) as {
-      id: string;
-    }[])
+    // Older versions too, also those saved before names were recorded: `file_refs` has every version's slide files, but
+    // not the pages of their heads.
+    for (const r of this.q(
+      `SELECT presentation_id AS id FROM prerenders WHERE hash = ?1
+         UNION SELECT presentation_id FROM file_refs WHERE hash = ?1
+         UNION SELECT r.presentation_id FROM slide_head_pages p JOIN file_refs r ON r.hash = p.head WHERE p.page = ?1`,
+    ).all({ 1: hash }) as { id: string }[])
       decks.add(r.id);
     for (const d of decks) if (this.level(v, 'presentation', d)) return true;
     return false;
   }
 
-  /** Media or fonts changed: what files they have is read again. */
-  forgetFiles(kind: 'media' | 'font'): void {
-    if (kind === 'media') this.mediaFiles = undefined;
-    else this.fontFiles = undefined;
+  /** Media or fonts changed: what files they have is read again, when it is next asked (the change may be undone). */
+  forgetFiles(kind: 'media' | 'font', id?: string): void {
+    if (kind === 'font') this.fontFiles = undefined;
+    else if (id === undefined) this.mediaFiles = undefined;
+    else if (this.on) this.mediaChanged.add(id);
   }
 
   private filesOfMedia(): Map<string, Set<string>> {
-    if (this.mediaFiles) return this.mediaFiles;
-    const out = new Map<string, Set<string>>();
-    for (const r of this.q(`SELECT id, json FROM media`).all() as { id: string; json: string }[])
-      for (const h of stringsIn(r.json))
-        if (HEX64.test(h)) {
-          const s = out.get(h);
-          if (s) s.add(r.id);
-          else out.set(h, new Set([r.id]));
-        }
-    this.mediaFiles = out;
-    return out;
+    const known = (this.mediaFiles ??= { of: new Map(), by: new Map() });
+    const { of, by } = known;
+    const read = (id: string, json: string | undefined) => {
+      for (const h of by.get(id) ?? []) of.get(h)?.delete(id);
+      const files = json === undefined ? [] : [...stringsIn(json)].filter((x) => HEX64.test(x));
+      if (files.length) by.set(id, files);
+      else by.delete(id);
+      for (const h of files) {
+        const s = of.get(h);
+        if (s) s.add(id);
+        else of.set(h, new Set([id]));
+      }
+    };
+    if (!by.size)
+      for (const r of this.q(`SELECT id, json FROM media`).all() as { id: string; json: string }[])
+        read(r.id, r.json);
+    else
+      for (const id of this.mediaChanged)
+        read(
+          id,
+          (this.q(`SELECT json FROM media WHERE id = ?`).get(id) as { json: string } | undefined)?.json,
+        );
+    // Inside a transaction what was read may still be undone: it is read once more after it.
+    if (!this.db.inTransaction) this.mediaChanged.clear();
+    return of;
   }
 
   private fonts(): { all: Set<string>; decks: Map<string, Set<string>> } {
@@ -1029,6 +1091,7 @@ export class AccessStore {
    * Whose everything is that has no record yet: on the first start with these tables, and after an older build ran. All
    * of it is the church's (§7 "Moving over"): decks and folders shared with everyone and Booth, songs with Booth. Never
    * once the library holds private decks: then a missing record is a fault, and stays closed. Returns how many are left.
+   * An import still waiting is the church's too; a job on a deck needs no record of its own to run (`jobMaker`).
    */
   adopt(): number {
     const tables = [
@@ -1037,7 +1100,7 @@ export class AccessStore {
       ['media', 'media'],
     ] as const;
     let left = 0;
-    this.db.transaction(() => {
+    writeTx(this.db, () => {
       const marked = this.marked();
       for (const [kind, table] of tables) {
         const ids = this.q(
@@ -1049,8 +1112,44 @@ export class AccessStore {
           for (const r of ids)
             this.made(kind, r.id, r.k === 'song', { owner: null, booth: true, everyone: true });
       }
-    })();
+      if (marked) return;
+      for (const r of this.q(
+        `SELECT id FROM jobs j WHERE state IN ('queued','running') AND json_extract(payload, '$.presentationId') IS NULL
+           AND NOT EXISTS (SELECT 1 FROM owners o WHERE o.kind = 'job' AND o.id = j.id)`,
+      ).all() as { id: string }[])
+        this.made('job', r.id, false, { owner: null, booth: true, everyone: true });
+    });
     return left;
+  }
+
+  /**
+   * Puts right what an earlier build, or a stop at the wrong moment, left behind: songs that no list shows, and private
+   * things in a library without the mark. After `indexNames`: pictures are shared by the decks that name them.
+   */
+  settle(): void {
+    if (!this.on) return;
+    writeTx(this.db, () => {
+      let found = false;
+      for (const { id } of this.q(
+        `SELECT p.id AS id FROM presentations p WHERE p.kind = 'song' AND NOT EXISTS
+           (SELECT 1 FROM shares s WHERE s.kind = 'presentation' AND s.id = p.id AND s.with_kind = 'booth')`,
+      ).all() as { id: string }[]) {
+        const had = this.inBooth(id);
+        this.becameSong(id);
+        found ||= !had && this.inBooth(id);
+      }
+      // Nobody was told: whoever asks for changes reads everything.
+      if (found) this.bump();
+      if (this.marked()) return;
+      const from = this.all();
+      for (const o of this.q(
+        `SELECT kind, id FROM owners WHERE user_id IS NOT NULL OR kind <> 'media'`,
+      ).all() as {
+        kind: OwnedKind;
+        id: string;
+      }[])
+        this.markPrivate(o.kind, o.id, this.grants(o.kind, o.id, from));
+    });
   }
 
   /** Decks whose names were not recorded at their current version (accounts were off, or an older build ran). */
@@ -1062,10 +1161,10 @@ export class AccessStore {
     ).all() as { id: string; rev: number }[];
     const read = this.q(`SELECT json FROM presentations WHERE id = ?`);
     for (let i = 0; i < rows.length; i += 200)
-      this.db.transaction(() => {
+      writeTx(this.db, () => {
         for (const r of rows.slice(i, i + 200))
           this.recordNames(r.id, r.rev, (read.get(r.id) as { json: string }).json);
-      })();
+      });
     return rows.length;
   }
 
@@ -1074,9 +1173,9 @@ export class AccessStore {
   }
 
   /** The first item a PIN may not open: from now on an older build must not open this library (`refuseNewerDb`). */
-  private markPrivate(kind: OwnedKind, id: string): void {
-    if (!this.on || (kind !== 'presentation' && kind !== 'folder') || this.marked()) return;
-    if (levelOf({ kind: 'pin' }, this.grants(kind, id))) return;
+  private markPrivate(kind: OwnedKind, id: string, g?: Grants): void {
+    if (!this.on || kind === 'job' || this.marked()) return;
+    if (levelOf({ kind: 'pin' }, g ?? this.grants(kind, id))) return;
     this.q(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`).run(
       NEEDS_FORMAT,
       String(LIBRARY_FORMAT),

@@ -98,6 +98,7 @@ import type { EmittedRasterInfo, RegisteredRaster } from '@ordo/pptx-scene/raste
 import { relsPartOf } from '@ordo/pptx-scene/opc.ts';
 import type { Job } from '@ordo/protocol';
 import { browserFontsOn } from '../config.ts';
+import { writeTx } from '../db.ts';
 import { errorMessage } from '../errors.ts';
 import { type JobCtx, JobDeferred, type JobHandler } from '../jobs.ts';
 import { baseName } from '../media/service.ts';
@@ -2041,7 +2042,7 @@ class NativeImport {
     // the save, and a process that dies in between leaves neither (a re-run imports again), never a version 1
     // whose follow-up lost its art and metafile plans.
     let loJobId: string | undefined;
-    const saved = deps.lib.db.transaction(() => {
+    const saved = writeTx(deps.lib.db, () => {
       const v1 = deps.lib.savePresentation(
         { ...parsed, ...filedIn(deps.lib, ctx.payload.into) },
         { create: true, by: 'pptx-import' },
@@ -2063,7 +2064,7 @@ class NativeImport {
       for (const id of this.clipIds) after = deps.media.queue(id, after ? { after } : {}) ?? after;
       this.save();
       return v1;
-    })();
+    });
     deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
     return {
       ...importResult({

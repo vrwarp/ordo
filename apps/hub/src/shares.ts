@@ -16,6 +16,7 @@ import { ACCOUNT_CODES } from '@ordo/protocol';
 import { type Grants, levelOf, mayDecks, type Viewer } from './access.ts';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
 import type { Principal } from './auth.ts';
+import { writeTx } from './db.ts';
 import { badRequest, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { playlistPresentationIds } from './liveview.ts';
@@ -153,6 +154,15 @@ export class Shares {
     const church = access.church(kind, id);
 
     if (can === null) {
+      const g = w.kind === 'booth' ? access.grants(kind, id) : undefined;
+      // Only Booth lists songs: out of it, nobody would find it any more, its owner neither.
+      if (g?.song && g.booth)
+        throw conflictOf(
+          ACCOUNT_CODES.lastShare,
+          levelOf(v, g) === 'view'
+            ? 'A song is always in Booth. Someone who can edit it can turn it back into slides.'
+            : 'A song is always in Booth. Turn it back into slides first.',
+        );
       const above = rows.find((s) => s.folder)?.folder;
       // Whoever only takes it out of Booth means just that: with a folder that gives it to Booth it would stay there.
       if (above && (!own || may === 'unbooth')) this.fromFolder(v, kind, w, above);
@@ -218,12 +228,15 @@ export class Shares {
     return kind === 'folder' ? this.lib.folders.has(id) : this.lib.presentations.has(id);
   }
 
-  /** The change and its row in the access log are one step; then whoever it concerns is told. */
+  /**
+   * The change and its row in the access log are one step; then whoever it concerns is told. The write lock is taken first:
+   * a change that reads the whole folder before it writes would fail when a sign-in is written meanwhile.
+   */
   private change(by: Asker, log: AccessLogEntry, fn: () => void): void {
-    this.lib.db.transaction(() => {
+    writeTx(this.lib.db, () => {
       fn();
       logAccess(this.lib.db, { by: by.principal, ip: by.ip, ...log });
-    })();
+    });
     this.lib.emit([]);
   }
 
@@ -324,7 +337,7 @@ export class Shares {
     if (!giver) throw notFound('This person is not there any more.');
     if (from === to) throw badRequest('Choose someone else to hand the files to.', ACCOUNT_CODES.noTarget);
     const next = this.mustHaveDecks(to);
-    const n = lib.db.transaction(() => {
+    const n = writeTx(lib.db, () => {
       const moved = lib.access.handOver(from, to);
       logAccess(lib.db, {
         by: by.principal,
@@ -333,7 +346,7 @@ export class Shares {
         about: `from ${giver.name} to ${next.name}: ${moved.decks} decks, ${moved.folders} folders, ${moved.media} pictures and clips`,
       });
       return moved;
-    })();
+    });
     // Not told deck by deck (thousands of them, each in full, to every browser): both read the library again.
     lib.accessChanged({ reload: [from, to] });
     return n;

@@ -53,7 +53,7 @@ for (const mode of ['one process', 'two processes'] as const)
         json: { secret: l.secret, app: 'decks', keep: true },
       });
       expect(await r.json()).toEqual({ person: { id: maria.id, name: 'Maria' } });
-      expect(r.headers.get('set-cookie')).toContain(`Max-Age=${90 * 86400}`);
+      expect(r.headers.get('set-cookie')).toContain(`Max-Age=${91 * 86400}`);
       expect(await c.json<SessionRow[]>('/sessions')).toHaveLength(2);
       const again = await use(l.secret);
       expect([again.status, (await refusal(again)).code]).toEqual([404, 'link_ended']);

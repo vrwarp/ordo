@@ -4,7 +4,6 @@ import type { LiveState, Output } from '@ordo/domain';
 import {
   APP_VERSION,
   BYE_ACCESS,
-  COOKIE_SESSION,
   HEADER_TOKEN,
   type LibraryKind,
   type OutputHealth,
@@ -20,6 +19,7 @@ import type { Logger } from 'pino';
 import { WebSocket, WebSocketServer } from 'ws';
 import { type Auth, capAtLeast, type Person, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
+import { sessionToken } from './cookies.ts';
 import { errorMessage, HttpError } from './errors.ts';
 import { type AccessNotice, viewerOf } from './access.ts';
 import { type Audience, AudienceFrames, audienceOf } from './audience.ts';
@@ -277,7 +277,7 @@ export class SocketHub {
     const token =
       url.searchParams.get('token') ?? (typeof tokenHeader === 'string' ? tokenHeader : undefined);
     const principal = this.auth.principal({
-      cookie: parseCookies(req.headers.cookie)[COOKIE_SESSION],
+      cookie: sessionToken(parseCookies(req.headers.cookie)),
       token,
     });
     const ip = this.opts.clientIp(req);

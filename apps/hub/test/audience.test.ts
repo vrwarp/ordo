@@ -334,6 +334,37 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(lost.cleo).toHaveLength(61);
     });
 
+    it('a folder shared with one more team says nothing to windows that had it already', async () => {
+      const f = await ben.json<{ id: string }>('/folders', { method: 'POST', json: { name: 'Sundays' } });
+      const d = await make(ben, 'Announcements', { folderId: f.id });
+      const face = lib().upsertFont({
+        family: 'Sunday Sans',
+        weight: 400,
+        style: 'normal',
+        file: { hash: '9'.repeat(64), bytes: 1, mime: 'font/ttf', path: 'fonts/s' },
+        source: 'upload',
+        scope: d.id,
+      } as never);
+      await during(() => lib().emit([{ kind: 'font', id: face.id, entity: face }]));
+      const team = { kind: 'team', id: youth };
+      let heard = await during(() => share(ben, f.id, team, 'view', 'folders'));
+      for (const id of [f.id, d.id, face.id]) expect(names(heard, id)).toEqual(['cleo']);
+      for (const who of ['ben', 'pin', 'maria in Booth']) expect(heard[who]).toEqual([]);
+      // more than before is said
+      heard = await during(() => share(ben, f.id, team, 'edit', 'folders'));
+      expect(names(heard, d.id)).toEqual(['cleo']);
+      expect(heard.cleo!.find((c) => c.id === d.id)?.access).toMatchObject({ can: 'edit' });
+      // a save that also takes the deck out of the folder reaches everyone who has it
+      heard = await during(() =>
+        ben.json(`/presentations/${d.id}`, {
+          method: 'PUT',
+          json: { ...d, title: 'Moved', folderId: undefined },
+        }),
+      );
+      expect(names(heard, d.id)).toEqual(['ben', 'maria', 'maria in Booth', 'pin', 'pin in Decks']);
+      expect(gone(heard, d.id)).toEqual(['cleo']);
+    });
+
     it('songs and what is made in Booth: Booth only, never in Decks', async () => {
       let id = '';
       const heard = await during(async () => {

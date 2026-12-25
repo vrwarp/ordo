@@ -30,6 +30,7 @@ import {
   expandCues,
   resolvePlaylist,
 } from '@ordo/domain';
+import { playlistPresentationIds, type WhyLeftOut, withoutDecks } from './liveview.ts';
 import { letWorkerLimitsHold } from './worker-heap.ts';
 
 /** What the library process sends for one goLive (`GET /internal/golive/<id>`), plus when it was taken. */
@@ -110,6 +111,8 @@ export type PrepareInput = {
    * files, and its rows are left out (`withoutGoneMatches`).
    */
   dataDir?: string;
+  /** Decks the service goes without though the copy has them: they left Booth, or went, since it was taken. */
+  leaveOut?: ReadonlyMap<string, WhyLeftOut>;
   /**
    * The hub's switch for pictures (store-2), given only when the hub knows it: `prerenderOn` is what W33 follows,
    * `pictures: false` lists no picture rows and no key set (a bundle saved while the hub was on may carry them).
@@ -144,6 +147,8 @@ export type PrepareOutput =
       resolvedId: string;
       /** The font match files a saved copy names, all there when it was prepared; the hub looks again before it starts. */
       matchFiles?: string[];
+      /** The decks the playlist names: the hub asks once more whether Booth has them before it starts. */
+      decks: string[];
       /** Time in the worker: parse, check and resolve, serialise and hash (ms). */
       ms: { parse: number; resolve: number; serialise: number };
       warnings: PrepareWarning[];
@@ -194,6 +199,11 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       warnings.push({ message: 'going live without font matches whose files are gone' });
     bundle = { ...bundle, fonts };
   }
+  if (input.leaveOut?.size) {
+    const { playlist, leftOut } = withoutDecks(bundle.playlist, (id) => input.leaveOut!.get(id));
+    const before = Array.isArray(bundle.leftOut) ? bundle.leftOut : [];
+    bundle = { ...bundle, playlist, leftOut: [...before, ...leftOut] };
+  }
   try {
     const resolved = resolvePlaylist(
       bundleInputs(bundle, { takenAt: input.takenAt, cachedCopy: input.cachedCopy }),
@@ -226,6 +236,7 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       ...(cues ? { cues } : {}),
       resolvedId,
       ...(matchFiles.length ? { matchFiles } : {}),
+      decks: playlistPresentationIds(bundle.playlist),
       ms: { parse: t1 - t0, resolve: t2 - t1, serialise: t3 - t2 },
       warnings,
     };

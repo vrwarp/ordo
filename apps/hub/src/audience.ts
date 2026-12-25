@@ -46,13 +46,15 @@ function heard(c: Change, a: Audience): Heard {
     case 'media':
     case 'job': {
       const access = accessOf(v, c.grants, a.app);
+      if (c.accessOnly && JSON.stringify(access) === JSON.stringify(accessOf(v, c.was, a.app)))
+        return undefined;
       if (access && !c.deleted) return { access: JSON.stringify(access) };
       return access || levelOf(v, c.was, a.app) ? 'gone' : undefined;
     }
     // A face a deck brought along goes where the deck goes; the library's own go to everyone.
     case 'font':
       if (!c.grants && !(c.entity as Font | undefined)?.scope) return plain;
-      if (levelOf(v, c.grants, a.app)) return plain;
+      if (levelOf(v, c.grants, a.app)) return c.accessOnly && levelOf(v, c.was, a.app) ? undefined : plain;
       return levelOf(v, c.was, a.app) ? 'gone' : undefined;
     case 'playlist':
       return mayBooth(v) ? plain : undefined;

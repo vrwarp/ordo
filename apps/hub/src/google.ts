@@ -9,7 +9,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { API_PREFIX, OrdoApp, SessionCap, type SigninError } from '@ordo/protocol';
 import { z } from 'zod';
 import type { FetchLike, GoogleConfig } from './config.ts';
-import { googleReturnAddress, hostnameOf, ROLE_HOST } from './net.ts';
+import { googleReturnAddress, hostnameOf, networkOf, ROLE_HOST } from './net.ts';
 
 /** How long a sign-in may take, from the button to coming back. */
 export const FLOW_MS = 10 * 60_000;
@@ -17,8 +17,16 @@ export const FLOW_MS = 10 * 60_000;
 export const EXCHANGE_MS = 10_000;
 /** The clock error of a NAS that is allowed, either way. */
 export const CLOCK_MS = 5 * 60_000;
-/** Exchanges at once: the rest are told to try again, so a flood of made-up codes cannot hold the hub's requests. */
+/**
+ * Exchanges at once, in all and for one address, so a flood of made-up codes from somewhere leaves places for everyone
+ * else. Whoever finds none waits a little: after a meeting many people come back at once, from one address. And not too
+ * many wait, for each holds one of the proxy's slots.
+ */
 const EXCHANGES = 8;
+const EXCHANGES_EACH = 2;
+export const PLACE_WAIT_MS = 3000;
+const WAITING = 24;
+const WAITING_EACH = 8;
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 
 /** A sign-in on its way, kept only in the browser's own cookie (`COOKIE_GOOGLE`). */
@@ -102,6 +110,10 @@ const sameText = (a: string, b: string) => {
   return timingSafeEqual(h(a), h(b));
 };
 
+/** Is an address Google sent the browser back to the end of this sign-in? */
+export const fitsFlow = (f: Flow, state: unknown): boolean =>
+  typeof state === 'string' && sameText(state, f.state);
+
 /** Google's own error word, for the log: short and plain, or nothing. */
 const word = (v: unknown) => (typeof v === 'string' && /^[a-z_]{1,60}$/.test(v) ? v : undefined);
 
@@ -119,12 +131,65 @@ const Claims = z.object({
   name: z.string().optional(),
 });
 
+/** Whose turn it is to ask Google: first come, first served, but nobody's address takes more than its share. */
+class Places {
+  private running = new Map<string, number>();
+  private waiting: { who: string; go: () => void }[] = [];
+
+  private free(who: string): boolean {
+    const all = [...this.running.values()].reduce((a, b) => a + b, 0);
+    return all < EXCHANGES && (this.running.get(who) ?? 0) < EXCHANGES_EACH;
+  }
+  private enter(who: string): void {
+    this.running.set(who, (this.running.get(who) ?? 0) + 1);
+  }
+  private leave(who: string): void {
+    const n = this.running.get(who)! - 1;
+    if (n) this.running.set(who, n);
+    else this.running.delete(who);
+    const next = this.waiting.findIndex((w) => this.free(w.who));
+    if (next >= 0) this.waiting.splice(next, 1)[0]!.go();
+  }
+  /** Is there a place now, or soon? */
+  private async place(who: string): Promise<boolean> {
+    if (this.free(who)) {
+      this.enter(who);
+      return true;
+    }
+    if (this.waiting.length >= WAITING || this.waiting.filter((w) => w.who === who).length >= WAITING_EACH)
+      return false;
+    return new Promise((resolve) => {
+      const w = {
+        who,
+        go: () => {
+          clearTimeout(late);
+          this.enter(who);
+          resolve(true);
+        },
+      };
+      const late = setTimeout(() => {
+        this.waiting.splice(this.waiting.indexOf(w), 1);
+        resolve(false);
+      }, PLACE_WAIT_MS);
+      this.waiting.push(w);
+    });
+  }
+  async take<T>(who: string, fn: () => Promise<T>): Promise<T> {
+    if (!(await this.place(who))) throw new SigninFailure('google_down', { detail: 'too_many_at_once' });
+    try {
+      return await fn();
+    } finally {
+      this.leave(who);
+    }
+  }
+}
+
 export class GoogleSignin {
   private cfg: { domain: string; port: number };
   private google: GoogleConfig;
   private fetch: FetchLike;
   private timeoutMs: number;
-  private running = 0;
+  private places = new Places();
   constructor(
     cfg: { domain: string; port: number; fetch: FetchLike },
     google: GoogleConfig,
@@ -164,26 +229,23 @@ export class GoogleSignin {
     return { flow, url: url.href };
   }
 
-  /** The browser is back: who it is, or why not (`SigninFailure`). */
+  /** The browser is back: who it is, or why not (`SigninFailure`). `ip`: whose turn it is. */
   async finish(
     flow: Flow | undefined,
     q: { code?: unknown; state?: unknown; error?: unknown },
     host: string,
+    ip = '',
   ): Promise<GoogleAccount> {
-    if (!flow || typeof q.state !== 'string' || !sameText(q.state, flow.state))
-      throw new SigninFailure('expired');
+    if (!flow || !fitsFlow(flow, q.state)) throw new SigninFailure('expired');
     if (q.error !== undefined)
       throw q.error === 'access_denied'
         ? new SigninFailure('cancelled')
         : new SigninFailure('failed', { detail: word(q.error) });
-    if (typeof q.code !== 'string' || !q.code || q.code.length > 2000) throw new SigninFailure('failed');
-    if (this.running >= EXCHANGES) throw new SigninFailure('google_down', { detail: 'too_many_at_once' });
-    this.running++;
-    try {
-      return this.check(await this.exchange(q.code, flow, host), flow);
-    } finally {
-      this.running--;
-    }
+    const { code } = q;
+    if (typeof code !== 'string' || !code || code.length > 2000) throw new SigninFailure('failed');
+    return this.places.take(networkOf(ip), async () =>
+      this.check(await this.exchange(code, flow, host), flow),
+    );
   }
 
   /** The code for the id token, from Google itself. */

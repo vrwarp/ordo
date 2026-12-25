@@ -4,9 +4,10 @@ import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { Output } from '@ordo/domain';
 import { type BoothLevel, COOKIE_SESSION, type OrdoApp, type SessionCap } from '@ordo/protocol';
 import type { Logger } from 'pino';
+import { HOST_ONLY } from './cookies.ts';
 import type { DB } from './db.ts';
 import { badRequest, HttpError } from './errors.ts';
-import { isPrivateAddress } from './net.ts';
+import { isPrivateAddress, networkOf } from './net.ts';
 
 /** What Auth reads besides the sessions table: the PIN hashes and the output tokens. The Library fits. */
 export type AuthStore = {
@@ -70,6 +71,17 @@ export const DEVICE_MS = 365 * 86400_000;
 /** A person's session: fixed, from the sign-in, not renewed by use (design/32 §3.3). */
 export const KEPT_PERSON_MS = 90 * 86400_000;
 export const PERSON_MS = 12 * 3600_000;
+/**
+ * A person's session goes past its end during a service only when it was in use up to now: one that ended before does not
+ * come back because somebody else went live. An open socket notes its use every five minutes (`standing`).
+ */
+export const IN_USE_MS = 15 * 60_000;
+/**
+ * The hub's row decides when a session ends, so its cookie lasts longer: a browser that dropped it first would shut out a
+ * session that a service, or use (a PIN's slides, also by the socket alone), keeps going.
+ */
+export const PERSON_COOKIE_MS = 86400_000;
+const PIN_COOKIE_S = 400 * 86400;
 /** The browser "Remember this device" was ticked on; a capped sign-in clears it. */
 export const DEVICE_COOKIE = 'ordo_device';
 /** How long a sign-in waits for its turn to write, at most, each time it has to; then it is refused (503). */
@@ -104,7 +116,13 @@ type CappedRow = {
   expires_at: number;
 };
 /** A PIN attempt counted as a failure until it is settled (`Auth.beginAttempt`). */
-export type PinAttempt = { ip: string; id: number | bigint; global: number | bigint | undefined; at: number };
+export type PinAttempt = {
+  ip: string;
+  bucket: string;
+  id: number | bigint;
+  global: number | bigint | undefined;
+  at: number;
+};
 /** A resolved session cookie. */
 export type SessionInfo = {
   id: string;
@@ -172,9 +190,19 @@ export class Auth {
       return;
     }
     try {
-      fn();
+      this.unwaiting(fn);
     } catch (e) {
       this.log.debug({ err: (e as Error).message }, 'session write skipped');
+    }
+  }
+  /** Runs `fn` without SQLite waiting for the other process's lock, which would stop everything else in this one. */
+  private unwaiting<T>(fn: () => T): T {
+    const before = this.db.pragma('busy_timeout', { simple: true });
+    this.db.pragma('busy_timeout = 0');
+    try {
+      return fn();
+    } finally {
+      this.db.pragma(`busy_timeout = ${Number(before)}`);
     }
   }
 
@@ -189,13 +217,7 @@ export class Auth {
     const end = performance.now() + (o.ms ?? WRITE_WAIT_MS);
     for (;;) {
       try {
-        const before = this.db.pragma('busy_timeout', { simple: true });
-        this.db.pragma('busy_timeout = 0');
-        try {
-          return o.read ? fn() : this.db.transaction(fn).immediate();
-        } finally {
-          this.db.pragma(`busy_timeout = ${Number(before)}`);
-        }
+        return this.unwaiting(() => (o.read ? fn() : this.db.transaction(fn).immediate()));
       } catch (e) {
         if (e instanceof HttpError) throw e;
         const busy = String((e as { code?: unknown }).code).startsWith('SQLITE_BUSY');
@@ -232,14 +254,32 @@ export class Auth {
     return !this.pins();
   }
 
-  async setPins(operatePin: string, editPin: string): Promise<void> {
+  private async hashPins(operatePin: string, editPin: string): Promise<PinHashes> {
     if (!validPin(operatePin) || !validPin(editPin))
       throw badRequest('PINs must be 6 to 12 digits', 'weak_pin');
     if (operatePin === editPin) throw badRequest('Operate and edit PINs must differ', 'same_pin');
-    this.lib.putInternal('_auth.pins', {
-      operate: await argonHash(operatePin),
-      edit: await argonHash(editPin),
-    });
+    return { operate: await argonHash(operatePin), edit: await argonHash(editPin) };
+  }
+  async setPins(operatePin: string, editPin: string): Promise<void> {
+    this.lib.putInternal('_auth.pins', await this.hashPins(operatePin, editPin));
+  }
+  /**
+   * The first PINs, and `then` in the same step. Hashing takes a moment, so whether there are any is asked again after
+   * it: of two who send theirs at once, one gets in.
+   */
+  async setup<T>(operatePin: string, editPin: string, then: () => T): Promise<T> {
+    const unset = () => {
+      if (this.storedPins()) throw new HttpError(409, 'already_setup', 'PINs are already set');
+    };
+    unset();
+    const pins = await this.hashPins(operatePin, editPin);
+    return this.db
+      .transaction(() => {
+        unset();
+        this.lib.putInternal('_auth.pins', pins);
+        return then();
+      })
+      .immediate();
   }
 
   async changePin(role: SessionRole, pin: string, keepSessionId?: string): Promise<void> {
@@ -273,18 +313,19 @@ export class Auth {
   /**
    * Throws 429 when the IP or the hub as a whole is locked out. The hub-wide bucket counts failures from public
    * addresses only and never locks out a LAN address (design/28 §4): a scanner on the public name cannot lock
-   * out the venue PC; each LAN address keeps its own bucket. The 429 says which (`scope`).
+   * out the venue PC; each LAN address keeps its own bucket. The 429 says which (`scope`). `booth`: the booth computer
+   * that asks, by its key. It has a bucket to itself, so nobody else's wrong PINs can lock it out.
    */
-  checkRate(ip: string, now = Date.now()): void {
+  checkRate(ip: string, now = Date.now(), booth?: string): void {
     const since = now - RATE_WINDOW_MS;
     const ipFails = this.db
       .prepare(`SELECT at FROM auth_attempts WHERE ip = ? AND ok = 0 AND at > ? ORDER BY at DESC`)
-      .all(ip, since) as { at: number }[];
+      .all(bucketOf(ip, booth), since) as { at: number }[];
     if (ipFails.length >= RATE_PER_IP) {
       const until = ipFails[0]!.at + RATE_WINDOW_MS;
       throw lockout(until, now, 'network');
     }
-    if (isPrivateAddress(ip)) return;
+    if (booth || isPrivateAddress(ip)) return;
     const global = this.db
       .prepare(`SELECT COUNT(*) n, MAX(at) last FROM auth_global_failures WHERE at > ?`)
       .get(since) as { n: number; last: number | null };
@@ -298,15 +339,17 @@ export class Auth {
    * burst of 300 from one address had all 300 verified). `settleAttempt` then records the outcome;
    * `cancelAttempt` drops a request that was not a guess (a malformed body).
    */
-  beginAttempt(ip: string, now = Date.now()): PinAttempt {
-    this.checkRate(ip, now);
+  beginAttempt(ip: string, now = Date.now(), booth?: string): PinAttempt {
+    this.checkRate(ip, now, booth);
+    const bucket = bucketOf(ip, booth);
     const id = this.db
       .prepare(`INSERT INTO auth_attempts (ip, at, ok) VALUES (?, ?, 0)`)
-      .run(ip, now).lastInsertRowid;
-    const global = isPrivateAddress(ip)
-      ? undefined
-      : this.db.prepare(`INSERT INTO auth_global_failures (at) VALUES (?)`).run(now).lastInsertRowid;
-    return { ip, id, global, at: now };
+      .run(bucket, now).lastInsertRowid;
+    const global =
+      booth || isPrivateAddress(ip)
+        ? undefined
+        : this.db.prepare(`INSERT INTO auth_global_failures (at) VALUES (?)`).run(now).lastInsertRowid;
+    return { ip, bucket, id, global, at: now };
   }
 
   /** The outcome of a reserved attempt: a success clears its failure rows, a failure keeps them. */
@@ -316,7 +359,7 @@ export class Auth {
       if (a.global !== undefined)
         this.db.prepare(`DELETE FROM auth_global_failures WHERE id = ?`).run(a.global);
     }
-    this.afterAttempt(a.ip, ok, a.at);
+    this.afterAttempt(a, ok);
   }
 
   /** A reserved attempt that was not a guess: both rows go. */
@@ -327,16 +370,16 @@ export class Auth {
   }
 
   /** Prune week-old rows; log a failure (and a lockout). */
-  private afterAttempt(ip: string, ok: boolean, now: number): void {
+  private afterAttempt({ ip, bucket, at: now }: PinAttempt, ok: boolean): void {
     this.db.prepare(`DELETE FROM auth_attempts WHERE at < ?`).run(now - 7 * 86400_000);
     if (!ok) this.db.prepare(`DELETE FROM auth_global_failures WHERE at < ?`).run(now - 7 * 86400_000);
     if (!ok) {
       const n = (
         this.db
           .prepare(`SELECT COUNT(*) n FROM auth_attempts WHERE ip = ? AND ok = 0 AND at > ?`)
-          .get(ip, now - RATE_WINDOW_MS) as { n: number }
+          .get(bucket, now - RATE_WINDOW_MS) as { n: number }
       ).n;
-      if (n >= RATE_PER_IP) this.log.warn({ ip }, 'PIN lockout for IP');
+      if (n >= RATE_PER_IP) this.log.warn({ ip, bucket }, 'PIN lockout for IP');
       else this.log.info({ ip, failures: n }, 'wrong PIN');
     }
   }
@@ -413,14 +456,14 @@ export class Auth {
       this.forgetDevice(o.device);
       cookies.push({ name: DEVICE_COOKIE, value: '', maxAgeS: 0 });
       token = this.createSession('edit', o.ua, false, now, { cap: o.cap, pin: role });
-      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: 3600 });
+      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: PIN_COOKIE_S });
     } else {
       const deviceOk = this.deviceValid(o.device, o.ua, now);
       if (o.remember && !deviceOk)
         cookies.push({ name: DEVICE_COOKIE, value: this.createDevice(o.ua, now), maxAgeS: 365 * 86400 });
       const remembered = o.remember || deviceOk || o.long === true;
       token = this.createSession(role, o.ua, remembered, now);
-      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: (remembered ? 12 : 1) * 3600 });
+      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: PIN_COOKIE_S });
     }
     const sessionId = sha256(token);
     if (o.booth) this.tieToBooth(sessionId, o.booth);
@@ -473,10 +516,10 @@ export class Auth {
   /** A person's session cookie's token. `keep`: 90 days, else 12 hours, either way from now and never longer. */
   createPersonSession(
     userId: string,
-    o: { app: OrdoApp; cap: SessionCap; keep: boolean; device: string },
+    o: { app: OrdoApp; cap: SessionCap; keep: boolean; device: string; https?: boolean },
     now = Date.now(),
   ): { token: string; until: number } {
-    const token = randomBytes(32).toString('base64url');
+    const token = (o.https ? HOST_ONLY : '') + randomBytes(32).toString('base64url');
     const until = now + (o.keep ? KEPT_PERSON_MS : PERSON_MS);
     this.db
       .prepare(
@@ -484,7 +527,9 @@ export class Auth {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(sha256(token), userId, o.app, o.cap, o.keep ? 1 : 0, o.device.slice(0, 100), now, now, until);
-    this.db.prepare(`DELETE FROM user_sessions WHERE expires_at < ?`).run(now - PERSON_MS);
+    this.db
+      .prepare(`DELETE FROM user_sessions WHERE expires_at < ? AND last_seen < ?`)
+      .run(now - PERSON_MS, now - IN_USE_MS);
     return { token, until };
   }
 
@@ -499,7 +544,8 @@ export class Auth {
       .get(id) as PersonSessionRow | undefined;
     if (!r || r.state !== 'active') return null;
     const booth = readBooth(r.booth);
-    if (r.expires_at < now && !(booth === 'run' && this.opts.live?.())) return null;
+    if (r.expires_at < now && !(booth === 'run' && now - r.last_seen < IN_USE_MS && this.opts.live?.()))
+      return null;
     if (now - r.last_seen > seenEvery)
       this.write(() => {
         this.db.prepare(`UPDATE user_sessions SET last_seen = ? WHERE id = ?`).run(now, id);
@@ -717,6 +763,9 @@ export class Auth {
  * the hub-wide one (public addresses only). The phone's locked-out line follows it.
  */
 export type LockoutScope = 'network' | 'everyone';
+
+/** The count a PIN attempt goes into. */
+const bucketOf = (ip: string, booth?: string) => (booth ? `booth:${booth}` : networkOf(ip));
 
 function lockout(until: number, now: number, scope?: LockoutScope): HttpError {
   const min = Math.max(1, Math.ceil((until - now) / 60_000));

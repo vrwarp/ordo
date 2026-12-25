@@ -6,13 +6,19 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
-import { API_PREFIX, COOKIE_SESSION, HEADER_CLIENT, HEADER_TOKEN, type SessionCap } from '@ordo/protocol';
-import Fastify, { type FastifyInstance, type FastifyServerFactory, LogController } from 'fastify';
+import { API_PREFIX, HEADER_CLIENT, HEADER_TOKEN, type SessionCap } from '@ordo/protocol';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyRequest,
+  type FastifyServerFactory,
+  LogController,
+} from 'fastify';
 import type { Logger } from 'pino';
 import { type AccessStore, type Need, type OwnedKind, type Viewer, viewerOf } from './access.ts';
 import { type Access, type Auth, allowed, type Principal } from './auth.ts';
 import { capRefusal } from './caps.ts';
 import type { HubConfig } from './config.ts';
+import { sessionToken } from './cookies.ts';
 import { errorMessage, forbidden, HttpError, unauthorized } from './errors.ts';
 import { redactUrl } from './log.ts';
 import { hostAllowed, hostnameOf, ipInAny, normaliseIp, originAllowed } from './net.ts';
@@ -31,6 +37,14 @@ declare module 'fastify' {
     principal: Principal | null;
     /** Who asks, for the access rule; `all` on a hub without accounts. */
     viewer: Viewer;
+    /**
+     * Asks again who this is and whether they may still do this, for a request that took its time: a body sent slowly, a
+     * wait for the CPU pool. Throws as at the start. Costs nothing while nothing can have changed since it was last asked:
+     * false then, and what the handler checked itself since still holds.
+     */
+    askAgain(): boolean;
+    /** What `askAgain` compares: when it was last asked, and what the database had seen by then. */
+    asked: { at: number; stamp: string | undefined } | null;
   }
 }
 
@@ -77,7 +91,28 @@ export function checkRouteAccess(opts: {
 
 /** What a write without the `x-ordo` header is told (design/28 §4): the page runs a bundle older than the hub. */
 export const X_ORDO_REQUIRED = 'Reload ordo: this page is older than the hub.';
+/** The role a refusal names. Without accounts there are only the two PINs, and it reads as it did before them. */
+const roleWord = (access: Access, cfg: HubConfig): string =>
+  cfg.accounts.on ? access : access === 'decks' ? 'edit' : access === 'admin' ? 'operate' : access;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** An answer older than this is asked again even when nothing was written: a session ends by the clock alone. */
+const ASKED_MS = 1000;
+
+/**
+ * Differs once anything was written to the database, by this connection or by the hub's other process. No counter that
+ * a write to people, teams or shares could forget to raise. Undefined: it cannot be read just now (the live process,
+ * while the library's file is not there).
+ */
+function stampOf(auth: Auth | undefined): string | undefined {
+  try {
+    if (!auth) return undefined;
+    const own = auth.db.prepare('SELECT total_changes() AS n').get() as { n: number };
+    return `${String(auth.db.pragma('data_version', { simple: true }))}:${own.n}`;
+  } catch {
+    return undefined;
+  }
+}
 
 export function isLoopback(addr: string): boolean {
   const a = normaliseIp(addr);
@@ -174,6 +209,48 @@ export async function createHttpApp(opts: {
   // Set for every request before its handler; one that got none would fail, never pass.
   app.decorateRequest('viewer', null as never);
 
+  app.decorateRequest('asked', null);
+
+  type RouteConfig = { access?: Access; cap?: SessionCap; guard?: Guard } | undefined;
+  /** Who asks, by the session or token as it is now, and whether they may use the route at all. */
+  const checkCaller = (req: FastifyRequest): void => {
+    const tokenHeader = req.headers[HEADER_TOKEN];
+    const q = req.query as Record<string, unknown> | undefined;
+    const token =
+      typeof tokenHeader === 'string' ? tokenHeader : typeof q?.token === 'string' ? q.token : undefined;
+    // Read before the rest is, so that whatever changes from here on is seen by `askAgain`.
+    if (!SAFE_METHODS.has(req.method)) req.asked = { at: performance.now(), stamp: stampOf(opts.auth()) };
+    req.principal = opts.auth()?.principal({ cookie: sessionToken(req.cookies), token }) ?? null;
+    req.viewer = opts.access?.viewer(req.principal) ?? viewerOf(req.principal);
+    const config = req.routeOptions.config as RouteConfig;
+    // A capped session's cap comes before its role (design/28 §3.2), so a phone on an operate route is told it
+    // is a phone ('cap'), never 'forbidden'; a route without a cap needs full. Full sessions, tokens and
+    // anonymous callers are not checked here.
+    const refused = capRefusal(req.principal, config?.cap);
+    if (refused) throw refused;
+    const access = config?.access ?? 'public';
+    if (!allowed(access, req.principal, cfg.accounts.on)) {
+      if (token && !req.principal) log.warn({ url: redactUrl(req.url), ip: req.ip }, 'invalid output token');
+      throw req.principal ? forbidden(`This needs the ${roleWord(access, cfg)} role`) : unauthorized();
+    }
+  };
+  /** The item the URL names, by the one rule. */
+  const checkItem = (req: FastifyRequest): void => {
+    const guard = (req.routeOptions.config as RouteConfig)?.guard;
+    if (typeof guard !== 'object') return;
+    const id = (req.params as Record<string, string>)[guard.param ?? 'id'] ?? '';
+    opts.access!.need(req.viewer, guard.of, id, guard.need);
+  };
+  app.decorateRequest('askAgain', function (this: FastifyRequest): boolean {
+    const now = stampOf(opts.auth());
+    // Only the live process may find the file away for a moment: what it said a moment ago stands, or a GO would fail.
+    if (this.asked && now === undefined) return false;
+    if (this.asked?.stamp === now && performance.now() - this.asked!.at < ASKED_MS) return false;
+    checkCaller(this);
+    checkItem(this);
+    return true;
+  });
+
   app.addHook('onRequest', async (req, reply) => {
     if (behind && req.headers[HEADER_INTERNAL] !== behind.secret)
       throw forbidden('The library process only answers the hub front door');
@@ -201,26 +278,7 @@ export async function createHttpApp(opts: {
       host,
     });
     for (const [k, v] of Object.entries(sec)) reply.header(k, v);
-    const tokenHeader = req.headers[HEADER_TOKEN];
-    const q = req.query as Record<string, unknown> | undefined;
-    const token =
-      typeof tokenHeader === 'string' ? tokenHeader : typeof q?.token === 'string' ? q.token : undefined;
-    req.principal = opts.auth()?.principal({ cookie: req.cookies?.[COOKIE_SESSION], token }) ?? null;
-    const viewer = opts.access?.viewer(req.principal) ?? viewerOf(req.principal);
-    req.viewer = viewer;
-    const config = req.routeOptions.config as
-      | { access?: Access; cap?: SessionCap; guard?: Guard }
-      | undefined;
-    // A capped session's cap comes before its role (design/28 §3.2), so a phone on an operate route is told it
-    // is a phone ('cap'), never 'forbidden'; a route without a cap needs full. Full sessions, tokens and
-    // anonymous callers are not checked here.
-    const refused = capRefusal(req.principal, config?.cap);
-    if (refused) throw refused;
-    const access = config?.access ?? 'public';
-    if (!allowed(access, req.principal, cfg.accounts.on)) {
-      if (token && !req.principal) log.warn({ url: redactUrl(req.url), ip: req.ip }, 'invalid output token');
-      throw req.principal ? forbidden(`This needs the ${access} role`) : unauthorized();
-    }
+    checkCaller(req);
     // Writes (design/28 §4): a present Origin must be this host or a role host of the domain (the socket
     // upgrade's rule; `null` refused); a session's write needs `x-ordo` when it is capped, and when Phones is on
     // for a full one too. Tokens and anonymous callers (sign-in, setup, sign-out) never need the header.
@@ -238,11 +296,15 @@ export async function createHttpApp(opts: {
       )
         throw new HttpError(403, 'x_ordo_required', X_ORDO_REQUIRED);
     }
-    const guard = config?.guard;
-    if (typeof guard === 'object') {
-      const id = (req.params as Record<string, string>)[guard.param ?? 'id'] ?? '';
-      opts.access!.need(viewer, guard.of, id, guard.need);
-    }
+    checkItem(req);
+  });
+
+  // The checks above ran when the headers came. The body may have come minutes later, and access ended meanwhile, so
+  // they run again once it is there. In two processes the library's does this for what the front door passes on: it has
+  // the caller's own cookie, and reads their session and the records itself. A route that streams its body (uploads,
+  // pictures) starts before the last byte and asks again after it (routes.ts).
+  app.addHook('preHandler', async (req) => {
+    if (!SAFE_METHODS.has(req.method)) req.askAgain();
   });
 
   app.addHook('onResponse', async (req, reply) => {

@@ -37,6 +37,23 @@ export type LibraryStats = {
   budgetUsedBytes?: number;
 };
 
+/** The sizes in hub health that move with every save. */
+const MOVING_SIZES = ['snapshotBytes', 'librarySnapshotBytes', 'diskFreeBytes', 'budgetUsedBytes'] as const;
+const MIB = 1024 * 1024;
+
+/**
+ * Health as a hub that checks access says it: anyone may ask, signed in or not, and to the byte these would tell when
+ * somebody saves a deck nobody else may know of, and how much they wrote. Rounded up to a whole MiB, so never down to 0.
+ */
+export function roughSizes<T extends Partial<Record<(typeof MOVING_SIZES)[number], number>>>(sizes: T): T {
+  const out: T = { ...sizes };
+  for (const k of MOVING_SIZES) {
+    const n = out[k];
+    if (n !== undefined) Object.assign(out, { [k]: Math.ceil(n / MIB) * MIB });
+  }
+  return out;
+}
+
 /**
  * Library stats measured from the stored JSON (`Library.snapshotStats`, no entity parsed), again only when
  * the library changed and at most once per `minIntervalMs`. Logs once when the snapshot passes

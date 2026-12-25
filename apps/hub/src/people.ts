@@ -27,7 +27,7 @@ import type {
 } from '@ordo/protocol';
 import type { z } from 'zod';
 import type { AccessStore } from './access.ts';
-import { readBooth, readCap, sha256 } from './auth.ts';
+import { IN_USE_MS, readBooth, readCap, sha256 } from './auth.ts';
 import type { AccountsConfig } from './config.ts';
 import type { DB } from './db.ts';
 import { badRequest, HttpError, notFound } from './errors.ts';
@@ -101,6 +101,8 @@ export type Entered = {
   /** Made an admin, or let in again, by ORDO_ADMIN_EMAILS: their other sessions read it again. */
   changed?: boolean;
   renamed?: boolean;
+  /** An invitation for their address that ended unused, because they came in another way. */
+  unused?: InvitationRow[];
 };
 /** What a change to a person asks of their open sockets and links. */
 export type PersonChanged = {
@@ -302,8 +304,8 @@ export class People {
         }
       } else user = inv && this.useInvitation(inv, a, now);
       if (user) {
-        this.addIdentity(user.id, a, now);
-        return this.letIn(user, a, pinned, to.app, known ? 'sign_in' : 'join', now);
+        const unused = this.addIdentity(user.id, a, now);
+        return { ...this.letIn(user, a, pinned, to.app, known ? 'sign_in' : 'join', now), ...unused };
       }
       if (!to.secret) throw new SigninFailure('refused', { email: a.email });
       // One that was still good when they left for Google may be used now: a QR code lasts ten minutes in all.
@@ -367,10 +369,13 @@ export class People {
       .run(id, p.name, p.email, p.decks ? 1 : 0, p.booth, p.admin ? 1 : 0, now);
     return this.need(id);
   }
-  private addIdentity(user: string, a: GoogleAccount, now: number): void {
+  /** An invitation for this address ends with it: it would let them in again after they were removed. */
+  private addIdentity(user: string, a: GoogleAccount, now: number): Pick<Entered, 'unused'> {
     this.db
       .prepare(`INSERT INTO identities (sub, user_id, email, created_at, last_used) VALUES (?, ?, ?, ?, ?)`)
       .run(a.sub, user, a.email, now, now);
+    const unused = this.dropInvitationsFor([a.email], now);
+    return unused.length ? { unused } : {};
   }
   /** Someone `node main.js signin` made for an address of ORDO_ADMIN_EMAILS, who has no Google account yet. */
   private unclaimed(email: string): UserRow | undefined {
@@ -528,6 +533,20 @@ export class People {
     }
   }
 
+  /** Ends the unused invitations for these addresses, and says which could still be used. */
+  private dropInvitationsFor(emails: string[], now = Date.now()): InvitationRow[] {
+    const keys = new Set(emails.map(emailKey));
+    const rows = (
+      this.db
+        .prepare(`SELECT id, email_key AS k FROM invitations WHERE email_key IS NOT NULL AND used_at IS NULL`)
+        .all() as { id: string; k: string }[]
+    ).filter((r) => keys.has(r.k));
+    if (!rows.length) return [];
+    const open = this.invitations(now).filter((i) => rows.some((r) => r.id === i.id));
+    this.dropInvitations(rows.map((r) => r.id));
+    return open;
+  }
+
   // ---- "Join as …?" ----
   private pending(token: string | undefined, now: number): { p: PendingDb; inv: InvitationDb } | undefined {
     if (!token) return undefined;
@@ -562,9 +581,13 @@ export class People {
       const known = this.bySub(a.sub);
       const user = known ?? this.useInvitation(w.inv, a, now);
       if (!user) throw gone();
-      if (!known) this.addIdentity(user.id, a, now);
+      const unused = known ? {} : this.addIdentity(user.id, a, now);
       this.db.prepare(`DELETE FROM pending_joins WHERE id = ?`).run(sha256(token!));
-      return { ...this.letIn(user, a, pinned, to.app, known ? 'sign_in' : 'join', now), ...to };
+      return {
+        ...this.letIn(user, a, pinned, to.app, known ? 'sign_in' : 'join', now),
+        ...unused,
+        ...to,
+      };
     });
   }
 
@@ -616,8 +639,10 @@ export class People {
   }
   /** Uses a link up. A person who may not open this app keeps it for the other one. */
   useLink(secret: string, app: OrdoApp, now = Date.now()): Entered {
+    const id = sha256(secret);
+    // Looked at before the write lock is asked for: a wrong one never takes it.
+    if (!this.db.prepare(`SELECT 1 FROM signin_links WHERE id = ?`).get(id)) throw gone();
     return this.tx(() => {
-      const id = sha256(secret);
       const l = this.db
         .prepare(`SELECT user_id FROM signin_links WHERE id = ? AND expires_at > ?`)
         .get(id, now) as { user_id: string } | undefined;
@@ -692,8 +717,17 @@ export class People {
     });
   }
 
-  /** Every way in someone has now: sessions, one-time links, a join on its way. */
+  /** Every way in someone has now: sessions, one-time links, a join on its way, an invitation for them or their address. */
   private shut(id: string): void {
+    this.dropInvitationsFor(
+      (
+        this.db
+          .prepare(
+            `SELECT email FROM identities WHERE user_id = ? UNION SELECT email FROM users WHERE id = ?`,
+          )
+          .all(id, id) as { email: string }[]
+      ).map((r) => r.email),
+    );
     this.db.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).run(id);
     this.db.prepare(`DELETE FROM signin_links WHERE user_id = ?`).run(id);
     this.db
@@ -843,29 +877,37 @@ export class People {
   }
 
   // ---- sessions (§3.3) ----
-  /** Told and asked by the start of its id: the whole one is written in no address and no log. */
-  private sessionRows(user: string, now: number): SessionDb[] {
+  /**
+   * Told and asked by the start of its id: the whole one is written in no address and no log. One that is over stays in
+   * the table for a while.
+   */
+  private sessionRows(user: string): SessionDb[] {
     return this.db
-      .prepare(`SELECT * FROM user_sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen DESC`)
-      .all(user, now) as SessionDb[];
+      .prepare(`SELECT * FROM user_sessions WHERE user_id = ? ORDER BY last_seen DESC`)
+      .all(user) as SessionDb[];
   }
   sessions(user: string, here?: string, now = Date.now()): SessionRow[] {
     this.need(user);
-    return this.sessionRows(user, now).map((s) => ({
-      id: shortId(s.id),
-      device: s.device,
-      app: s.app === 'booth' ? 'booth' : 'decks',
-      signedIn: iso(s.created_at),
-      lastSeen: iso(s.last_seen),
-      until: iso(s.expires_at),
-      ...(s.id === here ? { here: true as const } : {}),
-    }));
+    // One that a service keeps going past its end was used after it (`Auth.personSession`).
+    const open = (s: SessionDb) =>
+      s.expires_at > now || (s.last_seen > s.expires_at && now - s.last_seen < IN_USE_MS);
+    return this.sessionRows(user)
+      .filter(open)
+      .map((s) => ({
+        id: shortId(s.id),
+        device: s.device,
+        app: s.app === 'booth' ? 'booth' : 'decks',
+        signedIn: iso(s.created_at),
+        lastSeen: iso(s.last_seen),
+        until: iso(s.expires_at),
+        ...(s.id === here ? { here: true as const } : {}),
+      }));
   }
-  /** Ends one session of this person, or all but `keep`; returns their full ids, for the sockets. */
-  endSessions(user: string, o: { id?: string; keep?: string } = {}, now = Date.now()): string[] {
+  /** Ends one session of this person, or all but `keep`, those past their end too; returns their full ids, for the sockets. */
+  endSessions(user: string, o: { id?: string; keep?: string } = {}): string[] {
     return this.tx(() => {
       this.need(user);
-      const ids = this.sessionRows(user, now)
+      const ids = this.sessionRows(user)
         .map((s) => s.id)
         .filter((id) => (o.id === undefined || shortId(id) === o.id) && id !== o.keep);
       if (o.id !== undefined && !ids.length) throw notFound('This session has ended already');

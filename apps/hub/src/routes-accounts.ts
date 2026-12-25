@@ -36,18 +36,22 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
-import { KEPT_PERSON_MS, type Person, PERSON_MS } from './auth.ts';
+import { KEPT_PERSON_MS, type Person, PERSON_COOKIE_MS, PERSON_MS } from './auth.ts';
+import { forgetSession } from './booth.ts';
+import { cookieName, sessionNames } from './cookies.ts';
 import { HttpError } from './errors.ts';
 import {
   appOfHost,
   appOrigin,
   atAppHost,
+  fitsFlow,
   FLOW_MS,
   GoogleSignin,
   readFlow,
   SigninFailure,
   writeFlow,
 } from './google.ts';
+import { networkOf } from './net.ts';
 import {
   accessWords,
   BY_SETTING,
@@ -74,8 +78,7 @@ const LogQuery = z.object({
 });
 
 /**
- * Wrong secrets by address: ten in a quarter of an hour. Nobody guesses 256 bits; this keeps a scanner from asking the
- * database all day. Apart from the PIN's count, so that it can never lock the booth out, and in memory only.
+ * Wrong secrets by address: ten in a quarter of an hour. Nobody guesses 256 bits; this tells a scanner to stop. Apart from the PIN's count, so that it can never lock the booth out, and in memory only.
  */
 export class WrongSecrets {
   private seen = new Map<string, number[]>();
@@ -88,10 +91,22 @@ export class WrongSecrets {
   private recent(ip: string, now: number): number[] {
     return (this.seen.get(ip) ?? []).filter((t) => now - t < this.windowMs);
   }
-  /** Runs `fn`, counting it when it throws a 404. 429 once there were too many. */
-  guard<T>(ip: string, fn: () => T, now = Date.now()): T {
-    const fails = this.recent(ip, now);
-    if (fails.length >= this.max) {
+  /**
+   * Runs `fn`, counting it when it throws a 404; once there were too many the answer to a wrong secret is a 429. A right
+   * one is never refused: after a QR code was used up, everyone who scans it at a meeting tries it, from one address.
+   */
+  guard<T>(address: string, fn: () => T, now = Date.now()): T {
+    try {
+      return fn();
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) throw e;
+      const ip = networkOf(address);
+      const fails = this.recent(ip, now);
+      if (fails.length < this.max) {
+        if (this.seen.size > 5000) this.seen.clear();
+        this.seen.set(ip, [...fails, now]);
+        throw e;
+      }
       const waitMs = fails[0]! + this.windowMs - now;
       const min = Math.max(1, Math.ceil(waitMs / 60_000));
       throw new HttpError(
@@ -100,15 +115,6 @@ export class WrongSecrets {
         `Too many tries. Try again in ${min} minute${min === 1 ? '' : 's'}.`,
         { retryAfterS: Math.ceil(waitMs / 1000) },
       );
-    }
-    try {
-      return fn();
-    } catch (e) {
-      if (e instanceof HttpError && e.status === 404) {
-        if (this.seen.size > 5000) this.seen.clear();
-        this.seen.set(ip, [...fails, now]);
-      }
-      throw e;
     }
   }
 }
@@ -167,7 +173,12 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     secure: req.protocol === 'https',
     maxAge: Math.floor(maxAgeMs / 1000),
   });
-  const forget = (reply: FastifyReply, name: string) => reply.clearCookie(name, { path: AUTH_PATH });
+  const https = (req: FastifyRequest) => req.protocol === 'https';
+  const named = (req: FastifyRequest, name: string) => cookieName(name, https(req));
+  /** A name that starts with `__Host-` asks for the whole path. */
+  const authPath = (req: FastifyRequest) => (https(req) ? '/' : AUTH_PATH);
+  const forget = (req: FastifyRequest, reply: FastifyReply, name: string) =>
+    reply.setCookie(named(req, name), '', cookie(req, authPath(req), 0));
   /** The app's page, with what happened in the fragment. */
   const toPage = (req: FastifyRequest, reply: FastifyReply, a: OrdoApp, fragment = '') =>
     reply
@@ -187,6 +198,9 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       lib.access.bump();
       lib.emit([]);
     }
+    // Whoever invited them sees that what the invitation gave was not given.
+    for (const i of e.unused ?? [])
+      write({ what: 'invitation_withdrawn', about: `${invited(i)}; they came in another way`, ip: req.ip });
     const device = deviceName(req.headers['user-agent']);
     const where = to.app === 'booth' ? 'Booth' : 'Decks';
     if (e.closed) {
@@ -195,9 +209,11 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     }
     arrived(req, e.person, e.how, `${where}, ${device}`);
     // Whoever was signed in here before, a PIN too, is not any more.
-    auth.endSession(req.cookies[COOKIE_SESSION]);
-    const { token } = auth.createPersonSession(e.person.id, { ...to, device });
-    reply.setCookie(COOKIE_SESSION, token, cookie(req, '/', to.keep ? KEPT_PERSON_MS : PERSON_MS));
+    for (const n of sessionNames(req.cookies)) auth.endSession(req.cookies[n]);
+    if (https(req) && req.cookies[COOKIE_SESSION]) reply.clearCookie(COOKIE_SESSION, { path: '/' });
+    const { token } = auth.createPersonSession(e.person.id, { ...to, device, https: https(req) });
+    const ms = (to.keep ? KEPT_PERSON_MS : PERSON_MS) + PERSON_COOKIE_MS;
+    reply.setCookie(named(req, COOKIE_SESSION), token, cookie(req, '/', ms));
     reply.header('Cache-Control', 'no-store');
   };
   const closedError = (e: Entered) =>
@@ -234,7 +250,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     }
     const { flow, url } = google.begin({ app: a, keep, cap }, req.host);
     return reply
-      .setCookie(COOKIE_GOOGLE, writeFlow(flow), cookie(req, AUTH_PATH, FLOW_MS))
+      .setCookie(named(req, COOKIE_GOOGLE), writeFlow(flow), cookie(req, authPath(req), FLOW_MS))
       .header('Cache-Control', 'no-store')
       .redirect(url, 302);
   });
@@ -255,7 +271,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       }
       let secret = b.secret;
       if (b.again) {
-        const j = readJoin(req.cookies[COOKIE_JOIN]);
+        const j = readJoin(req.cookies[named(req, COOKIE_JOIN)]);
         wrong.guard(req.ip, () => people.joinInfo(j.token));
         secret = j.secret;
       } else if (secret !== undefined) {
@@ -267,7 +283,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
         req.host,
       );
       reply
-        .setCookie(COOKIE_GOOGLE, writeFlow(flow), cookie(req, AUTH_PATH, FLOW_MS))
+        .setCookie(named(req, COOKIE_GOOGLE), writeFlow(flow), cookie(req, authPath(req), FLOW_MS))
         .header('Cache-Control', 'no-store');
       return { url };
     },
@@ -276,20 +292,25 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
 
   route('GET', R.googleCallback, 'public', 'view', 'none', async (req, reply) => {
     if (req.method === 'HEAD') return reply.code(204).send();
-    let flow = readFlow(req.cookies[COOKIE_GOOGLE]);
+    let flow = readFlow(req.cookies[named(req, COOKIE_GOOGLE)]);
     const a = flow?.app ?? appOfHost(req.host);
     if (!google) return toError(req, reply, a, 'accounts_off');
-    // Once, whatever comes of it: the same address opened again finds no cookie.
-    forget(reply, COOKIE_GOOGLE);
+    // Once, whatever comes of it: the same address opened again finds no cookie. Kept when it is another sign-in's: of
+    // two tabs the second one's, which is still at Google.
+    if (!flow || fitsFlow(flow, query(req).state)) forget(req, reply, COOKIE_GOOGLE);
     // The page was opened twice, or gone back to: whoever got in the first time is in.
     if (!flow && req.principal?.kind === 'session' && req.principal.person) return toPage(req, reply, a);
     // The cookie is for one host name, so a browser never brings it to another.
     if (flow && !atAppHost(cfg, flow.app, req.host)) flow = undefined;
     try {
-      const account = await google.finish(flow, query(req), req.host);
+      const account = await google.finish(flow, query(req), req.host, req.ip);
       const got = people.enter(account, flow!);
       if ('join' in got) {
-        reply.setCookie(COOKIE_JOIN, `${got.join}.${flow!.secret}`, cookie(req, AUTH_PATH, JOIN_MS));
+        reply.setCookie(
+          named(req, COOKIE_JOIN),
+          `${got.join}.${flow!.secret}`,
+          cookie(req, authPath(req), JOIN_MS),
+        );
         return toPage(req, reply, a, 'join-as');
       }
       letIn(req, reply, got, flow!);
@@ -351,7 +372,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   route('GET', R.join, 'public', 'view', 'none', async (req, reply): Promise<JoinInfo> => {
     accountsOn();
     reply.header('Cache-Control', 'no-store');
-    return people.joinInfo(readJoin(req.cookies[COOKIE_JOIN]).token);
+    return people.joinInfo(readJoin(req.cookies[named(req, COOKIE_JOIN)]).token);
   });
   route(
     'POST',
@@ -363,13 +384,13 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       accountsOn();
       let e: ReturnType<People['join']>;
       try {
-        e = people.join(readJoin(req.cookies[COOKIE_JOIN]).token);
+        e = people.join(readJoin(req.cookies[named(req, COOKIE_JOIN)]).token);
       } catch (x) {
         if (!(x instanceof SigninFailure)) throw x;
         arrived(req, x.person, 'refused', `${x.email}: ${x.code}`);
         throw new HttpError(403, x.code, 'This account is suspended. Ask an admin.');
       }
-      forget(reply, COOKIE_JOIN);
+      forget(req, reply, COOKIE_JOIN);
       letIn(req, reply, e, { app: e.app, cap: e.cap, keep: e.keep });
       if (e.closed) throw closedError(e);
       return { person: e.person };
@@ -520,7 +541,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       () => (others ? 'everywhere else' : 'everywhere'),
       () => people.endSessions(p.id, others ? { keep: p.sessionId } : {}),
     );
-    if (!others) reply.clearCookie(COOKIE_SESSION, { path: '/' });
+    if (!others) forgetSession(req, reply);
     ended(ids);
     return reply.code(204).send();
   });
@@ -533,7 +554,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       () => 'one device',
       () => people.endSessions(p.id, one),
     );
-    if (ids.includes(p.sessionId)) reply.clearCookie(COOKIE_SESSION, { path: '/' });
+    if (ids.includes(p.sessionId)) forgetSession(req, reply);
     ended(ids);
     return reply.code(204).send();
   });

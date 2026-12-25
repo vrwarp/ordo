@@ -69,6 +69,7 @@ import {
 } from './capfields.ts';
 import { browserFontsOn, type HubConfig } from './config.ts';
 import type { DiskFloor } from './diskfloor.ts';
+import { writeTx } from './db.ts';
 import { badRequest, conflict, HttpError, locked, notFound, unauthorized } from './errors.ts';
 import type { FontService } from './fonts/service.ts';
 import type { ImportService } from './imports.ts';
@@ -76,7 +77,15 @@ import type { PrerenderKeys } from './prerenderkeys.ts';
 import { PICTURE_SIZES, type PrerenderStore } from './prerenders.ts';
 import type { SlideFiles } from './slidefiles.ts';
 import type { JobQueue } from './jobs.ts';
-import { FolderSchema, type Library, newToken, SETTINGS_KEYS, settingsFor, stripTokens } from './library.ts';
+import {
+  changedSince,
+  FolderSchema,
+  type Library,
+  newToken,
+  SETTINGS_KEYS,
+  settingsFor,
+  stripTokens,
+} from './library.ts';
 import { LiveRejection, type LiveService } from './live.ts';
 import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
@@ -458,6 +467,8 @@ async function readMultipart(
         fields[part.fieldname] = String((part as { value: unknown }).value ?? '');
       }
     }
+    // The files took a while: whoever sent them may have lost their access meanwhile.
+    req.askAgain();
   } catch (e) {
     await Promise.all(files.map((f) => rm(f.path, { force: true })));
     const err = e as { code?: string; statusCode?: number };
@@ -563,13 +574,14 @@ export function routeFn(app: FastifyInstance, opts: { paced: boolean }) {
     cap: SessionCap,
     guard: Guard,
     handler: RouteHandlerMethod,
-    extra: { bodyLimit?: number } = {},
+    extra: { bodyLimit?: number; onRequest?: () => Promise<void> } = {},
   ) =>
     app.route({
       method,
       url: API_PREFIX + url,
       config: { access, cap, guard },
       ...(extra.bodyLimit !== undefined ? { bodyLimit: extra.bodyLimit } : {}),
+      ...(extra.onRequest ? { onRequest: extra.onRequest } : {}),
       handler: opts.paced
         ? function (req, reply) {
             const p = req.principal;
@@ -703,15 +715,18 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
 
 /** Unknown API paths are JSON 404s, never the SPA. Registered once, by whichever process owns the API. */
 export function registerApiNotFound(app: FastifyInstance): void {
+  const unknown = async () => {
+    throw notFound('Unknown API route');
+  };
   routeFn(app, { paced: false })(
     ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     '/*',
     'public',
     'view',
     'none',
-    async () => {
-      throw notFound('Unknown API route');
-    },
+    unknown,
+    // Said before the body is read: a stranger could hold requests open here otherwise (proxy.ts).
+    { onRequest: unknown },
   );
 }
 
@@ -748,18 +763,33 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
    * A slide kept as a slide file (import-files, Q54) keeps its simple copy as it is beside its file: the picture and the
    * key come from the FILE, so a changed copy would leave both as they were while the screens drew something else. A
    * save that changes one answers 409 `stand_in_stale` (its notes, timing and the other slides stay savable). The stored
-   * presentation is read only for a save that holds such a slide, and only when its rev is the stored one (a stale rev
-   * answers its own 409 first, as the field check does): an ordinary presentation costs no parse.
+   * presentation is read only for a save that holds such a slide (one of another rev has had its 409 by then): an
+   * ordinary presentation costs no parse.
    */
-  const refuseStaleStandIns = (id: string, p: Presentation, rev: unknown) => {
+  const refuseStaleStandIns = (id: string, p: Presentation) => {
     if (!hasFileForm(p)) return;
     const stored = lib.presentations.get(id);
-    if (!stored || stored.rev !== rev) return;
+    if (!stored) return;
     const stale = staleStandIns(stored, p);
     if (stale.length)
       throw new HttpError(409, 'stand_in_stale', STAND_IN_STALE_WORDS, {
         slides: stale.slice(0, 20).map((s) => s.slideId),
       });
+  };
+  /**
+   * What a deck is once an older version is back. One that was a song then stays slides unless whoever brings it back may
+   * make it a song (`checkSong`): as a song it would be gone from the lists of everyone it is shared with in Decks.
+   */
+  const kindBack = (req: FastifyRequest, id: string, rev: number): Presentation['kind'] => {
+    const { kind } = lib.revision(id, rev);
+    if (kind !== 'song' || lib.presentations.must(id).kind === 'song') return kind;
+    try {
+      checkSong(lib, req.viewer, id);
+      return kind;
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      return 'slides';
+    }
   };
   const assertPresentationUnlocked = (id: string) => {
     if (live.locks().presentations.has(id))
@@ -842,10 +872,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       if (!auth.setupRequired()) throw new HttpError(409, 'already_setup', 'PINs are already set');
       auth.checkRate(req.ip);
       const b = validate(SetupBody, req.body);
-      await auth.setPins(b.operatePin, b.editPin);
-      hub.log.warn({ ip: req.ip }, 'first-run setup: PINs set');
       const o = { ua: req.headers['user-agent'] ?? '', remember: false, device: req.cookies[DEVICE_COOKIE] };
-      setCookies(req, reply, auth.openSession('operate', o).cookies);
+      const s = await auth.setup(b.operatePin, b.editPin, () => auth.openSession('operate', o));
+      hub.log.warn({ ip: req.ip }, 'first-run setup: PINs set');
+      setCookies(req, reply, s.cookies);
       return { role: 'operate' };
     },
     { bodyLimit: OPEN_BODY_LIMIT },
@@ -893,24 +923,29 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('POST', '/presentations', 'decks', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const p = validate(PresentationBody, { ...body, id: body.id || newId(), rev: 1 });
-    if (lib.presentations.get(p.id)) throw conflict(`Presentation ${p.id} already exists`);
-    const v = req.viewer;
-    checkNewId(lib, v, 'presentation', p.id, 'Presentation');
-    refuseFields(req, () => presentationRefusal(undefined, p));
+    const copyOf = (req.query as Record<string, unknown>).copyOf;
+    const check = () => {
+      const v = req.viewer;
+      if (lib.presentations.has(p.id)) throw conflict(`Presentation ${p.id} already exists`);
+      checkNewId(lib, v, 'presentation', p.id, 'Presentation');
+      refuseFields(req, () => presentationRefusal(undefined, p));
+      if (typeof copyOf === 'string' && copyOf) lib.access.need(v, 'presentation', copyOf, 'view');
+      if (p.folderId) lib.access.needFolder(v, p.folderId);
+      if (p.kind === 'song') checkSong(lib, v);
+      checkNames(lib, v, p);
+    };
+    check();
     // A duplicate (`?copyOf=<id>`, B3): the source's deck-embedded faces are the copy's too (same files). They are
     // copied before the keys are made, so the copy's first keys already count them (never a library-only key that
     // the keys job would only replace later); a save that then fails takes them away again.
-    const copyOf = (req.query as Record<string, unknown>).copyOf;
-    if (typeof copyOf === 'string' && copyOf) lib.access.need(v, 'presentation', copyOf, 'view');
-    if (p.folderId) lib.access.needFolder(v, p.folderId);
-    if (p.kind === 'song') checkSong(lib, v);
-    checkNames(lib, v, p);
     if (typeof copyOf === 'string' && copyOf && copyOf !== p.id) hub.fonts.copyScoped(copyOf, p.id);
     let saved: Presentation;
     try {
       const keys = await hub.prerenderKeys.keysFor(p);
+      // The keys may have waited for the CPU pool: a folder's share, a picture's deck or the id may be gone by now.
+      if (req.askAgain()) check();
       const save = () => lib.savePresentation(p, { create: true, by: by(req), keys });
-      saved = p.kind === 'song' ? asBooth(v, save) : save();
+      saved = p.kind === 'song' ? asBooth(req.viewer, save) : save();
     } catch (e) {
       if (!lib.presentations.get(p.id)) await hub.fonts.dropScoped(p.id);
       throw e;
@@ -924,29 +959,35 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
     assertPresentationUnlocked(id);
     const p = validate(PresentationBody, { ...body, id });
-    // Against the stored version only when the save would apply: a stale rev answers 409 as before (the client
-    // merges and saves again, and is checked then).
-    refuseFields(req, () => {
-      const stored = lib.presentations.get(id);
-      return !stored || stored.rev === body.rev ? presentationRefusal(stored, p) : undefined;
-    });
-    refuseStaleStandIns(id, p, body.rev);
-    // The same for what only some may do: against an older version, someone else's move would look like this save's.
-    if (req.viewer.kind !== 'all' && lib.presentations.get(id)?.rev === body.rev) {
+    const rev = body.rev;
+    // What this save changes is only known against the version it was made from. Any other one, a later one too, answers
+    // its 409 here, before the checks it could not have (the client merges and saves again, and is checked then).
+    const check = () => {
+      const now = lib.presentations.rev(id);
+      if (now !== undefined && now !== rev) {
+        // Without accounts, slide files the hub does not have were always asked for first.
+        if (req.viewer.kind === 'all') lib.withSlideFiles(p);
+        throw changedSince(lib.presentations.must(id), rev);
+      }
+      refuseFields(req, () => presentationRefusal(lib.presentations.get(id), p));
+      refuseStaleStandIns(id, p);
       checkDeckChange(lib, req.viewer, id, p);
       checkNames(lib, req.viewer, p, id);
-    }
+    };
+    check();
     // B2 (plan 4.2.4): the inline records of slides that carry one, and of their reveal siblings, planned again with the
     // hub's answer, so an edit never leaves a stale live set; off, the body as sent.
     const planned = replanOnSave(p, { moving: movingOn(hub.cfg), isMotion: mediaMotion(lib) });
     const keys = await hub.prerenderKeys.keysFor(planned);
-    const expectedRev = body.rev;
-    const { saved, playlists } = lib.db.transaction(() => {
+    const { saved, playlists } = writeTx(lib.db, () => {
+      // The keys may have waited for the CPU pool. Checked again if anything was written meanwhile, in one step with the
+      // save: another save, the end of a share, somebody's folder.
+      if (req.askAgain()) check();
       const before = lib.presentations.get(id);
       const auto = (req.query as Record<string, unknown>).auto === '1';
-      const saved = lib.savePresentation(planned, { expectedRev, by: by(req), keys, auto });
+      const saved = lib.savePresentation(planned, { expectedRev: rev, by: by(req), keys, auto });
       return { saved, playlists: remapServiceSections(before, saved) };
-    })();
+    });
     lib.emit([
       { kind: 'presentation', id, rev: saved.rev, entity: saved },
       ...playlists.map((pl) => ({ kind: 'playlist' as const, id: pl.id, rev: pl.rev, entity: pl })),
@@ -1181,12 +1222,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'edit' },
     async (req) => {
       const id = params(req).id!;
+      const rev = Number(params(req).rev);
       assertPresentationUnlocked(id);
-      refuseFields(req, () =>
-        presentationRefusal(lib.presentations.must(id), lib.revision(id, Number(params(req).rev))),
-      );
-      const keys = await hub.prerenderKeys.keysFor({ ...lib.revision(id, Number(params(req).rev)), id });
-      const saved = lib.restoreRevision(id, Number(params(req).rev), by(req), keys);
+      const check = () =>
+        refuseFields(req, () => presentationRefusal(lib.presentations.must(id), lib.revision(id, rev)));
+      check();
+      const kind = kindBack(req, id, rev);
+      const keys = await hub.prerenderKeys.keysFor({ ...lib.revision(id, rev), id, kind });
+      if (req.askAgain()) check();
+      const saved = lib.restoreRevision(id, rev, by(req), keys, kindBack(req, id, rev));
       lib.emit([{ kind: 'presentation', id, rev: saved.rev, entity: saved }]);
       hub.imports.pptx.followUp(saved);
       return saved;
@@ -1524,7 +1568,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const id = params(req).id!;
     const m = lib.media.must(id);
     if (lib.access.church('media', id)) return m;
-    lib.db.transaction(() => {
+    writeTx(lib.db, () => {
       lib.access.setOwner('media', id, null);
       logAccess(lib.db, {
         by: req.principal,
@@ -1532,7 +1576,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         about: 'a picture or clip: added to the shared media',
         ip: req.ip,
       });
-    })();
+    });
     lib.emit([]);
     return m;
   });
@@ -1618,12 +1662,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     }
     const path = join(hub.store.uploads, `${row.id}.part`);
     const body = req.body as Readable | Buffer | undefined;
-    const src: Readable | AsyncIterable<Buffer> =
-      body && typeof (body as Readable).pipe === 'function'
-        ? (body as Readable)
-        : (async function* () {
-            if (body) yield Buffer.from(body as Buffer);
-          })();
+    const src = (async function* (): AsyncGenerator<Buffer> {
+      if (body && typeof (body as Readable).pipe === 'function') yield* body as Readable;
+      else if (body) yield Buffer.from(body as Buffer);
+      // The bytes took a while: thrown here, none of them stay.
+      req.askAgain();
+    })();
     // Keeps only whole, acknowledged bytes: a PATCH that fails leaves the .part at row.offset.
     const added = await hub.store.appendPart(path, row.offset, row.size - row.offset, src);
     const newOffset = row.offset + added;
@@ -2004,6 +2048,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         const out = await hub.prerenders.put(id!, KEY_RE.test(key!) ? key! : '', Number(q.size), body, {
           role: sessionRole(req.principal) ?? 'edit',
           madeBy,
+          still: () => void req.askAgain(),
           // The optional kind of the picture (hook H4): 'slide' is the only one yet; any other value is refused 400.
           kind: typeof q.kind === 'string' ? q.kind : undefined,
         });

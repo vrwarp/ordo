@@ -49,13 +49,13 @@ export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string,
   if (!lib.access.mayMakeAs(v, kind, id)) throw conflict(`${what} ${id} already exists`);
 }
 
-/** Songs are Booth's (§4.1): made by someone with Booth, and a person's deck becomes one only where Booth has it. */
+/** Songs are Booth's (§4.1): made by someone with Booth, and a deck becomes one only where Booth has it. */
 export function checkSong(lib: Library, v: Viewer, deck?: string): void {
   if (v.kind === 'all') return;
   if (!mayBooth(v))
     throw new HttpError(403, ACCOUNT_CODES.boothsOwn, 'Songs belong to Booth, which you cannot open.');
-  if (deck === undefined || lib.access.church('presentation', deck)) return;
-  lib.access.need(v, 'presentation', deck, 'own');
+  if (deck === undefined) return;
+  if (!lib.access.church('presentation', deck)) lib.access.need(v, 'presentation', deck, 'own');
   if (!lib.access.inBooth(deck))
     throw badRequest('Songs belong to Booth. Share this deck with Booth first.', ACCOUNT_CODES.boothsOwn);
 }

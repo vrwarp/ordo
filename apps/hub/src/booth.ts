@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
 import { type Auth, DEVICE_COOKIE, type LowerCap, type SetCookie, sha256 } from './auth.ts';
 import type { HubConfig } from './config.ts';
+import { cookieName, sessionNames } from './cookies.ts';
 import type { DB } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromChurchNetwork } from './net.ts';
@@ -77,7 +78,7 @@ export function whereFrom(
   // `req.ip` is the client as the trusted proxies tell it, never what a header claims.
   const churchNetwork = fromChurchNetwork(req.ip, cfg.trustedProxies);
   if (!cfg.accounts.on) return { churchNetwork, pinCounts: true };
-  const booth = boothByKey(auth.db, req.cookies[COOKIE_BOOTH]);
+  const booth = boothByKey(auth.db, boothKey(req));
   const rules = pinRules(auth);
   return {
     booth,
@@ -98,8 +99,25 @@ export const cookieOpts = (req: FastifyRequest, maxAgeS: number) => ({
   maxAge: maxAgeS,
 });
 export function setCookies(req: FastifyRequest, reply: FastifyReply, cookies: SetCookie[]): void {
-  for (const c of cookies) reply.setCookie(c.name, c.value, cookieOpts(req, c.maxAgeS));
+  const https = req.protocol === 'https';
+  for (const c of cookies) {
+    const name = c.name === COOKIE_BOOTH ? cookieName(c.name, https) : c.name;
+    reply.setCookie(name, c.value, cookieOpts(req, c.maxAgeS));
+    // The PIN's session takes the place of the person who was signed in here.
+    const person = cookieName(COOKIE_SESSION, true);
+    if (c.name === COOKIE_SESSION && req.cookies[person]) reply.setCookie(person, '', cookieOpts(req, 0));
+  }
 }
+/** The browser forgets its session, a person's or a PIN's. */
+export function forgetSession(req: FastifyRequest, reply: FastifyReply): void {
+  // Always the old name, as before; the other with everything a browser asks of it, or it would stay.
+  reply.clearCookie(COOKIE_SESSION, { path: '/' });
+  const person = cookieName(COOKIE_SESSION, true);
+  if (req.cookies[person]) reply.setCookie(person, '', cookieOpts(req, 0));
+}
+/** The key of the booth computer a browser is. */
+export const boothKey = (req: FastifyRequest): string | undefined =>
+  req.cookies[cookieName(COOKIE_BOOTH, req.protocol === 'https')];
 export const boothCookie = (key: string): SetCookie => ({
   name: COOKIE_BOOTH,
   value: key,
@@ -122,7 +140,7 @@ export function seenBooth(
     auth.db.prepare(`UPDATE booth_computers SET last_seen = ? WHERE id = ?`).run(now, b.id);
   });
   const day = (t: number) => Math.floor(t / RENEW_MS);
-  if (day(now) !== day(last)) setCookies(req, reply, [boothCookie(req.cookies[COOKIE_BOOTH]!)]);
+  if (day(now) !== day(last)) setCookies(req, reply, [boothCookie(boothKey(req)!)]);
 }
 
 /** A row in the access log that nobody waits for: written after the answer, and lost rather than in anyone's way. */
@@ -172,18 +190,21 @@ export function registerSignIn(
       const b = await auth.soon(
         () => {
           setup();
-          auth.checkRate(req.ip);
+          auth.checkRate(req.ip, undefined, whereFrom(auth, cfg, req).booth?.id);
           return validate(PinBody, req.body);
         },
         { read: true },
       );
       // Counted as a failure before the PIN is verified, in the step that checks the buckets (Auth.beginAttempt): a
       // burst of concurrent guesses gets at most the bucket's 5 verified. No row, no verifying.
-      const { attempt, pins, counts } = await auth.soon(() => ({
-        pins: setup(),
-        attempt: auth.beginAttempt(req.ip),
-        counts: whereFrom(auth, cfg, req).pinCounts,
-      }));
+      const { attempt, pins, counts } = await auth.soon(() => {
+        const { booth, pinCounts } = whereFrom(auth, cfg, req);
+        return {
+          pins: setup(),
+          attempt: auth.beginAttempt(req.ip, undefined, booth?.id),
+          counts: pinCounts,
+        };
+      });
       const role = await auth.matchPin(b.pin, { pins, operate: counts });
       const cap = lower(b.cap);
       const opened =
@@ -238,7 +259,7 @@ export function registerSignIn(
       needAccounts(cfg);
       const cap = lower(validate(BoothBody, req.body ?? {}).cap);
       const openBooth = () => {
-        const booth = boothByKey(auth.db, req.cookies[COOKIE_BOOTH]);
+        const booth = boothByKey(auth.db, boothKey(req));
         if (booth?.pin === 0) return booth;
         throw new HttpError(401, 'pin_needed', 'This computer opens with the booth PIN');
       };
@@ -277,12 +298,14 @@ export function registerSignIn(
     'view',
     'none',
     async (req, reply) => {
-      const token = req.cookies[COOKIE_SESSION];
-      const end = () => auth.endSession(token);
+      const tokens = sessionNames(req.cookies).map((n) => req.cookies[n]);
+      const end = () => {
+        for (const t of tokens) auth.endSession(t);
+      };
       // A booth is locked whatever the library is doing: the browser forgets its session now, the hub as soon as it can.
-      if (req.principal?.kind === 'session' || auth.knows(token))
+      if (req.principal?.kind === 'session' || tokens.some((t) => auth.knows(t)))
         await auth.soon(end).catch(() => auth.later(end));
-      reply.clearCookie(COOKIE_SESSION, { path: '/' });
+      forgetSession(req, reply);
       return reply.code(204).send();
     },
     { bodyLimit: OPEN_BODY_LIMIT },

@@ -304,6 +304,7 @@ export async function restoreBackup(
       `media verification failed (${missing.length} missing, ${mismatched.length} mismatched); rerun with --force to restore anyway`,
     );
   const target = join(dataDir, 'ordo.db');
+  let booths: Map<string, number> | undefined;
   if (
     await stat(target).then(
       () => true,
@@ -317,6 +318,7 @@ export async function restoreBackup(
     );
     const cur = new Database(target);
     try {
+      booths = boothsNow(cur);
       cur.pragma('wal_checkpoint(TRUNCATE)');
       cur.prepare('VACUUM INTO ?').run(keep);
     } finally {
@@ -327,18 +329,38 @@ export async function restoreBackup(
   await rm(`${target}-wal`, { force: true });
   await rm(`${target}-shm`, { force: true });
   await copyFile(db, target);
-  endRestoredLinks(target, print);
+  endRestoredLinks(target, booths, print);
   print(`restored ${basename(db)} to ${target}`);
   resetLiveCopies(dataDir, print);
   return { restored: db, verified, missing, mismatched };
 }
 
 /**
+ * The booth computers of the library that is being replaced, and whether they ask for the PIN; `undefined` when it cannot say which were retired: from before
+ * accounts, or a new one where nobody is yet.
+ */
+function boothsNow(db: InstanceType<typeof Database>): Map<string, number> | undefined {
+  try {
+    const rows = db.prepare(`SELECT id, pin FROM booth_computers`).all() as { id: string; pin: number }[];
+    if (!rows.length && !db.prepare(`SELECT 1 FROM users LIMIT 1`).get()) return undefined;
+    return new Map(rows.map((r) => [r.id, r.pin]));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Whatever lets someone in and was ended since the backup would work again: links to decks (ADR 0022), and people's
  * sessions, one-time sign-in links, invitations and joins on their way (design/32 §7). All of the backup's are ended
- * instead: people sign in again with Google. The booth computers and the PINs stay, or nobody could open the booth.
+ * instead: people sign in again with Google. The booth computers and the PINs stay, or nobody could open the booth; but a
+ * computer that was retired since stays so, and one that asks for the PIN now goes on asking (`booths`: those there are
+ * now). When nothing tells which those are, all of them ask for the PIN.
  */
-function endRestoredLinks(file: string, print: (s: string) => void): void {
+function endRestoredLinks(
+  file: string,
+  booths: Map<string, number> | undefined,
+  print: (s: string) => void,
+): void {
   const db = new Database(file);
   try {
     // An older backup has none of these tables yet.
@@ -352,6 +374,33 @@ function endRestoredLinks(file: string, print: (s: string) => void): void {
     const invitations = end('invitations') + end('signin_links') + end('pending_joins');
     if (invitations)
       print(`ended ${invitations} invitations and sign-in links: make new ones on the People page`);
+    if (has.get('booth_computers')) {
+      const all = db.prepare(`SELECT id FROM booth_computers`).all() as { id: string }[];
+      const retired = booths ? all.filter((b) => !booths.has(b.id)) : [];
+      for (const { id } of retired) {
+        // With what was open on it when the backup was made.
+        for (const t of ['sessions', 'capped_sessions'])
+          db.prepare(
+            `DELETE FROM ${t} WHERE id IN (SELECT session_id FROM booth_sessions WHERE booth_id = ?)`,
+          ).run(id);
+        db.prepare(`DELETE FROM booth_sessions WHERE booth_id = ?`).run(id);
+        db.prepare(`DELETE FROM booth_computers WHERE id = ?`).run(id);
+      }
+      for (const [id, pin] of booths ?? [])
+        if (pin) db.prepare(`UPDATE booth_computers SET pin = 1 WHERE id = ?`).run(id);
+      if (retired.length)
+        print(`left out ${retired.length} booth computers that were retired since the backup`);
+      if (!booths && all.length) {
+        db.prepare(`UPDATE booth_computers SET pin = 1`).run();
+        print(
+          `${all.length} booth computers are as they were at the backup, and all ask for the PIN: retire in Settings those you no longer have`,
+        );
+      }
+    }
+    if (has.get('settings') && db.prepare(`SELECT 1 FROM settings WHERE key = '_auth.pins'`).get())
+      print(
+        `the PINs${has.get('booth_computers') ? ', and where the booth PIN works,' : ''} are those of the backup: if one was changed since because others knew it, change it again`,
+      );
     if (has.get('users') && db.prepare(`SELECT 1 FROM users LIMIT 1`).get())
       print('people, teams and shares are as they were at the backup: look at the People page');
   } finally {

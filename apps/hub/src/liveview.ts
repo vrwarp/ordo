@@ -49,6 +49,8 @@ export function liveFiles(
 
 /** What Go live reads of a playlist: the playlist without the decks this service goes without, and which rows those were. */
 export type ServicePlaylist = { playlist: Playlist; leftOut: NonNullable<GoLiveInputs['leftOut']> };
+type LeftOutRow = NonNullable<GoLiveInputs['leftOut']>[number];
+export type WhyLeftOut = LeftOutRow['why'];
 
 /**
  * The playlist as a service takes it (design/32 §4.4), the one place that decides it, for both process modes. On a hub
@@ -63,18 +65,34 @@ export function servicePlaylist(
 ): ServicePlaylist | undefined {
   const playlist = lib.playlists.get(playlistId);
   if (!playlist) return undefined;
-  if (!lib.access.on || !Array.isArray(playlist.items)) return { playlist, leftOut: [] };
-  const leftOut: { itemId: string; why: 'not_shared' | 'gone' }[] = [];
-  const items = playlist.items.filter((it) => {
+  return withoutDecks(playlist, (id) => whyLeftOut(lib.access, (deck) => lib.presentations.has(deck), id));
+}
+
+/** Why a service goes without a deck: undefined, it may have it. */
+export function whyLeftOut(
+  access: Pick<Library['access'], 'inBooth'>,
+  stored: (deck: string) => boolean,
+  deck: string,
+): WhyLeftOut | undefined {
+  if (access.inBooth(deck)) return undefined;
+  return stored(deck) ? 'not_shared' : 'gone';
+}
+
+/** A playlist without the rows whose deck has a reason to be left out, and which rows those were. */
+export function withoutDecks<T>(
+  playlist: T,
+  why: (deck: string) => WhyLeftOut | undefined,
+): { playlist: T; leftOut: LeftOutRow[] } {
+  const items = (playlist as { items?: unknown } | null | undefined)?.items;
+  const leftOut: LeftOutRow[] = [];
+  if (!Array.isArray(items)) return { playlist, leftOut };
+  const kept = items.filter((it) => {
     if (it?.kind !== 'presentation' || typeof it.presentationId !== 'string') return true;
-    if (lib.access.inBooth(it.presentationId)) return true;
-    leftOut.push({
-      itemId: String(it.id).slice(0, 200),
-      why: lib.presentations.has(it.presentationId) ? 'not_shared' : 'gone',
-    });
-    return false;
+    const left = why(it.presentationId);
+    if (left) leftOut.push({ itemId: String(it.id).slice(0, 200), why: left });
+    return !left;
   });
-  return { playlist: leftOut.length ? { ...playlist, items } : playlist, leftOut };
+  return { playlist: leftOut.length ? { ...playlist, items: kept } : playlist, leftOut };
 }
 
 /** The presentations a stored (unvalidated) playlist names, once each, in order. */

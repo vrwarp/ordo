@@ -10,7 +10,7 @@ import { sha256 } from '../src/auth.ts';
 import { People } from '../src/people.ts';
 import { addPerson, addTeam, placeOf } from './accounts-helpers.ts';
 import { Browser, type Page } from './browser-helpers.ts';
-import { startHub, type TestHub } from './helpers.ts';
+import { sleep, startHub, type TestHub } from './helpers.ts';
 import { type TwoProcesses, twoProcesses } from './phones-helpers.ts';
 import { PretendGoogle, startPretendGoogle } from './pretend-google.ts';
 
@@ -259,7 +259,7 @@ for (const mode of ['one process', 'two processes'] as const)
       const ada = people.list().find((p) => p.email === 'admin.one@gmail.com')!;
       expect(ada).toMatchObject({ name: 'Ada', decks: true, booth: 'run', admin: true, pinnedAdmin: true });
       const c = b.cookies(OP).get('ordo_session')!;
-      expect(c.attrs).toContain(`Max-Age=${90 * 86400}`);
+      expect(c.attrs).toContain(`Max-Age=${91 * 86400}`);
       expect(c.attrs).toMatch(/Path=\/; HttpOnly; SameSite=Lax/);
       const [s] = (await b.api(OP, '/sessions')).json<SessionRow[]>();
       expect(s).toMatchObject({ device: 'Chrome on Windows', app: 'booth', here: true });
@@ -275,7 +275,7 @@ for (const mode of ['one process', 'two processes'] as const)
         { what: 'sign_in' },
         { who: null, what: 'person', about: 'Ada: admin, named in ORDO_ADMIN_EMAILS' },
       ]);
-      expect(b.cookies(OP).get('ordo_session')!.attrs).toContain(`Max-Age=${12 * 3600}`);
+      expect(b.cookies(OP).get('ordo_session')!.attrs).toContain(`Max-Age=${36 * 3600}`);
     });
 
     it('an invited address gets in once, with its access and teams; Gmail spells it any way', async () => {
@@ -411,7 +411,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect((await b.api(DECKS, '/auth/join', { method: 'POST' })).status).toBe(200);
       expect(b.cookies(DECKS).has('ordo_join')).toBe(false);
       expect((await b.api(DECKS, '/sessions')).json<SessionRow[]>()).toHaveLength(1);
-      expect(b.cookies(DECKS).get('ordo_session')!.attrs).toContain(`Max-Age=${90 * 86400}`);
+      expect(b.cookies(DECKS).get('ordo_session')!.attrs).toContain(`Max-Age=${91 * 86400}`);
       const zoes = people.list().filter((p) => p.name.startsWith('Zoe'));
       expect(zoes).toEqual([
         expect.objectContaining({ email: 'zoe.k@example.org', decks: true, booth: 'none', admin: false }),
@@ -422,6 +422,65 @@ for (const mode of ['one process', 'two processes'] as const)
       for (const cookie of [`ordo_join=${early}`, `ordo_join=${join.value}`, 'ordo_join=x.y', ''])
         expect((await two.api(DECKS, '/auth/join', { method: 'POST', cookie })).status).toBe(404);
     });
+
+    it('two sign-ins in two tabs: the second gets in, and its cookie is used up', async () => {
+      addPerson(h, { name: 'Tab' });
+      const ruth = addPerson(h, { name: 'Ruth', admin: true });
+      people.invite(
+        { kind: 'address', email: 'tab2@example.org', decks: true, booth: 'none', admin: false, teams: [] },
+        ruth,
+      );
+      google.person = { sub: 'sub-tab', email: 'tab2@example.org', name: 'Tab' };
+      const start = async () => google.agree((await b.api(DECKS, `${START}?app=decks`)).location!);
+      const [first, second] = [await start(), await start()];
+      expect((await b.open(first)).fragment).toBe('signin-error/expired');
+      expect(b.cookies(DECKS).has('ordo_google')).toBe(true);
+      expect((await b.open(second)).fragment).toBeUndefined();
+      expect((await b.api(DECKS, '/sessions')).status).toBe(200);
+      expect(b.cookies(DECKS).has('ordo_google')).toBe(false);
+      b.cookies(DECKS).delete('ordo_session');
+      expect((await b.open(second)).fragment).toBe('signin-error/expired');
+    });
+
+    for (const end of ['removed', 'suspended'] as const)
+      it(`an invitation by address ends when the address joins another way: ${end}, nobody comes back`, async () => {
+        const ruth = addPerson(h, { name: 'Ruth', admin: true });
+        const none = { decks: true, booth: 'none' as const, admin: false, teams: [] as string[] };
+        const { secret } = people.invite({ kind: 'link', ...none }, ruth);
+        const email = `bob.${end}@example.org`;
+        google.person = { sub: `sub-${end}`, email, name: 'Bob' };
+        expect((await byLink(secret!)).fragment).toBe('join-as');
+        // Meanwhile somebody invites him by address, with more.
+        people.invite({ kind: 'address', email, ...none, booth: 'run' }, ruth);
+        expect((await b.api(DECKS, '/auth/join', { method: 'POST' })).status).toBe(200);
+        expect(people.invitations().filter((i) => i.email?.includes(end))).toEqual([]);
+        expect(log(h)[0]).toMatchObject({ what: 'join' });
+        expect(log(h).find((r) => r.what === 'invitation_withdrawn')?.about).toBe(
+          `${email}: Decks, Booth: run; they came in another way`,
+        );
+
+        // A second account of his was invited, and its address: both end with him.
+        const bob = people.list().find((p) => p.email === email)!;
+        const second = `${end}.two@example.org`;
+        people.invite({ kind: 'address', email: second, ...none, person: bob.id }, ruth);
+        google.person = { sub: `sub-${end}-2`, email: second, name: 'Bob' };
+        b = new Browser(placeOf(h).url);
+        expect((await signIn(b, google)).fragment).toBeUndefined();
+        // As one from before this rule: an open invitation for an address of someone who is here.
+        placeOf(h)
+          .db.prepare(
+            `INSERT INTO invitations (id, kind, email, email_key, decks, booth, admin, teams, created_at, expires_at)
+             VALUES (?, 'address', ?, ?, 1, 'run', 0, '[]', 1, ?)`,
+          )
+          .run(`old-${end}`, email, email, Date.now() + 1e6);
+        if (end === 'removed') people.remove(bob.id);
+        else people.update(bob.id, { state: 'suspended' });
+        expect(people.invitations().filter((i) => i.email?.includes(end))).toEqual([]);
+        google.person = { sub: `sub-${end}`, email, name: 'Bob' };
+        expect((await signIn(new Browser(placeOf(h).url), google)).fragment).toMatch(
+          end === 'removed' ? /^signin-error\/refused/ : /^signin-error\/suspended/,
+        );
+      });
 
     it('two people with one link: the second is told it ended, on the page', async () => {
       const { secret } = people.invite(
@@ -592,15 +651,69 @@ describe('the exchange with Google', () => {
     google.trouble = {};
   });
 
-  it('asks Google for a few at a time only', async () => {
-    const hang = new GoogleSignin({ ...cfg, fetch: () => new Promise(() => undefined) }, conf, 200);
+  it('asks Google for a few at a time only, lets some wait, and refuses the rest at once', async () => {
+    let asking = 0;
+    let most = 0;
+    const slow: typeof google.fetch = async () => {
+      most = Math.max(most, ++asking);
+      await sleep(150);
+      asking--;
+      return new Response('{}');
+    };
+    const hang = new GoogleSignin({ ...cfg, fetch: slow }, conf, 200);
     const { flow, q } = come(hang);
-    const all = Array.from({ length: 9 }, () => failure(hang.finish(flow, q, HOST)));
+    const from = (n: number) => failure(hang.finish(flow, q, HOST, `198.51.100.${n % 10}`));
+    const before = performance.now();
+    const all = Array.from({ length: 40 }, (_, n) => from(n));
     expect(await Promise.race(all)).toMatchObject({ detail: 'too_many_at_once' });
-    await Promise.all(all);
+    expect(performance.now() - before).toBeLessThan(100);
+    const said = (await Promise.all(all)).map((e) => e.detail);
+    expect(said.filter((d) => d === 'too_many_at_once')).toHaveLength(8);
+    expect(most).toBe(8);
     // and again after those are done
-    const s = failure(hang.finish(flow, q, HOST));
-    expect(await s).toMatchObject({ detail: 'timeout' });
+    expect(await from(1)).toMatchObject({ detail: 'no id token' });
+  });
+
+  it('one address cannot stop everyone else, and many people behind one address get in', async () => {
+    google.trouble = { slowMs: 100 };
+    const s = new GoogleSignin(cfg, conf);
+    // Somebody with a cookie of theirs and made-up codes, on 16 connections, without a pause.
+    const bad = come(s);
+    let flood = true;
+    const loops = Array.from({ length: 16 }, async (_, i) => {
+      while (flood) {
+        await failure(s.finish(bad.flow, { ...bad.q, code: 'x' }, HOST, `2001:db8:1:1::${i}`));
+        await sleep(1);
+      }
+    });
+    try {
+      await sleep(250);
+      const come20 = Array.from({ length: 20 }, (_, i) => {
+        const { flow, q } = come(s);
+        return s.finish(flow, q, HOST, `203.0.113.${i}`);
+      });
+      expect((await Promise.all(come20)).map((a) => a.sub)).toHaveLength(20);
+    } finally {
+      flood = false;
+      await Promise.all(loops);
+    }
+    const together = Array.from({ length: 10 }, () => {
+      const { flow, q } = come(s);
+      return s.finish(flow, q, HOST, '203.0.113.7');
+    });
+    expect(await Promise.all(together)).toHaveLength(10);
+    google.trouble = {};
+  });
+
+  it('who finds no place in three seconds is told to try again', async () => {
+    const hang = new GoogleSignin({ ...cfg, fetch: () => new Promise(() => undefined) }, conf, 3400);
+    const { flow, q } = come(hang);
+    const three = [1, 2, 3].map(() => failure(hang.finish(flow, q, HOST, '198.51.100.1')));
+    expect((await Promise.all(three)).map((e) => e.detail)).toEqual([
+      'timeout',
+      'timeout',
+      'too_many_at_once',
+    ]);
   });
 
   it('the return address is the venue’s, by https and without a port, whatever the request says', () => {

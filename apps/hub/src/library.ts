@@ -38,7 +38,7 @@ import type {
 } from '@ordo/protocol';
 import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
-import { type DB, nowIso } from './db.ts';
+import { type DB, nowIso, writeTx } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
 import {
   type AccessNotice,
@@ -68,6 +68,8 @@ export type Change = {
    */
   grants?: Grants;
   was?: Grants;
+  /** Nothing about it changed but who may open it: whoever has it as before is not told. */
+  accessOnly?: true;
 };
 
 /** How many library seqs of change history are kept for `snapshot({ since })`. */
@@ -186,6 +188,10 @@ type EntityHooks<T> = {
   deleted?: (id: string) => void;
 };
 
+/** The 409 for a save of another version than the stored one: whoever sent it merges and saves again. */
+export const changedSince = (cur: { rev?: number }, rev: number): HttpError =>
+  conflict(`Changed since you opened it (rev ${cur.rev}, yours ${rev})`, { rev: cur.rev, current: cur });
+
 /** A JSON entity table with id/rev/json/created_at/updated_at plus optional indexed columns. */
 class EntityTable<T extends { id: string; rev?: number }> {
   private db: DB;
@@ -234,6 +240,13 @@ class EntityTable<T extends { id: string; rev?: number }> {
   has(id: string): boolean {
     return !!this.db.prepare(`SELECT 1 FROM ${this.table} WHERE id = ?`).get(id);
   }
+  /** The stored version's number (one lookup, nothing parsed); undefined: no such row. */
+  rev(id: string): number | undefined {
+    const r = this.db.prepare(`SELECT rev FROM ${this.table} WHERE id = ?`).get(id) as
+      | { rev: number }
+      | undefined;
+    return r?.rev;
+  }
 
   /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/32). */
   insert(input: T): T {
@@ -256,11 +269,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
   /** Replace with rev check. `expectedRev` undefined skips the check (server-side updates). */
   update(id: string, input: T, expectedRev?: number): T {
     const cur = this.must(id);
-    if (expectedRev !== undefined && cur.rev !== expectedRev)
-      throw conflict(`Changed since you opened it (rev ${cur.rev}, yours ${expectedRev})`, {
-        rev: cur.rev,
-        current: cur,
-      });
+    if (expectedRev !== undefined && cur.rev !== expectedRev) throw changedSince(cur, expectedRev);
     const rev = (cur.rev ?? 0) + 1;
     const now = nowIso();
     const createdAt = (cur as { createdAt?: string }).createdAt ?? now;
@@ -276,13 +285,13 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
 
   delete(id: string): boolean {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       if (!this.has(id)) return false;
       this.hooks.deleting?.(id);
       this.db.prepare(`DELETE FROM ${this.table} WHERE id = ?`).run(id);
       this.hooks.deleted?.(id);
       return true;
-    })();
+    });
   }
 }
 
@@ -357,6 +366,7 @@ export class Library {
         updating: (cur, next) => {
           if (cur.folderId !== next.folderId || cur.kind !== next.kind)
             access.rememberTree('presentation', cur.id);
+          if (next.kind === 'song' && cur.kind !== 'song') access.becameSong(cur.id);
         },
         deleting: (id) => access.gone('presentation', id),
         // what a deleted presentation's versions named goes with it, whichever way it was deleted (the failures of
@@ -376,11 +386,11 @@ export class Library {
       {
         inserted: (m) => {
           access.made('media', m.id);
-          access.forgetFiles('media');
+          access.forgetFiles('media', m.id);
         },
-        updating: () => access.forgetFiles('media'),
+        updating: (m) => access.forgetFiles('media', m.id),
         deleting: (id) => access.gone('media', id),
-        deleted: () => access.forgetFiles('media'),
+        deleted: (id) => access.forgetFiles('media', id),
       },
     );
     this.themes = new EntityTable(db, 'themes', Theme.extend({ rev: z.number().int().optional() }));
@@ -404,6 +414,7 @@ export class Library {
     this.seed(opts.timeZone);
     this.unowned = access.adopt();
     access.indexNames();
+    access.settle();
   }
 
   /** Items without an owner's record in a library with private decks: a fault, for the log. Nobody can open them. */
@@ -458,7 +469,7 @@ export class Library {
     });
     for (const { kind, id, grants, was } of moved.values()) {
       const entity = this.entity(kind, id, false) as { rev?: number } | undefined;
-      if (entity) out.push({ kind, id, rev: entity.rev, entity, grants, was });
+      if (entity) out.push({ kind, id, rev: entity.rev, entity, grants, was, accessOnly: true });
     }
     // The faces a deck brought along go where the deck goes.
     for (const c of out.filter((c) => c.kind === 'font')) {
@@ -472,7 +483,14 @@ export class Library {
       for (const c of [...out])
         if (c.kind === 'presentation' && !c.deleted && (c.was || c.rev === 1))
           for (const f of this.scopedFonts(c.id))
-            out.push({ kind: 'font', id: f.id, entity: f, grants: c.grants, was: c.was });
+            out.push({
+              kind: 'font',
+              id: f.id,
+              entity: f,
+              grants: c.grants,
+              was: c.was,
+              ...(c.accessOnly ? { accessOnly: true as const } : {}),
+            });
     return out;
   }
 
@@ -629,7 +647,7 @@ export class Library {
       auto?: boolean;
     },
   ): Presentation {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       // The slide files a pre-rendered slide names must be the hub's (409 otherwise), and its `uses` and file
       // bytes are the hub's record, inside this transaction so a head cannot vanish between check and write.
       const body = this.withSlideFiles(p);
@@ -653,7 +671,7 @@ export class Library {
       if (opts.keys?.length) this.writeKeys(saved.id, saved.rev, opts.keys);
       this.pruneRevisions(saved.id);
       return saved;
-    })();
+    });
   }
 
   /** The running group of automatic saves of each presentation: whose, since when, its newest revision. */
@@ -696,7 +714,7 @@ export class Library {
    * `slide_files_missing`, the first 20 refs); the slide's `uses` and `file.bytes` are rewritten from the hub's
    * record. A presentation with no such slide costs one pass over its slides and no lookup.
    */
-  private withSlideFiles(p: Presentation): Presentation {
+  withSlideFiles(p: Presentation): Presentation {
     const refs: string[] = [];
     for (const sec of p.sections ?? [])
       for (const s of sec.slides) if (s.prerender?.file) refs.push(s.prerender.file.ref);
@@ -765,11 +783,18 @@ export class Library {
     return JSON.parse(r.json) as Presentation;
   }
 
-  restoreRevision(id: string, rev: number, by?: string, keys?: readonly PrerenderKeyRow[]): Presentation {
+  /** `kind`: what the deck is afterwards, the older version's own unless said. */
+  restoreRevision(
+    id: string,
+    rev: number,
+    by?: string,
+    keys?: readonly PrerenderKeyRow[],
+    kind?: Presentation['kind'],
+  ): Presentation {
     const old = this.revision(id, rev);
     const cur = this.presentations.must(id);
     return this.savePresentation(
-      { ...old, id, rev: cur.rev, ...this.whereItIs(cur) },
+      { ...old, id, rev: cur.rev, ...this.whereItIs(cur), ...(kind ? { kind } : {}) },
       { expectedRev: cur.rev, by, keys },
     );
   }
@@ -783,7 +808,7 @@ export class Library {
 
   // ---- themes with revisions ----
   saveTheme(t: Theme, opts: { expectedRev?: number; by?: string; create?: boolean } = {}): Theme {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       const saved =
         opts.create || !this.themes.get(t.id)
           ? this.themes.insert(t)
@@ -801,7 +826,7 @@ export class Library {
         );
       this.pruneThemeRevisions(saved.id);
       return saved;
-    })();
+    });
   }
 
   pruneThemeRevisions(id: string, now = Date.now()): void {
@@ -976,7 +1001,7 @@ export class Library {
     mime = 'application/json',
     dueBefore?: number,
   ): FileRow | undefined {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       let row: FileRow | undefined;
       const due =
         dueBefore === undefined ||
@@ -991,7 +1016,7 @@ export class Library {
       } else row = undefined;
       this.db.prepare(`DELETE FROM collect_marks WHERE hash = ?`).run(hash);
       return row;
-    })();
+    });
   }
   deleteFileRow(hash: string): void {
     this.db.prepare(`DELETE FROM files WHERE hash = ?`).run(hash);
@@ -1096,7 +1121,7 @@ export class Library {
     family: string,
     rows: readonly (Omit<Font, 'id' | 'scope'> & { standIn: FontStandIn })[],
   ): { fonts: Font[]; dropped: string[] } {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       const slot = (f: Pick<Font, 'weight' | 'style' | 'unicodeRange'>) =>
         `${f.weight}|${f.style}|${f.unicodeRange ?? ''}`;
       const old = this.removeStandIns(family);
@@ -1111,17 +1136,17 @@ export class Library {
       });
       const kept = new Set(fonts.map((f) => f.file.hash));
       return { fonts, dropped: [...new Set(old.map((f) => f.file.hash))].filter((h) => !kept.has(h)) };
-    })();
+    });
   }
   /** Delete the match of `family` (case-insensitive), damaged rows too; the rows that were readable. */
   removeStandIns(family: string): Font[] {
-    return this.db.transaction(() => {
+    return writeTx(this.db, () => {
       const k = family.trim().toLowerCase();
       const gone = this.standInRows().filter((r) => r.family.trim().toLowerCase() === k);
       const del = this.db.prepare(`DELETE FROM stand_in_fonts WHERE id = ?`);
       for (const r of gone) del.run(r.id);
       return gone.flatMap((r) => (r.font ? [r.font] : []));
-    })();
+    });
   }
   getFont(id: string): Font | undefined {
     const r = (this.db.prepare(`SELECT json FROM fonts WHERE id = ?`).get(id) ??

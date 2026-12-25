@@ -203,12 +203,12 @@ export class JobQueue {
     // Queued during a capped (phone) request, or by a job that was: held while live whatever Phones says
     // (design/28 §10 items 8 and 11). Every class is marked, so a light job's heavy children inherit it.
     if (inPacedScope()) this.db.prepare(`INSERT OR IGNORE INTO job_paced (job_id) VALUES (?)`).run(id);
-    // Whose it is: of whoever's request or job queued it. The hub's own jobs have no maker, are shown to nobody on a
+    // Whose it is: the owner's of the deck it works on, else of whoever's request or job queued it. The hub's own jobs have no maker, are shown to nobody on a
     // hub with accounts, and make nothing new unless they work on a deck (then it is the deck owner's).
     // A match for a missing font is the library's: every screen follows it (`adoptMatchJobs`), whoever asked first.
     if (kind === FONT_MATCH_JOB)
       this.access?.made('job', id, false, { owner: null, booth: true, everyone: true });
-    else if (makerScope.getStore()) this.access?.made('job', id);
+    else if (makerScope.getStore()) this.access?.madeJob(id, payload);
     const job = this.get(id);
     this.notify(job);
     queueMicrotask(() => this.pump());
@@ -561,9 +561,32 @@ export class JobQueue {
     }
   }
 
-  /** Runs `fn` as the maker of what this job makes (`AccessStore.jobMaker`); on a hub without accounts, as it is. */
+  /**
+   * Runs `fn` as the maker of what this job makes (`AccessStore.jobMaker`); on a hub without accounts, as it is. Asked each
+   * time something is made: while a long import runs, its owner's files may be handed over, or the owner removed.
+   */
   private asMaker<T>(id: string, payload: unknown, fn: () => T): T {
-    return this.access?.on ? makerScope.run(this.access.jobMaker(id, payload) as Maker, fn) : fn();
+    const { access } = this;
+    if (!access?.on) return fn();
+    // The hub's own job: it has no maker, and makes nothing.
+    if (!access.jobMaker(id, payload)) return makerScope.run(undefined as unknown as Maker, fn);
+    const now = (): Maker => {
+      const m = access.jobMaker(id, payload);
+      if (!m) throw new Error('Whoever started this has no account any more');
+      return m;
+    };
+    const maker: Maker = {
+      get owner() {
+        return now().owner;
+      },
+      get booth() {
+        return now().booth;
+      },
+      get everyone() {
+        return now().everyone;
+      },
+    };
+    return makerScope.run(maker, fn);
   }
 
   /**

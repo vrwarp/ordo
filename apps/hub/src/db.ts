@@ -448,7 +448,8 @@ export function openLiveDb(file: string): DB {
 }
 
 /**
- * The live process's connection to ordo.db, for sessions, signing in and the PIN-setup flag only. No migrations, a
+ * The live process's connection to ordo.db, for sessions, signing in, the PIN-setup flag, and at Go live which decks
+ * Booth may have. No migrations, a
  * short busy timeout (a write waits at most 50 ms for the library process's lock, and callers treat a busy
  * error as "skip this time"), and no automatic checkpoints: the library process owns the WAL.
  */
@@ -460,6 +461,14 @@ export function openSharedDb(file: string): DB {
   db.pragma('wal_autocheckpoint = 0');
   return db;
 }
+
+/**
+ * Runs `fn` as one step that has the write lock from the start. A plain transaction that reads first and writes later is
+ * refused at once when the hub's other process commits in between (a PIN sign-in, a session's last use), and no
+ * `busy_timeout` helps then: the save answered 500. So every such step goes through here, or asks for `.immediate()`
+ * itself. Inside another transaction it is a part of that one, whose own start is what counts.
+ */
+export const writeTx = <T>(db: DB, fn: () => T): T => db.transaction(fn).immediate();
 
 /** Apply `migrations` (an older build's list in tests) past the database's `user_version`. */
 export function migrate(

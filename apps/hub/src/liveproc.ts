@@ -16,13 +16,14 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { join, resolve, sep } from 'node:path';
-import { COOKIE_SESSION, HEADER_TOKEN } from '@ordo/protocol';
+import { HEADER_TOKEN } from '@ordo/protocol';
 import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth, type AuthStore } from './auth.ts';
 import { type HubConfig, loadConfig, logPrerender, movingOn } from './config.ts';
-import { type AccessNotice, mayBooth, viewerOf } from './access.ts';
+import { type AccessNotice, AccessStore, mayBooth, viewerOf } from './access.ts';
+import { sessionToken } from './cookies.ts';
 import { type DB, openLiveDb, openSharedDb } from './db.ts';
 import { forbidden, notFound } from './errors.ts';
 import { liveDiagOf } from './hub.ts';
@@ -33,7 +34,7 @@ import type { Change } from './library.ts';
 import { LibraryLink } from './librarylink.ts';
 import type { LibraryStats } from './libstats.ts';
 import { LiveService } from './live.ts';
-import { type FileEntry, liveFiles } from './liveview.ts';
+import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
 import { registerLiveApi } from './routes.ts';
@@ -176,9 +177,8 @@ export async function createLiveProcess(
   const ordoDbPath = join(cfg.dataDir, 'ordo.db');
   const liveDb = openLiveDb(join(cfg.dataDir, 'live.db'));
   importLegacyLiveState(liveDb, ordoDbPath, log);
-  const link = new LibraryLink(liveDb, log, opts.secret, undefined, {}, cfg.dataDir);
 
-  // ordo.db for sessions and signing in, opened on first use (the library process creates it).
+  // ordo.db for sessions, signing in and what Booth has at Go live, opened on first use (the library process creates it).
   let shared: DB | undefined;
   let sharedFailedAt = 0;
   const sharedDb = (): DB => {
@@ -192,6 +192,29 @@ export async function createLiveProcess(
       throw e;
     }
   };
+  /**
+   * Which of these decks Booth may not have, by the one rule over ordo.db as it is this moment (one read transaction,
+   * which waits for no writer): the library process need not answer, or run. Made anew for each Go live, so that nothing
+   * of an earlier database is kept. A deck without a record in a library that never had a private one is what the start
+   * of the library gives Booth (`AccessStore.adopt`): it may not have come to that yet.
+   */
+  const askBooth = (decks: readonly string[]) => {
+    const db = sharedDb();
+    return db.transaction(() => {
+      const access = new AccessStore(db, cfg.accounts.on);
+      const out = new Map<string, WhyLeftOut>();
+      if (!access.on) return out;
+      const row = db.prepare(`SELECT 1 FROM presentations WHERE id = ?`);
+      const strict = access.marked();
+      for (const id of decks) {
+        const why = whyLeftOut(access, (deck) => !!row.get(deck), id);
+        if (why && (why === 'gone' || strict || access.grants('presentation', id))) out.set(id, why);
+      }
+      return out;
+    })();
+  };
+  const link = new LibraryLink(liveDb, log, opts.secret, undefined, {}, cfg.dataDir, askBooth);
+
   const lazyDb = {
     prepare: (sql: string) => sharedDb().prepare(sql),
     pragma: (sql: string, o?: { simple?: boolean }) => sharedDb().pragma(sql, o),
@@ -253,7 +276,7 @@ export async function createLiveProcess(
     const q = (req.url ?? '').indexOf('?');
     const query = q < 0 ? null : new URLSearchParams(req.url!.slice(q)).get('token');
     const p = auth.principal({
-      cookie: parseCookies(req.headers.cookie)[COOKIE_SESSION],
+      cookie: sessionToken(parseCookies(req.headers.cookie)),
       token: typeof header === 'string' ? header : (query ?? undefined),
     });
     return p?.kind === 'token' || mayBooth(viewerOf(p));
@@ -348,6 +371,7 @@ export async function createLiveProcess(
     log,
     trusted: http.trusted,
     effectiveHost: (req: IncomingMessage) => http.effectiveHost(req),
+    clientIp: http.clientIp,
     barrier: libraryApplied,
   });
 

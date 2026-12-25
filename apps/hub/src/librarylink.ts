@@ -20,6 +20,8 @@
  * - library up but silent (stalled) past FETCH_TIMEOUT_MS or PROGRESS_TIMEOUT_MS, past the ceiling, or down:
  *   a cached copy is used and the goLive carries a `degraded` entry naming the copy's time, so the operator
  *   sees it is not the current playlist (the operator may also choose the saved copy after 5 s, W41);
+ * - whichever copy it is, a deck that left Booth or was deleted since is left out as Go live is pressed (`leftSince`,
+ *   design/32 §4.4), asked of ordo.db itself, so also while the library is away;
  * - no cached copy: refused with a reason that says to try again (never "playlist not found").
  */
 import {
@@ -38,6 +40,7 @@ import { HEADER_INTERNAL } from './http.ts';
 import type { Viewer } from './access.ts';
 import type { ChildState } from './ipc.ts';
 import type { Change } from './library.ts';
+import type { WhyLeftOut } from './liveview.ts';
 import {
   type BundleOptions,
   type GoLiveInputs,
@@ -78,12 +81,17 @@ const LEGACY_BUNDLES_KEY = 'bundles';
 
 /** Why the last prepare() of a playlist did not get a fresh copy. */
 type Fallback = 'unanswered' | 'down';
+/** Why a goLive is from a saved copy: one of those, or the operator chose it (W41). */
+type FromCopy = Fallback | 'chosen';
 
 /** A cached bundle: the JSON bytes the library sent (shared with the check's worker), when it was taken. */
 type StoredBundle = { bytes: Uint8Array; takenAt: number; saved: boolean };
 
 /** Fetch timings (tests shorten them). */
 export type FetchTiming = { headerMs: number; progressMs: number; ceilingMs: number };
+
+/** Which of these decks Booth may not have as ordo.db stands, and why (liveproc.ts). Throws while it cannot be read. */
+export type AskBooth = (decks: readonly string[]) => ReadonlyMap<string, WhyLeftOut>;
 
 /** Bytes in a SharedArrayBuffer, so the check's worker reads them without a copy on the live loop. */
 function shared(bytes: Uint8Array): Uint8Array {
@@ -182,8 +190,10 @@ function ago(ms: number): string {
 }
 
 /** The degraded reason for a goLive from a cached copy. */
-export function cachedCopyReason(takenAt: number, why: Fallback, now = Date.now()): string {
+export function cachedCopyReason(takenAt: number, why: FromCopy, now = Date.now()): string {
   const when = new Date(takenAt).toISOString().slice(0, 16).replace('T', ' ');
+  if (why === 'chosen')
+    return `Went live from the copy of this playlist saved ${ago(now - takenAt)} (${when} UTC), as the operator chose. Changes made since then are not included; go live again to include them.`;
   const cause = why === 'down' ? 'the library is not running' : 'the library did not answer';
   return `Went live from the copy of this playlist saved ${ago(now - takenAt)} (${when} UTC): ${cause}. Changes made since then are not included; go live again once the library is back.`;
 }
@@ -206,6 +216,7 @@ export class LibraryLink implements LiveSource {
   private fetcher: typeof fetch;
   private timing: FetchTiming;
   private dataDir?: string;
+  private askBooth?: AskBooth;
   constructor(
     db: DB,
     log: Logger,
@@ -214,12 +225,14 @@ export class LibraryLink implements LiveSource {
     timing: Partial<FetchTiming> = {},
     /** The hub's data folder: a Go live from a saved copy leaves out font matches whose files are gone from it. */
     dataDir?: string,
+    askBooth?: AskBooth,
   ) {
     this.db = db;
     this.log = log;
     this.secret = secret;
     this.fetcher = fetcher;
     this.dataDir = dataDir;
+    this.askBooth = askBooth;
     this.timing = {
       headerMs: FETCH_TIMEOUT_MS,
       progressMs: PROGRESS_TIMEOUT_MS,
@@ -427,7 +440,7 @@ export class LibraryLink implements LiveSource {
    * LiveRejection when there is no copy to go live from, or a bundle past BUNDLE_MAX_BYTES (W58).
    */
   async bundle(playlistId: string, opts: BundleOptions = {}): Promise<RawBundle | undefined> {
-    if (opts.saved && this.bundles.has(playlistId)) return this.cached(playlistId, 'unanswered');
+    if (opts.saved && this.bundles.has(playlistId)) return this.cached(playlistId, 'chosen');
     this.fallbacks.delete(playlistId);
     // A library that is merely restarting is back within about a second: wait for it rather than go live
     // from an old copy (or refuse) needlessly.
@@ -463,7 +476,7 @@ export class LibraryLink implements LiveSource {
   }
 
   /** The cached copy of a playlist with the reason a goLive from it carries; LiveRejection without one. */
-  private cached(playlistId: string, why: Fallback): RawBundle {
+  private cached(playlistId: string, why: FromCopy): RawBundle {
     const b = this.bundles.get(playlistId);
     if (!b) {
       if (why === 'unanswered')
@@ -480,6 +493,23 @@ export class LibraryLink implements LiveSource {
       cachedCopy: cachedCopyReason(b.takenAt, why),
       ...(this.dataDir ? { dataDir: this.dataDir } : {}),
     };
+  }
+
+  /**
+   * The decks a goLive must go without now (LiveSource). When ordo.db cannot be read the copy goes live as it is: the
+   * service comes first, and Booth had what is in it when it was taken.
+   */
+  leftSince(decks: readonly string[]): ReadonlyMap<string, WhyLeftOut> {
+    if (!this.askBooth || !decks.length) return new Map();
+    try {
+      return this.askBooth(decks);
+    } catch (e) {
+      this.log.warn(
+        { err: (e as Error).message },
+        'could not ask which decks Booth still has; going live from the copy as it is',
+      );
+      return new Map();
+    }
   }
 
   /** When the cached copy of a playlist was taken (the operator's "Go live from the copy saved ..."). */
