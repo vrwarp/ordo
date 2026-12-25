@@ -79,6 +79,7 @@ an ADR.
 | [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                                 | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                                                                                                     |
 | [design/31-decks-app.md](design/31-decks-app.md)                                     | Decks, a second app for speakers beside the booth app, from the same hub: phases A, B and E built (§4.1, §4.2, §4.8), C and D proposed                                                                                 |
 | [design/32-motion-background-generator.md](design/32-motion-background-generator.md) | First version built (0.18.0, off by default), the rest a proposal: abstract motion backgrounds generated on the output's GPU: layered, never looping, and able to follow the song; a scripture-named preset collection |
+| [design/33-decks-bible-verses.md](design/33-decks-bible-verses.md)                   | Proposed: Bible verses in Decks as ordinary text that knows its verses: a typed reference becomes the verse, long readings as slides, fixing where they split                                                          |
 
 ## Glossary
 

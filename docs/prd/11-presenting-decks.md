@@ -388,8 +388,9 @@ same slides.
 **Done when.** A six-verse passage becomes readable slides in under fifteen seconds, and changing the reference on
 a slide replaces its text and keeps the look.
 
-**Today.** Pasting from Bible Gateway keeps verse numbers and red letters, into one box that the author splits. There
-is no lookup: a slide has a place for its reference (`ScriptureSlideSource`) and nothing fills it.
+**Today.** **Bible passage…** looks a passage up (ESV, NIV, NLT, NIrV, with the church's keys) or takes pasted words, and
+makes slides that fit, with verse numbers and the reference. The reference on a slide cannot be changed afterwards, and
+a verse cannot be put in a box beside a point. [design/33](../design/33-decks-bible-verses.md) proposes both.
 
 ### J16. Find a slide I made before
 

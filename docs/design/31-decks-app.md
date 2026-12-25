@@ -342,6 +342,8 @@ prevents loss, so a lock that fails never costs work.
     translation or half of a book, the publishers' usual limit for quoting without a licence.
   - Read on 2026-12-24: api.esv.org, api.bible/terms-and-conditions, care.api.bible (articles 378, 384, 396, 401,
     405, 417), api.nlt.to.
+  - **What comes next** for verses (a reference typed in a box, a better split) is proposed in
+    [design/33](33-decks-bible-verses.md).
 - **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
 - **Phone (J18, phase C).** The words of a slide's boxes, one field a box, saved by slide and under the slide
   locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
