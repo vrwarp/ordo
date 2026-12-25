@@ -101,8 +101,9 @@ function ChosenSong({
     [all, song],
   );
   const texts = useMemo(() => (versions.length > 1 ? compareVersions(versions) : []), [versions]);
-  // A long version opens where it differs.
   const cards = useRef<HTMLDivElement>(null);
+  // A long version opens where it differs.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the cards are other ones when the versions are
   useEffect(() => {
     for (const card of cards.current?.children ?? []) {
       const first = card.querySelector('mark')?.closest('span');
