@@ -6,6 +6,7 @@
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
+import { FONT_ASCENT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -30,6 +31,8 @@ import {
   PPTX_SHEETS,
   VERSION_BIT_BG_FILL_WINDOW,
   VERSION_BIT_FIT_HOLD,
+  VERSION_BIT_FONT_ASCENT,
+  VERSION_BIT_GAP_OF_LINE,
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
   VERSION_BIT_SHEETS,
@@ -100,6 +103,8 @@ describe('converterVersion', () => {
         fitHold: STORED_FIT_HOLD_ON,
         chartLineStyle: CHART_LINE_STYLE_ON,
         chartAxisRead: CHART_AXIS_READ_ON,
+        fontAscent: FONT_ASCENT_ON,
+        gapOfLine: GAP_OF_LINE_ON,
       }),
     );
   });
@@ -201,6 +206,8 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         fitHold: STORED_FIT_HOLD_ON,
         chartLineStyle: CHART_LINE_STYLE_ON,
         chartAxisRead: CHART_AXIS_READ_ON,
+        fontAscent: FONT_ASCENT_ON,
+        gapOfLine: GAP_OF_LINE_ON,
       }),
     );
   });
@@ -410,5 +417,17 @@ describe('0.16.0 pptweb converter bit N4 (fitHold)', () => {
   it('is on (owner decision), and CONVERTER_VERSION carries it', () => {
     expect(STORED_FIT_HOLD_ON).toBe(true);
     expect(CONVERTER_VERSION & VERSION_BIT_FIT_HOLD).toBe(VERSION_BIT_FIT_HOLD);
+  });
+});
+
+describe("the converter bits of PowerPoint's baselines and paragraph gaps", () => {
+  const off = { wordart: true, songTools: true, pictureFx: true, pictureShadow: true, charts: true };
+  it('each switch has a bit of its own, past every other', () => {
+    const v = converterVersion(off);
+    expect(converterVersion({ ...off, fontAscent: false, gapOfLine: false })).toBe(v);
+    expect(converterVersion({ ...off, fontAscent: true }) - v).toBe(VERSION_BIT_FONT_ASCENT);
+    expect(converterVersion({ ...off, gapOfLine: true }) - v).toBe(VERSION_BIT_GAP_OF_LINE);
+    expect(VERSION_BIT_FONT_ASCENT).toBe(2 * VERSION_BIT_FIT_HOLD);
+    expect(VERSION_BIT_GAP_OF_LINE).toBe(4 * VERSION_BIT_FIT_HOLD);
   });
 });

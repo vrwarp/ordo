@@ -86,7 +86,9 @@ export function lineProportion(para: ParaStyle, lineHeight: number): number {
  * Height of one line and where its baseline sits below the line's top, in the office model. `F` is the
  * line's main size after autofit, `k` the autofit spacing scale, `lineHeight` the box's (`TextStyle`), used
  * when the paragraph sets no spacing of its own. `reduce` (> 0 only at PowerPoint's stored scale): the
- * lnSpcReduction subtracted from the proportional spacing, single spacing included, in place of k.
+ * lnSpcReduction subtracted from the proportional spacing, single spacing included, in place of k. `ascent`: PowerPoint's
+ * baseline as a share of F (`TextStyle.fontAscent`, `officeAscent`); a line under 100 % then loses its height above the
+ * text, as PowerPoint draws it. Absent: LibreOffice's, F, and at most 80 % of a line under 100 %.
  */
 export function officeLine(
   F: number,
@@ -94,11 +96,13 @@ export function officeLine(
   k: number,
   lineHeight = OFFICE_SINGLE,
   reduce = 0,
+  ascent?: number,
 ): { height: number; ascent: number } {
   const natural = OFFICE_SINGLE * F;
+  const base = (ascent ?? 1) * F;
   if (para.lineSpacingPx !== null) {
     const h = para.lineSpacingPx * k;
-    return { height: h, ascent: F + (h - natural) };
+    return { height: h, ascent: base + (h - natural) };
   }
   let p = lineProportion(para, lineHeight);
   let scale = k;
@@ -108,12 +112,12 @@ export function officeLine(
     p = Math.max(0, p - reduce);
     scale = 1;
   } else if (p === 1)
-    return { height: natural, ascent: F }; // single spacing: k leaves it alone
+    return { height: natural, ascent: base }; // single spacing: k leaves it alone
   // 0.16.0 fit floor: ordo's k never takes a line below the smaller of single spacing and its own spacing (an 80 %
   // paragraph under k 0.8 stayed 64 % high and its lines ran into each other: church#14/6).
   else if (scale < 1 && fitSwitches().fitFloor) floor = natural * Math.min(1, p);
   const h = Math.max(floor, natural * p * scale);
-  return { height: h, ascent: p < 1 ? Math.min(F, 0.8 * h) : F + (h - natural) };
+  return { height: h, ascent: p < 1 && ascent === undefined ? Math.min(F, 0.8 * h) : base + (h - natural) };
 }
 
 /** The lnSpcReduction `officeLine` subtracts at `fit`: PowerPoint's, at its stored scale only. */

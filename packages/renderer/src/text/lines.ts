@@ -1,4 +1,5 @@
 import type { TextObject, TextStyle } from '@ordo/domain';
+import { officeAscent } from '@ordo/domain/officeAscent.ts';
 
 import { CLAMP } from '../clamp.ts';
 import { visualOrder } from './bidi.ts';
@@ -828,6 +829,11 @@ function flowParas(
       // spacing still applies. An empty line between two a:br and an empty paragraph keep the paragraph's
       // spacing. LibreOffice 24.2, measured.
       const trailingBr = office && !items.length && para.soft && !prepared[pi + 1]?.para.soft;
+      // PowerPoint's baseline: the ascent of the font of the line's main size (an empty line: of its end mark).
+      const main = style.fontAscent
+        ? (items.find((c) => !c.style.baseline && c.size === lineF) ?? items[0] ?? runs[0])?.style.family
+        : undefined;
+      const ascent = office && style.fontAscent ? officeAscent(main ?? style.fontFamily) : undefined;
       const metrics = office
         ? trailingBr
           ? officeLine(
@@ -836,8 +842,9 @@ function flowParas(
               k,
               OFFICE_SINGLE,
               reduce,
+              ascent,
             )
-          : officeLine(lineF, ps, k, style.lineHeight, reduce)
+          : officeLine(lineF, ps, k, style.lineHeight, reduce, ascent)
         : ordoLine(lineF, ps, style.lineHeight);
       if (linear) {
         y += metrics.height;

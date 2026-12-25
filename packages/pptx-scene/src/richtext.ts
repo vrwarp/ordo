@@ -80,6 +80,10 @@ export interface RichOptions {
    * scale (else full size) until it is edited, as PowerPoint draws the file. Never with `lo`.
    */
   fitHold?: boolean;
+  /** `EmitOptions.fontAscent`: the box is marked `TextStyle.fontAscent`. Never with `lo`, nor in a table's cells. */
+  fontAscent?: boolean;
+  /** `EmitOptions.gapOfLine`: a percentage gap is a share of the line, not of the size. Never as `fontAscent`. */
+  gapOfLine?: boolean;
   /**
    * The text and its box style only, without runs and paragraph styles: what `emit.ts` writes once a slide
    * has passed its JSON budget (design/27 §3.4; the slide is classed picture).
@@ -171,6 +175,7 @@ export function richText(body: TextBody, opts: RichOptions): RichText | undefine
     insets: ins,
   };
   const lo = opts.lo === true;
+  if (opts.fontAscent === true && !lo) style.fontAscent = true;
   const outline = runOutline(f, st, lo);
   if (outline) style.outline = outline;
   const shadow = runShadow(f, (lo ? undefined : st.shadow) ?? opts.shapeShadow);
@@ -252,7 +257,9 @@ export function richText(body: TextBody, opts: RichOptions): RichText | undefine
   }
 
   // Paragraph styles.
-  let out: (TextPara | null)[] = paras.map((p) => paraStyle(p, style, f, opts.log));
+  let out: (TextPara | null)[] = paras.map((p) =>
+    paraStyle(p, style, f, opts.log, opts.gapOfLine === true && !lo),
+  );
   while (out.length && out[out.length - 1] === null) out.pop();
   if (out.length > MAX_PARAS) {
     opts.log(`a text box has more than ${MAX_PARAS} paragraphs: the rest take the box style`);
@@ -601,7 +608,7 @@ function primary(lang: string | undefined): string {
 // ── Paragraphs ──────────────────────────────────────────────────────────────────────────────────────────
 
 /** The style of one ordo paragraph, or null when it takes the box defaults. */
-function paraStyle(p: OrdoPara, box: TextStyle, f: Frame, log: Log): TextPara | null {
+function paraStyle(p: OrdoPara, box: TextStyle, f: Frame, log: Log, gapOfLine: boolean): TextPara | null {
   if (p.soft) return { soft: true };
   const ir = p.ir;
   const out: TextPara = {};
@@ -613,8 +620,8 @@ function paraStyle(p: OrdoPara, box: TextStyle, f: Frame, log: Log): TextPara | 
   if (indent) out.firstLinePx = indent;
   const mainPt = mainSize(ir);
   // A percentage gap is a share of the paragraph's largest run, as LibreOffice sizes it (oox
-  // TextParagraph::insertAt takes the largest character height).
-  const gapPt = largestSize(ir);
+  // TextParagraph::insertAt takes the largest character height); of that run's line in PowerPoint (`gapOfLine`).
+  const gapPt = largestSize(ir) * (gapOfLine ? SINGLE_LINE : 1);
   const space = (s: Para['spaceBefore']) =>
     s === undefined ? 0 : bound('pts' in s ? ptPx(f, s.pts) : s.pct * ptPx(f, gapPt), 0, MAX_COORD);
   const before = space(ir.spaceBefore);

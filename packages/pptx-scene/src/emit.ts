@@ -103,6 +103,7 @@ import type {
   TextObject,
 } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { FONT_ASCENT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
 import { STORED_FIT_HOLD_ON, SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { drawnBounds } from '@ordo/renderer/geom/bounds.ts';
@@ -346,6 +347,10 @@ export interface EmitOptions {
    * draws it at the stored `normAutofit` scale until it is edited, as PowerPoint draws the file. Not with `loCompat`.
    */
   fitHold?: boolean;
+  /** Mark text boxes `TextStyle.fontAscent` (default `FONT_ASCENT_ON`): PowerPoint's baselines. Not with `loCompat`. */
+  fontAscent?: boolean;
+  /** Percentage paragraph gaps are of the line (default `GAP_OF_LINE_ON`), as PowerPoint's. Not with `loCompat`. */
+  gapOfLine?: boolean;
   /**
    * 0.16.0 N6: an SVG picture is drawn as it is, never baked (default `SVG_BLIP_ON`, as `ParseOptions.svgBlip`, which
    * `convertDeck` passes here too). False: 0.15.0.
@@ -571,6 +576,8 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       rich: opts.richText ?? true,
       lo: opts.loCompat === true,
       ...((opts.fitHold ?? STORED_FIT_HOLD_ON) && opts.loCompat !== true ? { fitHold: true } : {}),
+      ...((opts.fontAscent ?? FONT_ASCENT_ON) && opts.loCompat !== true ? { fontAscent: true } : {}),
+      ...((opts.gapOfLine ?? GAP_OF_LINE_ON) && opts.loCompat !== true ? { gapOfLine: true } : {}),
       ...((opts.svgBlip ?? SVG_BLIP_ON) ? { svgBlip: true } : {}),
       libreoffice: opts.libreoffice !== false,
       m9: opts.m9Writes ?? ALL_M9_FIELDS,

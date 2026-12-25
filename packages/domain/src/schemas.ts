@@ -351,6 +351,11 @@ export const TextStyle = z.object({
   transform: z.enum(['none', 'uppercase']).default('none'),
   /** How lines are spaced: ordo's (`lineHeight` × size) or LibreOffice/PowerPoint's (design/27 §6). */
   lineModel: z.enum(['ordo', 'office']).catch('ordo').optional(),
+  /**
+   * true on an imported box (`FONT_ASCENT_ON`), with `lineModel` 'office': baselines where PowerPoint puts them, by the
+   * font's own ascent (`officeAscent`). Absent: a whole size below the line's top. An older build strips it.
+   */
+  fontAscent: z.boolean().optional(),
   /** Space between the box and the text on each side; replaces `padding` when present. */
   insets: z.object({ l: length, t: length, r: length, b: length }).optional(),
   /** false: lines never wrap (PowerPoint wrap="none"); they grow from their alignment. */

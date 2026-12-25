@@ -490,3 +490,42 @@ describe("PowerPoint's stored lnSpcReduction", () => {
     expect(l.overflow).toBe(false);
   });
 });
+
+describe("PowerPoint's baselines (`TextStyle.fontAscent`)", () => {
+  const office = { lineModel: 'office' as const, lineHeight: 1.2, fontFamily: 'Calibri' };
+  const calibri = (1.2 * 0.952) / (0.952 + 0.269);
+  const tops = (l: RichLayout) => l.lines.map((x) => [x.top, x.height]);
+  const drops = (l: RichLayout) => l.lines.map((x) => x.baseline - x.top);
+  const both = (text: string, style: Partial<TextStyle> = {}, extra: Partial<TextObject> = {}) =>
+    [true, undefined].map((fontAscent) =>
+      layout(obj(text, { ...office, ...style, ...(fontAscent ? { fontAscent } : {}) }, extra)),
+    ) as [RichLayout, RichLayout];
+
+  it("puts the baseline at the font's own share of the line; heights and line tops do not move", () => {
+    const [on, off] = both('one\ntwo\n\nfour');
+    expect(tops(on)).toEqual(tops(off));
+    for (const d of drops(on)) expect(d).toBeCloseTo(20 * calibri, 9);
+    for (const d of drops(off)) expect(d).toBe(20);
+  });
+
+  it('takes the font of the largest text on the line', () => {
+    const runs = [{ start: 2, end: 4, fontFamily: 'Arial', sizeScale: 2 }];
+    const [on] = both('ab CD', {}, { runs });
+    expect(drops(on)[0]).toBeCloseTo((40 * 1.2 * 0.905) / (0.905 + 0.212), 9);
+  });
+
+  it('takes tight spacing off the top of the line, and exact spacing too', () => {
+    const [tight] = both('one\ntwo', {}, { paras: [{ lineSpacing: 0.8 }, { lineSpacing: 0.8 }] });
+    for (const x of tight.lines) {
+      expect(x.height).toBeCloseTo(19.2, 9);
+      expect(x.baseline - x.top).toBeCloseTo(20 * calibri - 4.8, 9);
+    }
+    const [exact] = both('one', {}, { paras: [{ lineSpacingPx: 30 }] });
+    expect(drops(exact)[0]).toBeCloseTo(20 * calibri + 6, 9);
+  });
+
+  it("means nothing in ordo's own line model", () => {
+    const [on, off] = both('one\ntwo', { lineModel: 'ordo', lineHeight: 1 });
+    expect(on.lines).toEqual(off.lines);
+  });
+});
