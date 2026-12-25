@@ -55,6 +55,30 @@ describe('readNotes', () => {
     expect(notesOf(parts, 2)).toBeUndefined();
   });
 
+  it('keeps what a link leads to', () => {
+    const to = (id: string, t: string) =>
+      `<a:r><a:rPr lang="en"><a:hlinkClick r:id="${id}"/></a:rPr><a:t>${t}</a:t></a:r>`;
+    const parts = deckWithNotes(
+      notesXml([
+        [
+          'body',
+          para(to('rId2', 'Master ') + to('rId2', 'Calendar') + run(' - Use CE tab')) +
+            para(to('rId2', 'Here: https://a.org/x')) +
+            para(to('rId3', 'nowhere')),
+        ],
+      ]),
+    );
+    parts.set(
+      'ppt/notesSlides/_rels/notesSlide1.xml.rels',
+      enc.encode(
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="${NS_R}/hyperlink" Target="https://a.org/x" TargetMode="External"/><Relationship Id="rId3" Type="${NS_R}/hyperlink" Target="Report.docx" TargetMode="External"/></Relationships>`,
+      ),
+    );
+    expect(notesOf(parts)).toBe(
+      '[Master Calendar](https://a.org/x) - Use CE tab\nHere: https://a.org/x\nnowhere',
+    );
+  });
+
   it('reads bodies inside groups and alternate content, joins several, and drops control characters', () => {
     const parts = deckWithNotes(
       notesXml(

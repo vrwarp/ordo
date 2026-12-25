@@ -456,7 +456,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     const api = await hubApi(PORT);
     const saved = await (await api.get(`presentations/${id}`)).json();
     const list = saved.sections.flatMap((s: { slides: Sl[] }) => s.slides);
-    Object.assign(list[1], { notes: 'Read it slowly.\n'.repeat(60) });
+    Object.assign(list[1], { notes: `[Calendar](https://example.org/c)\n${'Read it slowly.\n'.repeat(60)}` });
     Object.assign(list[2], { hidden: true });
     expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
     await page.reload();
@@ -478,6 +478,15 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length - 1}`);
 
     const notes = page.locator('.notes-text');
+    await expect(notes.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
+      'href',
+      'https://example.org/c',
+    );
+    // Its page opens beside; the clicker's keys do not stay on the link.
+    const beside = page.context().waitForEvent('page');
+    await notes.getByRole('link', { name: 'Calendar' }).click();
+    await (await beside).close();
+    await expect(notes.getByRole('link', { name: 'Calendar' })).not.toBeFocused();
     const size = () => notes.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
     const was = await size();
     await page.getByRole('button', { name: 'Larger notes' }).click();

@@ -409,6 +409,11 @@ What differs from §3, and why:
 - **W4, locks.** Over HTTP (`POST /presentations/:id/editing`, every 2 s, or 5 s alone in a deck), not over the socket: they
   run in the library process, so they cannot delay the live one. `apps/hub/src/editing.ts`, `state/slideLocks.ts`.
 - **W5.** A show survives a reload of Decks: the core keeps its deck and state and takes the open window up again.
+- **Links in notes.** Notes stay plain text; a link is a mark in it, `[words](https://…)`, and an address written out
+  is a link as it stands (`domain/noteLinks.ts`). A PowerPoint file and slides pasted from Google Slides keep the links
+  of their notes. They open in a new tab from the presenter's screen, a shared deck, the printed page and a line under
+  the notes field, and a PowerPoint export has them as links. The Stage screen shows only the words. "Link" by the notes
+  (Ctrl/Cmd+K) makes one.
 - **W6.** `#/print/<id>`: a page a slide, or a portrait page with the notes as text.
 - **W11.** Comments and links: `apps/hub/src/sharing.ts`, [ADR 0022](../adr/0022-links-to-one-deck.md). A link looks or
   comments; it does not edit. PowerPoint export writes its own small package (`decks/pptxExport.ts`): a JPEG a slide, with

@@ -1,5 +1,6 @@
 import type { Media, Presentation, Slide } from '@ordo/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../hooks.ts';
 import { linkAreas } from '../lib/linkAreas.ts';
@@ -103,11 +104,6 @@ function GridSlide(props: {
     </button>
   );
 }
-
-/** `**words**` in the notes stand out, as on the church's stage screen. */
-const marked = (notes: string) =>
-  // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in order
-  notes.split('**').map((t, i) => (i % 2 ? <mark key={i}>{t}</mark> : t));
 
 /**
  * The speaker's own screen during a show (design/31 W5, W7): the slide on screen with Back, Next and End show under
@@ -370,7 +366,7 @@ export function PresenterView({ id }: { id: string }) {
             </header>
             {slide?.notes?.trim() ? (
               <div className="notes-text" style={{ fontSize: prefs.notes }}>
-                {marked(slide.notes)}
+                <NoteText key={slide.id} notes={slide.notes} highlights />
               </div>
             ) : (
               <span className="muted">No notes on this slide.</span>

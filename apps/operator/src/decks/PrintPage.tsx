@@ -1,8 +1,9 @@
+import { NoteText } from '../components/NoteText.tsx';
 import { dressedSlide, type Presentation, withoutFrames } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup } from '../hooks.ts';
-import { drawSlide, plainNotes, shownSlides } from '../services/slidePictures.ts';
+import { drawSlide, shownSlides } from '../services/slidePictures.ts';
 import { useLibrary } from '../state/library.ts';
 import { errorText } from '../state/toasts.ts';
 import { editHash } from './route.ts';
@@ -79,7 +80,9 @@ function Pages({ deck: now }: { deck: Presentation }) {
           {withNotes && (
             <div className="print-notes">
               <b>{i + 1}</b>
-              <p>{plainNotes(s)}</p>
+              <p>
+                <NoteText notes={(s.notes ?? '').trim()} />
+              </p>
             </div>
           )}
         </section>
