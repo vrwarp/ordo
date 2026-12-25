@@ -163,6 +163,10 @@ export class LibraryStore {
   rev = 0;
   private persistTimer?: unknown;
   private loading?: Promise<void>;
+  /** The one read that follows the read in flight, for whoever asked while it was on its way. */
+  private again?: Promise<void>;
+  /** The deltas the socket brought while the snapshot in flight was on its way, in order. */
+  private during?: LibraryDelta['changes'][];
   /**
    * Local writes applied before any copy loaded (the 1.5 s after a core restart): the cached copy, when it
    * arrives, goes underneath them instead of replacing them (review item 26).
@@ -190,25 +194,48 @@ export class LibraryStore {
     return false;
   }
 
-  /** Fetch the hub snapshot (coalesced). Falls back to the cached copy when the hub cannot be reached. */
+  /**
+   * Fetch the hub snapshot. Falls back to the cached copy when the hub cannot be reached. A load asked for while
+   * one is on its way runs once more after it, however many ask meanwhile: the read in flight may have left
+   * before what the caller knows of (the socket's welcome after a start: a change between that read and the
+   * socket's subscription comes in no delta).
+   */
   load(): Promise<void> {
-    if (this.loading) return this.loading;
+    if (this.loading) {
+      this.again ??= this.loading.then(() => {
+        this.again = undefined;
+        return this.load();
+      });
+      return this.again;
+    }
     this.loading = (async () => {
+      this.during = [];
       try {
         const snap = await this.deps.fetchSnapshot();
-        const data = fromSnapshot(snap);
-        data.settings = withDefaults(snap.settings);
+        let data = fromSnapshot(snap);
         data.jobs = this.data.jobs;
+        // The hub read its snapshot when the request arrived: what the socket brought since is newer, and goes on
+        // top of it again (a delta carries whole entities, deletions and settings by value, so one the snapshot
+        // already holds changes nothing).
+        let refetchSettings = false;
+        for (const changes of this.during) {
+          const r = applyLibraryDelta(data, changes);
+          data = r.data;
+          refetchSettings ||= r.refetchSettings;
+        }
+        data.settings = withDefaults(data.settings);
         this.error = undefined;
         // The hub's snapshot follows the API calls behind any early local write: it already holds them.
         this.early = [];
         this.set(data, 'hub');
         this.persist();
+        if (refetchSettings) void this.refetchSettings();
       } catch (e) {
         this.error = e instanceof Error ? e.message : String(e);
         if (this.source === 'none') await this.loadCached();
         this.deps.onChange();
       } finally {
+        this.during = undefined;
         this.loading = undefined;
       }
     })();
@@ -216,6 +243,7 @@ export class LibraryStore {
   }
 
   applyDelta(d: LibraryDelta): void {
+    this.during?.push(d.changes);
     const r = applyLibraryDelta(this.data, d.changes);
     if (r.data !== this.data) {
       r.data.settings = withDefaults(r.data.settings);
