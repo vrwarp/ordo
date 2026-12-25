@@ -193,6 +193,12 @@ export class LayerStack<B> {
   readonly standIn = new Stack<B>();
   /** The cue that owns the slot; -1 when empty. */
   standInCue = -1;
+  /**
+   * S7e: the GO of the slot's cue has come (`CueFlips` sets it), so its own slide is on its way and the slot waits only
+   * for the give-up: the compositor does not copy it to the GPU meanwhile (`standInAwaitsSlide`). Read only while the
+   * slot is owned; false for an armed cue's stand-in.
+   */
+  standInGo = false;
   /** A stand-in flip is pending: the slot moves into the live stack on the first frame at or after `standInAt`. */
   standInPending = false;
   standInAt = 0;
@@ -242,6 +248,12 @@ export class LayerStack<B> {
       if (s.bitmap === b || s.over === b) return true;
     }
     return false;
+  }
+
+  /** S7e: whether `b` waits in the stand-in slot of a cue whose GO has come (`standInGo`). */
+  standInAwaitsSlide(b: B): boolean {
+    /* @hot */
+    return this.standInCue !== -1 && this.standInGo && this.standIn.bitmap === b;
   }
 
   /**
@@ -593,6 +605,7 @@ export class LayerStack<B> {
     }
     this.assign(this.standIn, c);
     this.standInCue = cue;
+    this.standInGo = false;
     this.dirty = true;
     return true;
   }

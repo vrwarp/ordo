@@ -340,6 +340,10 @@ export class Canvas2DCompositor implements Compositor {
    * 170 ms after the first, and the GO guard took the whole frame back, so neither was ever drawn. Not the stand-in
    * either: with the GPU behind, no earlier frame had copied it, and its flip's frame made the copy (11 to 29 ms on 2
    * loaded CPUs, 5 of 76 stand-in frames). It is drawn as it came (as 0.15.0) and copied on a later frame.
+   * S7e: nor is a stand-in copied while it waits in its slot for a GO that has come (`LayerStack.standInAwaitsSlide`).
+   * The cue's own slide is on its way, mostly 20 to 90 ms after a new window's first send on 2 pinned CPUs, and takes
+   * the stand-in's place unseen; the copy held the render worker 62 to 81 ms (the uploader's first), so the slide was
+   * shown at 102 to 188 ms (nightly S7e, 7 of 46 runs on the LibreOffice hub over 183.3 ms).
    */
   copyPending(f: FrameInputs, flipComing = false): boolean {
     /* @hot */
@@ -354,12 +358,14 @@ export class Canvas2DCompositor implements Compositor {
       const b = q[i]!;
       let held = false;
       let shown = false;
+      let awaits = false;
       if (b.width !== 0)
         for (const ls of f.layers) {
           if (ls.holdsBitmap(b)) held = true;
+          if (ls.standInAwaitsSlide(b)) awaits = true;
           if (flipComing && ls.flipShowsBitmap(b)) shown = true;
         }
-      if (held && flipComing && !shown) {
+      if (awaits || (held && flipComing && !shown)) {
         i++;
         continue;
       }
