@@ -29,6 +29,7 @@ import {
   stepNotes,
 } from './presenterPrefs.ts';
 import { editHash } from './route.ts';
+import { gridGroups } from './songGrid.ts';
 
 function ShownSlide({
   slide,
@@ -116,6 +117,7 @@ export function PresenterView({ id }: { id: string }) {
   const live = useLive((s) => s.state.live);
   const deck = useLive((s) => s.state.resolved?.presentations[id]);
   const media = useMediaLookup();
+  const wordsOff = useLive((s) => !!s.state.blankText);
   const running = deckId === id;
   const ending = useRef(false);
 
@@ -247,25 +249,39 @@ export function PresenterView({ id }: { id: string }) {
         <section className="presenter-left" aria-label={prefs.grid ? 'All slides' : 'On screen'}>
           {prefs.grid && deck ? (
             <div className="presenter-grid">
-              {cues
-                .filter((c) => c.kind === 'slide')
-                .map((c, n) => {
-                  const s = slides.find((x) => x.id === c.slideId);
-                  return (
-                    s && (
-                      <GridSlide
-                        key={c.index}
-                        slide={s}
-                        deck={deck}
-                        media={media}
-                        n={n + 1}
-                        hidden={!!c.hidden}
-                        state={c.index === live ? 'now' : c.index === nextCue?.index ? 'next' : ''}
-                        onPick={() => jumpTo(c)}
-                      />
-                    )
-                  );
-                })}
+              {gridGroups(cues, slides).map((g) => {
+                const tiles = (of: typeof g.tiles) =>
+                  of.map(({ cue: c, slide: s, n }) => (
+                    <GridSlide
+                      key={c.index}
+                      slide={s}
+                      deck={deck}
+                      media={media}
+                      n={n}
+                      hidden={!!c.hidden}
+                      state={c.index === live ? 'now' : c.index === nextCue?.index ? 'next' : ''}
+                      onPick={() => jumpTo(c)}
+                    />
+                  ));
+                if (!g.song) return tiles(g.tiles);
+                return (
+                  <section key={g.key} className="presenter-song" aria-label={g.song}>
+                    <h3>{g.song}</h3>
+                    {g.parts.map((x) => (
+                      <div
+                        key={x.key}
+                        className={`presenter-part${x.hidden ? ' spare' : ''}${x.tiles.some((t) => t.cue.index === live) ? ' now' : ''}`}
+                      >
+                        <h4>
+                          {x.label}
+                          {x.hidden && <span> · not in the plan</span>}
+                        </h4>
+                        <div>{tiles(x.tiles)}</div>
+                      </div>
+                    ))}
+                  </section>
+                );
+              })}
             </div>
           ) : (
             <div className="presenter-slide" data-live-slide={slideId}>
@@ -287,6 +303,17 @@ export function PresenterView({ id }: { id: string }) {
               {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
             </span>
             <span className="spacer" />
+            <button
+              type="button"
+              className={wordsOff ? 'words-off' : ''}
+              title="The key W"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                controller()?.dispatch({ id: 'toggleBlankText' });
+              }}
+            >
+              {wordsOff ? 'Show words' : 'Hide words'}
+            </button>
             <button
               type="button"
               aria-pressed={prefs.grid}

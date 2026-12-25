@@ -77,6 +77,8 @@ export function expandCues(
           slideIndexInSection,
         })),
       );
+      // A song's background plays on until a cue replaces or clears it, and nothing after it in its deck may show it.
+      const hasSongs = p.kind !== 'song' && slides.some((x) => x.slide.song);
       const first = cues.length;
       const until = soundEnds(
         slides.map((x) => x.slide),
@@ -89,7 +91,7 @@ export function expandCues(
         // The item's Background override shows on this slide: the slide's backdrops (an imported colour
         // or gradient under its objects, `withoutBackdrops`) are not drawn over it.
         const backgroundOverride = !own && !!item.backgroundMediaId;
-        const clearBackground = slide.clearBackground && !slide.backgroundMediaId;
+        const clearBackground = (slide.clearBackground && !slide.backgroundMediaId) || (hasSongs && !bgId);
         // Entering the item (by any of its cues: a hidden first slide, a click further in, Prev back into
         // it) clears the running background when this slide has none, unless the item keeps it.
         const clearOnEntry = !bgId && !item.keepBackground;

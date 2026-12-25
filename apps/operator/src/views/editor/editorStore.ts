@@ -3,6 +3,7 @@ import type { Presentation, SlideObject } from '@ordo/domain';
 import { releaseFitHolds } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { create } from 'zustand';
+import { followSongs, makeDifferent, makeSame, repeatSlides } from './ops/deckSongs.ts';
 import { deviceProfile } from '../../lib/capabilities.ts';
 import { onlyJobSaves, rebaseOnJobs } from '../../lib/pptxImport.ts';
 import { saveSizeCheck } from '../../lib/sizes.ts';
@@ -13,7 +14,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { removeUnsaved, upsertUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { FILE_FORM_REFUSAL, fileFormGuard } from './fileForm.ts';
-import { heldBy, leaveSlide, touchSlide } from '../../state/slideLocks.ts';
+import { heldBy, leaveSlide, touchSlide, setAlsoChanged } from '../../state/slideLocks.ts';
 import { keepBoth } from './ops/keepBoth.ts';
 import { History } from './history.ts';
 import { type MergeConflict, prepareMerge, same, theirsOf } from './merge.ts';
@@ -116,9 +117,20 @@ export type EditorState = {
    * slide (undo, delete), when the editor is left and when a presentation is opened (`openChartGrid`).
    */
   chartGrid?: { readonly slideId: string; readonly id: string };
+  /** The edit under way changes every repeat of a song's section (design/31 W14), or was kept to one of them. */
+  songEdit?: SongEdit;
 };
 
 /** A hover preview: object `id` on slide `slideId` drawn as `object` (canvasContent.ts). */
+export type SongEdit = {
+  use: string;
+  part: string;
+  /** The deck before the edit, which gives the other repeats back what they had. */
+  before: Presentation;
+  /** "Only this one" was chosen. */
+  alone?: true;
+};
+
 export interface PreviewOverride {
   readonly slideId: string;
   readonly id: string;
@@ -566,6 +578,11 @@ function changedSlides(prev: Presentation, next: Presentation): string[] {
 }
 
 /** Slide locks: an edit of the open slide takes it; one of a slide someone else holds is refused. */
+setAlsoChanged((id) => {
+  const { draft } = useEditor.getState();
+  return draft ? repeatSlides(draft, id) : [];
+});
+
 function locksAllow(
   prev: Presentation,
   next: Presentation,
@@ -594,8 +611,10 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
   const made = fn(s.draft);
   if (made === s.draft) return;
   // An edited layout takes its slides with it, those others have open too.
-  const followed = followLayouts(s.draft, made);
-  if (!locksAllow(s.draft, followed, s.slideId, whole || followed !== made)) return;
+  const laidOut = followLayouts(s.draft, made);
+  // A song's section is the same wherever the song repeats it.
+  const { p: followed, synced } = followSongs(s.draft, laidOut, s.slideId);
+  if (!locksAllow(s.draft, followed, s.slideId, whole || laidOut !== made)) return;
   // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
   const next = releaseFitHolds(s.draft, followed);
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
@@ -614,9 +633,26 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
     canUndo: history.canUndo,
     canRedo: history.canRedo,
     ...NO_PREVIEW(s),
+    ...(synced && !whole && (s.songEdit?.part !== synced.part || s.songEdit.alone)
+      ? { songEdit: { use: synced.use, part: synced.part, before: s.draft } }
+      : {}),
   });
   closeStaleChartGrid();
   syncActiveToSessions();
+}
+
+/** "Only this one": the repeats get back what they had before this edit, and this one is a section of its own. */
+export function onlyThisOne(): void {
+  const e = useEditor.getState().songEdit;
+  if (!e || e.alone) return;
+  change((p) => makeDifferent(p, e.before, e.use, e.part));
+  useEditor.setState({ songEdit: { ...e, alone: true } });
+}
+
+/** "Make it match again": the open slide's part shows what its section shows elsewhere. */
+export function matchAgain(use: string, part: string): void {
+  change((p) => makeSame(p, use, part));
+  useEditor.setState({ songEdit: undefined });
 }
 
 export function undo(): void {
@@ -630,6 +666,7 @@ export function undo(): void {
       dirty,
       canUndo: history.canUndo,
       canRedo: history.canRedo,
+      songEdit: undefined,
       ...NO_PREVIEW(s),
     });
   }
@@ -649,6 +686,7 @@ export function redo(): void {
       dirty,
       canUndo: history.canUndo,
       canRedo: history.canRedo,
+      songEdit: undefined,
       ...NO_PREVIEW(s),
     });
   }
@@ -704,8 +742,12 @@ function fixSelection(): void {
 
 export function selectSlide(slideId: string | undefined): void {
   leaveSlide(slideId);
+  const was = useEditor.getState();
+  const stays =
+    !!was.songEdit && !!was.draft && getSlide(was.draft, slideId)?.song?.part === was.songEdit.part;
   useEditor.setState({
-    ...NO_PREVIEW(useEditor.getState()),
+    ...NO_PREVIEW(was),
+    ...(stays ? {} : { songEdit: undefined }),
     slideId,
     objectId: undefined,
     objectIds: [],

@@ -424,7 +424,7 @@ nothing; a words editor for it is designed and not built (design/28 §2.7).
 
 ## Songs in a deck
 
-Proposed (owner, 2026-12-25). A youth group or small group meets with a laptop, a TV and a band or a guitar: a
+Built (2026-12-25, [design/31 §4.8](../design/31-decks-app.md)); not yet tried at a real gathering. "Today" below is how it was before. A youth group or small group meets with a laptop, a TV and a band or a guitar: a
 welcome slide, three songs, a game, a short talk, one more song. The songs are in the hub already, from Sundays. Today
 the team retypes them as slides or runs full presentation software. These journeys are the middle way. The operator is
 someone at the laptop, often handed the job minutes before; the TV is taken to be a second screen.

@@ -1,0 +1,405 @@
+import type { Presentation, Slide } from '@ordo/domain';
+import { useEffect, useMemo, useState } from 'react';
+import { Dialog } from '../../components/Dialog.tsx';
+import { Menu } from '../../components/Menu.tsx';
+import { useMediaLookup } from '../../hooks.ts';
+import { compareVersions, findSongs, versionsOf } from '../../lib/songVersions.ts';
+import { useLibrary } from '../../state/library.ts';
+import { toast } from '../../state/toasts.ts';
+import { MediaPickerDialog } from './BackgroundPicker.tsx';
+import { SlidePic } from './DeckTools.tsx';
+import { change, matchAgain, onlyThisOne, selectSlide, useEditor } from './editorStore.ts';
+import { pasteSlides } from './ops/clipboard.ts';
+import { deckThemeOf, inThemeOf } from './ops/deckLook.ts';
+import {
+  changingText,
+  linesOf,
+  orderText,
+  readOrder,
+  setSongBackground,
+  setSongLines,
+  setSongLook,
+  setSongOrder,
+  songAt,
+  type SongLookKind,
+  songOrder,
+  songSections,
+  songSlides,
+} from './ops/deckSongs.ts';
+import { getSlide } from './ops.ts';
+
+/** "Song…" (design/31 W14, J19, J20): one of the library's songs, put in as slides in its own look or the deck's. */
+export function SongDialog({ p, onClose }: { p: Presentation; onClose: () => void }) {
+  const all = useLibrary((s) => s.data.presentations);
+  const [query, setQuery] = useState('');
+  const [id, setId] = useState<string>();
+  const found = useMemo(() => findSongs(all, query), [all, query]);
+  const song = all.find((x) => x.id === id);
+  return (
+    <Dialog title="Song" onClose={onClose} width={1040}>
+      <div className="song-add">
+        <div className="song-list">
+          <input
+            type="search"
+            autoFocus
+            aria-label="Search songs"
+            placeholder="A title, or a line of it"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && found[0]) setId(found[0].id);
+            }}
+          />
+          {found.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="ghost"
+              aria-pressed={s.id === id}
+              onClick={() => setId(s.id)}
+            >
+              <span>{s.title}</span>
+              {s.meta.author && <span className="muted small">{s.meta.author}</span>}
+            </button>
+          ))}
+          {!found.length && (
+            <span className="muted small" style={{ padding: 10 }}>
+              {query.trim() ? 'No song has these words.' : 'The library has no songs yet.'} Songs are added in
+              ordo Booth.
+            </span>
+          )}
+        </div>
+        {song ? (
+          <ChosenSong key={song.id} p={p} song={song} all={all} onSong={setId} onClose={onClose} />
+        ) : (
+          <div className="center muted">Choose a song to see how it will look.</div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function ChosenSong({
+  p,
+  song,
+  all,
+  onSong,
+  onClose,
+}: {
+  p: Presentation;
+  song: Presentation;
+  all: readonly Presentation[];
+  onSong: (id: string) => void;
+  onClose: () => void;
+}) {
+  const motion = useLibrary((s) => s.data.settings.motion);
+  const license = useLibrary((s) => s.data.settings.general.ccliLicense);
+  const media = useMediaLookup();
+  // The versions stay where they are while one after the other is chosen.
+  const versions = useMemo(
+    () => versionsOf(all, song).sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1)),
+    [all, song],
+  );
+  const texts = useMemo(() => (versions.length > 1 ? compareVersions(versions) : []), [versions]);
+  const own = songOrder(song);
+  const [order, setOrder] = useState(own);
+  const [lines, setLines] = useState(0);
+  const sections = useMemo(() => songSections(song), [song]);
+  const { codes, unknown } = readOrder(order, sections);
+  const left = sections.filter((s) => !codes.includes(s.code));
+  const bad = !!unknown.length || !codes.length;
+
+  // After the open slide; after the whole song when that is a slide of one.
+  const slideId = useEditor((s) => s.slideId);
+  const at = songAt(p, slideId)?.song.parts.at(-1)?.slides.at(-1)?.id ?? slideId;
+  const made = useMemo(() => {
+    const after = getSlide(p, at);
+    const deck = inThemeOf(p, after);
+    const theme = deckThemeOf(p, after)?.id;
+    const opts = { order, license, ...(lines ? { lines } : {}) };
+    const themed = songSlides(song, deck, { ...opts, look: 'deck' });
+    return {
+      song: songSlides(song, deck, { ...opts, look: 'song' }),
+      deck: theme ? themed.map((s) => ({ ...s, theme })) : themed,
+    };
+  }, [p, at, song, order, license, lines]);
+
+  const add = (look: SongLookKind) => {
+    let ids: string[] = [];
+    let full = false;
+    change((d) => {
+      const r = pasteSlides(d, at, made[look]);
+      ids = r.ids;
+      full = !!r.full;
+      return r.p;
+    });
+    if (full) toast('This section is full. Add the song to another one.', 'warn');
+    if (!ids.length) return;
+    selectSlide(ids[0]!);
+    onClose();
+  };
+  const bg = media(made.song[0]?.backgroundMediaId ?? '');
+  const moves = bg?.kind === 'video' || (!!bg?.generated && !!motion?.enabled && motion.moving);
+  const look = (kind: SongLookKind, title: string, what: string) => (
+    <button type="button" disabled={bad} onClick={() => add(kind)} data-song-look={kind}>
+      <b>{title}</b>
+      <span className="muted small moves">{what}</span>
+      {made[kind]
+        .filter((s) => !s.hidden)
+        .slice(0, 2)
+        .map((s) => (
+          <SlidePic key={s.id} slide={s} deck={p} />
+        ))}
+    </button>
+  );
+  return (
+    <div className="song-chosen">
+      {versions.length > 1 && (
+        <div>
+          <div className="small muted" style={{ marginBottom: 6 }}>
+            The library has {versions.length} versions. Marked lines are not in all of them.
+          </div>
+          <div className="song-versions">
+            {versions.map((v, i) => (
+              <button key={v.id} type="button" aria-pressed={v.id === song.id} onClick={() => onSong(v.id)}>
+                <b>{v.title}</b>
+                {texts[i]!.map((s, k) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the sections of one version, in order
+                  <span key={k}>
+                    <i>{s.label}</i>
+                    {s.lines.map((l, n) => {
+                      const t = `${l.text}\n`;
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one section, in order
+                      return l.only ? <mark key={n}>{t}</mark> : <span key={n}>{t}</span>;
+                    })}
+                  </span>
+                ))}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="song-options">
+        {song.arrangements.length > 0 && (
+          <label className="field">
+            <span>Arrangement</span>
+            <select
+              value={song.arrangements.findIndex((a) => songOrder(song, a.id) === order)}
+              onChange={(e) => setOrder(songOrder(song, song.arrangements[Number(e.target.value)]?.id))}
+            >
+              <option value={-1} disabled>
+                As typed
+              </option>
+              {song.arrangements.map((a, i) => (
+                <option key={a.id} value={i}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="field grow">
+          <span>Order</span>
+          <input value={order} spellCheck={false} onChange={(e) => setOrder(e.target.value)} />
+        </label>
+        <LinesSelect value={lines} own onChange={setLines} />
+      </div>
+      <span className={`small ${bad ? '' : 'muted'}`} role={bad ? 'alert' : undefined} data-song-left>
+        {unknown.length
+          ? `This song has no ${unknown.join(', ')}. It has ${sections.map((s) => s.code).join(', ')}.`
+          : !codes.length
+            ? `Write an order, like “${own}”.`
+            : left.length
+              ? `Not in this order: ${left.map((s) => s.label).join(', ')}. ${left.length > 1 ? 'They come' : 'It comes'} along hidden, one click away in the show.`
+              : ' '}
+      </span>
+      <b>Click a look to add the song</b>
+      <div className="song-looks">
+        {look(
+          'song',
+          'The song’s look',
+          bg ? `With its background${moves ? ', which moves' : ''}` : 'It has no background',
+        )}
+        {look('deck', 'This deck’s theme', 'The colours and font of the slides around it')}
+      </div>
+    </div>
+  );
+}
+
+function LinesSelect(props: {
+  value: number;
+  own?: boolean;
+  disabled?: boolean;
+  onChange: (n: number) => void;
+}) {
+  return (
+    <label className={props.own ? 'field' : 'small'}>
+      <span>Lines per slide</span>
+      <select
+        value={props.value}
+        disabled={props.disabled}
+        onChange={(e) => props.onChange(Number(e.target.value))}
+      >
+        {props.own && <option value={0}>As in the song</option>}
+        {[1, 2, 3, 4, 5, 6, 8].map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+        {props.value > 8 || props.value === 7 ? <option value={props.value}>{props.value}</option> : null}
+      </select>
+    </label>
+  );
+}
+
+/** Above a song's slide: the song's order, lines, look and background, and what an edit of a repeat changes. */
+export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Slide; readOnly: boolean }) {
+  const at = useMemo(() => songAt(p, slide.id), [p, slide.id]);
+  const edit = useEditor((s) => s.songEdit);
+  const library = useLibrary((s) => s.data.presentations.find((x) => x.id === slide.song?.of));
+  const current = at ? orderText(at.song) : '';
+  const [typed, setTyped] = useState(current);
+  const [wrong, setWrong] = useState('');
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    setTyped(current);
+    setWrong('');
+  }, [current]);
+  if (!at) return null;
+  const { song, part } = at;
+  const use = song.use;
+  const same = song.parts.filter((x) => x.code === part.code);
+  const was = part.slides[0]!.song.was;
+  const like = was ? song.parts.find((x) => x.code === was) : undefined;
+  const codes = [...new Set([...song.parts].sort((a, b) => a.n - b.n).map((x) => x.code))];
+
+  const order = () => {
+    if (typed === current) return setWrong('');
+    let unknown: string[] = [];
+    change((d) => {
+      const r = setSongOrder(d, use, typed);
+      unknown = r.unknown;
+      return r.p;
+    });
+    if (unknown.length)
+      return setWrong(`This song has no ${unknown.join(', ')}. It has ${codes.join(', ')}.`);
+    setWrong('');
+    const now = useEditor.getState().draft;
+    const then =
+      now &&
+      songAt(
+        now,
+        song.parts.flatMap((x) => x.slides.map((s) => s.id)).find((x) => getSlide(now, x)),
+      );
+    setTyped(then ? orderText(then.song) : current);
+    // The open slide may have gone with its repeat.
+    if (then && !getSlide(now, slide.id)) selectSlide(then.song.parts[0]!.slides[0]!.id);
+  };
+  const lines = (n: number) => {
+    let skipped = 0;
+    change((d) => {
+      const r = setSongLines(d, use, n);
+      skipped = r.skipped;
+      return r.p;
+    });
+    const now = useEditor.getState().draft;
+    if (now && !getSlide(now, slide.id)) {
+      const first = now.sections.flatMap((s) => s.slides).find((s) => s.song?.part === part.part);
+      if (first) selectSlide(first.id);
+    }
+    if (skipped)
+      toast(
+        `${skipped} ${skipped > 1 ? 'sections were' : 'section was'} left as ${skipped > 1 ? 'they are' : 'it is'}: the slides differ in more than their words.`,
+        'warn',
+      );
+  };
+  return (
+    <>
+      <div className="song-bar" data-song-bar>
+        <b className="small">{song.title}</b>
+        <label className="small order">
+          <span>Order</span>
+          <input
+            value={typed}
+            disabled={readOnly}
+            spellCheck={false}
+            aria-invalid={!!wrong}
+            title={`Sections: ${codes.join(', ')}`}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={order}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') order();
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setTyped(current);
+                setWrong('');
+              }
+            }}
+          />
+        </label>
+        <LinesSelect
+          value={linesOf(song.parts.flatMap((x) => x.slides))}
+          disabled={readOnly}
+          onChange={lines}
+        />
+        <Menu
+          label="Look"
+          disabled={readOnly}
+          items={[
+            {
+              label: library ? 'The song’s look' : 'The song’s look (no longer in the library)',
+              disabled: !library,
+              onSelect: () => library && change((d) => setSongLook(d, use, { kind: 'song', song: library })),
+            },
+            {
+              label: 'This deck’s theme',
+              onSelect: () => change((d) => setSongLook(d, use, { kind: 'deck' })),
+            },
+            { label: 'Background for the whole song…', onSelect: () => setPicking(true) },
+          ]}
+        />
+        {wrong && (
+          <span className="small" role="alert" style={{ flexBasis: '100%' }}>
+            {wrong}
+          </span>
+        )}
+      </div>
+      {edit && !edit.alone && edit.part === part.part && same.length > 1 ? (
+        <div className="song-note" role="status" data-song-note>
+          <span className="grow">{changingText(part.label, same.length)}</span>
+          <button type="button" className="small" disabled={readOnly} onClick={onlyThisOne}>
+            Only this one
+          </button>
+        </div>
+      ) : (
+        like && (
+          <div className="song-note" role="status" data-song-note>
+            <span className="grow">
+              {part.code} differs from the other “{like.label}”.
+            </span>
+            <button
+              type="button"
+              className="small"
+              disabled={readOnly}
+              onClick={() => matchAgain(use, part.part)}
+            >
+              Make it match again
+            </button>
+          </div>
+        )
+      )}
+      {picking && (
+        <MediaPickerDialog
+          title="Background for the whole song"
+          backgroundsFirst
+          kinds={['image', 'video']}
+          onClose={() => setPicking(false)}
+          onPick={(m) => {
+            setPicking(false);
+            change((d) => setSongBackground(d, use, m.id));
+          }}
+        />
+      )}
+    </>
+  );
+}

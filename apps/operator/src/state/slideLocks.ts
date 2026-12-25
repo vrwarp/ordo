@@ -199,9 +199,19 @@ export function enterDeck(deckId: string, h: { onLost?: () => Promise<unknown> |
   };
 }
 
-/** Who else holds a slide of the open deck. */
+/** The slides an edit of one changes along with it: a song's repeats (design/31 W14). The editor says which. */
+let alsoChanged: (slideId: string) => readonly string[] = () => [];
+export function setAlsoChanged(fn: typeof alsoChanged): void {
+  alsoChanged = fn;
+}
+
+/** Who else holds a slide of the open deck, or one that changes with it. */
 export function heldBy(slideId: string | undefined, s: State = useLocks.getState()): Other | undefined {
-  return slideId ? s.others.find((o) => o.slideId === slideId) : undefined;
+  if (!slideId || !s.others.some((o) => o.slideId)) return undefined;
+  const own = s.others.find((o) => o.slideId === slideId);
+  if (own) return own;
+  const also = alsoChanged(slideId);
+  return s.others.find((o) => o.slideId && also.includes(o.slideId));
 }
 
 /** An edit of a slide of deck `deckId` by this page: it takes the slide, unless someone has it. */

@@ -2212,7 +2212,11 @@ export function SlideCanvas(props: {
         props.onCanvasContextMenu(e);
       }}
     >
-      <div ref={stageContainerRef} style={{ position: 'relative', width: size.w, height: size.h }}>
+      <div
+        ref={stageContainerRef}
+        data-stage-box=""
+        style={{ position: 'relative', width: size.w, height: size.h }}
+      >
         <Stage
           width={size.w}
           height={size.h}

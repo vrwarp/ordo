@@ -10,7 +10,7 @@ Packages and apps involved:
 - `packages/client`: `decks` as a role host.
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
-no check in PowerPoint itself. Phases C, D and E are proposed. The journeys J1 to J23 are in
+no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Phases C and D are proposed. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -348,7 +348,7 @@ prevents loss, so a lock that fails never costs work.
 
 ### W14. Songs in a deck (J19 to J23)
 
-Proposed (owner, 2026-12-25). It takes back a part of W2: Decks still lists no songs, but a deck can take one in.
+Built (2026-12-25; §4.8). It takes back a part of W2: Decks still lists no songs, but a deck can take one in.
 
 - **A copy that knows it is a song.** Adding a song makes ordinary slides, each with a new optional `Slide.song`: which
   song it came from and at what revision, which adding of it, and its section. It is the way of
@@ -372,7 +372,6 @@ Proposed (owner, 2026-12-25). It takes back a part of W2: Decks still lists no s
     a section of its own with the next free code (`freeCode`): `v1 c v2 c b c` becomes `v1 c v2 c b c2`. The note then
     offers "Make it match again". Each is one undo step.
   - _Slide locks (W4)_: an edit needs the locks of all the repeats it changes, so nobody else edits one meanwhile.
-    To settle: what happens to the repeats when both versions of one are kept.
   - If the note is missed in use, asking first can replace it without a change to what is stored.
 - **Sections the arrangement leaves out** come along `hidden`, each near its place in the song's own order and not all at
   the end: Next after a jump goes to the next slide that is not hidden, and must stay in the song.
@@ -607,6 +606,30 @@ What an imported PowerPoint file brings along for new slides, as Google Slides s
 - **Checked** in a browser with four real decks (4 to 8 themes), and by `e2e/decks-files.spec.ts` with a deck made in code.
 - **Not done**: decks imported before this need a new import; a layout's date and footer; dark drawings (a picture or an outline) stay dark
   on a slide whose background a theme turns dark; fonts only a layout uses are not in the missing-fonts list.
+
+### 4.8 W14, songs in a deck, as built (2026-12-25)
+
+[ADR 0024](../adr/0024-songs-copied-into-decks.md). What differs from the plan in §3, and what is left:
+
+- **What is stored**: `Slide.song` (`SongSlide`, `packages/domain/src/schemas.ts`): the song and its revision, which adding
+  (`use`), which singing (`part`), the section's `code`, `label` and place in the song, and a `key` that a slide shares with
+  its repeats. What a song is in the deck is always read from its slides (`views/editor/ops/deckSongs.ts`, pure).
+- **Adding**: "Song" in the toolbar and in Insert (`views/editor/DeckSongs.tsx`, `lib/songVersions.ts`). Versions are the songs
+  with the same title, brackets left out, or the same CCLI number; lines not in all of them are marked.
+- **Changing**: a bar above a song's slide has its order, lines per slide, look and background. The look "of the song" is
+  taken from the library again; words changed in the deck stay.
+- **Repeats**: `followSongs` runs in the editor's `change`, beside `followLayouts`. Notes and whether a slide is hidden are each
+  singing's own. A repeat deleted whole, a chorus pasted once more and a slide added to one are told apart by their keys.
+- **Locks**: the hub still gives one lock to a page. A page takes a held slide's repeats as held too (`heldBy`), so two people
+  starting on two repeats within the same two seconds can still clash; both versions are then kept, as for any slide.
+- **Both versions of a repeat**: the version kept beside a slide is no part of the song, and no edit reaches it.
+- **A hidden section** stands after the part before it in the song, never last, so Next from it stays in the song.
+- **Backgrounds**: `expandCues` clears the song's background on slides after it that have none. A show's window gets the
+  venue's motion setting in its address (`moving=1`), unless this computer chose "Still backgrounds" in the Present dialog.
+- **Hide words**: the key `W`, on either window, and a button. On a slide in the deck's theme the theme's background goes with
+  the words, and the screen is black. Left open.
+- **Left**: number keys for sections; the trial at a youth night (the gate); a generated background seen moving in a show on a
+  real graphics card, and three songs on the church's laptop; the Decks PIN (W8) reading songs.
 
 ## 5. What changes for Booth
 
