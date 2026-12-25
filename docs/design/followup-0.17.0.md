@@ -1,11 +1,12 @@
-# Follow-up 0.19.0: fixed backgrounds, object locks, Select one, release close
+# Follow-up 0.23.0: fixed backgrounds, object locks, Select one, release close
 
-Branch `claude/followup-0-17-0`, made at main `2465df57` (PR #76 merged). One pull request, titled as the 0.19.0
+Branch `claude/followup-0-17-0`, made at main `2465df57` (PR #76 merged). One pull request, titled as the 0.23.0
 release, with the `APP_VERSION` bump as its last commit. It was planned as 0.17.0; main shipped 0.17.0 (Decks, #78) and
-0.18.0 (generated backgrounds, #79) meanwhile, both merged into the branch, so it ships as 0.19.0 (owner 2026-12-25) and
-its record is the new ADR 0028 (item 5). Where a passage below says 0.16.1 for the switch-off behaviour or the
-rollback, read the previous release (main's 0.18.0, which strips `lock` on a re-save as 0.16.1 does). Scope as the owner approved it (2026-12-24 answers): items 1
-to 6 below. Every item that changes behaviour has its own compile-time switch, read as an injected default and tested
+0.18.0 (generated backgrounds, #79), then 0.18.1 (#85), 0.19.0 to 0.21.0 (songs in a deck, Bible verses in boxes,
+accounts; #91 to #98), 0.21.1 (#99) and 0.22.0 (teams, #100, #101) meanwhile, all merged into the branch, so it ships
+as 0.23.0, the next minor after main's (owner 2026-12-25), and its record is the new ADR 0028 (item 5). Where a passage
+below says 0.16.1 for the switch-off behaviour or the rollback, read the previous release (main's 0.22.0, which strips
+`lock` on a re-save as 0.16.1 does). Scope as the owner approved it (2026-12-24 answers): items 1 to 6 below. Every item that changes behaviour has its own compile-time switch, read as an injected default and tested
 both ways (a test never edits one). With every new switch off the editor behaves as 0.16.1. Tests are never skipped
 or loosened. A test that asserts the old behaviour on the default build changes only where the owner asked for the
 new behaviour, and its old case is then kept as a switch-off test.
@@ -59,7 +60,7 @@ the repository's own.
 
 - "Imported backgrounds arrive locked" is therefore the default for `origin.role 'bg'`. No importer writes `lock`. So
   the pptx emit (`emit.ts` l.719), `backgroundOnWhite`, `unplace` and the Pro7 `backdrop()` are untouched, import
-  digests do not move, and decks imported before 0.19.0 are covered too. `'none'` exists only so that an unlocked
+  digests do not move, and decks imported before 0.23.0 are covered too. `'none'` exists only so that an unlocked
   background stays unlocked after a save. Unlock of an object that is not a background deletes the field instead of
   writing `'none'`.
 
@@ -95,14 +96,14 @@ the repository's own.
   - (b) a row without it parses unchanged;
   - (c) `lock: 'yes'`, `lock: 3` and `lock: null` are dropped and the object is kept;
   - (d) the 0.16.1 schema strips `lock` and keeps the object;
-  - (e) the 0.19.0 output round-trips through parse.
+  - (e) the 0.23.0 output round-trips through parse.
 
 ### Digests
 
 - **Protocol** (`packages/protocol/src/version.test.ts` RECORDED): `schemas.ts` is a SHARED source. The schema commit
   re-records the digest at the unchanged version `0.16.1`. It follows the precedent of the #73 and #74 merge entries:
-  a comment line says what changed and that "the bump to 0.19.0, the last commit of this pull request, covers it".
-  The bump commit then records `{ version: '0.19.0', digest }`. Every commit stays green.
+  a comment line says what changed and that "the bump to 0.23.0, the last commit of this pull request, covers it".
+  The bump commit then records `{ version: '0.23.0', digest }`. Every commit stays green.
 - **Renderer** (`packages/renderer/src/prerender-version.test.ts` RECORDED): `units.ts`, `sprite.ts` and
   `text/pictures.ts` are digested. Record the digest at the same `PRERENDER_VERSION` 2 with a comment of the form
   "same pixels, PRERENDER_VERSION unchanged: `lock` is never drawn". Do not edit `content.ts` or `clamp.ts`
@@ -113,7 +114,7 @@ the repository's own.
 ### Rollback to 0.16.1
 
 - 0.16.1 strips `lock` when it saves. User locks are lost.
-- Backgrounds read as 0.16.1 always did. A background unlocked in 0.19.0 (`'none'`) is locked again once 0.19.0 opens
+- Backgrounds read as 0.16.1 always did. A background unlocked in 0.23.0 (`'none'`) is locked again once 0.23.0 opens
   that save.
 - No data is lost otherwise. Say so in the ADR's Known limits.
 
@@ -367,6 +368,10 @@ Copy formatting and starting the painter read the object and stay enabled.
 - **`layoutLock.test.ts`, `fileLayouts.test.ts`.** A layout applied and a layout edit carried over skip the locked
   objects (Ordo's layouts and those of a file); a Lock picture place takes no picture and a Lock position only one keeps
   its lock; the Theme dialog passes `'deck'`; off: main's results.
+- **`songLock.test.ts`** (main's songs in a deck, #91). A lock goes to every singing of a section; in a song pasted
+  into a deck one chorus typed reaches the other with no refusal (`songFollowGuard`), a locked lyric is refused in
+  either; "Only this one" and "Make it match again" pass as whole-slide writes, and the Song bar passes `'slide'`
+  (order, lines), `'deck'` (look) and `'background'`; off: nothing is read.
 - **`clipboard.test.ts`, `clipboardSafety.test.ts`, `slideOps.test.ts`.**
   - Slide copy keeps `lock` through Duplicate slide, the in-app paste and `pastedSlide`.
   - Object paste and duplicate drop it.
@@ -433,12 +438,12 @@ options={selected.map((o) => ({ value: o.id, label: objectLabel(o) }))} onChange
 
 **Record** the counts, durations and log paths in the ADR's evidence section. Do not record private names.
 
-## Item 5: The release record (0.19.0) and the bump
+## Item 5: The release record (0.23.0) and the bump
 
-**Record.** (Owner 2026-12-25: ships as 0.19.0. ADR 0020 keeps its name and its 0.16.0 wording; main owns ADRs 0021 to
+**Record.** (Owner 2026-12-25: ships as the next minor after main's, now 0.23.0. ADR 0020 keeps its name and its 0.16.0 wording; main owns ADRs 0021 to
 0027.)
 
-- A new ADR, `docs/adr/0028-release-0.19.0.md`, at the next free number (0024 to 0027 went to main's songs and accounts), and its row in `docs/adr/README.md`. It records:
+- A new ADR, `docs/adr/0028-release-0.23.0.md`, at the next free number (0024 to 0027 went to main's songs and accounts), and its row in `docs/adr/README.md`. It records:
   - that the roadmap work of ADR 0020 shipped in 0.17.0 (PR #76 with Decks, #78), and that this release adds
     fixed imported backgrounds, object locks and Select one, with the owner's decisions;
   - the switch rows for `BG_FIXED_ON`, `OBJECT_LOCK_ON` and `MULTI_SELECT_ONE_ON`;
@@ -456,9 +461,9 @@ options={selected.map((o) => ({ value: o.id, label: objectLabel(o) }))} onChange
 
 **Last commit.**
 
-- `APP_VERSION = '0.19.0'` (`packages/protocol/src/index.ts` l.7), the next minor after main's (check main just before;
+- `APP_VERSION = '0.23.0'` (`packages/protocol/src/index.ts` l.7), the next minor after main's (check main just before;
   if it moved, merge it first and take the next minor after its version).
-- `RECORDED = { version: '0.19.0', digest }` in `packages/protocol/src/version.test.ts`, with its comment entry.
+- `RECORDED = { version: '0.23.0', digest }` in `packages/protocol/src/version.test.ts`, with its comment entry.
 - Nothing else in that commit.
 
 ## Item 6: Review findings after the PR #76 merge
@@ -474,7 +479,7 @@ options={selected.map((o) => ({ value: o.id, label: objectLabel(o) }))} onChange
 
 ## Commit order
 
-1. `docs: follow-up 0.17.0 spec` (this file; renamed in its wording to 0.19.0 at step 12).
+1. `docs: follow-up 0.17.0 spec` (this file; renamed in its wording to 0.23.0 at step 12).
 2. Item 6 findings, each as its own commit, whenever they land (any point before step 11).
 3. Item 3: `multiPanel` tests first (failing), then `MULTI_SELECT_ONE_ON` and the Select.
 4. Data: the `lock` field, `schemas.prev16` and `compat17` rows, the not-drawn sets, `plainBackground`, the
@@ -490,8 +495,8 @@ options={selected.map((o) => ({ value: o.id, label: objectLabel(o) }))} onChange
 9. Item 2, copies: slide copy keeps the lock, object copy drops it; clipboard tests.
 10. e2e: `e2e/editor-lock.spec.ts`, the `editor-options` and `ipad/group` cases.
 11. Item 4: E5 × 20 and the full e2e run (no code). The evidence goes into the ADR in step 12.
-12. Item 5: ADR 0028 with the switch rows and the evidence, this spec's 0.19.0 wording; `bundle-report --check`.
-13. `APP_VERSION 0.19.0`: the bump and protocol RECORDED, last.
+12. Item 5: ADR 0028 with the switch rows and the evidence, this spec's 0.23.0 wording; `bundle-report --check`.
+13. `APP_VERSION 0.23.0`: the bump and protocol RECORDED, last.
 
 Steps 3 and 4-10 are independent and can run in parallel worktrees. Merge them in this order. Every commit passes
 typecheck, biome and the unit suites it touches.
