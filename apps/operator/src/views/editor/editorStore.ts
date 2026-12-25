@@ -121,7 +121,6 @@ export type EditorState = {
   songEdit?: SongEdit;
 };
 
-/** A hover preview: object `id` on slide `slideId` drawn as `object` (canvasContent.ts). */
 export type SongEdit = {
   use: string;
   part: string;
@@ -131,6 +130,7 @@ export type SongEdit = {
   alone?: true;
 };
 
+/** A hover preview: object `id` on slide `slideId` drawn as `object` (canvasContent.ts). */
 export interface PreviewOverride {
   readonly slideId: string;
   readonly id: string;
@@ -577,12 +577,12 @@ function changedSlides(prev: Presentation, next: Presentation): string[] {
   return out;
 }
 
-/** Slide locks: an edit of the open slide takes it; one of a slide someone else holds is refused. */
 setAlsoChanged((id) => {
   const { draft } = useEditor.getState();
   return draft ? repeatSlides(draft, id) : [];
 });
 
+/** Slide locks: an edit of the open slide takes it; one of a slide someone else holds is refused. */
 function locksAllow(
   prev: Presentation,
   next: Presentation,
@@ -643,10 +643,11 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
 
 /** "Only this one": the repeats get back what they had before this edit, and this one is a section of its own. */
 export function onlyThisOne(): void {
-  const e = useEditor.getState().songEdit;
+  const { songEdit: e, draft: was } = useEditor.getState();
   if (!e || e.alone) return;
   change((p) => makeDifferent(p, e.before, e.use, e.part));
-  useEditor.setState({ songEdit: { ...e, alone: true } });
+  // Refused when someone else has one of them.
+  if (useEditor.getState().draft !== was) useEditor.setState({ songEdit: { ...e, alone: true } });
 }
 
 /** "Make it match again": the open slide's part shows what its section shows elsewhere. */
