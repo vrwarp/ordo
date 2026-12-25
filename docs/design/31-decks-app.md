@@ -405,6 +405,11 @@ What differs from §3, and why:
 
 - **W1.** `src/decks/` is kept apart by a source test (`apps/operator/test/decks-entry.test.ts`: Decks does not load the
   live view, Settings or Setup, and nothing outside imports Decks), not by a `DECKS_FORBIDDEN` bundle list.
+- **W2.** On a hub with accounts Decks also lists a person's own songs while Booth does not have them, which are otherwise in no list at all.
+- **W4, a deck that was left.** Unsaved work is saved from every page of Decks, not only from the deck's own (`decks/unsavedDecks.ts`): whoever
+  goes home right after the last word loses nothing. Its card says "Not saved yet" until then, and with the hub away a line on
+  every page says that changes are kept on this computer (`decks/HubAway.tsx`). What cannot be saved by itself, because the deck is
+  gone or may only be viewed now, is offered as a copy.
 - **W4, saves.** No route that saves one slide. A save sends the deck as before; one that meets another merges by slide
   and box (`merge.ts`) and, where both changed the same slide, keeps both versions (`ops/keepBoth.ts`). Automatic saves of
   one person within ten minutes fold into one revision on the hub (`?auto=1`).

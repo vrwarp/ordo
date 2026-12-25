@@ -231,17 +231,17 @@ The Share window and the People page say so.
 New tables beside today's, from migration 20 on. Owners and shares are not written into a deck's own data, which goes
 to everyone who may view it and which older builds check.
 
-| Table                   | Holds                                                                     |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `users`                 | Name, address shown, Decks, Booth, admin, active or suspended             |
-| `identities`            | Google's `sub` and address, and the person it belongs to                  |
-| `invitations`           | Address or hash, the access and teams it carries, expiry, who used it     |
-| `user_sessions`         | Hash, person, device name, sign-in and end dates, cap                     |
-| `teams`, `team_members` | Name; who is in it                                                        |
-| `owners`                | Deck, folder or media item, and its owner (none: the church)              |
-| `shares`                | Deck, folder or media item; person, team, Booth or everyone; view or edit |
-| `booth_computers`       | Name, hash, who set it up, last seen, retired                             |
-| `access_log`            | Sign-ins, refusals, PIN unlocks, changes to people, teams and shares      |
+| Table                   | Holds                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                 | Name, address shown, Decks, Booth, admin, active or suspended                                                                                                 |
+| `identities`            | Google's `sub` and address, and the person it belongs to                                                                                                      |
+| `invitations`           | Address or hash, the access and teams it carries, expiry, who used it                                                                                         |
+| `user_sessions`         | Hash, person, device name, sign-in and end dates, cap                                                                                                         |
+| `teams`, `team_members` | Name; who is in it                                                                                                                                            |
+| `owners`                | Deck, folder or media item, and its owner (none: the church)                                                                                                  |
+| `shares`                | Deck, folder or media item; person, team, Booth or everyone; view or edit                                                                                     |
+| `booth_computers`       | Name, hash, who set it up, last seen, retired                                                                                                                 |
+| `access_log`            | Sign-ins (the first one apart), refusals, PIN unlocks, Google accounts added and removed, links to a deck made and ended, changes to people, teams and shares |
 
 People's sessions have a table of their own for the reason `capped_sessions` has one: an older build does not find them
 and asks for a sign-in.
@@ -375,7 +375,7 @@ Decided while building:
 
 - **Go live leaves out a deleted deck too** on a hub with accounts, not only one that is not shared: an owner who deletes their own deck
   must not stop Sunday's service. The banner says "Not shared with Booth, so left out of this service" or "No longer in the library, so
-  left out of this service" (`LEFT_OUT_REASON`, `packages/domain/src/goLive.ts`), and names the place in the playlist, never a title.
+  left out of this service" (`LEFT_OUT_REASON`, `packages/domain/src/goLive.ts`), and says after which item it was, never its own title.
 - **What Booth has always stays reachable.** The church's things keep a share with Booth or with everyone. Giving a deck to the church
   shares it with Booth, and whoever gives a deck away can still edit it until the new owner ends that.
 - **What counts is the moment Go live is pressed**, whichever copy the service starts from: the library's, the one prepared a minute

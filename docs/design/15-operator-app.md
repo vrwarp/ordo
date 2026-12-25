@@ -333,6 +333,11 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   the start-up wait and what the core restored), and looks again just before the dialog opens: decided on the empty
   state a reloaded page starts with, it covered the live view in the middle of a service and kept Right and Escape
   to itself until it was answered.
+- **Whose draft it is.** Two tabs may hold unsaved work on one deck, and a reloaded page opens the deck again before anybody has answered for the
+  draft of the page before it. So the journal knows which page load wrote an entry (`owners`): a page writes and removes only its own,
+  and moves another's aside to `<key>#<page>` before it takes the plain key. `Restore` takes them oldest first. A deck that somebody has typed in again since gets both, box by box; where they meet, Decks keeps
+  both versions of the slide, and Booth leaves the older draft in the journal for the next start. A draft of a deck this person may no longer
+  change comes back as a copy. With accounts each person has a journal of their own, `ordo-drafts:<person>` ([design/32](32-accounts-and-access.md) §13 says how long it waits).
 
 ## Editor
 

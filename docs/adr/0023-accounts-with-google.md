@@ -17,13 +17,13 @@ not keep passwords. The hub must still run a service without the internet.
 2. **Google says who somebody is, and the hub says what they may open.** Google is asked at sign-in only. The person, the
    access, the teams and the sessions are in the hub's database, so a service and everyone signed in go on without Google.
 3. **A person is known by Google's `sub`**, not by the address, which can change hands. One person may have more than one Google
-   account.
+   account. Others see the address of the first; an admin sees them all and can take one away, which ends that person's sessions.
 4. **Nobody signs themselves up.** An admin invites by address, by link (14 days) or by QR code (10 minutes). A link or code
    works once, for whoever opens it, who first sees which account joins. `ORDO_ADMIN_EMAILS` names the first admins.
 5. **What a person may open**: Decks (yes or no), Booth (none, prepare, run), and admin, which always has Decks. Prepare and run
    are the edit and operate roles that the routes check already. The last admin cannot be removed.
 6. **Sessions of people are in a table of their own.** With "Keep me signed in" 90 days from the sign-in, not renewed by use;
-   without it 12 hours, and then nothing of the library stays on the computer. An older build does not find them and asks for a
+   without it 12 hours, and then nothing of the library stays on the computer (while that computer runs a service, it keeps what it needs). An older build does not find them and asks for a
    sign-in.
 7. **A way in that needs no Google**: `node main.js signin <address>`, run in a shell on the hub's own computer, prints a link that
    signs one person in, once, within ten minutes. It cannot be asked for over the network.
