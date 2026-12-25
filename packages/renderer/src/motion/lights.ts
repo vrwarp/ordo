@@ -8,6 +8,10 @@ export type LightOption = {
   /** It uses library/shared.ts. */
   lib?: true;
   helpers?: string;
+  /** Look 2: how slowly it moves, for a light whose bright parts would change fast: more is slower (engine.ts `PACE`). */
+  pace?: number;
+  /** Look 2: how much of a core its brightest parts are given, 1 if not told (program.ts `SHINE`): none in the air of a room. */
+  core?: number;
   glsl: string;
 };
 
@@ -28,6 +32,7 @@ export const LIGHTS: Record<string, LightOption> = {
   },
   // Far glow
   corner: {
+    core: 0,
     sun: (x, a) => [x * 0.95, 0.35 + 0.2 * a, 0],
     glsl: `
   s = e*exp(-r*2.4)*.28*L;
@@ -38,7 +43,7 @@ export const LIGHTS: Record<string, LightOption> = {
     sun: (x, a) => [(x < 0 ? -1 : 1) * (0.44 - 0.1 * a) * Math.min(1, Math.abs(x) * 4), 0.25, 0],
     glsl: `
   float x = uSun.x+.03*sin(TAU*P3+p.y*2.2), w = .062+.05*uLev+.035*p.y;
-  vec3 n = vn(vec2((p.x-x)*6., p.y*1.5), P4, 7), m = vn(vec2((p.x-x)*15., p.y*2.6)+n.xy*2.4, P5, 9);
+  vec3 n = vn(vec2((p.x-x)*6., p.y*1.5), P4, sl(7)), m = vn(vec2((p.x-x)*15., p.y*2.6)+n.xy*2.4, P5, sl(9));
   float q = (p.x-x+(n.x-.5)*.16)/w,
     co = exp(-q*q*1.1),
     wi = exp(-abs(q)*.55),
@@ -48,9 +53,12 @@ export const LIGHTS: Record<string, LightOption> = {
   },
   // Light behind
   behind: {
+    core: 0.5,
     sun: (x, a) => [x * 0.5, 0.4 + 0.06 * a, 0],
     glsl: `
   float ry = rays(d, 2.6);
+  // Look 2: a glow in the middle, and rays only further out.
+  if (uLook == 2) ry = mix(.38, ry, sm(.12, .40, r));
   s = (c*exp(-r*r*9.)*.26+e*exp(-r*1.9)*(.18+.95*ry)*.58+b*exp(-r*1.1)*.25)*(.45+.6*uLev);
 `,
   },
@@ -130,7 +138,7 @@ export const LIGHTS: Record<string, LightOption> = {
     vec3 w = vn(vec2(p.x*1.2+K*5.3, K*3.), P3, 5);
     float y0 = -.24+.15*K+.34*(w.x-.5)+.05*sin(p.x*3.+TAU*P5+K);
     float u = p.y-y0;
-    float q = vn(vec2(p.x*8.+w.y*5., K*9.+u*.8), P4, 11).x*.65+vn(vec2(p.x*22.+w.z*6., K*4.), P6, 13).y
+    float q = vn(vec2(p.x*8.+w.y*5., K*9.+u*.8), P4, sl(11)).x*.65+vn(vec2(p.x*22.+w.z*6., K*4.), P6, sl(13)).y
         *.35;
     s += mix(e, b*1.7, sm(0., .45, u))*exp(-max(u, 0.)*(4.6-1.6*uLev))*sm(-.045, .03, u)*pow(q, 2.2)*1.5*L
         *(k == 1 ? 1. : .6);
@@ -143,7 +151,7 @@ export const LIGHTS: Record<string, LightOption> = {
     sun: (x, _a) => [x * 0.9, 0.62, 0],
     glsl: `
   vec2 q = rot(.42*uSun.x)*p;
-  float n = vn(vec2(q.x*4.6, 1.), P3, 7).x*.6+vn(vec2(q.x*12., 4.), P4, 9).y*.4;
+  float n = vn(vec2(q.x*4.6, 1.), P3, sl(7)).x*.6+vn(vec2(q.x*12., 4.), P4, sl(9)).y*.4;
   s = (mix(e, c, .35)*pow(n, 4.2)*1.8*sm(-.75, .6, p.y)+b*sm(-.4, .7, p.y)*.20)*L;
 `,
   },
@@ -225,28 +233,33 @@ export const LIGHTS: Record<string, LightOption> = {
   },
   // Light on the sea floor
   seabed: {
+    core: 0.4,
+    pace: 2.1,
     sun: (x) => [x * 0.6, 0.5, 0],
     glsl: `
-  vec3 w = vn(p*1.6, P3, 7);
-  float a = pow(ridge(p*3.+w.xy*1.6, P4, 17), 5.), q = pow(ridge(p*4.6+w.yz*1.8+7., P5, 19), 6.);
+  vec3 w = vn(p*1.6, P3, sl(7));
+  float a = pow(ridge(p*3.+w.xy*1.6, P4, sl(17)), 5.), q = pow(ridge(p*4.6+w.yz*1.8+7., P5, sl(19)), 6.);
   s = (mix(e, c, .4)*(a+q)*.40+b*.09)*sm(-.95, .7, p.y+.25*w.x)*L;
 `,
   },
   // Under the surface
   surface: {
+    pace: 1.4,
     sun: (x) => [x * 0.5, 0.45, 0],
     glsl: `
   float z = .42/(.70-p.y);
   vec2 q = vec2(d.x*z*2.4, z*4.4);
-  vec3 w = vn(q*.8, P3, 9);
-  float a = pow(ridge(q+w.xy*1.3, P4, 19), 4.);
-  float sh = vn(vec2(p.x*5.+uSun.x*p.y*3., 1.), P5, 9).x;
+  vec3 w = vn(q*.8, P3, sl(9));
+  float a = pow(ridge(q+w.xy*1.3, P4, sl(19)), 4.);
+  float sh = vn(vec2(p.x*5.+uSun.x*p.y*3., 1.), P5, sl(9)).x;
   s = (c*a*sm(-.15, .5, p.y)*.48+e*pow(sh, 3.)*.9*sm(-.7, .55, p.y)*exp(-abs(d.x)*1.2)
       +b*sm(-.4, .75, p.y)*.20)*L;
 `,
   },
   // Flames rising
   flames: {
+    core: 0.6,
+    pace: 3,
     sun: (x) => [x * 0.4, -0.45, 0],
     glsl: `
   float h = (p.y+.54)/(.40+.46*uLev);
@@ -360,6 +373,7 @@ vec3 bc(float t, float K) {
   },
   // Nebula
   nebula: {
+    pace: 1.1,
     sun: (x) => [x * 0.6, 0.2, 0],
     glsl: `
   vec3 w = vn(p*1.3, P3, 5);
@@ -370,6 +384,7 @@ vec3 bc(float t, float K) {
   },
   // Colour leaks at the edges
   leaks: {
+    core: 0.4,
     sun: (x) => [x, 0.2, 0],
     glsl: `
   float n = vn(vec2(p.y*1.4, 1.), P4, 7).x;
@@ -380,6 +395,8 @@ vec3 bc(float t, float K) {
   },
   // Molten seams
   seams: {
+    core: 0.4,
+    pace: 2.6,
     sun: (x) => [x * 0.5, -0.1, 0],
     glsl: `
   vec3 w = vn(p*1.5, P3, 7);
@@ -392,9 +409,11 @@ vec3 bc(float t, float K) {
   river: {
     sun: (x) => [x * 0.5, 0.16, 0],
     glsl: `
-  float hz = .17, z = .42/max(hz-p.y, .012);
+  // Look 2: the water ends where the light stands.
+  float hz = uLook == 2 ? uSun.y+.01 : .17, z = .42/max(hz-p.y, .012);
   float x = (p.x-uSun.x*.6)*z-.95*sin(z*.75+.6)-.5*sin(z*.33);
-  float gl = vn(vec2(x*2.6, z*7.-0.), P4, 29).x;
+  // Look 2: it flows towards us.
+  float gl = uLook == 2 ? vr(vec2(x*2.6, -z*7.), P4, 37).x : vn(vec2(x*2.6, z*7.-0.), P4, 29).x;
   float be = step(p.y, hz)*exp(-x*x*2.1)*(.35+1.1*pow(gl, 2.))*exp(-z*.07);
   s = (mix(e, c, .45)*be*.75+c*exp(-length((p-vec2(uSun.x*.6, hz))*vec2(1., 2.4))*7.)*.7
       +e*exp(-abs(p.y-hz)*9.)*.24)*L;
@@ -412,6 +431,7 @@ vec3 bc(float t, float K) {
   },
   // A slow breath
   breath: {
+    core: 0,
     sun: (x, a) => [x * 0.55, 0.06 * a, 0],
     glsl: `
   float R = .27+.055*S(P3*6.)+.10*uLev;
@@ -426,20 +446,32 @@ vec3 bc(float t, float K) {
   vec3 w = vn(p*vec2(1.3, 2.4)+3., P3, 5)-.5;
   float cl = vn(vec2(p.x*1.7, p.y*6.5)+w.xy*1.6, P2, 5).x*.62+vn(vec2(p.x*4.6, p.y*15.)+w.yz*2., P5, 7).y
       *.38,
-    ve = .30+1.15*sm(.25, .75, cl);
+    ve = uLook == 2 ? .60+.65*sm(.25, .75, cl) : .30+1.15*sm(.25, .75, cl);
   float R = length(d+w.xy*.006), mo = exp(-R*R*620.);
-  vec3 sk = c*mo*.34*ve+c*exp(-r*11.)*.20*ve+e*exp(-r*3.4)*.25*(.35+.75*ve)+b*exp(-r*1.3)*.13*ve;
+  vec3 sk = c*mo*.34*(uLook == 2 ? .85+.15*ve : ve)+c*exp(-r*11.)*.20*ve+e*exp(-r*3.4)*.25*(.35+.75*ve)
+      +b*exp(-r*1.3)*.13*ve;
   float t = 1./(Y+.045), fa = sm(.004, .075, Y);
   vec2 u = vec2(p.x*t, t);
-  float sw = vn(vec2(u.x*.9, u.y*1.1), P3, 17).x*.6+vn(vec2(u.x*2.1+3., u.y*2.7), P4, 31).y*.4;
+  float sw, am;
+  // Look 2: the swell comes towards us, and only a little of it is in the glitter. The moon is steady, so its path is.
+  if (uLook == 2) {
+    sw = vr(vec2(u.x*.9, -u.y*1.1), P3, 13).x*.6+vr(vec2(u.x*2.1+3., -u.y*2.7), P4, 31).y*.4;
+    am = .78+.25*sw;
+  } else {
+    sw = vn(vec2(u.x*.9, u.y*1.1), P3, 17).x*.6+vn(vec2(u.x*2.1+3., u.y*2.7), P4, 31).y*.4;
+    am = .25+1.3*sw*sw*2.;
+  }
   float g1 = pow(ridge(vec2(u.x*3.4, u.y*4.2)+sw*1.4, P4, 47), 9.),
     g2 = pow(ridge(vec2(u.x*8., u.y*8.6)+sw*2., P5, 71), 9.),
     g3 = pow(vn(vec2(u.x*21., u.y*17.), P6, 113).x, 5.);
-  float gl = mix(.16, g1*.40+g2*.75+g3*1.5, fa)*(.25+1.3*sw*sw*2.),
-    wi = .050+.40*Y,
+  float gl = g1*(uLook == 2 ? .25 : .40)+g2*.75+g3*1.5;
+  // Look 2: a long path of even glints, none of them so bright that it would shine like a lamp of its own.
+  if (uLook == 2) gl = 1.6*gl/(1.+.75*gl);
+  gl = mix(.16, gl, fa)*am;
+  float wi = .050+.40*Y,
     pa = exp(-d.x*d.x/(wi*wi))+.10*exp(-abs(d.x)*1.6);
   vec3 se = (mix(e, c, .75)*gl*pa*.62+b*(.05+.16*sw*sw)*exp(-abs(d.x)*.9))*mix(.55, 1., fa)*(1.
-      -.88*sm(.10, .38, Y+.10*(sw-.5)));
+      -(uLook == 2 ? .55*sm(.14, .42, Y) : .88*sm(.10, .38, Y+.10*(sw-.5))));
   float ms = exp(-abs(y+.004)*(y > 0. ? 24. : 13.))*(.55+.9*vn(vec2(p.x*2.2, y*9.), P5, 7).z);
   s = (mix(sk, se, sm(-.012, .014, y))*(1.-.55*ms)+e*ms*.17*(.35+exp(-abs(d.x)*1.9)))*L;
 `,

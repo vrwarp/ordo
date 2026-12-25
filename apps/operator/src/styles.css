@@ -2596,6 +2596,13 @@ button.ed-saved-pill {
   text-shadow: 0 0.05em 0.25em #000a;
   pointer-events: none;
 }
+/* Two lines at the top or the bottom of the default lyric box. */
+.mixer-words.top {
+  bottom: 52%;
+}
+.mixer-words.bottom {
+  top: 52%;
+}
 .mixer-layers {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
