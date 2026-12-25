@@ -208,8 +208,11 @@ import { APP_VERSION } from './index.ts';
 // Re-recorded at 0.21.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
 // they do not use. The same enum: nothing is computed or sent differently.
 // Again at 0.21.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
+// 0.22.0: whoever has Decks makes teams, and their managers look after them (design/34 §4.3; docs/prd/12). None of the shared
+// sources changed, so the digest is 0.21.0's; the minor version says that Decks and the hub do something new, and a page of
+// 0.21.0 reloads to have it.
 const RECORDED = {
-  version: '0.21.0',
+  version: '0.22.0',
   digest: '40d2c0dd483e41f77e84c0bf2a81d5c3a1e73d41e6f5cf0ad9bd0b74d8d42fb5',
 };
 
