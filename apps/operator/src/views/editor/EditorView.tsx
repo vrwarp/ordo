@@ -1,4 +1,11 @@
-import { dressing, SVG_HEAD_BYTES, slideNumber, type SlideObject } from '@ordo/domain';
+import {
+  type Box,
+  dressing,
+  isPictureFrame,
+  SVG_HEAD_BYTES,
+  slideNumber,
+  type SlideObject,
+} from '@ordo/domain';
 import {
   lazy,
   type MouseEvent,
@@ -23,7 +30,7 @@ import { DecksHeader } from './DecksHeader.tsx';
 import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
-import { DeckLookDialog, LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
+import { LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
 import { useDeckLocks, useDeckSaving } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { useLive } from '../../state/live.ts';
@@ -59,6 +66,7 @@ import {
   pasteTableFromClipboard,
   readSystemClipboard,
   replaceBackgroundWith,
+  fillPictureFrame,
   replacePictureWith,
   reorderSelection,
   tryPasteObjectsFromClipboard,
@@ -135,6 +143,8 @@ import { SlidesPanel } from './SlidesPanel.tsx';
 import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
 import { deckKey } from './deckKeys.ts';
 import { deckTheme } from './deckTheme.ts';
+import { themeColors } from './ops/deckLook.ts';
+import { ThemeDialog } from './ThemeDialog.tsx';
 import type { DeckTool } from './DecksHeader.tsx';
 import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
 import { openLayout } from './ops/layouts.ts';
@@ -425,8 +435,11 @@ export function EditorView({
     () => ({
       presentation: ed.draft,
       theme: ed.draft?.themeId ? themes.find((t) => t.id === ed.draft?.themeId) : undefined,
+      ...(app.decks && ed.draft
+        ? { colors: () => themeColors(ed.draft!, getSlide(ed.draft!, ed.slideId)) }
+        : {}),
     }),
-    [ed.draft, themes],
+    [ed.draft, ed.slideId, themes, app.decks],
   );
 
   // The whole page goes full screen, not the editor's element: a browser draws only what is inside the full-screen
@@ -729,7 +742,7 @@ export function EditorView({
           const declared = await svgDeclared(m, () => named.slice(0, SVG_HEAD_BYTES).text());
           const imgObj = newImage(m.id, insertBox(m, declared));
           if (readOnlyNow.current) return;
-          addToSlide(targetSlideId, imgObj);
+          if (!fillPictureFrame(targetSlideId, m)) addToSlide(targetSlideId, imgObj);
         });
         return true;
       }
@@ -1167,6 +1180,9 @@ export function EditorView({
       const put = (v: number, size: number, max: number) =>
         Math.round(Math.min(Math.max(0, max - size), Math.max(0, v - size / 2 + i * 40)));
       if (readOnlyNow.current) return;
+      const under = ({ box: b }: { box: Box }) =>
+        at.x >= b.x && at.x <= b.x + b.w && at.y >= b.y && at.y <= b.y + b.h;
+      if (fillPictureFrame(sl.id, m, under)) continue;
       addToSlide(sl.id, newImage(m.id, { ...box, x: put(at.x, box.w, 1920), y: put(at.y, box.h, 1080) }));
     }
   };
@@ -2035,6 +2051,7 @@ export function EditorView({
                           onGuides: deckLocked
                             ? undefined
                             : (guides) => change((q) => ({ ...q, meta: { ...q.meta, guides } })),
+                          onPickPicture: layout ? undefined : setReplacePicId,
                           onDropFiles: (files, at) => void dropFiles(files, at),
                           spelling: !layout,
                         }
@@ -2254,7 +2271,7 @@ export function EditorView({
           }
         />
       )}
-      {app.decks && deckTool === 'look' && <DeckLookDialog p={p} onClose={() => setDeckTool(undefined)} />}
+      {app.decks && deckTool === 'look' && <ThemeDialog p={p} onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'find' && (
         <SlideFinder
           p={p}
@@ -2308,6 +2325,7 @@ export function EditorView({
             // An SVG starts at the size it declares (its media size is its still's, `insertBox`).
             void svgDeclared(m).then((declared) => {
               if (readOnlyNow.current) return;
+              if (slide && fillPictureFrame(slide.id, m)) return;
               add(newImage(m.id, insertBox(m, declared)));
             });
           }}
@@ -2339,7 +2357,11 @@ export function EditorView({
       )}
       {replacePicId && !readOnly && (
         <MediaPickerDialog
-          title="Replace picture"
+          title={
+            slide?.objects.some((o) => o.id === replacePicId && isPictureFrame(o))
+              ? 'Add a picture'
+              : 'Replace picture'
+          }
           kinds={['image']}
           needsSize
           onClose={() => setReplacePicId(null)}

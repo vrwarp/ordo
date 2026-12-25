@@ -577,3 +577,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A look's sample is light words, so its tile stays dark when it is the picked one. */
+.decks-look .look-tiles .look-tile.on {
+  background: #1f4a7a;
+}

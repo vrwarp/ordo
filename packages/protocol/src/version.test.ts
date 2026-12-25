@@ -191,9 +191,12 @@ import { APP_VERSION } from './index.ts';
 // ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
 // request's one bump, its last commit, covers it.
 // Rebased on the roadmap release (#76) and on Decks (#78, 0.17.0), digest recorded on the merged sources.
+// 0.18.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
+// DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.18.0 would drop a deck's themes, and
+// all its layouts when there are more than 60, on its next save, so it must reload on the hub's bye version.
 const RECORDED = {
-  version: '0.18.0',
-  digest: '978eba74c76353b9604cf41e95210092c9b764ed623316c4fe7972d6b7132b3d',
+  version: '0.18.1',
+  digest: '1788dfcf0d948abd32dcb162980b71611819feb0b172f2d0c797f30a954e9cda',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -1,4 +1,5 @@
 import { fileUrl } from '@ordo/client';
+import { Icon } from '../../components/Icons.tsx';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
@@ -11,6 +12,8 @@ import {
   type Slide,
   type SlideObject,
   type TextObject,
+  isPictureFrame,
+  rgbaCss,
 } from '@ordo/domain';
 import {
   caretPosition,
@@ -101,6 +104,7 @@ import {
   keepsAspect,
   releaseSelection,
 } from './ops/group.ts';
+import { type Prompt, promptFor } from './prompts.ts';
 import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
@@ -731,6 +735,7 @@ function ObjectNode(props: {
   badge: number;
   on: NodeHandlers;
   onEditText?: () => void;
+  onPickPicture?: (objectId: string) => void;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
   /** The slide's plain background: a press on it is a press beside everything. */
@@ -888,6 +893,7 @@ function ObjectNode(props: {
         e.cancelBubble = true;
         // Two clicks on the canvas, not one on each side of a press on the panel (doublePress.ts).
         if (!canvasPresses.isDouble()) return;
+        if (!props.readOnly && isPictureFrame(o)) props.onPickPicture?.(o.id);
         if (!props.readOnly && o.type === 'text' && !props.coarse && props.selected) {
           const pos = e.target.getStage()?.getPointerPosition();
           const idx = pos ? hitTestObjectOffset(o, pos.x / props.scale, pos.y / props.scale) : o.text.length;
@@ -1319,6 +1325,8 @@ export function SlideCanvas(props: {
   deckGuides?: Guides;
   onGuides?: (g: Guides) => void;
   /** Decks: picture files dropped on the slide, at a place on it. */
+  /** Decks: chooses the picture for an empty picture place. */
+  onPickPicture?: (objectId: string) => void;
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
@@ -1377,6 +1385,12 @@ export function SlideCanvas(props: {
   // PowerPoint picture, only the ones added in ordo, which are all the canvas can select).
   // Track I's hover preview (§4.3): drawn in place of the stored object, before the budget; never stored.
   const preview = useEditor((s) => s.previewOverride);
+  /** With what its layout draws on it: what the empty boxes lie on. */
+  const asShown = useMemo((): Slide => {
+    const d = props.dressing;
+    if (!d?.art.length) return slide;
+    return { ...slide, objects: [...slide.objects.slice(0, d.at), ...d.art, ...slide.objects.slice(d.at)] };
+  }, [slide, props.dressing]);
   const drawn = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
   // The selection (design/27 §11 item 5): every selected object the canvas draws, in z order. The
   // Transformer spans them all (one node per member), so a drag or a transform moves the group as one.
@@ -1538,6 +1552,7 @@ export function SlideCanvas(props: {
         marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
         still={decks && isDeckBackdrop(props.slide, o)}
         onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
+        onPickPicture={props.onPickPicture}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
             ? () => props.onEditText?.(o.id)
@@ -2238,33 +2253,38 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {slide.objects.filter(isPictureFrame).map((o) => (
+          <div
+            key={o.id}
+            className="ed-prompt picture"
+            style={{
+              left: o.box.x * scale,
+              top: o.box.y * scale,
+              width: o.box.w * scale,
+              height: o.box.h * scale,
+              transform: o.box.rotation ? `rotate(${o.box.rotation}deg)` : undefined,
+            }}
+          >
+            {props.onPickPicture && !props.readOnly && !o.locked && (
+              <button type="button" onClick={() => props.onPickPicture?.(o.id)}>
+                <Icon name="image" size={16} /> Add a picture
+              </button>
+            )}
+          </div>
+        ))}
         {slide.objects.map((o) =>
           o.type === 'text' &&
           !o.text &&
           o.origin?.src === 'ordo' &&
           o.origin.ph &&
           inlineEditingId !== o.id ? (
-            <div
+            <EmptyBox
               key={o.id}
-              className="ed-prompt"
-              style={{
-                left: o.box.x * scale,
-                top: o.box.y * scale,
-                width: o.box.w * scale,
-                height: o.box.h * scale,
-                fontSize: Math.max(11, o.style.fontSizePx * 0.55 * scale),
-                justifyContent: o.style.align === 'center' ? 'center' : 'flex-start',
-                alignItems:
-                  o.style.valign === 'middle'
-                    ? 'center'
-                    : o.style.valign === 'bottom'
-                      ? 'flex-end'
-                      : 'flex-start',
-                padding: 8 * scale,
-              }}
-            >
-              {props.readOnly ? '' : promptOf(o.origin.ph)}
-            </div>
+              o={o}
+              prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
+              scale={scale}
+              readOnly={!!props.readOnly}
+            />
           ) : null,
         )}
         {selectedTable && selectedTableLayout && (
@@ -2779,12 +2799,38 @@ function CanvasTextEditor({
   );
 }
 
-/** What an empty box of a layout asks for (design/31 W3). */
-function promptOf(ph: string): string {
-  if (ph === 'title') return 'Double-click to add a title';
-  if (ph === 'subTitle') return 'Subtitle';
-  if (ph === 'body:quote') return 'The words';
-  if (ph === 'body:ref') return 'Where it is from';
-  if (ph === 'body:caption') return 'Caption';
-  return 'Double-click to add words';
+/** An empty box of a layout and what it asks for. */
+function EmptyBox({
+  o,
+  prompt,
+  scale,
+  readOnly,
+}: {
+  o: TextObject;
+  prompt: Prompt;
+  scale: number;
+  readOnly: boolean;
+}) {
+  const { align, valign } = o.style;
+  return (
+    <div
+      className="ed-prompt"
+      style={{
+        left: o.box.x * scale,
+        top: o.box.y * scale,
+        width: o.box.w * scale,
+        height: o.box.h * scale,
+        transform: o.box.rotation ? `rotate(${o.box.rotation}deg)` : undefined,
+        color: rgbaCss(prompt.color),
+        borderColor: 'currentColor',
+        fontSize: prompt.size,
+        justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
+        textAlign: align === 'center' || align === 'right' ? align : undefined,
+        alignItems: valign === 'middle' ? 'center' : valign === 'bottom' ? 'flex-end' : 'flex-start',
+        padding: `0 ${8 * scale}px`,
+      }}
+    >
+      {readOnly ? '' : prompt.text}
+    </div>
+  );
 }

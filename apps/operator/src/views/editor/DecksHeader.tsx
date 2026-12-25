@@ -31,7 +31,7 @@ import { editLayouts } from './LayoutsPanel.tsx';
 import { moveSlide } from './ops.ts';
 import { hasGroup } from './ops/group.ts';
 import { isBackdrop } from './ops/deckLook.ts';
-import { deckLayouts, hasNumbers, setNumbers } from './ops/layouts.ts';
+import { deckLayouts, hasNumbers, layoutGroupOf, setNumbers } from './ops/layouts.ts';
 import { FORMATS } from './formatMenu.ts';
 import {
   deleteSlides,
@@ -184,11 +184,13 @@ export function DecksHeader(h: DecksHeaderProps) {
       const { guides: _was, ...meta } = q.meta;
       return { ...q, meta: g ? { ...meta, guides: g } : meta };
     });
+  const group = layoutGroupOf(p, slide);
+  const layouts = deckLayouts(p, group);
   const newSlides: Entry = {
     kind: 'submenu',
     label: 'New slide',
     disabled: noSlides,
-    items: deckLayouts(p).map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id) })),
+    items: layouts.map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id, group) })),
   };
   const slides = p.sections.flatMap((sec) => sec.slides.map((s) => ({ s, sec })));
   const at = slides.findIndex((x) => x.s.id === slide?.id);
@@ -352,7 +354,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           label: 'Slide numbers',
           checked: hasNumbers(p),
           disabled: deckLocked,
-          onSelect: () => change((q) => setNumbers(q, !hasNumbers(q))),
+          onSelect: () => change((q) => setNumbers(q, !hasNumbers(q), slide)),
         },
       ],
     },
@@ -425,7 +427,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           kind: 'submenu',
           label: 'Apply layout',
           disabled: !!h.insertBlocked || h.layouts,
-          items: deckLayouts(p).map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id) })),
+          items: layouts.map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id, group) })),
         },
         { label: 'Edit layouts', disabled: deckLocked || h.layouts, onSelect: () => editLayouts() },
         { label: 'Change background…', disabled: readOnly || !slide, onSelect: h.onBackground },

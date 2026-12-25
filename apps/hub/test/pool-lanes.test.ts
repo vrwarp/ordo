@@ -27,6 +27,7 @@ describe('the CPU pool: a service’s tasks go ahead of an import’s queued one
       'eot',
       'pptx-font-refs',
       'pptx-scene',
+      'pptx-layouts',
       'pptx-client-scene',
       'font',
       'pro7',

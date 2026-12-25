@@ -2,7 +2,7 @@ import { fileUrl } from '@ordo/client';
 import { type Font, fontRowKey, realFonts, visibleFonts } from '@ordo/domain';
 // The font module itself, not the @ordo/renderer barrel (which brings the preset geometry and the text
 // engine into the entry); the barrel re-exports this module, so currentFontEnv sees the same env.
-import { FontResolver, installFontEnv, standInFields } from '@ordo/renderer/text/fonts.ts';
+import { currentFontEnv, FontResolver, installFontEnv, standInFields } from '@ordo/renderer/text/fonts.ts';
 import { useEffect, useState } from 'react';
 import { currentLayout, type Layout, onLayoutChange } from '../lib/layout.ts';
 import { createScopedFaces } from '../lib/scopedFaces.ts';
@@ -184,6 +184,21 @@ export function setEditorFontScope(id: string | undefined): void {
   fontSync.scope(id);
   if (resolver) installFontEnv(resolver.scoped(id ?? ''));
 }
+
+/**
+ * The CSS font that shows `family` as the open deck's canvas does: its embedded faces are on the page under names of
+ * their own. Read again when `useFontGeneration` changes.
+ */
+export const deckFont = (family: string, weight: number, sizePx: number): string =>
+  currentFontEnv().font({
+    family,
+    fallbacks: [],
+    weight,
+    italic: false,
+    smallCaps: false,
+    sizePx,
+    script: '',
+  });
 
 /** Run `fn` whenever the faces canvas text resolves to change. Returns the unsubscribe. */
 export function onFontsChanged(fn: () => void): () => void {

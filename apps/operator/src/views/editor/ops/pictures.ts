@@ -1,4 +1,4 @@
-import type { ImageCrop, ImageObject, Media } from '@ordo/domain';
+import type { ImageCrop, ImageObject, Media, ShapeObject } from '@ordo/domain';
 
 /*
  * Picture ops (M4 item D; design/27 §11 item 6 "Pictures", §3.1 ImageObject). Pure functions over one
@@ -203,6 +203,12 @@ export function coverCrop(
   const keep = pic / box;
   const t = place(cy, keep);
   return normalizeCrop({ l: 0, t, r: 0, b: 1 - keep - t });
+}
+
+/** The picture in an empty picture place (`isPictureFrame`): as large, cropped to fill it, never distorted. */
+export function fillFrame(frame: ShapeObject, media: PictureSize): ImageObject {
+  const { id, box, radius, opacity } = frame;
+  return replacePicture({ id, type: 'image', box, mediaId: '', fit: 'stretch', opacity, radius }, media);
 }
 
 /**

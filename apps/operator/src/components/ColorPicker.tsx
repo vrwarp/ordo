@@ -20,7 +20,7 @@ import {
   rgbaToHsv,
   typedColor,
 } from './colorMath.ts';
-import { useDeckSwatches } from './deckSwatches.ts';
+import { useDeckSwatches, useThemeSwatches, withoutTheme } from './deckSwatches.ts';
 import { Icon } from './Icons.tsx';
 import {
   activeColorOf,
@@ -103,7 +103,9 @@ export function PaintPopover({
   // a dialog opens over it (popupOf.ts).
   usePopupOf(popoverRef, anchor, !inline, onClose);
   const svRef = useRef<HTMLDivElement>(null);
-  const swatches = useDeckSwatches(explicitSwatches);
+  const themed = useThemeSwatches();
+  const offered = useDeckSwatches(explicitSwatches);
+  const swatches = explicitSwatches ? offered : withoutTheme(offered, themed);
   const recent = getRecentColors();
 
   // ed1 EO-9 (PAINT_TABS_ON, through PaintTabsContext): Solid first, None last, a none value opens on Solid.
@@ -255,29 +257,41 @@ export function PaintPopover({
   const modeLabel = (m: PaintMode) =>
     m === 'none' ? 'None' : m === 'solid' ? 'Solid' : m === 'linear' ? 'Linear' : 'Radial';
 
-  /** The deck's and theme's colors, one tap each; also with no paint yet, where a tap gives it one. */
-  const deckColors = swatches.length > 0 && (
-    <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-      <span className="muted small">Deck and theme colors</span>
-      <div className="color-swatch-grid">
-        {swatches.map((s) => (
-          <button
-            key={`${s.name}-${rgbaHex(s.color)}`}
-            type="button"
-            className="color-swatch-btn color-checkerboard"
-            title={s.name}
-            aria-label={s.name}
-            onClick={() => {
-              const next = alpha ? s.color : { ...s.color, a: 1 };
-              recordRecentColor(next);
-              emitColor(next);
-            }}
-          >
-            <span className="color-swatch-fill" style={{ background: rgbaCssString(s.color) }} />
-          </button>
-        ))}
+  const swatch = (s: ColorSwatch) => (
+    <button
+      key={`${s.name}-${rgbaHex(s.color)}`}
+      type="button"
+      className="color-swatch-btn color-checkerboard"
+      title={s.name}
+      aria-label={s.name}
+      onClick={() => {
+        const next = alpha ? s.color : { ...s.color, a: 1 };
+        recordRecentColor(next);
+        emitColor(next);
+      }}
+    >
+      <span className="color-swatch-fill" style={{ background: rgbaCssString(s.color) }} />
+    </button>
+  );
+  const swatchRow = (label: string, list: readonly ColorSwatch[]) =>
+    list.length > 0 && (
+      <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+        <span className="muted small">{label}</span>
+        <div className="color-swatch-grid" role="group" aria-label={label}>
+          {list.map(swatch)}
+        </div>
       </div>
-    </div>
+    );
+
+  /**
+   * The open slide's theme (Decks), then the deck's and theme's colors, one tap each; also with no paint yet, where a tap
+   * gives it one.
+   */
+  const deckColors = (
+    <>
+      {swatchRow('Theme', themed)}
+      {swatchRow(themed.length ? 'Other colors' : 'Deck and theme colors', swatches)}
+    </>
   );
 
   const content = (

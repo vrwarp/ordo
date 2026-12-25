@@ -24,10 +24,19 @@ export interface InsertPopoverProps {
   label: string;
   /** Its width on wide layouts (px). */
   width: number;
+  className?: string;
   children: ReactNode;
 }
 
-export function InsertPopover({ anchor, open, onClose, label, width, children }: InsertPopoverProps) {
+export function InsertPopover({
+  anchor,
+  open,
+  onClose,
+  label,
+  width,
+  className,
+  children,
+}: InsertPopoverProps) {
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; sheet: boolean }>({
     top: 0,
@@ -90,7 +99,7 @@ export function InsertPopover({ anchor, open, onClose, label, width, children }:
   return createPortal(
     <div
       ref={popRef}
-      className={`ins-pop${pos.sheet ? ' ins-sheet' : ''}`}
+      className={`ins-pop${pos.sheet ? ' ins-sheet' : ''}${className ? ` ${className}` : ''}`}
       role="dialog"
       aria-label={label}
       style={pos.sheet ? undefined : { top: pos.top, left: pos.left, width }}

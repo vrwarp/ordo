@@ -26,8 +26,14 @@ import type { JobCtx, JobQueue } from '../src/jobs.ts';
 import type { CpuPool } from '../src/pool.ts';
 import { type ClientSceneTaskInput, clientSceneTask } from '../src/pptx/clientScene.ts';
 import { nativeJob } from '../src/pptx/nativeJob.ts';
-import { sceneTask } from '../src/pptx/sceneTask.ts';
-import type { PptxDeps, PptxNativePayload, PptxNativeResult, SceneTaskInput } from '../src/pptx/shared.ts';
+import { layoutsTask, sceneTask } from '../src/pptx/sceneTask.ts';
+import type {
+  PptxDeps,
+  PptxNativePayload,
+  PptxNativeResult,
+  LayoutsTaskInput,
+  SceneTaskInput,
+} from '../src/pptx/shared.ts';
 import { startHub, type TestHub, tempDir } from './helpers.ts';
 import { slidesOf, storeDeck, zipDeck } from './pptx-helpers.ts';
 
@@ -107,7 +113,9 @@ function poolOf(calls: Call[]): Pick<CpuPool, 'run'> {
       calls.push({ kind, input: input as Record<string, unknown> });
       return kind === 'pptx-client-scene'
         ? clientSceneTask(input as ClientSceneTaskInput)
-        : sceneTask(input as SceneTaskInput);
+        : kind === 'pptx-layouts'
+          ? layoutsTask(input as LayoutsTaskInput)
+          : sceneTask(input as SceneTaskInput);
     }) as CpuPool['run'],
   };
 }
