@@ -19,13 +19,12 @@ shape, and no GO that was shown has it:
 - The frame ended after the next GO (+180 to +184 ms), and the GO guard (O46) took the whole frame back. Neither the
   stand-in nor the picture was ever drawn: `unseen`.
 
-A second route to the same loss showed up locally under one CPU hog on 2 pinned CPUs: with the GPU behind, no earlier
-frame had copied the stand-in, so its own flip's frame made the copy (5 of 76 stand-in frames, 11 to 29 ms each).
-
 **Fix.** The frame a stand-in flips on uploads nothing.
 
 - `LayerStack.flipShowsBitmap` is false while a stand-in's flip is pending, so `copyPending` copies neither the
-  stand-in nor the cue's picture on that frame. The stand-in is drawn as it came and copied on a later frame.
+  stand-in nor the cue's picture on that frame. For the picture this is the fix. For a stand-in that no earlier frame
+  copied it is no gain in time: it is drawn as it came, and that draw uploads it too (10 to 36 ms on 2 pinned CPUs,
+  as its copy took).
 - A real flip due on the same frame, whose content still waits for its GPU copy (`Compositor.copyWaits`), is held one
   frame (`LayerStack.flipBehindStandIn`, `RenderEngine.tickLayers`). The picture is copied and flips on the next
   frame, over a stand-in that was shown. A picture that needs no copy still flips on the stand-in's frame as a cut.
@@ -36,19 +35,39 @@ frame had copied the stand-in, so its own flip's frame made the copy (5 of 76 st
 - CI, nightly run 51666772356 on the fix (`7d874152`, by `workflow_dispatch`): all three jobs green. Arm L's hooked
   window lost 0 of 13 on both hubs (lo job 159709051816, no-lo job 159709051358, where the hold bound blocks: 0 of 13
   over). It is one run for each hub; before the fix 8 of 14 job runs lost a GO.
-- Locally, LibreOffice hub, 2 pinned CPUs, one CPU hog, 6 runs each: stand-in frames carrying an upload went from 5
-  of 76 to 0 of 76.
 - Locally without load, 2 pinned CPUs on the LibreOffice hub and 4 CPUs on the other: the hooked window lost nothing
   in 36 of 37 and 10 of 10 runs. The one loss (GO 2, never drawn, successor at +199 ms) was not captured: that run
   had no diagnostics on, and unit suites were running on the machine's other two CPUs. In the 27 runs with
   diagnostics, all 351 stand-in flips were drawn, 8.5 to 9.8 ms (median) and at most 28.9 ms after they were asked
   for.
 
-**Still open.** An upload made on a frame with no flip due (a picture copied on arrival, a queued copy) still holds
-the render worker, 30 to 45 ms on CI's runner. One that starts just before a give-up delays that give-up's flip. It
-was seen once in those 351 flips (a 7.2 ms copy, the flip still drawn 11.1 ms after it was asked for). If the hooked
-window loses a GO again, look there first: the instrumentation below shows it as a `flipCue` right after a long
-`adopt` or frame copy.
+**After the merge (PR 83).**
+
+- CI on the merged code: the hooked window lost 0 of 13 in 6 of 6 nightly jobs (3 on each hub).
+- The one local loss was never captured, but a later one was (one CPU hog, an experimental upload order on), and is
+  its likely cause: the GPU was behind, and drawing the stand-in held the render worker 95 ms, past the next GO. A
+  stand-in needs one full-size upload before it can be shown; when no frame before its flip made it, the flip's own
+  frame pays for it.
+- The LibreOffice hub's jobs of other branches that hold PR 83 (8 jobs, to 2026-12-25 04:12Z): 0 of 13 lost in each.
+- S7e (a window opened on a live pictured cue) failed in 5 of the 27 nightly jobs on the LibreOffice hub read (3 of 7
+  on PR 76, 1 of 3 on PR 83, 1 of 17 on other branches), before and after PR 83. The traces read show the same kind
+  of wait. Diagnostics on CI (run 51692171289, S7e 40 times): with no upload between the cue's first send and its
+  first flip, the flip came within 71 ms (35 runs); with one, it came after 75 to 184 ms (5 runs). In the failing run
+  the stand-in's copy took 84 ms (the window's first, 63 ms of it in `transferToImageBitmap`) and the picture's 39 ms,
+  while the fallback, ready at 76 ms, waited behind both.
+- No fix for S7e came of it. Three scheduling changes were tried and none is in the code:
+  - no upload at all while a cue waits for its first flip: arm L's hooked window lost GOs in 3 of 14 local runs (the
+    stand-in was never copied before its flip);
+  - as that, but the waiting cue's stand-in copied 80 to 110 ms into the wait: S7e on CI failed 12 of 40 (a fallback
+    later than 80 ms waited behind the copy);
+  - as that, but the stand-in copied early as today, so only the picture's copy waits: on one CI runner, each window
+    at random with the change or without (run 51703426055, S7e 90 times), 3 of 37 failed with it and 5 of 44 without,
+    first flip median 72.3 against 66.2 ms. No difference that 81 windows can show.
+- What is left: a stand-in needs one full-size upload before it can be shown, made on the render worker (23 to 45 ms
+  on CI's runner, 84 ms for a window's first). S7e wants none before the fallback; arm L's hooked window wants it
+  before the give-up; the render worker cannot tell which case it is in. Making the upload off the render worker's
+  thread, or making the stand-in smaller, would end the conflict. Both are design changes.
+- S7e is not in the known-failures registry (`e2e/known-failures.ts`); adding it is the owner's decision.
 
 No rule in "Rules" was changed. Arm L 3840 is unchanged (report-only, O32): 6 and 7 of 13 lost in its hooked window
 in that run.
