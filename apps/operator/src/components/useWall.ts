@@ -44,6 +44,32 @@ function typedIn(): HTMLElement | undefined {
     : undefined;
 }
 
+/**
+ * In full screen the browser draws that element and nothing else, so a cover beside it would not be seen: full screen ends,
+ * at once and for as long as the cover is there, and what was in it is hidden until it has. Returns the end of it.
+ */
+export function endFullScreen(wall: Node, doc: Document = document): () => void {
+  let hidden: HTMLElement | undefined;
+  const show = () => {
+    hidden?.style.removeProperty('visibility');
+    hidden = undefined;
+  };
+  const look = () => {
+    const full = doc.fullscreenElement as HTMLElement | null;
+    if (full !== hidden) show();
+    if (!full || full.contains(wall)) return;
+    hidden = full;
+    full.style.visibility = 'hidden';
+    void doc.exitFullscreen().catch(() => undefined);
+  };
+  look();
+  doc.addEventListener('fullscreenchange', look);
+  return () => {
+    doc.removeEventListener('fullscreenchange', look);
+    show();
+  };
+}
+
 export function useWall(box: RefObject<HTMLElement | null>, on: boolean): void {
   // The field someone was typing in; read before the sign-in takes the focus.
   const [typing] = useState(typedIn);
@@ -53,6 +79,10 @@ export function useWall(box: RefObject<HTMLElement | null>, on: boolean): void {
     // A menu lies above every layer and is no dialog's: it would stay over the cover.
     closeContextMenu();
     walls.push(el);
+    const offFull = endFullScreen(el);
+    // The browser's tab says it too: the page that prints a deck has its name there.
+    const title = document.title;
+    document.title = 'ordo';
     const behind = new Set<Element>();
     const cover = () => {
       for (const c of el.parentElement?.children ?? [])
@@ -93,6 +123,8 @@ export function useWall(box: RefObject<HTMLElement | null>, on: boolean): void {
     const offEscape = installDialogEscape(() => undefined, window, true);
     return () => {
       walls.splice(walls.indexOf(el), 1);
+      offFull();
+      if (document.title === 'ordo') document.title = title;
       watch.disconnect();
       next.disconnect();
       el.removeEventListener('focusin', onFocus);
