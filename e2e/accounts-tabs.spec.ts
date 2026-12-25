@@ -183,14 +183,35 @@ test('a sign-in that ends covers a deck in full screen too', async ({ browser })
   });
 });
 
-test('"Song" in a deck says that the songs stay in Booth', async ({ browser }) => {
-  await world(browser, async ({ maria }) => {
-    await openDeck(
-      maria,
-      await makeDeck(maria, 'Hospital visits', [{ id: 'one', objects: [], notes: NOTE }]),
-    );
+test('someone with Decks only copies a song of Booth into a deck, and finds it in no list', async ({
+  browser,
+}) => {
+  await world(browser, async ({ ruth, maria }) => {
+    const me = (await ask<{ id: string; name: string }[]>(ruth, 'GET', 'people')).find(
+      (p) => p.name === 'Ruth',
+    )!;
+    await ask(ruth, 'PUT', `people/${me.id}`, { booth: 'run' });
+    const lyrics = 'Verse 1\nmorning comes\nover the hill\n\nChorus\nwe will sing\nall day long\n';
+    await expect(async () => {
+      await ask(ruth, 'POST', 'import/songselect', { text: lyrics, title: 'Morning Song' });
+    }).toPass({ timeout: 20_000 });
+    const id = await makeDeck(maria, 'Hospital visits', [{ id: 'one', objects: [], notes: NOTE }]);
+    await openDeck(maria, id);
     await maria.getByRole('button', { name: 'Song', exact: true }).click();
-    await expect(maria.getByRole('dialog', { name: 'Song' })).toContainText('Songs stay in ordo Booth');
+    await maria.getByRole('searchbox', { name: 'Search songs' }).fill('we will sing');
+    await maria
+      .locator('.song-list')
+      .getByRole('button', { name: /^Morning Song/ })
+      .first()
+      .click();
+    await maria.locator('[data-song-look="song"]').click();
+    await expect(maria.locator('[data-song-bar]')).toContainText('Morning Song');
+    await expect
+      .poll(async () => JSON.stringify(await ask(maria, 'GET', `presentations/${id}`)))
+      .toContain('morning comes');
+    await maria.goto(`${DECKS}/#/`);
+    await expect(maria.getByText('Hospital visits').first()).toBeVisible();
+    await expect(maria.getByText('Morning Song')).toHaveCount(0);
   });
 });
 

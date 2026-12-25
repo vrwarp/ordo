@@ -353,7 +353,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     auth,
     live,
     log,
-    seenOf: async (v, decks) => decks.filter((id) => lib.access.level(v, 'presentation', id)),
+    seenOf: async (v, decks) => lib.access.toldInService(v, decks),
     healthExtra: () => {
       const sizes = {
         librarySnapshotBytes: libStats.get().snapshotBytes,

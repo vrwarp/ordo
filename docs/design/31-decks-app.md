@@ -246,7 +246,7 @@ prevents loss, so a lock that fails never costs work.
 ### W8. A PIN for Decks, and shows without the internet (J13)
 
 **The PIN for Decks was not built.** A person with Decks and without Booth is what it was meant to be
-([design/34](34-accounts-and-access.md)): the hub leaves songs, playlists and the booth's settings out of what it sends them.
+([design/34](34-accounts-and-access.md)): the hub leaves playlists and the booth's settings out of what it sends them, and songs are only to copy.
 "Before leaving" is still to do.
 
 - **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is

@@ -16,7 +16,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 
 | Access         | Gives                                                                                                                                    |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Decks          | Decks: own files and what is shared with them. No songs, playlists or booth settings                                                     |
+| Decks          | Decks: own files, what is shared with them, and Booth's songs to copy. No playlists or booth settings                                    |
 | Booth: prepare | Songs, media, playlists, and the decks that Booth has. Cannot go live                                                                    |
 | Booth: run     | Also Go live, outputs and settings                                                                                                       |
 | Admin          | People, teams, invitations, booth computers and backups. Always has Decks. Sees no private deck, but can hand somebody's files to anyone |

@@ -90,15 +90,21 @@ describe('the rule', () => {
     ).toBeUndefined();
   });
 
-  it('songs are not listed in Decks', () => {
+  it('songs are changed in Booth only, and looked at by everyone with Decks', () => {
     const song: Grants = { booth: 'edit', song: true };
-    expect(levelOf(person('ben', { booth: 'run' }), song, 'decks')).toBeUndefined();
+    for (const v of [PIN, person('ben'), person('ben', { booth: 'run' }), person('ruth', { admin: true })])
+      expect(levelOf(v, song, 'decks')).toBe('view');
+    expect(levelOf(person('ben', { decks: false }), song, 'decks')).toBeUndefined();
+    expect(levelOf(person('ben', { decks: false }), song)).toBeUndefined();
+    expect(levelOf(person('ben'), song, 'booth')).toBeUndefined();
+    // not more by a share: of the folder it lies in, say
+    expect(levelOf(person('ben'), { ...song, everyone: 'edit', users: { ben: 'edit' } })).toBe('view');
     expect(levelOf(person('ben', { booth: 'run' }), song, 'booth')).toBe('own');
-    expect(levelOf(person('ben'), song)).toBeUndefined();
-    // a person's: Booth's list has it, or else its owner's, never none and never both
+    expect(levelOf(person('ben'), song)).toBe('view');
+    // a person's: Booth has it to change, or else its owner, never none and never both
     const hers: Grants = { ...maria, song: true };
     expect(levelOf(person('maria'), hers, 'decks')).toBe('own');
-    expect(levelOf(person('maria'), { ...hers, booth: 'edit' }, 'decks')).toBeUndefined();
+    expect(levelOf(person('maria'), { ...hers, booth: 'edit' }, 'decks')).toBe('view');
     expect(levelOf(PIN, { ...hers, booth: 'edit' }, 'booth')).toBe('edit');
     for (const v of [PIN, person('ben'), person('ruth', { admin: true, booth: 'run' })])
       for (const app of [undefined, 'decks', 'booth'] as const) expect(levelOf(v, hers, app)).toBeUndefined();
@@ -151,9 +157,12 @@ describe('the rule', () => {
     expect(
       coversGrants({ ...maria, teams: { a: 'edit' } }, { ...maria, teams: { a: 'edit', b: 'view' } }),
     ).toBe(false);
-    // a song is in no list of Decks
+    // a song is only looked at in Decks, by everyone there
     expect(coversGrants({ ...church, song: true }, church)).toBe(false);
     expect(coversGrants(church, { ...church, song: true })).toBe(true);
+    const booths: Grants = { booth: 'edit' };
+    expect(coversGrants(booths, { ...booths, song: true })).toBe(false);
+    expect(coversGrants({ ...booths, song: true }, { ...booths, song: true })).toBe(true);
   });
 });
 
@@ -249,10 +258,10 @@ describe('the records', () => {
       const s = lib.snapshot({ withTokens: false, viewer, app });
       return s.presentations.map((p) => p.id).sort();
     };
-    expect(snap(maria)).toEqual([mine.id]);
-    expect(snap(ben)).toEqual([]);
+    expect(snap(maria)).toEqual([mine.id, song.id].sort());
+    expect(snap(ben)).toEqual([song.id]);
     expect(snap(PIN)).toEqual([church.id, song.id].sort());
-    expect(snap(PIN, 'decks')).toEqual([church.id]);
+    expect(snap(PIN, 'decks')).toEqual([church.id, song.id].sort());
     expect(lib.snapshot({ withTokens: false, viewer: maria }).access?.presentations[mine.id]).toEqual({
       can: 'own',
       mine: true,
@@ -685,12 +694,38 @@ describe('the records', () => {
     expect(lists(PIN, 'booth')).toContain(inFolder.id);
     // its owner took this one out of Booth, so it is not given to Booth unasked
     expect(lists(PIN, 'booth')).not.toContain(hers.id);
-    expect(lists(maria, 'decks')).toEqual([hers.id]);
+    // Decks has it, and may look at Booth's
+    expect(lists(maria, 'decks').sort()).toEqual([church.id, inFolder.id, hers.id].sort());
+    expect(levelOf(maria, access.grants('presentation', hers.id), 'decks')).toBe('own');
+    expect(levelOf(maria, access.grants('presentation', church.id), 'decks')).toBe('view');
     // and the next start has nothing to do
     lib.emit([]);
     const again = lib.seq();
     open();
     expect(lib.changesSince(again, { withTokens: false, viewer: PIN })?.changes).toEqual([]);
+  });
+
+  describe('songs in Decks', () => {
+    it('a page from when Decks had none reads the library again, once', () => {
+      deck(BOOTH, { kind: 'song' });
+      db.prepare(`DELETE FROM meta WHERE key = 'songs_in_decks'`).run();
+      const seq = lib.seq();
+      const since = (at: number) => lib.changesSince(at, { withTokens: false, viewer: ben, app: 'decks' });
+      open();
+      expect(since(seq)).toBeUndefined();
+      lib.emit([]);
+      const again = lib.seq();
+      open();
+      expect(since(again)?.changes).toEqual([]);
+    });
+
+    it('a song that becomes slides of Booth leaves Decks, and its pages are told', () => {
+      const s = deck(BOOTH, { kind: 'song' });
+      const had = lib.seq();
+      save(s, { kind: 'slides' });
+      expect(lib.snapshot({ withTokens: false, viewer: ben, app: 'decks' }).presentations).toEqual([]);
+      expect(lib.changesSince(had, { withTokens: false, viewer: ben, app: 'decks' })).toBeUndefined();
+    });
   });
 });
 

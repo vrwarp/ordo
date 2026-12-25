@@ -38,4 +38,4 @@ shared with, while a service never stops because somebody changed their mind.
 - `since` is no longer enough for a library copy: after a change of access the hub sends it whole.
 - The stranger test (`apps/hub/test/private.test.ts`) goes through every route, socket and message as somebody with no access. A new
   route fails until it is in its table.
-- Songs, playlists and shared media stay Booth's.
+- Songs, playlists and shared media stay Booth's. Everyone with Decks may look at a song, to copy it into a deck (ADR 0024).
