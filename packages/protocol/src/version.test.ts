@@ -186,9 +186,12 @@ import { APP_VERSION } from './index.ts';
 // 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
 // only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
 // A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
+// 0.17.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
+// DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.17.0 would drop a deck's themes, and
+// all its layouts when there are more than 60, on its next save, so it must reload on the hub's bye version.
 const RECORDED = {
-  version: '0.17.0',
-  digest: '98826d20655bf1bdb0ca267641ae22443aca3192b7daaaf5bfe71d2d15cbaff5',
+  version: '0.17.1',
+  digest: 'ab87f47ec3ca940529c095043196c8a910a7efab5be6d4c19071f988a53a75dd',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
