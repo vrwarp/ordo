@@ -3,6 +3,8 @@
  * closure, the compact lazy modules' closures, the compact workers with the files they load, and every file that
  * is not script, on a fake Rollup bundle.
  */
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allFiles, boothFiles, compactFiles, type SetBundle } from '../src/sw/sets.ts';
 import { COMPACT_LAZY, COMPACT_START } from '../src/pageSets.ts';
@@ -97,6 +99,20 @@ describe('precache sets', () => {
         'assets/table-cccc3333.js',
       ].sort(),
     );
+  });
+
+  it('leaves out every thumbnail sheet of the generated backgrounds: a phone has no picker that shows them', () => {
+    const sheets = readdirSync(join(import.meta.dirname, '../src/assets')).filter((f) =>
+      f.startsWith('generated-'),
+    );
+    expect(sheets.length).toBeGreaterThan(8);
+    const built = sheets.map((f) => `assets/${f.replace('.webp', '-vqq2jVFX.webp')}`);
+    const more: SetBundle = { ...bundle, 'assets/logo.webp': asset('assets/logo.webp') };
+    for (const f of built) more[f] = asset(f);
+    expect(allFiles(more)).toEqual(expect.arrayContaining(built));
+    const phone = compactFiles(more, { root: ROOT });
+    expect(phone.filter((f) => f.includes('generated'))).toEqual([]);
+    expect(phone).toContain('assets/logo.webp');
   });
 
   it('never the editor, its Konva chunk, the live view or the import worker', () => {

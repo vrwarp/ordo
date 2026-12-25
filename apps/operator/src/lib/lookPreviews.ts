@@ -1,5 +1,6 @@
 import {
   arrangedSections,
+  type LiveState,
   type Look,
   type Presentation,
   type Slide,
@@ -54,10 +55,33 @@ export function slideAndNext(
 }
 
 /**
- * The background media a look shows behind a slide: the slide's (or presentation's) background when the
- * look's background layer is visible, else the look's holding image, else none.
+ * What the service runs behind a slide on air, which its presentation cannot tell: the background layer's media (a
+ * playlist item's Background, one kept from the item before, none once cleared), and `Cue.backgroundOverride`.
  */
-export function lookBackgroundId(look: Look, p: Presentation, slide: Slide): string | undefined {
-  if (look.layers.background.visible) return slide.backgroundMediaId ?? p.backgroundMediaId;
-  return look.holdingMediaId;
+export interface OnAirBackground {
+  mediaId?: string;
+  override?: boolean;
+}
+
+/** What runs behind the live cue now. */
+export function onAirBackground(state: LiveState): OnAirBackground {
+  const cue = state.live === undefined ? undefined : state.cues[state.live];
+  return {
+    mediaId: state.layers.background.content?.mediaId,
+    override: cue?.backgroundOverride === true,
+  };
+}
+
+/**
+ * The background media a look shows behind a slide: the one on air when given, else the slide's (or presentation's)
+ * background, when the look's background layer is visible; else the look's holding image, else none.
+ */
+export function lookBackgroundId(
+  look: Look,
+  p: Presentation,
+  slide: Slide,
+  onAir?: OnAirBackground,
+): string | undefined {
+  if (!look.layers.background.visible) return look.holdingMediaId;
+  return onAir ? onAir.mediaId : (slide.backgroundMediaId ?? p.backgroundMediaId);
 }

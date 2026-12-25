@@ -127,6 +127,16 @@ describe('output URL switches', () => {
     expect(outputSwitches(q('h='), true)).toMatchObject({ refused: [] });
   });
 
+  it('takes ?motion=force only in test mode, and no other value', () => {
+    expect(outputSwitches(q('motion=force'), true)).toMatchObject({ forceMotion: true, refused: [] });
+    expect(outputSwitches(q(''), true)).toMatchObject({ forceMotion: false, refused: [] });
+    expect(outputSwitches(q('motion=force'), false)).toMatchObject({
+      forceMotion: false,
+      refused: ['motion'],
+    });
+    expect(outputSwitches(q('motion=off'), true)).toMatchObject({ forceMotion: false, refused: ['motion'] });
+  });
+
   it('takes ?picture=off only in test mode, as the exact value off, and refuses it outside test mode (B1)', () => {
     expect(outputSwitches(q(''), true).picture).toBe('on');
     expect(outputSwitches(q('picture=off'), true)).toMatchObject({ picture: 'off', refused: [] });

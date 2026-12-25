@@ -48,6 +48,8 @@ export function withDefaults(s: Partial<Settings> | undefined): Settings {
     },
     // Off unless the hub says on (an older hub sends no `phones`).
     phones: { enabled: s?.phones?.enabled === true },
+    // The same for generated backgrounds, which move once they are on unless the venue asked for stills.
+    motion: { enabled: s?.motion?.enabled === true, moving: s?.motion?.moving !== false },
   };
 }
 

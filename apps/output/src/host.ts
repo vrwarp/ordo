@@ -23,6 +23,7 @@ import type {
   ToRender,
 } from '@ordo/renderer';
 import { vframeClock } from '@ordo/renderer/frame-ring.ts';
+import { MOTION_SLOT_FIRST, MOTION_SLOTS } from '@ordo/renderer/compositor.ts';
 import { goCounterBuffer } from '@ordo/renderer/go-counter.ts';
 import { Diagnostics } from './diagnostics.ts';
 import {
@@ -57,6 +58,7 @@ import {
 import { linkInit } from './link-init.ts';
 import { shouldRestart } from './picture-gate.ts';
 import { onGaveUp, planWire } from './wire-plan.ts';
+import { MotionHost, type MotionWorkerLike, motionSize } from './motion-host.ts';
 import { PrepareHost, type PrepareWorkerLike } from './prepare-host.ts';
 import type { ArmHSwitches } from './switches.ts';
 
@@ -80,6 +82,8 @@ export type HostOptions = {
   armH?: ArmHSwitches;
   /** Track H (H2): start the prepare worker (switches.ts `prepareAway`: `PREPARE_AWAY_ON`, `?prepare=` in test mode). */
   prepareAway?: boolean;
+  /** `?motion=force` (switches.ts, test mode): generated backgrounds move on a software GPU too. */
+  forceMotion?: boolean;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -160,6 +164,8 @@ function stallTolerantClock(): SupervisorClock {
 export class OutputHost {
   /** Track H (H2): the prepare worker while the switch is on. */
   private prepare: PrepareHost | undefined;
+  /** The worker that moves generated backgrounds (design/32), started with the first one. */
+  private readonly motion: MotionHost;
   readonly diag: Diagnostics;
   readonly sup: Supervisor;
   private program: ProgramSender;
@@ -273,6 +279,21 @@ export class OutputHost {
       });
     };
     this.slots = [mk(0, true), mk(1, true), mk(2, true), mk(3, true), mk(4, false), mk(5, false)];
+
+    this.motion = new MotionHost({
+      make: () =>
+        new Worker(new URL('./motion.worker.ts', import.meta.url), {
+          type: 'module',
+          name: 'ordo-motion',
+        }) as unknown as MotionWorkerLike,
+      ...motionSize(opts.width, opts.height),
+      force: opts.forceMotion === true,
+      toRender: (motion) => this.toRender({ t: 'ports', motion }, [motion]),
+      clear: () => {
+        for (let i = 0; i < MOTION_SLOTS; i++) this.toRender({ t: 'vclear', slot: MOTION_SLOT_FIRST + i });
+      },
+      log: (line) => this.log(line),
+    });
 
     this.sup = new Supervisor(stallTolerantClock());
     this.sup.on('restart', ({ name, generation, reason }) => {
@@ -469,6 +490,7 @@ export class OutputHost {
     // Review live-8: whether the window is hidden, for each (re)started render worker (its flip timer reads it).
     w.postMessage({ t: 'visibility', hidden: document.visibilityState === 'hidden' } satisfies ToRender);
     if (gen > 0) this.scheduleWire('render');
+    this.motion.renderStarted();
   }
 
   private startAsset(w: Worker, gen: number): void {
@@ -722,6 +744,10 @@ export class OutputHost {
         return;
       case 'clock':
         this.hubOffset = m.offset;
+        this.motion.clock(m.offset);
+        return;
+      case 'motion':
+        this.motion.set(m.on, m.slots);
         return;
       case 'title':
         document.title = m.text;
@@ -898,6 +924,7 @@ export class OutputHost {
       case 'ready':
         this.compositor = m.compositor;
         this.renderNote = m.note;
+        this.motion.compositor(m.compositor);
         this.adoptCanvas();
         this.updateSnapshotRate();
         for (const s of this.slots) s.resendFrame();
@@ -936,6 +963,7 @@ export class OutputHost {
         return;
       case 'restored':
         this.compositor = m.compositor;
+        this.motion.compositor(m.compositor);
         this.lostPending = false;
         if (m.compositor === 'webgpu') this.renderNote = undefined;
         this.adoptCanvas();
@@ -1222,6 +1250,7 @@ export class OutputHost {
         this.reloadRefused && Date.now() - this.reloadRefused.at < RELOAD_WINDOW_MS
           ? this.reloadRefused.text
           : undefined,
+      motion: this.motion.status(),
       log: drainLog ? this.logBuffer.splice(0) : [],
     };
   }

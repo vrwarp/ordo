@@ -273,6 +273,80 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
 });
 
 /**
+ * Generated backgrounds in the demo (design/32): its hub sends no change messages, so the page itself has to take the
+ * switch it saved: the picker offers the scenes at once, with no reload, and the chosen one is the song's.
+ */
+test('the Pages demo: generated backgrounds, switched on and chosen without a reload', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${BASE}?hub=legacy`);
+  await expect(page.locator('[data-demo-banner]')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => {
+    location.hash = '#/settings/general';
+  });
+  const use = page.getByLabel('Use generated backgrounds');
+  await use.click();
+  // Enabled again: the save is over, and the box shows the stored value rather than the one being saved.
+  await expect(use).toBeEnabled();
+  await expect(page.getByLabel('Move them on the screens')).toBeEnabled();
+  await expect(use).toBeChecked();
+
+  await page.evaluate(() => {
+    location.hash = '#/playlists';
+  });
+  await page.getByText('Sample service').first().click();
+  await page.getByText('Amazing Grace', { exact: true }).first().click();
+  await page
+    .locator('button', { hasText: /^Choose$/ })
+    .first()
+    .click();
+  const picker = page.getByRole('dialog').first();
+  await picker.getByRole('button', { name: 'Generated', exact: true }).click();
+  await picker.getByRole('button', { name: 'First Light', exact: true }).click();
+  await expect(page.locator('.mixer-preview')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Use this background' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText('First Light', { exact: true }).first()).toBeVisible();
+  const stored = await page.evaluate(async () => {
+    const all = (await (await fetch('api/v1/media')).json()) as {
+      name: string;
+      generated?: { preset?: string };
+    }[];
+    return all.filter((m) => m.generated).map((m) => m.name);
+  });
+  expect(stored).toEqual(['First Light']);
+
+  // On air: the demo has no stream from the screens, so Program draws the live slide itself, over the playlist's
+  // choice (it showed the song's own background). The lowest quarter has no words; the timer's ring is at its right.
+  await page.getByRole('button', { name: 'Go live', exact: true }).click();
+  await expect(page.locator('[data-hub-status]').first()).toContainText('Demo · Live', { timeout: 20_000 });
+  await page
+    .getByText(/^Amazing grace! How sweet the sound/i)
+    .first()
+    .dblclick();
+  const program = page.getByAltText('Program preview').first();
+  await expect(program).toBeVisible({ timeout: 20_000 });
+  const apart = () =>
+    program.evaluate(async (img: HTMLImageElement) => {
+      type Item = { generated?: unknown; original: { hash: string }; delivery?: { hash: string } };
+      const all = (await (await fetch('api/v1/media')).json()) as Item[];
+      const m = all.find((x) => x.generated)!;
+      const still = await (await fetch(`api/v1/files/${(m.delivery ?? m.original).hash}`)).blob();
+      const pixels = (source: ImageBitmap) => {
+        const g = new OffscreenCanvas(64, 36).getContext('2d')!;
+        g.drawImage(source, 0, 0, 64, 36);
+        return g.getImageData(0, 27, 40, 9).data;
+      };
+      const a = pixels(await createImageBitmap(img));
+      const b = pixels(await createImageBitmap(still));
+      return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / (a.length * 0.75);
+    });
+  await expect.poll(apart, { message: 'Program against the chosen scene, levels apart' }).toBeLessThan(6);
+  expect(errors).toEqual([]);
+});
+
+/**
  * PowerPoint in the Pages demo (design/26, design/27 §2 "Where the deck is parsed"): a public deck of the
  * golden corpus with a 3-D chart, imported as editable slides, is parsed in the operator's import worker for a
  * hub without LibreOffice and built by the demo with the import core: the chart's slide is partly drawn and

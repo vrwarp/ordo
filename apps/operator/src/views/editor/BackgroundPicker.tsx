@@ -1,13 +1,18 @@
 import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { midiTriggerBadge } from '../../components/MidiTriggerPicker.tsx';
+import { movesNote } from '../../lib/generated.ts';
 import { filesForKinds, kindsText, mediaAccept } from '../../lib/mediaKinds.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
 import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/mediaShared.tsx';
+
+/** The scenes and their thumbnails (design/32), loaded with the tab that shows them. */
+const GeneratedScenes = lazy(() => import('./GeneratedScenes.tsx'));
+const GeneratedMixer = lazy(() => import('./GeneratedMixer.tsx'));
 
 /**
  * Why a media item cannot be chosen yet in a picker that needs its size (`needsSize`: 'Replace' and the
@@ -29,7 +34,8 @@ export function notChoosable(
  * Pick a media item (backgrounds first) with poster thumbnails; upload new ones inline (prd/05). With `kinds`
  * it lists, opens and uploads only those kinds: an image picker takes images only (design/27 §11 item 6).
  * With `needsSize` an item whose size is not known yet (just uploaded, still processing) is listed but cannot
- * be chosen until it is (`notChoosable`). Each thumbnail is a button named by the media name.
+ * be chosen until it is (`notChoosable`). Each thumbnail is a button named by the media name. Where a background
+ * is picked and the venue uses generated backgrounds (`settings.motion.enabled`), they are a tab of their own.
  */
 export function MediaPickerDialog(props: {
   title: string;
@@ -41,10 +47,14 @@ export function MediaPickerDialog(props: {
 }) {
   const media = useLibrary((s) => s.data.media);
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
+  const motion = useLibrary((s) => s.data.settings.motion);
   const [q, setQ] = useState('');
   const [all, setAll] = useState(!props.backgroundsFirst);
-  const [kindFilter, setKindFilter] = useState<'all' | 'image' | 'video'>('all');
+  const [kindFilter, setKindFilter] = useState<'all' | 'image' | 'video' | 'generated'>('all');
   const showKindTabs = !props.kinds || props.kinds.length > 1;
+  const canGenerate =
+    motion?.enabled === true && !!props.backgroundsFirst && (!props.kinds || props.kinds.includes('image'));
+  const generated = canGenerate && kindFilter === 'generated';
   const list = useMemo(
     () =>
       media.filter(
@@ -74,6 +84,7 @@ export function MediaPickerDialog(props: {
                   ['all', 'All'],
                   ['image', 'Images'],
                   ['video', 'Videos'],
+                  ...(canGenerate ? [['generated', 'Generated'] as const] : []),
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -87,101 +98,117 @@ export function MediaPickerDialog(props: {
               ))}
             </div>
           )}
-          {props.backgroundsFirst && (
+          {props.backgroundsFirst && !generated && (
             <label className="check">
               <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show all
               media
             </label>
           )}
         </div>
-        <DropZone
-          accept={props.kinds ? mediaAccept(props.kinds) : MEDIA_ACCEPT}
-          label={
-            !props.kinds || props.kinds.includes('video')
-              ? 'Drop files to upload (they appear below; videos are usable once processed)'
-              : `Drop ${kindsText(props.kinds)} to upload (they appear below)`
-          }
-          onFiles={(f) => {
-            const { ok, rejected } = props.kinds ? filesForKinds(f, props.kinds) : { ok: f, rejected: [] };
-            if (rejected.length && props.kinds)
-              toast(
-                `Only ${kindsText(props.kinds)} can be chosen here: ${rejected.map((x) => x.name).join(', ')} not uploaded.`,
-                'warn',
-                8000,
-              );
-            if (ok.length) void uploadFiles(ok, { isBackground: !!props.backgroundsFirst });
-          }}
-        />
-        <UploadProgress />
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
-            gap: 8,
-            maxHeight: 460,
-            overflow: 'auto',
-          }}
-        >
-          {list.map((m) => {
-            const h = tileHash(m);
-            const note = svgNote(m);
-            const blocked = notChoosable(m, !!props.needsSize);
-            return (
-              <button
-                key={m.id}
-                type="button"
-                className="thumb"
-                style={THUMB_BUTTON}
-                disabled={!!blocked}
-                aria-label={m.state === 'ready' ? m.name : `${m.name} (${m.state})`}
-                title={blocked ? `${m.name}: ${blocked}` : note ? `${m.name}. ${note}` : m.name}
-                onClick={() => props.onPick(m)}
-              >
-                <div
-                  className="img"
-                  style={{
-                    backgroundImage: h
-                      ? `url(${fileUrl(h)})`
-                      : m.kind === 'video'
-                        ? 'linear-gradient(135deg, #1e1b4b 0%, #0f766e 100%)'
-                        : undefined,
-                    position: 'relative',
-                  }}
-                >
-                  {m.kind === 'video' && <span className="ed-video-badge">▶ Video</span>}
-                  {note && (
-                    <span className="ed-video-badge" data-svg-note>
-                      SVG · moves in previews only
-                    </span>
-                  )}
-                </div>
-                <div className="cap">
-                  <span className="ellipsis grow">{m.name}</span>
-                  {m.midi &&
-                    (() => {
-                      const b = midiTriggerBadge(m.midi, midiPresets);
-                      if (!b) return null;
-                      return (
-                        <span
-                          className="tag"
-                          title={`Linked lighting: ${b.title}`}
-                          style={{
-                            fontSize: 9.5,
-                            padding: '1px 4px',
-                            borderLeft: b.color ? `3px solid ${b.color}` : undefined,
-                          }}
-                        >
-                          ● {b.label}
+        {generated ? (
+          <Suspense fallback={<span className="muted">Loading…</span>}>
+            <GeneratedScenes q={q} onPick={props.onPick} />
+          </Suspense>
+        ) : (
+          <>
+            <DropZone
+              accept={props.kinds ? mediaAccept(props.kinds) : MEDIA_ACCEPT}
+              label={
+                !props.kinds || props.kinds.includes('video')
+                  ? 'Drop files to upload (they appear below; videos are usable once processed)'
+                  : `Drop ${kindsText(props.kinds)} to upload (they appear below)`
+              }
+              onFiles={(f) => {
+                const { ok, rejected } = props.kinds
+                  ? filesForKinds(f, props.kinds)
+                  : { ok: f, rejected: [] };
+                if (rejected.length && props.kinds)
+                  toast(
+                    `Only ${kindsText(props.kinds)} can be chosen here: ${rejected.map((x) => x.name).join(', ')} not uploaded.`,
+                    'warn',
+                    8000,
+                  );
+                if (ok.length) void uploadFiles(ok, { isBackground: !!props.backgroundsFirst });
+              }}
+            />
+            <UploadProgress />
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+                gap: 8,
+                maxHeight: 460,
+                overflow: 'auto',
+              }}
+            >
+              {list.map((m) => {
+                const h = tileHash(m);
+                const note = svgNote(m) ?? movesNote(m, motion);
+                const blocked = notChoosable(m, !!props.needsSize);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className="thumb"
+                    style={THUMB_BUTTON}
+                    disabled={!!blocked}
+                    aria-label={m.state === 'ready' ? m.name : `${m.name} (${m.state})`}
+                    title={blocked ? `${m.name}: ${blocked}` : note ? `${m.name}. ${note}` : m.name}
+                    onClick={() => props.onPick(m)}
+                  >
+                    <div
+                      className="img"
+                      style={{
+                        backgroundImage: h
+                          ? `url(${fileUrl(h)})`
+                          : m.kind === 'video'
+                            ? 'linear-gradient(135deg, #1e1b4b 0%, #0f766e 100%)'
+                            : undefined,
+                        position: 'relative',
+                      }}
+                    >
+                      {m.kind === 'video' && <span className="ed-video-badge">▶ Video</span>}
+                      {m.generated ? (
+                        <span className="ed-video-badge" data-generated-note>
+                          {motion?.enabled && motion.moving ? 'Generated · moves' : 'Generated · still'}
                         </span>
-                      );
-                    })()}
-                  {m.state !== 'ready' && <span className="tag amber">{m.state}</span>}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-        {!list.length && <span className="muted">No media here yet.</span>}
+                      ) : (
+                        note && (
+                          <span className="ed-video-badge" data-svg-note>
+                            SVG · moves in previews only
+                          </span>
+                        )
+                      )}
+                    </div>
+                    <div className="cap">
+                      <span className="ellipsis grow">{m.name}</span>
+                      {m.midi &&
+                        (() => {
+                          const b = midiTriggerBadge(m.midi, midiPresets);
+                          if (!b) return null;
+                          return (
+                            <span
+                              className="tag"
+                              title={`Linked lighting: ${b.title}`}
+                              style={{
+                                fontSize: 9.5,
+                                padding: '1px 4px',
+                                borderLeft: b.color ? `3px solid ${b.color}` : undefined,
+                              }}
+                            >
+                              ● {b.label}
+                            </span>
+                          );
+                        })()}
+                      {m.state !== 'ready' && <span className="tag amber">{m.state}</span>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {!list.length && <span className="muted">No media here yet.</span>}
+          </>
+        )}
       </div>
     </Dialog>
   );
@@ -205,7 +232,8 @@ export function BackgroundPicker(props: {
 }) {
   const media = useLibrary((s) => s.data.media);
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
-  const [open, setOpen] = useState(false);
+  const canAdjust = useLibrary((s) => s.data.settings.motion?.enabled === true);
+  const [open, setOpen] = useState<'list' | 'mixer'>();
   const m = props.value ? media.find((x) => x.id === props.value) : undefined;
   const h = tileHash(m);
   const midiBadge = m?.midi ? midiTriggerBadge(m.midi, midiPresets) : null;
@@ -236,8 +264,19 @@ export function BackgroundPicker(props: {
             ● {midiBadge.label}
           </span>
         )}
+        {m?.generated && canAdjust && (
+          <button
+            type="button"
+            className="small"
+            style={{ alignSelf: 'flex-start' }}
+            disabled={props.disabled}
+            onClick={() => setOpen('mixer')}
+          >
+            Adjust
+          </button>
+        )}
       </span>
-      <button type="button" className="small" disabled={props.disabled} onClick={() => setOpen(true)}>
+      <button type="button" className="small" disabled={props.disabled} onClick={() => setOpen('list')}>
         Choose
       </button>
       {props.value && (
@@ -250,17 +289,29 @@ export function BackgroundPicker(props: {
           None
         </button>
       )}
-      {open && (
+      {open === 'list' && (
         <MediaPickerDialog
           title="Choose a background"
           kinds={['video', 'image']}
           backgroundsFirst
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(undefined)}
           onPick={(x) => {
             props.onChange(x.id);
-            setOpen(false);
+            setOpen(undefined);
           }}
         />
+      )}
+      {open === 'mixer' && m?.generated && (
+        <Suspense fallback={null}>
+          <GeneratedMixer
+            start={{ from: m.generated.preset ? 'scene' : 'mine', name: m.name, spec: m.generated }}
+            onClose={() => setOpen(undefined)}
+            onPick={(x) => {
+              props.onChange(x.id);
+              setOpen(undefined);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { canOpenPages, openPages, ROOT } from './pages.test-util.ts';
+import { MOTION_SCENES } from './scenes.ts';
+import type { checkScenes, SceneCheck } from './scenes.page.test-util.ts';
+
+/**
+ * Every scene of the picker's list, drawn in headless Chromium by the engine the screens use (design/32): it draws,
+ * it is dark enough for words, the same moment is the same picture whatever was drawn before, a minute later it has
+ * moved, and its thumbnail shows it.
+ */
+
+/** Pages at a time, each with its share of the list. */
+const PAGES = 2;
+
+describe.skipIf(!canOpenPages)('the generated scenes in headless Chromium', () => {
+  let rows: SceneCheck[] = [];
+  let closeAll = async () => {};
+
+  beforeAll(async () => {
+    const file = readFileSync(join(ROOT, 'apps/operator/src/assets/generated-scenes.webp'));
+    const sheet = `data:image/webp;base64,${file.toString('base64')}`;
+    const { page, close } = await openPages();
+    closeAll = close;
+    type Run = { __checkScenes: typeof checkScenes };
+    const run = async (from: number) =>
+      (await page()).evaluate(
+        ([f, n, s]) => (window as unknown as Run).__checkScenes(f as number, n as number, s as string),
+        [from, PAGES, sheet] as const,
+      );
+    rows = (await Promise.all(Array.from({ length: PAGES }, (_, i) => run(i)))).flat();
+  }, 180_000);
+  afterAll(() => closeAll());
+
+  it('draws every one', () => {
+    expect(rows.map((r) => r.name).sort()).toEqual(MOTION_SCENES.map((s) => s.name).sort());
+    expect(rows.filter((r) => r.state !== 'drawn')).toEqual([]);
+  });
+
+  it('is a picture, and dark enough for white words over it', () => {
+    const mean = rows.map((r) => r.mean);
+    console.log(
+      `generated scenes: average luminance ${Math.min(...mean).toFixed(3)} to ${Math.max(...mean).toFixed(3)}, ` +
+        `moved in a minute ${Math.min(...rows.map((r) => r.moved)).toFixed(2)} levels at least, ` +
+        `thumbnails off by ${Math.max(...rows.map((r) => r.thumb)).toFixed(2)} levels at most`,
+    );
+    expect(rows.filter((r) => r.max < 0.1).map((r) => r.name)).toEqual([]);
+    expect(rows.filter((r) => r.mean > 0.4).map((r) => `${r.name} ${r.mean}`)).toEqual([]);
+  });
+
+  it('is a function of its recipe and the time, and moves', () => {
+    expect(rows.filter((r) => r.again > 0).map((r) => `${r.name} ${r.again}`)).toEqual([]);
+    expect(rows.filter((r) => r.moved < 0.3).map((r) => `${r.name} ${r.moved}`)).toEqual([]);
+  });
+
+  it('is what its thumbnail shows (else: pnpm --filter @ordo/renderer thumbs:generated)', () => {
+    expect(rows.filter((r) => r.thumb > 3).map((r) => `${r.name} ${r.thumb}`)).toEqual([]);
+  });
+});

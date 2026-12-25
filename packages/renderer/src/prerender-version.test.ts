@@ -29,6 +29,8 @@ import { describe, expect, it } from 'vitest';
 const root = new URL('../../../', import.meta.url).pathname;
 const src = join(root, 'packages/renderer/src');
 
+const MOTION = 'a generated background (design/32): a slide only ever draws its still, a file like any other';
+
 /**
  * Files under packages/renderer/src that no picture reads, each with its reason (checked: guards (b) and (c)). Not
  * listed, although they look like presentation, because the drawer modules the bake loads reach them by an import
@@ -53,6 +55,29 @@ const NOT_PIXELS: Record<string, string> = {
   'timing.ts': 'timing helpers',
   'cache-policy.ts': 'cache policy of the live caches',
   'bitmap-cache.ts': 'a cache of decoded bitmaps',
+  'motion/blends.ts': MOTION,
+  'motion/catalog.ts': MOTION,
+  'motion/common.ts': MOTION,
+  'motion/dusts.ts': MOTION,
+  'motion/engine.ts': MOTION,
+  'motion/fields.ts': MOTION,
+  'motion/finishes.ts': MOTION,
+  'motion/index.ts': MOTION,
+  'motion/library/dusts.ts': MOTION,
+  'motion/library/graces.ts': MOTION,
+  'motion/library/lights.ts': MOTION,
+  'motion/library/shades.ts': MOTION,
+  'motion/library/shapes.ts': MOTION,
+  'motion/library/shared.ts': MOTION,
+  'motion/library/symbols.ts': MOTION,
+  'motion/lights.ts': MOTION,
+  'motion/palettes.ts': MOTION,
+  'motion/program.ts': MOTION,
+  'motion/scenes.ts': MOTION,
+  'motion/shades.ts': MOTION,
+  'motion/shapes.ts': MOTION,
+  'motion/size.ts': MOTION,
+  'motion/spec.ts': MOTION,
   'plan.ts': 'the live planner: what a screen draws and when, not how a picture is drawn',
   'prescale.ts': 'the scale-once of a received B1 picture or stand-in to the window on a screen (O28)',
   'props.ts': 'props on a live layer',
@@ -601,7 +626,9 @@ const RECORDED = {
   // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
   // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
   // never drawn. Every slide stored before draws the same pixels.
-  digest: 'd2e333be266e27b806cb630843f81cbda046ab1f3e5e37e34f29786bf37207a7',
+  // Generated backgrounds (design/32, ADR 0023; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
+  // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
+  digest: 'ef16ed7534b32db5155ca16cdf7f2a2955a422f8c7e0509af90cec4f071e15b5',
 };
 
 /** The source without comments and layout. */

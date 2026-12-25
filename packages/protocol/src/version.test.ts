@@ -186,12 +186,17 @@ import { APP_VERSION } from './index.ts';
 // 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
 // only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
 // A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
-// 0.17.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
-// DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.17.0 would drop a deck's themes, and
+// Generated backgrounds (design/32, ADR 0023), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
+// GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
+// ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
+// request's one bump, its last commit, covers it.
+// Rebased on the roadmap release (#76) and on Decks (#78, 0.17.0), digest recorded on the merged sources.
+// 0.18.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
+// DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.18.0 would drop a deck's themes, and
 // all its layouts when there are more than 60, on its next save, so it must reload on the hub's bye version.
 const RECORDED = {
-  version: '0.17.1',
-  digest: 'ab87f47ec3ca940529c095043196c8a910a7efab5be6d4c19071f988a53a75dd',
+  version: '0.18.1',
+  digest: '1788dfcf0d948abd32dcb162980b71611819feb0b172f2d0c797f30a954e9cda',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
