@@ -455,6 +455,7 @@ export const PORT_TABLE = {
     spec: 'accounts-tabs.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
+  'touch-holds': { offset: 720, count: 1, spec: 'touch-holds.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;
