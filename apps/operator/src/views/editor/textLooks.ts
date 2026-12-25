@@ -1,5 +1,15 @@
-import type { Glow, Gradient, Presentation, Rgba, Shadow, Slide, TextStyle } from '@ordo/domain';
-import type { InsertBackground } from './ops/insert.ts';
+import type { Glow, Gradient, Rgba, Shadow, TextStyle } from '@ordo/domain';
+import {
+  BOLD_FROM,
+  CARD_BOX,
+  CARD_OUTLINE,
+  CARD_SHADOW,
+  isBold,
+  LETTER_SPACING,
+  LINE_HEIGHT,
+  OUTLINE_WIDTH,
+  TEXT_SIZE,
+} from '../../lib/textValues.ts';
 
 /*
  * The one table of text looks (design-editor-tools §3.1, track W, P8): the WordArt insert gallery and the Object
@@ -17,10 +27,17 @@ import type { InsertBackground } from './ops/insert.ts';
 const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
 const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
 
-/** The 0.14.0 card "Soft Shadow"'s shadow. */
-export const CARD_SHADOW: Shadow = { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } };
-/** The 0.14.0 card "Outline (Church)"'s outline. */
-export const CARD_OUTLINE: { width: number; color: Rgba } = { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } };
+export {
+  BOLD_FROM,
+  CARD_BOX,
+  CARD_OUTLINE,
+  CARD_SHADOW,
+  isBold,
+  LETTER_SPACING,
+  LINE_HEIGHT,
+  OUTLINE_WIDTH,
+  TEXT_SIZE,
+};
 
 /** The glow sizes of the Glow row (px on the 1920 canvas); one scale with shapes' glow (§3.3). */
 export const GLOW_SIZES = { small: 10, medium: 18, large: 28 } as const;
@@ -55,7 +72,7 @@ export const TEXT_LOOKS: readonly TextLook[] = [
   { id: 'outline', label: 'Outline', outline: CARD_OUTLINE },
   { id: 'both', label: 'Outline + shadow', outline: CARD_OUTLINE, shadow: CARD_SHADOW },
   { id: 'halo', label: 'Halo', glowRadius: GLOW_SIZES.medium },
-  { id: 'boxed', label: 'Boxed', fill: { color: { r: 0, g: 0, b: 0, a: 0.55 }, radius: 12 } },
+  { id: 'boxed', label: 'Boxed', fill: CARD_BOX },
   {
     id: 'gold',
     label: 'Gold',
@@ -185,6 +202,7 @@ export const LOOK_CONTROLS = [
   'outlineColour',
   'shadowBlur',
   'shadowDistance',
+  'shadowColour',
   'boxColour',
   'boxCorners',
   'bendAdjust',
@@ -209,15 +227,3 @@ export const LOOK_FIELDS: readonly (keyof TextStyle)[] = [
   'paint',
   'color',
 ];
-
-/**
- * The slide's background as the insert defaults and the contrast hint see it: a picture or a video (the slide's,
- * else the presentation's), else black (a slide without a background is drawn on black).
- */
-export function insertBackgroundOf(
-  slide: Pick<Slide, 'backgroundMediaId'> | undefined,
-  p: Pick<Presentation, 'backgroundMediaId'> | undefined,
-): InsertBackground {
-  if (slide?.backgroundMediaId || p?.backgroundMediaId) return { kind: 'media' };
-  return { kind: 'solid', color: { ...BLACK } };
-}

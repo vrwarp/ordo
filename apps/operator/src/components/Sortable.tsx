@@ -1,4 +1,5 @@
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from './Icons.tsx';
 import {
   autoScrollSpeed,
   finishMove,
@@ -257,10 +258,11 @@ export function useSortable(o: SortableOptions) {
 /** The visible grip a finger (or mouse) drags an item by. */
 export function DragHandle(props: { label: string; disabled?: boolean } & Record<string, unknown>) {
   const { label, disabled, ...rest } = props;
-  if (disabled) return null;
+  // Disabled it keeps its place: a list that locks (a service goes live) does not shift.
+  if (disabled) return <span className="sort-handle" aria-hidden="true" style={{ visibility: 'hidden' }} />;
   return (
     <span className="sort-handle" aria-hidden="true" title={label} {...rest}>
-      ⠿
+      <Icon name="grip" size={14} />
     </span>
   );
 }

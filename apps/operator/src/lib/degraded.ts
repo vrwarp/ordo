@@ -9,6 +9,8 @@ export type DegradedSummary = {
    * the kind the banner groups them by (`degradedKind`).
    */
   cues: { cueIndex: number; label: string; reason: string; kind: DegradedKind; group: BannerGroup }[];
+  /** How many rows each banner group has in all: `cues` is capped for display. */
+  counts: Partial<Record<BannerGroup, number>>;
 };
 
 /** The groups the live banner shows cue rows in (DegradedBanner.tsx), in its order. */
@@ -57,14 +59,17 @@ export function summarizeDegraded(
   const cueRows = list
     .filter((d) => d.cueIndex >= 0)
     .sort((a, b) => a.cueIndex - b.cueIndex)
-    .slice(0, maxCues)
     .map((d) => {
       const c = cues[d.cueIndex];
-      const where = c ? `${c.sectionLabel ? c.sectionLabel + ': ' : ''}${c.label}` : `cue ${d.cueIndex + 1}`;
+      const where = c
+        ? `${c.sectionLabel ? c.sectionLabel + ': ' : ''}${c.label}`
+        : `slide ${d.cueIndex + 1}`;
       const kind = degradedKind(d.reason);
       return { cueIndex: d.cueIndex, label: where, reason: d.reason, kind, group: bannerGroup(kind) };
     });
-  return { service, cues: cueRows };
+  const counts: DegradedSummary['counts'] = {};
+  for (const r of cueRows) counts[r.group] = (counts[r.group] ?? 0) + 1;
+  return { service, cues: cueRows.slice(0, maxCues), counts };
 }
 
 /** A key that changes with the service, so a dismissal applies only to the service it was made in. */

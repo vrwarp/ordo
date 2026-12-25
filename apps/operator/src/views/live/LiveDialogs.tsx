@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
-import { primaryScreen, type ScreenInfo, toScreenRef } from '../../lib/screens.ts';
+import { displayText, primaryScreen, type ScreenInfo, toScreenRef } from '../../lib/screens.ts';
 import { controller } from '../../services/controller.ts';
 import { log } from '../../services/log.ts';
 import { outputWindows, useLaunch } from '../../services/outputs.ts';
 import { saveSettings, settings, useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 
-/** "Leave on the main screen": remember the primary screen for the unmatched outputs so Launch stops asking. */
-async function keepOnMainScreen(ids: string[], screens: ScreenInfo[]): Promise<void> {
+/** "Leave on the main display": remember it for the unmatched screens, so Launch stops asking. */
+async function keepOnMainDisplay(ids: string[], screens: ScreenInfo[]): Promise<void> {
   useLaunch.setState({ unmatched: [] });
   const primary = primaryScreen(screens);
   if (!primary || !ids.length) return;
@@ -21,31 +21,31 @@ async function keepOnMainScreen(ids: string[], screens: ScreenInfo[]): Promise<v
 }
 
 /**
- * Outputs whose remembered screen was not found on a multi-screen PC: pick a screen for each. With one
- * screen there is nothing to choose and the launch plan already saved it (review item 9).
+ * Screens whose remembered display was not found on a PC with several: pick a display for each. With one
+ * display there is nothing to choose and the launch plan already saved it (review item 9).
  */
 export function PlacementDialog() {
   const { unmatched, screens } = useLaunch();
   const [choice, setChoice] = useState<Record<string, number>>({});
   if (!unmatched.length || screens.length <= 1) return null;
   const leave = () =>
-    void keepOnMainScreen(
+    void keepOnMainDisplay(
       unmatched.map((p) => p.output.id),
       screens,
     );
   return (
     <Dialog
-      title="Place outputs on screens"
+      title="Choose the display for each screen"
       onClose={leave}
       footer={
         <button type="button" onClick={leave}>
-          Leave on the main screen
+          Leave on the main display
         </button>
       }
     >
       <p className="muted" style={{ marginTop: 0 }}>
-        These outputs opened on the main screen because their screen was not found. Choose where each one
-        belongs; ordo remembers it. "Leave on the main screen" remembers that instead.
+        These screens opened on the main display because their own was not found. Choose where each one
+        belongs; ordo remembers it. “Leave on the main display” remembers that instead.
       </p>
       <table className="list">
         <tbody>
@@ -56,14 +56,14 @@ export function PlacementDialog() {
               </td>
               <td>
                 <select
+                  aria-label={`Display for ${p.output.name}`}
                   value={choice[p.output.id] ?? -1}
                   onChange={(e) => setChoice({ ...choice, [p.output.id]: Number(e.target.value) })}
                 >
-                  <option value={-1}>Choose a screen…</option>
+                  <option value={-1}>Choose a display…</option>
                   {screens.map((s, i) => (
                     <option key={`${s.label}-${s.left}-${s.top}`} value={i}>
-                      {s.label || 'Screen'} — {s.width}×{s.height} at {s.left},{s.top}
-                      {s.isPrimary ? ' (main)' : ''}
+                      {displayText(s, screens)}
                     </option>
                   ))}
                 </select>
@@ -93,28 +93,45 @@ export function ConflictDialog() {
   const conflict = useLive((s) => s.conflict);
   if (!conflict) return null;
   return (
-    <Dialog title="The hub is back with a different service">
+    <Dialog
+      title="The hub is back with a different service"
+      footer={
+        <>
+          <button type="button" onClick={() => controller()?.resolveConflict('hub')}>
+            Take the hub's service
+          </button>
+          <button type="button" className="primary" onClick={() => controller()?.resolveConflict('local')}>
+            Keep this PC's service
+          </button>
+        </>
+      }
+    >
       <p style={{ marginTop: 0 }}>
-        While the hub was unreachable this PC ran <b>{conflict.localPlaylist ?? 'the service'}</b>. The hub
+        While the hub was not reachable this PC ran <b>{conflict.localPlaylist ?? 'the service'}</b>. The hub
         now has <b>{conflict.hubPlaylist ?? 'another playlist'}</b> live (someone went live elsewhere).
       </p>
-      <p>Which one should the outputs show?</p>
-      <div className="row">
-        <button type="button" className="primary big" onClick={() => controller()?.resolveConflict('local')}>
-          Keep this PC's service
-        </button>
-        <button type="button" className="big" onClick={() => controller()?.resolveConflict('hub')}>
-          Take the hub's service
-        </button>
-      </div>
+      <p>Which one should the screens show?</p>
     </Dialog>
   );
+}
+
+/** What to do about the files a refused Go live names; other reasons say it themselves. */
+function goLiveAdvice(reason: string): string {
+  return [
+    /still processing/.test(reason) ? 'Wait until the files are ready, then try again.' : '',
+    /could not be prepared|is missing/.test(reason)
+      ? 'Import the failed or missing files again, or take them out of the playlist.'
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function GoLiveErrorDialog() {
   const err = useLive((s) => s.goLiveError);
   if (!err) return null;
   const close = () => useLive.setState({ goLiveError: undefined });
+  const advice = goLiveAdvice(err);
   return (
     <Dialog
       title="Could not go live"
@@ -128,9 +145,7 @@ export function GoLiveErrorDialog() {
       <div className="banner red" style={{ whiteSpace: 'pre-line' }}>
         {err}
       </div>
-      <p className="muted">
-        Fix the items above (for example wait for media to finish processing) and try again.
-      </p>
+      {advice && <p className="muted">{advice}</p>}
     </Dialog>
   );
 }
@@ -180,7 +195,7 @@ export function LocalGoLiveDialog() {
         <>
           <p>
             The hub is not reachable. This PC can run <b>{playlistName ?? 'this playlist'}</b> from its own
-            copy of the library. The outputs follow this PC until you press End service, even if the hub comes
+            copy of the library. The screens follow this PC until you press End service, even if the hub comes
             back meanwhile; the next service goes through the hub again.
           </p>
           {!check && <p className="muted">Checking the playlist on this PC…</p>}

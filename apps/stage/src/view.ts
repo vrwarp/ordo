@@ -101,14 +101,15 @@ export function buildView(i: ViewInput): StageView {
     }
   }
 
-  // Add slide position ("3/12") onto non-song current slide kickers so preachers have deck progress
+  // The slide's position ("3/12") on the label of a slide that is no song, so the speaker sees how far along it is
   const current = safe(() => currentText(state, stageShown, activeLayout), null);
-  if (current && !i.shown && state.blankText) {
-    current.label = current.label ? `${current.label} · Audience Blank` : 'Audience Blank';
+  const audienceBlank = !i.shown && stageShown !== null;
+  if (current && audienceBlank) {
+    current.label = current.label ? `${current.label} · Audience blank` : 'Audience blank';
   }
   const lecternSlides = safe(() => buildLecternSlides(state, stageShown), []);
-  if (current && !isSong && lecternSlides.length > 1 && stageShown?.slideId && !current.position) {
-    const idx = lecternSlides.findIndex((s) => s.slideId === stageShown?.slideId);
+  if (current && !isSong && lecternSlides.length > 1 && !current.position) {
+    const idx = lecternSlides.findIndex((s) => s.cueIndex === stageShown?.cueIndex);
     if (idx >= 0) {
       current.label = current.label ?? p?.title ?? 'Slide';
       current.position = `${idx + 1}/${lecternSlides.length}`;
@@ -123,7 +124,8 @@ export function buildView(i: ViewInput): StageView {
     next: safe(() => nextText(state, stageShown, activeLayout), null),
     notes,
     nextNotes,
-    activeSlideId: stageShown?.slideId,
+    activeCueIndex: stageShown?.cueIndex,
+    audienceBlank,
     presentationTitle: p?.title,
     isSong,
     lecternSlides,

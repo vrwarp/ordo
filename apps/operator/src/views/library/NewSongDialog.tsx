@@ -9,10 +9,13 @@ import {
 import { useMemo, useState } from 'react';
 import { keyed } from '../../lib/keys.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { Check, NumberField } from '../../components/fields.tsx';
+import { Check, NumberField, TextField } from '../../components/fields.tsx';
+import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** New song from pasted lyrics with a live section/slide preview before saving (prd/03, prd/05). */
 export function NewSongDialog({ onClose, folderId }: { onClose: () => void; folderId?: string }) {
@@ -27,7 +30,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
   const [lps, setLps] = useState(general.defaultLinesPerSlide || 2);
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => parseLyrics(text), [text]);
-  const theme = themes.find((t) => t.id === general.defaultThemeId) ?? themes[0];
+  const theme = defaultTheme(themes, general);
   const effTitle = title.trim() || parsed.title || 'Untitled song';
   const effMeta = {
     author: author.trim() || parsed.author,
@@ -79,8 +82,8 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
       footer={
         <>
           <span className="muted small grow">
-            {parsed.sections.length} sections, {slides} slides
-            {effMeta.ccli ? ` · CCLI ${effMeta.ccli}` : ''}
+            {parsed.sections.length > 0 &&
+              `${count(parsed.sections.length, 'section')}, ${count(slides, 'slide')}${effMeta.ccli ? ` · CCLI ${effMeta.ccli}` : ''}`}
           </span>
           <button type="button" onClick={onClose}>
             Cancel
@@ -101,32 +104,30 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
     >
       <div className="grid2" style={{ gap: 16 }}>
         <div className="col" style={{ gap: 8 }}>
-          <input
-            placeholder={parsed.title ? `Title (${parsed.title})` : 'Title'}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+          <TextField label="Title" value={title} placeholder={parsed.title} onChange={setTitle} />
           <div className="grid2" style={{ gap: 8 }}>
-            <input
-              placeholder={parsed.author ? `Author (${parsed.author})` : 'Author / Artist (optional)'}
+            <TextField
+              label="Author or artist"
               value={author}
-              onChange={(e) => setAuthor(e.target.value)}
+              placeholder={parsed.author ?? 'Optional'}
+              onChange={setAuthor}
             />
-            <input
-              placeholder={parsed.ccli ? `CCLI Song # (${parsed.ccli})` : 'CCLI Song # (optional)'}
+            <TextField
+              label="CCLI song number"
               value={ccli}
-              onChange={(e) => setCcli(e.target.value)}
+              placeholder={parsed.ccli ?? 'Optional'}
+              onChange={setCcli}
             />
           </div>
-          <input
-            placeholder={
-              parsed.copyright ? `Copyright (${parsed.copyright})` : 'Copyright (e.g. 2020 Publisher)'
-            }
+          <TextField
+            label="Copyright"
             value={copyright}
-            onChange={(e) => setCopyright(e.target.value)}
+            placeholder={parsed.copyright ?? 'e.g. 2020 Publisher'}
+            onChange={setCopyright}
           />
           <textarea
-            rows={18}
+            rows={14}
+            aria-label="Lyrics"
             autoFocus
             placeholder={
               'Paste lyrics. Label sections with Verse 1, Chorus, Bridge (or V1, C, B).\nBlank lines split slides.'
@@ -141,7 +142,8 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
           >
             <NumberField label="Lines per slide" value={lps} min={1} max={12} onChange={setLps} />
             <Check
-              label="Include Title Slide (Title, Author, CCLI)"
+              label="Title slide"
+              title="A first slide with the title, author and CCLI numbers"
               value={titleSlide}
               onChange={setTitleSlide}
             />
@@ -155,8 +157,8 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
             </span>
           )}
           {titleSlide && (
-            <div className="card" style={{ padding: 10, borderColor: 'rgba(56, 189, 248, 0.45)' }}>
-              <b>Title Slide</b> <span className="tag">TTL</span>
+            <div style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+              <b>Title slide</b>
               <div
                 className="fallback-text"
                 style={{
@@ -178,7 +180,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
             </div>
           )}
           {parsed.sections.map((s) => (
-            <div key={s.label} className="card" style={{ padding: 10 }}>
+            <div key={s.label} style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }}>
               <b>{s.label}</b> <span className="tag">{s.short}</span>
               <div className="grid2" style={{ marginTop: 6 }}>
                 {keyed(sectionSlideTexts(s, lps), (t) => t).map(({ key, value: t }) => (

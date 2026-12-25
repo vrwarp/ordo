@@ -8,7 +8,7 @@ import { useLaunch } from './outputs.ts';
 const POLL_MS = 500;
 
 /**
- * Cache integrity check at Launch outputs (prd/08): once a launch finishes, watch the health of every
+ * Cache integrity check at Launch (prd/08): once a launch finishes, watch the health of every
  * window that opened until each holds the whole live manifest, or its fill stops moving, or the check
  * times out; then report what is missing. Nothing to check while no playlist is live (an idle manifest is
  * fonts only) or when nothing opened.
@@ -31,11 +31,15 @@ export function runCacheCheck(now = () => Date.now()): Promise<void> {
       useLive.setState({ cacheCheck: { at: t, message, rows } });
       if (message) {
         log('warn', `cache check: ${message}`);
-        toast(`${message}. Missing items load from the hub when cued.`, 'warn', 12_000);
+        toast(
+          `${message}.${rows.some((r) => r.missing > 0) ? ' What is missing loads when its slide comes.' : ''}`,
+          'warn',
+          12_000,
+        );
       } else {
         const total = rows.reduce((m, r) => Math.max(m, r.total), 0);
         log('info', `cache check: complete on ${rows.length} window(s), ${total} files`);
-        toast(`Service cache complete on every output${total ? ` (${total} files)` : ''}.`, 'ok');
+        toast(`Media ready on every screen${total ? ` (${total} files)` : ''}.`, 'ok');
       }
       resolve();
     };

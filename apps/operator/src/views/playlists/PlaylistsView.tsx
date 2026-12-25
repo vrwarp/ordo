@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { api } from '@ordo/client';
-import { newId, type Playlist } from '@ordo/domain';
+import type { Playlist } from '@ordo/domain';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { PlaylistPicker } from '../../components/PlaylistPicker.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { useLivePlaylistId } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
-import { duplicatePlaylistPayload, nextSundayIso, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
-import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
+import { sortPlaylistsUpcoming } from '../../lib/playlists.ts';
+import { removeLocal, useLibrary } from '../../state/library.ts';
 import { discardPlaylistDraft } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
+import { useMakePlaylist } from './useMakePlaylist.ts';
 
 const SIDEBAR_KEY = 'ordo.playlists.showSidebar';
 
@@ -44,32 +45,7 @@ export function PlaylistsView({ id }: { id?: string }) {
     });
   };
 
-  const create = async (rawName: string) => {
-    const n = rawName.trim() || `Service ${new Date().toISOString().slice(0, 10)}`;
-    try {
-      const p = await api<Playlist>('/playlists', {
-        method: 'POST',
-        json: { id: newId(), rev: 1, name: n, items: [], serviceDate: nextSundayIso() },
-      });
-      upsertLocal('playlists', p);
-      navigate({ name: 'playlists', id: p.id });
-    } catch (e) {
-      toast(`Could not create playlist: ${errorText(e)}`, 'error');
-    }
-  };
-
-  const duplicate = async (p: Playlist) => {
-    try {
-      const copy = await api<Playlist>('/playlists', {
-        method: 'POST',
-        json: duplicatePlaylistPayload(p),
-      });
-      upsertLocal('playlists', copy);
-      navigate({ name: 'playlists', id: copy.id });
-    } catch (e) {
-      toast(errorText(e), 'error');
-    }
-  };
+  const make = useMakePlaylist((p) => navigate({ name: 'playlists', id: p.id }));
 
   const del = async (p: Playlist) => {
     if (!(await confirmDialog('Delete playlist', `Delete “${p.name}”?`, 'Delete', true))) return;
@@ -77,9 +53,9 @@ export function PlaylistsView({ id }: { id?: string }) {
       await api(`/playlists/${p.id}`, { method: 'DELETE' });
       discardPlaylistDraft(p.id);
       removeLocal('playlists', p.id);
-      navigate({ name: 'playlists' });
+      if (p.id === current?.id) navigate({ name: 'playlists' });
     } catch (e) {
-      toast(`Could not delete: ${errorText(e)}`, 'error');
+      toast(`Could not delete the playlist: ${errorText(e)}`, 'error');
     }
   };
 
@@ -91,7 +67,7 @@ export function PlaylistsView({ id }: { id?: string }) {
       canOperate={role === 'operate' && profile === 'full'}
       showPlaylistsSidebar={showSidebar}
       onTogglePlaylistsSidebar={toggleSidebar}
-      onDuplicate={() => void duplicate(p)}
+      onDuplicate={() => void make.duplicate(p)}
       onDelete={() => void del(p)}
     />
   );
@@ -100,7 +76,8 @@ export function PlaylistsView({ id }: { id?: string }) {
     <SplitPane
       storageKey="playlists-outer"
       panels={[
-        ...(showSidebar
+        // With no playlist open the list is always there: it is the only way to one.
+        ...(showSidebar || !current
           ? [
               {
                 id: 'playlists-list',
@@ -114,8 +91,9 @@ export function PlaylistsView({ id }: { id?: string }) {
                     selectedId={current?.id}
                     liveId={liveId}
                     onSelect={(pid) => navigate({ name: 'playlists', id: pid })}
-                    onCreate={(rawName) => void create(rawName)}
-                    onDuplicate={(p) => void duplicate(p)}
+                    busy={make.busy}
+                    onCreate={(name) => void make.create(name)}
+                    onDuplicate={(p) => void make.duplicate(p)}
                     onDelete={(p) => void del(p)}
                   />
                 ),
@@ -136,7 +114,11 @@ export function PlaylistsView({ id }: { id?: string }) {
               editor(current)
             )
           ) : (
-            <div className="center muted">Create a playlist to start building a service.</div>
+            <div className="center muted">
+              {id
+                ? 'This playlist no longer exists. Choose one on the left.'
+                : 'Create a playlist on the left to start building a service.'}
+            </div>
           ),
         },
       ]}

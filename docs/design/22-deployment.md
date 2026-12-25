@@ -177,8 +177,8 @@ that the product's own packages kept their copyright files.
    an allow-list. Set the `AutoplayAllowlist` policy to the output origins
    (`https://out1.<venue>.synology.me` … `out6`, and `stage.<venue>.synology.me`), or
    `AutoplayAllowed` for the whole profile. Without it an output falls back to muted
-   playback and reports `audio blocked by autoplay policy: click the output window` in
-   its health error (the operator's diagnostics show it); a click on the window unmutes.
+   playback and reports "The browser blocks the sound: click this screen once" in its
+   health error (the operator sees it in the screens list); a click on the window unmutes.
    For a development PC the command-line flag `--autoplay-policy=no-user-gesture-required`
    does the same. Confirm at `chrome://policy` that the policy is applied before the
    first service.
@@ -186,9 +186,9 @@ that the product's own packages kept their copyright files.
    window; pin it to the taskbar; set it to launch at login.
 6. Grant and remember permissions once: Window Management, HID (Stream Deck), MIDI,
    microphone (for audio device labels; no capture is used).
-7. Open the operator, click Launch outputs, place each output on its screen; the
+7. Open the operator, click Launch, choose the display for each screen; the
    placement is saved.
-8. Print the service checklist.
+8. Print the service checklist (Print on the Setup page).
 9. ProPresenter stays installed with the same playlist prepared; its outputs are not
    launched. The checklist's last-resort section describes the switch.
 

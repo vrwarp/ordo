@@ -1,5 +1,4 @@
 import { arrangementFor, type Presentation } from '@ordo/domain';
-import { useEffect, useState } from 'react';
 import { Icon } from './Icons.tsx';
 import { DragHandle, useSortable } from './Sortable.tsx';
 import { moveItem } from '../lib/arrangement.ts';
@@ -8,47 +7,30 @@ import { sectionTone } from '../lib/sectionColors.ts';
 /**
  * Compact horizontal section-order strip for song items (ADR 0015 / design/28 §3.5).
  * Edits write to `PlaylistItem.sections` (per-service override) without polluting the shared song.
- * In Live mode, editing is guarded behind an explicit `Arrange` toggle and disabled while the item is ON AIR.
+ * Whoever shows it owns the button that opens and closes it.
  */
 export function InlineArrangementStrip({
   presentation,
   arrangementId,
   sectionsOverride,
-  liveMode,
   locked,
-  hideLiveToggle,
   onChangeSections,
-  onArrangeOpenChange,
   onPromoteToSong,
 }: {
   presentation: Presentation;
   arrangementId?: string;
   sectionsOverride?: readonly string[];
-  liveMode?: boolean;
-  /** True when the item is currently ON AIR or the user cannot edit. */
+  /** The order only shows: the item is on air, or its playlist is. */
   locked?: boolean;
-  /** When the parent item header already owns the Arrange toggle button, skip duplicating it inside the strip. */
-  hideLiveToggle?: boolean;
   onChangeSections: (sections: string[] | null) => void;
-  onArrangeOpenChange?: (open: boolean) => void;
   onPromoteToSong?: (sectionIds: string[]) => void;
 }) {
-  const [editingLive, setEditingLive] = useState(Boolean(hideLiveToggle && !locked));
-
-  // If the item becomes locked (e.g. went ON AIR), close live editing immediately.
-  useEffect(() => {
-    if (locked && editingLive) {
-      setEditingLive(false);
-      onArrangeOpenChange?.(false);
-    }
-  }, [locked, editingLive, onArrangeOpenChange]);
-
   const baseArr = arrangementFor(presentation, arrangementId);
   const activeIds = sectionsOverride ?? baseArr.sectionIds;
   const byId = new Map(presentation.sections.map((s) => [s.id, s]));
   const validIds = activeIds.filter((id) => byId.has(id));
   const isCustom = sectionsOverride !== undefined;
-  const canEdit = !locked && (!liveMode || editingLive || Boolean(hideLiveToggle));
+  const canEdit = !locked;
 
   const sort = useSortable({
     group: `inline-arr-${presentation.id}`,
@@ -59,12 +41,6 @@ export function InlineArrangementStrip({
     },
   });
 
-  const toggleLiveEdit = () => {
-    const next = !editingLive;
-    setEditingLive(next);
-    onArrangeOpenChange?.(next);
-  };
-
   return (
     <div
       className="row wrap"
@@ -72,7 +48,7 @@ export function InlineArrangementStrip({
         gap: 6,
         alignItems: 'center',
         padding: '4px 8px',
-        background: canEdit && liveMode ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg2)',
+        background: 'var(--bg2)',
         borderBottom: '1px solid var(--line)',
         fontSize: 11.5,
       }}
@@ -120,7 +96,7 @@ export function InlineArrangementStrip({
                     onChangeSections(validIds.filter((_, idx) => idx !== i));
                   }}
                   aria-label={`Remove ${sec.label}`}
-                  title="Remove occurrence"
+                  title="Remove"
                 >
                   <Icon name="close" size={10} />
                 </button>
@@ -153,23 +129,19 @@ export function InlineArrangementStrip({
       </div>
 
       <div className="row" style={{ gap: 4, alignItems: 'center', flexShrink: 0 }}>
-        {isCustom && (
-          <span className="tag amber" style={{ fontSize: 10, padding: '1px 5px' }}>
-            {liveMode ? 'edited live' : 'custom'}
-          </span>
-        )}
+        {isCustom && <span className="tag amber xs">custom order</span>}
         {isCustom && canEdit && (
           <button
             type="button"
             className="ghost small"
             style={{ fontSize: 11 }}
             onClick={() => onChangeSections(null)}
-            title="Reset back to the song's arrangement"
+            title="Back to the song's arrangement"
           >
             Reset
           </button>
         )}
-        {isCustom && !liveMode && !locked && onPromoteToSong && (
+        {isCustom && canEdit && onPromoteToSong && (
           <button
             type="button"
             className="ghost small"
@@ -178,19 +150,6 @@ export function InlineArrangementStrip({
             title="Save this section order as a reusable arrangement on the song"
           >
             Save to song…
-          </button>
-        )}
-        {liveMode && !hideLiveToggle && (
-          <button
-            type="button"
-            className={editingLive ? 'primary small' : 'small'}
-            disabled={locked}
-            onClick={toggleLiveEdit}
-            title={locked ? 'Locked while this song is ON AIR' : 'Adjust section order for this service'}
-            data-arrange-toggle
-          >
-            <Icon name={editingLive ? 'check' : 'arrange'} size={12} />
-            {editingLive ? 'Done' : 'Arrange'}
           </button>
         )}
       </div>

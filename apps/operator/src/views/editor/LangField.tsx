@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { validLang } from './FormatBar.tsx';
+import { validLang } from './textFormat.ts';
 
 /**
  * The language of the selection or the box (BCP 47: he, ar, en-GB), applied on Enter or when the field is left;
- * an invalid tag goes back to what is stored. Moved out of FormatBar.tsx (ed1 EO-7) so the panel's Advanced group
+ * an invalid tag goes back to what is stored. The panel's Advanced group
  * can use it.
  */
 export function LangField(props: {

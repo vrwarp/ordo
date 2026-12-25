@@ -548,7 +548,7 @@ export function slideClassText(
   };
 }
 
-/** The PowerPoint picture of a slide ('Show original'), when LibreOffice has drawn it. */
+/** The PowerPoint picture of a slide ('Compare with PowerPoint'), when LibreOffice has drawn it. */
 export function originalMediaId(slide: Pick<Slide, 'pptx'>): string | undefined {
   return slide.pptx?.refMediaId || undefined;
 }

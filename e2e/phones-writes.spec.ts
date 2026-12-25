@@ -6,7 +6,7 @@ import { portOf } from './ports.ts';
 
 /**
  * The venue PC's writes once Phones is on (design/28 P0, design/24 "Feature flags are settings"): the switch in
- * Settings → PINs turns `settings.phones.enabled` on; from then the hub needs the `x-ordo` header on writes from
+ * Settings → PINs and phones turns `settings.phones.enabled` on; from then the hub needs the `x-ordo` header on writes from
  * signed-in full sessions, and every write path of the venue PC sends it. Its own hub (e2e/ports.ts row
  * 'phones-writes').
  */
@@ -22,7 +22,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => hub?.kill());
 
-test('the venue PC turns Phones on in Settings → PINs', async ({ page }) => {
+test('the venue PC turns Phones on in Settings → PINs and phones', async ({ page }) => {
   const api = await hubApi(PORT);
   expect(await (await api.get('settings/phones')).json()).toEqual({ enabled: false });
   await login(page, OP);
@@ -109,18 +109,18 @@ test('with Phones on, every venue PC write path sends x-ordo (no 403 x_ordo_requ
     location.hash = `#/playlists/${encodeURIComponent(id)}`;
   }, plan.id);
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 15_000 });
   await expect.poll(async () => (await summary()).mode).toBe('live');
   await page.evaluate(() => {
     location.hash = '#/live';
   });
-  await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 15_000 });
   const seq = (await summary()).seq;
   await page.keyboard.press('Space');
   await expect.poll(async () => (await summary()).seq, { timeout: 15_000 }).toBeGreaterThan(seq);
   await page.getByRole('button', { name: 'End service' }).click();
   await page
-    .locator('.dialog', { hasText: 'Clear every output' })
+    .locator('.dialog', { hasText: 'Clear every screen' })
     .getByRole('button', { name: 'End service' })
     .click();
   await expect.poll(async () => (await summary()).mode, { timeout: 15_000 }).not.toBe('live');

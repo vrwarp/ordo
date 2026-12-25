@@ -5,16 +5,10 @@ import { APP_VERSION, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
 import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
-import {
-  applyCoreLibrary,
-  connectLibrary,
-  saveSettings,
-  settings,
-  upsertLocal,
-  useLibrary,
-} from '../state/library.ts';
+import { applyCoreLibrary, connectLibrary, settings, upsertLocal, useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { refreshSession, useSession } from '../state/session.ts';
+import { saveSettingsFields } from '../state/settingsDrafts.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
 import { deviceProfile } from '../lib/capabilities.ts';
@@ -25,9 +19,10 @@ import { log, logLines } from './log.ts';
 import { thumbs } from './thumbs.ts';
 
 export { APP_VERSION };
-/** GO lead: two frames at 60 Hz. */
-export const GO_LEAD_MS = 33;
 export const MUTE_DB = -96;
+/** The level Unmute goes to where none was seen before the mute: quiet on purpose. */
+const UNKNOWN_LEVEL_DB = -20;
+export const isMuted = (masterDb: number): boolean => masterDb <= MUTE_DB + 1;
 /** What a show (design/31) takes from keys and buttons; the rest belongs to the booth's service. */
 const SHOW_ACTIONS: ReadonlySet<Action['id']> = new Set([
   'go',
@@ -140,7 +135,7 @@ export class Controller {
       c.on('ready', ({ generation, restart }) => {
         if (restart) {
           log('warn', `operator core recovered (generation ${generation}); state restored, ports re-offered`);
-          toast('The operator core restarted and recovered. Nothing was lost.', 'warn', 6000);
+          toast('ordo restarted a part of itself. Nothing was lost.', 'warn', 6000);
         }
         this.updateSupervision();
       }),
@@ -152,6 +147,14 @@ export class Controller {
         this.updateSupervision();
       }),
     );
+    // The last level seen unmuted, whoever set or muted it: what Unmute on this computer goes back to.
+    const rememberLevel = () => {
+      const { loaded, data } = useLibrary.getState();
+      const db = data.settings.audio.masterDb;
+      if (loaded && !isMuted(db) && useUi.getState().unmuteDb !== db) useUi.setState({ unmuteDb: db });
+    };
+    rememberLevel();
+    this.offs.push(useLibrary.subscribe(rememberLevel));
     // Signed in again after a refusal: reconnect the core's hub socket now instead of at its slow retry.
     let signedIn = signedInRole() !== null;
     this.offs.push(
@@ -403,20 +406,38 @@ export class Controller {
     this.core.hubSend({ t: 'live.resync' });
   }
 
-  async toggleMute(): Promise<void> {
-    const a = settings().audio;
-    if (a.masterDb <= MUTE_DB + 1) {
-      await saveSettings('audio', { ...a, masterDb: useUi.getState().unmuteDb ?? 0 });
-    } else {
-      useUi.setState({ unmuteDb: a.masterDb });
-      await saveSettings('audio', { ...a, masterDb: MUTE_DB });
-    }
+  toggleMute(): Promise<void> {
+    return this.saveMaster((db) => {
+      if (!isMuted(db)) return MUTE_DB;
+      const before = useUi.getState().unmuteDb;
+      if (before === undefined)
+        toast(
+          `Sound is on at ${UNKNOWN_LEVEL_DB} dB: this computer does not know the level before the mute.`,
+          'warn',
+          8000,
+        );
+      return before ?? UNKNOWN_LEVEL_DB;
+    });
   }
 
-  async adjustMaster(delta: number): Promise<void> {
-    const a = settings().audio;
-    const base = a.masterDb <= MUTE_DB + 1 ? (useUi.getState().unmuteDb ?? 0) : a.masterDb;
-    await saveSettings('audio', { ...a, masterDb: Math.max(-60, Math.min(12, base + delta)) });
+  adjustMaster(delta: number): Promise<void> {
+    return this.saveMaster((db) => {
+      const base = isMuted(db) ? (useUi.getState().unmuteDb ?? UNKNOWN_LEVEL_DB) : db;
+      return Math.max(-60, Math.min(12, base + delta));
+    });
+  }
+
+  private masterSaves: Promise<void> = Promise.resolve();
+  /** One save at a time: each step starts from the level the one before it set. */
+  private saveMaster(next: (db: number) => number): Promise<void> {
+    this.masterSaves = this.masterSaves.then(async () => {
+      try {
+        await saveSettingsFields('audio', { masterDb: next(settings().audio.masterDb) });
+      } catch (e) {
+        toast(`Could not change the volume: ${errorText(e)}`, 'error');
+      }
+    });
+    return this.masterSaves;
   }
 }
 

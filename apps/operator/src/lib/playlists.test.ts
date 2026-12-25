@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Media, Playlist, Presentation } from '@ordo/domain';
 import {
   computePlaylistReadiness,
+  duplicateName,
   duplicatePlaylistPayload,
   isPastServiceDate,
   pickDefaultPlaylist,
@@ -67,6 +68,14 @@ describe('playlists helpers', () => {
     expect(copy.items[1]?.skipped).toBeUndefined();
   });
 
+  it('a duplicate takes the new service date into its name, or is called a copy', () => {
+    expect(duplicateName('Service 2026-12-20', '2026-12-20', '2026-12-27')).toBe('Service 2026-12-27');
+    expect(duplicateName('Service 2026-12-27', '2026-12-27', '2026-12-27')).toBe('Service 2026-12-27 copy');
+    expect(duplicateName('Christmas', '2026-12-25', '2026-12-27')).toBe('Christmas copy');
+    expect(duplicateName('Christmas copy', undefined, '2026-12-27')).toBe('Christmas copy 2');
+    expect(duplicateName('Christmas copy 2', undefined, '2026-12-27')).toBe('Christmas copy 3');
+  });
+
   it('computePlaylistReadiness reports missing presentations, processing media, and unsaved drafts', () => {
     const pres: Presentation = {
       id: 'p1',
@@ -99,6 +108,12 @@ describe('playlists helpers', () => {
       '1 missing presentation',
       '1 media item still processing',
       '1 presentation with unsaved editor edits',
+    ]);
+    // A failed import never becomes ready: it is not counted as processing.
+    const failed = computePlaylistReadiness(list, [pres], [{ ...m, state: 'failed' }], {});
+    expect(failed.map((i) => i.text)).toEqual([
+      '1 missing presentation',
+      '1 media item failed: see Library → Media',
     ]);
   });
 });

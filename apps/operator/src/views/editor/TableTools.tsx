@@ -1,8 +1,11 @@
 import { cellTextObject, placeCells, type ShapeObject, type TableFill } from '@ordo/domain';
 import { AlignIcon, VAlignIcon } from '../../components/AlignIcons.tsx';
 import { PaintPill, type PaintValue } from '../../components/ColorPicker.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import { useCoarsePointer } from '../../components/pointer.ts';
+import { insetsOf } from '../../components/TextStyleEditor.tsx';
+import { useState } from 'react';
 import {
   armPlainPaste,
   canRowCol,
@@ -27,10 +30,10 @@ import {
   deleteTableLines,
   typeText,
 } from './actions.ts';
-import { useState } from 'react';
 import { composing, historyKey } from './editorKeys.ts';
+import { useEditorTools } from './editorTools.ts';
 import { redo, selectCell, setTextRange, type TextTarget, undo, useEditor } from './editorStore.ts';
-import { barState, shortcutOf, togglePatch } from './FormatBar.tsx';
+import { barState, shortcutOf, togglePatch } from './textFormat.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import type { ObjectBarContext } from './objectBars.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
@@ -43,29 +46,23 @@ import {
   type TableRange,
 } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
+import { BarGroup } from './BarGroup.tsx';
 import { TableBordersButton } from './TableBordersPopover.tsx';
-import { TextFloatingControls } from './TextControls.tsx';
-import { useEditorTools } from './editorTools.ts';
 import { runTableDelete, type TableCommands, tableCommands } from './tableCommands.ts';
+import { TextFloatingControls } from './TextControls.tsx';
 
 /*
  * A table's tools (design/15 "Table editing"): the floating bar's table bar (registered in objectBars.ts) and
  * the Object panel's Table section (in objectSections.ts, in place of the shape section): the selected cell's
  * (or cell range's) text format, 'Cell fill' (none, solid, linear or radial gradient), 'Borders' matrix,
  * Merge/Split, 'Rows & columns' (with Distribute columns / rows), vertical alignment, cell padding, and
- * starter style toggles (Header row, Alternating row bands).
+ * starter style toggles (Header row, Banded rows).
  */
 
 type Table = ShapeObject & Required<Pick<ShapeObject, 'table'>>;
 
 const isTable = (o: unknown): o is Table =>
   !!o && (o as ShapeObject).type === 'shape' && !!(o as ShapeObject).table;
-
-/** 'Row 2, column 3' of a cell (its first row and column, 1-based), or 'Cell' for one past the grid. */
-export function cellLabel(o: Table, cell: number): string {
-  const a = placeCells(o.table).anchors[cell];
-  return a ? `Row ${a.row + 1}, column ${a.col + 1}` : 'Cell';
-}
 
 /** The selected cell of table `o` (undefined: the whole table, or another object is selected). */
 function useCell(o: { id: string }): number | undefined {
@@ -102,20 +99,20 @@ function CellFill({
   cell,
   cellRange,
   off,
-  compact,
+  inBar,
 }: {
   o: Table;
   cell?: number;
   cellRange?: TableRange;
   off: boolean;
-  compact?: boolean;
+  inBar?: boolean;
 }) {
   return (
     <PaintPill
       value={cellPaint(o, cell)}
       modes={['none', 'solid', 'linear', 'radial']}
       disabled={off}
-      compact={compact}
+      face={inBar ? { word: 'Fill' } : undefined}
       ariaLabel="Cell fill"
       onChange={(next) => fillCells(o.id, cell, paintToTableFill(next), cellRange)}
     />
@@ -128,7 +125,7 @@ function runRowCol(o: Table, op: RowColOp, cell: number | undefined): void {
   if (next !== undefined) selectCell(o.id, next);
 }
 
-/** The Insert ▾ and Delete ▾ menus of the table command model (0.18 ET1, `TABLE_MENUS_ON`). */
+/** The Insert and Delete menus of the table command model (0.18 ET1, `TABLE_MENUS_ON`). */
 export function TableInsertDeleteMenus({
   o,
   cmds,
@@ -197,94 +194,72 @@ export function TableApplicableButtons({ o, cmds, off }: { o: Table; cmds: Table
   );
 }
 
-/** The floating bar of a table: cell/range text format, Cell fill, Borders, Merge/Split, Rows & columns. */
+/**
+ * The floating bar of a table: the text format of the selected cells, then Insert, Delete, Fill and Borders, and last what
+ * only some selections have (Merge, Unmerge, Distribute), so the others stay where they are.
+ */
 export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
   const cell = useCell(o);
   const cellRange = useCellRange(o);
   const menus = useEditorTools().tableMenus;
   if (!isTable(o)) return null;
 
+  const cmds = menus ? tableCommands(o.table, cell, cellRange) : undefined;
   const canMerge = canMergeCells(o.table, cellRange);
   const canSplit = !canMerge && canSplitCell(o.table, cell);
   const multiCell = !!cellRange && (cellRange.r1 > cellRange.r0 || cellRange.c1 > cellRange.c0);
-  const scopeText = rangeScopeLabel(o.table, cell, cellRange);
 
-  const scopePill = multiCell ? (
-    <button
-      type="button"
-      className="ed-scope-pill selection"
-      title="Clear cell range selection"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => selectCell(o.id, undefined)}
-    >
-      {scopeText} ×
-    </button>
-  ) : (
-    <span className="ed-scope-pill">{scopeText}</span>
-  );
-
-  const cmds = menus ? tableCommands(o.table, cell, cellRange) : undefined;
-  const tools = cmds ? (
-    <>
-      <CellFill o={o} cell={cell} cellRange={cellRange} off={off} compact />
-      {(cell === undefined || !!cellRange) && (
-        <TableBordersButton objectId={o.id} table={o.table} range={cellRange} disabled={off} compact />
-      )}
-      <TableApplicableButtons o={o} cmds={cmds} off={off} />
-      <TableInsertDeleteMenus o={o} cmds={cmds} cell={cell} off={off} />
-    </>
-  ) : (
-    <>
-      <CellFill o={o} cell={cell} cellRange={cellRange} off={off} compact />
-      {(cell === undefined || !!cellRange) && (
-        <TableBordersButton objectId={o.id} table={o.table} range={cellRange} disabled={off} compact />
-      )}
-      {canMerge && cellRange && (
-        <button
-          type="button"
-          className="small ghost"
+  const tools = (
+    <BarGroup>
+      {cmds ? (
+        <TableInsertDeleteMenus o={o} cmds={cmds} cell={cell} off={off} />
+      ) : (
+        <Menu
+          label="Table"
+          title="Rows, columns and merging cells"
           disabled={off}
-          title="Merge selected cells"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => mergeTableCells(o.id, cellRange)}
-        >
-          Merge
-        </button>
+          items={[
+            ...ROW_COL_OPS.map(([op, label]) => ({
+              label,
+              disabled: !canRowCol(o.table, op, cell),
+              onSelect: () => runRowCol(o, op, cell),
+            })),
+            {
+              heading: 'Even sizes',
+              label: 'Distribute columns',
+              disabled: o.table.cols.length < 2,
+              onSelect: () => distributeTableCols(o.id, cellRange),
+            },
+            {
+              label: 'Distribute rows',
+              disabled: o.table.rows.length < 2,
+              onSelect: () => distributeTableRows(o.id, cellRange),
+            },
+            {
+              heading: canMerge || canSplit ? 'Selected cells' : 'Shift-click a second cell first',
+              label: 'Merge cells',
+              disabled: !canMerge,
+              onSelect: () => cellRange && mergeTableCells(o.id, cellRange),
+            },
+            {
+              label: 'Split cell',
+              disabled: !canSplit,
+              onSelect: () => cell !== undefined && splitTableCell(o.id, cell),
+            },
+          ]}
+        />
       )}
-      {canSplit && cell !== undefined && (
-        <button
-          type="button"
-          className="small ghost"
-          disabled={off}
-          title="Split merged cell"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => splitTableCell(o.id, cell)}
-        >
-          Split
-        </button>
-      )}
-      <Menu
-        label="Rows & columns"
+      <CellFill o={o} cell={cell} cellRange={cellRange} off={off} inBar />
+      <TableBordersButton
+        objectId={o.id}
+        table={o.table}
+        cell={cell}
+        range={cellRange}
         disabled={off}
-        items={[
-          ...ROW_COL_OPS.map(([op, label]) => ({
-            label,
-            disabled: !canRowCol(o.table, op, cell),
-            onSelect: () => runRowCol(o, op, cell),
-          })),
-          {
-            label: 'Distribute columns',
-            disabled: o.table.cols.length < 2,
-            onSelect: () => distributeTableCols(o.id, cellRange),
-          },
-          {
-            label: 'Distribute rows',
-            disabled: o.table.rows.length < 2,
-            onSelect: () => distributeTableRows(o.id, cellRange),
-          },
-        ]}
+        inBar
       />
-    </>
+      {cmds && <TableApplicableButtons o={o} cmds={cmds} off={off} />}
+    </BarGroup>
   );
 
   const view = cell === undefined ? undefined : cellTextObject(o, cell);
@@ -298,10 +273,9 @@ export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
         cell
         target={target}
         setStyle={(fn, key) => setCellStyle(target, fn, key, cellRange)}
-        lead={scopePill}
+        scope={rangeScopeLabel(o.table, cell, cellRange)}
         tailActions={
           <>
-            <span className="ed-fbar-sep" />
             {tools}
             {tailActions}
           </>
@@ -311,7 +285,6 @@ export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
   }
   return (
     <div className="ed-floating-inner">
-      {scopePill}
       {tools}
       {tailActions}
     </div>
@@ -327,7 +300,7 @@ const VERT_ALIGNS = ['top', 'middle', 'bottom'] as const;
 /**
  * The Object panel's Table section (in place of the shape section): the selected cell's text (the field the
  * canvas's inline editing types through while the panel is open, `#ordo-text-editor`) and its format,
- * Cell fill (solid + gradient), Borders, Alignment & Padding, Table Options (Header row, Alternating bands),
+ * Cell fill (solid + gradient), Borders, alignment and padding, table options (Header row, Banded rows),
  * Merge/Split, Distribute, and Rows & columns as buttons.
  */
 export function TableSection(props: ObjectSectionContext) {
@@ -354,7 +327,7 @@ function canDropLast(t: Table['table'], axis: 'row' | 'col'): boolean {
   );
 }
 
-/** 0.18 ET4: the Rows and Columns count steppers and "Split cell…" with counts. */
+/** 0.18 ET4: the Rows and Columns count steppers and "Split the selected cell into" with counts. */
 function TableCounts({ o, cell, readOnly }: { o: Table; cell: number | undefined; readOnly: boolean }) {
   const [split, setSplit] = useState({ rows: 2, cols: 2 });
   const p = placeCells(o.table);
@@ -378,7 +351,7 @@ function TableCounts({ o, cell, readOnly }: { o: Table; cell: number | undefined
             disabled={readOnly || !canDrop}
             onClick={() => deleteTableLines(o.id, axis, n - 1, n - 1)}
           >
-            −
+            <Icon name="minus" size={12} />
           </button>
           <span className="mono small" style={{ minWidth: 38, textAlign: 'center', fontWeight: 600 }}>
             {n}
@@ -390,7 +363,7 @@ function TableCounts({ o, cell, readOnly }: { o: Table; cell: number | undefined
             disabled={readOnly || !canAdd}
             onClick={() => rowCol(o.id, axis === 'row' ? 'rowBelow' : 'colRight', undefined)}
           >
-            +
+            <Icon name="plus" size={12} />
           </button>
         </div>
       </div>
@@ -416,24 +389,22 @@ function TableCounts({ o, cell, readOnly }: { o: Table; cell: number | undefined
     <div className="col" style={{ gap: 6 }} data-table-counts="">
       {stepper('row')}
       {stepper('col')}
-      <div
-        className="row wrap"
-        role="group"
-        aria-label="Split cell"
-        style={{ gap: 6, alignItems: 'flex-end' }}
-      >
-        {count('rows', 'Rows')}
-        {count('cols', 'Columns')}
-        <button
-          type="button"
-          className="small"
-          style={TOUCH}
-          disabled={readOnly || !a || (split.rows === 1 && split.cols === 1)}
-          title={a ? undefined : 'Select a cell'}
-          onClick={() => cell !== undefined && splitTableCellInto(o.id, cell, split.rows, split.cols)}
-        >
-          Split cell…
-        </button>
+      <div role="group" aria-label="Split cell" className="col" style={{ gap: 4 }}>
+        <span className="muted small">Split the selected cell into</span>
+        <div className="row wrap" style={{ gap: 6, alignItems: 'flex-end' }}>
+          {count('rows', 'Rows')}
+          {count('cols', 'Columns')}
+          <button
+            type="button"
+            className="small"
+            style={TOUCH}
+            disabled={readOnly || !a || (split.rows === 1 && split.cols === 1)}
+            title={a ? undefined : 'Select a cell'}
+            onClick={() => cell !== undefined && splitTableCellInto(o.id, cell, split.rows, split.cols)}
+          >
+            Split
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -458,7 +429,8 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
 
   const curAlign = sampleView?.style.align ?? 'left';
   const curValign = sampleView?.style.valign ?? 'top';
-  const curInset = Math.round(sampleView?.style.insets?.l ?? 10);
+  const insets = insetsOf(sampleView?.style ?? o.table.base);
+  const evenInsets = new Set(Object.values(insets).map(Math.round)).size === 1;
 
   const canMerge = canMergeCells(o.table, cellRange);
   const canSplit = canSplitCell(o.table, cell);
@@ -466,24 +438,22 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
   const bandedOn = hasBandedRows(o.table);
   const scopeText = rangeScopeLabel(o.table, cell, cellRange);
 
+  // Every side by the same step: sides that differ (an imported cell's) keep their differences.
   const stepPadding = (delta: number) => {
-    const next = Math.max(0, Math.min(48, curInset + delta));
+    const step = (v: number) => Math.max(0, Math.min(Math.max(48, v), Math.round(v + delta)));
     setCellStyle(
       target,
-      (s) => ({ ...s, insets: { l: next, r: next, t: Math.round(next * 0.7), b: Math.round(next * 0.7) } }),
+      (s) => {
+        const { l, r, t, b } = insetsOf(s);
+        return { ...s, insets: { l: step(l), r: step(r), t: step(t), b: step(b) } };
+      },
       'insets',
       styleTargetRange,
     );
   };
 
   return (
-    <fieldset
-      className="col"
-      disabled={readOnly}
-      aria-label="Table"
-      style={{ border: 0, borderBottom: '1px solid var(--line)', margin: 0, padding: '8px 0 12px', gap: 10 }}
-    >
-      <h4>Table</h4>
+    <fieldset className="col ed-panel-fields" disabled={readOnly} aria-label="Table" style={{ gap: 10 }}>
       {view && cell !== undefined ? (
         <>
           <span className="muted small">{scopeText}</span>
@@ -596,18 +566,24 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
         </span>
       )}
 
-      {revised && isTable(o) && <TableCounts o={o} cell={cell} readOnly={readOnly} />}
+      {revised && <TableCounts o={o} cell={cell} readOnly={readOnly} />}
 
       {/* Cell fill & Borders */}
       <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
         <span className="muted small">Cell fill</span>
         <CellFill o={o} cell={cell} cellRange={cellRange} off={readOnly} />
-        <TableBordersButton objectId={o.id} table={o.table} range={cellRange} disabled={readOnly} />
+        <TableBordersButton
+          objectId={o.id}
+          table={o.table}
+          cell={cell}
+          range={cellRange}
+          disabled={readOnly}
+        />
       </div>
 
       {/* Horizontal & Vertical Alignment */}
       <div className="col" style={{ gap: 6 }}>
-        <span className="muted small">Alignment &amp; Padding</span>
+        <span className="muted small">Alignment and padding</span>
         <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
           <div className="ed-seg-bar" role="group" aria-label="Horizontal alignment">
             {HORZ_ALIGNS.map((a) => (
@@ -659,10 +635,15 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
               style={TOUCH}
               onClick={() => stepPadding(-4)}
             >
-              −
+              <Icon name="minus" size={12} />
             </button>
-            <span className="mono small" style={{ minWidth: 38, textAlign: 'center', fontWeight: 600 }}>
-              {curInset}px
+            <span
+              className="mono small"
+              style={{ minWidth: 44, textAlign: 'center', fontWeight: 600 }}
+              title={`Left ${Math.round(insets.l)}, right ${Math.round(insets.r)}, top ${Math.round(insets.t)}, bottom ${Math.round(insets.b)} px`}
+            >
+              {Math.round(insets.l)}
+              {evenInsets ? '' : ` / ${Math.round(insets.t)}`} px
             </span>
             <button
               type="button"
@@ -670,7 +651,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
               style={TOUCH}
               onClick={() => stepPadding(4)}
             >
-              +
+              <Icon name="plus" size={12} />
             </button>
           </div>
         </div>
@@ -678,7 +659,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
 
       {/* Table starter options */}
       <div className="col" style={{ gap: 4 }}>
-        <span className="muted small">Table Options</span>
+        <span className="muted small">Table options</span>
         <label className="tbl-check-row">
           <input
             type="checkbox"
@@ -693,7 +674,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
             checked={bandedOn}
             onChange={(e) => setTableBandedRows(o.id, e.target.checked)}
           />
-          <span>Alternating row bands</span>
+          <span>Banded rows</span>
         </label>
       </div>
 
@@ -719,6 +700,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
             className="small"
             style={TOUCH}
             disabled={readOnly || !canMerge}
+            title={canMerge ? undefined : 'Shift-click a second cell first'}
             onClick={() => cellRange && mergeTableCells(o.id, cellRange)}
           >
             Merge cells
@@ -739,7 +721,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
             disabled={readOnly || o.table.cols.length < 2}
             onClick={() => distributeTableCols(o.id, cellRange)}
           >
-            Distribute cols
+            Distribute columns
           </button>
           <button
             type="button"

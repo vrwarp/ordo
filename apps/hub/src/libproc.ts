@@ -20,7 +20,7 @@ import { Backups } from './backup.ts';
 import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
-import { errorMessage, notFound } from './errors.ts';
+import { errorMessage, gone } from './errors.ts';
 import { outputFonts } from './fonts/bundled.ts';
 import { FontService, MATCH_RELEASE_MS } from './fonts/service.ts';
 import { venueTimeZone } from './hub.ts';
@@ -327,7 +327,7 @@ export async function createLibraryProcess(
         'going live without the pictures of presentations whose keys are not ready',
       );
     const playlist = lib.playlists.get(id);
-    if (!playlist) throw notFound(`Playlist ${id} not found`);
+    if (!playlist) throw gone('playlist');
     const presentations: Record<string, unknown> = {};
     const items = Array.isArray(playlist.items) ? playlist.items : [];
     for (const it of items)

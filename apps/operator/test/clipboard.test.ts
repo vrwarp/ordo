@@ -18,7 +18,7 @@ import {
   undo,
   useEditor,
 } from '../src/views/editor/editorStore.ts';
-import { duplicateObject, duplicateSlide, getSlide } from '../src/views/editor/ops.ts';
+import { duplicateSlide, getSlide } from '../src/views/editor/ops.ts';
 import {
   duplicateObjects,
   htmlToRichText,
@@ -447,7 +447,6 @@ describe('Layer 4: Whole-slide copy, cut & paste', () => {
   it('copies and pastes a slide through actions, and cuts a slide while refusing to cut the only slide', async () => {
     const clip = mockClipboardData();
     expect(actions.copySlideSelection(clip.data, 's1')).toBe(true);
-    expect(actions.hasCopiedSlides()).toBe(true);
 
     selectSlide('s2');
     const pastedIds = await actions.tryPasteSlidesFromClipboard(clip.data);
@@ -464,7 +463,7 @@ describe('Layer 4: Whole-slide copy, cut & paste', () => {
     expect(actions.cutSlideSelection(null, 's2')).toBe(true);
     expect(useEditor.getState().draft!.sections[0]!.slides).toHaveLength(1);
     expect(actions.cutSlideSelection(null, 's1')).toBe(false);
-    expect(useToasts.getState().list.at(-1)?.text).toMatch(/Cannot cut the only slide/);
+    expect(useToasts.getState().list.at(-1)?.text).toBe('A presentation keeps at least one slide.');
   });
 });
 
@@ -579,7 +578,8 @@ describe('Copies and the user lock (OBJECT_LOCK_ON, Q1)', () => {
     expect(copiesOf(r.p, 's1', r.ids).map((o) => o.lock)).toEqual(['none', 'all', 'position', undefined]);
   });
 
-  it('duplicateObjects and duplicateObject drop the lock on the copy; off they keep it', () => {
+  // Main's #80 removed the unused one-object `duplicateObject`; one object is `duplicateObjects` of one id.
+  it('duplicateObjects drops the lock on the copy, of several objects and of one; off it keeps it', () => {
     const p = lockedDeck();
     const on = duplicateObjects(p, 's1', ['bgn', 'sh1', 't1'], ON);
     expect(copiesOf(on.p, 's1', on.ids).map((o) => o.lock)).toEqual(['none', undefined, undefined]);
@@ -587,10 +587,12 @@ describe('Copies and the user lock (OBJECT_LOCK_ON, Q1)', () => {
     const off = duplicateObjects(p, 's1', ['bgn', 'sh1', 't1'], OFF);
     expect(copiesOf(off.p, 's1', off.ids).map((o) => o.lock)).toEqual(['none', 'all', 'position']);
 
-    const one = duplicateObject(p, 's1', 'sh1', ON);
-    expect(copiesOf(one.p, 's1', [one.id!])[0]!.lock).toBeUndefined();
-    const oneOff = duplicateObject(p, 's1', 'sh1', OFF);
-    expect(copiesOf(oneOff.p, 's1', [oneOff.id!])[0]!.lock).toBe('all');
+    const one = duplicateObjects(p, 's1', ['sh1'], ON);
+    expect(one.ids).toHaveLength(1);
+    expect(copiesOf(one.p, 's1', one.ids)[0]!.lock).toBeUndefined();
+    const oneOff = duplicateObjects(p, 's1', ['sh1'], OFF);
+    expect(oneOff.ids).toHaveLength(1);
+    expect(copiesOf(oneOff.p, 's1', oneOff.ids)[0]!.lock).toBe('all');
   });
 
   it('Copy then Paste (system clipboard and the in-memory buffer) and Duplicate in the editor: the copy is unlocked', async () => {

@@ -17,19 +17,25 @@ describe('liveStrip', () => {
     });
     expect(s).toEqual({
       kind: 'live',
-      text: 'Live at the venue: Sunday Service · 3 locked',
+      text: 'Live at the venue: Sunday Service · 3 presentations locked',
       name: 'Sunday Service',
       locked: 3,
     });
     expect(liveSheetText(s)).toBe(
-      'A service is running at the venue. Sunday Service and its 3 presentations are locked until it ends. You can still look at everything and change anything else.',
+      'A service is running at the venue. Sunday Service and its 3 presentations are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
     );
   });
 
   it('counts one', () => {
     const s = liveStrip({ ...base, live: { playlistName: 'Sunday Service', presentationIds: ['a'] } });
-    expect(s.kind === 'live' && s.text).toBe('Live at the venue: Sunday Service · 1 locked');
+    expect(s.kind === 'live' && s.text).toBe('Live at the venue: Sunday Service · 1 presentation locked');
     expect(liveSheetText(s)).toContain('Sunday Service and its 1 presentation are locked');
+  });
+
+  it('leaves the count out when no presentation is locked', () => {
+    const s = liveStrip({ ...base, live: { playlistName: 'Loop only', presentationIds: [] } });
+    expect(s.kind === 'live' && s.text).toBe('Live at the venue: Loop only');
+    expect(liveSheetText(s)).toContain('Loop only is locked until it ends');
   });
 
   it('never carries the cue label, even from a summary that has one', () => {
@@ -59,15 +65,19 @@ describe('liveStrip', () => {
     expect(liveStrip({ ...base, online: false, live })).toMatchObject({
       kind: 'unknown',
       reason: 'offline',
-      text: 'Live status unknown: offline',
+      text: 'Live status unknown',
     });
     expect(liveStrip({ ...base, sessionOffline: true, live: undefined }).kind).toBe('unknown');
     expect(liveStrip({ ...base, status: 'failing', live })).toMatchObject({
       kind: 'unknown',
       reason: 'unreachable',
-      text: "Live status unknown: can't reach ordo",
+      text: 'Live status unknown',
     });
-    expect(liveSheetText(liveStrip({ ...base, status: 'failing', live }))).not.toContain('Sunday Service');
+    // The sheet says why; neither names a plan that may no longer be live.
+    expect(liveSheetText(liveStrip({ ...base, online: false, live }))).toContain('This device is offline');
+    const failing = liveSheetText(liveStrip({ ...base, status: 'failing', live }));
+    expect(failing).toContain("can't reach ordo");
+    expect(failing).not.toContain('Sunday Service');
   });
 
   it('bounds a long plan name', () => {

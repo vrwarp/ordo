@@ -22,7 +22,9 @@ test('a volunteer builds a service in the UI, goes live, launches outputs and ru
     await expect(remember).toBeChecked();
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
-    await expect(page.getByRole('button', { name: 'Launch outputs' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
 
     // Library: new song from pasted lyrics.
     await page.getByRole('link', { name: 'Library' }).click();
@@ -49,14 +51,14 @@ test('a volunteer builds a service in the UI, goes live, launches outputs and ru
     await expect(songRow).toBeVisible({ timeout: 15_000 });
     await songRow.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('button', { name: 'Go live' }).click();
-    await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 15_000 });
 
-    // Live view shows the song; launch outputs.
+    // Live view shows the song; launch the screens.
     await page.evaluate(() => {
       location.hash = '#/live';
     });
     await expect(page.getByText('First line of verse one').first()).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     const outs = () => context.pages().filter((p) => !p.isClosed() && /\/\/out1\.localhost/.test(p.url()));
     await expect.poll(() => outs().length, { timeout: 20_000 }).toBe(1);
     const out1 = outs()[0]!;

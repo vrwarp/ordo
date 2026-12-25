@@ -11,6 +11,7 @@ import type { Presentation, Slide } from '@ordo/domain';
 import type { Job, PptxReimportReq } from '@ordo/protocol';
 import { create } from 'zustand';
 import {
+  REIMPORT_FAILED,
   type ReimportWhat,
   readReimportResult,
   reimportMessage,
@@ -101,7 +102,7 @@ export function followReimport(
     seen: (j) => track(pid, j, what, slideId),
     ended: async (j) => {
       if (j.state === 'failed') {
-        toast(`Could not re-import from PowerPoint: ${j.error ?? 'unknown error'}`, 'error', 10_000);
+        toast(`${REIMPORT_FAILED[what]}: ${j.error ?? 'unknown error'}`, 'error', 10_000);
         return;
       }
       const r = readReimportResult(j.result);
@@ -139,7 +140,7 @@ export async function startReimport(
   try {
     job = await requestReimport(p.id, req);
   } catch (e) {
-    toast(`Could not re-import from PowerPoint: ${errorText(e)}`, 'error');
+    toast(`${REIMPORT_FAILED[what]}: ${errorText(e)}`, 'error');
     return false;
   }
   void followReimport(p.id, job, what, slideId, heldPicture);

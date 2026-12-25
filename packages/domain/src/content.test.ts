@@ -139,10 +139,12 @@ describe('the media a goLive ships follow the rule (design/27 §5, §8)', () => 
   });
 
   it('an imported page picture and the hybrid art stay required', () => {
-    expect(() => resolve([contentCase('page').slide], () => undefined)).toThrow(/media page is missing/);
+    expect(() => resolve([contentCase('page').slide], () => undefined)).toThrow(
+      /a file "Deck" uses is missing/,
+    );
     expect(() =>
       resolve([contentCase('hybrid').slide], (id) => (id === 'art' ? undefined : media(id))),
-    ).toThrow(/media art is missing/);
+    ).toThrow(/a file "Deck" uses is missing/);
   });
 
   it('a reference picture another slide draws as an object stays required', () => {
@@ -162,7 +164,7 @@ describe('the media a goLive ships follow the rule (design/27 §5, §8)', () => 
     };
     expect(() =>
       resolve([contentCase('ref').slide, other], (id) => (id === 'ref' ? undefined : media(id))),
-    ).toThrow(/media ref is missing/);
+    ).toThrow(/a file "Deck" uses is missing/);
   });
 });
 

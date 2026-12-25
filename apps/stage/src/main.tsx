@@ -1,5 +1,5 @@
 import { requestPersistence } from '@ordo/cache';
-import { DEMO, ensureDemoHub, registerWindowProbe } from '@ordo/client';
+import { DEMO, ensureDemoHub, fullScreenPrompt, registerWindowProbe } from '@ordo/client';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { StageHost } from './host.ts';
@@ -48,45 +48,27 @@ async function holdWakeLock(): Promise<void> {
 void holdWakeLock();
 document.addEventListener('visibilitychange', () => void holdWakeLock());
 
-// Fullscreen on any click or key (the operator opens the window on the stage screen).
-let promptEl: HTMLButtonElement | null = null;
-
-function syncFullscreenUI(): void {
-  const isFs = !!document.fullscreenElement;
-  document.body.classList.toggle('not-fullscreen', !isFs);
-  if (isFs) {
-    if (promptEl) {
-      promptEl.remove();
-      promptEl = null;
-    }
-  } else if (!promptEl) {
-    promptEl = document.createElement('button');
-    promptEl.className = 'fs-prompt';
-    promptEl.type = 'button';
-    promptEl.innerHTML = '⛶ Enter full screen';
-    promptEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      goFullscreen();
-    });
-    document.body.appendChild(promptEl);
-  }
-}
+// Full screen: a click or key puts the stage screen there until it has been there once; who leaves it then means
+// to, and the prompt's button goes back. The lectern page is never forced: it has its own Full screen button.
+const onLectern = (): boolean => new URLSearchParams(location.search).get('view') === 'lectern';
+let wasFull = false;
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) wasFull = true;
+});
 
 function goFullscreen(): void {
-  void holdWakeLock();
-  if (document.fullscreenElement) {
-    syncFullscreenUI();
-    return;
-  }
+  if (document.fullscreenElement) return;
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined);
-  syncFullscreenUI();
 }
-window.addEventListener('click', goFullscreen);
-window.addEventListener('keydown', goFullscreen);
-document.addEventListener('fullscreenchange', syncFullscreenUI);
+function onGesture(): void {
+  void holdWakeLock();
+  if (!wasFull && !onLectern()) goFullscreen();
+}
+window.addEventListener('click', onGesture);
+window.addEventListener('keydown', onGesture);
 
-syncFullscreenUI();
-goFullscreen();
+fullScreenPrompt(goFullscreen);
+if (!onLectern()) goFullscreen();
 
 // App shell service worker (build only; dev serves from Vite).
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !DEMO) {

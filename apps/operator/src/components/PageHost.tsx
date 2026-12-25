@@ -5,7 +5,7 @@ import { PageError } from './ErrorBoundary.tsx';
 
 /**
  * Whether this page may reload to load a page again: never while a service runs from it (the venue PC live, or
- * the outputs running from it), so a Retry never takes the keys away during a service.
+ * the outputs running from it), so Try again never takes the keys away during a service.
  */
 export function reloadSafe(): boolean {
   const l = useLive.getState();
@@ -30,7 +30,7 @@ export async function retryPage(
 
 /**
  * A page from the registry (src/pages.ts): rendered synchronously once its module has loaded (a preloaded
- * page shows at once, with no Suspense fallback); "Loading…" while it loads; the page error with a Retry that
+ * page shows at once, with no Suspense fallback); "Loading…" while it loads; the page error with a Try again that
  * loads it again when it failed (a dropped connection, a stale chunk after a deploy), and reloads the page when
  * that cannot work (Chromium keeps a failed import) and no service runs from it; while one does, the error says
  * the page comes back after the service.

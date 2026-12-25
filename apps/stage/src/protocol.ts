@@ -14,7 +14,7 @@ export type Bus = 'hub' | 'fallback' | 'none';
 
 export type ViewMessage = { id: string; text: string };
 
-/** One slide of the active presentation item for the interactive Pulpit Lectern view (`/stage?view=lectern`). */
+/** One slide of the live item as the lectern lists it (`/stage?view=lectern`); a repeated section is there again. */
 export type LecternSlide = {
   slideId: string;
   cueIndex: number;
@@ -36,8 +36,10 @@ export type StageView = {
   notes: string | null;
   /** Next slide's speaker notes preview for lectern look-ahead, when available. */
   nextNotes?: string | null;
-  /** Active slide ID and presentation slides for interactive Pulpit Lectern mode. */
-  activeSlideId?: string;
+  /** The live item's slides for the lectern, and the cue index of the one that is live. */
+  activeCueIndex?: number;
+  /** The words of the live slide are taken off the audience screens (Blank slide, Hold blank). */
+  audienceBlank?: boolean;
   presentationTitle?: string;
   isSong?: boolean;
   lecternSlides?: LecternSlide[];
@@ -94,8 +96,8 @@ export type MainToLink =
       outputId: string;
       token: string;
       /**
-       * The window was opened as a Pulpit Lectern (`?view=lectern` when the page loaded): its hello says so, so
-       * the hub neither takes it for the Stage Display window nor lets a display replace it.
+       * The window was opened as a lectern (`?view=lectern` when the page loaded): its hello says so, so the hub
+       * neither takes it for the stage screen's window nor lets a stage screen replace it.
        */
       view?: 'lectern';
       testMode: boolean;

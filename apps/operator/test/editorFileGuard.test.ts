@@ -23,14 +23,8 @@ import {
   useEditor,
 } from '../src/views/editor/editorStore.ts';
 import { FILE_FORM_REFUSAL, fileFormGuard } from '../src/views/editor/fileForm.ts';
-import {
-  addObject,
-  deleteObject,
-  getSlide,
-  newText,
-  updateObject,
-  updateSlide,
-} from '../src/views/editor/ops.ts';
+import { addObject, getSlide, newText, updateObject, updateSlide } from '../src/views/editor/ops.ts';
+import { deleteObjects } from '../src/views/editor/ops/group.ts';
 import { findReplace } from '../src/views/editor/ops/slides.ts';
 import { useToasts } from '../src/state/toasts.ts';
 import { clearUnsavedRegistryForTests, visibleUnsavedItems } from '../src/state/unsaved.ts';
@@ -169,7 +163,7 @@ describe('the editor and a slide kept as a slide file (EG1-EG13)', () => {
     const before = useEditor.getState().draft;
     const attempts: [string, (p: Presentation) => Presentation][] = [
       ['a move', (p) => updateObject(p, 'big', 'g1', (o) => ({ ...o, box: { ...o.box, x: 140 } }))],
-      ['a delete', (p) => deleteObject(p, 'big', 'g2')],
+      ['a delete', (p) => deleteObjects(p, 'big', ['g2'])],
       ['an add', (p) => addObject(p, 'big', newText(DEFAULT_THEME, 'New'))],
       ['a text edit', (p) => setText(p, 'big', 'g1', 'Changed')],
       ['a Find and Replace', (p) => findReplace(p, 'words', 'WORDS').p],

@@ -1,78 +1,60 @@
-import { useAppMode } from '../../components/appMode.ts';
-import { type Arrangement, canConvertToSong, newId, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
+import {
+  type Arrangement,
+  canConvertToSong,
+  newId,
+  type Presentation,
+  SONG_TOOLS_ON,
+  titleSectionId,
+} from '@ordo/domain';
 import { useState } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
-import { Check, NumberField, TextField, TransitionEditor } from '../../components/fields.tsx';
+import { Check, Field, NumberField, TextField, TransitionEditor } from '../../components/fields.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { authoringArrangement, upsertArrangement } from '../../lib/arrangement.ts';
-import { useLibrary } from '../../state/library.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { ReplaceOnAllSlides } from './BackgroundReplace.tsx';
 import { change } from './editorStore.ts';
-import { applyTheme, themeChangeCount } from './ops.ts';
+import { setTitleSlide } from './ops.ts';
+import { REFLOW_MAX, REFLOW_MIN } from './ops/song.ts';
 import { PptxReport } from './PptxReport.tsx';
-import { convertToSlidesAction, convertToSongAction } from './songActions.ts';
+import { SongInfoFields, TitleField } from './SongInfoFields.tsx';
+import { convertToSlidesAction, convertToSongAction, reflowNow } from './songActions.ts';
+import { ThemeControl } from './ThemeControl.tsx';
+
+/** The kinds of presentation, as the library names them. */
+const KIND_NAME: Record<Presentation['kind'], string> = {
+  song: 'Song',
+  loop: 'Announcement loop',
+  slides: 'Slides',
+};
 
 /** Presentation metadata, theme, background, transition, loop timing and arrangements. */
 export function PresentationPanel({
   p,
   readOnly,
+  title = false,
   songTools = SONG_TOOLS_ON,
 }: {
   p: Presentation;
   readOnly: boolean;
+  /** Whether the name is edited here too: where the editor's own bar has no field for it (touch). */
+  title?: boolean;
   /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
   songTools?: boolean;
 }) {
   // Decks has its own Theme (DeckTools), and no lyric themes or songs.
   const { decks } = useAppMode();
-  const themes = useLibrary((s) => s.data.themes);
-  const [theme, setTheme] = useState(p.themeId ?? '');
   const set = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
   const meta = p.meta;
-  const applyChosen = async () => {
-    const t = themes.find((x) => x.id === theme);
-    if (!t) return;
-    const n = themeChangeCount(p, t);
-    const ok = await confirmDialog(
-      'Apply lyric theme',
-      `Apply “${t.name}” to this presentation's lyric slides? ${n} slide${n === 1 ? '' : 's'} will change. Per-slide overrides are kept.`,
-      'Apply',
-    );
-    // Follow-up 0.17.0 item 2 (Q2): a deck-wide command changes locked objects too (`'deck'`).
-    if (ok && !readOnly) change((q) => applyTheme(q, t), { lockExempt: 'deck' });
-  };
   return (
     <div className="col" style={{ gap: 10 }}>
       {/* 1. Identity & Classification (Type is fixed at creation) */}
-      <TextField
-        label="Title"
-        value={p.title}
-        disabled={readOnly}
-        onChange={(title) => set((q) => ({ ...q, title }), 'title')}
-      />
-      <div className="field">
-        <span className="label">Type</span>
-        <div className="row" style={{ alignItems: 'center', gap: 8, padding: '4px 0' }}>
-          <span
-            className="tag"
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              padding: '4px 10px',
-              borderRadius: 6,
-              background: 'var(--bg3)',
-              border: '1px solid var(--line)',
-              color: 'var(--fg)',
-            }}
-          >
-            {p.kind === 'song'
-              ? '🎵 Worship Song'
-              : p.kind === 'loop'
-                ? '🔁 Announcement Loop (Auto-advance)'
-                : '📊 Slide Deck (Sermon / Presentation)'}
-          </span>
-        </div>
+      {title && <TitleField p={p} readOnly={readOnly} />}
+      <div className="prop-row">
+        <span className="prop-label">Type</span>
+        <span>{KIND_NAME[p.kind]}</span>
       </div>
       {songTools && !readOnly && <SongKindTools p={p} />}
       <TextField
@@ -97,23 +79,18 @@ export function PresentationPanel({
       {/* 2. Announcement Loop Settings */}
       {p.kind === 'loop' && (
         <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-          <span
-            className="small bold"
-            style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg2)' }}
-          >
-            Loop Playback
-          </span>
+          <div className="prop-section-title">Loop</div>
           <NumberField
             label="Default slide duration (seconds)"
             value={(p.loop?.defaultSlideMs ?? 8000) / 1000}
             min={1}
             max={600}
             step={0.5}
+            disabled={readOnly}
             onChange={(v) => set((q) => ({ ...q, loop: { defaultSlideMs: Math.round(v * 1000) } }))}
           />
           <span className="muted small">
-            Slides auto-advance on-air and loop continuously. Individual slides can override their duration in
-            the Slide tab.
+            The slides run by themselves, over and over. The Slide panel gives one slide a time of its own.
           </span>
         </div>
       )}
@@ -121,68 +98,40 @@ export function PresentationPanel({
       {/* 3. Worship Song Specific Metadata, Theme & Arrangements */}
       {p.kind === 'song' && (
         <div className="col" style={{ gap: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-          <span
-            className="small bold"
-            style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg2)' }}
-          >
-            Worship & Musical Details
-          </span>
+          <div className="prop-section-title">Song info</div>
           <div className="grid2">
-            <TextField
-              label="Author"
-              value={meta.author ?? ''}
-              disabled={readOnly}
-              onChange={(author) =>
-                set((q) => ({ ...q, meta: { ...q.meta, author: author || undefined } }), 'author')
-              }
-            />
-            <TextField
-              label="CCLI number"
-              value={meta.ccli ?? ''}
-              disabled={readOnly}
-              onChange={(ccli) =>
-                set((q) => ({ ...q, meta: { ...q.meta, ccli: ccli || undefined } }), 'ccli')
-              }
-            />
-            <TextField
-              label="Key"
-              value={meta.key ?? ''}
-              disabled={readOnly}
-              onChange={(key) => set((q) => ({ ...q, meta: { ...q.meta, key: key || undefined } }), 'key')}
-            />
-            <NumberField
-              label="Tempo (BPM)"
-              value={meta.tempo ?? 0}
-              min={0}
-              disabled={readOnly}
-              onChange={(tempo) => set((q) => ({ ...q, meta: { ...q.meta, tempo: tempo || undefined } }))}
-            />
+            <SongInfoFields p={p} readOnly={readOnly} />
           </div>
-          <TextField
-            label="Copyright"
-            value={meta.copyright ?? ''}
-            disabled={readOnly}
-            onChange={(copyright) =>
-              set((q) => ({ ...q, meta: { ...q.meta, copyright: copyright || undefined } }), 'copyright')
-            }
-          />
           <Check
-            label="Show auto-generated Title Slide (Title, Author, Copyright, CCLI)"
+            label="Title slide first (title, author, copyright, CCLI)"
             value={Boolean(meta.titleSlide)}
             disabled={readOnly}
-            onChange={(on) =>
-              set((q) => ({ ...q, meta: { ...q.meta, titleSlide: on || undefined } }), 'titleSlide')
-            }
+            onChange={(on) => set((q) => setTitleSlide(q, on))}
           />
 
-          <NumberField
-            label="Lines per slide (for new slides from lyrics)"
-            value={p.linesPerSlide ?? 2}
-            min={1}
-            max={12}
-            disabled={readOnly}
-            onChange={(linesPerSlide) => set((q) => ({ ...q, linesPerSlide }))}
-          />
+          <div className="row" style={{ gap: 6, alignItems: 'flex-end' }}>
+            <div className="grow">
+              <NumberField
+                label="Lines per slide"
+                value={p.linesPerSlide ?? 2}
+                min={REFLOW_MIN}
+                max={REFLOW_MAX}
+                disabled={readOnly}
+                onChange={(linesPerSlide) => set((q) => ({ ...q, linesPerSlide }))}
+              />
+            </div>
+            {songTools && (
+              <button
+                type="button"
+                className="small"
+                disabled={readOnly}
+                title="Cut the whole song again to this many lines on a slide"
+                onClick={() => reflowNow(p.linesPerSlide ?? 2)}
+              >
+                Re-flow now
+              </button>
+            )}
+          </div>
 
           <ArrangementsSection p={p} readOnly={readOnly} />
         </div>
@@ -191,39 +140,8 @@ export function PresentationPanel({
       {/* 4. Theme & Formatting (Songs and Slide decks) */}
       {p.kind !== 'loop' && !decks && (
         <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-          <span
-            className="small bold"
-            style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg2)' }}
-          >
-            {p.kind === 'song' ? 'Lyric Theme' : 'Theme'}
-          </span>
-          <label className="field">
-            <span>Theme</span>
-            <div className="row">
-              <select
-                value={theme}
-                onChange={(e) => setTheme(e.target.value)}
-                disabled={readOnly}
-                className="grow"
-              >
-                <option value="">No theme</option>
-                {themes.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.id === p.themeId ? ' (current)' : ''}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="small"
-                disabled={readOnly || !theme}
-                onClick={() => void applyChosen()}
-              >
-                Apply…
-              </button>
-            </div>
-          </label>
+          <div className="prop-section-title">Theme</div>
+          <ThemeControl p={p} readOnly={readOnly} />
         </div>
       )}
 
@@ -236,37 +154,28 @@ export function PresentationPanel({
       {p.kind === 'slides' && (
         <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
           <PptxReport p={p} readOnly={readOnly} />
-          <span className="muted small">
-            PowerPoint sermon and announcement slides retain their imported layouts.
-          </span>
         </div>
       )}
 
       {/* 5. Universal Slide Defaults (Background & Transition) */}
       <div className="col" style={{ gap: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-        <span
-          className="small bold"
-          style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg2)' }}
-        >
-          Slide Defaults
-        </span>
-        <label className="field">
-          <span>Default background</span>
+        <div className="prop-section-title">Slide defaults</div>
+        <Field group label="Default background">
           <BackgroundPicker
             value={p.backgroundMediaId}
             disabled={readOnly}
             onChange={(backgroundMediaId) => set((q) => ({ ...q, backgroundMediaId }))}
           />
-        </label>
+        </Field>
         <ReplaceOnAllSlides p={p} readOnly={readOnly} />
-        <label className="field">
-          <span>Transition</span>
+        <Field group label="Transition">
           <TransitionEditor
             value={p.transition}
             allowInherit
+            disabled={readOnly}
             onChange={(transition) => set((q) => ({ ...q, transition }))}
           />
-        </label>
+        </Field>
       </div>
     </div>
   );
@@ -275,22 +184,31 @@ export function PresentationPanel({
 function ArrangementsSection({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const list = p.arrangements;
-  const update = (a: Arrangement) => change((q) => upsertArrangement(q, a));
+  const update = (a: Arrangement, key?: string) => change((q) => upsertArrangement(q, a), key);
+  const codes = new Map([
+    [titleSectionId(p.id), 'Title'],
+    ...p.sections.map((s) => [s.id, s.short] as const),
+  ]);
+  const remove = async (a: Arrangement) => {
+    if (await confirmDialog('Delete arrangement', `Delete “${a.name}”? The sections stay.`, 'Delete', true))
+      change((q) => ({ ...q, arrangements: q.arrangements.filter((x) => x.id !== a.id) }));
+  };
   return (
     <section className="col">
       <h4>Arrangements</h4>
       {list.length === 0 && (
         <span className="muted small">
-          Authoring order is used. Add an arrangement to reorder or repeat sections.
+          The sections are sung in the order of the slide list. Add an arrangement to reorder or repeat them.
         </span>
       )}
       {list.map((a, i) => (
         <div key={a.id} className="card col" style={{ padding: 8 }}>
           <div className="row">
             <input
+              aria-label="Arrangement name"
               value={a.name}
               disabled={readOnly}
-              onChange={(e) => update({ ...a, name: e.target.value })}
+              onChange={(e) => update({ ...a, name: e.target.value }, `arr-name:${a.id}`)}
               className="grow"
             />
             <button
@@ -313,23 +231,29 @@ function ArrangementsSection({ p, readOnly }: { p: Presentation; readOnly: boole
                 opacity: 1,
               }}
             >
-              {i === 0 ? '★' : '☆'}
+              <Icon name="star" size={13} />
               <span className="touch-label">{i === 0 ? ' Default' : ' Make default'}</span>
             </button>
-            <button type="button" className="small" onClick={() => setOpen(open === a.id ? null : a.id)}>
+            <button
+              type="button"
+              className="small"
+              style={{ minWidth: 54 }}
+              aria-expanded={open === a.id}
+              onClick={() => setOpen(open === a.id ? null : a.id)}
+            >
               {open === a.id ? 'Done' : 'Edit'}
             </button>
-            {!readOnly && (
-              <button
-                type="button"
-                className="small ghost"
-                onClick={() =>
-                  change((q) => ({ ...q, arrangements: q.arrangements.filter((x) => x.id !== a.id) }))
-                }
-              >
-                ✕<span className="touch-label">Delete</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className="small ghost"
+              disabled={readOnly}
+              title="Delete arrangement"
+              aria-label={`Delete arrangement ${a.name}`}
+              onClick={() => void remove(a)}
+            >
+              <Icon name="trash" size={13} />
+              <span className="touch-label"> Delete</span>
+            </button>
           </div>
           {open === a.id ? (
             <ArrangementEditor
@@ -345,27 +269,25 @@ function ArrangementsSection({ p, readOnly }: { p: Presentation; readOnly: boole
               }}
             />
           ) : (
-            <span className="muted small">
-              {a.sectionIds.map((id) => p.sections.find((s) => s.id === id)?.short ?? '?').join(' ')}
-            </span>
+            <span className="muted small">{a.sectionIds.map((id) => codes.get(id) ?? '?').join(' ')}</span>
           )}
         </div>
       ))}
-      {!readOnly && (
-        <button
-          type="button"
-          className="small"
-          onClick={() => {
-            const a = list[0]
-              ? { ...list[0], id: newId(), name: `Arrangement ${list.length + 1}` }
-              : authoringArrangement(p);
-            change((q) => upsertArrangement(q, a));
-            setOpen(a.id);
-          }}
-        >
-          + New arrangement
-        </button>
-      )}
+      <button
+        type="button"
+        className="small"
+        disabled={readOnly}
+        onClick={() => {
+          const a = list[0]
+            ? { ...list[0], id: newId(), name: `Arrangement ${list.length + 1}` }
+            : authoringArrangement(p);
+          change((q) => upsertArrangement(q, a));
+          setOpen(a.id);
+        }}
+      >
+        <Icon name="plus" size={12} />
+        New arrangement
+      </button>
     </section>
   );
 }

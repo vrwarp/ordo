@@ -26,15 +26,15 @@ import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defau
  * - EO-1: the text box's Rotation slider dragged is one undo step;
  * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
- * - EO-2b Look cuts: the text box's Look folded; Style ▾, Bend ▾ (All bends with None), the Fill swatch's popover
+ * - EO-2b Look cuts: the text box's Look folded; Style, Bend (All bends with None), the Fill swatch's popover
  *   (hex, alpha), Glow Size under the Glow row once a glow is on, and the shadow Angle field all reached by keyboard,
- *   Style ▾ and Bend ▾ by touch (44 px);
+ *   Style and Bend by touch (44 px);
  * - EO-7: every Style tile label whole, no colour pill clipped;
  * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back;
  *   follow-up 0.17.0 item 3 (`MULTI_SELECT_ONE_ON`): the panel's Select one picks one of them alone;
  * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu; with the
  *   Object panel open it opens the box's Look group instead, and no Effects menu pops open when the panel closes;
- * - EO-8/EO-2: the bar's Effects ▾ → "More effects…" opens the panel at its Look group;
+ * - EO-8/EO-2: the bar's Effects → "More effects…" opens the panel at its Look group;
  * - EO-4: a themed lyric box's Look override: "Reset to theme" in the Look header puts the theme's shadow back and
  *   drops the override, one Undo brings both back;
  * - EO-1: on a tablet-size Chromium viewport with touch (a coarse pointer; WebKit is not run here), the panel's
@@ -168,7 +168,7 @@ test('the options panel, slider fields and the multi-selection panel (ed1, as sh
   const lookHead = panel.locator('[data-fold-group="look"] .fold-head');
   await expect(lookHead).toHaveAttribute('aria-expanded', 'false');
   // ---- EO-7: the Style tiles' labels are whole (two lines allowed) and a colour pill's alpha field is not cut.
-  // (EO-2b: the tiles open from Look's "Style ▾" button.)
+  // (EO-2b: the tiles open from Look's "Style" button.)
   await lookHead.click();
   await panel.locator('[data-look-style-open]').click();
   const labels = page.locator('[data-look-style-pop] .look-label');
@@ -272,7 +272,7 @@ test('the options panel, slider fields and the multi-selection panel (ed1, as sh
   await page.keyboard.press('Escape');
   // The floating bar shows with the Object panel closed (with it open, the new box's Look group opens instead).
   if ((await page.locator('.editor.drawer-open').count()) > 0)
-    await page.getByRole('button', { name: 'Close inspector' }).click();
+    await page.getByRole('button', { name: 'Close panel' }).click();
   const before = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length;
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });
@@ -299,7 +299,7 @@ test('More effects… opens Look; a palette WordArt with the panel open shows it
   const p = await deck();
   await openWithOptions(page, p.id);
 
-  // The bar's Effects ▾ → More effects…: the panel opens at the box's Look group.
+  // The bar's Effects → More effects…: the panel opens at the box's Look group.
   await select(page, { id: 'text', box: TEXT });
   await expect(page.locator('.editor.drawer-open')).toHaveCount(0);
   await page.locator('[data-bar-action="effects"]').click();
@@ -330,7 +330,7 @@ test('More effects… opens Look; a palette WordArt with the panel open shows it
   await expect(look.locator('[data-field="style.look"]')).toBeVisible();
   await expect(menu).toHaveCount(0);
   // The panel closed: the floating bar shows, its Effects menu stays closed.
-  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await page.getByRole('button', { name: 'Close panel' }).click();
   await expect(page.locator('[data-bar-action="effects"]')).toBeVisible();
   await frames(page);
   await page.waitForTimeout(300);
@@ -394,7 +394,7 @@ test('Reset to theme in the Look header of a themed lyric box: one step, undone 
   expect((await lyric()).style.shadow).toEqual(own);
 });
 
-test('the Look cuts keep every removed control reachable by keyboard: Style ▾, Bend ▾, colour popover, Glow Size, Angle (EO-2b)', async ({
+test('the Look cuts keep every removed control reachable by keyboard: Style, Bend, colour popover, Glow Size, Angle (EO-2b)', async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -409,7 +409,7 @@ test('the Look cuts keep every removed control reachable by keyboard: Style ▾,
   await page.keyboard.press('Enter');
   await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
 
-  // Style ▾ → the eight tiles; arrow keys and Enter pick "Outline" (the second); the popover closes.
+  // Style → the eight tiles; arrow keys and Enter pick "Outline" (the second); the popover closes.
   await look.locator('[data-look-style-open]').focus();
   await page.keyboard.press('Enter');
   const pop = page.locator('[data-look-style-pop]');
@@ -420,12 +420,12 @@ test('the Look cuts keep every removed control reachable by keyboard: Style ▾,
   await page.keyboard.press('Enter');
   await expect.poll(async () => !!(await objOf(page, 'text')).style?.outline).toBe(true);
   await expect(pop).toHaveCount(0);
-  // The pick closes the popover and gives the focus back to Style ▾ (not to the page).
+  // The pick closes the popover and gives the focus back to Style (not to the page).
   await expect(look.locator('[data-look-style-open]')).toBeFocused();
 
-  // Bend: None ▾ → All bends; Arch up by keyboard; Back shows "Bend: Arch up ▾"; None from All bends again.
+  // Bend: None → All bends; Arch up by keyboard; Back shows "Bend: Arch up"; None from All bends again.
   const bendBtn = look.locator('[data-look-bend-open]');
-  await expect(bendBtn).toHaveText('Bend: None ▾');
+  await expect(bendBtn).toHaveText('Bend: None');
   await bendBtn.focus();
   await page.keyboard.press('Enter');
   const all = look.locator('[data-look-view="all-bends"]');
@@ -434,7 +434,7 @@ test('the Look cuts keep every removed control reachable by keyboard: Style ▾,
   await expect.poll(async () => (await objOf(page, 'text')).warp?.preset).toBe('textArchUp');
   await all.locator('.all-bends-back').focus();
   await page.keyboard.press('Enter');
-  await expect(bendBtn).toHaveText('Bend: Arch up ▾');
+  await expect(bendBtn).toHaveText('Bend: Arch up');
   await bendBtn.focus();
   await page.keyboard.press('Enter');
   await all.locator('[data-bend="none"]').focus();
@@ -508,7 +508,7 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
     expect(small).toEqual([]);
   });
 
-  test('the Look cuts by touch: Style ▾ and Bend ▾ open their tiles with a tap (EO-2b)', async ({ page }) => {
+  test('the Look cuts by touch: Style and Bend open their tiles with a tap (EO-2b)', async ({ page }) => {
     test.setTimeout(120_000);
     const p = await deck();
     await openWithOptions(page, p.id);
@@ -539,7 +539,7 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
     const p = await deck();
     await openWithOptions(page, p.id);
     const count = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length;
-    await page.getByRole('button', { name: /^Add/ }).tap();
+    await page.getByRole('button', { name: 'Add', exact: true }).tap();
     await page.getByRole('dialog', { name: 'Insert' }).locator('[data-insert-tile="text"]').tap();
     await expect
       .poll(async () => slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length)

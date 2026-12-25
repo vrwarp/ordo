@@ -3,6 +3,7 @@ import {
   DEFAULT_THEME,
   lyricSlide,
   newId,
+  nextFreeLabel,
   type Presentation,
   type Section,
   type TextObject,
@@ -10,14 +11,18 @@ import {
   withSongTitleSlide,
 } from '@ordo/domain';
 import { useState } from 'react';
+import { Icon } from './Icons.tsx';
 import { DragHandle, useSortable } from './Sortable.tsx';
 import {
   arrangementLabel,
+  blankSection,
+  freeCode,
   insertSection,
   moveAt,
   parseArrangement,
   pruneArrangement,
   removeAt,
+  sectionCode,
 } from '../lib/arrangement.ts';
 
 function getSectionSlidesLyrics(s: Section): { id: string; text: string }[] {
@@ -34,7 +39,7 @@ function getSectionSlidesLyrics(s: Section): { id: string; text: string }[] {
 
 /**
  * Edit one arrangement: vertical stack of draggable section cards with lyric previews,
- * sequence text box at the top, and option to add custom verses/lyrics.
+ * sequence text box at the top, and a form to add a section with its words.
  */
 export function ArrangementEditor(props: {
   presentation: Pick<Presentation, 'sections'> &
@@ -80,6 +85,14 @@ export function ArrangementEditor(props: {
   }
 
   const byId = new Map(p.sections.map((s) => [s.id, s]));
+  // What a new section is called, and its code, unless they are typed.
+  const newLabel =
+    customLabel.trim() ||
+    nextFreeLabel(
+      'Verse',
+      p.sections.map((s) => s.label),
+    );
+  const newCode = freeCode(customShort.trim() || sectionCode(newLabel), p);
   const typed = text !== null ? parseArrangement(text, p) : null;
   const sel = picked !== null && picked < a.sectionIds.length ? picked : null;
 
@@ -92,8 +105,6 @@ export function ArrangementEditor(props: {
   const handleCreateCustom = () => {
     const trimmed = customLyrics.trim();
     if (!trimmed) return;
-    const label = customLabel.trim() || 'Custom Verse';
-    const short = customShort.trim() || label.slice(0, 2).toUpperCase();
 
     // Check if any existing slide has style/box to mirror
     const sampleTextObj = p.sections
@@ -111,8 +122,8 @@ export function ArrangementEditor(props: {
 
     const newSec: Section = {
       id: newId(),
-      label,
-      short,
+      label: newLabel,
+      short: newCode,
       slides,
     };
 
@@ -167,7 +178,7 @@ export function ArrangementEditor(props: {
         </div>
       )}
 
-      {/* 2. Add section buttons and + Custom verse */}
+      {/* 2. A step for each section, a blank, and a new section */}
       {!props.disabled && (
         <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
           <span className="muted small">Add:</span>
@@ -189,9 +200,7 @@ export function ArrangementEditor(props: {
                 className="small ghost"
                 style={{ border: '1px dashed var(--line)' }}
                 onClick={() => {
-                  const existingBlank = p.sections.find(
-                    (s) => s.label.toLowerCase() === 'blank' || s.short.toLowerCase() === 'blk',
-                  );
+                  const existingBlank = blankSection(p);
                   if (existingBlank) {
                     props.onChange(insertSection(a, existingBlank.id));
                     return;
@@ -221,16 +230,15 @@ export function ArrangementEditor(props: {
                 className="small ghost"
                 style={{ border: '1px dashed var(--line)' }}
                 onClick={() => setShowCustom(!showCustom)}
-                title="Add a custom one-off verse or spontaneous lyric"
+                title="Add a section with its words to the song and to this arrangement"
               >
-                + Custom verse…
+                <Icon name="plus" size={12} /> Section with words…
               </button>
             </>
           )}
         </div>
       )}
 
-      {/* Custom verse inline builder */}
       {showCustom && !props.disabled && (
         <div
           className="card col"
@@ -242,29 +250,27 @@ export function ArrangementEditor(props: {
             borderRadius: 8,
           }}
         >
-          <span className="bold small">Add Custom Lyric Slide</span>
+          <span className="bold small">Add a section with words</span>
           <div className="row" style={{ gap: 6 }}>
             <input
               className="grow"
-              placeholder="Section label (e.g. Verse 4, Tag, Spontaneous)"
+              aria-label="Section name"
+              placeholder={`Name (${newLabel})`}
               value={customLabel}
-              onChange={(e) => {
-                setCustomLabel(e.target.value);
-                if (!customShort || customShort === customLabel.slice(0, 2).toUpperCase()) {
-                  setCustomShort(e.target.value.slice(0, 2).toUpperCase());
-                }
-              }}
+              onChange={(e) => setCustomLabel(e.target.value)}
             />
             <input
               style={{ width: 80 }}
-              placeholder="Code (V4)"
+              aria-label="Section code"
+              placeholder={newCode}
               value={customShort}
               onChange={(e) => setCustomShort(e.target.value)}
             />
           </div>
           <textarea
             rows={3}
-            placeholder="Type custom lyrics for this slide (blank line splits slides)..."
+            aria-label="Words"
+            placeholder="Type the words (a blank line starts a new slide)…"
             value={customLyrics}
             onChange={(e) => setCustomLyrics(e.target.value)}
             style={{ resize: 'vertical', minHeight: 60, fontSize: 13, fontFamily: 'inherit' }}
@@ -279,7 +285,7 @@ export function ArrangementEditor(props: {
               disabled={!customLyrics.trim()}
               onClick={handleCreateCustom}
             >
-              Add to song & arrangement
+              Add section
             </button>
           </div>
         </div>
@@ -318,7 +324,7 @@ export function ArrangementEditor(props: {
                     {s?.short || s?.label || '?'}
                   </span>
                   <span className="bold small" style={{ color: 'var(--fg)' }}>
-                    {s?.label || 'Untitled Section'}
+                    {s?.label || 'Untitled section'}
                   </span>
                   {slideCount > 0 && (
                     <span className="muted small" style={{ fontSize: 11, opacity: 0.75 }}>
@@ -326,7 +332,7 @@ export function ArrangementEditor(props: {
                     </span>
                   )}
                 </div>
-                {!props.disabled && (
+                {!props.disabled && id !== tSecId && (
                   <button
                     type="button"
                     className="ghost small danger"
@@ -339,7 +345,7 @@ export function ArrangementEditor(props: {
                     title="Remove from arrangement"
                     aria-label="Remove from arrangement"
                   >
-                    ✕
+                    <Icon name="close" size={12} />
                   </button>
                 )}
               </div>
@@ -408,7 +414,7 @@ export function ArrangementEditor(props: {
       {!props.disabled && a.sectionIds.length > 0 && sel !== null && (
         <div className="row wrap arr-move touch-only" style={{ gap: 4 }}>
           <button type="button" className="small" disabled={sel === 0} onClick={() => move(sel, sel - 1)}>
-            ← Earlier
+            <Icon name="arrowUp" size={13} /> Earlier
           </button>
           <button
             type="button"
@@ -416,7 +422,7 @@ export function ArrangementEditor(props: {
             disabled={sel === a.sectionIds.length - 1}
             onClick={() => move(sel, sel + 1)}
           >
-            Later →
+            <Icon name="arrowDown" size={13} /> Later
           </button>
         </div>
       )}

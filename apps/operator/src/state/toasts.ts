@@ -1,3 +1,4 @@
+import { NO_ANSWER } from '@ordo/client';
 import { create } from 'zustand';
 
 export type Toast = { id: number; kind: 'info' | 'warn' | 'error' | 'ok'; text: string; sticky?: boolean };
@@ -17,6 +18,9 @@ export function dismissToast(id: number): void {
 }
 
 export function errorText(e: unknown): string {
+  // What `fetch` throws when nothing answered, as Chrome, Safari and Firefox word it.
+  if (e instanceof TypeError && /^(Failed to fetch|Load failed|NetworkError)/.test(e.message))
+    return NO_ANSWER;
   if (e instanceof Error) return e.message;
   return String(e);
 }

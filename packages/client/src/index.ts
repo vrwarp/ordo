@@ -10,3 +10,4 @@ export * from './link.ts';
 export * from './isolation.ts';
 export * from './demo.ts';
 export * from './probe.ts';
+export * from './fullscreen.ts';

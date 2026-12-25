@@ -1,10 +1,11 @@
-import { AlignToIcon } from '../../components/AlignIcons.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
-import { useFieldTag } from '../../components/fieldTag.ts';
-import { ColorPill } from '../../components/ColorPicker.tsx';
+import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
+import { Disclosure } from '../../components/Disclosure.tsx';
 import { NumberField, Select } from '../../components/fields.tsx';
+import { useFieldTag } from '../../components/fieldTag.ts';
+import { OverrideMark } from '../../components/OverrideMark.tsx';
 import { TextStyleEditor } from '../../components/TextStyleEditor.tsx';
 import { ObjectSlideOps } from './ObjectSlideOps.tsx';
 import { useLibrary } from '../../state/library.ts';
@@ -14,6 +15,7 @@ import {
   copyTextSelection,
   cutTextSelection,
   handleTextPaste,
+  maskPicture,
   placeSelection,
   refit,
   replacePictureWith,
@@ -21,7 +23,7 @@ import {
   typeText,
 } from './actions.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
-import { CropControl } from './CropControl.tsx';
+import { CropControl, PictureCornerField } from './CropControl.tsx';
 import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
 import { SliderField } from './SliderField.tsx';
@@ -29,12 +31,13 @@ import { composing, historyKey } from './editorKeys.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import { GroupNote, LockedNote, SelectionBox } from './GroupPanel.tsx';
 import { VideoPanel } from './MediaPanels.tsx';
+import { ObjectActions } from './ObjectActions.tsx';
+import { objectName } from './objectName.ts';
 import {
   ShapeFillFields,
   ShapeGeometryField,
-  ShapeLineFields,
+  ShapeOutlineFields,
   ShapeShadowUnlessEffects,
-  shapeName,
 } from './ObjectShapeFields.tsx';
 import {
   groupedSectionsFor,
@@ -55,15 +58,19 @@ import {
   updateSlide,
 } from './ops.ts';
 import { groupBox, isLocked } from './ops/group.ts';
+import { FITS } from './ops/pictures.ts';
+import { coversSlide } from './ops/slides.ts';
 import { userLockOf } from './ops/userLock.ts';
 import { LockControl, UserLockNote } from './LockControl.tsx';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
-import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
+import { type AlignTo, alignedBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
 import { bendName } from './bends.ts';
 import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
+import { nearBox, PLACEMENTS } from '../../lib/placements.ts';
+import { textObjectStyle } from './TextControls.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
 import { MultiPanel } from './MultiPanel.tsx';
@@ -73,33 +80,6 @@ import {
   TextLookPanelSection,
   TextSpacingSection,
 } from './TextPanelSections.tsx';
-
-const PLACEMENT_PRESETS: { id: string; label: string; desc: string; box: Box }[] = [
-  {
-    id: 'center',
-    label: 'Center Screen',
-    desc: 'Auditorium main',
-    box: { x: 120, y: 140, w: 1680, h: 800, rotation: 0 },
-  },
-  {
-    id: 'lower-third',
-    label: 'Lower Third',
-    desc: 'Livestream overlay',
-    box: { x: 120, y: 720, w: 1680, h: 280, rotation: 0 },
-  },
-  {
-    id: 'bottom',
-    label: 'Bottom Third',
-    desc: 'Stage placement',
-    box: { x: 120, y: 640, w: 1680, h: 380, rotation: 0 },
-  },
-  {
-    id: 'top',
-    label: 'Top Banner',
-    desc: 'Top monitor',
-    box: { x: 120, y: 80, w: 1680, h: 280, rotation: 0 },
-  },
-];
 
 /**
  * Property panel for the selected object: every TextStyle, ImageObject and ShapeObject field (prd/03), as
@@ -229,7 +209,7 @@ function ThemeResetButton({
       data-action="reset-to-theme"
       disabled={(ctx.onAir ?? ctx.liveLocked) || ctx.userLock === 'all'}
       onClick={() => {
-        const theme = themeOf(ctx.draft, themes);
+        const theme = themeOf(ctx.draft, themes, useLibrary.getState().data.settings.general);
         change((p) => updateSlide(p, ctx.slideId, (s) => resetPathsToTheme(s, theme, paths, { wordart })));
       }}
     >
@@ -238,35 +218,38 @@ function ThemeResetButton({
   );
 }
 
-/** The title row: what the object is, and 'Make lyric box' for another text box of a song. */
-function HeadingSection({ o, readOnly, isLyric, slideId, draft }: ObjectSectionContext) {
-  const isSong = draft?.kind === 'song';
+/** The title row: what the object is, its order, Duplicate and Delete, and 'Make lyric box' for another text box of a song. */
+function HeadingSection({
+  o,
+  readOnly,
+  liveLocked,
+  onAir,
+  userLock,
+  isLyric,
+  slideId,
+  draft,
+}: ObjectSectionContext) {
+  const tag = useFieldTag();
   return (
-    <div className="row">
-      <b className="grow">
-        {o.type === 'text'
-          ? isLyric
-            ? 'Lyric text box'
-            : 'Text box'
-          : o.type === 'image'
-            ? o.play
-              ? 'Video'
-              : 'Image'
-            : o.table
-              ? 'Table'
-              : `Shape (${shapeName(o)})`}
-      </b>
-      {o.type === 'text' && isSong && !isLyric && (
-        <button
-          type="button"
-          className="small"
-          disabled={readOnly}
-          onClick={() => change((p) => updateSlide(p, slideId, (s) => ({ ...s, lyricObjectId: o.id })))}
-        >
-          Make lyric box
-        </button>
+    <>
+      <div className="row ed-object-title" data-action={tag('object')}>
+        <b className="grow">{isLyric ? 'Lyric text box' : objectName(o)}</b>
+        {/* Follow-up 0.17.0 item 2: the live lock alone; a user lock leaves out what it refuses (`held`). */}
+        <ObjectActions readOnly={onAir ?? liveLocked} held={userLock} />
+      </div>
+      {o.type === 'text' && draft?.kind === 'song' && !isLyric && (
+        <div data-action={tag('make-lyric-box')}>
+          <button
+            type="button"
+            className="small"
+            disabled={readOnly}
+            onClick={() => change((p) => updateSlide(p, slideId, (s) => ({ ...s, lyricObjectId: o.id })))}
+          >
+            Make lyric box
+          </button>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -293,7 +276,7 @@ function NotesSection({ o, liveLocked: held, onAir, userLock, slideId, draft }: 
 function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'text' }>;
   const looks = useLibrary((s) => s.data.settings.looks);
-  // The text field's selection, for the format bar, paragraph strip, and canvas inline overlay (M4 item C).
+  // The text field's selection, for the text controls, the paragraph strip and the canvas's inline editing (M4 item C).
   const range = useEditor((s) => s.textRange);
   const setRange = setTextRange;
   const keyLooks = looks.filter(
@@ -307,18 +290,11 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
         o={o}
         range={clampRange(range, o.text.length)}
         readOnly={readOnly}
-        marks={themed ? (marks as Set<string>) : undefined}
-        onChangeStyle={(style: TextStyle, key) =>
-          set((x) => ({ ...x, style }) as SlideObject, `style:${o.id}:${String(key)}`, `style.${String(key)}`)
-        }
+        marks={themed ? marks : undefined}
+        setStyle={textObjectStyle(o.id, set)}
       />
       <div className="col" style={{ gap: 4 }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <span className="muted small">Text content</span>
-          <span className="muted small" style={{ fontSize: 11 }}>
-            Double-click slide to edit inline
-          </span>
-        </div>
+        <span className="muted small">Text content</span>
         <textarea
           rows={2}
           value={o.text}
@@ -401,22 +377,20 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
       </div>
       {keyClash && (
         <div className="banner small">
-          This text colour is close to a look's key colour; it may be keyed out on the stream.
+          The live stream may cut this text out: its color is too close to the stream's key color.
         </div>
       )}
-      <details
-        className="ed-collapsible"
-        open={
-          !!o.paras?.some(
-            (p) => p && (p.bullet || p.indentPx || p.level || p.spaceBeforePx || p.spaceAfterPx),
-          )
-        }
+      <Disclosure
+        key={o.id}
+        title="Lists, indents & paragraph spacing"
+        initial={o.paras?.some(
+          (p) => p && (p.bullet || p.indentPx || p.level || p.spaceBeforePx || p.spaceAfterPx),
+        )}
       >
-        <summary>Lists, indents &amp; paragraph spacing</summary>
         <div style={{ paddingTop: 8 }}>
           <ParagraphStrip o={o} range={clampRange(range, o.text.length)} readOnly={readOnly} />
         </div>
-      </details>
+      </Disclosure>
     </>
   );
 }
@@ -440,7 +414,7 @@ function useSelectionPlacement({ o, liveLocked, slide, draft }: ObjectSectionCon
 }
 
 /**
- * A text object's screen placement presets (`PLACEMENT_PRESETS`, in the deck's own area on a 4:3 deck): the
+ * A text object's screen placement presets (`PLACEMENTS`, in the deck's own area on a 4:3 deck): the
  * whole selection goes there as one block, keeping its turn.
  */
 function PlacementSection(ctx: ObjectSectionContext) {
@@ -452,14 +426,9 @@ function PlacementSection(ctx: ObjectSectionContext) {
   if (useAppMode().decks) return null;
   return (
     <div className="col" style={{ gap: 6 }} data-action={tag('screen-placement')}>
-      <span
-        className="small bold"
-        style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-      >
-        Screen placement
-      </span>
+      <h4>Screen placement</h4>
       <div className="grid2" style={{ gap: 6 }}>
-        {PLACEMENT_PRESETS.map((p) => {
+        {PLACEMENTS.map((p) => {
           const box = presetIn(p.box, area);
           const active = nearBox(bounds, box);
           return (
@@ -467,6 +436,7 @@ function PlacementSection(ctx: ObjectSectionContext) {
               key={p.id}
               type="button"
               className={active ? 'active' : ''}
+              aria-pressed={active}
               disabled={readOnly}
               style={{
                 display: 'flex',
@@ -495,14 +465,14 @@ function PlacementSection(ctx: ObjectSectionContext) {
   );
 }
 
-/** The align bar's buttons: where, what it says. */
+/** The align bar's buttons: where, and what each says ('Align left' alone is the text's alignment). */
 const ALIGNS: readonly [AlignTo, string][] = [
-  ['left', 'Align left'],
-  ['cx', 'Center horizontally'],
-  ['right', 'Align right'],
-  ['top', 'Align top'],
-  ['cy', 'Center vertically'],
-  ['bottom', 'Align bottom'],
+  ['left', 'Align to slide: left'],
+  ['cx', 'Align to slide: center'],
+  ['right', 'Align to slide: right'],
+  ['top', 'Align to slide: top'],
+  ['cy', 'Align to slide: middle'],
+  ['bottom', 'Align to slide: bottom'],
 ];
 
 /**
@@ -510,7 +480,7 @@ const ALIGNS: readonly [AlignTo, string][] = [
  * selection by its bounds as drawn, inside the deck's area on a 4:3 deck.
  */
 function BoxSection(ctx: ObjectSectionContext) {
-  const { o, liveLocked, marks, set } = ctx;
+  const { o, liveLocked, themed, marks, set } = ctx;
   const shapes = useEditorTools().shapes;
   const options = useEditorOptions();
   // Decks has the slider here, with the rest of the box, in place of the panel's quick row.
@@ -519,9 +489,7 @@ function BoxSection(ctx: ObjectSectionContext) {
   const tag = useFieldTag();
   return (
     <section>
-      <h4>
-        Position and size{marks.has('box') && <span className="override-mark"> ● overrides theme</span>}
-      </h4>
+      <h4>Position and size{themed && marks.has('box') && <OverrideMark />}</h4>
       <div
         className="ed-align-bar"
         role="group"
@@ -538,7 +506,7 @@ function BoxSection(ctx: ObjectSectionContext) {
             aria-label={title}
             onClick={() => place((from) => alignedBox(from, area, k))}
           >
-            <AlignToIcon to={k} />
+            <BoxAlignIcon to={k} />
           </button>
         ))}
       </div>
@@ -620,7 +588,7 @@ function OpacitySection(ctx: ObjectSectionContext) {
   );
 }
 
-/** A text object's readability and box fine-tuning, with the theme's override marks on a themed lyric box. */
+/** A text object's look and its text box options, with the theme's override marks on a themed lyric box. */
 function TextStyleSection(ctx: ObjectSectionContext) {
   const { o: obj, readOnly, themed, marks, set } = ctx;
   const o = obj as Extract<SlideObject, { type: 'text' }>;
@@ -631,8 +599,7 @@ function TextStyleSection(ctx: ObjectSectionContext) {
   const boxes = overflowBoxes(ctx.slide?.objects ?? [], ids, o);
   const boxIds = boxes.map((b) => b.id);
   return (
-    <fieldset disabled={readOnly} style={SECTION}>
-      <h4>Readability &amp; text box</h4>
+    <fieldset className="ed-panel-fields" disabled={readOnly}>
       <div role="status">
         {fitMessage(o) && (
           <div className="banner small" style={{ marginBottom: 8 }}>
@@ -647,7 +614,7 @@ function TextStyleSection(ctx: ObjectSectionContext) {
         selected={boxes.map((b) => b.style)}
         onOverflow={(v) => !readOnly && setTextOverflow(boxIds, v)}
         onRefit={readOnly ? undefined : () => refit(...boxIds)}
-        marks={themed ? (marks as Set<string>) : undefined}
+        marks={themed ? marks : undefined}
         look={tools.wordart ? <TextLookSection {...ctx} /> : undefined}
         onChange={(style: TextStyle, key, also) =>
           set(
@@ -661,86 +628,60 @@ function TextStyleSection(ctx: ObjectSectionContext) {
   );
 }
 
-/** A picture: its media, fit, corner radius and crop, and 'Replace'. */
-/** ed1 EO-2b: a picture's corner radius (Look group), unless it is cut to a geometry. */
+/** ed1 EO-2b: a picture's corner radius in the options panel (Look group). */
 function PictureLookSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'image' }>;
-  if (o.mask?.preset || o.mask?.paths?.length || o.mask?.ref) return null;
   return (
-    <SliderField
-      id={o.id}
-      slideId={slideId}
-      label="Corner radius"
-      value={o.radius}
-      min={0}
-      sliderMin={0}
-      sliderMax={200}
+    <PictureCornerField
+      o={o}
       disabled={readOnly}
-      undoKey={`image:${o.id}:radius`}
-      field="radius"
-      write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+      slider={{ slideId }}
+      onRadius={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+      onMask={(mask) => maskPicture(o.id, mask)}
     />
   );
 }
 
+/** A picture (a video's poster): its media, fit, corner radius and crop, and 'Replace'. */
 function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'image' }>;
-  const opts = useEditorOptions();
-  const sliders = opts.sliders;
-  // ed1 EO-2b: with the options panel the corner radius lives in Look (PictureLookSection).
-  const radiusHere = !opts.panel;
+  const options = useEditorOptions();
   const media = useLibrary((s) => s.data.media);
   const [picking, setPicking] = useState(false);
   const tag = useFieldTag();
-  // A picture cut to a geometry (design/27 §3.1 `ImageObject.mask`: a preset, freeform paths or a geometry
-  // file) ignores its corner radius, which stays only for an older build.
-  const masked = !!(o.mask?.preset || o.mask?.paths?.length || o.mask?.ref);
   return (
-    <fieldset className="col" disabled={readOnly} style={SECTION}>
-      <h4>{o.play ? 'Poster' : 'Image'}</h4>
+    <fieldset className="col ed-panel-fields" disabled={readOnly}>
+      {o.play && <h4>Poster</h4>}
       <div className="row" data-field={tag('mediaId')}>
         <span className="grow ellipsis small">
           {media.find((m) => m.id === o.mediaId)?.name ?? 'Missing media'}
         </span>
         <button type="button" className="small" disabled={readOnly} onClick={() => setPicking(true)}>
-          Replace
+          {o.play ? 'Replace poster…' : 'Replace…'}
         </button>
       </div>
       <Select
         label="Fit"
         value={o.fit}
-        options={['contain', 'cover', 'stretch'] as const}
+        options={FITS}
         disabled={readOnly}
         field={tag('fit')}
         onChange={(fit) => set((x) => ({ ...x, fit }) as SlideObject)}
       />
-      {radiusHere && !masked && sliders && (
-        <SliderField
-          id={o.id}
-          slideId={slideId}
-          label="Corner radius"
-          value={o.radius}
-          min={0}
-          sliderMin={0}
-          sliderMax={200}
+      {/* ed1 EO-2b: in the options panel the corner radius is in Look (PictureLookSection). */}
+      {!options.panel && (
+        <PictureCornerField
+          o={o}
           disabled={readOnly}
-          undoKey={`image:${o.id}:radius`}
-          write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
-        />
-      )}
-      {radiusHere && !masked && !sliders && (
-        <NumberField
-          label="Corner radius"
-          value={o.radius}
-          min={0}
-          disabled={readOnly}
-          onChange={(radius) => set((x) => ({ ...x, radius }) as SlideObject)}
+          slider={options.sliders ? { slideId } : undefined}
+          onRadius={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+          onMask={(mask) => maskPicture(o.id, mask)}
         />
       )}
       <CropControl o={o} readOnly={readOnly} />
       {picking && !readOnly && (
         <MediaPickerDialog
-          title={o.play ? 'Choose a poster image' : 'Choose an image'}
+          title={o.play ? 'Choose a poster picture' : 'Choose a picture'}
           kinds={['image']}
           needsSize={o.fit !== 'contain' && o.fit !== 'cover'}
           onClose={() => setPicking(false)}
@@ -768,16 +709,16 @@ function SlideOpsSection({ o, readOnly }: ObjectSectionContext) {
   return <ObjectSlideOps o={o} readOnly={readOnly} />;
 }
 
-/** A shape: its geometry, fill, outline, line style, shadow and corner radius (ObjectShapeFields.tsx). */
 /** ed1 EO-2b: a shape's geometry (Content group). */
 function ShapeContentSection(ctx: ObjectSectionContext) {
   return <ShapeSection {...ctx} part="geometry" />;
 }
-/** ed1 EO-2b: a shape's fill, stroke, line style and corner radius (Look group). */
+/** ed1 EO-2b: a shape's fill, outline and corner radius (Look group). */
 function ShapeLookSection(ctx: ObjectSectionContext) {
   return <ShapeSection {...ctx} part="look" />;
 }
 
+/** A shape: its geometry, fill, outline, shadow and corner radius (ObjectShapeFields.tsx). */
 function ShapeSection({
   o: obj,
   readOnly,
@@ -793,7 +734,7 @@ function ShapeSection({
   const sliders = useEditorOptions().sliders;
   const tag = useFieldTag();
   return (
-    <fieldset className="col" disabled={readOnly} style={{ ...SECTION, gap: 10 }}>
+    <fieldset className="col ed-panel-fields" disabled={readOnly} style={{ gap: 10 }}>
       {part === 'all' && <h4>Shape</h4>}
       {geometry &&
         (shapes ? (
@@ -803,82 +744,14 @@ function ShapeSection({
         ))}
       {look && o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} tag={tag} />}
       {look && (
-        <div
-          className="prop-line"
-          data-has-stroke={!!o.stroke}
-          data-field={part === 'all' ? undefined : 'stroke'}
-        >
-          <span className="prop-line-label">Stroke</span>
-          {o.stroke ? (
-            <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-              <ColorPill
-                value={o.stroke.color}
-                disabled={readOnly}
-                compact
-                ariaLabel="Stroke color"
-                onChange={(color) => set((x) => ({ ...x, stroke: { ...o.stroke!, color } }) as SlideObject)}
-              />
-              {sliders || part === 'look' ? (
-                <SliderField
-                  id={o.id}
-                  slideId={slideId}
-                  name="Stroke width"
-                  value={o.stroke.width}
-                  min={0}
-                  sliderMin={0}
-                  sliderMax={48}
-                  suffix="px"
-                  width={54}
-                  disabled={readOnly}
-                  undoKey={`shape:${o.id}:strokeWidth`}
-                  write={(width, key) =>
-                    set((x) => ({ ...x, stroke: { ...(x as typeof o).stroke!, width } }) as SlideObject, key)
-                  }
-                />
-              ) : (
-                <NumberField
-                  value={o.stroke.width}
-                  min={0}
-                  disabled={readOnly}
-                  onChange={(width) => set((x) => ({ ...x, stroke: { ...o.stroke!, width } }) as SlideObject)}
-                  suffix="px"
-                  width={54}
-                />
-              )}
-              <button
-                type="button"
-                className="small prop-toggle-btn"
-                aria-label="Remove stroke"
-                title="Remove stroke"
-                disabled={readOnly}
-                onClick={() => set((x) => ({ ...x, stroke: undefined }) as SlideObject)}
-              >
-                −
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="small prop-toggle-btn"
-              aria-label="Add stroke"
-              title="Add stroke"
-              disabled={readOnly}
-              onClick={() =>
-                set(
-                  (x) =>
-                    ({
-                      ...x,
-                      stroke: { width: 4, color: { r: 255, g: 255, b: 255, a: 1 } },
-                    }) as SlideObject,
-                )
-              }
-            >
-              +
-            </button>
-          )}
-        </div>
+        <ShapeOutlineFields
+          o={o}
+          disabled={readOnly}
+          set={set}
+          tag={tag}
+          slider={sliders || part === 'look' ? { slideId } : undefined}
+        />
       )}
-      {look && o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} tag={tag} />}
       {/* Track E: with EFFECTS_EDIT_ON the Effects section's Shadow row stands in for the toggle (§3.3). */}
       {look && <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} tag={tag} />}
       {look && o.shape === 'rect' && !o.geom && (sliders || part === 'look') && (
@@ -890,6 +763,7 @@ function ShapeSection({
           min={0}
           sliderMin={0}
           sliderMax={200}
+          suffix="px"
           disabled={readOnly}
           undoKey={`shape:${o.id}:radius`}
           field={tag('radius')}
@@ -906,13 +780,16 @@ function ShapeSection({
             value={Math.min(200, o.radius)}
             disabled={readOnly}
             style={{ flex: 1, minHeight: 28 }}
-            onChange={(e) => set((x) => ({ ...x, radius: Number(e.target.value) }) as SlideObject)}
+            onChange={(e) =>
+              set((x) => ({ ...x, radius: Number(e.target.value) }) as SlideObject, `shape:${o.id}:radius`)
+            }
           />
           <NumberField
             label="Corner radius"
             value={o.radius}
             min={0}
             width={76}
+            suffix="px"
             disabled={readOnly}
             onChange={(radius) => set((x) => ({ ...x, radius }) as SlideObject)}
           />
@@ -931,7 +808,7 @@ const isShape = (o: SlideObject) => o.type === 'shape';
 const isPlainShape = (o: SlideObject) => o.type === 'shape' && !o.table && !o.chart;
 const O = OBJECT_SECTION_ORDER;
 
-/** The panel's own sections, in today's order; M9's are added by objectSections.ts. */
+/** The panel's own sections; M9's are added by objectSections.ts. */
 export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
   { id: 'heading', order: O.heading, applies: any, Component: HeadingSection, group: 'frame' },
   { id: 'notes', order: O.notes, applies: any, Component: NotesSection, group: 'frame' },
@@ -949,7 +826,15 @@ export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
   },
   { id: 'picture', order: O.picture, applies: isImage, Component: PictureSection, group: 'content' },
   { id: 'video', order: O.video, applies: isImage, Component: VideoSection, group: 'content', home: 'play' },
-  { id: 'slideOps', order: O.slideOps, applies: any, Component: SlideOpsSection, group: 'advanced' },
+  {
+    id: 'slideOps',
+    order: O.slideOps,
+    applies: any,
+    // A text box always has Advanced settings of its own beside it.
+    filled: ({ o, draft }) => o.type === 'text' || coversSlide(draft, o),
+    Component: SlideOpsSection,
+    group: 'advanced',
+  },
   { id: 'shape', order: O.shape, applies: isShape, Component: ShapeSection, group: 'content' },
 ];
 
@@ -1069,18 +954,6 @@ export function textLookSummary(o: SlideObject): string[] {
   if (o.warp?.preset) out.push(`Bend: ${bendName(o.warp.preset)}`);
   return out;
 }
-
-/**
- * A panel section as a fieldset, so a locked object (or the live lock) disables every field in it at once;
- * drawn as `.props section` is.
- */
-const SECTION = {
-  border: 0,
-  borderBottom: '1px solid var(--line)',
-  margin: 0,
-  padding: '8px 0 12px',
-  minWidth: 0,
-} as const;
 
 /** A selection kept inside the text (the text can shrink under it: undo, another editor's change). */
 function clampRange(r: TextRange, len: number): TextRange {

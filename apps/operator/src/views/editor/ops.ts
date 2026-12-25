@@ -1,7 +1,7 @@
 import {
   type Box,
-  DEFAULT_THEME,
   editText,
+  type GeneralSettings,
   type ImageObject,
   joinText,
   newId,
@@ -14,13 +14,13 @@ import {
   type TextObject,
   type TextStyle,
   type Theme,
+  titleSectionId,
 } from '@ordo/domain';
-import { moveItem } from '../../lib/arrangement.ts';
+import { freeCode, insertSection, moveItem } from '../../lib/arrangement.ts';
+import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { themedRuns } from './ops/text.ts';
 import { fitTable } from './tableFit.ts';
 import { WORDART_EDIT_ON } from './editorTools.ts';
-import { type EditorTools018, tools018Of } from './editorTools018.ts';
-import { unlockedCopy } from './ops/userLock.ts';
 
 /** Pure presentation editing operations used by the editor. Each returns a new presentation. */
 
@@ -81,8 +81,13 @@ export function updateObject(
   }));
 }
 
-export function themeOf(p: Presentation, themes: Theme[]): Theme {
-  return themes.find((t) => t.id === p.themeId) ?? themes[0] ?? DEFAULT_THEME;
+/** The theme of `p`: its own, else the one of new songs (General settings), as the hub reads it. */
+export function themeOf(
+  p: Presentation,
+  themes: readonly Theme[],
+  general: Pick<GeneralSettings, 'defaultThemeId'>,
+): Theme {
+  return themes.find((t) => t.id === p.themeId) ?? defaultTheme(themes, general);
 }
 
 export function newSlideFor(p: Presentation, theme: Theme, text = ''): Slide {
@@ -183,6 +188,11 @@ export function lyricObject(s: Slide): TextObject | undefined {
   return s.objects.find((x): x is TextObject => x.type === 'text');
 }
 
+/** Whether the slide's lyrics have two lines or more, so 'Split lyrics' has something to split. */
+export function canSplitLyrics(s: Slide): boolean {
+  return !!lyricObject(s)?.text.includes('\n');
+}
+
 /**
  * Split a slide's lyric text into two slides at line `atLine` (default: the middle). The new slide copies
  * the original's objects with fresh ids and takes the remaining lines.
@@ -230,7 +240,7 @@ function splitCopy(s: Slide): Slide {
  * other goes on a copy of it (`splitCopy`: fresh ids, its other objects copied, but not its MIDI cues and
  * lighting trigger, Bottom-Third Stream text or own sound) right after it, the lyric object cut to that piece
  * (`textPiece`).
- * Used by 'Split lyrics' and by the Lyric Script's splits ('---', Split at Cursor, Alt+Enter, Auto-Split).
+ * Used by 'Split lyrics' and by the Lyric Script's splits ('---', Split at cursor, Alt+Enter, Auto-split).
  * `p` itself, and no ids, without a lyric object or a second piece.
  */
 export function splitSlidePieces(
@@ -273,7 +283,28 @@ export const MAX_SPLIT_PIECES = 1000;
 /** The schema's bound on a section's slides (`Section.slides`; `ops/slides.ts` `MAX_SECTION_SLIDES`). */
 const SECTION_SLIDES = 5000;
 
-/** Merge a slide with the next slide of its section: lyric texts joined, the next slide removed. */
+/** The two slides 'Merge with next' would join: a slide with a text box and the slide after it in its section. */
+export function mergePair(p: Presentation, slideId: string): [Slide, Slide] | undefined {
+  const pos = findSlide(p, slideId);
+  const a = pos && p.sections[pos.si]!.slides[pos.i]!;
+  const b = pos && p.sections[pos.si]!.slides[pos.i + 1];
+  return a && b && lyricObject(a) ? [a, b] : undefined;
+}
+
+/** What of `b` is on no slide any more once it is merged into `a`: its words and notes are kept. */
+export function mergeDrops(a: Slide, b: Slide): string[] {
+  const bare = ({ id: _id, ...o }: SlideObject) => JSON.stringify(o);
+  const kept = new Set(a.objects.map(bare));
+  const lyric = lyricObject(b);
+  const out: string[] = [];
+  if (b.objects.some((o) => o !== lyric && !kept.has(bare(o)))) out.push('other boxes');
+  if (b.backgroundMediaId && b.backgroundMediaId !== a.backgroundMediaId) out.push('background');
+  if (b.audio) out.push('sound');
+  if (b.midi || b.midiCues?.length) out.push('lighting');
+  return out;
+}
+
+/** Merge a slide with the next slide of its section: lyric texts and notes joined, the next slide removed. */
 export function mergeWithNext(p: Presentation, slideId: string): Presentation {
   const pos = findSlide(p, slideId);
   if (!pos) return p;
@@ -287,7 +318,12 @@ export function mergeWithNext(p: Presentation, slideId: string): Presentation {
   const text = [la.text, lb?.text ?? ''].filter((t) => t.trim()).join('\n');
   // Both texts kept: the next slide's runs and paragraph styles move after this one's (design/27 §11).
   const joined = lb && la.text.trim() && lb.text.trim() ? joinText(la, lb) : editText(la, text);
-  const merged: Slide = { ...a, objects: a.objects.map((o) => (o.id === la.id ? joined : o)) };
+  const notes = [a.notes, b.notes].filter((n) => n?.trim()).join('\n');
+  const merged: Slide = {
+    ...a,
+    objects: a.objects.map((o) => (o.id === la.id ? joined : o)),
+    ...(notes ? { notes } : {}),
+  };
   return mapSection(p, pos.si, (s) => {
     const slides = [...s.slides];
     slides.splice(pos.i, 2, merged);
@@ -295,12 +331,10 @@ export function mergeWithNext(p: Presentation, slideId: string): Presentation {
   });
 }
 
+/** A new section with one empty slide, last in the slide list and last in the default (first) arrangement. */
 export function addSection(p: Presentation, label: string, short: string, theme: Theme): Presentation {
   const section: Section = { id: newId(), label, short, slides: [newSlideFor(p, theme)] };
-  const authoring = p.sections.map((s) => s.id).join(',');
-  const arrangements = p.arrangements.map((a, i) =>
-    i === 0 && a.sectionIds.join(',') === authoring ? { ...a, sectionIds: [...a.sectionIds, section.id] } : a,
-  );
+  const arrangements = p.arrangements.map((a, i) => (i === 0 ? insertSection(a, section.id) : a));
   return { ...p, sections: [...p.sections, section], arrangements };
 }
 
@@ -328,19 +362,25 @@ export function moveSection(p: Presentation, from: number, to: number): Presenta
   return { ...p, sections: moveItem(p.sections, from, to) };
 }
 
+/** A copy of a section with its own code, after the original in the slide list and in the default arrangement. */
 export function duplicateSection(p: Presentation, sectionId: string): Presentation {
   const si = p.sections.findIndex((s) => s.id === sectionId);
   if (si < 0) return p;
   const orig = p.sections[si]!;
   const copy: Section = {
     id: newId(),
-    label: `${orig.label} (copy)`,
-    short: orig.short,
+    label: `${orig.label} copy`,
+    short: freeCode(orig.short, p),
     slides: orig.slides.map(cloneSlide),
   };
   const sections = [...p.sections];
   sections.splice(si + 1, 0, copy);
-  return { ...p, sections };
+  const arrangements = p.arrangements.map((a, i) => {
+    if (i > 0) return a;
+    const at = a.sectionIds.lastIndexOf(sectionId);
+    return insertSection(a, copy.id, at < 0 ? undefined : at + 1);
+  });
+  return { ...p, sections, arrangements };
 }
 
 // ---- objects ----
@@ -388,49 +428,7 @@ export function addObject(p: Presentation, slideId: string, o: SlideObject): Pre
   return updateSlide(p, slideId, (s) => ({ ...s, objects: [...s.objects, o] }));
 }
 
-export function deleteObject(p: Presentation, slideId: string, objectId: string): Presentation {
-  return updateSlide(p, slideId, (s) => ({
-    ...s,
-    objects: s.objects.filter((o) => o.id !== objectId),
-    lyricObjectId: s.lyricObjectId === objectId ? undefined : s.lyricObjectId,
-  }));
-}
-
-/** Duplicate one object, 20 px off; the copy drops the user lock (follow-up 0.17.0 item 2, OBJECT_LOCK_ON, Q1). */
-export function duplicateObject(
-  p: Presentation,
-  slideId: string,
-  objectId: string,
-  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
-): { p: Presentation; id?: string } {
-  const s = getSlide(p, slideId);
-  const o = s?.objects.find((x) => x.id === objectId);
-  if (!s || !o) return { p };
-  const copy = { ...structuredClone(unlockedCopy(o, tools)), id: newId() } as SlideObject;
-  copy.box = { ...copy.box, x: copy.box.x + 20, y: copy.box.y + 20 };
-  const i = s.objects.indexOf(o);
-  return {
-    p: updateSlide(p, slideId, (sl) => {
-      const objects = [...sl.objects];
-      objects.splice(i + 1, 0, copy);
-      return { ...sl, objects };
-    }),
-    id: copy.id,
-  };
-}
-
 export type ZOrder = 'front' | 'back' | 'forward' | 'backward';
-
-export function reorderObject(p: Presentation, slideId: string, objectId: string, z: ZOrder): Presentation {
-  return updateSlide(p, slideId, (s) => {
-    const i = s.objects.findIndex((o) => o.id === objectId);
-    if (i < 0) return s;
-    const last = s.objects.length - 1;
-    const to =
-      z === 'front' ? last : z === 'back' ? 0 : z === 'forward' ? Math.min(last, i + 1) : Math.max(0, i - 1);
-    return { ...s, objects: moveItem(s.objects, i, to) };
-  });
-}
 
 // ---- themes and overrides ----
 
@@ -490,6 +488,19 @@ export function resetSlideToTheme(s: Slide, theme: Theme, opts: ThemeRuleOpts = 
 }
 
 /**
+ * A song's title slide on or off. On, it is a step of every arrangement (first, unless it has a place there
+ * already); off, it is taken out of them.
+ */
+export function setTitleSlide(p: Presentation, on: boolean): Presentation {
+  const id = titleSectionId(p.id);
+  const arrangements = p.arrangements.map((a) => {
+    if (on) return a.sectionIds.includes(id) ? a : { ...a, sectionIds: [id, ...a.sectionIds] };
+    return { ...a, sectionIds: a.sectionIds.filter((x) => x !== id) };
+  });
+  return { ...p, meta: { ...p.meta, titleSlide: on || undefined }, arrangements };
+}
+
+/**
  * ed1 EO-4 (`THEME_RESET_ON`): the override paths each panel group resets on a themed lyric box (paths as the
  * panel's `set` writes them). Look covers the fields a Text look marks (`LOOK_FIELDS`, colour included: R3-Q2);
  * Content covers colour as well (it is homed there).
@@ -541,13 +552,4 @@ export function themeChangeCount(p: Presentation, theme: Theme, opts: ThemeRuleO
       if (JSON.stringify(after) !== JSON.stringify(s)) n++;
     }
   return n;
-}
-
-export function allSlides(p: Presentation): { slide: Slide; section: Section; index: number }[] {
-  const out: { slide: Slide; section: Section; index: number }[] = [];
-  for (const section of p.sections)
-    section.slides.forEach((slide, index) => {
-      out.push({ slide, section, index });
-    });
-  return out;
 }

@@ -28,7 +28,6 @@ import {
   type Listing,
   localKey,
   MOVING_STALE_REASON,
-  missingPictures,
   orderPresentations,
   type PlanDeps,
   type PlanInput,
@@ -719,34 +718,6 @@ describe('a sweep (P11, P12)', () => {
   });
 });
 
-// ---- P13 missing ----
-
-describe('missingPictures (P13, C-BW2: unknown is not missing)', () => {
-  it('lists the record slides with no picture and no recorded failure; with no listing it lists none and carries them as unknown', () => {
-    const a = heavy('a');
-    const b = heavy('b');
-    const c = heavy('c');
-    const d = heavy('d');
-    const p = deck('p', [a, b, c, d, plain('e')]);
-    const i = inputs();
-    const l = listing(
-      [
-        { slideId: 'a', key: localKey(a, i), sizes: [1920, 3840] },
-        { slideId: 'b', key: localKey(b, i), sizes: [] },
-        { slideId: 'c', key: localKey(c, i), sizes: [] },
-        // d: the hub has no key yet
-      ],
-      [{ key: localKey(c, i), reason: 'coverage: U+4E2D', at: 1 }],
-    );
-    const r = missingPictures(p, l, i);
-    expect(r.missing.map((s) => s.id)).toEqual(['b']);
-    expect(r.unknown.map((s) => s.id)).toEqual(['d']);
-    const none = missingPictures(p, undefined, i);
-    expect(none.missing).toEqual([]);
-    expect(none.unknown.map((s) => s.id)).toEqual(['a', 'b', 'c', 'd']);
-  });
-});
-
 // ---- P14 hostile ----
 
 describe('hostile inputs never throw (P14)', () => {
@@ -841,7 +812,7 @@ describe('a slide kept in a slide file (P15-P17, Q54)', () => {
     expect(run(undefined).needListing).toEqual(['p']);
   });
 
-  it('P17 missingPictures and wantedItems list it exactly like an inline slide', () => {
+  it('P17 wantedItems lists it exactly like an inline slide', () => {
     const s = standIn('f');
     const inline = heavy('i');
     const p = deck('p', [s, inline]);
@@ -850,15 +821,12 @@ describe('a slide kept in a slide file (P15-P17, Q54)', () => {
       { slideId: 'f', key: 'hub-f', sizes: [] },
       { slideId: 'i', key: localKey(inline, i), sizes: [] },
     ]);
-    const r = missingPictures(p, l, i);
-    expect(r.missing.map((x) => x.id)).toEqual(['f', 'i']);
     expect(wantedItems(p, { inputs: i, listing: l }).items.map((x) => x.slideId)).toEqual(['f', 'i']);
     // ready the same way
     const ready = listing([
       { slideId: 'f', key: 'hub-f', sizes: [1920, 3840] },
       { slideId: 'i', key: localKey(inline, i), sizes: [1920, 3840] },
     ]);
-    expect(missingPictures(p, ready, i).missing).toEqual([]);
     expect(wantedItems(p, { inputs: i, listing: ready }).statuses.map((x) => x.state)).toEqual([
       'ready',
       'ready',

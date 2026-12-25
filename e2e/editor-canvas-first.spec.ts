@@ -16,6 +16,7 @@ import {
   openSlide,
   opOrigin,
   slidesOf,
+  openPanel,
   ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
@@ -24,9 +25,10 @@ import type { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import { decodePng } from './png.ts';
 import { ffmpeg } from './pptxdecks.ts';
+import { apiJson } from './pptxlive.ts';
 
 /**
- * The canvas-first editor (#24: the Tune drawer closed by default, the floating bar, the hidden backing text
+ * The canvas-first editor (#24: the side panel closed by default, the floating bar, the hidden backing text
  * field, the non-modal Find) on the church deck, the way a volunteer works it (design/15 "Slide canvas",
  * "Keys", "Errors", "Clipboard"):
  * - clipboard HTML from another page that claims to carry ordo objects the editor cannot use (no text, no
@@ -37,7 +39,10 @@ import { ffmpeg } from './pptxdecks.ts';
  *   field: the arrows moved an invisible caret and Delete removed a letter).
  * - Find's match row starts inline editing at the match on the canvas (before, it focused the hidden field,
  *   so what was typed edited the match with no caret on screen), and the card is docked in the stage pane,
- *   clear of the open Tune drawer's tabs (before, it was fixed over them).
+ *   clear of the open side panel's tabs (before, it was fixed over them).
+ * - full screen gives the slide the window: the app's bar and the slide list go, menus still open.
+ * - a press on an object whose bar comes under the pointer selects it and lets it go (before, a release over a
+ *   disabled button of the bar sent no mouseup, and the object followed the mouse).
  * - An input method (Chrome's IME through CDP Input.imeSetComposition): the hidden text field the canvas
  *   types through sits at the caret on the stage, where the candidate window opens (before, at the window's
  *   bottom-left); Escape while composing cancels the composition, not inline editing; Enter in Find while
@@ -128,6 +133,13 @@ test('hostile objects pasted from another page are left out with a message; the 
 
 /** Whether the canvas's inline text editor is up. */
 const inlineEditing = (page: Page) => page.locator('[data-testid="ordo-inline-canvas-editor"]').count();
+/** Choose a theme in the Lyric Script's bar and apply it. */
+async function applyThemeHere(page: Page, themeId: string): Promise<void> {
+  await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption(themeId);
+  await page.getByRole('button', { name: 'Apply…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+}
+
 /** The church deck's announcement on slide 2 (bold red date inside plain text). */
 const noteOf = (p: Parameters<typeof slidesOf>[0]) =>
   slidesOf(p)[1]!.objects.find((o) => o.type === 'text' && o.text === ANNOUNCEMENT_TEXT)!;
@@ -140,7 +152,7 @@ test('after Escape ends inline editing, the arrows nudge the box, Delete deletes
   const note = noteOf(p);
   await openEditor(page, PORT, p.id);
   await openSlide(page, 2);
-  await expect(page.getByLabel('Inspector drawer')).toHaveCount(0);
+  await expect(page.getByLabel('Side panel')).toHaveCount(0);
   await expect(async () => {
     await clickObject(page, note);
     expect((await editorState(page)).objectId).toBe(note.id);
@@ -194,8 +206,8 @@ test("Find: a match row starts inline editing there; the card is docked in the s
   await openEditor(page, PORT, p.id);
 
   // The Slide drawer open (nothing selected), then Find: the card sits in the stage pane, not over the drawer.
-  await page.getByRole('button', { name: 'Tune', exact: true }).click();
-  const drawer = page.getByLabel('Inspector drawer');
+  await openPanel(page, 'Slide');
+  const drawer = page.getByLabel('Side panel');
   await expect(drawer).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('Control+f');
@@ -205,15 +217,24 @@ test("Find: a match row starts inline editing there; the card is docked in the s
   const stage = (await page.locator('.stagewrap').boundingBox())!;
   expect(c.x).toBeGreaterThanOrEqual(stage.x);
   expect(c.x + c.width).toBeLessThanOrEqual(stage.x + stage.width + 0.5);
+  const tabs = page.getByRole('group', { name: 'Panels' });
   for (const name of ['Object', 'Slide', 'Presentation']) {
-    const t = (await drawer.getByRole('button', { name, exact: true }).boundingBox())!;
+    const t = (await tabs.getByRole('button', { name, exact: true }).boundingBox())!;
     const overlap =
       t.x < c.x + c.width && c.x < t.x + t.width && t.y < c.y + c.height && c.y < t.y + t.height;
-    expect(overlap, `the Find card covers the drawer's ${name} tab`).toBe(false);
+    expect(overlap, `the Find card covers the ${name} tab`).toBe(false);
   }
-  // The drawer's tabs still take a click with the card open.
-  await drawer.getByRole('button', { name: 'Presentation', exact: true }).click();
-  await drawer.getByRole('button', { name: 'Close inspector' }).click();
+  const hdr = (await drawer.locator('.ed-drawer-hdr').boundingBox())!;
+  expect(c.x + c.width, 'the Find card covers the drawer').toBeLessThanOrEqual(hdr.x + 0.5);
+  // The tabs still take a click with the card open, and stay where they were.
+  const before = await tabs.boundingBox();
+  await tabs.getByRole('button', { name: 'Presentation', exact: true }).click();
+  await expect(tabs.getByRole('button', { name: 'Presentation', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await tabs.boundingBox()).toEqual(before);
+  await drawer.getByRole('button', { name: 'Close panel' }).click();
 
   // A row: slide 2 opens and inline editing starts with 'hall' selected; typing replaces it on the canvas.
   await card.getByLabel('Find', { exact: true }).fill('hall');
@@ -387,7 +408,7 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
     return { slide: sl, lyric: sl.objects.find((o) => o.id === sl.lyricObjectId || o.type === 'text')! };
   };
 
-  await page.getByLabel('Theme:').selectOption('theme-evening');
+  await applyThemeHere(page, 'theme-evening');
   await expect.poll(async () => (await draft()).themeId).toBe('theme-evening');
   await page.getByRole('button', { name: 'Slide Canvas' }).click();
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
@@ -400,9 +421,9 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
     await clickObject(page, one.lyric);
     expect((await editorState(page)).objectId).toBe(one.lyric.id);
   }).toPass({ timeout: 15_000 });
-  const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
-  await fbar.getByRole('button', { name: /^(Clean|Shadow|Outline|Heavy) ▾$/ }).click();
-  await page.getByRole('menuitem', { name: 'Shadow' }).click();
+  const fbar = page.getByRole('toolbar', { name: 'Object tools' });
+  await fbar.getByRole('button', { name: 'Contrast' }).click();
+  await page.getByRole('menuitemradio', { name: 'Soft shadow' }).click();
   await expect.poll(async () => !!lyricOf(await draft(), 0).lyric.style?.shadow).toBe(true);
 
   // Slide 2: Soft shadow from the drawer. With track W's switch on (WORDART_EDIT_ON), the Text look section's Style row
@@ -415,7 +436,7 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
     expect((await editorState(page)).objectId).toBe(two.lyric.id);
   }).toPass({ timeout: 15_000 });
   await page.getByRole('button', { name: 'More object options' }).click();
-  // 0.16.0 OPTIONS_PANEL_ON: the looks open from the Look group's "Style ▾" button.
+  // 0.16.0 OPTIONS_PANEL_ON: the looks open from the Look group's "Style" button.
   await openPanelGroup(page, 'look');
   await page.locator('[data-look-row="style"] [data-look-style-open]').click();
   await page
@@ -434,7 +455,7 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
 
   // The song's theme changes to Evening 2 (outline only): both lyrics keep a shadow and no outline.
   await page.getByRole('button', { name: 'Lyric Script', exact: true }).click();
-  await page.getByLabel('Theme:').selectOption('theme-evening-2');
+  await applyThemeHere(page, 'theme-evening-2');
   await expect.poll(async () => (await draft()).themeId).toBe('theme-evening-2');
   const after = await draft();
   for (const i of [0, 1]) {
@@ -485,4 +506,92 @@ test('the caret blinks on its own layer, typing shows, and the cached shape unde
   expect(shots.size, 'the caret blinks').toBe(2);
   // The cached rounded box is drawn as before, under the edited text.
   expect(await screenRgbAt(page, fillAt.x, fillAt.y)).toEqual(fill0);
+});
+
+test('full screen: the slide takes the window, menus still open, and leaving it brings the slide list back', async ({
+  page,
+}) => {
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, deck);
+  await openEditor(page, PORT, p.id);
+  await openSlide(page, 2);
+  const list = page.locator('.ed-slides');
+  const stage = page.locator('.canvasbox');
+  const was = (await stage.boundingBox())!;
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await expect(list).toBeHidden();
+  await expect(page.locator('.nav')).toBeHidden();
+  await expect
+    .poll(async () => {
+      const now = (await stage.boundingBox())!;
+      return now.width > was.width && now.height >= was.height;
+    })
+    .toBe(true);
+  // A menu is drawn on the page's body: it shows in full screen too.
+  await page.getByRole('button', { name: 'Slide', exact: true }).click();
+  await expect(list).toBeHidden();
+  const at = await canvasPoint(page, 960, 1040);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Exit full screen' }).click();
+  await expect(list).toBeVisible();
+  await expect(page.locator('.nav')).toBeVisible();
+});
+
+test('a press on an object whose bar comes under the pointer: the object is selected and does not follow the mouse', async ({
+  page,
+}) => {
+  const a = await hubApi(PORT);
+  const box = { x: 60, y: 40, w: 1800, h: 1000, rotation: 0 };
+  const p = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Full box',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: [
+                {
+                  id: 'words',
+                  type: 'text',
+                  box,
+                  text: 'Welcome',
+                  style: { fontFamily: 'Inter', fontSizePx: 96, color: { r: 255, g: 255, b: 255, a: 1 } },
+                  opacity: 1,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await openEditor(page, PORT, p.id);
+  await frames(page);
+  const mid = await canvasPoint(page, 960, 700);
+  await page.mouse.click(mid.x, mid.y);
+  await expect.poll(async () => (await editorState(page)).objectId).toBe('words');
+  // Off while no characters are selected: a release over it sends no mouseup.
+  const off = page
+    .getByRole('toolbar', { name: 'Object tools' })
+    .getByRole('button', { name: 'Highlight color' });
+  await expect(off).toBeDisabled();
+  const b = (await off.boundingBox())!;
+  const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await page.keyboard.press('Escape');
+  await expect(off).toHaveCount(0);
+
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await editorState(page)).objectId).toBe('words');
+  await expect(off).toBeVisible();
+  await page.mouse.move(at.x + 40, at.y + 160, { steps: 6 });
+  await page.mouse.click(mid.x, mid.y);
+  await frames(page);
+  expect((await slideObjects(page)).find((o) => o.id === 'words')?.box).toEqual(box);
 });

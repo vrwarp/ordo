@@ -1,7 +1,15 @@
 import type { Playlist } from '@ordo/domain';
 import { useState } from 'react';
 import { openContextMenu } from './ContextMenu.tsx';
-import { isPastServiceDate, sortPlaylistsUpcoming } from '../lib/playlists.ts';
+import { Icon } from './Icons.tsx';
+import {
+  isPastServiceDate,
+  itemCountLabel,
+  serviceDateLabel,
+  sortPlaylistsUpcoming,
+} from '../lib/playlists.ts';
+
+const DUPLICATE_TITLE = 'Make a copy, dated next Sunday';
 
 /**
  * Shared playlist picker used by Playlists (`variant="sidebar"`) and Live (`variant="compact"`).
@@ -14,6 +22,7 @@ export function PlaylistPicker({
   selectedId,
   liveId,
   locked,
+  busy,
   onSelect,
   onCreate,
   onDuplicate,
@@ -24,9 +33,13 @@ export function PlaylistPicker({
   playlists: readonly Playlist[];
   selectedId?: string;
   liveId?: string;
+  /** A service is live: this playlist and no other. */
   locked?: boolean;
+  /** A playlist is being made: not another one meanwhile. */
+  busy?: boolean;
   onSelect: (id: string) => void;
-  onCreate?: (name: string) => void;
+  /** Sidebar: with the name typed there. Compact: without one, the caller asks. */
+  onCreate?: (name?: string) => void;
   onDuplicate?: (p: Playlist) => void;
   onDelete?: (p: Playlist) => void;
   trailing?: React.ReactNode;
@@ -34,100 +47,75 @@ export function PlaylistPicker({
   const [name, setName] = useState('');
   const sorted = sortPlaylistsUpcoming(playlists);
   const current = playlists.find((p) => p.id === selectedId);
-  const pastSelected = current && !locked && isPastServiceDate(current.serviceDate);
 
   if (variant === 'compact') {
+    const lockTitle = locked ? 'End the service first' : undefined;
     return (
       <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
         <div className="row" style={{ gap: 6, alignItems: 'center', minWidth: 0 }}>
-          {locked ? (
-            <b className="grow ellipsis" title={current?.name}>
-              {current?.name ?? '—'}
-            </b>
-          ) : (
-            <select
-              className="grow"
-              aria-label="Select service playlist"
-              value={current?.id ?? ''}
-              onChange={(e) => onSelect(e.target.value)}
-            >
-              {sorted.length === 0 && <option value="">No playlists</option>}
-              {sorted.map((p) => {
-                const datePart = p.serviceDate ? `${p.serviceDate} · ` : '';
-                const livePart = p.id === liveId ? '● ' : '';
-                return (
-                  <option key={p.id} value={p.id}>
-                    {livePart}
-                    {datePart}
-                    {p.name} ({p.items.length})
-                  </option>
-                );
-              })}
-            </select>
-          )}
+          <select
+            className="grow pl-select"
+            aria-label="Select service playlist"
+            value={current?.id ?? ''}
+            disabled={locked}
+            title={locked ? 'End the service to choose another playlist' : undefined}
+            onChange={(e) => onSelect(e.target.value)}
+          >
+            {sorted.length === 0 && <option value="">No playlists</option>}
+            {sorted.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.serviceDate ? `${serviceDateLabel(p.serviceDate)} · ` : ''}
+                {p.name}
+              </option>
+            ))}
+          </select>
           {trailing}
         </div>
-        {current && (current.serviceDate || pastSelected || (!locked && (onCreate || onDuplicate))) && (
-          <div className="row wrap" style={{ gap: 6, alignItems: 'center', fontSize: 11 }}>
-            {current.serviceDate && <span className="muted">{current.serviceDate}</span>}
-            <span className="muted">· {current.items.length} items</span>
-            {pastSelected && (
-              <span
-                className="tag amber"
-                style={{ fontSize: 10, padding: '0 5px' }}
-                title="This playlist's service date is in the past"
-                data-past-date-warning
-              >
-                Past date
-              </span>
-            )}
-            <span className="spacer" />
-            {!locked && onDuplicate && (
-              <button
-                type="button"
-                className="ghost small"
-                style={{ fontSize: 11, padding: '1px 5px' }}
-                onClick={() => onDuplicate(current)}
-                title="Duplicate this playlist for next service"
-                data-compact-duplicate-playlist
-              >
-                Duplicate
-              </button>
-            )}
-            {!locked && onCreate && (
-              <button
-                type="button"
-                className="ghost small"
-                style={{ fontSize: 11, padding: '1px 5px' }}
-                onClick={() => onCreate('')}
-                title="Create a new service playlist"
-                data-compact-new-playlist
-              >
-                + New
-              </button>
-            )}
-          </div>
-        )}
-        {!current && !locked && onCreate && (
-          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+        <div className="row pl-picker-line" style={{ gap: 6, alignItems: 'center' }}>
+          {current && <span className="muted">{itemCountLabel(current.items.length)}</span>}
+          {current && !locked && isPastServiceDate(current.serviceDate) && (
+            <span
+              className="tag amber xs"
+              title="This playlist's service date is in the past"
+              data-past-date-warning
+            >
+              Past date
+            </span>
+          )}
+          <span className="spacer" />
+          {current && onDuplicate && (
             <button
               type="button"
               className="ghost small"
-              style={{ fontSize: 11, padding: '1px 5px' }}
-              onClick={() => onCreate('')}
+              disabled={busy || locked}
+              onClick={() => onDuplicate(current)}
+              title={lockTitle ?? DUPLICATE_TITLE}
+              data-compact-duplicate-playlist
+            >
+              Duplicate
+            </button>
+          )}
+          {onCreate && (
+            <button
+              type="button"
+              className="ghost small"
+              disabled={busy || locked}
+              onClick={() => onCreate()}
+              title={lockTitle ?? 'Create a new playlist'}
               data-compact-new-playlist
             >
-              + New playlist
+              <Icon name="plus" size={11} />
+              New
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     );
   }
 
   // Sidebar variant (PlaylistsView)
   const submitCreate = () => {
-    if (!onCreate) return;
+    if (!onCreate || busy) return;
     onCreate(name);
     setName('');
   };
@@ -144,62 +132,64 @@ export function PlaylistPicker({
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submitCreate()}
           />
-          <button type="button" className="primary" onClick={submitCreate} title="Create playlist">
-            +
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={submitCreate}
+            title="Create playlist"
+            aria-label="Create playlist"
+          >
+            <Icon name="plus" size={14} />
           </button>
         </div>
       )}
-      {sorted.map((p) => {
-        const past = isPastServiceDate(p.serviceDate);
-        return (
-          <a
-            key={p.id}
-            href={`#/playlists/${p.id}`}
-            className={p.id === current?.id ? 'active' : ''}
-            onClick={(e) => {
-              e.preventDefault();
-              onSelect(p.id);
-            }}
-            onContextMenu={(e) => {
-              const isThisLive = p.id === liveId;
-              openContextMenu(
-                e,
-                [
-                  { label: 'Open playlist', onSelect: () => onSelect(p.id) },
-                  ...(onDuplicate
-                    ? [{ label: 'Duplicate for next service', onSelect: () => onDuplicate(p) }]
-                    : []),
-                  ...(onDelete
-                    ? [
-                        { kind: 'separator' as const },
-                        {
-                          label: 'Delete playlist…',
-                          danger: true,
-                          disabled: isThisLive,
-                          onSelect: () => onDelete(p),
-                        },
-                      ]
-                    : []),
-                ],
-                { ariaLabel: `${p.name} playlist actions` },
-              );
-            }}
-          >
-            <span className="col grow" style={{ gap: 2 }}>
-              <span className="ellipsis">
-                {p.id === liveId && <span style={{ color: 'var(--live)' }}>● </span>}
-                {p.name}
-              </span>
-              <span className="muted small row" style={{ gap: 4, alignItems: 'center' }}>
-                <span>
-                  {p.serviceDate ?? 'No date'} · {p.items.length} items
-                </span>
-                {past && p.id !== liveId && <span style={{ opacity: 0.7 }}>(past)</span>}
-              </span>
+      {sorted.map((p) => (
+        <a
+          key={p.id}
+          href={`#/playlists/${p.id}`}
+          className={p.id === current?.id ? 'active' : ''}
+          onClick={(e) => {
+            e.preventDefault();
+            onSelect(p.id);
+          }}
+          onContextMenu={(e) => {
+            openContextMenu(
+              e,
+              [
+                ...(onDuplicate
+                  ? [{ label: 'Duplicate', disabled: busy, onSelect: () => onDuplicate(p) }]
+                  : []),
+                ...(onDelete
+                  ? [
+                      { kind: 'separator' as const },
+                      {
+                        label: 'Delete…',
+                        danger: true,
+                        disabled: p.id === liveId,
+                        onSelect: () => onDelete(p),
+                      },
+                    ]
+                  : []),
+              ],
+              { ariaLabel: `${p.name} playlist actions` },
+            );
+          }}
+        >
+          <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+            <span className="row" style={{ gap: 5, alignItems: 'center' }}>
+              {p.id === liveId && (
+                <span className="dot sm red" role="img" aria-label="Live now" title="Live now" />
+              )}
+              <span className="ellipsis">{p.name}</span>
             </span>
-          </a>
-        );
-      })}
+            <span className="muted small">
+              {p.serviceDate ? serviceDateLabel(p.serviceDate) : 'No date'} · {itemCountLabel(p.items.length)}
+              {p.id !== liveId && isPastServiceDate(p.serviceDate) && ' · past date'}
+            </span>
+          </span>
+        </a>
+      ))}
     </div>
   );
 }

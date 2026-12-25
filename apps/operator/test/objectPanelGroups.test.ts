@@ -314,7 +314,7 @@ describe('Lock in the options panel (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', 
     const h = render(obj('rect'));
     expect(h).toMatch(/data-quick-row[\s\S]*data-lock-control="unlocked"/);
     expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*data-action="lock"[^>]*>Lock<\/button>/);
-    expect(h).toContain('Lock options ▾');
+    expect(h).toMatch(/<button[^>]*>Lock options<svg/);
     expect(h).not.toContain('data-user-lock-note');
     expect(inputOn(h, 'Opacity')).toBe(true);
     expect(inputOn(h, 'Rotation')).toBe(true);
@@ -356,7 +356,11 @@ describe('Lock in the options panel (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', 
       const h = render(withLock('rect', lock), false);
       expect(h).not.toContain('data-lock-control');
       expect(h).not.toContain('data-user-lock-note');
-      expect(h).not.toMatch(/disabled=""/);
+      // Nothing read-only for the lock (main's #80 disables Outline width on a shape with no outline, lock or not;
+      // the equality below holds the rest to the unlocked object's panel).
+      expect(h).not.toMatch(/<fieldset[^>]*disabled=""/);
+      expect(inputOn(h, 'Opacity')).toBe(true);
+      expect(inputOn(h, 'Rotation')).toBe(true);
       expect(h).toBe(render(obj('rect'), false));
     }
   });

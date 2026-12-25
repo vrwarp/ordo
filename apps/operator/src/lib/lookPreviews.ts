@@ -10,15 +10,6 @@ import {
 
 const KIND_ORDER: Record<Look['kind'], number> = { main: 0, lowerThird: 1, stream: 2, stage: 3, custom: 4 };
 
-/** What each kind of look is for, under its name in the previews. */
-export const LOOK_ROLE: Record<Look['kind'], string> = {
-  main: 'Main screen',
-  lowerThird: 'Lobby / overflow lower third',
-  stream: 'Livestream key',
-  stage: 'Stage display, with the next slide',
-  custom: 'Custom look',
-};
-
 /** The looks to preview, main first, then lower third, stream key, stage and custom looks. */
 export function previewLooks(looks: readonly Look[]): Look[] {
   return looks

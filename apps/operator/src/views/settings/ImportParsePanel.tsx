@@ -5,15 +5,17 @@ const REASONS: HubReason[] = ['live', 'timeout', 'failed', 'unavailable'];
 /**
  * What this browser did with the PowerPoint files it imported since the page loaded (design/27 §2 "Where the
  * deck is parsed"): how many it parsed itself, and how many it left to the hub and why. Each of those is in the
- * operator log too.
+ * operator log too. Nothing before the first one.
  */
 export function ImportParsePanel() {
   const s = useImportParse();
   const left = REASONS.reduce((n, r) => n + s.hub[r], 0);
+  if (!s.last) return null;
   return (
     <div className="col" style={{ gap: 4 }} data-import-parse>
+      <h4>PowerPoint files imported here</h4>
       <span className="small">
-        Parsed in this browser: <b data-import-parsed>{s.parsed}</b> · Left to the hub:{' '}
+        Read by this browser: <b data-import-parsed>{s.parsed}</b> · Read by the hub:{' '}
         <b data-import-hub>{left}</b>
       </span>
       {left > 0 && (
@@ -25,12 +27,10 @@ export function ImportParsePanel() {
           ))}
         </ul>
       )}
-      {s.last && (
-        <span className="small muted">
-          Last: {s.last.outcome === 'parsed' ? 'parsed here' : `hub (${HUB_REASON_TEXT[s.last.outcome]})`}
-          {s.last.ms !== undefined ? `, ${s.last.ms} ms` : ''}
-        </span>
-      )}
+      <span className="small muted">
+        Last: {s.last.outcome === 'parsed' ? 'read here' : `the hub (${HUB_REASON_TEXT[s.last.outcome]})`}
+        {s.last.ms !== undefined ? `, ${s.last.ms} ms` : ''}
+      </span>
     </div>
   );
 }

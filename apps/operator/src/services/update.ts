@@ -12,7 +12,7 @@ import { log } from './log.ts';
 
 const KEY = 'ordo.op.updateAttempts';
 
-export type UpdateStore = { phase: UpdatePhase; attempt: number; cap: number; hubVersion?: string };
+export type UpdateStore = { phase: UpdatePhase; attempt: number; cap: number };
 
 function readAttempts(): number {
   try {
@@ -59,7 +59,7 @@ export function installUpdateGuard(hub: UpdateSource): () => void {
   const offWelcome = hub.on('welcome', (w) => {
     if (useUpdate.getState().attempt) log('info', `updated to ${w.appVersion}`);
     writeAttempts(0);
-    useUpdate.setState({ phase: 'idle', attempt: 0, hubVersion: w.appVersion });
+    useUpdate.setState({ phase: 'idle', attempt: 0 });
   });
   return () => {
     offBye();

@@ -40,7 +40,6 @@ export type EditorUiState = {
   tab: 'object' | 'slide' | 'presentation';
   drawerOpen: boolean;
   stageLens: 'canvas' | string;
-  keepLoop: boolean;
   songMode: 'reflow' | 'canvas' | null;
   deckMode: 'canvas' | 'notes';
   notesDockOpen: boolean | null;
@@ -51,7 +50,6 @@ export const DEFAULT_EDITOR_UI: EditorUiState = {
   tab: 'slide',
   drawerOpen: false,
   stageLens: 'canvas',
-  keepLoop: false,
   songMode: null,
   deckMode: 'canvas',
   notesDockOpen: null,
@@ -203,7 +201,6 @@ function fromUiPersist(p?: EditorUiPersist): EditorUiState {
     tab: p?.tab ?? DEFAULT_EDITOR_UI.tab,
     drawerOpen: p?.drawerOpen ?? DEFAULT_EDITOR_UI.drawerOpen,
     stageLens: p?.stageLens ?? DEFAULT_EDITOR_UI.stageLens,
-    keepLoop: false,
     songMode: p?.songMode ?? DEFAULT_EDITOR_UI.songMode,
     deckMode: p?.deckMode ?? DEFAULT_EDITOR_UI.deckMode,
     notesDockOpen: p?.notesDockOpen ?? DEFAULT_EDITOR_UI.notesDockOpen,
@@ -318,6 +315,19 @@ export function setEditorUi(
       if (sess.dirty) syncRegistryForSession(sess, cur.id);
     }
   }
+}
+
+/**
+ * The side panel after the selection changed: Object while something is selected, then back to the panel the user had
+ * open, which the caller keeps as `back` in between. A panel picked by hand while something is selected stays.
+ */
+export function panelForSelection(
+  tab: EditorUiState['tab'],
+  back: EditorUiState['tab'] | undefined,
+  selected: boolean,
+): { tab: EditorUiState['tab']; back?: EditorUiState['tab'] } {
+  if (selected) return tab === 'object' ? { tab, back } : { tab: 'object', back: tab };
+  return { tab: tab === 'object' && back ? back : tab };
 }
 
 export function setTextRange(range: { start: number; end: number; caret?: number }): void {

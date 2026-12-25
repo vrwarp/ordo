@@ -82,7 +82,7 @@ const connected = () => startShell({ hub: HUB_ADDRESS, ip: '127.0.0.1' });
 
 async function login(page: Page): Promise<void> {
   const pin = page.locator('input.pin');
-  const launch = page.getByRole('button', { name: /^(Launch outputs|Relaunch)$/ });
+  const launch = page.getByRole('button', { name: /^(Launch|Relaunch) screens$/ });
   await expect(pin.or(launch).first()).toBeVisible({ timeout: 30_000 });
   if (await pin.isVisible()) {
     await pin.fill(PIN);
@@ -136,7 +136,7 @@ async function launched(): Promise<{
   const ids = await placeOutputs(displays);
   await login(op);
   await expect(op.locator('.program .pv').first()).toBeVisible({ timeout: 30_000 });
-  await op.getByRole('button', { name: 'Launch outputs' }).click();
+  await op.getByRole('button', { name: 'Launch screens', exact: true }).click();
   await expect.poll(() => outputPages(app).length, { timeout: 30_000 }).toBe(2);
   return { app, op, ids, displays };
 }
@@ -190,7 +190,7 @@ test('the connect form refuses what is not an address and comes back when the hu
   await expect(form.locator('#hub')).toHaveValue(dead);
 });
 
-test('Launch outputs opens each output fullscreen without a click, with its opener, in its own process', async () => {
+test('Launch opens each screen fullscreen without a click, with its opener, in its own process', async () => {
   const { app, displays } = await launched();
   await expect
     .poll(async () => (await windowsOf(app)).filter((w) => isOutput(w.url) && w.fullscreen).length)
@@ -385,4 +385,6 @@ test('only the hub loads: foreign pages are refused, WebHID needs no chooser, Ch
   await expect(op.getByRole('heading', { name: 'Connect to a hub' })).toBeVisible();
   await expect(op.locator('#hub')).toHaveValue(HUB_ADDRESS);
   await expect(op.locator('#ip')).toHaveValue('127.0.0.1');
+  await op.getByRole('button', { name: 'Cancel' }).click();
+  await expect(op).toHaveURL(`${OP}/`);
 });

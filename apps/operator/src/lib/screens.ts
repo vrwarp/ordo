@@ -21,6 +21,14 @@ export type Placement = {
   matched: 'label' | 'position' | 'only' | null;
 };
 
+/** A display as every list of displays names it: with its place only when another one has the same name. */
+export function displayText(s: ScreenInfo, all: readonly ScreenInfo[]): string {
+  const name = s.label || `Display ${all.indexOf(s) + 1}`;
+  const twin = s.label !== '' && all.some((x) => x !== s && x.label === s.label);
+  const more = [`${s.width}×${s.height}`, s.isPrimary ? 'main' : '', twin ? `at ${s.left},${s.top}` : ''];
+  return `${name} (${more.filter(Boolean).join(', ')})`;
+}
+
 export function toScreenRef(s: ScreenInfo): ScreenRef {
   return { label: s.label, left: s.left, top: s.top, width: s.width, height: s.height };
 }

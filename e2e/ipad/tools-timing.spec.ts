@@ -30,7 +30,7 @@ test('All bends scrolls with its tiles drawing lazily (fps, report only)', async
         () => (window as unknown as { __ordo: { editor(): { draft: Pres } } }).__ordo.editor().draft,
       );
     const count = (await draft()).sections[0]!.slides[0]!.objects.length;
-    await page.getByRole('button', { name: /^Add/ }).tap();
+    await page.getByRole('button', { name: 'Add', exact: true }).tap();
     const panel = page.getByRole('dialog', { name: 'Insert' });
     // ed1 EO-8 (TEXT_EFFECTS_MENU_ON, owner-approved): no WordArt tile; Text inserts the box, the Look group opens.
     await panel.locator('[data-insert-tile="text"]').tap();
@@ -40,7 +40,7 @@ test('All bends scrolls with its tiles drawing lazily (fps, report only)', async
 
     const runs: { fps: number; frames: number; ms: number; worstGapMs: number; drawn: number }[] = [];
     for (let k = 0; k < 5; k++) {
-      // 0.16.0 OPTIONS_PANEL_ON: All bends opens from the Look group's "Bend: … ▾" button (None first).
+      // 0.16.0 OPTIONS_PANEL_ON: All bends opens from the Look group's "Bend: …" button (None first).
       await look.locator('[data-look-bend-open]').tap();
       const all = page.locator('[data-look-view="all-bends"]');
       await expect(all.locator('[data-bend]:not([data-bend="none"])')).toHaveCount(40);
@@ -80,7 +80,7 @@ test('All bends scrolls with its tiles drawing lazily (fps, report only)', async
           };
         }),
       );
-      await all.getByRole('button', { name: '← Back' }).tap();
+      await all.getByRole('button', { name: 'Back', exact: true }).tap();
       await expect(all).toHaveCount(0);
     }
     const project = test.info().project.name;

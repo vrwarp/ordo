@@ -146,8 +146,10 @@ describe('item 16: media.ended is believed only from the audio master', () => {
     const other = outs.find((o) => !o.audioMaster && o.kind === 'output')!;
     const stage = outs.find((o) => o.kind === 'stage')!;
     const ev = { k: 'media.ended', cueIndex: 0, at: Date.now() } as const;
-    expect(() => hub!.live.submit(ev, { role: 'output', outputId: other.id })).toThrow(/audio master/);
-    expect(() => hub!.live.submit(ev, { role: 'stage', outputId: stage.id })).toThrow(/stage display/);
+    expect(() => hub!.live.submit(ev, { role: 'output', outputId: other.id })).toThrow(
+      /screen that plays the sound/,
+    );
+    expect(() => hub!.live.submit(ev, { role: 'stage', outputId: stage.id })).toThrow(/stage screen/);
     // The master gets past the origin check (and fails only on the stale check: nothing is playing).
     expect(() => hub!.live.submit(ev, { role: 'output', outputId: master.id })).toThrow(/stale/);
     hub.lib.putSetting(

@@ -401,8 +401,8 @@ describe('the Fonts page', () => {
       onText: noop,
       onUpload: noop,
     });
-    expect(h.match(/Weight 400, drawn with Asta Sans 400/g)).toHaveLength(1);
-    expect(h.match(/Weight \d+/g)).toHaveLength(2);
+    expect(h.match(/Regular 400, drawn with Asta Sans Regular 400/g)).toHaveLength(1);
+    expect(h.match(/, drawn with /g)).toHaveLength(2);
     expect(buttons(h).map((b) => b.text)).toEqual(['Upload Apple SD Gothic Neo']);
     expect(text(h)).toContain('a line can break elsewhere');
     const georgia = html(MatchSpecimen, {
@@ -421,9 +421,9 @@ describe('the Fonts page', () => {
       onText: noop,
       onUpload: noop,
     });
-    expect(text(h)).toContain('Weights from ordo');
-    expect(h).toContain('>Weight 400</span>');
-    expect(h).toContain('>Weight 700, drawn with weight 400</span>');
+    expect(text(h)).toContain('Styles from ordo');
+    expect(h).toContain('>Regular 400</span>');
+    expect(h).toContain('>Bold 700, drawn with Regular 400</span>');
     expect(text(h)).toContain(
       'This is Bebas Neue Book itself, from the copy that comes with ordo. A copy you upload is used everywhere instead.',
     );
@@ -440,18 +440,14 @@ describe('the font picker', () => {
     expect(h).toContain('class="tag"');
     expect(h).toContain('title="Avenir is not on the hub: screens draw it with Geom and Nunito Sans"');
     expect(text(h).trim()).toBe('Drawn with Geom');
-    const small = tag({ fonts: AVENIR, compact: true });
-    expect(small).not.toContain('amber');
-    expect(small).toContain(
-      'aria-label="Avenir is not on the hub: screens draw it with Geom and Nunito Sans"',
-    );
+    // The bar has room for a warning only.
+    expect(tag({ fonts: AVENIR, compact: true })).toBe('');
   });
   it('says that the font itself is from ordo', () => {
     const own = { family: 'TeX Gyre Adventor', fonts: ADVENTOR };
     expect(tag(own)).toBe(
       '<span class="tag" title="TeX Gyre Adventor is drawn with the copy that comes with ordo">From ordo</span>',
     );
-    expect(text(tag({ ...own, compact: true })).trim()).toBe('ordo');
     expect(text(tag({ family: 'Century Gothic', fonts: GOTHIC })).trim()).toBe(
       'Drawn with TeX Gyre Adventor',
     );

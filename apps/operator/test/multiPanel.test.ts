@@ -151,9 +151,9 @@ describe('Select one in the multi-selection panel (MULTI_SELECT_ONE_ON, follow-u
     expect(h).toMatch(/<b>3 objects<\/b><label class="field"><span>Select one<\/span><select/);
     const opts = [...h.matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
     expect(opts.slice(0, 3)).toEqual([
-      ['a', 'Shape (rectangle)'],
-      ['b', 'Shape (rectangle)'],
-      ['c', 'Shape (rectangle)'],
+      ['a', 'Rectangle'],
+      ['b', 'Rectangle'],
+      ['c', 'Rectangle'],
     ]);
   });
 
@@ -227,7 +227,7 @@ describe('Lock in the multi-selection panel (OBJECT_LOCK_ON, follow-up 0.17.0 it
   it('the Lock button with its menu for every selected object; Unlock when every one is locked', () => {
     const h = panel(LOCK_ON);
     expect(h).toMatch(/data-multi-panel[\s\S]*data-lock-control="unlocked"/);
-    expect(h).toContain('Lock options ▾');
+    expect(h).toMatch(/<button[^>]*>Lock options<svg/);
     // Mixed: still Lock (the unlocked members are locked).
     lockAll(['a'], 'all');
     expect(panel(LOCK_ON)).toContain('data-lock-control="unlocked"');

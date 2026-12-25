@@ -866,7 +866,7 @@ test('a session refusal while the operator is the fallback authority: the keys k
     const overlay = page.locator('[data-session-expired]');
     await expect(overlay).toBeVisible({ timeout: 10_000 });
     console.log(`refused while fallback: sign-in card shown ${Date.now() - upAt} ms after the hub came back`);
-    // The UI says where the service runs, not "outputs stay on the hub" (review 3, O1).
+    // The UI says where the service runs, not "the screens stay on the hub" (review 3, O1).
     await expect(overlay).toHaveAttribute('data-session-expired-mode', 'fallback');
     await expect(page.locator('.topbar')).toContainText(
       'Running from this PC — session ended; sign in to hand back to the hub',

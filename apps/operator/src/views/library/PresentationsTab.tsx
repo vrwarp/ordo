@@ -2,16 +2,17 @@ import { api, ApiFailure } from '@ordo/client';
 import { DEFAULT_THEME, newId, type Playlist, type Presentation, type PresentationKind } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { useMemo, useState } from 'react';
-import { confirmDialog } from '../../components/Confirm.tsx';
+import { choiceDialog, confirmDialog, promptDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { PropertyRow, Select } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
-import { SlidePreviewRoll, slidePreviewRollHeight } from '../../components/SlidePreviewRoll.tsx';
+import { SlidePreviewRoll } from '../../components/SlidePreviewRoll.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLivePlaylistId, useLockedIds } from '../../hooks.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
+import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
@@ -69,6 +70,11 @@ export async function createPresentation(kind: PresentationKind, folderId?: stri
   }
 }
 
+const LOCKED = 'A service is running with it. It can be changed after the service.';
+
+const kindText = (p: Presentation) =>
+  p.kind === 'song' ? 'Song' : p.kind === 'loop' ? 'Announcement loop' : 'Slides';
+
 function FolderSide(props: {
   folders: Folder[];
   tags: string[];
@@ -88,12 +94,12 @@ function FolderSide(props: {
     }
   };
   const rename = async (f: Folder) => {
-    const n = prompt('Folder name', f.name);
-    if (!n?.trim()) return;
+    const n = await promptDialog({ title: 'Rename folder', label: 'Name', initial: f.name, ok: 'Rename' });
+    if (!n || n === f.name) return;
     try {
       upsertLocal(
         'folders',
-        await api<Folder>(`/folders/${f.id}`, { method: 'PUT', json: { ...f, name: n.trim() } }),
+        await api<Folder>(`/folders/${f.id}`, { method: 'PUT', json: { ...f, name: n } }),
       );
     } catch (e) {
       toast(errorText(e), 'error');
@@ -120,48 +126,38 @@ function FolderSide(props: {
   return (
     <div className="side col" style={{ gap: 4 }}>
       <h4>Folders</h4>
-      <span
-        className={`link ${folderId === undefined ? 'active' : ''}`}
-        onClick={() => setUi({ libraryFolderId: undefined })}
-      >
-        All presentations
-      </span>
-      <span
-        className={`link ${folderId === null ? 'active' : ''}`}
-        onClick={() => setUi({ libraryFolderId: null })}
-      >
-        Archived
-      </span>
+      <div className={`link link-row ${folderId === undefined ? 'active' : ''}`}>
+        <button type="button" className="link-name" onClick={() => setUi({ libraryFolderId: undefined })}>
+          All presentations
+        </button>
+      </div>
       {props.folders.map((f) => (
-        <span
+        <div
           key={f.id}
-          className={`link ${folderId === f.id ? 'active' : ''}`}
-          onClick={() => setUi({ libraryFolderId: f.id })}
+          className={`link link-row ${folderId === f.id ? 'active' : ''}`}
           onContextMenu={(e) => {
             openContextMenu(
               e,
               [
-                { label: 'Open folder', onSelect: () => setUi({ libraryFolderId: f.id }) },
-                { label: 'Rename folder…', onSelect: () => void rename(f) },
+                { label: 'Open', onSelect: () => setUi({ libraryFolderId: f.id }) },
+                { label: 'Rename…', onSelect: () => void rename(f) },
                 { kind: 'separator' },
-                { label: 'Delete folder…', danger: true, onSelect: () => void del(f) },
+                { label: 'Delete…', danger: true, onSelect: () => void del(f) },
               ],
               { ariaLabel: `Folder ${f.name} actions` },
             );
           }}
         >
-          <span className="grow ellipsis row" style={{ gap: 6, alignItems: 'center' }}>
+          <button type="button" className="link-name" onClick={() => setUi({ libraryFolderId: f.id })}>
             <Icon name="folder" size={13} />
             <span className="ellipsis">{f.name}</span>
-          </span>
+          </button>
           <button
             type="button"
             className="ghost small"
+            title="Rename"
             aria-label={`Rename ${f.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              void rename(f);
-            }}
+            onClick={() => void rename(f)}
           >
             <Icon name="edit" size={12} />
             <span className="touch-label">Rename</span>
@@ -169,25 +165,32 @@ function FolderSide(props: {
           <button
             type="button"
             className="ghost small"
+            title="Delete"
             aria-label={`Delete ${f.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              void del(f);
-            }}
+            onClick={() => void del(f)}
           >
             <Icon name="trash" size={12} />
             <span className="touch-label">Delete</span>
           </button>
-        </span>
+        </div>
       ))}
       <div className="row" style={{ marginTop: 6 }}>
         <input
           className="grow"
+          aria-label="New folder"
           placeholder="New folder"
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void addFolder()}
         />
+      </div>
+      <div
+        className={`link link-row ${folderId === null ? 'active' : ''}`}
+        style={{ marginTop: 6, borderTop: '1px solid var(--line)', borderRadius: 0 }}
+      >
+        <button type="button" className="link-name" onClick={() => setUi({ libraryFolderId: null })}>
+          Archived
+        </button>
       </div>
       {props.tags.length > 0 && (
         <>
@@ -219,7 +222,6 @@ export function PresentationsTab() {
   const [newSong, setNewSong] = useState(false);
   // The dialog's chunk state, read only (NewSongHost and the button start the load): the button's aria-busy.
   const newSongStatus = useChunk(PAGES.newSong, false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const byId = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
   const tags = useMemo(
     () => [...new Set(lib.presentations.flatMap((p) => p.meta.tags ?? []))].sort(),
@@ -267,7 +269,7 @@ export function PresentationsTab() {
         ...structuredClone(p),
         id: newId(),
         rev: 1,
-        title: `${p.title} (copy)`,
+        title: `${p.title} copy`,
       };
       // copyOf: the hub gives the copy the source's deck-embedded faces (B3).
       const saved = await api<Presentation>(`/presentations?copyOf=${encodeURIComponent(p.id)}`, {
@@ -281,29 +283,46 @@ export function PresentationsTab() {
     }
   };
   const addToPlaylist = async (p: Presentation, pl: Playlist) => {
-    try {
-      const next: Playlist = {
-        ...pl,
-        items: [
-          ...pl.items,
-          {
-            id: newId(),
-            kind: 'presentation',
-            presentationId: p.id,
-            arrangementId: p.arrangements[0]?.id,
-          },
+    let arrangement = p.arrangements[0];
+    if (p.arrangements.length > 1) {
+      const id = await choiceDialog({
+        title: `Add “${p.title}” to ${pl.name}`,
+        text: 'Which arrangement?',
+        cancelValue: '',
+        choices: [
+          { value: '', label: 'Cancel' },
+          ...p.arrangements.map((a, i) => ({
+            value: a.id,
+            label: a.name,
+            ...(i === 0 ? { tone: 'primary' as const, autoFocus: true } : {}),
+          })),
         ],
-      };
-      const saved = await api<Playlist>(`/playlists/${pl.id}`, { method: 'PUT', json: next });
-      upsertLocal('playlists', saved);
-      toast(`Added “${p.title}” to ${pl.name}.`, 'ok');
-    } catch (e) {
-      toast(`Could not add to playlist: ${errorText(e)}`, 'error');
+      });
+      arrangement = p.arrangements.find((a) => a.id === id);
+      if (!arrangement) return;
     }
+    updatePlaylistDraft(pl, (cur) => ({
+      ...cur,
+      items: [
+        ...cur.items,
+        { id: newId(), kind: 'presentation', presentationId: p.id, arrangementId: arrangement?.id },
+      ],
+    }));
+    if (await flushPlaylist(pl.id)) toast(`Added “${p.title}” at the end of ${pl.name}.`, 'ok');
   };
 
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const selectedPres = results.find((p) => p.id === selectedId) ?? results[0];
+
+  const emptyText = q.trim()
+    ? `No presentations match “${q.trim()}”.`
+    : tag
+      ? `No presentations here have the tag “${tag}”.`
+      : folderId === null
+        ? 'Nothing is archived.'
+        : folderId
+          ? 'This folder is empty.'
+          : 'No presentations yet. Start with New song or New presentation, or bring some in under Import.';
 
   const listPane = (
     <div className="pl-pane">
@@ -312,7 +331,8 @@ export function PresentationsTab() {
           className="grow"
           style={{ minWidth: 180 }}
           autoFocus
-          placeholder={`Search ${lib.presentations.length} presentations: title, lyrics, CCLI, tag…`}
+          aria-label="Search presentations"
+          placeholder="Search presentations: title, lyrics, CCLI, tag…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -335,36 +355,33 @@ export function PresentationsTab() {
           className="small"
           onClick={() => void createPresentation('slides', folderId ?? undefined)}
         >
-          New slides
+          <Icon name="plus" size={12} />
+          New presentation
         </button>
         <button
           type="button"
           className="small"
           onClick={() => void createPresentation('loop', folderId ?? undefined)}
         >
+          <Icon name="plus" size={12} />
           New announcement loop
         </button>
       </div>
       <VirtualList
         items={results}
-        style={{ flex: 1 }}
-        rowHeight={(p) => (expandedId === p.id ? slidePreviewRollHeight(p, false) : 48)}
-        rowClass={(p) => `${selectedPres?.id === p.id ? 'sel ' : ''}${expandedId === p.id ? 'expanded' : ''}`}
+        style={{ flex: results.length ? 1 : undefined }}
+        rowHeight={48}
+        rowClass={(p) => (selectedPres?.id === p.id ? 'sel' : '')}
         keyOf={(p) => p.id}
         onRowClick={(p) => setSelectedId(p.id)}
         onRowContextMenu={(e, p) => {
           setSelectedId(p.id);
           const isLocked = locked.has(p.id);
-          const isExpanded = expandedId === p.id;
           const editablePlaylists = lib.playlists.filter((pl) => pl.id !== livePlaylistId);
           openContextMenu(
             e,
             [
-              { label: 'Edit presentation', onSelect: () => navigate({ name: 'edit', id: p.id }) },
-              {
-                label: isExpanded ? 'Collapse slide preview' : 'Preview slides',
-                onSelect: () => setExpandedId(isExpanded ? null : p.id),
-              },
+              { label: 'Edit', onSelect: () => navigate({ name: 'edit', id: p.id }) },
               { label: 'Duplicate', onSelect: () => void duplicatePresentation(p) },
               { kind: 'separator' },
               ...(folders.length > 0
@@ -420,119 +437,70 @@ export function PresentationsTab() {
         }}
         onRowDoubleClick={(p) => navigate({ name: 'edit', id: p.id })}
         render={(p) => {
-          const isExpanded = expandedId === p.id;
+          const isLocked = locked.has(p.id);
           return (
-            <>
-              <div className="row" style={{ alignItems: 'center', gap: 7, width: '100%', minHeight: 34 }}>
+            <div className="row" style={{ alignItems: 'center', gap: 7, width: '100%', minHeight: 34 }}>
+              <Icon name={playlistItemIconName('presentation', p.kind)} size={13} className="muted" />
+              <div className="col grow" style={{ gap: 0, minWidth: 0 }} title="Double-click to edit">
+                <span className="ellipsis row" style={{ gap: 5, alignItems: 'center' }}>
+                  <b className="ellipsis">{p.title}</b>
+                  {Boolean(unsavedItems[`pres:${p.id}`]) && <span className="tag amber">unsaved</span>}
+                  {isLocked && <span className="tag red">live · locked</span>}
+                  {p.archived && <span className="tag">archived</span>}
+                </span>
+                <span className="muted ellipsis" style={{ fontSize: 10.5 }}>
+                  {[
+                    kindText(p),
+                    p.meta.author,
+                    p.meta.ccli && `CCLI ${p.meta.ccli}`,
+                    `${p.sections.length} ${p.sections.length === 1 ? 'section' : 'sections'}`,
+                    p.meta.tags?.length ? p.meta.tags.join(', ') : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </div>
+              <span className="row row-hover-actions" style={{ gap: 3, flexShrink: 0 }}>
+                <a className="btn small" href={`#/edit/${p.id}`} onClick={(e) => e.stopPropagation()}>
+                  <Icon name="edit" size={11} />
+                  Edit
+                </a>
+                <button
+                  type="button"
+                  className="small ghost"
+                  disabled={isLocked}
+                  title={isLocked ? LOCKED : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setArchived(p, !p.archived);
+                  }}
+                >
+                  {p.archived ? 'Unarchive' : 'Archive'}
+                </button>
                 <button
                   type="button"
                   className="ghost icon-btn"
-                  style={{ width: 20, height: 20, minHeight: 20 }}
+                  disabled={isLocked}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setSelectedId(p.id);
-                    setExpandedId(isExpanded ? null : p.id);
+                    void del(p);
                   }}
-                  title={isExpanded ? 'Collapse preview' : 'Expand slide preview'}
-                  aria-label={isExpanded ? 'Collapse preview' : 'Expand slide preview'}
+                  title={isLocked ? LOCKED : 'Delete'}
+                  aria-label="Delete"
                 >
-                  <Icon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={12} />
+                  <Icon name="trash" size={12} />
+                  <span className="touch-label">Delete</span>
                 </button>
-                <Icon name={playlistItemIconName('presentation', p.kind)} size={13} className="muted" />
-                <div
-                  className="col grow"
-                  style={{ gap: 0, cursor: 'pointer', minWidth: 0 }}
-                  title="Click to inspect, double-click to edit"
-                >
-                  <span className="ellipsis row" style={{ gap: 5, alignItems: 'center' }}>
-                    <b className="ellipsis">{p.title}</b>
-                    {Boolean(unsavedItems[`pres:${p.id}`]) && <span className="tag amber">unsaved</span>}
-                    {locked.has(p.id) && <span className="tag red">live · locked</span>}
-                    {p.archived && <span className="tag">archived</span>}
-                  </span>
-                  <span className="muted ellipsis" style={{ fontSize: 10.5 }}>
-                    {[
-                      p.kind === 'song' ? 'Song' : p.kind === 'loop' ? 'Announcement loop' : 'Slides',
-                      p.meta.author,
-                      p.meta.ccli && `CCLI ${p.meta.ccli}`,
-                      `${p.sections.length} ${p.sections.length === 1 ? 'section' : 'sections'}`,
-                      p.meta.tags?.length ? p.meta.tags.join(', ') : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </div>
-                <span className="row row-hover-actions" style={{ gap: 3, flexShrink: 0 }}>
-                  <a className="btn small" href={`#/edit/${p.id}`} onClick={(e) => e.stopPropagation()}>
-                    <Icon name="edit" size={11} />
-                    Edit
-                  </a>
-                  <button
-                    type="button"
-                    className="small ghost"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setArchived(p, !p.archived);
-                    }}
-                  >
-                    {p.archived ? 'Unarchive' : 'Archive'}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost icon-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void del(p);
-                    }}
-                    title="Delete"
-                    aria-label="Delete"
-                  >
-                    <Icon name="trash" size={12} />
-                    <span className="touch-label">Delete</span>
-                  </button>
-                </span>
-              </div>
-              {isExpanded && (
-                <div
-                  className="col"
-                  style={{
-                    width: '100%',
-                    marginTop: 6,
-                    padding: '8px 10px',
-                    background: 'var(--bg)',
-                    borderRadius: 3,
-                    border: '1px solid var(--line)',
-                    gap: 8,
-                    boxSizing: 'border-box',
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <SlidePreviewRoll p={p} />
-                  <div
-                    className="row"
-                    style={{
-                      justifyContent: 'flex-end',
-                      alignItems: 'center',
-                      paddingTop: 6,
-                      borderTop: '1px solid var(--line)',
-                      gap: 6,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <button type="button" className="small" onClick={() => setExpandedId(null)}>
-                      Close preview
-                    </button>
-                    <a className="btn small primary" href={`#/edit/${p.id}`}>
-                      <Icon name="edit" size={11} />
-                      Open in Editor
-                    </a>
-                  </div>
-                </div>
-              )}
-            </>
+              </span>
+            </div>
           );
         }}
       />
+      {results.length === 0 && (
+        <div className="center muted small" style={{ flex: 1, padding: 20, textAlign: 'center' }}>
+          {emptyText}
+        </div>
+      )}
     </div>
   );
 
@@ -540,7 +508,7 @@ export function PresentationsTab() {
     <div className="pl-pane pl-pane-alt">
       <div className="pl-pane-head">
         <span className="prop-section-title ellipsis grow" style={{ margin: 0 }}>
-          Presentation Inspector
+          {selectedPres.title}
         </span>
         <a className="btn small primary" href={`#/edit/${selectedPres.id}`}>
           <Icon name="edit" size={11} />
@@ -549,47 +517,38 @@ export function PresentationsTab() {
       </div>
       <div className="pl-pane-scroll">
         <div className="prop-section">
-          <div className="prop-section-title">Slide Preview</div>
+          <div className="prop-section-title">Slides</div>
           <SlidePreviewRoll p={selectedPres} compact />
         </div>
         <div className="prop-section">
-          <div className="prop-section-title">Metadata</div>
-          <PropertyRow label="Type">
-            <span className="tag">
-              {selectedPres.kind === 'song'
-                ? 'Song'
-                : selectedPres.kind === 'loop'
-                  ? 'Announcement loop'
-                  : 'Slides'}
-            </span>
+          <div className="prop-section-title">Details</div>
+          <PropertyRow label="Folder">
+            <Select
+              ariaLabel="Folder"
+              value={selectedPres.folderId ?? ''}
+              disabled={locked.has(selectedPres.id) || folders.length === 0}
+              options={[
+                { value: '', label: 'No folder' },
+                ...folders.map((f) => ({ value: f.id, label: f.name })),
+              ]}
+              onChange={(fid) => move(selectedPres, fid)}
+            />
           </PropertyRow>
-          {folders.length > 0 && (
-            <PropertyRow label="Folder">
-              <Select
-                ariaLabel="Folder"
-                value={selectedPres.folderId ?? ''}
-                disabled={locked.has(selectedPres.id)}
-                options={[
-                  { value: '', label: 'No folder' },
-                  ...folders.map((f) => ({ value: f.id, label: f.name })),
-                ]}
-                onChange={(fid) => move(selectedPres, fid)}
-              />
+          {selectedPres.meta.key && (
+            <PropertyRow label="Key">
+              <span className="small">{selectedPres.meta.key}</span>
             </PropertyRow>
           )}
-          {selectedPres.meta.author && (
-            <PropertyRow label="Author">
-              <span className="small">{selectedPres.meta.author}</span>
+          {!!selectedPres.meta.tempo && (
+            <PropertyRow label="Tempo">
+              <span className="small">{selectedPres.meta.tempo} BPM</span>
             </PropertyRow>
           )}
-          {selectedPres.meta.ccli && (
-            <PropertyRow label="CCLI">
-              <span className="small mono">{selectedPres.meta.ccli}</span>
+          {selectedPres.arrangements.length > 1 && (
+            <PropertyRow label="Arrangements">
+              <span className="small">{selectedPres.arrangements.map((a) => a.name).join(', ')}</span>
             </PropertyRow>
           )}
-          <PropertyRow label="Sections">
-            <span className="small">{selectedPres.sections.length}</span>
-          </PropertyRow>
         </div>
         <div className="prop-section">
           <div className="row wrap" style={{ gap: 6 }}>
@@ -601,6 +560,7 @@ export function PresentationsTab() {
               type="button"
               className="small"
               disabled={locked.has(selectedPres.id)}
+              title={locked.has(selectedPres.id) ? LOCKED : undefined}
               onClick={() => setArchived(selectedPres, !selectedPres.archived)}
             >
               {selectedPres.archived ? 'Unarchive' : 'Archive'}
@@ -610,6 +570,7 @@ export function PresentationsTab() {
               type="button"
               className="danger small"
               disabled={locked.has(selectedPres.id)}
+              title={locked.has(selectedPres.id) ? LOCKED : undefined}
               onClick={() => void del(selectedPres)}
             >
               <Icon name="trash" size={12} />
@@ -620,7 +581,9 @@ export function PresentationsTab() {
       </div>
     </div>
   ) : (
-    <div className="pl-pane pl-pane-alt center muted small">Select a presentation to preview.</div>
+    <div className="pl-pane pl-pane-alt center muted small">
+      {results.length ? 'Select a presentation to see its slides.' : ''}
+    </div>
   );
 
   return (

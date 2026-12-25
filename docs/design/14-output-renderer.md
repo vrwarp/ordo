@@ -23,7 +23,7 @@ link↔asset) and hands the ends over with a `ports` message (`packages/renderer
 after any worker restart. Arming runs link → asset → render (jobs, bitmaps, flips) without the main
 thread. The host ⇄ link protocol is `apps/output/src/host-protocol.ts`: the link sends media commands
 (`load {slot, key, blob|url, gen}`, `apply {transport}`, `pauseAt`, `holdPaused`, `route`, `vclear`,
-`unload`), audio commands (`config`, `fadeOut`), `clock`, `title`, `rtc` signalling, `fatal`, `close`,
+`unload`), audio commands (`config`, `fadeOut`), `clock`, `title`, `rtc` signalling, `close`,
 `reload`, `restartWorker`, `portRequest`, `mediaAck`, and a `view` (telemetry, introspection, diagnostics,
 log) that the host caches so `window.__ordo.telemetry()`/`state()` stay synchronous. The host sends `tick`
 (250 ms), `host` status (500 ms, and at once to every new link generation: media slots with their key,
@@ -37,7 +37,10 @@ because the platform requires it (ADR 0005), and the autoplay-muted fallback liv
 Supervision. `Supervisor` (`@ordo/client`) watches a 250 ms heartbeat from each worker (dead after 4 s
 for the link, 3 s for the renderer, 5 s for the asset worker; a stall-tolerant clock so a frozen main
 thread does not condemn healthy workers) and restarts a dead or `fatal` worker, at most 5 times a
-minute, then gives up and says so. Restarts per worker are in `health.workers`.
+minute, then gives up and says so: in health ("This screen has stopped working. Relaunch it."), in the log and in
+the diagnostics overlay with the reason, never on the screen, which keeps its last picture (black before the first
+one). A window that has presented nothing after 10 s reports "This screen shows nothing yet." the same way.
+Restarts per worker are in `health.workers`.
 
 Picture watchdog (B1, 0.13.0; design/29 §1.6, [ADR 0017](../adr/0017-b1-picture-chain.md)). Separate from the
 Supervisor, which stays as it is, the link worker judges the asset worker while a live cue's job is outstanding: SILENT
@@ -999,7 +1002,7 @@ not a renderer-only change and is left for the domain model.
    (`cache-policy.ts`: 14 days, 6 GiB, 12 manifests), so End service followed by Go live
    downloads nothing.
 4. Apply `live.state`: arm the live cue, present it; arm the armed cue.
-5. Request fullscreen on the assigned screen (triggered by the operator's launch gesture
+5. Request full screen on the assigned display (triggered by the operator's launch gesture
    via the opened window's own `requestFullscreen` on load, which Chrome allows for
    windows opened by a user gesture) and acquire a Wake Lock.
 
@@ -1039,7 +1042,7 @@ reports as a network or format error; a load timeout) is never quarantined: the 
 it cached, or all of them when it completed). A file the hub answers 404 or 410 for is `missing`, not
 unavailable (review F1): the fill and the arm try it again after 60 s, doubling to 5 min, the fill counts
 it in the cache error budget, says once `cache: <hash> missing on the hub (HTTP 404)`, and `health.error`
-lists `N file(s) missing on the hub`; a video known missing is not streamed into a media element at all
+lists `N files missing on the hub`; a video known missing is not streamed into a media element at all
 (the element would report a format error every few seconds). A slide's own images that cannot be read are
 drawn without the image (the slide still arms) and drawn in once the file arrives ("Slide images that
 arrive late"). A cached file that fails to decode is removed from OPFS and fetched
@@ -1052,9 +1055,9 @@ verify) cancels only those whose file left the manifest; the others continue and
 them (review item 11). Each file that fails backs off between fills (network: 4 s doubling to 30 s;
 storage: 10 s doubling to 5 min). A full disk (`QuotaExceededError`) fails the file at once, counts in
 the `cache` error budget, and after 4 fills (or once the budget is spent) the file is given up on for
-the service; `health.error` says "storage full: N file(s) not cached" while it lasts. A download that
+the service; `health.error` says "storage full: N files not saved on this computer" while it lasts. A download that
 stores 0 bytes on every attempt (`size`) is treated the same way: counted, given up on after 4 fills, and
-shown as "N file(s) arrive empty from the hub" (review F10). A file whose every
+shown as "N files empty on the hub" (review F10). A file whose every
 download disagrees with the manifest's size is kept once and its size remembered (IndexedDB
 `accepted:<outputId>`), so neither the fill nor the 30 s check fetches it again; it is reported in
 `health.error` (review item 10).

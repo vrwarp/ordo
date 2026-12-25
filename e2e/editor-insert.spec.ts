@@ -19,7 +19,7 @@ import { apiJson, liveEvent } from './pptxlive.ts';
  * Track I, the shared Insert surface on a laptop (design-editor-tools §2, §4.5, §4.9): its port is e2e/ports.ts
  * row 'editor-insert'.
  * - Step 0: the island's free width measured at 1366x768 and 1280x800 with the Slide drawer closed and open
- *   (written to test-results/editor-insert/measure.json for track-I.md); `+ Text` and `+ Image` are visible
+ *   (written to test-results/editor-insert/measure.json for track-I.md); `+ Text` and `+ Picture` are visible
  *   buttons at every one of them, and whatever folds is in More….
  * - The island opens each gallery and inserts from it: Shape → Rectangle at the visible centre (a second one
  *   nudged 24 px), the gallery closed after one insert; Table by keyboard (arrows, Enter) at the chosen size.
@@ -74,7 +74,7 @@ const objects = async (page: Page): Promise<Obj[]> =>
   slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects;
 const island = (page: Page) => page.getByRole('group', { name: 'Insert onto slide' });
 
-test('step 0: the island keeps + Text and + Image at 1366x768 and 1280x800, drawer closed and open', async ({
+test('step 0: the island keeps + Text and + Picture at 1366x768 and 1280x800, drawer closed and open', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -93,7 +93,7 @@ test('step 0: the island keeps + Text and + Image at 1366x768 and 1280x800, draw
       await frames(page);
       const isl = island(page);
       await expect(isl.getByRole('button', { name: '+ Text' })).toBeVisible();
-      await expect(isl.getByRole('button', { name: '+ Image' })).toBeVisible();
+      await expect(isl.getByRole('button', { name: '+ Picture' })).toBeVisible();
       const shown = await isl
         .locator('[data-insert-kind]')
         .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-kind')));
@@ -107,7 +107,7 @@ test('step 0: the island keeps + Text and + Image at 1366x768 and 1280x800, draw
         more: more > 0,
       });
       // Every entry is reachable: shown, or in More….
-      // Tracks W (WordArt), S (Line/Arrow, Progress) and K (Chart) on: nine entries.
+      // Tracks W (WordArt), S (Line, Progress) and K (Chart) on: nine entries.
       if (shown.length < 9) expect(more).toBe(1);
     }
   }
@@ -115,12 +115,65 @@ test('step 0: the island keeps + Text and + Image at 1366x768 and 1280x800, draw
   test.info().annotations.push({ type: 'measure', description: JSON.stringify(rows) });
 });
 
+test("a gallery does not repeat its button's name, nothing in it is cut off, and its button stays lit", async ({
+  page,
+}) => {
+  const p = await deck('Galleries');
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await openEditor(page, PORT, p.id);
+  const isl = island(page);
+  const paint = (name: string) =>
+    isl.getByRole('button', { name, exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
+  const idle = await paint('Table');
+  for (const name of ['Shape', 'Line', 'Table', 'Chart']) {
+    await isl.getByRole('button', { name, exact: true }).click();
+    const g = page.getByRole('dialog', { name, exact: true });
+    await expect(g).toBeVisible();
+    await expect(g.getByText(name, { exact: true }).filter({ visible: true }), `${name} once`).toHaveCount(0);
+    expect(
+      await g.evaluate((el) => {
+        const right = el.getBoundingClientRect().right;
+        return [...el.querySelectorAll('button, input')]
+          .filter((c) => c.getBoundingClientRect().right > right)
+          .map((c) => c.getAttribute('aria-label') ?? c.textContent);
+      }),
+      `${name}: nothing past its edge`,
+    ).toEqual([]);
+    await page.mouse.move(5, 990);
+    await expect.poll(() => paint(name), `${name} is lit while open`).not.toBe(idle);
+    await page.keyboard.press('Escape');
+    await expect(g).toHaveCount(0);
+  }
+
+  // The foot of Shape names what the mouse is on, and nothing before.
+  await isl.getByRole('button', { name: 'Shape', exact: true }).click();
+  const shapes = page.getByRole('dialog', { name: 'Shape' });
+  const named = shapes.locator('[data-shape-caption]');
+  await expect(named).toHaveText('');
+  await shapes.getByRole('gridcell', { name: 'Oval', exact: true }).hover();
+  await expect(named).toHaveText('Oval');
+  // Down goes to the row below, whatever the length of the rows.
+  await shapes.getByRole('gridcell', { name: 'Rectangle', exact: true }).focus();
+  const y = (n: string) =>
+    shapes
+      .getByRole('gridcell', { name: n, exact: true })
+      .boundingBox()
+      .then((b) => [Math.round(b!.x), Math.round(b!.y)] as const);
+  const [x0, y0] = await y('Rectangle');
+  await page.keyboard.press('ArrowDown');
+  const below = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+  const [x1, y1] = await y(below);
+  expect(x1).toBe(x0);
+  expect(y1 - y0).toBe(48);
+  await expect(named).toHaveText(below);
+});
+
 test('the island inserts from its galleries, the palette inserts text, and the lock stops a slider mid-drag', async ({
   page,
 }) => {
   test.setTimeout(240_000);
   const p = await deck('Insert');
-  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await openEditor(page, PORT, p.id);
   const isl = island(page);
 
@@ -210,7 +263,7 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   await frames(page);
   expect((await editorState(page)).draft).toEqual(atLock);
   // Every insert entry is off under the lock.
-  for (const name of ['+ Text', '+ Image', 'Shape', 'Table'])
+  for (const name of ['+ Text', '+ Picture', 'Shape', 'Table'])
     await expect(isl.getByRole('button', { name, exact: true })).toBeDisabled();
 });
 
@@ -221,11 +274,11 @@ async function clickRect(page: Page, o: Obj): Promise<void> {
   await page.mouse.click(box.x + (o.box.x + 8) * k, box.y + (o.box.y + 8) * k);
 }
 
-/** Open or close the Slide drawer (the triggers fold into a Panels menu on narrow windows; open, one Tune ✕). */
+/** Open or close the Slide drawer (the tabs fold into a Panels menu on narrow windows). */
 async function setDrawer(page: Page, want: boolean): Promise<void> {
   const open = (await page.locator('.editor.drawer-open').count()) > 0;
   if (want === open) return;
-  if (open) await page.getByRole('button', { name: 'Tune', pressed: true }).click();
+  if (open) await page.getByRole('button', { name: 'Close panel' }).click();
   else {
     const slide = page.locator('.ed-panels-wide').getByRole('button', { name: 'Slide', exact: true });
     if (await slide.isVisible()) await slide.click();

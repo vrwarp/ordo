@@ -189,7 +189,7 @@ function kickerCss(style: TextStyle): CSSProperties {
 }
 
 /**
- * The live slide's notes for the preacher (`PropsRule.notes`, design/27 §11 item 13), in their box, which
+ * The live slide's speaker notes (`PropsRule.notes`, design/27 §11 item 13), in their box, which
  * the layout keeps off the current lyrics. Long notes are cut to the box, never shrunk: their start stays
  * in view whatever the vertical alignment (`safe`), and the last line fades out when something is cut.
  */
@@ -426,44 +426,64 @@ export function App(props: { host: StageHost }) {
         {v.bus === 'none' || snap.linkDown ? (
           <div
             className="offline-dot"
-            title={snap.linkDown ? 'Stage link restarting' : 'Not connected to the hub'}
+            title={snap.linkDown ? 'Starting again…' : 'Not connected to the hub'}
           />
         ) : null}
       </div>
 
-      {/* Auto-hiding Touch / Lectern Wake Pill (invisible on passive TVs until tapped/clicked) */}
+      {/* The stage screen's own controls: there for a few seconds after a tap or click. */}
       {hudAwake && (
         <div
           className="stage-hud-pill"
           role="toolbar"
-          aria-label="Stage display controls"
+          aria-label="Stage screen controls"
           onPointerDown={(e) => {
             e.stopPropagation();
             wakeHud();
           }}
         >
-          <button
-            type="button"
-            onClick={() => setNotesZoom((z) => Math.max(0.7, Math.round((z - 0.15) * 100) / 100))}
-          >
-            A−
-          </button>
-          <button type="button" onClick={() => setNotesZoom(1)}>
-            {Math.round(notesZoom * 100)}%
-          </button>
-          <button
-            type="button"
-            onClick={() => setNotesZoom((z) => Math.min(1.6, Math.round((z + 0.15) * 100) / 100))}
-          >
-            A+
-          </button>
-          <span className="hud-sep" />
-          <button type="button" className={notesScroll ? 'on' : ''} onClick={() => setNotesScroll((s) => !s)}>
-            {notesScroll ? 'Scroll ON' : 'Fit Box'}
-          </button>
-          <span className="hud-sep" />
+          {layout.notes ? (
+            <>
+              <button
+                type="button"
+                aria-label="Smaller notes text"
+                title="Smaller notes text"
+                onClick={() => setNotesZoom((z) => Math.max(0.7, Math.round((z - 0.15) * 100) / 100))}
+              >
+                A−
+              </button>
+              <button
+                type="button"
+                className="hud-size"
+                aria-label="Reset the size of the notes text"
+                title="Reset the size of the notes text"
+                onClick={() => setNotesZoom(1)}
+              >
+                {Math.round(notesZoom * 100)}%
+              </button>
+              <button
+                type="button"
+                aria-label="Larger notes text"
+                title="Larger notes text"
+                onClick={() => setNotesZoom((z) => Math.min(1.6, Math.round((z + 0.15) * 100) / 100))}
+              >
+                A+
+              </button>
+              <span className="hud-sep" />
+              <button
+                type="button"
+                className={notesScroll ? 'on' : ''}
+                aria-pressed={notesScroll}
+                title="Notes longer than their box can be scrolled instead of cut"
+                onClick={() => setNotesScroll((s) => !s)}
+              >
+                Scroll long notes
+              </button>
+              <span className="hud-sep" />
+            </>
+          ) : null}
           <button type="button" className="primary" onClick={() => setLecternMode(true)}>
-            Pulpit Lectern
+            Lectern
           </button>
         </div>
       )}

@@ -386,6 +386,13 @@ export function deckBackground(p: Presentation): string | undefined {
   return best;
 }
 
+/** Whether some slide has a background of its own: a picture, or one drawn by the import (`role: 'bg'`). */
+export function hasOwnBackgrounds(p: Presentation): boolean {
+  return p.sections.some((sec) =>
+    sec.slides.some((s) => !!s.backgroundMediaId || s.objects.some((o) => o.origin?.role === 'bg')),
+  );
+}
+
 /**
  * `objects` without the solid or gradient background at their bottom (`role: 'bg'` shapes: a PowerPoint
  * slide's background fill, a ProPresenter slide's own colour or its presentation's background; the

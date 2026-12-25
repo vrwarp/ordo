@@ -873,7 +873,7 @@ development and tests only `ORDO_DEV_PIN` and `ORDO_APPS_DIR`. The supervisor se
 `ORDO_INTERNAL_SECRET`, `ORDO_LIBRARY_URL`, `ORDO_LIVE_URL` and `ORDO_LIVE_LOCKS` for its
 children; they are not configuration. `ORDO_PACE_GRACE_MS` (default 120000): how long held heavy jobs keep
 waiting after End service (design/28 P0, "Jobs paced while live" below). Settings that switch behaviour are settings, not environment
-variables (design/24): `settings.phones.enabled` ("Phones are used during services", Settings → PINs, off by
+variables (design/24): `settings.phones.enabled` ("Phones are used during services", Settings → PINs and phones, off by
 default) makes the library process hold heavy jobs while a service is live and both processes need the
 `x-ordo` header on writes from signed-in full sessions (design/28 P0); each process caches it and follows the
 settings delta. First run with no PINs serves a setup

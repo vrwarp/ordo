@@ -325,7 +325,7 @@ export class FontService {
     if (fields.family?.trim()) face.family = fields.family.trim();
     if (fields.weight !== undefined && fields.weight !== '') {
       const w = Number(fields.weight);
-      if (!Number.isFinite(w) || w < 1 || w > 1000) throw badRequest('weight must be 1..1000');
+      if (!Number.isFinite(w) || w < 1 || w > 1000) throw badRequest('The weight is a number from 1 to 1000');
       face.weight = w;
     }
     if (fields.style === 'italic' || fields.style === 'normal') face.style = fields.style;

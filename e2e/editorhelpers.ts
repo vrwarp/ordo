@@ -505,3 +505,27 @@ export async function insertRectangle(page: Page): Promise<void> {
   await panel.locator('[data-insert-tile="shape"]').click();
   await panel.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
 }
+
+/**
+ * Open one of the side panel's three panels, at any width: the top bar's tab (a wide window), the side panel's own
+ * tab (the tabs folded into the Panels menu, the panel open) or the Panels menu (folded, closed).
+ */
+export async function openPanel(page: Page, name: 'Object' | 'Slide' | 'Presentation'): Promise<void> {
+  const drawer = page.getByLabel('Side panel');
+  const tab = page.getByRole('group', { name: 'Panels' }).getByRole('button', { name, exact: true });
+  if (await tab.isVisible()) {
+    if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
+  } else if (await drawer.isVisible()) await drawer.getByRole('button', { name, exact: true }).click();
+  else {
+    await page.getByRole('button', { name: 'Panels' }).click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  }
+  await expect(drawer).toBeVisible();
+}
+
+/** Close the side panel, if it is open. */
+export async function closePanel(page: Page): Promise<void> {
+  const drawer = page.getByLabel('Side panel');
+  if (await drawer.isVisible()) await drawer.getByRole('button', { name: 'Close panel' }).click();
+  await expect(drawer).toHaveCount(0);
+}

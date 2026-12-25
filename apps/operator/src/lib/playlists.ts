@@ -58,16 +58,40 @@ export function pickDefaultPlaylist(
   return sortPlaylistsUpcoming(playlists, today)[0];
 }
 
+/** A service date as the lists show it ("Sun, Dec 27"), as the date field does. */
+export function serviceDateLabel(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+/** The name of a playlist made without one: "Service 2026-12-27", after the date it gets. */
+export function newPlaylistName(serviceDate: string = nextSundayIso()): string {
+  return `Service ${serviceDate}`;
+}
+
+/** A duplicate's name: the old service date in it becomes the new one, any other name gets "copy". */
+export function duplicateName(name: string, oldDate: string | undefined, newDate: string): string {
+  if (oldDate && oldDate !== newDate && name.includes(oldDate)) return name.replace(oldDate, newDate);
+  const m = / copy(?: (\d+))?$/.exec(name);
+  return m ? `${name.slice(0, m.index)} copy ${Number(m[1] ?? 1) + 1}` : `${name} copy`;
+}
+
 /**
  * Build a duplicated playlist payload for a new service: fresh ids, clears per-service `skipped` and
  * `hiddenSlides`, and keeps `sections` (arrangement overrides) so the worship team's song flow carries forward.
  */
 export function duplicatePlaylistPayload(p: Playlist): Omit<Playlist, 'createdAt' | 'updatedAt'> {
+  const serviceDate = nextSundayIso();
   return {
     id: newId(),
     rev: 1,
-    name: `${p.name} (copy)`,
-    serviceDate: nextSundayIso(),
+    name: duplicateName(p.name, p.serviceDate, serviceDate),
+    serviceDate,
     items: p.items.map((it): PlaylistItem => {
       if (it.kind === 'presentation') {
         const { skipped: _s, hiddenSlides: _h, ...rest } = it;
@@ -99,6 +123,7 @@ export function computePlaylistReadiness(
   let missingPres = 0;
   let missingMedia = 0;
   let pendingMedia = 0;
+  let failedMedia = 0;
   let unsavedCount = 0;
   const seenPres = new Set<string>();
   const seenMedia = new Set<string>();
@@ -107,6 +132,7 @@ export function computePlaylistReadiness(
     seenMedia.add(id);
     const m = mediaMap.get(id);
     if (!m) missingMedia++;
+    else if (m.state === 'failed') failedMedia++;
     else if (m.state !== 'ready') pendingMedia++;
   };
   for (const it of playlist.items) {
@@ -136,6 +162,11 @@ export function computePlaylistReadiness(
       level: 'error',
       text: `${missingMedia} missing media file${missingMedia === 1 ? '' : 's'}`,
     });
+  if (failedMedia > 0)
+    issues.push({
+      level: 'error',
+      text: `${failedMedia} media item${failedMedia === 1 ? '' : 's'} failed: see Library → Media`,
+    });
   if (pendingMedia > 0)
     issues.push({
       level: 'warn',
@@ -147,4 +178,9 @@ export function computePlaylistReadiness(
       text: `${unsavedCount} presentation${unsavedCount === 1 ? '' : 's'} with unsaved editor edits`,
     });
   return issues;
+}
+
+/** "1 item", "6 items". */
+export function itemCountLabel(n: number): string {
+  return `${n} ${n === 1 ? 'item' : 'items'}`;
 }

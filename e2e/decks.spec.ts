@@ -470,7 +470,7 @@ for (const [name, viewport] of [
       expect(bar!.y + bar!.height).toBeLessThanOrEqual(panel.y);
       expect(sheet.x + sheet.width <= panel.x + 1 || sheet.y + sheet.height <= panel.y + 1).toBe(true);
       await page.getByRole('button', { name: 'Close comments' }).tap();
-      await page.getByRole('button', { name: 'More ▾' }).tap();
+      await page.getByRole('button', { name: 'More', exact: true }).tap();
       await page.getByRole('menuitem', { name: 'Share a link…' }).tap();
       await page.getByRole('button', { name: 'Make a link' }).tap();
       await expect(page.getByLabel('The link')).toBeVisible();

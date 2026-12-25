@@ -1,6 +1,7 @@
 import type { Shadow } from '@ordo/domain';
 import { type ComponentProps, useRef } from 'react';
 import { ColorPill } from '../../components/ColorPicker.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import {
   ANGLE_CHIPS,
   MAX_EFFECT_PX,
@@ -102,7 +103,7 @@ export function ShadowAngleControls(props: {
                 );
               }}
             >
-              {c.arrow}
+              <Icon name="arrowUp" style={{ transform: `rotate(${c.angle + 90}deg)` }} />
             </button>
           ))}
         </div>
@@ -126,7 +127,7 @@ export function ShadowAngleControls(props: {
           value={s.color}
           swatches={props.swatches}
           disabled={props.disabled}
-          ariaLabel="Shadow colour"
+          ariaLabel="Shadow color"
           swatchOnly={props.swatchOnly}
           onChange={(color) => props.write({ ...cur(), color }, props.undoKey('colour'))}
         />

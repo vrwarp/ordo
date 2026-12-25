@@ -9,11 +9,14 @@ import { FILE_FORM_INSERT_REASON, type InsertKindId, insertEntries, islandFold }
 
 /*
  * The desktop insert island with track I on (design-editor-tools §2.2): the registry's entries in order, action
- * entries as one-click buttons (`+ Text`, `+ Image`, `+ Video`), gallery entries with a caret opening their
+ * entries as one-click buttons (`+ Text`, `+ Picture`, `+ Video`), gallery entries with a caret opening their
  * gallery on the shared InsertPopover, then Background. When the toolbar is too narrow the entries fold into
- * `More…` from the right, one at a time (priority+); `+ Text` and `+ Image` never fold. The fold is worked out from
+ * `More…` from the right, one at a time (priority+); `+ Text` and `+ Picture` never fold. The fold is worked out from
  * measured widths (the toolbar's free width is exposed as `data-island-free` for the e2e's step-0 measurement).
  */
+
+/** The width of a gallery's popover (px) where 300 is not it: what its tiles take in one row, or in rows of six. */
+const GALLERY_W: Partial<Record<InsertKindId, number>> = { shape: 318, line: 258, table: 216, chart: 426 };
 
 const GAP = 4;
 const MORE_GUESS = 76;
@@ -53,7 +56,7 @@ export interface InsertIslandProps {
 }
 
 /** The toolbar's pictures where the panel's tile has a plainer one. */
-const TOOL_ICON: Partial<Record<InsertKindId, IconName>> = { text: 'textBox', shape: 'shapes', line: 'line' };
+const TOOL_ICON: Partial<Record<InsertKindId, IconName>> = { text: 'textBox' };
 
 export function InsertIsland({
   tools,
@@ -146,6 +149,7 @@ export function InsertIsland({
       theme={theme}
       skip={skip}
       initial={initial}
+      named={!!initial}
       colours={open ? colours?.() : undefined}
       onAction={(id) => {
         close();
@@ -234,11 +238,12 @@ export function InsertIsland({
         open={!!open && !disabled}
         onClose={close}
         label={open === 'more' ? 'Insert' : (entries.find((k) => k.id === open)?.tile ?? 'Insert')}
-        width={open === 'more' ? 432 : 300}
+        width={open === 'more' ? 432 : ((open && GALLERY_W[open]) ?? 300)}
       >
         {open === 'more'
           ? panel(
-              entries.filter((k) => k.id === 'text' || k.id === 'image').map((k) => k.id),
+              // What the island shows beside it is not offered twice.
+              shown.map((k) => k.id),
               undefined,
             )
           : open

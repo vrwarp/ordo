@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { create } from 'zustand';
 import { Dialog } from './Dialog.tsx';
 
@@ -10,14 +11,19 @@ export type ChoiceOption<T extends string = string> = {
 };
 
 type Ask = {
+  /** One dialog straight after another is a new dialog: its own text and its own focus. */
+  id: number;
   title: string;
   text: string;
   choices: ChoiceOption[];
   cancelValue?: string;
   width?: number;
-  resolve: (v: string) => void;
+  /** Asks for one line of text; the answer goes with the choice. */
+  input?: { label: string; initial: string };
+  resolve: (v: string, text: string) => void;
 };
 
+let asks = 0;
 const useConfirm = create<{ ask?: Ask }>(() => ({}));
 
 /** Promise-based confirm dialog. */
@@ -25,6 +31,7 @@ export function confirmDialog(title: string, text: string, ok = 'OK', danger = f
   return new Promise((resolve) =>
     useConfirm.setState({
       ask: {
+        id: ++asks,
         title,
         text,
         cancelValue: 'cancel',
@@ -52,6 +59,7 @@ export function choiceDialog<T extends string>(opts: {
   return new Promise((resolve) =>
     useConfirm.setState({
       ask: {
+        id: ++asks,
         title: opts.title,
         text: opts.text,
         choices: opts.choices,
@@ -63,12 +71,42 @@ export function choiceDialog<T extends string>(opts: {
   );
 }
 
+/** Ask for a name. Undefined when cancelled; an empty field cannot be confirmed. */
+export function promptDialog(opts: {
+  title: string;
+  label: string;
+  initial: string;
+  ok: string;
+}): Promise<string | undefined> {
+  return new Promise((resolve) =>
+    useConfirm.setState({
+      ask: {
+        id: ++asks,
+        title: opts.title,
+        text: '',
+        input: { label: opts.label, initial: opts.initial },
+        cancelValue: 'cancel',
+        choices: [
+          { value: 'cancel', label: 'Cancel' },
+          { value: 'ok', label: opts.ok, tone: 'primary' },
+        ],
+        resolve: (v, text) => resolve(v === 'ok' ? text.trim() : undefined),
+      },
+    }),
+  );
+}
+
 export function ConfirmHost() {
   const ask = useConfirm((s) => s.ask);
-  if (!ask) return null;
+  return ask ? <AskDialog key={ask.id} ask={ask} /> : null;
+}
+
+function AskDialog({ ask }: { ask: Ask }) {
+  const [text, setText] = useState(ask.input?.initial ?? '');
+  const empty = !!ask.input && !text.trim();
   const done = (v: string) => {
     useConfirm.setState({ ask: undefined });
-    ask.resolve(v);
+    ask.resolve(v, text);
   };
   return (
     <Dialog
@@ -80,7 +118,7 @@ export function ConfirmHost() {
           key={c.value}
           type="button"
           className={c.tone === 'danger' ? 'danger' : c.tone === 'primary' ? 'primary' : undefined}
-          disabled={c.disabled}
+          disabled={c.disabled || (empty && c.value !== ask.cancelValue)}
           autoFocus={c.autoFocus}
           onClick={() => done(c.value)}
         >
@@ -88,7 +126,20 @@ export function ConfirmHost() {
         </button>
       ))}
     >
-      <p style={{ whiteSpace: 'pre-line', margin: 0 }}>{ask.text}</p>
+      {ask.input ? (
+        <label className="col" style={{ gap: 4 }}>
+          <span className="small muted">{ask.input.label}</span>
+          <input
+            autoFocus
+            value={text}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && !empty && done('ok')}
+          />
+        </label>
+      ) : (
+        <p style={{ whiteSpace: 'pre-line', margin: 0 }}>{ask.text}</p>
+      )}
     </Dialog>
   );
 }

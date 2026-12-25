@@ -62,7 +62,7 @@ test('the hub is down before the service: go live from the PC, keep it when the 
 
     await login(page, op);
     // The output window is open (it was launched on arrival, as every Sunday).
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     await expect.poll(() => outputPages(context).length, { timeout: 20_000 }).toBe(1);
     const out = outputPages(context)[0]!;
     await expect.poll(() => busOf(out), { timeout: 20_000 }).toBe('hub');
@@ -80,8 +80,11 @@ test('the hub is down before the service: go live from the PC, keep it when the 
 
     // ---- Sunday morning: the hub is gone.
     hub.kill();
-    // The download button needs the hub: disabled once the operator notices it is gone.
-    await expect(control.locator('[data-offline-download]')).toBeDisabled({ timeout: 30_000 });
+    // Every file is on this PC: nothing left to download, hub or not. Wait until the operator notices it is gone.
+    await expect(control.locator('[data-offline-download]')).toHaveCount(0);
+    await expect(page.locator('.studio-statusbar')).not.toHaveAttribute('data-sb-hub-status', 'connected', {
+      timeout: 30_000,
+    });
 
     await page.getByRole('button', { name: 'Go live', exact: true }).click();
     const dialog = page.locator('.dialog', { hasText: 'Go live without the hub?' });
@@ -90,7 +93,7 @@ test('the hub is down before the service: go live from the PC, keep it when the 
     await dialog.locator('[data-local-go-live]').click();
     await expect
       .poll(() => hubText(page), { timeout: 15_000 })
-      .toMatch(/Live from this PC \(hub unreachable\)/);
+      .toMatch(/Running from this PC \(hub not reachable\)/);
 
     // The output follows the operator over the direct link and draws the downloaded background.
     await expect.poll(() => busOf(out), { timeout: 20_000 }).toBe('fallback');
@@ -111,7 +114,7 @@ test('the hub is down before the service: go live from the PC, keep it when the 
     await hub.start();
     await expect
       .poll(() => hubText(page), { timeout: 30_000 })
-      .toMatch(/Live from this PC \(hub back; takes over after End service\)/);
+      .toMatch(/Running from this PC \(hub back; takes over after End service\)/);
     const a2 = await hubApi(PORT);
     const hubState = async () => (await (await a2.get('live')).json()).state as { mode: string };
     expect((await hubState()).mode).toBe('idle');
@@ -129,7 +132,7 @@ test('the hub is down before the service: go live from the PC, keep it when the 
     await page.bringToFront();
     await page.getByRole('button', { name: 'End service' }).click();
     await page.locator('.backdrop button', { hasText: 'End service' }).click();
-    await expect.poll(() => hubText(page), { timeout: 20_000 }).toBe('Hub');
+    await expect.poll(() => hubText(page), { timeout: 20_000 }).toBe('Hub connected');
     await expect.poll(() => busOf(out), { timeout: 20_000 }).toBe('hub');
     await expect.poll(() => cueOn(out), { timeout: 15_000 }).toBe(null);
     expect((await hubState()).mode).toBe('idle');
@@ -174,7 +177,7 @@ test('the PC starts with the hub already down: the pages load from their cache a
       })
     ).json();
     await login(page, opUrl);
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     await expect.poll(() => outputPages(context).length, { timeout: 20_000 }).toBe(1);
     await expect.poll(() => busOf(outputPages(context)[0]!), { timeout: 20_000 }).toBe('hub');
     await page.bringToFront();
@@ -200,10 +203,10 @@ test('the PC starts with the hub already down: the pages load from their cache a
     const dialog = page.locator('.dialog', { hasText: 'Go live without the hub?' });
     await expect(dialog.locator('[data-offline-ready]')).toBeVisible({ timeout: 20_000 });
     await dialog.locator('[data-local-go-live]').click();
-    await expect.poll(() => hubText(page), { timeout: 15_000 }).toMatch(/Live from this PC/);
+    await expect.poll(() => hubText(page), { timeout: 15_000 }).toMatch(/Running from this PC/);
 
-    // Launch outputs: the windows load from their own cache and follow the operator.
-    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    // Launch: the windows load from their own cache and follow the operator.
+    await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     await expect.poll(() => outputPages(context).length, { timeout: 30_000 }).toBe(1);
     const out = outputPages(context)[0]!;
     await expect.poll(() => busOf(out).catch(() => ''), { timeout: 30_000 }).toBe('fallback');

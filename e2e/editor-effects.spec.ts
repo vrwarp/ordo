@@ -26,7 +26,7 @@ import { apiJson, liveEvent } from './pptxlive.ts';
 /**
  * Track E, picture and shape effects on a laptop (design-editor-tools §3.3, §4.9): its port is e2e/ports.ts row
  * 'editor-effects'. Separate pixel probes on the editor canvas, each with nothing selected:
- * - Shadow (reflection off): the bar's `Effects ▾` → Strong (the popover closes on the click); a dark band right of and below the picture over a white
+ * - Shadow (reflection off): the bar's `Effects` → Strong (the popover closes on the click); a dark band right of and below the picture over a white
  *   backdrop, none before; the stored field is the Strong tile's value.
  * - Reflection: the panel's Reflection On; below the picture the canvas shows its bottom band mirrored (red, the
  *   picture's bottom half, not green, its top half), none before; the stored field is On's value.
@@ -181,7 +181,7 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   expect(base.below.l).toBeLessThan(20);
   expect(base.beside.l).toBeLessThan(20);
 
-  // ---- Shadow probe (reflection off): the bar's Effects ▾ → Strong.
+  // ---- Shadow probe (reflection off): the bar's Effects → Strong.
   await select(page, { id: 'pic', box: PIC });
   await page.locator('[data-bar-action="effects"]').click();
   const pop = page.getByRole('dialog', { name: 'Effects' });
@@ -293,7 +293,7 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   await expect(
     page.locator('[data-ed-section="picture-effects"] [data-tile="subtle"]').first(),
   ).toBeDisabled();
-  // The bar's Effects ▾, where the floating bar shows under the lock, is disabled.
+  // The bar's Effects, where the floating bar shows under the lock, is disabled.
   await expect(page.locator('[data-bar-action="effects"]:not([disabled])')).toHaveCount(0);
   expect((await editorState(page)).draft).toEqual(before);
 });

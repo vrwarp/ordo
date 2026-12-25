@@ -1,10 +1,14 @@
 import type { ShapeObject, Theme } from '@ordo/domain';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { fmtShortcut } from '../../components/ContextMenu.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { usePopupOf } from '../../components/popupOf.ts';
 import { toast } from '../../state/toasts.ts';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
-import { newTable, parseTableClipboard } from './ops/table.ts';
+import { newTable, parseTableClipboard, sizeWords } from './ops/table.ts';
+
+const CLIPBOARD_HINT = `paste on the slide or in a table cell with ${fmtShortcut('V')}.`;
 
 const GRID_COLS = 8;
 const GRID_ROWS = 6;
@@ -79,17 +83,17 @@ export function TableInsertPicker({
       const text = await navigator.clipboard.readText();
       const matrix = parseTableClipboard('', text);
       if (!matrix) {
-        toast('Copy a range from Sheets, Excel, or tab-separated text first.', 'warn');
+        toast('Copy the cells in the spreadsheet first.', 'warn');
         return;
       }
       onInsert(newTable(theme, { cells: matrix, headerRow, bandedRows }));
       setOpen(false);
       toast(
-        `Inserted ${matrix.length}×${Math.max(...matrix.map((r) => r.length))} table from clipboard`,
+        `Inserted a table of ${sizeWords(matrix.length, Math.max(...matrix.map((r) => r.length)))}`,
         'ok',
       );
     } catch {
-      toast('Clipboard access blocked — paste directly onto the slide or a table cell with Ctrl+V.', 'warn');
+      toast(`The browser did not let ordo read the clipboard: ${CLIPBOARD_HINT}`, 'warn');
     }
   };
 
@@ -105,7 +109,7 @@ export function TableInsertPicker({
         title="Insert a table"
         onClick={() => setOpen((v) => !v)}
       >
-        + Table
+        <Icon name="plus" size={12} /> Table
       </button>
       {open &&
         typeof document !== 'undefined' &&
@@ -118,7 +122,7 @@ export function TableInsertPicker({
             style={{ top: pos.top, left: pos.left, width: POPOVER_W }}
           >
             <div className="tbl-pop-head">
-              <span className="tbl-pop-title">Insert Table</span>
+              <span className="tbl-pop-title">Insert table</span>
               <span className="tbl-dim-badge" aria-live="polite">
                 {hover.c} × {hover.r}
               </span>
@@ -164,7 +168,7 @@ export function TableInsertPicker({
                   checked={bandedRows}
                   onChange={(e) => setBandedRows(e.target.checked)}
                 />
-                <span>Alternating row bands</span>
+                <span>Banded rows</span>
               </label>
             </div>
             <div className="tbl-pop-footer">
@@ -173,7 +177,7 @@ export function TableInsertPicker({
                 className="small ghost tbl-paste-btn"
                 onClick={() => void pasteFromClipboard()}
               >
-                Paste TSV / Sheets…
+                Paste from a spreadsheet…
               </button>
             </div>
           </div>,
@@ -205,7 +209,7 @@ export function TableSizeGrid({ onPick }: { onPick: (rows: number, cols: number)
   return (
     <div className="ins-table">
       <div className="tbl-pop-head">
-        <span className="tbl-pop-title">Table</span>
+        <span className="tbl-pop-title">Size</span>
         <span className="tbl-dim-badge" aria-live="polite">
           {c} × {r}
         </span>
@@ -264,12 +268,12 @@ export function TableGallery({ theme, onInsert }: { theme: Theme; onInsert: (tab
       const text = await navigator.clipboard.readText();
       const matrix = parseTableClipboard('', text);
       if (!matrix) {
-        toast('Copy a range from Sheets, Excel, or tab-separated text first.', 'warn');
+        toast('Copy the cells in the spreadsheet first.', 'warn');
         return;
       }
       onInsert(newTable(theme, { cells: matrix, headerRow, bandedRows }));
     } catch {
-      toast('Clipboard access blocked — paste directly onto the slide or a table cell with Ctrl+V.', 'warn');
+      toast(`The browser did not let ordo read the clipboard: ${CLIPBOARD_HINT}`, 'warn');
     }
   };
   return (
@@ -284,11 +288,11 @@ export function TableGallery({ theme, onInsert }: { theme: Theme; onInsert: (tab
         </label>
         <label className="tbl-check-row">
           <input type="checkbox" checked={bandedRows} onChange={(e) => setBandedRows(e.target.checked)} />
-          <span>Alternating row bands</span>
+          <span>Banded rows</span>
         </label>
       </div>
       <button type="button" className="small ghost tbl-paste-btn" onClick={() => void paste()}>
-        Paste TSV / Sheets…
+        Paste from a spreadsheet…
       </button>
     </div>
   );

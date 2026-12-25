@@ -74,7 +74,7 @@ Gate compact sizing to desktop (`pointer: fine`), keeping `@media (pointer: coar
 - **2-column `PropertyRow` (`label` left, control right):** Replace stacked `<label class="field">` + `100%`-width inputs across `ItemSettings`, `Editor` panels (`ObjectPanel`, `SlidePanel`, `PresentationPanel`), `Library` inspectors, and `Settings` pages. Left label column (`110–140px` muted `12px` text, optional tooltip hint), right control slot (`flex: 1`, `max-width: 220px` or right-aligned compact toggle/select).
 - **Eliminate prose paragraphs in forms:** Move multi-sentence explanations (e.g. `Fires once when entering this item...`, `Starting this loop can automatically start...`) into concise `title` / info-icon tooltips or single-line `11px` subdued status hints.
 - **Custom dark `<Select>` popover:** On desktop (`pointer: fine`), render `<Select>` as a `27px` button + dark portal popover list registered via `usePopupOf` (keyboard type-ahead, Up/Down/Enter/Escape, checkmark on active item), eliminating jarring OS-native `<select>` menus. Keep native `<select>` on `@media (pointer: coarse)` / `compact` where iOS/iPadOS wheel/sheet pickers are expected.
-- **Custom `<Checkbox>` & `<SegmentedControl>`:** Styled `15×15px` crisp dark checkboxes (`3px` radius) and flush `26px` segmented toggle groups (`Songs | Media | Cues`, `Grid | List`, etc.).
+- **Custom `<Checkbox>` & `<SegmentedControl>`:** Styled `15×15px` crisp dark checkboxes (`3px` radius) and flush `26px` segmented toggle groups (`Slides | Media | Timers & actions`, `Grid | List`, etc.).
 - **Custom `<DateField>` & `<NumberStepper>`:** Replace raw browser `<input type="date">` (`mm/dd/yyyy`) with a clean formatted date trigger + compact dark calendar popover (with "Next Sunday" quick action). Hide WebKit/Firefox `<input type="number">` spin buttons (`appearance: textfield`), offering compact `−` / `+` steppers or drag-scrubbing where appropriate.
 - **Shortcut badges (`<Kbd>`):** Render keyboard shortcuts (`Esc`, `F1`, `F2`, `Ctrl+Shift+L`) in uniform `10.5px` monospace keycaps inside menus, layer keys, and tooltips.
 
@@ -87,14 +87,24 @@ Gate compact sizing to desktop (`pointer: fine`), keeping `@media (pointer: coar
 - Replace the `48px` SaaS navbar with a `36px` desktop instrument bar (`background: var(--bg2)`, `border-bottom: 1px solid var(--line)`):
   - **Left:** Compact `ordo` monogram/title (`12.5px` bold) + subtle `3px`-radius `DEMO` badge (`data-demo-banner`) when in demo mode.
   - **Center-left:** Segmented workspace tabs with `14px` SVG icons + labels (`Playlists`, `Library`, `Live` with live tally dot when on air, `Settings`, `Setup`), styled as recessed/active tool tabs (`26px` height, `3px` radius) rather than web hyperlinks.
-  - **Right:** `UnsavedNavControl` (`data-unsaved-pill`), `LiveChip` (`data-live-chip` on edit profile), offline indicator, and a **single compact Session Menu button** (`[Operator ▾]` / user-shield icon) whose dark popover houses `Role: Operator / Editor`, `Edit-only device` note, and `Sign out` (removing permanent `Role:` pill + `Sign out` text clutter from the top bar).
+  - **Right:** `UnsavedNavControl` (`data-unsaved-pill`), `LiveChip` (`data-live-chip` on edit profile), offline indicator, and a **single compact Session Menu button** (`Operator` with a chevron / user-shield icon) whose dark popover houses `Role: Operator / Editor`, `Edit-only device` note, and `Sign out` (removing permanent `Role:` pill + `Sign out` text clutter from the top bar).
 
-### 4.2 `Live` telemetry & tally strip (`TopBar.tsx`, `36px` height)
+### 4.2 `Live` telemetry & tally strip (`TopBar.tsx`, in the application bar)
 
-- Condense `TopBar` from `52px` two-line stacked text into a single structured `36px` broadcast telemetry bar:
-  - **Left:** Crisp tally badge (`ON AIR` red lit / `STANDBY` recessed, `data-live-status`) + inline active playlist title (`Sample service`, no redundant second line of `Not live` / `—`).
-  - **Center:** Structured hardware-style status cells separated by `1px` vertical dividers: Hub link (`data-hub-status`), `WAN`, `Cache %`, per-output health LEDs (`Audience 1`, `Stream`, `Stage`), plus alert badges (`red` / `amber` budget/stall/fallback actions).
-  - **Right:** Tabular `15px` clock (`6:40 AM`), compact `Launch outputs` / `Relaunch` buttons (`data-launch`, with icon + shortcut tooltip), `End service` (when live), and `Diagnostics` SVG icon trigger.
+- On a desktop the live view has no bar of its own: `TopBar` renders into the application bar's slot
+  (`#nav-live-slot`), from left to right:
+  - **Warnings** (`.topbar-tags`): the hub's state when it is lost (`data-hub-status`), `Check N screens`, `Sending…`,
+    `Recovering…`, a red budget with its one action, `This page is slow: use the Stream Deck`, and
+    `N screens not reachable: reconnect` with `Relaunch`. They stand left of the clock, so one that comes or goes moves
+    no button.
+  - **Clock with the tally**: `ON AIR` or `Not live` (`data-live-status`), always there.
+  - **`End service`**: always there, off with no service.
+  - **`Launch`** (`data-launch`, accessible name `Launch screens`): a right-click offers `Relaunch` and
+    `Screen settings…`.
+- The **`Audience` and `Stage` lamps** (`views/OutputLamps.tsx`) are part of the application bar on every page: green
+  when every screen of the group works, amber when one needs a look, a red ring when none is open. A click lists the
+  group's screens with `Relaunch`, `Screen settings…` and `Diagnostics`.
+- On touch, `TopBar` stays a `36px` strip above the panes with the same names, the hub, the internet and the media.
 
 ---
 
@@ -105,28 +115,32 @@ Gate compact sizing to desktop (`pointer: fine`), keeping `@media (pointer: coar
 Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px | 420px | 280px`) above the bottom `LayerBar`:
 
 1. **Left — `PlaylistPane.tsx` (Rundown):**
-   - Flush pane header (`32px`): compact Playlist `<Select>` dropdown + icon buttons for `New`, `Duplicate`, and `Edit in Playlists` (no stacked multi-row header).
-   - When not live, a sleek `34px` primary `Go Live` bar (`Go live` + readiness status inline) rather than a giant full-width web CTA + separate readiness strip.
-   - `32px` rundown rows: index, SVG kind icon, title + compact arrangement/subtitle inline, hover-only `✕` on desktop when off-air, crisp red left tally bar + subtle red tint when On Air.
-   - Footer: compact `+ Add item…` bar toggling the inline quick-insert drawer.
+   - Flush pane header (`32px`): the playlist (`<Select>`, off with a title while a service is live), its date and
+     number of items, `New` and `Duplicate`.
+   - Under it one place of a fixed height: the primary `Go live` button, or the line `This playlist is live`.
+   - `32px` rundown rows: index, SVG kind icon, title + compact arrangement/subtitle inline, then `Remove` (off air
+     only) and `Skip` / `Don't skip`, always in the same place; crisp red left tally bar + subtle red tint when On Air.
+   - Below the list, so that nothing pushes it: the readiness lines, the inline quick-insert drawer, and
+     `Add song, media, timer…` (off during a service: `End the service to add items`).
 
 2. **Center — `SlideGrid.tsx` & `SlideThumb.tsx` ( Cue Canvas ):**
-   - **Compact `32px` canvas toolbar:** Item title on left; right side replaces oversized browser checkboxes (`[✓] Click = GO`, `[✓] Follow live`) and raw range slider with compact toggle pills (`Click=GO`, `Follow`) + a sleek thumbnail zoom icon/slider (`140px–280px`) + an **`Arrange` toggle button** (which reveals/collapses `InlineArrangementStrip` on demand instead of permanently burning vertical space on every song).
+   - **Compact `32px` canvas toolbar:** Item title on left; right side replaces oversized browser checkboxes and raw range slider with a bar at the foot of the pane (`Click = GO` and `Follow live`, off until a service is live, `Back to ON AIR` when the item on air is out of view, and the thumbnail size `140px–280px`) + an **`Arrange` toggle button** in each song's header (which reveals/collapses `InlineArrangementStrip` on demand instead of permanently burning vertical space on every song).
    - **Continuous multi-column slide flow:** Within each presentation item, render **one unified `.slide-grid`** across all sections instead of breaking every section onto a new vertical row (eliminating the 1-slide-per-row vertical ladder and 75 % empty void).
    - **ProPresenter-style color-coded section bands:** Assign deterministic, tasteful section accent colors (`Verse` = blue `#2563eb`, `Chorus` = rose/crimson `#be123c`, `Pre-Chorus` = indigo `#4f46e5`, `Bridge` = amber `#b45309`, `Tag / Outro` = teal `#0f766e`, `Intro / Instr` = violet `#6d28d9`, `Loop / Misc` = slate `#3f4756`). Fuse the color-coded footer bar (`[V1] Verse 1` on the first slide of a section, continuation bar on subsequent slides of that section) directly onto the bottom of `SlideThumb` (`3px` outer radius). Clicking/context-clicking the section badge retains section-jump / section-arm behavior (`prd/02` §Navigation).
    - **Alpha checkerboard on transparent slides:** Behind `.thumb .img` / `.fallback-text` when a slide has no opaque background or media backdrop, render a subtle dark two-tone checkerboard (`#14171c` / `#1b1f26`, `8px` grid) so transparent lyric slides read as keyable overlays rather than flat black boxes.
 
 3. **Right — `ProgramView.tsx` + `StageTools.tsx` (Zero-scroll Monitor & Stage Dock):**
    - **Top (`ProgramView`):** Eliminate the 3-high vertical stack of full-width 16:9 boxes that pushes Stage Tools off-screen:
-     - Render **1 primary 16:9 Program monitor** on top (defaulting to the primary Audience output, or click any secondary monitor to swap/pin) flanked on its right edge by **live dual-channel vertical LED VU meters** (fed from `masterHealth.meters`).
+     - Render **1 primary 16:9 Program monitor** on top (defaulting to the primary Audience output; a small monitor is a button that shows it large) flanked on its right edge by **live dual-channel vertical LED VU meters** (fed from `masterHealth.meters`).
      - Immediately below the primary monitor, render remaining enabled outputs (`Stream`, `Stage`, etc.) in a **compact 2-up horizontal grid** (`16:9` mini-monitors with health LED + name overlay).
-     - Replace plain `"Output not open"` centered text with a subtle recessed monitor state (offline screen icon + `Offline` / `Standby` caption).
-   - **Bottom (`StageTools` + `LiveSpeakerNotesCard`):** Fixed flex region organized into **4 flush segmented tabs** (`Stage Msg` | `Timers` | `Banner & Logo` | `Notes`), each displaying an active dot badge when live (e.g. active stage message, running timer, live lower-third, or current slide cue notes). Inside each tab, controls use compact `27px` inputs, 1-click preset chips, and tabular countdown readouts — zero right-rail overflow on `1080p` displays.
+     - Replace plain `"Output not open"` centered text with a subtle recessed monitor state (offline screen icon + `Offline`, `Black`, `Standby` or `No slide`). A slide is drawn in place of a missing picture only for a window that is connected.
+   - **Bottom (`StageTools` + `LiveSpeakerNotesCard`):** Fixed flex region organized into **4 flush segmented tabs** (`Message` | `Timers` | `Banner` | `Notes`), each displaying an active dot badge when live (e.g. active stage message, running timer, live lower-third, or current slide cue notes). Inside each tab, controls use compact `27px` inputs, 1-click preset chips, and tabular countdown readouts — zero right-rail overflow on `1080p` displays.
 
 4. **Bottom — `LayerBar.tsx` (`46px` Tactical Switcher Strip):**
    - Replace the `72px` row of five 3-line `.chip` cards with a single `46px` broadcast console bar:
-     - **Layer tally keys (`36px` height):** Five side-by-side hardware-style keys (`BG`, `Slide [F1]`, `Banner [F3]`, `Media`, `Props [F4]`), plus `Lights` preset trigger when MIDI is active. Idle keys sit recessed (`--bg3`, muted icon + label); live keys illuminate (`#10261a` / `#15803d` border + green tally LED + truncated active cue title + `✕` clear affordance). Clicking a live key clears that layer; right-clicking opens layer actions.
-     - **Inline Media Transport:** Compact `[▶/❚❚]` `[⟲]` icon buttons + thin scrub/progress bar + tabular `00:00 / -00:00` readout.
+     - **`Clear layer` menu** (with a count when something besides the slide is on): background, banner, media, audio and props, each with what it shows and its key; the
+       slide has its own `Blank slide` button (`Hold blank`, `Show slide`) at the right.
+     - **Inline Media Transport:** Compact play/pause and restart icon buttons + tabular `00:00 / -00:00` readout + `Stop audio`, always there.
      - **Master Audio trim:** Compact `−` `0 dB` `+` `Mute` strip.
      - **`CLEAR ALL [F2]` panic key (`36px` height):** Tactile crimson key on far right with an animated `1 s` hold-progress fill bar across the button face when held (`HoldGuard`).
 
@@ -137,15 +151,15 @@ Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px 
 Replace the scrolling stacked-card center document with a **fixed 4-pane desktop workspace** (`SplitPane` default `190px | 250px | 1fr | 270px`; on viewports `< 1180px`, Col 1 collapses into a header dropdown selector):
 
 1. **Col 1 — Playlists Sidebar (`~190px`):**
-   - Flush header (`Playlists` + `+` icon button opening inline name field or creating next Sunday's service) + `32px` list rows showing playlist name, short date, item count, and live dot.
+   - Flush header (`Playlists` + a name field and `New`, which without a name creates next Sunday's service) + `32px` list rows showing playlist name, short date, item count, and live dot.
 2. **Col 2 — Service Rundown (`~250px`):**
-   - Flush header with inline editable playlist title, compact `<DateField>` (`Sun Nov 29`), readiness LED (`Ready · 5`), `Go Live` button, and `⋯` menu (`Open on Live`, `Duplicate`, `Delete`, `Offline`).
+   - Flush header with inline editable playlist title, compact `<DateField>` (`Sun Nov 29`), `Go live` button (`Open on Live` for the live one), and a menu (`Playlist actions`); the readiness lines and `Download for offline use` below the list.
    - `32px` draggable rundown rows (`PlaylistItemRowContent`) — **no 700px-wide empty space**, and desktop `↑ ↓ ✕` buttons hidden until row hover/focus (kept visible under `@media (pointer: coarse)`). Supports `Delete` / `Backspace` key to remove selected off-air item and drag-and-drop from Col 4.
 3. **Col 3 — Selected Item Workspace (`1fr`, vertical `SplitPane`):**
    - **Top pane (`SelectedItemSlidePreview`):** Flush toolbar (`Slide preview · <Title> (N cues)`, `Arrange` toggle for songs, `Edit slides…` button) over the continuous multi-column color-coded `SlideThumb` grid.
-   - **Bottom pane (`ItemSettings` Inspector):** Docked scrollable inspector using **2-column `PropertyRow`s** (`Arrangement`, `Transition`, `Background` swatch + picker, `Keep previous bg`, `Lighting / MIDI`, `Pre-service loop` compact rows) — zero `.card` wrappers, zero 700px `<select>` bars, zero multi-sentence prose blocks.
+   - **Bottom pane (`ItemSettings` Inspector):** Docked scrollable inspector using **2-column `PropertyRow`s** (`Arrangement`, `Transition`, `Background` swatch + picker, `Keep previous bg`, `Lighting`, `Pre-service loop` compact rows) — zero `.card` wrappers, zero 700px `<select>` bars, zero multi-sentence prose blocks.
 4. **Col 4 — Library / Insert Browser (`AddItemsPanel.tsx`, `~270px`):**
-   - Flush header with **3 segmented tabs**: `Songs` | `Media` | `Cues` (moving `Timer` and `Action` insertion out of the permanently pinned bottom stack into `Cues`!).
+   - Flush header with **3 segmented tabs**: `Slides` | `Media` | `Timers & actions`.
    - Search bar with SVG search + clear icon.
    - `30px` dense result rows: **double-click** or **drag into Col 2** to insert; subtle icon-only `+` button revealed on hover/focus (eliminating the column of bright primary-blue `Add` CTA buttons). Right-click context menu and chevron slide-preview roll remain available.
 
@@ -158,7 +172,7 @@ Replace the scrolling stacked-card center document with a **fixed 4-pane desktop
 - **`MediaTab.tsx`:**
   - Default to a **visual 16:9 thumbnail grid** (like ProPresenter's Media Bin, with `Grid | List` toggle and thumbnail size slider in the header).
   - Remove the permanent dashed `Drop files here` web banner; instead support **whole-pane drag-and-drop** (showing a clean drop overlay only while dragging files over the window) plus a compact `+ Import Media` button in the header (`coarse` pointer keeps `Choose files` in header).
-  - Move all per-row inline form controls (`Background` checkbox, `Loop` checkbox, `Bg lighting` select, `Audio pair` select, `Gain dB` input) out of the grid/list items into a **docked right-side Media Inspector (`280px`)** using 2-column `PropertyRow`s + a playable 16:9 preview monitor at the top of the inspector.
+  - Move all per-row inline form controls (`Background` checkbox, `Loop` checkbox, `Lighting` select, `Audio pair` select, `Gain dB` input) out of the grid/list items into a **docked right-side Media Inspector (`280px`)** using 2-column `PropertyRow`s + a playable 16:9 preview monitor at the top of the inspector.
 - **`ThemesTab.tsx`, `FontsTab.tsx`, `ImportTab.tsx`:** Convert `.card` stacks into flush split panes (`Themes` list | Theme canvas | 2-column `PropertyRow` inspector; `Import` split between structured source/options left pane and active import jobs/logs right pane).
 
 ---
@@ -168,7 +182,7 @@ Replace the scrolling stacked-card center document with a **fixed 4-pane desktop
 - Keep `EditorView`'s existing desktop canvas-first / docked architecture and all `e2e/editor-*.spec.ts` + `e2e/ipad/touch-targets.spec.ts` behaviors, applying the pro-tool surface and inspector pass on `pointer: fine`:
   - Wrap left `SlidesPanel` and right `props` inspector (`ObjectPanel`, `SlidePanel`, `PresentationPanel`) in draggable `1px` `SplitPane` dividers.
   - Convert inspector controls inside `ObjectPanel`, `SlidePanel`, `PresentationPanel`, and `TableTools` to compact `27px` 2-column `PropertyRow`s on `pointer: fine` while preserving `>= 44×44 px` rules inside `@media (pointer: coarse)`.
-  - Replace Unicode symbols in `EditorView`, `FormatBar`, `FloatingContextBar`, and `SlidesPanel` with `components/Icons.tsx`.
+  - Replace Unicode symbols in `EditorView`, `FloatingContextBar`, and `SlidesPanel` with `components/Icons.tsx`.
 - Editor tools (0.15.0, design/15 "Insert surface"): every insert or style gallery uses `views/editor/InsertPopover.tsx`
   (one popover at a time, registered with `usePopupOf`, Escape returns focus, arrow-key grids via `gridMove`); style rows
   use `PresetTiles.tsx` ("None" first, current tile pressed, one "Options" disclosure, 80 ms hover preview on a fine
@@ -210,11 +224,11 @@ Each phase leaves `pnpm typecheck`, `pnpm lint`, unit tests (`pnpm test`), `node
 
 - Refactor `views/playlists/PlaylistsView.tsx` & `PlaylistEditor.tsx` into the fixed 4-pane `SplitPane` layout (`Playlists` | `Rundown` | `Slide Preview + Docked Inspector` | `Library/Insert`).
 - Convert `views/playlists/ItemSettings.tsx` into 2-column `PropertyRow`s with custom selects/date/time controls and concise tooltips.
-- Refactor `views/playlists/AddItemsPanel.tsx` (`Songs | Media | Cues` segmented tabs, double-click + drag-to-rundown insertion, hover-only `+` icon).
+- Refactor `views/playlists/AddItemsPanel.tsx` (`Slides | Media | Timers & actions` segmented tabs, double-click + drag-to-rundown insertion, hover-only `+` icon).
 
 ### Phase 4: `Library` asset browser & `Editor` / `Settings` / `Setup` alignment
 
 - Refactor `views/library/LibraryView.tsx`, `MediaTab.tsx` (16:9 thumbnail grid + zoom + whole-pane drop + docked right Media Inspector), `PresentationsTab.tsx` (master-detail preview/inspector split), `ThemesTab.tsx`, `FontsTab.tsx`, and `ImportTab.tsx`.
-- Apply `SplitPane`, SVG icons, and `pointer: fine` 2-column `PropertyRow`s across `views/editor/*` (`EditorView`, `ObjectPanel`, `SlidePanel`, `PresentationPanel`, `FormatBar`).
+- Apply `SplitPane`, SVG icons, and `pointer: fine` 2-column `PropertyRow`s across `views/editor/*` (`EditorView`, `ObjectPanel`, `SlidePanel`, `PresentationPanel`).
 - Convert `views/settings/*`, `views/setup/DeviceSetupView.tsx`, `views/auth/LoginView.tsx`, and `components/Dialog.tsx` to flush desktop preferences/dialog styling.
 - Full verification pass: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `node tools/bundle-report.mjs --check`, desktop E2E (`operator.spec.ts`, `live-frame.spec.ts`, `playlist-continuous-scroll.spec.ts`, `editor-*.spec.ts`), iPad touch audit (`e2e/ipad/touch-targets.spec.ts`), and phone specs (`e2e/phone/*`).

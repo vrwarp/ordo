@@ -42,10 +42,8 @@ export const BAKE_PAUSED_MAX_MS = 600_000;
 export const BAKE_STAND_INS = 'allow' as const;
 /** The time one bake may take, ms: the renderer's `BAKE_DEADLINE_MS` (Q38.a; a test holds them equal). */
 export const BAKE_JOB_DEADLINE_MS = 60_000;
-/** The sizes the renderer's bake makes, in its order: the renderer's `BAKE_UPLOAD_ORDER` (a test holds them equal). */
-export const BAKE_UPLOAD_ORDER: readonly number[] = [1920, 3840, 640];
 /**
- * The sizes this release uploads, in order: the picture a screen draws, then the preview (owner, 4K uploads a). The
+ * The sizes this release uploads, in order, of those the renderer's bake makes (`BAKE_UPLOAD_ORDER`): the picture a screen draws, then the preview (owner, 4K uploads a). The
  * 3840 picture is made (the 1920 copy comes from it) and not sent: no screen reads it yet.
  */
 export const BAKE_SEND_SIZES: readonly number[] = [1920, 640];

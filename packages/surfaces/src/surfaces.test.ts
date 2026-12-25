@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type Action,
   type DeckView,
+  deckPageNameProblem,
   defaultDeckPages,
   dialActions,
   faceKey,
@@ -16,6 +17,7 @@ import {
   matchMidi,
   normalizeCombo,
   pageTarget,
+  renameDeckPage,
   resolvePageTarget,
   wrapText,
 } from './index.ts';
@@ -339,6 +341,26 @@ describe('ProPresenter dynamic velocity and show-control features', () => {
     expect(matchMidi(maps, 'Any', new Uint8Array([0x90, 20, 0]), cc)).toEqual([]);
   });
 
+  it('counts sections and saved messages from 1 in a message, though their stored number counts from 0', () => {
+    const map = (kind: MidiMapping['kind'], paramSource: MidiMapping['paramSource'], id: Action['id']) => [
+      { id: 'm', kind, number: 21, threshold: 1, paramSource, action: { id } },
+    ];
+    const fire = (maps: MidiMapping[], bytes: number[]) =>
+      matchMidi(maps, 'Any', new Uint8Array(bytes), new Map());
+    expect(fire(map('note', 'velocity', 'goToSection'), [0x90, 21, 1])).toEqual([
+      { id: 'goToSection', arg: 0 },
+    ]);
+    expect(fire(map('cc', 'ccValue', 'messagePreset'), [0xb0, 21, 3])).toEqual([
+      { id: 'messagePreset', arg: 2 },
+    ]);
+    expect(fire(map('programChange', 'velocity', 'goToSection'), [0xc0, 21])).toEqual([
+      { id: 'goToSection', arg: 21 },
+    ]);
+    // 0 names no section; an action without a number still fires.
+    expect(fire(map('noteOff', 'velocity', 'goToSection'), [0x80, 21, 0])).toEqual([]);
+    expect(fire(map('noteOff', 'velocity', 'next'), [0x80, 21, 0])).toEqual([{ id: 'next' }]);
+  });
+
   it('handles Program Change matching', () => {
     const maps: MidiMapping[] = [
       { id: 'pc1', kind: 'programChange', number: 5, threshold: 0, action: { id: 'next' } },
@@ -412,7 +434,7 @@ describe('ProPresenter dynamic velocity and show-control features', () => {
       direction: 'out',
       status: 'dropped',
       quickq: 'QuickQ PB 1 · Go',
-      detail: 'Test — Web MIDI disabled',
+      detail: 'Test — MIDI is off',
     });
 
     // Inject fake Web MIDI access with two connected outputs
@@ -455,6 +477,19 @@ describe('ProPresenter dynamic velocity and show-control features', () => {
       status: 'dropped',
       device: 'Missing Adapter',
     });
+
+    // A preset tells whether an output took every cue, a delayed one included
+    const cue = { type: 'noteOn' as const, channel: 1, number: 48, value: 1 };
+    d.setDefaultOutput(undefined);
+    expect(d.sendCues([{ id: '1', ...cue }])).toBe(true);
+    expect(
+      d.sendCues([
+        { id: '1', ...cue },
+        { id: '2', ...cue, deviceName: 'Missing Adapter' },
+      ]),
+    ).toBe(false);
+    expect(d.sendCues([{ id: '1', ...cue, deviceName: 'Missing Adapter', delayMs: 5000 }])).toBe(false);
+    d.cancelPendingCues();
   });
 
   it('cancels pending delayed cues when cancelPendingCues is called', async () => {
@@ -470,6 +505,27 @@ describe('ProPresenter dynamic velocity and show-control features', () => {
     d.cancelPendingCues();
     await new Promise((r) => setTimeout(r, 60));
     expect(sent).toEqual([]);
+  });
+});
+
+describe('deck page names', () => {
+  const pages = defaultDeckPages(15);
+  it('renames the keys that lead to a page with it', () => {
+    const own = [
+      pages[0]!,
+      { name: 'Audio', keys: { '0': { label: 'Page:audio' }, '1': { label: 'Page:next' } } },
+    ];
+    const next = renameDeckPage(own, 1, 'Sound');
+    expect(next[1]).toEqual({
+      name: 'Sound',
+      keys: { '0': { label: 'Page:Sound' }, '1': { label: 'Page:next' } },
+    });
+    expect(next[0]).toEqual(pages[0]);
+  });
+  it('refuses a name no key could reach', () => {
+    expect(deckPageNameProblem(pages, 0, 'Service')).toBeUndefined();
+    expect(deckPageNameProblem(pages, 0, 'live')).toBeUndefined();
+    for (const bad of [' ', 'Next', 'stage']) expect(deckPageNameProblem(pages, 0, bad)).toBeDefined();
   });
 });
 
@@ -556,6 +612,20 @@ describe('keyFace', () => {
       dim: true,
       sub: 'offline',
     });
+  });
+  it('names a key without a label after its action, numbers counted from 1', () => {
+    expect(keyFace({ action: { id: 'goToSection', arg: 0 } }, view).label).toBe('Section 1');
+    expect(keyFace({ action: { id: 'goToSlide', arg: 2 } }, view).label).toBe('Slide 2');
+    expect(keyFace({ action: { id: 'audioFadeOut' } }, view).label).toBe('Stop audio');
+  });
+  it('shows what the blank key does next, also on a page stored with the older label', () => {
+    for (const label of [undefined, 'Clear slide', 'Blank slide'])
+      expect(keyFace({ action: { id: 'clearSlide' }, label }, { ...view, blankText: true }).label).toBe(
+        'Show slide',
+      );
+    expect(keyFace({ action: { id: 'clearSlide' }, label: 'Text' }, { ...view, blankText: true }).label).toBe(
+      'Text',
+    );
   });
   it('labels page keys with the destination', () => {
     const pages = defaultDeckPages(15);

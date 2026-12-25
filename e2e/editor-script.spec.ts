@@ -15,7 +15,7 @@ import { hubApi, login } from './linkhelpers.ts';
 
 /**
  * The Lyric Script (design/15 "Lyric Script"; songScript.ts), the desktop default for songs:
- * - Split at Cursor and Alt+Enter cut only at the caret of the field that has the focus: Alt+Enter at the end
+ * - Split at cursor and Alt+Enter cut only at the caret of the field that has the focus: Alt+Enter at the end
  *   of a verse gives an empty next slide with the focus in it, ✂ on a verse whose field never had the caret
  *   does nothing; neither cuts a word in two (#24 cut at the text's middle: 'sweet the so' | 'und').
  * - On a formatted song (numbered lines, a bold word), typing in the field and Alt+Enter keep the numbers a
@@ -83,7 +83,7 @@ async function saveAndReloadSong(page: Page, a: APIRequestContext, id: string): 
 }
 const field = (page: Page, slideId: string) => page.locator(`textarea[data-reflow-slide="${slideId}"]`);
 
-test('Split at Cursor and Alt+Enter cut only at the focused caret, never a word in two', async ({ page }) => {
+test('Split at cursor and Alt+Enter cut only at the focused caret, never a word in two', async ({ page }) => {
   const a = await hubApi(PORT);
   const song = (await (await a.post('import/songselect', { data: { text: SONG } })).json()) as { id: string };
   await openSong(page, song.id);
@@ -101,14 +101,14 @@ test('Split at Cursor and Alt+Enter cut only at the focused caret, never a word 
 
   // ✂ of verse 2, whose field never had the caret: nothing happens.
   const card2 = field(page, s2!.id).locator('xpath=..');
-  await card2.getByRole('button', { name: /Split at Cursor/ }).click();
+  await card2.getByRole('button', { name: 'Split at cursor' }).click();
   await page.waitForTimeout(300);
   expect(texts(await draft(page))).toEqual([V1, '', V2]);
 
   // A caret inside verse 2 (after 'found') with ✂: the cut is there, at a line break.
   await field(page, s2!.id).click();
   await field(page, s2!.id).evaluate((el, at) => (el as HTMLTextAreaElement).setSelectionRange(at, at), 32);
-  await card2.getByRole('button', { name: /Split at Cursor/ }).click();
+  await card2.getByRole('button', { name: 'Split at cursor' }).click();
   await expect
     .poll(async () => texts(await draft(page)))
     .toEqual([V1, '', 'I once was lost but now am found', 'Was blind but now I see']);
@@ -175,14 +175,12 @@ test('typing and Alt+Enter in a formatted song keep its numbers and bold through
   expect(y!.bottomThirdText).toBeUndefined();
 });
 
-test('Song Info & CCLI editor, movable Title Slide, and Blank step persist through Save and reload', async ({
-  page,
-}) => {
+test('Song info, movable Title slide, and Blank step persist through Save and reload', async ({ page }) => {
   const a = await hubApi(PORT);
   const song = (await (await a.post('import/songselect', { data: { text: SONG } })).json()) as { id: string };
   await openSong(page, song.id);
 
-  // Open Song Info & CCLI panel and edit metadata directly in Lyric Script.
+  // Open Song info and edit it in the Lyric Script.
   await page.locator('[data-song-info-toggle]').click();
   const infoPanel = page.locator('[data-song-info-panel]');
   await expect(infoPanel).toBeVisible();
@@ -190,21 +188,21 @@ test('Song Info & CCLI editor, movable Title Slide, and Blank step persist throu
   await infoPanel.getByLabel('CCLI Song #').fill('22025');
   await infoPanel.getByLabel('Copyright').fill('Public Domain');
 
-  // Enable Title Slide and verify the live Title Slide preview card & TTL chip appear.
+  // Enable Title slide and verify the live Title slide preview card and its step appear.
   await page.locator('[data-title-slide-toggle]').click();
   await expect(page.locator('#section-title-slide')).toBeVisible();
   await expect(page.locator('#section-title-slide')).toContainText('John Newton');
   await expect(page.locator('#section-title-slide')).toContainText('CCLI Song #22025');
-  await expect(page.locator('[data-arrangement-strip]')).toContainText('TTL');
+  await expect(page.locator('[data-arrangement-strip]')).toContainText('Title');
 
-  // Insert a Blank step at the start: arrangement should place BLK before TTL.
-  await page.locator('[data-arrangement-strip]').getByRole('button', { name: '+ Step' }).click();
+  // Insert a Blank step at the start: arrangement should place BLK before the title.
+  await page.locator('[data-arrangement-strip]').getByRole('button', { name: 'Add step' }).click();
   await page.getByRole('menuitem', { name: 'Blank at start' }).click();
   await expect
     .poll(async () => page.locator('[data-arrangement-strip] .song-arr-jump').allTextContents())
-    .toEqual(['BLK', 'TTL', 'V1', 'V2']);
+    .toEqual(['BLK', 'Title', 'V1', 'V2']);
 
-  // Save and reload: metadata, titleSlide flag, and BLK -> TTL arrangement survive.
+  // Save and reload: metadata, titleSlide flag, and the arrangement survive.
   const saved = await saveAndReloadSong(page, a, song.id);
   expect((saved as unknown as { meta: Record<string, unknown> }).meta).toMatchObject({
     author: 'John Newton',
@@ -214,5 +212,5 @@ test('Song Info & CCLI editor, movable Title Slide, and Blank step persist throu
   });
   await expect
     .poll(async () => page.locator('[data-arrangement-strip] .song-arr-jump').allTextContents())
-    .toEqual(['BLK', 'TTL', 'V1', 'V2']);
+    .toEqual(['BLK', 'Title', 'V1', 'V2']);
 });

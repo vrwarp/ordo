@@ -206,7 +206,7 @@ export class MediaSlot {
         // Autoplay with sound refused (no user activation): keep the picture going muted.
         this.host.log?.(`autoplay with sound refused (${err.message}); playing muted until a click`);
         this.el.muted = true;
-        this.error = 'audio blocked by autoplay policy: click the output window';
+        this.error = 'The browser blocks the sound: click this screen once';
         this.el.play().catch(() => undefined);
       }
     });

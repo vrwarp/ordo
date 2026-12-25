@@ -1,4 +1,4 @@
-import { canConvertToSong, type Presentation, realFonts, SONG_TOOLS_ON } from '@ordo/domain';
+import { type Presentation, realFonts } from '@ordo/domain';
 import type { PptxReimportPlan } from '@ordo/protocol';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -22,7 +22,6 @@ import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
 import { ImportMissingFonts } from '../library/Pro7MissingFonts.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
-import { convertToSongAction } from './songActions.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
 
 /**
@@ -31,18 +30,9 @@ import { type ReimportRun, reimportRunning, startReimport, useReimport } from '.
  * nothing draws (design/27 M9, `Slide.pptx.missing`: a hub without LibreOffice lists it instead), the
  * fonts the hub lacks, the slides it approximated (each opens its slide), the import log (`source.log`), and
  * 'Re-import from PowerPoint…' with its dialog (the plan, made-editable slides each with 'Keep as it is').
- * Only for a presentation imported from PowerPoint. B4: 'Convert to song' too, for an imported slide deck while
- * `songTools` (default `SONG_TOOLS_ON`) is on, the same action as the Presentation panel's.
+ * Only for a presentation imported from PowerPoint. 'Convert to song' is the panel's own (`SongKindTools`).
  */
-export function PptxReport({
-  p,
-  readOnly,
-  songTools = SONG_TOOLS_ON,
-}: {
-  p: Presentation;
-  readOnly: boolean;
-  songTools?: boolean;
-}) {
+export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
   const fonts = useLibrary((s) => s.data.fonts);
   const run = useReimport((s) => s.runs[p.id]);
   const [open, setOpen] = useState(false);
@@ -82,18 +72,41 @@ export function PptxReport({
         onReimport={() => setOpen(true)}
         onOpenSlide={(id) => selectSlide(id)}
         onTreatAsSlides={() => change(treatAsSlides, 'kind')}
-        onConvertToSong={songTools && canConvertToSong(p) ? convertToSongAction : undefined}
       />
       {open && <ReimportDialog p={p} onClose={close} />}
     </>
   );
 }
 
+/** The decks 'Keep as a loop' was chosen for on this device. */
+const LOOPS_KEPT_KEY = 'ordo.editor.loopsKept';
+
+export function keptLoopDecks(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(LOOPS_KEPT_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Remember 'Keep as a loop' for deck `id`; the decks kept now. */
+export function keepLoopDeck(id: string): string[] {
+  const kept = [...keptLoopDecks().filter((x) => x !== id), id].slice(-200);
+  try {
+    localStorage.setItem(LOOPS_KEPT_KEY, JSON.stringify(kept));
+  } catch {
+    // Storage blocked: it holds until the editor closes.
+  }
+  return kept;
+}
+
 /**
  * The stage's line on an imported deck PowerPoint plays as a loop (the 2026-11-13 review): imported decks open
- * canvas-first with the drawer closed, so the report's explanation (`PptxReportView`, `data-loop`) was found
+ * canvas-first with the side panel closed, so the report's explanation (`PptxReportView`, `data-loop`) was found
  * only during a service, when the Stage showed standby and the stream was empty. One line on the stage says
- * so, with 'Treat as slides' and the way to the report; 'Keep as a loop' hides it for this visit.
+ * so, with 'Treat as slides' and the way to the report; 'Keep as a loop' hides it for good on this device
+ * (`keepLoopDeck`).
  */
 export function LoopDeckBanner(props: {
   readOnly: boolean;
@@ -104,8 +117,8 @@ export function LoopDeckBanner(props: {
   return (
     <div className="banner blue row" style={{ margin: 8, flexWrap: 'wrap', gap: 6 }} data-loop-banner>
       <span className="grow">
-        PowerPoint plays this deck as a loop: on the Audience screens it moves on by itself, and the Stage and
-        the Bottom-Third Stream show none of its words.
+        PowerPoint plays this deck as a loop: on the Audience screens it moves on by itself, and the Stage
+        screen and the Bottom-third stream show none of its words.
       </span>
       <button
         type="button"
@@ -141,8 +154,6 @@ export function PptxReportView(props: {
   onTreatAsSlides?(): void;
   /** W2: false when this device cannot make the pictures of the slides kept whole (the line says where they are made). */
   deviceCanBake?: boolean;
-  /** B4 'Convert to song': given only for a slide deck that can convert while the song tools are on. */
-  onConvertToSong?(): void;
 }) {
   const { report: r, approx, run } = props;
   const running = reimportRunning(run);
@@ -150,26 +161,28 @@ export function PptxReportView(props: {
   return (
     <section
       className="card col small"
-      aria-label="Imported from PowerPoint"
+      aria-label="Import report"
       ref={props.regionRef}
       tabIndex={-1}
       data-pptx-report
     >
-      <b>Imported from PowerPoint</b>
+      <b>Import report</b>
       {r.native ? (
         <ul className="row" style={{ listStyle: 'none', margin: 0, padding: 0, flexWrap: 'wrap' }}>
-          {classCounts(r.native).map((c) => (
-            <li key={c.cls}>
-              <span className={`tag ${c.count ? c.tone : ''}`} data-class={c.cls}>
-                {c.text}
-              </span>
-            </li>
-          ))}
+          {classCounts(r.native)
+            .filter((c) => c.count > 0)
+            .map((c) => (
+              <li key={c.cls}>
+                <span className={`tag ${c.count ? c.tone : ''}`} data-class={c.cls}>
+                  {c.text}
+                </span>
+              </li>
+            ))}
         </ul>
       ) : (
         <span data-legacy>
-          Imported as pictures ({r.renderer === 'pptx-preview' ? 'pptx-preview' : 'LibreOffice'}): its text is
-          not editable. Re-import from PowerPoint to make the slides editable.
+          Imported as pictures: its text is not editable. Re-import from PowerPoint to make the slides
+          editable.
         </span>
       )}
       {r.whole ? <span data-whole>{wholeLine(r.whole, props.deviceCanBake)}</span> : null}
@@ -184,7 +197,7 @@ export function PptxReportView(props: {
           <span>
             PowerPoint plays this deck as a loop, so it came in as an announcement loop. On the Audience
             screens each slide moves on by itself after its time and starts over after the last. While it
-            runs, the Stage shows “Service Starting Soon” and the Bottom-Third Stream shows nothing.
+            runs, the Stage screen shows “Service Starting Soon” and the Bottom-third stream shows nothing.
           </span>
           <span>
             If people should read its words (song lyrics, sermon points), treat it as slides: you move through
@@ -201,26 +214,10 @@ export function PptxReportView(props: {
           </button>
         </div>
       )}
-      {props.onConvertToSong && (
-        <div className="col" style={{ gap: 4 }} data-song-tools="report">
-          <button
-            type="button"
-            className="small"
-            style={{ alignSelf: 'flex-start' }}
-            disabled={props.readOnly}
-            onClick={props.onConvertToSong}
-            data-convert-song
-          >
-            Convert to song
-          </button>
-          <span className="muted">
-            Sections from labels such as Verse 1 or Chorus; the slides keep their look.
-          </span>
-        </div>
-      )}
       {r.hidden > 0 && (
         <span className="muted">
-          {plural(r.hidden, 'hidden slide')}: Next skips them, a click in the slide grid shows them.
+          {plural(r.hidden, 'hidden slide')}: Next skips {r.hidden === 1 ? 'it' : 'them'}, a click in the
+          slide grid still shows {r.hidden === 1 ? 'it' : 'them'}.
         </span>
       )}
       {r.edited > 0 && (
@@ -231,18 +228,18 @@ export function PptxReportView(props: {
       )}
       {r.pending > 0 && (
         <div className="banner small" role="status">
-          LibreOffice is still drawing part of {plural(r.pending, 'slide')}.
+          Part of {plural(r.pending, 'slide')} is still being drawn.
         </div>
       )}
       {r.missing > 0 && (
         <div className="banner small" data-missing>
           {plural(r.missing, 'slide')} {r.missing === 1 ? 'has' : 'have'} something ordo cannot draw: it is
-          left out, and each slide's PowerPoint card says what.
+          left out, and the slide's PowerPoint options say what.
         </div>
       )}
       {r.failed > 0 && (
         <div className="banner small" data-failed>
-          LibreOffice could not draw {plural(r.failed, 'slide')}: {r.failed === 1 ? 'it shows' : 'they show'}{' '}
+          Part of {plural(r.failed, 'slide')} could not be drawn: {r.failed === 1 ? 'it shows' : 'they show'}{' '}
           what ordo rebuilt. Reset a slide from PowerPoint, or re-import, to try again.
         </div>
       )}
@@ -273,7 +270,9 @@ export function PptxReportView(props: {
         <details data-import-log>
           <summary>Import log ({plural(r.log.length + r.logMore, 'line')})</summary>
           {r.logMore > 0 && (
-            <span className="muted">The {plural(r.logMore, 'older line')} are left out.</span>
+            <span className="muted">
+              {plural(r.logMore, 'older line')} {r.logMore === 1 ? 'is' : 'are'} not shown.
+            </span>
           )}
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
             {r.log.map((l, i) => (
@@ -452,7 +451,7 @@ export function ReimportDialogView(props: {
               <li>
                 Slide notes, timings, backgrounds, sections and arrangements are kept
                 {sum.userObjects > 0
-                  ? `, and ${plural(sum.userObjects, 'object')} added in ordo stay on top`
+                  ? `, and ${plural(sum.userObjects, 'object')} added in ordo ${sum.userObjects === 1 ? 'stays' : 'stay'} on top`
                   : ''}
                 .
               </li>
@@ -482,7 +481,7 @@ export function ReimportDialogView(props: {
               </span>
             )}
             <span className="muted">
-              The re-import saves a new revision: History can bring back the presentation as it is now.
+              The re-import saves a new version: the version history keeps the presentation as it is now.
               {props.dirty ? ' Your unsaved changes are saved first.' : ''}
             </span>
           </>

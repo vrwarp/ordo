@@ -25,7 +25,7 @@ import type { ObjectSectionContext } from './objectSections.ts';
 import { SliderField } from './SliderField.tsx';
 import { TextLookSection } from './editorParts.tsx';
 import { fitMessage } from './textFit.ts';
-import { barState } from './FormatBar.tsx';
+import { barState } from './textFormat.ts';
 import { selectionStyle } from './ops/text.ts';
 
 /*
@@ -34,7 +34,7 @@ import { selectionStyle } from './ops/text.ts';
  * - Content: Line spacing and Letter spacing (visible by default), the fit banner and Text overflow (main #73: Show
  *   all text, Shrink to fit, Clip to box, set on every selected text box; 'Re-fit text' while shrinking);
  * - Look: the Text look (Style tiles, Fill, effect rows; its options under the rows, no Options disclosure);
- * - Advanced: exact font weight, wrap, insets, direction, line spacing model, fallback font.
+ * - Advanced: wrap, insets, direction, line spacing model, fallback font.
  * Each control names the stored path it writes (`data-field`); a themed lyric box marks its override as before.
  */
 
@@ -181,14 +181,6 @@ export function TextAdvancedSection(ctx: ObjectSectionContext) {
   const ins = insetsOf(s);
   return (
     <fieldset className="col" disabled={ctx.readOnly} style={{ ...BARE, gap: 10 }} data-text-advanced>
-      <div data-field="style.fontWeight">
-        <Select
-          label={<>Exact font weight{mark('fontWeight')}</>}
-          value={String(s.fontWeight)}
-          options={['100', '200', '300', '400', '500', '600', '700', '800', '900']}
-          onChange={(v) => write((st) => ({ ...st, fontWeight: Number(v) }), 'fontWeight')}
-        />
-      </div>
       <div data-field="style.wrap">
         <Check
           label={<>Wrap lines{mark('wrap')}</>}

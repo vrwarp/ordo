@@ -13,7 +13,7 @@ import { json, shot, signInByTapping, startHub, tabletSlot } from './ipadhelpers
  * section (Shadow, Soft edges, Reflection) and, with Options open, every control in it is a 44 px target (the touch
  * audit, e2e/touchaudit.ts); a tap on Subtle writes `DEFAULT_SHAPE_SHADOW`'s value. A tapped shape shows Shadow,
  * Glow and Soft edges, audited the same way with Options open; a tap on Glow Medium writes 18 px. No floating bar on
- * a coarse pointer, so no `Effects ▾`. Runs in the webkit-ipad projects and as an Android tablet (chromium-tablet).
+ * a coarse pointer, so no `Effects`. Runs in the webkit-ipad projects and as an Android tablet (chromium-tablet).
  * Port row 'ipad-effects'.
  */
 

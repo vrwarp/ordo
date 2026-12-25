@@ -100,9 +100,6 @@ export function allowedForRole(
   return r.name === 'settings' && EDIT_PROFILE_SETTINGS.includes(r.page);
 }
 
-/** What a page key names: the regular bodies App renders (lib/route.ts is pure; src/pages.ts loads them). */
-export type PageKey = 'library' | 'live' | 'edit' | 'playlists' | 'previews' | 'settings' | 'setup';
-
 type LibraryTab = Extract<Route, { name: 'library' }>['tab'];
 
 /** The page a route shows, with the props its body takes. */

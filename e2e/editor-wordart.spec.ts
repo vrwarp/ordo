@@ -26,14 +26,14 @@ import { apiJson, liveEvent } from './pptxlive.ts';
  * 'editor-wordart'.
  * - The island's WordArt gallery inserts "Outline + shadow" in one tap: unbent, "Your words" selected for typing,
  *   the gallery closed; typing replaces the words.
- * - Bend ▾ on the bar while the box is in inline edit: Arch up ends the edit, and the canvas draws the words bent
+ * - Bend on the bar while the box is in inline edit: Arch up ends the edit, and the canvas draws the words bent
  *   (after a blur: ink in the box's top quarter and none in its middle, where the flat words were).
  * - The Angle slider (Arch up's adjust) moved by keys is one undo step; save and reload keep the warp exactly.
  * - None makes it flat again (the field removed); the live lock disables Bend and the Text look. (0.16.0 ships
- *   OPTIONS_PANEL_ON on: the panel's Text look is in its Look group, Bend one "Bend: … ▾" button opening All bends.)
+ *   OPTIONS_PANEL_ON on: the panel's Text look is in its Look group, Bend one "Bend: …" button opening All bends.)
  * The same walk on the shipped build (0.16.0 ships every ed1 switch on but GRID_BATCH_ON; no `?edopts`): WordArt
- * is "WordArt" in the palette (no island button), the bar's one Effects ▾ holds the looks and the common bends, the
- * Angle slider sits in the options panel's Look group, and the live lock disables Effects ▾ and the Text look.
+ * is "WordArt" in the palette (no island button), the bar's one Effects holds the looks and the common bends, the
+ * Angle slider sits in the options panel's Look group, and the live lock disables Effects and the Text look.
  */
 const PORT = portOf('editor-wordart');
 const OUT = 'test-results/editor-wordart';
@@ -119,7 +119,7 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
 }) => {
   test.setTimeout(240_000);
   const p = await deck('WordArt');
-  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   const isl = island(page);
 
@@ -145,7 +145,7 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   expect(flat.middle).toBeGreaterThan(50);
   expect(flat.top).toBe(0);
 
-  // Back into inline edit; Bend ▾ → Arch up ends the edit and bends the words.
+  // Back into inline edit; Bend → Arch up ends the edit and bends the words.
   const c = await canvasPoint(page, w.box.x + w.box.w / 2, w.box.y + w.box.h / 2);
   await page.mouse.dblclick(c.x, c.y);
   await expect.poll(async () => (await editorState(page)).inline?.objectId).toBe(w.id);
@@ -200,8 +200,8 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   const drawerOpen = (await page.locator('.editor.drawer-open').count()) > 0;
   if (!drawerOpen) await page.getByRole('button', { name: 'More object options' }).click();
   await openPanelGroup(page, 'look');
-  // 0.16.0 OPTIONS_PANEL_ON: the Bend row is one "Bend: Arch up ▾" button opening All bends, None first.
-  await expect(page.locator('[data-look-bend-open]')).toHaveText('Bend: Arch up ▾');
+  // 0.16.0 OPTIONS_PANEL_ON: the Bend row is one "Bend: Arch up" button opening All bends, None first.
+  await expect(page.locator('[data-look-bend-open]')).toHaveText('Bend: Arch up');
   await page.locator('[data-look-bend-open]').click();
   await page.locator('[data-look-view="all-bends"] [data-bend="none"]').click();
   await expect.poll(async () => 'warp' in (await objects(page))[1]!).toBe(false);
@@ -220,7 +220,7 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   expect((await editorState(page)).draft).toEqual(before);
 });
 
-test('the same on the shipped build (ed1 switches on): palette WordArt, Effects ▾ bends in inline edit, Look Angle, None, lock', async ({
+test('the same on the shipped build (ed1 switches on): palette WordArt, Effects bends in inline edit, Look Angle, None, lock', async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -248,7 +248,7 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 
-  // Inline edit; Effects ▾ → Arch up ends the edit and bends the words.
+  // Inline edit; Effects → Arch up ends the edit and bends the words.
   await blur(page);
   const c = await canvasPoint(page, w.box.x + w.box.w / 2, w.box.y + w.box.h / 2);
   await page.mouse.dblclick(c.x, c.y);
@@ -286,7 +286,7 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
   await look.locator('[data-look-view="all-bends"] [data-bend="none"]').click();
   await expect.poll(async () => 'warp' in (await objects(page))[1]!).toBe(false);
 
-  // The live lock: Effects ▾ and the Text look are disabled.
+  // The live lock: Effects and the Text look are disabled.
   const a = await hubApi(PORT);
   const pl = await apiJson<{ id: string }>(a, 'playlists', {
     post: { name: 'Sunday on', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
@@ -296,7 +296,7 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
   const before = (await editorState(page)).draft;
   await expect(look.locator('[data-look-row="bend"] [data-look-bend-open]')).toBeDisabled();
   await expect(look.locator('[data-look-row="style"] [data-look-style-open]')).toBeDisabled();
-  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await page.getByRole('button', { name: 'Close panel' }).click();
   await expect(page.locator('[data-bar-action="effects"]')).toBeDisabled();
   expect((await editorState(page)).draft).toEqual(before);
 });

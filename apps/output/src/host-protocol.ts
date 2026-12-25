@@ -188,7 +188,6 @@ export type LinkToMain =
   | { t: 'motion'; on: boolean; slots: MotionSlot[] }
   | { t: 'title'; text: string }
   | { t: 'rtc'; m: RtcSignalIn }
-  | { t: 'fatal'; title: string; detail: string }
   | { t: 'close'; reason: string }
   /**
    * Crash-only restart: reload the window (the host applies a reload budget). When the budget refuses

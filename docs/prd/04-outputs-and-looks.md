@@ -21,15 +21,15 @@ method; WebRTC push is out of scope.
 
 A look is a per-output configuration:
 
-| Setting           | Main                                          | Stage                                                                    | Lower third                                         | Stream                  |
-| ----------------- | --------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------- | ----------------------- |
-| Background layer  | Shown                                         | Hidden                                                                   | Hidden; the look's holding slide instead, if set    | Hidden; key colour fill |
-| Slide layer       | Full slide as authored                        | Lyric text only, restyled: current slide large, next slide smaller below | Lyric text only, restyled into a band at the bottom | Same as lower third     |
-| Lower third layer | Shown if the operator sends one               | Hidden                                                                   | Shown                                               | Shown                   |
-| Media layer       | Shown                                         | Hidden, except video remaining time                                      | Hidden by default, per-item option                  | Hidden                  |
-| Props layer       | Shown (logo, countdown to service)            | Clock, timers, messages                                                  | Countdown to service                                | Hidden                  |
-| Clear to black    | Black                                         | Black                                                                    | Black                                               | Key colour              |
-| Transition        | Crossfade, duration per look (default 300 ms) | Cut                                                                      | Crossfade                                           | Crossfade               |
+| Setting          | Main                                          | Stage                                                                    | Lower third                                         | Stream                  |
+| ---------------- | --------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------- | ----------------------- |
+| Background layer | Shown                                         | Hidden                                                                   | Hidden; the look's holding slide instead, if set    | Hidden; key colour fill |
+| Slide layer      | Full slide as authored                        | Lyric text only, restyled: current slide large, next slide smaller below | Lyric text only, restyled into a band at the bottom | Same as lower third     |
+| Name banner      | Shown if the operator sends one               | Hidden                                                                   | Shown                                               | Shown                   |
+| Media layer      | Shown                                         | Hidden, except video remaining time                                      | Hidden by default, per-item option                  | Hidden                  |
+| Props layer      | Shown (logo, countdown to service)            | Clock, timers, messages                                                  | Countdown to service                                | Hidden                  |
+| Clear to black   | Black                                         | Black                                                                    | Black                                               | Key colour              |
+| Transition       | Crossfade, duration per look (default 300 ms) | Cut                                                                      | Crossfade                                           | Crossfade               |
 
 - The Lower third look's per-item media option (0.16.0, `ITEM_MEDIA_ON`): a media or presentation item can say
   "Show on lower-third screens too"; the built-in Lower third look honours it, the Stream look never does.
@@ -41,7 +41,7 @@ A look is a per-output configuration:
 - Key colour defaults to pure green (0, 255, 0); configurable per look so OBS chroma key
   settings are stable. Text in the stream look must not use the key colour; the editor
   warns.
-- Looks are edited in the operator app's Outputs settings. Each output has a name, an
+- Looks are edited in Settings → Looks, their everyday switches also in Settings → Screens. Each output has a name, an
   assigned screen (remembered by the Window Management API's screen label and position),
   a look, and an enabled flag.
 - Adding a look or output needs no code change; the renderer is data-driven.
@@ -79,14 +79,15 @@ Backgrounds crossfade when they change between presentations.
 
 ## Output window behaviour
 
-- Fullscreen on its assigned screen via `requestFullscreen({ screen })`, placed by the
-  operator's Launch outputs action.
+- Full screen on its assigned display via `requestFullscreen({ screen })`, placed by the
+  operator's Launch.
 - Holds a Screen Wake Lock. Hides the cursor. Ignores keyboard input except a hidden
   Ctrl+Shift+Q to close.
 - On any renderer error, holds the last presented frame and reports the error. On GPU
   device loss, rebuilds the device and re-arms; the last frame remains visible through a
   2D canvas copy kept for that purpose.
-- Shows a plain diagnostic page only if it has never presented a frame.
+- Never shows technical text to the congregation: when something is wrong it keeps the last picture (black before
+  the first one) and tells the operator in the screens list.
 
 ## Acceptance
 

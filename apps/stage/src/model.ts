@@ -30,6 +30,7 @@ import {
   type Timer,
 } from '@ordo/domain';
 import { STAGE_RTL_ON } from '@ordo/domain/serviceOrder.ts';
+import type { LecternSlide } from './protocol.ts';
 
 export type Region = { box: Box; style: TextStyle };
 
@@ -365,56 +366,50 @@ export function currentText(
 }
 
 /**
- * The next slide after the displayed one, as Next goes: the following slide cue of the same item, else the
- * next item's first slide (labelled with its title). Hidden and skipped slides are skipped (design/27 §9).
- * When the audience Slide layer is cleared (but not blacked out), keeps previewing from `s.live` (or the
- * armed cue before the first GO) so the worship band retains look-ahead during transitions.
+ * The cue Next shows after the displayed one, as Next goes: the following slide cue of the same item, else the
+ * first cue of the next item (`from` is the cue it follows). Hidden and skipped cues are skipped (design/27 §9).
+ * When the audience Slide layer is cleared (but not blacked out), it counts from `s.live` (or gives the armed cue
+ * before the first GO) so the worship band retains look-ahead during transitions.
  */
-export function nextText(s: LiveState, content: SlideContent | null, layout: StageLayout): StageText | null {
-  if (!layout.next || s.black) return null;
+function upNext(s: LiveState, content: SlideContent | null): { cue: Cue; from?: Cue } | null {
+  if (s.black) return null;
   // A video or image item on the media layer is the cue on screen: Next is what follows it, never the item itself
   // (the reducer clears the slide under it; a slide still there is from a state saved before it did).
   const m = s.layers.media.content;
   const mediaLive = s.live !== undefined && m?.cueIndex === s.live && m.objectId === undefined;
   const refIndex = mediaLive ? s.live : (content?.cueIndex ?? s.live);
   if (refIndex === undefined) {
-    if (s.mode !== 'live' || s.armed === undefined) return null;
-    const first = s.cues[s.armed];
-    if (!first || isHiddenCue(first) || isSkippedCue(first)) return null;
-    if (first.kind !== 'slide') return { text: '', label: first.label ? `Next: ${first.label}` : undefined };
-    const p = first.presentationId ? s.resolved?.presentations[first.presentationId] : undefined;
-    const text =
-      slideText(findSlide(s, first.presentationId, first.slideId)) ||
-      (p?.kind !== 'song' ? (p?.title ?? '') : '');
-    return { text, label: `Next: ${p?.title ?? first.label}` };
+    const first = s.mode === 'live' && s.armed !== undefined ? s.cues[s.armed] : undefined;
+    return first && !isHiddenCue(first) && !isSkippedCue(first) ? { cue: first } : null;
   }
-  const cur = s.cues[refIndex];
-  if (!cur) return null;
-  const curPres = cur.presentationId ? s.resolved?.presentations[cur.presentationId] : undefined;
+  const from = s.cues[refIndex];
+  if (!from) return null;
+  const fromPres = from.presentationId ? s.resolved?.presentations[from.presentationId] : undefined;
   for (let i = refIndex + 1; i < s.cues.length; i++) {
-    const c = s.cues[i]!;
-    if (isHiddenCue(c) || isSkippedCue(c)) continue;
+    const cue = s.cues[i]!;
+    if (isHiddenCue(cue) || isSkippedCue(cue)) continue;
     // An announcement loop stays within its own item; stage should look ahead to the next item
-    if (curPres?.kind === 'loop' && c.itemIndex === cur.itemIndex) continue;
-    if (c.kind !== 'slide') {
-      if (c.itemIndex !== cur.itemIndex) {
-        return { text: '', label: c.label ? `Next: ${c.label}` : undefined };
-      }
-      continue;
-    }
-    const p = c.presentationId ? s.resolved?.presentations[c.presentationId] : undefined;
-    const isSong = p?.kind === 'song';
-    const nextSlide = findSlide(s, c.presentationId, c.slideId);
-    let text = slideText(nextSlide);
-    const rtl = text ? slideRtl(nextSlide) : undefined;
-    if (!text && !isSong) text = p?.title ?? '';
-    if (c.itemIndex !== cur.itemIndex)
-      return { text, label: `Next: ${p?.title ?? c.label}`, ...(rtl ? { rtl } : {}) };
-    const out: StageText = rtl ? { text, rtl } : { text };
-    if (c.sectionLabel && c.arrangementPos !== cur.arrangementPos) out.label = c.sectionLabel;
-    return out;
+    if (cue.itemIndex === from.itemIndex && (fromPres?.kind === 'loop' || cue.kind !== 'slide')) continue;
+    return { cue, from };
   }
   return null;
+}
+
+/** What the next region shows: the text of `upNext`'s slide, labelled with its title when another item begins. */
+export function nextText(s: LiveState, content: SlideContent | null, layout: StageLayout): StageText | null {
+  const up = layout.next ? upNext(s, content) : null;
+  if (!up) return null;
+  const { cue: c, from } = up;
+  if (c.kind !== 'slide') return { text: '', label: c.label ? `Next: ${c.label}` : undefined };
+  const p = c.presentationId ? s.resolved?.presentations[c.presentationId] : undefined;
+  const slide = findSlide(s, c.presentationId, c.slideId);
+  let text = slideText(slide);
+  const rtl = text ? slideRtl(slide) : undefined;
+  if (!text && p?.kind !== 'song') text = p?.title ?? '';
+  const out: StageText = rtl ? { text, rtl } : { text };
+  if (c.itemIndex !== from?.itemIndex) return { ...out, label: `Next: ${p?.title ?? c.label}` };
+  if (c.sectionLabel && c.arrangementPos !== from.arrangementPos) out.label = c.sectionLabel;
+  return out;
 }
 
 /** The most notes the stage view carries; the box cuts what does not fit (`Slide.notes` holds up to 200,000). */
@@ -450,50 +445,28 @@ export function notesText(s: LiveState, content: SlideContent | null): string | 
   return cutNotes(findSlide(s, content.presentationId, content.slideId)?.notes);
 }
 
-/** Next slide's speaker notes for lectern look-ahead, skipping hidden cues. */
+/** The speaker notes of the slide `nextText` shows, for the lectern's look-ahead. */
 export function nextNotesText(s: LiveState, content: SlideContent | null): string | null {
-  if (!content) return null;
-  const cur = s.cues[content.cueIndex];
-  if (!cur) return null;
-  for (let i = content.cueIndex + 1; i < s.cues.length; i++) {
-    const c = s.cues[i]!;
-    if (isHiddenCue(c) || c.kind !== 'slide') continue;
-    return cutNotes(findSlide(s, c.presentationId, c.slideId)?.notes, 600);
-  }
-  return null;
+  const c = upNext(s, content)?.cue;
+  return c?.kind === 'slide' ? cutNotes(findSlide(s, c.presentationId, c.slideId)?.notes, 600) : null;
 }
 
-/** Full slide deck outline & manuscript notes for the active item in Pulpit Lectern mode. */
-export function buildLecternSlides(
-  s: LiveState,
-  content: SlideContent | null,
-): {
-  slideId: string;
-  cueIndex: number;
-  number: number;
-  section?: string;
-  text: string;
-  notes: string | null;
-}[] {
-  if (!content) return [];
-  const cur = s.cues[content.cueIndex];
+/**
+ * The live item's slides in the order they are shown, for the lectern: a section that comes back is there again
+ * under its own cue index. Hidden slides are left out, except one that is on screen now.
+ */
+export function buildLecternSlides(s: LiveState, content: SlideContent | null): LecternSlide[] {
+  const cur = content ? s.cues[content.cueIndex] : undefined;
   if (!cur) return [];
-  const out: {
-    slideId: string;
-    cueIndex: number;
-    number: number;
-    section?: string;
-    text: string;
-    notes: string | null;
-  }[] = [];
-  let num = 1;
+  const out: LecternSlide[] = [];
   for (const c of s.cues) {
-    if (c.itemIndex !== cur.itemIndex || c.kind !== 'slide' || !c.slideId || isHiddenCue(c)) continue;
+    if (c.itemIndex !== cur.itemIndex || c.kind !== 'slide' || !c.slideId) continue;
+    if (isHiddenCue(c) && c.index !== cur.index) continue;
     const sl = findSlide(s, c.presentationId, c.slideId);
     out.push({
       slideId: c.slideId,
       cueIndex: c.index,
-      number: num++,
+      number: out.length + 1,
       section: c.sectionLabel,
       text: slideText(sl),
       notes: cutNotes(sl?.notes, 12_000),

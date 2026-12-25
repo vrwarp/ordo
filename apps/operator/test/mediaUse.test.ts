@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   isPresentationPicture,
   mediaInUseText,
+  mediaUsedIn,
   playlistsUsing,
   presentationsUsing,
 } from '../src/lib/mediaUse.ts';
-import { previewMedia } from '../src/lib/preview.ts';
 
 const pres = (id: string, title: string, slides: unknown[], extra: Partial<Presentation> = {}) =>
   ({
@@ -28,6 +28,14 @@ describe('media library hygiene (design/27 §11 item 15)', () => {
     expect(isPresentationPicture(media('b', ['document']))).toBe(true);
     expect(isPresentationPicture(media('c', ['pro7']))).toBe(false);
     expect(isPresentationPicture(media('d'))).toBe(false);
+  });
+
+  it('collects the media a playlist and its presentations use', () => {
+    const all = [media('bg'), media('bed'), media('other'), media('be')];
+    const deck = pres('p1', 'Sunday', [{ id: 's', objects: [], background: { mediaId: 'bg' } }]);
+    const list = { id: 'l', items: [{ id: 'i', kind: 'presentation', presentationId: 'p1', music: 'bed' }] };
+    expect(mediaUsedIn(all, [list, deck])).toEqual(['bg', 'bed']);
+    expect(mediaUsedIn(all, [])).toEqual([]);
   });
 
   it('names the presentations that use a media item, wherever they use it', () => {
@@ -65,28 +73,5 @@ describe('media library hygiene (design/27 §11 item 15)', () => {
     expect(mediaInUseText('Organ', [{ title: 'Welcome' }], [{ name: 'Sunday' }, { name: 'Easter' }])).toMatch(
       /^“Organ” is used by the presentation “Welcome” and 2 playlists: “Sunday”, “Easter”\. /,
     );
-  });
-
-  it('previews a picture slide with its page and a reference picture', () => {
-    const p = pres('p', 'Deck', [
-      { id: 'a', objects: [], imported: { fileId: 'f', page: 1, imageMediaId: 'page-1' } },
-      {
-        id: 'b',
-        objects: [],
-        pptx: { fileId: 'f', index: 1, class: 'native', version: 1, refMediaId: 'ref-2', show: 'picture' },
-      },
-      {
-        id: 'c',
-        objects: [],
-        pptx: { fileId: 'f', index: 2, class: 'native', version: 1, refMediaId: 'ref-3' },
-      },
-    ]);
-    const known = new Map(['page-1', 'ref-2', 'ref-3'].map((id) => [id, media(id)]));
-    const ids = (slideId?: string) => previewMedia(p, slideId, (id) => known.get(id)).map((m) => m.id);
-    expect(ids('a')).toEqual(['page-1']);
-    expect(ids('b')).toEqual(['ref-2']);
-    // The reference picture is sent only when the slide shows it.
-    expect(ids('c')).toEqual([]);
-    expect(ids()).toEqual(['page-1', 'ref-2']);
   });
 });

@@ -543,26 +543,3 @@ export function planSweep(input: PlanInput, deps: PlanDeps = {}): SweepPlan {
     if (r.done) return r.value;
   }
 }
-
-/**
- * The record slides of a presentation with no picture and no recorded failure (C-BW2), for the Go-live check. With
- * no listing it lists none: they are `unknown`, which is not the same as missing.
- */
-export function missingPictures(
-  p: Presentation,
-  listing: Listing | undefined,
-  inputs: PlanInputs,
-  deps: PlanDeps = {},
-): { missing: Slide[]; unknown: Slide[] } {
-  const missing: Slide[] = [];
-  const unknown: Slide[] = [];
-  const got = wantedItems(p, { inputs, listing, deps });
-  const byId = new Map(recordSlides(p).map((s) => [s.id, s] as const));
-  for (const st of got.statuses) {
-    const slide = byId.get(st.slideId);
-    if (!slide) continue;
-    if (st.state === 'queued' && st.waiting === 'hub-key') unknown.push(slide);
-    else if (st.state === 'queued' && st.waiting === undefined) missing.push(slide);
-  }
-  return { missing, unknown };
-}

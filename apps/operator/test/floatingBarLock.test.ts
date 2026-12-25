@@ -68,16 +68,16 @@ describe('the floating bar under a lock', () => {
     expect(h).toContain('aria-label="Duplicate object"');
     expect(h).not.toContain('aria-label="Delete object"');
     expect(h).not.toContain('More…');
-    expect(h).not.toContain('Layer ▾');
+    expect(h).not.toContain('aria-label="Arrange"');
     expect([...h.matchAll(/<button/g)].length).toBe(3);
   });
 
-  it('Lock position only: the content tools and Layer, Unlock; no Delete', () => {
+  it('Lock position only: the content tools and Arrange, Unlock; no Delete', () => {
     open([rect('a', 0, 'position')], ['a']);
     const h = bar(true);
     expect(h).not.toContain('data-locked-bar');
     expect(h).toContain('data-action="unlock"');
-    expect(h).toContain('Layer ▾');
+    expect(h).toMatch(/<button(?![^>]*disabled="")[^>]*aria-label="Arrange"/);
     expect(h).toContain('aria-label="Duplicate object"');
     expect(h).not.toContain('aria-label="Delete object"');
   });
@@ -92,7 +92,7 @@ describe('the floating bar under a lock', () => {
     expect(mixed).not.toContain('data-action="unlock"');
     // Lock position only on all of them: no Align.
     open([rect('a', 0, 'position'), rect('b', 200, 'position')], ['a', 'b']);
-    expect(bar(true)).toMatch(/<button[^>]*disabled=""[^>]*>Align ▾/);
+    expect(bar(true)).toMatch(/<button[^>]*disabled=""[^>]*>Align<svg/);
   });
 
   it('off: the bar as 0.16.1, whatever `lock` says', () => {

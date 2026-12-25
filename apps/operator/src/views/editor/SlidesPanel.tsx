@@ -1,56 +1,31 @@
-import { googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
-import { dressedDeck, parseSectionLabel, type Presentation, SONG_TOOLS_ON, type Slide } from '@ordo/domain';
-import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
-import { confirmDialog } from '../../components/Confirm.tsx';
+import { dressedDeck, type Presentation, SONG_TOOLS_ON, type Slide, withSongTitleSlide } from '@ordo/domain';
+import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { midiTriggerBadge, slideMidiTrigger } from '../../components/MidiTriggerPicker.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
-import { type FlatEntry, flatSlideMove } from '../../components/sortableMath.ts';
+import { flatSlideMove } from '../../components/sortableMath.ts';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
+import { sectionCode } from '../../lib/arrangement.ts';
 import { useLibrary } from '../../state/library.ts';
-import {
-  addSlideLike,
-  copySlideSelection,
-  cutSlideSelection,
-  readSystemClipboard,
-  tryPasteSlidesFromClipboard,
-} from './actions.ts';
-import { buildSectionHeaderContextMenu, buildSlideCardContextMenu } from './editorContextMenu.ts';
-import { canSplitReveal } from './ops/song.ts';
-import { splitRevealAction } from './songActions.ts';
 import { useLocks } from '../../state/slideLocks.ts';
-import { toast } from '../../state/toasts.ts';
 import { LayoutMenu } from './DeckTools.tsx';
-import { change, selectSlide, useEditor } from './editorStore.ts';
+import { buildSectionHeaderContextMenu } from './editorContextMenu.ts';
+import { change, useEditor } from './editorStore.ts';
+import { moveSection, renameSection } from './ops.ts';
+import { canSplitReveal } from './ops/song.ts';
 import {
-  deleteSlides,
-  duplicateSlides,
-  moveSlides,
-  pickedSlides,
-  pickedWith,
-  pickSlide,
-  skipSlides,
-  useSlidePicks,
-} from './slidePicks.ts';
-import {
-  addSection,
-  addSlide,
-  deleteSection,
-  deleteSlide,
-  duplicateSection,
-  mergeWithNext,
-  moveSection,
-  moveSlide,
-  renameSection,
-  resetSlideToTheme,
-  splitSlide,
-  themeOf,
-  updateSlide,
-} from './ops.ts';
+  addSectionAction,
+  addSlideAction,
+  deleteSectionAction,
+  duplicateSectionAction,
+  SECTION_PRESETS,
+} from './slideActions.ts';
+import { flatSlides, slideMenu } from './slideMenu.ts';
+import { moveSlides, pickedSlides, pickedWith, pickSlide, useSlidePicks } from './slidePicks.ts';
 
 /** How a hidden slide's number and picture are dimmed in the slide list (design/27 §11 item 9). */
 export const HIDDEN_DIM = { opacity: 0.4 } as const;
@@ -70,19 +45,11 @@ function SlideItem(props: {
   picked: boolean;
   onOpen?: () => void;
   p: Presentation;
-  index: number;
+  /** 1-based, over the whole presentation. */
+  number: number;
   selected: boolean;
   readOnly: boolean;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  onDuplicate: () => void;
-  onNewLike: () => void;
-  onToggleHidden: (hidden: boolean) => void;
-  onSplit?: () => void;
-  onMerge?: () => void;
-  onSplitReveal?: () => void;
-  onResetToTheme?: () => void;
-  onDelete: () => void;
+  songTools: boolean;
   sort: {
     item: Record<string, unknown>;
     handle: Record<string, unknown>;
@@ -127,23 +94,6 @@ function SlideItem(props: {
     }
   }, [props.selected, ref]);
 
-  const pasteSlideAfter = () => {
-    void readSystemClipboard().then((sys) => {
-      const readable = sys
-        ? {
-            getData: (type: string) =>
-              type === 'text/html' ? sys.html : type === 'text/plain' ? sys.plain : '',
-          }
-        : null;
-      const pasted = tryPasteSlidesFromClipboard(readable, props.slide.id);
-      if (!pasted)
-        toast(
-          googleLeftNothing(readable) ? googleHint(readable, false) : 'No copied slide on the clipboard.',
-          'warn',
-        );
-    });
-  };
-
   return (
     <div
       ref={ref}
@@ -151,7 +101,7 @@ function SlideItem(props: {
       {...props.sort.mouseArea}
       tabIndex={0}
       data-slide-id={props.slide.id}
-      data-split-reveal={props.onSplitReveal ? '' : undefined}
+      data-split-reveal={props.songTools && canSplitReveal(props.slide) ? '' : undefined}
       className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.sort.cls}`}
       aria-current={props.selected}
       onClick={(e) =>
@@ -161,41 +111,17 @@ function SlideItem(props: {
       onContextMenu={(e) => {
         // A click on one of several picked slides acts on them all.
         if (pickedWith(props.slide.id).length < 2) pickSlide(props.slide.id);
-        openContextMenu(
-          e,
-          buildSlideCardContextMenu({
-            slide: props.slide,
-            p: props.p,
-            readOnly: props.readOnly,
-            count: pickedWith(props.slide.id).length,
-            onCopy: () => {
-              const n = pickedWith(props.slide.id).length;
-              if (copySlideSelection(undefined, props.slide.id))
-                toast(n > 1 ? `${n} slides copied.` : 'Slide copied.', 'ok');
-            },
-            onCut: () => void cutSlideSelection(undefined, props.slide.id),
-            onPaste: pasteSlideAfter,
-            onDuplicate: props.onDuplicate,
-            onNewLike: props.onNewLike,
-            onToggleHidden: props.onToggleHidden,
-            onMoveUp: props.onMoveUp,
-            onMoveDown: props.onMoveDown,
-            onSplit: props.onSplit,
-            onMerge: props.onMerge,
-            onSplitReveal: props.onSplitReveal,
-            onResetToTheme: props.onResetToTheme,
-            onDelete: props.onDelete,
-          }),
-          { ariaLabel: `Slide ${props.index + 1} actions` },
-        );
+        openContextMenu(e, slideMenu(props.p, props.slide, props.readOnly, props.songTools), {
+          ariaLabel: `Slide ${props.number} actions`,
+        });
       }}
     >
       <div
         className={`ed-slide ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''}`}
       >
         <DragHandle label="Drag to reorder" disabled={props.readOnly} {...props.sort.handle} />
-        <span className="muted small" style={{ width: 16, ...dim }}>
-          {props.index + 1}
+        <span className="muted small" style={{ minWidth: 16, ...dim }}>
+          {props.number}
         </span>
         <div className="ed-slide-thumb-wrap">
           {url ? <img src={url} alt="" draggable={false} style={dim} /> : <div className="ph" style={dim} />}
@@ -218,17 +144,17 @@ function SlideItem(props: {
                   title={`Speaker notes: ${notesPreview.slice(0, 140)}`}
                   data-slide-has-notes
                 >
-                  📝
+                  <Icon name="notes" size={12} />
                 </span>
               )}
               {hasAudio && (
-                <span className="ed-cue-badge" title="Slide has audio cue">
-                  ♪
+                <span className="ed-cue-badge" title="Has a sound">
+                  <Icon name="audio" size={12} />
                 </span>
               )}
               {midiBadge && (
                 <span className="ed-cue-badge midi" title={midiBadge.title}>
-                  ⚡
+                  <Icon name="midi" size={12} />
                 </span>
               )}
               {loopSec !== undefined && (
@@ -238,19 +164,20 @@ function SlideItem(props: {
               )}
             </div>
           )}
+          {hidden && !decks ? (
+            <span
+              className="tag"
+              title="Hidden: Next skips it during the service; a click in the slide grid shows it"
+              data-hidden-slide
+            >
+              {hiddenAs}
+            </span>
+          ) : null}
         </div>
         {props.slide.overrides?.length ? (
           <span className="override-mark" title="Overrides the theme">
-            ●<span className="touch-label">Overrides theme</span>
-          </span>
-        ) : null}
-        {props.slide.hidden && !decks ? (
-          <span
-            className="tag"
-            title="Hidden: Next skips it during the service; a click in the slide grid shows it"
-            data-hidden-slide
-          >
-            {hiddenAs}
+            <Icon name="theme" size={12} />
+            <span className="touch-label">Overrides the theme</span>
           </span>
         ) : null}
       </div>
@@ -258,11 +185,38 @@ function SlideItem(props: {
   );
 }
 
-const SECTION_PRESETS: Record<Presentation['kind'], readonly string[]> = {
-  song: ['Verse 1', 'Chorus', 'Verse 2', 'Bridge', 'Tag'],
-  loop: ['Welcome', 'Events', 'Giving', 'Next Steps'],
-  slides: ['Intro', 'Scripture', 'Point 1', 'Conclusion'],
-};
+/** A song's title slide, first in the service: made from the song's title and details, so it opens Song info. */
+function TitleCard({ p, onOpen }: { p: Presentation; onOpen?: () => void }) {
+  const media = useMediaLookup();
+  const themes = useLibrary((s) => s.data.themes);
+  const slide = useMemo(() => withSongTitleSlide(p, { themes }).sections[0]!.slides[0]!, [p, themes]);
+  const [ref, visible] = useVisible<HTMLButtonElement>();
+  const url = useThumb(
+    slide,
+    {
+      isSong: true,
+      presentationId: p.id,
+      media,
+      bg: p.backgroundMediaId ? stillHash(media(p.backgroundMediaId)) : undefined,
+      width: 320,
+      settleMs: SLIDE_THUMB_SETTLE_MS,
+    },
+    visible,
+  );
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="ghost ed-title-card"
+      onClick={onOpen}
+      title="The title slide is made from the song's title and details. Open Song info"
+      data-title-card
+    >
+      <span className="muted small">Title</span>
+      {url ? <img src={url} alt="" draggable={false} /> : <div className="ph" />}
+    </button>
+  );
+}
 
 /**
  * Sections and slides: add, rename, reorder, and act inline directly on the selected slide card.
@@ -270,8 +224,8 @@ const SECTION_PRESETS: Record<Presentation['kind'], readonly string[]> = {
 export function SlidesPanel({
   p,
   readOnly,
-  onSwitchToReflow,
   onOpenDeckNotes,
+  onOpenSongInfo,
   onDeckTool,
   onAllNotes,
   plain = false,
@@ -281,8 +235,9 @@ export function SlidesPanel({
 }: {
   p: Presentation;
   readOnly: boolean;
-  onSwitchToReflow?: () => void;
   onOpenDeckNotes?: () => void;
+  /** Open the Presentation panel, where a song's details are. */
+  onOpenSongInfo?: () => void;
   /** Decks' tools of the whole deck (design/31): present only there. */
   onDeckTool?: (tool: 'look' | 'find' | 'bible') => void;
   /** All the notes on one page, in Decks' own menu. */
@@ -300,35 +255,26 @@ export function SlidesPanel({
   useSlidePicks((s) => s.ids);
   const picked = pickedSlides(p, slideId);
   const shown = new Map(dressedDeck(p).sections.flatMap((s) => s.slides.map((x) => [x.id, x])));
-  const themes = useLibrary((s) => s.data.themes);
-  const theme = themeOf(p, themes);
   const [addingSection, setAddingSection] = useState(false);
   const [newSection, setNewSection] = useState('');
-  const edit = (fn: (q: Presentation) => Presentation) => !readOnly && change(fn);
-  // Follow-up 0.17.0 item 2: whole-slide operations (move, duplicate, delete of slides and sections) pass the lock
-  // guard (`'slide'`): they move a locked object with its slide, which is no edit of it.
+  const edit = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
+  // Follow-up 0.17.0 item 2: whole-slide operations (moving slides and sections) pass the lock guard (`'slide'`):
+  // they move a locked object with its slide, which is no edit of it.
   const editSlides = (fn: (q: Presentation) => Presentation) =>
     !readOnly && change(fn, { lockExempt: 'slide' });
 
-  const commitSection = (raw: string) => {
-    const t = raw.trim();
-    if (!t) return;
-    const parsed = parseSectionLabel(t);
-    edit((q) => addSection(q, parsed?.label ?? t, parsed?.short ?? t.slice(0, 3).toUpperCase(), theme));
+  const commitSection = (label: string) => {
+    if (readOnly || !label.trim()) return;
+    addSectionAction(label);
     setNewSection('');
     setAddingSection(false);
   };
 
-  const flat: FlatEntry[] = [];
-  const flatIndex = new Map<string, number>();
-  for (const sec of p.sections) {
-    flatIndex.set(sec.id, flat.length);
-    flat.push({ kind: 'section', id: sec.id });
-    for (const sl of sec.slides) {
-      flatIndex.set(sl.id, flat.length);
-      flat.push({ kind: 'slide', id: sl.id });
-    }
-  }
+  const flat = flatSlides(p);
+  const flatIndex = new Map(flat.map((e, i) => [e.id, i]));
+  const all = p.sections.flatMap((s) => s.slides);
+  const numbers = new Map(all.map((s, i) => [s.id, i + 1]));
+  const withNotes = all.filter((s) => s.notes?.trim()).length;
   const moveFlat = (from: number, to: number) => {
     const m = flatSlideMove(flat, from, to);
     if (m) editSlides((q) => moveSlides(q, pickedWith(m.slideId), m.slideId, m.sectionId, m.index));
@@ -347,31 +293,7 @@ export function SlidesPanel({
   });
 
   return (
-    <div
-      className={`col ed-slides${plain ? ' plain' : ''}${grid ? ' grid' : ''}`}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        minHeight: 0,
-        borderRight: '1px solid var(--line)',
-        background: 'var(--bg)',
-        overflow: 'hidden',
-      }}
-    >
-      {onSwitchToReflow && (
-        <div style={{ padding: '8px 8px 4px' }}>
-          <button
-            type="button"
-            className="small"
-            style={{ width: '100%', justifyContent: 'center' }}
-            onClick={onSwitchToReflow}
-            title="Switch back to full-song lyric script view"
-          >
-            ← Lyric Script View
-          </button>
-        </div>
-      )}
+    <div className={`ed-slides${plain ? ' plain' : ''}${grid ? ' grid' : ''}`}>
       {onDeckTool && (
         <div className="row" style={{ padding: 8, gap: 6 }}>
           <LayoutMenu p={p} disabled={readOnly} onFind={() => onDeckTool('find')} />
@@ -394,19 +316,19 @@ export function SlidesPanel({
             className="small ghost"
             style={{ width: '100%', justifyContent: 'space-between', border: '1px solid var(--line)' }}
             onClick={onOpenDeckNotes}
-            title="Open continuous Presenter Notes & Sermon Manuscript Studio"
+            title={`Read and write the speaker notes of every slide in one place${
+              withNotes ? `: ${withNotes} of ${numbers.size} have notes` : ''
+            }`}
           >
             <span className="row" style={{ gap: 6, alignItems: 'center' }}>
               <Icon name="notes" size={14} />
-              <span>Presenter Notes</span>
+              <span>Speaker Notes</span>
             </span>
-            <span className="muted" style={{ fontSize: 11 }}>
-              {p.sections.reduce(
-                (acc, sec) => acc + sec.slides.filter((sl) => Boolean(sl.notes?.trim())).length,
-                0,
-              )}
-              /{p.sections.reduce((acc, sec) => acc + sec.slides.length, 0)} ↗
-            </span>
+            {withNotes > 0 && (
+              <span className="muted" style={{ fontSize: 11 }}>
+                {withNotes} of {numbers.size}
+              </span>
+            )}
           </button>
         </div>
       )}
@@ -427,6 +349,7 @@ export function SlidesPanel({
           padding: 8,
         }}
       >
+        {p.kind === 'song' && p.meta.titleSlide && <TitleCard p={p} onOpen={onOpenSongInfo} />}
         {p.sections.map((sec, si) => (
           <div
             key={sec.id}
@@ -448,10 +371,9 @@ export function SlidesPanel({
                   buildSectionHeaderContextMenu({
                     section: sec,
                     index: si,
-                    totalSections: p.sections.length,
                     readOnly,
-                    onAddSlide: () => edit((q) => addSlide(q, sec.id, theme)),
-                    onDuplicateSection: () => editSlides((q) => duplicateSection(q, sec.id)),
+                    onAddSlide: () => void addSlideAction(sec.id),
+                    onDuplicateSection: () => void duplicateSectionAction(sec.id),
                     onRename: () => {
                       const inp = headEl.querySelector('input');
                       inp?.focus();
@@ -462,45 +384,30 @@ export function SlidesPanel({
                       si < p.sections.length - 1
                         ? () => editSlides((q) => moveSection(q, si, si + 1))
                         : undefined,
-                    onDelete: async () => {
-                      if (
-                        await confirmDialog(
-                          'Delete section',
-                          `Delete “${sec.label}” and its ${sec.slides.length} slides? It is removed from every arrangement.`,
-                          'Delete',
-                          true,
-                        )
-                      )
-                        editSlides((q) => deleteSection(q, sec.id));
-                    },
+                    onDelete: () => void deleteSectionAction(sec.id),
                   }),
                   { ariaLabel: `Section ${sec.label} actions` },
                 );
               }}
             >
               <DragHandle label="Drag the section" disabled={readOnly} {...sections.handle(si)} />
-              <span className="tag">{sec.short}</span>
+              {p.kind === 'song' && <span className="tag">{sec.short}</span>}
               <input
+                aria-label="Section name"
                 value={sec.label}
                 disabled={readOnly}
                 className="grow"
                 style={{ minHeight: 26, padding: '2px 6px' }}
                 onChange={(e) =>
-                  edit((q) =>
-                    renameSection(
-                      q,
-                      sec.id,
-                      e.target.value,
-                      parseSectionLabel(e.target.value)?.short ?? sec.short,
-                    ),
+                  edit(
+                    (q) => renameSection(q, sec.id, e.target.value, sectionCode(e.target.value, sec.short)),
+                    `section-name:${sec.id}`,
                   )
                 }
               />
             </div>
-            {sec.slides.map((sl, i) => {
+            {sec.slides.map((sl) => {
               const fi = flatIndex.get(sl.id)!;
-              const upMove = flatSlideMove(flat, fi, fi - 1);
-              const downMove = flatSlideMove(flat, fi, fi + 1);
               return (
                 <SlideItem
                   key={sl.id}
@@ -510,41 +417,10 @@ export function SlidesPanel({
                   picked={sl.id !== slideId && picked.includes(sl.id)}
                   onOpen={onOpen}
                   p={p}
-                  index={plain ? fi - si - 1 : i}
+                  number={numbers.get(sl.id)!}
                   selected={sl.id === slideId}
                   readOnly={readOnly}
-                  onMoveUp={
-                    upMove
-                      ? () => editSlides((q) => moveSlide(q, upMove.slideId, upMove.sectionId, upMove.index))
-                      : undefined
-                  }
-                  onMoveDown={
-                    downMove
-                      ? () =>
-                          editSlides((q) =>
-                            moveSlide(q, downMove.slideId, downMove.sectionId, downMove.index),
-                          )
-                      : undefined
-                  }
-                  onDuplicate={() => !readOnly && duplicateSlides(pickedWith(sl.id))}
-                  onNewLike={() => addSlideLike(sl.id)}
-                  onToggleHidden={(h) => skipSlides(pickedWith(sl.id), h)}
-                  onSplit={p.kind === 'song' ? () => edit((q) => splitSlide(q, sl.id)) : undefined}
-                  onMerge={p.kind === 'song' ? () => edit((q) => mergeWithNext(q, sl.id)) : undefined}
-                  onSplitReveal={
-                    songTools && canSplitReveal(sl) ? () => !readOnly && splitRevealAction(sl.id) : undefined
-                  }
-                  onResetToTheme={() =>
-                    edit((q) => updateSlide(q, sl.id, (s) => resetSlideToTheme(s, theme)))
-                  }
-                  onDelete={() => {
-                    if (plain) {
-                      if (!readOnly) deleteSlides(pickedWith(sl.id));
-                      return;
-                    }
-                    editSlides((q) => deleteSlide(q, sl.id));
-                    selectSlide(undefined);
-                  }}
+                  songTools={songTools}
                   sort={{
                     item: slides.item(fi),
                     handle: slides.handle(fi),
@@ -554,102 +430,83 @@ export function SlidesPanel({
                 />
               );
             })}
-            {!readOnly && !onDeckTool && !plain && (
+            {!onDeckTool && !plain && (
               <button
                 type="button"
                 className="small ghost"
-                onClick={() => edit((q) => addSlide(q, sec.id, theme))}
+                disabled={readOnly}
+                onClick={() => void addSlideAction(sec.id)}
               >
-                + slide
+                <Icon name="plus" size={12} />
+                Add slide
               </button>
             )}
           </div>
         ))}
 
-        {/* Clean On-Demand Section Creator with Worship/Sermon Presets */}
-        {!readOnly && (
-          <div className="col" style={{ marginTop: 6, gap: 6 }}>
-            {addingSection ? (
-              <div className="ed-add-sec-popover col" style={{ gap: 6 }}>
-                <div className="row wrap" style={{ gap: 4 }}>
-                  {SECTION_PRESETS[p.kind].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className="small ghost"
-                      style={{ minHeight: 24, padding: '2px 7px', fontSize: 11 }}
-                      onClick={() => commitSection(preset)}
-                    >
-                      + {preset}
-                    </button>
-                  ))}
-                </div>
-                <div className="row" style={{ gap: 4 }}>
-                  <input
-                    autoFocus
-                    style={{ flex: 1, minWidth: 0 }}
-                    placeholder="Custom section name…"
-                    value={newSection}
-                    onChange={(e) => setNewSection(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitSection(newSection);
-                      else if (e.key === 'Escape') setAddingSection(false);
-                    }}
-                  />
+        <div className="col" style={{ marginTop: 6, gap: 6 }}>
+          {addingSection && !readOnly ? (
+            <div className="ed-add-sec-popover col" style={{ gap: 6 }}>
+              <div className="row wrap" style={{ gap: 4 }}>
+                {SECTION_PRESETS[p.kind].map((preset) => (
                   <button
+                    key={preset}
                     type="button"
-                    className="small primary"
-                    disabled={!newSection.trim()}
-                    onClick={() => commitSection(newSection)}
+                    className="small ghost"
+                    style={{ minHeight: 24, padding: '2px 7px', fontSize: 11 }}
+                    onClick={() => commitSection(preset)}
                   >
-                    Add
+                    <Icon name="plus" size={11} />
+                    {preset}
                   </button>
-                  <button type="button" className="small ghost" onClick={() => setAddingSection(false)}>
-                    ✕
-                  </button>
-                </div>
+                ))}
               </div>
-            ) : (
-              <button
-                type="button"
-                className="small ghost"
-                style={{ width: '100%', justifyContent: 'center' }}
-                onClick={() => setAddingSection(true)}
-              >
-                + Add section
-              </button>
-            )}
-          </div>
-        )}
+              <div className="row" style={{ gap: 4 }}>
+                <input
+                  autoFocus
+                  aria-label="Section name"
+                  style={{ flex: 1, minWidth: 0 }}
+                  placeholder="Another name…"
+                  value={newSection}
+                  onChange={(e) => setNewSection(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitSection(newSection);
+                    else if (e.key === 'Escape') setAddingSection(false);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="small primary"
+                  disabled={!newSection.trim()}
+                  onClick={() => commitSection(newSection)}
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  className="small ghost icon-btn"
+                  aria-label="Cancel"
+                  title="Cancel"
+                  onClick={() => setAddingSection(false)}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="small ghost"
+              style={{ width: '100%', justifyContent: 'center' }}
+              disabled={readOnly}
+              onClick={() => setAddingSection(true)}
+            >
+              <Icon name="plus" size={12} />
+              Add section
+            </button>
+          )}
+        </div>
       </div>
     </div>
-  );
-}
-
-/**
- * 'Hidden' for the selected slide (design/27 §11 item 9), a toggle button (`aria-pressed`): Next, Prev and
- * auto-advance skip a hidden slide during the service, a click in the slide grid still shows it.
- */
-export function HideSlideToggle({
-  hidden,
-  onToggle,
-  compact = false,
-}: {
-  hidden: boolean;
-  onToggle: (hidden: boolean) => void;
-  compact?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className={`small ed-vis-pill ${hidden ? 'is-hidden' : 'is-visible'}`}
-      aria-pressed={hidden}
-      aria-label={hidden ? 'Hidden in service' : 'Visible in service'}
-      onClick={() => onToggle(!hidden)}
-      title={hidden ? 'Next skips this slide; a click in the slide grid shows it.' : 'Shown in the service.'}
-      data-hide-slide
-    >
-      {compact ? (hidden ? 'Hidden' : 'Visible') : hidden ? 'Hidden in service' : 'Visible in service'}
-    </button>
   );
 }

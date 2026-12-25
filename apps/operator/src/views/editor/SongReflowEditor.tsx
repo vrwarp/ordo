@@ -3,16 +3,15 @@ import {
   formatSongCredits,
   type MidiTrigger,
   newId,
-  parseSectionLabel,
   type Presentation,
   type Section,
+  type Slide,
   SONG_TOOLS_ON,
   titleSectionId,
   titleSlideId,
 } from '@ordo/domain';
-import { type ReactNode, useMemo, useState } from 'react';
-import { openContextMenu } from '../../components/ContextMenu.tsx';
-import { Check, NumberField, TextField } from '../../components/fields.tsx';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ContextMenuEntry, isMac, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import {
@@ -22,17 +21,44 @@ import {
   slideMidiTrigger,
 } from '../../components/MidiTriggerPicker.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
-import { authoringArrangement } from '../../lib/arrangement.ts';
+import {
+  authoringArrangement,
+  blankSection,
+  freeCode,
+  insertSection,
+  sectionCode,
+  upsertArrangement,
+} from '../../lib/arrangement.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
-import { composing } from './editorKeys.ts';
-import { change, selectSlide, useEditor } from './editorStore.ts';
+import { composing, historyKey } from './editorKeys.ts';
+import { change, redo, selectSlide, undo, useEditor } from './editorStore.ts';
 import { LookPreviews } from './LookPreviews.tsx';
+import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
+import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
+import {
+  newSlideFor,
+  renameSection,
+  resetSlideToTheme,
+  setTitleSlide,
+  type TextPiece,
+  updateSlide,
+} from './ops.ts';
 import { REFLOW_MAX, REFLOW_MIN } from './ops/song.ts';
-import { reflowAction } from './songActions.ts';
-import { applyTheme, newSlideFor, resetSlideToTheme, type TextPiece, themeOf, updateSlide } from './ops.ts';
+import {
+  addSectionAction,
+  addSlideAction,
+  deleteSectionAction,
+  deleteSlideAction,
+  freeLabel,
+  SECTION_PRESETS,
+  themeNow,
+} from './slideActions.ts';
+import { slideMenu } from './slideMenu.ts';
+import { reflowNow } from './songActions.ts';
+import { SongInfoFields, TitleField } from './SongInfoFields.tsx';
 import {
   caretPieces,
   markerPieces,
@@ -42,6 +68,20 @@ import {
   twoLinePieces,
   typeScript,
 } from './songScript.ts';
+import { ThemeControl } from './ThemeControl.tsx';
+
+/** The key that splits a slide at the caret, as this computer's keyboard names it. */
+const SPLIT_KEY = isMac ? 'Option+Enter' : 'Alt+Enter';
+
+/** Cues a band reads often, one press each. */
+const BAND_CUES = ['[BUILD]', '[SOFT / PADS]', '[HOLD]'] as const;
+
+const focusLyrics = (slideId: string, caret?: number) =>
+  requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-reflow-slide="${slideId}"]`);
+    el?.focus();
+    if (caret !== undefined) el?.setSelectionRange(caret, caret);
+  });
 
 export function SongReflowEditor(props: {
   presentation: Presentation;
@@ -53,12 +93,11 @@ export function SongReflowEditor(props: {
   songTools?: boolean;
 }) {
   const { presentation: p, readOnly, selectedSlideId, onSwitchToCanvas, banners } = props;
-  const themes = useLibrary((s) => s.data.themes);
+  const songTools = props.songTools ?? SONG_TOOLS_ON;
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
   const surfacesSettings = useLibrary((s) => s.data.settings.surfaces);
   const midiPresets = surfacesSettings.midiPresets ?? [];
-  const theme = themeOf(p, themes);
-  const ed = useEditor();
+  const openSlideId = useEditor((s) => s.slideId);
   const [openMidiKey, setOpenMidiKey] = useState<string | null>(null);
   const [showSongInfo, setShowSongInfo] = useState(false);
   const [previewingTitle, setPreviewingTitle] = useState(false);
@@ -84,9 +123,12 @@ export function SongReflowEditor(props: {
   };
 
   const titleSecId = titleSectionId(p.id);
-  const activeArrangement: Arrangement = useMemo(() => {
-    return p.arrangements[0] ?? authoringArrangement(p);
-  }, [p]);
+  // The arrangement the strip shows: the default one, unless another is chosen.
+  const [shownId, setShownId] = useState<string>();
+  const activeArrangement: Arrangement = useMemo(
+    () => p.arrangements.find((a) => a.id === shownId) ?? p.arrangements[0] ?? authoringArrangement(p),
+    [p, shownId],
+  );
 
   const arrangementIds = useMemo(() => {
     if (!p.meta.titleSlide) return activeArrangement.sectionIds.filter((id) => id !== titleSecId);
@@ -95,69 +137,32 @@ export function SongReflowEditor(props: {
       : [titleSecId, ...activeArrangement.sectionIds];
   }, [activeArrangement.sectionIds, p.meta.titleSlide, titleSecId]);
 
-  const setArrangementSections = (nextSectionIds: string[]) => {
-    if (readOnly) return;
-    change((prev) => {
-      const cur = prev.arrangements[0] ?? authoringArrangement(prev);
-      const updated: Arrangement = { ...cur, sectionIds: nextSectionIds };
-      return {
-        ...prev,
-        arrangements: prev.arrangements.length > 0 ? [updated, ...prev.arrangements.slice(1)] : [updated],
-      };
-    });
+  const setArrangementSections = (sectionIds: string[]) => {
+    if (!readOnly) change((prev) => upsertArrangement(prev, { ...activeArrangement, sectionIds }));
   };
 
   const toggleTitleSlide = (nextOn: boolean) => {
     if (readOnly) return;
-    change((prev) => {
-      const tSecId = titleSectionId(prev.id);
-      const arrangements = nextOn
-        ? prev.arrangements.length > 0
-          ? prev.arrangements.map((a) => ({
-              ...a,
-              sectionIds: a.sectionIds.includes(tSecId) ? a.sectionIds : [tSecId, ...a.sectionIds],
-            }))
-          : [{ ...authoringArrangement(prev), sectionIds: [tSecId, ...prev.sections.map((s) => s.id)] }]
-        : prev.arrangements.map((a) => ({
-            ...a,
-            sectionIds: a.sectionIds.filter((id) => id !== tSecId),
-          }));
-      return {
-        ...prev,
-        meta: { ...prev.meta, titleSlide: nextOn || undefined },
-        arrangements,
-      };
-    });
+    change((prev) => setTitleSlide(prev, nextOn));
     setPreviewingTitle(nextOn);
   };
 
-  /** Insert a Blank step into the arrangement (reusing an existing Blank section if present). */
+  /** A Blank step in the arrangement, of the song's Blank section (made when it has none). */
   const insertBlankStep = (where: 'start' | 'end') => {
     if (readOnly) return;
     change((prev) => {
-      const existing = prev.sections.find(
-        (s) => s.label.toLowerCase() === 'blank' || s.short.toLowerCase() === 'blk',
-      );
-      const blankSec: Section = existing ?? {
+      const existing = blankSection(prev);
+      const blank: Section = existing ?? {
         id: newId(),
         label: 'Blank',
-        short: 'BLK',
-        slides: [newSlideFor(prev, themeOf(prev, themes), '')],
+        short: freeCode('BLK', prev),
+        slides: [newSlideFor(prev, themeNow(prev))],
       };
-      const sections = existing ? prev.sections : [...prev.sections, blankSec];
-      const cur = prev.arrangements[0] ?? authoringArrangement(prev);
-      const tSecId = titleSectionId(prev.id);
-      const baseIds =
-        prev.meta.titleSlide && !cur.sectionIds.includes(tSecId)
-          ? [tSecId, ...cur.sectionIds]
-          : cur.sectionIds;
-      const nextIds = where === 'start' ? [blankSec.id, ...baseIds] : [...baseIds, blankSec.id];
-      const updated: Arrangement = { ...cur, sectionIds: nextIds };
-      return {
-        ...prev,
-        sections,
-        arrangements: prev.arrangements.length > 0 ? [updated, ...prev.arrangements.slice(1)] : [updated],
-      };
+      const steps = { ...activeArrangement, sectionIds: arrangementIds };
+      return upsertArrangement(
+        existing ? prev : { ...prev, sections: [...prev.sections, blank] },
+        insertSection(steps, blank.id, where === 'start' ? 0 : undefined),
+      );
     });
   };
 
@@ -173,7 +178,7 @@ export function SongReflowEditor(props: {
     if (readOnly) return false;
     let focusSlideId: string | undefined;
     change((prev) => {
-      const out = splitScript(prev, slideId, pieces, themeOf(prev, themes), typed);
+      const out = splitScript(prev, slideId, pieces, themeNow(prev), typed);
       focusSlideId = out.ids[0];
       return out.p;
     });
@@ -181,138 +186,59 @@ export function SongReflowEditor(props: {
     const targetId = focusSlideId;
     setPreviewingTitle(false);
     selectSlide(targetId);
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-reflow-slide="${targetId}"]`);
-      el?.focus();
-      el?.setSelectionRange(0, 0);
-    });
+    focusLyrics(targetId, 0);
     return true;
   };
 
   /**
-   * Split at Cursor (✂ and Alt+Enter): at the caret of this slide's field, and only while that field has the
-   * focus (a field never focused reports a caret at 0). At the end: an empty next slide; at the start or
-   * without the focus: nothing (`caretPieces`).
+   * Split at cursor (the button and Alt+Enter): at the caret of this slide's field, and only while that field has
+   * the focus (a field never focused reports a caret at 0). At the end: an empty next slide; at the start or
+   * without the focus: nothing but a word on what to do (`caretPieces`).
    */
   const splitAtCursor = (slideId: string) => {
     if (readOnly) return;
     const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-reflow-slide="${slideId}"]`);
-    if (!el || document.activeElement !== el) return;
-    const caret = el.selectionStart;
-    splitInto(slideId, (text) => caretPieces(text, caret));
+    const caret = el && document.activeElement === el ? el.selectionStart : 0;
+    if (!caret || !splitInto(slideId, (text) => caretPieces(text, caret)))
+      toast('Put the cursor in the words where the next slide starts, then split.', 'warn');
   };
 
   const updateSlideText = (slideId: string, text: string, caret?: number) => {
     if (readOnly) return;
     // '---' and Enter: the words before it stay, the rest goes on new slides (runs and styles kept).
     if (markerPieces(text) && splitInto(slideId, markerPieces, { text, caret })) return;
-    change((prev) => typeScript(prev, slideId, text, themeOf(prev, themes), caret), `reflow-text:${slideId}`);
+    change((prev) => typeScript(prev, slideId, text, themeNow(prev), caret), `reflow-text:${slideId}`);
   };
 
-  const updateSlideNotes = (slideId: string, notes: string) => {
+  /** `add` makes a slide and opens it (slideActions.ts); its field takes the focus. */
+  const addAndFocus = (add: () => string | undefined) => {
     if (readOnly) return;
-    change(
-      (prev) =>
-        updateSlide(prev, slideId, (sl) => ({
-          ...sl,
-          notes: notes || undefined,
-        })),
-      `reflow-notes:${slideId}`,
-    );
-  };
-
-  const addSlideToSection = (sectionId: string) => {
-    if (readOnly) return;
-    const slide = newSlideFor(p, theme, '');
-    change((prev) => ({
-      ...prev,
-      sections: prev.sections.map((sec) =>
-        sec.id === sectionId ? { ...sec, slides: [...sec.slides, slide] } : sec,
-      ),
-    }));
     setPreviewingTitle(false);
-    selectSlide(slide.id);
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-reflow-slide="${slide.id}"]`);
-      el?.focus();
-    });
+    const id = add();
+    if (id) focusLyrics(id);
   };
 
-  const addSection = (label: string) => {
-    if (readOnly) return;
-    const parsedLbl = parseSectionLabel(label);
-    const newSec: Section = {
-      id: newId(),
-      label,
-      short: parsedLbl?.short ?? label.slice(0, 3).toUpperCase(),
-      slides: [newSlideFor(p, theme, '')],
-    };
-    change((prev) => ({
-      ...prev,
-      sections: [...prev.sections, newSec],
-      arrangements:
-        prev.arrangements.length > 0
-          ? prev.arrangements.map((a, idx) =>
-              idx === 0 ? { ...a, sectionIds: [...a.sectionIds, newSec.id] } : a,
-            )
-          : prev.arrangements,
-    }));
-    const firstId = newSec.slides[0]!.id;
-    setPreviewingTitle(false);
-    selectSlide(firstId);
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-reflow-slide="${firstId}"]`);
-      el?.focus();
-    });
-  };
-
-  const removeSection = (sectionId: string) => {
-    if (readOnly || p.sections.length <= 1) return;
-    const remaining = p.sections.filter((s) => s.id !== sectionId);
-    const removedSec = p.sections.find((s) => s.id === sectionId);
-    const wasSelectedInRemoved = removedSec?.slides.some((sl) => sl.id === (selectedSlideId ?? ed.slideId));
-    change((prev) => ({
-      ...prev,
-      sections: prev.sections.filter((s) => s.id !== sectionId),
-      arrangements: prev.arrangements.map((a) => ({
-        ...a,
-        sectionIds: a.sectionIds.filter((id) => id !== sectionId),
-      })),
-    }));
-    if (wasSelectedInRemoved && remaining[0]?.slides[0]) {
-      selectSlide(remaining[0].slides[0].id);
-    }
-  };
-
-  const removeSlide = (sectionId: string, slideId: string) => {
-    if (readOnly) return;
-    const sec = p.sections.find((s) => s.id === sectionId);
-    let fallbackId: string | undefined;
-    if (sec && slideId === (selectedSlideId ?? ed.slideId)) {
-      const idx = sec.slides.findIndex((sl) => sl.id === slideId);
-      fallbackId = sec.slides[idx + 1]?.id ?? sec.slides[idx - 1]?.id;
-    }
-    change((prev) => ({
-      ...prev,
-      sections: prev.sections.map((s) =>
-        s.id === sectionId ? { ...s, slides: s.slides.filter((sl) => sl.id !== slideId) } : s,
-      ),
-    }));
-    if (fallbackId) selectSlide(fallbackId);
-  };
-
-  const infoSummaryParts: string[] = [];
-  if (p.meta.author) infoSummaryParts.push(p.meta.author);
-  if (p.meta.ccli) infoSummaryParts.push(`CCLI #${p.meta.ccli}`);
-  if (p.meta.key) infoSummaryParts.push(`Key: ${p.meta.key}`);
+  const infoSummary = [
+    p.meta.author,
+    p.meta.ccli && `CCLI Song #${p.meta.ccli}`,
+    p.meta.key && `Key: ${p.meta.key}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const numbers = new Map(p.sections.flatMap((s) => s.slides).map((s, i) => [s.id, i + 1]));
   const creditsPreview = formatSongCredits(p.meta, ccliLicense);
   const titleTone = sectionTone('Title', 'TTL');
+  const showStep = (id: string) => {
+    if (id === titleSecId) setPreviewingTitle(true);
+    document
+      .getElementById(id === titleSecId ? 'section-title-slide' : `section-${id}`)
+      ?.scrollIntoView({ behavior: 'smooth' });
+  };
   const effectivePreviewSlideId =
-    previewingTitle && p.meta.titleSlide ? titleSlideId(p.id) : (selectedSlideId ?? ed.slideId);
+    previewingTitle && p.meta.titleSlide ? titleSlideId(p.id) : (selectedSlideId ?? openSlideId);
 
   return (
     <div className="ed-reflow col grow" style={{ minHeight: 0, overflow: 'hidden' }}>
-      {/* Top Reflow Studio Header + Interactive Arrangement Strip */}
       <div
         className="row wrap"
         style={{
@@ -323,47 +249,35 @@ export function SongReflowEditor(props: {
           gap: 12,
         }}
       >
-        <label className="row small" style={{ alignItems: 'center', gap: 6 }}>
+        <div className="row small" style={{ alignItems: 'center', gap: 6 }}>
           <span className="muted">Theme:</span>
-          <select
-            value={p.themeId ?? ''}
-            disabled={readOnly}
-            onChange={(e) => {
-              const nextId = e.target.value;
-              const chosen = themes.find((t) => t.id === nextId);
-              change((prev) => (chosen ? applyTheme(prev, chosen) : { ...prev, themeId: undefined }), {
-                lockExempt: 'deck',
-              });
-            }}
-          >
-            {themes.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <ThemeControl p={p} readOnly={readOnly} />
+        </div>
 
-        <label className="row small" style={{ alignItems: 'center', gap: 6 }}>
+        <div
+          className="row small"
+          role="group"
+          aria-label="Background"
+          style={{ alignItems: 'center', gap: 6 }}
+        >
           <span className="muted">Background:</span>
           <BackgroundPicker
             value={p.backgroundMediaId}
             disabled={readOnly}
             onChange={(bgId) => change((prev) => ({ ...prev, backgroundMediaId: bgId }))}
           />
-        </label>
+        </div>
 
         <button
           type="button"
           className={`small ${showSongInfo ? 'on' : 'ghost'}`}
           onClick={() => setShowSongInfo((v) => !v)}
+          aria-expanded={showSongInfo}
           data-song-info-toggle
-          title="Edit song author, CCLI number, copyright, key, and tempo"
+          title={infoSummary || 'Title, author, CCLI song number, copyright, key and tempo'}
         >
           <Icon name="sliders" size={13} />
-          <span className="ellipsis" style={{ maxWidth: 220 }}>
-            {infoSummaryParts.length > 0 ? infoSummaryParts.join(' · ') : 'Song Info & CCLI'}
-          </span>
+          Song info
         </button>
 
         <button
@@ -373,18 +287,35 @@ export function SongReflowEditor(props: {
           aria-pressed={Boolean(p.meta.titleSlide)}
           onClick={() => toggleTitleSlide(!p.meta.titleSlide)}
           data-title-slide-toggle
-          title="Include an auto-generated Title Slide at the start of this song (Title, Author, Copyright, CCLI)"
+          title="Start the song with a slide made from its title, author, copyright and CCLI song number"
         >
-          <span>{p.meta.titleSlide ? '✓ Title Slide' : '+ Title Slide'}</span>
+          Title slide
         </button>
 
-        {(props.songTools ?? SONG_TOOLS_ON) && !readOnly && <ReflowLines p={p} />}
+        {songTools && <ReflowLines p={p} readOnly={readOnly} />}
 
         <span className="spacer" />
 
-        {/* Interactive Arrangement Pill Strip */}
+        {/* The order the song is sung in, a chip a step. */}
         <div className="row small wrap" style={{ alignItems: 'center', gap: 4 }} data-arrangement-strip>
-          <span className="muted">{activeArrangement.name}:</span>
+          {p.arrangements.length > 1 ? (
+            <select
+              aria-label="Arrangement"
+              value={activeArrangement.id}
+              onChange={(e) => setShownId(e.target.value)}
+            >
+              {p.arrangements.map((a, i) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                  {i === 0 ? ' (default)' : ''}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="muted" title={activeArrangement.name}>
+              Order:
+            </span>
+          )}
           {(() => {
             const seen = new Map<string, number>();
             return arrangementIds.map((secId, arrIdx) => {
@@ -394,15 +325,9 @@ export function SongReflowEditor(props: {
               const sec = isTitle ? undefined : p.sections.find((s) => s.id === secId);
               if (!isTitle && !sec) return null;
               const label = isTitle ? 'Title' : sec!.label;
-              const short = isTitle ? 'TTL' : sec!.short || sec!.label;
-              const removeStep = () => {
-                const next = arrangementIds.filter((_, j) => j !== arrIdx);
-                if (isTitle && !next.includes(titleSecId)) {
-                  toggleTitleSlide(false);
-                } else {
-                  setArrangementSections(next);
-                }
-              };
+              const short = isTitle ? 'Title' : sec!.short || sec!.label;
+              const removable = !isTitle && arrangementIds.length > 1;
+              const removeStep = () => setArrangementSections(arrangementIds.filter((_, j) => j !== arrIdx));
               return (
                 <span
                   key={`${secId}#${occ}`}
@@ -412,27 +337,14 @@ export function SongReflowEditor(props: {
                     openContextMenu(
                       e,
                       [
-                        isTitle
-                          ? {
-                              label: 'Preview Title Slide',
-                              onSelect: () => {
-                                setPreviewingTitle(true);
-                                document
-                                  .getElementById('section-title-slide')
-                                  ?.scrollIntoView({ behavior: 'smooth' });
-                              },
-                            }
-                          : {
-                              label: `Jump to ${label}`,
-                              onSelect: () => {
-                                const targetEl = document.getElementById(`section-${secId}`);
-                                targetEl?.scrollIntoView({ behavior: 'smooth' });
-                              },
-                            },
+                        {
+                          label: isTitle ? 'Show the title slide' : `Jump to ${label}`,
+                          onSelect: () => showStep(secId),
+                        },
                         ...(isTitle
                           ? [
                               {
-                                label: 'Edit Song Info & CCLI…',
+                                label: 'Song info…',
                                 onSelect: () => setShowSongInfo(true),
                               },
                             ]
@@ -473,11 +385,11 @@ export function SongReflowEditor(props: {
                               },
                             ]
                           : []),
-                        ...(arrangementIds.length > 1 || isTitle
+                        ...(removable
                           ? [
                               { kind: 'separator' as const },
                               {
-                                label: isTitle ? 'Turn off Title Slide' : 'Remove step from arrangement',
+                                label: 'Remove step from arrangement',
                                 danger: true,
                                 disabled: readOnly,
                                 onSelect: removeStep,
@@ -489,55 +401,41 @@ export function SongReflowEditor(props: {
                     );
                   }}
                 >
-                  <button
-                    type="button"
-                    className="song-arr-jump"
-                    onClick={() => {
-                      if (isTitle) {
-                        setPreviewingTitle(true);
-                        document
-                          .getElementById('section-title-slide')
-                          ?.scrollIntoView({ behavior: 'smooth' });
-                      } else {
-                        const targetEl = document.getElementById(`section-${secId}`);
-                        targetEl?.scrollIntoView({ behavior: 'smooth' });
-                      }
-                    }}
-                  >
+                  <button type="button" className="song-arr-jump" onClick={() => showStep(secId)}>
                     {short}
                   </button>
-                  {!readOnly && (arrangementIds.length > 1 || isTitle) && (
+                  {removable && (
                     <button
                       type="button"
                       className="song-arr-rm"
-                      aria-label={isTitle ? 'Turn off Title Slide' : `Remove ${label} from arrangement`}
-                      title={isTitle ? 'Turn off Title Slide' : 'Remove step from arrangement'}
+                      disabled={readOnly}
+                      aria-label={`Remove ${label} from arrangement`}
+                      title="Remove step from arrangement"
                       onClick={removeStep}
                     >
-                      ×
+                      <Icon name="close" size={10} />
                     </button>
                   )}
                 </span>
               );
             });
           })()}
-          {!readOnly && p.sections.length > 0 && (
+          {p.sections.length > 0 && (
             <Menu
-              label="+ Step"
+              label="Add step"
+              title="Add a step to the order the song is sung in"
+              disabled={readOnly}
               items={[
                 ...p.sections.map((sec) => ({
-                  label: `+ ${sec.label}`,
-                  name: sec.label,
+                  label: sec.label,
                   onSelect: () => setArrangementSections([...arrangementIds, sec.id]),
                 })),
                 {
-                  label: '+ Blank at start (intro / transition)',
-                  name: 'Blank at start',
+                  label: 'Blank at start',
                   onSelect: () => insertBlankStep('start'),
                 },
                 {
-                  label: '+ Blank at end (outro / transition)',
-                  name: 'Blank at end',
+                  label: 'Blank at end',
                   onSelect: () => insertBlankStep('end'),
                 },
               ]}
@@ -546,7 +444,6 @@ export function SongReflowEditor(props: {
         </div>
       </div>
 
-      {/* Collapsible Song Metadata & CCLI Editor right inside Lyric Script */}
       {showSongInfo && (
         <div
           className="col"
@@ -559,14 +456,14 @@ export function SongReflowEditor(props: {
           }}
         >
           <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>Song Details &amp; CCLI Attribution</strong>
+            <strong style={{ fontSize: 13 }}>Song info</strong>
             <div className="row" style={{ gap: 10, alignItems: 'center' }}>
               <span className="muted small">
                 {ccliLicense ? (
-                  <>Venue CCLI License #{ccliLicense}</>
+                  <>Church CCLI license #{ccliLicense}</>
                 ) : (
                   <>
-                    Venue CCLI License # not set (<a href="#/settings/general">Settings → General</a>)
+                    Church CCLI license number not set (<a href="#/settings/general">Settings → General</a>)
                   </>
                 )}
               </span>
@@ -583,75 +480,14 @@ export function SongReflowEditor(props: {
               alignItems: 'end',
             }}
           >
-            <TextField
-              label="Song title"
-              value={p.title}
-              disabled={readOnly}
-              onChange={(title) => change((q) => ({ ...q, title }), 'pres:title')}
-            />
-            <TextField
-              label="Author / Artist"
-              value={p.meta.author ?? ''}
-              placeholder="e.g. John Newton / Chris Tomlin"
-              disabled={readOnly}
-              onChange={(author) =>
-                change((q) => ({ ...q, meta: { ...q.meta, author: author || undefined } }), 'meta:author')
-              }
-            />
-            <TextField
-              label="CCLI Song #"
-              value={p.meta.ccli ?? ''}
-              placeholder="e.g. 7073332"
-              disabled={readOnly}
-              onChange={(ccli) =>
-                change((q) => ({ ...q, meta: { ...q.meta, ccli: ccli || undefined } }), 'meta:ccli')
-              }
-            />
-            <TextField
-              label="Copyright"
-              value={p.meta.copyright ?? ''}
-              placeholder="e.g. 2016 Hillsong Music Publishing"
-              disabled={readOnly}
-              onChange={(copyright) =>
-                change(
-                  (q) => ({ ...q, meta: { ...q.meta, copyright: copyright || undefined } }),
-                  'meta:copyright',
-                )
-              }
-            />
-            <TextField
-              label="Key"
-              value={p.meta.key ?? ''}
-              placeholder="e.g. G"
-              disabled={readOnly}
-              onChange={(key) =>
-                change((q) => ({ ...q, meta: { ...q.meta, key: key || undefined } }), 'meta:key')
-              }
-            />
-            <NumberField
-              label="Tempo (BPM)"
-              value={p.meta.tempo ?? 0}
-              min={0}
-              disabled={readOnly}
-              onChange={(tempo) =>
-                change((q) => ({ ...q, meta: { ...q.meta, tempo: tempo || undefined } }), 'meta:tempo')
-              }
-            />
-          </div>
-          <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <Check
-              label="Show auto-generated Title Slide at the start of this song (updates automatically from fields above)"
-              value={Boolean(p.meta.titleSlide)}
-              disabled={readOnly}
-              onChange={toggleTitleSlide}
-            />
+            <TitleField p={p} readOnly={readOnly} />
+            <SongInfoFields p={p} readOnly={readOnly} />
           </div>
         </div>
       )}
 
       {banners}
 
-      {/* Main Two-Column Reflow Workspace */}
       <div className="grow" style={{ minHeight: 0, height: '100%', overflow: 'hidden' }}>
         <SplitPane
           storageKey="editor-reflow-split"
@@ -667,19 +503,8 @@ export function SongReflowEditor(props: {
                         style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
                       >
                         <div className="row" style={{ alignItems: 'center', gap: 10 }}>
-                          <span
-                            className="tag"
-                            style={{
-                              background: titleTone.bg,
-                              color: titleTone.fg,
-                              fontWeight: 700,
-                              border: 'none',
-                            }}
-                          >
-                            TTL
-                          </span>
-                          <span style={{ fontWeight: 600, fontSize: 15 }}>Title Slide</span>
-                          <span className="muted small">Auto-generated from Song Info</span>
+                          <span style={{ fontWeight: 600, fontSize: 15 }}>Title slide</span>
+                          <span className="muted small">Made from Song info</span>
                         </div>
                         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
                           <button
@@ -688,19 +513,18 @@ export function SongReflowEditor(props: {
                             onClick={() => setShowSongInfo((v) => !v)}
                           >
                             <Icon name="edit" size={12} />
-                            Edit Info
+                            Song info
                           </button>
-                          {!readOnly && (
-                            <button
-                              type="button"
-                              className="small ghost danger icon-btn"
-                              title="Turn off Title Slide"
-                              aria-label="Turn off Title Slide"
-                              onClick={() => toggleTitleSlide(false)}
-                            >
-                              <Icon name="close" size={13} />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className="small ghost danger icon-btn"
+                            disabled={readOnly}
+                            title="Turn off the title slide"
+                            aria-label="Turn off the title slide"
+                            onClick={() => toggleTitleSlide(false)}
+                          >
+                            <Icon name="close" size={13} />
+                          </button>
                         </div>
                       </div>
                       <div
@@ -708,7 +532,6 @@ export function SongReflowEditor(props: {
                         onClick={() => setPreviewingTitle(true)}
                         style={{ cursor: 'pointer' }}
                       >
-                        <div className="reflow-gutter" style={{ background: titleTone.bg }} />
                         <div className="reflow-slide-body" style={{ gap: 4 }}>
                           <div style={{ fontWeight: 700, fontSize: 15 }}>{p.title || 'Untitled song'}</div>
                           {creditsPreview ? (
@@ -717,7 +540,7 @@ export function SongReflowEditor(props: {
                             </div>
                           ) : (
                             <div className="muted small" style={{ fontStyle: 'italic' }}>
-                              No author, copyright, or CCLI number set yet — click Edit Info to add them.
+                              No author, copyright or CCLI song number yet: add them in Song info.
                             </div>
                           )}
                         </div>
@@ -739,20 +562,15 @@ export function SongReflowEditor(props: {
                                 {
                                   label: 'Add to arrangement',
                                   disabled: readOnly,
-                                  onSelect: () =>
-                                    setArrangementSections([...activeArrangement.sectionIds, sec.id]),
+                                  onSelect: () => setArrangementSections([...arrangementIds, sec.id]),
                                 },
-                                ...(p.sections.length > 1
-                                  ? [
-                                      { kind: 'separator' as const },
-                                      {
-                                        label: 'Delete section',
-                                        danger: true,
-                                        disabled: readOnly,
-                                        onSelect: () => removeSection(sec.id),
-                                      },
-                                    ]
-                                  : []),
+                                { kind: 'separator' },
+                                {
+                                  label: 'Delete section…',
+                                  danger: true,
+                                  disabled: readOnly,
+                                  onSelect: () => void deleteSectionAction(sec.id),
+                                },
                               ],
                               { ariaLabel: `${sec.label} section actions` },
                             );
@@ -774,6 +592,7 @@ export function SongReflowEditor(props: {
                               type="text"
                               value={sec.label}
                               disabled={readOnly}
+                              aria-label="Section name"
                               placeholder="Section name"
                               style={{
                                 fontWeight: 600,
@@ -787,20 +606,14 @@ export function SongReflowEditor(props: {
                               onChange={(e) => {
                                 const newLabel = e.target.value;
                                 change(
-                                  (prev) => ({
-                                    ...prev,
-                                    sections: prev.sections.map((s) =>
-                                      s.id === sec.id
-                                        ? { ...s, label: newLabel, short: newLabel.slice(0, 3).toUpperCase() }
-                                        : s,
-                                    ),
-                                  }),
-                                  `sec-label:${sec.id}`,
+                                  (prev) =>
+                                    renameSection(prev, sec.id, newLabel, sectionCode(newLabel, sec.short)),
+                                  `section-name:${sec.id}`,
                                 );
                               }}
                             />
                             <span className="muted small">
-                              {sec.slides.length} slide{sec.slides.length > 1 ? 's' : ''}
+                              {sec.slides.length} slide{sec.slides.length === 1 ? '' : 's'}
                             </span>
                           </div>
                           <div className="row" style={{ gap: 6, alignItems: 'center' }}>
@@ -815,8 +628,8 @@ export function SongReflowEditor(props: {
                                     className={`small ${isOpen ? 'on' : badge ? '' : 'ghost'}`}
                                     title={
                                       badge
-                                        ? `Section lighting (on entering ${sec.label}): ${badge.title}`
-                                        : `Set lighting / MIDI on entering ${sec.label}`
+                                        ? `Lighting when ${sec.label} starts: ${badge.title}`
+                                        : `Choose lighting for when ${sec.label} starts`
                                     }
                                     style={{
                                       borderLeft: badge?.color ? `3px solid ${badge.color}` : undefined,
@@ -824,7 +637,7 @@ export function SongReflowEditor(props: {
                                     onClick={() => setOpenMidiKey(isOpen ? null : key)}
                                   >
                                     <Icon name="lights" size={13} />
-                                    <span>{badge ? badge.label : 'Lights'}</span>
+                                    <span>{badge ? badge.label : 'Lighting'}</span>
                                   </button>
                                 );
                               })()}
@@ -832,22 +645,21 @@ export function SongReflowEditor(props: {
                               type="button"
                               className="small"
                               disabled={readOnly}
-                              onClick={() => addSlideToSection(sec.id)}
+                              onClick={() => addAndFocus(() => addSlideAction(sec.id))}
                             >
                               <Icon name="plus" size={13} />
-                              Add Slide
+                              Add slide
                             </button>
-                            {p.sections.length > 1 && !readOnly && (
-                              <button
-                                type="button"
-                                className="small ghost danger icon-btn"
-                                title="Delete section"
-                                aria-label={`Delete ${sec.label}`}
-                                onClick={() => removeSection(sec.id)}
-                              >
-                                <Icon name="close" size={13} />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              className="small ghost danger icon-btn"
+                              disabled={readOnly}
+                              title="Delete section"
+                              aria-label={`Delete ${sec.label}`}
+                              onClick={() => void deleteSectionAction(sec.id)}
+                            >
+                              <Icon name="close" size={13} />
+                            </button>
                           </div>
                         </div>
 
@@ -860,7 +672,7 @@ export function SongReflowEditor(props: {
                               className="row"
                               style={{ justifyContent: 'space-between', alignItems: 'center' }}
                             >
-                              <b>Lighting / MIDI when entering “{sec.label}”</b>
+                              <b>Lighting when “{sec.label}” starts</b>
                               <button
                                 type="button"
                                 className="small ghost"
@@ -872,25 +684,26 @@ export function SongReflowEditor(props: {
                             <MidiTriggerPicker
                               value={sec.midi}
                               disabled={readOnly}
-                              compact
                               onChange={(midi) => setSectionMidi(sec.id, midi)}
-                              hint="Saved on this song — applies to all services (fires on every repeat in the arrangement)."
+                              hint="Saved with the song, for every service. It fires each time the section comes round."
                             />
                           </div>
                         )}
 
                         {/* Slide Text Blocks */}
                         <div className="col" style={{ gap: 10 }}>
-                          {sec.slides.map((slide, sIdx) => {
+                          {sec.slides.map((slide) => {
+                            const number = numbers.get(slide.id)!;
                             const isSelected =
-                              !previewingTitle && slide.id === (selectedSlideId ?? ed.slideId);
+                              !previewingTitle && slide.id === (selectedSlideId ?? openSlideId);
                             const text = scriptText(slide);
                             const nonEmptyLines = scriptLines(text).length;
                             const overflowsStream = nonEmptyLines > 2;
+                            const overrides = (slide.overrides?.length ?? 0) > 0;
                             const hasCustom =
+                              overrides ||
                               slide.objects.length > 1 ||
-                              slide.objects.some((o) => o.type !== 'text') ||
-                              (slide.overrides?.length ?? 0) > 0;
+                              slide.objects.some((o) => o.type !== 'text');
                             const slideTrigger = slideMidiTrigger(slide);
                             const slideMidiBadge = midiTriggerBadge(slideTrigger, midiPresets);
                             const slideMidiKey = `sl:${slide.id}`;
@@ -905,36 +718,34 @@ export function SongReflowEditor(props: {
                                   selectSlide(slide.id);
                                 }}
                                 onContextMenu={(e) => {
-                                  if (!showMidi || readOnly) return;
                                   setPreviewingTitle(false);
                                   selectSlide(slide.id);
+                                  const lighting: ContextMenuEntry[] = [
+                                    { kind: 'separator' },
+                                    {
+                                      label: 'Lighting…',
+                                      disabled: readOnly,
+                                      onSelect: () => setOpenMidiKey(slideMidiKey),
+                                    },
+                                    {
+                                      label: 'Remove lighting',
+                                      disabled: readOnly || !slideTrigger,
+                                      onSelect: () => {
+                                        setSlideMidi(slide.id, undefined);
+                                        if (slideMidiOpen) setOpenMidiKey(null);
+                                      },
+                                    },
+                                  ];
                                   openContextMenu(
                                     e,
                                     [
-                                      {
-                                        label: slideMidiBadge
-                                          ? 'Edit slide lighting / MIDI…'
-                                          : 'Add slide lighting / MIDI…',
-                                        onSelect: () => setOpenMidiKey(slideMidiKey),
-                                      },
-                                      ...(slideTrigger
-                                        ? [
-                                            {
-                                              label: 'Remove slide lighting / MIDI',
-                                              danger: true,
-                                              onSelect: () => {
-                                                setSlideMidi(slide.id, undefined);
-                                                if (slideMidiOpen) setOpenMidiKey(null);
-                                              },
-                                            },
-                                          ]
-                                        : []),
+                                      ...slideMenu(p, slide, readOnly, songTools),
+                                      ...(showMidi ? lighting : []),
                                     ],
-                                    { ariaLabel: `Slide ${sIdx + 1} actions` },
+                                    { ariaLabel: `Slide ${number} actions` },
                                   );
                                 }}
                               >
-                                <div className="reflow-gutter" style={{ background: tone.bg }} />
                                 <div className="reflow-slide-body">
                                   <div
                                     className="row wrap"
@@ -942,26 +753,22 @@ export function SongReflowEditor(props: {
                                   >
                                     <div className="row" style={{ gap: 8, alignItems: 'center' }}>
                                       <span className="muted small" style={{ fontWeight: 600 }}>
-                                        Slide {sIdx + 1}
+                                        Slide {number}
                                       </span>
-                                      {overflowsStream ? (
+                                      {overflowsStream && (
                                         <span
                                           className="tag amber row"
                                           style={{ gap: 4 }}
-                                          title="Livestream lower-third straps fit 2 lines cleanly"
+                                          title="The Bottom-third stream has room for 2 lines"
                                         >
                                           <Icon name="warning" size={12} />
-                                          {nonEmptyLines} lines · Clips 2-line Stream
+                                          {nonEmptyLines} lines: too long for the livestream (2 lines)
                                         </span>
-                                      ) : nonEmptyLines > 0 ? (
-                                        <span className="muted small row" style={{ gap: 4 }}>
-                                          <Icon name="check" size={12} />
-                                          {nonEmptyLines} line{nonEmptyLines === 1 ? '' : 's'}
-                                        </span>
-                                      ) : (
+                                      )}
+                                      {nonEmptyLines === 0 && (
                                         <span
                                           className="tag small"
-                                          title="Shows only the song's background on audience screens (useful for intros, instrumentals, and transitions)"
+                                          title="The Audience screen shows the song's background without words"
                                         >
                                           Blank (background only)
                                         </span>
@@ -970,7 +777,7 @@ export function SongReflowEditor(props: {
                                         <button
                                           type="button"
                                           className={`small ${slideMidiOpen ? 'on' : ''}`}
-                                          title={`Slide MIDI: ${slideMidiBadge.title}`}
+                                          title={`Lighting on this slide: ${slideMidiBadge.title}`}
                                           style={{
                                             borderLeft: slideMidiBadge.color
                                               ? `3px solid ${slideMidiBadge.color}`
@@ -981,53 +788,56 @@ export function SongReflowEditor(props: {
                                             setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
                                           }}
                                         >
-                                          <Icon name="zap" size={12} />
+                                          <Icon name="lights" size={12} />
                                           {slideMidiBadge.label}
                                         </button>
                                       )}
                                     </div>
 
                                     <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                                      {showMidi && !slideMidiBadge && isSelected && !readOnly && (
+                                      {showMidi && !slideMidiBadge && isSelected && (
                                         <button
                                           type="button"
+                                          disabled={readOnly}
                                           className={`small ghost ${slideMidiOpen ? 'on' : ''}`}
-                                          title="Add a lighting / MIDI cue on this specific slide"
+                                          title="Choose lighting for this slide"
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
                                           }}
                                         >
-                                          <Icon name="zap" size={12} />
+                                          <Icon name="lights" size={12} />
                                           Lighting
                                         </button>
                                       )}
-                                      {overflowsStream && !readOnly && (
+                                      {overflowsStream && (
                                         <button
                                           type="button"
                                           className="small"
+                                          disabled={readOnly}
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             splitInto(slide.id, twoLinePieces);
                                           }}
-                                          title="Automatically split into 2-line slides for livestream lower thirds"
+                                          title="Make a slide of every 2 lines, as the Bottom-third stream shows them"
                                         >
-                                          Auto-Split (2 lines)
+                                          Auto-split (2 lines)
                                         </button>
                                       )}
-                                      {!readOnly && text.trim().length > 0 && (
+                                      {text.trim().length > 0 && (
                                         <button
                                           type="button"
                                           className="small ghost"
+                                          disabled={readOnly}
                                           onMouseDown={(e) => e.preventDefault()}
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             splitAtCursor(slide.id);
                                           }}
-                                          title="Split slide at cursor position (Alt+Enter / Opt+Enter)"
+                                          title={`Split the slide where the cursor is (${SPLIT_KEY})`}
                                         >
                                           <Icon name="scissors" size={13} />
-                                          Split at Cursor
+                                          Split at cursor
                                         </button>
                                       )}
                                       {hasCustom && (
@@ -1035,40 +845,40 @@ export function SongReflowEditor(props: {
                                           className="tag"
                                           style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#eab308' }}
                                         >
-                                          Custom Layout
+                                          Custom layout
                                         </span>
                                       )}
-                                      {hasCustom && !readOnly && (
+                                      {overrides && (
                                         <button
                                           type="button"
                                           className="small ghost"
+                                          disabled={readOnly}
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             change((prev) =>
                                               updateSlide(prev, slide.id, (sl) =>
-                                                resetSlideToTheme(sl, themeOf(prev, themes)),
+                                                resetSlideToTheme(sl, themeNow(prev)),
                                               ),
                                             );
                                           }}
-                                          title="Reset positions and formatting back to theme defaults"
+                                          title="Give the words the theme's place and look again"
                                         >
-                                          Reset to Theme
+                                          Reset to theme
                                         </button>
                                       )}
-                                      {sec.slides.length > 1 && !readOnly && (
-                                        <button
-                                          type="button"
-                                          className="small ghost danger icon-btn"
-                                          title="Remove slide"
-                                          aria-label={`Remove slide ${sIdx + 1}`}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            removeSlide(sec.id, slide.id);
-                                          }}
-                                        >
-                                          <Icon name="close" size={13} />
-                                        </button>
-                                      )}
+                                      <button
+                                        type="button"
+                                        className="small ghost danger icon-btn"
+                                        disabled={readOnly}
+                                        title="Delete slide"
+                                        aria-label={`Delete slide ${number}`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          deleteSlideAction(slide.id);
+                                        }}
+                                      >
+                                        <Icon name="close" size={13} />
+                                      </button>
                                     </div>
                                   </div>
 
@@ -1082,7 +892,7 @@ export function SongReflowEditor(props: {
                                         className="row"
                                         style={{ justifyContent: 'space-between', alignItems: 'center' }}
                                       >
-                                        <b>Lighting / MIDI on Slide {sIdx + 1}</b>
+                                        <b>Lighting on slide {number}</b>
                                         <button
                                           type="button"
                                           className="small ghost"
@@ -1094,9 +904,8 @@ export function SongReflowEditor(props: {
                                       <MidiTriggerPicker
                                         value={slideTrigger}
                                         disabled={readOnly}
-                                        compact
                                         onChange={(midi) => setSlideMidi(slide.id, midi)}
-                                        hint="Fires when landing on this specific slide."
+                                        hint="Fires when this slide is shown."
                                       />
                                     </div>
                                   )}
@@ -1108,12 +917,19 @@ export function SongReflowEditor(props: {
                                     rows={Math.max(2, text.split('\n').length)}
                                     value={text}
                                     disabled={readOnly}
-                                    placeholder="Enter lyrics (leave empty for a Blank background-only slide, or Opt+Enter / --- to split)…"
+                                    placeholder={`Type the words; ${SPLIT_KEY} or --- starts the next slide. Left empty, the slide shows the background only.`}
                                     onFocus={() => {
                                       setPreviewingTitle(false);
                                       selectSlide(slide.id);
                                     }}
                                     onKeyDown={(e) => {
+                                      // The editor's undo, not the field's own: it knows the splits too.
+                                      const step = historyKey(e.nativeEvent);
+                                      if (step) {
+                                        e.preventDefault();
+                                        if (!readOnly) (step === 'undo' ? undo : redo)();
+                                        return;
+                                      }
                                       if (!composing(e) && e.altKey && e.key === 'Enter') {
                                         e.preventDefault();
                                         splitAtCursor(slide.id);
@@ -1124,51 +940,15 @@ export function SongReflowEditor(props: {
                                     }
                                   />
 
-                                  {/* Inline Chords / Musician Notes */}
-                                  <div className="col" style={{ gap: 6 }}>
-                                    <div
-                                      className="row wrap"
-                                      style={{
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                        gap: 6,
-                                      }}
-                                    >
-                                      <span className="muted small row" style={{ gap: 5 }}>
-                                        <Icon name="music" size={13} />
-                                        <span>Band Chords &amp; Stage Cues</span>
-                                      </span>
-                                      {!readOnly && (
-                                        <div className="row" style={{ gap: 4 }}>
-                                          {(['[BUILD]', '[SOFT / PADS]', '[HOLD]'] as const).map((cue) => (
-                                            <button
-                                              key={cue}
-                                              type="button"
-                                              className="small ghost"
-                                              onClick={() => {
-                                                const cur = slide.notes?.trim() ?? '';
-                                                updateSlideNotes(slide.id, cur ? `${cur} ${cue}` : cue);
-                                              }}
-                                            >
-                                              + {cue}
-                                            </button>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                    <textarea
-                                      className="reflow-chord-input"
-                                      rows={Math.max(1, Math.min(4, (slide.notes ?? '').split('\n').length))}
-                                      value={slide.notes ?? ''}
-                                      disabled={readOnly}
-                                      placeholder="e.g. Key: G · Capo 2 | G - C - Em - D (shown in amber on Stage Display)"
-                                      onFocus={() => {
-                                        setPreviewingTitle(false);
-                                        selectSlide(slide.id);
-                                      }}
-                                      onChange={(e) => updateSlideNotes(slide.id, e.target.value)}
-                                    />
-                                  </div>
+                                  <ScriptNotes
+                                    slide={slide}
+                                    number={number}
+                                    readOnly={readOnly}
+                                    onFocus={() => {
+                                      setPreviewingTitle(false);
+                                      selectSlide(slide.id);
+                                    }}
+                                  />
                                 </div>
                               </div>
                             );
@@ -1178,34 +958,20 @@ export function SongReflowEditor(props: {
                     );
                   })}
 
-                  {/* Quick Add Section Bar */}
                   <div className="row wrap" style={{ gap: 8, alignItems: 'center', padding: '14px 18px' }}>
                     <span className="muted small">Add section:</span>
-                    {['Verse', 'Chorus', 'Bridge', 'Tag', 'Outro', 'Instrumental', 'Blank'].map((kind) => {
-                      const count = p.sections.filter((s) => s.label.startsWith(kind)).length;
-                      const nextLabel =
-                        count > 0 && kind !== 'Chorus' && kind !== 'Tag' && kind !== 'Blank'
-                          ? `${kind} ${count + 1}`
-                          : kind;
-                      return (
-                        <button
-                          key={kind}
-                          type="button"
-                          className="small"
-                          disabled={readOnly}
-                          onClick={() => {
-                            if (kind === 'Blank' && count > 0) {
-                              insertBlankStep('end');
-                            } else {
-                              addSection(nextLabel);
-                            }
-                          }}
-                        >
-                          <Icon name="plus" size={12} />
-                          {nextLabel}
-                        </button>
-                      );
-                    })}
+                    {SECTION_PRESETS.song.map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        className="small"
+                        disabled={readOnly}
+                        onClick={() => addAndFocus(() => addSectionAction(kind))}
+                      >
+                        <Icon name="plus" size={12} />
+                        {kind === 'Blank' ? kind : freeLabel(kind, p)}
+                      </button>
+                    ))}
                   </div>
                 </div>
               ),
@@ -1218,15 +984,14 @@ export function SongReflowEditor(props: {
               content: (
                 <div className="studio-sidebar">
                   <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
-                    <strong style={{ fontSize: 13.5 }}>Screen Previews</strong>
+                    <strong style={{ fontSize: 13.5 }}>Screen previews</strong>
                     <button
                       type="button"
                       className="small ghost"
                       onClick={onSwitchToCanvas}
-                      title="Open full visual slide editor"
+                      title="Open this slide on the Slide Canvas"
                     >
-                      <span>Canvas &amp; Settings</span>
-                      <Icon name="chevronRight" size={13} />
+                      Edit on canvas
                     </button>
                   </div>
                   <div className="pl-pane-scroll col" style={{ padding: 14, gap: 12 }}>
@@ -1242,34 +1007,90 @@ export function SongReflowEditor(props: {
   );
 }
 
+/** A slide's speaker notes in the script: chords and cues for the band, with the same keys as every notes field. */
+function ScriptNotes({
+  slide,
+  number,
+  readOnly,
+  onFocus,
+}: {
+  slide: Slide;
+  number: number;
+  readOnly: boolean;
+  onFocus: () => void;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const notes = slide.notes ?? '';
+  const commit = (next: string, discrete?: boolean) => {
+    if (!readOnly) setSlideNotes(slide.id, next, discrete);
+  };
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+        <span className="muted small row" style={{ gap: 5 }}>
+          <Icon name="notes" size={13} />
+          Speaker notes
+        </span>
+        <div className="row wrap reflow-note-tools" style={{ gap: 4 }}>
+          {BAND_CUES.map((cue) => (
+            <button
+              key={cue}
+              type="button"
+              className="small ghost"
+              disabled={readOnly}
+              title={`Add ${cue} to the notes`}
+              onClick={() => commit(notes.trim() ? `${notes.trim()} ${cue}` : cue, true)}
+            >
+              {cue}
+            </button>
+          ))}
+          <NoteFormatButtons field={field} slideId={slide.id} notes={notes} disabled={readOnly} />
+        </div>
+      </div>
+      <textarea
+        ref={field}
+        aria-label={`Slide ${number} speaker notes`}
+        className="reflow-chord-input"
+        rows={Math.max(1, Math.min(4, notes.split('\n').length))}
+        value={notes}
+        disabled={readOnly}
+        placeholder={
+          readOnly
+            ? 'No notes on this slide'
+            : 'Chords or cues for the Stage screen (Key: G · Capo 2 | G - C - Em - D)'
+        }
+        onFocus={onFocus}
+        onKeyDown={(e) => handleSpeakerNoteKeyDown(e, { el: field.current, notes, readOnly, commit })}
+        onChange={(e) => commit(e.target.value)}
+      />
+    </div>
+  );
+}
+
 /**
  * B4 Re-flow lyrics (design/27 §11 item 16): every section joined and cut again every n lines, written to
  * `linesPerSlide`. A section whose later slides carry their own settings is left as it is, and the toast says how
  * many. One undo step. Shown only while the editor's `songTools` (default `SONG_TOOLS_ON`) is on.
  */
-function ReflowLines({ p }: { p: Presentation }) {
+function ReflowLines({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
   const options = Array.from({ length: REFLOW_MAX - REFLOW_MIN + 1 }, (_, i) => REFLOW_MIN + i);
+  const now = p.linesPerSlide;
   return (
     <label className="row small" style={{ alignItems: 'center', gap: 6 }} data-song-tools="reflow">
-      <span className="muted">Re-flow:</span>
+      <span className="muted">Lines per slide:</span>
       <select
         value=""
+        disabled={readOnly}
         onChange={(e) => {
           const n = Number(e.target.value);
-          if (!n) return;
-          const skipped = reflowAction(n);
-          if (skipped)
-            toast(
-              `${skipped} section${skipped === 1 ? '' : 's'} kept as ${skipped === 1 ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look, or a service hides one.`,
-              'warn',
-            );
+          if (n) reflowNow(n);
         }}
-        title="Cut every section again every n lines"
+        title="Cut the whole song again to this many lines on a slide"
       >
-        <option value="">{p.linesPerSlide ? `${p.linesPerSlide} lines` : 'lines per slide'}</option>
+        <option value="">{now ? `${now}` : 'Choose'}</option>
         {options.map((n) => (
           <option key={n} value={n}>
-            {n} line{n === 1 ? '' : 's'} per slide
+            Re-flow to {n} line{n === 1 ? '' : 's'}
           </option>
         ))}
       </select>

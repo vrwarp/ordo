@@ -185,7 +185,7 @@ describe('the hidden backing text field gives the keys back when inline editing 
     expect(keyPlace({ tagName: 'BODY' } as unknown as EventTarget, page())).toBe('canvas');
   });
 
-  it('leaves a visible text field (the Tune drawer’s, the floating bar’s font) and the page alone', () => {
+  it('leaves a visible text field (the side panel’s, the floating bar’s font) and the page alone', () => {
     const visible = field({ id: 'ordo-text-editor' });
     expect(releaseBackingField({ activeElement: visible.e })).toBe(false);
     expect(visible.blurred()).toBe(0);
