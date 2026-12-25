@@ -66,8 +66,8 @@ export function MotionPreview(props: {
   const says = SAYS[state];
   return (
     <div className="mixer-preview" ref={host} data-state={state}>
-      {props.words.length > 0 && (
-        <div className="mixer-words" aria-hidden="true">
+      {props.words.length > 0 && spec.words !== 'none' && (
+        <div className={`mixer-words ${spec.words ?? ''}`} aria-hidden="true">
           {props.words.map((line) => (
             <span key={line}>{line}</span>
           ))}

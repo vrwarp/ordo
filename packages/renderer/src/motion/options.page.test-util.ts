@@ -9,6 +9,7 @@ import {
   presetSpec,
 } from './index.ts';
 import { PALETTE } from './palettes.ts';
+import { MOTION_RECIPE } from './size.ts';
 
 /**
  * The page side of `options.browser.test.ts` and `golden/generated-thumbs.ts` for the options of the mixer: a small
@@ -23,7 +24,7 @@ export const optionKeys = (layer: MotionLayer) =>
 
 const SEED = 11;
 const BASE: GeneratedSpec = {
-  v: 1,
+  v: MOTION_RECIPE,
   field: 'haze',
   light: 'behind',
   colors: PALETTE.lapis,

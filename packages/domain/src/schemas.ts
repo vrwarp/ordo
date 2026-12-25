@@ -1474,7 +1474,8 @@ const MotionColor = z.string().regex(/^#[0-9a-f]{6}$/i);
  * recipe's first moment, drawn by the operator's browser. A reader that does not know this field, a screen that
  * cannot draw the recipe and a venue that wants no movement all show that still.
  *
- * `v` 1 is the only version; a screen plays no other. An option left out is not in the picture.
+ * `v` is the way it is drawn: 1 as in 0.18.0, 2 with real light. A stored background keeps its own, since its still was
+ * drawn that way; a screen that does not know the number shows the still. An option left out is not in the picture.
  */
 export const GeneratedSpec = z.object({
   v: z.number().int().min(1).max(1000),
@@ -1507,6 +1508,8 @@ export const GeneratedSpec = z.object({
   y: z.number().min(-1).max(1).optional(),
   height: z.number().min(0).max(2).optional(),
   seed: z.number().int().min(0).max(1_000_000),
+  /** Where the words stand, so that no light dazzles there (from `v` 2): 'top', 'bottom', 'none'; else the middle. */
+  words: MotionOption.optional(),
 });
 export type GeneratedSpec = z.infer<typeof GeneratedSpec>;
 

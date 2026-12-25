@@ -262,7 +262,7 @@ export const SYMBOL_STYLES: Record<string, SymbolStyle> = {
   lost: {
     blend: 'mul',
     glsl: `
-  float ne = exp(-length(uSun.xy-p)*4.2),
+  float ne = exp(-length(uSun.xy-p)*4.2)*(uLook == 2 ? .4 : 1.),
     fo = vn(p*2.3+uSym.xy*5., P5, 5).x,
     so = .0045+.012*sm(.30, .80, fo);
   vec2 wq = q+(vn(p*15., 0., 3).xy-.5)*.007;

@@ -15,8 +15,11 @@ import {
   type OptionLayer,
   suggestedName,
   surprise,
+  upToDate,
+  WORD_PLACES,
   withBlend,
   withOption,
+  withWords,
 } from '../src/lib/mixer.ts';
 
 /* The mixer's rules (lib/mixer.ts): whatever is clicked, the recipe is one the hub keeps and the engine draws. */
@@ -46,6 +49,23 @@ function numbers(seed: number): () => number {
 const optionLayers = MIX_LAYERS.map((l) => l.id).filter(
   (l): l is OptionLayer => l !== 'colors' && l !== 'place',
 );
+
+describe('the light and the words', () => {
+  it('shows an older background in the new light, and leaves its own recipe as it was', () => {
+    const old = { ...hill, v: 1 };
+    expect(upToDate(old)).toEqual({ ...hill, v: 2 });
+    expect(old.v).toBe(1);
+    expect(upToDate(hill)).toBe(hill);
+    for (const v of [1, 2]) expect(motionScene({ ...hill, v })).toBeDefined();
+    expect(motionScene({ ...hill, v: 3 })).toBeUndefined();
+  });
+
+  it('keeps where the words stand, and does not write down the middle', () => {
+    for (const [place] of WORD_PLACES) good(withWords(NEW_MIX, place), place);
+    expect(withWords(withWords(NEW_MIX, 'top'), 'middle')).toEqual(NEW_MIX);
+    expect(motionScene({ ...NEW_MIX, words: 'later' })).toBeUndefined();
+  });
+});
 
 describe('choosing an option', () => {
   it('gives a good recipe for every option, on a new mix and on the plain', () => {
