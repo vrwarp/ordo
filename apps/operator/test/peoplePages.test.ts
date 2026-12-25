@@ -26,9 +26,9 @@ const { useSession } = await import('../src/state/session.ts');
 const { InviteDialog } = await import('../src/views/people/InviteDialog.tsx');
 const { PeopleHome } = await import('../src/views/people/PeopleHome.tsx');
 const { PeopleLists, PeoplePage } = await import('../src/views/people/PeoplePage.tsx');
-const { PersonDialog } = await import('../src/views/people/PersonDialog.tsx');
+const { PersonDialog, personPatch } = await import('../src/views/people/PersonDialog.tsx');
 const { RemoveDialog } = await import('../src/views/people/RemoveDialog.tsx');
-const { leavingWords, TeamLists } = await import('../src/views/people/TeamsPage.tsx');
+const { leavingWords, TeamLists, teamPatch } = await import('../src/views/people/TeamsPage.tsx');
 const { mayRunNow, mayStop } = await import('../src/views/people/data.ts');
 const { handedWords, receivers, ToMyself } = await import('../src/views/people/handOver.tsx');
 const { QrCode } = await import('../src/views/people/parts.tsx');
@@ -374,6 +374,31 @@ describe('the Teams page', () => {
     expect(html(createElement(TeamLists, { teams: [], people: [RUTH], onOpen: nothing }))).toBe(
       '<span class="muted">No teams yet.</span>',
     );
+  });
+  it('Save sends who was ticked and unticked, never the whole list, and nobody who is gone', () => {
+    const people = [person(), person({ id: 'tom' }), person({ id: 'nina' })];
+    expect(teamPatch(YOUTH, ' Youth ', ['ann'], people)).toEqual({});
+    // Nina came in while the window was open: it does not know, and says nothing about her.
+    expect(teamPatch(YOUTH, 'Youth', ['ann', 'tom'], people)).toEqual({ add: ['tom'] });
+    expect(teamPatch(YOUTH, 'Youth 2', ['tom'], people)).toEqual({
+      name: 'Youth 2',
+      add: ['tom'],
+      remove: ['ann'],
+    });
+    // Ann and Bo were removed from People meanwhile: the hub would refuse them again and again.
+    expect(teamPatch(YOUTH, 'Youth', ['tom', 'bo'], [people[1]!])).toEqual({ add: ['tom'] });
+    expect(teamPatch(undefined, 'Choir', ['tom'], people)).toEqual({ name: 'Choir', add: ['tom'] });
+  });
+  it('a person’s window sends the teams they join and leave', () => {
+    const ann = person({ teams: ['youth', 'choir'] });
+    const teams = [YOUTH, { id: 'choir', name: 'Choir' }, { id: 'band', name: 'Band' }];
+    const now = (t: string[]) => personPatch(ann, { name: 'Ann', access: ann, teams: t }, teams);
+    expect(now(['choir', 'youth'])).toEqual({});
+    expect(now(['choir', 'band'])).toEqual({ joins: ['band'], leaves: ['youth'] });
+    expect(now(['youth', 'choir', 'gone'])).toEqual({});
+    expect(
+      personPatch(ann, { name: 'Anna ', access: { ...ann, booth: 'run' }, teams: ann.teams }, teams),
+    ).toEqual({ name: 'Anna', booth: 'run' });
   });
   it('says what whoever leaves loses', () => {
     expect(leavingWords(['Ann'], 'Youth')).toMatch(/^Ann can no longer open what is shared with Youth/);

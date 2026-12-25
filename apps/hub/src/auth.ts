@@ -703,6 +703,16 @@ export class Auth {
     this.db.prepare(`DELETE FROM booth_sessions WHERE session_id = ?`).run(id);
   }
 
+  /** Closes open sockets (ws.ts). People sign out in the process that has them, the live one when there are two. */
+  private onSignedOut?: (sessionIds: string[]) => void;
+  whenSignedOut(fn: (sessionIds: string[]) => void): void {
+    this.onSignedOut = fn;
+  }
+  /** Someone signed out with these cookies' tokens: what else is open with them, in another tab, closes now. */
+  signedOut(tokens: (string | undefined)[]): void {
+    this.onSignedOut?.(tokens.flatMap((t) => (t ? [sha256(t)] : [])));
+  }
+
   // ---- remembered devices ----
   createDevice(ua: string, now = Date.now()): string {
     const token = randomBytes(32).toString('base64url');

@@ -88,7 +88,10 @@ export type PersonRow = PersonAccess & {
   /** Named in ORDO_ADMIN_EMAILS: an admin again at the next sign-in, whatever is set here. */
   pinnedAdmin?: true;
 };
-/** PUT /people/:id: every field optional, only what is sent changes. */
+/**
+ * PUT /people/:id: every field optional, only what is sent changes. Teams by which they join and which they leave
+ * (`TeamPatch`).
+ */
 export const PersonPatch = z
   .object({
     name: Name.optional(),
@@ -96,7 +99,8 @@ export const PersonPatch = z
     booth: BoothLevel.optional(),
     admin: z.boolean().optional(),
     state: z.enum(['active', 'suspended']).optional(),
-    teams: z.array(Id).max(200).optional(),
+    joins: z.array(Id).max(200).optional(),
+    leaves: z.array(Id).max(200).optional(),
   })
   .strict();
 export type PersonPatch = z.infer<typeof PersonPatch>;
@@ -216,7 +220,18 @@ export type SessionRow = {
 export type TeamRow = { id: string; name: string; members?: { id: string; name: string }[] };
 export const TeamReq = z.object({ name: Name, members: z.array(Id).max(1000).optional() }).strict();
 export type TeamReq = z.infer<typeof TeamReq>;
-export const TeamPatch = TeamReq.partial().strict();
+/**
+ * PUT /teams/:id: who joins and who leaves, never the whole list: the window that sends it was filled a while ago, and
+ * whoever came into the team meanwhile stays in it. Someone who is in it already, or not in it, is no error; named in both,
+ * they are in it.
+ */
+export const TeamPatch = z
+  .object({
+    name: Name.optional(),
+    add: z.array(Id).max(1000).optional(),
+    remove: z.array(Id).max(1000).optional(),
+  })
+  .strict();
 export type TeamPatch = z.infer<typeof TeamPatch>;
 
 /** GET /booth-computers */

@@ -539,8 +539,11 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   route('PUT', `${R.teams}/:id`, 'admin', 'full', 'none', async (req): Promise<TeamRow> => {
     accountsOn();
     const b = validate(TeamPatch, req.body);
-    const { team, reload } = change(req, 'team', teamWords, () =>
-      noted(people.changeTeam(params(req).id!, b)),
+    const { team, reload } = change(
+      req,
+      'team',
+      (t) => (t.changed ? teamWords(t) : ''),
+      () => noted(people.changeTeam(params(req).id!, b)),
     );
     teamChanged(reload);
     return team;

@@ -123,7 +123,8 @@ for (const mode of ['one process', 'two processes'] as const)
       });
       expect(await code(await put(ruth, 'nobody', { booth: 'run' }))).toEqual([404, 'not_found']);
       expect(await code(await put(ruth, maria.id, { booth: 'all' }))).toEqual([400, 'invalid']);
-      expect(await code(await put(ruth, maria.id, { teams: ['nope'] }))).toEqual([400, 'unknown_team']);
+      for (const how of ['joins', 'leaves'])
+        expect(await code(await put(ruth, maria.id, { [how]: ['nope'] }))).toEqual([400, 'unknown_team']);
     });
 
     it('nothing changed: nobody is disturbed and nothing is logged', async () => {
@@ -355,7 +356,10 @@ for (const mode of ['one process', 'two processes'] as const)
         'team_exists',
       ]);
       const change = (json: unknown) => ruth.fetch(`/teams/${team.id}`, { method: 'PUT', json });
-      expect(await code(await change({ members: [ben.id, 'nobody'] }))).toEqual([400, 'unknown_person']);
+      expect(await code(await change({ add: [maria.id, 'nobody'] }))).toEqual([400, 'unknown_person']);
+      expect(await code(await change({ remove: [ben.id, 'nobody'] }))).toEqual([400, 'unknown_person']);
+      // never a whole list: it would undo what somebody else changed meanwhile
+      expect(await code(await change({ members: [maria.id] }))).toEqual([400, 'invalid']);
       expect((await seen(ruth))!.members).toHaveLength(1);
       expect((await change({ name: 'YOUTH' })).status).toBe(200);
 
@@ -370,13 +374,50 @@ for (const mode of ['one process', 'two processes'] as const)
         ).status,
       ).toBe(200);
       expect((await maria.fetch(`/presentations/${d.id}`)).status).toBe(404);
-      expect((await change({ members: [ben.id, maria.id] })).status).toBe(200);
+      expect((await change({ add: [maria.id] })).status).toBe(200);
       expect((await maria.fetch(`/presentations/${d.id}`)).status).toBe(200);
       expect((await ruth.fetch(`/teams/${team.id}`, { method: 'DELETE' })).status).toBe(204);
       expect((await maria.fetch(`/presentations/${d.id}`)).status).toBe(404);
       expect((await ben.fetch(`/presentations/${d.id}`)).status).toBe(200);
       expect(await seen(ruth)).toBeUndefined();
       expect(await lastLog()).toMatchObject({ what: 'team_removed', about: 'YOUTH' });
+    });
+
+    it('a team is changed by who joins and who leaves: whoever came in meanwhile stays', async () => {
+      const [ben, tom, nina] = ['Ben J', 'Tom J', 'Nina J'].map((name) => addPerson(h, { name }));
+      const made = await ruth.json<TeamRow>('/teams', {
+        method: 'POST',
+        json: { name: 'Joining', members: [ben!.id] },
+      });
+      const change = (json: unknown) =>
+        ruth.json<TeamRow>(`/teams/${made.id}`, { method: 'PUT', json: json as object });
+      const names = (t: TeamRow) => t.members!.map((m) => m.name);
+      const rows = async () =>
+        (await ruth.json<AccessLogRow[]>('/access-log?limit=50')).filter((r) =>
+          r.about?.startsWith('Joining'),
+        );
+
+      // Ruth's window shows Ben. Nina comes in by her invitation, and only then Ruth's change arrives.
+      expect((await put(ruth, nina!.id, { joins: [made.id] })).status).toBe(200);
+      const open = await Promise.all([ben!, tom!, nina!].map(socket));
+      for (const ws of open) await ws.next(byType('welcome'));
+      const [bens, toms, ninas] = open;
+      expect(names(await change({ add: [tom!.id] }))).toEqual(['Ben J', 'Nina J', 'Tom J']);
+      // who has to read again: only the one who joined
+      expect(await toms!.next(byType('bye'))).toMatchObject({ reason: 'access' });
+      expect(await lastLog()).toMatchObject({ who: 'Ruth', what: 'team', about: 'Joining: 3 people' });
+
+      // Already so, or never so, is no error; it disturbs nobody and is no change to write down.
+      const before = await rows();
+      expect(names(await change({ add: [tom!.id, tom!.id], remove: [ruth.id] }))).toHaveLength(3);
+      expect(await rows()).toEqual(before);
+      expect(names(await change({ remove: [ben!.id] }))).toEqual(['Nina J', 'Tom J']);
+      expect(await bens!.next(byType('bye'))).toMatchObject({ reason: 'access' });
+      // Named in both lists they are in it, in it before or not.
+      for (let i = 0; i < 2; i++)
+        expect(names(await change({ add: [ben!.id], remove: [ben!.id] }))).toHaveLength(3);
+      expect(ninas!.messages.some((m) => m.t === 'bye')).toBe(false);
+      for (const ws of open) ws.close();
     });
 
     for (const end of ['the team is deleted', 'the person is removed'] as const)
@@ -437,9 +478,22 @@ for (const mode of ['one process', 'two processes'] as const)
       const a = await ruth.json<TeamRow>('/teams', { method: 'POST', json: { name: 'A' } });
       const b = await ruth.json<TeamRow>('/teams', { method: 'POST', json: { name: 'B' } });
       const maria = addPerson(h, { name: 'Maria U' });
-      await put(ruth, maria.id, { teams: [a.id, a.id, b.id] });
+      await put(ruth, maria.id, { joins: [a.id, a.id] });
+      // B from another window, which does not show A
+      await put(ruth, maria.id, { joins: [b.id] });
       expect((await row(maria.id))!.teams.sort()).toEqual([a.id, b.id].sort());
-      await put(ruth, maria.id, { teams: [b.id] });
+      expect(await lastLog()).toMatchObject({ what: 'person', about: 'Maria U: teams changed' });
+      // in it already, or not in it: nobody is disturbed, nothing is written down
+      const [last, ws] = [await lastLog(), await socket(maria)];
+      await ws.next(byType('welcome'));
+      expect((await put(ruth, maria.id, { joins: [b.id] })).status).toBe(200);
+      expect(await lastLog()).toEqual(last);
+      expect(ws.messages.some((m) => m.t === 'bye')).toBe(false);
+      await put(ruth, maria.id, { leaves: [a.id] });
+      expect(await ws.next(byType('bye'))).toMatchObject({ reason: 'access' });
+      expect(await row(maria.id)).toMatchObject({ teams: [b.id] });
+      expect(await code(await put(ruth, maria.id, { teams: [a.id] }))).toEqual([400, 'invalid']);
+      expect((await put(ruth, maria.id, { leaves: [a.id] })).status).toBe(200);
       expect(await row(maria.id)).toMatchObject({ teams: [b.id] });
       await ruth.fetch(`/teams/${b.id}`, { method: 'DELETE' });
       expect(await row(maria.id)).toMatchObject({ teams: [] });

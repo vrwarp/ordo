@@ -1,12 +1,19 @@
 import { api } from '@ordo/client';
-import type { PersonAccount, PersonPatch, PersonRow, SessionRow, TeamRow } from '@ordo/protocol';
+import type {
+  PersonAccess,
+  PersonAccount,
+  PersonPatch,
+  PersonRow,
+  SessionRow,
+  TeamRow,
+} from '@ordo/protocol';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
 import { toast, whyNot } from '../../state/toasts.ts';
 import { APP_NAME } from '../auth/links.ts';
-import { change, isMe, loadPeople, mayRunNow, mayStop, patchPerson, personPath } from './data.ts';
+import { change, isMe, loadPeople, mayRunNow, mayStop, patchPerson, personPath, ticked } from './data.ts';
 import { HandOverDialog } from './handOver.tsx';
 import { InviteDialog } from './InviteDialog.tsx';
 import { AccessFields, TeamPicks } from './parts.tsx';
@@ -24,6 +31,24 @@ import {
 const PINNED =
   "Named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS). Only whoever runs the server can change that.";
 
+/** What Save sends: what was changed since the window opened, and nothing another admin changed meanwhile. */
+export function personPatch(
+  was: PersonRow,
+  now: { name: string; access: PersonAccess; teams: readonly string[] },
+  teams: readonly TeamRow[],
+): PersonPatch {
+  const { access } = now;
+  const { on, off } = ticked(was.teams, now.teams, teams);
+  return {
+    ...(now.name.trim() !== was.name ? { name: now.name.trim() } : {}),
+    ...(access.decks !== was.decks ? { decks: access.decks } : {}),
+    ...(access.booth !== was.booth ? { booth: access.booth } : {}),
+    ...(access.admin !== was.admin ? { admin: access.admin } : {}),
+    ...(on.length ? { joins: on } : {}),
+    ...(off.length ? { leaves: off } : {}),
+  };
+}
+
 /** Everything about one person: what they may open and their teams (Save), and the rest at once. */
 export function PersonDialog(props: {
   person: PersonRow;
@@ -32,7 +57,7 @@ export function PersonDialog(props: {
   onClose: () => void;
 }) {
   const { person: p, people, teams, onClose } = props;
-  /** As it was opened: Save sends what was changed here, and nothing another admin changed meanwhile. */
+  /** As it was opened (`personPatch`). */
   const [was] = useState(p);
   const [name, setName] = useState(p.name);
   const [access, setAccess] = useState({ decks: p.decks, booth: p.booth, admin: p.admin });
@@ -43,13 +68,7 @@ export function PersonDialog(props: {
   const me = isMe(p.id);
   const suspended = p.state === 'suspended';
 
-  const patch: PersonPatch = {
-    ...(name.trim() !== was.name ? { name: name.trim() } : {}),
-    ...(access.decks !== was.decks ? { decks: access.decks } : {}),
-    ...(access.booth !== was.booth ? { booth: access.booth } : {}),
-    ...(access.admin !== was.admin ? { admin: access.admin } : {}),
-    ...(mine.length !== was.teams.length || mine.some((t) => !was.teams.includes(t)) ? { teams: mine } : {}),
-  };
+  const patch = personPatch(was, { name, access, teams: mine }, teams);
   const dirty = Object.keys(patch).length > 0;
   /** Someone who may open nothing already can still get a new name or a team. */
   const nothing = opensNothing(access) && (patch.decks ?? patch.booth ?? patch.admin) !== undefined;

@@ -40,6 +40,22 @@ vi.mock('@node-rs/argon2', async (original) => {
   };
 });
 
+/** One open tab of whoever has this cookie, greeted by the hub. */
+async function tab(h: TestHub | TwoProcesses, cookie: string, app: 'booth' | 'decks' = 'booth') {
+  const role = app === 'booth' ? 'operate' : 'edit';
+  const ws = await connectWs(placeOf(h).url, { cookie, hello: { role, app } });
+  await ws.next(byType('welcome'));
+  return ws;
+}
+/** Whether its socket is still answered. */
+async function answers(ws: Awaited<ReturnType<typeof connectWs>>): Promise<boolean> {
+  ws.send({ t: 'time.ping', c: 1 });
+  return ws.next(byType('time.pong'), 500).then(
+    () => true,
+    () => false,
+  );
+}
+
 const PROXY = { trustedProxies: ['127.0.0.1/32'] };
 const OUTSIDE = '203.0.113.9';
 const LAN = '192.168.1.20';
@@ -153,6 +169,48 @@ for (const mode of ['one process', 'two processes'] as const)
       });
       expect(again).toMatchObject({ id: row.id, name: 'Front desk' });
       expect(await c.json('/booth-computers')).toHaveLength(1);
+    });
+
+    it('Lock and signing out close every socket of that session at once, and nobody else’s', async () => {
+      const { c } = await booth();
+      const phone = from(LAN);
+      await signIn(phone);
+      const maria = addPerson(h);
+      const { live, lib } = 'base' in h ? { live: h.live.live, lib: h.lib.lib } : h;
+      const audience = lib.getSetting('outputs').find((o) => o.kind !== 'stage')!;
+      const output = await connectWs(placeOf(h).url, {
+        // The output's window is one of the same browser: its link lets it in, not the cookie.
+        cookie: c.cookie,
+        token: audience.token,
+        hello: { role: 'output', outputId: audience.id },
+      });
+      await output.next(byType('welcome'));
+      const [one, two] = [await tab(h, c.cookie), await tab(h, c.cookie)];
+      const [other, decks] = [await tab(h, phone.cookie), await tab(h, maria.cookie, 'decks')];
+      const { cookie } = c;
+      const key = () => two.send({ t: 'live.event', id: newId(), event: { k: 'message.clear' } });
+      key();
+      const { seq } = await two.next(byType('live.ack'));
+      expect(live.state.seq).toBe(seq);
+
+      expect((await c.fetch('/auth/logout', { method: 'POST' })).status).toBe(204);
+      for (const ws of [one, two])
+        expect(await ws.next(byType('bye'), 1000)).toMatchObject({ reason: 'unauthorized' });
+      // A key pressed in the tab that was left open moves nothing, also before its socket has closed.
+      key();
+      expect(await answers(two)).toBe(false);
+      expect(live.state.seq).toBe(seq);
+      // It cannot come back, and the output, the other computer and Decks go on.
+      const back = await connectWs(placeOf(h).url, { cookie });
+      expect(await back.next(byType('bye'), 1000)).toMatchObject({ reason: 'unauthorized' });
+      for (const ws of [output, other, decks]) expect(await answers(ws)).toBe(true);
+
+      expect((await maria.fetch('/auth/logout', { method: 'POST' })).status).toBe(204);
+      expect(await decks.next(byType('bye'), 1000)).toMatchObject({ reason: 'unauthorized' });
+      for (const ws of [output, other]) {
+        expect(await answers(ws)).toBe(true);
+        ws.close();
+      }
     });
 
     it('is for whoever runs services and for admins', async () => {
@@ -541,12 +599,17 @@ for (const mode of ['one process', 'two processes'] as const)
       const c = client(placeOf(h).url);
       await post(c, '/auth/pin', { pin: OPERATE_PIN });
       const signedIn = c.cookie;
+      const other = await tab(h, signedIn);
       lock();
       const { value: res, stall } = await longestStall(() => c.fetch('/auth/logout', { method: 'POST' }));
       expect(res.status).toBe(204);
       expect(res.headers.getSetCookie()[0]).toMatch(/^ordo_session=;/);
       expect(stall).toBeLessThan(100);
+      // The other tab is closed all the same; one that slips in before the session is gone goes with it.
+      expect(await other.next(byType('bye'), 1000)).toMatchObject({ reason: 'unauthorized' });
+      const late = await tab(h, signedIn);
       release();
+      expect(await late.next(byType('bye'), 2000)).toMatchObject({ reason: 'unauthorized' });
       const old = client(placeOf(h).url, signedIn);
       let status = 0;
       for (let i = 0; i < 40 && status !== 401; i++) {
@@ -555,6 +618,25 @@ for (const mode of ['one process', 'two processes'] as const)
       }
       expect(status).toBe(401);
     });
+
+    it(
+      'a page that left without waiting for the answer is signed out in its other tabs too',
+      timed,
+      async () => {
+        const c = client(placeOf(h).url);
+        await post(c, '/auth/pin', { pin: OPERATE_PIN });
+        const other = await tab(h, c.cookie);
+        const left = new AbortController();
+        lock();
+        const gone = c.fetch('/auth/logout', { method: 'POST', signal: left.signal }).catch(() => 'gone');
+        await sleep(200);
+        left.abort();
+        expect(await gone).toBe('gone');
+        await sleep(100);
+        release();
+        expect(await other.next(byType('bye'), 1000)).toMatchObject({ reason: 'unauthorized' });
+      },
+    );
   });
 
 describe('the library process away', () => {
@@ -594,7 +676,12 @@ describe('the library process away', () => {
           ...(on ? { boothComputer: { name: 'Sound desk' }, accounts: { pinHere: true } } : {}),
         });
         expect((await c.fetch('/live')).status).toBe(200);
+        const other = await tab(two, c.cookie);
         expect((await post(c, '/auth/logout')).status).toBe(204);
+        // With PINs only, an ended session's socket closes when it is looked at next, as before.
+        if (on) expect(await other.next(byType('bye'), 1000)).toMatchObject({ reason: 'unauthorized' });
+        else expect(await answers(other)).toBe(true);
+        other.close();
         expect((await c.fetch('/live')).status).toBe(401);
         if (on) {
           expect(await (await post(c, '/auth/booth')).json()).toEqual({ role: 'operate' });
@@ -640,7 +727,12 @@ describe('a hub without accounts', () => {
         const get = await c.fetch('/auth/pin');
         expect(get.status).toBe(404);
         expect((await refusal(get)).code).toBe('not_found');
+        // Signing out leaves the sockets of the other tabs until they are looked at next.
+        const other = await tab(h, c.cookie);
+        expect((await c.fetch('/auth/logout', { method: 'POST' })).status).toBe(204);
         await sleep(50);
+        expect(await answers(other)).toBe(true);
+        other.close();
         expect(db.prepare(`SELECT COUNT(*) n FROM access_log`).get()).toEqual({ n: 0 });
       } finally {
         await ('base' in h ? h.close() : h.cleanup());

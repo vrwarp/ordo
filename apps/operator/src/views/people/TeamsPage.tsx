@@ -1,11 +1,11 @@
 import { api } from '@ordo/client';
-import { ACCOUNT_ROUTES, type PersonRow, type TeamPatch, type TeamRow } from '@ordo/protocol';
+import { ACCOUNT_ROUTES, type PersonRow, type TeamPatch, type TeamReq, type TeamRow } from '@ordo/protocol';
 import { type FormEvent, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
 import { toast, whyNot } from '../../state/toasts.ts';
-import { loadPeople, teamPath, useLoadPeople } from './data.ts';
+import { loadPeople, teamPath, ticked, useLoadPeople } from './data.ts';
 import { LoadFailed, Picks } from './parts.tsx';
 import './people.css';
 import { namesWords, peopleWords } from './words.ts';
@@ -95,19 +95,36 @@ export function leavingWords(names: readonly string[], team: string): string {
     : `${namesWords(names)} can no longer open what is shared with ${team}, unless it is shared with them in another way.`;
 }
 
+/** What Save sends: a new name, who was ticked and who was unticked; empty when nothing was changed. */
+export function teamPatch(
+  was: Pick<TeamRow, 'name' | 'members'> | undefined,
+  name: string,
+  members: readonly string[],
+  people: readonly PersonRow[],
+): TeamPatch {
+  const { on, off } = ticked(
+    (was?.members ?? []).map((m) => m.id),
+    members,
+    people,
+  );
+  return {
+    ...(name.trim() !== was?.name ? { name: name.trim() } : {}),
+    ...(on.length ? { add: on } : {}),
+    ...(off.length ? { remove: off } : {}),
+  };
+}
+
 function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () => void }) {
   const { team, people, onClose } = props;
-  const was = (team?.members ?? []).map((m) => m.id);
+  /** As it was opened: a save that failed reads the lists again, and what they bring was not changed here. */
+  const [was] = useState(team);
   const [name, setName] = useState(team?.name ?? '');
-  const [members, setMembers] = useState<string[]>(was);
+  const [members, setMembers] = useState<string[]>(() => (team?.members ?? []).map((m) => m.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '';
-  const left = was.filter((id) => !members.includes(id)).map(nameOf);
-  const patch: TeamPatch = {
-    ...(name.trim() !== team?.name ? { name: name.trim() } : {}),
-    ...(left.length || members.length !== was.length ? { members } : {}),
-  };
+  const patch = teamPatch(was, name, members, people);
+  const left = (patch.remove ?? []).map(nameOf);
   const ready = !busy && !!name.trim() && Object.keys(patch).length > 0;
   const send = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -130,7 +147,10 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
       () =>
         team
           ? api(teamPath(team.id), { method: 'PUT', json: patch })
-          : api(ACCOUNT_ROUTES.teams, { method: 'POST', json: { name: name.trim(), members } }),
+          : api(ACCOUNT_ROUTES.teams, {
+              method: 'POST',
+              json: { name: name.trim(), members: patch.add ?? [] } satisfies TeamReq,
+            }),
       'Saved',
     );
   };

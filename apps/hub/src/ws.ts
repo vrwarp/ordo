@@ -214,6 +214,7 @@ export class SocketHub {
     for (const r of live.recentCommandIds(RECENT_CMD_IDS)) this.recentCmds.set(r.id, r.seq);
     live.onDelta((d) => this.broadcastDelta(d));
     live.onState((s) => this.broadcastState(s));
+    auth.whenSignedOut((sessions) => this.accessChanged({ end: { sessions } }));
   }
 
   start(): void {

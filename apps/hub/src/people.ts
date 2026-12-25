@@ -330,7 +330,7 @@ export class People {
           this.create({ name: a.name, email: a.email, decks: true, booth: 'run', admin: true }, now);
         // They have everything it could give but its teams.
         if (inv) {
-          this.putTeams(user.id, this.knownTeams([...this.teamsOf(user.id), ...list(inv.teams)]));
+          this.intoTeams(this.knownTeams(list(inv.teams)), [user.id]);
           this.dropInvitations([inv.id]);
         }
       } else user = inv && this.useInvitation(inv, a, now);
@@ -443,7 +443,7 @@ export class People {
       );
     this.db.prepare(`UPDATE invitations SET used_by = ?, used_at = ? WHERE id = ?`).run(u.id, now, inv.id);
     this.db.prepare(`DELETE FROM pending_joins WHERE invitation_id = ?`).run(inv.id);
-    if (!known) this.putTeams(u.id, this.knownTeams(list(inv.teams)));
+    if (!known) this.intoTeams(this.knownTeams(list(inv.teams)), [u.id]);
     return u;
   }
 
@@ -721,13 +721,11 @@ export class People {
           state,
           id,
         );
-      let teams = false;
-      if (patch.teams) {
-        const now = this.teamsThatExist(patch.teams);
-        const old = this.teamsOf(id);
-        teams = now.length !== old.length || now.some((t) => !old.includes(t));
-        if (teams) this.putTeams(id, now);
-      }
+      const old = this.teamsOf(id);
+      this.outOfTeams(this.teamsThatExist(patch.leaves ?? []), [id]);
+      this.intoTeams(this.teamsThatExist(patch.joins ?? []), [id]);
+      const now = this.teamsOf(id);
+      const teams = now.length !== old.length || now.some((t) => !old.includes(t));
       const ended = state !== 'active' && u.state === 'active';
       if (ended) this.shut(id);
       // Links an admin made to let people in do not outlive their being one.
@@ -860,10 +858,20 @@ export class People {
       throw badRequest('One of these teams is not here any more', 'unknown_team');
     return known;
   }
-  private putTeams(user: string, teams: string[]): void {
-    this.db.prepare(`DELETE FROM team_members WHERE user_id = ?`).run(user);
-    const ins = this.db.prepare(`INSERT INTO team_members (team_id, user_id) VALUES (?, ?)`);
-    for (const t of teams) ins.run(t, user);
+  private peopleThatExist(ids: string[]): string[] {
+    if (ids.some((u) => !this.user(u)))
+      throw badRequest('One of these people is not here any more', 'unknown_person');
+    return ids;
+  }
+  /** These people come into these teams; who is in one already stays in it. */
+  private intoTeams(teams: string[], users: string[]): void {
+    const ins = this.db.prepare(`INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)`);
+    for (const t of teams) for (const u of users) ins.run(t, u);
+  }
+  /** They go out of them; who is not in one is no error. */
+  private outOfTeams(teams: string[], users: string[]): void {
+    const del = this.db.prepare(`DELETE FROM team_members WHERE team_id = ? AND user_id = ?`);
+    for (const t of teams) for (const u of users) del.run(t, u);
   }
   private members(team: string): Who[] {
     return this.db
@@ -899,39 +907,33 @@ export class People {
     if (same) throw new HttpError(409, 'team_exists', `There is already a team called ${same.name}`);
     return name;
   }
-  private putMembers(team: string, users: string[]): void {
-    const ids = [...new Set(users)];
-    if (ids.some((u) => !this.user(u)))
-      throw badRequest('One of these people is not here any more', 'unknown_person');
-    this.db.prepare(`DELETE FROM team_members WHERE team_id = ?`).run(team);
-    const ins = this.db.prepare(`INSERT INTO team_members (team_id, user_id) VALUES (?, ?)`);
-    for (const u of ids) ins.run(team, u);
-  }
   /** `reload`: the people whose teams changed. */
   makeTeam(req: TeamReq, now = Date.now()): { team: TeamRow; reload: string[] } {
     return this.tx(() => {
       const id = newId();
       const name = this.teamName(req.name);
       this.db.prepare(`INSERT INTO teams (id, name, created_at) VALUES (?, ?, ?)`).run(id, name, now);
-      this.putMembers(id, req.members ?? []);
+      this.intoTeams([id], this.peopleThatExist(req.members ?? []));
       const members = this.members(id);
       return { team: { id, name, members }, reload: members.map((m) => m.id) };
     });
   }
-  changeTeam(id: string, patch: TeamPatch): { team: TeamRow; reload: string[] } {
+  /** `changed`: false when all of it was so already. */
+  changeTeam(id: string, patch: TeamPatch): { team: TeamRow; reload: string[]; changed: boolean } {
     return this.tx(() => {
       const t = this.team(id);
       const was = this.members(id).map((m) => m.id);
       const name = patch.name === undefined ? t.name : this.teamName(patch.name, id);
       this.db.prepare(`UPDATE teams SET name = ? WHERE id = ?`).run(name, id);
-      if (patch.members) this.putMembers(id, patch.members);
+      this.outOfTeams([id], this.peopleThatExist(patch.remove ?? []));
+      this.intoTeams([id], this.peopleThatExist(patch.add ?? []));
       const members = this.members(id);
       const is = members.map((m) => m.id);
       // Who joined or left; a new name is news to everyone in it.
       const reload = [...new Set([...was, ...is])].filter(
         (u) => name !== t.name || was.includes(u) !== is.includes(u),
       );
-      return { team: { id, name, members }, reload };
+      return { team: { id, name, members }, reload, changed: name !== t.name || reload.length > 0 };
     });
   }
   removeTeam(id: string): { team: Who; reload: string[] } {

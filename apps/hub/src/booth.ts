@@ -4,6 +4,7 @@
  * while the library process is away; everything here reads and writes ordo.db through `Auth.db`, whichever process it is
  * in. Without accounts there are no booth computers and both PINs count everywhere, as before.
  */
+import { finished } from 'node:stream';
 import {
   ACCOUNT_CODES,
   ACCOUNT_ROUTES,
@@ -290,7 +291,9 @@ export function registerSignIn(
     { bodyLimit: OPEN_BODY_LIMIT },
   );
 
-  // Signing out, and "Lock now" on a booth computer: the session's cookie goes, the computer's key stays.
+  // Signing out, and "Lock now" on a booth computer: the session's cookie goes, the computer's key stays. Every tab of the
+  // browser shares the session, so the sockets of all of them close now: a tab left open could still move the service. In
+  // the process that answers here, which has the sockets, also while the library process is away.
   route(
     'POST',
     '/auth/logout',
@@ -302,9 +305,23 @@ export function registerSignIn(
       const end = () => {
         for (const t of tokens) auth.endSession(t);
       };
+      // Without accounts an ended session's sockets close when they are looked at next, as before.
+      const closeSockets = () => {
+        if (cfg.accounts.on) auth.signedOut(tokens);
+      };
+      // After the answer: the page that asked is leaving, and learns it from there and not from its own socket. Also when it
+      // has left without waiting.
+      const answered = new Promise<void>((done) => finished(reply.raw, () => done()));
       // A booth is locked whatever the library is doing: the browser forgets its session now, the hub as soon as it can.
       if (req.principal?.kind === 'session' || tokens.some((t) => auth.knows(t)))
-        await auth.soon(end).catch(() => auth.later(end));
+        await auth.soon(end).catch(() =>
+          auth.later(() => {
+            end();
+            // Until now the session could still open one.
+            closeSockets();
+          }),
+        );
+      void answered.then(closeSockets);
       forgetSession(req, reply);
       return reply.code(204).send();
     },

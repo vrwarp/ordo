@@ -415,6 +415,10 @@ Decided while building:
   given the others.
 - **Few places for Google's answers**: eight sign-ins at once may wait for Google, six from one network, and fewer for a network whose codes Google
   refused, so a flood of made-up ones keeps nobody out.
+- **A team is changed by who joins and who leaves**, never by a whole list, and a person's teams likewise. An admin's window may be
+  a quarter of an hour old; whoever came in by an invitation meanwhile stays in.
+- **Lock and Sign out reach the other tabs at once.** The process that answers closes every socket of that session, also while the
+  library process is away, so no tab left open can move the service. Without accounts a session's sockets close within 30 s, as before.
 - **Removing a person** ends what they were importing. A copy or an import whose folder is gone, or takes nothing from its maker any more,
   is made without a folder.
 - **What stays on a shared computer.** When a sign-in to Decks ends by itself, the library copy goes as soon as the hub has said so; unsaved

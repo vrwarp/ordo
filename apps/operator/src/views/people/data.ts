@@ -97,6 +97,23 @@ export const mayStop = async (
 ): Promise<boolean> =>
   !(await mayRunNow(p)) || confirmDialog('A service is running now', runsWords(p.name), yes, true);
 
+/**
+ * What was ticked and unticked in a window since it was `opened`. Only that is sent: the list it was filled from may be an
+ * old one by now, and whoever came in or went meanwhile stays as they are. `there`: what can still be ticked, for the hub
+ * refuses anyone, and any team, that is gone.
+ */
+export function ticked(
+  opened: readonly string[],
+  now: readonly string[],
+  there: readonly { id: string }[],
+): { on: string[]; off: string[] } {
+  const here = (id: string) => there.some((x) => x.id === id);
+  return {
+    on: now.filter((id) => !opened.includes(id) && here(id)),
+    off: opened.filter((id) => !now.includes(id) && here(id)),
+  };
+}
+
 export const isMe = (id: string): boolean => useSession.getState().me?.person?.id === id;
 /** After a change of one's own access: the page asks who it is now, and shows only what is left. */
 export async function patchPerson(id: string, patch: PersonPatch): Promise<PersonRow> {
