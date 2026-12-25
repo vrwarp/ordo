@@ -419,6 +419,15 @@ Decided while building:
   a quarter of an hour old; whoever came in by an invitation meanwhile stays in.
 - **Lock and Sign out reach the other tabs at once.** The process that answers closes every socket of that session, also while the
   library process is away, so no tab left open can move the service. Without accounts a session's sockets close within 30 s, as before.
+  The tabs of one browser also tell each other, so it works without the hub.
+- **"Sign out" waits five seconds for the hub.** Then the page goes, and the hub is told as soon as it answers, before anyone
+  can be taken for the person who left.
+- **The booth computer that was signed out opens like one that was locked** when the hub is dead: with "Open without the PIN", to
+  run a service. Without the hub it always opens to run one, whichever PIN was typed last (§3.4).
+- **A show is the browser's, not one tab's.** Every tab knows that one runs. What it needs stays on the computer until it is over, also when
+  its person's sign-in has ended, and whoever signs out in another tab is asked first. A PIN typed over a person's page ends their show and
+  deletes what they had not saved: the page says so before a PIN can be typed.
+- **After a reconnect the page asks who it is.** Access that was taken away while a laptop slept is noticed then, or at the first save that is refused.
 - **Removing a person** ends what they were importing. A copy or an import whose folder is gone, or takes nothing from its maker any more,
   is made without a folder.
 - **What stays on a shared computer.** When a sign-in to Decks ends by itself, the library copy goes as soon as the hub has said so; unsaved

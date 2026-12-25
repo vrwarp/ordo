@@ -116,7 +116,19 @@ and the unsaved drafts are kept for each person apart. A copy is never opened fo
 - **Signing out of Decks** asks about unsaved work, that of the person's other tabs too (`state/signOut.ts`), and deletes their library,
   show and drafts (`state/copies.ts`). Their other tabs of this browser leave their pages at once (`watchOtherTabs`,
   `state/session.ts`). A show ends with it: its window closes and what it kept goes. Under one address for both apps the pictures of a
-  show stay in the file cache, where they have no name; with a host name for Decks they go too.
+  show stay in the file cache, where they have no name; with a host name for Decks they go too. The words somebody added to the spelling
+  dictionary in Decks are theirs (`ordo.words:<person>`) and go with their drafts.
+- **What signing out writes down first.** That the hub is to be told (`ordo.op.signOut`) and what is to be deleted (`ordo.op.forget`), before
+  anything is waited for: the hub may be silent (it gets 5 s), the page may be closed at any moment, and the next page finishes both before it
+  asks who is here. An answer of the hub from before the sign-out is not believed.
+- **A show that runs** holds a Web Lock, `ordo-show-<scope>`, until its window is gone; without Web Locks (no HTTPS) it renews a mark in
+  `localStorage` (`ordo.op.shows`). Whoever deletes copies looks at it first and leaves the show's deck, state and files; the rest is written
+  down and goes when the show is over (`state/copies.ts`). In whatever tab somebody signs out, they are asked about the show and what is unsaved in all of them.
+- **In Booth** the other tabs hear of a lock or a sign-out over a `BroadcastChannel` too, with the hub or without it. On a booth computer
+  they are covered, and one that runs the service without the hub keeps its keys. On another computer they stop their core and leave, and only then
+  the copy is deleted; a tab with a service stays, and the copy with it.
+- **After a reconnect** the page asks the hub once who it is, within three seconds, and draws nothing again when the answer is the same
+  (`askQuietly`). A page that may run the service waits until none is live. A save refused with `forbidden` asks too.
 - **A sign-in that ends by itself** (its time, a suspension, "End" on another device): once the hub has said so, the library goes from the
   computer, with or without "Keep me signed in", and nothing opens without the hub any more. An open page is covered whole
   (`components/useWall.ts`, the wall of the booth's lock); while a show runs it is a card in the corner. Drafts wait for the same
@@ -137,7 +149,10 @@ and the unsaved drafts are kept for each person apart. A copy is never opened fo
   computer runs the outputs, nor while a file is on its way to the hub (two hours at most); "Lock now" asks first then. Without the
   hub nobody can check a PIN; then a button opens the page from its own copy, and the hub
   ends the locked session as soon as it answers. A page that started without the hub still knows that it is a booth computer (its
-  name is kept beside the last role) and offers "Lock", not "Sign out".
+  name is kept beside the last role), opens to run a service whatever was signed in last, and offers "Lock", not "Sign out". Signed out, a
+  booth computer is as if it were locked.
+- The cover ends full screen, where the browser would draw nothing beside the element, and hides that element until it has
+  (`endFullScreen`, `components/useWall.ts`).
 - The cover says "locked" only after a lock (a mark in `localStorage`, for every tab, until the next sign-in). A session that ended in
   another way says that it ended, and that the booth PIN may have been changed. Settings, PINs asks before the booth PIN changes
   while a service runs. The edit PIN opens a booth computer too: during a service a line says that it cannot run the service.
