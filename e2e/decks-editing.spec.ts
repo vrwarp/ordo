@@ -431,6 +431,43 @@ test('a blank deck: its + and Layout, the selection on blue, and Remove', async 
   }
 });
 
+test('a layout applied to a slide passes over a locked box and leaves it where and as it is', async ({
+  browser,
+}) => {
+  // Follow-up 0.17.0 (OBJECT_LOCK_ON) with the deck's layouts: the layout applies, the locked title stays.
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points' }).click();
+    await expect(cards(page)).toHaveCount(2);
+    await cards(page).nth(1).click();
+    const was = await openSlide(page);
+    const title = was.objects.find((o) => o.origin?.ph === 'title')!;
+    await press(page, title.box.x + 60, title.box.y + title.box.h / 2);
+    await page.keyboard.press('Alt+Shift+L');
+    await expect
+      .poll(
+        async () =>
+          ((await openSlide(page)).objects.find((o) => o.id === title.id) as { lock?: string })?.lock,
+      )
+      .toBe('all');
+    const locked = (await openSlide(page)).objects.find((o) => o.id === title.id)!;
+    await menu(page, 'Slide', 'Apply layout', 'Two columns');
+    await expect.poll(async () => (await openSlide(page)).layout).toBe('columns');
+    await expect(page.getByText('Locked. Unlock it to change it.')).toHaveCount(0);
+    const now = await openSlide(page);
+    expect(now.objects.find((o) => o.id === title.id)).toEqual(locked);
+    // The layout's own boxes came in around it: its second column is there.
+    expect(now.objects.filter((o) => o.origin?.ph && o.id !== title.id).length).toBeGreaterThan(
+      was.objects.filter((o) => o.origin?.ph && o.id !== title.id).length,
+    );
+  } finally {
+    hub.kill();
+  }
+});
+
 test('presenting: the next slide, every slide to jump by, larger notes and a line that moves', async ({
   browser,
 }) => {

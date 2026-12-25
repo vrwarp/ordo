@@ -10,11 +10,16 @@ import {
   type Presentation,
   type ShapeObject,
   type Slide,
+  type SlideObject,
   type TextObject,
   type TextPara,
   type TextStyle,
 } from '@ordo/domain';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { backdrop, isTitleBox, lookOf, plainBackdrop } from './deckLook.ts';
+import { userLockOf } from './userLock.ts';
+
+type LockTools = Pick<EditorTools018, 'objectLock'>;
 
 /**
  * Slide layouts (design/31 W3): each a pure function returning ordinary objects in the deck's look, their text
@@ -280,8 +285,12 @@ export function setNumbers(p: Presentation, on: boolean): Presentation {
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** `s` with what changed between two versions of its layout, wherever it still had the earlier value. */
-function follow(s: Slide, was: Slide, now: Slide): Slide {
+/**
+ * `s` with what changed between two versions of its layout, wherever it still had the earlier value. A user-locked
+ * placeholder (follow-up 0.17.0, OBJECT_LOCK_ON) is skipped, as a `locked` one is: it stays as it is. The plain
+ * backdrop is the slide's background and follows the layout's, as the Background controls change it.
+ */
+function follow(s: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
   let changed = false;
   const objects = s.objects.map((o, i) => {
     if (i === 0) {
@@ -294,7 +303,7 @@ function follow(s: Slide, was: Slide, now: Slide): Slide {
       }
     }
     const ph = o.origin?.ph;
-    if (o.type !== 'text' || o.locked || !ph || o.origin?.src !== 'ordo') return o;
+    if (o.type !== 'text' || o.locked || !ph || o.origin?.src !== 'ordo' || userLockOf(o, tools)) return o;
     const find = (x: Slide) =>
       x.objects.find((y): y is TextObject => y.type === 'text' && y.origin?.ph === ph);
     const a = find(was);
@@ -335,8 +344,15 @@ function follow(s: Slide, was: Slide, now: Slide): Slide {
   return out;
 }
 
-/** `next` with its slides following the layouts edited since `prev`; what someone changed by hand stays. */
-export function followLayouts(prev: Presentation, next: Presentation): Presentation {
+/**
+ * `next` with its slides following the layouts edited since `prev`; what someone changed by hand stays, and so does
+ * what a user lock holds (follow-up 0.17.0; with OBJECT_LOCK_ON off, main's result).
+ */
+export function followLayouts(
+  prev: Presentation,
+  next: Presentation,
+  tools: LockTools = tools018Of(),
+): Presentation {
   if (!prev.meta.layouts || prev.meta.layouts === next.meta.layouts) return next;
   const edited = new Map<string, [Slide, Slide]>();
   for (const l of next.meta.layouts ?? []) {
@@ -349,7 +365,7 @@ export function followLayouts(prev: Presentation, next: Presentation): Presentat
     sections: next.sections.map((sec) => {
       const slides = sec.slides.map((s) => {
         const e = s.layout ? edited.get(s.layout) : undefined;
-        return e ? follow(s, e[0], e[1]) : s;
+        return e ? follow(s, e[0], e[1], tools) : s;
       });
       return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
     }),
@@ -389,13 +405,21 @@ export function addLayoutSlide(
  * Slide `s` in layout `id` ("Layout"): the words of its placeholder boxes go to the new layout's boxes, titles to
  * titles and the rest in order; a second column joins the first where there is one body left. Whatever has no box to
  * go to stays where it was, and so does everything that is not a placeholder. Nothing with words is dropped.
+ *
+ * Follow-up 0.17.0 (OBJECT_LOCK_ON; owner decision "locks vs main's slide layouts"): the layout applies and skips the
+ * user-locked objects, as it skips `locked` placeholders: they stay exactly where and as they are (a locked picture
+ * box too), and a Lock keeps its place in the stack among the others (`pinned`). The plain backdrop is the slide's
+ * background and changes with the layout's, as the Background controls change it. Off: main's result.
  */
-export function relayoutSlide(s: Slide, id: string, p: Presentation): Slide {
-  const placeholder = (o: Slide['objects'][number]): o is TextObject =>
-    o.type === 'text' && !o.locked && !!o.origin?.ph;
+export function relayoutSlide(s: Slide, id: string, p: Presentation, tools: LockTools = tools018Of()): Slide {
   const own = plainBackdrop(s);
+  const held = (o: Slide['objects'][number]) => o !== own && !!userLockOf(o, tools);
+  const placeholder = (o: Slide['objects'][number]): o is TextObject =>
+    o.type === 'text' && !o.locked && !!o.origin?.ph && !held(o);
   const pool = s.objects.filter(placeholder).filter((o) => o.text.trim());
-  const kept = s.objects.filter((o) => o !== own && !placeholder(o) && o.origin?.role !== 'picture');
+  const kept = s.objects.filter(
+    (o) => o !== own && !placeholder(o) && (o.origin?.role !== 'picture' || held(o)),
+  );
   const to = slideOf(p, id);
   const toBack = plainBackdrop(to);
   const made = to.objects.filter((o) => o !== toBack);
@@ -417,7 +441,36 @@ export function relayoutSlide(s: Slide, id: string, p: Presentation): Slide {
     boxes[lastBody] = last.text ? joined(last, o) : into(o, last);
     return false;
   });
-  return { ...s, layout: id, objects: [...(back ? [back] : []), ...kept, ...rest, ...boxes] };
+  const objects = [...(back ? [back] : []), ...kept, ...rest, ...boxes];
+  return { ...s, layout: id, objects: pinned(s.objects, objects, tools) };
+}
+
+/**
+ * `out` (a slide's objects anew) with every Lock (`'all'`) of `was` in its place in the stack: each other object kept
+ * from `was` stays in the stretch between the Locks it was in, in `out`'s order, and a new one goes in the top
+ * stretch. `out` itself when `was` holds no Lock (and always with OBJECT_LOCK_ON off).
+ */
+function pinned(was: readonly SlideObject[], out: SlideObject[], tools: LockTools): SlideObject[] {
+  const pins = was.filter((o) => userLockOf(o, tools) === 'all').map((o) => o.id);
+  if (!pins.length) return out;
+  const pinSet = new Set(pins);
+  const stretch = new Map<string, number>();
+  let k = 0;
+  for (const o of was) {
+    if (pinSet.has(o.id)) k++;
+    else if (!stretch.has(o.id)) stretch.set(o.id, k);
+  }
+  const buckets: SlideObject[][] = pins.map(() => []);
+  buckets.push([]);
+  const byId = new Map<string, SlideObject>();
+  for (const o of out) {
+    if (pinSet.has(o.id)) byId.set(o.id, o);
+    else buckets[stretch.get(o.id) ?? pins.length]!.push(o);
+  }
+  return buckets.flatMap((b, i) => {
+    const pin = i < pins.length ? byId.get(pins[i]!) : undefined;
+    return pin ? [...b, pin] : b;
+  });
 }
 
 /** The words of `was`, with their styling, in the place and size of the layout's box `o`. */

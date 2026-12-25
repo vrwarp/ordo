@@ -53,6 +53,7 @@ the repository's own.
 
   The new file is named apart from `lockedWrite.ts`, which is the live lock (a presentation on air). The helper takes
   the switches: with `OBJECT_LOCK_ON` off it returns none for every object.
+
 - "Imported backgrounds arrive locked" is therefore the default for `origin.role 'bg'`. No importer writes `lock`. So
   the pptx emit (`emit.ts` l.719), `backgroundOnWhite`, `unplace` and the Pro7 `backdrop()` are untouched, import
   digests do not move, and decks imported before 0.17.0 are covered too. `'none'` exists only so that an unlocked
@@ -71,6 +72,7 @@ the repository's own.
 
   Before the commit, run `grep -rn "'locked'"` over `packages` and `apps` (not tests) to find any set added since.
   `clamp.ts` does NOT copy `lock`: the renderer never needs it.
+
 - **Copied:** `packages/domain/src/size.ts` `plainBackground` (l.425-440) copies `lock` with `locked`.
 - **Re-import (`importDigest` / `digestMatches`, `packages/importers/src/pptx-core.ts` l.1457-1466):** hash the objects
   with `lock` left out, in both branches. A lock is not an edit (see Owner decisions Q3), so locking an imported object
@@ -150,6 +152,7 @@ Background ops.
   - dropping a picture as the background (`pictureToBackground`).
 
   They pass the guard's `'background'` exemption (item 2).
+
 - **Right-click on a fixed background** opens the empty-canvas menu. With `OBJECT_LOCK_ON` on, the menu gains "Unlock
   background" when the slide has one. That item writes `lock: 'none'` on every role `'bg'` object of the slide in one
   undo step and selects the bottom one. The same action is a button, "Unlock background", in `SlideBackgroundSection`.
@@ -232,6 +235,12 @@ Copy, Duplicate and Select one work.
   - `'slide'`: whole-slide operations (delete, duplicate, reorder, paste of slides, re-import);
   - `'deck'`: deck-wide commands, per Q2;
   - lock and unlock themselves, which change only `lock`.
+- **Layouts** (main's slide layouts; owner decision 2026-12-25): applying a layout (`relayoutSlide`, "Apply layout")
+  and a layout edit that carries over to its slides (`followLayouts`) apply and skip user-locked objects, as they skip
+  `locked` placeholders. A Lock or a Lock position only keeps its box and content (a locked picture box is kept, not
+  dropped), and a Lock keeps its place in the stack among the others. The plain backdrop is the slide's background: it
+  follows its layout's background as the Background controls change it (the guard checks what the layout carries with
+  `'background'`; the edit itself is checked as any other).
 
 **Undo.** Lock and Unlock are each one `change()` with no coalescing key, so they are one undo step each. Undo restores
 the lock and keeps the selection.
@@ -355,7 +364,7 @@ the content tools without the position ones.
 ## Item 3: "Select one" in the multi-selection panel (`MULTI_SELECT_ONE_ON`)
 
 - In `MultiPanel.tsx`, under the "N objects" heading, add `<Select label="Select one" value={primary.id}
-  options={selected.map((o) => ({ value: o.id, label: objectLabel(o) }))} onChange={(id) => selectObject(id)} />`.
+options={selected.map((o) => ({ value: o.id, label: objectLabel(o) }))} onChange={(id) => selectObject(id)} />`.
 - Reuse `objectLabel` from `GroupPanel.tsx` (export it if it is not exported) and `selectObject` from `editorStore.ts`
   l.654. This is the same control as `GroupNoteView` l.138-143.
 - Picking a member selects it alone. A group member then opens with its group outline dashed (`GROUP_INSIDE_ON`), as

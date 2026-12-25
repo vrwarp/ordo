@@ -75,7 +75,9 @@ export function layOutSlide(id: string): void {
   const at = useEditor.getState().slideId;
   if (!at) return;
   selectObject(undefined);
-  change((q) => updateSlide(q, at, (s) => relayoutSlide(s, id, q)));
+  // The layout applies and skips what a user lock holds (follow-up 0.17.0); the backdrop changes with it as the
+  // Background controls change it.
+  change((q) => updateSlide(q, at, (s) => relayoutSlide(s, id, q)), { lockExempt: 'background' });
 }
 
 /** The layouts, drawn in the deck's look (design/31 W3): "New slide", or "Layout" for the open slide. */

@@ -614,7 +614,8 @@ export function change(
   const made = fn(s.draft);
   if (made === s.draft) return;
   // An edited layout takes its slides with it, those others have open too.
-  const followed = followLayouts(s.draft, made);
+  const tools = opts.tools ?? tools018Of();
+  const followed = followLayouts(s.draft, made, tools);
   if (!locksAllow(s.draft, followed, s.slideId, wholeDeck || followed !== made)) return;
   // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
   const next = releaseFitHolds(s.draft, followed);
@@ -626,7 +627,12 @@ export function change(
   }
   // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): a write that breaks a lock is refused the same way, the single backstop
   // behind the controls that the editor disables (ops/userLock.ts `lockGuard`). Off: nothing is read.
-  const locked = lockGuard(s.draft, next, opts.lockExempt, opts.tools ?? tools018Of());
+  // An edited layout's slides follow it and skip what a lock holds (`followLayouts`); what they take is checked as
+  // the Background controls' writes are (the backdrop follows the layout's background), the edit itself as any other.
+  const locked =
+    followed === made
+      ? lockGuard(s.draft, next, opts.lockExempt, tools)
+      : (lockGuard(s.draft, made, opts.lockExempt, tools) ?? lockGuard(made, next, 'background', tools));
   if (locked) {
     toast(locked, 'warn');
     return;
