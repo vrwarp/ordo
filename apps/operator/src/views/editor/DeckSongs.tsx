@@ -1,5 +1,5 @@
 import type { Presentation, Slide } from '@ordo/domain';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import { useMediaLookup } from '../../hooks.ts';
@@ -101,6 +101,14 @@ function ChosenSong({
     [all, song],
   );
   const texts = useMemo(() => (versions.length > 1 ? compareVersions(versions) : []), [versions]);
+  // A long version opens where it differs.
+  const cards = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (const card of cards.current?.children ?? []) {
+      const first = card.querySelector('mark')?.closest('span');
+      if (first) card.scrollTop += first.getBoundingClientRect().top - card.getBoundingClientRect().top - 36;
+    }
+  }, [texts]);
   const own = songOrder(song);
   const [order, setOrder] = useState(own);
   const [lines, setLines] = useState(0);
@@ -159,7 +167,7 @@ function ChosenSong({
           <div className="small muted" style={{ marginBottom: 6 }}>
             The library has {versions.length} versions. Marked lines are not in all of them.
           </div>
-          <div className="song-versions">
+          <div className="song-versions" ref={cards}>
             {versions.map((v, i) => (
               <button key={v.id} type="button" aria-pressed={v.id === song.id} onClick={() => onSong(v.id)}>
                 <b>{v.title}</b>

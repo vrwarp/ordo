@@ -285,6 +285,7 @@ export function PresenterView({ id }: { id: string }) {
             </div>
           ) : (
             <div className="presenter-slide" data-live-slide={slideId}>
+              {wordsOff && <span className="words-tag">Words hidden</span>}
               {slide && deck ? (
                 <ShownSlide slide={slide} deck={deck} media={media} alt="The slide on screen" />
               ) : (
@@ -353,7 +354,7 @@ export function PresenterView({ id }: { id: string }) {
           {prefs.grid && (
             <div className="presenter-previews">
               <figure>
-                <figcaption>On screen</figcaption>
+                <figcaption>On screen{wordsOff && ' · words hidden'}</figcaption>
                 <span className="slide-pic" data-live-slide={slideId}>
                   {slide && deck && (
                     <ShownSlide
