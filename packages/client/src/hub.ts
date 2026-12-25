@@ -63,6 +63,8 @@ export type HubConnectionOptions = {
   appVersion: string;
   /** Which app the socket belongs to (protocol `Hello.app`): Booth hears of what is shared with Booth only. */
   app?: OrdoApp;
+  /** Whose page it is (protocol `Hello.person`): the hub refuses the socket with anyone else's session. */
+  person?: string;
   outputId?: string;
   /** A Pulpit Lectern on the stage output's link (protocol `Hello.view`): not the output's own window. */
   view?: 'lectern';
@@ -270,6 +272,7 @@ export class HubConnection extends Emitter<HubEvents> {
           role: this.opts.role,
           outputId: this.opts.outputId,
           ...(this.opts.app ? { app: this.opts.app } : {}),
+          ...(this.opts.person ? { person: this.opts.person } : {}),
           ...(this.opts.view ? { view: this.opts.view } : {}),
           appVersion: this.opts.appVersion,
           lastSeq: this.lastSeq,

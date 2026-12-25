@@ -31,7 +31,7 @@ import { applyHubEvent as applyHubEventTo } from './hubevents.ts';
 import { createHttpApp, HEADER_INTERNAL, type RouteInfo, withTimeout } from './http.ts';
 import type { ChildState, LocksMsg, ProcessStatus } from './ipc.ts';
 import type { Change } from './library.ts';
-import { LibraryLink } from './librarylink.ts';
+import { LibraryLink, libraryTiming } from './librarylink.ts';
 import type { LibraryStats } from './libstats.ts';
 import { LiveService } from './live.ts';
 import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
@@ -196,15 +196,21 @@ export async function createLiveProcess(
    * Which of these decks Booth may not have, by the one rule over ordo.db as it is this moment (one read transaction,
    * which waits for no writer): the library process need not answer, or run. Made anew for each Go live, so that nothing
    * of an earlier database is kept. A deck without a record in a library that never had a private one is what the start
-   * of the library gives Booth (`AccessStore.adopt`): it may not have come to that yet.
+   * of the library gives Booth (`AccessStore.adopt`): it may not have come to that yet. Throws when ordo.db has never heard
+   * of the playlist nor of any of the decks: it is a new one, made because the old was lost, and cannot tell.
    */
-  const askBooth = (decks: readonly string[]) => {
+  const askBooth = (decks: readonly string[], playlistId?: string) => {
     const db = sharedDb();
     return db.transaction(() => {
       const access = new AccessStore(db, cfg.accounts.on);
       const out = new Map<string, WhyLeftOut>();
       if (!access.on) return out;
       const row = db.prepare(`SELECT 1 FROM presentations WHERE id = ?`);
+      if (
+        !db.prepare(`SELECT 1 FROM playlists WHERE id = ?`).get(playlistId ?? '') &&
+        !decks.some((id) => row.get(id) || access.goneGrants('presentation', id))
+      )
+        throw new Error('ordo.db is a new one: it knows neither this playlist nor any of its decks');
       const strict = access.marked();
       for (const id of decks) {
         const why = whyLeftOut(access, (deck) => !!row.get(deck), id);
@@ -213,7 +219,15 @@ export async function createLiveProcess(
       return out;
     })();
   };
-  const link = new LibraryLink(liveDb, log, opts.secret, undefined, {}, cfg.dataDir, askBooth);
+  const link = new LibraryLink(
+    liveDb,
+    log,
+    opts.secret,
+    undefined,
+    libraryTiming(process.env),
+    cfg.dataDir,
+    askBooth,
+  );
 
   const lazyDb = {
     prepare: (sql: string) => sharedDb().prepare(sql),

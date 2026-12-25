@@ -106,6 +106,10 @@ const ASKS: Record<string, Asks> = {
     { path: `/people/${t.deck}`, json: { name: 'x' } },
   ],
   'DELETE /people/:id': on((t) => `/people/${t.deck}`),
+  'DELETE /people/:id/accounts/:account': (t, c) => [
+    { path: `/people/${c.person}/accounts/${t.link}` },
+    { path: `/people/${t.deck}/accounts/${t.link}` },
+  ],
   'GET /people/:id/sessions': (t, c) => [
     { path: `/people/${c.person}/sessions` },
     { path: `/people/${t.deck}/sessions` },
@@ -292,6 +296,7 @@ const ASKS: Record<string, Asks> = {
     { path: `/files/slide/${t.page}`, json: c.slides.pages.pages[0]!.page },
   ],
   'GET /share-targets': nothing,
+  'POST /share-targets': (t) => [{ json: { address: `${t.deck}@example.org` } }],
   'POST /people/:id/hand-over': (t, c) => [{ path: `/people/${t.deck}/hand-over`, json: { to: c.person } }],
   'GET /diagnostics/export': nothing,
   'POST /backup/run': nothing,
@@ -599,7 +604,9 @@ for (const [mode, start] of MODES)
       expect(await pin.json(check)).toEqual({ missing: [] });
       await share({ kind: 'booth' }, null);
       expect(await status(pin, `/presentations/${t.deck}`)).toBe(404);
-      expect(await pin.json(check)).toEqual({ missing: [{ itemId: made.items[0]!.id, why: 'not_shared' }] });
+      expect(await pin.json(check)).toEqual({
+        missing: [{ itemId: made.items[0]!.id, why: 'not_shared', owner: 'Maria' }],
+      });
       // Go live leaves it out, so the plan can still be changed
       expect(await status(pin, `/playlists/${made.id}`, 'PUT', { ...made, name: 'Sunday morning' })).toBe(
         200,

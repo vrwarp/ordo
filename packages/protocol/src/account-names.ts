@@ -15,6 +15,14 @@ export type OrdoApp = z.infer<typeof OrdoApp>;
  */
 export const HEADER_APP = 'x-ordo-app';
 
+/**
+ * Whose page this is, sent by Decks with every request and its socket's hello: a person's id, or `NOBODY` for a PIN. All
+ * tabs of a browser share one cookie, so a tab left open may ask with the session of whoever signed in after it: the hub
+ * refuses that, or the one's decks would land in the other's page and copies. It gives no access.
+ */
+export const HEADER_PERSON = 'x-ordo-person';
+export const NOBODY = 'none';
+
 /** The booth computer's own long-lived cookie (its key; the hub keeps the hash). */
 export const COOKIE_BOOTH = 'ordo_booth';
 /** One sign-in with Google on its way: state, nonce and PKCE verifier (ten minutes). */
@@ -66,6 +74,8 @@ export const ACCOUNT_CODES = {
   /** The hub has no accounts. */
   accountsOff: 'accounts_off',
   lastAdmin: 'last_admin',
+  /** The only Google account of a person is not taken away: suspend or remove the person. */
+  lastAccount: 'last_account',
   /** A person with decks, folders or media of their own is not removed: hand them over first. */
   hasFiles: 'has_files',
   /** An invitation, a one-time link or a join that was used, withdrawn or ran out, or never was. */
@@ -73,6 +83,8 @@ export const ACCOUNT_CODES = {
   /** The person may not open this app, only the other one. */
   noDecks: 'no_decks',
   noBooth: 'no_booth',
+  /** The page is another person's than the session it asks with (`HEADER_PERSON`). */
+  otherPerson: 'other_person',
   suspended: 'suspended',
   /** The page is not at the app's own host name (the answer's `host`). */
   otherHost: 'other_host',

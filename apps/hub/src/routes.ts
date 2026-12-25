@@ -105,6 +105,7 @@ import {
   namedTo,
   playlistMissing,
   redactor,
+  savedByName,
 } from './enforce.ts';
 import type { Store } from './store.ts';
 import { searchGoogleFonts } from './fonts/google.ts';
@@ -930,6 +931,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       checkNewId(lib, v, 'presentation', p.id, 'Presentation');
       refuseFields(req, () => presentationRefusal(undefined, p));
       if (typeof copyOf === 'string' && copyOf) lib.access.need(v, 'presentation', copyOf, 'view');
+      // A copy names its source's folder without anybody having chosen it: one that is gone, or not theirs to add to, is left
+      // out, and any other is refused as ever.
+      if (
+        p.folderId &&
+        v.kind !== 'all' &&
+        typeof copyOf === 'string' &&
+        p.folderId === lib.access.folderOf('presentation', copyOf) &&
+        !lib.access.mayAdd(v, p.folderId)
+      )
+        delete p.folderId;
       if (p.folderId) lib.access.needFolder(v, p.folderId);
       if (p.kind === 'song') checkSong(lib, v);
       checkNames(lib, v, p);
@@ -1024,7 +1035,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const b = validate(EditingBody, req.body);
       lib.presentations.mustExist(params(req).id!);
       // The others in the deck see who it is: a person by their account's name.
-      return editing.handle(params(req).id!, { ...b, name: nameOf(req) ?? b.name });
+      const id = params(req).id!;
+      return editing.handle(id, { ...b, name: nameOf(req) ?? b.name }, userOf(req) ?? null, (who) => {
+        const v: Viewer | undefined =
+          req.viewer.kind === 'all' ? req.viewer : who ? lib.access.person(who) : { kind: 'pin' };
+        return !!v && lib.access.may(v, 'presentation', id, 'edit');
+      });
     },
   );
   /** A signed-in person's name; undefined: a PIN session, which says a name itself. */
@@ -1097,8 +1113,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'decks',
     'full',
     { of: 'presentation', need: 'manage' },
-    async (req, reply) =>
-      reply.code(201).send(sharing.createLink(deckOf(req), validate(LinkBody, req.body), userOf(req))),
+    async (req, reply) => {
+      const b = validate(LinkBody, req.body);
+      const made = writeTx(lib.db, () => {
+        // With accounts, the history of access says who gave a deck to people without one: never which deck.
+        if (lib.access.on) logAccess(lib.db, { by: req.principal, what: 'link', ip: req.ip });
+        return sharing.createLink(deckOf(req), b, userOf(req));
+      });
+      return reply.code(201).send(made);
+    },
   );
   route(
     'DELETE',
@@ -1108,7 +1131,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'manage' },
     async (req, reply) => {
       const q = req.query as Record<string, unknown>;
-      sharing.endLink(deckOf(req), params(req).link!, { comments: q.comments === '1' });
+      writeTx(lib.db, () => {
+        const was = sharing.endLink(deckOf(req), params(req).link!, { comments: q.comments === '1' });
+        if (was && lib.access.on) logAccess(lib.db, { by: req.principal, what: 'link_ended', ip: req.ip });
+      });
       return reply.code(204).send();
     },
   );
@@ -1203,7 +1229,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req) => {
       // the row is checked, not read: parsing the presentation (up to 8 MiB) to list its revisions was the rest of the cost
       lib.presentations.mustExist(params(req).id!);
-      return lib.revisions(params(req).id!);
+      return savedByName(req.viewer, lib.revisions(params(req).id!));
     },
   );
   route(
@@ -1425,7 +1451,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('GET', '/themes/:id/revisions', 'edit', 'full', 'none', async (req) => {
     lib.themes.must(params(req).id!);
-    return lib.themeRevisions(params(req).id!);
+    return savedByName(req.viewer, lib.themeRevisions(params(req).id!));
   });
   route('GET', '/themes/:id/revisions/:rev', 'edit', 'full', 'none', async (req) =>
     lib.themeRevision(params(req).id!, Number(params(req).rev)),
@@ -1628,10 +1654,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     reply.header('Upload-Offset', '0');
     return reply.code(201).send({ id, offset: 0, size: b.size });
   });
-  /** Whose a resumable upload is: a person's (on any of their devices), or a PIN session's. Without accounts, anyone's. */
+  /**
+   * Whose a resumable upload is: a person's (on any of their devices), a booth computer's (locked and opened again it has
+   * another session, and the upload goes on), or a PIN session's. Without accounts, anyone's.
+   */
   const uploader = (req: FastifyRequest): string | undefined => {
     const p = req.principal;
-    return req.viewer.kind === 'all' || p?.kind !== 'session' ? undefined : (p.person?.id ?? p.sessionId);
+    return req.viewer.kind === 'all' || p?.kind !== 'session'
+      ? undefined
+      : (p.person?.id ?? p.booth?.id ?? p.sessionId);
   };
   const uploadRow = (req: FastifyRequest) => {
     const row = lib.db.prepare(`SELECT * FROM uploads WHERE id = ?`).get(params(req).id!) as
@@ -1726,7 +1757,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const assertFontsChangeable = () => {
     if (live.mode() === 'live') throw locked(FONTS_LIVE_MESSAGE);
   };
-  route('POST', '/fonts/matches', 'decks', 'full', 'none', async (req, reply) => {
+  route('POST', '/fonts/matches', 'edit', 'full', 'none', async (req, reply) => {
     assertFontsChangeable();
     await room(req);
     const b = validate(FontMatchesReq, req.body);

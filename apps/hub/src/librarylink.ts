@@ -65,6 +65,17 @@ export type LiveContext = {
 export const FETCH_TIMEOUT_MS = 1500;
 /** A goLive bundle's body that sends no bytes for this long is given up (design/29 M8). */
 export const PROGRESS_TIMEOUT_MS = 1500;
+/**
+ * Both lengthened by `ORDO_LIBRARY_ANSWER_MS`, for a machine so slow that a healthy library's first answer takes longer
+ * (the GitHub Pages demo's machine inside a browser tab, design/26): unset, the limits above hold. A whole number of ms
+ * from 1,500 to 60,000; anything else is ignored.
+ */
+export function libraryTiming(env: Record<string, string | undefined>): Partial<FetchTiming> {
+  const v = env.ORDO_LIBRARY_ANSWER_MS;
+  if (v === undefined || !/^\d+$/.test(v)) return {};
+  const ms = Number(v);
+  return ms >= FETCH_TIMEOUT_MS && ms <= 60_000 ? { headerMs: ms, progressMs: ms } : {};
+}
 /** However long it keeps sending, a goLive bundle is given up after this (design/29 M8). */
 export const BUNDLE_CEILING_MS = 30_000;
 /** A bundle larger than this is never read whole: its service would be refused at goLive (W58). */
@@ -91,7 +102,7 @@ type StoredBundle = { bytes: Uint8Array; takenAt: number; saved: boolean };
 export type FetchTiming = { headerMs: number; progressMs: number; ceilingMs: number };
 
 /** Which of these decks Booth may not have as ordo.db stands, and why (liveproc.ts). Throws while it cannot be read. */
-export type AskBooth = (decks: readonly string[]) => ReadonlyMap<string, WhyLeftOut>;
+export type AskBooth = (decks: readonly string[], playlistId?: string) => ReadonlyMap<string, WhyLeftOut>;
 
 /** Bytes in a SharedArrayBuffer, so the check's worker reads them without a copy on the live loop. */
 function shared(bytes: Uint8Array): Uint8Array {
@@ -307,7 +318,7 @@ export class LibraryLink implements LiveSource {
     const base = this.url;
     if (!base) return undefined;
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+    const t = setTimeout(() => ctrl.abort(), Math.max(FETCH_TIMEOUT_MS, this.timing.headerMs));
     try {
       const res = await this.fetcher(`${base}${path}`, {
         headers: {
@@ -499,10 +510,10 @@ export class LibraryLink implements LiveSource {
    * The decks a goLive must go without now (LiveSource). When ordo.db cannot be read the copy goes live as it is: the
    * service comes first, and Booth had what is in it when it was taken.
    */
-  leftSince(decks: readonly string[]): ReadonlyMap<string, WhyLeftOut> {
+  leftSince(decks: readonly string[], playlistId?: string): ReadonlyMap<string, WhyLeftOut> {
     if (!this.askBooth || !decks.length) return new Map();
     try {
-      return this.askBooth(decks);
+      return this.askBooth(decks, playlistId);
     } catch (e) {
       this.log.warn(
         { err: (e as Error).message },

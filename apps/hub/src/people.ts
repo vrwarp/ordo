@@ -70,6 +70,7 @@ type InvitationDb = {
   expires_at: number;
   person: string | null;
 };
+type IdentityDb = { sub: string; user_id: string; email: string; last_used: number | null };
 type SessionDb = {
   id: string;
   app: string;
@@ -95,7 +96,7 @@ export type SigninFor = { app: OrdoApp; cap: SessionCap; keep: boolean };
 /** Someone the hub knows came in: with what, and what changed about them on the way. */
 export type Entered = {
   person: Who;
-  how: 'sign_in' | 'join' | 'signin_link';
+  how: 'sign_in' | 'first_sign_in' | 'join' | 'signin_link';
   /** They may not open the app they came to, only the other: known, but no session there. */
   closed?: 'no_decks' | 'no_booth';
   /** Made an admin, or let in again, by ORDO_ADMIN_EMAILS: their other sessions read it again. */
@@ -103,6 +104,8 @@ export type Entered = {
   renamed?: boolean;
   /** An invitation for their address that ended unused, because they came in another way. */
   unused?: InvitationRow[];
+  /** The address of a Google account that became one more of theirs just now. */
+  added?: string;
 };
 /** What a change to a person asks of their open sockets and links. */
 export type PersonChanged = {
@@ -230,24 +233,26 @@ export class People {
         v: string;
       }[],
     );
-    const addresses = group(
-      this.db.prepare(`SELECT user_id AS id, email AS v FROM identities`).all() as {
-        id: string;
-        v: string;
-      }[],
-    );
+    const accounts = new Map<string, IdentityDb[]>();
+    for (const i of this.identities()) accounts.set(i.user_id, [...(accounts.get(i.user_id) ?? []), i]);
     const owned = this.access?.owned();
     const users = this.db.prepare(`SELECT * FROM users ORDER BY name COLLATE NOCASE, id`).all() as UserRow[];
     return users.map((u) => ({
       id: u.id,
       name: u.name,
       email: u.email,
+      accounts: (accounts.get(u.id) ?? []).map((i) => ({
+        id: accountId(i.sub),
+        email: i.email,
+        ...(i.last_used ? { lastUsed: iso(i.last_used) } : {}),
+        ...(this.pinned(i.email) ? { pinnedAdmin: true as const } : {}),
+      })),
       ...this.accessOf(u),
       state: u.state === 'active' ? 'active' : 'suspended',
       teams: teams.get(u.id) ?? [],
       ...(u.last_seen ? { lastSeen: iso(u.last_seen) } : {}),
       files: owned?.get(u.id)?.files ?? 0,
-      ...([u.email, ...(addresses.get(u.id) ?? [])].some((e) => this.pinned(e))
+      ...([u, ...(accounts.get(u.id) ?? [])].some((a) => this.pinned(a.email))
         ? { pinnedAdmin: true as const }
         : {}),
     }));
@@ -256,6 +261,31 @@ export class People {
     const p = this.list().find((r) => r.id === id);
     if (!p) throw notFound('Person not found');
     return p;
+  }
+
+  /** Google accounts, of one person or of everyone, the first of each person first. */
+  private identities(user?: string): IdentityDb[] {
+    return this.db
+      .prepare(
+        `SELECT sub, user_id, email, last_used FROM identities WHERE user_id = coalesce(?, user_id)
+         ORDER BY created_at, rowid`,
+      )
+      .all(user ?? null) as IdentityDb[];
+  }
+  /**
+   * Who signs in with exactly this address and can be shared with. Their other addresses are not in the answer: the one
+   * shown is what everyone in Decks sees of them.
+   */
+  byAddress(address: string): { id: string; name: string; email: string } | undefined {
+    const k = emailKey(address);
+    const ids = this.identities().filter((i) => emailKey(i.email) === k);
+    return (
+      this.db
+        .prepare(
+          `SELECT id, name, email FROM users WHERE state = 'active' AND (decks = 1 OR admin = 1) ORDER BY id`,
+        )
+        .all() as { id: string; name: string; email: string }[]
+    ).find((u) => emailKey(u.email) === k || ids.some((i) => i.user_id === u.id));
   }
 
   private admins(): number {
@@ -284,7 +314,8 @@ export class People {
       const pinned = this.pinned(a.email);
       let user = this.bySub(a.sub);
       if (user) return this.letIn(user, a, pinned, to.app, 'sign_in', now);
-      let known = false;
+      // By invitation, unless the hub's settings name them.
+      let how: Entered['how'] = 'join';
       const inv = this.db
         .prepare(
           `SELECT * FROM invitations WHERE kind = 'address' AND email_key = ? AND used_at IS NULL AND expires_at > ?
@@ -293,7 +324,7 @@ export class People {
         .get(emailKey(a.email), now) as InvitationDb | undefined;
       if (pinned && !inv?.person) {
         const waiting = this.unclaimed(a.email);
-        known = !!waiting;
+        how = waiting ? 'sign_in' : inv ? 'join' : 'first_sign_in';
         user =
           waiting ??
           this.create({ name: a.name, email: a.email, decks: true, booth: 'run', admin: true }, now);
@@ -304,8 +335,8 @@ export class People {
         }
       } else user = inv && this.useInvitation(inv, a, now);
       if (user) {
-        const unused = this.addIdentity(user.id, a, now);
-        return { ...this.letIn(user, a, pinned, to.app, known ? 'sign_in' : 'join', now), ...unused };
+        const own = this.addIdentity(user.id, a, now);
+        return { ...this.letIn(user, a, pinned, to.app, own.added ? 'sign_in' : how, now), ...own };
       }
       if (!to.secret) throw new SigninFailure('refused', { email: a.email });
       // One that was still good when they left for Google may be used now: a QR code lasts ten minutes in all.
@@ -334,23 +365,26 @@ export class People {
   ): Entered {
     const changed = pinned && (!u.admin || u.state !== 'active');
     if (!pinned && u.state !== 'active') throw new SigninFailure('suspended', { email: a.email, person: u });
+    const was = this.identities(u.id).find((i) => i.sub === a.sub)!.email;
     this.db.prepare(`UPDATE identities SET email = ?, last_used = ? WHERE sub = ?`).run(a.email, now, a.sub);
-    const accounts = (
-      this.db.prepare(`SELECT COUNT(*) AS n FROM identities WHERE user_id = ?`).get(u.id) as { n: number }
-    ).n;
-    // A name someone set here stays. With two Google accounts there would be two names taking turns.
-    const name = u.named || accounts > 1 ? u.name : a.name;
+    // Google gave the account another address: an invitation for it ends, as when an account is added (`addIdentity`).
+    const unused = emailKey(was) === emailKey(a.email) ? [] : this.dropInvitationsFor([a.email], now);
+    const accounts = this.identities(u.id);
+    // A name someone set here stays. With two Google accounts there would be two names taking turns, and two addresses:
+    // the one others see is the first account's.
+    const name = u.named || accounts.length > 1 ? u.name : a.name;
     this.db
       .prepare(
         `UPDATE users SET name = ?, email = ?, admin = ?, state = 'active', last_seen = ? WHERE id = ?`,
       )
-      .run(name, a.email, pinned ? 1 : u.admin, now, u.id);
+      .run(name, accounts[0]!.email, pinned ? 1 : u.admin, now, u.id);
     return {
       person: { id: u.id, name },
       how,
       ...this.closed({ ...u, admin: pinned ? 1 : u.admin }, app),
       ...(changed ? { changed: true } : {}),
       ...(name !== u.name ? { renamed: true } : {}),
+      ...(unused.length ? { unused } : {}),
     };
   }
 
@@ -370,12 +404,13 @@ export class People {
     return this.need(id);
   }
   /** An invitation for this address ends with it: it would let them in again after they were removed. */
-  private addIdentity(user: string, a: GoogleAccount, now: number): Pick<Entered, 'unused'> {
+  private addIdentity(user: string, a: GoogleAccount, now: number): Pick<Entered, 'unused' | 'added'> {
+    const more = this.user(user)!.last_seen !== null || this.identities(user).length > 0;
     this.db
       .prepare(`INSERT INTO identities (sub, user_id, email, created_at, last_used) VALUES (?, ?, ?, ?, ?)`)
       .run(a.sub, user, a.email, now, now);
     const unused = this.dropInvitationsFor([a.email], now);
-    return unused.length ? { unused } : {};
+    return { ...(unused.length ? { unused } : {}), ...(more ? { added: a.email } : {}) };
   }
   /** Someone `node main.js signin` made for an address of ORDO_ADMIN_EMAILS, who has no Google account yet. */
   private unclaimed(email: string): UserRow | undefined {
@@ -581,11 +616,11 @@ export class People {
       const known = this.bySub(a.sub);
       const user = known ?? this.useInvitation(w.inv, a, now);
       if (!user) throw gone();
-      const unused = known ? {} : this.addIdentity(user.id, a, now);
+      const own = known ? {} : this.addIdentity(user.id, a, now);
       this.db.prepare(`DELETE FROM pending_joins WHERE id = ?`).run(sha256(token!));
       return {
-        ...this.letIn(user, a, pinned, to.app, known ? 'sign_in' : 'join', now),
-        ...unused,
+        ...this.letIn(user, a, pinned, to.app, known || own.added ? 'sign_in' : 'join', now),
+        ...own,
         ...to,
       };
     });
@@ -713,6 +748,39 @@ export class People {
         ended,
         out: state !== 'active' || (!is.decks && is.booth === 'none'),
         renamed,
+      };
+    });
+  }
+
+  /**
+   * Takes one Google account away from someone who has another. A session does not say which account opened it, so all of
+   * theirs end, but for `keep`: the one of whoever does this to themselves. `sessions`: those that ended.
+   */
+  removeAccount(
+    user: string,
+    account: string,
+    keep?: string,
+  ): { person: Who; email: string; sessions: string[] } {
+    return this.tx(() => {
+      const u = this.need(user);
+      const all = this.identities(user);
+      const one = all.find((i) => accountId(i.sub) === account);
+      if (!one) throw notFound('This account is not theirs any more');
+      const [first] = all.filter((i) => i !== one);
+      if (!first)
+        throw new HttpError(
+          409,
+          'last_account',
+          `${u.name} has no other Google account. Add another one first, or suspend or remove them.`,
+        );
+      this.db.prepare(`DELETE FROM identities WHERE sub = ?`).run(one.sub);
+      this.db.prepare(`DELETE FROM pending_joins WHERE sub = ?`).run(one.sub);
+      this.dropInvitationsFor([one.email]);
+      this.db.prepare(`UPDATE users SET email = ? WHERE id = ?`).run(first.email, user);
+      return {
+        person: { id: user, name: u.name },
+        email: one.email,
+        sessions: this.endSessions(user, { keep }),
       };
     });
   }
@@ -944,3 +1012,5 @@ export class People {
 }
 
 const shortId = (id: string) => id.slice(0, 16);
+/** Google's id for an account stays in the hub. */
+const accountId = (sub: string) => sha256(sub).slice(0, 16);

@@ -64,11 +64,22 @@ export type MeAccounts = {
 export const PersonAccess = z.object({ decks: z.boolean(), booth: BoothLevel, admin: z.boolean() }).strict();
 export type PersonAccess = z.infer<typeof PersonAccess>;
 
+/** A Google account someone signs in with. `id` is the hub's own name for it, never Google's. */
+export type PersonAccount = {
+  id: string;
+  email: string;
+  lastUsed?: string;
+  /** This address is named in ORDO_ADMIN_EMAILS. */
+  pinnedAdmin?: true;
+};
 /** GET /people */
 export type PersonRow = PersonAccess & {
   id: string;
   name: string;
+  /** The address others see: that of the first of their `accounts`. */
   email: string;
+  /** In the order they were added; none for someone who only came by a one-time link. DELETE /people/:id/accounts/:account. */
+  accounts: PersonAccount[];
   state: 'active' | 'suspended';
   teams: string[];
   lastSeen?: string;
@@ -288,6 +299,13 @@ export const OwnerReq = z.object({ to: Id.nullable() }).strict();
 export type OwnerReq = z.infer<typeof OwnerReq>;
 /** GET /share-targets: who the Share window may offer: people and teams, by name. */
 export type ShareTargets = { people: { id: string; name: string; email: string }[]; teams: TeamRow[] };
+/**
+ * POST /share-targets: who signs in with exactly this address, also when it is not the one others see. Nobody is told
+ * someone's other addresses; whoever knows one finds them by it.
+ */
+export const ShareTargetReq = z.object({ address: Address }).strict();
+export type ShareTargetReq = z.infer<typeof ShareTargetReq>;
+export type ShareTargetRes = { person?: ShareTargets['people'][number] };
 
 /**
  * GET /presentations/:id/move?to=<folder id or empty>: who gains and who loses access if the deck moves there (also
@@ -302,10 +320,10 @@ export type OwnDeckRow = { id: string; title: string; updatedAt: string };
 
 /**
  * GET /playlists/:id/check: why decks a saved playlist names are not in Booth, by item, never by title. `yours`: the
- * caller's own deck, which they can share with Booth.
+ * caller's own deck, which they can share with Booth. `owner`: the name of whoever else's it is, to be asked.
  */
 export type PlaylistCheckRes = {
-  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true }[];
+  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string }[];
 };
 
 /** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */

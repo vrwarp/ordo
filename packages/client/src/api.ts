@@ -1,4 +1,11 @@
-import { API_PREFIX, type ApiError, HEADER_APP, HEADER_CLIENT, type OrdoApp } from '@ordo/protocol';
+import {
+  API_PREFIX,
+  type ApiError,
+  HEADER_APP,
+  HEADER_CLIENT,
+  HEADER_PERSON,
+  type OrdoApp,
+} from '@ordo/protocol';
 
 export class ApiFailure extends Error {
   public status: number;
@@ -36,9 +43,18 @@ let app: OrdoApp | undefined;
 export function setApiApp(a: OrdoApp | undefined): void {
   app = a;
 }
+let person: string | undefined;
+/** Whose page or worker this is (`HEADER_PERSON`); undefined: whoever is signed in. */
+export function setApiPerson(id: string | undefined): void {
+  person = id;
+}
 /** The headers every request of an app carries, for the few that do not go through `api` (an upload's chunks). */
 export function appHeaders(): Record<string, string> {
-  return { [HEADER_CLIENT]: '1', ...(app ? { [HEADER_APP]: app } : {}) };
+  return {
+    [HEADER_CLIENT]: '1',
+    ...(app ? { [HEADER_APP]: app } : {}),
+    ...(person ? { [HEADER_PERSON]: person } : {}),
+  };
 }
 
 /**
@@ -85,8 +101,28 @@ export function fileUrl(hash: string): string {
   return `${files}${hash}${authToken ? `?token=${encodeURIComponent(authToken)}` : ''}`;
 }
 
+/** The uploads of this page that still run, each by when it began (ms). */
+const uploads = new Set<{ at: number }>();
+/** Counts work as an upload until it ends, for one that is more than a single `upload` (its parts, reading the file). */
+export async function whileUploading<T>(work: () => Promise<T>): Promise<T> {
+  const u = { at: Date.now() };
+  uploads.add(u);
+  try {
+    return await work();
+  } finally {
+    uploads.delete(u);
+  }
+}
+/** Since when files have been on their way to the hub from this page; undefined when none are. Signing out stops them. */
+export function uploadingSince(): number | undefined {
+  return uploads.size ? Math.min(...[...uploads].map((u) => u.at)) : undefined;
+}
+
 /** Upload with progress through XHR (fetch has no upload progress). */
 export function upload<T>(path: string, form: FormData, onProgress?: (frac: number) => void): Promise<T> {
+  return whileUploading(() => send<T>(path, form, onProgress));
+}
+function send<T>(path: string, form: FormData, onProgress?: (frac: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', API_PREFIX + path);

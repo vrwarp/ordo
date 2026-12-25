@@ -87,7 +87,7 @@ export interface LiveSource {
    * Which of these decks a service must go without as things are now, and why (design/32 §4.4): asked at the moment of
    * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
    */
-  leftSince?(decks: readonly string[]): ReadonlyMap<string, WhyLeftOut>;
+  leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
   /** The in-process source: the inputs, resolved on the loop (`resolve`). */
   goLiveInputs(playlistId: string): GoLiveInputs | undefined;
   /**
@@ -1303,7 +1303,7 @@ export class LiveService {
    * holds one is checked again without it; that takes nothing from the running service.
    */
   private async asOfNow(playlistId: string, r: Prepared): Promise<Prepared> {
-    const left = r.ok ? this.source.leftSince?.(r.decks) : undefined;
+    const left = r.ok ? this.source.leftSince?.(r.decks, playlistId) : undefined;
     if (!r.ok || !left?.size) return r;
     this.log.info({ playlistId, decks: left.size }, 'goLive prepared again without decks Booth has no more');
     const leaveOut = new Map([...(r.leaveOut ?? []), ...left]);

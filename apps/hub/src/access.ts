@@ -471,6 +471,19 @@ export class AccessStore {
       throw new HttpError(403, 'view_only', 'You can look at this folder but not put anything into it.');
   }
 
+  /** `needFolder` as a question. */
+  mayAdd(v: Viewer, folder: string): boolean {
+    return atLeast(this.level(v, 'folder', folder), 'edit');
+  }
+
+  /** The same of whoever makes something now (`makerScope`): a job that ran for minutes asks again as it ends. */
+  makerMayAdd(folder: string): boolean {
+    if (!this.on) return true;
+    const { owner } = this.maker();
+    const v: Viewer | undefined = owner ? this.person(owner) : { kind: 'pin' };
+    return !!v && this.mayAdd(v, folder);
+  }
+
   /**
    * Throws unless the viewer may take a deck or folder from where it is into `to` (undefined: into no folder). A folder
    * shares what is in it, so moving is the owner's; something of the church's may be moved by whoever may edit it, as
@@ -733,10 +746,19 @@ export class AccessStore {
    * always shared with Booth or everyone.
    */
   dropTeam(id: string): string[] {
+    this.rememberSharesWith('team', id);
     this.q(`DELETE FROM shares WHERE with_kind = 'team' AND with_id = ?`).run(id);
     return (
       this.q(`SELECT user_id AS id FROM team_members WHERE team_id = ?`).all(id) as { id: string }[]
     ).map((r) => r.id);
+  }
+
+  /** Before the shares with a team or person go: whoever owns these items hears that they are not shared any more. */
+  private rememberSharesWith(who: 'team' | 'user', id: string): void {
+    const rows = this.q(
+      `SELECT kind, id FROM shares WHERE with_kind = ? AND with_id = ? AND kind IN ('presentation','folder')`,
+    ).all(who, id) as { kind: 'presentation' | 'folder'; id: string }[];
+    for (const r of rows) this.rememberTree(r.kind, r.id);
   }
 
   /** A person is removed: what others shared with them goes. Refused while they own anything: hand it over first. */
@@ -747,8 +769,15 @@ export class AccessStore {
         'has_files',
         'This person still has decks, folders or pictures. Hand them over to someone else first.',
       );
+    this.rememberSharesWith('user', id);
     this.q(`DELETE FROM shares WHERE with_kind = 'user' AND with_id = ?`).run(id);
-    // An import of theirs still on its way finds no owner and fails; it never becomes the church's.
+    // An import of theirs still on its way fails, for good: its row says so, or the next start would find it without an owner
+    // and give it to the church (`adopt`). Work on a deck or picture that is there goes on: it is somebody else's by now.
+    this.q(
+      `UPDATE jobs SET state = 'failed', error = 'Whoever started this has no account any more', updated_at = ?
+         WHERE state IN ('queued','running') AND id IN (SELECT id FROM owners WHERE user_id = ? AND kind = 'job')
+           AND json_extract(payload, '$.presentationId') IS NULL AND json_extract(payload, '$.mediaId') IS NULL`,
+    ).run(new Date().toISOString(), id);
     this.q(`DELETE FROM owners WHERE user_id = ? AND kind = 'job'`).run(id);
   }
 

@@ -135,16 +135,41 @@ export function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistC
   for (const it of p.items) {
     if (it.kind !== 'presentation') continue;
     if (!lib.presentations.has(it.presentationId)) missing.push({ itemId: it.id, why: 'gone' });
-    else if (!lib.access.inBooth(it.presentationId))
+    else if (!lib.access.inBooth(it.presentationId)) {
+      const g = lib.access.grants('presentation', it.presentationId);
       missing.push({
         itemId: it.id,
         why: 'not_shared',
-        ...(v.kind === 'person' && lib.access.ownerOf('presentation', it.presentationId) === v.id
-          ? { yours: true as const }
-          : {}),
+        // Whom to ask on Sunday morning: their name, and never which deck it is.
+        ...(!g?.owner
+          ? {}
+          : v.kind === 'person' && g.owner === v.id
+            ? { yours: true as const }
+            : g.ownerName
+              ? { owner: g.ownerName }
+              : {}),
       });
+    }
   }
   return { missing };
+}
+
+/**
+ * The versions of a deck or theme, to someone on a hub with accounts: who saved, without their role and the address they
+ * saved from, which may be their home. What a PIN saved has no name.
+ */
+export function savedByName<T extends { savedBy?: string }>(v: Viewer, versions: T[]): T[] {
+  if (v.kind === 'all') return versions;
+  return versions.map((r) =>
+    r.savedBy?.includes('@')
+      ? {
+          ...r,
+          savedBy: / \([^()]*@[^()]*\)$/.test(r.savedBy)
+            ? r.savedBy.replace(/ \([^()]*@[^()]*\)$/, '')
+            : 'With a PIN',
+        }
+      : r,
+  );
 }
 
 /** Of the decks and playlists that use something, those the caller may know of; `more`: how many others there are. */

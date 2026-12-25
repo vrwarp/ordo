@@ -1,4 +1,4 @@
-import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { nextTimeOfDay } from '@ordo/domain';
 import Database from 'better-sqlite3';
@@ -265,7 +265,8 @@ export async function findBackup(dataDir: string, ref: string): Promise<{ db: st
 
 /**
  * Restore a backup into `<dataDir>/ordo.db`. The hub must be stopped. Verifies the database and every
- * media manifest hash first; the current database is kept as `backups/ordo-pre-restore-<ts>.db`.
+ * media manifest hash first; the current database is kept as `backups/ordo-pre-restore-<ts>.db`, or, when it is damaged
+ * and cannot be copied, moved to `backups/ordo-damaged-<ts>.db` as it is.
  */
 export async function restoreBackup(
   dataDir: string,
@@ -304,65 +305,92 @@ export async function restoreBackup(
       `media verification failed (${missing.length} missing, ${mismatched.length} mismatched); rerun with --force to restore anyway`,
     );
   const target = join(dataDir, 'ordo.db');
-  let booths: Map<string, number> | undefined;
+  let now: Here | undefined;
   if (
     await stat(target).then(
       () => true,
       () => false,
     )
   ) {
-    const keep = join(
-      dataDir,
-      'backups',
-      `ordo-pre-restore-${new Date().toISOString().replace(/[:.]/g, '-')}.db`,
-    );
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const keep = join(dataDir, 'backups', `ordo-pre-restore-${stamp}.db`);
+    await mkdir(join(dataDir, 'backups'), { recursive: true });
     const cur = new Database(target);
+    let damage: string | undefined;
     try {
-      booths = boothsNow(cur);
-      cur.pragma('wal_checkpoint(TRUNCATE)');
-      cur.prepare('VACUUM INTO ?').run(keep);
+      try {
+        cur.pragma('wal_checkpoint(TRUNCATE)');
+        cur.prepare('VACUUM INTO ?').run(keep);
+      } catch (e) {
+        if (!isDamage(e)) throw e;
+        damage = (e as Error).message;
+      }
+      now = hereNow(cur);
     } finally {
       cur.close();
     }
-    print(`previous database saved as ${keep}`);
+    if (damage === undefined) print(`previous database saved as ${keep}`);
+    else {
+      // The main reason to restore: it is no reason to stop. Never deleted: something may still be got out of it.
+      const aside = join(dataDir, 'backups', `ordo-damaged-${stamp}.db`);
+      await rm(keep, { force: true });
+      for (const part of ['', '-wal', '-shm'])
+        if (await exists(`${target}${part}`)) await rename(`${target}${part}`, `${aside}${part}`);
+      print(`the current database is damaged (${damage}); moved as it is to ${aside}`);
+    }
   }
   await rm(`${target}-wal`, { force: true });
   await rm(`${target}-shm`, { force: true });
   await copyFile(db, target);
-  endRestoredLinks(target, booths, print);
+  endRestoredLinks(target, now, print);
   print(`restored ${basename(db)} to ${target}`);
   resetLiveCopies(dataDir, print);
   return { restored: db, verified, missing, mismatched };
 }
 
-/**
- * The booth computers of the library that is being replaced, and whether they ask for the PIN; `undefined` when it cannot say which were retired: from before
- * accounts, or a new one where nobody is yet.
- */
-function boothsNow(db: InstanceType<typeof Database>): Map<string, number> | undefined {
+/** Does this error say that the database file itself cannot be read? Not that it is in use, or that the disk is full. */
+export const isDamage = (e: unknown): boolean =>
+  /^SQLITE_(CORRUPT|NOTADB|CONSTRAINT|IOERR_(SHORT_)?READ)/.test(String((e as { code?: unknown }).code));
+
+/** The booth computers of a library, and whether they ask for the PIN; and its people. */
+type Here = { booths: Map<string, number>; people: Set<string> };
+
+/** Those of this database; `undefined`: from before accounts, or it cannot be read. */
+function hereNow(db: InstanceType<typeof Database>): Here | undefined {
   try {
-    const rows = db.prepare(`SELECT id, pin FROM booth_computers`).all() as { id: string; pin: number }[];
-    if (!rows.length && !db.prepare(`SELECT 1 FROM users LIMIT 1`).get()) return undefined;
-    return new Map(rows.map((r) => [r.id, r.pin]));
+    const booths = db.prepare(`SELECT id, pin FROM booth_computers`).all() as { id: string; pin: number }[];
+    const people = db.prepare(`SELECT id FROM users`).all() as { id: string }[];
+    return { booths: new Map(booths.map((r) => [r.id, r.pin])), people: new Set(people.map((r) => r.id)) };
   } catch {
     return undefined;
   }
 }
 
 /**
+ * The booth computers there were until this restore, when they can tell which of the backup's (`was`) were retired since:
+ * only when both are the same library, by a person or a booth computer that is in both. A new one, on a new disk where
+ * somebody signed in to have a look, never had any of them, and says nothing of them.
+ */
+function boothsNow(was: Here | undefined, now: Here | undefined): Map<string, number> | undefined {
+  const same =
+    was &&
+    now &&
+    ([...was.people].some((id) => now.people.has(id)) ||
+      [...was.booths.keys()].some((id) => now.booths.has(id)));
+  return same ? now.booths : undefined;
+}
+
+/**
  * Whatever lets someone in and was ended since the backup would work again: links to decks (ADR 0022), and people's
  * sessions, one-time sign-in links, invitations and joins on their way (design/32 §7). All of the backup's are ended
  * instead: people sign in again with Google. The booth computers and the PINs stay, or nobody could open the booth; but a
- * computer that was retired since stays so, and one that asks for the PIN now goes on asking (`booths`: those there are
- * now). When nothing tells which those are, all of them ask for the PIN.
+ * computer that was retired since stays so, and one that asks for the PIN now goes on asking (`now`: the library that is
+ * replaced). When nothing tells which those are (`boothsNow`), all of them ask for the PIN.
  */
-function endRestoredLinks(
-  file: string,
-  booths: Map<string, number> | undefined,
-  print: (s: string) => void,
-): void {
+function endRestoredLinks(file: string, now: Here | undefined, print: (s: string) => void): void {
   const db = new Database(file);
   try {
+    const booths = boothsNow(hereNow(db), now);
     // An older backup has none of these tables yet.
     const has = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`);
     const end = (table: string) => (has.get(table) ? db.prepare(`DELETE FROM ${table}`).run().changes : 0);

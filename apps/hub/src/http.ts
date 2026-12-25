@@ -6,7 +6,15 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
-import { API_PREFIX, HEADER_CLIENT, HEADER_TOKEN, type SessionCap } from '@ordo/protocol';
+import {
+  ACCOUNT_CODES,
+  API_PREFIX,
+  HEADER_CLIENT,
+  HEADER_PERSON,
+  HEADER_TOKEN,
+  NOBODY,
+  type SessionCap,
+} from '@ordo/protocol';
 import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
@@ -233,6 +241,17 @@ export async function createHttpApp(opts: {
       if (token && !req.principal) log.warn({ url: redactUrl(req.url), ip: req.ip }, 'invalid output token');
       throw req.principal ? forbidden(`This needs the ${roleWord(access, cfg)} role`) : unauthorized();
     }
+    // A tab that was left open asks with the session of whoever signed in after its person. Who is signed in now, and
+    // signing in and out, anyone may ask.
+    const page = req.headers[HEADER_PERSON];
+    const p = req.principal;
+    if (
+      access !== 'public' &&
+      page !== undefined &&
+      p?.kind === 'session' &&
+      page !== (p.person?.id ?? NOBODY)
+    )
+      throw new HttpError(401, ACCOUNT_CODES.otherPerson, 'Someone else is signed in on this computer now');
   };
   /** The item the URL names, by the one rule. */
   const checkItem = (req: FastifyRequest): void => {
@@ -296,6 +315,15 @@ export async function createHttpApp(opts: {
       )
         throw new HttpError(403, 'x_ordo_required', X_ORDO_REQUIRED);
     }
+    // A method `registerApiNotFound` does not name (OPTIONS, QUERY): nothing is there, said before the body is read, or a
+    // stranger could hold the front door's places for the library with requests they never finish (proxy.ts). In
+    // Fastify's words, as it says it after the body.
+    if (behind && req.is404)
+      return reply.code(404).send({
+        message: `Route ${req.method}:${req.url} not found`,
+        error: 'Not Found',
+        statusCode: 404,
+      });
     checkItem(req);
   });
 

@@ -193,9 +193,10 @@ import { APP_VERSION } from './index.ts';
 // accounts sends none of these, and everything computes as in 0.17.0.
 // Re-recorded at 0.18.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
 // they do not use. The same enum: nothing is computed or sent differently.
+// Again at 0.18.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
 const RECORDED = {
   version: '0.18.0',
-  digest: '7adfe96ccf2bbf874595ea65c9621b2af69c65dbe7b43dbaef17c9a872f0a1c3',
+  digest: '37344eb4cd5e5fca59e654b6dc25d080111a66a811af2a71f1864c0eb480e088',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

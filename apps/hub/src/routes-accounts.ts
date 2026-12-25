@@ -27,6 +27,8 @@ import {
   SecretReq,
   SessionCap,
   type SessionRow,
+  ShareTargetReq,
+  type ShareTargetRes,
   type SigninError,
   SigninLinkReq,
   TeamPatch,
@@ -35,11 +37,12 @@ import {
 } from '@ordo/protocol';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { mayBooth, mayDecks } from './access.ts';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
 import { KEPT_PERSON_MS, type Person, PERSON_COOKIE_MS, PERSON_MS } from './auth.ts';
 import { forgetSession } from './booth.ts';
 import { cookieName, sessionNames } from './cookies.ts';
-import { HttpError } from './errors.ts';
+import { forbidden, HttpError } from './errors.ts';
 import {
   appOfHost,
   appOrigin,
@@ -201,6 +204,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     // Whoever invited them sees that what the invitation gave was not given.
     for (const i of e.unused ?? [])
       write({ what: 'invitation_withdrawn', about: `${invited(i)}; they came in another way`, ip: req.ip });
+    if (e.added) write({ who: e.person, what: 'account_added', about: e.added, ip: req.ip });
     const device = deviceName(req.headers['user-agent']);
     const where = to.app === 'booth' ? 'Booth' : 'Decks';
     if (e.closed) {
@@ -441,6 +445,26 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     lib.accessChanged({ end: { people: [id] } });
     return reply.code(204).send();
   });
+  // Someone who takes an account of their own away stays signed in where they do it.
+  route('DELETE', `${R.people}/:id/accounts/:account`, 'admin', 'full', 'none', async (req, reply) => {
+    const { sessionId } = me(req);
+    const { id, account } = params(req);
+    const { sessions } = change(
+      req,
+      'account_removed',
+      (r) => `${r.person.name}: ${r.email}`,
+      () => people.removeAccount(id!, account!, sessionId),
+    );
+    ended(sessions);
+    return reply.code(204).send();
+  });
+  // The other half of GET /share-targets. In a body, for an address in a URL is written into every log on the way.
+  route('POST', R.shareTargets, 'person', 'full', 'none', async (req): Promise<ShareTargetRes> => {
+    accountsOn();
+    if (!mayDecks(req.viewer) && !mayBooth(req.viewer)) throw forbidden();
+    const person = people.byAddress(validate(ShareTargetReq, req.body).address);
+    return person ? { person } : {};
+  });
   route('PUT', R.me, 'person', 'light', 'none', async (req) => {
     const { id } = me(req);
     const { name } = validate(MeReq, req.body);
@@ -512,14 +536,14 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   });
   route('DELETE', `${R.teams}/:id`, 'admin', 'full', 'none', async (req, reply) => {
     accountsOn();
-    teamChanged(
-      change(
-        req,
-        'team_removed',
-        (t) => t.team.name,
-        () => people.removeTeam(params(req).id!),
-      ).reload,
+    const { reload } = change(
+      req,
+      'team_removed',
+      (t) => t.team.name,
+      () => people.removeTeam(params(req).id!),
     );
+    // Also when nobody was in it: whoever shared something with it is told.
+    lib.accessChanged({ reload });
     return reply.code(204).send();
   });
 

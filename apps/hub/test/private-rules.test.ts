@@ -387,7 +387,9 @@ describe('songs and playlists', () => {
       missing: [{ itemId, why: 'not_shared', yours: true }],
     });
     const pin = await pinIn(hub, 'booth');
-    expect(await pin.json(`/playlists/${p.id}/check`)).toEqual({ missing: [{ itemId, why: 'not_shared' }] });
+    expect(await pin.json(`/playlists/${p.id}/check`)).toEqual({
+      missing: [{ itemId, why: 'not_shared', owner: 'Ben' }],
+    });
     await answer(decks, `/presentations/${own.id}`, 'DELETE');
     expect(await pin.json(`/playlists/${p.id}/check`)).toEqual({ missing: [{ itemId, why: 'gone' }] });
   });

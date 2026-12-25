@@ -147,6 +147,8 @@ export const Hello = z.object({
   resolvedId: z.string().optional().catch(undefined),
   /** Which app the socket belongs to (design/32): what its library changes are chosen for. Absent: Booth. */
   app: OrdoApp.optional().catch(undefined),
+  /** Whose page it is (`HEADER_PERSON`): the session has to be theirs. Absent: whoever is signed in. */
+  person: z.string().max(100).optional().catch(undefined),
 });
 export const TimePing = z.object({
   t: z.literal('time.ping'),

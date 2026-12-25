@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { VM_GUEST } from '../../demo/src/vm-config.ts';
+import { FETCH_TIMEOUT_MS, libraryTiming } from '../src/librarylink.ts';
 import { START_GRACE_MS, STALL_MS, stallOverrides, startGraceOverride } from '../src/supervisor.ts';
 
 describe('stall overrides from the environment', () => {
@@ -38,5 +39,25 @@ describe('the start grace from the environment', () => {
 
   it("the demo's hub has far more than a cold boot in the browser takes", () => {
     expect(startGraceOverride(VM_GUEST.env)).toBeGreaterThanOrEqual(5 * START_GRACE_MS);
+  });
+});
+
+describe("the library's time to answer the live process from the environment", () => {
+  it('none by default', () => {
+    expect(libraryTiming({})).toEqual({});
+    expect(FETCH_TIMEOUT_MS).toBe(1500);
+  });
+
+  it('lengthens it, never shortens it', () => {
+    expect(libraryTiming({ ORDO_LIBRARY_ANSWER_MS: '30000' })).toEqual({
+      headerMs: 30_000,
+      progressMs: 30_000,
+    });
+    for (const v of ['', 'soon', '-5', '1499', '60001', '3e4'])
+      expect(libraryTiming({ ORDO_LIBRARY_ANSWER_MS: v }), v).toEqual({});
+  });
+
+  it("the demo's hub waits longer than the first answer in the browser takes", () => {
+    expect(libraryTiming(VM_GUEST.env).headerMs).toBeGreaterThanOrEqual(20_000);
   });
 });

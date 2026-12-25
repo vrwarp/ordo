@@ -81,15 +81,16 @@ export type GoLiveInputs = {
   /**
    * Rows of the playlist whose deck this service goes without, on a hub with accounts (design/32 §4.4): not shared with
    * Booth, or gone from the library. The hub took them out of `playlist` already; each is a `degraded` line that names the
-   * row and never the deck.
+   * row and never the deck. `not_here`: the operator PC went live by itself, and cannot tell which of the two it is.
    */
-  leftOut?: readonly { itemId: string; why: 'not_shared' | 'gone' }[];
+  leftOut?: readonly { itemId: string; why: keyof typeof LEFT_OUT_REASON }[];
 };
 
 /** The `degraded` reasons of the rows a service goes without (`GoLiveInputs.leftOut`). */
 export const LEFT_OUT_REASON = {
   not_shared: 'Not shared with Booth, so left out of this service',
   gone: 'No longer in the library, so left out of this service',
+  not_here: 'Not shared with Booth, or deleted, so left out of this service',
 } as const;
 
 export type Degraded = NonNullable<ResolvedPlaylist['degraded']>[number];

@@ -6,6 +6,7 @@ import {
   BYE_ACCESS,
   HEADER_TOKEN,
   type LibraryKind,
+  NOBODY,
   type OutputHealth,
   type OutputHealthEntry,
   type OrdoApp,
@@ -576,6 +577,9 @@ export class SocketHub {
           role = p.role;
           c.outputId = p.outputId;
         } else {
+          // A tab that was left open, with the session of whoever signed in after its person.
+          if (m.person !== undefined && m.person !== (p.person?.id ?? NOBODY))
+            return this.bye(c, 'unauthorized');
           if (m.role === 'operate' && p.role === 'operate') role = 'operate';
           else if (m.role === 'edit') role = 'edit';
           else return this.bye(c, 'forbidden');

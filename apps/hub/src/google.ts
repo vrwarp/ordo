@@ -18,15 +18,22 @@ export const EXCHANGE_MS = 10_000;
 /** The clock error of a NAS that is allowed, either way. */
 export const CLOCK_MS = 5 * 60_000;
 /**
- * Exchanges at once, in all and for one address, so a flood of made-up codes from somewhere leaves places for everyone
- * else. Whoever finds none waits a little: after a meeting many people come back at once, from one address. And not too
- * many wait, for each holds one of the proxy's slots.
+ * Exchanges at once, in all and for one network. Whoever finds no place waits a little: after a meeting many people come
+ * back at once, from one address, so one may take most of the places. And not too many wait, for each holds one of the
+ * proxy's slots.
  */
 const EXCHANGES = 8;
-const EXCHANGES_EACH = 2;
+const EXCHANGES_EACH = 6;
 export const PLACE_WAIT_MS = 3000;
 const WAITING = 24;
 const WAITING_EACH = 8;
+/**
+ * A flood of made-up codes: Google refuses each. A network with that many refused a short time ago gets two places, and all
+ * such networks together half of the places and of the queue.
+ */
+const REFUSED = 3;
+export const REFUSED_MS = 10 * 60_000;
+const EXCHANGES_REFUSED = 2;
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 
 /** A sign-in on its way, kept only in the browser's own cookie (`COOKIE_GOOGLE`). */
@@ -131,14 +138,35 @@ const Claims = z.object({
   name: z.string().optional(),
 });
 
-/** Whose turn it is to ask Google: first come, first served, but nobody's address takes more than its share. */
+/**
+ * Whose turn it is to ask Google: a place that comes free goes to the network that has the fewest, first come first
+ * served among those.
+ */
 class Places {
   private running = new Map<string, number>();
   private waiting: { who: string; go: () => void }[] = [];
+  /** When Google refused a code, by network. */
+  private refused = new Map<string, number[]>();
 
+  private lately(who: string, now = Date.now()): number[] {
+    return (this.refused.get(who) ?? []).filter((t) => now - t < REFUSED_MS);
+  }
+  private floods = (who: string) => this.lately(who).length >= REFUSED;
+  private count(of: (who: string) => boolean = () => true): number {
+    return [...this.running].reduce((n, [who, k]) => n + (of(who) ? k : 0), 0);
+  }
   private free(who: string): boolean {
-    const all = [...this.running.values()].reduce((a, b) => a + b, 0);
-    return all < EXCHANGES && (this.running.get(who) ?? 0) < EXCHANGES_EACH;
+    if (this.count() >= EXCHANGES) return false;
+    const own = this.running.get(who) ?? 0;
+    return this.floods(who)
+      ? own < EXCHANGES_REFUSED && this.count(this.floods) < EXCHANGES / 2
+      : own < EXCHANGES_EACH;
+  }
+  private mayWait(who: string): boolean {
+    const { waiting } = this;
+    if (waiting.length >= WAITING || waiting.filter((w) => w.who === who).length >= WAITING_EACH)
+      return false;
+    return !this.floods(who) || waiting.filter((w) => this.floods(w.who)).length < WAITING / 2;
   }
   private enter(who: string): void {
     this.running.set(who, (this.running.get(who) ?? 0) + 1);
@@ -147,8 +175,17 @@ class Places {
     const n = this.running.get(who)! - 1;
     if (n) this.running.set(who, n);
     else this.running.delete(who);
-    const next = this.waiting.findIndex((w) => this.free(w.who));
-    if (next >= 0) this.waiting.splice(next, 1)[0]!.go();
+    const has = (w: { who: string }) => this.running.get(w.who) ?? 0;
+    const next = this.waiting
+      .filter((w) => this.free(w.who))
+      .reduce<(typeof this.waiting)[number] | undefined>(
+        (a, b) => (a && has(a) <= has(b) ? a : b),
+        undefined,
+      );
+    if (next) {
+      this.waiting.splice(this.waiting.indexOf(next), 1);
+      next.go();
+    }
   }
   /** Is there a place now, or soon? */
   private async place(who: string): Promise<boolean> {
@@ -156,8 +193,7 @@ class Places {
       this.enter(who);
       return true;
     }
-    if (this.waiting.length >= WAITING || this.waiting.filter((w) => w.who === who).length >= WAITING_EACH)
-      return false;
+    if (!this.mayWait(who)) return false;
     return new Promise((resolve) => {
       const w = {
         who,
@@ -178,6 +214,13 @@ class Places {
     if (!(await this.place(who))) throw new SigninFailure('google_down', { detail: 'too_many_at_once' });
     try {
       return await fn();
+    } catch (e) {
+      // Google away, the hub's settings or its clock are no fault of theirs.
+      if (e instanceof SigninFailure && (e.code === 'expired' || e.code === 'failed')) {
+        if (this.refused.size > 5000) this.refused.clear();
+        this.refused.set(who, [...this.lately(who), Date.now()].slice(-REFUSED));
+      }
+      throw e;
     } finally {
       this.leave(who);
     }
@@ -243,7 +286,7 @@ export class GoogleSignin {
         : new SigninFailure('failed', { detail: word(q.error) });
     const { code } = q;
     if (typeof code !== 'string' || !code || code.length > 2000) throw new SigninFailure('failed');
-    return this.places.take(networkOf(ip), async () =>
+    return this.places.take(networkOf(ip, 56), async () =>
       this.check(await this.exchange(code, flow, host), flow),
     );
   }

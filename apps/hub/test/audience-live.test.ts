@@ -138,9 +138,9 @@ for (const mode of ['one process', 'two processes'] as const)
           `/playlists/${playlist.id}/check`,
         );
         const missing = [
-          { itemId: items.hidden, why: 'not_shared' },
+          { itemId: items.hidden, why: 'not_shared', owner: 'Maria' },
           { itemId: items.deleted, why: 'gone' },
-          { itemId: items.again, why: 'not_shared' },
+          { itemId: items.again, why: 'not_shared', owner: 'Maria' },
         ];
         expect(check.missing).toEqual(missing);
         // prepared beside a running service, as the operator does it, then live

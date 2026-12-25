@@ -599,6 +599,13 @@ export class JobQueue {
       : errorMessage(e);
   }
 
+  /** Is this running job's end written already: withdrawn, or failed because its person was removed (`dropPerson`)? */
+  private ended(id: string): boolean {
+    if (this.withdrawn.has(id)) return true;
+    const r = this.db.prepare(`SELECT state FROM jobs WHERE id = ?`).get(id) as { state: string } | undefined;
+    return r?.state === 'failed';
+  }
+
   private launch(row: JobRow): void {
     const ctrl = new AbortController();
     const handler = this.handlers.get(row.kind);
@@ -649,7 +656,7 @@ export class JobQueue {
       try {
         if (!handler) throw new Error(`No handler for job kind ${row.kind}`);
         const result = await handler(ctx as JobCtx<never>);
-        if (this.withdrawn.has(row.id)) return;
+        if (this.ended(row.id)) return;
         this.update(row.id, {
           state: 'done',
           progress: 1,
@@ -658,7 +665,7 @@ export class JobQueue {
         });
         this.db.prepare(`DELETE FROM job_paced WHERE job_id = ?`).run(row.id);
       } catch (e) {
-        if (this.withdrawn.has(row.id)) {
+        if (this.ended(row.id)) {
           // Its row says so already.
         } else if (e instanceof JobDeferred && !this.stopped) {
           // Not a crashed attempt: back to the queue, not started again before its time.

@@ -3,15 +3,15 @@
  * failure ending on a page of the app, and who gets in. The unhappy ways first.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AuthMeRes, SessionRow } from '@ordo/protocol';
+import type { AuthMeRes, PersonRow, SessionRow, ShareTargetRes } from '@ordo/protocol';
 import { GoogleSignin, readFlow, SigninFailure, writeFlow } from '../src/google.ts';
 import { redactUrl } from '../src/log.ts';
 import { sha256 } from '../src/auth.ts';
 import { People } from '../src/people.ts';
-import { addPerson, addTeam, placeOf } from './accounts-helpers.ts';
+import { addPerson, addTeam, pinIn, placeOf, signIn as signInAgain } from './accounts-helpers.ts';
 import { Browser, type Page } from './browser-helpers.ts';
-import { sleep, startHub, type TestHub } from './helpers.ts';
-import { type TwoProcesses, twoProcesses } from './phones-helpers.ts';
+import { type Client, sleep, startHub, type TestHub } from './helpers.ts';
+import { refusal, type TwoProcesses, twoProcesses } from './phones-helpers.ts';
 import { PretendGoogle, startPretendGoogle } from './pretend-google.ts';
 
 const OP = 'op.localhost';
@@ -258,6 +258,12 @@ for (const mode of ['one process', 'two processes'] as const)
       expect((await signIn(b, google, 'booth', '&keep=1')).location).toBe(`${b.origin(OP)}/`);
       const ada = people.list().find((p) => p.email === 'admin.one@gmail.com')!;
       expect(ada).toMatchObject({ name: 'Ada', decks: true, booth: 'run', admin: true, pinnedAdmin: true });
+      // nobody invited her
+      expect(
+        log(h)
+          .filter((r) => r.who === 'Ada')
+          .at(-1),
+      ).toMatchObject({ what: 'first_sign_in' });
       const c = b.cookies(OP).get('ordo_session')!;
       expect(c.attrs).toContain(`Max-Age=${91 * 86400}`);
       expect(c.attrs).toMatch(/Path=\/; HttpOnly; SameSite=Lax/);
@@ -341,6 +347,27 @@ for (const mode of ['one process', 'two processes'] as const)
       // the old address in someone else's hands opens nothing
       google.person = { sub: 'sub-thief', email: 'eva@example.org', name: 'Eva' };
       expect((await signIn(b, google)).fragment).toMatch(/^signin-error\/refused/);
+    });
+
+    it('an invitation for an address ends when a known account changes to it: gone, nobody comes back by it', async () => {
+      const none = { decks: true, booth: 'none' as const, admin: false, teams: [] as string[] };
+      people.invite({ kind: 'address', email: 'old@example.org', ...none }, undefined);
+      google.person = { sub: 'sub-moves', email: 'old@example.org', name: 'Mo' };
+      await signIn(b, google);
+      const { id } = people.list().find((p) => p.name === 'Mo')!;
+      people.invite({ kind: 'address', email: 'new@example.org', ...none, booth: 'run' }, undefined);
+      google.person.email = 'new@example.org';
+      await signIn(b, google);
+      expect(people.invitations().some((i) => i.email === 'new@example.org')).toBe(false);
+      expect(log(h)[1]).toMatchObject({
+        what: 'invitation_withdrawn',
+        about: 'new@example.org: Decks, Booth: run; they came in another way',
+      });
+      google.person.email = 'old@example.org';
+      await signIn(b, google);
+      people.remove(id);
+      google.person.email = 'new@example.org';
+      expect((await signIn(new Browser(placeOf(h).url), google)).fragment).toMatch(/^signin-error\/refused/);
     });
 
     it('someone suspended has a refusal of their own, and an app that is not theirs is said', async () => {
@@ -532,11 +559,77 @@ for (const mode of ['one process', 'two processes'] as const)
       expect((await signIn(b, google)).location).toBe(`${b.origin(DECKS)}/`);
       expect(people.person(kim.id)).toMatchObject({
         name: 'Kim',
-        email: 'kim.two@example.org',
+        // others go on seeing the address they know
+        email: 'kim@example.org',
+        accounts: [{ email: 'kim@example.org' }, { email: 'kim.two@example.org' }],
         booth: 'run',
         admin: false,
       });
       expect(people.list().filter((p) => /Kim/.test(p.name))).toHaveLength(1);
+      expect(log(h).slice(0, 2)).toMatchObject([
+        { who: 'Kim', what: 'sign_in' },
+        { who: 'Kim', what: 'account_added', about: 'kim.two@example.org' },
+      ]);
+    });
+
+    it('one of two Google accounts is taken away: it opens nothing any more, and the last one stays', async () => {
+      const ruth = addPerson(h, { name: 'Ruth', admin: true });
+      const maria = addPerson(h, { name: 'Maria F' });
+      const tom = addPerson(h, { name: `Tom ${mode[0]}` });
+      const { db } = placeOf(h);
+      const add = db.prepare(`INSERT INTO identities VALUES (?, ?, ?, ?, 0)`);
+      add.run('sub-tom-work', tom.id, 'tom@example.org', 1);
+      add.run('sub-tom-home', tom.id, 'tom.home@gmail.com', 2);
+      db.prepare(`UPDATE users SET email = 'tom@example.org' WHERE id = ?`).run(tom.id);
+      const row = async () => (await ruth.json<PersonRow[]>('/people')).find((p) => p.id === tom.id)!;
+      const [work, home] = (await row()).accounts;
+      expect([work!.email, home!.email]).toEqual(['tom@example.org', 'tom.home@gmail.com']);
+      expect(JSON.stringify(await row())).not.toContain('sub-tom');
+
+      // Whoever knows either address finds him by it, and is told no other.
+      const find = async (address: string, c: Client = maria) =>
+        c.json<ShareTargetRes>('/share-targets', { method: 'POST', json: { address } });
+      const known = { person: { id: tom.id, name: tom.name, email: 'tom@example.org' } };
+      expect(await find('TOM@example.org')).toEqual(known);
+      expect(await find('tomhome@gmail.com')).toEqual(known);
+      expect(await find('tom.home')).toEqual({});
+      expect(await find('nobody@example.org')).toEqual({});
+      expect(await (await maria.fetch('/share-targets')).text()).not.toContain('home');
+      const pin = await pinIn(h, 'decks');
+      const ask = { method: 'POST', json: { address: 'tom@example.org' } };
+      expect((await pin.fetch('/share-targets', ask)).status).toBe(403);
+
+      const remove = (c: Client, id: string, who = tom.id) =>
+        c.fetch(`/people/${who}/accounts/${id}`, { method: 'DELETE' });
+      expect((await remove(maria, work!.id)).status).toBe(403);
+      expect((await remove(ruth, 'nothing')).status).toBe(404);
+      expect((await remove(ruth, work!.id, maria.id)).status).toBe(404);
+      expect((await tom.fetch('/sessions')).status).toBe(200);
+      expect((await remove(ruth, work!.id)).status).toBe(204);
+      // A session does not say which account opened it.
+      expect((await tom.fetch('/sessions')).status).toBe(401);
+      expect(log(h)[0]).toMatchObject({
+        who: 'Ruth',
+        what: 'account_removed',
+        about: `${tom.name}: tom@example.org`,
+      });
+      expect(await row()).toMatchObject({ email: 'tom.home@gmail.com', accounts: [{ id: home!.id }] });
+      const last = await remove(ruth, home!.id);
+      expect([last.status, (await refusal(last)).code]).toEqual([409, 'last_account']);
+
+      google.person = { sub: 'sub-tom-work', email: 'tom@example.org', name: 'Tom' };
+      expect((await signIn(b, google)).fragment).toMatch(/^signin-error\/refused/);
+      google.person = { sub: 'sub-tom-home', email: 'tom.home@gmail.com', name: 'Tom' };
+      expect((await signIn(b, google)).location).toBe(`${b.origin(DECKS)}/`);
+
+      // One's own: signed out everywhere but where one does it.
+      add.run('sub-ruth-a', ruth.id, 'ruth.a@example.org', 1);
+      add.run('sub-ruth-b', ruth.id, 'ruth.b@example.org', 2);
+      const elsewhere = signInAgain(h, ruth.id, 'booth');
+      const own = (await ruth.json<PersonRow[]>('/people')).find((p) => p.id === ruth.id)!.accounts;
+      expect((await remove(ruth, own[1]!.id, ruth.id)).status).toBe(204);
+      expect((await ruth.fetch('/people')).status).toBe(200);
+      expect((await elsewhere.fetch('/sessions')).status).toBe(401);
     });
 
     it('a second account for someone suspended opens nothing, and is not used up by trying', async () => {
@@ -708,13 +801,65 @@ describe('the exchange with Google', () => {
   it('who finds no place in three seconds is told to try again', async () => {
     const hang = new GoogleSignin({ ...cfg, fetch: () => new Promise(() => undefined) }, conf, 3400);
     const { flow, q } = come(hang);
-    const three = [1, 2, 3].map(() => failure(hang.finish(flow, q, HOST, '198.51.100.1')));
-    expect((await Promise.all(three)).map((e) => e.detail)).toEqual([
-      'timeout',
-      'timeout',
+    const seven = Array.from({ length: 7 }, () => failure(hang.finish(flow, q, HOST, '198.51.100.1')));
+    expect((await Promise.all(seven)).map((e) => e.detail)).toEqual([
+      ...Array(6).fill('timeout'),
       'too_many_at_once',
     ]);
   });
+
+  it('a room behind one address gets in while Google is slow', async () => {
+    google.trouble = { slowMs: 300 };
+    const s = new GoogleSignin(cfg, conf);
+    const room = Array.from({ length: 20 }, async (_, i) => {
+      await sleep(i * 60);
+      const { flow, q } = come(s);
+      return s.finish(flow, q, HOST, '203.0.113.7');
+    });
+    expect(await Promise.all(room)).toHaveLength(20);
+    google.trouble = {};
+  });
+
+  for (const [who, places, address] of [
+    // One home or rented server: a /56 holds 256 of these networks.
+    ['the networks of one IPv6 connection', 2, (i: number) => `2001:db8:5:${(i % 16).toString(16)}::1`],
+    ['many addresses', 4, (i: number) => `198.51.100.${i % 16}`],
+  ] as const)
+    it(`a flood of made-up codes from ${who} leaves places for everyone else`, async () => {
+      google.trouble = { slowMs: 100 };
+      let asking = 0;
+      let most = 0;
+      const counting: typeof google.fetch = async (url, init) => {
+        const made = new URLSearchParams(String(init?.body)).get('code') === 'x' ? 1 : 0;
+        asking += made;
+        most = Math.max(most, asking);
+        return google.fetch(url, init).finally(() => (asking -= made));
+      };
+      const s = new GoogleSignin({ ...cfg, fetch: counting }, conf);
+      const bad = come(s);
+      let flood = true;
+      const loops = Array.from({ length: 48 }, async (_, i) => {
+        while (flood) {
+          await failure(s.finish(bad.flow, { ...bad.q, code: 'x' }, HOST, address(i)));
+          await sleep(1);
+        }
+      });
+      try {
+        await sleep(1000);
+        most = asking;
+        // As many at once as half of the places and of the queue hold.
+        const sixteen = Array.from({ length: 16 }, (_, i) => {
+          const { flow, q } = come(s);
+          return s.finish(flow, q, HOST, `203.0.113.${i}`);
+        });
+        expect(await Promise.all(sixteen)).toHaveLength(16);
+        expect(most).toBe(places);
+      } finally {
+        flood = false;
+        await Promise.all(loops);
+        google.trouble = {};
+      }
+    });
 
   it('the return address is the venue’s, by https and without a port, whatever the request says', () => {
     const s = new GoogleSignin(cfg, conf);

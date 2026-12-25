@@ -331,8 +331,8 @@ export class Sharing {
     return { ...this.linkOf(row), secret };
   }
 
-  /** Ends a link; with `comments`, what came by it goes too, with its answers. */
-  endLink(deck: string, id: string, o: { comments?: boolean } = {}): void {
+  /** Ends a link; with `comments`, what came by it goes too, with its answers. False: there was none. */
+  endLink(deck: string, id: string, o: { comments?: boolean } = {}): boolean {
     if (o.comments)
       this.lib.db
         .prepare(
@@ -340,10 +340,13 @@ export class Sharing {
            (SELECT id FROM deck_comments WHERE presentation_id = @deck AND link_id = @id))`,
         )
         .run({ deck, id });
-    this.lib.db.prepare(`DELETE FROM deck_links WHERE id = ? AND presentation_id = ?`).run(id, deck);
+    const { changes } = this.lib.db
+      .prepare(`DELETE FROM deck_links WHERE id = ? AND presentation_id = ?`)
+      .run(id, deck);
     if (o.comments) this.sweep('comment');
     this.sweep('link');
     this.views.delete(id);
+    return changes > 0;
   }
 
   /**

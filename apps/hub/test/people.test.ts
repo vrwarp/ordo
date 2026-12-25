@@ -17,6 +17,7 @@ import {
   accountsHub,
   accountsTwoProcesses,
   addPerson,
+  addTeam,
   type PersonClient,
   pinIn,
   placeOf,
@@ -71,6 +72,7 @@ for (const mode of ['one process', 'two processes'] as const)
           ['GET', '/people'],
           ['PUT', `/people/${maria.id}`, { admin: true }],
           ['DELETE', `/people/${maria.id}`],
+          ['DELETE', `/people/${maria.id}/accounts/x`],
           ['GET', `/people/${maria.id}/sessions`],
           ['DELETE', `/people/${maria.id}/sessions`],
           ['GET', '/invitations'],
@@ -93,6 +95,7 @@ for (const mode of ['one process', 'two processes'] as const)
         id: maria.id,
         name: 'Maria L',
         email: 'maria l@example.org',
+        accounts: [],
         decks: true,
         booth: 'none',
         admin: false,
@@ -374,6 +377,60 @@ for (const mode of ['one process', 'two processes'] as const)
       expect((await ben.fetch(`/presentations/${d.id}`)).status).toBe(200);
       expect(await seen(ruth)).toBeUndefined();
       expect(await lastLog()).toMatchObject({ what: 'team_removed', about: 'YOUTH' });
+    });
+
+    for (const end of ['the team is deleted', 'the person is removed'] as const)
+      it(`whoever shared something hears that it is not shared any more: ${end}`, async () => {
+        const anna = addPerson(h, { name: 'Anna' });
+        const gone =
+          end === 'the team is deleted'
+            ? { kind: 'team', id: addTeam(h, `Nobody in it ${mode}`) }
+            : { kind: 'user', id: addPerson(h, { name: 'Leaves' }).id };
+        const share = async (path: string) => {
+          const json = { with: gone, can: 'view' };
+          expect((await anna.fetch(`${path}/shares`, { method: 'PUT', json })).status).toBe(200);
+        };
+        const folder = await anna.json<{ id: string }>('/folders', {
+          method: 'POST',
+          json: { name: 'Shared' },
+        });
+        const direct = await makeDeck(anna);
+        const inside = await anna.json<{ id: string }>('/presentations', {
+          method: 'POST',
+          json: { ...song('Inside'), kind: 'slides', folderId: folder.id },
+        });
+        await share(`/presentations/${direct.id}`);
+        await share(`/folders/${folder.id}`);
+        const ws = await socket(anna);
+        await ws.next(byType('welcome'));
+        const path = `/${gone.kind === 'team' ? 'teams' : 'people'}/${gone.id}`;
+        expect((await ruth.fetch(path, { method: 'DELETE' })).status).toBe(204);
+        const told = (await ws.next(byType('library.delta'))) as {
+          changes: { id: string; access?: { can: string; shared?: true } }[];
+        };
+        for (const { id } of [direct, inside, folder]) {
+          const access = told.changes.find((c) => c.id === id)?.access;
+          expect(access, id).toMatchObject({ can: 'own' });
+          expect(access?.shared, id).toBeUndefined();
+        }
+        ws.close();
+      });
+
+    it('a link for people without an account is in the history, made and ended, without the deck', async () => {
+      const lea = addPerson(h, { name: 'Lea' });
+      const deck = await makeDeck(lea);
+      const at = `/presentations/${deck.id}/links`;
+      const made = await lea.json<{ id: string; secret: string }>(at, {
+        method: 'POST',
+        json: { can: 'view', notes: false, days: 7 },
+      });
+      expect((await lea.fetch(`${at}/${made.id}`, { method: 'DELETE' })).status).toBe(204);
+      // ended already: nothing more to say
+      expect((await lea.fetch(`${at}/${made.id}`, { method: 'DELETE' })).status).toBe(204);
+      const rows = (await ruth.json<AccessLogRow[]>('/access-log?limit=20')).filter((r) => r.who === 'Lea');
+      expect(rows.map((r) => r.what)).toEqual(['link_ended', 'link']);
+      for (const secret of [deck.id, made.id, made.secret, 'Draft'])
+        expect(JSON.stringify(rows)).not.toContain(secret);
     });
 
     it('a person’s teams, set on the People page', async () => {
