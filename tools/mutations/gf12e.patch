@@ -3,18 +3,18 @@ Run: pnpm mutate gf12e -- npx vitest run apps/operator/test/unsavedDrafts.test.t
 Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a reload while pagehide's flush of the removal is still in flight does not offer the saved draft back
 
 diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
-index fb7825a..012c48c 100644
+index 59a5c9d..c6004f3 100644
 --- a/apps/operator/src/state/draftJournal.ts
 +++ b/apps/operator/src/state/draftJournal.ts
-@@ -238,10 +238,10 @@ function enqueueCommit(): Promise<void> {
-   for (const [slot, o] of batch) if (!o.entry && m[slot] !== undefined) removed.set(slot, m[slot]);
+@@ -261,10 +261,10 @@ function enqueueCommit(): Promise<void> {
    // Another person may sign in before this lands (`setDraftScope`).
    const at = marksKey();
+   const last = lastKey();
 +  clearMarks(removed, at);
    chain = chain.then(async () => {
      try {
        await commit(batch.map(([, o]) => o));
 -      clearMarks(removed, at);
-     } catch {
-       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
-     }
+       const kept = readLast(last);
+       if (batch.some(([slot]) => kept[slot])) {
+         for (const [slot] of batch) delete kept[slot];
