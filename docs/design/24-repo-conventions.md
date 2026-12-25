@@ -101,6 +101,9 @@ schema does not have, fails the check rather than quietly testing something else
 - No `await` inside the frame loop. Promises resolve into pre-allocated slots.
 - Every message type is a Zod schema; no untyped `postMessage`.
 - Reducer is pure; side effects live in bus adapters.
+- A step on `ordo.db` that reads first and writes later goes through `writeTx` (`apps/hub/src/db.ts`), which takes the write lock from
+  the start: the hub's two processes both write there, and a plain transaction that starts by reading is refused at once
+  when the other one commits in between.
 - Feature flags are settings, not build flags. Example: `settings.phones.enabled` (design/28 P0, "Phones are
   used during services" in Settings → PINs, off by default, which is today's behaviour). On, the hub holds
   heavy jobs while a service is live and needs the `x-ordo` header on writes from signed-in full sessions;

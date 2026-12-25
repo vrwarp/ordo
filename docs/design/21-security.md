@@ -40,7 +40,9 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   public addresses 50 in all (the review of P0 measured 300 of 300 verified in one burst before). The
   trade-off: LAN addresses have no hub-wide ceiling, so a guest on the LAN rotating addresses (IPv6 link-local
   and ULA included) gets more tries than before, still 5 per address per 15 minutes, each an Argon2
-  verification (design/28 §4, owner question 15).
+  verification (design/28 §4, owner question 15). A public IPv6 address counts as its /64 (`networkOf`,
+  `apps/hub/src/net.ts`): whoever has one address there has them all. A booth computer, known by its key, has a count of
+  its own (`booth:<id>`), so wrong PINs typed elsewhere cannot lock it.
 
 ### People
 
@@ -52,13 +54,17 @@ With accounts on (`ORDO_GOOGLE_CLIENT_ID` and `_SECRET`; [ADR 0023](../adr/0023-
   identity token comes in that answer and not through the browser, so its signature is not checked again. The return
   address is made from `ORDO_DOMAIN`, never from the request. The answer is always a page of the app; what happened is in the
   address's fragment, which no server and no log sees.
+- The sign-ins under way are few places, and nobody can take them all: a public IPv6 address counts as its /56 there.
 - `redactUrl` (`apps/hub/src/log.ts`) hides `code` and `state` beside `token` and `pin`.
 - A person is Google's `sub`. The address decides only which invitation fits, compared for Gmail without dots and `+tag`.
 - `ORDO_ADMIN_EMAILS` are admins at every sign-in, let in again when suspended. The last admin cannot be suspended, removed or made
   less.
 - `node main.js signin <address>` makes a one-time link in the hub's own shell. No request can ask for one. Wrong link and invitation
   secrets are limited for each address like wrong PINs, in a count of their own.
-- `access_log` keeps the newest 50,000 sign-ins, refusals, PIN unlocks and changes to people, teams, shares, owners and booth
+- A page of Decks says whose it is with every request (`x-ordo-person`) and in the socket's hello. When the cookie is somebody else's by
+  now, the hub answers 401 `other_person`, or refuses the socket before it has sent anything.
+- The versions of a deck say who saved it by name, or "With a PIN", without the address it came from.
+- `access_log` keeps the newest 50,000 sign-ins, refusals, PIN unlocks and changes to people, teams, shares, links, owners and booth
   computers. It never holds the name of a deck. `GET /access-log` is for admins.
 
 ### The booth's PIN
@@ -134,7 +140,11 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
   headers for its files (design/26).
 - `Permissions-Policy`: operator origin `hid=(self), midi=(self), window-management=(self), fullscreen=(self)`; output origins `fullscreen=(self), screen-wake-lock=(self), window-management=(self)`; stage `screen-wake-lock=(self), fullscreen=(self)`.
 - Cookies: `HttpOnly; SameSite=Lax; Path=/`, `Secure` behind https, host-only (no `Domain`: each role host
-  signs in on its own, which is safer than a domain cookie and stays). The stage window authenticates with a
+  signs in on its own, which is safer than a domain cookie and stays). Behind https the cookies of accounts are
+  `__Host-ordo_session`, `__Host-ordo_booth`, `__Host-ordo_google` and `__Host-ordo_join` (`apps/hub/src/cookies.ts`): a browser
+  takes one of that name from this very host only, so a page at another name under the venue's domain cannot put its own
+  session in its place. A PIN's session keeps the name `ordo_session`, so an update signs nobody out at the booth; that
+  cookie lasts 400 days, and the hub's own row says when the session is over. The stage window authenticates with a
   token principal (`x-ordo-token` or `?token=`), not a cookie.
 - WebSocket origin check: the `Origin` header must be one of the known role origins.
 - HTTP writes (every non-GET, HEAD or OPTIONS API request, design/28 P0; before P0 only the socket upgrade
@@ -150,6 +160,11 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
 ## Input handling
 
 - All bodies validated with Zod; unknown keys rejected.
+- What anyone may ask without a sign-in and the library process answers (`/auth/…`, `/shared/…`) has its body read by the live
+  process first (`apps/hub/src/proxy.ts`): at most 32 KB, within 10 seconds, at most 32 at once from one address, and
+  over connections of their own. A body that never ends holds nothing the booth needs.
+- Whether somebody may write is asked before the body is read, again once it is there, and a last time in the
+  transaction that saves: a share that ended during a long upload ends the upload.
 - Pictures of a native PowerPoint import (design/27 §4, §12) are identified by their header, read with
   bounded reads, never by name. ffmpeg reads each only through the demuxer of the format it was checked as,
   with the file-only protocol whitelist and `-max_pixels` from the header's size; a picture stored ready

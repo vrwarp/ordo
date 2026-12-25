@@ -111,8 +111,22 @@ text) and the outputs return to the hub bus. Covered end to end by `e2e/chaos-op
 ### People, and the lock of the booth computer
 
 With accounts ([design/32](32-accounts-and-access.md)) `state/session.ts` knows a person or a PIN, and the copy of the library
-and the unsaved drafts are kept for each person apart: signing out, or a sign-in without "Keep me signed in" that ends, deletes
-that person's copy after the question about unsaved work (`state/signOut.ts`). A copy is never opened for someone else.
+and the unsaved drafts are kept for each person apart. A copy is never opened for someone else.
+
+- **Signing out of Decks** asks about unsaved work, that of the person's other tabs too (`state/signOut.ts`), and deletes their library,
+  show and drafts (`state/copies.ts`). Their other tabs of this browser leave their pages at once (`watchOtherTabs`,
+  `state/session.ts`). A show ends with it: its window closes and what it kept goes. Under one address for both apps the pictures of a
+  show stay in the file cache, where they have no name; with a host name for Decks they go too.
+- **A sign-in that ends by itself** (its time, a suspension, "End" on another device): once the hub has said so, the library goes from the
+  computer, with or without "Keep me signed in", and nothing opens without the hub any more. An open page is covered whole
+  (`components/useWall.ts`, the wall of the booth's lock); while a show runs it is a card in the corner. Drafts wait for the same
+  person, at most 14 days, and go as soon as somebody else signs in. A hub that does not answer has said nothing.
+  Booth is different: its copy opens after the sign-in ended, since it may be what runs the service.
+- **A page belongs to its person.** Decks says whose it is with every request and in the socket's hello (`HEADER_PERSON`); the hub answers
+  401 `other_person`, or refuses the socket, when the cookie is somebody else's by now.
+- Without "Keep me signed in" the library is not written to the computer, except in Booth while a service runs: after a reload without
+  the hub, the screens are known from it alone. It goes when the service ends (`keepWhileLive`, `core/engine.ts`).
+- Booth does not sign out while this computer runs the service without the hub: nothing could open the page again.
 
 - The links that carry a one-time secret (`#/signin/…`, `#/join/…`) are read before the shell mounts; the secret is taken out of the
   address first and kept only in memory (`views/auth/arrival.ts`).
@@ -120,8 +134,14 @@ that person's copy after the question about unsaved work (`state/signOut.ts`). A
   going to Google in this window, a second window signs in and the first goes on by itself.
 - "Lock now" and the lock after a time (`services/lock.ts`, `views/LockCover.tsx`) end the session and cover the page, which stays
   mounted: outputs go on, dialogs and typed text are there after the PIN. The time never runs out while a service is live or this
-  computer runs the outputs. Without the hub nobody can check a PIN; then a button opens the page from its own copy, and the hub
-  ends the locked session as soon as it answers.
+  computer runs the outputs, nor while a file is on its way to the hub (two hours at most); "Lock now" asks first then. Without the
+  hub nobody can check a PIN; then a button opens the page from its own copy, and the hub
+  ends the locked session as soon as it answers. A page that started without the hub still knows that it is a booth computer (its
+  name is kept beside the last role) and offers "Lock", not "Sign out".
+- The cover says "locked" only after a lock (a mark in `localStorage`, for every tab, until the next sign-in). A session that ended in
+  another way says that it ended, and that the booth PIN may have been changed. Settings, PINs asks before the booth PIN changes
+  while a service runs. The edit PIN opens a booth computer too: during a service a line says that it cannot run the service.
+- The lock is Booth's. Decks has an address and a sign-in of its own: somebody who opened Decks on the booth computer signs out there.
 - What a person may do with a deck comes with the library (`library.access`). `lib/access.ts` answers for the page; the hub decides.
 - A hub without accounts sends none of this, and the pages are as they were.
 

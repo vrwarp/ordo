@@ -56,7 +56,10 @@ apps behave as with a hub on a server: hub-authoritative live state, the output 
    in is in `/usr/share/licenses/ordo-ffmpeg/SOURCES` in the image.
 2. **Snapshot.** That image boots with a fresh data disk; the data folder `scripts/seed.ts` made with the real hub
    (`ORDO_SEED_KEEP_DATA`) goes to `/data/ordo`; the hub starts with the environment in `src/vm-config.ts`, answers,
-   is signed in to and warmed, and the machine is saved and stopped.
+   is signed in to and warmed, and the machine is saved and stopped. Everything is about a hundred times slower there than on a
+   server, so that environment lengthens two limits (design/12): a process may take 5 minutes to answer for the first time
+   (`ORDO_START_GRACE_MS`; a cold boot takes one about 30 s, the usual limit), and the library 30 s at Go live
+   (`ORDO_LIBRARY_ANSWER_MS`).
 3. **Output.** `site/vm/`: the system image, the data disk as a gzipped kwsparse image (its non-zero blocks), the
    snapshot (gzip), unkernel's browser files and kernel, `host.js` (`src/vm-host.ts`) and `manifest.json` (file names
    carry their content hash; the manifest's `id` names the build).

@@ -16,12 +16,13 @@ PIN opened everything too.
    computers, with or without the church network. Where it does not count, the answer is the one for a wrong PIN, so nobody learns
    from outside that a PIN is right.
 3. **Making it stricter ends the PIN sessions opened elsewhere**, and is refused while a service is live, as one of them could be
-   running it.
+   running it. Retiring one computer works also then, after a warning.
 4. **The church network is told by address**, never by a header, and never for an address of the reverse proxy itself. Settings shows
    how the hub sees the visit, because some routers make every visitor look local.
 5. **A PIN can be switched off** for a computer in a locked room: its key is enough.
 6. **Signing in with a PIN is answered by the live process**, so a locked booth opens while the library restarts. It never waits
    for the database inside a step of the service: it tries again beside it, and says that the hub is busy after three seconds.
+   Wrong PINs typed on a booth computer are counted for that computer alone.
 7. **Lock now ends the session and keeps the key.** Locking after a time is off at first, and never happens during a service or
    while this computer runs the outputs.
 8. **A PIN session opens what Booth has**, and no private deck, no people and no backups.

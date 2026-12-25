@@ -135,8 +135,8 @@ Google deletes a client that nobody used for six months.
 1. An address in `ORDO_ADMIN_EMAILS` opens `https://decks.<venue>.synology.me`, **Continue with Google**, then **People**. Invite
    the others by address, link or QR code. Each invitation says whether they may use Decks, and prepare or run in Booth.
 2. On the computer in the booth: Settings, Booth computers, **This is the booth computer**. It opens with the operate PIN.
-3. When everyone who works from home has an account: Settings, PINs, **Where the booth PIN works**, and choose **On booth computers,
-   and from the church network**. The church network is a way back in when a browser's data was cleared. **Check it first**: open
+3. When everyone who works from home has an account: in Booth, signed in with your Google account and not with the PIN, Settings,
+   PINs, **Where the booth PIN works**, and choose **On booth computers, and from the church network**. The church network is a way back in when a browser's data was cleared. **Check it first**: open
    that page on a computer that is online through the mobile data of a phone, not the church's Wi-Fi. If it says that the visit
    comes from the church network, the router hides where visitors come from; then choose **On booth computers only**. The page asks
    about booth computers that somebody set up with only the PIN. Retire those you do not know.
@@ -193,7 +193,8 @@ Chrome policies, the PWA install and the rest of the PC setup are in design/22, 
   ```
 
   `restore` checks the backup's integrity and verifies every media hash in the manifest, then keeps the
-  current database as `backups/ordo-pre-restore-<time>.db` before swapping. If any media file is missing
+  current database as `backups/ordo-pre-restore-<time>.db` before swapping. A database that is damaged is moved
+  to `backups/ordo-damaged-<time>.db` instead; delete it when nobody needs it any more. If any media file is missing
   or its content differs, it refuses to restore. Add `--force` to restore anyway. It also clears the live
   process's copies of the old library in `live.db` (settings, output tokens, recently live playlists), so
   the restarted hub serves the restored settings; the live journal and snapshot stay. It ends every person's sign-in, invitation

@@ -110,7 +110,8 @@ and teams the invitation carries. A link expires after 14 days, a QR code after 
 - "Keep me signed in" lasts **90 days from the sign-in**, then Google is asked again. Without it, 12 hours, and the
   library is not kept on the computer afterwards.
 - The 90 days are fixed, not renewed by use. Google deletes an OAuth client that is unused for six months; with
-  endless sessions a church could lose its sign-in that way. A session is never ended while it runs a service.
+  endless sessions a church could lose its sign-in that way. A session is not ended while it runs a service: past its date
+  it goes on during one as long as it was used in the last 15 minutes.
 - A session is not tied to the browser's version. Today a remembered device is checked against its user agent
   (`deviceValid`, `apps/hub/src/auth.ts`), so it can be forgotten when Chrome updates.
 - Each person sees their sessions and can end them. An admin can end anyone's.
@@ -190,7 +191,7 @@ someone leaves the church, an admin hands their files to another person.
 - **To check at the venue before relying on that switch.** The hub tells the church network by private addresses
   (`isPrivateAddress`, `apps/hub/src/net.ts`). Some routers put their own private address on visitors from outside, and
   then everyone looks local. Settings shows how the hub sees the current visit; open it once from a phone on mobile
-  data. If it says "church network", the switch must be off.
+  data. If it says "church network", the switch must be off. A laptop on that phone's mobile data shows the whole page.
 
 ## 6. Where a private deck could leak
 
@@ -377,6 +378,10 @@ Decided while building:
   left out of this service" (`LEFT_OUT_REASON`, `packages/domain/src/goLive.ts`), and names the place in the playlist, never a title.
 - **What Booth has always stays reachable.** The church's things keep a share with Booth or with everyone. Giving a deck to the church
   shares it with Booth, and whoever gives a deck away can still edit it until the new owner ends that.
+- **What counts is the moment Go live is pressed**, whichever copy the service starts from: the library's, the one prepared a minute
+  before, or the hub's saved copy while the library is away. The live process asks `ordo.db` itself. Only when that file cannot be read, or
+  is a new one that knows nothing of the playlist, does the saved copy go live as it is: the service comes first, and Booth
+  had what is in it.
 - **An admin can hand somebody's files to themselves**, and so read them. It is one line in the access log, and the People page says it.
 - **An address invitation lasts 90 days.** Wrong secrets of links and invitations are counted apart from wrong PINs, so nobody can lock
   the booth's PIN by guessing links.
@@ -384,7 +389,30 @@ Decided while building:
 - **A picture is deleted only when nothing uses it.** When a deck that the caller cannot see uses it, the answer says how many and not
   which, and forcing it is refused.
 - **A picture or clip that stands in a playlist by itself** is not looked at again at Go live, only decks are.
-- **Songs are always Booth's**, from whichever app they are made. A deck becomes a song only after it was shared with Booth.
+- **Songs are always Booth's**, from whichever app they are made. A deck becomes a song only after it was shared with Booth, and then keeps a
+  share with Booth of its own: nobody can take a song out of Booth (409 `last_share`), it is made slides again first. Restoring an
+  old version that was a song gives slides, unless Booth has the deck.
+- **The mark that keeps older builds out** is set with the first private deck, folder or picture.
+- **A booth computer that was retired stays retired** after a backup is restored over the library it came from (one that shares at least
+  one person or booth computer with it). On a new disk all of the backup's booth computers stay, and each asks for the PIN. The
+  restore prints that the PINs are those of the backup.
+- **Booth learns whose a deck is, never what it is called.** For a deck in a playlist that Booth may not have, the check answers its
+  owner's name, so the page can say "Ask Maria to share it with Booth". Only the owner sees the title there.
+- **Left out by this computer alone.** When the hub is away and the operator's computer starts the service itself, it cannot tell unshared
+  from deleted, and says "Not shared with Booth, or deleted".
+- **Fonts.** Anyone in Decks may add a font: it changes only decks that name it. Removing one, or choosing a stand-in for a missing one, changes
+  every screen and needs Booth.
+- **An admin sees and removes a person's Google accounts**, but not the last one, which ends that person's sessions. Others see one address, that of the
+  first account. The Share window finds a person by any of their exact addresses (`POST /share-targets`); nobody is
+  given the others.
+- **Few places for Google's answers**: eight sign-ins at once may wait for Google, six from one network, and fewer for a network whose codes Google
+  refused, so a flood of made-up ones keeps nobody out.
+- **Removing a person** ends what they were importing. A copy or an import whose folder is gone, or takes nothing from its maker any more,
+  is made without a folder.
+- **What stays on a shared computer.** When a sign-in to Decks ends by itself, the library copy goes as soon as the hub has said so; unsaved
+  work waits for the same person, 14 days at most, and goes when somebody else signs in. A show ends with signing out
+  ([design/15](15-operator-app.md)). The tick "Keep me signed in" is off whenever the sign-in page opens, also for who had it before.
+- **Wrong PINs typed on the booth computer are counted for it alone**, so nobody else can lock it out.
 
 What someone without access can still notice: that an id was used before (it says nothing about what, and ids cannot be guessed).
 A file that somebody opened while they had access may stay in their browser's cache.
