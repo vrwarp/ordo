@@ -380,6 +380,12 @@ export function EditorView({
     void enterPresentation(id, libP);
     return () => parkActivePresentation();
   }, [id]);
+  // The hub was away when the deck was opened: again as soon as it is back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the connection changes
+  useEffect(() => {
+    const { loadError, refused } = useEditor.getState();
+    if (hubConnected && loadError && !refused[id]) void enterPresentation(id, libP);
+  }, [hubConnected]);
   useEffect(() => {
     if (ed.objectId) setTab('object');
   }, [ed.objectId]);

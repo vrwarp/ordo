@@ -315,6 +315,33 @@ describe('drafts of an earlier visit', () => {
     expect(await journalReadAll()).toEqual([]);
   });
 
+  it.each([
+    ['is still on its way', false],
+    ['could not be had, with the hub away', true],
+  ])(
+    'of the deck that this page wants to open, which %s: the page has it, and saves it',
+    async (_what, away) => {
+      await left();
+      decks();
+      const gate = held();
+      const sent = hub(async (r) => {
+        if (r.method !== 'GET') return saves(r);
+        if (!away) await gate.answer;
+        return away ? 'away' : [200, deck()];
+      });
+      const opening = enterPresentation('d1');
+      if (away) await opening;
+      answers('restore');
+      await checkStartupDraftRecovery('edit');
+      gate.go();
+      await opening;
+      expect(useEditor.getState()).toMatchObject({ id: 'd1', dirty: true, loadError: undefined });
+      expect(notesOf(useEditor.getState().draft)).toEqual(['Written on the train', 'two']);
+      expect(await save()).toBe(true);
+      expect(notesOf(sent.at(-1)!.body)).toEqual(['Written on the train', 'two']);
+    },
+  );
+
   it('and with a hub that does not answer: the draft stays for the next start', async () => {
     await left();
     decks();
@@ -368,7 +395,7 @@ describe('drafts of an earlier visit', () => {
     const signedIn = () => {
       const me: Partial<AuthMeRes> = {
         role: 'edit',
-        accounts: true,
+        accounts: { google: true } as AuthMeRes['accounts'],
         person: { id: 'maria', name: 'Maria', email: 'm@example.org', keep: false } as AuthMeRes['person'],
       };
       useSession.setState({ me: me as AuthMeRes });

@@ -494,12 +494,16 @@ export function openPresentation(p: Presentation): void {
 
 export async function loadPresentation(id: string, fallback?: Presentation): Promise<void> {
   wantedPresentationId = id;
+  const unsaved = () => useEditor.getState().id === id && useEditor.getState().dirty;
+  // Asked for with changes in it, they are to go. Else they came while the hub was asked, from "Restore": they stay.
+  const discards = unsaved();
+  const settled = () => wantedPresentationId !== id || (!discards && unsaved());
   try {
     const p = await api<Presentation>(`/presentations/${id}`);
-    if (wantedPresentationId !== id) return;
+    if (settled()) return;
     openPresentation(p);
   } catch (e) {
-    if (wantedPresentationId !== id) return;
+    if (settled()) return;
     // The copy on this computer may be older than what was taken away: the hub's word counts.
     if (e instanceof ApiFailure && e.status === 404 && hasOwners(useLibrary.getState().data)) {
       refuseDeck(id, 'gone');
@@ -1414,8 +1418,8 @@ export function restorePresentationDraftFromJournal(
   sessions.set(id, sess);
   uiMemory.set(id, { slideId: validSlide, ui: resolvedUi });
   syncRegistryForSession(sess, id);
-  // If the editor is already mounted on this presentation id, swap the restored draft in at once.
-  if (useEditor.getState().id === id) activateSession(sess);
+  // The editor is open on this deck, or waits for it, or could not get it: it has the restored draft at once.
+  if (useEditor.getState().id === id || wantedPresentationId === id) activateSession(sess);
   return true;
 }
 
