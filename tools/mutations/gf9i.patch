@@ -2,12 +2,12 @@ gf9i: no floor: an unchanged frame is never drawn again. Red: engine.idle.test.t
 Run: pnpm mutate gf9i -- npx vitest run packages/renderer/src/engine.idle.test.ts
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws at least one frame every IDLE_REDRAW_MS
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 3b66ba8..58be5c8 100644
+index 81efb37..0e02eae 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -751,7 +751,7 @@ export class RenderEngine {
-     // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
-     // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+@@ -840,7 +840,7 @@ export class RenderEngine {
+       this.drawnBy = null;
+     }
      const same = c === this.drawnBy && this.showsDrawn();
 -    if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
 +    if (same) {

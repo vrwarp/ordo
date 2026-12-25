@@ -768,6 +768,8 @@ compares on and off without a second build.
 | `BENCH_PAGE_ON`            | hub `benchPage.ts` (`ORDO_BENCH_PAGE=on` per hub)                   | RB    | on      | no bench route, no bench assets served, no Diagnostics link          |
 | `GPU_LOSS_FRESH_CANVAS_ON` | renderer `engine.ts` (render worker)                                | RB    | on      | a lost device rebuilt on the same canvas (black after a GPU crash)   |
 | `HOLD_CPU_CANVAS_ON`       | output `hold-canvas.ts` (main thread)                               | RB    | on      | the hold copy on a GPU-backed canvas (blank after a GPU crash)       |
+| `HOLD_BACKUP_ON`           | output `hold-canvas.ts` (main thread, `host.ts`)                    | RB    | on      | a hold canvas lost with the GPU process stays blank                  |
+| `CANVAS2D_LOSS_HOLD_ON`    | renderer `engine.ts` (render worker)                                | RB    | on      | a lost Canvas 2D context tells nothing (black after a GPU crash)     |
 | `GPU_FENCE_ON`             | renderer `gpu-fence.ts` (Canvas 2D compositor)                      | MEM   | on      | every Canvas 2D frame drawn, GPU queue unbounded (arm N growth)      |
 | `GPU_UPLOAD_ON`            | renderer `gpu-upload.ts` (render worker)                            | MEM   | on      | pictures drawn from memory, kept in the 2D image cache               |
 
