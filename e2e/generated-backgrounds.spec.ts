@@ -490,3 +490,47 @@ test('a screen drawing with WebGPU moves it too', async ({ context }) => {
   expect(changed(a, await shot(screen), 2), 'the background moved').toBeGreaterThan(0.02);
   expect(words(a).length, 'the words are on the screen').toBeGreaterThan(2000);
 });
+
+test('the finder stops when the graphics card goes, and goes on when it is opened again', async ({
+  page,
+}) => {
+  await api.put('settings/motion', { data: { enabled: true, moving: true } });
+  const { songId } = await makeService(api);
+  await login(page, OP);
+  await page.evaluate((id) => {
+    location.hash = `#/edit/${id}`;
+  }, songId);
+  await openPicker(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
+  const started = page.waitForEvent('worker', (w) => w.url().includes('finder'));
+  await page.getByRole('button', { name: 'Help me find one' }).click();
+  const worker = await started;
+  const finder = page.getByRole('dialog', { name: 'Find a background' });
+  const state = (is: string) =>
+    expect(finder.locator('.mixer-preview')).toHaveAttribute('data-state', is, { timeout: 60_000 });
+  const more = finder.getByRole('button', { name: 'More like this' });
+  await state('shown');
+  await more.click();
+  await state('shown');
+  // It goes under the canvas the worker draws on, as that hands over its next picture.
+  await worker.evaluate(() => {
+    const own = OffscreenCanvas.prototype.transferToImageBitmap;
+    OffscreenCanvas.prototype.transferToImageBitmap = function () {
+      const picture = own.call(this);
+      this.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
+      return picture;
+    };
+  });
+  await state('lost');
+  await expect(finder.getByText('The graphics card stopped drawing.')).toBeVisible();
+  await expect(more).toBeDisabled();
+  await expect(finder.getByRole('button', { name: 'Use this background' })).toBeDisabled();
+
+  await finder.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Help me find one' }).click();
+  await state('shown');
+  await expect(finder.getByRole('status')).toHaveText('You are back where you left off.');
+  await expect(finder.locator('.said')).toHaveCount(1);
+  await more.click();
+  await state('shown');
+});

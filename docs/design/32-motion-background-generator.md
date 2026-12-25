@@ -96,7 +96,10 @@ anywhere, and it works offline.
 The drawing: one worker with one engine draws the large picture and the small stills, so a picture whose still is there
 is shown large at once. Compiling shaders is what could make a live screen on the same computer late, so the engine
 takes small steps (`step` in `engine.ts`): at most four programs at the graphics driver for the picture that is waited
-for, one at a time for the stills, and a rest after each step.
+for, one at a time for the stills, and a short pause after each step. When the graphics
+card goes down, the finder stops until it is opened again, and the picture it went down with is replaced by another: if
+that happens twice in a short time, Chromium leaves every window without WebGL, the screens included. The picture stops
+moving when nothing was pressed for two minutes.
 
 Measured with **simulated people only**, whose taste is a rule; no volunteer has used it yet. The number is the average
 place of the pictures of a set among random ones, in that person's taste: .50 is chance, 1 the best there is. One

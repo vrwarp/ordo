@@ -47,6 +47,7 @@ const SAYS: Record<LargeState, string | undefined> = {
   shown: undefined,
   failed: 'This computer cannot draw this one. Try another one.',
   webgl: STILL_FAILED.webgl,
+  lost: 'The graphics card stopped drawing. Close this and open it again.',
 };
 
 /**
@@ -272,7 +273,7 @@ export default function BackgroundFinder(props: { onPick: (m: Media) => void; on
     } as const;
   };
   const badge = SAYS[state];
-  const off = state === 'webgl';
+  const off = state === 'webgl' || state === 'lost';
   const vote = place < 0 ? 'more' : set[place]!.vote;
   const says =
     resumed?.at === search.at

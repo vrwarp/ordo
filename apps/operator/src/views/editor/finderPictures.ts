@@ -32,7 +32,7 @@ export function useFinderPictures(props: {
   const asked = before.key === show.key ? before : { ...show, nr: before.nr + 1 };
   if (asked !== before) setBefore(asked);
   /** The worker's last answer; without a number it is about every picture. */
-  const [said, setSaid] = useState<{ nr?: string; state: LargeState }>({ nr: '', state: 'waiting' });
+  const [said, setSaid] = useState<{ nr?: number; state: LargeState }>({ nr: -1, state: 'waiting' });
   const [stills, setStills] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   // Nobody sees them in a window that is hidden.
   const seen = useSyncExternalStore(
@@ -58,9 +58,12 @@ export function useFinderPictures(props: {
     w.addEventListener('message', (ev: MessageEvent<FinderRes>) => {
       const m = ev.data;
       if (m.t === 'still') setStills((have) => new Map(have).set(m.key, m.url ?? null));
-      else setSaid(m.state === 'webgl' ? { state: m.state } : { nr: m.key, state: m.state });
+      else
+        setSaid(
+          m.state === 'webgl' || m.state === 'lost' ? { state: m.state } : { nr: m.nr, state: m.state },
+        );
     });
-    w.addEventListener('error', () => setSaid({ state: 'failed' }));
+    w.addEventListener('error', () => setSaid({ state: 'lost' }));
     const off = canvas.transferControlToOffscreen();
     w.postMessage({ t: 'start', canvas: off } satisfies FinderReq, [off]);
     worker.current = w;
@@ -72,8 +75,7 @@ export function useFinderPictures(props: {
   }, []);
 
   useEffect(() => {
-    const { nr, spec } = asked;
-    worker.current?.postMessage({ t: 'show', key: `${nr}`, spec } satisfies FinderReq);
+    worker.current?.postMessage({ t: 'show', ...asked } satisfies FinderReq);
   }, [asked]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list is compared by its keys
   useEffect(() => {
@@ -85,7 +87,7 @@ export function useFinderPictures(props: {
 
   return {
     host,
-    state: said.nr === undefined || said.nr === `${asked.nr}` ? said.state : 'waiting',
+    state: said.nr === undefined || said.nr === asked.nr ? said.state : 'waiting',
     stills,
   };
 }

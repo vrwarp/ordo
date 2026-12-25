@@ -14,20 +14,27 @@ import {
  *
  * The computer is often the one that draws the screens, so all of it is done in small pieces: a few programs at the
  * graphics driver, one frame, one still. The next piece waits until the graphics card is done with the last.
+ *
+ * The screens of that computer draw with the same process of the browser. A graphics driver that takes it down twice in
+ * a short time leaves every window without WebGL for a while, and after three times until the browser is started again.
+ * So when the graphics card goes there are no more pictures until the finder is opened again.
  */
 export type Named = { key: string; spec: GeneratedSpec };
-/** 'failed': the graphics driver refused the recipe, or it is unknown. 'webgl': this browser has no WebGL 2. */
-export type LargeState = 'waiting' | 'shown' | 'failed' | 'webgl';
+/**
+ * 'failed': the graphics driver refused the recipe, or it is unknown. 'webgl': this browser has no WebGL 2. 'lost': the
+ * graphics card went. With the last two no more pictures come.
+ */
+export type LargeState = 'waiting' | 'shown' | 'failed' | 'webgl' | 'lost';
 export type FinderReq =
   | { t: 'start'; canvas: OffscreenCanvas }
-  /** The large picture. */
-  | ({ t: 'show' } & Named)
+  /** The large picture; `nr` is of this showing of it. */
+  | ({ t: 'show'; nr: number } & Named)
   | { t: 'play'; playing: boolean }
   /** The stills wanted now, the most wanted first; in place of the ones asked for before. */
   | { t: 'stills'; want: Named[] };
 export type FinderRes =
-  /** What came of the picture `key`; until this it is waited for. */
-  | { t: 'large'; key: string; state: Exclude<LargeState, 'waiting'> }
+  /** What came of the showing `nr`; until this it is waited for. */
+  | { t: 'large'; nr: number; state: Exclude<LargeState, 'waiting'> }
   /** A small still as a data URL; without one this computer cannot draw the recipe. */
   | { t: 'still'; key: string; url?: string };
 
@@ -39,7 +46,8 @@ const SMALL = { width: 320, height: 180 };
 const KEEP = 96;
 /** How soon to ask again whether the graphics card is done. */
 const ASK_MS = 4;
-const LIVES = 3;
+/** So long after the last word from the page the picture moves; then somebody has left it open, perhaps for good. */
+const MOVES_MS = 120_000;
 
 /** The page's canvas. */
 let page: ImageBitmapRenderingContext;
@@ -49,18 +57,21 @@ const pen = small.getContext('2d', { alpha: false })!;
 pen.imageSmoothingQuality = 'high';
 
 let engine: MotionEngine | undefined;
-/** How often the graphics card may still go before there are no more pictures. */
-let lives = LIVES;
 /** Why there are no more. */
-let over: 'failed' | 'webgl' | undefined;
+let over: 'webgl' | 'lost' | undefined;
+/** The recipe that was given to the graphics card last, until it is seen to have lived through it. */
+let hand: string | undefined;
 
-/** The name of the large picture, its scene until it is drawn, and from then on. */
-let name = '';
+/** The large picture: which showing, which recipe, and its scene until it is drawn and from then on. */
+let nr = 0;
+let large = '';
 let wanted: MotionScene | undefined;
 let shown: MotionScene | undefined;
 let playing = true;
 let clock = MOTION_START;
 let last = 0;
+/** The last word from the page. */
+let heard = 0;
 
 let stills: { key: string; scene: MotionScene | undefined }[] = [];
 /** The stills answered: the page may ask for one again before the answer reaches it. */
@@ -69,8 +80,6 @@ const answered = new Set<string>();
 let pieces = 0;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
-/** When to look for the graphics card again, after it went. */
-let back = 0;
 
 const post = (m: FinderRes) => self.postMessage(m);
 
@@ -93,16 +102,19 @@ function put(e: MotionEngine, s: MotionScene): boolean {
   }
 }
 
-async function send(key: string): Promise<void> {
+async function send(e: MotionEngine, key: string): Promise<void> {
   // The picture is taken here and now; only making a JPEG of it goes on while the next one is drawn.
   pen.drawImage(surface, 0, 0, SMALL.width, SMALL.height);
   const jpeg = await small.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
-  post({ t: 'still', key, url: new FileReaderSync().readAsDataURL(jpeg) });
+  // If the graphics card went under it, it may be black.
+  post({ t: 'still', key, url: e.lost() ? undefined : new FileReaderSync().readAsDataURL(jpeg) });
 }
 
 /** One small piece of work, the most wanted first. */
 function work(e: MotionEngine, now: number): void {
+  hand = undefined;
   if (wanted) {
+    hand = large;
     const state = e.step(wanted, 4);
     if (state === 'compiling') return;
     const drawn = state === 'ready' && put(e, wanted);
@@ -110,7 +122,7 @@ function work(e: MotionEngine, now: number): void {
     shown = drawn ? wanted : undefined;
     wanted = undefined;
     last = now;
-    post({ t: 'large', key: name, state: drawn ? 'shown' : 'failed' });
+    post({ t: 'large', nr, state: drawn ? 'shown' : 'failed' });
     return;
   }
   const still = stills[0];
@@ -126,6 +138,7 @@ function work(e: MotionEngine, now: number): void {
   }
   if (!still) return;
   pieces++;
+  hand = still.key;
   // One program at the driver at a time: many at once make the screens that share the graphics card late.
   const state = still.scene ? e.step(still.scene, 1) : 'failed';
   if (state === 'compiling') return;
@@ -133,37 +146,35 @@ function work(e: MotionEngine, now: number): void {
   if (e.lost()) return;
   stills.shift();
   answered.add(still.key);
-  if (drawn) void send(still.key);
+  if (drawn) void send(e, still.key);
   else post({ t: 'still', key: still.key });
 }
 
-function end(why: 'failed' | 'webgl'): undefined {
+function end(why: 'webgl' | 'lost'): undefined {
   over = why;
   engine = undefined;
-  post({ t: 'large', key: name, state: why });
+  post({ t: 'large', nr, state: why });
 }
 
 /** Does what comes next. After how many ms to look again; undefined: not before the page wants something. */
 function next(now: number): number | undefined {
-  if (now < back) return back - now;
   engine ??= create();
-  if (!engine && lives === LIVES) return end('webgl');
-  if (!engine || engine.lost()) {
-    if (!lives--) return end('failed');
-    engine = undefined;
-    wanted ??= shown;
-    back = now + 1000;
-    return 1000;
+  if (!engine) return end('webgl');
+  if (engine.lost()) {
+    // It is not drawn again: the page puts another in its place.
+    if (hand) post({ t: 'still', key: hand });
+    return end('lost');
   }
   if (!engine.busy()) work(engine, now);
-  if (wanted || stills.length) return ASK_MS;
-  return shown && playing ? last + FRAME_MS - now : undefined;
+  if (wanted || stills.length || hand) return ASK_MS;
+  return shown && playing && now - heard < MOVES_MS ? last + FRAME_MS - now : undefined;
 }
 
 function tick(): void {
   const now = performance.now();
   const ms = next(now);
-  // As long a rest as the work took: a computer without a graphics card stays usable.
+  // As long a rest as this took here. The graphics card gets no more than some milliseconds of it: it has less to do
+  // at a time instead.
   if (ms !== undefined) timer = setTimeout(tick, Math.max(ms, performance.now() - now, ASK_MS));
 }
 
@@ -176,17 +187,19 @@ function wake(): void {
 
 self.addEventListener('message', (ev: MessageEvent<FinderReq>) => {
   const m = ev.data;
+  heard = performance.now();
   if (m.t === 'start') {
     m.canvas.width = SIZE.width;
     m.canvas.height = SIZE.height;
     page = m.canvas.getContext('bitmaprenderer')!;
   } else if (m.t === 'show') {
-    name = m.key;
+    nr = m.nr;
+    large = m.key;
     wanted = motionScene(m.spec);
     // The one before stands still: the page is fading it out.
     shown = undefined;
     clock = MOTION_START;
-    if (over || !wanted) post({ t: 'large', key: name, state: over ?? 'failed' });
+    if (over || !wanted) post({ t: 'large', nr, state: over ?? 'failed' });
   } else if (m.t === 'play') {
     playing = m.playing;
     last = performance.now();
