@@ -567,7 +567,7 @@ async function main() {
       writeFileSync(join(out, 'demo', 'files', h), Buffer.from(await r.arrayBuffer()));
     }
     // The Bible that comes with ordo, for the service-worker hub (src/hub.ts).
-    cpSync(join(repo, 'apps/hub/assets/bible/web-protestant.json'), join(out, 'demo', 'web-protestant.json'));
+    cpSync(join(REPO, 'apps/hub/assets/bible/web-protestant.json'), join(out, 'demo', 'web-protestant.json'));
     writeFileSync(join(out, 'demo', 'seed.json'), JSON.stringify({ snapshot: snap, files: [...hashes] }));
     console.log(
       `demo seed: ${snap.presentations.length} presentations, ${snap.playlists.length} playlist(s), ${snap.media.length} media, ${hashes.size} file(s)`,
