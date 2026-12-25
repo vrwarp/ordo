@@ -59,7 +59,7 @@ WebGL 2 engine (`engine.ts`), which only knows a scene and a time. The operator'
 the tests all use this engine. Quality is the prototype's Medium: layers at a third of the size, the last pass full.
 The haze layers use the cheaper of the prototype's two forms.
 
-**The light** (recipes of version 2, after 0.21.0). In 0.18.0 the whole picture was pressed under a luminance of 0.18
+**The light** (recipes of version 2, from 0.21.1 on). In 0.18.0 the whole picture was pressed under a luminance of 0.18
 (§7.1), with a darker box behind the words (§7.2): a sun was a grey disc, colours went dull, and a dark oval stood in the
 middle. Now only the place of the words is held down, and light may be bright everywhere else:
 
