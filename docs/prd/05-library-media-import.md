@@ -40,9 +40,11 @@
   that the Audience screens draw themselves, slowly moving and never repeating, chosen under
   _Generated_ wherever a background is picked. Each can be adjusted first, and a venue can make its
   own from the parts (light, shadow, pattern, particles, symbol, colours and more), with the picture
-  moving beside the choices; both are kept in the library as new backgrounds. One switch makes every one of them a still picture
-  at once, also during a service. A screen that cannot draw them, or not fast enough, shows the
-  still by itself (design/32 §0).
+  moving beside the choices; both are kept in the library as new backgrounds. Who does not know what
+  to look for is shown five at a time, says "more like this" or "less like this" to them, and the next
+  five come closer; the search and the liked ones are kept in that browser. One switch makes every one
+  of them a still picture at once, also during a service. A screen that cannot draw them, or not fast
+  enough, shows the still by itself (design/32 §0).
 - An uploaded file opened from its link never runs as a page: SVGs download, and every hub API
   response is a sandboxed document that may load nothing (design/21).
 - Audio files are normalised to a delivery format (AAC 256 kbps stereo). Audio files and

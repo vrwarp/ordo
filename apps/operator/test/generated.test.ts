@@ -95,13 +95,18 @@ describe('the scene list', () => {
     expect(MOTION_SCENES[one.at]).toBe(one.scene);
   });
 
-  it('shows a button per scene under its family, after the way to make one', () => {
+  it('shows a button per scene under its family, after the finder and the way to make one', () => {
     const draw = (q: string) => renderToStaticMarkup(createElement(GeneratedScenes, { q, onPick: () => {} }));
-    expect(draw('').match(/<button/g)).toHaveLength(75);
+    expect(draw('').match(/<button/g)).toHaveLength(76);
+    expect(draw('').indexOf('Help me find one')).toBeGreaterThan(-1);
+    expect(draw('').indexOf('Help me find one')).toBeLessThan(draw('').indexOf('Make your own'));
     expect(draw('')).toContain('aria-label="Water"');
     expect(draw('')).toContain('Make your own');
     expect(draw('zebra')).toContain('No generated background matches');
     expect(draw('zebra')).not.toContain('<button');
+    // Who searches knows what for.
+    expect(draw('the hill')).toContain('<button');
+    expect(draw('the hill')).not.toContain('Help me find one');
   });
 
   it('shows the mixes made here first, and not the scenes used before', () => {
@@ -117,7 +122,7 @@ describe('the scene list', () => {
     expect(ownMixes(items, 'NIGHT vigil').map((m) => m.id)).toEqual(['b']);
     store(items);
     const html = renderToStaticMarkup(createElement(GeneratedScenes, { q: '', onPick: () => {} }));
-    expect(html.match(/<button/g)).toHaveLength(77);
+    expect(html.match(/<button/g)).toHaveLength(78);
     expect(html.indexOf('Harvest')).toBeLessThan(html.indexOf('aria-label="Sky"'));
   });
 });

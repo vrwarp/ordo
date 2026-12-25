@@ -5,6 +5,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { type MixStart, NEW_MIX } from '../../lib/mixer.ts';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
+import BackgroundFinder from './BackgroundFinder.tsx';
 import GeneratedMixer from './GeneratedMixer.tsx';
 import { paletteThumb, sceneThumb } from './generatedThumbs.ts';
 
@@ -39,6 +40,9 @@ function Tile(props: { name: string; about?: string; style?: object; plus?: bool
   );
 }
 
+/** Three of the scenes for the way into the finder, unlike each other. */
+const FINDER_THUMBS = [0, 9, 21];
+
 const Family = (props: { name: string; children: ReactNode }) => (
   <section className="col" aria-label={props.name}>
     <h4>{props.name}</h4>
@@ -47,12 +51,13 @@ const Family = (props: { name: string; children: ReactNode }) => (
 );
 
 /**
- * The picker's Generated tab (design/32): the venue's own mixes, then the scenes ordo can draw, by family. Each opens
- * in the mixer, where it moves and can be used as it is or changed first.
+ * The picker's Generated tab (design/32): the finder, the venue's own mixes, then the scenes ordo can draw, by family.
+ * Each opens in the mixer, where it moves and can be used as it is or changed first.
  */
 export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: Media) => void }) {
   const media = useLibrary((s) => s.data.media);
   const [start, setStart] = useState<MixStart>();
+  const [finding, setFinding] = useState(false);
   const mine = useMemo(() => ownMixes(media, q), [media, q]);
   const families = useMemo(() => {
     const by = new Map<string, { scene: MotionPreset; at: number }[]>();
@@ -63,6 +68,21 @@ export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: 
 
   return (
     <div className="col generated-scenes">
+      {!searching && (
+        <button type="button" className="finder-open" onClick={() => setFinding(true)}>
+          <span className="pics" aria-hidden="true">
+            {FINDER_THUMBS.map((at) => (
+              <span key={at} className="img" style={sceneThumb(at)} />
+            ))}
+          </span>
+          <span>
+            <b>Help me find one</b>
+            <span className="muted">
+              Say more or less to a few pictures, and the next ones come closer to what you like.
+            </span>
+          </span>
+        </button>
+      )}
       {(mine.length > 0 || !searching) && (
         <Family name="Your own">
           {!searching && (
@@ -104,6 +124,7 @@ export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: 
         <span className="muted">No generated background matches “{q}”.</span>
       )}
       {start && <GeneratedMixer start={start} onPick={onPick} onClose={() => setStart(undefined)} />}
+      {finding && <BackgroundFinder onPick={onPick} onClose={() => setFinding(false)} />}
     </div>
   );
 }

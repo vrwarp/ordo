@@ -7,6 +7,7 @@ import {
   asOwn,
   families,
   freeName,
+  isKnown,
   layerValue,
   MIX_LAYERS,
   mixName,
@@ -46,6 +47,36 @@ function numbers(seed: number): () => number {
 const optionLayers = MIX_LAYERS.map((l) => l.id).filter(
   (l): l is OptionLayer => l !== 'colors' && l !== 'place',
 );
+
+describe('whether a recipe is known', () => {
+  const both = (spec: GeneratedSpec) => {
+    expect(isKnown(spec), JSON.stringify(spec)).toBe(motionScene(spec) !== undefined);
+    return isKnown(spec);
+  };
+
+  it('is answered as the engine answers it: every option, one nobody knows, and any mix', () => {
+    const options = [...optionLayers, 'symbolStyle', 'shadeBlend', 'shapeBlend', 'dustBlend'] as const;
+    let n = 0;
+    for (const field of options) {
+      const list = field.endsWith('Blend') ? 'blend' : (field as OptionLayer);
+      for (const [key] of families(list).flatMap(([, all]) => all)) {
+        expect(both({ ...NEW_MIX, symbol: 'cross', [field]: key })).toBe(true);
+        n++;
+      }
+      // Of a later version, of another layer, and a word every object of the page has.
+      for (const key of ['later', field === 'light' ? 'gothic' : 'hill', 'constructor'])
+        expect(both({ ...NEW_MIX, symbol: 'cross', [field]: key })).toBe(false);
+    }
+    expect(n).toBeGreaterThan(500);
+    for (const shadow of ['none', 'ground', 'air']) expect(both({ ...hill, shadow })).toBe(true);
+    expect(both({ ...hill, shadow: 'later' })).toBe(false);
+    expect(both({ ...NEW_MIX, symbolStyle: 'glow' })).toBe(false);
+    expect(both({ ...NEW_MIX, v: 2 })).toBe(false);
+    for (const scene of MOTION_SCENES) expect(both(presetSpec(scene))).toBe(true);
+    const random = numbers(11);
+    for (let i = 0; i < 2000; i++) expect(both(surprise(random))).toBe(true);
+  });
+});
 
 describe('choosing an option', () => {
   it('gives a good recipe for every option, on a new mix and on the plain', () => {

@@ -2651,6 +2651,359 @@ button.ed-saved-pill {
     overflow: visible;
   }
 }
+
+/* Finding a background: one picture moving, the five of the set beside it, two answers. */
+.dialog:has(.finder, .finder-all) {
+  max-width: min(1060px, 96vw);
+}
+/* The picture gives way in a low window, so that nothing below it has to be scrolled to. */
+.finder {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 1fr);
+  gap: 12px;
+  width: min(100%, calc((90vh - 250px) * 32 / 15));
+  margin: 0 auto;
+}
+.finder .mixer-preview {
+  border-radius: 8px;
+}
+/* Until the next picture is drawn its still or its colours show from behind; a quick one comes before that is seen. */
+.finder .mixer-preview canvas {
+  transition: opacity 150ms;
+}
+.finder .mixer-preview:not([data-state="shown"]) canvas {
+  opacity: 0;
+  transition-delay: 120ms;
+}
+/* Nor is "Getting ready…" then: after every answer it would only flicker. */
+.finder .ed-video-badge {
+  margin-right: 6px;
+  padding: 4px 9px;
+  font-size: 13px;
+  animation: finder-badge 150ms 300ms backwards;
+}
+@keyframes finder-badge {
+  from {
+    opacity: 0;
+  }
+}
+.finder-set {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.finder-set button,
+.finder-set button:hover:not(:disabled) {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: #000 center / cover no-repeat;
+}
+.finder-set button[aria-current="true"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.finder-set .said {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  color: #fff;
+  background: #475569;
+}
+.finder-set .said.more {
+  background: #2563eb;
+}
+.finder-set button:has(.said:not(.more))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #000a;
+}
+.finder-says {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 20px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--fg2);
+}
+/* Start over goes with the next answer, and the answers must not move then: it takes no height. */
+.finder-says button {
+  flex: none;
+  margin-block: -8px;
+}
+/* A button for a finger is higher: there the line always has room for it. */
+@media (pointer: coarse) and (min-width: 701px) and (min-height: 500px) {
+  .finder {
+    width: min(100%, calc((90vh - 296px) * 32 / 15));
+  }
+  .finder-says {
+    min-height: 44px;
+  }
+}
+.finder-answers {
+  grid-column: 1;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.finder-answers button {
+  min-width: 200px;
+  min-height: 52px;
+  gap: 10px;
+  border-color: #4a5362;
+  border-radius: 8px;
+  font-size: 16px;
+  background: var(--bg4);
+}
+/* Not under a finger: the tap leaves its hover behind, and the next picture would seem to have an answer. */
+@media (hover: hover) {
+  .finder-answers button:hover:not(:disabled) {
+    border-color: var(--fg3);
+    background: var(--bg4);
+  }
+}
+.finder-answers button[aria-pressed="true"],
+.finder-answers button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: #64748b;
+  background: #475569;
+}
+.finder-answers button.more[aria-pressed="true"],
+.finder-answers button.more[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: #3b82f6;
+  background: #2563eb;
+}
+.finder-next {
+  grid-column: 2;
+  min-height: 52px;
+  padding: 0 6px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.dialog:has(.finder) > footer {
+  align-items: center;
+}
+.finder-liked {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 48px;
+  margin-right: 12px;
+  padding-right: 28px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-right: 28px;
+  /* There is more to the right: what is cut off there fades out. */
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+.finder-liked .muted {
+  font-size: 13px;
+}
+.finder-liked button,
+.finder-liked button:hover:not(:disabled) {
+  flex: none;
+  width: 80px;
+  height: 45px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+  background: #000 center / cover no-repeat;
+}
+.finder-liked button[aria-current="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* All the liked ones: about four beside each other, two in a narrow window. */
+.finder-all {
+  display: grid;
+  gap: 18px;
+}
+.finder-all h4 {
+  margin: 0;
+}
+.finder-all .stills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 45%), 1fr));
+  gap: 12px;
+}
+.finder-all button,
+.finder-all button:hover:not(:disabled) {
+  aspect-ratio: 16 / 9;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: #000 center / cover no-repeat;
+}
+.finder-all button[aria-current="true"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The way in, at the top of the Generated tab. */
+button.finder-open,
+button.finder-open:hover:not(:disabled) {
+  flex: none;
+  display: flex;
+  justify-content: flex-start;
+  gap: 16px;
+  width: 100%;
+  min-height: 0;
+  padding: 10px;
+  border-color: var(--accent);
+  text-align: left;
+}
+.finder-open .pics {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+.finder-open .img {
+  width: 72px;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+}
+.finder-open b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.finder-open .muted {
+  font-size: 13px;
+  font-weight: 400;
+  white-space: normal;
+}
+
+/* Narrow: the set in a row under the picture, and the sentence and the way past the rest of the set share a line. */
+@media (max-width: 700px) {
+  .finder {
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: auto;
+  }
+  .finder > * {
+    grid-column: 1 / -1;
+  }
+  .finder .mixer-preview {
+    position: relative;
+    top: auto;
+    width: auto;
+    align-self: auto;
+  }
+  .finder-set {
+    flex-direction: row;
+    gap: 6px;
+    height: 44px;
+  }
+  .finder-set .said {
+    right: 3px;
+    bottom: 3px;
+    width: 20px;
+    height: 20px;
+  }
+  .finder-says {
+    grid-area: 3 / 1;
+    justify-content: space-between;
+  }
+  .finder-next {
+    grid-area: 3 / 2;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .dialog.dialog:has(.finder) .finder-answers button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 60px;
+    padding: 0 8px;
+  }
+  .dialog:has(.finder) > footer {
+    flex-wrap: wrap;
+  }
+  .dialog.dialog:has(.finder) > footer > :is(.finder-back, .finder-see) {
+    flex: none;
+  }
+  .dialog.dialog:has(.finder) > footer > .finder-liked {
+    flex: 1 0 calc(100% - 110px);
+    margin: 0;
+  }
+  .dialog.dialog:has(.finder) > footer > .finder-back + .finder-see + .finder-liked {
+    flex-basis: calc(100% - 200px);
+  }
+  .dialog.dialog:has(.finder) > footer > .finder-liked:first-child {
+    flex-basis: 100%;
+  }
+  .finder-open .img:nth-child(n + 2) {
+    display: none;
+  }
+}
+/* Low: the answers beside the picture. */
+@media (max-height: 499px) {
+  .finder {
+    grid-template-columns: min(50vw, calc((100vh - 150px) * 16 / 9)) minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 8px 14px;
+    width: auto;
+  }
+  .finder > * {
+    grid-column: 2 / -1;
+  }
+  .finder .mixer-preview {
+    grid-area: 1 / 1 / 4;
+    align-self: start;
+    width: auto;
+  }
+  .finder-set {
+    flex-direction: row;
+    height: 44px;
+  }
+  .finder-set .said {
+    right: 3px;
+    bottom: 3px;
+    width: 20px;
+    height: 20px;
+  }
+  .finder-says {
+    grid-area: 2 / 2;
+    justify-content: space-between;
+  }
+  .finder-next {
+    grid-area: 2 / 3;
+    padding: 0 12px;
+  }
+  .finder-answers button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .dialog.dialog:has(.finder) > .body,
+  .dialog.dialog:has(.finder) > footer {
+    padding-block: 8px;
+  }
+  .dialog.dialog:has(.finder) > footer > .finder-liked {
+    flex: 99 1 0;
+  }
+}
+
 .ed-video-badge {
   position: absolute;
   left: 6px;

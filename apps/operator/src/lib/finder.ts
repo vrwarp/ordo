@@ -4,20 +4,25 @@
  * lib/explore.ts.
  */
 import { GeneratedSpec } from '@ordo/domain';
-import { PALETTE, PALETTE_GROUPS } from '@ordo/renderer/motion/palettes.ts';
-import { motionScene, oklab } from '@ordo/renderer/motion/spec.ts';
-import { propose, type Round, type Seen, type Vote } from './explore.ts';
+import { oklab } from '@ordo/renderer/motion/oklab.ts';
+import { groupOf, propose, type Round, type Seen, type Vote } from './explore.ts';
+import { isKnown, shows } from './mixer.ts';
 
 /** How many pictures a set has. */
 export const SET = 5;
 /** How many liked ones are kept, the newest. */
-export const LIKED = 24;
+export const LIKED = 200;
+/** So many of them stand in the dialog's row, and only these keep their still too: it is far larger than a recipe. */
+export const NEWEST = 24;
 
 /** Where a search stands. Nothing changes it: every step makes a new one, and Back is the one before. */
 export type Search = {
   /** The luck of this search: with it the same answers bring the same pictures. */
   seed: number;
-  /** The last is the set on the screen; behind its five may stand a liked one that was answered again. */
+  /**
+   * The last is the set on the screen, with one unanswered at least; behind its five may stand liked ones that were
+   * answered again.
+   */
   rounds: readonly Round[];
   /** The picture shown large: one of the set, or a liked one. */
   at: GeneratedSpec;
@@ -25,11 +30,16 @@ export type Search = {
   liked: readonly GeneratedSpec[];
 };
 
-/** One recipe, one name, whatever the order it is written in. */
-export const recipeKey = (spec: GeneratedSpec): string => JSON.stringify(Object.entries(spec).sort());
+const keys = new WeakMap<GeneratedSpec, string>();
+/** One recipe, one name, whatever the order it is written in. Kept: a long search asks some thousand times a step. */
+export function recipeKey(spec: GeneratedSpec): string {
+  let key = keys.get(spec);
+  if (!key) keys.set(spec, (key = JSON.stringify(Object.entries(spec).sort())));
+  return key;
+}
 const same = (a: GeneratedSpec, b: GeneratedSpec) => a === b || recipeKey(a) === recipeKey(b);
 
-/** The luck of a step: numbers from 0 to 1, always the same for the same search and step. */
+/** The luck of a step: numbers from 0 up to 1, always the same for the same search and step. */
 function luck(seed: number, step: number): () => number {
   let a = (Math.imul(seed, 0x9e3779b1) ^ Math.imul(step + 1, 0x85ebca6b)) >>> 0;
   return () => {
@@ -49,7 +59,38 @@ export function begin(liked: readonly GeneratedSpec[], seed: number): Search {
   return { seed, rounds: [set], at: set[0]!.spec, liked };
 }
 
-/** The next five, whether all of this set were answered or not. */
+/** Whether anything was said in this search yet. */
+export const isAnswered = (s: Search): boolean => s.rounds.some((round) => round.some((p) => p.vote));
+
+/**
+ * The steps the finder opens with, after these ones of last time: it goes on where it was left. A search that got no
+ * answer gives way to a new one, `seed` its luck; a finished one has such a search on top of it (`finish`). `liked` are
+ * the ones the browser kept by themselves: any that the search does not know, from another window perhaps, join its own.
+ */
+export function goOn(steps: readonly Search[], liked: readonly GeneratedSpec[], seed: number): Search[] {
+  const last = steps.at(-1);
+  const own = last?.liked ?? [];
+  const known = new Set(own.map(recipeKey));
+  const all = [...own, ...liked.filter((l) => !known.has(recipeKey(l)))].slice(0, LIKED);
+  return last && isAnswered(last)
+    ? [...steps.slice(0, -1), { ...last, liked: all }]
+    : [...steps.filter((s) => s.seed !== last?.seed), begin(all, seed)];
+}
+
+/** The steps after a picture of the search was used: next time a new one begins, and Back returns to this one. */
+export const finish = (steps: readonly Search[], seed: number): Search[] => [
+  ...steps,
+  begin(steps.at(-1)!.liked, seed),
+];
+
+/** The liked ones: what got "more" in this search, and what was liked before it; the newest first. */
+export function likedWhen(s: Search): { now: GeneratedSpec[]; earlier: GeneratedSpec[] } {
+  const said = new Set(s.rounds.flat().flatMap((p) => (p.vote === 'more' ? [recipeKey(p.spec)] : [])));
+  const isNow = (l: GeneratedSpec) => said.has(recipeKey(l));
+  return { now: s.liked.filter(isNow), earlier: s.liked.filter((l) => !isNow(l)) };
+}
+
+/** The next five, whether all of this set are answered or not. */
 export function nextSet(s: Search): Search {
   const set = propose(s.rounds, SET, luck(s.seed, s.rounds.length)).map((spec) => ({ spec }));
   return { ...s, rounds: [...s.rounds, set], at: set[0]!.spec };
@@ -57,7 +98,7 @@ export function nextSet(s: Search): Search {
 
 /**
  * The answer to the picture shown large, and on to the next one without an answer; after the last of the five comes the
- * next set. A liked one from before that is answered again counts as answered now.
+ * next set. A liked one from before that is answered again counts as answered now: it leaves the set it was in.
  */
 export function answer(s: Search, vote: Vote): Search {
   const said: Seen = { spec: s.at, vote };
@@ -79,7 +120,7 @@ export function answer(s: Search, vote: Vote): Search {
 /** The picture shown large is another one, of the set or of the liked ones. */
 export const look = (s: Search, at: GeneratedSpec): Search => ({ ...s, at });
 
-/** This computer cannot draw `spec`: another takes its place in the set, and it never counts as shown. */
+/** This computer cannot draw `spec`, one of the set: another takes its place, and it never counts as shown. */
 export function replace(s: Search, spec: GeneratedSpec): Search {
   const [other] = propose(
     s.rounds,
@@ -91,7 +132,6 @@ export function replace(s: Search, spec: GeneratedSpec): Search {
     ...s,
     rounds: [...s.rounds.slice(0, -1), last],
     at: same(s.at, spec) ? other! : s.at,
-    liked: s.liked.filter((l) => !same(l, spec)),
   };
 }
 const hash = (text: string) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7);
@@ -104,6 +144,7 @@ export function ahead(s: Search): GeneratedSpec[] {
   return same(more!, less!) ? [more!] : [more!, less!];
 }
 
+/** The parts a sentence can name, the most telling first, and their names as the mixer has them. */
 const PARTS = ['light', 'symbol', 'shade', 'shape', 'dust'] as const;
 const WORD = {
   colors: 'colours',
@@ -114,14 +155,11 @@ const WORD = {
   dust: 'particles',
 };
 type Part = keyof typeof WORD;
-const shows = (s: GeneratedSpec, part: (typeof PARTS)[number]) =>
-  part === 'symbol' && !s.symbolStyle ? undefined : s[part];
-const GROUP = new Map(PALETTE_GROUPS.flatMap(([name, ids]) => ids.map((id) => [PALETTE[id].join(), name])));
 /** To the eye two recipes have the same colours: of one group and near, or very near. */
 function sameColors(a: GeneratedSpec, b: GeneratedSpec): boolean {
   const lab = [a, b].map((s) => [...oklab(s.colors[1]), ...oklab(s.colors[2])]);
   const apart = Math.hypot(...lab[0]!.map((v, i) => v - lab[1]![i]!));
-  return apart < (GROUP.get(a.colors.join()) === GROUP.get(b.colors.join()) ? 0.16 : 0.1);
+  return apart < (groupOf(a.colors) === groupOf(b.colors) ? 0.16 : 0.1);
 }
 
 /**
@@ -130,8 +168,9 @@ function sameColors(a: GeneratedSpec, b: GeneratedSpec): boolean {
  */
 export function because(s: Search): string {
   const spec = s.at;
-  const set = setOf(s);
-  if (!set.some((p) => same(p.spec, spec))) return 'You liked this one.';
+  const seen = setOf(s).find((p) => same(p.spec, spec));
+  // Not of the set, it is from the row.
+  if (!seen || seen.vote === 'more') return 'You liked this one.';
   if (s.rounds.length === 1) return 'Your answers shape the next five.';
   const before = s.rounds.slice(0, -1).flat();
   const liked = before.flatMap((p) => (p.vote === 'more' ? [p.spec] : [])).reverse();
@@ -160,18 +199,31 @@ export function because(s: Search): string {
   return gone ? `${said}, without the ${WORD[gone]}.` : `${said}, a little different.`;
 }
 
-/** The liked ones with their small stills (data URLs), kept in this browser: `localStorage`, or nothing where it is refused. */
-export type Kept = { spec: GeneratedSpec; still?: string };
-const KEY = 'ordo.finder.liked';
+/*
+ * What stays in this browser: `localStorage`, or nothing where it is refused. What is broken in there, or not to be
+ * drawn by this version, reads as if it were not there.
+ */
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
+const LIKED_KEY = 'ordo.finder.liked';
+const SEARCH_KEY = 'ordo.finder.search';
+
+function write(store: Store | undefined, key: string, value: unknown): void {
+  try {
+    store?.setItem(key, JSON.stringify(value));
+  } catch {
+    // Full, or refused: it is there until the page is closed.
+  }
+}
+
+/** A liked one, with its small still (a data URL) if there is one. */
+export type Kept = { spec: GeneratedSpec; still?: string };
 
 export function readLiked(store: Store | undefined): Kept[] {
   try {
-    const all: unknown = JSON.parse(store?.getItem(KEY) ?? '[]');
+    const all: unknown = JSON.parse(store?.getItem(LIKED_KEY) ?? '[]');
     return (Array.isArray(all) ? all : []).slice(0, LIKED).flatMap((k: Partial<Kept> | null) => {
       const spec = GeneratedSpec.safeParse(k?.spec);
-      // What this version cannot draw is left out.
-      if (!spec.success || !motionScene(spec.data)) return [];
+      if (!spec.success || !isKnown(spec.data)) return [];
       return [
         { spec: spec.data, ...(/^data:image\/jpeg;/.test(String(k?.still)) ? { still: k!.still! } : {}) },
       ];
@@ -181,10 +233,70 @@ export function readLiked(store: Store | undefined): Kept[] {
   }
 }
 
-export function writeLiked(store: Store | undefined, liked: readonly Kept[]): void {
+export const writeLiked = (store: Store | undefined, liked: readonly Kept[]): void =>
+  write(
+    store,
+    LIKED_KEY,
+    liked.map((k, i) => (i < NEWEST ? k : { spec: k.spec })),
+  );
+
+/**
+ * The steps of a search as they are written: every recipe once, and in the steps its number, because they have nearly
+ * all of them in common. In a round it is three times the number and the place of the answer in `SAID`.
+ */
+type Written = {
+  recipes: unknown[];
+  steps: { seed: number; rounds: number[][]; at: number; liked: number[] }[];
+};
+const SAID = [undefined, 'more', 'less'] as const;
+
+export function writeSearch(store: Store | undefined, steps: readonly Search[]): void {
+  const recipes = new Map<string, { spec: GeneratedSpec; nr: number }>();
+  const nr = (spec: GeneratedSpec) => {
+    const key = recipeKey(spec);
+    let r = recipes.get(key);
+    if (!r) recipes.set(key, (r = { spec, nr: recipes.size }));
+    return r.nr;
+  };
+  const all = steps.map(({ seed, rounds, at, liked }) => ({
+    seed,
+    rounds: rounds.map((round) => round.map((p) => 3 * nr(p.spec) + SAID.indexOf(p.vote))),
+    at: nr(at),
+    liked: liked.map(nr),
+  }));
+  write(store, SEARCH_KEY, {
+    recipes: [...recipes.values()].map((r) => r.spec),
+    steps: all,
+  } satisfies Written);
+}
+
+/** All of the steps, or none if anything about them is wrong: half a search would be a riddle. */
+export function readSearch(store: Store | undefined): Search[] {
   try {
-    store?.setItem(KEY, JSON.stringify(liked));
+    const text = store?.getItem(SEARCH_KEY);
+    if (!text) return [];
+    const { recipes, steps } = JSON.parse(text) as Written;
+    const broken = (): never => {
+      throw new Error(`${SEARCH_KEY} is broken`);
+    };
+    const specs = recipes.map((r) => {
+      const spec = GeneratedSpec.parse(r);
+      return isKnown(spec) ? spec : broken();
+    });
+    const recipe = (nr: number) => specs[nr] ?? broken();
+    return steps.map(({ seed, rounds, at, liked }) => {
+      const shown = rounds.map((round) =>
+        round.map((n): Seen => {
+          const vote = SAID[n % 3];
+          return { spec: recipe(Math.floor(n / 3)), ...(vote && { vote }) };
+        }),
+      );
+      // The set on the screen is whole, and no picture is there twice.
+      const all = shown.flat().map((p) => p.spec);
+      if (!Number.isInteger(seed) || shown.at(-1)!.length < SET || new Set(all).size < all.length) broken();
+      return { seed, rounds: shown, at: recipe(at), liked: liked.map(recipe) };
+    });
   } catch {
-    // Full, or refused: the liked ones are there until the page is closed.
+    return [];
   }
 }

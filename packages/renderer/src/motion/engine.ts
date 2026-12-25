@@ -39,6 +39,8 @@ type Program = {
   /** Uniform locations by name; null until the program is linked and checked. */
   at: Record<string, WebGLUniformLocation> | null;
   bad: boolean;
+  /** `step` has drawn with it: many drivers finish a program only when something is first drawn with it. */
+  warm: boolean;
   used: number;
 };
 type Target = { texture: WebGLTexture; buffer: WebGLFramebuffer };
@@ -49,6 +51,8 @@ export type MotionEngineOpts = {
   divide?: number;
   /** Take a software WebGL too (tests, and drawing one still); otherwise a machine without a GPU gets no engine. */
   software?: boolean;
+  /** How many programs to keep, `PROGRAMS_KEPT` without it. */
+  keep?: number;
   onError?: (message: string) => void;
   /** The GPU time of a frame of `scene`, ms, some frames after it was drawn, where the browser tells it. */
   onTime?: (scene: MotionScene, ms: number) => void;
@@ -60,6 +64,12 @@ export type MotionEngine = {
    * refused one, and the still stays. `wait` blocks until they are ready.
    */
   prepare(scene: MotionScene, wait?: boolean): 'ready' | 'compiling' | 'failed';
+  /**
+   * The next small piece of what `prepare` starts all at once, for an engine that must not keep others waiting for
+   * the graphics card: it starts programs, never more than `inFlight` at the driver at a time, or draws one pixel
+   * with a new one. Call it again once `busy()` is false. The pixel may land on the canvas: not for one people see.
+   */
+  step(scene: MotionScene, inFlight?: number): 'ready' | 'compiling' | 'failed';
   /** Draws the scene at `time` (ms) onto the canvas. False when it is not ready or the GPU is gone. */
   draw(scene: MotionScene, time: number): boolean;
   /** Fills the canvas with one colour, 0-255 each. */
@@ -69,6 +79,8 @@ export type MotionEngine = {
    * of the event loop, so it is asked once at the start of a tick.
    */
   busy(): boolean;
+  /** How many programs it holds, for the tests. */
+  held(): number;
   lost(): boolean;
   dispose(): void;
 };
@@ -101,6 +113,7 @@ export function createMotionEngine(
   const width = opts.width ?? MOTION_WIDTH;
   const height = opts.height ?? MOTION_HEIGHT;
   const divide = opts.divide ?? MOTION_DIVIDE;
+  const keep = opts.keep ?? PROGRAMS_KEPT;
   canvas.width = width;
   canvas.height = height;
   const ctx = (canvas as OffscreenCanvas).getContext('webgl2', {
@@ -136,7 +149,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
       have.used = ++uses;
       return have;
     }
-    if (programs.size >= PROGRAMS_KEPT) {
+    if (programs.size >= keep) {
       let oldest: Program | undefined;
       for (const p of programs.values()) if (!oldest || p.used < oldest.used) oldest = p;
       if (oldest) {
@@ -152,7 +165,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     gl.attachShader(program, vertex);
     gl.attachShader(program, shader);
     gl.linkProgram(program);
-    const p: Program = { key, program, shader, at: null, bad: false, used: ++uses };
+    const p: Program = { key, program, shader, at: null, bad: false, warm: false, used: ++uses };
     programs.set(key, p);
     return p;
   }
@@ -254,13 +267,27 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     else gl.blendFunc(gl.ONE, gl.ONE);
   }
 
+  /** Sets how layer `k` goes onto the picture under it. True: it reads that picture and draws all of the other. */
+  function meets(k: string, s: MotionScene): boolean {
+    /* @hot */
+    let mode: string | undefined;
+    if (k.startsWith('shade/')) mode = s.shadeBlend;
+    else if (k.startsWith('shape/')) mode = s.shapeBlend;
+    else if (k.startsWith('dust/')) mode = s.dustBlend;
+    const gpu = mode ? BLENDS[mode]!.gpu : undefined;
+    // A blend that reads the picture below, and the haze over all of it.
+    const reads = (!!mode && !gpu) || k.startsWith('haze/');
+    if (reads || k.startsWith('field/')) gl.disable(gl.BLEND);
+    else blend(gpu ?? (k.startsWith('symbol/') ? SYMBOL_STYLES[s.symbolStyle!]!.blend : 'add'));
+    return reads;
+  }
+
   /** The next pass reads the picture so far and draws the whole of the other. */
   function swap(): void {
     /* @hot */
     const below = layers;
     layers = other;
     other = below;
-    gl.disable(gl.BLEND);
     onto(layers.buffer, layerW, layerH);
     gl.bindTexture(gl.TEXTURE_2D, below.texture);
   }
@@ -333,16 +360,8 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     for (const k of ks) {
       if (k.startsWith('finish')) break;
       if (k.startsWith('grace/') && !grace[3]) continue;
-      let mode: string | undefined;
-      if (k.startsWith('shade/')) mode = s.shadeBlend;
-      else if (k.startsWith('shape/')) mode = s.shapeBlend;
-      else if (k.startsWith('dust/')) mode = s.dustBlend;
-      const gpu = mode ? BLENDS[mode]!.gpu : undefined;
-      // A blend that reads the picture below, and the haze over all of it.
-      const reads = (mode && !gpu) || k.startsWith('haze/');
+      const reads = meets(k, s);
       if (reads) swap();
-      else if (k.startsWith('field/')) gl.disable(gl.BLEND);
-      else blend(gpu ?? (k.startsWith('symbol/') ? SYMBOL_STYLES[s.symbolStyle!]!.blend : 'add'));
       const u = use(k, s)!;
       if (k.startsWith('dust/'))
         gl.uniform1f(u.uDens ?? null, (0.18 + 0.85 * LEVEL) * (0.7 + 0.3 * s.energy));
@@ -363,6 +382,27 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     return true;
   }
 
+  /** Draws one pixel with a program, set up as `draw` does it: a driver makes its code for just that. */
+  function warm(p: Program, s: MotionScene): void {
+    let reads = true;
+    if (p.key.startsWith('finish')) {
+      gl.disable(gl.BLEND);
+      onto(null, width, height);
+    } else {
+      reads = meets(p.key, s);
+      onto(layers.buffer, layerW, layerH);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, reads ? other.texture : null);
+    gl.useProgram(p.program);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    p.warm = true;
+    mark();
+  }
+
   return {
     prepare(s, wait = false) {
       let all = true;
@@ -373,6 +413,35 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
         else if (p.bad) bad = true;
       }
       return bad ? 'failed' : all ? 'ready' : 'compiling';
+    },
+    step(s, inFlight = 1) {
+      const ks = keys(s);
+      // The scene's programs count as used now, so that starting its next one throws none of them away.
+      for (const k of ks) if (programs.has(k)) want(k);
+      // One started for another scene is at the driver as well.
+      let waiting = 0;
+      for (const p of programs.values()) if (!settled(p, false)) waiting++;
+      let cold: Program | undefined;
+      let missing = false;
+      for (const k of ks) {
+        const p = programs.get(k);
+        if (p?.bad) return 'failed';
+        if (!p?.at) missing = true;
+        else if (!p.warm) cold ??= p;
+      }
+      if (cold) {
+        warm(cold, s);
+        return 'compiling';
+      }
+      if (!missing) return 'ready';
+      for (const k of ks)
+        if (waiting < inFlight && !programs.has(k)) {
+          want(k);
+          waiting++;
+          // The driver starts on it now, not with the next picture.
+          mark();
+        }
+      return 'compiling';
     },
     draw,
     plain(rgb) {
@@ -389,6 +458,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
       fence = null;
       return false;
     },
+    held: () => programs.size,
     lost: () => gl.isContextLost(),
     dispose() {
       gl.getExtension('WEBGL_lose_context')?.loseContext();

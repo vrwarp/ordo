@@ -78,7 +78,7 @@ an ADR.
 | [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)               | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings; pictures on since 0.13.0 (ADR 0017)                                                                              |
 | [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                                 | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                                                                                                     |
 | [design/31-decks-app.md](design/31-decks-app.md)                                     | Decks, a second app for speakers beside the booth app, from the same hub: phases A and B built (§4.1, §4.2), C and D proposed                                                                                          |
-| [design/32-motion-background-generator.md](design/32-motion-background-generator.md) | First version built (0.18.0, off by default), the rest a proposal: abstract motion backgrounds generated on the output's GPU: layered, never looping, and able to follow the song; a scripture-named preset collection |
+| [design/32-motion-background-generator.md](design/32-motion-background-generator.md) | First version built (0.18.0, off by default), with a mixer and a finder that learns from more and less; the rest a proposal: abstract backgrounds drawn on the output's GPU which never repeat and can follow the song |
 
 ## Glossary
 
