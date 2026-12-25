@@ -180,7 +180,7 @@ describe('sign-in with a cap (POST /auth/pin { pin, cap })', () => {
     expect(await res.json()).toEqual({ role: 'edit', cap: 'light' });
     const session = cookieOf(res, 'ordo_session')!;
     // One hour, sliding, in the hub's row (below); the cookie outlives it.
-    expect(session).toMatch(/Max-Age=34560000/);
+    expect(session).toMatch(/Max-Age=3600/);
     expect(session).toMatch(/Path=\//);
     expect(session).toMatch(/HttpOnly/i);
     expect(session).toMatch(/SameSite=Lax/i);
@@ -215,7 +215,7 @@ describe('sign-in with a cap (POST /auth/pin { pin, cap })', () => {
     expect(res.status).toBe(200);
     expect(cookieOf(res, 'ordo_device')).toMatch(/Max-Age=0/);
     expect(cookieOf(res, 'ordo_session')).toMatch(/Secure/);
-    expect(cookieOf(res, 'ordo_session')).toMatch(/Max-Age=34560000/);
+    expect(cookieOf(res, 'ordo_session')).toMatch(/Max-Age=3600/);
     expect(hub.db.prepare(`SELECT COUNT(*) n FROM devices`).get()).toEqual({ n: 0 });
   });
 

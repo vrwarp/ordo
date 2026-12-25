@@ -82,6 +82,8 @@ export const IN_USE_MS = 15 * 60_000;
  */
 export const PERSON_COOKIE_MS = 86400_000;
 const PIN_COOKIE_S = 400 * 86400;
+/** A phone is never remembered (design/28 §3.2): its browser forgets the session after an hour too. */
+const CAPPED_COOKIE_S = 3600;
 /** The browser "Remember this device" was ticked on; a capped sign-in clears it. */
 export const DEVICE_COOKIE = 'ordo_device';
 /** How long a sign-in waits for its turn to write, at most, each time it has to; then it is refused (503). */
@@ -456,7 +458,7 @@ export class Auth {
       this.forgetDevice(o.device);
       cookies.push({ name: DEVICE_COOKIE, value: '', maxAgeS: 0 });
       token = this.createSession('edit', o.ua, false, now, { cap: o.cap, pin: role });
-      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: PIN_COOKIE_S });
+      cookies.push({ name: COOKIE_SESSION, value: token, maxAgeS: CAPPED_COOKIE_S });
     } else {
       const deviceOk = this.deviceValid(o.device, o.ua, now);
       if (o.remember && !deviceOk)
