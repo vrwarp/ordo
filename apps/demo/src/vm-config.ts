@@ -69,6 +69,8 @@ const ENV: Record<string, string> = {
   // A cold boot in the browser takes a hub process about half a minute on a good computer, which is the supervisor's
   // normal limit for one that has not answered yet.
   ORDO_START_GRACE_MS: '300000',
+  // The same for the library's first answer at Go live, which takes seconds here and milliseconds on a server.
+  ORDO_LIBRARY_ANSWER_MS: '30000',
   // Accounts without Google: people sign in with one-time links made in the machine (vm-people.ts).
   ORDO_ACCOUNTS: 'on',
   ORDO_ADMIN_EMAILS: 'ruth@example.org',
