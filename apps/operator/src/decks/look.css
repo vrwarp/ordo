@@ -327,7 +327,7 @@
   display: flex;
   flex-flow: row nowrap;
   align-items: center;
-  gap: 2px;
+  gap: 13px;
   padding: 0;
   border: 0;
   background: none;
@@ -348,8 +348,11 @@
 .editor.gs > .gs-top {
   position: relative;
 }
-.gs-sep,
-.gs-tools .ed-fbar-sep {
+.gs-tools .ed-fbar-group::before {
+  left: -7px;
+  background: var(--line-strong);
+}
+.gs-sep {
   flex: none;
   width: 1px;
   height: 20px;
@@ -471,6 +474,10 @@
   text-align: right;
   font-size: 12px;
 }
+.ed-slides.plain .ed-slide-thumb-wrap {
+  flex: 1;
+  min-width: 0;
+}
 .ed-slides.plain .ed-slide-thumb-wrap :is(img, .ph) {
   width: 100%;
   background: transparent;
@@ -522,7 +529,7 @@
     border-color: transparent;
     background: transparent;
   }
-  .decks-look .editor > .ed-toolbar-touch .on {
+  .decks-look .editor > .ed-toolbar-touch button.on:not(.primary) {
     background: var(--on);
   }
 }

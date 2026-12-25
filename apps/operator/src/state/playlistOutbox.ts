@@ -155,7 +155,7 @@ export async function flushPlaylist(id: string): Promise<boolean> {
     } catch (e) {
       if (e instanceof ApiFailure && e.status === 409) {
         toast(
-          'The playlist was changed elsewhere. Reloaded the latest version; redo your last change.',
+          'Someone else changed this playlist. The latest version is loaded: make your last change again.',
           'warn',
           8000,
         );
@@ -223,7 +223,7 @@ export function restorePlaylistDraftFromJournal(id: string, baseRev: number, dra
     baseRev,
     draft,
     status: 'error',
-    error: 'Unsaved from previous session',
+    error: 'Not saved in the last session',
   };
   usePlaylistOutbox.setState((s) => ({
     entries: { ...s.entries, [id]: entry },

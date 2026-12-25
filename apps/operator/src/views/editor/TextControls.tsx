@@ -1,5 +1,4 @@
 import {
-  type Rgba,
   type SlideObject,
   type TextObject,
   type TextStyle,
@@ -9,32 +8,26 @@ import {
 import { AlignIcon } from '../../components/AlignIcons.tsx';
 import { ColorPill } from '../../components/ColorPicker.tsx';
 import { FontPicker } from '../../components/FontPicker.tsx';
-import { Menu } from '../../components/Menu.tsx';
-import { formatSelection, resizeSelection, setTextOverflow, type TextTargetArg } from './actions.ts';
-import { barState, HIGHLIGHTS, SIZE_STEP, togglePatch, valuePatch } from './FormatBar.tsx';
-import { refocusText } from './formatControls.tsx';
-import { CLEAR_FORMATTING, type RunPatch, selectionStyle } from './ops/text.ts';
-import { fitMessage } from './textFit.ts';
+import { Icon } from '../../components/Icons.tsx';
+import { Menu, type MenuItem } from '../../components/Menu.tsx';
+import { setTextOverflow, type TextTargetArg } from './actions.ts';
+import { BarGroup } from './BarGroup.tsx';
 import { useEditorOptions } from './editorTools.ts';
+import { SizeField } from './formatControls.tsx';
+import { fitMessage } from './textFit.ts';
+import { type SetTextStyle, textFormat, togglePatch } from './textFormat.ts';
+import { applyLook, CARD_OUTLINE, CARD_SHADOW, LOOK_FIELDS, lookActive } from './textLooks.ts';
+import { HighlightPill, ScopePill } from './UnifiedTypography.tsx';
 
 /*
  * The floating bar's text controls (FloatingContextBar.tsx's text bar, and the table bar on a table's cell,
- * design/15 "Table editing"): font, size, bold, italic, underline and superscript over a selection, colour,
- * highlight, alignment, uppercase and the contrast menu, on a text box or on a table cell's text view. A cell
- * (`cell`) has no uppercase, contrast or shrink-to-fit: a cell style holds none of them (domain `cellStyleOf`).
+ * design/15 "Table editing"): scope, font, size, bold, italic, underline, caps and superscript, colour, highlight,
+ * alignment and the contrast menu, on a text box or on a table cell's text view. The controls stay where they are
+ * when characters are selected; what the scope has nothing of is off. A cell (`cell`) has no caps of its own, no
+ * contrast and no shrink-to-fit: a cell style holds none of them (domain `cellStyleOf`).
  */
 
-/**
- * Changes the box style (no characters selected) as one undo step: `fn` of the current style; `key` names the
- * field (repeated changes of it coalesce), `overridePath` the theme overrides it marks on a themed lyric box.
- */
-export type SetTextStyle = (
-  fn: (s: TextStyle) => TextStyle,
-  key: string,
-  overridePath?: string | string[],
-) => void;
-
-/** `setStyle` for a text object through the bar's `setObj` (the undo key `style:<id>:<field>`, as before). */
+/** `setStyle` for a text object through the bar's `setObj` (the undo key `style:<id>:<field>`). */
 export function textObjectStyle(
   id: string,
   setObj: (fn: (x: SlideObject) => SlideObject, key?: string, overridePath?: string | string[]) => void,
@@ -43,14 +36,15 @@ export function textObjectStyle(
     setObj((x) => (x.type === 'text' ? { ...x, style: fn(x.style) } : x), `style:${id}:${key}`, overridePath);
 }
 
-/**
- * The alignment button's next style: left, centre, right in turn, and justification dropped (a justified
- * box or cell keeps `align` beside `justify: true`; the button would otherwise change nothing it draws).
- */
-export function nextAlign(s: TextStyle): TextStyle {
-  const { justify: _, ...rest } = s;
-  return { ...rest, align: s.align === 'left' ? 'center' : s.align === 'center' ? 'right' : 'left' };
-}
+const ALIGN_NAME = {
+  left: 'left',
+  center: 'center',
+  right: 'right',
+  justify: 'justified',
+  distribute: 'justified',
+} as const;
+
+const ALIGN_WORD = { left: 'Left', center: 'Center', right: 'Right' } as const;
 
 export function TextFloatingControls({
   o,
@@ -59,8 +53,9 @@ export function TextFloatingControls({
   setStyle,
   target = o.id,
   cell = false,
-  lead,
+  scope = cell ? 'Whole cell' : undefined,
   bare = false,
+  look,
   tailActions,
 }: {
   /** The text box, or a table cell's text view. */
@@ -70,55 +65,27 @@ export function TextFloatingControls({
   setStyle: SetTextStyle;
   /** What a selection's format goes to: the text box (its id), or a table's cell. */
   target?: TextTargetArg;
-  /** A table cell: no uppercase, contrast or shrink-to-fit (a cell style holds none of them). */
+  /** A table cell: no caps of its own, contrast or shrink-to-fit (a cell style holds none of them). */
   cell?: boolean;
-  /** Shown first in the bar (the table bar's scope pill). */
-  lead?: React.ReactNode;
-  /** In a panel (the Table section), not over the slide: a plain row, 44 px controls under a finger. */
+  /**
+   * What is formatted when no characters are selected ("Row 1, column 2"): the scope pill of a panel. Over the slide the
+   * selection itself shows it, and only a screen reader is told.
+   */
+  scope?: string;
+  /**
+   * In a panel (the Table section), not over the slide: a plain row, 44 px controls under a finger, and no alignment
+   * button (the section has the alignment bars).
+   */
   bare?: boolean;
+  /** Over the slide, after Contrast: the actions of how the text looks (Bend). */
+  look?: React.ReactNode;
   tailActions?: React.ReactNode;
 }) {
   const s = o.style;
-  const clampedStart = Math.max(0, Math.min(o.text.length, range.start));
-  const clampedEnd = Math.max(clampedStart, Math.min(o.text.length, range.end));
-  const hasSelection = clampedStart < clampedEnd;
-  const sel = selectionStyle(o, clampedStart, clampedEnd);
-  const st = barState(o, sel);
-
-  const setBox = <K extends keyof TextStyle>(k: K, v: TextStyle[K]) => {
-    if (off) return;
-    setStyle((x) => ({ ...x, [k]: v }), String(k), `style.${String(k)}`);
-  };
-
-  const applyRun = (patch: RunPatch, refocus = true) => {
-    if (off || !hasSelection) return;
-    formatSelection(target, clampedStart, clampedEnd, patch);
-    if (refocus) refocusText(clampedStart, clampedEnd);
-  };
-
-  const shownFont = hasSelection ? (st.font ?? s.fontFamily) : s.fontFamily;
-  // Whole px, as a typed size shows: an imported table stores LibreOffice's 600 dpi sizes (14 pt is 14.04 pt,
-  // 28.08 px; design/15 "Table editing"), shown as 28, the stored size unchanged.
-  const shownSize = hasSelection
-    ? st.sizePx !== undefined
-      ? Math.round(st.sizePx)
-      : undefined
-    : Math.round(s.fontSizePx);
-  const shownColor: Rgba = hasSelection ? (st.color ?? s.color) : s.color;
-  const boldOn = hasSelection ? st.bold === true : s.fontWeight >= 600;
-  const italicOn = hasSelection ? st.italic === true : s.fontStyle === 'italic';
-  const capsOn = hasSelection ? st.caps === 'all' : s.transform === 'uppercase';
-
-  // ed1 EO-8 (TEXT_EFFECTS_MENU_ON): the looks live in the text bar's Effects menu; no contrast menu here.
+  const f = textFormat({ o, range, off, setStyle, target });
+  const { st, selected } = f;
+  // ed1 EO-8 (TEXT_EFFECTS_MENU_ON): the looks are in the bar's Effects menu; no contrast menu here.
   const textFx = useEditorOptions().textEffectsMenu;
-  const contrastLabel =
-    s.outline && s.shadow ? 'Heavy' : s.outline ? 'Outline' : s.shadow ? 'Shadow' : 'Clean';
-
-  const setContrast = (mode: ContrastMode) => {
-    if (off) return;
-    const choice = contrastChoice(s, mode);
-    setStyle(() => choice.style, 'contrast', choice.overrides);
-  };
 
   // No fit message on a cell: a table made in ordo grows its rows with their text, and an imported table's
   // fixed rows get back what every change leaves their text short of more (tableFit.ts: an edit, a column
@@ -126,198 +93,179 @@ export function TextFloatingControls({
   // drawer's faces measure it (design/27 §15), nothing a volunteer could fix from this bar.
   const overflowMsg = cell ? undefined : fitMessage(o);
 
-  return (
-    <div className={bare ? 'ed-cell-format' : 'ed-floating-stack'}>
-      <div className={bare ? 'row wrap' : 'ed-floating-inner'} style={bare ? { gap: 6 } : undefined}>
-        {lead}
-        {hasSelection && (
+  const toggle = (
+    label: string,
+    face: React.ReactNode,
+    pressed: boolean | 'mixed',
+    onPress: () => void,
+    why?: string,
+  ) => (
+    <button
+      type="button"
+      className={`small ghost ed-fbar-icon${pressed === true ? ' on' : ''}`}
+      disabled={off || !!why}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={why ? `${label}: ${why}` : label}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPress}
+    >
+      {face}
+    </button>
+  );
+  const charsOnly = selected ? undefined : 'select some characters first';
+
+  const font = (
+    <div className="ed-fbar-font">
+      <FontPicker value={f.font} compact label="Font" mixed={f.fontMixed} onChange={f.setFont} />
+    </div>
+  );
+  const size = <SizeField compact size={f.size} disabled={off} onSize={f.setSize} onStep={f.stepSize} />;
+  const biu = (
+    <>
+      {toggle('Bold', <b>B</b>, f.bold, f.toggleBold)}
+      {toggle('Italic', <i>I</i>, f.italic, f.toggleItalic)}
+      {toggle('Underline', <u>U</u>, f.underline, f.toggleUnderline)}
+    </>
+  );
+
+  if (bare)
+    return (
+      <div className="ed-cell-format">
+        <div className="row wrap" style={{ gap: 6 }}>
+          <ScopePill selected={selected} box={scope} />
+          {font}
+          {size}
+          {biu}
+          {toggle('All caps', 'AA', f.caps, f.toggleCaps, cell ? charsOnly : undefined)}
+          {toggle(
+            'Superscript',
+            'x²',
+            selected && st.superscript,
+            () => f.run(togglePatch('superscript', o, st)),
+            charsOnly,
+          )}
           <button
             type="button"
-            className="ed-scope-pill selection"
-            title="Reset selection formatting to box style"
+            className="small ghost ed-fbar-icon"
+            disabled={off || !selected}
+            aria-label="Clear formatting"
+            title={charsOnly ? `Clear formatting: ${charsOnly}` : 'Clear formatting'}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => applyRun(CLEAR_FORMATTING)}
+            onClick={f.clear}
           >
-            Selection ×
+            <Icon name="eraser" />
           </button>
-        )}
-        <div className="ed-fbar-font">
-          <FontPicker
-            value={shownFont}
-            compact
-            label="Font"
-            mixed={hasSelection && st.font === undefined}
-            onChange={(f) => {
-              if (hasSelection) applyRun(valuePatch.font(o, f), false);
-              else setBox('fontFamily', f);
-            }}
-          />
-        </div>
-
-        <div className="stepper-box compact">
-          <button
-            type="button"
-            aria-label={hasSelection ? 'Size − (smaller text)' : 'Decrease font size'}
-            disabled={off}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              if (hasSelection) {
-                resizeSelection(target, clampedStart, clampedEnd, 1 / SIZE_STEP);
-                refocusText(clampedStart, clampedEnd);
-              } else {
-                setBox('fontSizePx', Math.max(8, s.fontSizePx - 4));
-              }
-            }}
-          >
-            −
-          </button>
-          <span className="mono small" style={{ minWidth: 30, textAlign: 'center', fontWeight: 600 }}>
-            {shownSize ?? 'Mix'}
-          </span>
-          <button
-            type="button"
-            aria-label={hasSelection ? 'Size + (larger text)' : 'Increase font size'}
-            disabled={off}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              if (hasSelection) {
-                resizeSelection(target, clampedStart, clampedEnd, SIZE_STEP);
-                refocusText(clampedStart, clampedEnd);
-              } else {
-                setBox('fontSizePx', Math.min(300, s.fontSizePx + 4));
-              }
-            }}
-          >
-            +
-          </button>
-        </div>
-
-        <span className="ed-fbar-sep" />
-
-        <button
-          type="button"
-          className={`small ghost ed-fbar-icon${boldOn ? ' on' : ''}`}
-          disabled={off}
-          aria-label="Bold"
-          aria-pressed={boldOn}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            if (hasSelection) applyRun(togglePatch('bold', o, st));
-            else setBox('fontWeight', s.fontWeight >= 600 ? 400 : 700);
-          }}
-        >
-          <b>B</b>
-        </button>
-        <button
-          type="button"
-          className={`small ghost ed-fbar-icon${italicOn ? ' on' : ''}`}
-          disabled={off}
-          aria-label="Italic"
-          aria-pressed={italicOn}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            if (hasSelection) applyRun(togglePatch('italic', o, st));
-            else setBox('fontStyle', s.fontStyle === 'italic' ? 'normal' : 'italic');
-          }}
-        >
-          <i>I</i>
-        </button>
-        {hasSelection ? (
-          <>
-            <button
-              type="button"
-              className={`small ghost ed-fbar-icon${st.underline === true ? ' on' : ''}`}
-              disabled={off}
-              aria-label="Underline"
-              aria-pressed={st.underline === true}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => applyRun(togglePatch('underline', o, st))}
-            >
-              <u>U</u>
-            </button>
-            <button
-              type="button"
-              className={`small ghost ed-fbar-icon${st.superscript === true ? ' on' : ''}`}
-              disabled={off}
-              aria-label="Superscript"
-              aria-pressed={st.superscript === true}
-              title="Verse number superscript"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => applyRun(togglePatch('superscript', o, st))}
-            >
-              x²
-            </button>
-          </>
-        ) : cell ? null : (
-          <button
-            type="button"
-            className={`small ghost ed-fbar-icon${capsOn ? ' on' : ''}`}
-            disabled={off}
-            aria-label="Uppercase"
-            aria-pressed={capsOn}
-            title="All caps"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setBox('transform', s.transform === 'uppercase' ? 'none' : 'uppercase')}
-          >
-            AA
-          </button>
-        )}
-
-        <ColorPill
-          value={shownColor}
-          alpha={!hasSelection}
-          disabled={off}
-          compact
-          swatchOnly
-          ariaLabel="Text color"
-          onChange={(c) => {
-            if (hasSelection) applyRun(valuePatch.color(o, c), false);
-            else setBox('color', c);
-          }}
-        />
-
-        {hasSelection && (
           <ColorPill
-            value={typeof st.highlight === 'object' ? st.highlight : HIGHLIGHTS[0]!.color}
-            alpha={false}
-            swatches={HIGHLIGHTS}
+            value={f.color}
             disabled={off}
             compact
             swatchOnly
-            ariaLabel="Highlight color"
-            onChange={(c) => applyRun(valuePatch.highlight(c), false)}
+            ariaLabel="Text color"
+            onChange={f.setColor}
           />
-        )}
+          <HighlightPill f={f} off={off} swatchOnly />
+          {tailActions}
+        </div>
+      </div>
+    );
 
-        <span className="ed-fbar-sep" />
+  /** One of the formats characters have and a box has not: on or off in the menu. */
+  const charFormat = (t: 'strike' | 'superscript' | 'subscript', label: string): MenuItem => ({
+    label,
+    checked: selected && st[t] === true,
+    toggle: true,
+    disabled: !selected,
+    onSelect: () => f.run(togglePatch(t, o, st)),
+  });
+  const caps: MenuItem = {
+    label: 'All caps',
+    checked: f.caps === true,
+    toggle: true,
+    disabled: cell && !selected,
+    onSelect: f.toggleCaps,
+  };
+  const chars: MenuItem[] = [
+    // A cell has no caps of its own, only its characters have.
+    ...(cell ? [caps] : []),
+    charFormat('strike', 'Strikethrough'),
+    charFormat('superscript', 'Superscript'),
+    charFormat('subscript', 'Subscript'),
+    { label: 'Clear formatting', disabled: !selected, onSelect: f.clear },
+  ];
 
-        <button
-          type="button"
-          className="small ghost ed-fbar-icon"
-          disabled={off}
-          title={`Align: ${s.align} (click to cycle)`}
-          aria-label="Cycle text alignment"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            if (!off) setStyle(nextAlign, 'align', ['style.align', 'style.justify']);
-          }}
-        >
-          <AlignIcon align={s.align} />
-        </button>
-
-        {!cell && !textFx && (
+  return (
+    <div className="ed-floating-stack">
+      <div className="ed-floating-inner">
+        <span className="sr-only" aria-live="polite">
+          {selected ? 'Selected characters' : (scope ?? 'Whole box')}
+        </span>
+        <BarGroup>
+          {font}
+          {size}
+        </BarGroup>
+        <BarGroup>
+          {biu}
           <Menu
-            label={contrastLabel}
+            label="More text formats"
+            face="Aa"
+            on={f.caps === true || (selected && [st.strike, st.superscript, st.subscript].includes(true))}
             disabled={off}
             items={[
-              { label: 'Clean text (no shadow)', name: 'Clean', onSelect: () => setContrast('clean') },
-              { label: 'Soft shadow', name: 'Shadow', onSelect: () => setContrast('shadow') },
-              { label: 'Sharp outline', name: 'Outline', onSelect: () => setContrast('outline') },
-              { label: 'Outline + shadow', name: 'Heavy', onSelect: () => setContrast('heavy') },
+              ...(cell ? [] : [caps]),
+              ...chars.map((it, i) =>
+                i ? it : { ...it, heading: selected ? 'Selected characters' : 'Select characters first' },
+              ),
             ]}
           />
+        </BarGroup>
+        <BarGroup>
+          <ColorPill
+            value={f.color}
+            disabled={off}
+            ariaLabel="Text color"
+            face={{ sign: 'A' }}
+            onChange={f.setColor}
+          />
+          <HighlightPill f={f} off={off} face={<Icon name="highlighter" />} />
+          <Menu
+            label="Align text"
+            face={<AlignIcon align={f.align ?? s.align} />}
+            title={`Align text: ${f.align ? ALIGN_NAME[f.align] : 'mixed'}`}
+            disabled={off}
+            items={(['left', 'center', 'right'] as const).map((a) => ({
+              label: (
+                <>
+                  <AlignIcon align={a} /> {ALIGN_WORD[a]}
+                </>
+              ),
+              name: ALIGN_WORD[a],
+              checked: f.align === a,
+              onSelect: () => f.setAlign(a),
+            }))}
+          />
+        </BarGroup>
+        {!cell && (
+          <BarGroup>
+            {!textFx && (
+              <Menu
+                label="Contrast"
+                title="Make the text stand out from what is behind it"
+                disabled={off}
+                items={CONTRAST_CHOICES.map(([mode, label]) => ({
+                  label,
+                  checked: contrastOf(s) === mode,
+                  onSelect: () => {
+                    if (off) return;
+                    const choice = contrastChoice(s, mode);
+                    setStyle(() => choice.style, 'contrast', choice.overrides);
+                  },
+                }))}
+              />
+            )}
+            {look}
+          </BarGroup>
         )}
-
         {tailActions}
       </div>
       {overflowMsg && (
@@ -341,23 +289,38 @@ export function TextFloatingControls({
   );
 }
 
-export type ContrastMode = 'clean' | 'shadow' | 'outline' | 'heavy';
+export type ContrastMode = 'clean' | 'shadow' | 'outline' | 'both';
+
+/** The contrast choices, as the bar and the right-click menu offer them (the first four looks of textLooks.ts). */
+export const CONTRAST_CHOICES: readonly [ContrastMode, string][] = [
+  ['clean', 'Clean'],
+  ['shadow', 'Soft shadow'],
+  ['outline', 'Outline'],
+  ['both', 'Outline + shadow'],
+];
+
+/** The choice `s` shows, or undefined: "Clean" only when no glow, box or gradient is left either. */
+export function contrastOf(s: TextStyle): ContrastMode | undefined {
+  if (s.outline) return s.shadow ? 'both' : 'outline';
+  if (s.shadow) return 'shadow';
+  return lookActive(s, 'clean') ? 'clean' : undefined;
+}
 
 /**
- * The contrast menu's choice on box style `s`: the style it sets, and the theme overrides it marks on a
- * themed lyric box. Every choice sets both the outline and the shadow, so both are the volunteer's and the
- * next theme keeps them (marking only `style.outline` let a theme change drop a 'Soft shadow').
+ * A contrast choice on box style `s`: the style it sets, and the theme overrides it marks on a themed lyric box.
+ * "Clean" is the look "Clean" of the Style tiles; the others set the outline and the shadow, both marked, so the
+ * next theme keeps the choice whole (marking only `style.outline` let a theme change drop a 'Soft shadow').
  */
 export function contrastChoice(s: TextStyle, mode: ContrastMode): { style: TextStyle; overrides: string[] } {
-  const outline = { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } };
-  const shadow = { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } };
-  const style: TextStyle =
-    mode === 'clean'
-      ? { ...s, outline: undefined, shadow: undefined }
-      : mode === 'shadow'
-        ? { ...s, outline: undefined, shadow }
-        : mode === 'outline'
-          ? { ...s, outline, shadow: undefined }
-          : { ...s, outline, shadow };
-  return { style, overrides: ['style.outline', 'style.shadow'] };
+  const marks = ['style.outline', 'style.shadow'];
+  if (mode === 'clean') {
+    const more = LOOK_FIELDS.filter((k) => s[k] !== undefined && k !== 'color').map((k) => `style.${k}`);
+    return { style: applyLook(s, 'clean'), overrides: [...new Set([...marks, ...more])] };
+  }
+  const style: TextStyle = {
+    ...s,
+    outline: mode === 'shadow' ? undefined : CARD_OUTLINE,
+    shadow: mode === 'outline' ? undefined : CARD_SHADOW,
+  };
+  return { style, overrides: marks };
 }

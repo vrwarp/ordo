@@ -1,11 +1,14 @@
 import { api, upload } from '@ordo/client';
 import { type Font, realFonts } from '@ordo/domain';
+import { FONTS_LIVE_MESSAGE } from '@ordo/protocol';
 import { useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { GoogleFontsDialog } from '../../components/FontPicker.tsx';
+import { fontWeightName } from '../../components/fontWeights.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { useLivePlaylistId } from '../../hooks.ts';
 import { drawnWithText, fontKey, isOwnCopy, matchedFamilies, mayBeOnGoogle } from '../../lib/fontMatches.ts';
 import { fileIsFamily, uploadedText } from '../../lib/fontFile.ts';
 import { missingLibraryFonts } from '../../lib/missingFonts.ts';
@@ -24,10 +27,34 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { FollowFocus, familyRow } from './FollowFocus.tsx';
 import { MatchedFontsSection, MatchSpecimen, MissingFontsSection } from './FontMatchSections.tsx';
 
+/** Where a font came from, as the lists say it. */
+const SOURCE_LABEL: Record<Font['source'], string> = {
+  upload: 'uploaded',
+  google: 'Google Fonts',
+  bundled: 'built in',
+};
+/** The fonts that can be deleted: ordo's own (`bundled`) stay, the hub refuses to delete them. */
+const removable = (list: readonly Font[]) => list.filter((f) => f.source !== 'bundled');
+
+const faceName = (f: Font) =>
+  `${f.family} ${fontWeightName(f.weight)}${f.style === 'italic' ? ' italic' : ''}`;
+/** 'Bold 700 · italic · uploaded' */
+const styleText = (f: Font) =>
+  [fontWeightName(f.weight), f.style === 'italic' && 'italic', SOURCE_LABEL[f.source]]
+    .filter(Boolean)
+    .join(' · ');
+
+/** The fonts the running service draws with: the hub refuses to delete them. An iPad does not know which they are. */
+function useLiveFonts(): (list: readonly Font[]) => boolean {
+  const live = useLive((s) => (s.state.mode === 'live' ? s.state.resolved?.fonts : undefined));
+  const running = useLivePlaylistId() !== undefined;
+  return (list) => running && (!live || list.some((f) => live.some((x) => x.id === f.id)));
+}
+
 /**
- * Fonts on the hub: 2-pane docked Font Library & Live Specimen Inspector (prd/05, design/30). 'Hub Fonts' lists only
- * fonts of their own; above it, while there are any, the fonts the library's presentations still lack and the families
- * drawn with a match (the bundled families alone fill the page).
+ * The hub's fonts (prd/05, design/30): the list, and a sample of the chosen one. The list has only fonts of their own;
+ * above it, while there are any, the fonts the library's presentations still lack and the families drawn with a match
+ * (the bundled families alone fill the page).
  */
 export function FontsTab() {
   const fonts = useLibrary((s) => s.data.fonts);
@@ -53,7 +80,8 @@ export function FontsTab() {
   }, [fonts]);
 
   const presentations = useLibrary((s) => s.data.presentations);
-  const live = useLive((s) => s.state.mode === 'live');
+  const live = useLivePlaylistId() !== undefined;
+  const inService = useLiveFonts();
   const { entries, batch } = useFontMatches();
   const may = useMayMatch();
   useMatchJobs(may);
@@ -108,53 +136,42 @@ export function FontsTab() {
     setBusy(0);
   };
 
-  const del = async (f: Font) => {
-    if (
-      !(await confirmDialog(
-        'Delete font',
-        `Delete ${f.family} ${f.weight} ${f.style}? Text using it falls back to another font.`,
-        'Delete',
-        true,
-      ))
-    )
-      return;
-    try {
-      await api(`/fonts/${f.id}`, { method: 'DELETE' });
-      removeLocal('fonts', f.id);
-    } catch (e) {
-      toast(errorText(e), 'error');
-    }
-  };
-
-  const delFamily = async (family: string, list: Font[]) => {
-    if (
-      !(await confirmDialog(
-        'Delete font family',
-        `Delete all ${list.length} styles of “${family}”? Text using it falls back to another font.`,
-        'Delete',
-        true,
-      ))
-    )
-      return;
+  const del = async (what: string, list: readonly Font[]) => {
+    const ok = await confirmDialog(
+      'Delete font',
+      `Delete ${what}${list.length > 1 ? `, all ${list.length} styles` : ''}? Text in it is shown in another font.`,
+      'Delete',
+      true,
+    );
+    if (!ok) return;
+    let gone = 0;
+    let why: unknown;
     for (const f of list) {
       try {
         await api(`/fonts/${f.id}`, { method: 'DELETE' });
         removeLocal('fonts', f.id);
-      } catch (err) {
-        toast(errorText(err), 'error');
+        gone++;
+      } catch (e) {
+        why = e;
       }
     }
+    if (why === undefined) return;
+    toast(
+      `${gone ? `${gone} of ${list.length} styles of ${what} deleted` : `Could not delete ${what}`}: ${errorText(why)}`,
+      'error',
+    );
   };
 
   return (
     <div
       style={{ position: 'relative', height: '100%', minHeight: 0 }}
       onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();
         setDragOver(true);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragOver(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
       }}
       onDrop={(e) => {
         e.preventDefault();
@@ -186,18 +203,18 @@ export function FontsTab() {
             max: 560,
             content: (
               <div className="studio-sidebar">
-                <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
-                  <span className="prop-section-title" style={{ margin: 0 }}>
-                    {more ? 'Fonts' : `Hub Fonts (${families.length})`}
+                <div className="pl-pane-head wrap">
+                  <span className="prop-section-title" style={{ margin: 0, flexBasis: '100%' }}>
+                    Fonts ({families.length})
                   </span>
                   <div className="row" style={{ gap: 6 }}>
                     <button type="button" className="small" onClick={() => chooseFiles()}>
                       <Icon name="upload" size={13} />
-                      Upload
+                      Upload fonts…
                     </button>
                     <button type="button" className="primary small" onClick={() => setAdding(true)}>
                       <Icon name="plus" size={13} />
-                      Google Fonts
+                      Add from Google Fonts…
                     </button>
                   </div>
                 </div>
@@ -232,7 +249,7 @@ export function FontsTab() {
                     {more && (
                       <div className="pl-pane-head">
                         <span className="prop-section-title" style={{ margin: 0 }}>
-                          Hub Fonts ({families.length})
+                          On the hub
                         </span>
                       </div>
                     )}
@@ -253,12 +270,17 @@ export function FontsTab() {
                                   label: 'Copy font family name',
                                   onSelect: () => void navigator.clipboard?.writeText?.(family),
                                 },
-                                { kind: 'separator' },
-                                {
-                                  label: `Delete all ${list.length} ${list.length === 1 ? 'style' : 'styles'}…`,
-                                  danger: true,
-                                  onSelect: () => void delFamily(family, list),
-                                },
+                                ...(removable(list).length
+                                  ? [
+                                      { kind: 'separator' as const },
+                                      {
+                                        label: 'Delete…',
+                                        danger: true,
+                                        disabled: inService(removable(list)),
+                                        onSelect: () => void del(family, removable(list)),
+                                      },
+                                    ]
+                                  : []),
                               ],
                               { ariaLabel: `${family} font family actions` },
                             );
@@ -272,23 +294,16 @@ export function FontsTab() {
                               {family}
                             </span>
                             <span className="muted small">
-                              {list.length} {list.length === 1 ? 'weight' : 'weights'} ·{' '}
-                              {[...new Set(list.map((f) => f.source))].join(', ')}
+                              {list.length} {list.length === 1 ? 'style' : 'styles'} ·{' '}
+                              {[...new Set(list.map((f) => SOURCE_LABEL[f.source]))].join(', ')}
                             </span>
                           </div>
                         </button>
                       );
                     })}
                     {!families.length && (
-                      <div className="col" style={{ padding: 20, gap: 10 }}>
-                        <span className="muted">
-                          No fonts uploaded yet. Inter and system fonts are used until you add custom fonts.
-                        </span>
-                        <span className="muted small">
-                          Drop TTF, OTF, WOFF, or WOFF2 files anywhere in this window, or add directly from
-                          Google Fonts. Every output caches these files offline so slides match across all
-                          screens.
-                        </span>
+                      <div className="muted small" style={{ padding: 20 }}>
+                        No fonts on this hub yet.
                       </div>
                     )}
                   </FollowFocus>
@@ -303,19 +318,21 @@ export function FontsTab() {
                 <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
                   <span className="prop-section-title" style={{ margin: 0 }}>
                     {activeMatch
-                      ? `Specimen · ${activeMatch.family}, drawn with ${drawnWithText(activeMatch.family, activeMatch.names)}`
+                      ? `${activeMatch.family}, drawn with ${drawnWithText(activeMatch.family, activeMatch.names)}`
                       : activeEntry
-                        ? `Specimen · ${activeEntry[0]}`
-                        : 'Font Specimen Preview'}
+                        ? activeEntry[0]
+                        : 'Fonts'}
                   </span>
-                  {activeEntry && (
+                  {activeEntry && removable(activeEntry[1]).length > 0 && (
                     <button
                       type="button"
                       className="small danger ghost"
-                      onClick={() => void delFamily(activeEntry[0], activeEntry[1])}
+                      disabled={inService(removable(activeEntry[1]))}
+                      title={inService(removable(activeEntry[1])) ? FONTS_LIVE_MESSAGE : undefined}
+                      onClick={() => void del(activeEntry[0], removable(activeEntry[1]))}
                     >
                       <Icon name="trash" size={13} />
-                      Delete Family
+                      Delete font
                     </button>
                   )}
                 </div>
@@ -330,10 +347,11 @@ export function FontsTab() {
                   ) : activeEntry ? (
                     <div className="col" style={{ gap: 20, maxWidth: 820 }}>
                       <div className="col" style={{ gap: 6 }}>
-                        <span className="prop-section-title">Live Lyric Specimen</span>
+                        <span className="prop-section-title">Sample</span>
                         <textarea
                           rows={2}
                           value={sampleText}
+                          aria-label="Sample text"
                           onChange={(e) => setSampleText(e.target.value)}
                           style={{
                             fontFamily: activeEntry[0],
@@ -347,7 +365,7 @@ export function FontsTab() {
                       </div>
 
                       <div className="col" style={{ gap: 10 }}>
-                        <span className="prop-section-title">Installed Weights &amp; Styles</span>
+                        <span className="prop-section-title">Styles</span>
                         {activeEntry[1]
                           .slice()
                           .sort((a, b) => a.weight - b.weight)
@@ -377,39 +395,27 @@ export function FontsTab() {
                                 >
                                   {sampleText.split('\n')[0] || activeEntry[0]}
                                 </span>
-                                <span className="muted small">
-                                  Weight {f.weight} · {f.style} · {f.source}
-                                </span>
+                                <span className="muted small">{styleText(f)}</span>
                               </div>
-                              <button
-                                type="button"
-                                className="small ghost danger"
-                                onClick={() => void del(f)}
-                                aria-label={`Delete ${f.family} ${f.weight} ${f.style}`}
-                              >
-                                <Icon name="trash" size={13} />
-                                Delete
-                              </button>
+                              {removable([f]).length > 0 && (
+                                <button
+                                  type="button"
+                                  className="small ghost danger"
+                                  disabled={inService([f])}
+                                  title={inService([f]) ? FONTS_LIVE_MESSAGE : undefined}
+                                  onClick={() => void del(faceName(f), [f])}
+                                  aria-label={`Delete ${faceName(f)}`}
+                                >
+                                  <Icon name="trash" size={13} />
+                                  Delete
+                                </button>
+                              )}
                             </div>
                           ))}
                       </div>
                     </div>
                   ) : (
-                    <div className="center col" style={{ gap: 12, height: '100%' }}>
-                      <Icon name="font" size={32} className="muted" />
-                      <span className="muted">
-                        Drop TTF / OTF / WOFF2 files anywhere or add from Google Fonts to preview specimens.
-                      </span>
-                      <div className="row" style={{ gap: 8 }}>
-                        <button type="button" onClick={() => chooseFiles()}>
-                          <Icon name="upload" size={14} />
-                          Choose font files…
-                        </button>
-                        <button type="button" className="primary" onClick={() => setAdding(true)}>
-                          Add from Google Fonts
-                        </button>
-                      </div>
-                    </div>
+                    <span className="muted">Drop font files here, or press Upload fonts.</span>
                   )}
                 </div>
               </div>
@@ -421,7 +427,7 @@ export function FontsTab() {
       {dragOver && (
         <div className="drop-overlay">
           <Icon name="upload" size={28} />
-          <strong>Drop font files (.ttf, .otf, .woff, .woff2) to install on hub</strong>
+          <b>Drop font files (.ttf, .otf, .woff, .woff2) to upload them</b>
         </div>
       )}
       {adding && <GoogleFontsDialog onClose={() => setAdding(false)} />}

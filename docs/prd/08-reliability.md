@@ -22,9 +22,9 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 | Hub down before the service                                    | Go live asks, then runs the service from the operator PC with its copy of the library and the files downloaded with _Download for offline use_ (design/17). The operator chooses when to download                                                                                                     |
 | Hub returns during a service the PC started                    | Nothing changes: the PC keeps the service to End service; the outputs do not follow the hub meanwhile                                                                                                                                                                                                 |
 | Hub returns                                                    | Operator reconciles: hub adopts the operator's live state. No visible change on outputs                                                                                                                                                                                                               |
-| An output crashes or its GPU device is lost                    | Other outputs are unaffected (separate processes). The output rebuilds and re-arms; the operator sees a red dot then green. Relaunch outputs fixes anything the output cannot                                                                                                                         |
-| Operator tab crashes or is reloaded                            | Outputs keep showing the live cue. Operator reloads from the hub (or from local cache if the hub is down), restores selection, and re-acquires the output windows it launched by their names on the next click (the fallback link button does it at once); Relaunch takes over any it could not reach |
-| Chrome quits                                                   | Reopening Chrome and clicking Launch outputs restores the service in under 15 s                                                                                                                                                                                                                       |
+| An output crashes or its GPU device is lost                    | Other outputs are unaffected (separate processes). The output rebuilds and re-arms; the operator sees a red dot then green. Relaunch screens fixes anything the output cannot                                                                                                                         |
+| Operator tab crashes or is reloaded                            | Outputs keep showing the live cue. Operator reloads from the hub (or from local cache if the hub is down), restores selection, and re-acquires the output windows it launched by their names on the next click (the reconnect tag does it at once); Relaunch takes over any it could not reach        |
+| Chrome quits                                                   | Reopening Chrome and clicking Launch screens restores the service in under 15 s                                                                                                                                                                                                                       |
 | Audio device unplugged                                         | Picture continues, audio resumes on reconnect                                                                                                                                                                                                                                                         |
 | Disk full on the NAS                                           | Live state continues (in memory): every key acts, the operator sees a red banner that the hub cannot save the service, and the hub saves again by itself once there is room. A hub restarted while full starts. Uploads fail with a clear error ([ADR 0019](../adr/0019-full-disk-live-in-memory.md)) |
 
@@ -33,17 +33,17 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 - When a playlist goes live, the hub publishes a manifest of every asset the playlist
   needs: media delivery files, posters, fonts, theme assets, logo, holding slides.
 - Outputs cache everything in OPFS; the operator caches the manifest, playlist, and all
-  presentations in IndexedDB and media in the Cache API. The operator's top bar shows
-  progress and blocks nothing; the operator may start before 100 % but sees amber.
+  presentations in IndexedDB and media in the Cache API. The foot of the operator's page
+  shows progress and blocks nothing; the operator may start before 100 %.
 - Cached assets are addressed by content hash so re-caching is incremental.
-- A cache integrity check runs at Launch outputs (and Relaunch): once every launched window has
-  reported and its fill has stopped moving, the operator sees "Service cache: n missing on <output>"
-  with the counts, or a confirmation that every window holds the whole manifest. The result also
+- A cache integrity check runs at Launch (and Relaunch): once every launched window has
+  reported and its fill has stopped moving, the operator sees "n files are not on <screen> yet",
+  or a confirmation that every window holds the whole manifest. The result also
   appears in the Diagnostics panel. Nothing is checked while no playlist is live.
 
 ## Recovery UX
 
-- Relaunch outputs: one action, under 10 s, keeps last frame where possible.
+- Relaunch: one action, under 10 s, keeps last frame where possible.
 - Health dots and a Diagnostics panel with per-output counters and the last 20 log
   lines from each window (carried in the window's health report), exportable as a file for
   bug reports together with the operator's own log.
@@ -64,4 +64,4 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 - Unplug the NAS's network cable mid-rehearsal: the service continues, the operator sees
   amber, and reconnection is silent when the cable returns.
 - Kill one output process from Task Manager: the other outputs do not miss a frame, the
-  killed one returns via Relaunch outputs.
+  killed one returns via Relaunch.

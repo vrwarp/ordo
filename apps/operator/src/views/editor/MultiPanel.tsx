@@ -1,6 +1,6 @@
-import { AlignToIcon } from '../../components/AlignIcons.tsx';
 import type { SlideObject } from '@ordo/domain';
 import { useState } from 'react';
+import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
 import { SliderNumberField } from '../../components/fields.tsx';
 import { moveSelectionUnits, placeSelection, setSelectionOpacity } from './actions.ts';
 import { useEditor } from './editorStore.ts';
@@ -25,7 +25,7 @@ import {
 
 const ALIGNS: readonly [AlignTo, string][] = [
   ['left', 'left'],
-  ['cx', 'centre'],
+  ['cx', 'center'],
   ['right', 'right'],
   ['top', 'top'],
   ['cy', 'middle'],
@@ -57,6 +57,7 @@ export function MultiPanel({
       <b>{objects.length} objects</b>
       <section className="col" style={{ gap: 8 }}>
         <h4>Arrange</h4>
+        <span className="muted small">Align to each other</span>
         <div className="ed-align-bar" role="group" aria-label="Align to each other">
           {ALIGNS.map(([k, word]) => (
             <button
@@ -68,10 +69,11 @@ export function MultiPanel({
               aria-label={`Align ${word} to each other`}
               onClick={() => moveSelectionUnits(alignToSelection(objects, k))}
             >
-              <AlignToIcon to={k} />
+              <BoxAlignIcon to={k} />
             </button>
           ))}
         </div>
+        <span className="muted small">Align to the slide</span>
         <div className="ed-align-bar" role="group" aria-label="Align to slide">
           {ALIGNS.map(([k, word]) => (
             <button
@@ -83,7 +85,7 @@ export function MultiPanel({
               aria-label={`Align ${word} to the slide`}
               onClick={() => placeSelection((from) => alignedBox(from, area, k))}
             >
-              <AlignToIcon to={k} />
+              <BoxAlignIcon to={k} />
             </button>
           ))}
         </div>

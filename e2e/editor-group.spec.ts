@@ -17,6 +17,7 @@ import {
   saveAndReload,
   selectRange,
   slidesOf,
+  closePanel,
   openPanelGroup,
   ED1_CLOSE_OFF,
 } from './editorhelpers.ts';
@@ -30,7 +31,7 @@ import { apiJson } from './pptxlive.ts';
  * shape+text pair as one, then edit one member with Alt-click"): the church deck's rounded box and its
  * text are one PowerPoint shape, imported as a ShapeObject and a TextObject sharing `origin.group`. A click
  * selects both; a drag moves them together, the Transformer's corner and the group box's W field resize them
- * together (0.18 ES4: a whole group's text scales with it), its rotate handle turns them about the group centre and 'Turn by' turns
+ * together (0.18 ES4: a whole group's text scales with it), its rotate handle turns them about the group centre and 'Rotate by' turns
  * them back, arrows nudge both, Align to slide (the floating bar's Align menu and the drawer's align bar)
  * moves both as one block; Alt-click selects the text alone to edit it; Delete
  * takes the pair away and Undo brings it back. After save and reload the presentation JSON is identical.
@@ -212,7 +213,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     style = structuredClone(now.text.style);
 
     // ---- A quarter turn with the Transformer's rotate handle (50 screen px above the group box, snapping at
-    // 90°): both turn about the group centre. 'Turn by' -90 turns them back.
+    // 90°): both turn about the group centre. 'Rotate by' -90 turns them back.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     const unturned = now;
     const g3 = union(now.shape.box, now.text.box);
@@ -230,7 +231,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     expect(tc1.y).toBeCloseTo(gc.y + (tc0.x - gc.x), 0);
     expect(centre(now.shape.box).x).toBeCloseTo(gc.x, 0);
     expect(now.text.box.w).toBeCloseTo(unturned.text.box.w, 2);
-    const turnBy = page.locator('[data-group-box] label.field', { hasText: /^Turn by/ }).locator('input');
+    const turnBy = page.locator('[data-group-box] label.field', { hasText: /^Rotate by/ }).locator('input');
     await turnBy.fill('-90');
     await turnBy.press('Enter');
     await expect.poll(async () => (await pairNow(page, PAIR)).text.box.rotation).toBe(0);
@@ -257,7 +258,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     });
     const placed = inShape(now);
     // The floating bar shows while the drawer's Object tab is closed.
-    await page.getByRole('button', { name: 'Tune', pressed: true }).click();
+    await closePanel(page);
     await page
       .locator('.ed-floating-inner')
       .getByRole('button', { name: /^Align/ })
@@ -272,7 +273,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     await openPanelGroup(page, 'arrange');
     await page
       .getByRole('group', { name: 'Align to slide' })
-      .getByRole('button', { name: 'Align bottom' })
+      .getByRole('button', { name: 'Align to slide: bottom' })
       .click();
     await expect
       .poll(async () => {

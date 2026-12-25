@@ -354,9 +354,9 @@ describe('the conflict dialog', () => {
       'Slide 5: both changed the notes',
     ]);
     expect(html).toContain('aria-labelledby="ordo-merge-conflicts"');
-    const buttons = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => [m[0], text(m[1]!)]);
+    const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => [m[0], text(m[1]!)]);
     expect(buttons.map((b) => b[1])).toEqual([
-      '✕',
+      '',
       'Cancel',
       'Reload theirs (discard mine)',
       'Save mine anyway',

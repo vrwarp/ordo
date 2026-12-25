@@ -106,21 +106,23 @@ export class StreamDeckDriver {
     return typeof navigator !== 'undefined' && 'hid' in navigator;
   }
 
-  /** Prompt the user to pick a device (needs a user gesture). */
+  /** Prompt the user to pick a device (needs a user gesture). Null when none was picked; throws when it fails. */
   async connect(): Promise<DeckInfo | null> {
-    if (!StreamDeckDriver.supported) return null;
+    if (!StreamDeckDriver.supported)
+      throw new Error('This browser cannot use a Stream Deck. Use Chrome or Edge.');
     this.attachHid();
     try {
       const decks = await requestStreamDecks();
       const deck = decks[0];
       for (const d of decks.slice(1)) void d.close().catch(() => {});
-      if (!deck) return this._info;
+      if (!deck) return null;
       await this.open(deck);
+      return this._info;
     } catch (e) {
       console.warn('[streamdeck] connect failed', e);
       this.onError?.(`connect failed: ${String(e)}`);
+      throw new Error('The Stream Deck did not connect. Close the Stream Deck app and try again.');
     }
-    return this._info;
   }
 
   /** Reopen previously granted devices without a prompt. */

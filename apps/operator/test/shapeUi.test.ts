@@ -1,7 +1,7 @@
 /**
  * Track S's surfaces (design-editor-tools §3.2, §3.5, §4.5, §4.8, §4.9), server-rendered with `createElement`
  * and with the switch injected both ways: the shape gallery (rows with visible headings, about 60 tiles, All
- * shapes (187), the caption strip), the Line/Arrow and Progress galleries in the registry (only with S on),
+ * 187 shapes, the caption strip), the Line and Progress galleries in the registry (only with S on),
  * the shape bar's one Change shape (no legacy select or name pill), the Object panel's Shape section (name,
  * Change shape, named Adjust sliders only), Arrange's flips for shapes and pictures, Crop to shape in place of
  * the two-mask choice, the context menu's writes, a callout pair as one undo step with its words selected, the
@@ -32,7 +32,7 @@ import { setLiveLocked, setPreviewOverride } from '../src/views/editor/lockedWri
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { writeObject } from '../src/views/editor/objectWrite.ts';
 import { withPreset } from '../src/views/editor/ops/shapes.ts';
-import { CURATED } from '../src/views/editor/shapeCatalog.ts';
+import { CURATED, SHAPE_ROWS } from '../src/views/editor/shapeCatalog.ts';
 import {
   amountOf,
   calloutWords,
@@ -154,26 +154,30 @@ afterEach(() => {
 beforeAll(() => preloadEditorParts());
 
 describe('the shape gallery', () => {
-  it('insert: rows with visible headings, about 60 tiles named, All shapes (187), a caption strip', () => {
+  it('insert: rows with visible headings, about 60 tiles named, All 187 shapes, a caption strip', () => {
     const m = html(createElement(ShapeGallery, { mode: 'insert', onPick: () => {} }));
-    for (const h of [
-      'Lines &amp; arrows',
-      'Basic',
-      'Arrows',
-      'Callouts (with text)',
-      'Stars &amp; banners',
-      'Symbols',
-    ])
+    // The lines have their own entry beside Shape: not drawn twice.
+    expect(m).not.toContain('Lines &amp; arrows');
+    for (const h of ['Basic', 'Arrows', 'Callouts (with text)', 'Stars &amp; banners', 'Symbols'])
       expect(m).toContain(`<div class="shp-row-label">${h}</div>`);
-    expect((m.match(/data-shape-tile="/g) ?? []).length).toBe(CURATED.length);
+    const lines = SHAPE_ROWS.find((r) => r.id === 'lines')!.tiles;
+    expect((m.match(/data-shape-tile="/g) ?? []).length).toBe(CURATED.length - lines.length);
     expect(m).toContain('aria-label="5-point star"');
-    expect(m).toContain('All shapes (187)');
+    expect(m).toContain('aria-label="All 187 shapes"');
     expect(m).toContain('data-shape-caption');
-    expect(m).toContain('placeholder="Search shapes"');
+    expect(m).toContain('aria-label="Search shapes"');
     // Insert tiles are not toggles; Change shape tiles show the current one pressed.
     expect(m).not.toContain('aria-pressed');
     const c = html(createElement(ShapeGallery, { mode: 'change', current: 'star5', onPick: () => {} }));
     expect(c).toMatch(/data-shape-tile="star5" aria-label="5-point star" aria-pressed="true"/);
+    expect(c).toContain('Lines &amp; arrows');
+  });
+  it('Line: the lines and arrows alone: no second name, search or foot (a tooltip names each)', () => {
+    const m = html(createElement(ShapeGallery, { mode: 'insert', lines: true, onPick: () => {} }));
+    const lines = SHAPE_ROWS.find((r) => r.id === 'lines')!.tiles;
+    expect([...m.matchAll(/data-shape-tile="(\w+)"/g)].map((x) => x[1])).toEqual([...lines]);
+    for (const t of ['shp-row-label', 'Search shapes', 'shp-foot']) expect(m).not.toContain(t);
+    expect(m).toContain('title="Double arrow"');
   });
   it('crop to shape: None first, closed shapes only (no lines, connectors or arrows that are lines)', () => {
     const m = html(createElement(ShapeGallery, { mode: 'mask', onPick: () => {} }));
@@ -202,7 +206,7 @@ describe('the shape gallery', () => {
 
 describe('registry galleries (InsertGalleries.tsx)', () => {
   const props = (tools: typeof S_ON) => ({ theme: DEFAULT_THEME, tools, onInsert: () => {} });
-  it('Line/Arrow and Progress ship and have galleries only with S on; Shape is the preset gallery', () => {
+  it('Line and Progress ship and have galleries only with S on; Shape is the preset gallery', () => {
     expect(insertEntries(S_ON).map((k) => k.id)).toEqual([
       'text',
       'image',
@@ -217,7 +221,7 @@ describe('registry galleries (InsertGalleries.tsx)', () => {
     expect(galleryFor('progress', props(S_OFF))).toBeUndefined();
     expect(html(galleryFor('shape', props(S_OFF)) as ReactElement)).not.toContain('shp-gallery');
     expect(html(galleryFor('shape', props(S_ON)) as ReactElement)).toContain('data-gallery="shape"');
-    expect(html(galleryFor('line', props(S_ON)) as ReactElement)).toContain('Lines &amp; arrows');
+    expect(html(galleryFor('line', props(S_ON)) as ReactElement)).toContain('data-gallery="line"');
     expect(html(galleryFor('progress', props(S_ON)) as ReactElement)).toContain('data-gallery="progress"');
   });
   it('a tile inserts a callout with its words (typed into), a line in the line colour, a shape in the fill', () => {
@@ -296,10 +300,7 @@ describe('the shape bar (FloatingContextBar)', () => {
   const bar = (tools: typeof S_ON, id: string) => {
     open(id);
     return html(
-      withTools(
-        tools,
-        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-      ),
+      withTools(tools, createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })),
     );
   };
   it('S on: one Change shape for every plain shape, no legacy select, no name pill', () => {
@@ -307,12 +308,12 @@ describe('the shape bar (FloatingContextBar)', () => {
       const m = bar(S_ON, id);
       expect(m).toContain('data-shape-action="change-shape"');
       expect(m).not.toContain('aria-label="Shape geometry"');
-      expect(m).not.toContain('<span class="ed-scope-pill">star5</span>');
+      expect(m).not.toContain('<span class="ed-fbar-name">5-point star</span>');
     }
   });
   it('S off: the 0.14.0 select and name pill', () => {
     expect(bar(S_OFF, 'rect')).toContain('aria-label="Shape geometry"');
-    expect(bar(S_OFF, 'star')).toContain('<span class="ed-scope-pill">star5</span>');
+    expect(bar(S_OFF, 'star')).toContain('<span class="ed-fbar-name">5-point star</span>');
     expect(bar(S_OFF, 'star')).not.toContain('change-shape');
   });
   it('pictures get Crop to shape as a bar slot with S on only', () => {
@@ -328,7 +329,7 @@ describe('the Object panel', () => {
   };
   it('S on: shape name, Change shape, and a named slider per handled adjust (star5: Point depth only)', () => {
     const m = panel(S_ON, 'star');
-    expect(m).toContain('data-shape-name="true">5-point star');
+    expect(m).toContain('<b class="grow">5-point star</b>');
     expect(m).toContain('data-shape-action="change-shape"');
     expect(m).toContain('data-adj-slider="adj"');
     expect(m).toContain('aria-label="Point depth"');
@@ -356,9 +357,9 @@ describe('the Object panel', () => {
   it('pictures: Crop to shape replaces the two-mask choice; flips move to Arrange', () => {
     const on = panel(S_ON, 'photo');
     expect(on).toContain('data-shape-action="crop-to-shape"');
-    expect(on).not.toContain('aria-label="Mask"');
+    expect(on).not.toContain('role="radiogroup" aria-label="Crop to shape"');
     const off = panel(S_OFF, 'photo');
-    expect(off).toContain('aria-label="Mask"');
+    expect(off).toContain('role="radiogroup" aria-label="Crop to shape"');
     expect(off).not.toContain('crop-to-shape');
     const view = (p: object) =>
       html(
@@ -434,7 +435,7 @@ describe('writes: lock at call time, preview, context menu', () => {
     const change = menu(true).find((e) => 'label' in e && e.label === 'Change shape') as {
       items: { label: string; onSelect(): void }[];
     };
-    change.items.find((i) => i.label === 'Ellipse')!.onSelect();
+    change.items.find((i) => i.label === 'Oval')!.onSelect();
     expect(obj('star')).toMatchObject({ shape: 'ellipse' });
     expect((obj('star') as ShapeObject).geom).toBeUndefined();
     const flip = menu(true).find((e) => 'label' in e && e.label === 'Flip') as {

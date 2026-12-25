@@ -3,7 +3,7 @@ import { isCoarsePointer } from '../../components/pointer.ts';
 
 /*
  * PresetTiles (design-editor-tools §3 "Shared pieces", P2, P3): a row of plain-word tiles, "None" first, the
- * current value pressed, and one "Options" disclosure under the row (level 2). A click or a tap commits. On a
+ * current value pressed. A click or a tap commits. On a
  * fine pointer, resting on a tile for 80 ms previews it (`onPreview`, the editor's previewOverride seam, only
  * for fields cheap to draw); leaving the row ends the preview. No hover on a coarse pointer. W's Text look,
  * Glow and Bend rows, S's Change shape and E's effect rows are built on it.
@@ -22,7 +22,7 @@ export interface PresetTile<T> {
 export interface PresetTilesProps<T> {
   readonly label: string;
   readonly tiles: readonly PresetTile<T>[];
-  /** The value now (undefined: None); a tile is pressed when `same(current, its value)`. */
+  /** The value now (undefined: None); a tile is pressed when its value equals it. */
   readonly current: T | undefined;
   /** None's label ('None', 'Off'); false: no None tile. */
   readonly none?: string | false;
@@ -31,13 +31,9 @@ export interface PresetTilesProps<T> {
   onPick(v: T | undefined): void;
   /** Preview a tile's value on hover (desktop), undefined to end it. */
   onPreview?(v: T | undefined, tile: string | undefined): void;
-  /** Equality of values (default `Object.is`, then JSON). */
-  readonly same?: (a: T | undefined, b: T | undefined) => boolean;
-  /** Level 2, collapsed under the row. */
-  readonly options?: ReactNode;
 }
 
-const defaultSame = <T,>(a: T | undefined, b: T | undefined) =>
+const same = <T,>(a: T | undefined, b: T | undefined) =>
   Object.is(a, b) || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
 
 export function PresetTiles<T>({
@@ -48,8 +44,6 @@ export function PresetTiles<T>({
   disabled,
   onPick,
   onPreview,
-  same = defaultSame,
-  options,
 }: PresetTilesProps<T>) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const previewing = useRef(false);
@@ -101,12 +95,6 @@ export function PresetTiles<T>({
           );
         })}
       </div>
-      {options && (
-        <details className="preset-options">
-          <summary>Options</summary>
-          {options}
-        </details>
-      )}
     </div>
   );
 }

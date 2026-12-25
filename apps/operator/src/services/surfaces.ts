@@ -19,15 +19,17 @@ import { modalOpen } from '../components/dialogEscape.ts';
 import { HoldGuard } from '../lib/confirm.ts';
 import { deckView } from '../lib/deckView.ts';
 import { midiCuesOnChange } from '../lib/midiOut.ts';
-import { saveSettings } from '../state/library.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { toast } from '../state/toasts.ts';
+import { saveSettingsFields } from '../state/settingsDrafts.ts';
+import { errorText, toast } from '../state/toasts.ts';
 import type { Controller } from './controller.ts';
 import { log } from './log.ts';
 
 const MIDI_LOG_LIMIT = 50;
 const MIDI_DROP_TOAST_COOLDOWN_MS = 15_000;
+/** Source of a message sent from a Test button: the button itself says when it was not sent. */
+export const MIDI_TEST_SOURCE = 'Test';
 
 export type SurfacesStore = {
   deck: DeckInfo | null;
@@ -36,9 +38,7 @@ export type SurfacesStore = {
   midiError: MidiAccessErrorInfo | null;
   midiInputs: MidiInputInfo[];
   midiOutputs: MidiOutputInfo[];
-  lastMidiMessage: { kind: string; channel: number; number: number; value: number; time: number } | null;
   midiLog: MidiActivityEvent[];
-  keyboardActive: boolean;
 };
 export const useSurfaces = create<SurfacesStore>(() => ({
   deck: null,
@@ -47,9 +47,7 @@ export const useSurfaces = create<SurfacesStore>(() => ({
   midiError: null,
   midiInputs: [],
   midiOutputs: [],
-  lastMidiMessage: null,
   midiLog: [],
-  keyboardActive: false,
 }));
 
 export function clearMidiLog(): void {
@@ -119,15 +117,15 @@ export class Surfaces {
     // Key images are drawn in the core worker; HID writes stay here (WebHID needs the window).
     this.deck.renderer = ctl.core.deckRenderer;
     this.deck.onError = (d) => this.fault(`stream deck: ${d}`);
+    this.deck.onChange = (info) => (info ? this.onDeck(info) : useSurfaces.setState({ deck: null }));
     this.midi.onError = (d) => this.fault(`midi: ${d}`);
     this.midi.onInputs = (inputs) => useSurfaces.setState({ midiInputs: inputs });
     this.midi.onOutputs = (outputs) => useSurfaces.setState({ midiOutputs: outputs });
-    this.midi.onMessage = (msg) => useSurfaces.setState({ lastMidiMessage: { ...msg, time: Date.now() } });
     this.midi.onActivity = (ev) => {
       useSurfaces.setState((prev) => ({
         midiLog: [ev, ...prev.midiLog].slice(0, MIDI_LOG_LIMIT),
       }));
-      const isManualTest = ev.detail?.startsWith('Soundcheck') || ev.detail?.startsWith('Slide test');
+      const isManualTest = ev.detail?.startsWith(MIDI_TEST_SOURCE);
       if (ev.direction === 'out' && ev.status === 'dropped' && !isManualTest) {
         this.fault(`midi out dropped (${ev.device}): ${ev.detail ?? 'unknown reason'}`);
         const now = Date.now();
@@ -176,11 +174,11 @@ export class Surfaces {
     const presets = useLibrary.getState().data.settings.surfaces.midiPresets ?? [];
     const preset = presets.find((p) => p.id === presetId || p.name.toLowerCase() === presetId.toLowerCase());
     if (!preset) {
-      toast(`Lighting preset "${presetId}" not found.`, 'warn');
+      toast('This lighting preset was deleted. Choose another in Settings → MIDI.', 'warn');
       return false;
     }
     if (!useSurfaces.getState().midiReady) {
-      toast('Enable Web MIDI in Settings → MIDI first.', 'warn');
+      toast('MIDI is off. Turn it on in Settings → MIDI.', 'warn');
       return false;
     }
     this.midi.sendCues(preset.cues, `${origin}: ${preset.name}`);
@@ -189,8 +187,7 @@ export class Surfaces {
 
   async start(): Promise<void> {
     try {
-      const info = await this.deck.autoConnect();
-      if (info) this.onDeck(info);
+      await this.deck.autoConnect();
     } catch (e) {
       this.fault(`stream deck: ${String(e)}`);
     }
@@ -203,23 +200,21 @@ export class Surfaces {
   async enableMidi(): Promise<boolean> {
     const ok = await this.startMidi();
     if (ok) {
-      const cur = useLibrary.getState().data.settings;
-      if (!cur.surfaces.midiEnabled) {
-        await saveSettings('surfaces', { ...cur.surfaces, midiEnabled: true }).catch((e) =>
-          this.fault(`save midiEnabled: ${String(e)}`),
-        );
-      }
+      if (!useLibrary.getState().data.settings.surfaces.midiEnabled) await this.saveMidiEnabled(true);
     }
     return ok;
   }
 
   async disableMidi(): Promise<void> {
     this.stopMidi();
-    const cur = useLibrary.getState().data.settings;
-    if (cur.surfaces.midiEnabled) {
-      await saveSettings('surfaces', { ...cur.surfaces, midiEnabled: false }).catch((e) =>
-        this.fault(`save midiEnabled: ${String(e)}`),
-      );
+    if (useLibrary.getState().data.settings.surfaces.midiEnabled) await this.saveMidiEnabled(false);
+  }
+
+  private async saveMidiEnabled(midiEnabled: boolean): Promise<void> {
+    try {
+      await saveSettingsFields('surfaces', { midiEnabled });
+    } catch (e) {
+      this.fault(`save midiEnabled: ${String(e)}`);
     }
   }
 
@@ -235,6 +230,8 @@ export class Surfaces {
   }
 
   private async startMidi(): Promise<boolean> {
+    // On but not ready: the browser is asking, or the devices are being opened.
+    useSurfaces.setState({ midiEnabled: true, midiError: null });
     try {
       const ok = await this.midi.start();
       useSurfaces.setState({
@@ -281,13 +278,16 @@ export class Surfaces {
       window.removeEventListener('blur', this.onHoldUp);
       this.hold.cancel();
     }
-    useSurfaces.setState({ keyboardActive: on });
   }
 
-  async connectDeck(): Promise<DeckInfo | null> {
-    const info = await this.deck.connect();
-    if (info) this.onDeck(info);
-    return info;
+  /** Ask for a Stream Deck, and say whether it is connected; nothing when none was picked. */
+  async connectDeck(): Promise<void> {
+    try {
+      const info = await this.deck.connect();
+      if (info) toast(`Connected ${info.model}.`, 'ok');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
   }
 
   refreshMidi(): void {

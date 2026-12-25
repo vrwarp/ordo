@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCurrentLayout } from '../lib/layout.ts';
 import { installDialogEscape, openerFor, registerModal, registerSheet } from './dialogEscape.ts';
+import { Icon } from './Icons.tsx';
 
 export function Dialog(props: {
   title: ReactNode;
@@ -61,7 +62,7 @@ export function Dialog(props: {
             <h3 id={titleId}>{props.title}</h3>
             {onClose && (
               <button type="button" className="ghost small" onClick={onClose} aria-label="Close">
-                ✕
+                <Icon name="close" size={14} />
               </button>
             )}
           </header>
@@ -92,7 +93,7 @@ export function Dialog(props: {
           <h3 id={titleId}>{props.title}</h3>
           {onClose && (
             <button type="button" className="ghost small" onClick={onClose} aria-label="Close">
-              ✕
+              <Icon name="close" size={14} />
             </button>
           )}
         </header>

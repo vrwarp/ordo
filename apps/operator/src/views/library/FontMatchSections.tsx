@@ -1,6 +1,7 @@
 import type { Font } from '@ordo/domain';
 import { FONTS_LIVE_MESSAGE } from '@ordo/protocol';
 import { type ReactNode, useId } from 'react';
+import { fontWeightName } from '../../components/fontWeights.ts';
 import { Icon } from '../../components/Icons.tsx';
 import {
   drawnWithText,
@@ -25,7 +26,7 @@ type SectionProps = { fonts: readonly Font[]; may: boolean; live: boolean; entri
 
 /**
  * The Fonts page's 'Matched fonts': the families drawn with a match, each stopped whole. A match is not a font of the
- * hub, so it is never in 'Hub Fonts', and its faces have no delete of their own (the hub refuses one).
+ * hub, so it is never in the list of those, and its faces have no delete of their own (the hub refuses one).
  */
 export function MatchedFontsSection(
   props: SectionProps & {
@@ -189,7 +190,7 @@ function GoogleFamily(props: { family: string; google: string; presentations: nu
   );
 }
 
-/** The specimen of a matched family: the text as the screens draw it, and each face once with the font it is. */
+/** The sample of a matched family: the text as the screens draw it, and each face once with the font it is. */
 export function MatchSpecimen(props: {
   match: MatchedFamily;
   text: string;
@@ -202,11 +203,11 @@ export function MatchSpecimen(props: {
   return (
     <div className="col" style={{ gap: 20, maxWidth: 820 }}>
       <div className="col" style={{ gap: 6 }}>
-        <span className="prop-section-title">Live Lyric Specimen</span>
+        <span className="prop-section-title">Sample</span>
         <textarea
           rows={2}
           value={text}
-          aria-label="Specimen text"
+          aria-label="Sample text"
           onChange={(e) => props.onText(e.target.value)}
           style={{
             fontFamily: match.family,
@@ -219,7 +220,7 @@ export function MatchSpecimen(props: {
         />
       </div>
       <div className="col" style={{ gap: 0 }}>
-        <span className="prop-section-title">{own ? 'Weights from ordo' : 'Matched Weights'}</span>
+        <span className="prop-section-title">{own ? 'Styles from ordo' : 'Styles'}</span>
         {match.faces.map((f) => (
           <div key={f.weight} className="studio-list-row font-row">
             <div className="col grow" style={{ minWidth: 0, gap: 4 }}>
@@ -230,10 +231,10 @@ export function MatchSpecimen(props: {
                 {text.split('\n')[0] || match.family}
               </span>
               <span className="muted small">
-                Weight {f.weight}
+                {fontWeightName(f.weight)}
                 {own && f.weight === f.faceWeight
                   ? ''
-                  : `, drawn with ${own ? 'weight' : f.family} ${f.faceWeight}`}
+                  : `, drawn with ${own ? '' : `${f.family} `}${fontWeightName(f.faceWeight)}`}
               </span>
             </div>
           </div>

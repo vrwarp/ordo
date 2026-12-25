@@ -2,6 +2,15 @@ import type { Media } from '@ordo/domain';
 
 type Kind = Media['kind'];
 
+/** What a kind of media and its state are called in lists. */
+export const MEDIA_KIND_LABEL: Record<Kind, string> = { video: 'Video', image: 'Picture', audio: 'Audio' };
+export const MEDIA_STATE_LABEL: Record<Media['state'], string> = {
+  uploaded: 'Queued',
+  processing: 'Processing',
+  ready: 'Ready',
+  failed: 'Failed',
+};
+
 /**
  * File types a media picker offers per kind. Together they are the media tab's MEDIA_ACCEPT; the wildcard
  * MIME types keep the iPad's Photos source (photos arrive as JPEG, videos as MOV or MP4: design/15 "Touch").
@@ -89,8 +98,8 @@ export function filesForKinds<F extends { name: string; type?: string }>(
   return { ok, rejected };
 }
 
-/** "images", "videos", "images or videos": what a picker for `kinds` takes, for its messages. */
+/** "pictures", "videos", "pictures or videos": what a picker for `kinds` takes, for its messages. */
 export function kindsText(kinds: readonly Kind[]): string {
-  const words = kinds.map((k) => (k === 'audio' ? 'sounds' : `${k}s`));
+  const words = kinds.map((k) => ({ audio: 'sounds', image: 'pictures', video: 'videos' })[k]);
   return words.length <= 1 ? (words[0] ?? 'media') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
 }

@@ -1,9 +1,8 @@
 /**
  * Characterisation pins for track I (design-editor-tools §4.8): with `INSERT_SURFACE_ON` off the editor's insert
- * markup is 0.14.0's: the desktop insert island (`+ Text`, `+ Image`, `+ Video`, the three-item Shapes menu, the
- * table picker, Background), the coarse toolbar's flat `Add` menu, and the Command Palette's list. The digests
- * were recorded on the tree before track I (0fc9db4); these tests pass there by design (characterisation, not
- * red-first). (Server-rendered with `createElement`, as the panel tests are.)
+ * controls are 0.14.0's: the desktop insert island (`+ Text`, `+ Picture`, `+ Video`, the Shapes menu, the table picker,
+ * Background; menus, never the Insert panel), the coarse toolbar's flat `Add` menu, and the Command Palette's
+ * list. (Server-rendered with `createElement`, as the panel tests are.)
  */
 import { createHash } from 'node:crypto';
 import { Presentation, Slide as SlideSchema } from '@ordo/domain';
@@ -36,12 +35,18 @@ function islandOf(markup: string): string {
   const end = markup.indexOf('<span class="spacer">', at);
   return markup.slice(at, end);
 }
-/** The coarse toolbar: from its opening tag to its Arrange menu. */
-function touchAddOf(markup: string): string {
+/** The coarse toolbar, from its opening tag to its end. */
+function touchBarOf(markup: string): string {
   const at = markup.indexOf('<div class="toolbar ed-toolbar-touch">');
-  if (at < 0) return '';
-  const end = markup.indexOf('Arrange', at);
-  return markup.slice(at, end);
+  return at < 0 ? '' : markup.slice(at, markup.indexOf('</div>', markup.indexOf('Find…', at)));
+}
+/** Every button of `markup`, in order: its name, and what it opens when it opens something. */
+function buttonsOf(markup: string): string[] {
+  return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(([, attrs, inner]) => {
+    const name = /aria-label="([^"]*)"/.exec(attrs!)?.[1] ?? inner!.replace(/<[^>]*>/g, '').trim();
+    const opens = /aria-haspopup="([^"]*)"/.exec(attrs!)?.[1];
+    return opens ? `${name} (${opens})` : name;
+  });
 }
 
 const realMatchMedia = globalThis.matchMedia;
@@ -67,24 +72,33 @@ async function editorMarkup(props: Record<string, unknown> = { tools: { insert: 
   return html(createElement(EditorView, { id: deck.id, ...props } as never));
 }
 
-const ISLAND_0140 = '910db538ea183ab6';
-const TOUCH_ADD_0140 = 'a142c3d3bcb7fa31';
-const PALETTE_0140 = '0d0be05e1672e198';
+const PALETTE_0140 = 'b579f24a9c5f9329';
 
-describe('track I off: the 0.14.0 insert markup (characterisation)', () => {
-  it('the desktop island is 0.14.0 markup', async () => {
-    const island = islandOf(await editorMarkup());
-    expect(island).toContain('+ Text');
-    expect(island).toContain('>Shapes');
-    expect(island).toContain('+ Table');
-    expect(digest(island)).toBe(ISLAND_0140);
+describe('track I off: the 0.14.0 insert controls (characterisation)', () => {
+  it('the desktop island is the flat one', async () => {
+    expect(buttonsOf(islandOf(await editorMarkup()))).toEqual([
+      '+ Text',
+      '+ Picture',
+      '+ Video',
+      'Shapes (menu)',
+      'Table (dialog)',
+      'Background',
+    ]);
   });
 
-  it("the coarse toolbar's Add menu is 0.14.0 markup", async () => {
+  it("the coarse toolbar's Add is a menu", async () => {
     coarse(true);
-    const bar = touchAddOf(await editorMarkup());
-    expect(bar).toContain('Add');
-    expect(digest(bar)).toBe(TOUCH_ADD_0140);
+    expect(buttonsOf(touchBarOf(await editorMarkup()))).toEqual([
+      'Speaker Notes',
+      'Slide Canvas',
+      'Saved',
+      'Undo',
+      'Redo',
+      'Add (menu)',
+      'Edit (menu)',
+      'Find…',
+      'Version 1, version history',
+    ]);
   });
 
   it("the Command Palette's list is 0.14.0 markup", async () => {

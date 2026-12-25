@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { DegradedBanner } from './DegradedBanner.tsx';
@@ -25,6 +26,7 @@ export function LiveView() {
     const i = s.state.live ?? s.state.armed;
     return i !== undefined ? s.state.cues[i]?.itemIndex : undefined;
   });
+  const screens = useLibrary((s) => s.data.settings.outputs.filter((o) => o.enabled).length);
   const viewItem = followLive && op.live && liveItem !== undefined ? liveItem : (viewItemIndex ?? 0);
   useEffect(() => {
     if (followLive && op.live && liveItem !== undefined && liveItem !== viewItemIndex)
@@ -63,7 +65,8 @@ export function LiveView() {
                   panels={[
                     {
                       id: 'monitors',
-                      size: 410,
+                      // Room for a second row of small monitors.
+                      size: screens > 3 ? 496 : 440,
                       min: 220,
                       max: 680,
                       content: <ProgramView />,

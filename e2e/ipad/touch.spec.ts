@@ -240,7 +240,7 @@ test('reorder a playlist and an arrangement by long-press drag and by the button
     await page.getByRole('button', { name: 'Edit', exact: true }).tap();
     await expect(chips).toHaveCount(4);
     await chips.nth(2).locator('.arr-chip-label').tap();
-    await page.getByRole('button', { name: 'Later →' }).tap();
+    await page.getByRole('button', { name: 'Later', exact: true }).tap();
     expect(await labels()).toEqual(['C', 'V2', 'B', 'V1']);
     await page.getByRole('button', { name: 'Save arrangement' }).tap();
     await expect.poll(shorts, { timeout: 10_000 }).toEqual(['C', 'V2', 'B', 'V1']);
@@ -284,14 +284,13 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     expect(await stage.boundingBox()).toEqual(sb);
     await shot(page, 'editor-selected');
 
-    // The Arrange menu: 44 px items, closed by a tap outside. The toolbar's menu button: with OPTIONS_PANEL_ON the
-    // docked Object panel's Arrange group header is a button named "Arrange" too.
-    await toolbar.getByRole('button', { name: /^Arrange/ }).tap();
+    // The Edit menu: 44 px items, closed by a tap outside.
+    await toolbar.getByRole('button', { name: 'Edit', exact: true }).tap();
     const items = page.getByRole('menuitem');
     await expect(items).toHaveCount(9);
     for (const h of await items.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
       expect(h).toBeGreaterThanOrEqual(44);
-    await shot(page, 'editor-arrange-menu');
+    await shot(page, 'editor-edit-menu');
     await page.locator('.ed-title').tap();
     await expect(items).toHaveCount(0);
 
@@ -431,7 +430,7 @@ test('a focused property field stays above the (simulated) software keyboard', a
     await page.evaluate(() => {
       location.hash = '#/library/media';
     });
-    await expect(page.getByRole('button', { name: /Choose video, images or audio/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upload media' })).toBeVisible();
     await shot(page, 'media');
   } finally {
     hub.kill();

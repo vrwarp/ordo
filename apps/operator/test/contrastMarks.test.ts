@@ -1,5 +1,5 @@
 /**
- * b6 (#24): a contrast choice on a themed lyric box (the floating bar's menu, the Tune drawer's
+ * b6 (#24): a contrast choice on a themed lyric box (the floating bar's menu, the side panel's
  * readability cards) sets both the outline and the shadow, so it marks both as the volunteer's
  * (`style.outline`, `style.shadow`) and the next theme keeps exactly what was chosen. Before, the floating
  * bar marked only `style.outline` for every choice (a theme change dropped its 'Soft shadow'), and the
@@ -10,7 +10,7 @@ import { DEFAULT_THEME, type Slide, type TextObject, type TextStyle, type Theme 
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { TextStyleEditor } from '../src/components/TextStyleEditor.tsx';
-import { type ContrastMode, contrastChoice } from '../src/views/editor/FloatingContextBar.tsx';
+import { type ContrastMode, contrastChoice } from '../src/views/editor/TextControls.tsx';
 import { applyThemeToSlide, markOverride } from '../src/views/editor/ops.ts';
 
 const outlineOnly: Theme = (() => {
@@ -43,13 +43,20 @@ function lyricSlide(style: TextStyle, overrides: string[]): Slide {
 const styleOf = (s: Slide) => (s.objects[0] as TextObject).style;
 
 describe('the floating bar’s contrast menu (contrastChoice)', () => {
-  const modes: ContrastMode[] = ['clean', 'shadow', 'outline', 'heavy'];
+  const modes: ContrastMode[] = ['clean', 'shadow', 'outline', 'both'];
   it('marks both the outline and the shadow for every choice', () => {
     for (const m of modes)
       expect(contrastChoice(DEFAULT_THEME.text as TextStyle, m).overrides).toEqual([
         'style.outline',
         'style.shadow',
       ]);
+  });
+
+  it('Clean also takes a glow, a box and a gradient off, and marks what it took off', () => {
+    const s = { ...DEFAULT_THEME.text, glow: { radius: 18, color: { r: 0, g: 0, b: 0, a: 1 } } } as TextStyle;
+    const c = contrastChoice(s, 'clean');
+    expect(c.style.glow).toBeUndefined();
+    expect(c.overrides).toEqual(['style.outline', 'style.shadow', 'style.glow']);
   });
 
   it('every choice survives a change to a theme with an outline only, and to one with a shadow', () => {
@@ -79,7 +86,7 @@ function* elements(n: ReactNode): Generator<ReactElement<Record<string, unknown>
   }
 }
 
-describe('the Tune drawer’s readability cards (TextStyleEditor)', () => {
+describe('the side panel’s readability cards (TextStyleEditor)', () => {
   it('each of the four cards names both the outline and the shadow as changed', () => {
     const calls: { key: keyof TextStyle; also?: readonly (keyof TextStyle)[] }[] = [];
     const tree = TextStyleEditor({

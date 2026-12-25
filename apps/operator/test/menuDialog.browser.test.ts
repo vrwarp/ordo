@@ -51,7 +51,7 @@ const press =
   (key: string): Step[1] =>
   (p) =>
     p.keyboard.press(key);
-const openMenu: Step = ['click Layer', (p) => p.getByRole('button', { name: 'Layer ▾' }).click()];
+const openMenu: Step = ['click Layer', (p) => p.getByRole('button', { name: 'Layer' }).click()];
 const item = (p: Page, name: string) => p.getByRole('menuitem', { name, exact: true });
 
 /** Where the focus is and what happened since the last step. */
@@ -93,7 +93,7 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
     name: 'arrows and Tab move through the items (the disabled one skipped), Shift+Tab back to the trigger',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['ArrowDown', press('ArrowDown')], s('Bring to front')],
       [['ArrowDown', press('ArrowDown')], s('Send backward')],
       [['ArrowUp', press('ArrowUp')], s('Bring to front')],
@@ -102,7 +102,7 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
       [['End', press('End')], s('Send to back')],
       [['Shift+Tab', press('Shift+Tab')], s('Send backward')],
       [['Shift+Tab', press('Shift+Tab')], s('Bring to front')],
-      [['Shift+Tab', press('Shift+Tab')], s('Layer ▾')],
+      [['Shift+Tab', press('Shift+Tab')], s('Layer')],
       [['Tab', press('Tab')], s('Bring to front')],
       [['Tab', press('Tab')], s('Send backward')],
     ],
@@ -111,26 +111,26 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
     name: 'Enter picks the focused item; nothing live acts',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['ArrowDown', press('ArrowDown')], s('Bring to front')],
       [['ArrowDown', press('ArrowDown')], s('Send backward')],
-      [['Enter', press('Enter')], s('Layer ▾', false, ['pick:Send backward'])],
+      [['Enter', press('Enter')], s('Layer', false, ['pick:Send backward'])],
     ],
   },
   {
     name: 'Space picks the focused item',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['ArrowDown', press('ArrowDown')], s('Bring to front')],
-      [['Space', press('Space')], s('Layer ▾', false, ['pick:Bring to front'])],
+      [['Space', press('Space')], s('Layer', false, ['pick:Bring to front'])],
     ],
   },
   {
     name: 'a click picks an item, and the item keeps the focus the press gave it',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [
         [
           'mouse down on Send to back',
@@ -141,11 +141,11 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
         ],
         s('Send to back'),
       ],
-      [['mouse up', (p) => p.mouse.up()], s('Layer ▾', false, ['pick:Send to back'])],
-      [openMenu, s('Layer ▾')],
+      [['mouse up', (p) => p.mouse.up()], s('Layer', false, ['pick:Send to back'])],
+      [openMenu, s('Layer')],
       [
         ['click Bring to front', (p) => item(p, 'Bring to front').click()],
-        s('Layer ▾', false, ['pick:Bring to front']),
+        s('Layer', false, ['pick:Bring to front']),
       ],
     ],
   },
@@ -153,9 +153,9 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
     name: 'Escape closes the menu first, then the dialog',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['ArrowDown', press('ArrowDown')], s('Bring to front')],
-      [['Escape', press('Escape')], s('Layer ▾', false)],
+      [['Escape', press('Escape')], s('Layer', false)],
       [['Escape', press('Escape')], s('body', false, ['dialog closed'], false)],
     ],
   },
@@ -163,7 +163,7 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
     name: 'Tab past the last item closes the menu and goes on from the trigger',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['End', press('End')], s('Send to back')],
       [['Tab', press('Tab')], s('OK', false)],
     ],
@@ -172,9 +172,9 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
     name: 'the focus leaving the trigger and the list for another control closes the menu (menu button pattern)',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['Shift+Tab', press('Shift+Tab')], s('Before', false)],
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['ArrowDown', press('ArrowDown')], s('Bring to front')],
       [['script focus OK', (p) => p.getByRole('button', { name: 'OK' }).focus()], s('OK', false)],
     ],
@@ -183,22 +183,22 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
     name: 'a click on a disabled item keeps the focus in the list, where the arrows and Escape still work',
     variant: 'footer',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['click Locked (disabled)', (p) => item(p, 'Locked').click({ force: true })], s('Layer')],
       [['ArrowDown', press('ArrowDown')], s('Bring to front')],
       [['click Locked (disabled)', (p) => item(p, 'Locked').click({ force: true })], s('Layer')],
       [['End', press('End')], s('Send to back')],
-      [['Escape', press('Escape')], s('Layer ▾', false)],
+      [['Escape', press('Escape')], s('Layer', false)],
     ],
   },
   {
     name: 'with the trigger the last control, Tab past the last item wraps to the first control',
     variant: 'last',
     steps: [
-      [openMenu, s('Layer ▾')],
+      [openMenu, s('Layer')],
       [['End', press('End')], s('Send to back')],
       [['Tab', press('Tab')], s('Close', false)],
-      [['Shift+Tab', press('Shift+Tab')], s('Layer ▾', false)],
+      [['Shift+Tab', press('Shift+Tab')], s('Layer', false)],
     ],
   },
   {
@@ -223,8 +223,8 @@ const SCENARIOS: { name: string; variant: Variant; steps: [Step, State][] }[] = 
     variant: 'page',
     steps: [
       [
-        ['click Page menu', (p) => p.getByRole('button', { name: 'Page menu ▾' }).click()],
-        s('Page menu ▾', true, [], false),
+        ['click Page menu', (p) => p.getByRole('button', { name: 'Page menu' }).click()],
+        s('Page menu', true, [], false),
       ],
       [['ArrowDown', press('ArrowDown')], s('Page one', true, [], false)],
       [

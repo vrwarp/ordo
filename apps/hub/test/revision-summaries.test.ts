@@ -600,7 +600,7 @@ describe('GET /presentations/:id/revisions', () => {
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string; message: string } }).error).toMatchObject({
       code: 'not_found',
-      message: 'presentation nope not found',
+      message: 'This presentation no longer exists. Reload the page.',
     });
   });
 });

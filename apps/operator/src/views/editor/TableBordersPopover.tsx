@@ -1,10 +1,11 @@
 import type { Rgba, TableData, TableLineStyle } from '@ordo/domain';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ColorPill } from '../../components/ColorPicker.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { usePopupOf } from '../../components/popupOf.ts';
 import { applyTableBorders } from './actions.ts';
-import { type BorderTarget, inspectBorders, type TableRange } from './ops/table.ts';
+import { type BorderTarget, cellRangeOf, inspectBorders, type TableRange } from './ops/table.ts';
 
 const POPOVER_W = 248;
 const VIEWPORT_PAD = 10;
@@ -13,7 +14,7 @@ const BORDER_TARGETS: readonly { id: BorderTarget; label: string }[] = [
   { id: 'all', label: 'All borders' },
   { id: 'outer', label: 'Outer borders' },
   { id: 'inner', label: 'Inner borders' },
-  { id: 'none', label: 'Clear borders' },
+  { id: 'none', label: 'None' },
   { id: 'top', label: 'Top border' },
   { id: 'bottom', label: 'Bottom border' },
   { id: 'left', label: 'Left border' },
@@ -49,16 +50,24 @@ function BorderIcon({ target }: { target: BorderTarget }) {
 export function TableBordersButton({
   objectId,
   table,
-  range,
+  cell,
+  range: selected,
   disabled,
-  compact,
+  inBar,
 }: {
   objectId: string;
   table: TableData;
+  /** The selected cell, and the range selected around it: the borders are theirs, the whole table's without either. */
+  cell?: number;
   range?: TableRange;
   disabled: boolean;
-  compact?: boolean;
+  /** In the floating bar: the picture alone, with a menu's arrow. */
+  inBar?: boolean;
 }) {
+  const range = useMemo(
+    () => selected ?? (cell === undefined ? undefined : cellRangeOf(table, cell)),
+    [selected, cell, table],
+  );
   const [open, setOpen] = useState(false);
   const [activeTarget, setActiveTarget] = useState<BorderTarget>('all');
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -161,7 +170,7 @@ export function TableBordersButton({
         onClick={() => setOpen((v) => !v)}
       >
         <BorderIcon target="all" />
-        {!compact && <span>Borders</span>}
+        {inBar ? <Icon name="chevronDown" size={12} /> : <span>Borders</span>}
       </button>
       {open &&
         typeof document !== 'undefined' &&
@@ -175,7 +184,9 @@ export function TableBordersButton({
           >
             <div className="tbl-pop-head">
               <span className="tbl-pop-title">Borders</span>
-              <span className="muted small">{range ? 'Selection' : 'Table'}</span>
+              <span className="muted small">
+                {selected ? 'Selected cells' : range ? 'This cell' : 'Whole table'}
+              </span>
             </div>
             <div className="tbl-border-matrix" role="group" aria-label="Border edges">
               {BORDER_TARGETS.map((item) => (
@@ -203,13 +214,13 @@ export function TableBordersButton({
               />
               <div className="stepper-box compact" aria-label="Border width">
                 <button type="button" aria-label="Decrease border width" onClick={() => stepWidth(-0.5)}>
-                  −
+                  <Icon name="minus" size={12} />
                 </button>
-                <span className="mono small" style={{ minWidth: 34, textAlign: 'center', fontWeight: 600 }}>
-                  {width}px
+                <span className="mono small" style={{ minWidth: 40, textAlign: 'center', fontWeight: 600 }}>
+                  {width} px
                 </span>
                 <button type="button" aria-label="Increase border width" onClick={() => stepWidth(0.5)}>
-                  +
+                  <Icon name="plus" size={12} />
                 </button>
               </div>
             </div>

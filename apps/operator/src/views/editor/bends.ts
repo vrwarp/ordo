@@ -3,8 +3,8 @@ import { TEXT_WARPS, type TextWarpPreset } from '@ordo/domain';
 /*
  * The bends (WordArt warps) as the editor names and groups them (design-editor-tools §3.1, track W). "Bend" is the
  * word everywhere in the UI (P8); "warp" only in code. The six common bends make the bar's popover and the panel's
- * Bend row; All bends groups the 40 as PowerPoint does: Follow path (four), then Warp (the other 36, in the
- * schema's order, which is PowerPoint's).
+ * Bend row; All bends groups the 40 as PowerPoint does: Follow a path (four), then Bend the letters (the other 36,
+ * in the schema's order, which is PowerPoint's).
  */
 
 export const BEND_NAMES: Readonly<Record<TextWarpPreset, string>> = {
@@ -60,14 +60,14 @@ export const COMMON_BENDS: readonly TextWarpPreset[] = [
   'textButton',
 ];
 
-/** All bends' Follow path group. */
+/** All bends' "Follow a path" group. */
 export const FOLLOW_PATH: readonly TextWarpPreset[] = [
   'textArchUp',
   'textArchDown',
   'textCircle',
   'textButton',
 ];
-/** All bends' Warp group: the other 36. */
+/** All bends' "Bend the letters" group: the other 36. */
 export const WARP_GROUP: readonly TextWarpPreset[] = TEXT_WARPS.filter((p) => !FOLLOW_PATH.includes(p));
 
 /** Bends that bend the lines round a path (text is much harder to read): the "titles only" hint. */
@@ -97,11 +97,6 @@ export function previewWord(text: string): string {
   return w && [...w].length <= 10 ? w : 'Abc';
 }
 
-/**
- * Why the lyric box has no bend (stage and lower thirds draw it flat): the Object panel's full sentence, and the
- * floating bar's short visible note beside its disabled Bend (review finding ux-9: a tooltip alone is not seen on
- * touch nor read before a click).
- */
+/** Why the lyric box has no bend (stage and lower thirds draw it flat): the Object panel's sentence. */
 export const BEND_LYRIC_REASON =
   "Bends aren't shown on stage or lower thirds, so they're off for the lyrics box.";
-export const BEND_LYRIC_NOTE = 'Off for the lyrics box: not shown on stage';

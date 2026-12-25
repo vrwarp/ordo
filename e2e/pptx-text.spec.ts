@@ -114,7 +114,7 @@ test('picture-filled text imported in the browser and by the hub draws its lette
       page
         .locator('[data-pptx-import]')
         .first()
-        .getByText(/^done$/),
+        .getByText(/^Done$/),
     ).toBeVisible({
       timeout: 120_000,
     });
@@ -239,7 +239,7 @@ test('WordArt is drawn bent', async ({ context, page }) => {
       page
         .locator('[data-pptx-import]')
         .first()
-        .getByText(/^done$/),
+        .getByText(/^Done$/),
     ).toBeVisible({ timeout: 120_000 });
     const jobs = (await (await a.get('jobs')).json()) as Job[] | { jobs: Job[] };
     const job = (Array.isArray(jobs) ? jobs : jobs.jobs).find((j) => j.kind === 'pptx-native')!;

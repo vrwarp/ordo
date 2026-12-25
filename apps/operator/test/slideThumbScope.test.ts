@@ -70,7 +70,7 @@ describe('the playlist editor preview thumbnails and the deck font scope (B3)', 
           mediaMap: {},
         },
         onChangeSections: () => undefined,
-        onToggleHiddenSlide: () => undefined,
+        onSkipSlides: () => undefined,
         onPromoteToSong: () => undefined,
       }),
     );

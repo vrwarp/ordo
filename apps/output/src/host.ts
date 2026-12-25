@@ -193,6 +193,8 @@ export class OutputHost {
   private compositor?: 'webgpu' | '2d';
   private renderNote?: string;
   private fatal?: string;
+  /** Why this window cannot go on by itself (`fail`), for the diagnostics overlay. */
+  private stopped?: string;
   private pendingCanvas?: HTMLCanvasElement;
   private holdReasons = new Set<HoldReason>();
   private holdSince = 0;
@@ -244,7 +246,10 @@ export class OutputHost {
     this.token = env.token ?? '';
     this.operatorOrigin = operatorOrigin(env);
     this.diag = new Diagnostics(
-      () => this.view?.diag ?? { status: 'starting…' },
+      () => ({
+        ...(this.stopped ? { stopped: this.stopped } : {}),
+        ...(this.view?.diag ?? { status: 'starting…' }),
+      }),
       () => this.view?.log ?? [],
     );
     this.program = new ProgramSender((msg) => this.toLink({ t: 'hubSend', msg }));
@@ -302,7 +307,7 @@ export class OutputHost {
     this.sup.on('gaveUp', ({ name, reason }) => {
       onGaveUp(name as WorkerName, reason, {
         log: (l) => this.log(l),
-        fatal: (n, r) => this.diag.showFatal(`The output's ${n} worker keeps crashing.`, r),
+        fatal: (n, r) => this.fail(`the ${n} worker keeps failing: ${r}`),
         revive: (n) => this.sup.revive(n),
         after: (ms, fn) => void setTimeout(fn, ms),
       });
@@ -713,6 +718,17 @@ export class OutputHost {
     this.toLink({ t: 'media', ev, n });
   }
 
+  /**
+   * This window cannot go on by itself. The screen keeps its last picture (black before the first one): the reason
+   * is for the operator (health) and the diagnostics overlay, never for the people in front of the screen.
+   */
+  fail(reason: string): void {
+    this.stopped = reason;
+    this.fatal = 'This screen has stopped working. Relaunch it.';
+    console.error(`[ordo] ${reason}`);
+    this.log(reason);
+  }
+
   log(line: string): void {
     this.diag.log(line);
     this.logBuffer.push(line);
@@ -754,9 +770,6 @@ export class OutputHost {
         return;
       case 'rtc':
         void this.program.onSignal(m.m);
-        return;
-      case 'fatal':
-        this.diag.showFatal(m.title, m.detail);
         return;
       case 'close':
         this.log(`closing: ${m.reason}`);
@@ -802,7 +815,7 @@ export class OutputHost {
     const plan = planReload(stored, now, reason, fallback);
     if (plan.action !== 'reload') {
       this.log(plan.text);
-      this.reloadRefused = { at: now, text: plan.text };
+      this.reloadRefused = { at: now, text: 'This screen had to restart too often. Relaunch it.' };
       if (plan.action === 'restart') this.sup.restart(plan.worker, `reload refused: ${reason}`.slice(0, 300));
       return;
     }

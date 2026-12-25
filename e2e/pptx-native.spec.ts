@@ -388,7 +388,7 @@ test('an imported PowerPoint deck draws like the harness, shows its text everywh
     await op.evaluate(() => {
       location.hash = '#/library';
     });
-    const search = op.getByPlaceholder(/Search \d+ presentations/);
+    const search = op.getByPlaceholder(/Search presentations/);
     await expect(search).toBeVisible({ timeout: 15_000 });
     const found = op.locator('.vlist .vrow').filter({ hasText: p.title });
     for (const q of ['16 for God so loved', 'Son. 17 For God', 'second service']) {
@@ -462,7 +462,7 @@ test.describe('without LibreOffice on the hub (ORDO_LIBREOFFICE=off)', () => {
       // Through the import screen's drop zone, as a volunteer adds it.
       const card = page.locator('section[data-pptx-import]').filter({ hasText: 'Giving.pptx' });
       await page.locator('input[type="file"][accept*=".pptx"]').first().setInputFiles(deck);
-      await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 120_000 });
+      await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 120_000 });
       await expect(card).toContainText('2 slides:');
       await expect(card).toContainText('1 partly drawn');
       await expect(card).toContainText('1 slide has something ordo cannot draw: a chart');

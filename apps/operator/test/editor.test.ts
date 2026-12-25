@@ -7,12 +7,10 @@ import {
   addSection,
   applyTheme,
   deleteSection,
-  duplicateObject,
   lyricObject,
   markOverride,
   mergeWithNext,
   moveSlide,
-  reorderObject,
   resetSlideToTheme,
   splitSlide,
   updateObject,
@@ -98,18 +96,6 @@ describe('slide ops', () => {
     const reset = resetSlideToTheme(themed.sections[0]!.slides[0]!, theme);
     expect(lyricObject(reset)!.style.fontSizePx).toBe(50);
     expect(reset.overrides).toBeUndefined();
-  });
-
-  it('duplicates and reorders objects', () => {
-    const p = song();
-    const s0 = p.sections[0]!.slides[0]!;
-    const lyr = lyricObject(s0)!;
-    const d = duplicateObject(p, s0.id, lyr.id);
-    const objs = d.p.sections[0]!.slides[0]!.objects;
-    expect(objs).toHaveLength(2);
-    expect(objs[1]!.box.x).toBe(lyr.box.x + 20);
-    const back = reorderObject(d.p, s0.id, d.id!, 'back');
-    expect(back.sections[0]!.slides[0]!.objects[0]!.id).toBe(d.id);
   });
 });
 

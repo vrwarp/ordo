@@ -108,7 +108,10 @@ describe('golive-worker (design/29 M8)', () => {
       bundle: enc.encode(JSON.stringify(missing)),
       takenAt: 1,
     });
-    expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/no longer exists/) });
+    expect(out).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/Item 1 of the playlist was deleted from the library/),
+    });
     const damaged = prepareGoLive({ playlistId: 'pl', bundle: enc.encode('{"playlist":'), takenAt: 1 });
     expect(damaged).toMatchObject({ ok: false, reason: expect.stringMatching(/damaged copy/) });
   });

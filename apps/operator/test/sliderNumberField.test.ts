@@ -3,7 +3,7 @@
  * (`views/editor/sliderWriter.ts`): one undo step per pointer drag, keys merging as keys, one write per frame, the
  * lock engaging mid-drag dropping the pending write; a stored value outside the slider's range shown exactly in the
  * field with the slider at its end, and nothing written for it. With the switch on, the panel's Rotation, Opacity,
- * Corner radius and Stroke width are such controls; off, the panel is 0.15.0's (test/ObjectPanel.test.ts).
+ * Corner radius and Outline width are such controls; off, the panel is 0.15.0's (test/ObjectPanel.test.ts).
  * Red first.
  */
 import { readFileSync } from 'node:fs';
@@ -147,12 +147,13 @@ describe('the slider writer (EO-1)', () => {
 
   it('the Text look sliders are on the shared writer, with no frame writer of their own', () => {
     const src = readFileSync(new URL('../src/views/editor/TextLook.tsx', import.meta.url), 'utf8');
-    expect(src).toContain('useSliderWriter(objectId, slideId, undoKey,');
+    const shared = readFileSync(new URL('../src/views/editor/LookSlider.tsx', import.meta.url), 'utf8');
+    expect(shared).toContain('useSliderWriter(id, slideId, undoKey,');
     expect(src).not.toMatch(/createFrameWriter|useFrameWriter/);
     // Every Text look slider names the object it writes.
-    const sliders = src.match(/<Slider\b[^>]*?>/gs) ?? [];
+    const sliders = src.match(/<LookSlider\b[^>]*?>/gs) ?? [];
     expect(sliders.length).toBeGreaterThan(5);
-    for (const tag of sliders) expect(tag).toContain('objectId={o.id}');
+    for (const tag of sliders) expect(tag).toContain('id={o.id}');
   });
 
   it('keys within 800 ms are one step; two controls are two steps', () => {
@@ -236,9 +237,9 @@ describe('the panel with SLIDER_FIELDS_ON (EO-1)', () => {
     new RegExp(`type="range"[^>]*aria-label="${name}"`).test(h) &&
     new RegExp(`type="number"[^>]*aria-label="${name}"`).test(h);
 
-  it('Rotation, Opacity, Corner radius and Stroke width are slider + number', () => {
+  it('Rotation, Opacity, Corner radius and Outline width are slider + number', () => {
     const h = panel(obj('r'), true);
-    for (const n of ['Rotation', 'Opacity', 'Corner radius', 'Stroke width'])
+    for (const n of ['Rotation', 'Opacity', 'Corner radius', 'Outline width'])
       expect(hasSlider(h, n), n).toBe(true);
     // The imported rotation 270 and radius 500: shown exactly, no write.
     expect(h).toMatch(
@@ -251,6 +252,6 @@ describe('the panel with SLIDER_FIELDS_ON (EO-1)', () => {
 
   it('off, no slider for them', () => {
     const h = panel(obj('r'), false);
-    for (const n of ['Rotation', 'Opacity', 'Stroke width']) expect(hasSlider(h, n), n).toBe(false);
+    for (const n of ['Rotation', 'Opacity', 'Outline width']) expect(hasSlider(h, n), n).toBe(false);
   });
 });

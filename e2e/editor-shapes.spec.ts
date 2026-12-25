@@ -29,7 +29,7 @@ import { apiJson } from './pptxlive.ts';
  * - Shape → 5-point star inserts a preset at the visible centre (its nearest legacy kind beside it), selected,
  *   the gallery closed; its yellow adjust handle dragged towards the centre deepens the points (one undo step);
  *   Change shape → Heart keeps the fill; two undos give the star back as inserted; Save and reload are equal.
- * - Line/Arrow → Arrow inserts a legacy line with an arrow head.
+ * - Line → Arrow inserts a legacy line with an arrow head.
  * - A callout (Speech bubble) inserts the bubble and its words, the words selected for typing (inline edit);
  *   typing replaces "Your words" (one undo step for the pair: shapeUi.test.ts).
  * - Progress is one item, the chart's (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening: "one Progress item = the
@@ -106,7 +106,7 @@ async function openGallery(page: Page, label: string, kind: string): Promise<Ret
   const btn = isl.getByRole('button', { name: label, exact: true });
   if (await btn.isVisible()) {
     await btn.click();
-    return page.getByRole('dialog', { name: label === 'Line/Arrow' ? 'Line/Arrow' : label });
+    return page.getByRole('dialog', { name: label });
   }
   await isl.getByRole('button', { name: 'More…' }).click();
   const panel = page.getByRole('dialog', { name: 'Insert' });
@@ -176,8 +176,8 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await objects(page))[1]!.geom).toEqual({ preset: 'star5' });
 
-  // Line/Arrow → Arrow.
-  g = await openGallery(page, 'Line/Arrow', 'line');
+  // Line → Arrow.
+  g = await openGallery(page, 'Line', 'line');
   await g.getByRole('gridcell', { name: 'Arrow', exact: true }).click();
   await expect.poll(async () => (await objects(page)).length).toBe(3);
   const arrow = (await objects(page))[2]!;

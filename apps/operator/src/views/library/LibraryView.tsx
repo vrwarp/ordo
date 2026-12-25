@@ -1,5 +1,7 @@
 import { Icon, type IconName } from '../../components/Icons.tsx';
 import { PageHost } from '../../components/PageHost.tsx';
+import { useRestricted } from '../../hooks.ts';
+import { compactRedirect } from '../../lib/route.ts';
 import { PAGES } from '../../pages.ts';
 import { useIsThemeDirty, useUnsaved } from '../../state/unsaved.ts';
 import { PresentationsTab } from './PresentationsTab.tsx';
@@ -15,27 +17,33 @@ const TABS: readonly ['presentations' | 'media' | 'themes' | 'fonts' | 'import',
 export function LibraryView({ tab }: { tab: 'presentations' | 'media' | 'themes' | 'fonts' | 'import' }) {
   const anyPresDirty = useUnsaved((s) => Object.values(s.items).some((it) => it.kind === 'presentation'));
   const anyThemeDirty = useIsThemeDirty();
+  const restricted = useRestricted();
   return (
     <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
       <div className="lib-subbar">
-        {TABS.map(([k, label, icon]) => {
-          const isDirty = (k === 'presentations' && anyPresDirty) || (k === 'themes' && anyThemeDirty);
-          return (
-            <a
-              key={k}
-              className={`btn small ${tab === k ? 'on' : 'ghost'}`}
-              href={k === 'presentations' ? '#/library' : `#/library/${k}`}
-            >
-              <Icon name={icon} size={13} />
-              <span>{label}</span>
-              {isDirty && (
-                <span className="unsaved-dot" title="Unsaved changes" aria-label="Unsaved changes">
-                  ●
-                </span>
-              )}
-            </a>
-          );
-        })}
+        {TABS.filter(([k]) => !restricted || !compactRedirect({ name: 'library', tab: k })).map(
+          ([k, label, icon]) => {
+            const isDirty = (k === 'presentations' && anyPresDirty) || (k === 'themes' && anyThemeDirty);
+            return (
+              <a
+                key={k}
+                className={`btn small ${tab === k ? 'on' : 'ghost'}`}
+                href={k === 'presentations' ? '#/library' : `#/library/${k}`}
+              >
+                <Icon name={icon} size={13} />
+                <span>{label}</span>
+                {isDirty && (
+                  <span
+                    className="unsaved-dot"
+                    role="img"
+                    title="Unsaved changes"
+                    aria-label="Unsaved changes"
+                  />
+                )}
+              </a>
+            );
+          },
+        )}
       </div>
       <div style={{ minHeight: 0 }}>
         {tab === 'presentations' && <PresentationsTab />}

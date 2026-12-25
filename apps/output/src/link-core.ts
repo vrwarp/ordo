@@ -278,6 +278,8 @@ export class LinkCore {
   private offGoSeq = 0;
   private renderNote?: string;
   private fatal?: string;
+  /** The window has had the time it needs to show its first picture. */
+  private pictureDue = false;
 
   // Arm bookkeeping
   private held: HeldKeys[] = [];
@@ -714,12 +716,11 @@ export class LinkCore {
     setInterval(() => void this.verifyCache(false), INTEGRITY_EVERY_MS);
     this.scheduleProps();
     setTimeout(() => {
-      if (this.tel.presented + this.telBase.presented === 0)
-        this.post({
-          t: 'fatal',
-          title: 'This output has not presented a frame.',
-          detail: this.fatal ?? this.renderNote ?? 'Waiting for the renderer…',
-        });
+      this.pictureDue = true;
+      if (this.renderTel().presented === 0)
+        this.diagLog(
+          `no frame presented yet: ${this.fatal ?? this.renderNote ?? 'waiting for the renderer'}`,
+        );
     }, 10_000);
   }
 
@@ -1016,7 +1017,7 @@ export class LinkCore {
       resolveLook(cfg.output.lookId, [cfg.looks, state.resolved?.looks ?? [], DEFAULT_LOOKS], LOOK_MAIN),
     );
     this.lookSig = lookSignature(this.look, this.width, this.height);
-    this.post({ t: 'title', text: `ordo — ${cfg.output.name}` });
+    this.post({ t: 'title', text: `ordo · ${cfg.output.name}` });
     this.post({ t: 'audio', cmd: { k: 'config', master: !!cfg.output.audioMaster, settings: cfg.audio } });
     this.ensureFiles();
     this.requestSync();
@@ -2960,18 +2961,21 @@ export class LinkCore {
       else if (f.reason === 'size') empty++;
       if (f.gaveUp) gaveUp++;
     }
-    if (quota) out.push(`storage full: ${quota} file(s) not cached${gaveUp ? ' (gave up)' : ''}`);
+    if (quota)
+      out.push(
+        `storage full: ${count(quota, 'file')} not saved on this computer${gaveUp ? ' (gave up)' : ''}`,
+      );
     else if (store)
-      out.push(`cache storage failing: ${store} file(s) not cached${gaveUp ? ' (gave up)' : ''}`);
-    if (missing) out.push(`${missing} file(s) missing on the hub (HTTP 404)`);
-    if (empty) out.push(`${empty} file(s) arrive empty from the hub`);
+      out.push(`${count(store, 'file')} could not be saved on this computer${gaveUp ? ' (gave up)' : ''}`);
+    if (missing) out.push(`${count(missing, 'file')} missing on the hub`);
+    if (empty) out.push(`${count(empty, 'file')} empty on the hub`);
     let sized = 0;
     for (const f of this.manifestFiles) {
       const a = this.acceptedSizes.get(f.hash);
       if (a !== undefined && f.bytes && a !== f.bytes) sized++;
     }
-    if (sized) out.push(`${sized} cached file(s) differ in size from the manifest`);
-    if (this.budget.exceeded('cache')) out.push('cache error budget exceeded');
+    if (sized) out.push(`${count(sized, 'file')} of another size than the library says`);
+    if (this.budget.exceeded('cache')) out.push('too many files could not be saved on this computer');
     return out;
   }
 
@@ -3428,10 +3432,13 @@ export class LinkCore {
     const pos = hs.get((mdSlot ?? (this.config?.output.audioMaster ? auSlot : undefined))?.id ?? -1);
     const errors: string[] = [];
     if (this.fatal) errors.push(this.fatal);
+    else if (this.pictureDue && this.renderTel().presented === 0)
+      errors.push('This screen shows nothing yet.');
     for (const s of host?.slots ?? []) if (s.key && s.error) errors.push(s.error);
-    if (this.quarantine.size) errors.push(`${this.quarantine.size} quarantined`);
+    if (this.quarantine.size)
+      errors.push(`${count(this.quarantine.size, 'part')} could not be drawn and are left out`);
     if (this.missingImages.size)
-      errors.push(`${this.missingImages.size} slide(s) drawn without image(s) not cached yet`);
+      errors.push(`${count(this.missingImages.size, 'slide')} shown without a picture that is not here yet`);
     errors.push(...this.cacheErrors());
     if (host?.reloadRefused) errors.push(host.reloadRefused);
     const master = !!this.config?.output.audioMaster;
@@ -3706,6 +3713,11 @@ export class LinkCore {
       error: h.error ?? '-',
     };
   }
+}
+
+/** "1 file", "3 files". */
+function count(n: number, thing: string): string {
+  return `${n} ${thing}${n === 1 ? '' : 's'}`;
 }
 
 /** A short hash of a string (FNV-1a, 32 bits), for a key. */

@@ -53,7 +53,9 @@ test('continuous playlist scroll: all playlist items render in order and scroll 
     await page.goto(`${op}/`);
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
-    await expect(page.getByRole('button', { name: 'Launch outputs' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
 
     // Navigate to Live view
     await page.evaluate(() => {
@@ -118,6 +120,23 @@ test('continuous playlist scroll: all playlist items render in order and scroll 
     await page.waitForTimeout(300);
     const pos2 = await scrollPane.evaluate((el) => el.scrollTop);
     expect(pos2).toBe(60);
+
+    // The Audience lamp's list holds its three buttons whole, in one row
+    await page.getByRole('button', { name: /^Audience screens/ }).click();
+    const lamps = page.getByRole('dialog', { name: 'Audience screens' });
+    const box = (await lamps.boundingBox())!;
+    const last = (await lamps.getByRole('button', { name: 'Diagnostics' }).boundingBox())!;
+    expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width);
+    const first = (await lamps.getByRole('button', { name: 'Relaunch screens' }).boundingBox())!;
+    expect(Math.abs(first.y - last.y)).toBeLessThan(4);
+    await page.keyboard.press('Escape');
+
+    // During the service the rows of the playlist stay one under the other, with no gap
+    await page.getByRole('button', { name: 'Go live with this playlist' }).click();
+    await expect(page.getByText('This playlist is live')).toBeVisible({ timeout: 20_000 });
+    await expect(plItems).toHaveCount(2);
+    const [row0, row1] = [(await plItems.nth(0).boundingBox())!, (await plItems.nth(1).boundingBox())!];
+    expect(Math.abs(row1.y - (row0.y + row0.height))).toBeLessThan(1);
   } finally {
     hub.kill();
   }

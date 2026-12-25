@@ -2,6 +2,7 @@ import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { FieldTagContext } from '../../components/fieldTag.ts';
+import { Icon } from '../../components/Icons.tsx';
 import {
   GROUP_LABEL,
   GROUP_ORDER,
@@ -55,8 +56,8 @@ export function FoldGroup(props: {
         aria-expanded={open}
         onClick={() => setFoldOpen(id, group, !open)}
       >
-        <span className="fold-caret" aria-hidden="true">
-          {open ? '▾' : '▸'}
+        <span className="fold-caret">
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
         </span>
         <span className="fold-title">{GROUP_LABEL[group]}</span>
         {summary.length > 0 && <span className="fold-summary">{summary.join(', ')}</span>}
@@ -92,7 +93,7 @@ export function GroupedPanel(props: {
             ))}
           </div>
         )}
-        {GROUP_ORDER.filter((g) => groups[g].length > 0).map((g) => (
+        {GROUP_ORDER.filter((g) => groups[g].some((s) => s.filled?.(ctx) ?? true)).map((g) => (
           <FoldGroup
             key={g}
             id={ctx.o.id}

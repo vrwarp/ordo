@@ -1,4 +1,5 @@
 import { dismissToast, useToasts } from '../state/toasts.ts';
+import { Icon } from './Icons.tsx';
 import { useCoarsePointer } from './pointer.ts';
 
 /** `all`: a page without Booth's status bar (Decks) shows the routine confirmations here too. */
@@ -17,8 +18,14 @@ export function Toasts({ all = false }: { all?: boolean }) {
           <span className="grow" style={{ whiteSpace: 'pre-line' }}>
             {t.text}
           </span>
-          <button type="button" className="ghost small" onClick={() => dismissToast(t.id)}>
-            ✕
+          <button
+            type="button"
+            className="ghost small"
+            aria-label="Close message"
+            title="Close message"
+            onClick={() => dismissToast(t.id)}
+          >
+            <Icon name="close" size={14} />
           </button>
         </div>
       ))}

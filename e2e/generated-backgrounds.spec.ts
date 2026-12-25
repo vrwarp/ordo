@@ -71,7 +71,7 @@ const words = (a: Pixels) => {
 /** The picker of the song's background. Its button stands in the field's label, so its name is the whole field's. */
 async function openPicker(page: Page): Promise<void> {
   await page
-    .locator('button', { hasText: /^Choose$/ })
+    .locator('button', { hasText: /^(Choose|Replace)…$/ })
     .first()
     .click({ timeout: 15_000 });
 }
@@ -115,7 +115,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
     location.hash = `#/edit/${id}`;
   }, songId);
   await openPicker(page);
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Images', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Pictures', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true })).toHaveCount(
     0,
   );

@@ -925,10 +925,10 @@ export class LiveService {
     if (origin.role === 'output' || origin.role === 'stage') {
       if (cmd.k !== 'media.ended' && cmd.k !== 'audio.ended')
         throw new LiveRejection('Output windows may only report media.ended and audio.ended');
-      if (origin.role === 'stage') throw new LiveRejection('The stage display does not play media');
+      if (origin.role === 'stage') throw new LiveRejection('The stage screen does not play media');
       const master = this.audioMasterId();
       if (master && origin.outputId !== master)
-        throw new LiveRejection(`Only the audio master output reports ${cmd.k}`);
+        throw new LiveRejection(`Only the screen that plays the sound reports ${cmd.k}`);
       const s = this.state;
       if (cmd.k === 'media.ended') {
         const m = s.layers.media.content;
@@ -1234,7 +1234,7 @@ export class LiveService {
       return { ok: false, reason: `Could not get the playlist ready: ${(e as Error).message}` };
     }
     if (prep.ctrl.signal.aborted) return { ok: false, reason: CANCELLED };
-    if (!bundle) return { ok: false, reason: `Playlist ${playlistId} not found` };
+    if (!bundle) return { ok: false, reason: 'This playlist no longer exists. Reload the page.' };
     prep.state = { ...prep.state, pct: 90, ...this.savedAtOf(playlistId) };
     this.changed(prep, true);
     let out: PrepareOutput;

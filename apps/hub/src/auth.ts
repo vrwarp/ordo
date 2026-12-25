@@ -113,9 +113,8 @@ export class Auth {
   }
 
   async setPins(operatePin: string, editPin: string): Promise<void> {
-    if (!validPin(operatePin) || !validPin(editPin))
-      throw badRequest('PINs must be 6 to 12 digits', 'weak_pin');
-    if (operatePin === editPin) throw badRequest('Operate and edit PINs must differ', 'same_pin');
+    if (!validPin(operatePin) || !validPin(editPin)) throw badRequest('PINs are 6 to 12 digits.', 'weak_pin');
+    if (operatePin === editPin) throw badRequest('Use different PINs for operate and edit.', 'same_pin');
     this.lib.putInternal('_auth.pins', {
       operate: await argonHash(operatePin),
       edit: await argonHash(editPin),
@@ -124,10 +123,11 @@ export class Auth {
 
   async changePin(role: SessionRole, pin: string, keepSessionId?: string): Promise<void> {
     const cur = this.pins();
-    if (!cur) throw badRequest('Run setup first');
-    if (!validPin(pin)) throw badRequest('PINs must be 6 to 12 digits', 'weak_pin');
+    if (!cur) throw badRequest('Set the PINs first');
+    if (!validPin(pin)) throw badRequest('PINs are 6 to 12 digits.', 'weak_pin');
     const other = role === 'operate' ? cur.edit : cur.operate;
-    if (await argonVerify(other, pin)) throw badRequest('Operate and edit PINs must differ', 'same_pin');
+    if (await argonVerify(other, pin))
+      throw badRequest('Use different PINs for operate and edit.', 'same_pin');
     this.lib.putInternal('_auth.pins', { ...cur, [role]: await argonHash(pin) });
     // Changing a PIN ends every other session of that role. Changing the edit PIN ends every capped session (every
     // phone, whichever PIN it typed: design/28 §4 "Change the edit PIN to cut off every phone"); changing the

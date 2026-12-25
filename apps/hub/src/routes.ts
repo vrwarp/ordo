@@ -59,7 +59,7 @@ import {
 } from './capfields.ts';
 import { browserFontsOn, type HubConfig } from './config.ts';
 import type { DiskFloor } from './diskfloor.ts';
-import { badRequest, conflict, HttpError, locked, notFound, unauthorized } from './errors.ts';
+import { badRequest, conflict, gone, HttpError, locked, notFound, unauthorized } from './errors.ts';
 import type { FontService } from './fonts/service.ts';
 import type { ImportService } from './imports.ts';
 import type { PrerenderKeys } from './prerenderkeys.ts';
@@ -798,7 +798,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   /** Heavy imports (zip inflate, LibreOffice, ffmpeg) are refused while a playlist is live. */
   const assertNotLive = () => {
     if (live.mode() === 'live')
-      throw locked('Imports are disabled while a playlist is live; end the service first');
+      throw locked('Imports are off while a playlist is live; end the service first');
   };
 
   // ---------------- auth ----------------
@@ -895,7 +895,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('POST', '/presentations', 'edit', 'light', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const p = validate(PresentationBody, { ...body, id: body.id || newId(), rev: 1 });
-    if (lib.presentations.get(p.id)) throw conflict(`Presentation ${p.id} already exists`);
+    if (lib.presentations.get(p.id)) throw conflict('This presentation already exists');
     refuseFields(req, () => presentationRefusal(undefined, p));
     // A duplicate (`?copyOf=<id>`, B3): the source's deck-embedded faces are the copy's too (same files). They are
     // copied before the keys are made, so the copy's first keys already count them (never a library-only key that
@@ -1052,7 +1052,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('DELETE', '/presentations/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
     assertPresentationUnlocked(id);
-    if (!lib.presentations.delete(id)) throw notFound();
+    if (!lib.presentations.delete(id)) throw gone('presentation');
     lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
     await hub.prerenders.forget(id);
     lib.emit([{ kind: 'presentation', id, deleted: true }]);
@@ -1174,7 +1174,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('POST', '/playlists', 'edit', 'light', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const p = validate(PlaylistBody, { ...body, id: body.id || newId(), rev: 1 });
-    if (lib.playlists.get(p.id)) throw conflict(`Playlist ${p.id} already exists`);
+    if (lib.playlists.get(p.id)) throw conflict('This playlist already exists');
     refuseFields(req, () => playlistRefusal(undefined, p));
     const saved = lib.playlists.insert(p);
     lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
@@ -1197,7 +1197,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('DELETE', '/playlists/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
     assertPlaylistUnlocked(id);
-    if (!lib.playlists.delete(id)) throw notFound();
+    if (!lib.playlists.delete(id)) throw gone('playlist');
     lib.emit([{ kind: 'playlist', id, deleted: true }]);
     return reply.code(204).send();
   });
@@ -1208,7 +1208,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('POST', '/themes', 'edit', 'full', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const t = validate(ThemeBody, { ...body, id: body.id || newId() });
-    if (lib.themes.get(t.id)) throw conflict(`Theme ${t.id} already exists`);
+    if (lib.themes.get(t.id)) throw conflict('This theme already exists');
     const saved = lib.saveTheme(t, { create: true, by: by(req) });
     lib.emit([{ kind: 'theme', id: saved.id, rev: saved.rev, entity: saved }]);
     return reply.code(201).send(saved);
@@ -1226,7 +1226,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('DELETE', '/themes/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
     if (id === DEFAULT_THEME.id) throw conflict('The default theme cannot be deleted');
-    if (!lib.themes.delete(id)) throw notFound();
+    if (!lib.themes.delete(id)) throw gone('theme');
     lib.db.prepare(`DELETE FROM theme_revisions WHERE theme_id = ?`).run(id);
     lib.emit([{ kind: 'theme', id, deleted: true }]);
     return reply.code(204).send();
@@ -1266,7 +1266,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/folders/:id', 'edit', 'full', async (req, reply) => {
     const id = params(req).id!;
-    if (!lib.folders.delete(id)) throw notFound();
+    if (!lib.folders.delete(id)) throw gone('folder');
     lib.emit([{ kind: 'folder', id, deleted: true }]);
     return reply.code(204).send();
   });
@@ -1283,13 +1283,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const rasters = parts.filter((f) => f.fieldname === 'raster');
     const out: Media[] = [];
     try {
-      if (!files.length) throw badRequest('No file in the upload (field "file")');
+      if (!files.length) throw badRequest('No file in the upload');
       if (rasters.length && (rasters.length > 1 || files.length > 1))
-        throw badRequest('A still picture (field "raster") comes with exactly one file');
+        throw badRequest('A still picture comes with exactly one file');
       // The recipe of a generated background comes with its still, so the item never exists without it.
       const generated = fields.generated === undefined ? undefined : generatedField(fields.generated);
       if (generated && files.length > 1)
-        throw badRequest('A generated background (field "generated") comes with exactly one file');
+        throw badRequest('A generated background comes with exactly one file');
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
         const raster = rasters[0];
@@ -1377,7 +1377,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const { files } = await readMultipart(hub, req, { maxFiles: 1, limit: MAX_SVG_RASTER_BYTES });
     try {
       const raster = files[0];
-      if (raster?.fieldname !== 'raster') throw badRequest('Send the still picture alone (field "raster")');
+      if (raster?.fieldname !== 'raster') throw badRequest('Send the still picture alone');
       if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
       return await hub.media.attachStill(id, raster);
     } finally {
@@ -1404,7 +1404,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const row = lib.db.prepare(`SELECT * FROM uploads WHERE id = ?`).get(id) as
       | { id: string; name: string; size: number; offset: number; fields: string }
       | undefined;
-    if (!row) throw notFound('Upload not found or expired');
+    if (!row) throw notFound('This upload has expired. Upload the file again.');
     return row;
   };
   route('GET', '/media/uploads/:id', 'edit', 'light', async (req, reply) => {
@@ -1419,7 +1419,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const offset = Number(req.headers['upload-offset']);
     if (!Number.isInteger(offset) || offset !== row.offset) {
       reply.header('Upload-Offset', String(row.offset));
-      throw new HttpError(409, 'offset_mismatch', `Upload-Offset must be ${row.offset}`, {
+      throw new HttpError(409, 'offset_mismatch', 'The upload lost its place. Try again.', {
         offset: row.offset,
       });
     }
@@ -1468,7 +1468,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/fonts/:id', 'edit', 'full', async (req, reply) => {
     if (live.locks().fonts.has(params(req).id!)) throw locked('This font is used by the live playlist');
-    if (!(await hub.fonts.remove(params(req).id!))) throw notFound();
+    if (!(await hub.fonts.remove(params(req).id!))) throw gone('font');
     return reply.code(204).send();
   });
   route('GET', '/fonts/google/search', 'edit', 'full', async (req) =>
@@ -1491,7 +1491,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/fonts/matches/:family', 'edit', 'full', async (req, reply) => {
     assertFontsChangeable();
-    if (!(await hub.fonts.removeMatch(params(req).family!))) throw notFound();
+    if (!(await hub.fonts.removeMatch(params(req).family!))) throw gone('font match');
     return reply.code(204).send();
   });
 
@@ -1705,7 +1705,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       }));
       const ids = new Set<string>();
       for (const o of value as Output[]) {
-        if (ids.has(o.id)) throw badRequest(`Duplicate output id ${o.id}`);
+        if (ids.has(o.id)) throw badRequest(`Two screens in the list are the same one (${o.name})`);
         ids.add(o.id);
       }
       assertOneAudioMaster(value as Output[]);
@@ -1716,7 +1716,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const id = params(req).id!;
     const outputs = lib.getSetting('outputs');
     const o = outputs.find((x) => x.id === id);
-    if (!o) throw notFound(`Output ${id}`);
+    if (!o) throw gone('screen');
     const next = { ...o, token: newToken() };
     lib.putSetting(
       'outputs',
@@ -1876,15 +1876,15 @@ export function assertOneAudioMaster(
   if (masters.length !== 1)
     throw badRequest(
       masters.length === 0
-        ? 'Exactly one output must be the audio master; none is set'
-        : `Exactly one output must be the audio master; ${masters.length} are set (${masters.map((m) => m.name).join(', ')})`,
+        ? 'One screen has to play the sound; none is set'
+        : `Only one screen can play the sound; ${masters.length} are set (${masters.map((m) => m.name).join(', ')})`,
       'audio_master',
     );
   const m = masters[0]!;
-  if (m.kind === 'stage') throw badRequest('The stage display cannot be the audio master', 'audio_master');
+  if (m.kind === 'stage') throw badRequest('The stage screen cannot play the sound', 'audio_master');
   if (m.enabled === false)
     throw badRequest(
-      `The audio master "${m.name}" is disabled; enable it or pick another output`,
+      `${m.name} plays the sound but is turned off. Turn it on, or choose another screen for the sound.`,
       'audio_master',
     );
 }

@@ -169,7 +169,7 @@ The service worker answers every `/api/v1/*` request from the pages and workers 
   (`Slide.pptx.missing`, the import card's "not drawn" line), nothing waits for LibreOffice, and no slide is a
   picture for its size. Pictures are stored as they are (browsers read them), shape files as the hub stores
   them, clips are left out (their posters stay). Only where a hub would show LibreOffice's picture of a whole
-  page (a 'Pictures (LibreOffice)' import, 'Show original', a picture-class slide, a PDF page) the demo shows
+  page (a 'Pictures (LibreOffice)' import, 'Compare with PowerPoint', a picture-class slide, a PDF page) the demo shows
   its placeholder page "Rendering Not Available in Browser Demo"; the "Object Not Available in Demo"
   overlay is gone.
 - What needs the hub's server tools answers 501 with "needs the ordo hub on a server": media transcoding
@@ -197,22 +197,23 @@ playlist; and for Decks a short sermon with notes, made of its layouts. One audi
 `e2e/pages-demo-vm.spec.ts` drives the VM hub, served with range requests: the first visit resumes the build's
 snapshot signed in with the hub socket connected; the hub's diagnostics export, the VM logs download (its
 files checked) and the hub console running a command; a ProPresenter bundle goes through the relay into the real hub; the
-save and a reload that resumes it; Go live on the hub, Launch outputs, the output on the hub's socket showing the slide,
+save and a reload that resumes it; Go live on the hub, Launch, the output on the hub's socket showing the slide,
 End service; a change made just before a reload that boots the machine on the visitor's disk and keeps it; Reset demo; and Decks opened from Booth: a
 slide added, a comment, and a show.
 
 `e2e/pages-demo.spec.ts` drives the service-worker hub (`?hub=legacy`, pictures off), served under `/ordo/` exactly as Pages does
 (anything outside answers 404): the sample library, a ProPresenter bundle imported with its background, an SVG
 uploaded with its still (and the "moves in previews only" note), persistence across a reload, Go live,
-Launch outputs, a GO reaching the output window, the aurora moving on the Audience screen, End service,
+Launch, a GO reaching the output window, the aurora moving on the Audience screen, End service,
 Reset demo; and a public deck of the golden corpus with a chart imported as editable slides (parsed in the
-import worker, its chart's slide hybrid with the chart listed missing and no overlay, the stage pill and
-the slide's PowerPoint panel) and another as pictures (the placeholder pages with their stage pill). A last test opens Decks from Booth, adds a slide, comments, reloads and presents twice. CI
+import worker, its chart's slide hybrid with the chart listed missing and no overlay, the stage strip that names it and
+the slide's PowerPoint panel) and another as pictures (the placeholder pages with their 'Imported as a
+picture' strip). A last test opens Decks from Booth, adds a slide, comments, reloads and presents twice. CI
 builds the site before the end-to-end suite; locally the spec skips when `site/` is missing.
 
 ## Limits
 
-- Desktop Chrome or Edge for Launch outputs (popups); an iPad or Safari gets the edit profile (library, editor,
+- Desktop Chrome or Edge for Launch (popups); an iPad or Safari gets the edit profile (library, editor,
   previews), as with a real hub.
 - Storage is the visitor's browser: clearing site data or Reset demo removes their work.
 - The VM hub needs JSPI (Chrome or Edge 137+, Firefox 153+, Safari 27+); elsewhere the service-worker hub runs, with

@@ -9,6 +9,7 @@ import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import {
   type BackgroundScope,
   deckBackground,
+  hasOwnBackgrounds,
   type SlideBackground,
   slideBackground,
   slidesUsingBackground,
@@ -68,8 +69,8 @@ export type BackgroundReplaceViewProps = {
 
 /**
  * The Slide panel's background, props only: the picture the slide shows and where it comes from,
- * 'Replace…', the scope as a radio group ('This slide', 'All N slides using it'), and 'None' (or 'Use the
- * default') for a background of the slide's own.
+ * 'Replace…', the scope as a radio group ('This slide', 'All N slides using it') when other slides show it
+ * too, and 'None' (or 'Use the default') for a background of the slide's own.
  */
 export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
   const id = useId();
@@ -82,11 +83,11 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
       <div className="row">
         <Preview name={props.name} thumb={props.thumb} />
         <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
-          <span className="ellipsis small">{props.name}</span>
+          {!none && <span className="ellipsis small">{props.name}</span>}
           <span className="muted small">{backgroundSource(props.from)}</span>
         </span>
         <button type="button" className="small" disabled={props.readOnly} onClick={props.onReplace}>
-          Replace…
+          {none ? 'Choose…' : 'Replace…'}
         </button>
         {props.ownBackground && (
           <button type="button" className="small" disabled={props.readOnly} onClick={props.onRemove}>
@@ -94,37 +95,39 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
           </button>
         )}
       </div>
-      <fieldset
-        className="col"
-        style={{ gap: 4, border: 0, margin: 0, padding: 0 }}
-        disabled={props.readOnly}
-      >
-        <legend className="small" style={{ padding: 0, marginBottom: 2, color: 'var(--fg2)' }}>
-          Replace on
-        </legend>
-        <label className="check">
-          <input
-            type="radio"
-            name={`${id}-scope`}
-            value="slide"
-            checked={props.scope === 'slide'}
-            onChange={() => props.onScope('slide')}
-          />
-          This slide
-        </label>
-        <label className="check">
-          <input
-            type="radio"
-            name={`${id}-scope`}
-            value="all"
-            checked={props.scope === 'all'}
-            onChange={() => props.onScope('all')}
-          />
-          {none
-            ? `All ${plural(props.count, 'slide')} without a background picture`
-            : `All ${plural(props.count, 'slide')} using it`}
-        </label>
-      </fieldset>
+      {props.count > 1 && (
+        <fieldset
+          className="col"
+          style={{ gap: 4, border: 0, margin: 0, padding: 0 }}
+          disabled={props.readOnly}
+        >
+          <legend className="small" style={{ padding: 0, marginBottom: 2, color: 'var(--fg2)' }}>
+            {none ? 'Choose for' : 'Replace on'}
+          </legend>
+          <label className="check">
+            <input
+              type="radio"
+              name={`${id}-scope`}
+              value="slide"
+              checked={props.scope === 'slide'}
+              onChange={() => props.onScope('slide')}
+            />
+            This slide
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name={`${id}-scope`}
+              value="all"
+              checked={props.scope === 'all'}
+              onChange={() => props.onScope('all')}
+            />
+            {none
+              ? `All ${props.count} slides without a background picture`
+              : `All ${props.count} slides using it`}
+          </label>
+        </fieldset>
+      )}
     </div>
   );
 }
@@ -148,11 +151,12 @@ export function SlideBackgroundSection({
   p: Presentation;
   readOnly: boolean;
 }) {
-  const [scope, setScope] = useState<BackgroundScope>('slide');
+  const [chosen, setScope] = useState<BackgroundScope>('slide');
   const [picking, setPicking] = useState(false);
   const cur = slideBackground(p, slide);
   const info = useMediaInfo(cur?.mediaId);
   const count = slidesUsingBackground(p, cur?.mediaId).length;
+  const scope = count > 1 ? chosen : 'slide';
   return (
     <>
       <BackgroundReplaceView
@@ -170,9 +174,7 @@ export function SlideBackgroundSection({
       />
       {picking && (
         <MediaPickerDialog
-          title={
-            scope === 'all' ? `Replace the background on ${plural(count, 'slide')}` : 'Choose a background'
-          }
+          title={scope === 'all' ? `Replace the background on ${plural(count, 'slide')}` : 'Slide background'}
           kinds={['image', 'video']}
           backgroundsFirst
           needsSize
@@ -221,13 +223,15 @@ export function ReplaceOnAllSlidesView(props: ReplaceOnAllSlidesViewProps) {
 
 /**
  * 'Replace on all slides…' bound to the editor: the deck's background (its default, else the picture most
- * slides show) replaced on every slide using it, with a picture of any aspect (`replaceBackgroundOf`).
+ * slides show) replaced on every slide using it, with a picture of any aspect (`replaceBackgroundOf`). Only where
+ * a slide has a background of its own; elsewhere the default background above it is every slide's.
  */
 export function ReplaceOnAllSlides({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
   const [picking, setPicking] = useState(false);
   const old = deckBackground(p);
   const info = useMediaInfo(old);
   const count = slidesUsingBackground(p, old).length;
+  if (!hasOwnBackgrounds(p)) return null;
   return (
     <>
       <ReplaceOnAllSlidesView

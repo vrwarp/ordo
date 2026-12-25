@@ -1,4 +1,5 @@
 import { ActionId, type StreamDeckKey, type StreamDeckPage } from '@ordo/domain';
+import { COUNTS_FROM_ZERO, NUMBERED_ACTIONS } from './types.ts';
 
 /** What the Stream Deck shows; derived from live state by the operator app. */
 export type DeckView = {
@@ -43,9 +44,88 @@ export function resolvePageTarget(pages: StreamDeckPage[], current: number, targ
   return i >= 0 ? i : current;
 }
 
+/**
+ * Rename a page, and with it every key that leads to it: a page key holds its page's name. The caller has checked the
+ * name (`deckPageNameProblem`).
+ */
+export function renameDeckPage(pages: StreamDeckPage[], index: number, name: string): StreamDeckPage[] {
+  const old = pages[index]?.name.toLowerCase();
+  // Of two pages with one name the keys lead to the first (`resolvePageTarget`).
+  const led = pages.findIndex((p) => p.name.toLowerCase() === old) === index;
+  return pages.map((p, i) => ({
+    name: i === index ? name : p.name,
+    keys: Object.fromEntries(
+      Object.entries(p.keys).map(([slot, k]) => [
+        slot,
+        led && pageTarget(k)?.toLowerCase() === old ? { ...k, label: `${PAGE_KEY_PREFIX}${name}` } : k,
+      ]),
+    ),
+  }));
+}
+
+/** Why a page cannot have this name (page keys find their page by it), or undefined. */
+export function deckPageNameProblem(
+  pages: StreamDeckPage[],
+  index: number,
+  name: string,
+): string | undefined {
+  const n = name.trim().toLowerCase();
+  if (!n) return 'A page needs a name.';
+  if (n === 'next' || n === 'prev') return `A page cannot be called “${name.trim()}”.`;
+  if (pages.some((p, i) => i !== index && p.name.trim().toLowerCase() === n))
+    return `There is already a page “${name.trim()}”.`;
+  return undefined;
+}
+
+/** What a key says when it has no label of its own; the key map calls the actions the same (ACTION_LABELS). */
+const KEY_LABELS: Record<ActionId, string> = {
+  go: 'GO',
+  next: 'Next',
+  prev: 'Previous',
+  firstSlide: 'First slide',
+  lastSlide: 'Last slide',
+  nextItem: 'Next item',
+  prevItem: 'Previous item',
+  skipNextItem: 'Skip next item',
+  goToSection: 'Section',
+  goToSlide: 'Slide',
+  goToItem: 'Item',
+  goToSlideItem: 'Slide',
+  clearSlide: 'Blank slide',
+  toggleBlankText: 'Hold blank',
+  clearAll: 'Clear all',
+  clearLowerThird: 'Clear banner',
+  clearProps: 'Clear props',
+  clearMedia: 'Clear media',
+  clearBackground: 'Clear background',
+  logo: 'Logo',
+  mediaPlayPause: 'Play',
+  mediaRestart: 'Restart',
+  timerStart: 'Start timer',
+  timerStop: 'Stop timer',
+  timerReset: 'Reset timer',
+  messagePreset: 'Message',
+  messageDismiss: 'Dismiss message',
+  audioMute: 'Mute',
+  audioMasterUp: 'Volume up',
+  audioMasterDown: 'Volume down',
+  audioFadeOut: 'Stop audio',
+  launchOutputs: 'Launch screens',
+  relaunchOutputs: 'Relaunch screens',
+  midiPreset: 'Lighting',
+};
+
+function keyLabel({ id, arg }: { id: ActionId; arg?: number | string }): string {
+  const label = KEY_LABELS[id];
+  if (!NUMBERED_ACTIONS.has(id) || arg === undefined) return label;
+  return `${label} ${Number(arg) + (COUNTS_FROM_ZERO.has(id) ? 1 : 0)}`;
+}
+
 type K = StreamDeckKey;
-const a = (id: ActionId, label: string, arg?: number | string): K =>
-  arg === undefined ? { action: { id }, label } : { action: { id, arg }, label };
+const a = (id: ActionId, arg?: number): K => {
+  const action = arg === undefined ? { id } : { id, arg };
+  return { action, label: keyLabel(action) };
+};
 const section = (i: number): K => ({ dynamic: 'section', dynamicIndex: i });
 const nextItem = (i: number): K => ({ dynamic: 'nextItem', dynamicIndex: i });
 const more: K = { label: `${PAGE_KEY_PREFIX}next` };
@@ -58,28 +138,28 @@ function page(name: string, keys: (K | undefined)[]): StreamDeckPage {
   return { name, keys: rec };
 }
 
-const PREV = a('prev', 'Prev');
-const GO = a('go', 'GO');
-const NEXT = a('next', 'Next');
-const CLEAR_SLIDE = a('clearSlide', 'Clear slide');
-const CLEAR_ALL = a('clearAll', 'Clear all');
-const CLEAR_L3 = a('clearLowerThird', 'Clear L3');
-const CLEAR_PROPS = a('clearProps', 'Clear props');
-const CLEAR_MEDIA = a('clearMedia', 'Clear media');
-const LOGO = a('logo', 'Logo');
-const PLAY = a('mediaPlayPause', 'Play');
-const RESTART = a('mediaRestart', 'Restart');
-const MUTE = a('audioMute', 'Mute');
-const UP = a('audioMasterUp', 'Vol +');
-const DOWN = a('audioMasterDown', 'Vol −');
-const FADE = a('audioFadeOut', 'Fade out');
-const msg = (i: number) => a('messagePreset', `Msg ${i + 1}`, i);
-const DISMISS = a('messageDismiss', 'Dismiss msg');
-const T_START = a('timerStart', 'Timer start');
-const T_STOP = a('timerStop', 'Timer stop');
-const T_RESET = a('timerReset', 'Timer reset');
-const PREV_ITEM = a('prevItem', 'Prev item');
-const NEXT_ITEM = a('nextItem', 'Next item');
+const PREV = a('prev');
+const GO = a('go');
+const NEXT = a('next');
+const BLANK_SLIDE = a('clearSlide');
+const CLEAR_ALL = a('clearAll');
+const CLEAR_BANNER = a('clearLowerThird');
+const CLEAR_PROPS = a('clearProps');
+const CLEAR_MEDIA = a('clearMedia');
+const LOGO = a('logo');
+const PLAY = a('mediaPlayPause');
+const RESTART = a('mediaRestart');
+const MUTE = a('audioMute');
+const UP = a('audioMasterUp');
+const DOWN = a('audioMasterDown');
+const STOP_AUDIO = a('audioFadeOut');
+const msg = (i: number) => a('messagePreset', i);
+const DISMISS = a('messageDismiss');
+const T_START = a('timerStart');
+const T_STOP = a('timerStop');
+const T_RESET = a('timerReset');
+const PREV_ITEM = a('prevItem');
+const NEXT_ITEM = a('nextItem');
 
 /** Fill `keys` slots from a priority list, keeping the last slot for the page key. */
 function fit(list: (K | undefined)[], keys: number): (K | undefined)[] {
@@ -95,16 +175,16 @@ export function defaultDeckPages(keys: number): StreamDeckPage[] {
   if (keys <= 0) return [];
   if (keys === 6) {
     return [
-      page('Live', [PREV, GO, NEXT, CLEAR_SLIDE, CLEAR_ALL, more]),
+      page('Live', [PREV, GO, NEXT, BLANK_SLIDE, CLEAR_ALL, more]),
       page('Stage', [msg(0), msg(1), DISMISS, T_START, T_STOP, more]),
-      page('Audio', [MUTE, DOWN, UP, FADE, PLAY, more]),
+      page('Audio', [MUTE, DOWN, UP, STOP_AUDIO, PLAY, more]),
     ];
   }
   if (keys === 8) {
     return [
-      page('Live', [PREV, GO, NEXT, LOGO, CLEAR_SLIDE, CLEAR_L3, CLEAR_ALL, more]),
+      page('Live', [PREV, GO, NEXT, LOGO, BLANK_SLIDE, CLEAR_BANNER, CLEAR_ALL, more]),
       page('Stage', [msg(0), msg(1), msg(2), DISMISS, T_START, T_STOP, T_RESET, more]),
-      page('Audio', [MUTE, DOWN, UP, FADE, PLAY, RESTART, CLEAR_MEDIA, more]),
+      page('Audio', [MUTE, DOWN, UP, STOP_AUDIO, PLAY, RESTART, CLEAR_MEDIA, more]),
     ];
   }
   if (keys === 15) {
@@ -113,13 +193,13 @@ export function defaultDeckPages(keys: number): StreamDeckPage[] {
         PREV,
         GO,
         NEXT,
-        CLEAR_SLIDE,
+        BLANK_SLIDE,
         CLEAR_ALL,
         section(0),
         section(1),
         section(2),
         section(3),
-        CLEAR_L3,
+        CLEAR_BANNER,
         nextItem(0),
         nextItem(1),
         nextItem(2),
@@ -147,7 +227,7 @@ export function defaultDeckPages(keys: number): StreamDeckPage[] {
         MUTE,
         DOWN,
         UP,
-        FADE,
+        STOP_AUDIO,
         undefined,
         PLAY,
         RESTART,
@@ -167,8 +247,8 @@ export function defaultDeckPages(keys: number): StreamDeckPage[] {
       PREV,
       GO,
       NEXT,
-      CLEAR_SLIDE,
-      CLEAR_L3,
+      BLANK_SLIDE,
+      CLEAR_BANNER,
       CLEAR_PROPS,
       CLEAR_MEDIA,
       CLEAR_ALL,
@@ -184,7 +264,7 @@ export function defaultDeckPages(keys: number): StreamDeckPage[] {
       PLAY,
       RESTART,
       MUTE,
-      FADE,
+      STOP_AUDIO,
       msg(0),
       msg(1),
       DISMISS,
@@ -201,17 +281,17 @@ export function defaultDeckPages(keys: number): StreamDeckPage[] {
       PREV_ITEM,
       NEXT_ITEM,
     ];
-    const audio: (K | undefined)[] = [MUTE, DOWN, UP, FADE, undefined, PLAY, RESTART, CLEAR_MEDIA];
+    const audio: (K | undefined)[] = [MUTE, DOWN, UP, STOP_AUDIO, undefined, PLAY, RESTART, CLEAR_MEDIA];
     return [page('Live', live), page('Stage', fit(stage, 32)), page('Audio', fit(audio, 32))];
   }
   // Other sizes (Pedal, Studio, Neo variants...): priority order.
   return [
     page(
       'Live',
-      fit([GO, NEXT, PREV, CLEAR_SLIDE, CLEAR_ALL, LOGO, CLEAR_L3, PLAY, section(0), section(1)], keys),
+      fit([GO, NEXT, PREV, BLANK_SLIDE, CLEAR_ALL, LOGO, CLEAR_BANNER, PLAY, section(0), section(1)], keys),
     ),
     page('Stage', fit([msg(0), msg(1), msg(2), DISMISS, T_START, T_STOP, T_RESET], keys)),
-    page('Audio', fit([MUTE, DOWN, UP, FADE, PLAY, RESTART], keys)),
+    page('Audio', fit([MUTE, DOWN, UP, STOP_AUDIO, PLAY, RESTART], keys)),
   ];
 }
 
@@ -328,7 +408,7 @@ export function keyFace(
     return key.label ? { label: key.label, bg: key.color ?? COLORS.page, fg: '#ffffff', dim } : BLANK_FACE;
   }
   const bg = key.color ?? actionColor(action.id);
-  let label = key.label ?? action.id;
+  let label = key.label ?? keyLabel(action);
   let sub: string | undefined;
   let face: KeyFace = { label, bg, fg: '#ffffff', dim };
   switch (action.id) {
@@ -336,17 +416,20 @@ export function keyFace(
       if (!view.connected) sub = 'offline';
       else if (view.liveLabel) sub = view.liveLabel;
       break;
-    case 'clearSlide':
+    case 'clearSlide': {
+      // The built-in label ('Clear slide' in pages stored by older versions) follows the state; the user's own does not.
+      const ownLabel = key.label && !/^(blank|clear) slide$/i.test(key.label) ? key.label : undefined;
       if (view.blankText) {
-        label = key.label === 'Clear slide' || !key.label ? 'Show slide' : key.label;
+        label = ownLabel ?? 'Show slide';
         sub = 'held';
         face = { ...face, ring: '#fbbf24' };
       } else if (view.slideBlanked) {
-        label = key.label === 'Clear slide' || !key.label ? 'Hold blank' : key.label;
+        label = ownLabel ?? 'Hold blank';
         sub = 'blank';
         face = { ...face, ring: '#fbbf24' };
       }
       break;
+    }
     case 'toggleBlankText':
       if (view.blankText) face = { ...face, bg: COLORS.on, fg: '#000000', ring: '#ffffff' };
       sub = view.blankText ? 'on' : undefined;

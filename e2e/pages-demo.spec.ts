@@ -70,20 +70,20 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
   await expect(page.getByText('Amazing Grace', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Welcome loop', { exact: true }).first()).toBeVisible();
 
-  // Open an editor in the demo and verify Revision history loads visual snapshots without error.
+  // Open an editor in the demo and verify that the version history shows slides without error.
   await page.evaluate(async () => {
     const res = await fetch('/api/v1/presentations');
     const list = (await res.json()) as { id: string; title: string }[];
     const grace = list.find((p) => p.title === 'Amazing Grace') ?? list[0]!;
     location.hash = `#/edit/${encodeURIComponent(grace.id)}`;
   });
-  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'Version history' }).click();
   const revDialog = page.getByRole('dialog');
-  await expect(revDialog.getByRole('heading', { name: 'Revision history' })).toBeVisible();
-  await expect(revDialog.getByText('Revision #2')).toBeVisible();
+  await expect(revDialog.getByRole('heading', { name: 'Version history' })).toBeVisible();
+  await expect(revDialog.getByText('Version 2', { exact: true })).toBeVisible();
   await expect(revDialog.locator('.rev-preview-thumb').first()).toBeVisible();
-  await revDialog.getByRole('cell', { name: '#1' }).click();
-  await expect(revDialog.getByText('Revision #1')).toBeVisible();
+  await revDialog.getByRole('button', { name: 'Version 1', exact: true }).click();
+  await expect(revDialog.getByText('Version 1', { exact: true })).toBeVisible();
   await revDialog.getByRole('button', { name: 'Close' }).click();
   await expect(revDialog).toBeHidden();
 
@@ -95,7 +95,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
     .locator('input[type=file][accept*=".zip"]')
     .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
   await expect(page.getByText('RestBildExportFromPP.probundle').first()).toBeVisible();
-  await expect(page.getByText(/^done$/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Done$/).first()).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => {
     location.hash = '#/library';
   });
@@ -121,7 +121,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
   // The name shows as the upload starts (0 %): read it back only once it is stored, or the reload below aborts
   // it (under load the upload outlasts the moment the name appears; review 1b's trace: reloaded at 0 %).
   await expect(
-    page.locator('.row.small', { hasText: 'Visitor wave.svg' }).getByText('uploaded', { exact: true }),
+    page.locator('.row.small', { hasText: 'Visitor wave.svg' }).getByText('Uploaded', { exact: true }),
   ).toBeVisible({ timeout: 20_000 });
   // Read back from the demo hub (the search index follows the stored library).
   await page.reload();
@@ -167,7 +167,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
   await expect(page.locator('[data-hub-status]').first()).toContainText('Demo · Live', {
     timeout: 20_000,
   });
-  await page.getByRole('button', { name: 'Launch outputs' }).click();
+  await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
   const outs = () => context.pages().filter((p) => !p.isClosed() && p.url().includes('/ordo/output/'));
   await expect.poll(() => outs().length, { timeout: 30_000 }).toBe(1);
   const out = outs()[0]!;
@@ -298,7 +298,7 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
   await page.getByText('Sample service').first().click();
   await page.getByText('Amazing Grace', { exact: true }).first().click();
   await page
-    .locator('button', { hasText: /^Choose$/ })
+    .locator('button', { hasText: /^(Choose|Replace)…$/ })
     .first()
     .click();
   const picker = page.getByRole('dialog').first();
@@ -317,15 +317,30 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
   });
   expect(stored).toEqual(['First Light']);
 
-  // On air: the demo has no stream from the screens, so Program draws the live slide itself, over the playlist's
-  // choice (it showed the song's own background). The lowest quarter has no words; the timer's ring is at its right.
+  // On air: the demo has no stream from the screens, so Program draws the live slide of an open screen itself, over the
+  // playlist's choice (it showed the song's own background). The lowest quarter has no words; the timer's ring is at
+  // its right.
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect(page.locator('[data-hub-status]').first()).toContainText('Demo · Live', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
+  await expect
+    .poll(
+      () =>
+        page
+          .context()
+          .pages()
+          .filter((p) => p.url().includes('/ordo/output/')).length,
+      {
+        timeout: 30_000,
+      },
+    )
+    .toBe(1);
+  await page.bringToFront();
   await page
     .getByText(/^Amazing grace! How sweet the sound/i)
     .first()
     .dblclick();
-  const program = page.getByAltText('Program preview').first();
+  const program = page.locator('.pv-screen img').first();
   await expect(program).toBeVisible({ timeout: 20_000 });
   const apart = () =>
     program.evaluate(async (img: HTMLImageElement) => {
@@ -372,7 +387,7 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   await page.locator('input[name="pptx-import-mode"][value="native"]').check();
   await pptx.setInputFiles(resolve('reference/golden-pptx/challenging-features/charts/chart_3d_column.pptx'));
   const card = page.locator('[data-pptx-import]').first();
-  await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 60_000 });
+  await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 60_000 });
   await expect(card.locator('[data-class="hybrid"]')).toHaveText(/1/);
   await expect(card.locator('[data-missing]')).toContainText(/chart/i);
   // The operator's import worker parsed it; the demo built version 1 from that scene.
@@ -392,9 +407,9 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
     slide.objects.filter((o: { mediaId?: string }) => stored.fallback.includes(o.mediaId ?? '')),
   ).toEqual([]);
   // Canvas-first: the stage pill, and the slide's PowerPoint panel through it says what is missing.
-  await card.getByRole('button', { name: 'Open presentation' }).click();
+  await card.getByRole('button', { name: 'Edit' }).click();
   const pill = page.locator('[data-pptx-stage-pill]');
-  await expect(pill).toContainText('Imported PowerPoint slide');
+  await expect(pill).toContainText(/Not imported from PowerPoint: .*chart/i);
   await pill.getByRole('button', { name: /PowerPoint options/ }).click();
   await expect(page.locator('[data-pptx-card] [data-missing]')).toContainText(/chart/i);
 
@@ -406,10 +421,10 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   await pptx.setInputFiles(
     resolve('reference/golden-pptx/challenging-features/tables/table_styles_and_cells.pptx'),
   );
-  const pictures = page.locator('.card', { hasText: 'table_styles_and_cells.pptx' }).first();
-  await expect(pictures.getByText(/^done$/)).toBeVisible({ timeout: 60_000 });
-  await pictures.getByRole('button', { name: 'Open presentation' }).click();
-  await expect(page.locator('[data-pptx-stage-pill]')).toContainText('Imported page 1');
+  const pictures = page.locator('[data-import-job]', { hasText: 'table_styles_and_cells.pptx' }).first();
+  await expect(pictures.getByText(/^Done$/)).toBeVisible({ timeout: 60_000 });
+  await pictures.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.locator('[data-pptx-stage-pill]')).toContainText('Imported as a picture (page 1)');
   expect(errors).toEqual([]);
 });
 

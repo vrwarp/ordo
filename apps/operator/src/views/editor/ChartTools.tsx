@@ -1,5 +1,7 @@
 import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
 import { type ClipboardEvent, memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDialog } from '../../components/Confirm.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { change, openChartGrid } from './editorStore.ts';
 import { useEditorOptions } from './editorTools.ts';
 import { createGridBatch } from './gridBatch.ts';
@@ -25,6 +27,7 @@ import {
   numberOf,
   parsePaste,
   pasteGrid,
+  progressDrops,
   withElements,
   withGrid,
   withKind,
@@ -45,12 +48,6 @@ import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
  * spreadsheet, add or remove rows and series, within `CHART_GRID`). Every write is one step of the editor's history,
  * read against the live lock at the moment it runs (`lockedWrite`), merged per cell while typing.
  */
-
-// Which chart's data grid is open is editor session state (editorStore `chartGrid`, review finding ux-5): closed on
-// a slide change, when its chart leaves the slide, when the editor is left; never reopened by a redo or a return.
-// Its host is in the editor chunk (chartGrid.tsx); this module loads on first use (deepen 2, BND).
-export { ChartDataHost } from './chartGrid.tsx';
-export { chartGridOpen, closeChartGrid, openChartGrid } from './editorStore.ts';
 
 const DEFAULT_COLOURS: ChartColours = {
   fill: { r: 40, g: 90, b: 200, a: 1 },
@@ -187,7 +184,6 @@ export function ChartGallery({ theme, colours, onInsert, tools }: GalleryProps) 
   };
   return (
     <div className="ins-gallery" data-gallery="chart">
-      <div className="ins-gallery-title">Charts</div>
       <div
         className="ins-shape-grid chart-kinds"
         role="grid"
@@ -248,23 +244,34 @@ export function ChartSection(c: ObjectSectionContext) {
   const kind = chartKindOf(d);
   const el = chartElements(d);
   const set = (fn: (d: ChartData) => ChartData, key?: string) => c.set(withChart(fn), key);
+  const pickKind = async (k: ChartKind) => {
+    if (k === kind) return;
+    if (
+      k === 'progress' &&
+      progressDrops(d) &&
+      !(await confirmDialog(
+        'Change to Progress',
+        'A progress chart shows two numbers: the first two of the first row. The other data of this chart goes.',
+        'Change to Progress',
+      ))
+    )
+      return;
+    set((x) => withKind(x, k, coloursOf(x)));
+  };
   return (
     <fieldset
       className="chart-section"
       disabled={c.readOnly}
       style={{ border: 0, margin: 0, padding: '8px 0 12px' }}
     >
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <strong className="small">Chart</strong>
-        <button
-          type="button"
-          className="small primary"
-          data-chart-action="data"
-          onClick={() => openChartGrid(id)}
-        >
-          Edit data
-        </button>
-      </div>
+      <button
+        type="button"
+        className="small primary"
+        data-chart-action="data"
+        onClick={() => openChartGrid(id)}
+      >
+        Edit data
+      </button>
       <div className="chart-type-row" role="group" aria-label="Chart type">
         {CHART_KINDS.map((k) => (
           <button
@@ -274,7 +281,7 @@ export function ChartSection(c: ObjectSectionContext) {
             aria-pressed={kind === k}
             data-chart-type={k}
             title={CHART_KIND_LABELS[k]}
-            onClick={() => set((x) => withKind(x, k, coloursOf(x)))}
+            onClick={() => void pickKind(k)}
           >
             <KindIcon kind={k} />
             <span>{CHART_KIND_LABELS[k]}</span>
@@ -412,7 +419,7 @@ const GridInput = memo(function GridInput(props: {
 
 /**
  * The data grid of chart `o`: first column the categories, header row the series. Type or paste (a spreadsheet's copy:
- * tab- or comma-separated) at any cell; + Row, + Series and the × buttons add and remove, within `CHART_GRID`.
+ * tab- or comma-separated) at any cell; "Add row", "Add series" and the remove buttons grow and shrink it, within `CHART_GRID`.
  */
 export function ChartDataGrid({
   slideId,
@@ -533,7 +540,7 @@ export function ChartDataGrid({
           disabled={readOnly || grid.categories.length >= CHART_GRID.categories}
           onClick={() => setGrid(addCategory(grid))}
         >
-          + Row
+          <Icon name="plus" size={12} /> Add row
         </button>
         <button
           type="button"
@@ -541,7 +548,7 @@ export function ChartDataGrid({
           disabled={readOnly || grid.series.length >= CHART_GRID.series}
           onClick={() => setGrid(addSeries(grid))}
         >
-          + Series
+          <Icon name="plus" size={12} /> Add series
         </button>
         <button type="button" className="small primary" onClick={onClose}>
           Done
@@ -564,7 +571,7 @@ export function ChartDataGrid({
                       disabled={readOnly || grid.series.length <= 1}
                       onClick={() => write((x) => withoutSeries(x, j))}
                     >
-                      ×
+                      <Icon name="close" size={12} />
                     </button>
                   </div>
                 </th>
@@ -584,7 +591,7 @@ export function ChartDataGrid({
                       disabled={readOnly || grid.categories.length <= 1}
                       onClick={() => write((x) => withoutCategory(x, i))}
                     >
-                      ×
+                      <Icon name="close" size={12} />
                     </button>
                     {input(i + 1, 0, cat, `Row ${i + 1} label`, false)}
                   </div>

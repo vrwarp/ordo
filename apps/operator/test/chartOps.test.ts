@@ -19,6 +19,7 @@ import {
   numberOf,
   parsePaste,
   pasteGrid,
+  progressDrops,
   removeCategory,
   removeSeries,
   withoutCategory,
@@ -172,6 +173,18 @@ describe('type switch and elements', () => {
       if (kind !== 'progress') expect(gridOf(e)).toEqual(gridOf(d));
       expect(gridOf(withKind(e, 'column', colours))).toEqual(kind === 'progress' ? gridOf(e) : gridOf(d));
     }
+  });
+
+  it('says when Progress would show less than the chart holds: more than one category or two series', () => {
+    const chart = (categories: string[], names: string[]) =>
+      withGrid(newChart('column', colours, 'Inter').chart!, {
+        categories,
+        series: names.map((name) => ({ name, values: categories.map(() => 1) })),
+      });
+    expect(progressDrops(chart(['a', 'b'], ['S1']))).toBe(true);
+    expect(progressDrops(chart(['a'], ['S1', 'S2', 'S3']))).toBe(true);
+    expect(progressDrops(chart(['a'], ['S1', 'S2']))).toBe(false);
+    expect(progressDrops(newChart('progress', colours, 'Inter').chart!)).toBe(false);
   });
 
   it('turns the title, legend and data labels on and off', () => {
@@ -364,7 +377,7 @@ describe('progress is the editor-made shape only; rows keep their own point over
     expect(e.axes?.[1]).toMatchObject({ hidden: true, min: 0, max: 200_000 });
   });
 
-  it('+ Row on a progress chart makes it a bar chart with visible axes and no pinned scale', () => {
+  it('a row added to a progress chart makes it a bar chart with visible axes and no pinned scale', () => {
     const d = newChart('progress', colours, 'Inter').chart!;
     const e = withGrid(d, addCategory(gridOf(d)));
     const g = gridOf(e);
@@ -378,7 +391,7 @@ describe('progress is the editor-made shape only; rows keep their own point over
     expect(gridOf(f).series[1]!.values).toEqual([40_000, 150_000]);
   });
 
-  it('+ Series on a progress chart also gives it a bar chart’s axes', () => {
+  it('a series added to a progress chart also gives it a bar chart’s axes', () => {
     const d = newChart('progress', colours, 'Inter').chart!;
     const e = withGrid(d, addSeries(gridOf(d)));
     valid(e);

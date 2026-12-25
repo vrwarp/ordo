@@ -26,7 +26,7 @@ function PvVideo({ stream }: { stream?: MediaStream }) {
   return <video ref={ref} muted playsInline autoPlay width={320} height={180} />;
 }
 
-/** Rendered slide thumbnail when WebRTC stream is absent (e.g. browser demo mode or local fallback). */
+/** The slide on the screens drawn here, for a window that is connected and sends no picture (a service without the hub). */
 function PvLiveThumb({
   look,
   presentation,
@@ -64,7 +64,7 @@ function PvLiveThumb({
   return (
     <img
       src={url}
-      alt="Program preview"
+      alt=""
       style={{
         width: '100%',
         height: '100%',
@@ -77,6 +77,9 @@ function PvLiveThumb({
   );
 }
 
+/** Below this a window draws too slowly for smooth motion, also on a 50 Hz display. */
+const LOW_FPS = 45;
+
 function masterMeters(health: Record<string, OutputHealthEntry>, outputs: readonly Output[]): number[] {
   const masterId = outputs.find((o) => o.audioMaster)?.id;
   const h = (masterId && health[masterId]) || Object.values(health).find((x) => x.meters?.length);
@@ -84,9 +87,8 @@ function masterMeters(health: Record<string, OutputHealthEntry>, outputs: readon
 }
 
 /**
- * Compact docked Program monitor: 1 primary 16:9 screen + live vertical VU meters on top,
- * and remaining enabled outputs in a 2-up horizontal grid below (design/30 §5.1).
- * Clicking any secondary monitor swaps it into the primary slot.
+ * What the screens show (design/30 §5.1): one large monitor with the sound level beside it, and the other
+ * screens two by two below. A click on a small one makes it the large one.
  */
 export function ProgramView() {
   const outputs = useLibrary((s) => s.data.settings.outputs);
@@ -103,87 +105,88 @@ export function ProgramView() {
   const secondary = primary ? list.filter((o) => o.id !== primary.id) : [];
   const meters = masterMeters(health, outputs);
 
-  const liveCue = state.live !== undefined ? state.cues[state.live] : undefined;
-  const presentation =
-    liveCue?.presentationId && state.resolved?.presentations
-      ? state.resolved.presentations[liveCue.presentationId]
-      : undefined;
-  const slide =
-    presentation && liveCue?.slideId
-      ? presentation.sections.flatMap((s) => s.slides).find((s) => s.id === liveCue.slideId)
-      : undefined;
-
+  /** The presentation and the slide of a cue. */
+  const slideOf = (cueIndex: number | undefined) => {
+    const cue = cueIndex === undefined ? undefined : state.cues[cueIndex];
+    const presentation = cue?.presentationId ? state.resolved?.presentations[cue.presentationId] : undefined;
+    const slide = presentation?.sections.flatMap((x) => x.slides).find((x) => x.id === cue?.slideId);
+    return presentation && slide ? { presentation, slide } : undefined;
+  };
+  const shown = !state.black && state.layers.slide.content ? slideOf(state.live) : undefined;
+  // What Next shows (state.armed), which passes over skipped slides and items.
+  const next = shown && slideOf(state.armed);
   const onAir = onAirBackground(state);
-
-  const nextCue = state.live !== undefined ? state.cues[state.live + 1] : undefined;
-  const nextPresentation =
-    nextCue?.presentationId && state.resolved?.presentations
-      ? state.resolved.presentations[nextCue.presentationId]
-      : undefined;
-  const nextSlide =
-    nextPresentation && nextCue?.slideId
-      ? nextPresentation.sections.flatMap((s) => s.slides).find((s) => s.id === nextCue.slideId)
-      : undefined;
 
   const renderMonitor = (o: Output, isPrimary: boolean) => {
     const h = health[o.id];
     const p = program[o.id];
     const look =
       state.resolved?.looks?.find((l) => l.id === o.lookId) ?? looks.find((l) => l.id === o.lookId);
+    const Box = isPrimary ? 'div' : 'button';
     return (
-      <div
+      <Box
         key={o.id}
+        {...(isPrimary ? {} : { type: 'button' as const, onClick: () => setPinnedId(o.id) })}
         className={`pv${isPrimary ? ' is-primary' : ''}`}
-        title={isPrimary ? dotTitle(h, o.name) : `${dotTitle(h, o.name)} — Click to promote to primary`}
-        onClick={() => {
-          if (!isPrimary) setPinnedId(o.id);
-        }}
-        onContextMenu={(e) => {
+        title={isPrimary ? dotTitle(h, o.name) : `${dotTitle(h, o.name)}\nClick to show it large`}
+        onContextMenu={(e: React.MouseEvent) =>
           openContextMenu(
             e,
             [
               { kind: 'label', label: `${o.name}${look ? ` · ${look.name}` : ''}` },
-              ...(!isPrimary
-                ? [{ label: 'Promote to primary monitor', onSelect: () => setPinnedId(o.id) }]
-                : []),
-              { label: 'Open diagnostics…', onSelect: () => setUi({ showDiagnostics: true }) },
+              ...(!isPrimary ? [{ label: 'Show large', onSelect: () => setPinnedId(o.id) }] : []),
+              { label: 'Diagnostics…', onSelect: () => setUi({ showDiagnostics: true }) },
               { kind: 'separator' },
-              { label: 'Configure outputs…', onSelect: () => navigate('#/settings/outputs') },
-              { label: 'Configure looks…', onSelect: () => navigate('#/settings/looks') },
+              { label: 'Screen settings…', onSelect: () => navigate('#/settings/outputs') },
+              { label: 'Look settings…', onSelect: () => navigate('#/settings/looks') },
             ],
-            { ariaLabel: `${o.name} preview actions` },
-          );
-        }}
+            { ariaLabel: `${o.name} actions` },
+          )
+        }
       >
-        <PvVideo stream={p?.stream} />
-        {!p?.stream &&
-          (presentation && slide ? (
-            <PvLiveThumb
-              look={look}
-              presentation={presentation}
-              slide={slide}
-              next={nextSlide}
-              media={media}
-              bgMediaId={onAir.mediaId}
-              bgOverride={onAir.override}
-            />
-          ) : (
-            <div className="pv-standby">
-              <Icon name={h?.connected ? 'monitor' : 'monitorOff'} size={isPrimary ? 18 : 14} />
-              <span>{h?.connected ? (state.live === undefined ? 'Standby' : 'Holding') : 'Offline'}</span>
-            </div>
-          ))}
+        <div className="pv-screen">
+          <PvVideo stream={p?.stream} />
+          {!p?.stream &&
+            (h?.connected && shown ? (
+              <PvLiveThumb
+                look={look}
+                {...shown}
+                next={next?.slide}
+                media={media}
+                bgMediaId={onAir.mediaId}
+                bgOverride={onAir.override}
+              />
+            ) : (
+              <div className="pv-standby">
+                <Icon name={h?.connected ? 'monitor' : 'monitorOff'} size={isPrimary ? 18 : 14} />
+                <span>
+                  {!h?.connected
+                    ? 'Offline'
+                    : state.black
+                      ? 'Black'
+                      : state.live === undefined
+                        ? 'Standby'
+                        : 'No slide'}
+                </span>
+              </div>
+            ))}
+        </div>
         <div className="ov">
           <span className={`dot sm ${outputDot(h)}`} />
           <b className="ellipsis">{o.name}</b>
           <span className="spacer" />
-          {isPrimary && h && (
+          {isPrimary && h?.connected && (
             <span className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {h.fps !== undefined ? `${h.fps.toFixed(0)}fps · ` : ''}miss {h.missed}
+              {[
+                h.fps !== undefined && h.fps < LOW_FPS ? `${h.fps.toFixed(0)} fps` : '',
+                h.missed > 0 ? `${h.missed} missed` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
           )}
         </div>
-      </div>
+      </Box>
     );
   };
 
@@ -191,33 +194,26 @@ export function ProgramView() {
     <div className="program program-dock">
       <div className="prop-section-title" style={{ margin: 0 }}>
         <span>Program</span>
-        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-          {primary && (
-            <span className="muted" style={{ fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>
-              {primary.name}
-            </span>
-          )}
-          <button
-            type="button"
-            className="ghost icon-btn"
-            style={{ width: 22, height: 22, minHeight: 22 }}
-            onClick={() => setUi({ showDiagnostics: true })}
-            title="Diagnostics"
-            aria-label="Diagnostics"
-          >
-            <Icon name="activity" size={13} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="ghost icon-btn"
+          style={{ width: 22, height: 22, minHeight: 22 }}
+          onClick={() => setUi({ showDiagnostics: true })}
+          title="Diagnostics"
+          aria-label="Diagnostics"
+        >
+          <Icon name="activity" size={13} />
+        </button>
       </div>
       {fallback && !demoWithoutHub() && (
         <span className="muted" style={{ fontSize: 10.5 }}>
-          Program view paused while hub is unreachable.
+          Live pictures come back with the hub; this is what should be showing.
         </span>
       )}
       {primary ? (
         <div className="program-primary-row">
           {renderMonitor(primary, true)}
-          <div className="program-vu-rail" title="Master audio VU meters">
+          <div className="program-vu-rail" title="Sound level">
             {meters.map((v, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: stereo meter channels
               <div key={i} className="meter">
@@ -227,7 +223,10 @@ export function ProgramView() {
           </div>
         </div>
       ) : (
-        <span className="muted small">No outputs configured.</span>
+        <span className="muted small">
+          {outputs.length ? 'Every screen is turned off.' : 'No screens yet.'}{' '}
+          <a href="#/settings/outputs">Screen settings…</a>
+        </span>
       )}
       {secondary.length > 0 && (
         <div className="program-secondary-grid">{secondary.map((o) => renderMonitor(o, false))}</div>

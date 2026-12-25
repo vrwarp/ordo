@@ -1,22 +1,24 @@
 import { api } from '@ordo/client';
 import { useState } from 'react';
-import { Check } from '../../components/fields.tsx';
+import { Check, SegmentedControl } from '../../components/fields.tsx';
 import { useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 
 /** What the Phones switch says it does (design/28 §9, owner question 5: off by default). */
 export const PHONES_HELP =
-  'When this is on, videos and other slow jobs uploaded during a service wait until it ends, and the hub accepts changes only from ordo pages that are up to date: reload any ordo tab left open. Phones can sign in either way: they look at everything and make small changes, and never run a service.';
+  'When this is on, videos and other slow jobs uploaded during a service wait until it ends, and the hub accepts changes only from ordo pages that are up to date: reload any ordo tab left open. Phones can sign in either way: they can look at everything, but not change anything or run a service.';
 
 /**
  * What changing a PIN does (design/28 §3.2, §4): the operate PIN signs out the sessions and phones that signed in
  * with it; the edit PIN signs out the sessions that signed in with it and every phone.
  */
-export function pinChangedText(which: 'operatePin' | 'editPin'): string {
-  return which === 'operatePin'
-    ? 'Operate PIN changed. Sessions that signed in with it, phones included, are signed out.'
-    : 'Edit PIN changed. Sessions that signed in with it and every phone are signed out.';
-}
+const SIGNED_OUT = {
+  operatePin: 'Sessions that signed in with it, phones included, are signed out.',
+  editPin: 'Sessions that signed in with it and every phone are signed out.',
+} as const;
+type Which = keyof typeof SIGNED_OUT;
+export const pinChangedText = (which: Which): string =>
+  `${which === 'operatePin' ? 'Operate' : 'Edit'} PIN changed. ${SIGNED_OUT[which]}`;
 
 /** The switch as drawn: the hub's value, or the one being saved. */
 export function PhonesSwitch(props: { enabled: boolean; saving?: boolean; onChange: (v: boolean) => void }) {
@@ -61,7 +63,7 @@ export function PhonesSection() {
 }
 
 export function PinsPage() {
-  const [which, setWhich] = useState<'operatePin' | 'editPin'>('operatePin');
+  const [which, setWhich] = useState<Which>('operatePin');
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [busy, setBusy] = useState(false);
@@ -86,21 +88,23 @@ export function PinsPage() {
   return (
     <div className="col" style={{ gap: 12, maxWidth: 420 }}>
       <h2>PINs</h2>
-      <div className="row">
-        <button
-          type="button"
-          className={which === 'operatePin' ? 'on' : ''}
-          onClick={() => setWhich('operatePin')}
-        >
-          Operate PIN
-        </button>
-        <button type="button" className={which === 'editPin' ? 'on' : ''} onClick={() => setWhich('editPin')}>
-          Edit PIN
-        </button>
-      </div>
+      <SegmentedControl
+        ariaLabel="Which PIN"
+        value={which}
+        options={[
+          { value: 'operatePin', label: 'Operate PIN' },
+          { value: 'editPin', label: 'Edit PIN' },
+        ]}
+        onChange={(next) => {
+          setWhich(next);
+          setA('');
+          setB('');
+        }}
+      />
       <input
         type="password"
         inputMode="numeric"
+        aria-label="New PIN"
         placeholder="New PIN"
         value={a}
         onChange={(e) => setA(e.target.value.replace(/\D/g, ''))}
@@ -108,13 +112,16 @@ export function PinsPage() {
       <input
         type="password"
         inputMode="numeric"
+        aria-label="Repeat new PIN"
         placeholder="Repeat new PIN"
         value={b}
         onChange={(e) => setB(e.target.value.replace(/\D/g, ''))}
       />
-      {a && problem && <span className="muted small">{problem}</span>}
+      <span className="muted small" role="status">
+        {a && problem ? problem : `When it changes: ${SIGNED_OUT[which].toLowerCase()}`}
+      </span>
       <button type="button" className="primary" disabled={!!problem || busy} onClick={() => void submit()}>
-        Change PIN
+        Change {which === 'operatePin' ? 'operate' : 'edit'} PIN
       </button>
       <PhonesSection />
     </div>

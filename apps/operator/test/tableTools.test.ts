@@ -39,7 +39,7 @@ import { BUILTIN_SECTIONS, ObjectPanel } from '../src/views/editor/ObjectPanel.t
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { TOOLS_018_OFF } from '../src/views/editor/editorTools018.ts';
 import { OBJECT_SECTIONS, objectSectionsFor } from '../src/views/editor/objectSections.ts';
-import { nextAlign } from '../src/views/editor/TextControls.tsx';
+import { withAlign } from '../src/views/editor/textFormat.ts';
 
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const red = { r: 200, g: 30, b: 30, a: 1 };
@@ -102,11 +102,7 @@ const html = (el: ReactElement) => renderToStaticMarkup(el);
 const OFF_018 = toolsOf(TOOLS_018_OFF);
 const withOff = (el: ReactElement) => createElement(EditorToolsContext.Provider, { value: OFF_018 }, el);
 const bar = () =>
-  html(
-    withOff(
-      createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
-    ),
-  );
+  html(withOff(createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} })));
 const table = () =>
   useEditor.getState().draft!.sections[0]!.slides[0]!.objects.find((o) => o.id === 'table') as ShapeObject;
 const panel = () => html(withOff(createElement(ObjectPanel, { o: table(), readOnly: false })));
@@ -117,7 +113,7 @@ function open(kind: 'slides' | 'song' = 'slides', lyricObjectId?: string) {
 }
 
 describe('the table bar', () => {
-  it('is the table line of objectBars: Cell fill and Rows & columns, never the shape fields', () => {
+  it('is the table line of objectBars: Table, Cell fill and Borders, never the shape fields', () => {
     expect(OBJECT_BARS.map((b) => b.id)).toEqual(['table']);
     expect(objectBarFor(TABLE, false, BUILTIN_BARS)?.id).toBe('table');
     expect(objectBarFor(LYRIC, false, BUILTIN_BARS)?.id).toBe('text');
@@ -125,25 +121,24 @@ describe('the table bar', () => {
     selectObject('table');
     seed();
     const h = bar();
-    expect(h).toContain('<span class="ed-scope-pill">Table</span>');
+    expect(h).toMatch(/<button[^>]*title="Rows, columns and merging cells"[^>]*>Table</);
     expect(h).toContain('aria-label="Cell fill"');
-    expect(h).toContain('Rows &amp; columns');
+    expect(h).toContain('aria-label="Borders"');
     expect(h).not.toContain('aria-label="Shape geometry"');
     expect(h).not.toContain('aria-label="Shape fill"');
     expect(h).toContain('aria-label="Delete object"');
   });
 
-  it("with a cell selected: that cell's text format, without uppercase, contrast or shrink to fit", () => {
+  it("with a cell selected: that cell's text format, without contrast or shrink to fit", () => {
     open();
     selectCell('table', 5);
     seed();
     const h = bar();
     expect(h).toContain('Row 2, column 3');
     expect(h).toContain('aria-label="Bold"');
-    expect(h).toContain('aria-label="Cycle text alignment"');
+    expect(h).toContain('aria-label="Align text"');
     expect(h).toContain('aria-label="Text color"');
-    expect(h).not.toContain('aria-label="Uppercase"');
-    expect(h).not.toContain('>Clean ▾<');
+    expect(h).not.toMatch(/>(Clean|Contrast)</);
     expect(h).not.toContain('Shrink to fit');
     expect(h).toContain('aria-label="Cell fill"');
   });
@@ -175,11 +170,11 @@ describe('the Table section of the Object panel', () => {
     selectObject('table');
     seed();
     const whole = panel();
-    expect(whole).toContain('<h4>Table</h4>');
+    expect(whole).toContain('<b class="grow">Table</b>');
     expect(whole).not.toContain('<h4>Shape</h4>');
     expect(whole).toContain('Click a cell to edit its text');
     expect(whole).toContain('aria-label="Cell fill"');
-    expect(whole).toContain('>Row below</button>');
+    expect(whole).toContain('>Insert row below</button>');
     // No cell: a delete has nothing to delete.
     expect(whole).toMatch(/disabled="">Delete row<\/button>/);
     selectCell('table', 9);
@@ -250,6 +245,13 @@ describe('fills, rows and columns', () => {
     expect(useEditor.getState().canUndo).toBe(false);
     fillCells('table', 3, red);
     fillCells('table', 3, red);
+    undo();
+    expect(table().table).toEqual(m9Table());
+  });
+
+  it('a color dragged through the paint picker is one undo step', () => {
+    open();
+    for (const r of [40, 90, 140, 200]) fillCells('table', 3, { r, g: 0, b: 0, a: 1 });
     undo();
     expect(table().table).toEqual(m9Table());
   });
@@ -362,8 +364,8 @@ describe('fills, rows and columns', () => {
     );
     useEditor.setState({ slideId: 'sl' });
     expect(cellRich(table().table!, 9)!.style).toMatchObject({ align: 'left', justify: true });
-    // What the button does with no characters selected (TextFloatingControls' align button).
-    setCellStyle({ objectId: 'table', cell: 9 }, nextAlign, 'align');
+    // What the bar's Align text does with no characters selected.
+    setCellStyle({ objectId: 'table', cell: 9 }, (s) => withAlign(s, 'center'), 'align');
     const after = cellRich(table().table!, 9)!.style;
     expect({ align: after.align, justify: after.justify ?? false }).toEqual({
       align: 'center',
@@ -373,10 +375,9 @@ describe('fills, rows and columns', () => {
     const k = table().table!.cells[9]!.style;
     expect(k === undefined ? undefined : table().table!.styles?.[k]?.align).not.toBe('justify');
     // A justified text box: the same.
-    const box = nextAlign({ ...LYRIC_STYLE, align: 'left', justify: true });
+    const box = withAlign({ ...LYRIC_STYLE, align: 'left', justify: true }, 'center');
     expect(box.align).toBe('center');
     expect('justify' in box).toBe(false);
-    expect(nextAlign(nextAlign(box)).align).toBe('left');
   });
 
   it('disables a delete without a cell or at the last row or column, an insert past TABLE_LIMITS', () => {

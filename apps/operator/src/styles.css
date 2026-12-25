@@ -83,7 +83,8 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-button.primary {
+button.primary,
+.btn.primary {
   background: var(--accent2);
   border-color: var(--accent);
 }
@@ -102,16 +103,22 @@ button.big {
   padding: 0 18px;
   font-size: 15px;
 }
-button.small {
+button.small,
+.btn.small {
   min-height: 28px;
   padding: 0 8px;
   font-size: 12px;
 }
-button.ghost {
+button.ghost,
+.btn.ghost {
   background: transparent;
   border-color: transparent;
 }
-button.on {
+a.btn {
+  text-decoration: none;
+}
+button.on,
+.btn.on {
   background: #1e3a8a;
   border-color: var(--accent);
 }
@@ -147,7 +154,8 @@ textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
-label.field {
+label.field,
+.field[role="group"] {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -205,11 +213,6 @@ label.check {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.grid4 {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
 .banner {
   padding: 10px 14px;
   border-radius: 8px;
@@ -256,6 +259,10 @@ label.check {
 .tag.red {
   background: #3b0d0d;
   color: #fca5a5;
+}
+.tag.xs {
+  font-size: 10px;
+  padding: 1px 5px;
 }
 button.tag {
   border: 0;
@@ -320,10 +327,16 @@ table.list td {
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
+table.list.tight :is(th, td) {
+  padding-inline: 4px;
+}
 table.list th {
   color: var(--fg2);
   font-weight: 500;
   font-size: 12px;
+}
+table.list tr.sel td {
+  background: rgba(59, 130, 246, 0.12);
 }
 
 /* ---- app shell ---- */
@@ -391,9 +404,11 @@ table.list th {
   color: var(--fg);
 }
 .unsaved-dot {
-  color: var(--amber);
-  font-size: 10px;
-  line-height: 1;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
   margin-left: 5px;
   flex-shrink: 0;
 }
@@ -412,8 +427,12 @@ table.list th {
   cursor: pointer;
   flex-shrink: 0;
 }
-.unsaved-nav-pill .unsaved-dot {
-  margin-left: 0;
+.nav-job {
+  display: block;
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .unsaved-nav-pill:hover,
 .unsaved-nav-pill.on {
@@ -458,9 +477,6 @@ table.list th {
   display: flex;
   flex-direction: column;
   overflow: auto;
-}
-.page-pad {
-  padding: 16px;
 }
 
 /* ---- dialogs and toasts ---- */
@@ -599,20 +615,9 @@ table.list th {
   gap: 6px;
   align-items: center;
 }
-.topbar-divider {
-  width: 1px;
-  height: 24px;
-  background: var(--line);
-  margin: 0 4px;
-}
 .topbar-danger-zone {
   display: inline-flex;
   align-items: center;
-}
-.op-main {
-  display: grid;
-  grid-template-columns: 280px 1fr 360px;
-  min-height: 0;
 }
 .pane {
   min-height: 0;
@@ -740,15 +745,6 @@ table.list th {
   color: var(--fg2);
   flex-shrink: 0;
 }
-.section-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0 6px;
-}
-.section-head button {
-  min-height: 36px;
-}
 .slide-grid {
   display: grid;
   gap: 10px;
@@ -809,6 +805,18 @@ table.list th {
   padding: 0 5px;
   border-radius: 4px;
   background: #000a;
+}
+.thumb-lights {
+  max-width: 96px;
+  gap: 3px;
+}
+.thumb-lights .dot {
+  width: 6px;
+  height: 6px;
+}
+.cap-band .thumb-lights {
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
 }
 .thumb .wait {
   position: absolute;
@@ -878,7 +886,8 @@ table.list th {
   gap: 8px;
   padding: 10px;
 }
-.program .pv {
+/* One screen: its picture, and under it its name (never over the picture: the bottom-third words are there). */
+.program .pv-screen {
   position: relative;
   border-radius: 6px;
   overflow: hidden;
@@ -893,49 +902,11 @@ table.list th {
   display: block;
 }
 .program .pv .ov {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   gap: 6px;
   align-items: center;
-  padding: 3px 6px;
+  padding: 3px 2px 0;
   font-size: 11px;
-  background: linear-gradient(transparent, #000c);
-}
-.layerbar {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-  padding: 8px 12px;
-  background: var(--bg2);
-  border-top: 1px solid var(--line);
-  min-height: 72px;
-}
-.chip {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: var(--bg3);
-  border: 1px solid var(--line);
-  min-width: 120px;
-  max-width: 200px;
-}
-.chip.on {
-  border-color: #15803d;
-  background: #10261a;
-}
-.chip .lbl {
-  font-size: 11px;
-  color: var(--fg2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.chip .val {
-  font-size: 12px;
 }
 .meter {
   width: 10px;
@@ -964,12 +935,6 @@ table.list th {
     filter: brightness(1.5);
   }
 }
-.stage-tools {
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 
 /* ---- library and lists ---- */
 .split {
@@ -979,6 +944,7 @@ table.list th {
   min-height: 0;
 }
 .side {
+  box-sizing: border-box;
   border-right: 1px solid var(--line);
   overflow: auto;
   padding: 12px;
@@ -1000,6 +966,29 @@ table.list th {
 .side .link.active {
   background: var(--bg4);
   color: var(--fg);
+}
+/* A row of the list with buttons of its own: the name fills it and is the button that opens it. */
+.side .link.link-row {
+  padding-block: 0;
+  padding-left: 0;
+}
+.side .link-name {
+  flex: 1;
+  min-width: 0;
+  min-height: inherit;
+  align-self: stretch;
+  justify-content: flex-start;
+  padding: 0 0 0 11px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+}
+.side .link-name:hover:not(:disabled) {
+  background: none;
 }
 .vlist {
   overflow: auto;
@@ -1062,6 +1051,22 @@ table.list th {
   padding: 18px;
   text-align: center;
   color: var(--fg2);
+}
+/* An import in the list of them: a flush row. */
+.import-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+button.drop {
+  display: block;
+  width: 100%;
+  background: none;
+  box-shadow: none;
+  font-weight: inherit;
+  white-space: normal;
 }
 .drop.over {
   border-color: var(--accent);
@@ -1135,7 +1140,7 @@ table.list th {
   border-left: 1px solid var(--line);
   padding: 10px;
 }
-.props section {
+.props section:where(:not(.card)) {
   border-bottom: 1px solid var(--line);
   padding: 8px 0 12px;
 }
@@ -1161,19 +1166,17 @@ table.list th {
   flex: 1 1 0;
   font-size: 12px;
 }
-.ed-sec-head button.sec-delete-btn {
-  opacity: 0.45;
-  padding: 1px 3px;
-  min-width: 20px;
-  min-height: 22px;
-  font-size: 11px;
-  transition: opacity 0.15s ease;
+/* A song's Title slide at the top of the list: it stands where a slide does, and is not one to select. */
+button.ed-title-card {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-start;
+  height: auto;
+  padding: 6px;
 }
-.ed-sec-head:hover button.sec-delete-btn,
-.ed-sec-head button.sec-delete-btn:focus,
-.ed-sec-head button.sec-delete-btn:focus-visible {
-  opacity: 1;
-}
+.ed-title-card img,
+.ed-title-card .ph,
 .ed-slide img,
 .ed-slide .ph {
   width: 120px;
@@ -1185,6 +1188,15 @@ table.list th {
 .override-mark {
   color: var(--amber);
   font-size: 11px;
+}
+.override-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--amber);
+  vertical-align: middle;
 }
 
 /* ---- settings ---- */
@@ -1209,14 +1221,24 @@ table.list th {
   aspect-ratio: 1;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: #111;
+  background: #000;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal;
   text-align: center;
   font-size: 11px;
+  line-height: 1.2;
   padding: 4px;
   cursor: pointer;
+}
+.deck-key small {
+  font-size: 9.5px;
+  opacity: 0.75;
 }
 .deck-key.sel {
   outline: 2px solid var(--accent);
@@ -1273,24 +1295,19 @@ table.list th {
   font-size: 20px;
 }
 
-/* ---- checklist (print) ---- */
+/* ---- the service checklist: on Setup in the page's colors, on paper black on white ---- */
 .checklist {
-  background: #fff;
-  color: #111;
-  padding: 24px 32px;
-  max-width: 820px;
-  margin: 0 auto;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.45;
 }
-.checklist h1 {
-  font-size: 22px;
+.checklist h3 {
+  margin: 14px 0 4px;
+  font-size: 13px;
 }
-.checklist h2 {
-  font-size: 16px;
-  margin-top: 16px;
-  border-bottom: 1px solid #ccc;
-  padding-bottom: 3px;
+.checklist ol,
+.checklist ul {
+  margin: 0;
+  padding-left: 18px;
 }
 .checklist li {
   margin: 3px 0;
@@ -1303,19 +1320,19 @@ table.list th {
   margin-right: 6px;
   vertical-align: -1px;
 }
-.checklist table {
-  border-collapse: collapse;
-}
-.checklist td {
-  border: 1px solid #bbb;
-  padding: 3px 8px;
+.print-sheet {
+  display: none;
 }
 @media print {
-  body {
+  html,
+  body,
+  #root {
+    height: auto;
     overflow: visible;
     background: #fff;
   }
-  .no-print {
+  .no-print,
+  body:has(> .print-sheet) > :not(.print-sheet) {
     display: none !important;
   }
   .app {
@@ -1324,8 +1341,22 @@ table.list th {
   .page {
     overflow: visible;
   }
-  .checklist {
-    padding: 0;
+  .print-sheet {
+    display: block;
+    color: #111;
+    font-size: 13px;
+  }
+  .print-sheet h1 {
+    font-size: 22px;
+  }
+  .print-sheet .checklist {
+    font-size: 13px;
+  }
+  .print-sheet h3 {
+    margin-top: 16px;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 3px;
+    font-size: 16px;
   }
 }
 
@@ -1371,14 +1402,6 @@ body.sorting * {
   user-select: none;
   -webkit-user-select: none;
 }
-.arr-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.arr-chip.picked {
-  outline: 2px solid var(--accent);
-}
 button.arr-chip-label {
   min-height: 0;
   padding: 3px 6px;
@@ -1416,6 +1439,24 @@ button.arr-chip-label {
 }
 .menu-list > button.danger-text {
   color: #fca5a5;
+}
+/* The place of a choice's check mark, kept when another choice has it. */
+.menu-heading {
+  margin-top: 4px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--fg3);
+  font-size: 11px;
+  font-weight: 600;
+}
+.menu-heading:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+.menu-check {
+  flex: 0 0 18px;
+  display: inline-flex;
+  color: var(--accent);
 }
 /* Desktop context menu (components/ContextMenu.tsx): compact rows, separators, shortcuts, submenus. */
 .ctx-menu {
@@ -1459,18 +1500,19 @@ button.arr-chip-label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ctx-shortcut {
+.ctx-shortcut,
+.menu-shortcut {
   flex: 0 0 auto;
   margin-left: 14px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--fg3);
   font-variant-numeric: tabular-nums;
 }
 .ctx-arrow {
   flex: 0 0 auto;
   margin-left: 10px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--fg3);
 }
 .ctx-sep {
   height: 1px;
@@ -1481,7 +1523,7 @@ button.arr-chip-label {
   padding: 4px 10px 2px 30px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--fg3);
   user-select: none;
 }
 @media (pointer: coarse) {
@@ -1496,11 +1538,81 @@ button.arr-chip-label {
   display: none;
 }
 
+/* ---- the playlist column of Live, and what Live and Playlists share under their lists ---- */
+.pl-select:disabled {
+  opacity: 1;
+  color: var(--fg);
+}
+.pl-picker-line {
+  min-height: 24px;
+  font-size: 11px;
+}
+.pl-picker-line button.small {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.pl-golive,
+.pl-foot {
+  display: flex;
+  flex-shrink: 0;
+  padding: 6px 8px;
+}
+.pl-golive {
+  border-bottom: 1px solid var(--line);
+}
+.pl-foot {
+  border-top: 1px solid var(--line);
+}
+.pl-golive > *,
+.pl-foot > * {
+  flex: 1;
+}
+/* As high as the button whose place it takes. */
+.pl-golive-live {
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pl-row-actions {
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+}
+.pl-row-actions .pl-skip {
+  min-width: 64px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+/* The list above stays in view: an added item is seen where it lands. */
+.pl-add-drawer {
+  flex: 0 0 55%;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--line-strong);
+}
+.readiness {
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.readiness.error {
+  background: rgba(239, 68, 68, 0.08);
+}
+.readiness.warn {
+  background: rgba(245, 158, 11, 0.08);
+}
+
 /* ---- playlist editor ---- */
 .pl-editor {
   grid-template-columns: minmax(360px, 1fr) 380px;
 }
-.pl-editor.locked {
+.pl-editor.alone {
   grid-template-columns: 1fr;
 }
 .pl-add {
@@ -1513,21 +1625,10 @@ button.arr-chip-label {
 }
 .ed-looks {
   flex: none;
-  border-top: 1px solid var(--line);
-  background: var(--bg2);
-}
-.ed-looks > summary {
-  cursor: pointer;
-  padding: 6px 12px;
-  color: var(--fg2);
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.ed-looks[open] {
   max-height: 145px;
   overflow: auto;
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
 }
 .ed-looks .look-previews.compact {
   display: flex;
@@ -1550,41 +1651,30 @@ button.arr-chip-label {
   gap: 4px;
 }
 
-.editor.focus-mode {
-  grid-template-columns: 1fr;
-  background: #000;
-}
-.editor.focus-mode > .ed-slides,
-.editor.focus-mode > .props,
-.editor.focus-mode .ed-looks {
-  display: none;
-}
-.editor.focus-mode > .stagewrap {
-  grid-column: 1 / -1;
-  width: 100%;
+.ed-slides {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   height: 100%;
-}
-.editor.focus-mode .canvasbox {
-  padding: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
 }
 
-.editor:fullscreen {
-  width: 100vw;
-  height: 100vh;
-  grid-template-columns: 1fr;
-  background: #000;
-}
-.editor:fullscreen > .ed-slides,
-.editor:fullscreen > .props,
-.editor:fullscreen .ed-looks {
+/* Full screen (EditorView): the whole page is, so the app's bars and the slide list go; the side panel and the tray of
+   screens open and close as they do in a window. */
+.app:has(.editor.focus-mode) > :is(.nav, .studio-statusbar),
+.editor.focus-mode > .ed-slides {
   display: none;
 }
-.editor:fullscreen > .stagewrap {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 100%;
+.editor.focus-mode:not(.drawer-open) {
+  grid-template-columns: minmax(0, 1fr);
 }
-.editor:fullscreen .canvasbox {
+.editor.focus-mode.drawer-open {
+  grid-template-columns: minmax(0, 1fr) 316px;
+}
+.editor.focus-mode .canvasbox {
   padding: 0;
 }
 
@@ -1595,9 +1685,6 @@ button.arr-chip-label {
   }
   .touch-only {
     display: inline-flex;
-  }
-  .touch-hide {
-    display: none !important;
   }
   button,
   .btn,
@@ -1663,7 +1750,13 @@ button.arr-chip-label {
     gap: 4px;
   }
   .ed-sec-head .sort-handle {
+    position: relative;
     width: 30px;
+  }
+  .ed-sec-head .sort-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0 -7px;
   }
   .ed-sec-head input {
     min-height: 44px !important;
@@ -1672,17 +1765,20 @@ button.arr-chip-label {
   .ed-sec-head button.small {
     padding: 0 10px;
   }
-  .arr-chip {
-    min-height: 44px;
-    padding: 0 10px 0 0 !important;
-  }
   button.arr-chip-label {
     min-height: 44px;
     padding: 0 10px;
     font-size: 16px;
   }
   .tag button.small {
+    position: relative;
     min-height: 32px;
+  }
+  /* The tag stays small; the finger gets 44 px. */
+  .tag button.small::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
   .thumb {
     min-height: 44px;
@@ -1749,11 +1845,6 @@ button.arr-chip-label {
   .editor .props {
     padding-bottom: calc(40vh + var(--safe-bottom, 0px));
   }
-  .ed-looks > summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-  }
 }
 /* No sticky hover after a tap. */
 @media (hover: none) {
@@ -1801,7 +1892,7 @@ button.arr-chip-label {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 46%);
   }
-  .pl-editor.locked {
+  .pl-editor.alone {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 1fr;
   }
@@ -1834,53 +1925,24 @@ button.arr-chip-label {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
+  .ed-slide-thumb-wrap {
+    flex: 1;
+    min-width: 0;
+  }
   .ed-slide img,
   .ed-slide .ph {
     width: auto;
     flex: 1;
     min-width: 0;
   }
-  .ed-looks[open] {
+  .ed-looks {
     max-height: 50%;
   }
 }
 
 /* The GitHub Pages demo (apps/demo). */
-.demo-banner {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 6px 12px;
-  background: #1e1b4b;
-  border-bottom: 1px solid #4338ca;
-  color: #e0e7ff;
-  font-size: 13px;
-}
-.app-route-edit .demo-banner {
-  display: none;
-}
-.demo-banner span {
-  flex: 1;
-  min-width: 0;
-}
-.demo-banner a {
-  color: #c7d2fe;
-}
 
 /* Lyric Theme Designer (Canva/Figma inspired modern typography workspace) */
-.theme-designer-grid {
-  display: grid;
-  grid-template-columns: minmax(440px, 1.4fr) minmax(360px, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-@media (max-width: 960px) {
-  .theme-designer-grid {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-}
 .segmented-bar {
   display: flex;
   background: var(--bg3);
@@ -1914,6 +1976,13 @@ button.arr-chip-label {
   color: #fff;
   font-weight: 600;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+/* Two bars of three 44 px buttons side by side: exactly the panel's width. */
+@media (pointer: coarse) {
+  .props .segmented-bar.grow {
+    padding: 1px;
+    gap: 0;
+  }
 }
 .stepper-box {
   display: inline-flex;
@@ -1970,17 +2039,6 @@ button.arr-chip-label {
   background: rgba(59, 130, 246, 0.12);
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
-}
-details.advanced-details summary {
-  user-select: none;
-  transition: color 0.15s ease;
-}
-details.advanced-details summary:hover {
-  color: var(--fg);
-}
-details.advanced-details[open] summary {
-  margin-bottom: 8px;
-  color: var(--fg);
 }
 
 /* Unified Color Pill & Popover (Proposal A) */
@@ -2141,6 +2199,14 @@ input[type="range"].color-range {
 input[type="range"].color-range:focus {
   outline: none;
 }
+/* The picker's bare sliders and fields: the ring every other field has, on the box that is drawn. */
+.color-slider-track:has(input:focus-visible),
+.color-pct-box:focus-within,
+.paint-angle-input:focus-within,
+.paint-stop-hex-wrap:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
 input[type="range"].color-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 14px;
@@ -2202,7 +2268,7 @@ input.color-hex-box {
   inset: 0;
 }
 
-/* Visual Gradient Ramp Editor */
+/* The gradient's ramp */
 .grad-ramp-wrap {
   position: relative;
   padding: 2px 0 4px;
@@ -2242,23 +2308,27 @@ input.color-hex-box {
   transform: scale(1.15);
   z-index: 2;
 }
-.grad-stop-row {
-  padding: 4px 6px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-}
-.grad-stop-row.active {
-  background: rgba(59, 130, 246, 0.08);
-  border-color: rgba(59, 130, 246, 0.35);
-}
 
 @media (pointer: coarse) {
   .color-pill-chip {
     width: 32px;
     height: 32px;
+    overflow: visible;
+  }
+  .color-pill-fill {
+    border-radius: inherit;
+  }
+  /* The chip stays small; the finger gets 44 px. */
+  .color-pill-chip::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  .color-swatch-grid {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
   }
   .color-swatch-btn {
-    height: 32px;
+    height: 44px;
   }
 }
 
@@ -2298,19 +2368,25 @@ button.ed-saved-pill {
   border: 1px solid rgba(34, 197, 94, 0.4);
   color: #86efac;
 }
-button.ed-vis-pill {
-  width: 100%;
-  justify-content: center;
+/* In the tray of screens the names stand in one line, and so do the pictures: the switch lies on its picture. */
+.ed-looks .look-preview {
+  position: relative;
 }
-button.ed-vis-pill.is-visible {
-  background: rgba(34, 197, 94, 0.1);
-  border-color: rgba(34, 197, 94, 0.28);
-  color: #86efac;
+.ed-looks .look-key-badge {
+  position: absolute;
+  top: 34px;
+  right: 6px;
+  min-height: 20px;
 }
-button.ed-vis-pill.is-hidden {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #fcd34d;
+@media (pointer: coarse) {
+  .ed-looks .look-key-badge {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.look-key-badge[aria-pressed="true"] {
+  background: rgb(34, 197, 94);
+  color: #052e16;
 }
 .ed-align-bar {
   display: grid;
@@ -2337,6 +2413,9 @@ button.ed-vis-pill.is-hidden {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 8px;
 }
+.theme-placement .ed-box-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .ed-box-grid input {
   width: 100%;
   min-width: 0;
@@ -2355,7 +2434,7 @@ button.ed-vis-pill.is-hidden {
   padding: 2px 8px;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--fg3);
   justify-content: center;
 }
 .ed-seg-bar button.small.on {
@@ -2589,7 +2668,7 @@ button.ed-vis-pill.is-hidden {
  * Proposal B: "Canvas-First" Workspace & Deep-Dive UX System
  * ============================================================================ */
 
-/* 1. 2-Column Canvas-First Grid + Slide-Over Inspector Drawer */
+/* 1. 2-Column Canvas-First Grid + Side Panel */
 .editor {
   position: relative;
 }
@@ -2687,11 +2766,13 @@ button.ed-vis-pill.is-hidden {
   border-radius: 6px;
   padding: 2px 9px;
 }
+.ed-mode-switch > button.small {
+  font-weight: 600;
+}
 
-/* The calm bar fits any window (design/15 "Top bar", e2e/editor-fit.spec.ts): below ~1,250 px (~1,450 px for a song, whose
-   mode switch takes ~190 px) Slide, Presentation and Tune are one Panels menu and the title gives way; if it
-   still does not fit (a song at 1024 px, wider system fonts), the right zone wraps to a second row as one
-   unit, at the right. Nothing is ever cut off. */
+/* The calm bar fits any window (design/15 "Top bar", e2e/editor-fit.spec.ts): below ~1,250 px Object, Slide and
+   Presentation are one Panels menu and the title gives way; if it still does not fit (1024 px, wider system fonts), the
+   right zone wraps to a second row as one unit, at the right. Nothing is ever cut off. */
 .editor > .toolbar.ed-toolbar-calm {
   flex-wrap: wrap;
   row-gap: 4px;
@@ -2706,6 +2787,18 @@ button.ed-vis-pill.is-hidden {
 .ed-panels-menu {
   display: none;
 }
+/* The top bar's tabs are the drawer's tabs: while they show, the drawer only names its panel; when they fold
+   into the Panels menu, the drawer shows the tabs itself (same order). */
+.ed-slideover-drawer .ed-drawer-tabs {
+  display: none;
+}
+.ed-drawer-title {
+  font-size: 13px;
+  padding-left: 2px;
+}
+.props:not(.ed-slideover-drawer) .ed-drawer-title {
+  display: none;
+}
 @media (max-width: 1249px) {
   .editor > .toolbar.ed-toolbar-calm {
     gap: 4px;
@@ -2713,16 +2806,12 @@ button.ed-vis-pill.is-hidden {
   .ed-toolbar-calm .ed-panels-wide {
     display: none;
   }
-  .ed-toolbar-calm .ed-panels-menu {
+  .ed-toolbar-calm .ed-panels-menu,
+  .ed-slideover-drawer .ed-drawer-tabs {
     display: inline-flex;
   }
-}
-@media (max-width: 1449px) {
-  .ed-toolbar-calm.has-modes .ed-panels-wide {
+  .ed-slideover-drawer .ed-drawer-title {
     display: none;
-  }
-  .ed-toolbar-calm.has-modes .ed-panels-menu {
-    display: inline-flex;
   }
 }
 
@@ -2741,48 +2830,188 @@ button.ed-vis-pill.is-hidden {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  row-gap: 4px;
   flex-wrap: wrap;
+  gap: 4px 9px;
   max-width: 100%;
   background: rgba(20, 22, 28, 0.96);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
-  padding: 3px 6px;
+  padding: 4px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  /* Cuts off the line before a row's first group (below); the bar's pop-ups are not inside it. */
+  overflow: clip;
 }
-.ed-floating-inner button,
-.ed-floating-inner select {
-  min-height: 26px;
-  height: 26px;
-  padding-top: 0;
-  padding-bottom: 0;
+.ed-fbar-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-.ed-floating-inner .color-pill.compact {
-  height: 26px;
-  min-height: 26px;
+/* A slot whose action has nothing to offer here. */
+.ed-fbar-group:empty {
+  display: none;
 }
-.ed-fbar-sep {
+.ed-fbar-group::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 5px;
+  bottom: 5px;
   width: 1px;
-  height: 18px;
-  background: var(--line);
-  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+/* While the slide is pressed, the bar lets the pointer through: it can come (or follow a drag) under the pointer, and
+   a release over a disabled button sends no mouseup, so the object would stay stuck to the pointer. */
+.canvasbox:has(canvas:active) .ed-floating-inner {
+  pointer-events: none;
+}
+/* One button in every bar: flat, of one height, its words as bright as the next one's. */
+.ed-floating-inner button:not([role="combobox"]) {
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  gap: 5px;
+  padding: 0 7px;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ed-floating-inner button:not([role="combobox"]):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+.ed-floating-inner button:is(.on, [aria-expanded="true"]):not([role="combobox"], :disabled):is(*, :hover) {
+  background: rgba(59, 130, 246, 0.32);
+}
+.ed-floating-inner button:disabled {
+  opacity: 0.4;
+}
+.ed-floating-inner button > svg {
   flex-shrink: 0;
 }
-.ed-fbar-font select,
-.ed-fbar-font button {
+/* The arrow of a menu is part of its word. */
+.ed-floating-inner button[aria-haspopup] > svg:last-child {
+  margin: 0 -2px 0 -1px;
+  opacity: 0.6;
+}
+/* What is typed or picked in place has a box: the font, the size. */
+.ed-floating-inner .ed-fbar-font button,
+.ed-fbar-select,
+.ed-floating-inner .stepper-box {
+  height: 28px;
+  min-height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12.5px;
+}
+.ed-floating-inner .ed-fbar-font button {
+  width: 128px;
+  padding: 0 6px 0 8px;
+}
+.ed-floating-inner .stepper-box {
+  margin-left: 2px;
+}
+.ed-floating-inner .stepper-box button {
+  height: 26px;
+  min-width: 22px;
   min-height: 26px;
-  max-width: 132px;
-  font-size: 12px;
-  padding: 2px 6px;
+  padding: 0;
+  border-radius: 0;
+}
+.ed-floating-inner .stepper-box input {
+  min-height: 0;
+  height: 26px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+/* The warning of a font that is not here is in the font's box, before its arrow: the bar is as long with it as without. */
+.ed-fbar-font .font-pick {
+  position: relative;
+}
+.ed-fbar-font .font-pick > .tag {
+  position: absolute;
+  right: 22px;
+}
+.ed-fbar-font .font-pick:has(> .tag) .select-trigger > span {
+  padding-right: 18px;
 }
 .ed-fbar-select {
-  min-height: 26px;
-  font-size: 12px;
-  padding: 2px 6px;
-  border-radius: 6px;
+  padding: 0 6px;
 }
+/* Arrange is a word wherever there is room for it. */
+.ico.ed-arrange-sign,
+.ed-floating-bar.narrow .ed-arrange-word {
+  display: none;
+}
+.ed-floating-bar.narrow .ico.ed-arrange-sign {
+  display: block;
+}
+.ed-floating-bar.narrow .ed-floating-inner {
+  column-gap: 7px;
+  padding: 4px 3px;
+}
+.ed-floating-bar.narrow .ed-fbar-group::before {
+  left: -4px;
+}
+.ed-floating-bar.narrow .ed-fbar-group button:not([role="combobox"]) {
+  padding: 0 5px;
+}
+.ed-floating-bar.narrow .ed-fbar-font button {
+  width: 104px;
+}
+/* What the object is, where its buttons do not say so. */
+.ed-fbar-name {
+  padding: 0 7px;
+  color: var(--fg2);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ed-fbar-note {
+  padding-right: 7px;
+  white-space: nowrap;
+}
+/* The bar's paint buttons (ColorPicker.tsx `PaintFace`): a word and its colour, or a sign over its colour. */
+.paint-face-chip {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.paint-face-chip .color-pill-fill {
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+/* No colour: an empty box, struck through. */
+.paint-face-chip.none {
+  background: linear-gradient(to top left, transparent 46%, #ef4444 46%, #ef4444 54%, transparent 54%);
+}
+.ed-floating-inner button.paint-face.sign:not([role="combobox"]) {
+  flex-direction: column;
+  gap: 1px;
+  font-weight: 700;
+  line-height: 15px;
+}
+.paint-face.sign .paint-face-chip {
+  width: 16px;
+  height: 5px;
+  border-radius: 1px;
+}
+.paint-face.sign .paint-face-chip.none {
+  background: none;
+}
+/* A small button of the Table section's cell format row. */
 button.ed-fbar-icon {
   min-width: 28px;
   min-height: 26px;
@@ -2790,11 +3019,11 @@ button.ed-fbar-icon {
   border-radius: 6px;
   justify-content: center;
 }
-button.ed-fbar-more {
+.ed-cell-format .ed-fbar-font button {
   min-height: 26px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-weight: 600;
+  width: 132px;
+  font-size: 12px;
+  padding: 2px 6px;
 }
 .stepper-box.compact button {
   padding: 2px 7px;
@@ -2818,7 +3047,9 @@ button.ed-fbar-more {
   background: rgba(59, 130, 246, 0.18);
   border-color: rgba(59, 130, 246, 0.55);
   color: #93c5fd;
-  cursor: pointer;
+}
+.ed-scope-pill.text-scope {
+  justify-content: center;
 }
 
 /* 4. Unified PaintPopover (Solid | Linear | Radial + Single Active-Stop Bar) */
@@ -3058,20 +3289,6 @@ details.ed-collapsible > summary {
   position: relative;
   background: linear-gradient(180deg, #2b2e33 0%, #1c1e22 60%, #101215 100%);
 }
-.look-camera-badge {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 1;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.65);
-  color: rgba(255, 255, 255, 0.82);
-  pointer-events: none;
-}
 .look-preview.interactive {
   cursor: pointer;
 }
@@ -3105,8 +3322,12 @@ details.ed-collapsible > summary {
 .ed-slide-thumb-wrap {
   position: relative;
   display: inline-flex;
-  flex: 1;
-  min-width: 0;
+  flex: none;
+}
+.ed-slide-thumb-wrap > .tag {
+  position: absolute;
+  left: 4px;
+  top: 4px;
 }
 .ed-slide-cue-badges {
   position: absolute;
@@ -3117,6 +3338,8 @@ details.ed-collapsible > summary {
   pointer-events: none;
 }
 .ed-cue-badge {
+  display: inline-flex;
+  align-items: center;
   font-size: 10px;
   font-weight: 700;
   padding: 1px 5px;
@@ -3127,21 +3350,6 @@ details.ed-collapsible > summary {
 }
 .ed-cue-badge.midi {
   color: #fde047;
-}
-.ed-slide-inline-actions {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 5px 6px;
-  flex-wrap: nowrap;
-}
-.ed-slide-inline-actions button.small {
-  min-height: 22px;
-  padding: 1px 5px;
-  font-size: 10.5px;
-}
-.ed-slide-inline-actions button.ed-vis-pill {
-  width: auto;
 }
 .ed-add-sec-popover {
   background: var(--bg2);
@@ -3165,7 +3373,7 @@ details.ed-collapsible > summary {
   padding: 12px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
 }
-/* Docked in the stage pane (canvas mode): the card never covers the slide list or the Tune drawer's tabs. */
+/* Docked in the stage pane (canvas mode): the card never covers the slide list or the side panel's tabs. */
 .stagewrap > .ed-find-floating {
   position: absolute;
   top: 8px;
@@ -3349,17 +3557,6 @@ tr.rev-row-selected td {
 .ed-notes-snippet.has-text {
   color: var(--fg2);
 }
-.ed-notes-studio-btn {
-  flex-shrink: 0;
-  font-size: 11px;
-  min-height: 22px;
-  padding: 1px 8px;
-}
-.ed-notes-stage-hint {
-  font-size: 11px;
-  color: var(--fg3);
-  white-space: nowrap;
-}
 
 .ed-notes-resize-handle {
   height: 6px;
@@ -3394,20 +3591,6 @@ tr.rev-row-selected td {
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
-}
-.ed-notes-fmt-btn {
-  min-height: 22px;
-  padding: 1px 7px;
-  font-size: 11px;
-  border-radius: 5px;
-  background: var(--bg3);
-  border: 1px solid var(--line);
-  color: var(--fg2);
-  cursor: pointer;
-}
-.ed-notes-fmt-btn:hover {
-  color: var(--fg);
-  border-color: var(--fg3);
 }
 .ed-notes-textarea {
   flex: 1;
@@ -3498,6 +3681,10 @@ tr.rev-row-selected td {
   gap: 8px;
   min-height: 26px;
   flex-wrap: wrap;
+}
+/* The open slide's row has the formatting buttons; the others keep their place. */
+.ed-ms-card:not(.sel) .ed-notes-fmt-group {
+  visibility: hidden;
 }
 .ed-ms-num-badge {
   padding: 1px 6px;
@@ -3701,40 +3888,7 @@ tr.rev-row-selected td {
   font-weight: 400;
 }
 
-/* Visual Stage Preset Cards in Settings -> Looks */
-.stage-preset-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 9px 11px;
-  min-width: 0;
-  white-space: normal;
-  height: auto;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--fg);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    background 0.12s ease;
-}
-.stage-preset-card:hover {
-  border-color: var(--fg3);
-}
-.stage-preset-card.on {
-  border-color: var(--accent);
-  background: rgba(59, 130, 246, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.35);
-}
-
 /* Live Booth Speaker Notes & Cues Card */
-.live-notes-card {
-  background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), var(--bg2));
-  border-color: rgba(245, 158, 11, 0.35);
-}
 .live-notes-body {
   display: flex;
   flex-direction: column;
@@ -3813,20 +3967,10 @@ tr.rev-row-selected td {
     min-width: 44px;
   }
   /* The selected slide card's actions: full-size buttons, wrapping in the narrow slide list. */
-  .ed-slide-inline-actions {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .ed-slide-inline-actions button.small {
-    min-height: 44px;
-    padding: 0 10px;
-    font-size: 13px;
-    flex: 1 1 auto;
-  }
   /* The compact desktop controls the docked panel and the picker share, 44 px tall here. */
   .editor button.ed-saved-pill,
   .ed-save-rev-group button,
-  .ed-sec-head button.sec-delete-btn,
+  .ed-mode-switch > button.small,
   .ed-seg-bar button.small,
   .ed-align-bar button.small,
   .paint-angle-chip,
@@ -3834,15 +3978,10 @@ tr.rev-row-selected td {
   button.prop-toggle-btn,
   .ed-notes-dock.collapsed,
   .ed-notes-collapsed-trigger,
-  .ed-notes-studio-btn,
-  .ed-notes-fmt-btn,
   .ed-ms-canvas-btn {
     min-height: 44px;
   }
   /* No hover on a touch screen: the section's move and delete buttons are always shown. */
-  .ed-sec-head button.sec-delete-btn {
-    opacity: 0.8;
-  }
   /* And 44 px wide: the icon buttons (B, I, U, the aligns, the steppers, ✕) and the narrow number fields.
      The named exceptions of e2e/ipad/touch-targets.spec.ts keep their size. The paint picker's fields sit
      in boxed labels (a tap anywhere on the box focuses the field): the box is the 44 px target there. */
@@ -3861,7 +4000,7 @@ tr.rev-row-selected td {
   .color-popover .paint-angle-input {
     min-height: 44px;
   }
-  /* The angle chips and field go under 'Gradient Ramp' when they do not fit beside it; the stop bar's
+  /* The angle chips and field go under 'Gradient' when they do not fit beside it; the stop bar's
      + and × go to a second line, at the right, so its hex and % fields keep room for 16 px text. */
   .paint-grad-section > .row:first-child,
   .paint-stop-bar {
@@ -3947,7 +4086,7 @@ tr.rev-row-selected td {
   color: var(--fg);
 }
 .tbl-dim-badge {
-  font-family: var(--mono);
+  font-family: ui-monospace, Consolas, monospace;
   font-size: 11px;
   font-weight: 700;
   padding: 2px 7px;
@@ -4080,9 +4219,7 @@ tr.rev-row-selected td {
   width: 12px;
 }
 .tbl-grip-dots {
-  font-size: 9px;
-  line-height: 1;
-  letter-spacing: -1px;
+  display: inline-flex;
 }
 .tbl-divider {
   position: absolute;
@@ -4130,7 +4267,7 @@ tr.rev-row-selected td {
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-family: var(--mono);
+  font-family: ui-monospace, Consolas, monospace;
   font-size: 11px;
   font-weight: 700;
   padding: 2px 6px;
@@ -4238,6 +4375,7 @@ tr.rev-row-selected td {
 
 @media (pointer: coarse) {
   .paint-pill-summary,
+  button.ed-fbar-icon,
   .stepper-box.compact button,
   .tbl-borders-pop button,
   .tbl-insert-pop button:not(.tbl-grid-cell) {

@@ -1,8 +1,8 @@
 import type { Box, Glow, ImageObject, Reflection, Shadow, ShapeObject, SlideObject } from '@ordo/domain';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { ColorPill } from '../../components/ColorPicker.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import {
-  DIRECTIONS,
   EFFECT_LABEL,
   type EffectName,
   type EffectSwitches,
@@ -20,38 +20,36 @@ import {
   reflectionTileOf,
   SHADOW_TILES,
   SOFT_EDGE_TILES,
-  shadowDirection,
   shadowDistance,
   shadowTileOf,
   softEdgePx,
   softEdgeShareOf,
   softEdgeTileOf,
-  within,
   withShadowDirection,
   withShadowDistance,
   withShadowSoftness,
 } from './effects.ts';
 import { setEditorUi, useEditor } from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
-import { ShadowAngleControls } from './ShadowAngle.tsx';
-import { hasOpenOutline } from './ObjectShapeFields.tsx';
-import { openPanelSection } from './panelFolds.ts';
 import { InsertPopover } from './InsertPopover.tsx';
-import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
-import { createSliderWriter } from './sliderWriter.ts';
+import { lockedWrite, setPreviewOverride } from './lockedWrite.ts';
+import { LookSlider, ShadowDirections } from './LookSlider.tsx';
 import type { ObjectBarContext } from './objectBars.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
+import { hasOpenOutline } from './ObjectShapeFields.tsx';
 import type { InsertBackground } from './ops/insert.ts';
 import { withEffect } from './ops/insert.ts';
+import { openPanelSection } from './panelFolds.ts';
 import { PresetTiles } from './PresetTiles.tsx';
+import { ShadowAngleControls } from './ShadowAngle.tsx';
 
 /*
  * Track E (design-editor-tools §3.3): the Effects of pictures and shapes. Level 1 is a row of plain-word tiles per
- * effect, None first (picture: Shadow, Soft edges, Reflection; shape: Shadow, Glow with its colour, Soft edges); one
- * "Options" disclosure holds level 2 (shadow softness and distance with four direction chips and a colour; inner
- * shadow on pictures; glow size; reflection size and gap; soft edge size), two plain sliders per effect, the number
- * only in a readout. The bar's `Effects ▾` (desktop, through track I's slot registry) holds two rows and "More
- * effects…", which opens this section in the Object panel.
+ * effect, None first (picture: Shadow, Soft edges, Reflection, Inner shadow; shape: Shadow, Glow with its colour, Soft edges); one
+ * "Options" disclosure holds level 2 (shadow softness and distance with four direction chips and a colour; glow size;
+ * soft edge size; reflection size and gap), two plain sliders per effect, the number only in a readout. The bar's
+ * Effects button (desktop, through track I's slot registry) holds two rows and "More effects…", which opens this
+ * section in the Object panel.
  *
  * A row shows only when E's switch and the effect's draw switch are both on (`effectRows`). Writes go through the
  * section's or the bar's setter inside `lockedWrite` (the live lock is read when the write runs); a tile is one
@@ -162,18 +160,20 @@ function GlowRow({ o, slideId, disabled, set, bg, picked }: RowProps) {
         }}
         onPreview={preview && ((t) => preview(t ? glowAt(t) : undefined))}
       />
-      {o.glow && (
-        <span className="fx-colour" data-fx-colour="glow">
-          <ColorPill
-            value={o.glow.color}
-            disabled={disabled}
-            ariaLabel="Glow colour"
-            onChange={(color) =>
-              writeFx(set, 'glow', { ...(o.glow as Glow), color }, fxKey(o.id, 'glow', 'colour'))
-            }
-          />
-        </span>
-      )}
+      <span
+        className="fx-colour"
+        data-fx-colour="glow"
+        title={o.glow ? undefined : 'Choose a glow first, then its color'}
+      >
+        <ColorPill
+          value={o.glow?.color ?? glowAt('medium').color}
+          disabled={disabled || !o.glow}
+          ariaLabel="Glow color"
+          onChange={(color) =>
+            writeFx(set, 'glow', { ...(o.glow as Glow), color }, fxKey(o.id, 'glow', 'colour'))
+          }
+        />
+      </span>
     </div>
   );
 }
@@ -239,126 +239,31 @@ function InnerShadowRow({ o, disabled, set }: RowProps) {
   );
 }
 
-// ---- level 2: sliders through the frame writer -----------------------------------------------------------------
+// ---- level 2: the sliders ---------------------------------------------------------------------------------------
 
-/**
- * The Options sliders' writer: `createSliderWriter` (sliderWriter.ts, ed1 EO-1 shares it with the panel's
- * slider fields), under its 0.15.0 name.
- */
-export const createFxWriter = createSliderWriter;
+const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** `createFxWriter` for a slider of `o`; the pending value is also dropped when the object or slide changes. */
-function useFxWriter(
-  o: FxObject,
-  slideId: string,
-  heavy: boolean,
-  undoKey: string | undefined,
-  write: (v: number, key: string | undefined) => void,
-) {
-  const latest = useRef({ id: o.id, write });
-  latest.current = { id: o.id, write };
-  const w = useMemo(
-    () =>
-      createFxWriter(
-        () => latest.current.id,
-        (v, k) => latest.current.write(v, k),
-        { heavy, undoKey },
-      ),
-    [heavy, undoKey],
-  );
-  useEffect(() => () => w.dispose(), [w]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: drop a pending value when the object or slide changes
-  useEffect(() => () => w.cancel(), [o.id, slideId]);
-  return w;
+/** What an effect's sliders set, above them; under the effect's own row (the options panel) it is said already. */
+function GroupName({ effect }: { effect: EffectName }) {
+  return useEditorOptions().panel ? null : <b className="small">{EFFECT_LABEL[effect]}</b>;
 }
-
-function FxSlider({
-  o,
-  slideId,
-  label,
-  name = label,
-  value,
-  range,
-  step = 1,
-  shown: show = (v) => `${Math.round(v)} px`,
-  heavy = false,
-  disabled,
-  undoKey,
-  onValue,
-}: {
-  o: FxObject;
-  slideId: string;
-  label: string;
-  /** The slider's accessible name when its visible label is shared ("Size"). */
-  name?: string;
-  value: number;
-  range: readonly [number, number];
-  step?: number;
-  shown?: (v: number) => string;
-  heavy?: boolean;
-  disabled: boolean;
-  /** The control's undo key (`fxKey(id, effect, control)`); a pointer drag writes it as one gesture. */
-  undoKey: string;
-  onValue(v: number, key: string | undefined): void;
-}) {
-  const w = useFxWriter(o, slideId, heavy, undoKey, onValue);
-  const [shown, setShown] = useState(value);
-  useEffect(() => setShown(value), [value]);
-  // The lock engaging mid-drag drops the pending write (the frame writer); the readout goes back to what is stored.
-  useEffect(() => onLockEngage(() => setShown(value)), [value]);
-  const [lo, hi] = range;
-  return (
-    <label className="fx-slider">
-      <span>{label}</span>
-      <input
-        type="range"
-        min={lo}
-        max={hi}
-        step={step}
-        // A stored value outside the range (an imported one) shows at the end; the readout shows it as it is.
-        value={within(shown, lo, hi, lo)}
-        disabled={disabled}
-        aria-label={name}
-        onPointerDown={() => w.begin()}
-        onKeyDown={() => w.end()}
-        onChange={(e) => {
-          const v = within(Number(e.target.value), lo, hi, lo);
-          setShown(v);
-          w.push(v);
-        }}
-        onPointerUp={() => w.end()}
-        onPointerCancel={() => w.end()}
-        onKeyUp={() => w.flush()}
-        onBlur={() => w.end()}
-      />
-      <output>{show(shown)}</output>
-    </label>
-  );
-}
-
-const pct = (v: number) => `${Math.round(v * 100)} %`;
 
 function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
   const s: Shadow = o.shadow ?? SHADOW_TILES.subtle;
   // A slider on an object with no shadow starts from Subtle's.
   const base = () => o.shadow ?? SHADOW_TILES.subtle;
-  const dir = shadowDirection(s);
-  // ed1 EO-3: distance + angle in place of the four direction chips.
+  // ed1 EO-3: distance and any angle in place of the four directions.
   if (useEditorOptions().shadowAngle)
     return (
       <div className="fx-group" data-fx-options="shadow">
-        <b className="small">{EFFECT_LABEL.shadow}</b>
+        <GroupName effect="shadow" />
         <ShadowAngleControls
           id={o.id}
           slideId={slideId}
           shadow={o.shadow}
           base={base}
           disabled={disabled}
-          undoKey={(c) =>
-            c === 'angle'
-              ? `${fxKey(o.id, 'shadow')}:angle`
-              : fxKey(o.id, 'shadow', c === 'softness' ? 'softness' : c)
-          }
+          undoKey={(c) => (c === 'angle' ? `${fxKey(o.id, 'shadow')}:angle` : fxKey(o.id, 'shadow', c))}
           write={(v, k) => writeFx(set, 'shadow', v, k)}
           softnessMax={RANGES.shadowSoftness[1]}
         />
@@ -366,9 +271,9 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
     );
   return (
     <div className="fx-group" data-fx-options="shadow">
-      <b className="small">{EFFECT_LABEL.shadow}</b>
-      <FxSlider
-        o={o}
+      <GroupName effect="shadow" />
+      <LookSlider
+        id={o.id}
         slideId={slideId}
         label="Softness"
         value={s.blur}
@@ -377,8 +282,8 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
         undoKey={fxKey(o.id, 'shadow', 'softness')}
         onValue={(v, k) => writeFx(set, 'shadow', withShadowSoftness(base(), v), k)}
       />
-      <FxSlider
-        o={o}
+      <LookSlider
+        id={o.id}
         slideId={slideId}
         label="Distance"
         value={shadowDistance(s)}
@@ -387,34 +292,22 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
         undoKey={fxKey(o.id, 'shadow', 'distance')}
         onValue={(v, k) => writeFx(set, 'shadow', withShadowDistance(base(), v), k)}
       />
-      <div className="fx-dirs" role="group" aria-label="Shadow direction">
-        <span className="preset-label">Direction</span>
-        {DIRECTIONS.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            className={`fx-dir${o.shadow && dir === d.id ? ' on' : ''}`}
-            data-dir={d.id}
-            aria-label={d.label}
-            title={d.label}
-            aria-pressed={!!o.shadow && dir === d.id}
-            disabled={disabled}
-            onClick={() => writeFx(set, 'shadow', withShadowDirection(base(), d.id))}
-          >
-            {d.arrow}
-          </button>
-        ))}
+      <ShadowDirections
+        shadow={o.shadow}
+        disabled={disabled}
+        onPick={(d) => writeFx(set, 'shadow', withShadowDirection(base(), d))}
+      >
         <span className="fx-colour" data-fx-colour="shadow">
           <ColorPill
             value={s.color}
             disabled={disabled}
-            ariaLabel="Shadow colour"
+            ariaLabel="Shadow color"
             onChange={(color) =>
               writeFx(set, 'shadow', { ...base(), color }, fxKey(o.id, 'shadow', 'colour'))
             }
           />
         </span>
-      </div>
+      </ShadowDirections>
     </div>
   );
 }
@@ -423,9 +316,9 @@ function GlowOptions({ o, slideId, disabled, set, bg }: RowProps) {
   if (o.type !== 'shape') return null;
   return (
     <div className="fx-group" data-fx-options="glow">
-      <b className="small">{EFFECT_LABEL.glow}</b>
-      <FxSlider
-        o={o}
+      <GroupName effect="glow" />
+      <LookSlider
+        id={o.id}
         slideId={slideId}
         label="Size"
         name="Glow size"
@@ -445,9 +338,9 @@ function ReflectionOptions({ o, slideId, disabled, set }: RowProps) {
   const base = () => o.reflection ?? REFLECTION_ON;
   return (
     <div className="fx-group" data-fx-options="reflection">
-      <b className="small">{EFFECT_LABEL.reflection}</b>
-      <FxSlider
-        o={o}
+      <GroupName effect="reflection" />
+      <LookSlider
+        id={o.id}
         slideId={slideId}
         label="Size"
         name="Reflection size"
@@ -459,8 +352,8 @@ function ReflectionOptions({ o, slideId, disabled, set }: RowProps) {
         undoKey={fxKey(o.id, 'reflection', 'size')}
         onValue={(v, k) => writeFx(set, 'reflection', { ...base(), endPos: v }, k)}
       />
-      <FxSlider
-        o={o}
+      <LookSlider
+        id={o.id}
         slideId={slideId}
         label="Gap"
         name="Reflection gap"
@@ -479,9 +372,9 @@ function SoftEdgeOptions({ o, slideId, disabled, set }: RowProps) {
   const box = o.box as Box;
   return (
     <div className="fx-group" data-fx-options="softEdge">
-      <b className="small">{EFFECT_LABEL.softEdge}</b>
-      <FxSlider
-        o={o}
+      <GroupName effect="softEdge" />
+      <LookSlider
+        id={o.id}
         slideId={slideId}
         label="Size"
         name="Soft edge size"
@@ -521,21 +414,16 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
   const p: RowProps = { o, slideId, disabled: readOnly, set, bg: backgroundOf(props) };
   const options: ReactNode[] = [
     has('shadow') && <ShadowOptions key="shadow" {...p} />,
-    has('innerShadow') && (
-      <div key="inner" className="fx-group" data-fx-options="innerShadow">
-        <InnerShadowRow {...p} />
-      </div>
-    ),
     has('glow') && <GlowOptions key="glow" {...p} />,
-    has('reflection') && <ReflectionOptions key="reflection" {...p} />,
     has('softEdge') && <SoftEdgeOptions key="softEdge" {...p} />,
+    has('reflection') && <ReflectionOptions key="reflection" {...p} />,
   ].filter(Boolean);
-  // ed1 EO-2c (OPTIONS_PANEL_ON): one row per effect (its tiles, None first = off), its sliders right under
-  // the row while the effect is on; no Options disclosure.
+  // ed1 EO-2c (OPTIONS_PANEL_ON): one row per effect (its tiles, None first = off), its sliders right under the row
+  // while the effect is on; no Options disclosure.
   if (tools.options?.panel) {
     const on = (e: EffectName) =>
       e === 'softEdge' ? !!o.softEdge && o.softEdge > 0 : !!(o as Record<string, unknown>)[e];
-    const row = (e: EffectName, tiles: ReactNode, opts: ReactNode) =>
+    const row = (e: EffectName, tiles: ReactNode, opts?: ReactNode) =>
       has(e) && (
         <div key={e} className="fx-row col" data-fx-row={e} data-field={e}>
           {tiles}
@@ -548,7 +436,7 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
         {row('glow', <GlowRow {...p} />, <GlowOptions {...p} />)}
         {row('softEdge', <SoftEdgeRow {...p} />, <SoftEdgeOptions {...p} />)}
         {row('reflection', <ReflectionRow {...p} />, <ReflectionOptions {...p} />)}
-        {row('innerShadow', <InnerShadowRow {...p} />, <div data-fx-options="innerShadow" />)}
+        {row('innerShadow', <InnerShadowRow {...p} />)}
         {kindRules && <ImportedEffects o={o} rows={rows} set={set} disabled={readOnly} />}
       </fieldset>
     );
@@ -560,6 +448,7 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
       {has('glow') && <GlowRow {...p} />}
       {has('softEdge') && <SoftEdgeRow {...p} />}
       {has('reflection') && <ReflectionRow {...p} />}
+      {has('innerShadow') && <InnerShadowRow {...p} />}
       {options.length > 0 && (
         <details className="preset-options fx-options">
           <summary>Options</summary>
@@ -673,11 +562,11 @@ export function EffectsBarAction(props: ObjectBarContext & { drawn?: DrawSwitche
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={off}
-        title="Shadow, glow and soft edges"
+        title={rows.map((e, i) => (i ? EFFECT_LABEL[e].toLowerCase() : EFFECT_LABEL[e])).join(' and ')}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((v) => !v)}
       >
-        Effects ▾
+        Effects <Icon name="chevronDown" size={12} />
       </button>
       <InsertPopover
         anchor={anchor}

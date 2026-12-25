@@ -25,18 +25,9 @@ export interface InsertPopoverProps {
   /** Its width on wide layouts (px). */
   width: number;
   children: ReactNode;
-  className?: string;
 }
 
-export function InsertPopover({
-  anchor,
-  open,
-  onClose,
-  label,
-  width,
-  children,
-  className,
-}: InsertPopoverProps) {
+export function InsertPopover({ anchor, open, onClose, label, width, children }: InsertPopoverProps) {
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; sheet: boolean }>({
     top: 0,
@@ -99,7 +90,7 @@ export function InsertPopover({
   return createPortal(
     <div
       ref={popRef}
-      className={`ins-pop${pos.sheet ? ' ins-sheet' : ''}${className ? ` ${className}` : ''}`}
+      className={`ins-pop${pos.sheet ? ' ins-sheet' : ''}`}
       role="dialog"
       aria-label={label}
       style={pos.sheet ? undefined : { top: pos.top, left: pos.left, width }}
@@ -137,7 +128,30 @@ export function gridMove(i: number, key: string, cols: number, count: number): n
   }
 }
 
-/** Keys `gridMove` handles. */
+/**
+ * The same over tiles that wrap (the shape gallery: rows of any length, under headings): the index after `key` from
+ * `i`, by where each tile is. Left and Right go through all of them; Up and Down go to the nearest tile of the next row.
+ */
+export function wrapMove(at: readonly { x: number; y: number }[], i: number, key: string): number {
+  const cur = at[i];
+  if (!cur) return 0;
+  if (key === 'ArrowRight') return Math.min(at.length - 1, i + 1);
+  if (key === 'ArrowLeft') return Math.max(0, i - 1);
+  if (key === 'Home') return 0;
+  if (key === 'End') return at.length - 1;
+  if (key !== 'ArrowDown' && key !== 'ArrowUp') return i;
+  const down = key === 'ArrowDown';
+  let to = i;
+  at.forEach((t, k) => {
+    if (down ? t.y <= cur.y : t.y >= cur.y) return;
+    const best = at[to]!;
+    const nearer = Math.abs(t.x - cur.x) < Math.abs(best.x - cur.x);
+    if (to === i || (down ? t.y < best.y : t.y > best.y) || (t.y === best.y && nearer)) to = k;
+  });
+  return to;
+}
+
+/** Keys `gridMove` and `wrapMove` handle. */
 export const GRID_KEYS: ReadonlySet<string> = new Set([
   'ArrowRight',
   'ArrowLeft',

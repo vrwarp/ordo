@@ -1,11 +1,11 @@
 import { demoWithoutHub } from '@ordo/client';
-import { DEFAULT_THEME } from '@ordo/domain';
 import { choiceDialog } from '../components/Confirm.tsx';
 import { controller } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { flushPlaylist } from '../state/playlistOutbox.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
+import { defaultTheme } from './defaultTheme.ts';
 
 /** Collect dirty drafts that directly affect going live with `playlistId`. */
 export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
@@ -24,7 +24,7 @@ export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
   add(items[`playlist:${playlistId}`]);
 
   if (playlist) {
-    const defaultThemeId = lib.settings.general.defaultThemeId ?? DEFAULT_THEME.id;
+    const defaultThemeId = defaultTheme(lib.themes, lib.settings.general).id;
     let hasTitleSlide = false;
     for (const item of playlist.items) {
       if (item.kind !== 'presentation') continue;

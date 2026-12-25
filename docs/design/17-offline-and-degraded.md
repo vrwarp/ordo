@@ -13,7 +13,7 @@ Filled on `goLive` from the manifest ([design/12](12-hub.md)).
 | Operator | IndexedDB (library snapshot, resolved playlist, manifest) and Cache API (files) | Everything needed to re-render thumbnails and to serve the outputs if asked |
 | Stage    | Cache API                                                                       | Fonts and look                                                              |
 
-Each window reports `cache.progress`. The top bar shows the minimum across windows. An output's
+Each window reports `cache.progress`. The page's foot shows the minimum across windows ("Media ready N%"). An output's
 fill never loops: files that fail back off between fills, a full disk is given up on after a few fills
 and shown red in health, and a manifest change cancels only the downloads whose file left it
 ([design/14](14-output-renderer.md) "Render-plan clamps and quarantine"). A file the output cannot get
@@ -112,7 +112,7 @@ tick, releases its relay and tells the link worker, which leaves the bus at once
 
 ### Operator reload during degraded mode
 
-The opener handles are lost. Relaunch outputs reopens windows by stable name; Chrome
+The opener handles are lost. Relaunch reopens windows by stable name; Chrome
 returns the existing windows and navigates them; the new pages receive `fallback.hello`
 from the new operator and re-arm from the operator's state. The screens show the last
 frame throughout because the old document's canvas stays visible until the new document
@@ -216,7 +216,7 @@ that are not on this PC (text slides show regardless). On confirm the core:
 
 Output windows get the service and its files over the fallback bus (`fallback.file`), as in degraded mode.
 When the PC starts with the NAS already down, every page loads from its service worker: the operator
-starts offline with the last role used on this PC, and Launch outputs opens windows that load from their
+starts offline with the last role used on this PC, and Launch opens windows that load from their
 own caches and remember their configuration.
 
 ### The hold: the hub never takes over a service in progress

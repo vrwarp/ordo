@@ -256,7 +256,16 @@ function textStyles(family: string, ink: Rgba): ChartData['texts'] {
   return [t(SIZES.axis), t(SIZES.label, true), t(SIZES.title, true), t(SIZES.progress, true)];
 }
 
-/** `d` as a chart of `kind`, keeping its grid (series, categories, values), title and colours. */
+/** Whether Progress shows less than chart `d` holds: it is two numbers, the first two of the first row. */
+export function progressDrops(d: ChartData): boolean {
+  const g = gridOf(d);
+  return g.categories.length > 1 || g.series.length > 2;
+}
+
+/**
+ * `d` as a chart of `kind`, keeping its grid (series, categories, values), title and colours; Progress keeps two
+ * numbers of it (`progressDrops`).
+ */
 export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
   // Deepen 1: leaving the progress look, its "value of goal" label is not carried to the new kind's labels.
   const d = kind !== 'progress' && hasProgressLook(from) ? withoutLookLabels(from) : from;

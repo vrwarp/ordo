@@ -73,14 +73,6 @@ export async function flushDebouncedItems(): Promise<boolean> {
   return allOk;
 }
 
-export function isPresentationDirty(id: string): boolean {
-  return Boolean(useUnsaved.getState().items[`pres:${id}`]);
-}
-
-export function useIsPresentationDirty(id: string | undefined): boolean {
-  return useUnsaved((s) => (id ? Boolean(s.items[`pres:${id}`]) : false));
-}
-
 export function useIsThemeDirty(id?: string): boolean {
   return useUnsaved((s) =>
     id ? Boolean(s.items[`theme:${id}`]) : Object.values(s.items).some((it) => it.kind === 'theme'),
@@ -95,23 +87,4 @@ export function useAnyLibraryDraftDirty(): boolean {
 
 export function useAnySettingsDirty(): boolean {
   return useUnsaved((s) => Object.values(s.items).some((it) => it.kind === 'settings'));
-}
-
-export function useDirtySettingsPages(): Set<string> {
-  const key = useUnsaved((s) =>
-    Object.values(s.items)
-      .filter((it) => it.kind === 'settings')
-      .map((it) => `${it.id}:${it.settingsPage ?? ''}`)
-      .sort()
-      .join(','),
-  );
-  const pages = new Set<string>();
-  if (!key) return pages;
-  for (const part of key.split(',')) {
-    const [id, page] = part.split(':');
-    if (page) pages.add(page);
-    else if (id === 'keymap') pages.add('keys');
-    else if (id) pages.add(id);
-  }
-  return pages;
 }

@@ -39,7 +39,7 @@ import type {
 import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import { type DB, nowIso } from './db.ts';
-import { badRequest, conflict, HttpError, notFound } from './errors.ts';
+import { badRequest, conflict, gone, HttpError, notFound } from './errors.ts';
 import { HEX64, RefIndex } from './collect.ts';
 import { PrerenderIndex } from './prerenders.ts';
 import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
@@ -192,12 +192,15 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
   must(id: string): T {
     const e = this.get(id);
-    if (!e) throw notFound(`${this.table.replace(/s$/, '')} ${id} not found`);
+    if (!e) throw this.gone();
     return e;
+  }
+  private gone(): Error {
+    return gone(this.table === 'media' ? 'media item' : this.table.replace(/s$/, ''));
   }
   /** Whether the row is there: one lookup, nothing parsed (a presentation's JSON is up to 8 MiB). `must` without the entity. */
   mustExist(id: string): void {
-    if (!this.has(id)) throw notFound(`${this.table.replace(/s$/, '')} ${id} not found`);
+    if (!this.has(id)) throw this.gone();
   }
   /** Whether the row is there (one lookup, nothing parsed). */
   has(id: string): boolean {
@@ -220,7 +223,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
   update(id: string, input: T, expectedRev?: number): T {
     const cur = this.must(id);
     if (expectedRev !== undefined && cur.rev !== expectedRev)
-      throw conflict(`Changed since you opened it (rev ${cur.rev}, yours ${expectedRev})`, {
+      throw conflict('Someone else changed this after you opened it', {
         rev: cur.rev,
         current: cur,
       });
@@ -438,7 +441,7 @@ export class Library {
     return out as Settings;
   }
   getSetting<K extends SettingsKey>(key: K): Settings[K] {
-    if (!SETTINGS_KEYS.includes(key)) throw notFound(`setting ${key}`);
+    if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
     const r = this.db.prepare(`SELECT json FROM settings WHERE key = ?`).get(key) as
       | { json: string }
       | undefined;
@@ -624,7 +627,7 @@ export class Library {
     const r = this.db
       .prepare(`SELECT json FROM presentation_revisions WHERE presentation_id = ? AND rev = ?`)
       .get(id, rev) as { json: string } | undefined;
-    if (!r) throw notFound(`revision ${rev} of ${id}`);
+    if (!r) throw gone('version');
     return JSON.parse(r.json) as Presentation;
   }
 
@@ -685,7 +688,7 @@ export class Library {
     const r = this.db
       .prepare(`SELECT json FROM theme_revisions WHERE theme_id = ? AND rev = ?`)
       .get(id, rev) as { json: string } | undefined;
-    if (!r) throw notFound(`revision ${rev} of theme ${id}`);
+    if (!r) throw gone('version');
     return JSON.parse(r.json) as Theme;
   }
 

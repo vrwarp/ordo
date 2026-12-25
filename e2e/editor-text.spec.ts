@@ -13,6 +13,7 @@ import {
   selectRange,
   selectText,
   slidesOf,
+  openPanel,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -153,8 +154,8 @@ test('a typo fixed inside a bold coloured date of a shrink-to-fit box keeps its 
 
 /** Apply the library theme named `name` from the Presentation tab, confirming the dialog. */
 async function applyThemeNamed(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: 'Presentation', exact: true }).click();
-  const select = page.locator('label.field', { hasText: 'Theme' }).locator('select');
+  await openPanel(page, 'Presentation');
+  const select = page.getByRole('combobox', { name: 'Theme', exact: true });
   await select.selectOption({ label: name });
   await page.getByRole('button', { name: 'Apply…' }).click();
   const dialog = page.getByRole('dialog');

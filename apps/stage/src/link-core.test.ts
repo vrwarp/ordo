@@ -65,6 +65,8 @@ const resolved: ResolvedPlaylist = {
   manifestId: 'm',
 };
 
+const liveSlideId = (v: StageView) => v.lecternSlides?.find((s) => s.cueIndex === v.activeCueIndex)?.slideId;
+
 function liveAt(cue: number): LiveState {
   let s = reduce(initialState(), { k: 'goLive', resolved } as LiveEvent);
   for (let i = 0; i <= cue; i++) s = reduce(s, { k: 'go', cueIndex: i, at: 0 } as LiveEvent);
@@ -242,7 +244,7 @@ describe('StageLinkCore', () => {
     core.stop();
   });
 
-  it('a Go live during a service (design/29 M8): the notes and the Pulpit Lectern follow the new service', async () => {
+  it('a Go live during a service (design/29 M8): the notes and the lectern follow the new service', async () => {
     // The hub prepares the new service beside the running one and then applies its goLive as one delta: the
     // stage drops the old service's slide, notes and lectern slides at once, and shows the new one's from its GO.
     const deck = (id: string, words: string[]): Presentation => ({
@@ -296,7 +298,7 @@ describe('StageLinkCore', () => {
     hub.emit('state', { t: 'live.state', v: 1, seq: s.seq, state: s });
     expect(last().notes).toBe('Offering: notes');
     expect(last().lecternSlides?.map((x) => x.notes)).toEqual(['Welcome: notes', 'Offering: notes']);
-    expect(last().activeSlideId).toBe('a-1');
+    expect(liveSlideId(last())).toBe('a-1');
 
     const landed = { k: 'goLive', resolved: service('B', deck('b', ['Sermon', 'Prayer'])) } as LiveEvent;
     hub.emit('delta', { t: 'live.delta', v: 1, seq: s.seq + 1, fromSeq: s.seq, event: landed });
@@ -304,14 +306,14 @@ describe('StageLinkCore', () => {
     expect(last().current).toBeNull();
     expect(last().notes).toBeNull();
     expect(last().lecternSlides).toEqual([]);
-    expect(last().activeSlideId).toBeUndefined();
+    expect(liveSlideId(last())).toBeUndefined();
 
     const go = { k: 'go', cueIndex: 0, at: Date.now() } as LiveEvent;
     hub.emit('delta', { t: 'live.delta', v: 1, seq: s.seq + 1, fromSeq: s.seq, event: go });
     await vi.advanceTimersByTimeAsync(50);
     expect(last().notes).toBe('Sermon: notes');
     expect(last().lecternSlides?.map((x) => x.slideId)).toEqual(['b-0', 'b-1']);
-    expect(last().activeSlideId).toBe('b-0');
+    expect(liveSlideId(last())).toBe('b-0');
     core.stop();
   });
 

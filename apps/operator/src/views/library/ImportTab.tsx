@@ -1,10 +1,13 @@
 import { api, upload } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 import { JobProgress } from '../../components/JobProgress.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { useLivePlaylistId } from '../../hooks.ts';
 import { loadHubCaps, useHubCaps } from '../../lib/hubCaps.ts';
+import { IMPORT_STATE_LABEL } from '../../lib/jobText.ts';
 import {
   documentAccept,
   documentFields,
@@ -27,52 +30,68 @@ import { useLive } from '../../state/live.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { DropZone } from './mediaShared.tsx';
-import { PptxImportCard } from './PptxImportCard.tsx';
+import { JobLog, PptxImportCard } from './PptxImportCard.tsx';
 import { Pro7MissingFonts } from './Pro7MissingFonts.tsx';
 
 export function JobCard({ id, title }: { id: string; title: string }) {
   const job = useJob(id);
-  const [showLog, setShowLog] = useState(false);
   const pid = jobResultPresentationId(job);
   const state = job?.state ?? 'queued';
   return (
-    <div className="card col" style={{ gap: 6 }}>
+    <div className="import-row" data-import-job>
       <div className="row">
         <b className="grow ellipsis">{title}</b>
         <span className={`tag ${state === 'done' ? 'green' : state === 'failed' ? 'red' : 'amber'}`}>
-          {state}
+          {IMPORT_STATE_LABEL[state]}
         </span>
       </div>
-      <JobProgress value={job?.progress ?? 0} label="Import progress" />
+      {state !== 'done' && <JobProgress value={job?.progress ?? 0} label="Import progress" />}
       {job?.error && (
         <div className="banner red small" role="alert">
           {job.error}
         </div>
       )}
       <Pro7MissingFonts fonts={readPro7Fonts(job)} more={readPro7FontsMore(job)} />
-      <div className="row">
-        {pid && (
+      {pid && (
+        <div className="row">
           <button type="button" className="small primary" onClick={() => navigate({ name: 'edit', id: pid })}>
-            Open presentation
+            Edit
           </button>
-        )}
-        {job?.log.length ? (
-          <button
-            type="button"
-            className="small"
-            aria-expanded={showLog}
-            onClick={() => setShowLog(!showLog)}
-          >
-            {showLog ? 'Hide log' : `Log (${job.log.length} lines)`}
-          </button>
-        ) : null}
-      </div>
-      {showLog && job && <div className="logbox">{job.log.join('\n')}</div>}
+        </div>
+      )}
+      <JobLog job={job} />
     </div>
   );
 }
 
 type Started = { id: string; kind: string; title: string };
+
+/** This window's uploads and the jobs they became, kept while other pages are open. */
+const useImports = create<{ uploads: Uploading[]; jobs: Started[] }>(() => ({ uploads: [], jobs: [] }));
+let uploadKey = 0;
+/** Rows for every file of a drop at once; each is uploaded in turn and its row removed when it ends. */
+function queueUploads(files: File[]): number[] {
+  const added = files.map(
+    (f): Uploading => ({ key: ++uploadKey, name: f.name, bytes: f.size, phase: 'Waiting', frac: 0 }),
+  );
+  useImports.setState((s) => ({ uploads: [...added, ...s.uploads] }));
+  return added.map((u) => u.key);
+}
+const patchUpload = (key: number, patch: Partial<Uploading>) =>
+  useImports.setState((s) => ({
+    uploads: s.uploads.map((u) => (u.key === key ? { ...u, ...patch } : u)),
+  }));
+const endUpload = (key: number) =>
+  useImports.setState((s) => ({ uploads: s.uploads.filter((u) => u.key !== key) }));
+const started = (job: Job, title: string) =>
+  useImports.setState((s) => ({ jobs: [{ id: job.id, kind: job.kind, title }, ...s.jobs] }));
+
+/** A ProPresenter file (a binary one) and not a ChordPro song, which can have the same '.pro' name. */
+export async function isProPresenterFile(f: File): Promise<boolean> {
+  if (!/\.pro$/i.test(f.name)) return false;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the bytes a text file does not have
+  return /[\0-\x08]/.test(await f.slice(0, 1024).text());
+}
 
 /** An import job's card: the PowerPoint import card for a native import, the plain job card otherwise. */
 export function ImportJobCard({ id, kind, title }: Started) {
@@ -164,7 +183,7 @@ export function PptxImportChoices(props: {
         <span className="col" style={{ gap: 2 }}>
           <span>Extend plain backgrounds to 16:9</span>
           <span className="muted small">
-            A 4:3 slide's plain background colour fills the whole screen instead of leaving black bars.
+            A 4:3 slide's plain background color fills the whole screen instead of leaving black bars.
           </span>
         </span>
       </label>
@@ -189,28 +208,16 @@ function formatBytes(n: number): string {
 }
 
 /**
- * PowerPoint and PDF uploads, one after another, with a card for each (the Import tab, and Decks' Import page):
+ * PowerPoint and PDF uploads, one after another, with a row for each (the Import tab, and Decks' Import page):
  * `onStarted` gets each file's job once the hub has it.
  */
 export function useDocumentImport(choice: PptxImportChoice, onStarted: (job: Job, title: string) => void) {
   const caps = useHubCaps();
+  const uploads = useImports((s) => s.uploads);
   const fonts = useLibrary((s) => s.data.fonts);
-  const live = useLive((s) => s.state.mode === 'live');
-  const [uploads, setUploads] = useState<Uploading[]>([]);
-  const uploadKey = useRef(0);
-  /** Cards for every file of a drop at once; each is uploaded in turn and its card removed when it ends. */
-  const queueUploads = (files: File[]) => {
-    const added = files.map((f): Uploading => {
-      uploadKey.current += 1;
-      return { key: uploadKey.current, name: f.name, bytes: f.size, phase: 'Waiting', frac: 0 };
-    });
-    setUploads((us) => [...added, ...us]);
-    return added.map((u) => u.key);
-  };
-  const patchUpload = (key: number, patch: Partial<Uploading>) =>
-    setUploads((us) => us.map((u) => (u.key === key ? { ...u, ...patch } : u)));
-  const endUpload = (key: number) => setUploads((us) => us.filter((u) => u.key !== key));
-  const progressOf = (key: number) => (frac: number) => patchUpload(key, { frac });
+  const service = useLivePlaylistId() !== undefined;
+  // A show from this computer (design/31) counts too.
+  const live = useLive((s) => s.state.mode === 'live') || service;
   const documents = async (files: File[], extra: [string, string][] = []) => {
     // The hub's capabilities decide how a PowerPoint is parsed: a deck dropped before the tab heard them waits
     // briefly for the answer (`importCaps`), never parsed for a LibreOffice the hub turns out not to have.
@@ -238,17 +245,17 @@ export function useDocumentImport(choice: PptxImportChoice, onStarted: (job: Job
       }
     }
   };
-  return { uploads, queueUploads, patchUpload, endUpload, progressOf, documents };
+  return { uploads, documents };
 }
 
-/** An upload's card at the top of the jobs list, until the hub answers with the job that replaces it. */
+/** An upload's row at the top of the jobs list, until the hub answers with the job that replaces it. */
 export function UploadCard({ u }: { u: Uploading }) {
   const pct = Math.round(Math.max(0, Math.min(1, u.frac)) * 100);
   return (
-    <div className="card col" style={{ gap: 6 }} aria-live="polite">
+    <div className="import-row" aria-live="polite">
       <div className="row">
         <b className="grow ellipsis">{u.name}</b>
-        <span className="tag amber">{u.phase.toLowerCase()}</span>
+        <span className="tag amber">{u.phase}</span>
       </div>
       <JobProgress value={u.frac} label={`${u.phase} ${u.name}`} />
       <span className="muted small">
@@ -263,23 +270,28 @@ export function UploadCard({ u }: { u: Uploading }) {
 /** ProPresenter 7, SongSelect and PPTX/PDF imports with job progress and logs (prd/05, design/20). */
 export function ImportTab() {
   const caps = useHubCaps();
-  const [jobs, setJobs] = useState<Started[]>([]);
+  const jobs = useImports((s) => s.jobs);
   const [choice, setChoice] = useState<PptxImportChoice>(() => readImportChoice(storage()));
-  const { uploads, queueUploads, patchUpload, endUpload, progressOf, documents } = useDocumentImport(
-    choice,
-    (job, title) => started(job, title),
-  );
+  const { uploads, documents } = useDocumentImport(choice, started);
   const [recent, setRecent] = useState<Job[]>([]);
   const [nasPath, setNasPath] = useState('');
   const [pasted, setPasted] = useState('');
+  const progressOf = (key: number) => (frac: number) => patchUpload(key, { frac });
   const jobMap = useLibrary((s) => s.data.jobs);
+  const live = useLivePlaylistId() !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional dependency list
   useEffect(() => {
     void api<Job[] | { jobs: Job[] }>('/jobs')
       .then((r) => setRecent((Array.isArray(r) ? r : r.jobs).filter((j) => isImportJob(j.kind)).slice(0, 10)))
       .catch(() => undefined);
   }, [jobMap]);
-  const started = (job: Job, title: string) => setJobs((j) => [{ id: job.id, kind: job.kind, title }, ...j]);
+  const presentations = useLibrary((s) => s.data.presentations);
+  /** A recent import by the presentation it made, where it made one (and it is still there). */
+  const recentTitle = (r: Job): string => {
+    const id = (r.result as { presentationId?: string } | undefined)?.presentationId;
+    return (id && presentations.find((p) => p.id === id)?.title) || importJobTitle(r);
+  };
+  const others = recent.filter((r) => !jobs.some((j) => j.id === r.id));
 
   const pro7Upload = async (files: File[]) => {
     const keys = queueUploads(files);
@@ -301,14 +313,19 @@ export function ImportTab() {
     try {
       started(
         await api<Job>('/import/pro7', { method: 'POST', json: { path: nasPath.trim() } }),
-        `ProPresenter: ${nasPath}`,
+        `ProPresenter: ${nasPath.trim()}`,
       );
+      setNasPath('');
     } catch (e) {
       toast(`ProPresenter import: ${errorText(e)}`, 'error');
     }
   };
   const songselectFiles = async (files: File[]) => {
     for (const f of files) {
+      if (await isProPresenterFile(f)) {
+        await pro7Upload([f]);
+        continue;
+      }
       const fd = new FormData();
       fd.append('file', f, f.name);
       try {
@@ -341,10 +358,16 @@ export function ImportTab() {
             <div className="pl-pane">
               <div className="pl-pane-head">
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Import Sources
+                  Import from
                 </span>
               </div>
               <div className="studio-well">
+                {live && (
+                  <div className="banner small" style={{ margin: 14 }} role="status">
+                    A service is running. ProPresenter, PowerPoint and PDF files can be imported after it
+                    ends.
+                  </div>
+                )}
                 <div className="prop-section">
                   <span className="prop-section-title">ProPresenter 7</span>
                   <span className="muted small">
@@ -357,17 +380,19 @@ export function ImportTab() {
                     touchAccept=".pro,.proplaylist,.probundle,.zip,application/zip"
                     label="Drop ProPresenter files or a library .zip"
                     touchLabel="Choose ProPresenter files or a library .zip"
+                    off={live}
                     onFiles={(f) => void pro7Upload(f)}
                   />
                   <div className="row" style={{ gap: 8 }}>
                     <input
                       className="grow"
-                      placeholder="…or a folder or file path on the NAS, e.g. /import/ProPresenter"
+                      aria-label="Folder or file on the hub's computer"
+                      placeholder="…or a folder or file on the hub's computer, e.g. /import/ProPresenter"
                       value={nasPath}
                       onChange={(e) => setNasPath(e.target.value)}
                     />
-                    <button type="button" disabled={!nasPath.trim()} onClick={() => void pro7Path()}>
-                      Import path
+                    <button type="button" disabled={live || !nasPath.trim()} onClick={() => void pro7Path()}>
+                      Import
                     </button>
                   </div>
                 </div>
@@ -387,6 +412,7 @@ export function ImportTab() {
                   />
                   <textarea
                     rows={5}
+                    aria-label="SongSelect lyrics or ChordPro text"
                     placeholder="…or paste the SongSelect lyrics or ChordPro text"
                     value={pasted}
                     onChange={(e) => setPasted(e.target.value)}
@@ -407,7 +433,7 @@ export function ImportTab() {
                   </span>
                   {caps && !caps.pdf && (
                     <span className="muted small" data-no-pdf>
-                      PDF import needs poppler-utils on the hub.
+                      PDF files cannot be imported on this hub. Ask whoever installed it to add poppler-utils.
                     </span>
                   )}
                   <PptxImportChoices
@@ -425,6 +451,7 @@ export function ImportTab() {
                     touchLabel={
                       caps && !caps.pdf ? 'Choose PowerPoint files' : 'Choose PowerPoint or PDF files'
                     }
+                    off={live}
                     onFiles={(f) => void documents(f)}
                   />
                 </div>
@@ -441,29 +468,23 @@ export function ImportTab() {
             <div className="studio-sidebar">
               <div className="pl-pane-head">
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Import Jobs (
-                  {uploads.length +
-                    jobs.length +
-                    recent.filter((r) => !jobs.some((j) => j.id === r.id)).length}
-                  )
+                  Recent imports
                 </span>
               </div>
-              <div className="pl-pane-scroll col" style={{ padding: 14, gap: 12 }}>
+              <div className="pl-pane-scroll">
                 {uploads.map((u) => (
                   <UploadCard key={`upload-${u.key}`} u={u} />
                 ))}
                 {jobs.map((j) => (
                   <ImportJobCard key={j.id} {...j} />
                 ))}
-                {recent
-                  .filter((r) => !jobs.some((j) => j.id === r.id))
-                  .map((r) => (
-                    <ImportJobCard key={r.id} id={r.id} kind={r.kind} title={importJobTitle(r)} />
-                  ))}
-                {!uploads.length && !jobs.length && !recent.length && (
-                  <div className="muted small" style={{ padding: 8 }}>
-                    No imports yet. Drop a ProPresenter, SongSelect, PowerPoint, or PDF file on the left to
-                    track conversion progress and logs here.
+                {others.map((r) => (
+                  <ImportJobCard key={r.id} id={r.id} kind={r.kind} title={recentTitle(r)} />
+                ))}
+                {!uploads.length && !jobs.length && !others.length && (
+                  <div className="muted small" style={{ padding: 14 }}>
+                    No imports yet. ProPresenter, PowerPoint and PDF files show their progress here; a song
+                    from SongSelect opens at once.
                   </div>
                 )}
               </div>

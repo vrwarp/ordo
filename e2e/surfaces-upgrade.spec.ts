@@ -68,7 +68,7 @@ async function midiCard(page: Page) {
   });
   // The Web MIDI card, not the Controllers card around it.
   const card = page
-    .locator('.prop-section', { has: page.getByText('MIDI Controllers & Lighting', { exact: true }) })
+    .locator('.prop-section', { has: page.getByText('MIDI controllers and lighting', { exact: true }) })
     .last();
   await expect(card).toBeVisible({ timeout: 20_000 });
   return card;
@@ -116,7 +116,7 @@ test('MIDI stays on after the upgrade for a venue with MIDI mappings, and off fo
     const pc = await operatorPc(browser);
     await login(pc.page, OP);
     let card = await midiCard(pc.page);
-    await expect(card.getByRole('button', { name: 'Disable MIDI' })).toBeVisible({ timeout: 15_000 });
+    await expect(card.getByRole('button', { name: 'Turn off MIDI' })).toBeVisible({ timeout: 15_000 });
     await expect(card).toContainText('Enabled');
     expect(await pc.asks()).toBeGreaterThan(0);
     await pc.page.context().close();
@@ -130,7 +130,7 @@ test('MIDI stays on after the upgrade for a venue with MIDI mappings, and off fo
     await login(pc2.page, OP);
     card = await midiCard(pc2.page);
     await expect(card).toContainText('Off');
-    await expect(card.getByRole('button', { name: 'Enable MIDI' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Turn on MIDI' })).toBeVisible();
     expect(await pc2.asks()).toBe(0);
     await pc2.page.context().close();
   } finally {

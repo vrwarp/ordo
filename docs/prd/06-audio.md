@@ -29,7 +29,7 @@ Click tracks and stems are out of scope; the channel matrix does not preclude th
 - Audio starts on GO with the first frame.
 - Audio cues can play under slides; they are a layer-independent source with their own
   stop action.
-- The operator can audition an item in the preview device by pressing Play in the library
+- The operator can audition an item in the preview device by pressing Listen in the library
   without affecting outputs.
 - Audio device loss (USB unplugged): the engine reports it, the operator sees a red
   indicator, and audio resumes on the device when it returns without a relaunch.

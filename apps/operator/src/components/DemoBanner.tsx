@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useProfile } from '../lib/capabilities.ts';
+import { currentRole } from '../state/session.ts';
 import { toast } from '../state/toasts.ts';
 import { confirmDialog } from './Confirm.tsx';
 import { Dialog } from './Dialog.tsx';
@@ -108,6 +110,7 @@ export async function resetDemo(): Promise<void> {
  * Modal dialog displaying the demo description and reset controls when clicking the "demo" badge.
  */
 export function DemoDialog({ onClose }: { onClose: () => void }) {
+  const runsServices = useProfile(currentRole()) === 'full';
   return (
     <Dialog
       title={
@@ -149,17 +152,16 @@ export function DemoDialog({ onClose }: { onClose: () => void }) {
       <div className="col" style={{ gap: 12 }}>
         <p style={{ margin: 0, lineHeight: 1.6, color: 'var(--fg)', fontSize: 14 }}>
           Everything runs in this browser and stays in it: import a ProPresenter song or playlist, edit the
-          sample service, press <b>Go live</b> and <b>Launch outputs</b>.
+          sample service
+          {runsServices && (
+            <>
+              , press <b>Go live</b> and <b>Launch</b>
+            </>
+          )}
+          .
         </p>
         <VmHubTools onClose={onClose} />
       </div>
     </Dialog>
   );
-}
-
-/**
- * Legacy top bar (no longer rendered above Nav; preserved for backwards compatibility).
- */
-export function DemoBanner() {
-  return null;
 }

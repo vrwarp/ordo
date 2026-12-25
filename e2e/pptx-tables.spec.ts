@@ -312,7 +312,7 @@ test('tables imported in the browser for a hub without LibreOffice are table obj
     });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
     const card = page.locator('[data-pptx-import]').first();
-    await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 120_000 });
+    await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 120_000 });
     const jobs = await settled(a);
     const native = jobs.find((j) => j.kind === 'pptx-native')!;
     const full = await apiJson<Job>(a, `jobs/${native.id}`);
@@ -485,7 +485,7 @@ test('a table with East Asian vertical cells is the table object on both kinds o
       });
       await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
       const card = page.locator('[data-pptx-import]').first();
-      await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 120_000 });
+      await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 120_000 });
       const jobs = await settled(a);
       const native = jobs.find((j) => j.kind === 'pptx-native')!;
       const full = await apiJson<Job>(a, `jobs/${native.id}`);

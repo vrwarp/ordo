@@ -10,6 +10,7 @@ import {
   type PresentationRec,
   slidesOf,
   stored,
+  openPanel,
 } from './editorhelpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -259,8 +260,8 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
     // The editor: the Presentation panel says how many shapes were drawn into pictures; the slide card says what the picture is.
     await openEditor(page, PORT, p.id);
     await openSlide(page, 1);
-    await page.getByRole('button', { name: 'Presentation', exact: true }).click();
-    const report = page.getByRole('region', { name: 'Imported from PowerPoint' });
+    await openPanel(page, 'Presentation');
+    const report = page.getByRole('region', { name: 'Import report' });
     await expect(report.locator('[data-rasters]').first()).toContainText(
       `${CONTINENTS.shapes} shapes were drawn into 1 picture`,
     );
@@ -272,8 +273,8 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
-    await page.getByRole('button', { name: 'Slide', exact: true }).click();
-    const card = page.getByRole('region', { name: 'From PowerPoint' });
+    await openPanel(page, 'Slide');
+    const card = page.getByRole('region', { name: 'PowerPoint options' });
     await expect(card.locator('[data-raster-picture]')).toContainText(
       'A picture of shapes made when the file was imported.',
     );
@@ -339,11 +340,9 @@ test('Make shapes editable: the picture of 8 shapes comes back as shapes in its 
       await clickObject(page, picture as never);
       expect((await editorState(page)).objectId).toBe(picture!.id);
     }).toPass({ timeout: 15_000 });
-    // The Object tab of the inspector drawer (closed by default on a desktop).
-    const drawer = page.getByLabel('Inspector drawer');
-    if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Tune', exact: true }).click();
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole('button', { name: 'Object', exact: true }).click();
+    // The Object tab of the side panel (closed by default on a desktop).
+    const drawer = page.getByLabel('Side panel');
+    await openPanel(page, 'Object');
     const button = drawer.getByRole('button', { name: 'Make shapes editable' });
     await expect(button).toBeEnabled();
     await button.click();

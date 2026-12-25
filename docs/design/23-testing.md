@@ -369,7 +369,7 @@ the run. The smoke run (headless, any machine, under the bench
 lock): `pnpm soak --hub http://localhost:<port> --pin <operate PIN> --playlist Sunday --phones 3
 --upload-video 50 --upload-photo --headless --minutes 2`; headless outputs on SwiftShader miss frames, so
 only its Phones section is read there. **The P0 gate** is a rehearsal service on the venue PC with Phones on
-(Settings → PINs) and real phones in the room: `pnpm soak --phones 20 --upload-video 500 --upload-photo
+(Settings → PINs and phones) and real phones in the room: `pnpm soak --phones 20 --upload-video 500 --upload-photo
 --minutes 60` beside them, passing with zero missed frames on every output, the video waiting for End service
 and no output config refetch; the hub's health shows no late supervisor heartbeat.
 

@@ -525,11 +525,7 @@ async function main() {
         'loop',
         'Announcements',
         [
-          card(
-            'Welcome',
-            'We’re glad you’re here',
-            'This is the ordo demo. Press Go live, then Launch outputs.',
-          ),
+          card('Welcome', 'We’re glad you’re here', 'This is the ordo demo. Press Go live, then Launch.'),
           card(
             'Try it',
             'Import a ProPresenter file',

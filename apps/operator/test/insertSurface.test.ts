@@ -2,7 +2,7 @@
  * Track I (design-editor-tools §2, §4): the shared Insert surface's pure parts. The switches and the ops stubs;
  * one registry for the desktop island, the coarse Insert panel and the Command Palette (`insertKinds.ts`);
  * where an insert lands (`insertPlace.ts`: the centre of the visible slide, pan and zoom aware, nudged off an
- * equal object); the island's priority+ fold (`+ Text` and `+ Image` never fold); the command registry; the deck
+ * equal object); the island's priority+ fold (`+ Text` and `+ Picture` never fold); the command registry; the deck
  * colour rule (`pickDeckColour`); why an insert is refused before it is tried (lock, no slide, a slide kept as
  * a file); the stage/strap rule for text inserts (§4.5). Red first: written before the modules.
  */
@@ -33,7 +33,6 @@ import {
   stageTextChanges,
   visibleCentre,
 } from '../src/views/editor/insertPlace.ts';
-import { INSERT_OPS, NOT_BUILT } from '../src/views/editor/ops/insert.ts';
 import { contrastRatio, pickDeckColour } from '../src/views/editor/pickDeckColour.ts';
 
 // The 0.15.0 switches; the 0.18 ones (editorTools018.ts) and the 0.16.0 editor options (editorOptions.ts) off, so
@@ -77,42 +76,6 @@ describe('switches (editorTools.ts)', () => {
   });
   it('W (track W), S (track S) and E (track E) are on', () => {
     expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([true, true, true]);
-  });
-});
-
-describe('ops/insert.ts stubs', () => {
-  it('every W/S/E op throws "not built" until its track builds it (S: built)', () => {
-    expect(Object.keys(INSERT_OPS).sort()).toEqual(
-      [
-        'newArrow',
-        'newCalloutPair',
-        'newPresetShape',
-        'newProgressBar',
-        'newWordArt',
-        'withAdj',
-        'withEffect',
-        'withMask',
-        'withPreset',
-        'withWarp',
-      ].sort(),
-    );
-    // Built by their tracks (W: newWordArt, withWarp, tested in wordartOps.test.ts; S: ops/shapes.ts, tested in
-    // test/shapeTools.test.ts; E: withEffect, tested in effectsOps.test.ts).
-    const built = [
-      'newWordArt',
-      'withWarp',
-      'newArrow',
-      'newCalloutPair',
-      'newPresetShape',
-      'newProgressBar',
-      'withAdj',
-      'withMask',
-      'withPreset',
-      'withEffect',
-    ];
-    for (const [name, fn] of Object.entries(INSERT_OPS))
-      if (!built.includes(name))
-        expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
   });
 });
 
@@ -173,7 +136,7 @@ describe("the island's priority+ fold", () => {
       last = f.shown;
     }
   });
-  it('+ Text and + Image never fold, however narrow', () => {
+  it('+ Text and + Picture never fold, however narrow', () => {
     expect(islandFold(widths, 0, more, 4)).toEqual({ shown: 2, more: true });
     expect(islandFold(widths, 120, more, 4).shown).toBe(2);
   });

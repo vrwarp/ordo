@@ -702,7 +702,16 @@ describe('link worker core', () => {
     }
     expect(fetches).toBe(4);
     expect(c.fileFail.get('big')?.gaveUp).toBe(true);
-    expect(t.core.buildHealth().error).toMatch(/storage full: 1 file\(s\) not cached \(gave up\)/);
+    expect(t.core.buildHealth().error).toMatch(/storage full: 1 file not saved on this computer \(gave up\)/);
+    t.close();
+  });
+
+  it('a screen that never showed a picture says so to the operator, in plain words', async () => {
+    const t = setup();
+    await t.core.start();
+    expect(t.core.buildHealth().error).toBeUndefined();
+    (t.core as unknown as { pictureDue: boolean }).pictureDue = true;
+    expect(t.core.buildHealth().error).toBe('This screen shows nothing yet.');
     t.close();
   });
 
@@ -764,7 +773,7 @@ describe('link worker core', () => {
     } satisfies FromAsset);
     await tick(20);
     expect((t.core.introspect() as { missingImages: unknown }).missingImages).toEqual({ [key]: ['img1'] });
-    expect(t.core.buildHealth().error).toMatch(/1 slide\(s\) drawn without image/);
+    expect(t.core.buildHealth().error).toMatch(/1 slide shown without a picture/);
     // Still missing: the held slide is not drawn again on a sync.
     t.toAsset.length = 0;
     t.core.sync();
@@ -788,7 +797,7 @@ describe('link worker core', () => {
     t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
     await tick(20);
     expect((t.core.introspect() as { missingImages: unknown }).missingImages).toEqual({});
-    expect(t.core.buildHealth().error ?? '').not.toMatch(/drawn without/);
+    expect(t.core.buildHealth().error ?? '').not.toMatch(/shown without/);
     t.close();
   });
 
@@ -949,7 +958,7 @@ describe('link worker core', () => {
     };
     expect(c.fileFail.get('gone')).toMatchObject({ reason: 'missing', gaveUp: false });
     expect(c.fileFail.get('gone')!.next - Date.now()).toBeGreaterThan(50_000);
-    expect(t.core.buildHealth().error).toMatch(/1 file\(s\) missing on the hub/);
+    expect(t.core.buildHealth().error).toMatch(/1 file missing on the hub/);
     // Not fetched again before the backoff; once due, fetched again with a doubled backoff; one log line.
     c.manifestSig = '';
     c.ensureFiles();
@@ -1020,10 +1029,10 @@ describe('link worker core', () => {
     c.noteFillOutcome(files, { empty: 'size' }, {});
     expect(c.fileFail.get('empty')).toMatchObject({ reason: 'size', n: 1, gaveUp: false });
     expect(c.fileFail.get('empty')!.next - Date.now()).toBeGreaterThan(5000);
-    expect(t.core.buildHealth().error).toMatch(/1 file\(s\) arrive empty/);
+    expect(t.core.buildHealth().error).toMatch(/1 file empty on the hub/);
     for (let i = 0; i < 3; i++) c.noteFillOutcome(files, { empty: 'size' }, {});
     expect(c.fileFail.get('empty')!.gaveUp).toBe(true);
-    expect(t.core.buildHealth().error).toMatch(/arrive empty/);
+    expect(t.core.buildHealth().error).toMatch(/empty on the hub/);
     t.close();
   });
   it('re-arms a restarted render worker with cuts, never a crossfade seen half-done under the hold', async () => {

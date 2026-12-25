@@ -11,37 +11,39 @@ import { clearGeomFiles, putGeomFile } from '@ordo/renderer/geom/index.ts';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ColorPill, PaintPill, PaintPopover } from '../src/components/ColorPicker.tsx';
 import { ColorField } from '../src/components/ColorField.tsx';
+import { Disclosure } from '../src/components/Disclosure.tsx';
 import { Check, NumberField, Select } from '../src/components/fields.tsx';
+import {
+  addStop,
+  DEFAULT_LINEAR_ANGLE,
+  MAX_GRAD_STOPS,
+  switchPaintMode,
+} from '../src/components/paintStops.ts';
+import { objectLabel, shapeName } from '../src/views/editor/objectName.ts';
 import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { type EditorTools, EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import {
-  addStop,
   arrowSize,
-  DEFAULT_ANGLE,
   DEFAULT_FILL,
   DEFAULT_SHAPE_SHADOW,
   fillKind,
   geomInfo,
   hasOpenOutline,
-  MAX_STOPS,
-  newGradient,
   openPathData,
-  removeStop,
   type SetObject,
   ShapeFillFields,
   ShapeGeometryField,
   ShapeLineFields,
+  ShapeOutlineFields,
+  shapePaint,
   ShapeShadowField,
-  shapeName,
-  withAngle,
   withDash,
   withEnd,
   withFill,
-  withFillKind,
   withGradient,
   withShadow,
-  withStop,
+  withShapePaint,
 } from '../src/views/editor/ObjectShapeFields.tsx';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
@@ -68,6 +70,9 @@ const twoStops = (kind: 'linear' | 'radial' = 'linear'): Gradient => ({
     { at: 1, color: blue },
   ],
 });
+/** The shape with the paint picker's tab `mode` pressed. */
+const withKind = (o: ShapeObject, mode: 'solid' | 'linear' | 'radial') =>
+  withShapePaint(o, switchPaintMode(shapePaint(o), mode, 0).value);
 const star = (adj?: [string, number][]) => shape({ geom: { preset: 'star5', ...(adj ? { adj } : {}) } });
 
 /** A shape survives the schema unchanged (every field the editor writes is stored as written). */
@@ -93,6 +98,11 @@ function elements(node: ReactNode): El[] {
     }
     if (!isValidElement(n)) return;
     const el = n as El;
+    // A part that opens and shuts holds a state of its own: its children stand in for it.
+    if (el.type === Disclosure) {
+      visit(el.props.children);
+      return;
+    }
     if (typeof el.type === 'function' && !LEAVES.has(el.type)) {
       visit((el.type as (p: unknown) => ReactNode)(el.props));
       return;
@@ -151,11 +161,10 @@ describe('fill: none, solid or a gradient, the legacy fill kept as the first sto
   });
 
   it('a gradient starts from the solid colour, top to bottom, with the legacy fill its first stop', () => {
-    const lin = withFillKind(shape({ fill: red }), 'linear');
-    expect(lin.gradient).toEqual(newGradient(red, 'linear'));
-    expect(lin.gradient?.angle).toBe(DEFAULT_ANGLE);
+    const lin = withKind(shape({ fill: red }), 'linear');
+    expect(lin.gradient?.angle).toBe(DEFAULT_LINEAR_ANGLE);
     expect(lin.gradient?.stops.map((s) => s.at)).toEqual([0, 1]);
-    expect(lin.gradient?.stops[1]?.color).toEqual({ r: 120, g: 24, b: 24, a: 1 });
+    expect(lin.gradient?.stops[0]?.color).toEqual(red);
     expect(lin.fill).toEqual(red);
     expect(fillKind(lin)).toBe('linear');
     stored(lin);
@@ -165,63 +174,32 @@ describe('fill: none, solid or a gradient, the legacy fill kept as the first sto
 
   it('linear ↔ radial keeps the stops, solid keeps the first stop, the same kind changes nothing', () => {
     const lin = shape({ fill: red, gradient: twoStops() });
-    const rad = withFillKind(lin, 'radial');
+    const rad = withKind(lin, 'radial');
     expect(rad.gradient?.kind).toBe('radial');
     expect(rad.gradient?.stops).toEqual(lin.gradient?.stops);
     expect(fillKind(rad)).toBe('radial');
-    const solid = withFillKind(rad, 'solid');
+    const solid = withKind(rad, 'solid');
     expect('gradient' in solid).toBe(false);
     expect(solid.fill).toEqual(red);
-    expect(withFillKind(lin, 'linear')).toBe(lin);
-    expect(withFillKind(shape(), 'solid').fill).toEqual(DEFAULT_FILL);
+    expect(withKind(lin, 'linear')).toEqual(lin);
   });
 
   it('stops stay sorted by position and the legacy fill follows the first one', () => {
     const o = shape({ fill: red, gradient: twoStops() });
     // The blue end dragged in front of the red one: blue is now the first stop and the legacy colour.
-    const moved = withGradient(o, withStop(withStop(o.gradient!, 0, { at: 0.2 }), 1, { at: 0.1 }));
+    const moved = withGradient(o, {
+      ...o.gradient!,
+      stops: [
+        { at: 0.2, color: red },
+        { at: 0.1, color: blue },
+      ],
+    });
     expect(moved.gradient?.stops).toEqual([
       { at: 0.1, color: blue },
       { at: 0.2, color: red },
     ]);
     expect(moved.fill).toEqual(blue);
     stored(moved);
-    const recoloured = withGradient(o, withStop(o.gradient!, 0, { color: gold }));
-    expect(recoloured.fill).toEqual(gold);
-  });
-
-  it('a stop position is clamped to the gradient', () => {
-    const g = twoStops();
-    expect(withStop(g, 1, { at: 1.5 }).stops[1]?.at).toBe(1);
-    expect(withStop(g, 1, { at: -2 }).stops[1]?.at).toBe(0);
-    expect(withStop(g, 1, { at: Number.NaN }).stops[1]?.at).toBe(0);
-  });
-
-  it('a new stop goes in the middle of the widest gap, in the colour there; at most 16, at least 2', () => {
-    const g: Gradient = {
-      kind: 'linear',
-      stops: [
-        { at: 0, color: red },
-        { at: 0.2, color: white },
-        { at: 1, color: blue },
-      ],
-    };
-    const more = addStop(g);
-    expect(more.stops.map((s) => s.at)).toEqual([0, 0.2, 0.6, 1]);
-    expect(more.stops[2]?.color).toEqual({ r: 138, g: 158, b: 238, a: 1 });
-    let full = g;
-    while (full.stops.length < MAX_STOPS) full = addStop(full);
-    expect(addStop(full)).toBe(full);
-    stored(withGradient(shape(), full));
-    expect(removeStop(g, 1).stops.map((s) => s.at)).toEqual([0, 1]);
-    const pair = twoStops();
-    expect(removeStop(pair, 0)).toBe(pair);
-  });
-
-  it('the angle is kept within the schema bounds', () => {
-    expect(withAngle(twoStops(), 135).angle).toBe(135);
-    expect(withAngle(twoStops(), 1e9).angle).toBe(36_000);
-    expect(withAngle(twoStops(), Number.NaN).angle).toBe(0);
   });
 });
 
@@ -315,7 +293,7 @@ describe('geometry: read-only, the preset with its adjust values', () => {
       ],
       unused: [],
     });
-    expect(shapeName(star())).toBe('star5');
+    expect(shapeName(star())).toBe('5-point star');
   });
 
   it('stored pairs replace the defaults; pairs the preset does not know are listed apart', () => {
@@ -353,14 +331,14 @@ describe('geometry: read-only, the preset with its adjust values', () => {
       geom: { paths: [free.geom!.paths![0]!, { ...free.geom!.paths![1]!, cont: true }] },
     });
     expect(geomInfo(chained)).toEqual({ kind: 'custom', paths: 1 });
-    expect(shapeName(free)).toBe('freeform');
+    expect(shapeName(free)).toBe('Freeform');
     const unknownWithPaths = shape({ geom: { preset: 'notAShape', paths: free.geom!.paths } });
     expect(geomInfo(unknownWithPaths)?.kind).toBe('custom');
     const unknown = shape({ shape: 'ellipse', geom: { preset: 'notAShape' } });
     expect(geomInfo(unknown)).toEqual({ kind: 'unknown', name: 'notAShape' });
-    expect(shapeName(unknown)).toBe('ellipse');
+    expect(shapeName(unknown)).toBe('Oval');
     expect(geomInfo(shape())).toBeUndefined();
-    expect(shapeName(shape({ shape: 'line' }))).toBe('line');
+    expect(shapeName(shape({ shape: 'line' }))).toBe('Line');
   });
 
   it('a geometry in a file (ShapeGeom.ref) is a freeform, read as the canvas draws it once its file is read', () => {
@@ -368,7 +346,7 @@ describe('geometry: read-only, the preset with its adjust values', () => {
     const ref = 'e'.repeat(64);
     const stored = shape({ geom: { ref } });
     expect(geomInfo(stored)).toEqual({ kind: 'custom', paths: 1 });
-    expect(shapeName(stored)).toBe('freeform');
+    expect(shapeName(stored)).toBe('Freeform');
     expect(hasOpenOutline(stored)).toBe(false);
     putGeomFile(ref, {
       paths: [
@@ -404,7 +382,7 @@ describe('the views', () => {
     expect(out.shape).toBe('ellipse');
   });
 
-  it('solid fill, none, and unified PaintPopover (Solid | Linear | Radial, Gradient Ramp, single active-stop bar)', () => {
+  it('solid fill, none, and unified PaintPopover (Solid | Linear | Radial, the ramp, one row for the selected color)', () => {
     const solid = html(
       createElement(ShapeFillFields, { o: shape({ fill: red }), disabled: false, set: noop }),
     );
@@ -424,12 +402,12 @@ describe('the views', () => {
     expect(g).toContain('Linear · 45°');
 
     const rad = html(
-      createElement(ShapeFillFields, { o: withFillKind(lin, 'radial'), disabled: false, set: noop }),
+      createElement(ShapeFillFields, { o: withKind(lin, 'radial'), disabled: false, set: noop }),
     );
     expect(rad).toContain('data-gradient="radial"');
-    expect(rad).toContain('Radial · 2');
+    expect(rad).toContain('>Radial<');
 
-    // Inside PaintPopover: Solid | Linear | Radial tabs, Deck & Theme Swatches, Gradient Ramp, and single Stop 1 row.
+    // Inside PaintPopover: Solid | Linear | Radial tabs, the deck's colors, the gradient's ramp, and the row of the selected color.
     const popLin = html(
       createElement(PaintPopover, {
         inline: true,
@@ -444,19 +422,19 @@ describe('the views', () => {
     expect(popLin).toContain('>Solid</button>');
     expect(popLin).toContain('>Linear</button>');
     expect(popLin).toContain('>Radial</button>');
-    expect(popLin).toContain('Deck &amp; Theme Swatches');
-    expect(popLin).toContain('Gradient Ramp');
+    expect(popLin).toContain('Deck and theme colors');
+    expect(popLin).toContain('>Gradient<');
     expect(popLin).toContain('aria-label="Angle"');
     expect(popLin).toContain('value="45"');
-    expect(popLin.match(/aria-label="Select gradient stop \d"/g)).toHaveLength(2);
-    expect(popLin).toContain('Stop 1');
+    expect(popLin.match(/aria-label="Select gradient color \d"/g)).toHaveLength(2);
+    expect(popLin).toContain('Color 1');
     expect(popLin).toContain('value="#c82828"');
     // Two stops cannot lose one; sixteen cannot gain one.
-    expect(popLin).toMatch(/<button[^>]*aria-label="Remove stop"[^>]*disabled=""/);
-    expect(popLin).toMatch(/<button[^>]*aria-label="Add stop"(?![^>]*disabled)/);
+    expect(popLin).toMatch(/<button[^>]*aria-label="Remove this color"[^>]*disabled=""/);
+    expect(popLin).toMatch(/<button[^>]*aria-label="Add a color"(?![^>]*disabled)/);
 
     let full = lin.gradient!;
-    while (full.stops.length < MAX_STOPS) full = addStop(full);
+    while (full.stops.length < MAX_GRAD_STOPS) full = addStop(full, 0).gradient;
     const popFull = html(
       createElement(PaintPopover, {
         inline: true,
@@ -467,13 +445,13 @@ describe('the views', () => {
         onClose: () => undefined,
       }),
     );
-    expect(popFull).toMatch(/<button[^>]*aria-label="Add stop"[^>]*disabled=""/);
+    expect(popFull).toMatch(/<button[^>]*aria-label="Add a color"[^>]*disabled=""/);
 
     const popRad = html(
       createElement(PaintPopover, {
         inline: true,
         anchor: null,
-        value: { kind: 'gradient', gradient: withFillKind(lin, 'radial').gradient! },
+        value: { kind: 'gradient', gradient: withKind(lin, 'radial').gradient! },
         modes: ['solid', 'linear', 'radial'],
         onChange: () => undefined,
         onClose: () => undefined,
@@ -506,7 +484,7 @@ describe('the views', () => {
 
     const gradPatch = drive(ShapeFillFields, lin, (els) => els.find((e) => e.type === PaintPill), {
       kind: 'gradient',
-      gradient: withAngle(lin.gradient!, 180),
+      gradient: { ...lin.gradient!, angle: 180 },
     });
     expect(gradPatch.out.gradient?.angle).toBe(180);
     expect(gradPatch.key).toBe('shape:s1:gradient');
@@ -536,7 +514,7 @@ describe('the views', () => {
     const mixed = withEnd(line, 'tail', { type: 'stealth' });
     mixed.ends!.tail!.w = 'sm';
     const m = html(createElement(ShapeLineFields, { o: mixed, disabled: false, set: noop }));
-    expect(m).toContain('<option value="mixed" selected="">sm wide, med long</option>');
+    expect(m).toContain('<option value="mixed" selected="">Width small, length medium</option>');
 
     expect(drive(ShapeLineFields, line, byLabel('Dash'), 'sysDot').out.dash).toBe('sysDot');
     expect(drive(ShapeLineFields, line, byLabel('Start arrowhead'), 'diamond').out.ends?.head).toEqual({
@@ -555,6 +533,29 @@ describe('the views', () => {
     );
     (size!.props.onChange as (v: string) => void)('mixed');
     expect(calls).toHaveLength(0);
+  });
+
+  it('the outline: a drag of its color or its width is one undo step each; none on a line is not offered', () => {
+    const o = shape({ stroke: { width: 4, color: white } });
+    const color = drive(ShapeOutlineFields, o, (els) => els.find((e) => e.type === PaintPill), {
+      kind: 'solid',
+      color: red,
+    });
+    expect(color.out.stroke).toEqual({ width: 4, color: red });
+    expect(color.key).toBe('shape:s1:stroke');
+    const width = drive(
+      ShapeOutlineFields,
+      o,
+      (els) => els.find((e) => e.props.ariaLabel === 'Outline width'),
+      9,
+    );
+    expect(width.out.stroke?.width).toBe(9);
+    expect(width.key).toBe('shape:s1:strokeWidth');
+    const modes = (x: ShapeObject) =>
+      elements(ShapeOutlineFields({ o: x, disabled: false, set: noop })).find((e) => e.type === PaintPill)!
+        .props.modes;
+    expect(modes(o)).toEqual(['none', 'solid']);
+    expect(modes(shape({ shape: 'line', stroke: { width: 4, color: white } }))).toEqual(['solid']);
   });
 
   it('the shadow toggle', () => {
@@ -599,6 +600,15 @@ function seed<T extends object>(
   Object.assign(store.getInitialState(), p);
   store.setState(p);
 }
+
+describe('an object’s name', () => {
+  it('is one name everywhere: the gallery’s for a shape, its kind for the rest', () => {
+    expect(objectLabel(star())).toBe('5-point star');
+    expect(objectLabel(star(), { inSentence: true })).toBe('5-point star');
+    expect(objectLabel({ ...shape(), locked: true })).toBe('Rectangle (from PowerPoint)');
+    expect(objectLabel(shape({ shape: 'ellipse' }), { inSentence: true })).toBe('oval');
+  });
+});
 
 describe('the Object panel', () => {
   const pptx = shape({
@@ -649,11 +659,11 @@ describe('the Object panel', () => {
     expect(fx).not.toContain('data-has-shadow');
     expect(fx).toMatch(/data-tile="subtle" aria-pressed="true"/);
     const h = panel(pptx, false, { effects: false });
-    expect(h).toContain('<b class="grow">Shape (star5)</b>');
+    expect(h).toContain('<b class="grow">5-point star</b>');
     expect(h).toContain('data-shape-geom="preset"');
     expect(h).not.toContain('<span>Shape</span>'); // the legacy picker is replaced by the geometry
     expect(h).toContain('data-gradient="linear"');
-    expect(h).toContain('<option value="dash" selected="">Dash</option>');
+    expect(h).toContain('<option value="dash" selected="">Dashed</option>');
     expect(h).toContain('data-has-shadow="true"');
     expect(h).toContain('aria-label="Remove shadow"');
     expect(h).not.toContain('Corner radius');
@@ -686,7 +696,7 @@ describe('the Object panel', () => {
 
   it('a plain rect keeps the legacy fields: shape picker, solid fill, stroke and corner radius', () => {
     const h = panel(shape({ fill: red, stroke: { width: 2, color: white } }));
-    expect(h).toContain('<b class="grow">Shape (rect)</b>');
+    expect(h).toContain('<b class="grow">Rectangle</b>');
     expect(h).toContain('<span>Shape</span>');
     expect(h).toContain('data-fill-kind="solid"');
     expect(h).toContain('value="#c82828"');

@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import { useHubNow } from '../../hooks.ts';
 import { HoldGuard } from '../../lib/confirm.ts';
+import { keyOf, withKey } from '../../lib/keyLabel.ts';
 import { mediaTimes } from '../../lib/mediaTimes.ts';
 import { controller, dispatch, MUTE_DB } from '../../services/controller.ts';
 import { CLEAR_HOLD_MS, useSurfaces } from '../../services/surfaces.ts';
@@ -31,9 +32,11 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   const clearUntil = useLive((x) => x.clearAllUntil);
   const audio = useLibrary((x) => x.data.settings.audio);
   const outputs = useLibrary((x) => x.data.settings.outputs);
+  const keymap = useLibrary((x) => x.data.settings.keymap);
   const midiPresets = useLibrary((x) => x.data.settings.surfaces.midiPresets ?? []);
   const midiReady = useSurfaces((x) => x.midiReady);
   const [holdingClear, setHoldingClear] = useState(false);
+  const blankKey = keyOf(keymap, 'clearSlide');
   const ctl = controller();
   const L = s.layers;
   const liveCue = s.live !== undefined ? s.cues[s.live] : undefined;
@@ -42,9 +45,10 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   const bgName = L.background.content ? op.media(L.background.content.mediaId)?.name : undefined;
   const mediaC = L.media.content;
   const audioC = s.audio.content;
-  const mediaRec = mediaC ? op.media(mediaC.mediaId) : audioC ? op.media(audioC.mediaId) : undefined;
+  const audioRec = audioC ? op.media(audioC.mediaId) : undefined;
+  const mediaRec = mediaC ? op.media(mediaC.mediaId) : undefined;
   const master = masterHealth(health, outputs.find((o) => o.audioMaster)?.id);
-  const t = mediaTimes(s, now, mediaRec?.durationMs, master);
+  const t = mediaTimes(s, now, (mediaC ? mediaRec : audioRec)?.durationMs, master);
   const target = mediaPlayTarget(s);
   const waiting = target === 'slideSound' ? pendingSlideSound(s) : undefined;
   const waitingName = waiting ? (op.media(waiting.sound.mediaId)?.name ?? 'slide sound') : undefined;
@@ -58,7 +62,8 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   const activeLayerCount =
     (L.background.content ? 1 : 0) +
     (L.lowerThird.content ? 1 : 0) +
-    (mediaC || audioC ? 1 : 0) +
+    (mediaC ? 1 : 0) +
+    (audioC ? 1 : 0) +
     (propsList.length > 0 ? 1 : 0);
 
   const hold = useMemo(() => new HoldGuard(CLEAR_HOLD_MS), []);
@@ -78,7 +83,8 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   return (
     <div className="layerbar-console">
       <Menu
-        label={activeLayerCount > 0 ? `Layers (${activeLayerCount})` : 'Layers'}
+        label={activeLayerCount ? `Clear layer (${activeLayerCount})` : 'Clear layer'}
+        title="What is on besides the slide, which has its own button"
         items={[
           {
             label: bgName ? `Clear background (${bgName})` : 'Clear background',
@@ -88,22 +94,28 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
           },
           {
             label: L.lowerThird.content?.text
-              ? `Clear banner (${L.lowerThird.content.text.slice(0, 28)}) — F3`
-              : 'Clear banner — F3',
+              ? `Clear banner (${L.lowerThird.content.text.slice(0, 28)})`
+              : 'Clear banner',
+            shortcut: keyOf(keymap, 'clearLowerThird'),
             name: 'Clear banner',
             disabled: !L.lowerThird.content,
             onSelect: () => dispatch({ id: 'clearLowerThird' }),
           },
           {
-            label: mediaRec
-              ? `Clear ${audioC && !mediaC ? 'audio' : 'media'} (${mediaRec.name})`
-              : 'Clear media',
+            label: mediaRec ? `Clear media (${mediaRec.name})` : 'Clear media',
             name: 'Clear media',
-            disabled: !mediaC && !audioC,
-            onSelect: () => (mediaC ? ctl?.clear('media') : ctl?.clear('audio')),
+            disabled: !mediaC,
+            onSelect: () => ctl?.clear('media'),
           },
           {
-            label: propsList.length ? `Clear props (${propsList.join(', ')}) — F4` : 'Clear props — F4',
+            label: audioRec ? `Stop audio (${audioRec.name})` : 'Stop audio',
+            name: 'Stop audio',
+            disabled: !audioC,
+            onSelect: () => ctl?.clear('audio'),
+          },
+          {
+            label: propsList.length ? `Clear props (${propsList.join(', ')})` : 'Clear props',
+            shortcut: keyOf(keymap, 'clearProps'),
             name: 'Clear props',
             disabled: propsList.length === 0,
             onSelect: () => dispatch({ id: 'clearProps' }),
@@ -119,7 +131,10 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
           className="icon-btn"
           disabled={!target}
           onClick={() => dispatch({ id: 'mediaPlayPause' })}
-          title={waitingName ? `F8: start ${waitingName}` : 'Play / Pause (F8)'}
+          title={withKey(
+            waitingName ? `Start ${waitingName}` : playing ? 'Pause' : 'Play',
+            keyOf(keymap, 'mediaPlayPause'),
+          )}
           aria-label={playing ? 'Pause media' : 'Play media'}
         >
           <Icon name={playing ? 'pause' : 'play'} size={12} />
@@ -129,7 +144,7 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
           className="icon-btn"
           disabled={!mediaC && !audioC && !waiting}
           onClick={() => dispatch({ id: 'mediaRestart' })}
-          title="Restart media (Shift+F8)"
+          title={withKey('Restart media', keyOf(keymap, 'mediaRestart'))}
           aria-label="Restart media"
         >
           <Icon name="restart" size={12} />
@@ -137,14 +152,20 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
         <span className="console-time" title="Elapsed / remaining">
           {t ? `${formatDuration(t.pos)}${t.dur ? ` / -${formatDuration(t.dur - t.pos)}` : ''}` : '--:--'}
         </span>
-        {audioC && (
-          <button type="button" className="small" onClick={() => ctl?.clear('audio')}>
-            Stop audio
-          </button>
-        )}
+        <button
+          type="button"
+          className="small"
+          disabled={!audioC}
+          title={audioC ? undefined : 'No sound from the playlist is playing'}
+          onClick={() => ctl?.clear('audio')}
+        >
+          Stop audio
+        </button>
       </div>
 
       <span className="spacer" />
+      {/* Beside the spacer, which gives it its room: nothing else moves. */}
+      {master?.audio === 'lost' && <span className="tag red">Sound device lost</span>}
 
       {midiReady && midiPresets.length > 0 && (
         <>
@@ -155,7 +176,7 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
                   key={p.id}
                   type="button"
                   className="small"
-                  title={`Fire lighting preset: ${p.name}`}
+                  title={`Lighting: ${p.name}`}
                   style={{ borderLeft: p.color ? `3px solid ${p.color}` : undefined }}
                   onClick={() => dispatch({ id: 'midiPreset', arg: p.id })}
                 >
@@ -211,12 +232,13 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
           type="button"
           className={`small ${muted ? 'danger' : ''}`}
           onClick={() => dispatch({ id: 'audioMute' })}
-          title="Mute / Unmute master audio"
+          title={muted ? 'Unmute' : 'Mute'}
         >
           <Icon name={muted ? 'volumeMute' : 'volume'} size={12} />
-          {muted ? 'Unmute' : 'Mute'}
+          <span className="steady-label" data-widest="Unmute">
+            {muted ? 'Unmute' : 'Mute'}
+          </span>
         </button>
-        {master?.audio === 'lost' && <span className="tag red">device lost</span>}
       </div>
 
       <span className="console-sep" aria-hidden="true" />
@@ -232,14 +254,14 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
             e,
             [
               {
-                label: 'Blank slide (next cue shows)',
-                shortcut: 'F1',
+                label: 'Blank slide',
+                shortcut: keyOf(keymap, 'clearSlide'),
                 disabled: !L.slide.content,
                 onSelect: () => ctl?.clear('slide'),
               },
               {
-                label: s.blankText ? 'Release Hold blank (show slide)' : 'Hold blank across cues',
-                shortcut: 'Shift+F1',
+                label: s.blankText ? 'Show slide' : 'Hold blank',
+                shortcut: keyOf(keymap, 'toggleBlankText'),
                 disabled: s.mode !== 'live',
                 onSelect: () => dispatch({ id: 'toggleBlankText' }),
               },
@@ -259,30 +281,16 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
         data-blank-state={s.blankText ? 'held' : canRestoreSlide ? 'blank' : 'showing'}
         title={
           s.blankText
-            ? 'Audience text is held blank across cues — click or press F1 to show the live slide'
+            ? 'The words stay hidden until you press this again'
             : canRestoreSlide
-              ? 'Slide is blanked (next cue will show). Click again or press F1 to Hold blank across cues; right-click to Show slide.'
-              : 'Blank slide text while keeping the background running (F1). Press again to Hold blank across cues.'
-        }
-        style={
-          s.blankText
-            ? {
-                background: 'rgba(245, 158, 11, 0.22)',
-                borderColor: 'var(--amber, #f59e0b)',
-                color: '#fde68a',
-                flexShrink: 0,
-              }
-            : canRestoreSlide
-              ? {
-                  borderColor: 'var(--amber, #f59e0b)',
-                  color: 'var(--amber, #fbbf24)',
-                  flexShrink: 0,
-                }
-              : { flexShrink: 0 }
+              ? 'The slide is blank; the next one shows. Press again to stay blank from slide to slide, or right-click to show it now.'
+              : 'Hide the words and keep the background. Press again to stay blank from slide to slide.'
         }
       >
-        <span>{s.blankText ? 'Show slide' : canRestoreSlide ? 'Hold blank' : 'Blank slide'}</span>
-        <Kbd>F1</Kbd>
+        <span className="steady-label" data-widest="Blank slide">
+          {s.blankText ? 'Show slide' : canRestoreSlide ? 'Hold blank' : 'Blank slide'}
+        </span>
+        {blankKey && <Kbd>{blankKey}</Kbd>}
       </button>
 
       <button
@@ -298,11 +306,13 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
             dispatch({ id: 'clearAll' });
           }
         }}
-        title="Press twice within 2 s, or hold for 1 s, to clear every layer to black"
+        title="Black on every screen: press twice, or hold for a second"
       >
         <span className="hold-fill" aria-hidden="true" />
-        <span>{pending ? 'Confirm Clear All' : 'Clear all'}</span>
-        <Kbd>F2</Kbd>
+        <span className="steady-label" data-widest="Press again">
+          {pending ? 'Press again' : 'Clear all'}
+        </span>
+        {keyOf(keymap, 'clearAll') && <Kbd>{keyOf(keymap, 'clearAll')}</Kbd>}
       </button>
     </div>
   );

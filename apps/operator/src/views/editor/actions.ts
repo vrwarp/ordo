@@ -1,4 +1,3 @@
-import { deleteSlides, pickedWith, useSlidePicks } from './slidePicks.ts';
 import {
   type Box,
   cellBodyOf,
@@ -116,6 +115,7 @@ import {
   type TableRange,
   targetCellIndices,
   textOnSlide,
+  sizeWords,
   toggleBandedRows,
   toggleHeaderRow,
   transformGroup,
@@ -127,7 +127,8 @@ import {
 import { groupObjects, selectAllIds } from './ops/group.ts';
 import { TABLE_TAB_ROW_ON } from './editorTools018.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
-import { addObject, deleteSlide, getSlide, markOverride, updateSlide, type ZOrder } from './ops.ts';
+import { addObject, getSlide, markOverride, updateSlide, type ZOrder } from './ops.ts';
+import { deleteSlides, KEEP_ONE_SLIDE, pickedWith, useSlidePicks } from './slidePicks.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
 import { type AlignTo, alignedBox, movedBy, placeObjects, placementArea } from './placement.ts';
 import { lockedWrite } from './lockedWrite.ts';
@@ -236,21 +237,30 @@ function onFormat(
   );
 }
 
+/** The run fields a colour square, a slider or repeated clicks change: their changes coalesce per selection. */
+const COALESCED_RUN_FIELDS: readonly string[] = ['color', 'highlight', 'sizeScale'];
+
 /**
- * The format bar: format the selection `[start, end)` of a text object or a table's cell. `key` coalesces repeated
- * writes into one undo step (a slider's drag over the selection, ed1 EO-7); absent, each write is its own step.
+ * Format the selection `[start, end)` of a text object or a table's cell. Writes of the same `key` (a slider's drag over
+ * the selection, ed1 EO-7) coalesce into one undo step; without one, those of a field in `COALESCED_RUN_FIELDS`.
  */
 export function formatSelection(
   target: TextTargetArg,
   start: number,
   end: number,
   patch: RunPatch,
-  key?: string,
+  undoKey?: string,
 ): void {
+  const fields = Object.keys(patch);
+  const key =
+    undoKey ??
+    (fields.length === 1 && COALESCED_RUN_FIELDS.includes(fields[0]!)
+      ? `${targetKey('run', targetOf(target))}:${fields[0]}:${start}-${end}`
+      : undefined);
   onFormat(target, (o) => formatRange(o, start, end, patch), runOverrides(patch), key);
 }
 
-/** The format bar's Size ±: scale the selection's sizes (repeated clicks coalesce). */
+/** Size − / + on a selection of several sizes: scale them all (repeated clicks coalesce). */
 export function resizeSelection(target: TextTargetArg, start: number, end: number, factor: number): void {
   onFormat(
     target,
@@ -527,6 +537,10 @@ export function inlineText(): { view: TextObject; target: TextTarget } | undefin
 
 // ---- A (tables): fills, rows and columns -----------------------------------------------------------
 
+/** The undo key of a drag that changes `what` on a table's cell, cell range or whole. */
+const cellsKey = (objectId: string, cell: number | undefined, range: TableRange | undefined, what: string) =>
+  `cells:${objectId}:${range ? `${range.r0},${range.c0},${range.r1},${range.c1}` : (cell ?? 'all')}:${what}`;
+
 function isTableFill(v: Rgba | TableFill): v is TableFill {
   return 'color' in v;
 }
@@ -534,7 +548,7 @@ function isTableFill(v: Rgba | TableFill): v is TableFill {
 /**
  * 'Cell fill' (the table bar and panel): cell `cell` (or `range`) of table `objectId` filled with a solid
  * colour (`Rgba`), a solid/gradient `TableFill`, or no fill (`null`); with no cell or range selected, every
- * cell. One undo step; none when every target cell already has that fill.
+ * cell. One undo step (a drag in the colour square is one too); none when every target cell already has that fill.
  */
 export function fillCells(
   objectId: string,
@@ -542,21 +556,25 @@ export function fillCells(
   paint: Rgba | TableFill | null,
   range?: TableRange,
 ): void {
-  onObject(objectId, (o) => {
-    if (o.type !== 'shape' || !o.table) return o;
-    const t = o.table;
-    const st = useEditor.getState();
-    const activeRange = range ?? (st.objectId === objectId ? st.cellRange : undefined);
-    const which = targetCellIndices(t, cell, activeRange);
-    if (!paint) return setCellsPaint(o, which, null);
-    if (isTableFill(paint)) return setCellsPaint(o, which, paint);
-    const has = (i: number) => {
-      const k = t.cells[i]?.fill;
-      const f = k === undefined ? undefined : t.fills?.[k];
-      return !!f && !f.gradient && JSON.stringify(f.color) === JSON.stringify(paint);
-    };
-    return which.every(has) ? o : setCellFill(o, which, paint);
-  });
+  const st = useEditor.getState();
+  const activeRange = range ?? (st.objectId === objectId ? st.cellRange : undefined);
+  onObject(
+    objectId,
+    (o) => {
+      if (o.type !== 'shape' || !o.table) return o;
+      const t = o.table;
+      const which = targetCellIndices(t, cell, activeRange);
+      if (!paint) return setCellsPaint(o, which, null);
+      if (isTableFill(paint)) return setCellsPaint(o, which, paint);
+      const has = (i: number) => {
+        const k = t.cells[i]?.fill;
+        const f = k === undefined ? undefined : t.fills?.[k];
+        return !!f && !f.gradient && JSON.stringify(f.color) === JSON.stringify(paint);
+      };
+      return which.every(has) ? o : setCellFill(o, which, paint);
+    },
+    cellsKey(objectId, cell, activeRange, 'fill'),
+  );
 }
 
 /** Merge the selected cell range into one spanned cell and select the resulting cell. */
@@ -595,14 +613,18 @@ export function splitTableCell(objectId: string, cell: number): TableRange | und
   return splitRange;
 }
 
-/** Apply border styling to targeted edges of `range` (or whole table). */
+/** Apply border styling to targeted edges of `range` (or whole table); changes of one target coalesce. */
 export function applyTableBorders(
   objectId: string,
   range: TableRange | undefined,
   target: BorderTarget,
   style: TableLineStyle | null,
 ): void {
-  onObject(objectId, (o) => (o.type === 'shape' && o.table ? setTableBorders(o, range, target, style) : o));
+  onObject(
+    objectId,
+    (o) => (o.type === 'shape' && o.table ? setTableBorders(o, range, target, style) : o),
+    cellsKey(objectId, undefined, range, `border:${target}`),
+  );
 }
 
 /** Resize internal column divider `edgeIndex` by `deltaPx` slide pixels. */
@@ -758,13 +780,11 @@ export function pasteTableFromClipboard(
   });
   if (!pastedRange || anchorCell === undefined) return false;
   selectCellRange(objectId, anchorCell, pastedRange);
-  const rCount = matrix.length;
-  const cCount = Math.max(...matrix.map((r) => r.length));
   const extra: string[] = [];
   if (rowsAdded > 0) extra.push(`${rowsAdded} ${rowsAdded === 1 ? 'row' : 'rows'} added`);
   if (colsAdded > 0) extra.push(`${colsAdded} ${colsAdded === 1 ? 'column' : 'columns'} added`);
   const suffix = extra.length ? ` · ${extra.join(', ')}` : '';
-  toast(`Pasted ${rCount}×${cCount} from clipboard${suffix}`, 'ok');
+  toast(`Pasted ${sizeWords(matrix.length, Math.max(...matrix.map((r) => r.length)))}${suffix}`, 'ok');
   return true;
 }
 
@@ -773,10 +793,10 @@ export type RowColOp = 'rowAbove' | 'rowBelow' | 'colLeft' | 'colRight' | 'delet
 
 /** The rows and columns menu, in its order, with what each says. */
 export const ROW_COL_OPS: readonly [RowColOp, string][] = [
-  ['rowAbove', 'Row above'],
-  ['rowBelow', 'Row below'],
-  ['colLeft', 'Column left'],
-  ['colRight', 'Column right'],
+  ['rowAbove', 'Insert row above'],
+  ['rowBelow', 'Insert row below'],
+  ['colLeft', 'Insert column left'],
+  ['colRight', 'Insert column right'],
   ['deleteRow', 'Delete row'],
   ['deleteCol', 'Delete column'],
 ];
@@ -810,7 +830,7 @@ export function canRowCol(
  * 'Rows & columns' on table `objectId` (design/15 "Table editing"): from cell `cell` (its first row and column;
  * a merged cell's span grows over an inserted line), or without one at the table's top, bottom, left or right
  * edge. Left and right are as drawn: a right-to-left table draws its first column on the right, so there
- * 'Column left' adds the column after the cell's last one. One undo step (`insertRow`, `deleteRow`,
+ * 'Insert column left' adds the column after the cell's last one. One undo step (`insertRow`, `deleteRow`,
  * `insertCol`, `deleteCol`: a new line copies the look of the one beside it). The cell to select afterwards
  * (the same cell where it moved, its neighbour when its line was deleted), or undefined when nothing changed
  * or no cell was selected.
@@ -1330,11 +1350,6 @@ export function cutSelection(clipboardData?: DataTransfer | null): boolean {
   return true;
 }
 
-/** Whether there are copied slide objects available in memory. */
-export function hasCopiedObjects(): boolean {
-  return !!lastObjectClip && lastObjectClip.objects.length > 0;
-}
-
 /** Paste `objects` onto the open slide, selecting the newly created copies. */
 export function pasteCopiedObjects(
   objects?: readonly SlideObject[],
@@ -1598,25 +1613,14 @@ export function cutSlideSelection(clipboardData?: DataTransfer | null, slideId?:
   const st = useEditor.getState();
   const id = slideId ?? openSlide();
   if (!st.draft || !id) return false;
-  const allSlides = st.draft.sections.flatMap((sec) => sec.slides);
   const ids = pickedWith(id);
-  if (allSlides.length <= ids.length) {
-    toast(
-      allSlides.length <= 1
-        ? 'Cannot cut the only slide in the presentation.'
-        : 'A deck keeps at least one slide.',
-      'warn',
-    );
+  if (st.draft.sections.flatMap((sec) => sec.slides).length <= ids.length) {
+    toast(KEEP_ONE_SLIDE, 'warn');
     return false;
   }
   if (!copySlideSelection(clipboardData, id)) return false;
   deleteSlides(ids);
   return true;
-}
-
-/** Whether there are copied slides available in memory. */
-export function hasCopiedSlides(): boolean {
-  return !!lastSlideClip && lastSlideClip.slides.length > 0;
 }
 
 /** Paste `slides` into the open presentation after `afterSlideId`, selecting the first pasted slide. */
@@ -1779,7 +1783,7 @@ export function replacePictureWith(objectId: string, media: PictureSize): void {
 // ---- F: the PowerPoint card ---------------------------------------------------------------------------
 
 /**
- * 'Show the PowerPoint picture on the screens' / 'Show the objects instead' (`Slide.pptx.show`; the picture
+ * 'Show the PowerPoint picture' / 'Show the objects instead' (`Slide.pptx.show`; the picture
  * must exist, `refMediaId`). The re-import and the reference pictures are hub jobs (`pptxJobs.ts`).
  */
 export function setSlideShows(slideId: string, what: 'picture' | 'objects'): void {

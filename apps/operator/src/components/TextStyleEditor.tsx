@@ -8,11 +8,24 @@ import {
   withTextOverflow,
 } from '@ordo/domain';
 import { type ReactNode, useContext } from 'react';
+import {
+  CARD_BOX,
+  CARD_OUTLINE,
+  CARD_SHADOW,
+  isBold,
+  LETTER_SPACING,
+  LINE_HEIGHT,
+  OUTLINE_WIDTH,
+  TEXT_SIZE,
+} from '../lib/textValues.ts';
 import { AlignIcon, VAlignIcon } from './AlignIcons.tsx';
 import { ColorField } from './ColorField.tsx';
 import { heldAtStoredFit } from './fitHeld.ts';
 import { Check, Field, NumberField, Select } from './fields.tsx';
 import { FontPicker } from './FontPicker.tsx';
+import { fontWeightOptions } from './fontWeights.ts';
+import { Icon } from './Icons.tsx';
+import { OverrideMark } from './OverrideMark.tsx';
 import { Radios } from './Radios.tsx';
 import { fontFamilies } from '../services/fonts.ts';
 import { DeckSwatchesSource } from './deckSwatches.ts';
@@ -60,17 +73,38 @@ export function withFallback(s: TextStyle, family: string): TextStyle {
   return withField(s, 'fallbackFonts', list.length ? list : undefined);
 }
 
-const FONT_SIZES = [
-  { label: '24', size: 24 },
-  { label: '36', size: 36 },
-  { label: '48', size: 48 },
-  { label: '64', size: 64 },
-  { label: '80', size: 80 },
+/** The sizes one press away. */
+const FONT_SIZES = [24, 36, 48, 64, 80];
+const OUTLINE_SIZES = [2, 4, 6, 8];
+
+/** The readability cards: the four looks they are, what each does for the text. */
+const CONTRAST_CARDS: readonly (Pick<TextStyle, 'outline' | 'shadow'> & {
+  id: 'clean' | 'shadow' | 'outline' | 'both';
+  label: string;
+  hint: string;
+})[] = [
+  { id: 'clean', label: 'Clean', hint: 'No outline or shadow' },
+  { id: 'shadow', label: 'Soft shadow', hint: 'Natural depth', shadow: CARD_SHADOW },
+  { id: 'outline', label: 'Outline', hint: 'Sharp on bright screens', outline: CARD_OUTLINE },
+  {
+    id: 'both',
+    label: 'Outline + shadow',
+    hint: 'Maximum contrast',
+    outline: CARD_OUTLINE,
+    shadow: CARD_SHADOW,
+  },
+];
+
+const SIDES: readonly [InsetSide, string][] = [
+  ['l', 'Inset left'],
+  ['r', 'Inset right'],
+  ['t', 'Inset top'],
+  ['b', 'Inset bottom'],
 ];
 
 /**
- * Modern visual typography & projection inspector for slide text objects and themes.
- * Uses segmented controls, steppers, projection readability cards, and progressive disclosure.
+ * How a text looks, field by field: a slide's text box (its fine tuning, with `box`), a look's text and the notes
+ * on the stage display.
  */
 export function TextStyleEditor(props: {
   value: TextStyle;
@@ -79,7 +113,7 @@ export function TextStyleEditor(props: {
    * outline and the shadow), so a themed lyric box marks every one of them as its own.
    */
   onChange: (s: TextStyle, key: keyof TextStyle, also?: readonly (keyof TextStyle)[]) => void;
-  marks?: Set<string>;
+  marks?: ReadonlySet<string>;
   /** Show the text box options (the Object panel). */
   box?: boolean;
   /**
@@ -91,20 +125,21 @@ export function TextStyleEditor(props: {
   onOverflow?: (v: TextOverflow) => void;
   /** 'Re-fit text'; the button is disabled without it (read-only) or without a stored fit scale. */
   onRefit?: () => void;
-  /** When `'fineTune'`, omits Font/Size/Style/Align/Color rows that already live in the Scope-Aware Typography header & Floating Bar. */
+  /** `'fineTune'`: without the fields the Typography card above it has (font, size, style, weight, align, color). */
   mode?: 'full' | 'fineTune';
   /**
-   * Track W (WORDART_EDIT_ON): the Text look section, drawn in place of the contrast cards. Absent: the cards
-   * exactly as 0.14.0.
+   * Track W (WORDART_EDIT_ON): the Text look section, drawn in place of the contrast cards, the shadow and the box
+   * behind the text, which are its Options.
    */
   look?: ReactNode;
 }) {
   const s = props.value;
-  const fineTuneOnly = props.mode === 'fineTune';
+  const full = props.mode !== 'fineTune';
   const set = <K extends keyof TextStyle>(k: K, v: TextStyle[K]) => props.onChange({ ...s, [k]: v }, k);
   const setOpt = <K extends keyof TextStyle>(k: K, v: TextStyle[K] | undefined) =>
     props.onChange(withField(s, k, v), k);
   const boxes = props.selected?.length ? props.selected : [s];
+  const heldAlone = boxes.length === 1 && canRefit(s) && heldAtStoredFit(s);
   const overflow = boxes.every((b) => textOverflowOf(b) === textOverflowOf(boxes[0]!))
     ? textOverflowOf(boxes[0]!)
     : undefined;
@@ -114,160 +149,94 @@ export function TextStyleEditor(props: {
     else props.onChange(withTextOverflow(s, v), 'autofit', ['overflow']);
   };
   const ins = insetsOf(s);
-  const mark = (k: keyof TextStyle) =>
-    props.marks?.has(`style.${k}`) ? (
-      <span className="override-mark" title="Overrides the theme">
-        {' '}
-        ●
-      </span>
-    ) : null;
-
-  const activeContrastMode =
-    s.outline && s.shadow ? 'outline-shadow' : s.outline ? 'outline' : s.shadow ? 'shadow' : 'clean';
+  /** The override dot when any of `keys` is the box's own. */
+  const mark = (...keys: (keyof TextStyle)[]) =>
+    keys.some((k) => props.marks?.has(`style.${k}`)) ? <OverrideMark /> : null;
+  const card = s.outline ? (s.shadow ? 'both' : 'outline') : s.shadow ? 'shadow' : 'clean';
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      {!fineTuneOnly && (
+      {full && (
         <>
-          {/* 1. Font Family */}
           <div className="col" style={{ gap: 6 }}>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span
-                className="small bold"
-                style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-              >
-                Font Family{mark('fontFamily')}
-              </span>
-            </div>
+            <h4>Font{mark('fontFamily')}</h4>
             <FontPicker value={s.fontFamily} label="Font" onChange={(f) => set('fontFamily', f)} />
           </div>
 
-          {/* 2. Font Size (Stepper + Slider + Presets) */}
-          <div className="col" style={{ gap: 8 }}>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span
-                className="small bold"
-                style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-              >
-                Font Size{mark('fontSizePx')}
-              </span>
-              <div className="row" style={{ gap: 4 }}>
-                {FONT_SIZES.map(({ label, size }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`small ${s.fontSizePx === size ? 'active' : ''}`}
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      fontWeight: s.fontSizePx === size ? 700 : 500,
-                      background: s.fontSizePx === size ? 'var(--accent)' : 'var(--bg3)',
-                      color: s.fontSizePx === size ? '#fff' : 'var(--fg)',
-                      border: '1px solid var(--line)',
-                      cursor: 'pointer',
-                    }}
-                    onClick={() => set('fontSizePx', size)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-              <div className="stepper-box">
+          <div className="col" style={{ gap: 6 }}>
+            <h4>Size{mark('fontSizePx')}</h4>
+            <div className="segmented-bar" role="group" aria-label="Sizes">
+              {FONT_SIZES.map((size) => (
                 <button
+                  key={size}
                   type="button"
-                  aria-label="Decrease font size"
-                  onClick={() => set('fontSizePx', Math.max(8, s.fontSizePx - 4))}
+                  className={s.fontSizePx === size ? 'active' : ''}
+                  aria-pressed={s.fontSizePx === size}
+                  onClick={() => set('fontSizePx', size)}
                 >
-                  −
+                  {size}
                 </button>
-                <input
-                  type="number"
-                  aria-label="Font size in pixels"
-                  value={s.fontSizePx}
-                  min={8}
-                  max={300}
-                  onChange={(e) =>
-                    set('fontSizePx', Math.max(8, Math.min(300, Number(e.target.value) || 40)))
-                  }
-                />
-                <button
-                  type="button"
-                  aria-label="Increase font size"
-                  onClick={() => set('fontSizePx', Math.min(300, s.fontSizePx + 4))}
-                >
-                  +
-                </button>
-              </div>
-              <input
-                type="range"
-                min={12}
-                max={160}
-                step={2}
-                value={s.fontSizePx}
-                onChange={(e) => set('fontSizePx', Number(e.target.value))}
-                style={{ flex: 1 }}
-              />
+              ))}
             </div>
+            <NumberField
+              ariaLabel="Size"
+              value={s.fontSizePx}
+              {...TEXT_SIZE}
+              stepper
+              suffix="px"
+              onChange={(v) => set('fontSizePx', v)}
+            />
           </div>
 
-          {/* 3. Style & Casing (Segmented Pills) */}
           <div className="col" style={{ gap: 6 }}>
-            <span
-              className="small bold"
-              style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-            >
-              Style & Casing{mark('fontWeight')}
-              {mark('fontStyle')}
-              {mark('transform')}
-            </span>
-            <div className="segmented-bar">
+            <h4>Style{mark('fontWeight', 'fontStyle', 'transform')}</h4>
+            <div className="segmented-bar" role="group" aria-label="Style">
               <button
                 type="button"
-                className={s.fontWeight >= 600 ? 'active' : ''}
-                onClick={() => set('fontWeight', s.fontWeight >= 600 ? 400 : 700)}
-                aria-label="Box font bold"
+                className={isBold(s) ? 'active' : ''}
+                aria-pressed={isBold(s)}
+                onClick={() => set('fontWeight', isBold(s) ? 400 : 700)}
               >
-                <b>B Bold</b>
+                <b>Bold</b>
               </button>
               <button
                 type="button"
                 className={s.fontStyle === 'italic' ? 'active' : ''}
+                aria-pressed={s.fontStyle === 'italic'}
                 onClick={() => set('fontStyle', s.fontStyle === 'italic' ? 'normal' : 'italic')}
-                aria-label="Box font oblique"
               >
-                <i>I Italic</i>
+                <i>Italic</i>
               </button>
               <button
                 type="button"
                 className={s.transform === 'uppercase' ? 'active' : ''}
+                aria-pressed={s.transform === 'uppercase'}
                 onClick={() => set('transform', s.transform === 'uppercase' ? 'none' : 'uppercase')}
-                aria-label="Box font uppercase"
               >
-                AA Caps
+                All caps
               </button>
             </div>
+            <Select
+              label="Font weight"
+              value={String(s.fontWeight)}
+              options={fontWeightOptions(s.fontWeight)}
+              onChange={(v) => set('fontWeight', Number(v))}
+            />
           </div>
 
-          {/* 4. Alignment (Horizontal & Vertical SVG Segmented Bars) */}
           <div className="grid2" style={{ gap: 8 }}>
             <div className="col" style={{ gap: 6 }}>
-              <span
-                className="small bold"
-                style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-              >
-                Align{mark('align')}
-              </span>
+              <h4>Align{mark('align')}</h4>
               <div className="segmented-bar">
                 {(['left', 'center', 'right'] as const).map((a) => (
                   <button
                     key={a}
                     type="button"
                     className={s.align === a ? 'active' : ''}
+                    aria-pressed={s.align === a}
                     onClick={() => set('align', a)}
                     aria-label={`Align ${a}`}
+                    title={`Align ${a}`}
                   >
                     <AlignIcon align={a} />
                   </button>
@@ -275,20 +244,17 @@ export function TextStyleEditor(props: {
               </div>
             </div>
             <div className="col" style={{ gap: 6 }}>
-              <span
-                className="small bold"
-                style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-              >
-                Vertical{mark('valign')}
-              </span>
+              <h4>Vertical{mark('valign')}</h4>
               <div className="segmented-bar">
                 {(['top', 'middle', 'bottom'] as const).map((v) => (
                   <button
                     key={v}
                     type="button"
                     className={s.valign === v ? 'active' : ''}
+                    aria-pressed={s.valign === v}
                     onClick={() => set('valign', v)}
                     aria-label={`Vertical align ${v}`}
+                    title={`Vertical align ${v}`}
                   >
                     <VAlignIcon valign={v} />
                   </button>
@@ -297,445 +263,242 @@ export function TextStyleEditor(props: {
             </div>
           </div>
 
-          {/* 5. Unified Text Color Pill (opens HSV + Alpha + Deck & Theme Swatches) */}
           <div className="prop-line">
-            <span className="prop-line-label">Text Color{mark('color')}</span>
+            <span className="prop-line-label">Text color{mark('color')}</span>
             <ColorField value={s.color} onChange={(color) => set('color', color)} />
           </div>
         </>
       )}
 
-      {/* 6. Projection Contrast & Legibility Cards (track W: the Text look section instead) */}
-      {props.look}
-      {!props.look && (
+      {props.look ?? (
         <div className="col" style={{ gap: 8 }}>
-          <div className="col" style={{ gap: 2 }}>
-            <span
-              className="small bold"
-              style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-            >
-              Projection Contrast & Readability{mark('outline')}
-              {mark('shadow')}
-            </span>
-            <span className="muted" style={{ fontSize: 11 }}>
-              Optimized for auditorium screens and motion video backgrounds.
-            </span>
+          <h4>Contrast{mark('outline', 'shadow')}</h4>
+          <div className="grid2" style={{ gap: 8 }}>
+            {CONTRAST_CARDS.map((c) => {
+              const { outline, shadow } = c;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`contrast-card-btn ${card === c.id ? 'active' : ''}`}
+                  aria-pressed={card === c.id}
+                  onClick={() => props.onChange({ ...s, outline, shadow }, 'outline', ['shadow'])}
+                >
+                  <span
+                    style={{
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      color: '#fff',
+                      textAlign: 'center',
+                      lineHeight: 1.2,
+                      textShadow: shadow ? '0 4px 10px rgba(0,0,0,0.8)' : undefined,
+                    }}
+                  >
+                    {c.label}
+                  </span>
+                  <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
+                    {c.hint}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: 8,
-              width: '100%',
-              boxSizing: 'border-box',
-            }}
-          >
-            <button
-              type="button"
-              className={`contrast-card-btn ${activeContrastMode === 'clean' ? 'active' : ''}`}
-              onClick={() =>
-                props.onChange({ ...s, outline: undefined, shadow: undefined }, 'outline', ['shadow'])
-              }
-            >
-              <span
-                style={{
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  color: '#fff',
-                  textAlign: 'center',
-                  lineHeight: 1.2,
-                }}
-              >
-                Clean Text
-              </span>
-              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                No stroke or shadow
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`contrast-card-btn ${activeContrastMode === 'shadow' ? 'active' : ''}`}
-              onClick={() =>
-                props.onChange(
-                  {
-                    ...s,
-                    outline: undefined,
-                    shadow: { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } },
-                  },
-                  'shadow',
-                  ['outline'],
-                )
-              }
-            >
-              <span
-                style={{
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  color: '#fff',
-                  textAlign: 'center',
-                  lineHeight: 1.2,
-                  textShadow: '0 4px 10px rgba(0,0,0,0.8)',
-                }}
-              >
-                Soft Shadow
-              </span>
-              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                Natural depth
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`contrast-card-btn ${activeContrastMode === 'outline' ? 'active' : ''}`}
-              onClick={() =>
-                props.onChange(
-                  {
-                    ...s,
-                    outline: { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } },
-                    shadow: undefined,
-                  },
-                  'outline',
-                  ['shadow'],
-                )
-              }
-            >
-              <span
-                style={{
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  color: '#fff',
-                  textAlign: 'center',
-                  lineHeight: 1.2,
-                }}
-              >
-                Outline (Church)
-              </span>
-              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                Sharp on bright screens
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`contrast-card-btn ${activeContrastMode === 'outline-shadow' ? 'active' : ''}`}
-              onClick={() =>
-                props.onChange(
-                  {
-                    ...s,
-                    outline: { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } },
-                    shadow: { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } },
-                  },
-                  'outline',
-                  ['shadow'],
-                )
-              }
-            >
-              <span
-                style={{
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  color: '#fff',
-                  textAlign: 'center',
-                  lineHeight: 1.2,
-                  textShadow: '0 4px 10px rgba(0,0,0,0.8)',
-                }}
-              >
-                Outline + Shadow
-              </span>
-              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                Maximum contrast
-              </span>
-            </button>
-          </div>
-
-          {/* Outline Fine-Tuning when Outline is active */}
           {s.outline && (
-            <div
-              className="col"
-              style={{
-                gap: 8,
-                background: 'var(--bg3)',
-                padding: '10px 12px',
-                borderRadius: 8,
-                border: '1px solid var(--line)',
-              }}
-            >
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="small bold">Outline Thickness ({s.outline.width} px)</span>
-                <div className="row" style={{ gap: 4 }}>
-                  {[2, 4, 6, 8].map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      className={`small ${s.outline?.width === w ? 'active' : ''}`}
-                      style={{
-                        padding: '2px 6px',
-                        borderRadius: 4,
-                        fontSize: 11,
-                        background: s.outline?.width === w ? 'var(--accent)' : 'transparent',
-                        color: s.outline?.width === w ? '#fff' : 'var(--fg)',
-                        border: '1px solid var(--line)',
-                        cursor: 'pointer',
-                      }}
-                      onClick={() => set('outline', { ...s.outline!, width: w })}
-                    >
-                      {w}px
-                    </button>
-                  ))}
-                </div>
+            <div className="col" style={{ gap: 6 }}>
+              <span className="small muted">Outline width</span>
+              <div className="segmented-bar" role="group" aria-label="Outline widths">
+                {OUTLINE_SIZES.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    className={s.outline?.width === w ? 'active' : ''}
+                    aria-pressed={s.outline?.width === w}
+                    onClick={() => set('outline', { ...s.outline!, width: w })}
+                  >
+                    {w}
+                  </button>
+                ))}
               </div>
-              <input
-                type="range"
-                min={1}
-                max={16}
-                step={0.5}
+              <NumberField
+                ariaLabel="Outline width"
                 value={s.outline.width}
-                onChange={(e) => set('outline', { ...s.outline!, width: Number(e.target.value) })}
+                min={1}
+                max={OUTLINE_WIDTH.max}
+                step={OUTLINE_WIDTH.step}
+                stepper
+                suffix="px"
+                onChange={(width) => set('outline', { ...s.outline!, width })}
               />
             </div>
           )}
         </div>
       )}
 
-      {/* 7. Advanced Typography, Insets & Text Box Properties */}
       <div
         className="col"
-        style={{
-          background: 'var(--bg3)',
-          border: '1px solid var(--line)',
-          borderRadius: 8,
-          padding: '10px 12px',
-          gap: 12,
-        }}
+        role={props.box ? 'group' : undefined}
+        aria-label={props.box ? 'Text box' : undefined}
+        style={{ gap: 10 }}
       >
-        <span
-          className="small bold"
-          style={{
-            fontSize: 12,
-            letterSpacing: '0.04em',
-            textTransform: 'uppercase',
-            color: 'var(--fg2)',
-          }}
-        >
-          Fine-tune & Insets
-        </span>
-        <div className="col" style={{ gap: 12, marginTop: 12 }}>
-          {/* Spacing Controls */}
-          <div className="grid2" style={{ gap: 8 }}>
-            <label className="col" style={{ gap: 3 }}>
-              <span className="small muted">
-                Line height{mark('lineHeight')} ({s.lineHeight ?? 1.2})
-              </span>
-              <input
-                type="range"
-                min={0.8}
-                max={2.5}
-                step={0.05}
-                value={s.lineHeight ?? 1.2}
-                onChange={(e) => set('lineHeight', Number(e.target.value))}
-              />
-            </label>
-            <label className="col" style={{ gap: 3 }}>
-              <span className="small muted">
-                Letter sp.{mark('letterSpacing')} ({s.letterSpacing ?? 0} px)
-              </span>
-              <input
-                type="range"
-                min={-2}
-                max={12}
-                step={0.5}
-                value={s.letterSpacing ?? 0}
-                onChange={(e) => set('letterSpacing', Number(e.target.value))}
-              />
-            </label>
-          </div>
-
-          <Select
-            label={<>Exact Font Weight{mark('fontWeight')}</>}
-            value={String(s.fontWeight)}
-            options={['100', '200', '300', '400', '500', '600', '700', '800', '900']}
-            onChange={(v) => set('fontWeight', Number(v))}
-          />
-
-          {!props.box && (
-            <NumberField
-              label={<>Padding{mark('padding')}</>}
-              value={s.padding}
-              min={0}
-              onChange={(v) => set('padding', v)}
-              width={70}
+        <h4>{props.box ? 'Text box' : 'Spacing'}</h4>
+        <div className="grid2" style={{ gap: 8 }}>
+          <label className="col" style={{ gap: 3 }}>
+            <span className="small muted">
+              Line height{mark('lineHeight')} ({s.lineHeight ?? LINE_HEIGHT.default})
+            </span>
+            <input
+              type="range"
+              min={LINE_HEIGHT.min}
+              max={LINE_HEIGHT.max}
+              step={LINE_HEIGHT.step}
+              value={s.lineHeight ?? LINE_HEIGHT.default}
+              onChange={(e) => set('lineHeight', Number(e.target.value))}
             />
-          )}
+          </label>
+          <label className="col" style={{ gap: 3 }}>
+            <span className="small muted">
+              Letter spacing{mark('letterSpacing')} ({s.letterSpacing ?? 0} px)
+            </span>
+            <input
+              type="range"
+              {...LETTER_SPACING}
+              value={s.letterSpacing ?? 0}
+              onChange={(e) => set('letterSpacing', Number(e.target.value))}
+            />
+          </label>
+        </div>
 
-          {/* Text Box Container Properties */}
-          {props.box && (
-            <div
-              className="col"
-              role="group"
-              aria-label="Text box"
-              style={{ gap: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}
-            >
-              <span
-                className="small bold"
-                style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--fg2)' }}
-              >
-                Text box
+        {!props.box && (
+          <NumberField
+            label={<>Padding{mark('padding')}</>}
+            value={s.padding}
+            min={0}
+            suffix="px"
+            onChange={(v) => set('padding', v)}
+            width={70}
+          />
+        )}
+
+        {props.box && (
+          <>
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">
+                {TEXT_OVERFLOW_LABEL}
+                {mark('autofit', 'overflow')}
               </span>
-              <div className="col" style={{ gap: 4 }}>
-                <span className="small muted">
-                  {TEXT_OVERFLOW_LABEL}
-                  {mark('autofit') ?? mark('overflow')}
-                </span>
-                <Radios
-                  bar
-                  label={TEXT_OVERFLOW_LABEL}
-                  value={overflow}
-                  options={TEXT_OVERFLOW_OPTIONS}
-                  onChange={pickOverflow}
-                />
-              </div>
-              {overflow === 'shrink' && (
-                <div className="row wrap" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="small"
-                    disabled={!props.onRefit || !boxes.some((b) => canRefit(b))}
-                    onClick={props.onRefit}
-                  >
-                    Re-fit text
-                  </button>
+              <Radios
+                bar
+                label={TEXT_OVERFLOW_LABEL}
+                value={overflow}
+                options={TEXT_OVERFLOW_OPTIONS}
+                onChange={pickOverflow}
+              />
+            </div>
+            {overflow === 'shrink' && (
+              <div className="row wrap" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="small"
+                  disabled={!props.onRefit || !boxes.some((b) => canRefit(b))}
+                  title="Size the text again from its full size"
+                  onClick={props.onRefit}
+                >
+                  Re-fit text
+                </button>
+                {(boxes.some((b) => b.fitScale) || heldAlone) && (
                   <span className="muted small">
                     {s.fitScale && boxes.length === 1
-                      ? `Shrunk to ${Math.round(s.fitScale.font * 100)} %, kept while the text fits. Re-fit sizes it again from full size.`
-                      : boxes.length === 1 && canRefit(s) && heldAtStoredFit(s)
+                      ? `Shrunk to ${Math.round(s.fitScale.font * 100)}%, kept while the text fits. Re-fit sizes it again from full size.`
+                      : heldAlone
                         ? 'Drawn at full size, as PowerPoint draws the file. Re-fit sizes it to the box.'
-                        : boxes.some((b) => b.fitScale)
-                          ? 'Kept at their sizes while the text fits. Re-fit sizes them again from full size.'
-                          : 'Shrunk as far as the text needs.'}
+                        : 'Kept at their sizes while the text fits. Re-fit sizes them again from full size.'}
                   </span>
-                </div>
-              )}
-              <Check
-                label={<>Wrap lines{mark('wrap')}</>}
-                value={s.wrap !== false}
-                onChange={(on) => setOpt('wrap', on ? undefined : false)}
-              />
-              <div className="grid2" style={{ gap: 6 }}>
-                {(
-                  [
-                    ['l', 'Inset left'],
-                    ['t', 'Inset top'],
-                    ['r', 'Inset right'],
-                    ['b', 'Inset bottom'],
-                  ] as const
-                ).map(([side, label]) => (
-                  <NumberField
-                    key={side}
-                    label={
-                      <>
-                        {label}
-                        {mark('insets')}
-                      </>
-                    }
-                    value={ins[side]}
-                    min={0}
-                    onChange={(v) => props.onChange(withInset(s, side, v), 'insets')}
-                  />
-                ))}
+                )}
               </div>
-              <div className="grid2" style={{ gap: 8 }}>
-                <Select
-                  label={<>Direction{mark('direction')}</>}
-                  value={s.direction ?? 'auto'}
-                  options={[
-                    { value: 'auto', label: 'Auto' },
-                    { value: 'ltr', label: 'Left to right' },
-                    { value: 'rtl', label: 'Right to left' },
-                  ]}
-                  onChange={(v) => setOpt('direction', v === 'auto' ? undefined : v)}
-                />
-                <Select
-                  label={<>Line spacing model{mark('lineModel')}</>}
-                  value={s.lineModel ?? 'ordo'}
-                  options={[
-                    { value: 'ordo', label: 'ordo' },
-                    { value: 'office', label: 'PowerPoint' },
-                  ]}
-                  onChange={(v) => setOpt('lineModel', v === 'ordo' ? undefined : v)}
-                />
-              </div>
-              <FallbackFontField
-                label={<>Fallback font{mark('fallbackFonts')}</>}
-                value={s.fallbackFonts?.[0] ?? ''}
-                onChange={(f) => props.onChange(withFallback(s, f), 'fallbackFonts')}
-              />
-            </div>
-          )}
-
-          {/* Shadow & Background Fine-Tuning */}
-          {s.shadow && (
-            <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-              <span className="small bold">Shadow Fine-Tuning</span>
-              <div className="grid3" style={{ gap: 6 }}>
+            )}
+            <Check
+              label={<>Wrap lines{mark('wrap')}</>}
+              value={s.wrap !== false}
+              onChange={(on) => setOpt('wrap', on ? undefined : false)}
+            />
+            <div className="grid2" style={{ gap: 6 }}>
+              {SIDES.map(([side, label]) => (
                 <NumberField
-                  label="dx"
-                  value={s.shadow.dx}
-                  onChange={(dx) => set('shadow', { ...s.shadow!, dx })}
-                  width={60}
-                />
-                <NumberField
-                  label="dy"
-                  value={s.shadow.dy}
-                  onChange={(dy) => set('shadow', { ...s.shadow!, dy })}
-                  width={60}
-                />
-                <NumberField
-                  label="Blur"
-                  value={s.shadow.blur}
+                  key={side}
+                  label={
+                    <>
+                      {label}
+                      {mark('insets')}
+                    </>
+                  }
+                  value={ins[side]}
                   min={0}
-                  onChange={(blur) => set('shadow', { ...s.shadow!, blur })}
-                  width={60}
+                  suffix="px"
+                  onChange={(v) => props.onChange(withInset(s, side, v), 'insets')}
                 />
-              </div>
-              <ColorField
-                value={s.shadow.color}
-                onChange={(color) => set('shadow', { ...s.shadow!, color })}
-              />
+              ))}
             </div>
-          )}
+            <Select
+              label={<>Direction{mark('direction')}</>}
+              value={s.direction ?? 'auto'}
+              options={[
+                { value: 'auto', label: 'Auto' },
+                { value: 'ltr', label: 'Left to right' },
+                { value: 'rtl', label: 'Right to left' },
+              ]}
+              onChange={(v) => setOpt('direction', v === 'auto' ? undefined : v)}
+            />
+            <FallbackFontField
+              label={<>Fallback font{mark('fallbackFonts')}</>}
+              value={s.fallbackFonts?.[0] ?? ''}
+              onChange={(f) => props.onChange(withFallback(s, f), 'fallbackFonts')}
+            />
+            <Select
+              label={<>Line spacing like{mark('lineModel')}</>}
+              value={s.lineModel ?? 'ordo'}
+              options={[
+                { value: 'ordo', label: 'ordo' },
+                { value: 'office', label: 'PowerPoint' },
+              ]}
+              onChange={(v) => setOpt('lineModel', v === 'ordo' ? undefined : v)}
+            />
+          </>
+        )}
+      </div>
 
-          <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-            <div className="prop-line">
-              <span className="prop-line-label">Backplate fill{mark('fill')}</span>
+      {!props.look && (
+        <>
+          <div className="col" style={{ gap: 6 }}>
+            <h4>Box{mark('fill')}</h4>
+            <div className="row" style={{ gap: 6 }}>
               {s.fill ? (
-                <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                <>
                   <ColorField value={s.fill.color} onChange={(color) => set('fill', { ...s.fill!, color })} />
                   <button
                     type="button"
                     className="small prop-toggle-btn"
-                    aria-label="Remove backplate fill"
-                    title="Remove backplate fill"
+                    aria-label="Remove box"
+                    title="Remove box"
                     onClick={() => set('fill', undefined)}
                   >
-                    −
+                    <Icon name="minus" />
                   </button>
-                </div>
+                </>
               ) : (
                 <button
                   type="button"
                   className="small prop-toggle-btn"
-                  aria-label="Add backplate fill"
-                  title="Add backplate fill behind text"
-                  onClick={() => set('fill', { color: { r: 0, g: 0, b: 0, a: 0.55 }, radius: 12 })}
+                  aria-label="Add box"
+                  title="Add a box behind the text"
+                  onClick={() => set('fill', CARD_BOX)}
                 >
-                  +
+                  <Icon name="plus" />
                 </button>
               )}
             </div>
             {s.fill && (
               <NumberField
-                label="Backplate radius"
+                label="Corner radius"
                 value={s.fill.radius}
                 min={0}
                 onChange={(radius) => set('fill', { ...s.fill!, radius })}
@@ -744,8 +507,37 @@ export function TextStyleEditor(props: {
               />
             )}
           </div>
-        </div>
-      </div>
+
+          {s.shadow && (
+            <div className="col" style={{ gap: 6 }}>
+              <h4>Shadow{mark('shadow')}</h4>
+              <div className="grid3" style={{ gap: 6 }}>
+                {(
+                  [
+                    ['dx', 'Right'],
+                    ['dy', 'Down'],
+                    ['blur', 'Softness'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <NumberField
+                    key={k}
+                    label={label}
+                    value={s.shadow![k]}
+                    min={k === 'blur' ? 0 : undefined}
+                    suffix="px"
+                    onChange={(v) => set('shadow', { ...s.shadow!, [k]: v })}
+                    width={60}
+                  />
+                ))}
+              </div>
+              <ColorField
+                value={s.shadow.color}
+                onChange={(color) => set('shadow', { ...s.shadow!, color })}
+              />
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -764,14 +556,13 @@ export function FallbackFontField(props: {
   if (props.value && !families.includes(props.value)) families.unshift(props.value);
   return (
     <Field label={props.label} hint="For characters the font does not have, such as a second language.">
-      <select value={props.value} onChange={(e) => props.onChange(e.target.value)} style={{ maxWidth: 220 }}>
-        <option value="">None</option>
-        {families.map((f) => (
-          <option key={f} value={f}>
-            {f}
-          </option>
-        ))}
-      </select>
+      <Select
+        ariaLabel="Fallback font"
+        value={props.value}
+        options={[{ value: '', label: 'None' }, ...families.map((f) => ({ value: f, label: f }))]}
+        onChange={props.onChange}
+        style={{ maxWidth: 220 }}
+      />
     </Field>
   );
 }

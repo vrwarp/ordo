@@ -9,21 +9,26 @@ import {
   presetGeometry,
   resolvedGeom,
 } from '@ordo/renderer/geom/index.ts';
+import { DASH_PATTERNS } from '@ordo/renderer/geom/outline.ts';
 import { ColorPill, PaintPill, type PaintValue } from '../../components/ColorPicker.tsx';
-import { Select } from '../../components/fields.tsx';
+import { Disclosure } from '../../components/Disclosure.tsx';
+import { NumberField, Select } from '../../components/fields.tsx';
 import { FieldHome } from '../../components/fieldTag.ts';
+import { Icon } from '../../components/Icons.tsx';
 import { useEditorTools } from './editorTools.ts';
+import { SliderField } from './SliderField.tsx';
+import { shapeLabel } from './shapeCatalog.ts';
 
 /*
  * The Object panel's shape fields for PowerPoint shapes (design/27 §3.1 ShapeObject M6 fields, §11 "Mapping":
  * fill, stroke, dash, arrowheads and box; geometry locked until adjust handles exist; §15 M6 "Editor shape
- * fields"). `ObjectPanel` mounts them inside its Shape section and keeps the fields every build has: the Stroke
- * toggle with its width and colour, the corner radius and opacity.
+ * fields"). `ObjectPanel` mounts them inside its Shape section, with the corner radius; the floating bar has the
+ * fill's and the outline's pills and the dash.
  * - Geometry: the legacy rect/ellipse/line picker, or a stored PowerPoint geometry shown read-only: the preset's
  *   name with each adjust value (the stored one, else the preset's default), or a freeform's path count.
  * - Fill: none, a solid colour, or a linear (stops and angle) or radial (stops) gradient. Every gradient edit
  *   also writes the legacy `fill` as the first stop's colour, which is what an older build draws (§3.2).
- * - Line: the dash, and an arrowhead at each end of an open outline (the only outlines that draw them).
+ * - Outline: its colour and width, the dash, and an arrowhead at each end of an open outline (the only outlines that draw them).
  * - Shadow on or off (PowerPoint's outer shadow, offset to the bottom right).
  * The patches are pure functions of the shape; the components are props-only views (`o`, `disabled`, and the
  * panel's `set`), so a locked object (design/27 §11 "Locked objects") or the live lock passes `disabled`.
@@ -54,19 +59,7 @@ function patch(set: SetObject, fn: (s: ShapeObject) => ShapeObject, key?: string
 
 /** The fill a new shape fill starts with (the panel's long-standing default). */
 export const DEFAULT_FILL: Rgba = { r: 40, g: 90, b: 200, a: 1 };
-/** Gradient stops per fill: the schema's bounds. */
-export const MIN_STOPS = 2;
-export const MAX_STOPS = 16;
-/** A new linear gradient runs top to bottom (OOXML `a:lin ang` 90°). */
-export const DEFAULT_ANGLE = 90;
-
 export type FillKind = 'none' | 'solid' | 'linear' | 'radial';
-
-export const FILL_KINDS: { value: Exclude<FillKind, 'none'>; label: string }[] = [
-  { value: 'solid', label: 'Solid colour' },
-  { value: 'linear', label: 'Linear gradient' },
-  { value: 'radial', label: 'Radial gradient' },
-];
 
 /** What fills the shape: a gradient wins over `fill`, as every drawer of the M6 fields paints it. */
 export function fillKind(o: ShapeObject): FillKind {
@@ -81,31 +74,8 @@ export function withFill(o: ShapeObject, on: boolean): ShapeObject {
   return rest;
 }
 
-/** A gradient from one colour to a darker shade of it. */
-export function newGradient(color: Rgba, kind: 'linear' | 'radial'): Gradient {
-  const stops = [
-    { at: 0, color },
-    { at: 1, color: shade(color, 0.6) },
-  ];
-  return kind === 'linear' ? { kind, angle: DEFAULT_ANGLE, stops } : { kind, stops };
-}
-
-/**
- * Switch between a solid colour and a gradient. Solid keeps the colour shown (the first stop); a gradient
- * starts from the solid colour, and switching linear ↔ radial keeps the stops (an angle or focus stays stored
- * for switching back; the other kind ignores it).
- */
-export function withFillKind(o: ShapeObject, kind: Exclude<FillKind, 'none'>): ShapeObject {
-  if (kind === fillKind(o)) return o;
-  if (kind === 'solid') {
-    const { gradient, ...rest } = o;
-    return { ...rest, fill: gradient?.stops[0]?.color ?? o.fill ?? DEFAULT_FILL };
-  }
-  return withGradient(o, o.gradient ? { ...o.gradient, kind } : newGradient(o.fill ?? DEFAULT_FILL, kind));
-}
-
 /** Stops in order of position, ties in their given order (the schema's "stops are sorted by `at`"). */
-export function sortStops(stops: Gradient['stops']): Gradient['stops'] {
+function sortStops(stops: Gradient['stops']): Gradient['stops'] {
   return [...stops].sort((a, b) => a.at - b.at);
 }
 
@@ -115,71 +85,49 @@ export function withGradient(o: ShapeObject, g: Gradient): ShapeObject {
   return { ...o, gradient: { ...g, stops }, fill: stops[0]!.color };
 }
 
-/** One stop changed; a position is a share of the gradient, 0..1. */
-export function withStop(g: Gradient, i: number, p: { at?: number; color?: Rgba }): Gradient {
-  const at = p.at === undefined ? undefined : Math.min(1, Math.max(0, Number.isFinite(p.at) ? p.at : 0));
-  return {
-    ...g,
-    stops: g.stops.map((s, j) => (j === i ? { at: at ?? s.at, color: p.color ?? s.color } : s)),
-  };
+/** The fill as the paint picker shows it. */
+export function shapePaint(o: ShapeObject): PaintValue {
+  if (o.gradient) return { kind: 'gradient', gradient: o.gradient };
+  return o.fill ? { kind: 'solid', color: o.fill } : { kind: 'none' };
 }
 
-/** A new stop in the middle of the widest gap, in the colour the gradient has there (at most MAX_STOPS). */
-export function addStop(g: Gradient): Gradient {
-  if (g.stops.length >= MAX_STOPS) return g;
-  const stops = sortStops(g.stops);
-  let at = 0;
-  let widest = -1;
-  for (let i = 0; i + 1 < stops.length; i++) {
-    const gap = stops[i + 1]!.at - stops[i]!.at;
-    if (gap > widest) {
-      widest = gap;
-      at = i;
-    }
-  }
-  const a = stops[at]!;
-  const b = stops[at + 1] ?? a;
-  const stop = { at: (a.at + b.at) / 2, color: mix(a.color, b.color, 0.5) };
-  return { ...g, stops: [...stops.slice(0, at + 1), stop, ...stops.slice(at + 1)] };
+/** The fill picked in the paint picker: none, a solid colour (no gradient left) or a gradient. */
+export function withShapePaint(o: ShapeObject, next: PaintValue): ShapeObject {
+  if (next.kind === 'none') return withFill(o, false);
+  if (next.kind === 'gradient') return withGradient(o, next.gradient);
+  const { gradient: _gradient, ...rest } = o;
+  return { ...rest, fill: next.color };
 }
 
-/** One stop removed (a gradient keeps at least MIN_STOPS). */
-export function removeStop(g: Gradient, i: number): Gradient {
-  if (g.stops.length <= MIN_STOPS) return g;
-  return { ...g, stops: g.stops.filter((_, j) => j !== i) };
-}
-
-/** A linear gradient's angle in degrees, clockwise from left → right (the schema's bounds). */
-export function withAngle(g: Gradient, angle: number): Gradient {
-  return { ...g, angle: Math.min(36_000, Math.max(-36_000, Number.isFinite(angle) ? angle : 0)) };
-}
-
-function mix(a: Rgba, b: Rgba, t: number): Rgba {
-  const ch = (x: number, y: number) => Math.round(x + (y - x) * t);
-  return {
-    r: ch(a.r, b.r),
-    g: ch(a.g, b.g),
-    b: ch(a.b, b.b),
-    a: Math.round((a.a + (b.a - a.a) * t) * 1000) / 1000,
-  };
-}
-
-function shade(c: Rgba, f: number): Rgba {
-  return { r: Math.round(c.r * f), g: Math.round(c.g * f), b: Math.round(c.b * f), a: c.a };
-}
+/** The undo key of a drag in the fill's paint picker (a solid colour and a gradient are steps of their own). */
+const paintKey = (id: string, next: PaintValue): string | undefined =>
+  next.kind === 'none' ? undefined : `shape:${id}:${next.kind === 'solid' ? 'fill' : 'gradient'}`;
 
 // ---- line ------------------------------------------------------------------------------------------------
+
+/** The outline a shape gets when one is first set. */
+export const DEFAULT_STROKE: NonNullable<ShapeObject['stroke']> = {
+  width: 4,
+  color: { r: 255, g: 255, b: 255, a: 1 },
+};
+
+/** The outline in `color` (a new one at the default width), or none (`undefined`). */
+export function withStrokeColor(o: ShapeObject, color: Rgba | undefined): ShapeObject {
+  if (color) return { ...o, stroke: { width: o.stroke?.width ?? DEFAULT_STROKE.width, color } };
+  const { stroke: _stroke, ...rest } = o;
+  return rest;
+}
 
 /** The dashes of `LineDash` (OOXML prstDash); the 'Dense' ones are the sys* patterns, with gaps of one width. */
 export const DASHES: { value: LineDash; label: string }[] = [
   { value: 'solid', label: 'Solid' },
-  { value: 'dot', label: 'Dot' },
-  { value: 'dash', label: 'Dash' },
+  { value: 'dot', label: 'Dotted' },
+  { value: 'dash', label: 'Dashed' },
   { value: 'dashDot', label: 'Dash dot' },
   { value: 'longDash', label: 'Long dash' },
   { value: 'longDashDot', label: 'Long dash dot' },
   { value: 'longDashDotDot', label: 'Long dash dot dot' },
-  { value: 'sysDot', label: 'Dense dot' },
+  { value: 'sysDot', label: 'Dense dots' },
   { value: 'sysDash', label: 'Dense dash' },
   { value: 'sysDashDot', label: 'Dense dash dot' },
   { value: 'sysDashDotDot', label: 'Dense dash dot dot' },
@@ -200,7 +148,7 @@ export type EndSide = 'head' | 'tail';
 export const ARROW_TYPES: { value: ArrowType; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'triangle', label: 'Triangle' },
-  { value: 'stealth', label: 'Stealth' },
+  { value: 'stealth', label: 'Narrow arrow' },
   { value: 'arrow', label: 'Open arrow' },
   { value: 'oval', label: 'Oval' },
   { value: 'diamond', label: 'Diamond' },
@@ -360,12 +308,6 @@ export function geomInfo(o: ShapeObject): GeomInfo | undefined {
   return { kind: 'unknown', name: g.preset ?? '' };
 }
 
-/** The shape's name for the panel's title: the PowerPoint preset, 'freeform', or the legacy shape. */
-export function shapeName(o: ShapeObject): string {
-  const info = geomInfo(o);
-  return info?.kind === 'preset' ? info.name : info?.kind === 'custom' ? 'freeform' : o.shape;
-}
-
 /** An adjust value as the deck stores them (integers, mostly 1/100,000 of a length or 1/60,000 of a degree). */
 export function adjustText(v: number): string {
   return String(Math.round(v * 100) / 100);
@@ -373,7 +315,7 @@ export function adjustText(v: number): string {
 
 // ---- views -----------------------------------------------------------------------------------------------
 
-const SHAPES = ['rect', 'ellipse', 'line'] as const;
+const SHAPES = (['rect', 'ellipse', 'line'] as const).map((value) => ({ value, label: shapeLabel(value) }));
 
 /** The legacy shape picker, or the stored PowerPoint geometry, read-only (design/27 §11). */
 export function ShapeGeometryField({ o, disabled, set, tag = noTag }: Props) {
@@ -425,35 +367,26 @@ export function ShapeGeometryField({ o, disabled, set, tag = noTag }: Props) {
   );
 }
 
-/**
- * Unified single-row Figma-style Fill property:
- * `[Fill]  [PaintPill: Solid | Linear | Radial]  [−]` (or `[+]` when fill is None).
- */
+/** The + or − that ends a one-line property: gives the shape the thing, or takes it off. */
+function AddRemove(props: { what: string; on: boolean; disabled: boolean; onToggle: () => void }) {
+  const name = `${props.on ? 'Remove' : 'Add'} ${props.what}`;
+  return (
+    <button
+      type="button"
+      className="small prop-toggle-btn"
+      aria-label={name}
+      title={name}
+      disabled={props.disabled}
+      onClick={props.onToggle}
+    >
+      <Icon name={props.on ? 'minus' : 'plus'} size={12} />
+    </button>
+  );
+}
+
+/** The fill on one line: the paint picker (solid, linear, radial) and − while there is one, else +. */
 export function ShapeFillFields({ o, disabled, set, tag = noTag }: Props) {
   const kind = fillKind(o);
-  const paintVal: PaintValue = o.gradient
-    ? { kind: 'gradient', gradient: o.gradient }
-    : o.fill
-      ? { kind: 'solid', color: o.fill }
-      : { kind: 'none' };
-
-  const applyPaint = (next: PaintValue) => {
-    if (next.kind === 'none') {
-      patch(set, (s) => withFill(s, false));
-    } else if (next.kind === 'solid') {
-      patch(
-        set,
-        (s) => {
-          const { gradient: _g, ...rest } = s;
-          return { ...rest, fill: next.color };
-        },
-        `shape:${o.id}:fill`,
-      );
-    } else {
-      patch(set, (s) => withGradient(s, next.gradient), `shape:${o.id}:gradient`);
-    }
-  };
-
   return (
     <div
       className="prop-line"
@@ -462,75 +395,173 @@ export function ShapeFillFields({ o, disabled, set, tag = noTag }: Props) {
       data-field={tag('fill')}
     >
       <span className="prop-line-label">Fill</span>
-      {kind !== 'none' ? (
-        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+        {kind !== 'none' && (
           <PaintPill
-            value={paintVal}
+            value={shapePaint(o)}
             modes={['solid', 'linear', 'radial']}
             disabled={disabled}
             ariaLabel="Shape fill"
-            onChange={applyPaint}
+            onChange={(next) => patch(set, (s) => withShapePaint(s, next), paintKey(o.id, next))}
           />
-          <button
-            type="button"
-            className="small prop-toggle-btn"
-            aria-label="Remove fill"
-            title="Remove fill"
-            disabled={disabled}
-            onClick={() => patch(set, (s) => withFill(s, false))}
-          >
-            −
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="small prop-toggle-btn"
-          aria-label="Add fill"
-          title="Add fill"
+        )}
+        <AddRemove
+          what="fill"
+          on={kind !== 'none'}
           disabled={disabled}
-          onClick={() => patch(set, (s) => withFill(s, true))}
-        >
-          +
-        </button>
-      )}
+          onToggle={() => patch(set, (s) => withFill(s, kind === 'none'))}
+        />
+      </div>
     </div>
   );
 }
 
-const QUICK_DASHES: ReadonlyArray<{ dash: LineDash; glyph: string; title: string }> = [
-  { dash: 'solid', glyph: '───', title: 'Solid' },
-  { dash: 'dash', glyph: '- - -', title: 'Dash' },
-  { dash: 'sysDot', glyph: '• • •', title: 'Dot' },
-];
+/** The fill in the floating bar: one pill, 'None' among its choices. */
+export function ShapeFillPill({ o, disabled, set, word }: Props & { word?: string }) {
+  return (
+    <PaintPill
+      value={shapePaint(o)}
+      modes={['none', 'solid', 'linear', 'radial']}
+      disabled={disabled}
+      compact
+      face={word ? { word } : undefined}
+      ariaLabel="Shape fill"
+      onChange={(next) => patch(set, (s) => withShapePaint(s, next), paintKey(o.id, next))}
+    />
+  );
+}
 
-/** The line's dash and, on an open outline, its arrowheads (shown when Stroke is active). */
+/** The outline's colour (`word`: in the floating bar, `PaintFace`), 'None' among its choices (not for a line, which is nothing but its outline). */
+export function OutlinePill({
+  o,
+  disabled,
+  set,
+  word,
+  swatchOnly,
+}: Props & { word?: string; swatchOnly?: boolean }) {
+  return (
+    <PaintPill
+      value={o.stroke ? { kind: 'solid', color: o.stroke.color } : { kind: 'none' }}
+      modes={o.shape === 'line' && o.stroke ? ['solid'] : ['none', 'solid']}
+      defaultSolid={DEFAULT_STROKE.color}
+      disabled={disabled}
+      compact
+      swatchOnly={swatchOnly}
+      face={word ? { word } : undefined}
+      ariaLabel="Outline color"
+      onChange={(next) =>
+        patch(
+          set,
+          (s) => withStrokeColor(s, next.kind === 'solid' ? next.color : undefined),
+          next.kind === 'solid' ? `shape:${o.id}:stroke` : undefined,
+        )
+      }
+    />
+  );
+}
+
+/** The outline: its colour and width, then (with an outline) its dash and, on an open one, its arrowheads. */
+export function ShapeOutlineFields({
+  o,
+  disabled,
+  set,
+  tag = noTag,
+  slider,
+}: Props & {
+  /** ed1 EO-1: the width as a slider and a field, with the slide the shape is on; without it, a field alone. */
+  slider?: { slideId: string };
+}) {
+  const width = o.stroke?.width ?? 0;
+  const setWidth = (v: number, key = `shape:${o.id}:strokeWidth`) =>
+    patch(set, (s) => (s.stroke ? { ...s, stroke: { ...s.stroke, width: v } } : s), key);
+  return (
+    <>
+      <div className="prop-line" data-has-stroke={!!o.stroke} data-field={tag('stroke')}>
+        <span className="prop-line-label">Outline</span>
+        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+          {/* Beside the slider the colour is its swatch alone (its hex is in the popover), so the width fits. */}
+          <OutlinePill o={o} disabled={disabled} set={set} swatchOnly={!!slider} />
+          {!slider ? (
+            <NumberField
+              ariaLabel="Outline width"
+              value={width}
+              min={0}
+              disabled={disabled || !o.stroke}
+              onChange={(v) => setWidth(v)}
+              suffix="px"
+              width={54}
+            />
+          ) : (
+            <SliderField
+              id={o.id}
+              slideId={slider.slideId}
+              name="Outline width"
+              value={width}
+              min={0}
+              sliderMin={0}
+              sliderMax={48}
+              suffix="px"
+              width={54}
+              disabled={disabled || !o.stroke}
+              undoKey={`shape:${o.id}:strokeWidth`}
+              write={setWidth}
+            />
+          )}
+        </div>
+      </div>
+      {o.stroke && <ShapeLineFields o={o} disabled={disabled} set={set} tag={tag} />}
+    </>
+  );
+}
+
+/** The dashes one press away; every other one is under 'All dash patterns'. */
+const QUICK_DASHES: readonly LineDash[] = ['solid', 'dash', 'sysDot'];
+
+/** The name of a dash, as the list has it. */
+export const dashLabel = (dash: LineDash): string => DASHES.find((d) => d.value === dash)?.label ?? 'Solid';
+
+/** A dash as it is drawn, in the text's colour. */
+export function DashSample({ dash }: { dash: LineDash }) {
+  return (
+    <svg width="30" height="10" viewBox="0 0 30 10" aria-hidden="true">
+      <line
+        x1="1"
+        y1="5"
+        x2="29"
+        y2="5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeDasharray={DASH_PATTERNS[dash].map((v) => v * 2).join(' ') || undefined}
+      />
+    </svg>
+  );
+}
+
+/** The line's dash and, on an open outline, its arrowheads. */
 export function ShapeLineFields({ o, disabled, set, tag = noTag }: Props) {
   const curDash = o.dash ?? 'solid';
   const openOutline = hasOpenOutline(o);
-  const nonQuickDash = !QUICK_DASHES.some((q) => q.dash === curDash);
-
   return (
     <div className="col" style={{ gap: 6 }}>
       {/* ed1 EO-2b: the quick buttons and the full list below them are one home for the dash. */}
       <FieldHome field={tag('dash')}>
-        <div className="ed-seg-bar" role="group" aria-label="Quick dash style">
-          {QUICK_DASHES.map((d) => (
+        <div className="ed-seg-bar" role="group" aria-label="Dash">
+          {QUICK_DASHES.map((dash) => (
             <button
-              key={d.dash}
+              key={dash}
               type="button"
-              className={`small${curDash === d.dash ? ' on' : ''}`}
+              className={`small${curDash === dash ? ' on' : ''}`}
               disabled={disabled}
-              title={d.title}
-              aria-label={d.title}
-              onClick={() => patch(set, (s) => withDash(s, d.dash))}
+              title={dashLabel(dash)}
+              aria-label={dashLabel(dash)}
+              aria-pressed={curDash === dash}
+              onClick={() => patch(set, (s) => withDash(s, dash))}
             >
-              {d.glyph}
+              <DashSample dash={dash} />
             </button>
           ))}
         </div>
-        <details className="ed-collapsible" open={nonQuickDash || openOutline || undefined}>
-          <summary>All dash patterns</summary>
+        <Disclosure title="All dash patterns" initial={!QUICK_DASHES.includes(curDash)}>
           <div style={{ paddingTop: 6 }}>
             <Select
               label="Dash"
@@ -540,7 +571,7 @@ export function ShapeLineFields({ o, disabled, set, tag = noTag }: Props) {
               onChange={(dash) => patch(set, (s) => withDash(s, dash))}
             />
           </div>
-        </details>
+        </Disclosure>
       </FieldHome>
       {openOutline && (
         <>
@@ -552,6 +583,8 @@ export function ShapeLineFields({ o, disabled, set, tag = noTag }: Props) {
   );
 }
 
+const SIZE_WORD: Record<ArrowSize, string> = { sm: 'small', med: 'medium', lg: 'large' };
+
 function ArrowFields({ o, side, disabled, set, tag = noTag }: Props & { side: EndSide }) {
   const end = o.ends?.[side];
   const type = end?.type ?? 'none';
@@ -560,7 +593,10 @@ function ArrowFields({ o, side, disabled, set, tag = noTag }: Props & { side: En
     size === 'mixed'
       ? [
           ...ARROW_SIZES,
-          { value: 'mixed' as const, label: `${end?.w ?? 'med'} wide, ${end?.len ?? 'med'} long` },
+          {
+            value: 'mixed' as const,
+            label: `Width ${SIZE_WORD[end?.w ?? 'med']}, length ${SIZE_WORD[end?.len ?? 'med']}`,
+          },
         ]
       : ARROW_SIZES;
   return (
@@ -587,42 +623,33 @@ function ArrowFields({ o, side, disabled, set, tag = noTag }: Props & { side: En
   );
 }
 
-/** Single-row Figma-style Shadow property: `+` to add outer shadow, `ColorPill + −` when active. */
+/** The shadow on one line: its colour and − while there is one, else +. */
 export function ShapeShadowField({ o, disabled, set, tag = noTag }: Props) {
   return (
     <div className="prop-line" data-has-shadow={!!o.shadow} data-field={tag('shadow')}>
       <span className="prop-line-label">Shadow</span>
-      {o.shadow ? (
-        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+        {o.shadow && (
           <ColorPill
             value={o.shadow.color}
             disabled={disabled}
             ariaLabel="Shadow color"
-            onChange={(color) => patch(set, (s) => (s.shadow ? { ...s, shadow: { ...s.shadow, color } } : s))}
+            onChange={(color) =>
+              patch(
+                set,
+                (s) => (s.shadow ? { ...s, shadow: { ...s.shadow, color } } : s),
+                `shape:${o.id}:shadow`,
+              )
+            }
           />
-          <button
-            type="button"
-            className="small prop-toggle-btn"
-            aria-label="Remove shadow"
-            title="Remove shadow"
-            disabled={disabled}
-            onClick={() => patch(set, (s) => withShadow(s, false))}
-          >
-            −
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="small prop-toggle-btn"
-          aria-label="Add shadow"
-          title="Add outer shadow"
+        )}
+        <AddRemove
+          what="shadow"
+          on={!!o.shadow}
           disabled={disabled}
-          onClick={() => patch(set, (s) => withShadow(s, true))}
-        >
-          +
-        </button>
-      )}
+          onToggle={() => patch(set, (s) => withShadow(s, !o.shadow))}
+        />
+      </div>
     </div>
   );
 }

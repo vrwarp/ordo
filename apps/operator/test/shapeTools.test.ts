@@ -72,7 +72,6 @@ import {
   RECENTS_KEY,
   readRecents,
   SHAPE_FALLBACK,
-  swatchUses,
 } from '../src/views/editor/shapeInsert.ts';
 
 const AT = { cx: 960, cy: 540 };
@@ -499,11 +498,10 @@ describe('colours and recents (shapeInsert.ts)', () => {
   it('new shape colours: a deck colour with 3:1, else the fallback; lines white or black', () => {
     const red = { r: 200, g: 30, b: 30, a: 1 };
     expect(insertColours([], { kind: 'solid', color: BLACK }).fill).toEqual(SHAPE_FALLBACK);
-    expect(insertColours(swatchUses([{ color: red }]), { kind: 'solid', color: WHITE }).fill).toEqual(red);
+    expect(insertColours([{ color: red, uses: 1 }], { kind: 'solid', color: WHITE }).fill).toEqual(red);
     expect(insertColours([], { kind: 'solid', color: BLACK }).line).toEqual(WHITE);
     expect(insertColours([], { kind: 'solid', color: WHITE }).line).toEqual(BLACK);
     expect(insertColours([], { kind: 'media' })).toMatchObject({ fill: WHITE, line: WHITE, ink: WHITE });
-    expect(swatchUses([{ color: red }, { color: BLUE }]).map((s) => s.uses)).toEqual([2, 1]);
   });
   it('recents: newest first, at most 8, unknown ids dropped, storage failures ignored', () => {
     const map = new Map<string, string>();

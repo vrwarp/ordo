@@ -260,7 +260,7 @@ describe('WebSocket live flow', () => {
     a.send({ t: 'live.event', id: 'bad', event: { k: 'nope' } });
     // Invalid messages are dropped (schema), unknown playlists are rejected with a reason.
     a.send({ t: 'live.event', id: 'e3', event: { k: 'goLive', playlistId: 'missing' } });
-    expect((await a.next((m) => m.t === 'live.ack' && m.id === 'e3')).rejected).toMatch(/not found/);
+    expect((await a.next((m) => m.t === 'live.ack' && m.id === 'e3')).rejected).toMatch(/no longer exists/);
 
     o.send({ t: 'live.resync' });
     const st = await o.next(byType('live.state'));

@@ -63,7 +63,7 @@ export function CommentsPanel(props: {
         <b>Comments</b>
         <span className="spacer" />
         <button type="button" className="small ghost" aria-label="Close comments" onClick={props.onClose}>
-          ✕
+          <Icon name="close" size={13} />
         </button>
       </div>
       <div className="row">

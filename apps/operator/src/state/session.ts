@@ -87,7 +87,7 @@ export function currentRole(): 'operate' | 'edit' | null {
 }
 
 /** The session error while the hub cannot be reached at all (the compact layout words it its own way). */
-export const HUB_UNREACHABLE = 'The hub is unreachable. Retrying…';
+export const HUB_UNREACHABLE = 'The hub is unreachable. Trying again…';
 
 export async function refreshSession(): Promise<void> {
   try {

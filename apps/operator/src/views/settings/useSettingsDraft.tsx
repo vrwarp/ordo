@@ -2,12 +2,15 @@ import type { Settings } from '@ordo/protocol';
 import { useCallback } from 'react';
 import { useLibrary } from '../../state/library.ts';
 import {
+  dirtySettingsPagesSnapshot,
   revertSettingsDraft,
   type SettingsEntry,
+  saveScreensDraft,
   saveSettingsDraft,
   setSettingsDraft,
   useSettingsDraftStore,
 } from '../../state/settingsDrafts.ts';
+import { screensProblem } from './lookParts.ts';
 
 /**
  * Draft of one settings document with explicit Save / Revert, backed by `settingsDrafts` so switching
@@ -23,30 +26,85 @@ export function useSettingsDraft<K extends keyof Settings>(key: K, page?: string
     (v: Settings[K] | ((prev: Settings[K]) => Settings[K])) => setSettingsDraft(key, v, page),
     [key, page],
   );
-  const save = useCallback((value?: Settings[K]) => saveSettingsDraft(key, value), [key]);
+  const save = useCallback(() => saveSettingsDraft(key), [key]);
   const revert = useCallback(() => revertSettingsDraft(key), [key]);
   return { draft, setDraft, save, revert, saving, dirty };
 }
 
+/**
+ * The screens and their looks, for the Screens and Looks pages: the hub checks the two against each other, so one
+ * Save and one Revert act on both.
+ */
+export function useScreensDraft(page: 'outputs' | 'looks') {
+  const outputs = useSettingsDraft('outputs', page);
+  const looks = useSettingsDraft('looks', page);
+  const revert = () => {
+    outputs.revert();
+    looks.revert();
+  };
+  return {
+    outputs,
+    looks,
+    bar: {
+      dirty: looks.dirty || (page === 'outputs' && outputs.dirty),
+      saving: outputs.saving || looks.saving,
+      also:
+        page === 'looks' ? (outputs.dirty ? ['Screens'] : undefined) : looks.dirty ? ['Looks'] : undefined,
+      problem: screensProblem(outputs.draft, looks.draft),
+      onSave: () => void saveScreensDraft(),
+      onRevert: revert,
+    },
+  };
+}
+
+/** The other pages of the `surfaces` document with unsaved edits: Save and Revert on one page act on all three. */
+export function useOtherSurfacePages(page: 'messages' | 'streamdeck' | 'midi'): string[] {
+  const entries = useSettingsDraftStore((s) => s.entries);
+  const remote = useLibrary((s) => s.data.settings);
+  const dirty = dirtySettingsPagesSnapshot(entries, remote);
+  return (
+    [
+      ['messages', 'Stage messages'],
+      ['streamdeck', 'Stream Deck'],
+      ['midi', 'MIDI'],
+    ] as const
+  )
+    .filter(([k]) => k !== page && dirty.has(k))
+    .map(([, label]) => label);
+}
+
+/** Save and Revert at the foot of a settings page; always there, and pressable once something changed. */
 export function SaveBar(props: {
   dirty: boolean;
   saving: boolean;
   onSave: () => void;
   onRevert: () => void;
+  /** Other pages these two buttons also act on. */
+  also?: string[];
+  /** Why the page cannot be saved as it stands. */
+  problem?: string;
 }) {
-  if (!props.dirty && !props.saving) return null;
+  const { dirty, saving, problem } = props;
+  const also = dirty && props.also?.length ? ` (also on ${props.also.join(' and ')})` : '';
   return (
     <div className="studio-savebar">
-      <span className="row" style={{ gap: 6, fontSize: 12.5, color: 'var(--fg2)' }}>
-        <span className="dot sm amber" aria-hidden="true" />
-        Unsaved changes
+      <span className="row" style={{ gap: 6, fontSize: 12.5, color: 'var(--fg2)' }} role="status">
+        {dirty && <span className="dot sm amber" aria-hidden="true" />}
+        {dirty ? (problem ?? `Unsaved changes${also}`) : 'No changes'}
       </span>
       <span className="spacer" />
-      <button type="button" className="small ghost" disabled={props.saving} onClick={props.onRevert}>
+      <button type="button" className="small ghost" disabled={!dirty || saving} onClick={props.onRevert}>
         Revert
       </button>
-      <button type="button" className="primary small" disabled={props.saving} onClick={props.onSave}>
-        {props.saving ? 'Saving…' : 'Save'}
+      <button
+        type="button"
+        className="primary small"
+        style={{ minWidth: 72 }}
+        disabled={!dirty || saving || !!problem}
+        title={problem}
+        onClick={props.onSave}
+      >
+        {saving ? 'Saving…' : 'Save'}
       </button>
     </div>
   );

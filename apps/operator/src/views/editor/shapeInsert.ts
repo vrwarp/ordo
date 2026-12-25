@@ -45,12 +45,6 @@ export function insertBackground(p: Presentation, s: Slide): InsertBackground {
   return { kind: 'solid', color: BLACK };
 }
 
-/** The deck's swatches as the colour rule takes them: their order (most used first) as use counts. */
-export function swatchUses(colors: readonly { color: Rgba }[]): DeckSwatch[] {
-  const list = Array.isArray(colors) ? colors.slice(0, 64) : [];
-  return list.map((c, i) => ({ color: c.color, uses: list.length - i }));
-}
-
 /** White or black, whichever stands out more on the background (a picture or video: white). */
 export function inkOn(bg: InsertBackground): Rgba {
   if (bg.kind === 'media') return WHITE;

@@ -35,7 +35,8 @@ pnpm --filter @ordo/shell start
 
 The Electron binary (about 100 MB) is downloaded on the first `start`, not by `pnpm install`
 (`ignoredBuiltDependencies` in `pnpm-workspace.yaml`), so CI and the Docker image do not fetch it.
-"Change hub…" is in the menu (Alt shows it). `ORDO_SHELL_DATA` names another profile directory.
+"Change hub…" is in the menu (Alt shows it); Cancel on its page goes back to the hub in use.
+`ORDO_SHELL_DATA` names another profile directory.
 
 ## Download
 
@@ -61,7 +62,7 @@ against a packaged shell.
   needs, the window feature string, the connect form.
 - `e2e/electron/shell.spec.ts` (Playwright project `electron-shell`, design/23 "Projects"): the built shell
   against a real hub on plain HTTP whose names resolve only inside the shell. It covers the connect form, PIN
-  login, Launch outputs (fullscreen without a click, opener kept, a process per role), the output's 1080 size on
+  login, Launch (fullscreen without a click, opener kept, a process per role), the output's 1080 size on
   its display and on an emulated 4K display at 100 % and 200 %, an operator reload, the
   operator window closing, a crashed output, foreign pages, WebHID without a chooser and "Change hub…".
 

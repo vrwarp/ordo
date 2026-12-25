@@ -37,7 +37,7 @@ describe('FontPicker: the select is named', () => {
       createElement(FontPicker, { value: 'Not On Hub', onChange: noop, compact: true, mixed: true }),
     );
     expect(fontSelects(h)).toEqual(['Font (mixed)']);
-    expect(h).toMatch(/<option value="" disabled="" selected="">Mixed<\/option>/);
+    expect(h).toMatch(/<option value="" selected="">Mixed<\/option>/);
     expect(h).not.toContain('Not installed');
     const one = html(createElement(FontPicker, { value: 'Not On Hub', onChange: noop, compact: true }));
     expect(one).not.toContain('>Mixed<');
@@ -65,7 +65,7 @@ describe('the text surfaces name their font select', () => {
             o,
             range: { start, end },
             readOnly: false,
-            onChangeStyle: noop,
+            setStyle: noop,
           }),
         ),
       );
@@ -81,7 +81,7 @@ describe('the text surfaces name their font select', () => {
         o: missing,
         range: { start: 0, end: 0 },
         readOnly: false,
-        onChangeStyle: noop,
+        setStyle: noop,
       }),
     );
     expect(h.match(/System font/g)).toHaveLength(1);

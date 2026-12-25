@@ -1,17 +1,12 @@
-import {
-  type ImageObject,
-  type Media,
-  type MediaOnEnd,
-  playingObject,
-  type Slide,
-  type SlideObject,
-} from '@ordo/domain';
+import { type ImageObject, type Media, playingObject, type Slide, type SlideObject } from '@ordo/domain';
 import { useId, useState } from 'react';
 import { Check, NumberField, Select } from '../../components/fields.tsx';
 import { clipNotice } from '../../lib/slideMedia.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { change } from './editorStore.ts';
 import {
+  endChoices,
+  loops,
   makePlaying,
   type PlayPatch,
   patchSlideSound,
@@ -22,20 +17,15 @@ import {
   type SoundPatch,
   setPlay,
   setSlideSound,
+  STARTS,
 } from './mediaOps.ts';
 import { updateObject, updateSlide } from './ops.ts';
 
-type Start = 'auto' | 'click';
-const START: { value: Start; label: string }[] = [
-  { value: 'auto', label: 'Automatically' },
-  { value: 'click', label: 'On click (F8)' },
-];
-
 /**
  * The volume field's range: the playlist item's gain field goes up to +20 dB too (the engine caps a source at
- * +24 dB with loudness normalisation); −100 dB is the schema's floor, PowerPoint's silent volume.
+ * +24 dB with loudness normalisation), and −60 dB cannot be heard. A quieter one from PowerPoint stays as it is.
  */
-const GAIN_MIN = -100;
+const GAIN_MIN = -60;
 const GAIN_MAX = 20;
 
 /**
@@ -73,21 +63,15 @@ export function VideoPanel(props: {
   const notice = clipNotice('video', clip);
   const playing = playingObject(slide);
   const other = playing && playing.id !== o.id ? playing : undefined;
-  const loop = play.loop ?? clip?.loop ?? false;
+  const loop = loops(play, clip);
   const hidden = play.showWhenStopped === false;
   const set = (patch: PlayPatch, key?: string) => edit((x) => setPlay(x, patch), key);
-  const onEnd: { value: MediaOnEnd; label: string }[] = [
-    { value: 'hold', label: 'Hold the last frame' },
-    { value: 'black', label: hidden ? 'Rewind and hide the video' : 'Rewind to the poster' },
-    { value: 'advance', label: 'Go to the next slide' },
-  ];
   return (
-    <section className="col" aria-labelledby={head}>
-      <h4 id={head}>Video</h4>
+    <section className="col" aria-label="Video">
       <div className="row">
         <span className="grow ellipsis small">{clip?.name ?? 'Missing video'}</span>
         <button type="button" className="small" disabled={readOnly} onClick={() => setPicking(true)}>
-          Replace video
+          Replace video…
         </button>
       </div>
       {other && (
@@ -114,7 +98,7 @@ export function VideoPanel(props: {
       <Select
         label="Start"
         value={play.start ?? 'auto'}
-        options={START}
+        options={STARTS}
         disabled={readOnly}
         onChange={(start) => set({ start })}
       />
@@ -127,13 +111,14 @@ export function VideoPanel(props: {
       <Select
         label="At the end"
         value={play.onEnd ?? 'hold'}
-        options={onEnd}
+        options={endChoices(play)}
         disabled={readOnly || loop}
         onChange={(v) => set({ onEnd: v })}
       />
       <div className="row wrap">
         <NumberField
-          label="Volume (dB)"
+          label="Volume"
+          suffix="dB"
           value={play.gainDb ?? clip?.audio?.gainDb ?? 0}
           min={GAIN_MIN}
           max={GAIN_MAX}
@@ -158,7 +143,7 @@ export function VideoPanel(props: {
       </button>
       {picking && (
         <MediaPickerDialog
-          title="Choose a video"
+          title="Replace video"
           kinds={['video']}
           onClose={() => setPicking(false)}
           onPick={(m) => {
@@ -196,7 +181,7 @@ export function SlideSoundPanel(props: {
       <div className="row">
         <span className="grow ellipsis small">{sound ? (m?.name ?? 'Missing sound') : 'None'}</span>
         <button type="button" className="small" disabled={readOnly} onClick={() => setPicking(true)}>
-          {sound ? 'Replace' : 'Choose'}
+          {sound ? 'Replace…' : 'Choose…'}
         </button>
         {sound && (
           <button type="button" className="small" disabled={readOnly} onClick={() => edit(removeSlideSound)}>
@@ -214,19 +199,20 @@ export function SlideSoundPanel(props: {
           <Select
             label="Start"
             value={sound.start ?? 'auto'}
-            options={START}
+            options={STARTS}
             disabled={readOnly}
             onChange={(start) => set({ start })}
           />
           <Check
             label="Loop"
-            value={sound.loop ?? m?.loop ?? false}
+            value={loops(sound, m)}
             disabled={readOnly}
             onChange={(v) => set({ loop: v })}
           />
           <div className="row wrap">
             <NumberField
-              label="Volume (dB)"
+              label="Volume"
+              suffix="dB"
               value={sound.gainDb ?? m?.audio?.gainDb ?? 0}
               min={GAIN_MIN}
               max={GAIN_MAX}
@@ -241,23 +227,24 @@ export function SlideSoundPanel(props: {
             />
           </div>
           <NumberField
-            label="Plays across (slides)"
+            label="Keep playing for (slides)"
             value={sound.slides ?? 1}
             min={1}
             max={999}
             disabled={readOnly}
             onChange={(n) => set({ slides: Math.round(n) }, `sound:${slide.id}:slides`)}
           />
-          <span className="muted small">
-            Counts the shown slides of this presentation in the playlist, this one first. Going back to this
-            slide while the sound plays does not restart it. When the sound starts (as the slide goes live, or
-            on F8 when it starts on click), playlist audio that is playing stops.
+          <span
+            className="muted small"
+            title="Going back to this slide while the sound plays does not restart it. When the sound starts, playlist audio that is playing stops."
+          >
+            Counts the shown slides of this presentation in the playlist, this one first.
           </span>
         </>
       )}
       {picking && (
         <MediaPickerDialog
-          title="Choose a sound"
+          title="Slide sound"
           kinds={['audio']}
           onClose={() => setPicking(false)}
           onPick={(x) => {

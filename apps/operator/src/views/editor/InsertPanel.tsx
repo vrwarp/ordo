@@ -10,17 +10,19 @@ import type { InsertColours } from './shapeInsert.ts';
  * The Insert panel (design-editor-tools §2.3): every registry entry as a labelled tile (96 x 80, 44 px at least
  * on a coarse pointer). Text, Image and Video act at once; a gallery entry replaces the panel's content with its
  * gallery and a Back button (P5: no second popover). The coarse toolbar's Add opens it (a popover on wide
- * layouts, a bottom sheet below 700 px: InsertPopover); the desktop island's More… opens it without the entries
- * the island always shows (`skip`).
+ * layouts, a bottom sheet below 700 px: InsertPopover); the desktop island's More… opens it with the entries that
+ * did not fit on the island (`skip`: the ones it shows).
  */
 
 export interface InsertPanelProps {
   readonly tools: EditorTools;
   readonly theme: Theme;
-  /** Entries left out (the island's More…: Text and Image). */
+  /** Entries left out (the island's More…: what the island shows). */
   readonly skip?: readonly InsertKindId[];
   /** Open this gallery at once (the island's gallery buttons, the palette). */
   readonly initial?: InsertKindId;
+  /** The button above has the gallery's name and is lit: the name is not written again (in a bottom sheet it is). */
+  readonly named?: boolean;
   /** An action entry was chosen (text, image, video). */
   onAction(id: InsertKindId): void;
   /** Track S: new shape colours on this slide. */
@@ -29,7 +31,16 @@ export interface InsertPanelProps {
   onInsert(objects: SlideObject[], kind: InsertKindId, opts?: { edit?: boolean }): void;
 }
 
-export function InsertPanel({ tools, theme, skip, initial, colours, onAction, onInsert }: InsertPanelProps) {
+export function InsertPanel({
+  tools,
+  theme,
+  skip,
+  initial,
+  named,
+  colours,
+  onAction,
+  onInsert,
+}: InsertPanelProps) {
   const [view, setView] = useState<InsertKindId | undefined>(initial);
   const entries = panelEntries(tools).filter((k) => !skip?.includes(k.id));
   const open = view ? entries.find((k) => k.id === view) : undefined;
@@ -42,7 +53,7 @@ export function InsertPanel({ tools, theme, skip, initial, colours, onAction, on
     });
     return (
       <div className="ins-panel" data-insert-view={open.id}>
-        <div className="ins-panel-head">
+        <div className={`ins-panel-head${named ? ' named' : ''}`}>
           {!initial && (
             <button type="button" className="small ghost ins-back" onClick={() => setView(undefined)}>
               <Icon name="chevronLeft" size={14} />

@@ -1,6 +1,6 @@
 /**
  * The floating bar's registry (`views/editor/objectBars.ts`, design/15 "Object bars"): the bar over one
- * selected object is the first bar by order that applies to it and that no applying bar replaces; the neutral
+ * selected object is the first bar by order that applies to it; the neutral
  * bar (scope pill, Layer, Duplicate, Delete, More…) takes every object no bar claims. The shape bar's
  * geometry select and fill pill write the legacy fields (`shape`, `fill`, `gradient`) that only an older
  * build draws for a table, a chart or a decoration, and that a locked object keeps read-only: none of those
@@ -14,13 +14,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openPresentation, selectObject, selectObjects, useEditor } from '../src/views/editor/editorStore.ts';
 import { BUILTIN_BARS, FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
-import {
-  objectBarFor,
-  OBJECT_BAR_ORDER,
-  OBJECT_BARS,
-  registerObjectBar,
-} from '../src/views/editor/objectBars.ts';
 import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
+import { objectBarFor, OBJECT_BAR_ORDER, OBJECT_BARS } from '../src/views/editor/objectBars.ts';
 
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const red = { r: 200, g: 40, b: 40, a: 1 };
@@ -74,7 +69,7 @@ const bar = () =>
     createElement(
       EditorToolsContext.Provider,
       { value: TOOLS_OFF },
-      createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} }),
     ),
   );
 
@@ -85,11 +80,6 @@ function barOf(...ids: string[]): string {
   const s = useEditor.getState();
   seed({ draft: s.draft, slideId: 'sl', objectId: s.objectId, objectIds: s.objectIds });
   return bar();
-}
-
-/** A bar a test registers. */
-function ChartBar() {
-  return createElement('span', { 'data-chart-bar': '' });
 }
 
 afterEach(() => seed({ draft: undefined, slideId: undefined, objectId: undefined, objectIds: [] }));
@@ -129,21 +119,5 @@ describe('the floating bar registry (objectBars)', () => {
     expect(OBJECT_BARS.map((b) => b.id)).toEqual(['table']);
     expect(one('table')).toBe('table');
     for (const b of BUILTIN_BARS) expect(b.order).toBe(OBJECT_BAR_ORDER[b.id as 'text']);
-    // A registered bar stands in for the built-in ones it replaces, for what it applies to only.
-    const off = registerObjectBar({
-      id: 'chart',
-      order: OBJECT_BAR_ORDER.shape,
-      applies: (x) => x.type === 'shape' && !!x.chart,
-      replaces: ['neutral'],
-      Component: ChartBar,
-    });
-    try {
-      expect(one('chart')).toBe('chart');
-      expect(barOf('chart')).toContain('data-chart-bar');
-      expect(one('decor')).toBe('neutral');
-    } finally {
-      off();
-    }
-    expect(one('chart')).toBe('neutral');
   });
 });

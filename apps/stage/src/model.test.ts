@@ -1025,7 +1025,7 @@ describe('stage text direction (design/27 §6)', () => {
   });
 });
 
-describe('blanked audience text & song title slides on stage display', () => {
+describe('blanked audience text and song title slides on the stage screen', () => {
   it('keeps next-slide look-ahead visible when audience slide layer is cleared', () => {
     const { s } = live();
     const layout = stageLayout(LOOK_STAGE);
@@ -1038,7 +1038,7 @@ describe('blanked audience text & song title slides on stage display', () => {
     });
   });
 
-  it('keeps current lyrics, look-ahead, and Audience Blank indicator visible during sticky blankText mode', () => {
+  it('keeps current lyrics, look-ahead and the audience blank mark visible during sticky blankText mode', () => {
     const { s } = live();
     let held = reduce(s, { k: 'blankText', on: true, at: 1500 });
     expect(held.blankText).toBe(true);
@@ -1046,7 +1046,7 @@ describe('blanked audience text & song title slides on stage display', () => {
     let v = view(held, LOOK_STAGE);
     expect(v.current).toMatchObject({
       text: 'Line one\nLine two',
-      label: 'Verse 1 · Audience Blank',
+      label: 'Verse 1 · Audience blank',
       position: '1/2',
     });
     expect(v.next).toEqual({ text: 'Line three\nLine four' });
@@ -1057,7 +1057,7 @@ describe('blanked audience text & song title slides on stage display', () => {
     v = view(held, LOOK_STAGE);
     expect(v.current).toMatchObject({
       text: 'Line three\nLine four',
-      label: 'Verse 1 · Audience Blank',
+      label: 'Verse 1 · Audience blank',
       position: '2/2',
     });
     expect(v.next).toEqual({ text: 'Sing it loud\nSing it proud', label: 'Chorus' });
@@ -1090,5 +1090,82 @@ describe('blanked audience text & song title slides on stage display', () => {
     expect(v.current?.label).toBe('Title');
     expect(v.current?.text).toContain('Amazing Grace');
     expect(v.next).toEqual({ text: 'Amazing grace\nHow sweet the sound', label: 'Verse 1' });
+  });
+});
+
+describe("the lectern's slides", () => {
+  const lectern = (state: LiveState) => {
+    const v = view(state, notesLook());
+    return { v, live: v.lecternSlides?.find((x) => x.cueIndex === v.activeCueIndex) };
+  };
+  /** The service of `notes`, with the sermon changed first. */
+  const service = (notes: (string | undefined)[], change: (p: Presentation) => void): LiveState => {
+    const p = sermon(notes);
+    change(p);
+    const resolved: ResolvedPlaylist = {
+      playlist: {
+        id: 'pl',
+        rev: 1,
+        name: 'Sunday',
+        items: [
+          { id: 'i1', kind: 'presentation', presentationId: p.id, arrangementId: p.arrangements[0]?.id },
+        ],
+      },
+      presentations: { [p.id]: p },
+      media: {},
+      fonts: [],
+      looks: DEFAULT_LOOKS,
+      files: [],
+      manifestId: 'm',
+    };
+    return reduce(initialState(), { k: 'goLive', resolved });
+  };
+
+  it('lists a section that comes back twice and marks the one that is live', () => {
+    let s = service(['One', 'Two'], (p) => {
+      const slides = p.sections[0]!.slides;
+      p.sections = slides.map((sl, i) => ({
+        id: `sec${i}`,
+        label: `Part ${i + 1}`,
+        short: `${i}`,
+        slides: [sl],
+      }));
+      p.arrangements = [{ id: 'arr', name: 'A', sectionIds: ['sec0', 'sec1', 'sec0'] }];
+    });
+    s = reduce(s, { k: 'go', cueIndex: 2, at: 1000 });
+    const { v, live: l } = lectern(s);
+    expect(v.lecternSlides?.map((x) => x.slideId)).toEqual(['s0', 's1', 's0']);
+    expect(new Set(v.lecternSlides?.map((x) => x.cueIndex)).size).toBe(3);
+    expect(l?.number).toBe(3);
+    expect(v.current?.position).toBe('3/3');
+  });
+
+  it('lists a hidden slide only while it is live', () => {
+    const s = service(['One', 'Two', 'Three'], (p) => {
+      p.sections[0]!.slides[1]!.hidden = true;
+    });
+    const at = (cueIndex: number) => lectern(reduce(s, { k: 'go', cueIndex, at: 1000 }));
+    expect(at(0).v.lecternSlides?.map((x) => x.slideId)).toEqual(['s0', 's2']);
+    expect(at(1).v.lecternSlides?.map((x) => x.slideId)).toEqual(['s0', 's1', 's2']);
+    expect(at(1).live?.slideId).toBe('s1');
+  });
+
+  it('shows the notes of the slide whose words come next, past a hidden one', () => {
+    let s = service(['One', 'Two', undefined, 'Four'], (p) => {
+      p.sections[0]!.slides[1]!.hidden = true;
+    });
+    s = reduce(s, { k: 'go', cueIndex: 0, at: 1000 });
+    expect(view(s, notesLook()).next?.text).toBe('Peace be with you\nשלום עליכם!');
+    expect(view(s, notesLook()).nextNotes).toBeNull();
+    s = reduce(s, { k: 'next', at: 2000 });
+    expect(view(s, notesLook()).nextNotes).toBe('Four');
+  });
+
+  it('says when the audience does not see the live words', () => {
+    const s = liveSermon(['One', 'Two']);
+    expect(view(s, notesLook()).audienceBlank).toBe(false);
+    const held = reduce(s, { k: 'blankText', on: true, at: 1500 });
+    expect(view(held, notesLook()).audienceBlank).toBe(true);
+    expect(lectern(held).live?.slideId).toBe('s0');
   });
 });

@@ -46,6 +46,25 @@ describe('floatingBarSpot with a measured, pane-capped bar', () => {
     }
   });
 
+  it('never lies over the selected cell of a table that fills the slide', () => {
+    const pane = { w: 1056, h: 522 };
+    const bar = { w: pane.w - 16, h: 70 };
+    const { scale, stage } = stageIn(pane, 1);
+    const table = { x: 57, y: 57, w: 1806, h: 966, rotation: 0 };
+    for (let row = 0; row < 28; row++) {
+      const cell = { x: 57, y: 57 + row * 34.5, w: 360, h: 34.5, rotation: 0 };
+      const at = floatingBarSpot(table, scale, stage, pane, bar, {
+        hasRotateHandle: false,
+        avoidInsideTop: true,
+        clearOf: cell,
+      });
+      const top = stage.y + cell.y * scale;
+      const bottom = top + cell.h * scale;
+      expect(bottom <= at.y || top >= at.y + bar.h, `row ${row + 1}`).toBe(true);
+      expect(at.y + bar.h).toBeLessThanOrEqual(pane.h - 2);
+    }
+  });
+
   it('any object, zoom and pane: the bar lies inside the pane (property)', () => {
     fc.assert(
       fc.property(
