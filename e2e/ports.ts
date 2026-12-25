@@ -417,6 +417,7 @@ export const PORT_TABLE = {
   'stage-rtl': { offset: 712, count: 1, spec: 'stage-rtl.spec.ts', what: 'hub' },
   // 0.16.0 robustness (track RB): the hub's venue bench page (ORDO_BENCH_PAGE=on).
   'bench-page': { offset: 713, count: 1, spec: 'bench-page.spec.ts', what: 'hub with the bench page on' },
+  'list-swipe': { offset: 714, count: 1, spec: 'list-swipe.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;
