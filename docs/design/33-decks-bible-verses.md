@@ -8,7 +8,10 @@ Packages and apps involved:
 - `apps/hub`: `bible.ts` also serves the WEBP, whose text comes with ordo (§5). No new route; the keys, limits and
   cache of the other translations stay.
 
-Status: proposed (2026-12-25). "WEBP" here is the World English Bible, Protestant edition. It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
+**WEBP in this document is a Bible, not a picture**: the World English Bible, Protestant edition. It has nothing to do
+with the WebP image format, which ordo also handles. §5 "Its name" says how code keeps the two apart.
+
+Status: proposed (2026-12-25). It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
 and the dialog, and journey J15 in [prd/11](../prd/11-presenting-decks.md). The owner settled §2 to §4 on a clickable
 mockup with public-domain text. Nothing here is built.
 
@@ -118,6 +121,19 @@ the words as they are. A few verses other Bibles number are empty in it (Acts 8:
 
 W12 says the hub stores no Bible text of its own. That stays true of the licensed translations, and only of them.
 
+**Its name.** ordo already uses `webp` for pictures (file types, uploads, conversions), so:
+
+| Where                                      | Written                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| Code, file names, the stored translation   | `web-protestant`, `webProtestant`. Never `webp`, in any case           |
+| Data files                                 | `web-protestant.json`. Never a name that ends in `.webp`               |
+| Lists and settings                         | "WEBP · World English Bible, Protestant edition", never "WEBP" alone  |
+| Slides, beside a reference                 | "John 3:16 (WEBP)"                                                    |
+| Documents and commit messages              | The full name at first use                                            |
+
+So the stored translation and the label people read are separate for this one, where "ESV" serves as both. Only the
+label map knows the word "WEBP". A search of the code for `webp` finds pictures and that one line.
+
 **What must change with it.** `BibleDialog` takes an empty translation list to mean "no keys", and shows pasting and the
 note about adding keys. With the WEBP the list is never empty, so these must ask `configured` instead. The copyright
 page stays tied to the keys; the WEBP needs no notice.
@@ -159,7 +175,7 @@ On the text object, all optional; an older build drops it and keeps the words:
 ```ts
 passage?: {
   id: Id;                    // the same on every slide of one reading
-  translation: string;       // "ESV"
+  translation: string;       // "ESV", "web-protestant" (§5)
   book: string;
   provider: string;          // "ordo" (the WEBP), "esv.org", "api.bible", "pasted"
   fetchedAt: string;
@@ -185,8 +201,9 @@ Duplicating a slide gives the copy a new `id`, so that the two are not spread as
 
 ## 8. Lookups, limits and speed
 
-- **When.** The WEBP is answered from the hub, so its faint words can follow the typing at once. For the others, only for a whole, valid reference, after the pause, once for each reference and translation; the hub's cache
-  answers repeats. A half-typed reference is itself a reference ("John 3:1" on the way to "John 3:16"), so the pause
+- **When.** The WEBP is answered from the hub, so its faint words can follow the typing at once. The others are looked up
+  only for a whole, valid reference, after the pause, once for each reference and translation; the hub's cache answers
+  repeats. A half-typed reference is itself a reference ("John 3:1" on the way to "John 3:16"), so the pause
   matters: API.Bible allows 5,000 calls a month. Count the calls in the first weeks, and if they run high, fetch on Tab
   and leave the faint words out for API.Bible's translations. Check esv.org's own rate before building.
 - **Copyright.** Unchanged from W12: initials with every passage, at most half a book of the ESV, the 500-verse warning
@@ -215,6 +232,7 @@ V0 needs none of the others, and is useful by itself. V3 to V5 rest on V1. V3 is
 **Done when**
 
 - On a new hub with no keys and no internet, "john 3 16" and Tab gives the verse in the WEBP.
+- A `web-protestant` passage and a `.webp` picture on the same slide both save, reopen, export and draw.
 - The WEBP's text in ordo equals the source's, verse by verse, in a test over all 66 books.
 - "john 3 16" and Tab, in an empty box, gives the verse and its reference in under three seconds, on a warm connection.
 - "see Romans 8:28" offers nothing. Tab in a list and in a table does what it did.
@@ -236,3 +254,5 @@ V0 needs none of the others, and is useful by itself. V3 to V5 rest on V1. V3 is
    the deck that holds a passage, or Plain when there is none._
 5. **The KJV too?** The mockup has it, and it could be included in the same way. In the United Kingdom its printing is
    a Crown right. _Default: no; the WEBP is enough._
+6. **The short name on slides.** "(WEBP)" may puzzle someone who knows only the image format. "(WEB)" would be wrong: the
+   classic World English Bible has different words in about a quarter of its verses. _Default: "(WEBP)"._
