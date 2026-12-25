@@ -194,9 +194,12 @@ import { APP_VERSION } from './index.ts';
 // 0.18.1 for themes from an imported file (design/31 section 4.7): schemas.ts adds the optional Presentation.meta.themes,
 // DeckLayout.theme and Slide.theme, and raises meta.layouts to 240. A tab still running 0.18.0 would drop a deck's themes, and
 // all its layouts when there are more than 60, on its next save, so it must reload on the hub's bye version.
+// 0.19.0 for songs in a deck (design/31 W14): schemas.ts adds the optional Slide.song (`.catch(undefined)`), and cues.ts
+// clears a song's background on the deck's slides after it. A tab still running 0.18.1 would drop the field on its next save,
+// and the deck's songs with it (their slides stay as ordinary ones), so it must reload on the hub's bye version.
 const RECORDED = {
-  version: '0.18.1',
-  digest: '1788dfcf0d948abd32dcb162980b71611819feb0b172f2d0c797f30a954e9cda',
+  version: '0.19.0',
+  digest: 'e87318f0a6989a700506883808d902d6ea54c14285f28d7f08c1aeb8df96de64',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

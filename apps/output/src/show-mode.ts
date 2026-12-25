@@ -24,6 +24,7 @@ const KEYS: Readonly<Record<string, string>> = {
   p: 'prev',
   Home: 'firstSlide',
   End: 'lastSlide',
+  w: 'toggleBlankText',
 };
 
 /** What a key does in a show, or nothing (a clicker's start and blank buttons do no harm). */

@@ -1,8 +1,9 @@
-import { showWindowUrl } from '@ordo/client';
+import { SHOW_MOVING, showWindowUrl } from '@ordo/client';
 import { newId, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
 import type { LinkArea } from '../lib/linkAreas.ts';
 import { type ScreenInfo, simulatedWindowFeatures, windowFeatures } from '../lib/screens.ts';
+import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import type { Controller } from './controller.ts';
 
@@ -76,10 +77,35 @@ export async function showScreens(): Promise<ScreenInfo[]> {
 export const hasOtherScreen = (): boolean =>
   (window.screen as Screen & { isExtended?: boolean }).isExtended === true;
 
+const STILL = 'decks.stillBackgrounds';
+
+/** This computer shows generated backgrounds as stills (a weak laptop). */
+export function stillBackgrounds(): boolean {
+  try {
+    return localStorage.getItem(STILL) === '1';
+  } catch {
+    return false;
+  }
+}
+export function setStillBackgrounds(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(STILL, '1');
+    else localStorage.removeItem(STILL);
+  } catch {
+    /* private mode */
+  }
+}
+/** Whether the venue's generated backgrounds move on its screens. */
+export function venueMoves(): boolean {
+  const m = useLibrary.getState().data.settings.motion;
+  return !!m?.enabled && m.moving;
+}
+
 function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window | null {
   const here = screens[0]!;
   const target = where === 'other' ? (screens[1] ?? here) : here;
-  const url = `${showWindowUrl(id)}&where=${where}`;
+  const moving = venueMoves() && !stillBackgrounds() ? `&${SHOW_MOVING}=1` : '';
+  const url = `${showWindowUrl(id)}&where=${where}${moving}`;
   return window.open(
     url,
     `ordo-out-${id}`,
@@ -193,7 +219,7 @@ export function resumeShow(ctl: Controller): void {
 
 // ---- keys (design/31 W5) ----
 
-type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide';
+type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText';
 
 /** Decks' own keys during a show, by `KeyboardEvent.key`: what a clicker sends, and PowerPoint's. */
 export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
@@ -210,6 +236,7 @@ export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
   p: 'prev',
   Home: 'firstSlide',
   End: 'lastSlide',
+  w: 'toggleBlankText',
 };
 
 export function showKey(e: {

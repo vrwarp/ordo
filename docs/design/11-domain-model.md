@@ -373,6 +373,11 @@ type ScriptureSlideSource = { ref: ScriptureRef; text: string; fetchedAt: string
 // `slidesFromPassage(ref, text, { linesPerSlide })`; the registry `scriptureProviders()` is empty (no provider ships).
 ```
 
+**Songs in a deck** (design/31 §4.8, ADR 0024). A slide of a deck may carry `song?: SongSlide`: the library's song it was copied
+from (`of`, `rev`, `title`), which adding (`use`), which singing (`part`) of which section (`code`, `label`, `n`), and the `key`
+it shares with its repeats. Nothing is drawn from it. In a deck that has such slides, a slide without a background clears the one
+before it (`expandCues`).
+
 ### 0.16.0 service order fields (all optional; 0.15.0 strips them or skips the item)
 
 - `PlaylistItem` kind `'header'` `{ id, title ≤200, color?, note? ≤500 }` (`PLAYLIST_HEADERS_ON`): a divider, never a cue

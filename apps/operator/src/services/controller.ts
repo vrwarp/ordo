@@ -33,6 +33,7 @@ const SHOW_ACTIONS: ReadonlySet<Action['id']> = new Set([
   'goToSlideItem',
   'mediaPlayPause',
   'mediaRestart',
+  'toggleBlankText',
 ]);
 const SUPERVISION_MS = 500;
 

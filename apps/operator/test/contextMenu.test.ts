@@ -635,6 +635,18 @@ describe('installTouchLongPress', () => {
       doc.emit('click', clickEv);
       expect(clickEv.preventDefault).toHaveBeenCalledTimes(1);
 
+      // A new touch right after a long press is a tap of its own: its click goes through.
+      const touch = { pointerType: 'touch', isPrimary: true, pointerId: 2, clientX: 9, clientY: 9, target };
+      doc.emit('pointerdown', touch);
+      vi.advanceTimersByTime(LONG_PRESS_MENU_MS + 10);
+      expect(dispatched).toHaveLength(2);
+      doc.emit('pointerup', touch);
+      doc.emit('pointerdown', { ...touch, pointerId: 3 });
+      doc.emit('pointerup', { ...touch, pointerId: 3 });
+      const tap = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      doc.emit('click', tap);
+      expect(tap.preventDefault).not.toHaveBeenCalled();
+
       uninstall();
     } finally {
       globalThis.MouseEvent = origMouseEvent;

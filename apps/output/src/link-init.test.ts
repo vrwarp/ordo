@@ -48,6 +48,9 @@ describe('the link init', () => {
   it('a show window says so; every other init carries no such key', () => {
     expect('show' in linkInit({ ...base, picture: undefined, show: false })).toBe(false);
     expect(linkInit({ ...base, picture: undefined, show: true }).show).toBe(true);
+    expect('moving' in linkInit({ ...base, picture: undefined, show: true })).toBe(false);
+    expect(linkInit({ ...base, picture: undefined, show: true, moving: true }).moving).toBe(true);
+    expect('moving' in linkInit({ ...base, picture: undefined, moving: true })).toBe(false);
   });
 
   it("?picture=off: the init carries picture 'off', on every generation", () => {

@@ -8,6 +8,7 @@ import {
   appEnv,
   broadcastEndpoint,
   isShowWindow,
+  SHOW_MOVING,
   operatorOrigin,
   requestPort,
   windowEndpoint,
@@ -421,6 +422,7 @@ export class OutputHost {
       goCounter: this.goCounter,
       arm: this.opts.drawing?.arm,
       show: isShowWindow(),
+      moving: new URLSearchParams(location.search).has(SHOW_MOVING),
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
