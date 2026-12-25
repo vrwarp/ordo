@@ -2,7 +2,7 @@ import { safeLink } from './links.ts';
 
 /*
  * Links in speaker notes. Notes are plain text with a few marks (`stageNotes.ts`), and a link is one of them:
- * `[Master calendar](https://…)`. An address written out is a link as it stands.
+ * `[Song list](https://…)`. An address written out is a link as it stands.
  */
 
 /** A link mark: its words, and a web, mail or phone address; brackets in it come in pairs. */

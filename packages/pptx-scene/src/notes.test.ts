@@ -62,7 +62,7 @@ describe('readNotes', () => {
       notesXml([
         [
           'body',
-          para(to('rId2', 'Master ') + to('rId2', 'Calendar') + run(' - Use CE tab')) +
+          para(to('rId2', 'Song ') + to('rId2', 'List') + run(' - second page')) +
             para(to('rId2', 'Here: https://a.org/x')) +
             para(to('rId3', 'nowhere')),
         ],
@@ -75,7 +75,7 @@ describe('readNotes', () => {
       ),
     );
     expect(notesOf(parts)).toBe(
-      '[Master Calendar](https://a.org/x) - Use CE tab\nHere: https://a.org/x\nnowhere',
+      '[Song List](https://a.org/x) - second page\nHere: https://a.org/x\nnowhere',
     );
   });
 

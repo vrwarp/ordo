@@ -6,7 +6,7 @@ const URL = 'https://docs.example.org/sheet/d/1/edit#gid=0';
 
 describe('links in speaker notes', () => {
   it('are kept as a mark, or as they stand when the words say the address', () => {
-    expect(noteLink('Master Calendar', URL)).toBe(`[Master Calendar](${URL})`);
+    expect(noteLink('Song List', URL)).toBe(`[Song List](${URL})`);
     expect(noteLink('  [the] list ', 'https://a.org/x_(y)')).toBe('  [(the) list](https://a.org/x_%28y%29) ');
     expect(noteLink(`Directory: ${URL}`, URL)).toBe(`Directory: ${URL}`);
     expect(noteLink('x', 'javascript:alert(1)')).toBe('x');
@@ -60,8 +60,8 @@ describe('links in speaker notes', () => {
     expect(noteParts('[bad](javascript:alert(1))')).toEqual([{ text: '[bad](javascript:alert(1))' }]);
   });
   it('show their words on the Stage screen, not as a cue', () => {
-    expect(parseStageNoteLine(`[Calendar](${URL}) - use CE [PAUSE]`).tokens).toEqual([
-      { kind: 'text', text: 'Calendar - use CE ' },
+    expect(parseStageNoteLine(`[Calendar](${URL}) - page two [PAUSE]`).tokens).toEqual([
+      { kind: 'text', text: 'Calendar - page two ' },
       { kind: 'cue', text: 'PAUSE' },
     ]);
     expect(parseStageNoteLine(`[Calendar](${URL})`)).toEqual({
