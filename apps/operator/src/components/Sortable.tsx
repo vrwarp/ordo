@@ -163,14 +163,16 @@ export function useSortable(o: SortableOptions) {
         const p = press.current;
         if (!p || ev.pointerId !== id) return;
         p.last = { x: ev.clientX, y: ev.clientY };
+        const d = Math.hypot(ev.clientX - p.start.x, ev.clientY - p.start.y);
+        // The finger's own times: a page busy after the press does not make a swipe a long press.
+        const decision = pressDecision(p.pointerType, ev.timeStamp - p.t0, d);
         if (p.started) {
+          // The timer can fire before a busy page is given the finger's moves: this one says it was a swipe.
+          if (decision === 'abort') return end(true);
           ev.preventDefault();
           update();
           return;
         }
-        const d = Math.hypot(ev.clientX - p.start.x, ev.clientY - p.start.y);
-        // The finger's own times: a page busy after the press does not make a swipe a long press.
-        const decision = pressDecision(p.pointerType, ev.timeStamp - p.t0, d);
         if (decision === 'start') begin(index);
         else if (decision === 'abort') end(true);
       };

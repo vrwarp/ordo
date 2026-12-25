@@ -125,6 +125,10 @@ export function normalizeContextMenuEntries(
   return cleaned;
 }
 
+export function isContextMenuOpen(): boolean {
+  return currentState !== null;
+}
+
 /** Close any open global context menu. */
 export function closeContextMenu(): void {
   if (!currentState) return;
@@ -435,6 +439,13 @@ export function installTouchLongPress(doc: Document = document): () => void {
   let startY = 0;
   let target: EventTarget | null = null;
   let lastSyntheticAt = 0;
+  /** The press event's own time (`timeStamp`), not when the page came to handle it. */
+  let pressedAt = 0;
+  /**
+   * The long press just made, until its finger moves off or lifts. The timer can fire before a busy page is given the
+   * finger's lift or move: their own times then say it was a tap or a swipe, and the menu it opened is taken back.
+   */
+  let made: { pointerId: number; x: number; y: number; at: number; undo: () => void } | null = null;
 
   const cancel = () => {
     if (timer !== null) {
@@ -447,6 +458,7 @@ export function installTouchLongPress(doc: Document = document): () => void {
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType !== 'touch') return;
+    made = null;
     if (!e.isPrimary) {
       cancel();
       return;
@@ -460,11 +472,13 @@ export function installTouchLongPress(doc: Document = document): () => void {
     activeId = e.pointerId;
     startX = e.clientX;
     startY = e.clientY;
+    pressedAt = e.timeStamp;
     target = e.target;
     timer = setTimeout(() => {
       const t = target;
       const x = startX;
       const y = startY;
+      const pointerId = activeId;
       cancel();
       if (!t || doc.body?.classList.contains('sorting')) return;
       lastSyntheticAt = Date.now();
@@ -475,6 +489,7 @@ export function installTouchLongPress(doc: Document = document): () => void {
         clientY: y,
         view: win ?? undefined,
       });
+      const before = currentState;
       t.dispatchEvent(ev);
       if (ev.defaultPrevented) {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -486,16 +501,39 @@ export function installTouchLongPress(doc: Document = document): () => void {
         };
         doc.addEventListener('click', swallow, { capture: true, once: true });
         setTimeout(() => doc.removeEventListener('click', swallow, { capture: true }), 400);
+        const menu = currentState === before ? null : currentState;
+        if (pointerId !== null)
+          made = {
+            pointerId,
+            x,
+            y,
+            at: pressedAt,
+            undo: () => {
+              if (menu && currentState === menu) closeContextMenu();
+              doc.removeEventListener('click', swallow, { capture: true }); // a tap's click is its own
+            },
+          };
       }
     }, LONG_PRESS_MENU_MS);
   };
 
+  /** An event of the finger whose long press was made: sooner than the hold by its own time, there was none. */
+  const checkMade = (e: PointerEvent, moved: boolean) => {
+    if (!made || e.pointerId !== made.pointerId) return;
+    if (moved && Math.hypot(e.clientX - made.x, e.clientY - made.y) <= LONG_PRESS_MOVE_PX) return;
+    const m = made;
+    made = null;
+    if (e.timeStamp - m.at < LONG_PRESS_MENU_MS) m.undo();
+  };
+
   const onPointerMove = (e: PointerEvent) => {
+    checkMade(e, true);
     if (activeId === null || e.pointerId !== activeId) return;
     if (Math.hypot(e.clientX - startX, e.clientY - startY) > LONG_PRESS_MOVE_PX) cancel();
   };
 
   const onPointerEnd = (e: PointerEvent) => {
+    checkMade(e, false);
     if (activeId !== null && e.pointerId === activeId) cancel();
   };
 
