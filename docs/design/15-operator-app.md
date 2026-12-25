@@ -1263,7 +1263,7 @@ pixel size, at most the slide's width.
 ## Settings
 
 Outputs and looks, audio devices and pairs, key map, Stream Deck pages, MIDI mappings,
-PINs, output tokens, backups, diagnostics export; with accounts also booth computers, and People in Decks. Each page is a form over the matching
+PINs, output tokens, backups, diagnostics export; with accounts also booth computers and, for an admin, People, Teams and History of access (which Decks has too, under the account button). Each page is a form over the matching
 `/settings/*` resource.
 
 - **Screens** (`views/settings/OutputsPage.tsx`, #17): each output is badged by the role its look gives it:

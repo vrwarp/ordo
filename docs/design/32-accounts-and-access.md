@@ -382,7 +382,12 @@ Decided while building:
   before, or the hub's saved copy while the library is away. The live process asks `ordo.db` itself. Only when that file cannot be read, or
   is a new one that knows nothing of the playlist, does the saved copy go live as it is: the service comes first, and Booth
   had what is in it.
-- **An admin can hand somebody's files to themselves**, and so read them. It is one line in the access log, and the People page says it.
+- **An admin can hand somebody's files to themselves**, and so read them. It is one line in the access log, and the People page and the
+  question say it.
+- **An admin may shut somebody out during a service**, by Suspend, Remove, "Sign out" or taking Booth: run away. The page asks first when a
+  service runs and the person has Booth: run, since it may be they who run it. What runs out by itself never ends under a service.
+- **"Share with Booth and add" gives "can edit"**, as §4.4 has it. The Share window offers "Can view" and "Can edit" for Booth like for
+  everyone else and picks neither.
 - **An address invitation lasts 90 days.** Wrong secrets of links and invitations are counted apart from wrong PINs, so nobody can lock
   the booth's PIN by guessing links.
 - **Stricter PIN rules end the PIN sessions opened elsewhere**, and are refused while a service is live.

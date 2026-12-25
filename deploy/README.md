@@ -109,8 +109,15 @@ trade-off is design/28 §4). Lockouts are logged with the IP.
 
 Optional. Without this section everyone uses the two PINs. With it, each person signs in to Booth and Decks with their own
 Google account, decks can be private, and the operate PIN can be limited to the computer in the booth
-([design/32](../docs/design/32-accounts-and-access.md)). Take a backup first (section 8) and keep it: a version of ordo
-from before accounts does not know what a private deck is, and would show it to everyone.
+([design/32](../docs/design/32-accounts-and-access.md)).
+
+### First
+
+1. Accounts need ordo **0.18.0 or later**. If the hub is older, change the image tag in the project first (section 9): an older one ignores
+   what follows and says nothing. `https://op.<venue>.synology.me/api/v1/auth/me` answers with the `version` that runs.
+2. Make a backup (section 8), and copy `ordo-….db` and its `media-manifest-….json` from `backups/` to **another folder**: the hub deletes
+   backups after 30 days. A version of ordo from before accounts does not know what a private deck is and would show it to everyone, so
+   to go back to one you need this backup.
 
 ### At Google, once
 
@@ -132,8 +139,8 @@ Google deletes a client that nobody used for six months.
 
 ### In ordo
 
-1. An address in `ORDO_ADMIN_EMAILS` opens `https://decks.<venue>.synology.me`, **Continue with Google**, then **People**. Invite
-   the others by address, link or QR code. Each invitation says whether they may use Decks, and prepare or run in Booth.
+1. An address in `ORDO_ADMIN_EMAILS` opens `https://decks.<venue>.synology.me`, **Continue with Google**, then the button with their
+   name at the top right, **People and teams**. Invite the others by address, link or QR code. Each invitation says whether they may use Decks, and prepare or run in Booth.
 2. On the computer in the booth: Settings, Booth computers, **This is the booth computer**. It opens with the operate PIN.
 3. When everyone who works from home has an account: in Booth, signed in with your Google account and not with the PIN, Settings,
    PINs, **Where the booth PIN works**, and choose **On booth computers, and from the church network**. The church network is a way back in when a browser's data was cleared. **Check it first**: open
@@ -147,8 +154,9 @@ share it.
 ### When somebody leaves
 
 People, the person: hand over their files to somebody, then remove them. **Suspend** shuts them out at once and keeps everything.
+Neither during a service that they may be running: they would be stopped in the middle of it.
 Whoever ran services has also seen the addresses of the output windows, and those open the screens without signing in. Give each
-output a new token under Settings, Outputs, but not during a service: its window is opened again.
+screen a new one in Booth under Settings, Screens, **Reset link**, but not during a service: its window is opened again.
 
 ### When Google, or the only admin, is not available
 
@@ -182,8 +190,8 @@ Chrome policies, the PWA install and the rest of the PC setup are in design/22, 
   `VACUUM INTO /data/backups/ordo-YYYY-MM-DD.db` and writes `media-manifest-YYYY-MM-DD.json`, which lists
   every content hash. A restart after 03:00 does not repeat the day's backup. Backups are kept for 30 days;
   the `ordo-pre-restore-*.db` copies made by `restore` are capped at the newest three.
-- Operate role: `POST /api/v1/backup/run` makes an on-demand backup and `GET /api/v1/backup/list` lists
-  them.
+- **Back up now** under Settings, Backups makes one at once and lists them (`POST /api/v1/backup/run`, `GET /api/v1/backup/list`):
+  for an admin, or, on a hub without accounts, with the operate PIN.
 - Restore (never during a service):
 
   ```sh
