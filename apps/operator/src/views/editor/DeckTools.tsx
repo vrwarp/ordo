@@ -448,6 +448,8 @@ export function SlideFinder({
 export function LockBar({ slideId, onTake }: { slideId: string | undefined; onTake?: () => void }) {
   const s = useLocks();
   const other = heldBy(slideId, s);
+  // A repeat of a song's section may be what they have.
+  const theirs = other?.slideId;
   if (s.asks.length && s.holds)
     return (
       <div className="lockbar" role="status" data-lock-asked>
@@ -466,27 +468,27 @@ export function LockBar({ slideId, onTake }: { slideId: string | undefined; onTa
         </button>
       </div>
     );
-  if (s.settling && s.holds === slideId)
+  if (s.settling)
     return (
       <div className="lockbar" role="status">
         Getting their latest changes…
       </div>
     );
-  if (!other || !slideId) return null;
+  if (!other || !theirs) return null;
   const who = other.name || 'Someone else';
   return (
     <div className="lockbar" role="status" data-lock-held>
       <span className="grow">
         {other.offline
           ? `${who} is offline and was editing this slide. If they have unsaved changes, you’ll get both versions.`
-          : s.asked === slideId
+          : s.asked === theirs
             ? `Asked ${who}. Waiting for an answer…`
             : s.declined
               ? `${who} is keeping this slide for now.`
               : `${who} is editing this slide.`}
       </span>
-      {!other.offline && s.asked !== slideId && (
-        <button type="button" className="small" onClick={() => askFor(slideId)}>
+      {!other.offline && s.asked !== theirs && (
+        <button type="button" className="small" onClick={() => askFor(theirs)}>
           Ask for it
         </button>
       )}
@@ -494,7 +496,7 @@ export function LockBar({ slideId, onTake }: { slideId: string | undefined; onTa
         type="button"
         className="small primary"
         onClick={() => {
-          takeOver(slideId);
+          takeOver(theirs);
           onTake?.();
         }}
       >

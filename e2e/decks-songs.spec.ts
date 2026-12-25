@@ -1,0 +1,150 @@
+import { type Browser, expect, type Page, test } from '@playwright/test';
+import {
+  DEFAULT_THEME,
+  parseLyrics,
+  type Presentation,
+  type Slide,
+  songFromParsed,
+} from '../packages/domain/src/index.ts';
+import { HubProcess } from './hubproc.ts';
+import { hubApi } from './linkhelpers.ts';
+import { portOf } from './ports.ts';
+
+/** Songs in a deck (design/31 W14, prd/11 J19 to J23). */
+const PORT = portOf('decks-songs', 0);
+const DECKS = `http://decks.localhost:${PORT}`;
+const EDIT_PIN = '018642';
+
+const VERSE = 'Verse 1\nmorning comes\nover the hill\n\n';
+const CHORUS = 'Chorus\nwe will sing\nall day long\n\n';
+const LYRICS = `${VERSE}${CHORUS}Verse 2\nevening falls\nover the sea\n\nBridge\nlouder now\nlouder still\n`;
+
+async function person(browser: Browser, name: string): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.addInitScript((n) => {
+    localStorage.setItem('ordo.test', '1');
+    localStorage.setItem('ordo.myName', n);
+  }, name);
+  await page.goto(`${DECKS}/`);
+  await page.locator('input.pin').fill(EDIT_PIN);
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+  return page;
+}
+
+test('a song from the library: added in a look, its order typed, a chorus changed, and the band followed', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const made = songFromParsed(parseLyrics(LYRICS), { title: 'Morning Song', theme: DEFAULT_THEME });
+    const by = (code: string) => made.sections.find((s) => s.short === code)!.id;
+    const song = {
+      ...made,
+      meta: { ...made.meta, author: 'A. Writer' },
+      arrangements: [{ id: 'arr', name: 'Sunday', sectionIds: ['V1', 'C', 'V2', 'C'].map(by) }],
+    };
+    expect((await a.post('presentations', { data: song })).ok()).toBe(true);
+    const short = songFromParsed(parseLyrics(`${VERSE}${CHORUS}`), {
+      title: 'Morning Song (Youth)',
+      theme: DEFAULT_THEME,
+    });
+    expect((await a.post('presentations', { data: short })).ok()).toBe(true);
+    await a.put('settings/motion', { data: { enabled: true, moving: true } });
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
+    const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Presentation;
+    const songSlides = async () =>
+      (await deck()).sections.flatMap((s) => s.slides).filter((s): s is Slide & { song: object } => !!s.song);
+    const codes = async () =>
+      (await songSlides()).map((s) => `${s.song!.code}${s.hidden ? '-' : ''}`).join(' ');
+    const words = (s: Slide) => s.objects.flatMap((o) => (o.type === 'text' ? [o.text] : [])).join('/');
+
+    // Found by a line of it; both versions are there, and what the order leaves out is said.
+    await page.getByRole('button', { name: 'Song', exact: true }).click();
+    await page.getByRole('searchbox', { name: 'Search songs' }).fill('we will sing');
+    await page
+      .locator('.song-list')
+      .getByRole('button', { name: /^Morning Song A/ })
+      .click();
+    await expect(page.locator('.song-versions > button')).toHaveCount(2);
+    await expect(page.locator('.song-versions mark').first()).toBeVisible();
+    await expect(page.locator('[data-song-left]')).toContainText('Bridge');
+    await expect(page.locator('.song-looks img').nth(1)).toBeVisible();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/add.png` });
+    await page.locator('[data-song-look="deck"]').click();
+    await expect.poll(codes).toBe('V1 C V2 B- C');
+    expect(words((await songSlides())[0]!)).toContain('A. Writer');
+
+    // One chorus is edited: the other follows, and that is said.
+    const chorus = page.locator('.ed-slide-card', { hasText: 'Chorus · 2 of 2' });
+    await chorus.click();
+    await expect(page.locator('[data-song-note]')).toHaveCount(0);
+    const box = (await page.locator('[data-stage-box]').boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('we will shout');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-song-note]')).toContainText('Changing both choruses');
+    await expect(page.locator('.ed-slide-card.changing')).toHaveCount(2);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/edit.png` });
+    const choruses = async () => (await songSlides()).filter((s) => s.song!.code.startsWith('C')).map(words);
+    await expect.poll(choruses).toEqual(['we will shout', 'we will shout']);
+    await page.getByRole('button', { name: 'Only this one' }).click();
+    await expect.poll(codes).toBe('V1 C V2 B- C2');
+    await expect.poll(choruses).toEqual(['we will sing\nall day long', 'we will shout']);
+    await expect(page.getByLabel('Order')).toHaveValue('V1 C V2 C2');
+
+    // The order is typed; a code the song does not have changes nothing.
+    await page.getByLabel('Order').fill('v1 c x9');
+    await page.getByLabel('Order').press('Enter');
+    await expect(page.locator('[data-song-bar] [role="alert"]')).toContainText('x9');
+    await page.getByLabel('Order').fill('v1 c v2 c c2');
+    await page.getByLabel('Order').press('Enter');
+    await expect.poll(codes).toBe('V1 C V2 B- C C2');
+
+    // The show: every section by its name, the one left out a click away, Next goes on in the song.
+    await page.locator('.ed-slide-card').first().click();
+    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    const show = await opened;
+    // The venue's generated backgrounds move in it.
+    expect(show.url()).toContain('moving=1');
+    await page.getByRole('button', { name: 'All slides' }).click();
+    await expect(page.locator('.presenter-song h3')).toHaveText('Morning Song');
+    // In a window too low for them all the slides keep their shape, and the grid scrolls.
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    await page.setViewportSize({ width: size.width, height: 460 });
+    const shapes = await page
+      .locator('.presenter-grid .slide-pic')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => r.width / r.height));
+    for (const s of shapes) expect(s).toBeCloseTo(16 / 9, 1);
+    await page.setViewportSize(size);
+    const part = (name: string) => page.locator('.presenter-part', { hasText: name });
+    await expect(part('Bridge')).toContainText('not in the plan');
+    await part('Bridge').getByRole('button').click();
+    await expect(part('Bridge')).toHaveClass(/now/);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/grid.png` });
+    await page.keyboard.press('PageDown');
+    await expect(page.locator('.presenter-part').nth(4)).toHaveClass(/now/);
+    // One key hides the words, on either window, and brings them back.
+    await page.keyboard.press('w');
+    await expect(page.getByRole('button', { name: 'Show words' })).toBeVisible();
+    await show.bringToFront();
+    await show.keyboard.press('w');
+    await expect(page.getByRole('button', { name: 'Hide words' })).toBeVisible();
+    await page.getByRole('button', { name: 'End show' }).click();
+    // The library's song is as it was.
+    const now = (await (await a.get(`presentations/${song.id}`)).json()) as Presentation;
+    expect(now.sections).toEqual(made.sections);
+  } finally {
+    hub.kill();
+  }
+});

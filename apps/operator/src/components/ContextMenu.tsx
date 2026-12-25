@@ -447,9 +447,6 @@ export function installTouchLongPress(doc: Document = document): () => void {
    */
   let made: { pointerId: number; x: number; y: number; at: number; undo: () => void } | null = null;
 
-  /** Stop swallowing the click of the long press just made. */
-  let endSwallow: (() => void) | null = null;
-
   const cancel = () => {
     if (timer !== null) {
       clearTimeout(timer);
@@ -460,9 +457,6 @@ export function installTouchLongPress(doc: Document = document): () => void {
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    // A new press: a click from here on is its own, not the long press's (a touch long press often gives none, and
-    // the next tap, soon after it, lost its click).
-    endSwallow?.();
     if (e.pointerType !== 'touch') return;
     made = null;
     if (!e.isPrimary) {
@@ -505,13 +499,14 @@ export function installTouchLongPress(doc: Document = document): () => void {
           clickEv.preventDefault();
           clickEv.stopPropagation();
         };
-        const stop = () => {
+        // Only this finger's click: the next touch is a tap of its own.
+        const pass = () => {
           doc.removeEventListener('click', swallow, { capture: true });
-          if (endSwallow === stop) endSwallow = null;
+          doc.removeEventListener('pointerdown', pass, { capture: true });
         };
-        endSwallow = stop;
         doc.addEventListener('click', swallow, { capture: true, once: true });
-        setTimeout(stop, 400);
+        doc.addEventListener('pointerdown', pass, { capture: true });
+        setTimeout(pass, 400);
         const menu = currentState === before ? null : currentState;
         if (pointerId !== null)
           made = {
@@ -521,7 +516,7 @@ export function installTouchLongPress(doc: Document = document): () => void {
             at: pressedAt,
             undo: () => {
               if (menu && currentState === menu) closeContextMenu();
-              stop(); // a tap's click is its own
+              pass(); // a tap's click is its own
             },
           };
       }

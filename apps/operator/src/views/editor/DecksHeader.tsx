@@ -118,7 +118,7 @@ function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry
   );
 }
 
-export type DeckTool = 'look' | 'find' | 'bible' | 'link' | 'alt' | 'characters' | 'shortcuts';
+export type DeckTool = 'look' | 'find' | 'bible' | 'song' | 'link' | 'alt' | 'characters' | 'shortcuts';
 
 export type DecksHeaderProps = {
   p: Presentation;
@@ -347,6 +347,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         { label: 'Link…', shortcut: fmtShortcut('K'), disabled: noObj, onSelect: () => h.onTool('link') },
         LINE,
         { label: 'Bible passage…', disabled: noSlides, onSelect: () => h.onTool('bible') },
+        { label: 'Song…', disabled: noSlides, onSelect: () => h.onTool('song') },
         { label: 'Slides from a deck or file…', disabled: noSlides, onSelect: () => h.onTool('find') },
         newSlides,
         LINE,
@@ -635,6 +636,14 @@ export function DecksHeader(h: DecksHeaderProps) {
                 onClick={() => h.onTool('bible')}
               >
                 Bible passage
+              </button>
+              <button
+                type="button"
+                className="small ghost"
+                disabled={noSlides}
+                onClick={() => h.onTool('song')}
+              >
+                Song
               </button>
             </>
           )}

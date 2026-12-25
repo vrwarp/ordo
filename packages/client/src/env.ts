@@ -73,6 +73,9 @@ export function showWindowUrl(showId: string, base: string = location.href): str
   return new URL(`${DEMO ? './' : '/'}output/?show=1&output=${encodeURIComponent(showId)}`, base).href;
 }
 
+/** In the address of a show's window: the venue's generated backgrounds move in it. */
+export const SHOW_MOVING = 'moving';
+
 /** Whether this window is the audience window of a show (`showWindowUrl`). */
 export function isShowWindow(loc: Location = location): boolean {
   return new URLSearchParams(loc.search).get('show') === '1';

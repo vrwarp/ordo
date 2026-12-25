@@ -972,6 +972,30 @@ export const ScriptureSlideSource = z.object({
 });
 export type ScriptureSlideSource = z.infer<typeof ScriptureSlideSource>;
 
+/**
+ * A slide of a song put into a deck (design/31 W14): a copy that knows what it is a copy of. Nothing is drawn from it.
+ * The slides of one `part` are one singing of a section; parts with the same `code` in the same `use` are its repeats,
+ * and their slides with the same `key` show the same.
+ */
+export const SongSlide = z.object({
+  /** The library's song and its revision then. */
+  of: Id,
+  rev: z.number().int().min(0),
+  title: z.string().max(1000),
+  /** Which adding of the song: it may be in a deck twice. */
+  use: Id,
+  part: Id,
+  key: Id,
+  /** What the order is typed with: "C", "V1". Unlike in one use whenever the words may differ. */
+  code: z.string().min(1).max(100),
+  label: z.string().max(200),
+  /** The section's place in the song itself: where one the order leaves out is kept. */
+  n: z.number().int().min(0).max(2000),
+  /** The code it had before it was made different from its repeats. */
+  was: z.string().max(100).optional(),
+});
+export type SongSlide = z.infer<typeof SongSlide>;
+
 export const Transition = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cut') }),
   z.object({ kind: z.literal('crossfade'), ms: z.number().min(0).max(10000) }),
@@ -1209,6 +1233,8 @@ export const Slide = z.object({
     })
     .optional(),
   scripture: ScriptureSlideSource.optional(),
+  /** Set on the slides of a song in a deck; a song's own slides have none. */
+  song: SongSlide.optional().catch(undefined),
   /** The slide's own sound (design/27 §8); it can play on across `slides` shown slides. */
   audio: SlideSound.optional(),
   /** Outgoing MIDI cues to fire when this slide goes live (legacy; prefer `midi`). */

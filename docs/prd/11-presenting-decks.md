@@ -65,6 +65,11 @@ of the product refuses it). None of them works from end to end.
 | J16 | Find a slide I made before                 | Speaker, collaborator      | Partly  | A                                     |
 | J17 | Bring over our Google Slides               | Collaborator               | Partly  | A                                     |
 | J18 | Fix a slide from a phone or an iPad        | Speaker, collaborator      | Partly  | A (iPad), C (phone)                   |
+| J19 | Add a song from the library                | Room leader, operator      | Blocked | E                                     |
+| J20 | Make the song fit the room                 | Room leader, operator      | Blocked | E                                     |
+| J21 | Follow the band                            | Room leader, operator      | Partly  | E                                     |
+| J22 | The band sings a part that was not planned | Room leader, operator      | Blocked | E                                     |
+| J23 | Hide the words, and bring them back        | Room leader, operator      | Blocked | E                                     |
 
 ## Presenting
 
@@ -417,6 +422,87 @@ phone, open the slide, change its words, done.
 **Today.** An iPad has the whole editor ([prd/03](03-editor.md) "On an iPad"). A phone shows previews and changes
 nothing; a words editor for it is designed and not built (design/28 §2.7).
 
+## Songs in a deck
+
+Built (2026-12-25, [design/31 §4.8](../design/31-decks-app.md)); not yet tried at a real gathering. "Today" below is how it was before. A youth group or small group meets with a laptop, a TV and a band or a guitar: a
+welcome slide, three songs, a game, a short talk, one more song. The songs are in the hub already, from Sundays. Today
+the team retypes them as slides or runs full presentation software. These journeys are the middle way. The operator is
+someone at the laptop, often handed the job minutes before; the TV is taken to be a second screen.
+
+### J19. Add a song from the library
+
+**The journey.** From inside a deck, search for a song by its title or a line of it. Where the library has several
+versions, they show side by side with their differences marked. Choose one, and its arrangement. The song goes in after
+the open slide.
+
+**Done when.** A song of the library is in the deck in under fifteen seconds, credits included, with nothing retyped.
+
+**Today.** Decks never shows songs (design/31 W2), and "Slides from a deck or file" leaves them out. People copy the
+words by hand.
+
+### J20. Make the song fit the room
+
+**The journey.**
+
+1. Before the song goes in, it is shown side by side in both looks: its own (its background, still or moving, and its
+   words in their own font and colour) and the deck's theme. A click on one adds the song in it. Neither is chosen
+   beforehand.
+2. Either way another background can be chosen for the whole song, and the lines per slide changed. All of it can be
+   changed later, for the whole song at once.
+3. A moving background plays on across the song's slides, and across two songs that share it.
+4. The order is typed, as in Booth: `v1 v2 c v3 v4 c b`, when the song is added or later. The song's slides follow. A
+   section left out is hidden, not deleted (J22).
+5. A section that repeats is the same everywhere. While one chorus is edited, it and the others are outlined and a note
+   beside the slide says "Changing all 3 choruses", with "Only this one". That makes this chorus a section of its own,
+   which the order shows as `c2`; "Make it match again" takes it back. No dialog interrupts the typing.
+
+**Done when.** No lyric slide is styled by hand; the background never restarts within a song, however the operator
+jumps about, and is gone on the first slide after it; nothing done in the deck changes the song that Sunday
+uses; someone who edits a repeated chorus can say, without being told, which choruses changed.
+
+**Today.** The live state keeps a background running while the slides name the same one, so the parts are there.
+Nothing puts a song's background into a deck.
+
+### J21. Follow the band
+
+**The journey.** The presenter view's grid groups the slides by song and section, each with its name, and marks the one
+that is on. The band repeats the chorus, skips a verse or goes back to the bridge: one click shows it, and Next
+goes on from there.
+
+**Done when.** Someone who has never seen Decks runs three songs while the band does all three, and never shows a wrong
+section for more than a line.
+
+**Today.** The grid has every slide and a click jumps to it, but the slides have only numbers.
+
+### J22. The band sings a part that was not planned
+
+It has happened: the deck was made from another version of the song, a slide was missing, and the library had it.
+
+**The journey.** When the song is added, Decks says which of its sections the arrangement leaves out, and brings them
+along hidden. Next passes over them. The grid shows them as not in the plan, and a click puts them on screen.
+
+**Done when.** Any section of the library's version of the song is on screen in one click, without an edit during the
+show.
+
+**Today.** A deck has only what someone typed. Hidden slides already behave as this needs (skipped by Next, shown by a
+click).
+
+### J23. Hide the words, and bring them back
+
+**The journey.** For an instrumental or a prayer, one key takes the words away and leaves the background moving. The same
+key brings back the slide.
+
+**Done when.** One key does both, and the screen never goes black in a song that has a background.
+
+**Today.** Booth has it (Blank text, Shift+F1). Decks has no key for it.
+
+### Left for later
+
+- Swap one song for another in a copied deck, take the songs of a recent service, and present a song without a deck: not
+  needed so far (owner, 2026-12-25).
+- A song the library does not have is added in Booth.
+- Chord charts, a stage screen and MIDI stay with Booth.
+
 ## What must hold for the booth
 
 1. A service as prd/02 describes it keeps the same keys, the same console and the same lock. What Sunday gains
@@ -450,5 +536,6 @@ nothing; a words editor for it is designed and not built (design/28 §2.7).
   minutes, and the outputs' telemetry shows zero missed frames (J7).
 - One real week: the team copies last week's deck, adds the passage, takes one slide from an old deck and fixes a
   word from an iPad, without going back to Google Slides (J14 to J18).
+- One real youth night: three songs from the library, run by someone new to Decks, with nothing retyped (J19 to J22).
 - The booth's rehearsal from the printed checklist passes unchanged, also while someone presents from Decks
   elsewhere.
