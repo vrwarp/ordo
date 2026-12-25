@@ -214,8 +214,8 @@ for (const mode of ['one process', 'two processes'] as const)
       await nobodyIsIn();
     });
 
-    it('starts at the app’s own host name, whatever name was used, and never goes round for ever', async () => {
-      for (const host of ['hub.localhost', 'localhost', '127.0.0.1', DECKS]) {
+    it('starts at the app’s own host name from any name but the bare domain, and never goes round for ever', async () => {
+      for (const host of ['hub.localhost', '127.0.0.1', DECKS]) {
         const first = await b.api(host, `${START}?app=booth&keep=1&cap=light`);
         expect(first.location).toBe(
           `${b.origin(OP)}/api/v1/auth/google/start?app=booth&keep=1&cap=light&hop=1`,
@@ -227,7 +227,63 @@ for (const mode of ['one process', 'two processes'] as const)
         `${b.origin(OP)}/api/v1/auth/google/callback`,
       );
       // a proxy that hides the host name
-      expect((await b.api('localhost', `${START}?app=booth&hop=1`)).fragment).toBe('signin-error/failed');
+      expect((await b.api('127.0.0.1', `${START}?app=booth&hop=1`)).fragment).toBe('signin-error/failed');
+    });
+
+    describe('on the bare domain, for a hub without role hosts', () => {
+      const BARE = 'localhost';
+      const callback = () => `${b.origin(BARE)}/api/v1/auth/google/callback`;
+      const page = { decks: '/decks/', booth: '/' } as const;
+      const ada = { sub: 'sub-admin', email: 'adminone@gmail.com', name: 'Ada' };
+      beforeEach(() => {
+        // Google knows no other address
+        google.returnAddresses = [callback()];
+      });
+      afterEach(() => {
+        delete google.returnAddresses;
+      });
+
+      it.each(['decks', 'booth'] as const)('%s: there and back without leaving it', async (app) => {
+        google.person = ada;
+        const there = await b.api(BARE, `${START}?app=${app}&keep=1`);
+        expect(new URL(there.location!).searchParams.get('redirect_uri')).toBe(callback());
+        const back = google.agree(there.location!);
+        expect((await b.open(back)).location).toBe(`${b.origin(BARE)}${page[app]}`);
+        expect(google.asked.at(-1)!.get('redirect_uri')).toBe(callback());
+        // one session, for both apps
+        expect((await b.api(BARE, '/auth/me')).json<AuthMeRes>().person?.name).toBe('Ada');
+        expect(b.cookies(OP).size + b.cookies(DECKS).size).toBe(0);
+        // opened a second time, its cookie gone: still the page of the same app
+        expect((await b.open(back)).location).toBe(`${b.origin(BARE)}${page[app]}`);
+        expect((await new Browser(placeOf(h).url).open(back)).location).toBe(
+          `${b.origin(BARE)}${page[app]}#/signin-error/expired`,
+        );
+      });
+
+      it('a refusal ends on the page of the app', async () => {
+        google.person = { sub: 'sub-bare', email: 'bare@example.org', name: 'X' };
+        const there = await b.api(BARE, `${START}?app=decks`);
+        expect((await b.open(google.agree(there.location!))).location).toBe(
+          `${b.origin(BARE)}/decks/#/signin-error/refused/${encodeURIComponent('bare@example.org')}`,
+        );
+        await nobodyIsIn(BARE);
+      });
+
+      it('an invitation made there opens and is joined there', async () => {
+        google.person = ada;
+        await b.open(google.agree((await b.api(BARE, `${START}?app=booth`)).location!));
+        const invite = { kind: 'link', decks: true, booth: 'none', admin: false, teams: [] };
+        const { url } = (await b.api(BARE, '/invitations', { json: invite })).json<{ url: string }>();
+        expect(url.startsWith(`${b.origin(BARE)}/decks/#/join/`)).toBe(true);
+        google.person = { sub: `sub-nan-${mode}`, email: 'nan@example.org', name: 'Nan' };
+        const nan = new Browser(placeOf(h).url);
+        const secret = url.split('/').at(-1);
+        const start = await nan.api(BARE, START, { json: { app: 'decks', keep: true, secret } });
+        const p = await nan.open(google.agree(start.json<{ url: string }>().url));
+        expect(p.location).toBe(`${b.origin(BARE)}/decks/#/join-as`);
+        expect((await nan.api(BARE, '/auth/join', { method: 'POST' })).status).toBe(200);
+        expect((await nan.api(BARE, '/auth/me')).json<AuthMeRes>().person?.name).toBe('Nan');
+      });
     });
 
     it('coming back at another host name opens nothing there', async () => {

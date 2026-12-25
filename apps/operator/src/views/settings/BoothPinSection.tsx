@@ -194,7 +194,8 @@ export function BoothPinRulesView(props: { res: BoothPinRes; saving?: Where; onC
         <div className="col" style={{ gap: 6 }} data-return-addresses>
           <h2>Google's return addresses</h2>
           <span className="muted small">
-            Whoever set up "Sign in with Google" enters these two in Google's console, exactly like this.
+            Whoever set up "Sign in with Google" enters these in Google's console, exactly like this. The last
+            one is for signing in at the address without "op." or "decks.".
           </span>
           {res.google.returnAddresses.map((a) => (
             <div key={a} className="row">

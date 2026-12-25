@@ -226,3 +226,40 @@ test('the booth computer locks, and its PIN opens it while the library is away a
     await google.close();
   }
 });
+
+test('on a hub with only the bare domain, signing in with Google stays there, for both apps', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const BARE = `http://localhost:${PORT}`;
+  const google = await startPretendGoogle(portOf('accounts', 1));
+  google.returnAddresses = [`${BARE}/api/v1/auth/google/callback`];
+  const hub = HubProcess.fresh(PORT);
+  Object.assign(hub.env, google.env, { ORDO_ADMIN_EMAILS: RUTH.email });
+  await hub.start();
+  try {
+    google.person = RUTH;
+    const ruth = await computer(browser);
+    const hosts = new Set<string>();
+    ruth.on('request', (r) => {
+      if (/^http/.test(r.url())) hosts.add(new URL(r.url()).hostname);
+    });
+    await ruth.goto(`${BARE}/decks/`);
+    await ruth.locator('[data-google]').click();
+    await expect(home(ruth)).toBeVisible();
+    expect(ruth.url()).toMatch(new RegExp(`^${BARE}/decks/`));
+    // The same session opens Booth.
+    await ruth.goto(BARE);
+    await expect(ruth.locator('nav.nav')).toBeVisible();
+    expect([...hosts].filter((h) => h.endsWith('.localhost'))).toEqual([]);
+    // Booth's own button, in another browser.
+    const other = await computer(browser);
+    await other.goto(BARE);
+    await other.locator('[data-google]').click();
+    await expect(other.locator('nav.nav')).toBeVisible();
+    expect(new URL(other.url()).origin + new URL(other.url()).pathname).toBe(`${BARE}/`);
+  } finally {
+    hub.kill();
+    await google.close();
+  }
+});

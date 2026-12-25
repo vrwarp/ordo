@@ -12,7 +12,7 @@ import Database from 'better-sqlite3';
 import { logAccess } from './accesslog.ts';
 import type { HubConfig } from './config.ts';
 import { type DB, refuseNewerDb } from './db.ts';
-import { appOrigin } from './google.ts';
+import { appPage } from './google.ts';
 import { BY_SETTING, People } from './people.ts';
 
 export const SIGNIN_USAGE = `  node main.js signin <address>
@@ -58,7 +58,10 @@ export function signinCommand(
     const json = flags.includes('--json');
     const links = apps.slice(0, json ? 1 : 2).map((app) => {
       const { secret, expiresAt } = people.makeLink(person.id, now);
-      return { app, url: `${appOrigin(cfg, app)}/#/signin/${secret}`, secret, expiresAt };
+      const hash = `#/signin/${secret}`;
+      // A shell does not know whether the role hosts are set up: the same link, on the bare domain.
+      const bare = `${appPage(cfg, app, `${cfg.domain}:${cfg.port}`)}${hash}`;
+      return { app, url: `${appPage(cfg, app)}${hash}`, bare, secret, expiresAt };
     });
     logAccess(db, { what: 'signin_link_made', about: `for ${person.name}, on the hub's computer` });
     if (json) {
@@ -74,6 +77,9 @@ export function signinCommand(
         `Sign-in for ${person.name}. Open the link on the device to sign in.`,
         '',
         ...links.map((l) => `${l.app === 'booth' ? 'Booth' : 'Decks'}: ${l.url}`),
+        '',
+        'Without the host names op. and decks., the same links are:',
+        ...links.map((l) => `${l.app === 'booth' ? 'Booth' : 'Decks'}: ${l.bare}`),
         '',
         `${links.length > 1 ? 'Each link works' : 'It works'} once, for ten minutes. Whoever opens it is signed in as ${person.name}.`,
       ].join('\n'),

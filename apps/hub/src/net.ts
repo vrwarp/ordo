@@ -122,9 +122,13 @@ export const ROLE_HOST = { booth: 'op', decks: 'decks' } as const;
 /**
  * The address Google sends a person back to, for the app they started from: built from ORDO_DOMAIN and never from the
  * request (design/34 §2). It has to be registered with Google letter for letter, so Settings shows it for copying.
+ * `bare`: ORDO_DOMAIN itself, one address for both apps, for a hub whose role hosts nobody set up.
  */
-export function googleReturnAddress(cfg: { domain: string; port: number }, app: 'booth' | 'decks'): string {
-  const host = `${ROLE_HOST[app]}.${cfg.domain}`;
+export function googleReturnAddress(
+  cfg: { domain: string; port: number },
+  at: keyof typeof ROLE_HOST | 'bare',
+): string {
+  const host = at === 'bare' ? cfg.domain : `${ROLE_HOST[at]}.${cfg.domain}`;
   const origin = cfg.domain === 'localhost' ? `http://${host}:${cfg.port}` : `https://${host}`;
   return `${origin}/api/v1/auth/google/callback`;
 }

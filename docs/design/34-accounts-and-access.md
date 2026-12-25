@@ -100,6 +100,10 @@ must also hide `code` and `state`; today it hides `token` and `pin` only.
 Decks and Booth have separate host names and session cookies, so each asks once. Both return addresses are registered.
 `hub.` is another name for Booth and is sent to `op.` first.
 
+Not every hub has the role hosts set up, so a sign-in that starts on the bare domain also ends there, on the page of the app
+it was for (`/` or `/decks/`), with a return address of its own. There both apps share one host name, so they share the
+session too: it opens whatever the person may open, and signing in again replaces it for both.
+
 ### 3.2 Who gets in
 
 Nobody signs themselves up. An admin invites by address, or with a single-use link or QR code, and chooses the access
@@ -320,9 +324,10 @@ A new version of the demo starts afresh in each browser, as today, so no visitor
 2. The consent screen: External, only `openid email profile`, then "In production". Left in Testing, only 100 listed
    people can sign in. As far as Google's pages say, these three need no review; without its optional brand check the
    screen shows the address and not a name and logo.
-3. A Web client with two return addresses, exactly:
-   `https://op.<venue>.synology.me/api/v1/auth/google/callback` and
-   `https://decks.<venue>.synology.me/api/v1/auth/google/callback`.
+3. A Web client with these return addresses, exactly (the third for signing in on the bare domain):
+   `https://op.<venue>.synology.me/api/v1/auth/google/callback`,
+   `https://decks.<venue>.synology.me/api/v1/auth/google/callback` and
+   `https://<venue>.synology.me/api/v1/auth/google/callback`.
    Google requires a domain on the public suffix list; `synology.me` is on it.
 4. `ORDO_GOOGLE_CLIENT_ID`, `ORDO_GOOGLE_CLIENT_SECRET` and `ORDO_ADMIN_EMAILS` in the hub's environment on the NAS.
    Not in the database, so they are not in backups. Google shows the secret once.

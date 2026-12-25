@@ -166,7 +166,7 @@ export function registerBoothRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
     ...(cfg.accounts.google
       ? {
           google: {
-            returnAddresses: [googleReturnAddress(cfg, 'booth'), googleReturnAddress(cfg, 'decks')],
+            returnAddresses: (['booth', 'decks', 'bare'] as const).map((at) => googleReturnAddress(cfg, at)),
           },
         }
       : {}),

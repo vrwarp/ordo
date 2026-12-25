@@ -157,7 +157,8 @@ const SignIn = z.object({ app: OrdoApp, keep: z.boolean().default(false), cap: S
 /**
  * POST /auth/google/start: the same as opening it, for whoever holds an invitation link, whose secret must be in no
  * address. `again`: with the invitation that waits for "Join as …?", to choose another Google account. Answers where to
- * go (`GoogleStartRes`); 409 `other_host` with `host` when the page is not at the app's own host name.
+ * go (`GoogleStartRes`); 409 `other_host` with `host` when the page is neither at the app's own host name
+ * nor at the bare domain.
  */
 export const GoogleStartReq = SignIn.extend({
   secret: SecretReq.shape.secret.optional(),
@@ -271,7 +272,7 @@ export type BoothPinRules = z.infer<typeof BoothPinRules>;
 export type BoothPinRes = BoothPinRules & {
   seen: { address: string; churchNetwork: boolean };
   booths: number;
-  /** The address Google must have for each app, to copy into its console; absent without Google. */
+  /** The addresses Google must have, each app's and the bare domain's, to copy into its console; absent without Google. */
   google?: { returnAddresses: string[] };
 };
 

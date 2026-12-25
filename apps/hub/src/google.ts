@@ -74,27 +74,42 @@ export class SigninFailure extends Error {
   }
 }
 
+/** Is this request at ORDO_DOMAIN itself? Both apps are there, by path: not every hub has the role hosts set up. */
+const atBare = (cfg: { domain: string }, host: string): boolean => hostnameOf(host) === cfg.domain;
 /**
- * The address of an app: built from the venue's domain, never from the request. Only on localhost (a computer someone
- * works on, the demo) the port is the one the browser used.
+ * The origin of an app for a request at `host`: built from the venue's domain, never from the request. The bare domain
+ * when the request is there, else the app's role host. Only on localhost (a computer someone works on, the demo) the
+ * port is the one the browser used.
  */
 export function appOrigin(cfg: { domain: string; port: number }, app: OrdoApp, host = ''): string {
-  return new URL(googleReturnAddress({ domain: cfg.domain, port: portOf(host) ?? cfg.port }, app)).origin;
+  const at = atBare(cfg, host) ? 'bare' : app;
+  return new URL(googleReturnAddress({ domain: cfg.domain, port: portOf(host) ?? cfg.port }, at)).origin;
 }
+/** The app's page there, up to the `#`: on the bare domain Decks is a path. */
+export const appPage = (cfg: { domain: string; port: number }, app: OrdoApp, host = ''): string =>
+  `${appOrigin(cfg, app, host)}/${app === 'decks' && atBare(cfg, host) ? 'decks/' : ''}`;
 /** The port in a Host header's value; 80 when it names none. */
 function portOf(host: string): number | undefined {
   if (!host) return undefined;
   const m = /:(\d{1,5})$/.exec(host);
   return m ? Number(m[1]) : 80;
 }
-/** Is this request at the host name the app has? The state cookie belongs to one host name only. */
+/** Can the app's sign-in start and end at this host name? The state cookie belongs to one host name only. */
 export function atAppHost(cfg: { domain: string }, app: OrdoApp, host: string): boolean {
-  return hostnameOf(host) === `${ROLE_HOST[app]}.${cfg.domain}`;
+  return atBare(cfg, host) || hostnameOf(host) === `${ROLE_HOST[app]}.${cfg.domain}`;
 }
 /** Which app a host name is for: a page to send someone back to when nothing else says. */
 export function appOfHost(host: string): OrdoApp {
   return hostnameOf(host).startsWith(`${ROLE_HOST.decks}.`) ? 'decks' : 'booth';
 }
+
+/**
+ * The app a sign-in was for, from its `state`, when the cookie that says it is gone: the bare domain does not tell. Anyone
+ * can write it, so it only chooses the page that says what went wrong.
+ */
+const DECKS_STATE = '.decks';
+export const appOfState = (state: unknown): OrdoApp | undefined =>
+  typeof state === 'string' && state.endsWith(DECKS_STATE) ? 'decks' : undefined;
 
 /** What a flow's cookie holds. Read back with `readFlow`, which takes nothing it does not know. */
 export function writeFlow(f: Flow): string {
@@ -254,7 +269,8 @@ export class GoogleSignin {
     host: string,
     now = Date.now(),
   ): { flow: Flow; url: string } {
-    const flow: Flow = { state: random(), nonce: random(), verifier: random(), at: now, ...o };
+    const state = `${random()}${o.app === 'decks' ? DECKS_STATE : ''}`;
+    const flow: Flow = { state, nonce: random(), verifier: random(), at: now, ...o };
     const url = new URL(this.google.authorize);
     for (const [k, v] of Object.entries({
       client_id: this.google.clientId,
