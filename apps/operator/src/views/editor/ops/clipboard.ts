@@ -1393,7 +1393,8 @@ export function pasteSlides(
   if (sec.slides.length + slides.length > MAX_SECTION_SLIDES) {
     return { p, ids: [], full: true };
   }
-  const copies = slides.map((s) => cloneSlide(settled(p, s, layouts)));
+  const readings = new Map<string, string>();
+  const copies = slides.map((s) => cloneSlide(settled(p, s, layouts), readings));
   const ids = copies.map((s) => s.id);
   const insertAt = pos ? pos.i + 1 : sec.slides.length;
   const nextSections = p.sections.map((s, k) => {

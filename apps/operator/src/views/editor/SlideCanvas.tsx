@@ -8,6 +8,7 @@ import {
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   type Media,
+  type Presentation,
   type ShapeObject,
   type Slide,
   type SlideObject,
@@ -61,6 +62,8 @@ import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools
 import { BurstTracker, splitEditLayer } from './editLayer.ts';
 import { type SplitLayer, SplitDraw, splitDeps } from './editLayerDraw.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
+import { VerseFrame, VerseOffer } from './Verses.tsx';
+import { dismissOffer, verseKey } from './verseTools.ts';
 import { CropHandles } from './CropControl.tsx';
 import {
   type CanvasTextSelection,
@@ -478,6 +481,13 @@ export function caretOnSlide(o: TextObject, offset: number): { x: number; y: num
   return Number.isFinite(x) && Number.isFinite(y)
     ? { x, y, h: Number.isFinite(h) ? h : 0 }
     : { x: b.x, y: b.y, h: 0 };
+}
+
+/** Where the typed line of `o` ends, from the top of its box unturned: what is offered below it begins there. */
+function typedEnd(o: TextObject): number {
+  const flat = { ...o, box: { ...o.box, rotation: 0 } };
+  const c = caretOnSlide(flat, o.text.length);
+  return c.y + c.h - o.box.y;
 }
 
 /**
@@ -1334,6 +1344,8 @@ export function SlideCanvas(props: {
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
+  /** Decks: the open deck, for the Bible verse tools of its boxes (design/33). */
+  verses?: Presentation;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
@@ -1875,6 +1887,11 @@ export function SlideCanvas(props: {
   const inlineEditingId = useEditor((s) => s.inlineEditingId);
   const selectedId = useEditor((s) => s.objectId);
   const selectedCount = useEditor((s) => s.objectIds.length);
+  // The one selected text box, whose verse or typed reference has its own tools (design/33).
+  const verseBox =
+    props.verses && !props.readOnly && selectedCount === 1
+      ? slide.objects.find((o): o is TextObject => o.id === selectedId && o.type === 'text' && !o.locked)
+      : undefined;
   const inlineEditingCell = useEditor((s) => s.inlineEditingCell);
   const selectedCell = useEditor((s) => s.cell);
   const selectedCellRange = useEditor((s) => s.cellRange);
@@ -2331,6 +2348,18 @@ export function SlideCanvas(props: {
             stage={{ scale, w: size.w, h: size.h }}
           />
         )}
+        {verseBox &&
+          (inlineEditingId === verseBox.id ? (
+            <VerseOffer
+              key={verseBox.id}
+              p={props.verses!}
+              o={verseBox}
+              scale={scale}
+              caretEnd={typedEnd(verseBox)}
+            />
+          ) : (
+            verseBox.passage && <VerseFrame key={verseBox.id} o={verseBox} scale={scale} />
+          ))}
         {editing && editingObj && (
           <CanvasTextEditor
             key={`${editing.target.objectId}:${editing.target.cell ?? ''}`}
@@ -2501,6 +2530,11 @@ export function CanvasBackingTextEditor({
           e.preventDefault();
           e.stopPropagation();
           moveToCell(target, e.shiftKey, !off);
+          return;
+        }
+        if (lists && !off && verseKey(e, obj, e.currentTarget.selectionStart, e.currentTarget.selectionEnd)) {
+          e.preventDefault();
+          e.stopPropagation();
           return;
         }
         if (lists && !off && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -2680,6 +2714,11 @@ function CanvasTextEditor({
       if (composing(e)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        // One Escape, one thing: first the offered verse goes, and the typing goes on.
+        if (dismissOffer()) {
+          e.stopPropagation();
+          return;
+        }
         onCommit();
         // The keys go back to the slide at once (b1; the layout effect after the commit does it too).
         releaseBackingField();

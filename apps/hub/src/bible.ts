@@ -1,14 +1,27 @@
 import { randomUUID } from 'node:crypto';
-import { type BibleBook, type BibleRef, bibleRefText, type BibleVerse, readVerses } from '@ordo/domain';
+import {
+  type BibleBook,
+  type BibleRef,
+  bibleRefText,
+  type BibleVerse,
+  readVerses,
+  typedRefText,
+  WEB_PROTESTANT,
+  WEB_PROTESTANT_NAME,
+  webProtestantVerses,
+  withParagraphs,
+} from '@ordo/domain';
 import { HttpError } from './errors.ts';
+import { webProtestant } from './webProtestant.ts';
 
 /**
  * Bible passages for slides (design/31 W12): the ESV from Crossway's api.esv.org, and NIV, NLT and NIrV from
  * API.Bible, each with the church's own key. The keys stay on the hub: no answer, log or error carries one. The hub
- * keeps no Bible of its own, only what was looked up lately, in memory, within the services' limits.
+ * keeps no licensed text, only what was looked up lately, in memory, within the services' limits. The World English
+ * Bible comes with ordo (design/33 §6): it needs no key and no internet, and has none of these limits.
  */
 export type BibleKeys = { esv?: string; apiBible?: string };
-export type Translation = { id: string; name: string; by: 'esv' | 'apiBible' };
+export type Translation = { id: string; name: string; by: 'esv' | 'apiBible' | 'ordo' };
 export type Passage = {
   translation: string;
   reference: string;
@@ -28,7 +41,8 @@ const WANTED: readonly { id: string; name: string; is: RegExp }[] = [
   { id: 'NLT', name: 'New Living Translation', is: /^(the holy bible,?\s*)?new living translation$/i },
   { id: 'NIrV', name: 'New International Reader’s Version', is: /new international reader.?s version/i },
 ];
-const ESV: Translation = { id: 'ESV', name: 'English Standard Version', by: 'esv' };
+const ESV: Translation & { by: 'esv' } = { id: 'ESV', name: 'English Standard Version', by: 'esv' };
+const WEB: Translation = { id: WEB_PROTESTANT, name: WEB_PROTESTANT_NAME, by: 'ordo' };
 const ESV_COPYRIGHT =
   'ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers.';
 
@@ -133,13 +147,13 @@ export class Bible {
   async translations(): Promise<{ translations: Translation[]; problem?: string }> {
     const k = this.keys();
     const out: Translation[] = k.esv ? [ESV] : [];
-    if (!k.apiBible) return { translations: out };
+    if (!k.apiBible) return { translations: [...out, WEB] };
     try {
       const found = await this.bibles(k.apiBible);
       for (const w of WANTED) if (found.has(w.id)) out.push({ id: w.id, name: w.name, by: 'apiBible' });
-      return { translations: out };
+      return { translations: [...out, WEB] };
     } catch (e) {
-      return { translations: out, problem: (e as Error).message };
+      return { translations: [...out, WEB], problem: (e as Error).message };
     }
   }
 
@@ -180,10 +194,34 @@ export class Bible {
     return text;
   }
 
-  async passage(translation: string, ref: BibleRef): Promise<Passage> {
-    if (ref.endChapter - ref.chapter >= MAX_CHAPTERS)
+  /** A passage in one or more parts ("Hebrews 11:8-10, 17-19"), with the paragraph starts. */
+  async passage(translation: string, refs: BibleRef | readonly BibleRef[]): Promise<Passage> {
+    const parts = Array.isArray(refs) ? (refs as readonly BibleRef[]) : [refs as BibleRef];
+    const first = parts[0]!;
+    const reference = typedRefText(parts);
+    const span = parts.reduce((n, r) => n + r.endChapter - r.chapter, 0);
+    if (span >= MAX_CHAPTERS)
       throw new HttpError(400, 'bible_long', `At most ${MAX_CHAPTERS} chapters at a time.`);
-    if (translation === ESV.id) withinHalf(ref, shortVerses(ref));
+    if (translation === WEB_PROTESTANT) {
+      const verses = webProtestantVerses(webProtestant(), parts);
+      if (!verses.length) throw new HttpError(404, 'bible_none', `${reference} was not found.`);
+      tooMany(verses.length);
+      return { translation, reference, verses, copyright: '', provider: 'ordo' };
+    }
+    if (translation === ESV.id)
+      withinHalf(
+        first,
+        parts.reduce((n, r) => n + shortVerses(r), 0),
+      );
+    const got: Passage[] = [];
+    for (const r of parts) got.push(await this.part(translation, r));
+    const verses = got.flatMap((p) => p.verses);
+    tooMany(verses.length);
+    if (translation === ESV.id) withinHalf(first, verses.length);
+    return { ...got[0]!, reference, verses: withParagraphs(webProtestant(), first.book.id, verses) };
+  }
+
+  private async part(translation: string, ref: BibleRef): Promise<Passage> {
     const reference = bibleRefText(ref);
     const at = `${translation}|${reference}`;
     this.expire();
@@ -195,12 +233,7 @@ export class Bible {
         ? await this.esv(need(k.esv, 'ESV'), ref, reference)
         : await this.apiBible(need(k.apiBible, 'API.Bible'), translation, ref, reference);
     if (!p.verses.length) throw new HttpError(404, 'bible_none', `${reference} was not found.`);
-    if (p.verses.length > MAX_VERSES)
-      throw new HttpError(
-        400,
-        'bible_long',
-        `That is ${p.verses.length} verses. At most ${MAX_VERSES} at a time.`,
-      );
+    tooMany(p.verses.length);
     if (translation === ESV.id) withinHalf(ref, p.verses.length);
     this.cache.set(at, { at: this.now(), p, book: ref.book });
     this.expire();
@@ -350,6 +383,11 @@ export class Bible {
 function need(key: string | undefined, what: string): string {
   if (key) return key;
   throw new HttpError(409, 'bible_key', `No ${what} key is set in ordo's settings.`);
+}
+
+function tooMany(verses: number): void {
+  if (verses > MAX_VERSES)
+    throw new HttpError(400, 'bible_long', `That is ${verses} verses. At most ${MAX_VERSES} at a time.`);
 }
 
 /** The verses a reference takes in a short book; 0 for the others, where MAX_CHAPTERS is under half. */

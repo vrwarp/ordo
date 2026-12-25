@@ -13,7 +13,7 @@ import {
   MidiTrigger,
   newId,
   type Output,
-  parseBibleRef,
+  readTypedRef,
   Playlist,
   Presentation,
   remapSectionIds,
@@ -1662,9 +1662,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       z.object({ translation: z.string().max(20), ref: z.string().max(100) }).strict(),
       req.query,
     );
-    const ref = parseBibleRef(q.ref);
+    const ref = readTypedRef(q.ref);
     if (!ref) throw badRequest('That is not a passage ordo can read. Write it like “John 3:16-18”.');
-    return bible.passage(q.translation, ref);
+    return bible.passage(q.translation, ref.parts);
   });
   // Write only: a key is never sent back to any browser.
   route('PUT', '/bible/keys', 'operate', 'full', async (req) => {

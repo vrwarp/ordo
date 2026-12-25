@@ -20,6 +20,12 @@ import {
   Presentation as PresentationSchema,
   type Theme,
   Theme as ThemeSchema,
+  readTypedRef,
+  typedRefText,
+  WEB_PROTESTANT,
+  WEB_PROTESTANT_NAME,
+  type WebProtestantText,
+  webProtestantVerses,
 } from '@ordo/domain';
 import {
   assemblePptxScene,
@@ -650,6 +656,30 @@ function outputByToken(l: Lib, token: string | null) {
   return l.settings.outputs.find((o) => o.token && o.token === token);
 }
 
+let bibleText: Promise<WebProtestantText> | undefined;
+/** A passage of the Bible that comes with ordo, from the site's copy of the hub's file (design/33 §6). */
+async function biblePassage(url: URL): Promise<Res> {
+  const ref = readTypedRef(url.searchParams.get('ref') ?? '');
+  if (!ref)
+    return fail(400, 'bad_request', 'That is not a passage ordo can read. Write it like “John 3:16-18”.');
+  if (url.searchParams.get('translation') !== WEB_PROTESTANT) return notInDemo('Another translation');
+  bibleText ??= fetch(new URL('demo/web-protestant.json', scope))
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json() as Promise<WebProtestantText>;
+    })
+    .catch((e) => {
+      bibleText = undefined;
+      throw e;
+    });
+  const verses = webProtestantVerses(await bibleText, ref.parts);
+  const reference = typedRefText(ref.parts);
+  if (!verses.length) return fail(404, 'bible_none', `${reference} was not found.`);
+  if (verses.length > 200)
+    return fail(400, 'bible_long', `That is ${verses.length} verses. At most 200 at a time.`);
+  return json({ translation: WEB_PROTESTANT, reference, verses, copyright: '', provider: 'ordo' });
+}
+
 type DeckComment = {
   id: string;
   slideId: string;
@@ -816,9 +846,14 @@ export async function handle(req: Request): Promise<Res> {
     }
 
     // ---- Decks (design/31): one visitor, so a slide is always theirs; comments are kept; links need a server
-    if (path === '/bible') return json({ configured: { esv: false, apiBible: false }, translations: [] });
+    if (path === '/bible')
+      return json({
+        configured: { esv: false, apiBible: false },
+        translations: [{ id: WEB_PROTESTANT, name: WEB_PROTESTANT_NAME, by: 'ordo' }],
+      });
     if (path === '/bible/credits') return json({ credits: [] });
-    if (seg[0] === 'bible') return notInDemo('Looking up Bible passages');
+    if (path === '/bible/passage') return biblePassage(url);
+    if (seg[0] === 'bible') return notInDemo('A Bible key');
     if (path === '/import/google-picture') return notInDemo('Pasting pictures from Google Slides');
     if (seg[0] === 'shared') return notInDemo('A link to a deck');
     if (seg[0] === 'presentations' && seg[2] === 'editing') {
