@@ -10,7 +10,7 @@ Packages and apps involved:
 - `packages/client`: `decks` as a role host.
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
-no check in PowerPoint itself. Phases C and D are proposed. The journeys J1 to J18 are in
+no check in PowerPoint itself. Phases C, D and E are proposed. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -37,7 +37,7 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 | Unit                                   | A playlist             | A deck                                     |
 | Puts on screen                         | A **service**: Go live | A **show**: Present                        |
 | Runs on                                | The hub                | The computer that presents                 |
-| Songs, playlists, looks, outputs, MIDI | Yes                    | Not shown                                  |
+| Songs, playlists, looks, outputs, MIDI | Yes                    | Not shown (songs in a deck: W14, proposed) |
 | Editing a deck                         | The editor             | The same editor, fewer panels              |
 | Page Down                              | Next item              | Next slide                                 |
 | Sign-in                                | Operate or edit PIN    | The same PINs at first, its own later (W8) |
@@ -346,6 +346,43 @@ prevents loss, so a lock that fails never costs work.
 - **Phone (J18, phase C).** The words of a slide's boxes, one field a box, saved by slide and under the slide
   locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
 
+### W14. Songs in a deck (J19 to J23)
+
+Proposed (owner, 2026-12-25). It takes back a part of W2: Decks still lists no songs, but a deck can take one in.
+
+- **A copy that knows it is a song.** Adding a song makes ordinary slides, each with a new optional `Slide.song`: which
+  song it came from and at what revision, which adding of it, and its section. It is the way of
+  `Slide.scripture` (W12). A deck stays whole by itself, so presenting, exports, links, merging and slide locks need to
+  know nothing of songs.
+  - _Not a plain copy_: the grid could not name sections, and nothing could be changed for the whole song.
+  - _Not a pointer to the library's song_: a change made for Sunday would show in Friday's deck unasked, and everything
+    that reads a deck would have to follow pointers.
+- **The order.** The slides follow the arrangement, a repeated chorus written out each time. Editing one offers to change
+  the others.
+- **Sections the arrangement leaves out** come along `hidden`, each near its place in the song's own order and not all at
+  the end: Next after a jump goes to the next slide that is not hidden, and must stay in the song.
+- **The look**, for the whole song, with the last choice remembered. _The song's look_ is what a song starts with (owner,
+  2026-12-25): its background, and its words in their own style, because the two were chosen together. _The deck's
+  theme_: the theme's background and text. Either way another background can be picked for the whole song.
+- **Backgrounds.** The song's background is written on each of its slides (`backgroundMediaId`); the reducer leaves a
+  background alone while the next cue names the same one. To build:
+  - The theme's solid backdrop (`backdrop`, `ops/deckLook.ts`) would cover it, so these slides have none.
+  - Within one deck a background runs until a cue replaces or clears it. A slide outside a song with no background of
+    its own must clear the song's, also when it is reached by a jump. Best worked out in `expandCues`, not stored.
+  - A generated background is a still in a show today: `showConfig` (`apps/output/src/show-config.ts`) gives the
+    window no `motion` setting. Pass the venue's on. Without WebGPU the still stays, as on any output (ADR 0023).
+  - "Still backgrounds" among the Present options, for a weak laptop.
+- **Credits** in small type on the song's first slide (`formatSongCredits`).
+- **The grid** groups by song and section. Number keys for sections come later: W7 plans a number and Enter for slides,
+  and `N`, `P` and `B` are taken.
+- **Hide the words** reuses `toggleBlankText`. A theme's solid backdrop is part of the slide and would go with the words,
+  so slides in the deck's theme need more than songs with a background.
+- **The Decks PIN (W8)** leaves songs out of the library it sends. It would have to allow reading them; adding and
+  changing them stays with Booth.
+- **Tests.** A show whose background keeps its start time over Next, a jump and a hidden section, and is cleared by the
+  slide after the song; a changed library song that leaves the deck as it was; an older build that opens the deck.
+- **Size.** 6, a rough guess.
+
 ## 4. Phases
 
 Phase A is a small Google Slides for the church's own team: write a deck, alone or together, and present it
@@ -358,6 +395,9 @@ by the owner's choice.
 | B     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
 | C     | A good tool to speak with, safe to hand out | W7, W8, W9, W12 (phone) | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
 | D     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
+| E     | Songs in a deck                             | W14                     | about 6  | A real youth night run by someone new to Decks: three songs, a repeated chorus, a skipped verse, a part that was not planned                                              |
+
+E waits for nothing in C or D; when it comes is open (§6, 12).
 
 **Phase A, task by task.** It splits in two, so people can use it after the first half.
 
@@ -575,6 +615,8 @@ Each has a default the plan assumes. None blocks A1.
    deck? _Default: no; "Slide from another deck" first._
 10. **Highlighting a verse step by step** without copying the slide? _Default: with the reveal steps of W9._
 11. **A countdown on a slide**, in place of the web page the decks link to? _Default: yes, in phase C._
+12. **When songs come (W14)**, before phase C or after it? _Default: before; it needs nothing of C._
+13. **Credits of a song**: small on its first slide, or a title slide? _Default: small on its first slide._
 
 ## 7. Risks
 
@@ -596,3 +638,4 @@ Each has a default the plan assumes. None blocks A1.
 | B     | A record for deck links; prd/05 and 09; design/20 and 21                                                                                                                         |
 | C     | A record amending ADR 0010; prd/09; design/12, 17, 19, 21 and 27 §9                                                                                                              |
 | D     | Records amending ADR 0007 and 0015, and for the hand-over; prd/01 (non-goals) and 02; design/12, 13 and 28 §11                                                                   |
+| E     | A record for songs copied into decks; design/11, 14 and 15                                                                                                                       |
