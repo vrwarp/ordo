@@ -782,7 +782,8 @@ describe('the lock writes (item 2 UI: the panel, the menus, Alt+Shift+L, the bad
   it('lockBadges: one per locked object at its top-left corner as drawn, one for the backgrounds; none off', () => {
     const turned = shape('T', { lock: 'all', box: box(100, 100, 200, 100, 90) });
     const os = [shape('w', { origin: bg }), image('pic', { origin: bg }), ...objects.slice(1), turned];
-    const badges = lockBadges(os, ON);
+    // BG_FIXED_ON off: the locked backgrounds are hit targets and share one badge (a fixed one has none, below).
+    const badges = lockBadges(os, { objectLock: true, bgFixed: false });
     expect(badges.map((b) => [b.id, b.lock, b.background])).toEqual([
       ['w', 'all', true],
       ['L', 'all', false],
@@ -794,5 +795,29 @@ describe('the lock writes (item 2 UI: the panel, the menus, Alt+Shift+L, the bad
     expect(badges[3]!.x).toBeCloseTo(250);
     expect(badges[3]!.y).toBeCloseTo(50);
     expect(lockBadges(os, OFF)).toEqual([]);
+  });
+
+  it('lockBadges: a fixed background has no badge, so nothing covers its top-left corner; BG_FIXED_ON off it has', () => {
+    // CI e2e (step 8): the "Unlock background" badge's button sat on the slide's top-left corner over the fixed
+    // background, took the press of a box select started there (editor-group, editor-lock, ipad/group) and its dark
+    // square covered the Pro7 backdrop's corner (pro7-import). A fixed background is not a hit target (item 1): a
+    // press on it, its corner included, is a press on empty space; it is unlocked through "Unlock background" in the
+    // empty-canvas menu and the Background section.
+    const os = [shape('w', { origin: bg }), image('pic', { origin: bg }), ...objects.slice(1)];
+    expect(lockBadges(os, ON).filter((b) => b.background)).toEqual([]);
+    expect(lockBadges(os, ON).map((b) => b.id)).toEqual(['L', 'P']);
+    // Lock position only on a background: not fixed (it is selectable), so it keeps its badge.
+    const pos = [shape('w', { origin: bg, lock: 'position' }), ...objects.slice(1)];
+    expect(lockBadges(pos, ON).map((b) => [b.id, b.lock, b.background])).toEqual([
+      ['w', 'position', true],
+      ['L', 'all', false],
+      ['P', 'position', false],
+    ]);
+    // BG_FIXED_ON off: the background is a hit target, and its badge is shown.
+    expect(lockBadges(os, { objectLock: true, bgFixed: false }).map((b) => [b.id, b.background])).toEqual([
+      ['w', true],
+      ['L', false],
+      ['P', false],
+    ]);
   });
 });

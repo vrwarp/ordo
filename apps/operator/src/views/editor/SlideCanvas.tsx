@@ -1311,7 +1311,12 @@ export function SlideCanvas(props: {
   // A selection the lock keeps whole in place shows its frame with no handles.
   const heldSel = selected.length > 0 && selected.every((o) => held.has(o.id));
   // The padlock badges (clickable, editor only) and what the adjust handles may change: not a Lock.
-  const badges = useMemo(() => lockBadges(drawn.objects, { objectLock: lockOn }), [drawn.objects, lockOn]);
+  // A fixed background (BG_FIXED_ON) has none: a press on its corner is a press on empty space (item 1).
+  const bgFixedOn = useEditorTools().bgFixed;
+  const badges = useMemo(
+    () => lockBadges(drawn.objects, { objectLock: lockOn, bgFixed: bgFixedOn }),
+    [drawn.objects, lockOn, bgFixedOn],
+  );
   const adjustable = useMemo(
     () =>
       lockOn ? drawn.objects.filter((o) => userLockOf(o, { objectLock: true }) !== 'all') : drawn.objects,
