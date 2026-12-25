@@ -4,10 +4,11 @@ Packages and apps involved:
 
 - `apps/operator`: the slide canvas (a reference typed in a box), a passage row under the slide in place of
   `BibleDialog`, the splitter in `ops/bible.ts`.
-- `packages/domain`: verse marks on a text object, kept in place by `textEdit.ts`; a table of paragraph starts.
-- `apps/hub`: no new route. `bible.ts` keeps its keys, limits and cache.
+- `packages/domain`: verse marks on a text object, kept in place by `textEdit.ts`.
+- `apps/hub`: `bible.ts` also serves the WEBP, whose text comes with ordo (§5). No new route; the keys, limits and
+  cache of the other translations stay.
 
-Status: proposed (2026-12-25). It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
+Status: proposed (2026-12-25). "WEBP" here is the World English Bible, Protestant edition. It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
 and the dialog, and journey J15 in [prd/11](../prd/11-presenting-decks.md). The owner settled §2 to §4 on a clickable
 mockup with public-domain text. Nothing here is built.
 
@@ -59,8 +60,9 @@ and the label says so: **Romans 8:28–39: Make 4 slides** `Tab`.
 translation replaces the words. Bold and other formatting stay where the same words are found; if some is lost, or the
 speaker had changed the words, a message says so and Undo brings them back.
 
-**When there is nothing to show.** No key, no connection, an unknown verse or a limit reached: one quiet line under the
-box gives the reason, and typing is never blocked.
+**When there is nothing to show.** An unknown verse, or no connection or a limit reached for a translation that is looked
+up: one quiet line under the box gives the reason, and typing is never blocked. Where the WEBP has the verse, the line
+offers it: **Use the WEBP**. ordo never changes the translation by itself.
 
 ## 3. A long reading
 
@@ -70,11 +72,11 @@ box gives the reason, and typing is never blocked.
 - **−  4 slides  +**, from the fewest that stay readable to one a verse.
 - **Like slide 3**: the look is copied from a slide in this deck that already holds a passage. The menu lists the others,
   and **Plain**, which is the deck's own quote layout.
-- **By paragraph**: only when it would split differently (§5). It keeps the number of slides.
+- **By paragraph**: only when it would split differently (§6). It keeps the number of slides.
 - **Add 4 slides** (`Enter`), **Cancel** (`Escape`). One undo step takes them all back.
 
-Two things from the present dialog stay and are **not in the mockup**: **Paste the words**, for a translation no key
-covers or a hub with no internet, and the links to API.Bible, esv.org and the copyright page, which the services
+Two things from the present dialog stay and are **not in the mockup**: **Paste the words**, for a translation ordo
+does not have, and the links to API.Bible, esv.org and the copyright page, which the services
 require (design/31 W12 "Duties").
 
 ## 4. Fixing the split
@@ -91,7 +93,36 @@ Pointing at a button shows the result, with the words that would move faded. Ref
 ("Psalm 23:1–3"). Changed words and formatting are kept, because the slides are joined and cut again, never fetched
 again.
 
-## 5. Where a passage splits
+## 5. Translations
+
+| Translation              | Where the words come from                 | Needs                    |
+| ------------------------ | ----------------------------------------- | ------------------------ |
+| **WEBP**                 | Included with ordo, on the hub            | Nothing                  |
+| ESV                      | api.esv.org (design/31 W12)               | The church's key         |
+| NIV, NLT, NIrV           | API.Bible (design/31 W12)                 | The church's key         |
+
+**The WEBP is included** (owner, 2026-12-25): the whole Bible, 66 books, in modern English and in the public domain. So:
+
+- Verses work on the first day, before anyone has added a key, and on a hub with no internet.
+- It uses up no lookups and has no limit on verses: it is left out of the 500-verse warning, the half-a-book rule and
+  the cache.
+- The translation list always has it. The one used last is chosen; at first that is the ESV where there is a key, else
+  the WEBP. Slides say "(WEBP)".
+- The public demo, where lookups are turned off today, can use it.
+
+**The text.** Taken from eBible.org's USFM of the updated 66-book edition (`engwebp`) by a script kept in the repository,
+with the source's date recorded. Footnotes and cross-references are left out; paragraph starts and lines of poetry are
+kept. About 4.1 MB, 1.2 MB compressed. It stays on the hub, and a passage reaches Decks through the same route as the
+others. "World English Bible" is eBible.org's trademark, and it asks that a changed text not carry the name: ordo ships
+the words as they are. A few verses other Bibles number are empty in it (Acts 8:37, for one) and are skipped.
+
+W12 says the hub stores no Bible text of its own. That stays true of the licensed translations, and only of them.
+
+**What must change with it.** `BibleDialog` takes an empty translation list to mean "no keys", and shows pasting and the
+note about adding keys. With the WEBP the list is never empty, so these must ask `configured` instead. The copyright
+page stays tied to the keys; the WEBP needs no notice.
+
+## 6. Where a passage splits
 
 Given a number of slides:
 
@@ -106,12 +137,11 @@ leaves a short one last.
 
 **By paragraph** instead makes as few breaks as it can inside a paragraph, then shares the paragraphs, then the words.
 The services' plain text does not reliably mark paragraphs and `readVerses` does not keep them, so the starts come from
-the World English Bible's (public domain): a table of 28 KB, 8 KB compressed, used for every translation. A
-translation's own paragraphs may differ.
+the WEBP's, for every translation. A translation's own paragraphs may differ.
 
 **Why even words is the default.** Both rules were run on 18 passages that real speakers had split over slides, 8 of the
-owner's and 10 from the sermon decks in `reference/`, with each speaker's own number of slides and the World English
-Bible's words:
+owner's and 10 from the sermon decks in `reference/`, with each speaker's own number of slides and the WEBP's
+words:
 
 | Rule             | Same break  | Same or one verse off |
 | ---------------- | ----------- | --------------------- |
@@ -122,7 +152,7 @@ The rules agreed on 10 passages; of the other 8, even words was closer on 7. Ele
 better overall. It is a small sample. The cost is known: 1 Corinthians 13 in the KJV breaks inside verses 4 to 7 unless
 **By paragraph** is pressed.
 
-## 6. What is stored
+## 7. What is stored
 
 On the text object, all optional; an older build drops it and keeps the words:
 
@@ -131,7 +161,7 @@ passage?: {
   id: Id;                    // the same on every slide of one reading
   translation: string;       // "ESV"
   book: string;
-  provider: string;          // "esv.org", "api.bible", "pasted"
+  provider: string;          // "ordo" (the WEBP), "esv.org", "api.bible", "pasted"
   fetchedAt: string;
   split?: 'paragraphs';      // absent: even words
   marks: { at: number; digits: number; chapter: number; verse: number }[];
@@ -153,35 +183,39 @@ corrected on its slide would still show the old words there.
 **Removing it.** Delete every word of the verse, or paste over it, and the marks go, and with them the verse tools.
 Duplicating a slide gives the copy a new `id`, so that the two are not spread as one reading.
 
-## 7. Lookups, limits and speed
+## 8. Lookups, limits and speed
 
-- **When.** Only for a whole, valid reference, after the pause, once for each reference and translation; the hub's cache
+- **When.** The WEBP is answered from the hub, so its faint words can follow the typing at once. For the others, only for a whole, valid reference, after the pause, once for each reference and translation; the hub's cache
   answers repeats. A half-typed reference is itself a reference ("John 3:1" on the way to "John 3:16"), so the pause
   matters: API.Bible allows 5,000 calls a month. Count the calls in the first weeks, and if they run high, fetch on Tab
   and leave the faint words out for API.Bible's translations. Check esv.org's own rate before building.
 - **Copyright.** Unchanged from W12: initials with every passage, at most half a book of the ESV, the 500-verse warning
   (`overQuoted`, which must count verses in boxes too), and words never changed by ordo.
-- **Offline.** Slides keep their words, so presenting needs no connection. Adding a verse does, or a paste.
+- **Offline.** Slides keep their words, so presenting needs no connection. Adding one from the WEBP needs the hub only;
+  the other translations need the hub to reach the internet.
 - **Speed.** The mockup's first version froze for almost 7 s on Psalm 119: it measured every range of verses anew for each
   plan. Measurements must be shared between plans and the size found by halving (1.4 s in the mockup, then under 0.1 s).
   Target: no pause over 100 ms, so a long passage is measured in slices, or by canvas text as `lineCount` does.
 
-## 8. Building it
+## 9. Building it
 
 Each step can ship alone.
 
 | Step | What                                                                                   | Size |
 | ---- | -------------------------------------------------------------------------------------- | ---- |
+| V0   | The WEBP on the hub, in today's dialog and in the demo                                 | 1    |
 | V1   | `passage` with its marks, kept through every edit; `Slide.scripture` written from it   | 2    |
-| V2   | The new splitter and the paragraph table, behind today's dialog                        | 1    |
+| V2   | The new splitter, behind today's dialog                                                | 1    |
 | V3   | A verse in a box: the offer, Tab, Ctrl+Enter, the frame's translations                 | 3    |
 | V4   | The passage row, "Like slide 3", pasting; `BibleDialog` goes                           | 2    |
 | V5   | Fixing the split                                                                       | 2    |
 
-V1 comes first because V3 to V5 rest on it. V3 is the one speakers will feel most.
+V0 needs none of the others, and is useful by itself. V3 to V5 rest on V1. V3 is the one speakers will feel most.
 
 **Done when**
 
+- On a new hub with no keys and no internet, "john 3 16" and Tab gives the verse in the WEBP.
+- The WEBP's text in ordo equals the source's, verse by verse, in a test over all 66 books.
 - "john 3 16" and Tab, in an empty box, gives the verse and its reference in under three seconds, on a warm connection.
 - "see Romans 8:28" offers nothing. Tab in a list and in a table does what it did.
 - Undo after each action gives back the deck exactly, words, formatting and reference.
@@ -192,7 +226,7 @@ V1 comes first because V3 to V5 rest on it. V3 is the one speakers will feel mos
 - Psalm 119 previews with no pause over 100 ms.
 - The keys, the row and the previews work with a screen reader and at 390 px wide; Booth's editor suite is unchanged.
 
-## 9. Open questions
+## 10. Open questions
 
 1. **iPad.** There is no Tab or Ctrl+Enter without a keyboard. _Default: the label's two parts are buttons._
 2. **A tie-in with PowerPoint files.** Text imported or pasted with a reference beside it has no marks. _Default: no
@@ -200,3 +234,5 @@ V1 comes first because V3 to V5 rest on it. V3 is the one speakers will feel mos
 3. **A verse added by Tab: with its number?** _Default: no number for one verse, numbers for several, as in the mockup._
 4. **How slides look alike.** "Like slide 3" copies that slide's boxes, art and background. _Default: the first slide in
    the deck that holds a passage, or Plain when there is none._
+5. **The KJV too?** The mockup has it, and it could be included in the same way. In the United Kingdom its printing is
+   a Crown right. _Default: no; the WEBP is enough._
