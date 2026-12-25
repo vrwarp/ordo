@@ -43,7 +43,7 @@ export type Grants = {
   everyone?: ShareCan;
   users?: Record<string, ShareCan>;
   teams?: Record<string, ShareCan>;
-  /** A song: Booth's, never listed in Decks. */
+  /** A song: Booth's to change; whoever has Decks may look at it, to copy it into a deck. */
   song?: true;
   /**
    * Media that stays with the decks that name it; `for` holds what each of those decks grants. A job has a `for` too: the
@@ -74,16 +74,18 @@ export const mayDecks = (v: Viewer): boolean =>
 
 /**
  * What a viewer may do with an item. `app` narrows it to what that app lists: Booth only what is shared with Booth,
- * whoever is signed in (§4.4), Decks everything but songs. Without it, everything the viewer may open anywhere.
+ * whoever is signed in (§4.4), Decks a song only to look at. Without it, everything the viewer may open anywhere.
  */
 export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLevel | undefined {
   if (v.kind === 'all') return 'own';
   if (v.kind === 'none' || !g) return undefined;
-  // Songs are Booth's: whoever has no Booth opens none, also not one that lies in a folder shared with them. A person's
-  // song that Booth does not have (from before that was refused) is theirs in Decks: else no list would show it.
+  // Songs are Booth's: only there are they changed, whatever folder shared with somebody one lies in. Whoever has Decks may
+  // look at those Booth has, to copy them into a deck (design/31 §4.8). A person's song that Booth does not have (from
+  // before that was refused) is theirs in Decks, and nobody else's.
   if (g.song) {
     const mine = v.kind === 'person' && g.owner === v.id;
-    if (app === 'decks' ? !mine || !!g.booth : !mine && !mayBooth(v)) return undefined;
+    if (app === 'decks' ? !mine || !!g.booth : !mine && !mayBooth(v))
+      return app !== 'booth' && g.booth && mayDecks(v) ? 'view' : undefined;
   }
   let best: ItemLevel | undefined;
   // What Booth has: the church's own things are Booth's to manage, a person's deck is only lent to it.
@@ -144,8 +146,9 @@ export function accessOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemA
 /** Does `now` give everyone at least what `was` gave? (Then nobody has to be told that they lost something.) */
 export function coversGrants(now: Grants, was: Grants): boolean {
   const at = (a?: ShareCan, b?: ShareCan) => !b || atLeast(a, b);
-  // Decks does not list songs: whoever had it there loses it.
+  // In Decks a song is only looked at, by everyone: whoever had more loses it, or, once it is slides again, all of it.
   if (now.song && !was.song) return false;
+  if (was.song && was.booth && !now.song && !now.everyone) return false;
   if (was.owner !== now.owner && was.owner && !now.users?.[was.owner]) return false;
   if (!at(now.booth, was.booth) || !at(now.everyone, was.everyone)) return false;
   for (const k of ['users', 'teams'] as const)
@@ -439,6 +442,17 @@ export class AccessStore {
 
   level(v: Viewer, kind: OwnedKind, id: string, app?: OrdoApp): ItemLevel | undefined {
     return v.kind === 'all' ? 'own' : levelOf(v, this.grants(kind, id), app);
+  }
+
+  /**
+   * Which of the decks a running service holds this viewer is told of: those in sight, but a song only in Booth. That
+   * everyone may copy a song does not tell them what is sung.
+   */
+  toldInService(v: Viewer, decks: readonly string[]): string[] {
+    return decks.filter((id) => {
+      const g = this.grants('presentation', id);
+      return v.kind === 'all' || (!!levelOf(v, g) && (!g?.song || mayBooth(v)));
+    });
   }
 
   private levelFor(need: Need, kind: OwnedKind, id: string): ItemLevel {
@@ -1201,6 +1215,11 @@ export class AccessStore {
         this.becameSong(id);
         found ||= !had && this.inBooth(id);
       }
+      // 0.21.0 kept songs from Decks: what a page there has of the library is without them.
+      found ||= !!this.q(
+        `SELECT 1 FROM presentations WHERE kind = 'song' AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'songs_in_decks')`,
+      ).get();
+      this.q(`INSERT OR IGNORE INTO meta (key, value) VALUES ('songs_in_decks', '1')`).run();
       // Nobody was told: whoever asks for changes reads everything.
       if (found) this.bump();
       if (this.marked()) return;

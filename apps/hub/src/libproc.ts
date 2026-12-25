@@ -345,7 +345,7 @@ export async function createLibraryProcess(
     config: { access: 'public', cap: 'full', guard: 'none' },
     handler: async (req) => {
       const b = validate(SeenReq, req.body);
-      return { decks: b.decks.filter((id) => lib.access.level(b.viewer, 'presentation', id)) };
+      return { decks: lib.access.toldInService(b.viewer, b.decks) };
     },
   });
   route('/internal/golive/:playlistId', async (req) => {

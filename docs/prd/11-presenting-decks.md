@@ -52,7 +52,7 @@ With accounts (owner, 2026-12-25; [prd/09](09-security-and-remote-prep.md), [ADR
 - Whoever can view a deck can make a copy, which is their own.
 - A team is a list of people for sharing. Admins make them. Whoever joins gets the team's files, and whoever leaves loses them.
 - When someone leaves the church, an admin hands their files to another person.
-- What Booth makes is the church's. Songs, playlists and shared media stay Booth's.
+- What Booth makes is the church's. Songs, playlists and shared media stay Booth's. Anyone with Decks can copy a song into a deck.
 - Whoever runs the church's server can read its files. The Share window says so.
 
 On a hub with PINs only, everyone sees every deck.

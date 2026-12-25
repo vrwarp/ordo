@@ -140,7 +140,7 @@ Set for each person on the People page. The two are independent.
 
 | Access             | Gives                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
-| **Decks**          | Decks, own files, and what is shared with them. No songs, playlists or booth settings          |
+| **Decks**          | Decks, own files, what is shared with them, and songs to copy. No playlists or booth settings  |
 | **Booth: prepare** | Today's edit PIN: songs, media, playlists. Cannot go live                                      |
 | **Booth: run**     | Today's operate PIN: also Go live, outputs and settings                                        |
 | **Admin**          | People, teams, invitations, booth computers and backups. Does not include seeing private decks |
@@ -397,9 +397,9 @@ Decided while building:
 - **A picture is deleted only when nothing uses it.** When a deck that the caller cannot see uses it, the answer says how many and not
   which, and forcing it is refused.
 - **A picture or clip that stands in a playlist by itself** is not looked at again at Go live, only decks are.
-- **Songs in a deck (design/31 §4.8) are not offered with accounts on.** The hub sends no song to Decks, so "Song…" says that the
-  songs stay in Booth. A deck that has a song already keeps it, and it can be edited and presented. Who may copy songs into
-  decks is for the owner to decide.
+- **Everyone with Decks may look at Booth's songs, to copy them into a deck** (design/31 §4.8; decided by the owner, 2026-12-25). They
+  see all of a song that Booth has, find it only in the "Song" window, and change none of it. A deck that becomes a song can so be read
+  by everyone with Decks, and the button that makes it one says so. Which songs a running service holds is still told to Booth only.
 - **Songs are always Booth's**, from whichever app they are made. A deck becomes a song only after it was shared with Booth, and then keeps a
   share with Booth of its own: nobody can take a song out of Booth (409 `last_share`), it is made slides again first. Restoring an
   old version that was a song gives slides, unless Booth has the deck.
