@@ -22,6 +22,7 @@ import {
   RASTER_RESET_CONFIRM,
   RASTER_RESET_HINT,
 } from '../../lib/pptxRaster.ts';
+import { FontsLink } from '../library/FontsLink.tsx';
 import { setSlideShows } from './actions.ts';
 import { useEditor } from './editorStore.ts';
 import {
@@ -266,9 +267,7 @@ export function PptxSlideCardView(props: {
               PowerPoint.
             </span>
           ))}
-          <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
-            Upload font
-          </a>
+          <FontsLink many={fonts.length + matched.length > 1}>Upload font</FontsLink>
         </div>
       )}
       {pptx.class !== 'picture' && (

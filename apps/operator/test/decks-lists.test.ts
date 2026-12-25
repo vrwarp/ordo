@@ -128,6 +128,17 @@ describe('the places', () => {
     expect(shown(lists([deck('new')], access({}))).mine).toEqual(['new']);
   });
 
+  it('show a person their own song that Booth does not have: no other list would', () => {
+    const songs = ['mine', 'lent', 'church', 'unknown'].map((id) => deck(id, { kind: 'song' }));
+    const l = lists(
+      songs,
+      access({ mine: own, lent: { ...own, booth: 'edit' }, church: { can: 'own', booth: 'edit' } }),
+      inBooth,
+    );
+    expect(l.decks.map((p) => p.id)).toEqual(['mine']);
+    expect(shown(l).mine).toEqual(['mine']);
+  });
+
   it('are newest first, without songs, and with archived decks apart, for those who can bring them back', () => {
     const l = lists(
       [
@@ -137,7 +148,13 @@ describe('the places', () => {
         deck('away', { archived: true }),
         deck('theirs', { archived: true }),
       ],
-      access({ old: own, new: own, song: own, away: own, theirs: theirs({ can: 'edit' }) }),
+      access({
+        old: own,
+        new: own,
+        song: { ...own, booth: 'edit' },
+        away: own,
+        theirs: theirs({ can: 'edit' }),
+      }),
     );
     expect(shown(l).mine).toEqual(['new', 'old']);
     expect(l.archive.map((p) => p.id)).toEqual(['away']);

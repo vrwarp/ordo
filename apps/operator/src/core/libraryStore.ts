@@ -295,6 +295,11 @@ export class LibraryStore {
     this.deps.onChange();
   }
 
+  /** Write the copy again: what `cacheSet` allows has changed. */
+  save(): void {
+    this.persist();
+  }
+
   private persist(): void {
     const clear = this.deps.clearTimer ?? ((t: unknown) => clearTimeout(t as ReturnType<typeof setTimeout>));
     const set = this.deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));

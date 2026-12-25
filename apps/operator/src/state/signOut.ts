@@ -1,7 +1,14 @@
+import { demoWithoutHub } from '@ordo/client';
 import { choiceDialog } from '../components/Confirm.tsx';
 import { journalClearAll, markBypassBeforeUnload } from './draftJournal.ts';
-import { logout } from './session.ts';
-import { flushDebouncedItems, visibleUnsavedItems } from './unsaved.ts';
+import { useLive } from './live.ts';
+import { logout, scopeNow, thisApp } from './session.ts';
+import { toast } from './toasts.ts';
+import { flushDebouncedItems, type UnsavedItem, visibleUnsavedItems } from './unsaved.ts';
+
+/** This computer shows the service without the hub: signed out, the page cannot be opened before the hub is back. */
+const RUNS_ALONE =
+  'This computer runs the service without the hub now. Sign out when the service has ended, or when the hub is back.';
 
 /**
  * Guard explicit Sign out when unsaved drafts exist: prompts "Save all & Sign out" / "Discard & Sign out" / "Cancel",
@@ -9,12 +16,19 @@ import { flushDebouncedItems, visibleUnsavedItems } from './unsaved.ts';
  * Both apps sign out through it (`logout` alone asks nothing).
  */
 export async function guardedLogout(): Promise<void> {
+  const { authority, state } = useLive.getState();
+  if (thisApp() === 'booth' && authority === 'fallback' && state.mode === 'live' && !demoWithoutHub()) {
+    toast(RUNS_ALONE, 'warn', 8000);
+    return;
+  }
   await flushDebouncedItems();
   const items = visibleUnsavedItems();
-  if (items.length > 0) {
+  const tabs = await otherTabs();
+  const labels = [...items.map((it) => it.label), ...tabs.labels.map((l) => `${l} (in another tab)`)];
+  if (labels.length > 0) {
     const choice = await choiceDialog<'save' | 'discard' | 'cancel'>({
       title: 'Unsaved changes',
-      text: `You have unsaved changes:\n${items.map((it) => `• ${it.label}`).join('\n')}\n\nSave them before signing out?`,
+      text: `You have unsaved changes:\n${labels.map((l) => `• ${l}`).join('\n')}\n\nSave them before signing out?`,
       cancelValue: 'cancel',
       choices: [
         { value: 'cancel', label: 'Cancel' },
@@ -22,10 +36,17 @@ export async function guardedLogout(): Promise<void> {
         { value: 'save', label: 'Save all & Sign out', tone: 'primary', autoFocus: true },
       ],
     });
-    if (choice === 'cancel') return;
+    if (choice === 'cancel') return tabs.done();
     if (choice === 'save') {
-      for (const it of items) {
-        if (!(await it.save())) return;
+      const failed = (await saveAll(items)) ?? (await tabs.save());
+      if (failed !== undefined) {
+        if (thisApp() === 'decks')
+          toast(
+            `“${failed}” is not saved yet, so you are still signed in. Your changes are kept on this computer.`,
+            'warn',
+            10_000,
+          );
+        return tabs.done();
       }
       await journalClearAll();
     } else {
@@ -35,6 +56,86 @@ export async function guardedLogout(): Promise<void> {
       await journalClearAll();
     }
   }
+  tabs.done();
   markBypassBeforeUnload(true);
   await logout();
+}
+
+/** The label of the first one that could not be saved. */
+async function saveAll(items: readonly UnsavedItem[]): Promise<string | undefined> {
+  for (const it of items) if (!(await (it.keep ?? it.save)())) return it.label;
+  return undefined;
+}
+
+// ---- the other tabs ----
+
+/**
+ * Signing out of Decks takes the person's other tabs with it (state/session.ts `watchOtherTabs`), with what is typed
+ * there. So they are asked too: what is not saved, and to save it. A tab that sleeps does not answer, and is not waited for.
+ */
+const CHANNEL = 'ordo-sign-out';
+const ANSWER_MS = 250;
+const SAVE_MS = 8000;
+type Msg =
+  | { t: 'unsaved?' | 'save'; scope: string }
+  | { t: 'unsaved'; tab: string; labels: string[] }
+  | { t: 'saved'; tab: string; failed?: string };
+type OtherTabs = { labels: string[]; save: () => Promise<string | undefined>; done: () => void };
+
+const isChannel = (): boolean => thisApp() === 'decks' && typeof BroadcastChannel !== 'undefined';
+
+async function otherTabs(): Promise<OtherTabs> {
+  if (!isChannel()) return { labels: [], save: async () => undefined, done: () => undefined };
+  const ch = new BroadcastChannel(CHANNEL);
+  const scope = scopeNow();
+  const unsaved = new Map<string, string[]>();
+  const saved = new Map<string, string | undefined>();
+  let heard = () => {};
+  ch.onmessage = (e: MessageEvent<Msg>) => {
+    const m = e.data;
+    if (m.t === 'unsaved' && m.labels.length) unsaved.set(m.tab, m.labels);
+    if (m.t === 'saved') saved.set(m.tab, m.failed);
+    heard();
+  };
+  ch.postMessage({ t: 'unsaved?', scope } satisfies Msg);
+  await new Promise((r) => setTimeout(r, ANSWER_MS));
+  return {
+    labels: [...unsaved.values()].flat(),
+    save: async () => {
+      if (!unsaved.size) return undefined;
+      ch.postMessage({ t: 'save', scope } satisfies Msg);
+      const all = new Promise<void>((r) => {
+        heard = () => {
+          if ([...unsaved.keys()].every((k) => saved.has(k))) r();
+        };
+      });
+      await Promise.race([all, new Promise((r) => setTimeout(r, SAVE_MS))]);
+      for (const [tab, labels] of unsaved) {
+        const failed = saved.has(tab) ? saved.get(tab) : labels[0];
+        if (failed !== undefined) return failed;
+      }
+      return undefined;
+    },
+    done: () => ch.close(),
+  };
+}
+
+/** Answers another tab of the same person that signs out. Returns the end of it. */
+export function saveForOthers(): () => void {
+  if (!isChannel()) return () => undefined;
+  const ch = new BroadcastChannel(CHANNEL);
+  const tab = Math.random().toString(36).slice(2);
+  ch.onmessage = async (e: MessageEvent<Msg>) => {
+    const m = e.data;
+    if ((m.t !== 'unsaved?' && m.t !== 'save') || m.scope !== scopeNow()) return;
+    if (m.t === 'save') {
+      const failed = await saveAll(visibleUnsavedItems()).catch(() => 'A deck');
+      ch.postMessage({ t: 'saved', tab, ...(failed === undefined ? {} : { failed }) } satisfies Msg);
+      return;
+    }
+    await flushDebouncedItems().catch(() => false);
+    const labels = visibleUnsavedItems().map((it) => it.label);
+    ch.postMessage({ t: 'unsaved', tab, labels } satisfies Msg);
+  };
+  return () => ch.close();
 }

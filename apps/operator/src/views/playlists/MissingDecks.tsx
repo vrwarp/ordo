@@ -31,6 +31,11 @@ export function MissingDeckNote({
 }) {
   const sharing = useOwnDecks((s) => !!s.sharing[deck]);
   const { why, yours } = missing;
+  // Which one it is, for its owner only: Booth itself never has the title of a deck that is not shared with it.
+  const title = useOwnDecks((s) => (yours ? s.list?.find((d) => d.id === deck)?.title : undefined));
+  useEffect(() => {
+    if (yours && !useOwnDecks.getState().list) void loadOwnDecks();
+  }, [yours]);
   return (
     <div className="col" style={{ gap: 10, padding: 16, maxWidth: 460 }} data-missing-deck={why ?? 'unknown'}>
       <b>
@@ -43,7 +48,9 @@ export function MissingDeckNote({
       <span className="muted small">
         Go live leaves this item out and starts the rest of the playlist.
         {why && !yours ? ` ${missingHint(missing)}.` : ''}
-        {yours ? ' This deck is yours. Share it with Booth, and it is in the playlist again.' : ''}
+        {yours
+          ? ` This deck is yours${title ? `: “${title}”` : ''}. Share it with Booth, and it is in the playlist again.`
+          : ''}
       </span>
       <div className="row wrap" style={{ gap: 6 }}>
         {yours && (

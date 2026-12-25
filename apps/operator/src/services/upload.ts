@@ -1,4 +1,4 @@
-import { api, ApiFailure, appHeaders, demoWithoutHub, upload } from '@ordo/client';
+import { api, ApiFailure, appHeaders, demoWithoutHub, upload, whileUploading } from '@ordo/client';
 import {
   isSvgMime,
   type Media,
@@ -279,7 +279,10 @@ export async function sendStill(
  * screens draw (`rasterizeSvg`); one too large for that goes alone, and its still follows once the hub has
  * it (`sendStill`).
  */
-export async function uploadMedia(
+export function uploadMedia(...of: Parameters<typeof sendMedia>): Promise<Media> {
+  return whileUploading(() => sendMedia(...of));
+}
+async function sendMedia(
   rawFile: File,
   opts: {
     isBackground?: boolean;

@@ -2267,9 +2267,8 @@ button.font-match[aria-disabled="true"] {
 .tag.owner-tag {
   display: inline-flex;
   gap: 4px;
-  max-width: 150px;
-  flex-shrink: 1;
-  min-width: 40px;
+  /* The title beside it gets shorter, not the name: `.tag` does not shrink. */
+  max-width: min(150px, 40%);
 }
 .owner-tag > span {
   overflow: hidden;

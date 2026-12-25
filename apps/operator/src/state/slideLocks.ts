@@ -50,10 +50,13 @@ function storedName(): string {
   }
 }
 
-/** A signed-in person goes by their account's name (design/32); anyone else by the one they typed on this device. */
+/**
+ * A signed-in person goes by their account's name (design/32), also once their sign-in ended over the open deck; anyone
+ * else by the one they typed on this device.
+ */
 function nameNow(): string {
-  const { me, offlinePerson } = useSession.getState();
-  return (me?.person ?? offlinePerson)?.name.slice(0, 40) ?? storedName();
+  const { me, offlinePerson, ended } = useSession.getState();
+  return (me?.person ?? offlinePerson ?? ended)?.name.slice(0, 40) ?? storedName();
 }
 
 export const useLocks = create<State>(() => ({

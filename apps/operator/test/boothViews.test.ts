@@ -125,10 +125,23 @@ describe('what can be done about it', () => {
   it('sharing is offered only for one’s own deck, taking it out only while the playlist can change', () => {
     expect(note({ missing: { why: 'not_shared' } })).not.toContain('data-share-with-booth');
     expect(note({ missing: { why: 'not_shared' } })).toContain('Its owner can share it with Booth');
+    expect(note({ missing: { why: 'not_shared', owner: 'Maria' } })).toContain(
+      'Ask Maria to share it with Booth.',
+    );
     expect(note({ missing: { why: 'not_shared', yours: true } })).toContain('data-share-with-booth');
     expect(note({ missing: { why: 'gone' } })).toContain('This deck was deleted.');
     expect(note({ missing: { why: 'gone' } })).toContain('Take it out of the playlist');
     expect(note({ missing: { why: 'gone' }, locked: true })).not.toContain('<button');
+  });
+
+  it('one’s own deck is named, to its owner only', () => {
+    put(useOwnDecks, { list: [{ id: 'priv', title: SECRET, updatedAt: '' }] });
+    expect(note({ missing: { why: 'not_shared', yours: true } })).toContain(
+      `This deck is yours: “${SECRET}”. Share it with Booth`,
+    );
+    expect(note({ missing: { why: 'not_shared' } })).not.toContain(SECRET);
+    put(useOwnDecks, { list: undefined });
+    expect(note({ missing: { why: 'not_shared', yours: true } })).toContain('This deck is yours. Share it');
   });
 
   it('a refused save names the items, and offers to share when the deck is the reader’s', () => {
@@ -183,13 +196,16 @@ describe('going live and the running service', () => {
     const state = useLive.getState().state;
     const resolved = {
       manifestId: 'm9',
-      playlist: { ...pl, items: [pl.items[0]!] },
+      playlist: { ...pl, items: pl.items.slice(0, 2) },
+      presentations: { song },
+      media: {},
       degraded: [{ cueIndex: -1, reason: LEFT_OUT_REASON.not_shared, itemId: 'b' }],
     };
     put(useLive, { state: { ...state, mode: 'live', resolved: resolved as never } });
     const out = html(createElement(DegradedBanner));
     expect(out).toContain('One item of the playlist is not in this service:');
-    expect(out).toContain('Item 2, under “Message”: not shared with Booth');
+    expect(out).toContain('At the start of “Message”: not shared with Booth');
+    expect(out).not.toContain('Item 2');
     expect(out).not.toContain('Went live with a warning');
     put(useLive, { state });
   });

@@ -1,6 +1,7 @@
 import { ApiFailure, api } from '@ordo/client';
 import { newId, type Presentation, type Slide, type SlideObject } from '@ordo/domain';
 import { accessTo, hasOwners, mayEdit } from '../../lib/access.ts';
+import { freeName } from '../../lib/copyName.ts';
 import type { LibraryData } from '../../lib/libraryData.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { thisApp } from '../../state/session.ts';
@@ -10,8 +11,12 @@ import { dropDraft } from './editorStore.ts';
 
 /** What is made in Booth is Booth's, what is made in Decks is its maker's (design/32 §4.2): the words say which. */
 const own = () => thisApp() === 'decks';
-/** What a kept draft adds to the name, once. */
+/** What a kept draft adds to the name, once: also when it is a second one, with its number. */
 const suffix = () => (own() ? ' (my copy)' : ' (copy)');
+const copyName = (title: string): string => {
+  const plain = title.replace(/ \((my )?copy( \d+)?\)$/, (m, my) => (!!my === own() ? '' : m));
+  return `${plain}${suffix()}`;
+};
 
 /** `p` as a new deck of whoever makes it (the hub decides whose): in the folder it was in only if they may add to that. */
 export function asCopy(
@@ -122,10 +127,10 @@ const post = (p: Presentation, copyOf?: string) =>
  */
 export async function saveAsCopy(
   draft: Presentation,
-  title = draft.title.endsWith(suffix()) ? draft.title : `${draft.title}${suffix()}`,
+  title = copyName(draft.title),
 ): Promise<{ saved: Presentation; left: number }> {
   const lib = useLibrary.getState().data;
-  const copy = asCopy(draft, lib, title);
+  const copy = asCopy(draft, lib, freeName(title, lib.presentations));
   const there = lib.presentations.some((p) => p.id === draft.id);
   try {
     return { saved: made(await post(copy, there ? draft.id : undefined)), left: 0 };

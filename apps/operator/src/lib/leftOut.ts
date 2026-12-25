@@ -6,8 +6,11 @@ import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
  * With accounts on, Go live leaves these items out and starts the service with the rest.
  */
 
-/** Why Booth does not have a deck, as the hub said (`GET /playlists/:id/check`); no `why`: not answered yet. */
-export type MissingDeck = { why?: 'not_shared' | 'gone'; yours?: true };
+/**
+ * Why Booth does not have a deck, as the hub said (`GET /playlists/:id/check`); no `why`: not answered yet. `owner`: the
+ * name of who can share it, absent for the church's own and from an older hub.
+ */
+export type MissingDeck = { why?: 'not_shared' | 'gone'; yours?: true; owner?: string };
 
 /** What the item's row shows in place of a title. */
 export function missingTitle(m: MissingDeck | undefined): string {
@@ -22,7 +25,9 @@ export function missingHint(m: MissingDeck | undefined): string {
   if (m?.why === 'not_shared')
     return m.yours
       ? 'This deck is yours: share it with Booth to use it'
-      : 'Its owner can share it with Booth';
+      : m.owner
+        ? `Ask ${m.owner} to share it with Booth`
+        : 'Its owner can share it with Booth';
   return '';
 }
 
@@ -69,14 +74,14 @@ export function leftOutItems(
   );
 }
 
-/** One line for a question or a warning: "Item 3, under “Message”: not shared with Booth". */
+/** One line for a question or a warning: "Item 3, under “Message”: not shared with Booth. Ask Maria to share it". */
 export function leftOutLine(l: LeftOutItem): string {
-  const { why, yours } = l.missing;
+  const { why, yours, owner } = l.missing;
   const reason =
     why === 'gone'
       ? 'the deck was deleted'
       : why === 'not_shared'
-        ? `not shared with Booth${yours ? ' (it is yours)' : ''}`
+        ? `not shared with Booth${yours ? ' (it is yours)' : owner ? `. Ask ${owner} to share it` : ''}`
         : 'not shared with Booth, or deleted';
   return `${capital(l.place)}: ${reason}`;
 }

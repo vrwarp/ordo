@@ -8,9 +8,11 @@ export const enAccounts = {
   'acc.signInAgain': 'Sign in again',
   'acc.google': 'Continue with Google',
   'acc.googleOther': 'Use a different Google account',
+  'acc.invitedNow': 'I was invited now: try again',
   'acc.tryAgain': 'Try again',
   'acc.keep': 'Keep me signed in on this {device}',
   'acc.keepHint': 'For 90 days. Only on a {device} of your own: whoever opens it next is signed in as you.',
+  'acc.keepOffHint': 'You stay signed in here for 12 hours. Sign out when you leave a shared computer.',
   'acc.device.phone': 'phone',
   'acc.device.tablet': 'tablet',
   'acc.device.computer': 'computer',
@@ -68,16 +70,25 @@ export const enAccounts = {
     'Sign in with your own Google account. ordo sees your name and your address, not your mail or files.',
   'acc.joinHere':
     'You are signed in here as {name}. If the invitation is for you, you do not need it any more.',
-  'acc.joinEnded': 'This invitation was used already, was withdrawn, or ran out. Ask for a new one.',
+  'acc.joinEnded':
+    'This invitation is not valid any more. If you have joined already, just continue with Google. If not, ask for a new one.',
+  'acc.joinEndedHere':
+    'This invitation is not valid any more. If you have joined already, sign in with your account. If not, ask for a new one.',
+  'acc.joinNotNeeded':
+    'This invitation is not valid any more. You are signed in already, so you do not need it.',
   'acc.joinReload': 'Open your invitation again: the link, or the QR code.',
   'acc.joinNoGoogle':
     'Nobody can join with this invitation yet: signing in with Google is not set up here. Tell whoever sent it to you.',
   'acc.joinAs': 'Join as {name}?',
   'acc.join': 'Join',
+  'acc.addAs': 'Add this Google account to {name}?',
+  'acc.addSame': 'You will come to the same decks.',
+  'acc.add': 'Add',
   'acc.goTo': 'Go to {app}',
   // ---- a sign-in that did not work ----
   'err.refused': 'This address is not invited yet. Ask an admin of your church to invite exactly this one:',
   'err.refusedNoAddress': 'Your address is not invited yet. Ask an admin of your church to invite it.',
+  'err.invitation_ended': 'This invitation was used already, was withdrawn, or ran out. Ask for a new one.',
   'err.suspended': 'This person is suspended. Ask an admin of your church.',
   'err.unverified':
     'Google has not checked this address yet. Open the message Google sent to it, then try again.',
@@ -97,6 +108,7 @@ export const enAccounts = {
   'acc.noAccess': '{app} is not part of your access',
   'acc.noAccessAsk': 'Ask an admin of your church if you need it.',
   'acc.noAccessAny': 'Nothing is open to you yet',
+  'acc.noAccessStill': 'Not yet. When an admin has opened it for you, this page goes on by itself.',
   'acc.signedInAs': 'You are signed in as {name}.',
   'acc.openApp': 'Open {app}',
   'acc.signOut': 'Sign out',

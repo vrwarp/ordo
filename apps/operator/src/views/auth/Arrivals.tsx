@@ -17,7 +17,7 @@ import { controller } from '../../services/controller.ts';
 import { journalFlushNow, markBypassBeforeUnload } from '../../state/draftJournal.ts';
 import { useLive } from '../../state/live.ts';
 import { refreshSession, roleNow, thisApp, useSession } from '../../state/session.ts';
-import { errorText } from '../../state/toasts.ts';
+import { errorText, toast } from '../../state/toasts.ts';
 import { hasAnyPendingWork } from '../../state/unsaved.ts';
 import { type Arrival, keepChoice, leaveArrival, rememberKeep, useArrival } from './arrival.ts';
 import { signInWith } from './google.ts';
@@ -95,16 +95,26 @@ const Amber = ({ children }: { children: ReactNode }) => (
 );
 
 /** A message over the sign-in page; for whoever is signed in already, over the way on to the app. */
-function Said(p: { notice: ReactNode; over: boolean; again?: MessageKey }) {
+function Said(p: { notice: ReactNode; over: boolean; again?: MessageKey; orElse?: MessageKey }) {
   const isIn = useIsIn();
+  const name = useSession((s) => s.me?.person?.name);
   if (isIn || p.over)
     return (
-      <AuthCard name="said" title={t('acc.signInTo', { app: APP_NAME[thisApp()] })}>
+      <AuthCard
+        name="said"
+        title={
+          !isIn
+            ? t('acc.signInTo', { app: APP_NAME[thisApp()] })
+            : name
+              ? t('acc.windowDone', { name })
+              : t('acc.windowDonePin')
+        }
+      >
         {p.notice}
         <Leave over={p.over} primary />
       </AuthCard>
     );
-  return <SignIn phone={thisIsPhone()} notice={p.notice} again={p.again} />;
+  return <SignIn phone={thisIsPhone()} notice={p.notice} again={p.again} orElse={p.orElse} />;
 }
 
 // ---------------- the one-time link ----------------
@@ -250,6 +260,7 @@ function Invitation({ secret, over }: { secret?: string; over: boolean }) {
   const me = useSession((s) => s.me);
   const [r, setR] = useState<Asked<InvitationInfo>>({});
   const [keep, setKeep] = useKeep();
+  const isIn = useIsIn();
   const google = useGoogle(secret);
   const phone = thisIsPhone();
   const read = useCallback(async () => {
@@ -263,11 +274,22 @@ function Invitation({ secret, over }: { secret?: string; over: boolean }) {
     }
   }, [secret]);
   useEffect(() => void read(), [read]);
+  // Opened again by someone who has joined and is signed in, mostly from the same mail: on to the app.
+  const notNeeded = codeOf(r.failed) === ACCOUNT_CODES.linkEnded && !!me?.person;
+  useEffect(() => {
+    if (!notNeeded) return;
+    if (over) toast(t('acc.joinNotNeeded'), 'info', 8000);
+    leaveArrival();
+  }, [notNeeded, over]);
+  if (notNeeded) return <Wait text={t('acc.connecting')} />;
   if (!secret) return <Said over={over} notice={<Amber>{t('acc.joinReload')}</Amber>} />;
   if (r.failed !== undefined) {
     const code = codeOf(r.failed);
+    // Here with a PIN the page that follows has no button for Google, or this one lies over it.
     if (code === ACCOUNT_CODES.linkEnded)
-      return <Said over={over} notice={<Red>{t('acc.joinEnded')}</Red>} />;
+      return (
+        <Said over={over} notice={<Red>{t(isIn || over ? 'acc.joinEndedHere' : 'acc.joinEnded')}</Red>} />
+      );
     if (code === ACCOUNT_CODES.accountsOff)
       return <Said over={over} notice={<Red>{errorText(r.failed)}</Red>} />;
     return <TryAgain error={r.failed} again={() => void read()} over={over} />;
@@ -322,7 +344,7 @@ function JoinAs({ over }: { over: boolean }) {
   if (r.failed !== undefined) {
     const code = codeOf(r.failed);
     if (code === ACCOUNT_CODES.linkEnded)
-      return <Said over={over} notice={<Red>{t('acc.joinEnded')}</Red>} />;
+      return <Said over={over} notice={<Red>{failedWords('invitation_ended')}</Red>} />;
     if (code === ACCOUNT_CODES.noBooth || code === ACCOUNT_CODES.noDecks) return <OtherApp hash="" />;
     return <TryAgain error={r.failed} again={() => void read()} over={over} />;
   }
@@ -340,19 +362,14 @@ function JoinAs({ over }: { over: boolean }) {
     }
   };
   return (
-    <AuthCard name="join-as" title={t('acc.joinAs', { name: info.name })}>
-      <p className="auth-text">
-        <b>{info.email}</b>
-      </p>
-      <p className="auth-text">{t('acc.joinGives')}</p>
-      <Gives of={info} />
+    <JoinCard info={info}>
       <button
         type="button"
         className="primary big"
         disabled={busy || google.busy}
         onClick={() => void join()}
       >
-        {t('acc.join')}
+        {t(info.person ? 'acc.add' : 'acc.join')}
       </button>
       <button
         type="button"
@@ -363,6 +380,29 @@ function JoinAs({ over }: { over: boolean }) {
         {t('acc.googleOther')}
       </button>
       {google.err && <Red>{google.err}</Red>}
+    </JoinCard>
+  );
+}
+
+/** What joining does: a new person, or one more Google account for someone who is here already (`info.person`). */
+export function JoinCard({ info, children }: { info: JoinInfo; children?: ReactNode }) {
+  return (
+    <AuthCard
+      name="join-as"
+      title={info.person ? t('acc.addAs', { name: info.person }) : t('acc.joinAs', { name: info.name })}
+    >
+      <p className="auth-text">
+        <b>{info.email}</b>
+      </p>
+      {!info.person ? (
+        <>
+          <p className="auth-text">{t('acc.joinGives')}</p>
+          <Gives of={info} />
+        </>
+      ) : (
+        info.decks && <p className="auth-text">{t('acc.addSame')}</p>
+      )}
+      {children}
     </AuthCard>
   );
 }
@@ -371,6 +411,7 @@ function JoinAs({ over }: { over: boolean }) {
 /** Another Google account is what helps against these. */
 const OTHER_ACCOUNT = new Set(['refused', 'suspended', 'no_booth', 'no_decks', 'unverified']);
 const WORDS = new Set([
+  'invitation_ended',
   'refused',
   'suspended',
   'unverified',
@@ -386,7 +427,6 @@ const WORDS = new Set([
 export function failedWords(code: string, email?: string): string {
   if (code === 'no_booth' || code === 'no_decks')
     return `${t('acc.noAccess', { app: APP_NAME[code === 'no_booth' ? 'booth' : 'decks'] })}. ${t('acc.noAccessAsk')}`;
-  if (code === 'invitation_ended') return t('acc.joinEnded');
   if (code === 'refused' && !email) return t('err.refusedNoAddress');
   return t(`err.${WORDS.has(code) ? code : 'failed'}` as MessageKey);
 }
@@ -397,6 +437,7 @@ function Failed({ code, email, over }: Extract<Arrival, { kind: 'error' }> & { o
     <Said
       over={over}
       again={OTHER_ACCOUNT.has(code) ? 'acc.googleOther' : 'acc.tryAgain'}
+      orElse={code === 'refused' ? 'acc.invitedNow' : code === 'suspended' ? 'acc.tryAgain' : undefined}
       notice={
         <>
           <Red>

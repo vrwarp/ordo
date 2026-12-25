@@ -11,18 +11,23 @@ import { refused } from '../src/decks/actions.ts';
 import { DeckAbout } from '../src/decks/DeckCard.tsx';
 import { type FolderRow, homeLists } from '../src/decks/deckList.ts';
 import { Home } from '../src/decks/Home.tsx';
+import { useFolder } from '../src/decks/homeStore.ts';
+import { ImportPage } from '../src/decks/ImportPage.tsx';
 import { deleteWords, Shelves } from '../src/decks/Shelves.tsx';
 import {
   askWhom,
   boothWarning,
   fromFolder,
   knownShares,
+  nobodyFound,
   shareChoices,
   shareLines,
   shareSent,
   targetsFor,
+  wholeAddress,
 } from '../src/decks/shareRules.ts';
 import { useLibrary } from '../src/state/library.ts';
+import { useSession } from '../src/state/session.ts';
 
 const user = (id: string, can: 'view' | 'edit', folder?: ShareRow['folder']): ShareRow => ({
   with: { kind: 'user', id },
@@ -107,6 +112,22 @@ describe('adding someone', () => {
   });
 });
 
+describe('an address the list does not show', () => {
+  it('is asked for only when it is whole, and says what came of it', () => {
+    expect(wholeAddress(' Ann.Home@Example.org ')).toBe('ann.home@example.org');
+    for (const s of ['', 'ann', 'ann@', 'ann@example', 'ann bell@example.org', 'ann@example.o'])
+      expect(wholeAddress(s)).toBeUndefined();
+    expect(nobodyFound('Zed')).toMatch(/^Nobody here is called “Zed”/);
+    expect(nobodyFound('ann@example.org')).toBe('Looking for ann@example.org…');
+    expect(nobodyFound('ann@example.org', {})).toMatch(/^Nobody here signs in with ann@example\.org\./);
+    expect(nobodyFound('ann@example.org', { person: { name: 'Ann Bell' } })).toBe('Ann Bell has it already.');
+    expect(nobodyFound('ann@example.org', { failed: 'The hub is away.' })).toBe(
+      'Could not look for ann@example.org: The hub is away.',
+    );
+    expect(nobodyFound(' ')).toMatch(/nobody else to share with yet/);
+  });
+});
+
 describe('what is said', () => {
   it('before Booth loses a deck that playlists use, and only then', () => {
     expect(boothWarning(undefined, 'deck')).toBeUndefined();
@@ -123,8 +144,11 @@ describe('what is said', () => {
       teams: ['t', 'x'],
     };
     expect(knownShares(a, [{ id: 't', name: 'Youth' }])).toEqual(['Booth: can edit', 'Youth, your team']);
-    expect(askWhom(a, 'deck', false)).toBe('Only Ben can share this deck. Ask them to share it.');
-    expect(askWhom({ can: 'edit' }, 'folder', true)).toMatch(/Sign in with your own account/);
+    expect(askWhom(a, 'deck')).toBe('Only Ben can share this deck. Ask them to share it.');
+    // To a PIN too: an account of one's own is not enough for it, only Booth or an admin is.
+    expect(askWhom({ can: 'edit' }, 'folder')).toBe(
+      'This folder belongs to the church. An admin or someone with Booth can share it.',
+    );
   });
 
   it('before a folder is deleted: that the decks in it are not, and who loses them', () => {
@@ -197,8 +221,8 @@ describe('drawn', () => {
     });
     const text = html('lost');
     expect(text).toContain('1 deck with “lost”');
-    expect(text).toContain('Ben');
-    expect(text).toContain('can view');
+    expect(text).toMatch(/data-from="true">From Ben</);
+    expect(text).toContain('>You can view<');
     expect(text).toMatch(/data-where[^>]*><span[^>]*>All decks/);
   });
 
@@ -221,7 +245,58 @@ describe('drawn', () => {
   it("a card says the church's, not that nobody owns it", () => {
     expect(
       renderToStaticMarkup(createElement(DeckAbout, { access: { can: 'edit', booth: 'edit' } })),
-    ).toContain('The church');
+    ).toContain('>The church<');
+  });
+
+  /** Signed in as said: the pages read a store's first state here. */
+  const signIn = (me: object | undefined) => {
+    Object.assign(useSession.getInitialState(), { me });
+    useSession.setState({ me: me as never });
+  };
+  const PIN = { role: 'edit', setupRequired: false, version: '', domain: '', accounts: { google: true } };
+  const maria = { id: 'm', name: 'Maria', decks: true, booth: 'none', admin: false, teams: [] };
+  const none = { presentations: {}, folders: {}, media: {} };
+
+  it('a PIN is told before whose the decks it makes are; a person and a hub without accounts are not', () => {
+    const words = 'Decks you make here belong to the church: everyone can open and change them.';
+    signIn(PIN);
+    load({ presentations: [], folders: [], access: none });
+    expect(html()).toContain(words);
+    signIn({ ...PIN, person: maria });
+    expect(html()).not.toContain(words);
+    signIn({ ...PIN, accounts: undefined });
+    load({ presentations: [], folders: [], access: undefined });
+    expect(html()).not.toContain(words);
+    signIn(undefined);
+  });
+
+  it('Import says that a folder’s people get the deck, only for a folder that others have', () => {
+    const words = 'Whoever has the folder has the decks in it too.';
+    const page = (id?: string) => {
+      Object.assign(useFolder.getInitialState(), { id });
+      useFolder.setState({ id });
+      return renderToStaticMarkup(createElement(ImportPage));
+    };
+    signIn({ ...PIN, person: maria });
+    const folders = [
+      { id: 'youth', name: 'Youth retreat' },
+      { id: 'own', name: 'Drafts' },
+    ];
+    load({
+      presentations: [],
+      folders,
+      access: {
+        ...none,
+        folders: { youth: { can: 'own', mine: true, shared: true }, own: { can: 'own', mine: true } },
+      },
+    });
+    expect(page('youth')).toContain(words);
+    expect(page('own')).not.toContain(words);
+    expect(page()).not.toContain(words);
+    load({ presentations: [], folders, access: undefined });
+    expect(page('youth')).not.toContain(words);
+    page();
+    signIn(undefined);
   });
 
   it('a refusal says what happened, in the same words for "deleted" and "not shared any more"', () => {

@@ -3,14 +3,14 @@ Run: pnpm mutate gf12d -- npx vitest run apps/operator/test/unsavedDrafts.test.t
 Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a draft written in the same millisecond as its removal is kept after a reload
 
 diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
-index 67a4b1d..121a3e0 100644
+index fb7825a..8b382d1 100644
 --- a/apps/operator/src/state/draftJournal.ts
 +++ b/apps/operator/src/state/draftJournal.ts
-@@ -187,7 +187,6 @@ export function journalPut(key: string, entry: JournalEntry): void {
-     const at = m[key];
-     if (at !== undefined && entry.updatedAt <= at) {
-       m[key] = entry.updatedAt - 1;
--      writeMarks(m);
-     }
-   }
-   clearTimeout(timer);
+@@ -270,7 +270,6 @@ export function journalPut(key: string, entry: JournalEntry): void {
+   const slot = `${key}#${page}`;
+   // A draft written in the same millisecond as its key's removal is newer than the removal: keep it.
+   const at = marks ? readMarks()[slot] : undefined;
+-  if (at !== undefined && entry.updatedAt <= at) mark(slot, entry.updatedAt - 1);
+   mine.add(key);
+   queue(slot, { key, page, entry });
+ }

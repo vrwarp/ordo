@@ -14,6 +14,8 @@ import {
   namesWords,
   opensLabels,
   opensNothing,
+  otherNames,
+  removeAccountWords,
   rowConcerns,
   whenWords,
 } from '../src/views/people/words.ts';
@@ -187,6 +189,33 @@ describe('the history of access', () => {
       },
       'Ruth handed over files from Ann to Maria: 1 deck, 12 pictures and clips.',
     ],
+    // It was Maria's own: "from Maria" would only puzzle.
+    [
+      { who: 'Maria Santos', what: 'owner', about: 'a deck: from Maria Santos to the church' },
+      'Maria Santos gave a deck to the church.',
+    ],
+    [
+      { who: 'Maria', what: 'owner', about: 'a deck: from Maria Santos to the church' },
+      'Maria gave a deck from Maria Santos to the church.',
+    ],
+    [
+      { who: 'Ruth', what: 'first_sign_in', about: 'Decks, Chrome on Windows' },
+      'Ruth signed in for the first time: Decks, Chrome on Windows.',
+    ],
+    [
+      { who: 'Tom', what: 'account_added', about: 'tom.home@example.org' },
+      'Tom added a Google account: tom.home@example.org.',
+    ],
+    [
+      { who: 'Ruth', what: 'account_removed', about: 'Tom: tom@example.org' },
+      'Ruth removed a Google account of Tom: tom@example.org.',
+    ],
+    [
+      { who: 'Ruth', what: 'account_removed', about: 'Ruth: ruth@example.org' },
+      'Ruth removed one of their Google accounts: ruth@example.org.',
+    ],
+    [{ who: 'Maria', what: 'link' }, 'Maria made a link to a deck, for people without an account.'],
+    [{ who: 'PIN', what: 'link_ended' }, 'Someone with a PIN ended a link to a deck.'],
     [{ who: 'Ruth', what: 'from_a_newer_hub', about: 'Ann' }, 'Ruth: from_a_newer_hub: Ann'],
   ])('%o', (r, words) => {
     expect(logSentence(row(r))).toBe(words);
@@ -199,6 +228,26 @@ describe('the history of access', () => {
     expect(rowConcerns(row({ about: 'ANN@example.org: refused' }), ann)).toBe(true);
     expect(rowConcerns(row({ who: 'Ruth', about: 'Annette: suspended' }), ann)).toBe(false);
     expect(rowConcerns(row({ who: 'Annette' }), ann)).toBe(false);
+    // by any of their addresses, and without one for somebody who was removed
+    const home = { id: 'h', email: 'ann.home@example.org' };
+    expect(rowConcerns(row({ about: 'ann.home@example.org: refused' }), { ...ann, accounts: [home] })).toBe(
+      true,
+    );
+    expect(rowConcerns(row({ who: 'Ruth', what: 'person_removed', about: 'Lea' }), { name: 'Lea' })).toBe(
+      true,
+    );
+  });
+
+  it('whoever was removed can still be chosen, a booth computer or a PIN cannot', () => {
+    const rows = [
+      row({ who: 'Ruth', what: 'person_removed', about: 'Lea' }),
+      row({ who: 'Lea', what: 'sign_in', about: 'Decks, Chrome on Windows' }),
+      row({ who: 'Ann', what: 'join', about: 'Decks, Chrome on Windows' }),
+      row({ who: 'Cleo', what: 'first_sign_in', about: 'Decks, Chrome on Windows' }),
+      row({ who: 'Booth PC', what: 'pin', about: 'booth PIN' }),
+      row({ who: 'PIN', what: 'link' }),
+    ];
+    expect(otherNames(rows, [{ name: 'Ruth' }, { name: 'Ann' }])).toEqual(['Cleo', 'Lea']);
   });
 });
 
@@ -207,6 +256,7 @@ describe('people', () => {
     id: 'p',
     name: 'Ann',
     email: 'ann@example.org',
+    accounts: [],
     decks: true,
     booth: 'none',
     admin: false,
@@ -222,6 +272,23 @@ describe('people', () => {
     expect(isOnlyAdmin(ruth, [ruth, person({ id: 'b', admin: true, state: 'suspended' })])).toBe(true);
     expect(isOnlyAdmin(ruth, [ruth, person({ id: 'b', admin: true })])).toBe(false);
     expect(isOnlyAdmin(person(), [ruth, person()])).toBe(false);
+  });
+
+  it('taking an account away says what is left, and that an address of the settings comes back', () => {
+    const work = { id: 'w', email: 'tom@example.org' };
+    const home = { id: 'h', email: 'tom.home@example.org' };
+    const tom = person({ name: 'Tom', accounts: [work, home] });
+    const { title, text } = removeAccountWords(tom, work, false);
+    expect(title).toBe('Remove tom@example.org?');
+    expect(text).toMatch(/^Tom cannot sign in with it any more, only with tom\.home@example\.org\./);
+    expect(text).toContain('They are signed out everywhere');
+    expect(text).toContain('Others will see the address tom.home@example.org.');
+    expect(text).not.toMatch(/ORDO_ADMIN_EMAILS|service/);
+    expect(removeAccountWords(tom, home, false).text).not.toContain('Others will see');
+    const own = removeAccountWords({ ...tom, booth: 'run' }, { ...work, pinnedAdmin: true }, true).text;
+    expect(own).toContain('You are signed out everywhere but here.');
+    expect(own).toContain('If you run a service now, wait until it has ended.');
+    expect(own).toContain('ORDO_ADMIN_EMAILS');
   });
 
   it('an admin always has Decks', () => {

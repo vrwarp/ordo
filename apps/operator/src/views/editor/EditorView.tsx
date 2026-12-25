@@ -1117,17 +1117,19 @@ export function EditorView({
       : closed === 'gone'
         ? 'Not available'
         : 'View only'
-    : ed.saving
-      ? 'Saving…'
-      : ed.dirty && ed.notYours === ed.draft
-        ? 'Not saved'
-        : ed.dirty
-          ? app.decks
-            ? hubConnected
-              ? 'Saving…'
-              : 'Offline: not saved yet'
-            : 'Save'
-          : 'Saved';
+    : app.decks && ed.dirty && !role
+      ? 'Signed out: not saved yet'
+      : app.decks && ed.dirty && !hubConnected
+        ? 'Offline: not saved yet'
+        : ed.saving
+          ? 'Saving…'
+          : ed.dirty && ed.notYours === ed.draft
+            ? 'Not saved'
+            : ed.dirty
+              ? app.decks
+                ? 'Saving…'
+                : 'Save'
+              : 'Saved';
   const changedElsewhere =
     !app.decks &&
     !closed &&
@@ -2301,7 +2303,10 @@ export function EditorView({
         <CommentsPanel p={p} slideId={slide?.id} onSlide={selectSlide} onClose={() => setComments(false)} />
       )}
       {app.decks && <NameDialog />}
-      {revisions && <RevisionsDialog id={p.id} readOnly={readOnly} onClose={() => setRevisions(false)} />}
+      {/* The right to change the deck counts, not who holds the one slide that is open. */}
+      {revisions && !closed && (
+        <RevisionsDialog id={p.id} readOnly={deckLocked} onClose={() => setRevisions(false)} />
+      )}
       {finding && !findDocked && <FindReplaceDialog readOnly={readOnly} onClose={() => setFinding(false)} />}
       {bgPick && slide && !readOnly && (
         <MediaPickerDialog

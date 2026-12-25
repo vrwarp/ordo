@@ -11,6 +11,7 @@ import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLivePlaylistId, useLockedIds } from '../../hooks.ts';
 import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage, mayOwn } from '../../lib/access.ts';
+import type { LibraryData } from '../../lib/libraryData.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -40,6 +41,16 @@ export function explainSaveError(e: unknown): string {
   if (e instanceof ApiFailure && e.status === 409 && (e.code === 'conflict' || e.code.startsWith('http_')))
     return 'Someone else changed it meanwhile. Reload and try again.';
   return errorText(e);
+}
+
+/**
+ * What Duplicate makes. With accounts the folder of the deck may not be there for Booth, or take nothing new from it: the
+ * copy then goes without one, as copies in Decks do.
+ */
+export async function duplicateOf(p: Presentation, lib: LibraryData): Promise<Presentation> {
+  const title = `${p.title} (copy)`;
+  if (hasOwners(lib)) return (await import('../editor/deckCopy.ts')).asCopy(p, lib, title);
+  return { ...structuredClone(p), id: newId(), rev: 1, title };
 }
 
 export async function savePresentation(p: Presentation): Promise<Presentation | undefined> {
@@ -348,12 +359,7 @@ export function PresentationsTab() {
   const livePlaylistId = useLivePlaylistId();
   const duplicatePresentation = async (p: Presentation) => {
     try {
-      const copy: Presentation = {
-        ...structuredClone(p),
-        id: newId(),
-        rev: 1,
-        title: `${p.title} (copy)`,
-      };
+      const copy = await duplicateOf(p, useLibrary.getState().data);
       // copyOf: the hub gives the copy the source's deck-embedded faces (B3).
       const saved = await api<Presentation>(`/presentations?copyOf=${encodeURIComponent(p.id)}`, {
         method: 'POST',

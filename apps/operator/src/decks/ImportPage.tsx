@@ -3,7 +3,7 @@ import { DECK_FILES, useFileDrop } from '../lib/fileDrop.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
 import { useLibrary } from '../state/library.ts';
 import { DropZone } from '../views/library/mediaShared.tsx';
-import { folderChoices } from './deckList.ts';
+import { folderAccess, folderChoices, folderShares } from './deckList.ts';
 import { landing, useFolder, useHomeLists } from './homeStore.ts';
 import { importFiles, SERVICE_RUNS, useImporting } from './importing.ts';
 
@@ -15,6 +15,7 @@ export function ImportPage() {
   const [chosen, setFolderId] = useState(useFolder.getState().id ?? '');
   // With accounts: only a folder that may be changed, and as long as it is.
   const folderId = landing(lists, chosen) ?? '';
+  const shares = lists && folderId ? folderShares(folderAccess(lists, folderId)) : undefined;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     useImporting.setState({ slot });
@@ -37,7 +38,11 @@ export function ImportPage() {
       {folders.length > 0 && (
         <label className="field" style={{ maxWidth: 320 }}>
           <span>Save to folder</span>
-          <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
+          <select
+            value={folderId}
+            aria-describedby={shares ? 'import-shares' : undefined}
+            onChange={(e) => setFolderId(e.target.value)}
+          >
             <option value="">{lists ? `${lists.shelves[0]!.name}, not in a folder` : 'No folder'}</option>
             {lists
               ? folderChoices(lists).map((s) => (
@@ -56,6 +61,11 @@ export function ImportPage() {
                 ))}
           </select>
         </label>
+      )}
+      {shares && (
+        <p id="import-shares" className="muted import-shares" data-folder-shares>
+          {shares}.
+        </p>
       )}
       {!serviceLive && (
         <DropZone

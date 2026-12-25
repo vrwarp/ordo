@@ -3,7 +3,10 @@ import { ACCOUNT_ROUTES, type BoothComputerRow, type BoothPinRes, type BoothPinR
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { useVenueLive } from '../../lib/venueLive.ts';
+import { useLive } from '../../state/live.ts';
 import { useSession } from '../../state/session.ts';
+import { guardedLogout } from '../../state/signOut.ts';
 import { toast, whyNot } from '../../state/toasts.ts';
 import { copyText } from '../auth/links.ts';
 import { seenWords } from './BoothComputersPage.tsx';
@@ -49,6 +52,27 @@ export function strangersQuestion(
   };
 }
 
+/** Whoever set ordo up is still here with the PIN, and an admin only with their account. */
+function NotAdmin() {
+  const pin = useSession((s) => !!s.me && !s.me.person);
+  // Signing in with the account ends this session: not while a service may be run with it.
+  const live = useLive((s) => s.state.mode === 'live');
+  const venue = useVenueLive((s) => !!s.live);
+  return (
+    <div className="col" style={{ gap: 8, alignItems: 'flex-start' }} data-section="booth-pin">
+      <span className="muted small">
+        An admin chooses where the booth PIN works.
+        {pin && ' If you are an admin, sign in with your account.'}
+      </span>
+      {pin && !live && !venue && (
+        <button type="button" className="small" data-use-account onClick={() => void guardedLogout()}>
+          Sign in with your account
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Settings → PINs, with accounts: where the booth PIN works, and how this visit looks to the hub (design/32 §5). */
 export function BoothPinSection() {
   const admin = useSession((s) => s.me?.person?.admin === true);
@@ -69,12 +93,7 @@ export function BoothPinSection() {
   useEffect(() => {
     if (admin) void load();
   }, [admin, load]);
-  if (!admin)
-    return (
-      <span className="muted small" data-section="booth-pin">
-        An admin chooses where the booth PIN works.
-      </span>
-    );
+  if (!admin) return <NotAdmin />;
   const choose = async (to: Where) => {
     if (!res || saving || to === whereOf(res)) return;
     if (

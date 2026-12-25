@@ -9,7 +9,7 @@ import { useLockedIds } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import type { Route } from '../lib/route.ts';
 import { useVenueLive, venueChip } from '../lib/venueLive.ts';
-import { lockNow } from '../services/lock.ts';
+import { isBooth, lockNow } from '../services/lock.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
@@ -402,8 +402,9 @@ export function Nav({
 
   // A person signs out in their account's window; a PIN session has this button, as before.
   const person = useSession((s) => s.me?.person ?? s.offlinePerson);
-  // The booth computer is locked instead of signed out: the PIN, or the person's account, opens it again.
-  const locks = useSession((s) => !!s.me?.boothComputer);
+  // The booth computer is locked instead of signed out: the PIN, or the person's account, opens it again. Also when the
+  // page started without the hub: signed out then, it could not be opened until the hub is back.
+  const locks = useSession(isBooth);
   const lockBtn = (
     <button
       type="button"

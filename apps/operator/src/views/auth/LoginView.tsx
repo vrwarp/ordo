@@ -12,6 +12,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { PageHost } from '../../components/PageHost.tsx';
 import { t } from '../../i18n/index.ts';
 import { thisIsPhone, useCurrentLayout } from '../../lib/layout.ts';
+import { serviceRuns } from '../../lib/venueLive.ts';
 import {
   hubGrants,
   readResignFlag,
@@ -20,7 +21,7 @@ import {
   useSession,
   writeResignFlag,
 } from '../../state/session.ts';
-import { errorText } from '../../state/toasts.ts';
+import { errorText, toast, whyNot } from '../../state/toasts.ts';
 import { SIGN_IN } from './chunks.ts';
 import { phoneSignIn, safariNotInstalled, signInError } from './phoneSignIn.ts';
 
@@ -104,7 +105,7 @@ function BoothComputerLogin(props: {
       await api(ACCOUNT_ROUTES.booth, { method: 'POST', json: props.phone ? { cap: 'light' } : {} });
       await refreshSession();
     } catch (e) {
-      setErr(errorText(e));
+      setErr(whyNot(e));
       // An admin may have switched the PIN on again meanwhile: the page asks what this computer is now.
       void refreshSession();
     } finally {
@@ -143,6 +144,15 @@ const CARD = { alignItems: 'center', gap: 14, padding: 28 } as const;
 /** A name someone typed: as wide as the keypad, over as many lines as it needs. */
 const NAME = { maxWidth: 260, margin: 0, textAlign: 'center', overflowWrap: 'anywhere' } as const;
 
+const EDIT_PIN =
+  'This is the edit PIN: you can prepare, but not run the service. To run it, lock Booth and enter the booth PIN.';
+/** The booth computer opens with the edit PIN too, without Live: while a service runs, whoever typed it is told why. */
+export async function sayEditPin(): Promise<void> {
+  const { me } = useSession.getState();
+  if (thisApp() === 'booth' && me?.boothComputer && !me.person && me.role === 'edit' && (await serviceRuns()))
+    toast(EDIT_PIN, 'warn', 20_000);
+}
+
 /** What the keypad says when it is not the whole sign-in: a hub with accounts names its PINs, and leads elsewhere too. */
 export type PinWords = { title?: string; prompt?: string; foot?: ReactNode };
 
@@ -169,11 +179,12 @@ function RegularLoginView({
       const req: AuthPinReq = { pin, remember };
       await api<AuthPinRes>(ROUTES.pin, { method: 'POST', json: req });
       await refreshSession();
+      void sayEditPin();
     } catch (e) {
       if (e instanceof ApiFailure && e.status === 429)
         setErr(e.message || 'Too many attempts. Try again in 15 minutes.');
       else if (e instanceof ApiFailure && e.status === 401) setErr('Wrong PIN.');
-      else setErr(e instanceof Error ? e.message : String(e));
+      else setErr(useSession.getState().me?.accounts ? whyNot(e) : errorText(e));
       setPin('');
     } finally {
       setBusy(false);

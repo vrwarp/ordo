@@ -2,8 +2,12 @@ import type { Presentation, Slide } from '@ordo/domain';
 import type { AccessMap, Folder, ItemAccess } from '@ordo/protocol';
 import { mayEdit, mayManage, mayOwn } from '../lib/access.ts';
 
-/** What Decks lists: slide decks and announcement loops, never songs (design/31 W2). */
-export const isDeck = (p: Presentation): boolean => p.kind !== 'song';
+/**
+ * What Decks lists: slide decks and announcement loops, never songs (design/31 W2), except one's own that Booth does not
+ * have: it would be in no list at all, and only its owner can turn it back into slides or share it.
+ */
+export const isDeck = (p: Presentation, a?: ItemAccess): boolean =>
+  p.kind !== 'song' || (!!a?.mine && !a.booth);
 
 /** The slide a deck's card shows: its first one that is not hidden. */
 export function coverSlide(p: Presentation): Slide | undefined {
@@ -134,6 +138,10 @@ export const placesOf = (reader: Reader | undefined): { place: Place; name: stri
       ]
     : [{ place: 'all', name: 'All decks' }];
 
+/** Of a folder that takes something new: said when others have it, as what goes into it is theirs to open too. */
+export const folderShares = (a: ItemAccess): string | undefined =>
+  marksOf(a).includes('private') ? undefined : 'Whoever has the folder has the decks in it too';
+
 /** An item the hub has not described yet is one this page has just made (lib/access.ts `accessTo`). */
 const NEW: ItemAccess = { can: 'own', mine: true };
 export const deckAccess = (l: Pick<HomeLists, 'access'>, id: string): ItemAccess =>
@@ -165,7 +173,7 @@ export function homeLists(
   const { access } = lib;
   const folders = new Map(lib.folders.map((f) => [f.id, f]));
   const all = lib.presentations
-    .filter(isDeck)
+    .filter((p) => isDeck(p, access.presentations[p.id]))
     .map((p) => ({ p, at: time(p) }))
     .sort((a, b) => b.at - a.at)
     .map((x) => x.p);

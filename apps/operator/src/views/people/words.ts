@@ -1,4 +1,11 @@
-import type { AccessLogRow, BoothLevel, InvitationRow, PersonAccess, PersonRow } from '@ordo/protocol';
+import type {
+  AccessLogRow,
+  BoothLevel,
+  InvitationRow,
+  PersonAccess,
+  PersonAccount,
+  PersonRow,
+} from '@ordo/protocol';
 
 /** The words of the People, Teams and History of access pages (design/32 §4.1, §4.3), without a page. */
 
@@ -26,6 +33,37 @@ export const opensNothing = (a: PersonAccess): boolean => opensLabels(a).length 
 /** The hub keeps one active admin at least: this is the last one. */
 export const isOnlyAdmin = (p: PersonRow, all: readonly PersonRow[]): boolean =>
   p.admin && p.state === 'active' && !all.some((o) => o.id !== p.id && o.admin && o.state === 'active');
+
+/** Every address someone signs in with, the one others see first. */
+export const addressesOf = (p: Pick<PersonRow, 'email' | 'accounts'>): string[] => [
+  ...new Set([p.email, ...p.accounts.map((a) => a.email)]),
+];
+
+/** What is asked before a Google account is taken away. `me`: one's own. */
+export function removeAccountWords(
+  p: Pick<PersonRow, 'name' | 'booth' | 'accounts'>,
+  a: PersonAccount,
+  me: boolean,
+): { title: string; text: string } {
+  const others = namesWords(p.accounts.filter((o) => o.id !== a.id).map((o) => o.email));
+  return {
+    title: `Remove ${a.email}?`,
+    text: [
+      me
+        ? `You cannot sign in with it any more, only with ${others}.`
+        : `${p.name} cannot sign in with it any more, only with ${others}.`,
+      me
+        ? 'You are signed out everywhere but here.'
+        : 'They are signed out everywhere now. Their decks stay as they are.',
+      a.id === p.accounts[0]?.id && `Others will see the address ${p.accounts[1]?.email}.`,
+      p.booth === 'run' && `If ${me ? 'you run' : 'they run'} a service now, wait until it has ended.`,
+      a.pinnedAdmin &&
+        "This address is named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS), so whoever signs in with it comes in as a new admin. Take it out there first.",
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  };
+}
 
 const DAY = 86400_000;
 const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -111,6 +149,8 @@ function sentence(r: AccessLogRow): string {
   switch (r.what) {
     case 'sign_in':
       return `${who} signed in: ${about}.`;
+    case 'first_sign_in':
+      return `${who} signed in for the first time: ${about}.`;
     case 'join':
       return `${who} accepted an invitation and signed in: ${about}.`;
     case 'signin_link':
@@ -149,6 +189,10 @@ function sentence(r: AccessLogRow): string {
       if (!r.who && rest.startsWith('admin, named in'))
         return `${name} is an admin, as the settings of the church's server say (ORDO_ADMIN_EMAILS).`;
       return name === who ? `${who} changed their account: ${rest}.` : `${who} changed ${name}: ${rest}.`;
+    case 'account_added':
+      return `${who} added a Google account: ${about}.`;
+    case 'account_removed':
+      return `${who} removed ${name === who ? 'one of their Google accounts' : `a Google account of ${name}`}: ${rest}.`;
     case 'person_removed':
       return `${who} removed ${about}.`;
     case 'invited':
@@ -165,7 +209,12 @@ function sentence(r: AccessLogRow): string {
     case 'unshare':
       return `${who} changed who has ${name}: ${rest}.`;
     case 'owner':
-      return `${who} gave ${name} ${rest}.`;
+      // "from Maria" says nothing when it was Maria.
+      return `${who} gave ${name} ${rest.startsWith(`from ${who} to `) ? rest.slice(`from ${who} `.length) : rest}.`;
+    case 'link':
+      return `${who} made a link to a deck, for people without an account.`;
+    case 'link_ended':
+      return `${who} ended a link to a deck.`;
     case 'hand_over':
       return `${who} handed over files ${rest ? `${name}: ${countWords(rest)}` : about}.`;
     default:
@@ -174,11 +223,26 @@ function sentence(r: AccessLogRow): string {
 }
 
 /** Whether a row is about this person: they did it, or it names them. */
-export function rowConcerns(r: AccessLogRow, p: Pick<PersonRow, 'name' | 'email'>): boolean {
+export function rowConcerns(
+  r: AccessLogRow,
+  p: { name: string } & Partial<Pick<PersonRow, 'email' | 'accounts'>>,
+): boolean {
   if (r.who === p.name) return true;
   const about = r.about ?? '';
-  if (p.email && about.toLowerCase().includes(p.email.toLowerCase())) return true;
+  const addresses = [p.email, ...(p.accounts ?? []).map((a) => a.email)];
+  if (addresses.some((e) => e && about.toLowerCase().includes(e.toLowerCase()))) return true;
   // As a whole name: "Ann" is not in "Annette".
   const i = about.indexOf(p.name);
   return i >= 0 && !/[\p{L}\p{N}]/u.test(`${about[i - 1] ?? ' '}${about[i + p.name.length] ?? ' '}`);
+}
+
+/** The kinds of rows that a person writes about themselves: a booth computer has none of them. */
+const CAME = ['sign_in', 'first_sign_in', 'join', 'signin_link', 'account_added'];
+/** Names in the rows of people the list does not have (any more): removed, or called something else since. */
+export function otherNames(rows: readonly AccessLogRow[], people: readonly { name: string }[]): string[] {
+  const here = new Set(people.map((p) => p.name));
+  const names = rows.flatMap((r) =>
+    r.what === 'person_removed' ? (r.about ?? []) : CAME.includes(r.what) ? (r.who ?? []) : [],
+  );
+  return [...new Set(names)].filter((n) => !here.has(n)).sort((a, b) => a.localeCompare(b));
 }

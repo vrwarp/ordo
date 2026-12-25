@@ -4,17 +4,19 @@ import {
   degradedKind,
   LEFT_OUT_REASON,
   type Playlist,
+  type PlaylistItem,
   type ResolvedPlaylist,
 } from '@ordo/domain';
-import { capital, type MissingDeck, placeOf } from './leftOut.ts';
+import type { MissingDeck } from './leftOut.ts';
+import { itemTitle } from './playlistItems.ts';
 
 export type DegradedSummary = {
   /** Whole-service warnings (cueIndex -1): a cached copy, a skipped item, an unreadable presentation. */
   service: string[];
   /**
-   * Items the service goes without, on a hub with accounts (design/32 §4.4): a line for each, with where it is in the
-   * playlist (its number and the header above it, the only words such an item has of its own) and why. Never the deck's
-   * title. `leftOutCount` items in all: those that are not in the playlist any more share a line. Absent: none.
+   * Items the service goes without, on a hub with accounts (design/32 §4.4): which item each comes after, and why. Not its
+   * number in the playlist: the lists of the live page count without it, so the same number is another item there. Never
+   * the deck's title. Several in the same place share a line; `leftOutCount` items in all. Absent: none.
    */
   leftOut?: string[];
   leftOutCount?: number;
@@ -74,7 +76,7 @@ export function summarizeDegraded(
   const whole = list.filter((d) => d.cueIndex < 0);
   const service = [...new Set(whole.filter((d) => !d.itemId).map((d) => d.reason))];
   const out = whole.filter((d) => d.itemId);
-  const leftOut = leftOutRows(out as { itemId: string; reason: string }[], stored, known);
+  const leftOut = leftOutRows(out as { itemId: string; reason: string }[], resolved, stored, known);
   const cueRows = list
     .filter((d) => d.cueIndex >= 0)
     .sort((a, b) => a.cueIndex - b.cueIndex)
@@ -89,34 +91,57 @@ export function summarizeDegraded(
 }
 
 /**
- * "Item 3, under “Message”: not shared with Booth", in the order of the playlist. The running copy does not have the items,
+ * "After “Amazing Grace”: not shared with Booth", in the order of the playlist. The running copy does not have the items,
  * the stored playlist does; of those taken out of it since, nothing can be said but how many there are.
  */
 function leftOutRows(
   out: readonly { itemId: string; reason: string }[],
+  resolved: ResolvedPlaylist | undefined,
   stored: Pick<Playlist, 'items'> | undefined,
   known: Readonly<Record<string, MissingDeck>> = {},
 ): string[] {
   const items = stored?.items ?? [];
-  const rows: { at: number; text: string }[] = [];
-  const nowhere = new Map<string, number>();
-  for (const { itemId, reason } of out) {
-    const at = items.findIndex((it) => it.id === itemId);
-    const item = items[at];
+  const at = new Map(items.map((it, i) => [it.id, i]));
+  const place = (id: string) => at.get(id) ?? items.length;
+  const rows = new Map<string, { where?: string; why: string; n: number }>();
+  for (const { itemId, reason } of [...out].sort((a, b) => place(a.itemId) - place(b.itemId))) {
+    const item = items[place(itemId)];
     const said = item?.kind === 'presentation' ? known[item.presentationId]?.why : undefined;
-    const why =
-      said === 'not_shared' || reason === LEFT_OUT_REASON.not_shared
-        ? 'not shared with Booth'
-        : reason === LEFT_OUT_REASON.gone
-          ? 'no longer in the library'
-          : reason;
-    if (item) rows.push({ at, text: `${capital(placeOf(items, at))}: ${why}` });
-    else nowhere.set(why, (nowhere.get(why) ?? 0) + 1);
+    const why = leftOutWhy(reason, said);
+    const where = item && neighbour(items.slice(0, place(itemId)), resolved);
+    const row = rows.get(`${where} ${why}`);
+    if (row) row.n++;
+    else rows.set(`${where} ${why}`, { where, why, n: 1 });
   }
-  return [
-    ...rows.sort((a, b) => a.at - b.at).map((r) => r.text),
-    ...[...nowhere].map(([why, n]) => `${n === 1 ? 'One item' : `${n} items`}: ${why}`),
-  ];
+  return [...rows.values()].map(({ where, why, n }) => {
+    if (where) return n === 1 ? `${where}: ${why}` : `${where}, ${n} items: ${why}`;
+    return `${n === 1 ? 'One item' : `${n} items`}: ${why}`;
+  });
+}
+
+function leftOutWhy(reason: string, said: MissingDeck['why']): string {
+  if (said === 'not_shared' || reason === LEFT_OUT_REASON.not_shared) return 'not shared with Booth';
+  if (said === 'gone' || reason === LEFT_OUT_REASON.gone) return 'no longer in the library';
+  return reason === LEFT_OUT_REASON.not_here ? 'not shared with Booth, or deleted' : reason;
+}
+
+const TITLE_MAX = 40;
+const cut = (s: string) => (s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX - 1).trimEnd()}…` : s);
+
+/** What is on the live page just before the place of an item that is not: the last of `before` this service has. */
+function neighbour(before: readonly PlaylistItem[], resolved: ResolvedPlaylist | undefined): string {
+  const here = new Map(resolved?.playlist?.items.map((it) => [it.id, it]));
+  const last = before.findLast((it) => here.has(it.id));
+  const it = last && here.get(last.id);
+  if (!it) return 'At the start';
+  // Their words are the running copy's: what the page shows, and only decks Booth went live with.
+  const title = cut(
+    itemTitle(it, {
+      presentation: (id) => resolved?.presentations[id],
+      media: (id) => resolved?.media[id],
+    }),
+  );
+  return it.kind === 'header' ? `At the start of “${title}”` : `After “${title}”`;
 }
 
 /** The title over the lines of `leftOut`. */

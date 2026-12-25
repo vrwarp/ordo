@@ -13,7 +13,7 @@ import { create } from 'zustand';
 import { refreshSession, useSession } from '../../state/session.ts';
 import { toast, whyNot } from '../../state/toasts.ts';
 
-/** What the People and Teams pages show: read when one opens, after every change, and when the window comes back. */
+/** What the People and Teams pages show: read when one opens, after every change, and while it is looked at. */
 export type PeopleData = {
   people: PersonRow[];
   teams: TeamRow[];
@@ -41,15 +41,32 @@ export async function loadPeople(): Promise<PeopleData | undefined> {
   }
 }
 
-export function useLoadPeople(): State {
-  useEffect(() => {
+/** Somebody who was invited comes in, or another admin changes something, while the page is open. */
+export const AGAIN_MS = 25_000;
+/** Reads the lists now, every while, and when the window comes back; never for a page nobody sees. Returns how to stop. */
+export function watchPeople(): () => void {
+  let last = Date.now();
+  void loadPeople();
+  const read = () => {
+    // Coming back to the window is told twice.
+    if (document.visibilityState !== 'visible' || Date.now() - last < 1000) return;
+    last = Date.now();
     void loadPeople();
-    const back = () => {
-      if (document.visibilityState === 'visible') void loadPeople();
-    };
-    document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
-  }, []);
+  };
+  const timer = setInterval(read, AGAIN_MS);
+  window.addEventListener('focus', read);
+  document.addEventListener('visibilitychange', read);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener('focus', read);
+    document.removeEventListener('visibilitychange', read);
+    // An answer still on its way would change what a dialog that opened meanwhile was filled from.
+    asked++;
+  };
+}
+/** `editing`: a dialog is being filled in, and what it shows stays as it is. */
+export function useLoadPeople(editing = false): State {
+  useEffect(() => (editing ? undefined : watchPeople()), [editing]);
   return usePeople();
 }
 

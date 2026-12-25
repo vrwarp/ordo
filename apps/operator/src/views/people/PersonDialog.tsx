@@ -1,17 +1,17 @@
 import { api } from '@ordo/client';
-import type { PersonPatch, PersonRow, SessionRow, TeamRow } from '@ordo/protocol';
+import type { PersonAccount, PersonPatch, PersonRow, SessionRow, TeamRow } from '@ordo/protocol';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
 import { toast, whyNot } from '../../state/toasts.ts';
 import { APP_NAME } from '../auth/links.ts';
-import { change, isMe, patchPerson, personPath } from './data.ts';
+import { change, isMe, loadPeople, patchPerson, personPath } from './data.ts';
 import { HandOverDialog } from './handOver.tsx';
 import { InviteDialog } from './InviteDialog.tsx';
 import { AccessFields, TeamPicks } from './parts.tsx';
 import { RemoveDialog } from './RemoveDialog.tsx';
-import { filesWords, isOnlyAdmin, ONLY_ADMIN, opensNothing, whenWords } from './words.ts';
+import { filesWords, isOnlyAdmin, ONLY_ADMIN, opensNothing, removeAccountWords, whenWords } from './words.ts';
 
 const PINNED =
   "Named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS). Only whoever runs the server can change that.";
@@ -24,20 +24,23 @@ export function PersonDialog(props: {
   onClose: () => void;
 }) {
   const { person: p, people, teams, onClose } = props;
+  /** As it was opened: Save sends what was changed here, and nothing another admin changed meanwhile. */
+  const [was] = useState(p);
   const [name, setName] = useState(p.name);
   const [access, setAccess] = useState({ decks: p.decks, booth: p.booth, admin: p.admin });
   const [mine, setMine] = useState<string[]>(p.teams);
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState<'files' | 'remove' | 'account'>();
   const only = isOnlyAdmin(p, people);
+  const me = isMe(p.id);
   const suspended = p.state === 'suspended';
 
   const patch: PersonPatch = {
-    ...(name.trim() !== p.name ? { name: name.trim() } : {}),
-    ...(access.decks !== p.decks ? { decks: access.decks } : {}),
-    ...(access.booth !== p.booth ? { booth: access.booth } : {}),
-    ...(access.admin !== p.admin ? { admin: access.admin } : {}),
-    ...(mine.length !== p.teams.length || mine.some((t) => !p.teams.includes(t)) ? { teams: mine } : {}),
+    ...(name.trim() !== was.name ? { name: name.trim() } : {}),
+    ...(access.decks !== was.decks ? { decks: access.decks } : {}),
+    ...(access.booth !== was.booth ? { booth: access.booth } : {}),
+    ...(access.admin !== was.admin ? { admin: access.admin } : {}),
+    ...(mine.length !== was.teams.length || mine.some((t) => !was.teams.includes(t)) ? { teams: mine } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
   /** Someone who may open nothing already can still get a new name or a team. */
@@ -54,7 +57,7 @@ export function PersonDialog(props: {
     if (busy || !dirty || !name.trim() || nothing) return;
     if (
       patch.admin === false &&
-      isMe(p.id) &&
+      me &&
       !(await confirmDialog(
         'You will not be an admin',
         'You cannot open People any more. Another admin can make you an admin again.',
@@ -83,7 +86,21 @@ export function PersonDialog(props: {
     if (ok) await act(() => patchPerson(p.id, { state: 'suspended' }), `${p.name} is suspended`);
   };
 
-  if (next === 'account') return <InviteDialog teams={teams} person={p} onClose={() => setNext(undefined)} />;
+  const removeAccount = async (a: PersonAccount) => {
+    const { title, text } = removeAccountWords(p, a, me);
+    if (await confirmDialog(title, text, 'Remove', true))
+      await act(
+        () => api(personPath(p.id, `/accounts/${encodeURIComponent(a.id)}`), { method: 'DELETE' }),
+        `${a.email} is removed`,
+      );
+  };
+  /** Whoever scanned a code while it was shown is in the list then. */
+  const invited = () => {
+    setNext(undefined);
+    void loadPeople();
+  };
+
+  if (next === 'account') return <InviteDialog teams={teams} person={p} onClose={invited} />;
   if (next === 'remove')
     return (
       <RemoveDialog person={p} people={people} onClose={() => setNext(undefined)} onRemoved={props.onClose} />
@@ -126,10 +143,7 @@ export function PersonDialog(props: {
             </button>
           </div>
         )}
-        <div className="col" style={{ gap: 4 }}>
-          <TextField label="Name" value={name} onChange={setName} />
-          <span className="muted small">Signs in with {p.email}</span>
-        </div>
+        <TextField label="Name" value={name} onChange={setName} />
         <AccessFields
           value={access}
           onChange={setAccess}
@@ -141,6 +155,42 @@ export function PersonDialog(props: {
           </span>
         )}
         <TeamPicks teams={teams} value={mine} onChange={setMine} />
+        <section data-accounts>
+          <h4>Google accounts</h4>
+          {p.accounts.length ? (
+            <ul className="people-list two">
+              {p.accounts.map((a, i) => (
+                <li key={a.id}>
+                  <span className="people-who">
+                    {a.email}
+                    <span className="muted small">
+                      {p.accounts.length > 1 && i === 0 && 'Others see this address. '}
+                      {a.lastUsed ? `Last used ${whenWords(a.lastUsed)}` : 'Not used yet'}
+                    </span>
+                  </span>
+                  {p.accounts.length > 1 && (
+                    <button
+                      type="button"
+                      className="small"
+                      aria-label={`Remove ${a.email}`}
+                      disabled={busy}
+                      onClick={() => void removeAccount(a)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="muted">{p.email} has not signed in with Google yet.</span>
+          )}
+          <div>
+            <button type="button" disabled={busy || suspended} onClick={() => setNext('account')}>
+              Add a Google account…
+            </button>
+          </div>
+        </section>
         <Devices person={p} />
         <section>
           <h4>Files</h4>
@@ -156,29 +206,30 @@ export function PersonDialog(props: {
           </div>
         </section>
         <section>
-          <h4>Account</h4>
-          <div className="row wrap">
-            <button type="button" disabled={busy || suspended} onClick={() => setNext('account')}>
-              Add a Google account…
-            </button>
-            {!suspended && (
-              <button type="button" disabled={busy || only} onClick={() => void suspend()}>
-                Suspend…
+          <h4>Suspend or remove</h4>
+          {!me && (
+            <div className="row wrap">
+              {!suspended && (
+                <button type="button" disabled={busy || only} onClick={() => void suspend()}>
+                  Suspend…
+                </button>
+              )}
+              <button
+                type="button"
+                className="danger"
+                disabled={busy || only}
+                onClick={() => setNext('remove')}
+              >
+                Remove…
               </button>
-            )}
-            <button
-              type="button"
-              className="danger"
-              disabled={busy || only}
-              onClick={() => setNext('remove')}
-            >
-              Remove…
-            </button>
-          </div>
+            </div>
+          )}
           <span className="muted small">
             {only
               ? ONLY_ADMIN
-              : 'Suspend is the quick way to keep someone out: they are signed out at once, and you can let them in again.'}
+              : me
+                ? 'Another admin can suspend or remove you.'
+                : 'Suspend is the quick way to keep someone out: they are signed out at once, and you can let them in again.'}
           </span>
         </section>
       </form>
@@ -202,9 +253,9 @@ function Devices({ person }: { person: PersonRow }) {
       ),
     [path],
   );
-  // Suspending ends them all: read again when the state changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the state stands for the sessions it ends
-  useEffect(() => void load(), [load, person.state]);
+  // Suspending ends them all, and so does taking a Google account away: read again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the state and the accounts stand for the sessions they end
+  useEffect(() => void load(), [load, person.state, person.accounts.length]);
   const end = async (id?: string) => {
     try {
       await api(id ? `${path}/${encodeURIComponent(id)}` : path, { method: 'DELETE' });

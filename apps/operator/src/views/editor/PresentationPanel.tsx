@@ -5,6 +5,7 @@ import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Check, NumberField, TextField, TransitionEditor } from '../../components/fields.tsx';
 import { authoringArrangement, upsertArrangement } from '../../lib/arrangement.ts';
+import type { LibraryData } from '../../lib/libraryData.ts';
 import { useLibrary } from '../../state/library.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { ReplaceOnAllSlides } from './BackgroundReplace.tsx';
@@ -75,7 +76,7 @@ export function PresentationPanel({
           </span>
         </div>
       </div>
-      {songs && !readOnly && <SongKindTools p={p} />}
+      {songTools && !readOnly && <SongKindTools p={p} songs={songs} />}
       <TextField
         label="Tags (comma separated)"
         value={(meta.tags ?? []).join(', ')}
@@ -377,12 +378,22 @@ function ArrangementsSection({ p, readOnly }: { p: Presentation; readOnly: boole
 const FROM_DECK = new Set(['pptx', 'pdf', 'pro7']);
 
 /**
+ * Whether "Treat as slides" is offered: for a song made from a deck, and for any that belongs to a person, whatever it
+ * was made from, since only as slides can it leave Booth (the hub says so when its last share is taken away).
+ */
+export function goesBack(lib: Pick<LibraryData, 'access'>, p: Presentation, songs: boolean): boolean {
+  const a = lib.access?.presentations[p.id];
+  return p.kind === 'song' && ((songs && FROM_DECK.has(p.source?.kind ?? '')) || !!(a?.mine || a?.owner));
+}
+
+/**
  * B4 Convert to song (spec-b4-songs.md §4.1): a slide deck becomes a song, sections at the labels its slides carry
  * (Verse 1, Chorus...), every slide moved as it is; a song made from a deck goes back with Treat as slides. One
  * undo step each. Shown only while the panel's `songTools` (default `SONG_TOOLS_ON`) is on.
  */
-export function SongKindTools({ p }: { p: Presentation }) {
-  if (p.kind === 'slides' && canConvertToSong(p))
+export function SongKindTools({ p, songs = true }: { p: Presentation; songs?: boolean }) {
+  const back = useLibrary((s) => goesBack(s.data, p, songs));
+  if (songs && p.kind === 'slides' && canConvertToSong(p))
     return (
       <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="convert">
         <button type="button" className="small" onClick={convertToSongAction}>
@@ -393,7 +404,7 @@ export function SongKindTools({ p }: { p: Presentation }) {
         </span>
       </div>
     );
-  if (p.kind === 'song' && p.source && FROM_DECK.has(p.source.kind))
+  if (back)
     return (
       <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="slides">
         <button type="button" className="small ghost" onClick={convertToSlidesAction}>

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { KEEP_CHOICE } from '../../state/session.ts';
 
 /**
  * What the address brought along to sign in with (design/32 §3): a one-time link, an invitation, the way back from Google,
@@ -53,8 +54,6 @@ const FLOW_MS = 15 * 60_000;
 const PLACE = 'ordo.signin.place';
 /** This tab is the second window of a sign-in. */
 const WINDOW = 'ordo.signin.window';
-/** "Keep me signed in", to have it as it was chosen when Google is asked again. */
-const KEEP = 'ordo.signin.keep';
 
 function note(key: string, value: string | undefined): void {
   try {
@@ -83,11 +82,12 @@ function takePlace(): string {
   note(PLACE, undefined);
   return p?.startsWith('#/') && !parseArrival(p) ? p : '#/';
 }
+/** "Keep me signed in", to have it as it was chosen when Google is asked again. */
 export const keepChoice = (): boolean | undefined => {
-  const v = noted(KEEP);
+  const v = noted(KEEP_CHOICE);
   return v === undefined ? undefined : v === '1';
 };
-export const rememberKeep = (on: boolean): void => note(KEEP, on ? '1' : '0');
+export const rememberKeep = (on: boolean): void => note(KEEP_CHOICE, on ? '1' : '0');
 
 const rewrite = (hash: string) =>
   history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);

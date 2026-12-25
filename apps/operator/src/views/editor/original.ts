@@ -18,6 +18,7 @@ import type { Presentation, Slide } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { create } from 'zustand';
 import { originalMediaId, withReferences } from '../../lib/pptxImport.ts';
+import { jobGone } from '../../services/jobs.ts';
 import { upsertLocal } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { adoptJobSaves, replaceBase, save, useEditor } from './editorStore.ts';
@@ -63,6 +64,8 @@ export type FollowDeps = {
   ended(job: Job): void | Promise<void>;
   /** Every state seen while it runs. */
   seen?(job: Job): void;
+  /** The hub has no such job for this person (any more): the waiting ends, and nothing is said. */
+  gone?(): void;
   /** Give up after this long (default two hours: it can wait behind transcodes on the heavy queue). */
   maxMs?: number;
   now?(): number;
@@ -70,7 +73,7 @@ export type FollowDeps = {
 
 /**
  * Poll a hub job until it ends: every 1.5 s for two minutes, every 5 s after. A request that fails is
- * retried; a job that outlives `maxMs` is left alone (the presentation updates through the library anyway).
+ * retried, unless the hub says that the job is not there; a job that outlives `maxMs` is left alone (the presentation updates through the library anyway).
  */
 export async function followJob(id: string, d: FollowDeps): Promise<Job | undefined> {
   const now = d.now ?? Date.now;
@@ -80,7 +83,11 @@ export async function followJob(id: string, d: FollowDeps): Promise<Job | undefi
     let j: Job | undefined;
     try {
       j = await d.getJob(id);
-    } catch {
+    } catch (e) {
+      if (jobGone(e)) {
+        d.gone?.();
+        return undefined;
+      }
       j = undefined;
     }
     if (j) {
@@ -184,6 +191,11 @@ function follow(pid: string, job: Job, failed: string): void {
     getJob: (id) => api<Job>(`/jobs/${id}`),
     wait: (ms) => new Promise((r) => setTimeout(r, ms)),
     seen: (j) => track(p.id, j),
+    gone: () =>
+      useOriginal.setState((s) => {
+        const { [pid]: _gone, ...jobs } = s.jobs;
+        return { jobs };
+      }),
     ended: async (j) => {
       if (j.state === 'failed') {
         toast(`${failed}: ${j.error ?? 'unknown error'}`, 'error');

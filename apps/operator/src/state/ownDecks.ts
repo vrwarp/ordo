@@ -34,6 +34,32 @@ export async function loadOwnDecks(): Promise<OwnDeckRow[]> {
 
 export const forgetOwnDecks = (): void => useOwnDecks.setState({ list: undefined });
 
+/** A folder or a whole library may change at once: one question for all of it. */
+const SETTLE_MS = 1000;
+
+/**
+ * While "Your decks" is open: read it again when a deck comes into Booth or leaves it, as one of them may be the reader's.
+ * Not at other changes: every edit of a deck changes the library too.
+ */
+export function followOwnDecks(): () => void {
+  let was = useLibrary.getState().data.presentations;
+  let ids = new Set(was.map((p) => p.id));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = useLibrary.subscribe((s) => {
+    const now = s.data.presentations;
+    if (now === was) return;
+    was = now;
+    if (now.length === ids.size && now.every((p) => ids.has(p.id))) return;
+    ids = new Set(now.map((p) => p.id));
+    clearTimeout(timer);
+    timer = setTimeout(() => void loadOwnDecks(), SETTLE_MS);
+  });
+  return () => {
+    off();
+    clearTimeout(timer);
+  };
+}
+
 /** Resolves once the deck is in Booth's library, or false after `ms`. */
 export function deckArrives(id: string, ms = 4000): Promise<boolean> {
   const here = () => useLibrary.getState().data.presentations.some((p) => p.id === id);

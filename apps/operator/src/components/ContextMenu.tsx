@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { covered } from './dialogEscape.ts';
 
 export type ContextMenuAction = {
   kind?: 'item';
@@ -139,7 +140,7 @@ export function openContextMenuAt(
   ariaLabel = 'Context menu',
 ): boolean {
   const entries = normalizeContextMenuEntries(rawEntries);
-  if (!entries.length) {
+  if (!entries.length || covered()) {
     closeContextMenu();
     return false;
   }
@@ -159,7 +160,7 @@ export function openContextMenu(
   rawEntries: readonly (ContextMenuEntry | false | null | undefined)[],
   opts?: OpenContextMenuOptions,
 ): boolean {
-  if (e.shiftKey) return false;
+  if (e.shiftKey || covered()) return false;
   if (!opts?.allowInField && isEditableTarget(e.target)) return false;
   const entries = normalizeContextMenuEntries(rawEntries);
   if (!entries.length) return false;

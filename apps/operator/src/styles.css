@@ -1284,6 +1284,22 @@ table.list th {
 .signin-overlay > .center {
   height: auto;
 }
+/* Over the page of somebody who is not here (components/useWall.ts): above every menu and message, and on paper too.
+   A sign-in link opened meanwhile lies over it. */
+.signin-overlay[data-locked] {
+  z-index: 2100;
+  overflow: auto;
+  padding-inline: 16px;
+  outline: none;
+}
+.signin-overlay[data-arrival-over] {
+  z-index: 2200;
+}
+@media print {
+  :has(> [data-locked]) > :not([data-locked]) {
+    display: none !important;
+  }
+}
 /* Signed out while this PC runs the outputs: a card in the corner, the live view and its keys stay usable. */
 .signin-overlay.nonmodal {
   inset: auto 16px 16px auto;

@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { useLibrary } from '../../state/library.ts';
-import { forgetOwnDecks, loadOwnDecks, shareWithBooth, useOwnDecks } from '../../state/ownDecks.ts';
+import {
+  followOwnDecks,
+  forgetOwnDecks,
+  loadOwnDecks,
+  shareWithBooth,
+  useOwnDecks,
+} from '../../state/ownDecks.ts';
 import { useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
 
@@ -26,7 +32,9 @@ export function YourDecks({ query, onAdd }: { query: string; onAdd: (p: Presenta
     // A deck made in Decks in the other tab is here on the way back.
     const back = () => document.visibilityState === 'visible' && void loadOwnDecks();
     document.addEventListener('visibilitychange', back);
+    const unfollow = followOwnDecks();
     return () => {
+      unfollow();
       document.removeEventListener('visibilitychange', back);
       forgetOwnDecks();
     };

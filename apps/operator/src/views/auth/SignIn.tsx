@@ -1,7 +1,7 @@
 import '../../i18n/accountStrings.ts';
 import { DEMO } from '@ordo/client';
 import type { AuthMeRes } from '@ordo/protocol';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { DemoPeople } from '../../components/DemoPeople.tsx';
 import { type MessageKey, t } from '../../i18n/index.ts';
@@ -14,11 +14,16 @@ import { APP_NAME, appUrl, copyText, opens, otherApp } from './links.ts';
 import { safariNotInstalled } from './phoneSignIn.ts';
 import './signin.css';
 
-/** The card of every page here. */
-export function AuthCard(props: { title: string; children: ReactNode; name?: string }) {
+/** The card of every page here. `focus`: its first control gets the focus, for whoever came here with the keys. */
+export function AuthCard(props: { title: string; children: ReactNode; name?: string; focus?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { focus } = props;
+  useEffect(() => {
+    if (focus) box.current?.querySelector<HTMLElement>('a[href], button')?.focus();
+  }, [focus]);
   return (
     <div className="center">
-      <div className="card auth-card" data-auth={props.name}>
+      <div ref={box} className="card auth-card" data-auth={props.name}>
         <h2>{props.title}</h2>
         {props.children}
       </div>
@@ -60,10 +65,12 @@ export function InAppNote({ link }: { link?: string }) {
   );
 }
 
-/** "Keep me signed in", as it was chosen before in this tab, or for the sign-in that ended; else off. */
+/**
+ * "Keep me signed in", as it was chosen on the way to Google and back; else off, also when the sign-in that ended had it:
+ * whoever sits here now may be somebody else.
+ */
 export function useKeep(): [boolean, (on: boolean) => void] {
-  const ended = useSession((s) => s.ended);
-  const [on, setOn] = useState(() => keepChoice() ?? ended?.keep === true);
+  const [on, setOn] = useState(() => keepChoice() === true);
   return [
     on,
     (v) => {
@@ -88,7 +95,7 @@ export function KeepTick(props: { on: boolean; set: (on: boolean) => void; phone
         {t('acc.keep', { device })}
       </label>
       <p id="auth-keep-hint" className="muted small">
-        {t('acc.keepHint', { device })}
+        {props.on ? t('acc.keepHint', { device }) : t('acc.keepOffHint')}
       </p>
     </div>
   );
@@ -113,6 +120,8 @@ export type SignInProps = {
   notice?: ReactNode;
   /** The Google button's words, when not "Continue with Google". */
   again?: MessageKey;
+  /** The words of a second way to Google below it. */
+  orElse?: MessageKey;
 };
 
 /**
@@ -122,8 +131,9 @@ export type SignInProps = {
 export function SignIn(p: SignInProps) {
   const me = useSession((s) => s.me);
   const ended = useSession((s) => s.ended);
-  // Someone who was here with a PIN types it again; everything else begins with the account.
-  const [pin, setPin] = useState(!!p.over && !ended && !me?.person && !p.notice);
+  // Someone who was here with a PIN types it again; everything else begins with the account, and so does whoever has just
+  // left the booth computer's keypad for it.
+  const [pin, setPin] = useState(!!p.over && !p.onBack && !ended && !me?.person && !p.notice);
   useSignedInElsewhere();
   if (!me) return null;
   if (me.person && !p.notice && !pin) return <NoAccess me={me} over={!!p.over} onPin={() => setPin(true)} />;
@@ -146,6 +156,15 @@ function useSignedInElsewhere(): void {
   }, []);
 }
 
+const ASK_ACCESS_MS = 10_000;
+/** Asks the hub again and again whether this person may open the app now: nobody tells a page without one. */
+export function watchAccess(everyMs = ASK_ACCESS_MS): () => void {
+  const timer = setInterval(() => {
+    if (!document.hidden) void refreshSession();
+  }, everyMs);
+  return () => clearInterval(timer);
+}
+
 function Pin(p: SignInProps & { me: AuthMeRes; onBack: () => void }) {
   const words: PinWords = {
     title: t('acc.signInTo', { app: APP_NAME[thisApp()] }),
@@ -166,9 +185,17 @@ function Main(p: SignInProps & { me: AuthMeRes; ended?: LastPerson; onPin: () =>
   const pinHere = !!me.accounts?.pinHere;
   const [keep, setKeep] = useKeep();
   const boothPin = app === 'booth' && pinHere;
+  const toGoogle = {
+    href: googleHref(signInWith(me, { keep, phone })),
+    onClick: () => {
+      rememberKeep(keep);
+      rememberPlace();
+    },
+  };
   return (
     <AuthCard
       name="signin"
+      focus={!!p.onBack}
       title={p.ended && !p.notice ? t('acc.signInAgain') : t('acc.signInTo', { app: APP_NAME[app] })}
     >
       {p.notice ??
@@ -186,17 +213,14 @@ function Main(p: SignInProps & { me: AuthMeRes; ended?: LastPerson; onPin: () =>
       {over && google && <SecondWindow second={boothPin} />}
       {!over && google && (
         <>
-          <a
-            className="btn primary big"
-            data-google
-            href={googleHref(signInWith(me, { keep, phone }))}
-            onClick={() => {
-              rememberKeep(keep);
-              rememberPlace();
-            }}
-          >
+          <a className="btn primary big" data-google {...toGoogle}>
             {t(p.again ?? 'acc.google')}
           </a>
+          {p.orElse && (
+            <a className="btn big" data-google-again {...toGoogle}>
+              {t(p.orElse)}
+            </a>
+          )}
           <KeepTick on={keep} set={setKeep} phone={phone} />
         </>
       )}
@@ -245,6 +269,16 @@ function NoAccess({ me, over, onPin }: { me: AuthMeRes; over: boolean; onPin: ()
   const app = thisApp();
   const other = otherApp();
   const hasOther = opens(p, other);
+  const [asking, setAsking] = useState(false);
+  const [still, setStill] = useState(false);
+  useEffect(() => watchAccess(), []);
+  // Given access meanwhile, this page is gone before the answer is said.
+  const tryAgain = async () => {
+    setAsking(true);
+    await refreshSession();
+    setStill(true);
+    setAsking(false);
+  };
   return (
     <AuthCard
       name="no-access"
@@ -263,6 +297,14 @@ function NoAccess({ me, over, onPin }: { me: AuthMeRes; over: boolean; onPin: ()
         >
           {t('acc.openApp', { app: APP_NAME[other] })}
         </a>
+      )}
+      <button type="button" className="big" disabled={asking} data-ask-access onClick={() => void tryAgain()}>
+        {t(asking ? 'acc.connecting' : 'acc.tryAgain')}
+      </button>
+      {still && (
+        <p className="muted small auth-text" role="status">
+          {t('acc.noAccessStill')}
+        </p>
       )}
       {over && app === 'booth' && me.accounts?.pinHere ? (
         <button type="button" className="big" onClick={onPin} data-pin-here>

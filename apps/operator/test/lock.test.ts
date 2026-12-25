@@ -2,6 +2,7 @@
  * Locking the booth computer (design/32 §5; src/services/lock.ts, src/views/LockCover.tsx): when it locks itself and when
  * never, what "Lock now" does with and without the hub, and what a dialog under the lock may not do.
  */
+import { whileUploading } from '@ordo/client';
 import type { AuthMeRes } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -16,7 +17,9 @@ import {
   canLock,
   idleStep,
   installIdleLock,
+  isBooth,
   isUse,
+  lockedHere,
   lockNow,
   openWithoutHub,
   resumeLock,
@@ -26,6 +29,9 @@ import {
 import { useLive } from '../src/state/live.ts';
 import { roleNow, startApp, useSession } from '../src/state/session.ts';
 import { useToasts } from '../src/state/toasts.ts';
+
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('../src/components/Confirm.tsx', () => ({ confirmDialog: ask }));
 
 const MIN = 60_000;
 const OWED = 'ordo.op.lockOwed';
@@ -67,6 +73,7 @@ beforeEach(() => {
   kept.clear();
   listeners.clear();
   asked = [];
+  ask.mockReset();
   role = 'operate';
   logout = () => {
     role = null;
@@ -113,6 +120,29 @@ describe('when it locks itself', () => {
     expect(at({ live: true })).toBe('hold');
     expect(at({ outputs: true })).toBe('hold');
     expect(at({ live: true, known: false })).toBe('hold');
+  });
+
+  it('not while a file is on its way to the hub, but one that hangs does not keep it open for ever', () => {
+    expect(at({ uploading: 0 })).toBe('hold');
+    expect(at({ now: 119 * MIN, uploading: 0 })).toBe('hold');
+    expect(at({ now: 121 * MIN, uploading: 0 })).toBe('lock');
+  });
+
+  it('starts counting when the upload has ended', async () => {
+    let end!: () => void;
+    const sent = whileUploading(() => new Promise<void>((r) => (end = r)));
+    const off = installIdleLock();
+    await vi.advanceTimersByTimeAsync(30 * MIN);
+    expect(locked()).toBe(false);
+    end();
+    await sent;
+    await vi.advanceTimersByTimeAsync(4 * MIN);
+    expect(locked()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1.2 * MIN);
+    expect(locked()).toBe(true);
+    // Nobody is there to answer a question.
+    expect(ask).not.toHaveBeenCalled();
+    off();
   });
 
   it('not while nobody knows whether a service runs, which is no use of it either', () => {
@@ -229,6 +259,61 @@ describe('Lock now', () => {
     expect(locked()).toBe(false);
     expect(asked).toEqual([]);
     expect(useToasts.getState().list[0]?.text).toContain('Lock it when the service has ended');
+  });
+
+  it('asks first while an upload runs, and goes on with it when told to', async () => {
+    let end!: () => void;
+    const sent = whileUploading(() => new Promise<void>((r) => (end = r)));
+    ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await lockNow();
+    expect(ask.mock.calls[0]![1]).toContain('Locking stops it');
+    expect([locked(), asked]).toEqual([false, []]);
+    await lockNow();
+    expect(locked()).toBe(true);
+    end();
+    await sent;
+  });
+
+  it('is what ended the session only when someone locked, until the next sign-in, for every tab', async () => {
+    const off = resumeLock();
+    expect(lockedHere()).toBe(false);
+    // The PIN was changed: the hub ends the session.
+    useSession.setState({ me: me({ role: null }) });
+    expect(lockedHere()).toBe(false);
+    useSession.setState({ me: me() });
+    await lockNow();
+    expect([useLock.getState().locking, lockedHere()]).toEqual([false, true]);
+    useSession.setState({ me: me() });
+    expect(lockedHere()).toBe(false);
+    off();
+  });
+
+  it('a page that started without the hub knows that it is a booth computer, and stays covered until the hub has said who it is', async () => {
+    resumeLock()();
+    useSession.setState({ status: 'offline', me: undefined, offlineRole: 'operate' });
+    expect([isBooth(useSession.getState()), canLock()]).toEqual([true, true]);
+    logout = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    void lockNow();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(useLock.getState().locking).toBe(true);
+    logout = () => {
+      role = null;
+      return new Response(null, { status: 204 });
+    };
+    const seen: boolean[] = [];
+    const off = useLock.subscribe((l) => seen.push(l.locking || roleNow(useSession.getState()) === null));
+    await vi.advanceTimersByTimeAsync(4000);
+    off();
+    expect(useSession.getState().me?.boothComputer?.name).toBe('Booth PC');
+    expect(seen).toEqual([true]);
+    // Retired meanwhile: no booth computer, with the hub or without it.
+    const stop = resumeLock();
+    useSession.setState({ me: me({ boothComputer: undefined }) });
+    stop();
+    useSession.setState({ me: undefined, offlineRole: 'operate' });
+    expect(canLock()).toBe(false);
   });
 
   it('without the hub it stays covered over a reload, and tells the hub as soon as it answers', async () => {

@@ -5,7 +5,7 @@ import { whyNot } from '../../state/toasts.ts';
 import { useLoadPeople } from './data.ts';
 import { LoadFailed } from './parts.tsx';
 import './people.css';
-import { logSentence, rowConcerns } from './words.ts';
+import { logSentence, otherNames, rowConcerns } from './words.ts';
 
 const PAGE = 50;
 /** With one person chosen, that many rows are looked through at a time: the hub keeps no list for each person. */
@@ -18,6 +18,8 @@ const stamp = (iso: string) =>
     hour: '2-digit',
     minute: '2-digit',
   });
+/** The value of a name in the list, apart from people's ids. */
+const nameKey = (name: string) => `name ${name}`;
 const year = (iso: string) => new Date(iso).getFullYear();
 
 /** Who signed in, and who changed what about people, teams, shares and booth computers; admins only. */
@@ -28,7 +30,11 @@ export function AccessLogPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [id, setId] = useState('');
-  const person = data?.people.find((p) => p.id === id);
+  // Someone who is not in the list any more is the one an admin looks for: chosen by name, from the rows.
+  const others = data ? otherNames(rows, data.people) : [];
+  const person =
+    data?.people.find((p) => p.id === id) ??
+    others.map((name) => ({ name })).find((o) => nameKey(o.name) === id);
   const more = useCallback(async (after: AccessLogRow[], limit: number) => {
     setBusy(true);
     try {
@@ -69,6 +75,15 @@ export function AccessLogPage() {
               {p.name}
             </option>
           ))}
+          {others.length > 0 && (
+            <optgroup label="Removed, or renamed since">
+              {others.map((name) => (
+                <option key={name} value={nameKey(name)}>
+                  {name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </label>
       {error && <LoadFailed why={error} again={() => void more(rows, PAGE)} />}

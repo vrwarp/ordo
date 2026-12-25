@@ -20,16 +20,17 @@ import { accessTo, deckLink, isShared, mayLeaveBooth } from '../src/lib/access.t
 import { moveText, playlistsWith, removeDeckText, removeFolderText } from '../src/lib/boothDeck.ts';
 import { buildChecklist } from '../src/lib/checklist.ts';
 import { leftOutTitle, summarizeDegraded } from '../src/lib/degraded.ts';
-import { goLiveWithout, leftOutItems, placeOf } from '../src/lib/leftOut.ts';
+import { goLiveWithout, leftOutItems, leftOutLine, missingHint, placeOf } from '../src/lib/leftOut.ts';
 import { computePlaylistReadiness } from '../src/lib/playlists.ts';
 import { itemSubtitle, itemTitle } from '../src/lib/playlistItems.ts';
 import { serviceRelevantUnsaved, startService } from '../src/lib/startService.ts';
 import { setDraftJournalBackendForTests } from '../src/state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../src/state/library.ts';
 import { useLive } from '../src/state/live.ts';
-import { loadOwnDecks, useOwnDecks } from '../src/state/ownDecks.ts';
+import { followOwnDecks, loadOwnDecks, useOwnDecks } from '../src/state/ownDecks.ts';
 import {
   askPlaylistCheck,
+  askWhileFailed,
   missingDeck,
   missingKey,
   shouldAsk,
@@ -45,6 +46,7 @@ import {
 } from '../src/state/playlistOutbox.ts';
 import { useSession } from '../src/state/session.ts';
 import { useToasts } from '../src/state/toasts.ts';
+import { duplicateOf } from '../src/views/library/PresentationsTab.tsx';
 import { clearUnsavedRegistryForTests, upsertUnsaved, useUnsaved } from '../src/state/unsaved.ts';
 
 const deck = (id: string, title = id): Presentation => ({
@@ -74,7 +76,9 @@ const accessMap = (over: Partial<AccessMap> = {}): AccessMap => ({
 type Call = { method: string; path: string; body?: Record<string, unknown> };
 let calls: Call[] = [];
 /** The hub: decks by id, whether Booth has them, and whose they are. */
-let hub: Record<string, { inBooth: boolean; mine?: boolean; there: boolean }> = {};
+let hub: Record<string, { inBooth: boolean; mine?: boolean; there: boolean; owner?: string }> = {};
+/** How many more questions about the playlist the hub leaves without an answer (its library process is away). */
+let down = 0;
 let stored: Playlist;
 
 function open(p: Playlist, accounts = true): void {
@@ -119,6 +123,7 @@ const arrive = (id: string) => {
 
 beforeEach(() => {
   calls = [];
+  down = 0;
   hub = { song: { inBooth: true, there: true }, priv: { inBooth: false, there: true } };
   setDraftJournalBackendForTests({ get: async () => undefined, set: async () => {} }, new Map() as never);
   resetPlaylistOutboxForTests();
@@ -135,13 +140,26 @@ beforeEach(() => {
     calls.push({ method, path, ...(body ? { body } : {}) });
     const json = (status: number, b: unknown) =>
       new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+    if (path === '/playlists/pl/check' && down > 0) {
+      down--;
+      return json(503, { error: { code: 'library_unavailable', message: 'The library is starting.' } });
+    }
     if (path === '/playlists/pl/check')
       return json(200, {
         missing: stored.items.flatMap((it) => {
           if (it.kind !== 'presentation') return [];
           const d = hub[it.presentationId];
           if (!d?.there) return [{ itemId: it.id, why: 'gone' }];
-          return d.inBooth ? [] : [{ itemId: it.id, why: 'not_shared', ...(d.mine ? { yours: true } : {}) }];
+          return d.inBooth
+            ? []
+            : [
+                {
+                  itemId: it.id,
+                  why: 'not_shared',
+                  ...(d.mine ? { yours: true } : {}),
+                  ...(d.owner ? { owner: d.owner } : {}),
+                },
+              ];
         }),
       });
     if (path === '/decks/mine')
@@ -275,6 +293,47 @@ describe('asking the hub why (GET /playlists/:id/check)', () => {
     await askPlaylistCheck('pl');
     expect(usePlaylistChecks.getState().pl?.failed).toBe(true);
     expect(missingDeck('priv', usePlaylistChecks.getState().pl)).toEqual({});
+  });
+
+  it('asks again after a failure, less and less often, until there is an answer or the page closes', async () => {
+    vi.useFakeTimers();
+    open(playlist(pres('b', 'priv')));
+    down = 3;
+    await askPlaylistCheck('pl');
+    // Two parts of one page may show the same playlist: still one question at a time.
+    const stops = [askWhileFailed('pl'), askWhileFailed('pl')];
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(checks()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(checks()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(checks()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1_100 + 20_000);
+    expect(checks()).toHaveLength(4);
+    expect(missingDeck('priv', usePlaylistChecks.getState().pl)).toEqual({ why: 'not_shared' });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(checks()).toHaveLength(4);
+    // Closed while the hub does not answer.
+    down = 100;
+    await askPlaylistCheck('pl');
+    for (const stop of stops) stop();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(checks()).toHaveLength(5);
+  });
+
+  it('says who can share it, when the hub says so', async () => {
+    hub.priv!.owner = 'Maria';
+    const p = playlist(pres('b', 'priv'));
+    open(p);
+    await askPlaylistCheck('pl');
+    const missing = (d: string) => missingDeck(d, usePlaylistChecks.getState().pl);
+    expect(missingHint(missing('priv'))).toBe('Ask Maria to share it with Booth');
+    expect(leftOutItems(p, [], missing).map(leftOutLine)).toEqual([
+      'Item 1: not shared with Booth. Ask Maria to share it',
+    ]);
+    // The church's own, and an older hub: nobody to name.
+    expect(missingHint({ why: 'not_shared' })).toBe('Its owner can share it with Booth');
+    expect(missingHint({ why: 'not_shared', yours: true, owner: 'Miriam Bell' })).toContain('yours');
   });
 
   it('what is missing is one string for one set, whatever the order', () => {
@@ -487,7 +546,11 @@ describe('Go live from this PC (the hub away)', () => {
     const p = playlist(pres('a', 'song'), pres('b', 'priv'));
     const resolved = run({ access: accessMap(), presentations: [deck('song')] }, p);
     expect(resolved.playlist.items.map((i) => i.id)).toEqual(['a']);
-    expect(resolved.degraded).toEqual([{ cueIndex: -1, reason: LEFT_OUT_REASON.gone, itemId: 'b' }]);
+    expect(resolved.degraded).toEqual([{ cueIndex: -1, reason: LEFT_OUT_REASON.not_here, itemId: 'b' }]);
+    // The same words as in the question before it: this PC cannot tell whether the deck was deleted.
+    expect(summarizeDegraded(resolved, [], 20, p).leftOut).toEqual([
+      'After “song”: not shared with Booth, or deleted',
+    ]);
   });
 
   it('without accounts a missing presentation refuses the service, as before', () => {
@@ -498,60 +561,131 @@ describe('Go live from this PC (the hub away)', () => {
 });
 
 describe('during the service', () => {
-  it('says which items are left out, by the place in the stored playlist', () => {
-    const p = playlist(pres('a', 'song'), header('h', 'Message'), pres('b', 'priv'), pres('c', 'x'));
-    const resolved = {
+  /** The running service: what it has of the playlist, and what it goes without. */
+  const running = (items: PlaylistItem[], degraded: object[]) =>
+    ({
       manifestId: 'm',
-      degraded: [
-        { cueIndex: -1, reason: LEFT_OUT_REASON.not_shared, itemId: 'b' },
-        { cueIndex: -1, reason: LEFT_OUT_REASON.gone, itemId: 'c' },
-        { cueIndex: -1, reason: 'cached copy' },
-      ],
-    } as never;
-    expect(summarizeDegraded(resolved, [], 20, p)).toEqual({
+      playlist: playlist(...items),
+      presentations: { song: deck('song', 'Amazing Grace'), new: deck('new', 'Love your enemies (new)') },
+      media: {},
+      degraded,
+    }) as never;
+  const without = (itemId: string, why: keyof typeof LEFT_OUT_REASON = 'not_shared') => ({
+    cueIndex: -1,
+    reason: LEFT_OUT_REASON[why],
+    itemId,
+  });
+
+  it('says after which item, never a number: the live list counts without what is left out', () => {
+    const items = [pres('w', 'new'), pres('a', 'song'), pres('b', 'priv'), pres('c', 'new')];
+    const live = running([items[0]!, items[1]!, items[3]!], [without('b')]);
+    expect(summarizeDegraded(live, [], 20, playlist(...items)).leftOut).toEqual([
+      'After “Amazing Grace”: not shared with Booth',
+    ]);
+    // First of all, and first under its header.
+    const p = playlist(pres('b', 'priv'), header('h', 'Message'), pres('c', 'x'), pres('a', 'song'));
+    expect(
+      summarizeDegraded(running([p.items[1]!, p.items[3]!], [without('c'), without('b')]), [], 20, p).leftOut,
+    ).toEqual(['At the start: not shared with Booth', 'At the start of “Message”: not shared with Booth']);
+  });
+
+  it('tells the reasons apart, and what the hub said before still counts', () => {
+    const p = playlist(pres('a', 'song'), pres('b', 'priv'), pres('c', 'x'));
+    const live = running(
+      [p.items[0]!],
+      [without('b'), without('c', 'gone'), { cueIndex: -1, reason: 'cached copy' }],
+    );
+    expect(summarizeDegraded(live, [], 20, p)).toEqual({
       service: ['cached copy'],
       cues: [],
       leftOut: [
-        'Item 2, under “Message”: not shared with Booth',
-        'Item 3, under “Message”: no longer in the library',
+        'After “Amazing Grace”: not shared with Booth',
+        'After “Amazing Grace”: no longer in the library',
       ],
       leftOutCount: 2,
     });
-    // Started without the hub: this PC cannot tell why, and the hub had said so before.
-    const known = { x: { why: 'not_shared' as const } };
-    expect(summarizeDegraded(resolved, [], 20, p, known).leftOut?.[1]).toBe(
-      'Item 3, under “Message”: not shared with Booth',
-    );
+    const known = (why: 'not_shared' | 'gone') => ({ x: { why } });
+    expect(summarizeDegraded(live, [], 20, p, known('not_shared')).leftOut).toEqual([
+      'After “Amazing Grace”, 2 items: not shared with Booth',
+    ]);
+    // Started without the hub, which had said before that the deck was deleted.
+    const alone = running([p.items[0]!], [without('c', 'not_here')]);
+    expect(summarizeDegraded(alone, [], 20, p, known('gone')).leftOut).toEqual([
+      'After “Amazing Grace”: no longer in the library',
+    ]);
     // The item was taken out of the playlist meanwhile.
-    expect(summarizeDegraded(resolved, [], 20, playlist()).leftOut?.[0]).toBe(
+    expect(summarizeDegraded(running([], [without('b')]), [], 20, playlist()).leftOut).toEqual([
       'One item: not shared with Booth',
-    );
+    ]);
   });
 
-  it('tells each of many left-out items, in the order of the playlist, and never a title', () => {
-    const p = playlist(
-      header('h', 'Message'),
-      ...Array.from({ length: 30 }, (_, i) => pres(`i${i}`, 'priv')),
-    );
-    const out = (ids: string[]) =>
-      ({
-        manifestId: 'm',
-        degraded: ids.map((itemId) => ({ cueIndex: -1, reason: LEFT_OUT_REASON.not_shared, itemId })),
-      }) as never;
-    const ids = Array.from({ length: 30 }, (_, i) => `i${i}`);
-    const sum = summarizeDegraded(out(ids.reverse()), [], 20, p);
-    expect(sum.leftOut).toHaveLength(30);
-    expect(new Set(sum.leftOut).size).toBe(30);
-    expect(sum.leftOut?.[0]).toBe('Item 1, under “Message”: not shared with Booth');
-    expect(sum.leftOut?.at(-1)).toBe('Item 30, under “Message”: not shared with Booth');
-    expect(leftOutTitle(sum.leftOutCount!)).toContain('30 items');
-    // The same deck in two places is two items; two that left the playlist since share a line, and are counted.
-    const some = summarizeDegraded(out(['i0', 'x', 'y']), [], 20, p);
-    expect(some.leftOut).toEqual([
-      'Item 1, under “Message”: not shared with Booth',
+  it('counts many left-out items by where they are, in the order of the playlist, and never says a title', () => {
+    const many = Array.from({ length: 30 }, (_, i) => pres(`i${i}`, 'priv'));
+    const p = playlist(header('h', 'Message'), ...many, pres('a', 'song'), pres('z', 'priv'));
+    const out = (...ids: string[]) =>
+      running(
+        [p.items[0]!, pres('a', 'song')],
+        ids.map((id) => without(id)),
+      );
+    const sum = summarizeDegraded(out('z', ...many.map((i) => i.id).reverse()), [], 20, p);
+    expect(sum.leftOut).toEqual([
+      'At the start of “Message”, 30 items: not shared with Booth',
+      'After “Amazing Grace”: not shared with Booth',
+    ]);
+    expect(leftOutTitle(sum.leftOutCount!)).toContain('31 items');
+    // Two that left the playlist since share a line, and are counted.
+    expect(summarizeDegraded(out('i0', 'x', 'y'), [], 20, p).leftOut).toEqual([
+      'At the start of “Message”: not shared with Booth',
       '2 items: not shared with Booth',
     ]);
-    expect(some.leftOutCount).toBe(3);
+    // A long title does not fill the banner.
+    const long = playlist(header('h', 'M'.repeat(90)), pres('b', 'priv'));
+    expect(
+      summarizeDegraded(running([long.items[0]!], [without('b')]), [], 20, long).leftOut![0]!.length,
+    ).toBeLessThan(90);
+  });
+});
+
+describe('“Your decks” while it is open', () => {
+  const asked = () => calls.filter((c) => c.path === '/decks/mine').length;
+  const change = (presentations: Presentation[]) =>
+    useLibrary.setState((s) => ({ data: { ...s.data, presentations } }));
+
+  it('is read again once when decks leave Booth, and not when one is edited', async () => {
+    vi.useFakeTimers();
+    signIn(true);
+    open(playlist());
+    change([deck('song'), deck('x'), deck('y')]);
+    const stop = followOwnDecks();
+    change([deck('song', 'Another title'), deck('x'), deck('y')]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(asked()).toBe(0);
+    change([deck('song'), deck('y')]);
+    change([deck('song')]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(asked()).toBe(1);
+    stop();
+    change([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(asked()).toBe(1);
+  });
+});
+
+describe('Duplicate', () => {
+  it('leaves out a folder that is gone, or that takes nothing new from Booth; without accounts it is as before', async () => {
+    const folders = [
+      { id: 'theirs', name: 'Youth' },
+      { id: 'open', name: 'Sunday' },
+    ];
+    const of = async (folderId: string, accounts = true) => {
+      const lib = { ...emptyLibrary(), folders };
+      if (accounts) lib.access = accessMap({ folders: { theirs: { can: 'view' }, open: { can: 'edit' } } });
+      return duplicateOf({ ...deck('d', 'Sermon'), folderId }, lib);
+    };
+    expect(await of('open')).toMatchObject({ title: 'Sermon (copy)', folderId: 'open', rev: 1 });
+    expect(await of('theirs')).not.toHaveProperty('folderId');
+    expect(await of('never')).not.toHaveProperty('folderId');
+    expect(await of('never', false)).toMatchObject({ title: 'Sermon (copy)', folderId: 'never' });
   });
 });
 

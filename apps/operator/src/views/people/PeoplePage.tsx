@@ -9,6 +9,7 @@ import { LoadFailed } from './parts.tsx';
 import './people.css';
 import { PersonDialog } from './PersonDialog.tsx';
 import {
+  addressesOf,
   filesWords,
   found,
   invitationFor,
@@ -24,11 +25,11 @@ const MANY = 8;
 
 /** Who there is and what they may open (design/32 §4.1); admins only. */
 export function PeoplePage() {
-  const { data, error } = useLoadPeople();
   const me = useSession((s) => s.me?.person?.id);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string>();
   const [inviting, setInviting] = useState(false);
+  const { data, error } = useLoadPeople(!!open || inviting);
   const person = data?.people.find((p) => p.id === open);
   return (
     <div className="people-page" data-people-page>
@@ -97,7 +98,7 @@ export function PeopleLists(props: {
   const teamsOf = (ids: readonly string[]) => ids.flatMap((id) => teamName.get(id) ?? []);
   // Whoever is suspended comes last.
   const shown = people
-    .filter((p) => found(q, p.name, p.email, ...opensLabels(p), ...teamsOf(p.teams), p.state))
+    .filter((p) => found(q, p.name, ...addressesOf(p), ...opensLabels(p), ...teamsOf(p.teams), p.state))
     .sort((a, b) => Number(a.state === 'suspended') - Number(b.state === 'suspended'));
   return (
     <>
@@ -156,7 +157,10 @@ export function PeopleLists(props: {
               <span className="people-who">
                 <b>{p.name}</b>
                 {p.id === props.me && ' (you)'}
-                <span className="muted small">{p.email}</span>
+                <span className="muted small">
+                  {p.email}
+                  {p.accounts.length > 1 && ` and ${p.accounts.length - 1} more`}
+                </span>
               </span>
               <span className="people-tags">
                 {p.state === 'suspended' && <span className="tag red">Suspended</span>}

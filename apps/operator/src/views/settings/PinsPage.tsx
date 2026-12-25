@@ -1,7 +1,9 @@
 import { api } from '@ordo/client';
 import { useState } from 'react';
+import { confirmDialog } from '../../components/Confirm.tsx';
 import { Check } from '../../components/fields.tsx';
 import { PageHost } from '../../components/PageHost.tsx';
+import { serviceRuns } from '../../lib/venueLive.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -26,6 +28,17 @@ export function pinChangedAccounts(which: 'operatePin' | 'editPin'): string {
   return which === 'operatePin'
     ? 'Booth PIN changed. Computers and phones that were opened with it are signed out.'
     : 'Edit PIN changed. Whoever signed in with it and every phone opened with a PIN are signed out, and links to decks made with a PIN end.';
+}
+
+/** With accounts the booth PIN opens the booth computer, which asks for the new one within a minute, also in a service. */
+export async function mayChangeNow(which: 'operatePin' | 'editPin'): Promise<boolean> {
+  if (which !== 'operatePin' || !(await serviceRuns())) return true;
+  return confirmDialog(
+    'A service is running',
+    'The booth computer will ask for the new PIN at once, and nobody can run the service there until it is typed. The screens go on as they are.',
+    'Change PIN',
+    true,
+  );
 }
 
 /** The switch as drawn: the hub's value, or the one being saved. */
@@ -91,6 +104,7 @@ export function PinsPage() {
   const submit = async () => {
     setBusy(true);
     try {
+      if (accounts && !(await mayChangeNow(which))) return;
       await api('/auth/pins', { method: 'PUT', json: { [which]: a } });
       toast((accounts ? pinChangedAccounts : pinChangedText)(which), 'ok', 8000);
       setA('');

@@ -101,6 +101,22 @@ export function targetsFor(
   ].filter((x) => !taken.has(keyOf(x.with)) && fits(`${x.name} ${x.with.kind === 'user' ? x.about : ''}`));
 }
 
+/** A whole address: somebody may sign in with one that the list does not show, and is then asked for by it. */
+export function wholeAddress(typed: string): string | undefined {
+  const s = typed.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(s) ? s : undefined;
+}
+
+/** Said when nobody can be added for what was typed. `asked`: the hub's answer about a whole address, once it came. */
+export function nobodyFound(typed: string, asked?: { person?: { name: string }; failed?: string }): string {
+  const s = typed.trim();
+  if (!s) return 'There is nobody else to share with yet. An admin can invite people.';
+  if (asked?.failed) return `Could not look for ${s}: ${asked.failed}`;
+  if (asked?.person) return `${asked.person.name} has it already.`;
+  if (!wholeAddress(s)) return `Nobody here is called “${s}”. An admin can invite them.`;
+  return asked ? `Nobody here signs in with ${s}. An admin can invite them.` : `Looking for ${s}…`;
+}
+
 /** Asked before Booth loses something that playlists use; undefined: nothing to ask. */
 export function boothWarning(n: number | undefined, what: Shared): string | undefined {
   if (!n) return undefined;
@@ -130,9 +146,7 @@ export function knownShares(a: ItemAccess, teams: readonly { id: string; name: s
 }
 
 /** Who can be asked to share it. */
-export function askWhom(a: ItemAccess, what: Shared, pin: boolean): string {
+export function askWhom(a: ItemAccess, what: Shared): string {
   if (a.owner) return `Only ${a.owner.name || 'its owner'} can share this ${what}. Ask them to share it.`;
-  return pin
-    ? `This ${what} belongs to the church. Sign in with your own account to share it.`
-    : `This ${what} belongs to the church. Ask an admin or someone with Booth to share it.`;
+  return `This ${what} belongs to the church. An admin or someone with Booth can share it.`;
 }

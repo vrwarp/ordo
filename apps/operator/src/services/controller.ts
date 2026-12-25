@@ -173,6 +173,8 @@ export class Controller {
       useSession.subscribe((s) => {
         const now = signedInRole() !== null;
         if (now) this.core.setKeep(keepsCopy(s.me));
+        // In Decks the library goes from this computer as soon as the hub says that the sign-in ended (state/copies.ts).
+        else if (thisApp() === 'decks' && s.status === 'ready') this.core.setKeep(false);
         if (now && !signedIn && useLive.getState().hubRefused) this.core.hubResume();
         signedIn = now;
       }),

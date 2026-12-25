@@ -166,6 +166,9 @@ export function modalOpen(): boolean {
   return modals.length > 0;
 }
 
+/** Whether a sign-in covers the page (useWall.ts): nothing may open above it. */
+export const covered = (): boolean => modals.some((m) => m.over);
+
 /** Dialogs open with an Escape handler (for tests). */
 export function openDialogCount(): number {
   return open.length;

@@ -1,9 +1,10 @@
 import { api, ApiFailure } from '@ordo/client';
 import { DEFAULT_THEME, newId, type Presentation } from '@ordo/domain';
 import { ACCOUNT_CODES, type Folder, type ShareReq, type SharesRes } from '@ordo/protocol';
-import { removeLocal, upsertLocal } from '../state/library.ts';
+import { removeLocal, upsertLocal, useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
-import { errorText, toast } from '../state/toasts.ts';
+import { toast, whyNot } from '../state/toasts.ts';
+import { freeName } from '../lib/copyName.ts';
 import { explainSaveError } from '../views/library/PresentationsTab.tsx';
 import { nameForNextUse } from './deckList.ts';
 import { goWhereItLands, homeListsNow, landing } from './homeStore.ts';
@@ -18,7 +19,7 @@ export function refused(e: unknown, what: 'deck' | 'folder'): string {
   if (homeListsNow() && e instanceof ApiFailure && e.status === 404 && e.code !== ACCOUNT_CODES.accountsOff)
     return `This ${what} is not here for you any more. It was deleted, or nobody shares it with you now.`;
   if (e instanceof ApiFailure && e.status === 423) return explainSaveError(e);
-  return errorText(e);
+  return whyNot(e);
 }
 
 export async function newDeck(starter: StarterId, wanted?: string): Promise<void> {
@@ -64,7 +65,11 @@ export async function copyDeck(p: Presentation): Promise<void> {
     archived: false,
     id: newId(),
     rev: 1,
-    title: nameForNextUse(p.title),
+    // A copy of a numbered copy is a copy for that Sunday too, not one more thing in its name.
+    title: freeName(
+      nameForNextUse(p.title.replace(/( \([A-Z][a-z]{2} \d{1,2}\)) \d+$/, '$1')),
+      useLibrary.getState().data.presentations,
+    ),
     sections: rest.sections.map((s) => ({ ...s, slides: s.slides.filter((sl) => !sl.secondOf) })),
   };
   try {

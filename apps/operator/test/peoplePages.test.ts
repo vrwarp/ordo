@@ -75,6 +75,7 @@ const person = (o: Partial<PersonRow> = {}): PersonRow => ({
   id: 'ann',
   name: 'Ann',
   email: 'ann@example.org',
+  accounts: [],
   decks: true,
   booth: 'none',
   admin: false,
@@ -204,6 +205,8 @@ describe('the People page', () => {
     h.split('<button').find((b) => b.includes(`>${label}</button>`));
 
   it('the only admin cannot be demoted, suspended or removed, and it says why', () => {
+    // Seen by someone who was made an admin and is not one any more, for as long as the page is open.
+    session(me({ accounts, person: ben }));
     const h = dialog(RUTH, [RUTH, person()]);
     expect(h).toContain(ONLY_ADMIN);
     expect(button(h, 'Suspend…')).toContain('disabled=""');
@@ -211,6 +214,36 @@ describe('the People page', () => {
     const two = dialog(RUTH, [RUTH, person({ admin: true })]);
     expect(two).not.toContain(ONLY_ADMIN);
     expect(button(two, 'Suspend…')).not.toContain('disabled');
+  });
+
+  it('nobody suspends or removes themselves: they could not let themselves in again', () => {
+    const all = [RUTH, person({ admin: true })];
+    const own = dialog(RUTH, all);
+    expect(button(own, 'Suspend…')).toBeUndefined();
+    expect(button(own, 'Remove…')).toBeUndefined();
+    expect(own).toContain('Another admin can suspend or remove you.');
+    const other = dialog(all[1]!, all);
+    expect(button(other, 'Suspend…')).not.toContain('disabled');
+    expect(button(other, 'Remove…')).not.toContain('disabled');
+    expect(other).not.toContain('Another admin can');
+  });
+
+  it('every Google account is there, each with Remove while there is another', () => {
+    const work = { id: 'w', email: 'ann@example.org', lastUsed: '2027-03-01T10:00:00.000Z' };
+    const home = { id: 'h', email: 'ann.home@example.org' };
+    const h = dialog(person({ accounts: [work, home] }), [RUTH]);
+    for (const a of [work, home]) expect(h).toContain(`aria-label="Remove ${a.email}"`);
+    expect(count(h, 'Others see this address.')).toBe(1);
+    const one = dialog(person({ accounts: [work] }), [RUTH]);
+    expect(one).toContain('ann@example.org');
+    expect(one).not.toContain('aria-label="Remove ann');
+    expect(dialog(person(), [RUTH])).toContain('ann@example.org has not signed in with Google yet.');
+    const list = lists({ people: [person({ accounts: [work, home] })] });
+    expect(list).toContain('ann@example.org and 1 more');
+    const many = Array.from({ length: 9 }, (_, i) =>
+      person({ id: `p${i}`, accounts: i ? [] : [work, home] }),
+    );
+    expect(count(lists({ people: many, q: 'ann.home' }), 'data-person-row')).toBe(1);
   });
 
   it('an admin named in the server’s settings stays one', () => {

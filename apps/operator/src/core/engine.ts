@@ -9,6 +9,7 @@ import {
   portEndpoint,
   api,
   setApiApp,
+  setApiPerson,
   type ClientMessageBody,
 } from '@ordo/client';
 import { joinSaved, loadCopy, saveCopy, slimState } from '@ordo/client/savedLive.ts';
@@ -50,6 +51,7 @@ import { SharedDownloads } from '../lib/downloads.ts';
 import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '../lib/liveCore.ts';
+import { personHeader } from '../lib/personHeader.ts';
 import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
 import { SearchIndex } from '../lib/search.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
@@ -154,6 +156,7 @@ type Post = (m: CoreToMain, transfer?: Transferable[]) => void;
 export class CoreEngine {
   role: 'operate' | 'edit' = 'operate';
   private scope?: string;
+  private decks = false;
   /** Without "Keep me signed in" the library stays in memory only (design/32 §3.3). */
   private keep = true;
   generation = 0;
@@ -247,7 +250,7 @@ export class CoreEngine {
       fetchSettings: () => api<Settings>(ROUTES.settings),
       cacheGet: () => this.store.get<LibraryData>(this.key(LIB_KEY)),
       cacheSet: async (d) => {
-        if (this.keep) await this.store.set(this.key(LIB_KEY), d);
+        if (this.keep || this.runsLive()) await this.store.set(this.key(LIB_KEY), d);
       },
       onChange: () => this.scheduleVm(),
     });
@@ -290,11 +293,18 @@ export class CoreEngine {
     this.role = m.role;
     this.generation = m.generation;
     this.scope = m.scope;
+    this.decks = m.app === 'decks';
     this.keep = m.keep ?? true;
     setApiApp(m.app);
-    this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion, app: m.app });
+    // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
+    // whatever other tabs of this browser do with its cookie (design/32 §6).
+    const person = personHeader(m.app, m.scope);
+    setApiPerson(person);
+    this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion, app: m.app, person });
     // The library copy loads alongside; the UI gets its first library post once it settled.
     void withTimeout(this.lib.loadCached(), 1500).finally(() => {
+      // Kept at an earlier sign-in, and not asked for at this one. Booth waits until it knows that no service runs.
+      if (!this.keep && this.role === 'edit') this.dropLibrary();
       this.libReady = true;
       this.scheduleVm();
     });
@@ -496,7 +506,8 @@ export class CoreEngine {
       this.log('warn', `hub said bye: ${m.reason}`);
       this.post({ t: 'hub', e: 'bye', reason: m.reason });
       // 'access': what this person may see changed; the page asks who it is now and the reconnect brings it.
-      if (m.reason !== 'version' && m.reason !== BYE_ACCESS && !auth)
+      // Decks says it in one line of its own, for as long as it lasts (decks/HubAway.tsx).
+      if (m.reason !== 'version' && m.reason !== BYE_ACCESS && !auth && !this.decks)
         this.toast(`Hub closed the connection: ${m.reason}`, 'warn');
     });
     // The hub is up but refuses this operator's session: never the fallback authority for that; the host
@@ -546,7 +557,11 @@ export class CoreEngine {
         this.hub.kick();
         return;
       case 'keep':
+        if (m.keep === this.keep) return;
         this.keep = m.keep;
+        this.keptForLive = this.runsLive();
+        if (m.keep) this.lib.save();
+        else this.dropLibrary();
         return;
       case 'hub.resume':
         // Signed in again: reconnect now. The grace applies again only if the hub is really gone.
@@ -1199,8 +1214,35 @@ export class CoreEngine {
     this.assertInvariants();
     this.afterChange();
     this.scheduleVm();
-    if (this.role === 'operate') void this.persist();
-    else this.saveShow();
+    if (this.role === 'operate') {
+      void this.persist();
+      this.keepWhileLive();
+    } else this.saveShow();
+  }
+
+  private runsLive(): boolean {
+    return this.role === 'operate' && this.core?.view.mode === 'live';
+  }
+
+  /** Whether the library is on this computer only because a service runs (`keepWhileLive`). */
+  private keptForLive?: boolean;
+  /**
+   * Without "Keep me signed in" the library is not kept on this computer, except while a service runs from it: after a
+   * reload without the hub, the screens and the playlist are known from this copy alone. It goes when the service ends,
+   * and at a start that finds none, once the hub has said so: not knowing never takes it away.
+   */
+  private keepWhileLive(): void {
+    if (this.keep) return;
+    const live = this.runsLive();
+    if (live === this.keptForLive || !(live || this.keptForLive || this.stateKnown)) return;
+    this.keptForLive = live;
+    if (live) this.lib.save();
+    else this.dropLibrary();
+  }
+
+  private dropLibrary(): void {
+    if (this.runsLive()) return;
+    void this.store.set(this.key(LIB_KEY), null).catch(() => undefined);
   }
 
   private showDeck?: ResolvedPlaylist;
@@ -1467,7 +1509,14 @@ export class CoreEngine {
       case 'fallback-on':
         this.log('warn', 'hub lost: operator is now the authority (fallback bus)');
         this.recordBudget('fallback', 'hub lost while live');
-        this.toast('Hub unreachable — running from this PC. Outputs follow the operator.', 'warn', 8000);
+        // Without a copy of the library the screens are not known, so none follows.
+        this.toast(
+          this.lib.settings.outputs.length
+            ? 'Hub unreachable — running from this PC. Outputs follow the operator.'
+            : 'Hub unreachable — running from this PC. The screens stay as they are: this computer has no copy of which there are.',
+          'warn',
+          8000,
+        );
         return;
       case 'fallback-off':
         this.log('info', 'hub back: authority returned to the hub');

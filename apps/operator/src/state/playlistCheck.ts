@@ -68,12 +68,47 @@ export async function askPlaylistCheck(id: string): Promise<void> {
     const decks: Record<string, MissingDeck> = {};
     for (const m of missing) {
       const deck = deckOf.get(m.itemId);
-      if (deck) decks[deck] = { why: m.why, ...(m.yours ? { yours: true } : {}) };
+      if (deck)
+        decks[deck] = {
+          why: m.why,
+          ...(m.yours ? { yours: true } : {}),
+          ...(m.owner ? { owner: m.owner } : {}),
+        };
     }
     if (usePlaylistChecks.getState()[id] === entry) set(id, { key, at: Date.now(), decks });
   } catch {
     if (usePlaylistChecks.getState()[id] === entry) set(id, { ...entry, failed: true });
   }
+}
+
+/** After a failed answer: soon, as the library process is back within seconds of a stop, then less often. */
+const AGAIN_FIRST_MS = 5_000;
+const AGAIN_LAST_MS = 60_000;
+
+/**
+ * Ask again for as long as the answer about a playlist fails, until the returned function is called. A page that has the
+ * hub's connection hears nothing when only the library process was away, and would say "Missing presentation" for good.
+ */
+export function askWhileFailed(id: string): () => void {
+  let wait = AGAIN_FIRST_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let waitsFor: Entry | undefined;
+  const look = () => {
+    const entry = usePlaylistChecks.getState()[id];
+    if (entry === waitsFor) return;
+    clearTimeout(timer);
+    waitsFor = entry;
+    if (entry?.decks && !entry.failed) wait = AGAIN_FIRST_MS;
+    if (!entry?.failed) return;
+    timer = setTimeout(() => void askPlaylistCheck(id), wait);
+    wait = Math.min(wait * 2, AGAIN_LAST_MS);
+  };
+  const off = usePlaylistChecks.subscribe(look);
+  look();
+  return () => {
+    off();
+    clearTimeout(timer);
+  };
 }
 
 /** Whether the hub should be asked now: something is missing, and this was not asked already. */
@@ -116,10 +151,12 @@ export function useMissingDecks(
   );
   const connected = useLive((s) => s.hubConnected);
   const entry = usePlaylistChecks((s) => (playlistId ? s[playlistId] : undefined));
-  // Asked when the page opens, when what is missing changes and when the hub is back; never because an answer came.
+  // Asked when the page opens, when what is missing changes, when the hub is back and after a failure; never because an
+  // answer came.
   useEffect(() => {
-    if (on && playlistId && connected && shouldAsk(key, usePlaylistChecks.getState()[playlistId]))
-      void askPlaylistCheck(playlistId);
+    if (!on || !playlistId || !connected) return;
+    if (shouldAsk(key, usePlaylistChecks.getState()[playlistId])) void askPlaylistCheck(playlistId);
+    if (key) return askWhileFailed(playlistId);
   }, [on, playlistId, key, connected]);
   const refused = usePlaylistOutbox((s) => (playlistId ? s.entries[playlistId]?.refused : undefined));
   const own = useOwnDecks((s) => s.list);

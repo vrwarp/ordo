@@ -23,6 +23,7 @@ import {
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { KeepFocus } from './FollowFocus.tsx';
+import { FontsLink, useKeepsFonts } from './FontsLink.tsx';
 
 /** What adding a match changes, said before the click: it is never only this import. */
 export const MATCH_SCOPE_LINE = 'Applies to every presentation that uses these fonts, on every screen.';
@@ -47,7 +48,7 @@ export function MissingFonts(props: {
       <ul className="font-rows">
         {props.families.map((f) => (
           <li key={f} tabIndex={-1}>
-            {props.row ? props.row(f) : <>Upload {f} for exact line breaks.</>}
+            {props.row ? props.row(f) : uploadText(f)}
           </li>
         ))}
       </ul>
@@ -59,9 +60,7 @@ export function MissingFonts(props: {
       {props.note}
       <div className="row wrap" style={{ gap: 6 }}>
         {props.action}
-        <a className="btn small" href="#/library/fonts" style={{ alignSelf: 'flex-start' }}>
-          Upload fonts
-        </a>
+        <FontsLink many={props.families.length > 1}>Upload fonts</FontsLink>
       </div>
     </KeepFocus>
   );
@@ -89,12 +88,14 @@ export function MissingFontRows(props: MissingFontRowsProps) {
   const live = useLive((s) => s.state.mode === 'live');
   const { entries, batch } = useFontMatches();
   const may = useMayMatch();
+  const adds = useKeepsFonts();
   useMatchJobs(may);
   return (
     <MissingFontRowsView
       {...props}
       fonts={fonts}
       may={may}
+      adds={adds}
       live={live}
       entries={entries}
       batch={batch}
@@ -108,6 +109,8 @@ export function MissingFontRowsView(
   props: MissingFontRowsProps & {
     fonts: readonly Font[];
     may: boolean;
+    /** False: a person without Booth, who is told what is used and not to upload. */
+    adds?: boolean;
     live: boolean;
     entries: MatchEntries;
     batch: readonly string[];
@@ -116,7 +119,7 @@ export function MissingFontRowsView(
   },
 ) {
   const liveNote = useId();
-  const { fonts, may, live } = props;
+  const { fonts, may, live, adds = true } = props;
   const rows = props.families.map((family) => {
     const stand = fontStand(family, { fonts, may, live, entry: props.entries[fontKey(family)] });
     // Google Fonts has the family itself: the real font is offered, never a match beside it.
@@ -142,6 +145,7 @@ export function MissingFontRowsView(
               family={family}
               stand={stand}
               may={may}
+              adds={adds}
               plain={props.plain?.(family)}
               blocked={blocked}
               onUse={() => props.onUse([family])}
@@ -171,6 +175,8 @@ export function FontMatchRowView(props: {
   stand: FontStand;
   /** This session may add and remove matches. */
   may: boolean;
+  /** False: this person cannot upload a font either. */
+  adds?: boolean;
   /** What the line says when there is no match to speak of; default: the upload. */
   plain?: ReactNode;
   /** The id of the line that says why the buttons do nothing now (a service is running). */
@@ -178,10 +184,12 @@ export function FontMatchRowView(props: {
   onUse(): void;
   onUndo(): void;
 }) {
-  const { family, stand } = props;
+  const { family, stand, adds = true } = props;
   return (
     <>
-      <span role="status">{standText(family, stand) ?? props.plain ?? uploadText(family)}</span>
+      <span role="status">
+        {standText(family, stand, adds) ?? props.plain ?? uploadText(family, [], adds)}
+      </span>
       {(stand.k === 'offer' || stand.k === 'adding' || (stand.k === 'matched' && props.may)) && (
         <>
           {' '}
@@ -196,7 +204,8 @@ export function FontMatchRowView(props: {
 /** What the font itself still gives: its line breaks, or only its letters beside a match with its widths. */
 const uploadFor = (family: string, names: readonly string[] = []) =>
   `Upload ${family} for ${sameLineBreaks(family, names) ? 'the exact letters' : 'exact line breaks'}`;
-const uploadText = (family: string, names?: readonly string[]) => `${uploadFor(family, names)}.`;
+export const uploadText = (family: string, names?: readonly string[], adds = true) =>
+  adds ? `${uploadFor(family, names)}.` : `${family} is not on the hub. A close font is used.`;
 
 /** What a match on its way says in its row (the font itself, when that is what comes with ordo). */
 export function addingText(stand: Extract<FontStand, { k: 'adding' }>): string {
@@ -205,20 +214,21 @@ export function addingText(stand: Extract<FontStand, { k: 'adding' }>): string {
     : `${stand.cancelling ? 'Cancelling' : 'Adding'} ${stand.names[0]}…`;
 }
 
-function standText(family: string, stand: FontStand): string | undefined {
+function standText(family: string, stand: FontStand, adds: boolean): string | undefined {
+  const upload = adds ? ` ${uploadText(family, stand.k === 'matched' ? stand.names : [])}` : '';
   switch (stand.k) {
     case 'real':
       return `${family} is on the hub now.`;
     case 'matched':
       if (isOwnCopy(family)) return `${family} is drawn with the copy that comes with ordo.`;
-      return `${family} is drawn with ${stand.names[0]} now. ${uploadText(family, stand.names)}`;
+      return `${family} is drawn with ${stand.names[0]} now.${upload}`;
     case 'offer':
       if (isOwnCopy(family)) return `${family} comes with ordo.`;
       return `${uploadFor(family, stand.names)}, or use a close match ${stand.included ? 'that comes with ordo' : 'from Google Fonts'}.`;
     case 'adding':
       return isOwnCopy(family) ? addingText(stand) : `${family}: ${addingText(stand)}`;
     case 'closest':
-      return `${family} is drawn with ${stand.name}, the closest free font. ${uploadText(family)}`;
+      return `${family} is drawn with ${stand.name}, the closest free font.${upload}`;
     case 'none':
       return undefined;
   }

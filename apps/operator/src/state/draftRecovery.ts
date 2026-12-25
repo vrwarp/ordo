@@ -3,12 +3,14 @@ import type { Playlist, Presentation, Theme } from '@ordo/domain';
 import { choiceDialog } from '../components/Confirm.tsx';
 import { accessTo, hasOwners, mayEdit } from '../lib/access.ts';
 import { same } from '../lib/jsonEqual.ts';
-import { type JournalEntry, journalClearAll, journalReadAll, journalRemove } from './draftJournal.ts';
+import { type JournalEntry, journalDrop, journalReadAll, ownKey, type StoredDraft } from './draftJournal.ts';
 import { useLibrary } from './library.ts';
 import { restorePlaylistDraftFromJournal } from './playlistOutbox.ts';
+import { thisApp } from './session.ts';
 import { restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
 import { restoreThemeDraftFromJournal } from './themeDrafts.ts';
 import { errorText, toast } from './toasts.ts';
+import { useUnsaved } from './unsaved.ts';
 
 export { mayPromptRecovery, type RecoveryGate } from './recoveryGate.ts';
 
@@ -93,16 +95,16 @@ export async function checkStartupDraftRecovery(
   if (checkedThisLoad) return;
   checkedThisLoad = true;
 
-  const stored = await journalReadAll();
+  // What is unsaved on this page itself is not from an earlier session: someone may have typed before this was asked.
+  const stored = (await journalReadAll())
+    .filter((d) => !useUnsaved.getState().items[ownKey(d) ?? ''])
+    .sort((a, b) => a.entry.updatedAt - b.entry.updatedAt);
   if (stored.length === 0) return;
 
   const lib = useLibrary.getState().data;
-  const recoverable: { key: string; entry: JournalEntry }[] = [];
+  const recoverable: StoredDraft[] = [];
   /** Drafts of decks this person may not change any more (design/32 §4.2): they come back as a copy. */
   const asCopies = new Set<string>();
-  /** Left as they are, for a start on which the hub answers. */
-  let left = 0;
-
   for (const item of stored) {
     const { key, entry } = item;
     switch (entry.kind) {
@@ -113,9 +115,10 @@ export async function checkStartupDraftRecovery(
           if (found === 'gone') {
             asCopies.add(key);
             recoverable.push(item);
-          } else left++;
+          }
+          // Not known, or there after all: left as it is, for another start.
         } else if (!remote || same(presContent(entry.draft), presContent(remote))) {
-          journalRemove(key);
+          journalDrop(item);
         } else {
           if (!mayEdit(accessTo(lib, 'presentations', entry.id))) asCopies.add(key);
           recoverable.push(item);
@@ -125,7 +128,7 @@ export async function checkStartupDraftRecovery(
       case 'theme': {
         const remote = lib.themes.find((t) => t.id === entry.id);
         if (!remote || same(themeContent(entry.draft), themeContent(remote))) {
-          journalRemove(key);
+          journalDrop(item);
         } else {
           recoverable.push(item);
         }
@@ -133,7 +136,7 @@ export async function checkStartupDraftRecovery(
       }
       case 'settings': {
         if (role !== 'operate' || same(entry.draft, lib.settings[entry.key])) {
-          journalRemove(key);
+          journalDrop(item);
         } else {
           recoverable.push(item);
         }
@@ -142,7 +145,7 @@ export async function checkStartupDraftRecovery(
       case 'playlist': {
         const remote = lib.playlists.find((p) => p.id === entry.id);
         if (!remote || same(playlistContent(entry.draft), playlistContent(remote))) {
-          journalRemove(key);
+          journalDrop(item);
         } else {
           recoverable.push(item);
         }
@@ -171,22 +174,24 @@ export async function checkStartupDraftRecovery(
   });
 
   if (choice === 'discard') {
-    if (left) for (const r of recoverable) journalRemove(r.key);
-    else await journalClearAll();
+    for (const r of recoverable) journalDrop(r);
     toast('Discarded unsaved drafts.', 'ok');
     return;
   }
 
   const hasPres = recoverable.some((r) => r.entry.kind === 'presentation');
   const editorMod = hasPres ? await import('../views/editor/editorStore.ts') : undefined;
+  // In Decks what comes back is saved at once, from whatever page this is (decks/unsavedDecks.ts).
+  if (hasPres && thisApp() === 'decks') (await import('../views/editor/useDeckEditing.ts')).savesItself();
 
   let restored = 0;
-  for (const { key, entry } of recoverable) {
+  for (const item of recoverable) {
+    const { key, entry } = item;
     if (entry.kind === 'presentation' && asCopies.has(key)) {
       const { keptWords, saveAsCopy } = await import('../views/editor/deckCopy.ts');
       try {
         const kept = await saveAsCopy(entry.draft);
-        journalRemove(key);
+        journalDrop(item);
         toast(keptWords(kept.saved.title, kept.left), kept.left ? 'warn' : 'ok', 10_000);
       } catch (e) {
         // The draft stays in the journal: the next start offers it again.
@@ -194,16 +199,24 @@ export async function checkStartupDraftRecovery(
       }
       continue;
     }
-    restored++;
     switch (entry.kind) {
       case 'presentation':
-        editorMod?.restorePresentationDraftFromJournal(
-          entry.id,
-          entry.base,
-          entry.draft,
-          entry.slideId,
-          entry.ui,
-        );
+        if (
+          !editorMod?.restorePresentationDraftFromJournal(
+            entry.id,
+            entry.base,
+            entry.draft,
+            entry.slideId,
+            entry.ui,
+          )
+        ) {
+          toast(
+            `“${entry.draft.title}” was changed on this page too, so the older draft is not put into it. It is kept, and offered again at the next start.`,
+            'warn',
+            12_000,
+          );
+          continue;
+        }
         break;
       case 'theme':
         restoreThemeDraftFromJournal(entry.id, entry.base, entry.draft, entry.editing);
@@ -215,6 +228,9 @@ export async function checkStartupDraftRecovery(
         restorePlaylistDraftFromJournal(entry.id, entry.baseRev, entry.draft);
         break;
     }
+    restored++;
+    // It is this page's own draft now.
+    journalDrop(item);
   }
 
   if (restored)

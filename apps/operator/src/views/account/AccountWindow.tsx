@@ -8,7 +8,7 @@ import { formatDay, formatDayTime, t } from '../../i18n/index.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
 import { capOf, refreshSession, thisApp, useSession } from '../../state/session.ts';
 import { guardedLogout } from '../../state/signOut.ts';
-import { errorText, toast } from '../../state/toasts.ts';
+import { toast, whyNot } from '../../state/toasts.ts';
 import { APP_NAME, appUrl, opens, otherApp } from '../auth/links.ts';
 import '../auth/signin.css';
 import './account.css';
@@ -103,7 +103,7 @@ function OwnName({ person }: { person: MePerson }) {
       await refreshSession();
       setEdit(undefined);
     } catch (e) {
-      toast(errorText(e), 'error');
+      toast(whyNot(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -181,7 +181,7 @@ function Devices() {
     try {
       setRows(await api<SessionRow[]>(ACCOUNT_ROUTES.sessions));
     } catch (e) {
-      setErr(errorText(e));
+      setErr(whyNot(e));
     }
   }, []);
   useEffect(() => void read(), [read]);
@@ -191,7 +191,7 @@ function Devices() {
       await api(`${ACCOUNT_ROUTES.sessions}${path}`, { method: 'DELETE' });
       toast(said, 'ok');
     } catch (e) {
-      toast(errorText(e), 'error');
+      toast(whyNot(e), 'error');
     }
     await read();
     setBusy(false);

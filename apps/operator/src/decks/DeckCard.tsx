@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../components/Icons.tsx';
 import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { useVisible } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
+import { useIsPresentationDirty } from '../state/unsaved.ts';
 import { copyDeck, deleteDeck, patchDeck } from './actions.ts';
 import { ago, coverSlide, deckActs, type DeckAct, type Mark, marksOf, slideCount } from './deckList.ts';
 import { ask, shareDeck } from './dialogs.ts';
@@ -34,10 +35,17 @@ export const DeckCard = memo(function DeckCard(props: {
   const bg = slide?.backgroundMediaId ?? p.backgroundMediaId;
   const url = useThumb(
     slide && dressedSlide(p, slide),
-    { isSong: false, presentationId: p.id, media, bg: bg ? stillHash(media(bg)) : undefined, width: 480 },
+    {
+      isSong: p.kind === 'song',
+      presentationId: p.id,
+      media,
+      bg: bg ? stillHash(media(bg)) : undefined,
+      width: 480,
+    },
     visible,
   );
   const n = slideCount(p);
+  const unsaved = useIsPresentationDirty(p.id);
   return (
     <div className="deck-card" ref={ref} data-deck={p.id}>
       <a
@@ -55,6 +63,11 @@ export const DeckCard = memo(function DeckCard(props: {
           <div className="deck-meta">
             {n} slide{n === 1 ? '' : 's'} · {ago(p.updatedAt)}
             {locked && <span className="tag amber">in the live service</span>}
+            {unsaved && (
+              <span className="tag amber" title="Your last changes are only on this computer" data-not-saved>
+                Not saved yet
+              </span>
+            )}
           </div>
           {access && <DeckAbout access={access} where={props.where} folder={props.folder} />}
         </div>
@@ -91,16 +104,21 @@ export const MARKS: Record<Mark, { icon: IconName; label: string; title: string 
 /** Whose it is when it is not mine, what I may only do with it, who has it, and where it is. */
 export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: string }) {
   const { access: a, where, folder } = props;
-  const whose = a.mine ? undefined : a.owner ? a.owner.name || 'Someone' : 'The church';
+  const whose = a.owner?.name || 'Someone';
   return (
     <>
       <div className="deck-meta deck-about">
-        {whose && (
-          <span className="ellipsis" title={`Owner: ${whose}`}>
-            {whose}
-          </span>
-        )}
-        {a.can === 'view' && <span className="deck-mark">can view</span>}
+        {!a.mine &&
+          (a.owner ? (
+            <span className="ellipsis" title={`${whose} is the owner`} data-from>
+              From {whose}
+            </span>
+          ) : (
+            <span className="ellipsis" title="The church is the owner" data-from>
+              The church
+            </span>
+          ))}
+        {a.can === 'view' && <span className="deck-mark">You can view</span>}
         {marksOf(a).map((m) => (
           <span key={m} className="deck-mark" title={MARKS[m].title} data-mark={m}>
             <Icon name={MARKS[m].icon} size={14} />

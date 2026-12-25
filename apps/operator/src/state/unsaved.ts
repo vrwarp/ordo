@@ -25,6 +25,11 @@ export type UnsavedItem = {
   debouncePending?: boolean;
   error?: string;
   save: () => Promise<boolean>;
+  /**
+   * For signing out, and for a deck Decks left unsaved: `save`, but a deck this person may not change any more is kept as
+   * one of their own, since it is in no list to be opened from. Absent: `save`.
+   */
+  keep?: () => Promise<boolean>;
   discard: () => void | Promise<void>;
 };
 

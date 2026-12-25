@@ -5,7 +5,7 @@
 import type { AuthMeRes, MePerson, SessionRow } from '@ordo/protocol';
 import { createElement, type FunctionComponent, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SignInProps } from '../src/views/auth/SignIn.tsx';
 
@@ -25,12 +25,14 @@ const { en } = await import('../src/i18n/en.ts');
 const { enCompact } = await import('../src/i18n/enCompact.ts');
 const { startApp, useSession } = await import('../src/state/session.ts');
 const { useArrival } = await import('../src/views/auth/arrival.ts');
-const { endedWords, SignIn } = await import('../src/views/auth/SignIn.tsx');
-const { LoginView } = await import('../src/views/auth/LoginView.tsx');
-const { Arrivals, failedWords, Gives } = await import('../src/views/auth/Arrivals.tsx');
+const { endedWords, KeepTick, SignIn, watchAccess } = await import('../src/views/auth/SignIn.tsx');
+const { LoginView, sayEditPin } = await import('../src/views/auth/LoginView.tsx');
+const { Arrivals, failedWords, Gives, JoinCard } = await import('../src/views/auth/Arrivals.tsx');
 const { AccountWindow, DeviceList, MayOpen } = await import('../src/views/account/AccountWindow.tsx');
 const { AccountButton, firstName, NavAccountButton } = await import('../src/views/account/AccountButton.tsx');
 const { ACCOUNT, ARRIVAL, SIGN_IN } = await import('../src/views/auth/chunks.ts');
+const { useToasts } = await import('../src/state/toasts.ts');
+const { PageError } = await import('../src/components/ErrorBoundary.tsx');
 const { signedOutMessage, sessionEndedMessage } = await import('../src/lib/hubStatus.ts');
 
 beforeAll(async () => {
@@ -87,7 +89,7 @@ describe('the sign-in page', () => {
     expect(h).toContain('Sign in to Booth');
     expect(h).toContain('href="/api/v1/auth/google/start?app=booth"');
     expect(h).toContain('Keep me signed in on this computer');
-    expect(h).toContain('Only on a computer of your own');
+    expect(h).toContain('You stay signed in here for 12 hours. Sign out when you leave a shared computer.');
     expect(h).not.toContain('checked=""');
     expect(h).toContain('Use a PIN');
   });
@@ -131,7 +133,14 @@ describe('the sign-in page', () => {
     expect(signIn({ over: true })).toContain('class="keypad"');
   });
 
-  it('says why it asks again, and has the tick as it was', () => {
+  it('from the booth computer’s keypad it leads to the account, not to another keypad', () => {
+    const h = signIn({ over: true, onBack: () => {} });
+    expect(h).toContain('data-second-window');
+    expect(h).not.toContain('class="keypad"');
+    expect(h).toContain('>Back<');
+  });
+
+  it('says why it asks again, with the tick off: whoever sits here now may be somebody else', () => {
     const now = Date.parse('2027-03-01T11:00:00.000Z');
     expect(endedWords(maria, now)).toContain('90 days');
     expect(endedWords({ ...maria, keep: false }, now)).not.toContain('90 days');
@@ -139,7 +148,9 @@ describe('the sign-in page', () => {
     session(hub(), { ended: maria });
     expect(signIn()).toContain('Sign in again');
     expect(signIn()).toContain('Maria Lopez');
-    expect(signIn()).toContain('checked=""');
+    expect(signIn()).not.toContain('checked=""');
+    const tick = (on: boolean) => html(createElement(KeepTick, { on, set: () => {}, phone: false }));
+    expect(tick(true)).toContain('Only on a computer of your own');
   });
 
   it('a person without this app: told so, with their address, the other app and Sign out', () => {
@@ -152,6 +163,72 @@ describe('the sign-in page', () => {
     expect(h).not.toContain('google/start');
     session(hub({ person: { ...maria, decks: false } }));
     expect(signIn()).not.toContain('decks.example.org');
+    expect(signIn()).toContain('data-ask-access');
+  });
+
+  it('a page that could not be loaded points to no menu: the sign-in has none', () => {
+    const at = (route: string) => html(createElement(PageError, { route, retry: () => {} }));
+    expect(at('signin')).toContain('Check the connection, then press Try again.');
+    expect(at('signin')).not.toContain('menu');
+    expect(at('library')).toContain('use the menu above');
+  });
+});
+
+describe('what the hub is asked while a page waits', () => {
+  let answer: () => unknown;
+  const asked: string[] = [];
+  beforeEach(() => {
+    asked.length = 0;
+    useToasts.setState({ list: [] });
+    vi.stubGlobal('document', { hidden: false });
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url.replace('/api/v1', ''));
+      return Response.json(answer());
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.stubGlobal('document', undefined);
+  });
+
+  it('access that an admin gives opens the page by itself; a hidden page asks nothing', async () => {
+    vi.useFakeTimers();
+    session(hub({ person: maria }));
+    let person: MePerson = maria;
+    answer = () => hub({ role: person.booth === 'run' ? 'operate' : null, person });
+    const off = watchAccess();
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(useSession.getState().me?.role).toBeNull();
+    person = { ...maria, booth: 'run' };
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(useSession.getState().me?.role).toBe('operate');
+    const before = asked.length;
+    vi.stubGlobal('document', { hidden: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.stubGlobal('document', { hidden: false });
+    off();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked.length).toBe(before);
+  });
+
+  it('the edit PIN on the booth computer says what is missing, only there and only during a service', async () => {
+    const boothComputer = { id: 'b', name: 'Booth PC', pin: true, lockAfterMin: 0 };
+    let mode = 'live';
+    answer = () => ({ mode });
+    const said = async (me: AuthMeRes) => {
+      useToasts.setState({ list: [] });
+      session(me);
+      await sayEditPin();
+      return useToasts.getState().list.map((x) => x.text);
+    };
+    expect(await said(hub({ role: 'edit', boothComputer }))).toEqual([
+      'This is the edit PIN: you can prepare, but not run the service. To run it, lock Booth and enter the booth PIN.',
+    ]);
+    expect(await said(hub({ role: 'operate', boothComputer }))).toEqual([]);
+    expect(await said(hub({ role: 'edit' }))).toEqual([]);
+    expect(await said(hub({ role: 'edit', boothComputer, person: maria }))).toEqual([]);
+    mode = 'idle';
+    expect(await said(hub({ role: 'edit', boothComputer }))).toEqual([]);
   });
 });
 
@@ -188,6 +265,29 @@ describe('LoginView', () => {
   });
 });
 
+describe('the words over a booth computer’s page', () => {
+  const boothComputer = { id: 'b', name: 'Booth PC', pin: true, lockAfterMin: 0 };
+
+  it('locked, only after a lock, and only Booth', () => {
+    expect(signedOutMessage(hub({ boothComputer }), false, true)).toMatch(
+      /^Booth is locked on this computer\./,
+    );
+    const changed = signedOutMessage(hub({ boothComputer }), false);
+    expect(changed).toContain('Your sign-in on this computer has ended.');
+    expect(changed).toContain('The booth PIN may have been changed');
+    expect(signedOutMessage(hub({ boothComputer: { ...boothComputer, pin: false } }), false)).not.toContain(
+      'PIN',
+    );
+    const lost = signedOutMessage(hub({ boothComputer, person: maria }), false);
+    expect(lost).toContain('Booth is no longer part of your access. Enter the booth PIN, or ask an admin.');
+    for (const w of [changed, lost]) expect(w).not.toContain('locked');
+  });
+
+  it('while this computer runs the outputs it says so, whatever ended the session', () => {
+    expect(signedOutMessage(hub({ boothComputer }), true, true)).toBe(sessionEndedMessage(true));
+  });
+});
+
 describe('the pages an address opens', () => {
   const arrivals = (now: object, over = false) => {
     put(useArrival, { now } as ReturnType<typeof useArrival.getState>);
@@ -206,6 +306,37 @@ describe('the pages an address opens', () => {
     expect(h).toContain('sam@example.org');
     expect(h).toContain('Copy');
     expect(h).toContain('Use a different Google account');
+    expect(h).toContain('I was invited now: try again');
+    const links = [...h.matchAll(/href="([^"]*google\/start[^"]*)"/g)].map((m) => m[1]);
+    expect(links).toHaveLength(2);
+    expect(links[0]).toBe(links[1]);
+    expect(arrivals({ kind: 'error', code: 'suspended' })).toContain('>Try again<');
+    expect(arrivals({ kind: 'error', code: 'cancelled' })).not.toContain('data-google-again');
+  });
+
+  it('an invitation that is over: who has joined goes on with Google, who has just tried it asks for a new one', () => {
+    expect(enAccounts['acc.joinEnded']).toContain('If you have joined already, just continue with Google.');
+    expect(failedWords('invitation_ended')).toContain('Ask for a new one.');
+    expect(failedWords('invitation_ended')).not.toContain('continue with Google');
+  });
+
+  it('a second Google account: whose it will be, and no list of what a new person gets', () => {
+    const info = {
+      decks: true,
+      booth: 'none' as const,
+      by: 'Ruth',
+      email: 'tom.home@example.org',
+      name: 'Tom O.',
+      expiresAt: '2026-12-27T10:00:00.000Z',
+    };
+    const second = html(createElement(JoinCard, { info: { ...info, person: 'Tom Okafor' } }));
+    expect(second).toContain('Add this Google account to Tom Okafor?');
+    expect(second).toContain('You will come to the same decks.');
+    expect(second).toContain('tom.home@example.org');
+    expect(second).not.toContain('You will be able to open');
+    const first = html(createElement(JoinCard, { info }));
+    expect(first).toContain('Join as Tom O.?');
+    expect(first).toContain('You will be able to open');
   });
 
   it('every code says something, and shows no code', () => {
@@ -236,6 +367,9 @@ describe('the pages an address opens', () => {
   it('someone signed in goes on to the app, or back to the page under it', () => {
     session(hub({ role: 'edit', person: { ...maria, booth: 'prepare' } }));
     expect(arrivals({ kind: 'error', code: 'cancelled' })).toContain('Go to Booth');
+    // Not "Sign in to Booth": they are.
+    expect(arrivals({ kind: 'error', code: 'cancelled' })).toContain('You are signed in as Maria Lopez');
+    expect(arrivals({ kind: 'error', code: 'cancelled' })).not.toContain('Sign in to Booth');
     expect(arrivals({ kind: 'error', code: 'cancelled' }, true)).toContain('Not now');
   });
 

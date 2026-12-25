@@ -17,6 +17,7 @@ import {
   type FolderAct,
   type FolderRow,
   folderActs,
+  folderShares,
   type HomeLists,
   isInside,
   marksOf,
@@ -119,7 +120,9 @@ export function Shelves(props: {
       <div className="decks-home decks-shelves">
         {pin && (
           <p className="muted decks-pin" data-pin-line>
-            You signed in with a PIN. Sign in with your account to see your own decks.{' '}
+            You signed in with a PIN.
+            {!phone && ' Decks you make here belong to the church: everyone can open and change them.'} Sign
+            in with your account to see your own decks.{' '}
             <button type="button" className="share-link" onClick={() => void guardedLogout()}>
               Sign in with your account
             </button>
@@ -226,8 +229,8 @@ function landingWords(l: HomeLists, shelf: Shelf, row: FolderRow | undefined): s
   if (row) {
     if (!mayEdit(row.access))
       return `You can only view the folder “${row.folder.name}”. New decks go to ${first.name}.`;
-    const alone = marksOf(row.access).includes('private');
-    return `New decks go into “${row.folder.name}”${alone ? '' : '. Whoever has the folder has them too'}.`;
+    const shares = folderShares(row.access);
+    return `New decks go into “${row.folder.name}”${shares ? `. ${shares}` : ''}.`;
   }
   return shelf.place === first.place ? undefined : `New decks go to ${first.name}. Share them from there.`;
 }

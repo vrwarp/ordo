@@ -35,6 +35,7 @@ export function NewDeckStrip({ folderId, note }: { folderId?: string; note?: Rea
               type="button"
               className="starter"
               title={s.what}
+              aria-label={s.name}
               onClick={() => void newDeck(s.id, folderId)}
             >
               {s.id === 'blank' ? (
@@ -44,7 +45,8 @@ export function NewDeckStrip({ folderId, note }: { folderId?: string; note?: Rea
               ) : (
                 <StarterPic slide={s.slide} />
               )}
-              <span>{s.name}</span>
+              {/* A soft hyphen: on a phone the longest name breaks there. */}
+              <span>{s.name.replace('Announcem', 'Announce\u00adm')}</span>
             </button>
           ))}
         </div>

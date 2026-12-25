@@ -2,6 +2,7 @@ import { api } from '@ordo/client';
 import type { LiveState } from '@ordo/domain';
 import { type LiveRes, type LiveSummaryRes, ROUTES } from '@ordo/protocol';
 import { create } from 'zustand';
+import { useLive } from '../state/live.ts';
 import { refreshSession } from '../state/session.ts';
 import { currentLayout } from './layout.ts';
 
@@ -124,6 +125,15 @@ export async function fetchVenueLive(
     if (role !== 'operate' || (e as { status?: number }).status !== 404) throw e;
     const r = await get<LiveRes>(ROUTES.live);
     return { seq: r.seq, live: summarize(r.state) };
+  }
+}
+
+/** Whether a service runs now, on whatever computer; what this page knows of it when the hub does not say. */
+export async function serviceRuns(): Promise<boolean> {
+  try {
+    return (await api<LiveSummaryRes>(ROUTES.liveSummary)).mode === 'live';
+  } catch {
+    return useLive.getState().state.mode === 'live' || !!useVenueLive.getState().live;
   }
 }
 

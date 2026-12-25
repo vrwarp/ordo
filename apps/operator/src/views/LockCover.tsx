@@ -1,9 +1,8 @@
-import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { installDialogEscape, registerModal } from '../components/dialogEscape.ts';
+import { useEffect, useRef, useState } from 'react';
+import { useWall, WALL } from '../components/useWall.ts';
 import { signedOutMessage } from '../lib/hubStatus.ts';
 import { hubAnswers } from '../pages.ts';
-import { openWithoutHub, useLock } from '../services/lock.ts';
-import { useLive } from '../state/live.ts';
+import { isBooth, lockedHere, openWithoutHub, useLock } from '../services/lock.ts';
 import { useSession } from '../state/session.ts';
 import { useMustStay } from './auth/ArrivalHost.tsx';
 import { LoginView } from './auth/LoginView.tsx';
@@ -42,7 +41,7 @@ function useHubAway(on: boolean): boolean {
  * (design/32 §3.4): a service must be able to start on a Sunday whatever has failed.
  */
 export function SignInAgain({ autoFocus, over = false }: { autoFocus: boolean; over?: boolean }) {
-  const booth = useSession((s) => !!s.me?.boothComputer);
+  const booth = useSession(isBooth);
   const locking = useLock((s) => s.locking);
   const away = useHubAway(booth || locking);
   if (away) return <OpenWithoutHub />;
@@ -75,15 +74,6 @@ export function OpenWithoutHub() {
   );
 }
 
-/** The text field that has the focus. A button that had it does not get it back: Space would press it again. */
-function typedIn(): HTMLElement | undefined {
-  if (typeof document === 'undefined') return undefined;
-  const a = document.activeElement;
-  return a instanceof HTMLElement && a.matches('input, textarea, select, [contenteditable="true"]')
-    ? a
-    : undefined;
-}
-
 /**
  * Over the page whose session ended: the sign-in, with the page as it was behind it. On a booth computer that is how it
  * looks when locked, so there nothing behind can be reached with the keys either. While this PC runs the outputs it is a
@@ -91,73 +81,23 @@ function typedIn(): HTMLElement | undefined {
  */
 export function LockCover({ fallback }: { fallback: boolean }) {
   const me = useSession((s) => s.me);
-  const booth = !!me?.boothComputer;
+  const booth = useSession(isBooth);
   const stay = useMustStay(fallback);
   const locking = useLock((s) => s.locking);
+  // Read once: what ended the session of this page, whatever other tabs do after it.
+  const [locked] = useState(lockedHere);
   const wall = (booth || locking) && !fallback;
   const box = useRef<HTMLDivElement>(null);
-  // The field someone was typing in; read before the PIN takes the focus.
-  const [typing] = useState(typedIn);
-  /** The control in the cover that had the focus last: the PIN, mostly. */
-  const last = useRef<HTMLElement>(undefined);
-  useEffect(() => {
-    const el = box.current;
-    if (!wall || !el) return;
-    const behind = new Set<Element>();
-    const cover = () => {
-      for (const c of el.parentElement?.children ?? [])
-        if (c !== el && !c.hasAttribute('inert')) {
-          c.setAttribute('inert', '');
-          behind.add(c);
-        }
-    };
-    cover();
-    // A question that is asked while the computer is locked (a save the hub refused) waits behind the lock as well.
-    const watch = new MutationObserver(cover);
-    if (el.parentElement) watch.observe(el.parentElement, { childList: true });
-    // As a dialog over whatever dialog was open: that one would otherwise take the focus back from the PIN.
-    const off = registerModal(el, document, true);
-    // Escape would close that dialog behind the lock, with what was typed in it.
-    const offEscape = installDialogEscape(() => undefined, window, true);
-    return () => {
-      watch.disconnect();
-      // First: nothing inert can take the focus back.
-      for (const c of behind) c.removeAttribute('inert');
-      offEscape();
-      off();
-      // Not when the cover goes because this computer runs the service alone now: Space is a key of the service then.
-      if (typing?.isConnected && useLive.getState().authority !== 'fallback')
-        typing.focus({ preventScroll: true });
-    };
-  }, [wall, typing]);
+  useWall(box, wall);
   return (
     <div
       ref={box}
       className={fallback ? 'signin-overlay nonmodal' : 'signin-overlay'}
       data-session-expired
       data-session-expired-mode={fallback ? 'fallback' : 'hub'}
-      {...(wall
-        ? {
-            'data-locked': '',
-            'data-keys': 'off',
-            tabIndex: -1,
-            // No key typed here is the page's behind it, which listens on the window. Tab is the cover's own trap.
-            onKeyDown: (e: KeyboardEvent) => {
-              if (e.key !== 'Tab') e.stopPropagation();
-            },
-            // Focus that was taken from the cover comes back to its box: from there to the PIN.
-            onFocus: (e: FocusEvent) => {
-              if (e.target !== e.currentTarget) last.current = e.target as HTMLElement;
-              else if (last.current && box.current?.contains(last.current)) last.current.focus();
-            },
-          }
-        : {})}
+      {...(wall ? WALL : {})}
     >
-      <div className="banner">
-        {wall
-          ? 'This computer is locked. What was open is still there, and the screens go on as they are.'
-          : signedOutMessage(me, fallback)}
-      </div>
+      <div className="banner">{signedOutMessage(me, fallback, locked)}</div>
       {/* No autofocus on the PIN while the keys run the service: a focused text field eats Space. */}
       <SignInAgain autoFocus={!fallback} over={stay} />
     </div>

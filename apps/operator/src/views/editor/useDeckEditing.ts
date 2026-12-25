@@ -3,6 +3,7 @@ import type { Presentation } from '@ordo/domain';
 import { useEffect, useRef } from 'react';
 import { hasOwners } from '../../lib/access.ts';
 import { useLibrary } from '../../state/library.ts';
+import { currentRole } from '../../state/session.ts';
 import { enterDeck, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { type Closed, closedTo } from './deckAccess.ts';
@@ -32,17 +33,23 @@ export function secondWords(second: readonly { n: number; deleted: boolean }[]):
 }
 
 /**
+ * From here on this page saves decks by itself, as Decks does: also one that is not open any more. It is never taken
+ * back: what a closed editor left is still to be saved (decks/unsavedDecks.ts).
+ */
+export function savesItself(): void {
+  setAutoSave({
+    by: () => useLocks.getState().name,
+    onSecond: (s) => toast(secondWords(s), 'warn', 12_000),
+  });
+}
+
+/**
  * Decks' saving (design/31 W4): the open deck saves by itself, and what others save shows in it. `readOnly`: nothing is
  * saved now (the live service holds the deck, or it is only to be looked at).
  */
 export function useDeckSaving(id: string, on: boolean, readOnly: boolean): void {
   useEffect(() => {
-    if (!on) return;
-    setAutoSave({
-      by: () => useLocks.getState().name,
-      onSecond: (s) => toast(secondWords(s), 'warn', 12_000),
-    });
-    return () => setAutoSave(undefined);
+    if (on) savesItself();
   }, [on]);
   useEffect(() => {
     if (!on || readOnly) return;
@@ -54,6 +61,8 @@ export function useDeckSaving(id: string, on: boolean, readOnly: boolean): void 
         const s = useEditor.getState();
         if (s.id !== id || !s.dirty) return;
         if (s.saving) return arm(300);
+        // The sign-in ended: nothing can be saved until somebody signs in again, and the page says so.
+        if (!currentRole()) return arm(AUTOSAVE_MS);
         const ok = await save();
         const now = useEditor.getState();
         // What the hub will not take from this person is not sent again until it is changed.

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icons.tsx';
 import { useLibrary } from '../state/library.ts';
+import { useKeepsFonts } from '../views/library/FontsLink.tsx';
 import { ImportJobCard, UploadCard, useDocumentImport } from '../views/library/ImportTab.tsx';
 import { openDeckFiles } from './download.ts';
 import { useImporting } from './importing.ts';
@@ -34,7 +35,7 @@ export function ImportHost() {
   const busy = report.done.length + report.failed.length < total;
   const cards = (
     <>
-      {total > 1 && <Summary total={total} report={report} />}
+      {total > 1 && <ImportSummary total={total} report={report} />}
       {uploads.map((u) => (
         <UploadCard key={u.key} u={u} />
       ))}
@@ -61,13 +62,14 @@ export function ImportHost() {
   );
 }
 
-function Summary({
+export function ImportSummary({
   total,
   report,
 }: {
   total: number;
   report: { done: ImportedDeck[]; failed: string[]; fonts: { family: string; decks: number }[] };
 }) {
+  const adds = useKeepsFonts();
   const slides = report.done.reduce((n, d) => n + d.slides, 0);
   const look = report.done.filter((d) => d.approximated > 0);
   return (
@@ -85,7 +87,8 @@ function Summary({
       {report.fonts.length > 0 && (
         <span>
           Fonts the files do not bring along: {report.fonts.map((f) => `${f.family} (${f.decks})`).join(', ')}
-          . A close one is used until someone adds them in ordo's Fonts page.
+          . A close one is used until{' '}
+          {adds ? "someone adds them in ordo's Fonts page" : 'someone with Booth adds them'}.
         </span>
       )}
     </div>

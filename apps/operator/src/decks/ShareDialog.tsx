@@ -3,10 +3,12 @@ import {
   ACCOUNT_ROUTES,
   type ShareCan,
   type SharesRes,
+  type ShareTargetReq,
+  type ShareTargetRes,
   type ShareTargets,
   type ShareWith,
 } from '@ordo/protocol';
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { confirmDialog } from '../components/Confirm.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
@@ -24,6 +26,7 @@ import {
   CAN,
   fromFolder,
   knownShares,
+  nobodyFound,
   openTo,
   type Shared,
   type ShareLine,
@@ -32,6 +35,7 @@ import {
   shareSent,
   type Target,
   targetsFor,
+  wholeAddress,
 } from './shareRules.ts';
 
 /**
@@ -302,6 +306,8 @@ function ShareRow(props: {
   );
 }
 
+type Found = ShareTargetRes & { failed?: string };
+
 /** Finds people and teams by name. The names are asked for once, when the window opens. */
 function Finder(props: {
   label: string;
@@ -322,7 +328,29 @@ function Finder(props: {
   useEffect(() => {
     api<ShareTargets>(ACCOUNT_ROUTES.shareTargets).then(setAll, (e) => setFailed(errorText(e)));
   }, []);
-  const found = all ? targetsFor(all, lines, owner, typed, only) : [];
+  const named = all ? targetsFor(all, lines, owner, typed, only) : [];
+  // Somebody may have several Google accounts, and others see the address of one: by another the hub finds them.
+  const address = all && !named.length ? wholeAddress(typed) : undefined;
+  const [answer, setAnswer] = useState<Found & { address: string }>();
+  useEffect(() => {
+    if (!address) return;
+    let here = true;
+    const say = (r: Found) => here && setAnswer({ ...r, address });
+    const timer = setTimeout(() => {
+      const json: ShareTargetReq = { address };
+      api<ShareTargetRes>(ACCOUNT_ROUTES.shareTargets, { method: 'POST', json }).then(say, (e) =>
+        say({ failed: errorText(e) }),
+      );
+    }, 400);
+    return () => {
+      here = false;
+      clearTimeout(timer);
+    };
+  }, [address]);
+  const asked = address && answer?.address === address ? answer : undefined;
+  const found = asked?.person
+    ? targetsFor({ people: [asked.person], teams: [] }, lines, owner, '', only)
+    : named;
   const shown = found.slice(0, 50);
   const pick = (t: Target | undefined) => {
     if (!t || props.busy) return;
@@ -408,10 +436,8 @@ function Finder(props: {
             </button>
           ))}
           {!shown.length && (
-            <p className="muted">
-              {typed.trim()
-                ? `Nobody here is called “${typed.trim()}”. An admin can invite them.`
-                : 'There is nobody else to share with yet. An admin can invite people.'}
+            <p className="muted" role="status">
+              {nobodyFound(typed, asked)}
             </p>
           )}
           {found.length > shown.length && <p className="muted small">Type a name to see more.</p>}
@@ -503,7 +529,7 @@ function LookOnly(props: { what: Shared; id: string; res: SharesRes; busy: boole
         ))}
       </ul>
       <p style={{ margin: 0 }}>
-        You {CAN[a.can === 'view' ? 'view' : 'edit']} this {what}. {askWhom(a, what, !me?.person)}
+        You {CAN[a.can === 'view' ? 'view' : 'edit']} this {what}. {askWhom(a, what)}
       </p>
       {res.may === 'unbooth' && (
         <div>
@@ -550,6 +576,15 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
   const [notes, setNotes] = useState(false);
   const [days, setDays] = useState(14);
   const [made, setMade] = useState<{ id: string; url: string }>();
+  const making = useRef(false);
+  const fresh = useRef<HTMLDivElement>(null);
+  const once = useId();
+  // Under the people and teams the new link comes below the edge of the window, and it is shown only once.
+  useEffect(() => {
+    if (!made || !onCount) return;
+    fresh.current?.querySelector('button')?.focus({ preventScroll: true });
+    fresh.current?.scrollIntoView({ block: 'nearest' });
+  }, [made, onCount]);
   useEffect(() => {
     api<Link[]>(at).then(setLinks, (e) => {
       // Not theirs to see since a moment: the window above says so.
@@ -559,9 +594,12 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
   }, [at, onCount]);
   useEffect(() => onCount?.(links?.length ?? 0), [links, onCount]);
   const make = async () => {
-    // The link shows the saved deck: what is on screen now goes first.
-    if (!(await savedDeck(id))) return;
+    // Pressed twice while the hub answers: one link.
+    if (making.current) return;
+    making.current = true;
     try {
+      // The link shows the saved deck: what is on screen now goes first.
+      if (!(await savedDeck(id))) return;
       const { secret, ...l } = await api<Link & { secret: string }>(at, {
         method: 'POST',
         json: { can, notes, days },
@@ -570,6 +608,8 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
       setMade({ id: l.id, url: sharedUrl(l.id, secret) });
     } catch (e) {
       toast(`The link was not made: ${errorText(e)}`, 'error');
+    } finally {
+      making.current = false;
     }
   };
   const copy = async () => {
@@ -627,8 +667,8 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
         </button>
       </div>
       {made && (
-        <div className="card col" data-new-link>
-          <b>Copy it now: it is not shown again</b>
+        <div ref={fresh} className="card col" data-new-link>
+          <b id={once}>Copy it now: it is not shown again</b>
           <div className="row">
             <input
               readOnly
@@ -637,7 +677,7 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
               value={made.url}
               onFocus={(e) => e.target.select()}
             />
-            <button type="button" onClick={() => void copy()}>
+            <button type="button" aria-describedby={once} onClick={() => void copy()}>
               Copy
             </button>
           </div>

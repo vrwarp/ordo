@@ -1,5 +1,6 @@
 import { DEMO } from '@ordo/client';
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
+import type { AuthMeRes } from '@ordo/protocol';
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { type AppMode, AppModeContext } from '../components/appMode.ts';
 import { ConfirmHost } from '../components/Confirm.tsx';
 import { ContextMenuHost } from '../components/ContextMenu.tsx';
@@ -9,6 +10,7 @@ import { Icon } from '../components/Icons.tsx';
 import { Menu } from '../components/Menu.tsx';
 import { Toasts } from '../components/Toasts.tsx';
 import { UpdateFailedScreen, UpdatingOverlay } from '../components/UpdatingScreen.tsx';
+import { useWall, WALL } from '../components/useWall.ts';
 import { requestPersistentStorage } from '../lib/capabilities.ts';
 import { thisIsPhone } from '../lib/layout.ts';
 import { watchVenueLive } from '../lib/venueLive.ts';
@@ -20,8 +22,8 @@ import { installUpdateGuard, useUpdate } from '../services/update.ts';
 import { shouldBypassBeforeUnload } from '../state/draftJournal.ts';
 import { useLibrary } from '../state/library.ts';
 import { offerDraftRecovery } from '../state/recoveryGate.ts';
-import { capOf, refreshSession, roleNow, useSession } from '../state/session.ts';
-import { guardedLogout } from '../state/signOut.ts';
+import { capOf, refreshSession, roleNow, useSession, watchOtherTabs } from '../state/session.ts';
+import { guardedLogout, saveForOthers } from '../state/signOut.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { AccountButton } from '../views/account/AccountButton.tsx';
 import { useArrival } from '../views/auth/arrival.ts';
@@ -31,9 +33,11 @@ import { copyDeck, newDeck } from './actions.ts';
 import { shareDeck, useAsk } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
+import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
 import { PresentHost, startPresenting } from './PresentDialog.tsx';
 import { type DecksRoute, presentHash, useDecksRoute } from './route.ts';
+import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 
 const EditorView = lazy(() =>
   import('../views/editor/EditorView.tsx').then((m) => ({ default: m.EditorView })),
@@ -71,6 +75,8 @@ function DecksPage() {
   useEffect(() => {
     if (!updateFailed) void refreshSession();
   }, [updateFailed]);
+  // Another tab of this browser signs out, or somebody else in.
+  useEffect(watchOtherTabs, []);
   useEffect(() => {
     if (session.status !== 'error') return;
     const t = setInterval(() => void refreshSession(), 5000);
@@ -108,7 +114,7 @@ function DecksPage() {
     );
   const role = roleNow(session);
   if (role !== 'operate' && role !== 'edit') {
-    // The session ended under a running show: the show and its keys go on, with the sign-in beside them.
+    // The session ended under an open page: it stays as it is, behind the sign-in (SignedOut below).
     if (controller()) return <Shell signedOut />;
     return <LoginView />;
   }
@@ -142,7 +148,10 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   }, []);
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!shouldBypassBeforeUnload() && hasAnyPendingWork()) e.preventDefault();
+      if (shouldBypassBeforeUnload() || !hasAnyPendingWork()) return;
+      e.preventDefault();
+      // By the time the browser's question is answered it is usually on the hub.
+      saveAllNow();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
@@ -150,8 +159,10 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   useEffect(() => {
     if (!signedOut) void requestPersistentStorage();
   }, [signedOut]);
+  useUnsavedDecks(route.name === 'edit' ? route.id : undefined, signedOut);
   // Which decks the service at the church locks (GET /live/summary).
   useEffect(() => (signedOut ? undefined : watchVenueLive('edit')), [signedOut]);
+  useEffect(saveForOthers, []);
   useEffect(() => syncFonts(fonts), [fonts]);
   useEffect(() => thumbs.warm(), []);
   useEffect(() => {
@@ -214,6 +225,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
             ● Presenting now. Go back to your show
           </a>
         )}
+        {!signedOut && route.name !== 'present' && route.name !== 'print' && <HubAway />}
         <div className="page">
           <ErrorBoundary
             key={route.name}
@@ -258,27 +270,42 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   );
 }
 
-/** Beside a page whose session ended: what is open, a show too, goes on under it. */
+/**
+ * Over a page whose sign-in ended: on a hub with accounts it is somebody's own, so it is covered whole until they, or
+ * somebody else, sign in (design/32 §3.3). What they had typed waits behind it. While a show runs it is a card in the
+ * corner: the show and its keys go on.
+ */
 function SignedOut({ showing }: { showing: boolean }) {
   const me = useSession((s) => s.me);
   const stay = useMustStay(showing);
+  const wall = !showing && !!me?.accounts;
+  const box = useRef<HTMLDivElement>(null);
+  useWall(box, wall);
   return (
-    // Above the bar with a show's own buttons, so it can still be ended.
+    // The card is above the bar with a show's own buttons, so it can still be ended.
     <div
-      className="signin-overlay nonmodal"
+      ref={box}
+      className={wall ? 'signin-overlay' : 'signin-overlay nonmodal'}
       data-session-expired
       style={showing ? { bottom: 88 } : undefined}
+      {...(wall ? WALL : {})}
     >
-      <div className="banner">
-        {me?.person
-          ? 'Decks is no longer part of your access. Nothing more is saved; a show keeps running.'
-          : me?.accounts
-            ? 'Your sign-in ended. Sign in again to keep saving; a show keeps running.'
-            : 'Your sign-in ended. Enter the PIN to keep saving; a show keeps running.'}
-      </div>
-      <LoginView autoFocus={false} over={stay} />
+      <div className="banner">{endedText(me, showing)}</div>
+      <LoginView autoFocus={wall} over={stay} />
     </div>
   );
+}
+
+function endedText(me: AuthMeRes | undefined, showing: boolean): string {
+  if (me?.person)
+    return showing
+      ? 'Decks is no longer part of your access. Nothing more is saved. Your show goes on until you end it.'
+      : 'Decks is no longer part of your access, so nothing more is saved. Ask an admin if you need it.';
+  if (me?.accounts)
+    return showing
+      ? 'Your sign-in ended. Sign in again to keep saving. Your show goes on until you end it.'
+      : 'Your sign-in ended. Sign in again to go on: what was open is still there.';
+  return 'Your sign-in ended. Enter the PIN to keep saving; a show keeps running.';
 }
 
 function TopBar({

@@ -12,8 +12,8 @@ import { namesWords, peopleWords } from './words.ts';
 
 /** Teams (design/32 §4.3): a name and a list of people, to share decks and folders with; admins only. */
 export function TeamsPage() {
-  const { data, error } = useLoadPeople();
   const [open, setOpen] = useState<string>();
+  const { data, error } = useLoadPeople(!!open);
   const team = data?.teams.find((t) => t.id === open);
   return (
     <div className="people-page" data-teams-page>

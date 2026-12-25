@@ -7,8 +7,10 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { useMediaLookup } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useHasOwners } from '../../lib/access.ts';
+import { useAppMode } from '../../components/appMode.ts';
+import { useLocks } from '../../state/slideLocks.ts';
 import { errorText, toast } from '../../state/toasts.ts';
-import { discardPresentationById, replaceBase, save, useEditor } from './editorStore.ts';
+import { discardPresentationById, flushDeck, replaceBase, save, useEditor } from './editorStore.ts';
 
 function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   const media = useMediaLookup();
@@ -41,6 +43,17 @@ export function savedByWords(by: string | undefined): string {
   return name === by && /^[a-z]+@\S+$/.test(by) ? 'With a PIN' : name;
 }
 
+/** What bringing back revision `rev` asks first. `here`: who else has the deck open now. */
+export function restoreWords(rev: number, here: readonly string[]): string {
+  const who =
+    here.length === 1
+      ? `${here[0]} has this deck open. `
+      : here.length
+        ? `${here.slice(0, 3).join(', ')}${here.length > 3 ? ' and others' : ''} have this deck open. `
+        : '';
+  return `${who}Restore revision ${rev}? This creates a new revision; nothing is lost.`;
+}
+
 /** Visual Revision History with live slide thumbnail preview & one-click restore (prd/05). */
 export function RevisionsDialog({
   id,
@@ -49,8 +62,10 @@ export function RevisionsDialog({
 }: {
   id: string;
   onClose: () => void;
+  /** The live service has the deck. */
   readOnly: boolean;
 }) {
+  const { decks } = useAppMode();
   const owners = useHasOwners();
   const draft = useEditor((s) => s.draft);
   const baseRev = useEditor((s) => (s.id === id ? s.base?.rev : undefined));
@@ -101,14 +116,14 @@ export function RevisionsDialog({
   }, [id, selectedRev, draft]);
 
   const restore = async (rev: number) => {
-    if (
-      !(await confirmDialog(
-        'Restore revision',
-        `Restore revision ${rev}? This creates a new revision; nothing is lost.`,
-        'Restore',
-      ))
-    )
+    const here = useLocks.getState().others.map((o) => o.name || 'Someone');
+    if (!(await confirmDialog('Restore revision', restoreWords(rev, here), 'Restore'))) return;
+    // Decks says that every change is saved: what was typed just now is, before the older version comes back.
+    if (decks) await flushDeck(id);
+    if (decks && useEditor.getState().dirty) {
+      toast('Not restored: your last changes are not saved yet. Try again in a moment.', 'warn', 8000);
       return;
+    }
     try {
       const p = await api<Presentation>(`/presentations/${id}/restore/${rev}`, { method: 'POST' });
       replaceBase(p);
@@ -165,6 +180,11 @@ export function RevisionsDialog({
               {saving ? 'Saving…' : 'Save now'}
             </button>
           )}
+        </div>
+      )}
+      {readOnly && (
+        <div className="banner" style={{ marginBottom: 10 }} data-restore-why>
+          This deck is in the live service. You can restore a version when the service has ended.
         </div>
       )}
       {err && <div className="banner red">{err}</div>}
