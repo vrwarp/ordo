@@ -15,8 +15,11 @@ import {
   type OptionLayer,
   suggestedName,
   surprise,
+  upToDate,
+  WORD_PLACES,
   withBlend,
   withOption,
+  withWords,
 } from '../../lib/mixer.ts';
 import { generatedBackground } from '../../services/generated.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -116,7 +119,8 @@ export default function GeneratedMixer(props: {
   onPick: (m: Media) => void;
   onClose: () => void;
 }) {
-  const { start } = props;
+  // The first one: what is changed is measured against it.
+  const [start] = useState<MixStart>(() => ({ ...props.start, spec: upToDate(props.start.spec) }));
   const media = useLibrary((s) => s.data.media);
   const motion = useLibrary((s) => s.data.settings.motion);
   const [history, setHistory] = useState<History>({ spec: start.spec, before: [] });
@@ -342,7 +346,11 @@ export default function GeneratedMixer(props: {
       <div className="mixer-side">
         <MotionPreview spec={spec} playing={playing} moment={moment} words={words ? WORDS : []} />
         <div className="row">
-          <button type="button" className="small" onClick={() => change(surprise())}>
+          <button
+            type="button"
+            className="small"
+            onClick={() => change(withWords(surprise(), spec.words ?? 'middle'))}
+          >
             Surprise me
           </button>
           <button type="button" className="small" disabled={!history.before.length} onClick={undo}>
@@ -406,6 +414,20 @@ export default function GeneratedMixer(props: {
               value={spec.x}
               onChange={(x) => set({ x }, 'x')}
             />
+            <label className="row wrap small">
+              Where the words stand
+              <select
+                value={spec.words ?? 'middle'}
+                onChange={(e) => change(withWords(spec, e.target.value))}
+              >
+                {WORD_PLACES.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <span className="muted">No light dazzles behind them.</span>
+            </label>
             <span className="row wrap small">
               <button
                 type="button"

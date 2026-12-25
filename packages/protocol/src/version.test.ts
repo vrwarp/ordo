@@ -208,6 +208,9 @@ import { APP_VERSION } from './index.ts';
 // Re-recorded at 0.21.0: index.ts takes OrdoApp from account-names.ts, so that the pages carry no schema of the accounts API
 // they do not use. The same enum: nothing is computed or sent differently.
 // Again at 0.21.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
+// 0.21.1 for the light of generated backgrounds (design/32 "The light", ADR 0023): schemas.ts adds the optional
+// GeneratedSpec.words, and recipes of `v` 2 come into use. A tab still running 0.21.0 would drop the place of the words when
+// it makes a background, and shows a new one as a still, so it must reload on the hub's bye version.
 // Follow-up object lock (PR 77), first recorded on its branch at 0.16.1, then at 0.17.0 for the merge of Decks and at
 // 0.18.0 for the merge of generated backgrounds (#79, #81, #82): schemas.ts adds the optional object `lock` ('all',
 // 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. Re-recorded here at main's UNCHANGED version
@@ -220,9 +223,13 @@ import { APP_VERSION } from './index.ts';
 // beside Slide.song, TextObject.passage, ScriptureSlideSource.follows and the accounts fields), nothing else of either side
 // changes. A 0.21.0 tab strips `lock` on a re-save (the user's locks are lost) and draws the same. The bump to 0.22.0,
 // the last commit of this pull request, covers it.
+// Re-recorded on claude/followup-0-17-0 at main's UNCHANGED version 0.21.1 for the merge of main's light of generated
+// backgrounds (#99): both sides' optional fields together (`lock` beside GeneratedSpec.words), nothing else of either side
+// changes. A 0.21.1 tab strips `lock` on a re-save and draws the same. The bump to 0.22.0, the last commit of this pull
+// request, covers it.
 const RECORDED = {
-  version: '0.21.0',
-  digest: '353e8912dcf80f6a329d9e77fca05e62821f503aed62b07cce575b81db0f8f17',
+  version: '0.21.1',
+  digest: 'dfa2b6b135a78b6bc73b21ea0ba0ffd871e1d75ae31334fcec9bc1c995d14e97',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

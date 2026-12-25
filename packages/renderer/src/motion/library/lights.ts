@@ -6,6 +6,7 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
 
   // A glow low down
   lowglow: {
+    core: 0,
     sun: (x) => [x * 0.5, -0.56, 0],
     lib: true,
     glsl: `
@@ -55,6 +56,8 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
   },
   // Patches of light
   mottle: {
+    core: 0.3,
+    pace: 1,
     sun: () => [0, 0.1, 0],
     lib: true,
     glsl: `
@@ -116,6 +119,7 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
   },
   // A light behind the clouds
   heartglow: {
+    core: 0.4,
     sun: (x) => [x * 0.4, 0.14, 0],
     lib: true,
     glsl: `
@@ -225,7 +229,7 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
     vec2 v = p-vec2(.95*m, .58);
     float a = atan(v.x*m*-1., -v.y);
     float q = length(v);
-    float n = pow(vn(vec2(a*7.+float(i)*9., 2.), P5, 9).x, 1.6);
+    float n = pow(vn(vec2(a*7.+float(i)*9., 2.), P5, sl(9)).x, 1.6);
     float w = exp(-pow((a-.95)/.42, 2.));
     s += (mix(e, c, .3)*n*w*.80+b*w*.10)*exp(-q*1.25);
   }
@@ -243,7 +247,7 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
   float i = floor(X);
   float k = exp(-pow((fract(X)-.5)/.20, 2.));
   float n = vr(vec2(u.x*5., u.y*1.6), P5, 8).x;
-  s = (mix(e, c, .45)*k*(.35+.85*n)*.40+b*.05)*exp(-(.62-p.y)*1.25)*L*(.55+.65*hsh(i, 41.))*sm(1.25, .55,
+  s = (mix(e, c, .45)*k*(uLook == 2 ? .62+.36*n : .35+.85*n)*.40+b*.05)*exp(-(.62-p.y)*1.25)*L*(.55+.65*hsh(i, 41.))*sm(1.25, .55,
       abs(p.x-si*.25));
 `,
   },
@@ -252,7 +256,7 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
     sun: (x) => [x * 0.7, 0.16, 0],
     lib: true,
     glsl: `
-  float y = .16-p.y;
+  float y = uSun.y-p.y;
   float z = .13/max(abs(y), .004);
   vec2 g = vec2((p.x-uSun.x)*z*2., z*2.);
   float n = fb(g, P5);
@@ -263,6 +267,7 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
   },
   // Fine threads of light coming down
   finefall: {
+    core: 0.4,
     sun: (x) => [x * 0.6, 0.6, 0],
     lib: true,
     glsl: `
@@ -328,7 +333,8 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
     float I = float(i)-4.;
     vec2 v = p-vec2(I*.225, -.56);
     v.y = -v.y;
-    float g = .35+.85*pow(.5+.5*S(P5*2.+I*.13), 2.);
+    float g = pow(.5+.5*S(P5*2.+I*.13), 2.);
+    g = uLook == 2 ? .72+.38*g : .35+.85*g;
     s += (mix(e, c, .35)*cone(v, .026, .030)*.40*exp(v.y*1.7)+c*exp(-dot(v, v)*600.)*.42)*g;
   }
   s *= L;
@@ -364,6 +370,7 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
   },
   // Clouds lit from beneath
   underlit: {
+    core: 0.4,
     sun: (x) => [x * 0.6, -0.44, 0],
     lib: true,
     glsl: `
@@ -476,6 +483,7 @@ vec2 n_(vec2 p) {
   },
   // Northern lights overhead
   overhead: {
+    core: 0.4,
     sun: (x) => [x * 0.35, 0.14, 0],
     lib: true,
     glsl: `
@@ -490,6 +498,8 @@ vec2 n_(vec2 p) {
   },
   // Light inside a far-off cloud
   stormglow: {
+    core: 0,
+    pace: 1.3,
     sun: (x) => [x * 0.5, 0.05, 0],
     lib: true,
     glsl: `
@@ -562,23 +572,29 @@ vec2 n_(vec2 p) {
 
   // Sun on small waves
   sparkle: {
+    core: 0.5,
+    pace: 2.2,
     sun: (x) => [x * 0.6, 0.3, 0],
     lib: true,
     glsl: `
   float y = .24-p.y;
   float z = .22/max(y, .012);
-  vec2 g = vec2((p.x-uSun.x*.5)*z*7., z*13.);
+  // Look 2: smaller and more of them, so that no single one near us goes on and off.
+  vec2 g = vec2((p.x-uSun.x*.5)*z*7., z*13.)*(uLook == 2 ? 2.2 : 1.);
   vec3 h = h3(ivec3(ivec2(floor(g)), 207));
   vec2 f = fract(g)-.5;
-  float t = pow(max(S(P5*(7.+floor(h.x*9.))+h.y), 0.), 6.);
-  float k = exp(-pow(length(f*vec2(1., 1.9)), 2.)*13.)*t*step(.25, h.z);
+  float t = pow(max(S(P5*(uLook == 2 ? 4.+floor(h.x*5.) : 7.+floor(h.x*9.))+h.y), 0.), 6.);
+  // Look 2: a glint ends before its cell does.
+  float k = max(exp(-pow(length(f*vec2(1., 1.9)), 2.)*13.)-(uLook == 2 ? .04 : 0.), 0.)*t*step(.25, h.z);
   float pt = exp(-pow(d.x/(.16+.42*y), 2.));
-  s = (c*k*(.25+pt)*.85+e*pt*.17*(.5+vn(vec2(p.x*z*3., z*8.), P5, 17).x))*sm(.0, .03, y)*sm(26., 7., z)*L
+  s = (c*k*(.25+pt)*.85+e*pt*.17*(.5+vn(vec2(p.x*z*3., z*8.), P5, sl(17)).x))*sm(.0, .03, y)
+      *(uLook == 2 ? sm(13., 4., z) : sm(26., 7., z))*L
       +(e*exp(-abs(y)*13.)*exp(-abs(d.x)*1.8)*.34+c*exp(-abs(y)*60.)*exp(-abs(d.x)*3.)*.2)*L;
 `,
   },
   // Light far down in water
   wellwater: {
+    core: 0,
     sun: (x) => [x * 0.3, -0.1, 0],
     lib: true,
     glsl: `
@@ -590,11 +606,12 @@ vec2 n_(vec2 p) {
   },
   // Falling water, lit from behind
   fallslit: {
+    pace: 2.6,
     sun: (x) => [x * 0.5, 0.06, 0],
     lib: true,
     glsl: `
   float n = vr(vec2(p.x*17., -p.y*1.5), P5, 26).x*.5+vr(vec2(p.x*38., -p.y*2.6), P6, 42).y*.5;
-  float w = vn(vec2(p.x*3., 1.), P7, 5).x;
+  float w = vn(vec2(p.x*3., 1.), P7, sl(5)).x;
   float g = exp(-pow(d.x/.44, 2.))*(.5+.5*exp(-r*1.4));
   s = (mix(e, c, n)*pow(sm(.28, .80, n), 1.6)*g*.78*(.45+w)+e*exp(-pow((p.y+.50)/.085, 2.))*g*.30*(.4
       +fb(p*5., P5))+b*g*.08)*L;
@@ -602,6 +619,8 @@ vec2 n_(vec2 p) {
   },
   // Rings on lit water
   ringlit: {
+    core: 0.4,
+    pace: 1.4,
     sun: (x) => [x * 0.5, 0.44, 0],
     lib: true,
     glsl: `
@@ -615,8 +634,8 @@ vec2 n_(vec2 p) {
     vec2 v = fract(q)-.5-.25*(h.xy-.5);
     float a = fract(P5*float(3+j)+h.z);
     float r_ = length(v);
-    s_ += (exp(-pow((r_-a*.40)*26., 2.))+.6*exp(-pow((r_-a*.27)*26., 2.)))*(1.-a)*sm(.0, .1, a)*sm(.46,
-        .36, r_);
+    s_ += (exp(-pow((r_-a*.40)*26., 2.))+.6*exp(-pow((r_-a*.27)*26., 2.)))*(1.-a)
+        *sm(.0, uLook == 2 ? .4 : .1, a)*sm(.46, .36, r_);
   }
   s = (mix(e, c, .5)*s_*.40+e*exp(-y*3.)*.24*(.5+vn(vec2(p.x*z*2., z*5.), P6, 11).x))*exp(-abs(d.x)*.9)
       *sm(.04, .12, y)*L;
@@ -719,6 +738,8 @@ vec2 n_(vec2 p) {
     sun: (x) => [x * 0.6, -0.22, 0],
     glsl: `
   float fl = .85+.3*(vn(vec2(1., 2.), P4, 97).x-.5);
+  // Look 2: the flame stands lower, clear of the words, where it may shine.
+  if (uLook == 2) r = length(d += vec2(0, .08));
   vec2 q = d;
   q.x += .012*S(P5*19.)*max(q.y, 0.)*8.;
   float w = .020*sm(.12, -.02, q.y)*sm(-.045, .0, q.y)+.0008;
@@ -728,6 +749,8 @@ vec2 n_(vec2 p) {
   },
   // A bed of coals
   coals: {
+    core: 0.3,
+    pace: 2,
     sun: (x) => [x * 0.4, -0.42, 0],
     lib: true,
     glsl: `
@@ -735,6 +758,8 @@ vec2 n_(vec2 p) {
   q += .35*(vn(q*2., 0., 3).xy-.5);
   vec3 v = vor(q, 0.);
   float g = pow(vn(p*2.6+3., P5, 9).x, 1.7)*1.5;
+  // Look 2: they glow on, and never go out.
+  if (uLook == 2) g = .25+.55*g;
   float y = p.y+.10+.06*sin(p.x*3.);
   float bd = sm(.04, -.16, y);
   s = (c*exp(-v.x*11.)*g*.50+e*g*(.18+.4*v.y)*.52*(1.-sm(.0, .5, v.x)*.6))*bd*exp(-abs(d.x)*1.1)
@@ -767,6 +792,7 @@ vec2 n_(vec2 p) {
   },
   // Firelight on a wall
   hearth: {
+    pace: 1.7,
     sun: (x) => [x * 0.5 + 0.0, -0.5, 0],
     lib: true,
     glsl: `
@@ -796,6 +822,8 @@ vec2 n_(vec2 p) {
   },
   // Fire along the ground
   wallfire: {
+    core: 0.6,
+    pace: 3.6,
     sun: (x) => [x * 0.5, -0.5, 0],
     lib: true,
     glsl: `
@@ -809,6 +837,8 @@ vec2 n_(vec2 p) {
   },
   // Smoke with light under it
   smokelit: {
+    core: 0.3,
+    pace: 1.2,
     sun: (x) => [x * 0.4, -0.56, 0],
     lib: true,
     glsl: `
@@ -866,6 +896,7 @@ vec2 n_(vec2 p) {
 
   // Stained glass thrown on the floor
   floorglass: {
+    core: 0.3,
     sun: (x) => [x < 0 ? -0.5 : 0.5, 0.55, 0],
     lib: true,
     glsl: `
@@ -991,14 +1022,18 @@ vec2 n_(vec2 p) {
 
   // Ink in water
   ink: {
+    core: 0.3,
+    pace: 2.4,
     sun: () => [0, 0.1, 0],
     lib: true,
     glsl: `
   vec3 w = vn(p*1.3, P5, 5)-.5;
+  // Look 2: each fold lies turned to the one before, or the squares of the noise show.
+  if (uLook == 2) w = vn(rot(.7)*p*1.5, P5, 5)*.62+vn(rot(1.8)*p*2.7+3., P5, 5)*.38-.5;
   vec2 q = p+w.xy*.62;
-  vec3 u = vn(q*2.3+4., P6, 5)-.5;
+  vec3 u = vn((uLook == 2 ? rot(1.2)*q : q)*2.3+4., P6, 5)-.5;
   q += u.yz*.36;
-  float n = fb(q*2.4, P5);
+  float n = fb((uLook == 2 ? rot(2.3)*q : q)*2.4, P5);
   float k = pow(sm(.38, .78, n), 1.5);
   s = (mix(b, e, sm(.4, .8, vn(q*1.4, P6, 5).y))*k*.66+c*pow(sm(.56, .84, n), 2.)*.30)*L*(.4
       +.9*vn(p*1.1+7., P5, 5).x);
@@ -1018,6 +1053,8 @@ vec2 n_(vec2 p) {
   },
   // Oil on water
   oil: {
+    core: 0.3,
+    pace: 1.5,
     sun: () => [0, 0, 0],
     lib: true,
     glsl: `
@@ -1083,6 +1120,7 @@ vec2 n_(vec2 p) {
   },
   // Slow smoke with light in it
   smokeglow: {
+    core: 0.3,
     sun: (x) => [x * 0.4, 0.05, 0],
     lib: true,
     glsl: `
@@ -1095,6 +1133,7 @@ vec2 n_(vec2 p) {
   },
   // Fine curved trails
   trails: {
+    core: 0.4,
     sun: () => [0, 0, 0],
     lib: true,
     glsl: `

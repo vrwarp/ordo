@@ -1,6 +1,7 @@
 /**
  * The finishes: the last pass over the whole picture, `c` from the place `p`. `V(q)` is the finished colour at `q`,
- * `Tn(q)` its tone, 0 to 1, `ink(t)` the palette at that tone, `tones(t, w)` the tone in five steps (program.ts).
+ * `Tn(q)` its tone, 0 to 1 (`TOP` in look 2), `ink(t)` the palette at that tone, `tones(t, w)` the tone in steps
+ * (program.ts).
  * The two hazes are not here: they soften the layers before the last pass (`HAZES`).
  */
 export type FinishOption = {
@@ -65,7 +66,7 @@ export const FINISHES: Record<string, FinishOption> = {
   float w = fwidth(R)*1.7;
   float on = sm(-w, w, (t*1.34-.13)-ln-ro);
   on = mix(on, 0., sm(.17, .10, t));
-  c = mix(ink(.07), ink(t < .42 ? .44 : t < .68 ? .64 : .84), on);
+  c = mix(ink(.07), ink(t < .42 ? .44 : t < .68 ? .64 : t < 1.2 ? .84 : 1.5), on);
 `,
   },
   // Linocut
@@ -80,6 +81,7 @@ export const FINISHES: Record<string, FinishOption> = {
   float to = sm(.62, .64, t+(vn(p*40., 0., 3).y-.5)*.05);
   c = mix(ink(.10), ink(.55), max(cut, ch*.7));
   c = mix(c, ink(.86), to);
+  c = mix(c, ink(1.5), sm(1.20, 1.22, t+(vn(p*40., 0., 3).z-.5)*.05));
   c *= .88+.24*vn(p*vec2(150., 150.), 0., 3).z;
 `,
   },
@@ -109,7 +111,7 @@ export const FINISHES: Record<string, FinishOption> = {
   float gr = vn(p*150., 0., 3).x*.55+vn(p*70., 0., 3).y*.45,
     st = vn(g*vec2(9., 165.), 0., 3).x*.6+vn(h*vec2(12., 140.), 0., 3).y*.4;
   float v = sm(-.20, .24, t*.98-.05-(gr*.42+st*.58)*.82);
-  c = ink(.06+.80*v*sm(.0, .5, t+.12));
+  c = ink(.06+(.80+.6*sm(1.05, 1.5, t))*v*sm(.0, .5, t+.12));
 `,
   },
   // Dry brush
@@ -123,7 +125,7 @@ export const FINISHES: Record<string, FinishOption> = {
   vec3 s = vec3(0);
   for (int i = -3; i <= 3; i++) s += V(q+D*float(i)*.0085);
   s /= 7.;
-  float t = sqrt(clamp(dot(s, vec3(.2126, .7152, .0722))/uCeil, 0., 1.));
+  float t = tone(s);
   c = mix(s, ink(tones(t, .05)), .45)*(.70+.62*br);
 `,
   },
@@ -154,8 +156,8 @@ export const FINISHES: Record<string, FinishOption> = {
   f = min(f, 1.-f);
   float gp = .075+.075*h.x, w = .06;
   c = V(m);
-  float t = sqrt(clamp(dot(c, vec3(.2126, .7152, .0722))/uCeil, 0., 1.));
-  c = mix(c, ink(clamp(t+(h.y-.5)*.13, 0., 1.)), .7)*(.74+.52*h.z);
+  float t = tone(c);
+  c = mix(c, ink(clamp(t+(h.y-.5)*.13, 0., TOP)), .7)*(.74+.52*h.z);
   c = mix(ink(.04), c, sm(gp-w, gp+w, min(f.x, f.y)));
 `,
   },
@@ -182,8 +184,8 @@ export const FINISHES: Record<string, FinishOption> = {
   vec2 m = (g+bm)/9.;
   float e = sqrt(d2)-sqrt(d1);
   vec3 s = (V(m)*2.+V(m+vec2(.03, 0.))+V(m-vec2(.03, 0.))+V(m+vec2(0., .03))+V(m-vec2(0., .03)))/6.;
-  float t = sqrt(clamp(dot(s, vec3(.2126, .7152, .0722))/uCeil, 0., 1.));
-  c = ink(clamp(t+(id.z-.5)*.20, 0., 1.))*(.84+.32*vn(p*21., 0., 3).x);
+  float t = tone(s);
+  c = ink(clamp(t+(id.z-.5)*.20, 0., TOP))*(.84+.32*vn(p*21., 0., 3).x);
   c *= .06+.94*sm(.045, .085, e);
 `,
   },

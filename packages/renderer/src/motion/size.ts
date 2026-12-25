@@ -10,6 +10,9 @@
  */
 export const MOTION_START = 1_700_000_000_000;
 
+/** The version of a new recipe (`GeneratedSpec.v`): 2 is drawn with real light, 1 as in 0.18.0. */
+export const MOTION_RECIPE = 2;
+
 /** The size a generated background is drawn at, still and moving; the screen's fit scales it like any picture. */
 export const MOTION_WIDTH = 1920;
 export const MOTION_HEIGHT = 1080;

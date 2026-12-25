@@ -59,6 +59,35 @@ WebGL 2 engine (`engine.ts`), which only knows a scene and a time. The operator'
 the tests all use this engine. Quality is the prototype's Medium: layers at a third of the size, the last pass full.
 The haze layers use the cheaper of the prototype's two forms.
 
+**The light** (recipes of version 2, from 0.21.1 on). In 0.18.0 the whole picture was pressed under a luminance of 0.18
+(§7.1), with a darker box behind the words (§7.2): a sun was a grey disc, colours went dull, and a dark oval stood in the
+middle. Now only the place of the words is held down, and light may be bright everywhere else:
+
+| Step                  | What it does (`engine.ts`, `program.ts`)                                                                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The light alone       | Drawn on black, a small copy made of it, and one pixel of numbers from that: how strong its strongest parts are, and how much of it is behind the words                             |
+| Onto the picture      | Brought to the same strength whatever light, colours and place were chosen; its strongest parts get a bright core and a soft falloff (`core` in `lights.ts` says how much, or none) |
+| The layers after it   | As before; a solid shape stops the light, cloud, smoke, rain and cloth let some of it through (`air` in `shades.ts`)                                                                |
+| The glow              | A soft copy of what is bright, at a quarter of the layers' size, laid over all but the dark figures                                                                                 |
+| The last pass (`lit`) | Very bright light turns paler instead of flat or grey. Where the words stand it is held down with a wide, soft edge                                                                 |
+
+Where the words stand is a part of the recipe (`words`: top, bottom or none, the middle when left out), chosen in the
+mixer. The background still knows nothing of the slide (§7.2).
+
+Light also keeps steady: in 0.18.0 all points of a noise changed at the same moments, so that the glints on water grew
+bright together every few seconds. In version 2 each point changes at a moment of its own, and a light whose bright parts
+would still change fast has a slower pace (`pace` in `lights.ts`).
+
+**A recipe of version 1 looks as it did in 0.18.0**, to the pixel: a song's stored still is its first moment, and the
+screen starts from it. Opened in the mixer and used again it becomes version 2, a new item. For the same reason version 2
+may not change its look once it was released; the next change is version 3. (`uLook` in the shaders is the version, a
+constant in each program.)
+
+Measured in software WebGL, at the still and later moments, over the 74 scenes, every light, finish and mirror, and 40 mixes
+made by chance: white words of two lines have a contrast of at least 4.5 to 1 at every pixel under them, four lines that
+fill the lyric box at least 3 to 1 (what WCAG asks of large text). Nothing flashes, at full energy either. A picture takes about 1.1 times as long as in
+version 1; that is the time on a processor, the graphics cards were not measured.
+
 **On a screen.**
 
 | Part                                                   | Does                                                                                                                                                                                                     |
@@ -86,11 +115,14 @@ guard's 14 ms. All kept the display's rate but one (Snow, 12 late pictures at a 
 **Not built.** Following the song and the service (§5.7); a floor on brightness for dark words. **Not measured:** ordo
 itself with both projectors on, a mix heavier than the scenes, and the look on a projector.
 
-**Tests.** `scenes.browser.test.ts` draws all 74 in a browser: each one draws, is dark enough, is the same picture
+**Tests.** `scenes.browser.test.ts` draws all 74 in a browser: each one draws, lets white words be read, is the same picture
 for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ordo/renderer thumbs:generated` draws
-the thumbnails again after a change). `options.browser.test.ts` draws every option of the mixer. `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the
-rules above with fakes, `mixer.test.ts` the mixer's; `e2e/generated-backgrounds.spec.ts` goes from the picker to a
-moving screen and back to a still, on both compositors, adjusts a scene and makes a mix.
+the thumbnails again after a change). `options.browser.test.ts` draws every option of the mixer. `look.browser.test.ts` holds the light to its promises: the
+contrast of white words over 40 mixes made by chance, at the place their recipe names, a steady path of the moon, and
+version 1 as it was (`golden/look1.webp`, never to be drawn anew). `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the
+rules above with fakes, `mixer.test.ts` the mixer's.
+`e2e/generated-backgrounds.spec.ts` goes from the picker to a moving screen and back to a still, on both compositors,
+adjusts a scene and makes a mix.
 
 ## 1. Summary
 
@@ -561,6 +593,8 @@ background is available the moment the library is, with the hub up or down.
 ## 7. Legibility and safety
 
 ### 7.1 The brightness ceiling
+
+_Built so in 0.18.0; since version 2 of the recipe the ceiling holds only where the words stand (§0 "The light")._
 
 The Finish layer compresses the picture so that no pixel exceeds a set relative luminance. The
 default is 0.18. By the WCAG contrast formula, white text over a background at or below 0.183

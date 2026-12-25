@@ -5,8 +5,8 @@ import type { Page } from '@playwright/test';
 import { findChromium } from '../../../../tools/find-chromium.ts';
 
 /**
- * Headless Chromium with a software WebGL and pages that hold `scenes.page.test-util.ts`, for the browser tests of
- * the generated backgrounds. Only they load it.
+ * Headless Chromium with a software WebGL and pages that hold one of the `*.page.test-util.ts` here, for the browser
+ * tests of the generated backgrounds. Only they load it.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,9 +23,11 @@ async function loadEsbuild(): Promise<Esbuild> {
 const executablePath = await findChromium();
 export const canOpenPages = !!executablePath;
 
-export async function openPages(): Promise<{ page(): Promise<Page>; close(): Promise<void> }> {
+export async function openPages(
+  file = 'scenes.page.test-util.ts',
+): Promise<{ page(): Promise<Page>; close(): Promise<void> }> {
   const built = await (await loadEsbuild()).build({
-    entryPoints: [join(here, 'scenes.page.test-util.ts')],
+    entryPoints: [join(here, file)],
     bundle: true,
     write: false,
     format: 'iife',
