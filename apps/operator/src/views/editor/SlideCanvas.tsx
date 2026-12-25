@@ -2471,20 +2471,21 @@ export function CanvasBackingTextEditor({
     if (slideId) change((p) => updateObject(p, slideId, target.objectId, () => next));
   };
   const caret = useEditor((s) => s.textRange.caret);
-  // A table's cell edited on the canvas: when Tab moves to another cell, the field holds that cell's text and
-  // its selection at once (in the commit that shows it), before the next key reaches the field.
-  const editingCell = useEditor(
+  // Editing that moves from one text to another (Tab to another cell; in Decks, a verse split at the cursor): the
+  // field holds the new text and its selection at once (in the commit that shows it), before the next key
+  // reaches the field. The browser alone would leave the cursor at the new text's end.
+  const editingHere = useEditor(
     (s) =>
-      target.cell !== undefined &&
+      (target.cell !== undefined || lists) &&
       s.inlineEditingId === target.objectId &&
       s.inlineEditingCell === target.cell,
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another cell edited syncs the field again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another text edited syncs the field again
   useLayoutEffect(() => {
-    if (!editingCell) return;
+    if (!editingHere) return;
     const r = useEditor.getState().textRange;
     syncBackingTextarea(r.start, r.end, r.caret);
-  }, [editingCell, target.objectId, target.cell]);
+  }, [editingHere, target.objectId, target.cell]);
   const at = stage
     ? backingAt(obj, caret, stage.scale, { w: stage.w, h: stage.h })
     : { left: 0, top: 0, height: 1 };

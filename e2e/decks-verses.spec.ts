@@ -294,6 +294,15 @@ test('B3: one verse moves with one press, words stay bold, and a split inside a 
   await expect(page.locator('#ordo-text-editor')).toBeFocused();
   await page.keyboard.press('Backspace');
   await expect.poll(async () => refsOf(await slides(), 'Luke')).toEqual(three);
+  // With no pause between the keys, the cursor is at the new slide's first word in time for the second.
+  const words = async () => (await slides()).flatMap((s) => s.objects.map((o) => o.text));
+  const before = await words();
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.keyboard.press('Backspace');
+  }
+  await page.waitForTimeout(1500);
+  expect(await words()).toEqual(before);
 });
 
 test('B4: the words are ordinary text, and a change of translation keeps bold and says what it replaced', async ({
