@@ -55,6 +55,9 @@ import {
   type SlidePptx,
   type TextObject,
   utf8Bytes,
+  liveNumbers,
+  numbered,
+  slideNumber,
 } from '@ordo/domain';
 import {
   addNote,
@@ -931,6 +934,18 @@ export class ImportCore {
     return n;
   }
 
+  /** A slide shown as a ready-made picture is drawn as it is stored: its number is written into it. */
+  private fixNumbers(p: Presentation): void {
+    for (const sec of p.sections)
+      sec.slides = sec.slides.map((s) => {
+        if (!s.prerender || s.prerender.file) return s;
+        const n = slideNumber(p, s.id);
+        const objects = s.objects.map((o) => numbered(o, n));
+        if (objects.every((o, i) => o === s.objects[i])) return s;
+        return { ...s, objects, ...(s.pptx ? { pptx: { ...s.pptx, digest: importDigest(objects) } } : {}) };
+      });
+  }
+
   /** The file's layouts and themes put into `p`; whatever fails leaves it as it was. */
   private addLayouts(p: Presentation, stored: ReadonlyMap<string, string>, a: AssembleInput): void {
     try {
@@ -1061,7 +1076,7 @@ export class ImportCore {
         const text = Slide.safeParse(d.slide);
         return text.success ? text.data : Slide.parse({ id: sl.id, objects: [], pptx: d.slide.pptx });
       });
-    const parsed = Presentation.parse(p);
+    const parsed = liveNumbers(Presentation.parse(p));
     // The digest of the import's objects (every object here has an origin, `imported`): the "unedited" test
     // of the follow-up and re-import (`digest.ts`).
     for (const sl of parsed.sections.flatMap((s) => s.slides))
@@ -1071,6 +1086,7 @@ export class ImportCore {
       drafts.filter((d) => this.light.has(d) && d.cls !== 'picture').map((d) => d.slide.id),
     );
     const kept = this.whole ? this.writeRecords(parsed, a, lightIds) : 0;
+    if (kept) this.fixNumbers(parsed);
     const slides = parsed.sections.flatMap((s) => s.slides);
     const classes = slides.map((sl) => sl.pptx?.class ?? 'native');
     const counts = {

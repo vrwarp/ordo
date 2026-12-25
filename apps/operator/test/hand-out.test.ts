@@ -66,6 +66,25 @@ describe('the PowerPoint file', () => {
     expect(names).not.toContain('ppt/notesSlides/notesSlide1.xml');
     expect(new Set(names).size).toBe(names.length);
   });
+  it('keeps the links of the notes', () => {
+    const parts = pptxParts('T', [
+      {
+        picture: new Blob(['x']),
+        words: '',
+        notes: 'See **the** [Calendar](https://a.org/?a=1&b=2)\n\nor https://b.org/.',
+      },
+    ]);
+    const part = (n: string) => String(parts.find((f) => f.name.endsWith(n))!.data);
+    const rels = part('_rels/notesSlide1.xml.rels');
+    expect(rels).toContain('Id="rIdL1"');
+    expect(rels).toContain('Target="https://a.org/?a=1&amp;b=2" TargetMode="External"');
+    expect(rels).toContain('Target="https://b.org/" TargetMode="External"');
+    const xml = part('notesSlides/notesSlide1.xml');
+    expect(xml).toContain('<a:hlinkClick r:id="rIdL1"/></a:rPr><a:t>Calendar</a:t></a:r></a:p><a:p></a:p>');
+    expect(xml.replace(/<\/a:p>/g, '|').replace(/<[^>]+>/g, '')).toContain(
+      'See the Calendar||or https://b.org/.|',
+    );
+  });
   it('writes text XML can hold', () => {
     expect(xmlText('a <b> & "c"\u0007\ud800 😀')).toBe('a &lt;b&gt; &amp; &quot;c&quot; 😀');
   });

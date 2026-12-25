@@ -1,4 +1,11 @@
-import { dressedDeck, type Presentation, SONG_TOOLS_ON, type Slide, withSongTitleSlide } from '@ordo/domain';
+import {
+  dressedDeck,
+  type Presentation,
+  SONG_TOOLS_ON,
+  type Slide,
+  withoutNoteLinks,
+  withSongTitleSlide,
+} from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
@@ -81,7 +88,7 @@ function SlideItem(props: {
   const hasAudio = !!props.slide.audio;
   const midiBadge = midiTriggerBadge(slideMidiTrigger(props.slide), midiPresets);
   const hasMidi = !!midiBadge;
-  const notesPreview = props.slide.notes?.trim() ?? '';
+  const notesPreview = withoutNoteLinks(props.slide.notes?.trim() ?? '');
   const hasNotes = notesPreview.length > 0;
   const loopSec =
     props.p.kind === 'loop' && props.slide.durationMs

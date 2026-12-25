@@ -46,6 +46,3 @@ export async function drawSlide(
 /** The slides a show shows, in order. */
 export const shownSlides = (p: Pick<Presentation, 'sections'>): Slide[] =>
   p.sections.flatMap((s) => s.slides).filter((s) => !s.hidden);
-
-/** Notes as plain text (`**words**` are a highlight on ordo's screens). */
-export const plainNotes = (s: Slide): string => (s.notes ?? '').replaceAll('**', '').trim();

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { NoteText } from '../../components/NoteText.tsx';
 import { t } from '../../i18n/index.ts';
 import { flatSlides } from '../../lib/lookPreviews.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -60,7 +61,7 @@ export function PreviewP0({ id, slideId }: { id?: string; slideId?: string }) {
         <section className="compact-notes-card" data-compact-notes aria-label={t('preview.notes')}>
           <div className="compact-notes-head">{t('preview.notes')}</div>
           <div className="compact-notes-body" dir="auto">
-            {speakerNotes}
+            <NoteText notes={speakerNotes} highlights />
           </div>
         </section>
       )}

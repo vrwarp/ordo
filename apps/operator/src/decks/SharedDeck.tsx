@@ -1,3 +1,4 @@
+import { NoteText } from '../components/NoteText.tsx';
 import { api, ApiFailure, setFilesBase } from '@ordo/client';
 import { type Font, type Media, SLIDE_LINK, type Slide, slideWords } from '@ordo/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -5,7 +6,7 @@ import { type Comment, CommentBox, CommentThread, threads } from '../components/
 import { Toasts } from '../components/Toasts.tsx';
 import { useVisible } from '../hooks.ts';
 import { linkAreas } from '../lib/linkAreas.ts';
-import { drawSlide, plainNotes } from '../services/slidePictures.ts';
+import { drawSlide } from '../services/slidePictures.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { useLocks } from '../state/slideLocks.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -130,7 +131,11 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
       {deck.slides.map((s, i) => (
         <section key={s.id} id={`slide-${i + 1}`}>
           <Picture slide={s} deck={deck} n={i + 1} />
-          {plainNotes(s) && <p className="shared-notes">{plainNotes(s)}</p>}
+          {s.notes?.trim() && (
+            <p className="shared-notes">
+              <NoteText notes={s.notes.trim()} />
+            </p>
+          )}
           {canComment && (
             <>
               {threads(comments.filter((c) => c.slideId === s.id)).map((t) => (

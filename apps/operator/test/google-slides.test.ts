@@ -128,7 +128,8 @@ describe('slides copied in Google Slides', () => {
             [3, 'y', 8, [0.1, 0, 0, 0.1, 20000, 0], [72, 'javascript:alert(1)'], 's1'],
             [2, 'g', ['x', 'y'], [1, 0, 0, 1, 0, 0], 's1'],
             [3, 'n', 108, [1, 0, 0, 1, 0, 0], [54, 1, 55, 1], 's1:notes'],
-            [15, 'n', null, 0, 'Say this'],
+            [15, 'n', null, 0, 'Say this Calendar'],
+            [17, 'n', null, 9, 17, [], [8, 'https://a.org/c']],
           ),
           ...slide('s2'),
         ],
@@ -143,7 +144,10 @@ describe('slides copied in Google Slides', () => {
     expect(x).toMatch(/<p:grpSp>.*<\/p:grpSp>/);
     expect(xml(d, 'ppt/slides/_rels/slide1.xml.rels')).toContain('Target="slide2.xml"');
     expect(JSON.stringify(d!.parts)).not.toContain('javascript');
-    expect(xml(d, 'ppt/notesSlides/notesSlide1.xml')).toContain('Say this');
+    expect(xml(d, 'ppt/notesSlides/notesSlide1.xml')).toMatch(
+      /Say this <\/a:t>.*<a:hlinkClick r:id="rIdL1"\/><\/a:rPr><a:t>Calendar</,
+    );
+    expect(xml(d, 'ppt/notesSlides/_rels/notesSlide1.xml.rels')).toContain('Target="https://a.org/c"');
   });
 
   it('ask for each picture once, and count those that did not come', () => {

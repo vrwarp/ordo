@@ -1,3 +1,4 @@
+import { withoutNoteLinks } from './noteLinks.ts';
 import type { Box, Look, PropBox, StageNotesScale, StagePreset, TextStyle } from './schemas.ts';
 
 /**
@@ -228,9 +229,11 @@ const INLINE_RE = /\*\*([^*\n]+)\*\*|\[([A-Za-z][^\]\n]{1,120})\]/g;
  * - Leading `- `, `* `, or `• ` -> hanging bullet
  * - `**phrase**` -> warm stage highlight
  * - `[PAUSE]` / `[CUE: Video]` -> backstage/preacher cue pill
+ * - `[words](https://…)` -> the words: a screen is not clicked
  * Lines without any markers return `plain: true` so bidi/RTL text renders as a single untouched Text node.
  */
-export function parseStageNoteLine(line: string): ParsedStageNoteLine {
+export function parseStageNoteLine(given: string): ParsedStageNoteLine {
+  const line = withoutNoteLinks(given);
   let body = line;
   let bullet = false;
   const bm = BULLET_RE.exec(line);
@@ -241,7 +244,7 @@ export function parseStageNoteLine(line: string): ParsedStageNoteLine {
   INLINE_RE.lastIndex = 0;
   if (!INLINE_RE.test(body)) {
     return {
-      plain: !bullet,
+      plain: !bullet && line === given,
       bullet,
       tokens: body ? [{ kind: 'text', text: body }] : [],
     };
@@ -263,7 +266,7 @@ export function parseStageNoteLine(line: string): ParsedStageNoteLine {
 
 /** Plain-text projection of stage notes for 2D canvas preview thumbnails (`**bold**` -> `bold`, `- x` -> `• x`). */
 export function formatStageNotesPlain(notes: string): string {
-  return notes
+  return withoutNoteLinks(notes)
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((l) => l.replace(BULLET_RE, '• $1').replace(/\*\*([^*\n]+)\*\*/g, '$1'))

@@ -5,6 +5,7 @@ import {
   type Presentation,
   type Slide,
   type Theme,
+  shownDeck,
   withSongTitleSlide,
 } from '@ordo/domain';
 
@@ -38,7 +39,7 @@ export function slideAndNext(
   slideId?: string,
   opts?: { themes?: readonly Theme[]; ccliLicense?: string },
 ): { slide?: Slide; next?: Slide; index: number } {
-  const effective = withSongTitleSlide(p, opts);
+  const effective = shownDeck(withSongTitleSlide(p, opts));
   const all = arrangedSections(effective).flatMap((s) => s.slides);
   let index = slideId ? all.findIndex((s) => s.id === slideId) : 0;
   if (index < 0) index = 0;

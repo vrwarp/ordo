@@ -2038,6 +2038,7 @@ export function EditorView({
                 ) : (
                   <SlideCanvas
                     slide={slide}
+                    number={slideNumber(p, slide.id)}
                     backgroundMediaId={bgId}
                     media={media}
                     readOnly={readOnly}

@@ -437,6 +437,11 @@ describe('slides taken to another deck', () => {
     expect(texts(s)).toEqual(['Our church']);
     expect(asItStands(imported('s'), { ...from, meta: { tags: [] } }).theme).toBeUndefined();
   });
+  it('a file’s page number is still one there', () => {
+    const o = { id: 'n', type: 'text', text: 'Page ‹#›', origin: { src: 'pptx', role: 'deco' } };
+    const s = { ...made, objects: [...made.objects, o] } as unknown as Slide;
+    expect(asItStands(s, from).objects.at(-1)).toMatchObject({ text: 'Page ‹#›' });
+  });
   it('pasted: as they stood', () => {
     const got = copied();
     expect(got.layouts).toHaveLength(1);
