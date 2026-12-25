@@ -25,7 +25,7 @@ import { optionThumb, paletteThumb } from './generatedThumbs.ts';
 import { MotionPreview } from './MotionPreview.tsx';
 
 /** Words of a hymn in the public domain, to see the picture as the room will. */
-const WORDS = ['When peace, like a river,', 'attendeth my way'];
+export const WORDS = ['When peace, like a river,', 'attendeth my way'];
 const UNDO_STEPS = 60;
 
 /** A recipe and the ones before it; `tag` names the slider a run of changes comes from, which is one step back. */

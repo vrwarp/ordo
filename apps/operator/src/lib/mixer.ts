@@ -158,20 +158,33 @@ export function suggestedName(spec: GeneratedSpec, start: MixStart, taken: reado
 }
 
 /** Blends that behave with any picture under them; the others are for a deliberate choice. */
-const SAFE = {
+export const SAFE = {
   shade: ['mul', 'mul', 'mul', 'soft', 'overlay', 'burn'],
   shape: ['add', 'add', 'screen', 'dodge', 'reveal'],
   dust: ['add', 'add', 'screen', 'reveal'],
 };
 
 /** Grounds that stay behind any light; the others are for a deliberate choice, and the calm one comes most often. */
-const GROUNDS = [
+export const GROUNDS = [
   ...['haze', 'haze', 'haze', 'void', 'middle', 'edges', 'slope', 'rise', 'fall'],
   ...['milky', 'clouds', 'smoke', 'marble', 'curtains', 'silk', 'ridges', 'water'],
 ];
 
 /** Mirrors that leave the picture one picture, without a figure in its middle. */
-const MIRRORS = ['water', 'overhead', 'sides', 'both', 'slant', 'glass', 'ripples', 'lens', 'tilt', 'swirl'];
+export const MIRRORS = [
+  'water',
+  'overhead',
+  'sides',
+  'both',
+  'slant',
+  'glass',
+  'ripples',
+  'lens',
+  'tilt',
+  'swirl',
+];
+/** And the finishes: the ones that leave the picture calm. */
+export const FINISHES = ['thin', 'haze', 'frost'];
 
 /**
  * A mix nobody chose: any light and colours, some of the other layers and never all of them at once. `random` gives
@@ -205,6 +218,6 @@ export function surprise(random: () => number = Math.random): GeneratedSpec {
     spec = withOption(spec, 'symbol', option('symbol'));
   if (odds(0.5)) spec = withOption(spec, 'grace', option('grace'));
   if (odds(0.1)) spec = withOption(spec, 'mirror', any(MIRRORS));
-  if (odds(0.25)) spec = withOption(spec, 'finish', any(['thin', 'haze', 'frost']));
+  if (odds(0.25)) spec = withOption(spec, 'finish', any(FINISHES));
   return spec;
 }
