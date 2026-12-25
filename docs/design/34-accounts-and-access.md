@@ -161,12 +161,12 @@ Set for each person on the People page. The two are independent.
 A team is a name and a list of people, for sharing only: it does not give access to Decks or Booth. **Anyone with Decks
 makes a team** and is its first **team manager**; a manager is always one of its people, and there may be several.
 
-| Who              | Can                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------ |
-| Its people       | See who is in it, share with it, leave                                                                 |
-| Its managers     | Also add and remove people, rename it, make somebody a manager, delete it                              |
-| Admins           | All of that in every team, take the role from a manager, and leave a team without one                  |
-| All others       | See its name, how many are in it and who manages it, and share with it; not who else is in it          |
+| Who          | Can                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------- |
+| Its people   | See who is in it, share with it, leave                                                        |
+| Its managers | Also add and remove people, rename it, make somebody a manager, delete it                     |
+| Admins       | All of that in every team, take the role from a manager, and leave a team without one         |
+| All others   | See its name, how many are in it and who manages it, and share with it; not who else is in it |
 
 - A manager does not take the role, or the team, from another manager. They step down or leave themselves, but not as the
   last one: they name somebody first, or delete the team. A team whose managers are all suspended or removed goes on working,
@@ -255,7 +255,7 @@ to everyone who may view it and which older builds check.
 | `identities`            | Google's `sub` and address, and the person it belongs to                                                                                                      |
 | `invitations`           | Address or hash, the access and teams it carries, expiry, who used it                                                                                         |
 | `user_sessions`         | Hash, person, device name, sign-in and end dates, cap                                                                                                         |
-| `teams`, `team_members` | Name; who is in it. `team_roles` beside it: who manages it, and what they were not told yet                                                                                                                                          |
+| `teams`, `team_members` | Name; who is in it. `team_roles` beside it: who manages it, and what they were not told yet                                                                   |
 | `owners`                | Deck, folder or media item, and its owner (none: the church)                                                                                                  |
 | `shares`                | Deck, folder or media item; person, team, Booth or everyone; view or edit                                                                                     |
 | `booth_computers`       | Name, hash, who set it up, last seen, retired                                                                                                                 |

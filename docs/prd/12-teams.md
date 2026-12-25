@@ -11,13 +11,13 @@ can open what.
 
 ## The people in these journeys
 
-| Who                  | Who they are                                                                    |
-| -------------------- | ------------------------------------------------------------------------------- |
-| **Maria**, speaker   | Has Decks. Starts something new now and then                                    |
-| **Ben**, team manager | Has Decks, prepares playlists in Booth, looks after the team Youth              |
-| **Omar**, helper     | Has Decks. Helps for a season                                                   |
-| **Cleo**, new        | Not in Ordo yet                                                                 |
-| **Ruth**, admin      | Invites people and decides what they may open. Not in most teams                |
+| Who                   | Who they are                                                       |
+| --------------------- | ------------------------------------------------------------------ |
+| **Maria**, speaker    | Has Decks. Starts something new now and then                       |
+| **Ben**, team manager | Has Decks, prepares playlists in Booth, looks after the team Youth |
+| **Omar**, helper      | Has Decks. Helps for a season                                      |
+| **Cleo**, new         | Not in Ordo yet                                                    |
+| **Ruth**, admin       | Invites people and decides what they may open. Not in most teams   |
 
 ## The journeys
 
@@ -110,17 +110,17 @@ is Omar's.
 
 ## Who can do what
 
-| What                                                   | Anyone with Decks | Its people | Its managers | Admins |
-| ------------------------------------------------------ | ----------------- | ---------- | ------------ | ------ |
-| Make a team                                            | Yes               | Yes        | Yes          | Yes    |
-| See its name, how many are in it, who manages it       | Yes               | Yes        | Yes          | Yes    |
-| Share with it                                          | Yes               | Yes        | Yes          | Yes    |
-| See who is in it                                       |                   | Yes        | Yes          | Yes    |
-| Leave it                                               |                   | Yes        | Unless the last one | Yes |
-| Add people who have Decks, remove people, rename       |                   |            | Yes          | Yes    |
-| Make somebody a manager, delete the team               |                   |            | Yes          | Yes    |
-| Take the role from a manager                           |                   |            |              | Yes    |
-| Invite people to Ordo                                  |                   |            |              | Yes    |
+| What                                             | Anyone with Decks | Its people | Its managers        | Admins |
+| ------------------------------------------------ | ----------------- | ---------- | ------------------- | ------ |
+| Make a team                                      | Yes               | Yes        | Yes                 | Yes    |
+| See its name, how many are in it, who manages it | Yes               | Yes        | Yes                 | Yes    |
+| Share with it                                    | Yes               | Yes        | Yes                 | Yes    |
+| See who is in it                                 |                   | Yes        | Yes                 | Yes    |
+| Leave it                                         |                   | Yes        | Unless the last one | Yes    |
+| Add people who have Decks, remove people, rename |                   |            | Yes                 | Yes    |
+| Make somebody a manager, delete the team         |                   |            | Yes                 | Yes    |
+| Take the role from a manager                     |                   |            |                     | Yes    |
+| Invite people to Ordo                            |                   |            |                     | Yes    |
 
 A session with a PIN belongs to nobody, so it has no teams. On a phone people can see a team and leave it; changing it is for a
 larger screen.
