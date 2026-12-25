@@ -21,8 +21,10 @@ import { keepBoth } from './ops/keepBoth.ts';
 import { History } from './history.ts';
 import { addSent, sentToKeep } from '../../lib/sent.ts';
 import { type MergeConflict, mergeThreeWay, prepareMerge, same, theirsOf } from './merge.ts';
+import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { getSlide } from './ops.ts';
 import { followLayouts } from './ops/layouts.ts';
+import { fixedBackground, type LockExempt, lockGuard, songFollowGuard, userLockOf } from './ops/userLock.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
 
@@ -423,7 +425,15 @@ export function startInlineEditing(
   objectId: string,
   range?: { start: number; end: number; caret?: number },
   cell?: number,
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
 ): void {
+  // Follow-up 0.17.0 item 2: a Lock is not typed in (Enter, a double-click or a cell's edit start nothing).
+  if (tools.objectLock) {
+    const cur = useEditor.getState();
+    const slide = cur.draft?.sections.flatMap((sec) => sec.slides).find((x) => x.id === cur.slideId);
+    const o = slide?.objects.find((x) => x.id === objectId);
+    if (o && userLockOf(o, tools) === 'all') return;
+  }
   const at =
     cell === undefined
       ? { inlineEditingCell: undefined, cellRange: undefined }
@@ -753,10 +763,30 @@ function locksAllow(
 }
 
 /**
- * Apply an edit to the draft and record undo. `key` coalesces rapid edits (typing, nudges). `whole`: a change of
- * the whole deck its maker was warned about, applied to slides others hold too.
+ * How a `change()` is made: `key` coalesces rapid edits (typing, nudges); `lockExempt` (follow-up 0.17.0 item 2) is
+ * what the lock guard passes it by: the Background controls (`'background'`), whole-slide operations (`'slide'`) and
+ * deck-wide commands (`'deck'`); `tools` the switch the guard reads (OBJECT_LOCK_ON), an injected default; `whole`
+ * (Decks): a change of the whole deck its maker was warned about, applied to slides others hold too.
  */
-export function change(fn: (p: Presentation) => Presentation, key?: string, whole = false): void {
+export type ChangeOpts = {
+  key?: string;
+  lockExempt?: LockExempt;
+  tools?: Pick<EditorTools018, 'objectLock'>;
+  whole?: boolean;
+};
+
+/**
+ * Apply an edit to the draft and record undo. The second argument is the coalescing key (typing, nudges) or the
+ * change's options (`ChangeOpts`); `whole` as `ChangeOpts.whole`.
+ */
+export function change(
+  fn: (p: Presentation) => Presentation,
+  keyOrOpts?: string | ChangeOpts,
+  whole = false,
+): void {
+  const opts: ChangeOpts = typeof keyOrOpts === 'string' ? { key: keyOrOpts } : (keyOrOpts ?? {});
+  const key = opts.key;
+  const wholeDeck = whole || !!opts.whole;
   const s = useEditor.getState();
   if (!s.draft) return;
   const made = fn(s.draft);
@@ -768,16 +798,35 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
     return;
   }
   // An edited layout takes its slides with it, those others have open too.
-  const laidOut = followLayouts(s.draft, made);
+  const tools = opts.tools ?? tools018Of();
+  const laidOut = followLayouts(s.draft, made, tools);
   // A song's section is the same wherever the song repeats it.
   const { p: followed, synced } = followSongs(s.draft, laidOut, s.slideId);
-  if (!locksAllow(s.draft, followed, s.slideId, whole || laidOut !== made)) return;
+  if (!locksAllow(s.draft, followed, s.slideId, wholeDeck || laidOut !== made)) return;
   // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
   const next = releaseFitHolds(s.draft, followed);
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
   const refusal = fileFormGuard(s.draft, next);
   if (refusal) {
     toast(refusal, 'warn');
+    return;
+  }
+  // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): a write that breaks a lock is refused the same way, the single backstop
+  // behind the controls that the editor disables (ops/userLock.ts `lockGuard`). Off: nothing is read.
+  // An edited layout's slides follow it and skip what a lock holds (`followLayouts`); what they take is checked as
+  // the Background controls' writes are (the backdrop follows the layout's background), the edit itself as any other.
+  // The repeats of a song's section take over the edit of one singing (`followSongs`) under its object ids: what each
+  // takes is checked against what stood there before, with the edit's own exemption (`songFollowGuard`).
+  const locked =
+    followed === made
+      ? lockGuard(s.draft, next, opts.lockExempt, tools)
+      : (lockGuard(s.draft, made, opts.lockExempt, tools) ??
+        (laidOut === made
+          ? undefined
+          : lockGuard(made, followed === laidOut ? next : laidOut, 'background', tools)) ??
+        (followed === laidOut ? undefined : songFollowGuard(laidOut, followed, opts.lockExempt, tools)));
+  if (locked) {
+    toast(locked, 'warn');
     return;
   }
   // A key coalesces on the open slide only: object ids repeat across slides (the steps of a split reveal share
@@ -790,7 +839,7 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
     canUndo: history.canUndo,
     canRedo: history.canRedo,
     ...NO_PREVIEW(s),
-    ...(synced && !whole && (s.songEdit?.part !== synced.part || s.songEdit.alone)
+    ...(synced && !wholeDeck && (s.songEdit?.part !== synced.part || s.songEdit.alone)
       ? { songEdit: { use: synced.use, part: synced.part, before: s.draft } }
       : {}),
   });
@@ -802,18 +851,19 @@ export function change(fn: (p: Presentation) => Presentation, key?: string, whol
 export function onlyThisOne(): void {
   const { songEdit: e, draft: was } = useEditor.getState();
   if (!e || e.alone) return;
-  change((p) => makeDifferent(p, e.before, e.use, e.part));
+  // A whole-slide write (follow-up 0.17.0 item 2): the repeats get back their slides as they were, objects and all.
+  change((p) => makeDifferent(p, e.before, e.use, e.part), { lockExempt: 'slide' });
   // Refused when someone else has one of them.
   if (useEditor.getState().draft !== was) useEditor.setState({ songEdit: { ...e, alone: true } });
 }
 
 /** "Make it match again": the open slide's part shows what its section shows elsewhere. */
 export function matchAgain(use: string, part: string): void {
-  change((p) => makeSame(p, use, part));
+  change((p) => makeSame(p, use, part), { lockExempt: 'slide' });
   useEditor.setState({ songEdit: undefined });
 }
 
-export function undo(): void {
+export function undo(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft || closedNow(s.draft.id)) return;
   const prev = history.undo(s.draft);
@@ -828,12 +878,12 @@ export function undo(): void {
       ...NO_PREVIEW(s),
     });
   }
-  fixSelection();
+  fixSelection(tools);
   closeStaleChartGrid();
   syncActiveToSessions();
 }
 
-export function redo(): void {
+export function redo(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft || closedNow(s.draft.id)) return;
   const next = history.redo(s.draft);
@@ -848,12 +898,13 @@ export function redo(): void {
       ...NO_PREVIEW(s),
     });
   }
-  fixSelection();
+  fixSelection(tools);
   closeStaleChartGrid();
   syncActiveToSessions();
 }
 
-function fixSelection(): void {
+/** The selection after the draft changed under it (undo, redo, a session restored): what is still there and selectable. */
+function fixSelection(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft) return;
   const slide = getSlide(s.draft, s.slideId);
@@ -871,10 +922,13 @@ function fixSelection(): void {
   }
   // A state set with `objectId` alone (older callers) selects that one object.
   const sel = s.objectIds.length ? s.objectIds : s.objectId ? [s.objectId] : [];
-  const ids = sel.filter((id) => slide.objects.some((o) => o.id === id));
+  const ids = selectable(
+    sel.filter((id) => slide.objects.some((o) => o.id === id)),
+    tools,
+  );
   const primary = s.objectId && ids.includes(s.objectId) ? s.objectId : ids[0];
   if (primary !== s.objectId || ids.length !== s.objectIds.length)
-    useEditor.setState({ objectId: primary, objectIds: ids });
+    useEditor.setState({ objectId: primary, objectIds: [...ids] });
   // A cell an undo took away (a row or column inserted, then undone) is no longer selected nor edited.
   const hasCell = (id: string | undefined, i: number | undefined) => {
     const o = id === undefined || i === undefined ? undefined : slide.objects.find((x) => x.id === id);
@@ -919,8 +973,28 @@ export function selectSlide(slideId: string | undefined): void {
   syncActiveToSessions();
 }
 
-/** Select one object (or none): it is the whole selection. The object already selected keeps its cell. */
-export function selectObject(objectId: string | undefined): void {
+/** The switches the selection filter reads (follow-up 0.17.0 item 1): BG_FIXED_ON, and OBJECT_LOCK_ON for an unlocked one. */
+type SelectTools = Pick<EditorTools018, 'bgFixed' | 'objectLock'>;
+
+/**
+ * The selection filter (follow-up 0.17.0 item 1, `BG_FIXED_ON`): `ids` without the fixed backgrounds of the open slide
+ * (`fixedBackground`), which no path selects: a click, Alt-click, box select or select all, a restore. The one place
+ * every selection of the store goes through (`selectObjects`, `selectObject`, `fixSelection`). Off: `ids` itself.
+ */
+function selectable(ids: readonly string[], tools: SelectTools): readonly string[] {
+  if (!tools.bgFixed || !ids.length) return ids;
+  const slide = currentSlide();
+  if (!slide) return ids;
+  const fixed = new Set(slide.objects.filter((o) => fixedBackground(o, tools)).map((o) => o.id));
+  return fixed.size ? ids.filter((id) => !fixed.has(id)) : ids;
+}
+
+/**
+ * Select one object (or none): it is the whole selection. The object already selected keeps its cell. A fixed
+ * background selects nothing (`selectable`).
+ */
+export function selectObject(objectId: string | undefined, tools: SelectTools = tools018Of()): void {
+  if (objectId !== undefined && !selectable([objectId], tools).length) objectId = undefined;
   useEditor.setState((s) => {
     const sameObj = !!objectId && objectId === s.objectId;
     const editing = !!objectId && objectId === s.inlineEditingId;
@@ -940,9 +1014,15 @@ export function selectObject(objectId: string | undefined): void {
 
 /**
  * Select several objects (a group, design/27 §11 item 5): `ids` kept in the open slide's z order, `primary`
- * (default: the first of `ids`) the one the Object panel edits. Ids not on the open slide are left out.
+ * (default: the first of `ids`) the one the Object panel edits. Ids not on the open slide are left out, and so are
+ * its fixed backgrounds (`selectable`, follow-up 0.17.0 item 1).
  */
-export function selectObjects(ids: readonly string[], primary?: string): void {
+export function selectObjects(
+  ids: readonly string[],
+  primary?: string,
+  tools: SelectTools = tools018Of(),
+): void {
+  ids = selectable(ids, tools);
   const slide = currentSlide();
   const want = new Set(ids);
   const ordered = slide ? slide.objects.filter((o) => want.has(o.id)).map((o) => o.id) : [];

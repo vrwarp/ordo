@@ -155,6 +155,28 @@ describe("the keys worker works out the plan's own key (K1-K3)", () => {
   });
 });
 
+describe('a user lock is not drawn (follow-up 0.17.0 `lock`)', () => {
+  it('locking and unlocking an object leaves the picture key unchanged, on the worker and the main thread', () => {
+    const inputs = slideInputs({ media: MEDIA, fonts: FONTS });
+    const s = slide('lk', 330);
+    const before = localKey(s, inputs);
+    for (const lock of ['all', 'position', 'none']) {
+      const locked = { ...s, objects: s.objects.map((o) => ({ ...o, lock })) } as unknown as Slide;
+      expect(localKey(locked, inputs)).toBe(before);
+      expect(keysOf(message([locked])).keys[0]).toBe(before);
+    }
+    // Unlocked again (the field deleted): the same key.
+    const unlocked = {
+      ...s,
+      objects: s.objects.map((o) => {
+        const { lock: _, ...rest } = { ...o, lock: 'all' };
+        return rest;
+      }),
+    } as unknown as Slide;
+    expect(localKey(unlocked, inputs)).toBe(before);
+  });
+});
+
 describe('deck-embedded faces in an operator key (B3 embedded fonts)', () => {
   const scoped = [
     ...FONTS,

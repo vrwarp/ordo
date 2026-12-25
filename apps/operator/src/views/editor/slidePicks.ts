@@ -2,12 +2,15 @@ import type { Presentation } from '@ordo/domain';
 import { create } from 'zustand';
 import { toast } from '../../state/toasts.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
+import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { cloneSlide, deleteSlide, moveSlide } from './ops.ts';
 import { hideSlide } from './ops/slides.ts';
 
 /*
  * Several slides picked in the slide list (Ctrl-click adds one, Shift-click takes all up to one): moved, copied,
  * duplicated, skipped and deleted together. The open slide is always one of them; opening another ends the choice.
+ * Follow-up 0.17.0 item 2: these are whole-slide operations, so they pass the object lock guard (`'slide'`): a locked
+ * object goes with its slide, which is no edit of it.
  */
 
 export const useSlidePicks = create<{ ids: readonly string[] }>(() => ({ ids: [] }));
@@ -63,7 +66,10 @@ export function pickAllSlides(): void {
 export const KEEP_ONE_SLIDE = 'A presentation keeps at least one slide.';
 
 /** Delete slides; where the open one was among them, the next one left opens, else the one before. */
-export function deleteSlides(ids: readonly string[]): boolean {
+export function deleteSlides(
+  ids: readonly string[],
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
+): boolean {
   const { draft, slideId } = useEditor.getState();
   if (!draft || !ids.length) return false;
   const all = order(draft);
@@ -73,7 +79,7 @@ export function deleteSlides(ids: readonly string[]): boolean {
   }
   const at = all.indexOf(ids[0]!);
   const left = all.filter((id) => !ids.includes(id));
-  change((p) => ids.reduce(deleteSlide, p));
+  change((p) => ids.reduce(deleteSlide, p), { lockExempt: 'slide', tools });
   // Refused (someone else has one of them): the choice stays as it was.
   if (useEditor.getState().draft === draft) return false;
   useSlidePicks.setState({ ids: [] });
@@ -85,32 +91,35 @@ export function deleteSlides(ids: readonly string[]): boolean {
 /** Copies of `ids` after the last of them; the copies become the picked slides. */
 export function duplicateSlides(ids: readonly string[]): void {
   const copies: string[] = [];
-  change((p) => {
-    copies.length = 0;
-    const readings = new Map<string, string>();
-    const made = p.sections
-      .flatMap((s) => s.slides)
-      .filter((s) => ids.includes(s.id))
-      .map((s) => cloneSlide(s, readings));
-    const last = ids.at(-1);
-    copies.push(...made.map((s) => s.id));
-    return {
-      ...p,
-      sections: p.sections.map((sec) => {
-        const at = sec.slides.findIndex((s) => s.id === last);
-        return at < 0
-          ? sec
-          : { ...sec, slides: [...sec.slides.slice(0, at + 1), ...made, ...sec.slides.slice(at + 1)] };
-      }),
-    };
-  });
+  change(
+    (p) => {
+      copies.length = 0;
+      const readings = new Map<string, string>();
+      const made = p.sections
+        .flatMap((s) => s.slides)
+        .filter((s) => ids.includes(s.id))
+        .map((s) => cloneSlide(s, readings));
+      const last = ids.at(-1);
+      copies.push(...made.map((s) => s.id));
+      return {
+        ...p,
+        sections: p.sections.map((sec) => {
+          const at = sec.slides.findIndex((s) => s.id === last);
+          return at < 0
+            ? sec
+            : { ...sec, slides: [...sec.slides.slice(0, at + 1), ...made, ...sec.slides.slice(at + 1)] };
+        }),
+      };
+    },
+    { lockExempt: 'slide' },
+  );
   if (!copies.length) return;
   selectSlide(copies[0]);
   useSlidePicks.setState({ ids: copies.length > 1 ? copies : [] });
 }
 
 export function skipSlides(ids: readonly string[], hidden: boolean): void {
-  change((p) => ids.reduce((q, id) => hideSlide(q, id, hidden), p));
+  change((p) => ids.reduce((q, id) => hideSlide(q, id, hidden), p), { lockExempt: 'slide' });
 }
 
 /** Slide `lead` moved to `index` of a section, the other `ids` with it, in the deck's order. */

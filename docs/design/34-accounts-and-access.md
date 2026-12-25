@@ -9,7 +9,7 @@ Packages and apps involved:
   each person.
 - `packages/protocol`, `packages/client`: who is signed in, what they may open, the new refusals.
 
-Status: **phases 1 to 4 built** (2026-12-25, 0.21.0), team managers since (0.22.0), sharing by whoever can edit (0.23.0, [prd/13](../prd/13-sharing.md)), phase 5 not. §13 says what differs from the plan below and what has
+Status: **phases 1 to 4 built** (2026-12-25, 0.21.0), team managers since (0.22.0), sharing by whoever can edit (0.24.0, [prd/13](../prd/13-sharing.md)), phase 5 not. §13 says what differs from the plan below and what has
 not been tried. Nothing was tried against the real Google.
 
 ## 1. The shape

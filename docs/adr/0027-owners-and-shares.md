@@ -14,7 +14,7 @@ shared with, while a service never stops because somebody changed their mind.
    Booth it is the church's and shared with Booth. What existed before is the church's, shared with Booth and with everyone in Decks.
 2. **It is shared with a person, a team, Booth or everyone in Decks**, to view (and comment) or to edit. A folder's shares hold for
    everything in it. Access is the sum; nothing takes access away but ending a share. **Whoever can edit it shares and moves it**
-   (since 0.23.0; until then only its owner), and the owner is told afterwards. Only the owner deletes it and gives it away. A right
+   (since 0.24.0; until then only its owner), and the owner is told afterwards. Only the owner deletes it and gives it away. A right
    to edit that comes from Booth alone does not count: the Booth PIN is shared by many and has no name.
 3. **One rule, in one place** (`apps/hub/src/access.ts`), in the library process. Changes leave it with their audience, so the
    live process sends and does not decide. Owners and shares are beside a deck, never in it: a deck's data goes to all who may view it.

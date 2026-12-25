@@ -3,7 +3,6 @@ import { Icon } from '../../components/Icons.tsx';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
-  isBackdrop,
   isGeomFileRef,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -97,8 +96,11 @@ import {
   tabCell,
   transformSelection,
   typeText,
+  unlockBackground,
+  unlockObject,
 } from './actions.ts';
 import { updateObject } from './ops.ts';
+import { fillableFrame, heldIds, type LockBadge, lockBadges, userLockOf } from './ops/userLock.ts';
 import {
   boxFromCorner,
   clickSelection,
@@ -130,6 +132,7 @@ import {
   marqueeBox,
   marqueeRectAttrs,
   marqueeRelease,
+  objectHit,
 } from './marquee.ts';
 import {
   flatWhileEditing,
@@ -754,6 +757,17 @@ function ObjectNode(props: {
   still?: boolean;
   /** 0.18 ES1: the slide's backdrop while a press on it starts a box select: not dragged itself. */
   marqueeFrom?: boolean;
+  /**
+   * Follow-up 0.17.0 item 1 (`BG_FIXED_ON`): a fixed background (`objectHit` 'empty'), no hit target: the node does
+   * not listen (Konva runs none of its handlers and it is not in the hit graph) and is not draggable, so a press on it
+   * reaches the `bg` rect under it (`pressEmpty`), and the cursor stays the arrow.
+   */
+  fixed?: boolean;
+  /**
+   * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): a user-locked object, or a member of a group with one (`heldIds`):
+   * selectable, but not dragged.
+   */
+  held?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
   /**
    * close-016 ed2-rebuild (`EDIT_LAYER_ON` only): told after a commit that changed what the node draws (its object,
@@ -836,8 +850,10 @@ function ObjectNode(props: {
       offsetX={b.w / 2}
       offsetY={b.h / 2}
       rotation={b.rotation ?? 0}
-      listening={!props.still}
-      draggable={!props.readOnly && !props.isEditingInline && !props.marqueeFrom}
+      draggable={
+        !props.readOnly && !props.isEditingInline && !props.marqueeFrom && !props.fixed && !props.held
+      }
+      listening={!props.fixed && !props.still}
       perfectDrawEnabled={false}
       sceneFunc={(context) => {
         const ctx = context._context as CanvasRenderingContext2D;
@@ -942,6 +958,102 @@ function ObjectNode(props: {
       onDragMove={(e) => on.dragMove(o, e, props.others)}
       onDragEnd={(e) => on.dragEnd(o, e)}
       onTransformEnd={(e) => on.transformEnd(o, e)}
+    />
+  );
+}
+
+/** The padlock badge's size on screen (px), and its hit target's under a coarse pointer. */
+export const USER_LOCK_BADGE_PX = 20;
+export const USER_LOCK_BADGE_TOUCH_PX = 44;
+
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the padlock badge of a user-locked object, drawn on the handles (never
+ * in the object's cache, unlike the amber `drawLockBadge` of imported art): a closed padlock for Lock, with a small
+ * move-arrows mark for Lock position only. 20 screen px at the node's origin (the object's top-left corner).
+ */
+export function drawUserLockBadge(
+  ctx: CanvasRenderingContext2D,
+  b: Pick<LockBadge, 'lock'>,
+  scale: number,
+): void {
+  const s = USER_LOCK_BADGE_PX / scale;
+  ctx.save();
+  ctx.fillStyle = 'rgba(17, 24, 39, 0.85)';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, s, s, s * 0.25);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.fillStyle = '#fff';
+  ctx.lineWidth = s * 0.09;
+  // The shackle and the body.
+  ctx.beginPath();
+  ctx.arc(s * 0.5, s * 0.42, s * 0.17, Math.PI, 0);
+  ctx.stroke();
+  ctx.fillRect(s * 0.28, s * 0.42, s * 0.44, s * 0.36);
+  if (b.lock === 'position') {
+    // Move arrows: a small cross in the body.
+    ctx.strokeStyle = 'rgba(17, 24, 39, 0.95)';
+    ctx.lineWidth = s * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.34, s * 0.6);
+    ctx.lineTo(s * 0.66, s * 0.6);
+    ctx.moveTo(s * 0.5, s * 0.46);
+    ctx.lineTo(s * 0.5, s * 0.74);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The accessible name of a badge's button. */
+export function userLockBadgeName(b: Pick<LockBadge, 'lock' | 'background'>): string {
+  if (b.background) return 'Unlock background';
+  return b.lock === 'position' ? 'Unlock position' : 'Unlock';
+}
+
+/** A badge's hit target over the stage: a click or a tap unlocks the object (one undo step) and selects it. */
+function UserLockBadgeButton({
+  b,
+  scale,
+  coarse,
+  disabled,
+  stage,
+}: {
+  b: LockBadge;
+  scale: number;
+  coarse: boolean;
+  disabled: boolean;
+  stage: { w: number; h: number };
+}) {
+  const hit = coarse ? USER_LOCK_BADGE_TOUCH_PX : USER_LOCK_BADGE_PX;
+  const pad = (hit - USER_LOCK_BADGE_PX) / 2;
+  const left = Math.max(0, Math.min(stage.w - hit, b.x * scale - pad));
+  const top = Math.max(0, Math.min(stage.h - hit, b.y * scale - pad));
+  return (
+    <button
+      type="button"
+      className="ed-user-lock-badge"
+      data-user-lock-badge={b.lock}
+      aria-label={userLockBadgeName(b)}
+      title="Locked: click to unlock"
+      disabled={disabled}
+      style={{
+        position: 'absolute',
+        left,
+        top,
+        width: hit,
+        height: hit,
+        padding: 0,
+        border: 0,
+        background: 'transparent',
+        cursor: 'pointer',
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (b.background) unlockBackground();
+        else unlockObject(b.id);
+      }}
     />
   );
 }
@@ -1426,6 +1538,32 @@ export function SlideCanvas(props: {
     const ids = new Set(objectIds);
     return drawn.objects.filter((o) => ids.has(o.id));
   }, [drawn.objects, objectIds]);
+  // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the objects a lock keeps in place (`heldIds`): not dragged, and the
+  // Transformer spans only the others of a mixed selection. Empty with the switch off.
+  const lockOn = useEditorTools().objectLock;
+  const held = useMemo(
+    () =>
+      heldIds(
+        drawn.objects,
+        drawn.objects.map((o) => o.id),
+        { objectLock: lockOn },
+      ),
+    [drawn.objects, lockOn],
+  );
+  // A selection the lock keeps whole in place shows its frame with no handles.
+  const heldSel = selected.length > 0 && selected.every((o) => held.has(o.id));
+  // The padlock badges (clickable, editor only) and what the adjust handles may change: not a Lock.
+  // A fixed background (BG_FIXED_ON) has none: a press on its corner is a press on empty space (item 1).
+  const bgFixedOn = useEditorTools().bgFixed;
+  const badges = useMemo(
+    () => lockBadges(drawn.objects, { objectLock: lockOn, bgFixed: bgFixedOn }),
+    [drawn.objects, lockOn, bgFixedOn],
+  );
+  const adjustable = useMemo(
+    () =>
+      lockOn ? drawn.objects.filter((o) => userLockOf(o, { objectLock: true }) !== 'all') : drawn.objects,
+    [drawn.objects, lockOn],
+  );
   const lockedSel = selected.some(isLocked);
   const mistakes = useSpelling(drawn.objects, !!props.spelling);
   const { decks } = useAppMode();
@@ -1577,14 +1715,16 @@ export function SlideCanvas(props: {
         badge={22 / scale}
         on={on}
         isEditingInline={isInline}
-        marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
+        marqueeFrom={hitOf(o) === 'backdrop' && !objectIds.includes(o.id)}
+        fixed={hitOf(o) === 'empty'}
+        held={held.has(o.id)}
         still={decks && isDeckBackdrop(props.slide, o)}
         onStartInlineEdit={(id, range, cell) => {
           // Where the click fell in the words shown; what is typed in is the stored text.
           const at = range && cell === undefined ? inStored(id, range.caret) : undefined;
           startInlineEditing(id, at === undefined ? range : { start: at, end: at, caret: at }, cell);
         }}
-        onPickPicture={props.onPickPicture}
+        onPickPicture={fillableFrame(o, { objectLock: lockOn }) ? props.onPickPicture : undefined}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
             ? () => props.onEditText?.(o.id)
@@ -1602,12 +1742,16 @@ export function SlideCanvas(props: {
   useEffect(() => {
     const t = tr.current;
     if (!t) return;
+    // Follow-up 0.17.0 item 2: only the members a lock does not hold, or the frame of a wholly held selection.
+    const free = objectIds.filter((id) => !held.has(id));
     const ns = props.readOnly
       ? []
-      : objectIds.map((id) => nodes.current.get(id)).filter((n): n is Konva.Shape => !!n);
+      : (free.length ? free : objectIds)
+          .map((id) => nodes.current.get(id))
+          .filter((n): n is Konva.Shape => !!n);
     t.nodes(ns);
     t.getLayer()?.batchDraw();
-  }, [objectIds, slide, props.readOnly, measured]);
+  }, [objectIds, slide, props.readOnly, measured, held]);
   const [liveBox, setLiveBox] = useState<Box | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset any in-flight live preview box when selection changes
   useEffect(() => {
@@ -1663,8 +1807,11 @@ export function SlideCanvas(props: {
         return;
       }
       const mods = { alt: !!ev.altKey, shift: !!ev.shiftKey };
+      // Follow-up 0.17.0 item 1: a fixed background is no hit target (its node does not listen); never selected here.
+      const hit = hitOf(o);
+      if (hit === 'empty') return;
       // 0.18 ES1: a press on the slide's backdrop object starts a box select, as empty space does.
-      if (marqueeOn && isBackdrop(o) && !mods.alt && !useEditor.getState().objectIds.includes(o.id)) {
+      if (hit === 'backdrop' && !mods.alt && !useEditor.getState().objectIds.includes(o.id)) {
         const touchPress = kind === 'pointer' && (e.evt as PointerEvent).pointerType === 'touch';
         if (kind === 'mouse' || touchPress)
           pressEmpty(e as Konva.KonvaEventObject<MouseEvent>, touchPress, () => selectObjects([o.id], o.id));
@@ -1832,8 +1979,9 @@ export function SlideCanvas(props: {
       change((p) => updateObject(p, slide.id, o.id, (ob) => ({ ...ob, box: { ...ob.box, x, y } })));
     },
     transformEnd(o, e) {
-      // A multi-object selection is transformed as one by the Transformer's own end (below).
-      if (inGroup(o.id)) return;
+      // A multi-object selection is transformed as one by the Transformer's own end (below), unless a lock left the
+      // Transformer this one node of it (follow-up 0.17.0 item 2): then it is this object's own box update.
+      if (inGroup(o.id) && (tr.current?.nodes().length ?? 0) > 1) return;
       setLiveBox(null);
       const n = e.target;
       if (isTable(o)) {
@@ -2043,7 +2191,10 @@ export function SlideCanvas(props: {
     return () => document.removeEventListener('pointerdown', onPress, true);
   }, []);
   // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
-  const marqueeOn = useEditorTools().marquee;
+  const canvasTools = useEditorTools();
+  const marqueeOn = canvasTools.marquee;
+  // Follow-up 0.17.0 item 1 (`BG_FIXED_ON`): what a press on an object does (`objectHit`): a fixed background is empty space.
+  const hitOf = (o: SlideObject) => objectHit(o, canvasTools);
   // Deepen 2: the dashed box is fed to `MarqueeBox` alone, so a pointer move re-renders that one Rect, not the
   // canvas and every object on it (300 objects, 1600x900, 2 CPUs: p50 about 25-31 ms a move before, 13-14 ms
   // after; see MarqueeBox).
@@ -2107,7 +2258,7 @@ export function SlideCanvas(props: {
       if (out === 'clear' && backdrop) backdrop();
       else if (out === 'clear') selectObject(undefined);
       else if (out !== 'keep') {
-        if (out.select) selectObjects(out.select.ids, out.select.primary);
+        if (out.select) selectObjects(out.select.ids, out.select.primary, canvasTools);
         else selectObject(undefined);
       }
     };
@@ -2164,9 +2315,9 @@ export function SlideCanvas(props: {
           tr.current = t;
           edgeFrame(t);
         }}
-        rotateEnabled={!lockedSel && !tableSel}
+        rotateEnabled={!lockedSel && !tableSel && !heldSel}
         keepRatio={aspect}
-        enabledAnchors={aspect ? CORNER_ANCHORS : ALL_ANCHORS}
+        enabledAnchors={heldSel ? [] : aspect ? CORNER_ANCHORS : ALL_ANCHORS}
         onTransformStart={() => {
           const t = tr.current;
           transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
@@ -2206,7 +2357,17 @@ export function SlideCanvas(props: {
         anchorStroke={LINE}
       />
       {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
-      <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+      <AdjustHandles objects={adjustable} scale={scale} readOnly={props.readOnly} />
+      {badges.map((b) => (
+        <Shape
+          key={`lock:${b.id}`}
+          name="user-lock-badge"
+          x={b.x}
+          y={b.y}
+          listening={false}
+          sceneFunc={(context) => drawUserLockBadge(context._context as CanvasRenderingContext2D, b, scale)}
+        />
+      ))}
       {outline && (
         <SeenRect
           name="group-outline"
@@ -2330,7 +2491,7 @@ export function SlideCanvas(props: {
               transform: o.box.rotation ? `rotate(${o.box.rotation}deg)` : undefined,
             }}
           >
-            {props.onPickPicture && !props.readOnly && !o.locked && (
+            {props.onPickPicture && !props.readOnly && fillableFrame(o, { objectLock: lockOn }) && (
               <button type="button" onClick={() => props.onPickPicture?.(o.id)}>
                 <Icon name="image" size={16} /> Add a picture
               </button>
@@ -2363,6 +2524,17 @@ export function SlideCanvas(props: {
             coarse={coarse}
           />
         )}
+        {/* Follow-up 0.17.0 item 2: each badge's hit target, over the stage (its name and tooltip; 44 px on touch). */}
+        {badges.map((b) => (
+          <UserLockBadgeButton
+            key={`lock:${b.id}`}
+            b={b}
+            scale={scale}
+            coarse={coarse}
+            disabled={props.readOnly}
+            stage={size}
+          />
+        ))}
         {!props.hasExternalTextEditor && backing && (
           <CanvasBackingTextEditor
             obj={backing.view}

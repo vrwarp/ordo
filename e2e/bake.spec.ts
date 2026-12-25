@@ -84,15 +84,21 @@ function watchPuts(page: Page): { size: number; key: string }[] {
 /** Waits until the page's bake diagnostics satisfy `ok`. */
 async function until(page: Page, what: string, ok: (s: Snap) => boolean, timeout = MAKE_MS): Promise<Snap> {
   let last: Snap | null = null;
-  await expect
-    .poll(
-      async () => {
-        last = await snap(page);
-        return !!last && ok(last);
-      },
-      { message: what, timeout, intervals: [250] },
-    )
-    .toBe(true);
+  try {
+    await expect
+      .poll(
+        async () => {
+          last = await snap(page);
+          return !!last && ok(last);
+        },
+        { message: what, timeout, intervals: [250] },
+      )
+      .toBe(true);
+  } catch (e) {
+    // the page's last diagnostics go with the failure, so that a miss can be told apart without the trace
+    (e as Error).message += `\nthe last bake diagnostics: ${JSON.stringify(last)}`;
+    throw e;
+  }
   return last as unknown as Snap;
 }
 

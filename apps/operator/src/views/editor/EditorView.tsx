@@ -74,6 +74,7 @@ import {
   tryPasteObjectsFromClipboard,
   tryPasteSlidesFromClipboard,
   ungroupSelection,
+  lockSelection,
   selectAllOnSlide,
   groupSelection,
   groupCommandFor,
@@ -81,7 +82,7 @@ import {
   writeLastSlideClip,
   writeLastTableCellClip,
 } from './actions.ts';
-import { selectionShortcut } from './selectionKeys.ts';
+import { lockShortcut, selectionShortcut } from './selectionKeys.ts';
 import { escapeSelection } from './ops/group.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { treatAsSlides } from '../../lib/pptxImport.ts';
@@ -991,6 +992,20 @@ export function EditorView({
         else if (shortcut === 'ungroup' && (cmd === 'ungroup' || cmd === 'takeOut')) ungroupSelection();
         return;
       }
+      // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): Alt+Shift+L toggles Lock on the selection (selectionKeys.ts).
+      if (
+        lockShortcut(e, {
+          tools,
+          place,
+          inlineEditing: !!st.inlineEditingId,
+          studio: !!studioRef.current,
+          readOnly,
+        })
+      ) {
+        e.preventDefault();
+        if (st.objectIds.length) lockSelection('toggle');
+        return;
+      }
 
       if (!o || !st.slideId || readOnly) return;
       // The selection acts as one block: a group, or what Shift-click gathered (design/27 §11 item 5).
@@ -1596,7 +1611,7 @@ export function EditorView({
             type="button"
             aria-label="Undo"
             disabled={readOnly || !ed.canUndo}
-            onClick={undo}
+            onClick={() => undo()}
             title="Undo (Ctrl+Z)"
           >
             <Icon name="undo" size={16} />
@@ -1605,7 +1620,7 @@ export function EditorView({
             type="button"
             aria-label="Redo"
             disabled={readOnly || !ed.canRedo}
-            onClick={redo}
+            onClick={() => redo()}
             title="Redo (Ctrl+Y)"
           >
             <Icon name="redo" size={16} />
@@ -1804,7 +1819,7 @@ export function EditorView({
             type="button"
             className="small ghost"
             disabled={readOnly || !ed.canUndo}
-            onClick={undo}
+            onClick={() => undo()}
             title="Undo (Ctrl+Z)"
             aria-label="Undo"
           >
@@ -1814,7 +1829,7 @@ export function EditorView({
             type="button"
             className="small ghost"
             disabled={readOnly || !ed.canRedo}
-            onClick={redo}
+            onClick={() => redo()}
             title="Redo (Ctrl+Y)"
             aria-label="Redo"
           >
@@ -2010,7 +2025,7 @@ export function EditorView({
         <ErrorBoundary
           name="editor Lyric Script"
           resetKey={p}
-          fallback={(retry) => <PaneError what="The Lyric Script" retry={retry} undo={undo} />}
+          fallback={(retry) => <PaneError what="The Lyric Script" retry={retry} undo={() => undo()} />}
         >
           <SongReflowEditor
             presentation={p}
@@ -2024,7 +2039,7 @@ export function EditorView({
         <ErrorBoundary
           name="editor Speaker Notes"
           resetKey={p}
-          fallback={(retry) => <PaneError what="Speaker Notes" retry={retry} undo={undo} />}
+          fallback={(retry) => <PaneError what="Speaker Notes" retry={retry} undo={() => undo()} />}
         >
           <Suspense fallback={<div className="center muted">Opening the speaker notes…</div>}>
             <DeckNotesEditor
@@ -2114,7 +2129,7 @@ export function EditorView({
               <ErrorBoundary
                 name="editor stage"
                 resetKey={slide}
-                fallback={(retry) => <PaneError what="This slide" retry={retry} undo={undo} />}
+                fallback={(retry) => <PaneError what="This slide" retry={retry} undo={() => undo()} />}
               >
                 {activeLensLook ? (
                   <SingleLookStagePreview look={activeLensLook} presentation={p} slideId={slide.id} />
@@ -2332,7 +2347,7 @@ export function EditorView({
                 key={`${tab}:${ed.objectId ?? ''}`}
                 name={`editor ${tab} panel`}
                 resetKey={slide}
-                fallback={(retry) => <PaneError what="This panel" retry={retry} undo={undo} />}
+                fallback={(retry) => <PaneError what="This panel" retry={retry} undo={() => undo()} />}
               >
                 {tab === 'object' && obj && <ObjectPanel o={obj} readOnly={readOnly} />}
                 {tab === 'object' && !obj && <span className="muted">Select an object on the slide.</span>}

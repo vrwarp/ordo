@@ -132,6 +132,7 @@ const KNOWN: Record<SlideObject['type'], ReadonlySet<string>> = {
     'paras',
     'origin',
     'locked',
+    'lock',
     'alt',
     'link',
     // M9 (`RICH_OBJECT_KEYS`): drawn by the rich engine; while a warp or upright painter or the 3-D face
@@ -159,6 +160,7 @@ const KNOWN: Record<SlideObject['type'], ReadonlySet<string>> = {
     'softEdge',
     'origin',
     'locked',
+    'lock',
     'alt',
     'link',
     // M9: a picture's 3-D look reaches past its box only through a registered target extension or post step
@@ -189,6 +191,7 @@ const KNOWN: Record<SlideObject['type'], ReadonlySet<string>> = {
     'softEdge',
     'origin',
     'locked',
+    'lock',
     'alt',
     'link',
     // M9: a table, chart or decoration reaches where its registered drawer says (`shapeDrawerReach`), its

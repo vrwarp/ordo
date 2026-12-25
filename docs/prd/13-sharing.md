@@ -93,6 +93,6 @@ nothing with people nor move it between people's folders: a PIN is shared and ha
 The church's own decks have no owner to tell. Whoever can edit one in Decks can share it; an admin or somebody with Booth also
 archives it, deletes it and gives it an owner.
 
-## When a hub is updated to 0.23.0
+## When a hub is updated to 0.24.0
 
 Whoever could edit a deck already can share it from then on. To prevent that for a deck, change them to "can view".

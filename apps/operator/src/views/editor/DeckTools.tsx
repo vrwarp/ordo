@@ -84,12 +84,16 @@ export function layOutSlide(id: string, group?: string): void {
   if (!at) return;
   selectObject(undefined);
   let covered = false;
-  change((q) =>
-    updateSlide(q, at, (s) => {
-      const next = relayoutSlide(s, id, q, group);
-      covered = hidesBackground(s, next, q.backgroundMediaId);
-      return next;
-    }),
+  // The layout applies and skips what a user lock holds (follow-up 0.17.0); the backdrop changes with it as the
+  // Background controls change it.
+  change(
+    (q) =>
+      updateSlide(q, at, (s) => {
+        const next = relayoutSlide(s, id, q, group);
+        covered = hidesBackground(s, next, q.backgroundMediaId);
+        return next;
+      }),
+    { lockExempt: 'background' },
   );
   if (covered)
     toast('The pictures or shapes on this slide stay, and cover the background of the layout.', 'info', 8000);

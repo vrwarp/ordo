@@ -361,6 +361,7 @@ describe('an edit does not flash the copy (W7)', () => {
     const o = byId(effects(), 'p9');
     const x = (patch: Record<string, unknown>) => ({ ...o, ...patch }) as SlideObject;
     expect(sameDrawn(o, x({ id: 'other', origin: 'import', locked: true }))).toBe(true);
+    for (const lock of ['all', 'position', 'none']) expect(sameDrawn(o, x({ lock }))).toBe(true);
     expect(sameDrawn(o, x({ box: { ...o.box, x: 5, y: 9, rotation: 40 } }))).toBe(true);
     expect(sameDrawn(o, x({ box: { ...o.box, w: o.box.w + 1 } }))).toBe(false);
     expect(sameDrawn(o, x({ box: { ...o.box, h: o.box.h - 1 } }))).toBe(false);

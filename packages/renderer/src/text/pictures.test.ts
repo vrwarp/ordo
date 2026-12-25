@@ -9,6 +9,7 @@ import {
   drawWithoutMakingPictures,
   LIVE_TRANSIENT_BYTES,
   LIVE_TRANSIENT_COUNT,
+  paintedReach,
   picturesAhead,
   setCloseRefusedPictures,
   TransientPictures,
@@ -297,5 +298,25 @@ describe('a picture the sprite cache refuses (C2 track M, spec-M §3.3b, M-6)', 
     } finally {
       setCloseRefusedPictures(false);
     }
+  });
+});
+
+describe("a picture's key leaves out what is not drawn (follow-up 0.17.0)", () => {
+  it('an object locked by the user (`lock`) is the same picture: its reach is bounded once', () => {
+    const t = bent(300, 80);
+    const measure = fakeCtx() as unknown as Ctx2D;
+    const first = paintedReach(measure, t.o, t.plan, env(), t.paint);
+    expect(t.paints()).toBe(1);
+    for (const lock of ['all', 'position', 'none']) {
+      // A new plan each time (the keys are memoised by plan): only the object's fields key it.
+      const plan = { glyphs: [], bullets: [] } as unknown as PaintPlan;
+      const o = { ...t.o, lock } as unknown as TextObject;
+      expect(paintedReach(measure, o, plan, env(), t.paint)).toEqual(first);
+    }
+    expect(t.paints()).toBe(1);
+    // What is drawn still keys it apart.
+    const plan = { glyphs: [], bullets: [] } as unknown as PaintPlan;
+    paintedReach(measure, { ...t.o, text: 'other' } as TextObject, plan, env(), t.paint);
+    expect(t.paints()).toBe(2);
   });
 });
