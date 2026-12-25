@@ -71,6 +71,10 @@ export const ACCOUNT_CODES = {
   noTarget: 'no_target',
   /** Songs are Booth's: not shared in Decks, not given to a person. */
   boothsOwn: 'booths_own',
+  /** Only the team's managers and admins may do this. */
+  notManager: 'not_manager',
+  /** The team would have no manager left. */
+  lastManager: 'last_manager',
   /** The hub has no accounts. */
   accountsOff: 'accounts_off',
   lastAdmin: 'last_admin',

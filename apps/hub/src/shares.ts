@@ -18,6 +18,7 @@ import { type AccessLogEntry, logAccess } from './accesslog.ts';
 import type { Principal } from './auth.ts';
 import { writeTx } from './db.ts';
 import { badRequest, gone, HttpError, notFound } from './errors.ts';
+import { adminNames, teamRows } from './teams.ts';
 import type { Library } from './library.ts';
 import { playlistPresentationIds } from './liveview.ts';
 
@@ -79,9 +80,8 @@ export class Shares {
           )
           .all() as ShareTargets['people']
       ).sort(by),
-      teams: (
-        db.prepare(`SELECT id, name FROM teams ORDER BY id`).all() as { id: string; name: string }[]
-      ).sort(by),
+      teams: teamRows(db).sort(by),
+      admins: adminNames(db),
     };
   }
 
@@ -317,16 +317,25 @@ export class Shares {
   }
 
   // ---- "Your decks" and handing over ----
-  /** GET /decks/mine: a person's own decks that Booth cannot use yet, the newest first. */
+  /**
+   * GET /decks/mine: what a person may open in Decks and Booth cannot use yet, the newest first: their own decks, and those
+   * somebody shares with them, with whom to ask. The church's are not among them: whoever is in Booth shares those.
+   */
   mine(v: Viewer): OwnDeckRow[] {
     // Without Decks they are not theirs to open or share (`levelOf`), so there is nothing to offer.
     if (v.kind !== 'person' || !v.decks) return [];
     const row = this.lib.db.prepare(
       `SELECT id, title, updated_at AS updatedAt FROM presentations WHERE id = ? AND archived = 0`,
     );
-    return this.lib.access
-      .ownNotInBooth(v.id)
-      .flatMap((id) => (row.get(id) as OwnDeckRow | undefined) ?? [])
+    const { access } = this.lib;
+    const others = [...(access.visible(v, 'presentation', 'decks') ?? [])].flatMap(([id, a]) =>
+      a.owner?.name && !a.mine && !a.booth ? [{ id, owner: a.owner.name }] : [],
+    );
+    return [...access.ownNotInBooth(v.id).map((id) => ({ id })), ...others]
+      .flatMap((d) => {
+        const r = row.get(d.id) as OwnDeckRow | undefined;
+        return r ? [{ ...r, ...d }] : [];
+      })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 

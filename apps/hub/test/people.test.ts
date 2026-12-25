@@ -77,7 +77,6 @@ for (const mode of ['one process', 'two processes'] as const)
           ['DELETE', `/people/${maria.id}/sessions`],
           ['GET', '/invitations'],
           ['POST', '/invitations', { kind: 'link', decks: true, booth: 'none', admin: true }],
-          ['POST', '/teams', { name: 'X' }],
           ['GET', '/access-log'],
         ] as const) {
           const r = await c.fetch(path, { method, ...(json ? { json } : {}) });
@@ -343,13 +342,17 @@ for (const mode of ['one process', 'two processes'] as const)
       });
       expect(made.status).toBe(201);
       const team = (await made.json()) as TeamRow;
-      expect(team).toMatchObject({ name: 'Youth', members: [{ id: ben.id, name: 'Ben T' }] });
+      const members = [
+        { id: ben.id, name: 'Ben T' },
+        { id: ruth.id, name: 'Ruth', manager: true },
+      ];
+      expect(team).toMatchObject({ name: 'Youth', count: 2, managers: ['Ruth'], members });
       expect(await ws.next(byType('bye'))).toMatchObject({ reason: 'access' });
       const seen = async (c: Client) => (await c.json<TeamRow[]>('/teams')).find((t) => t.id === team.id);
-      expect(await seen(maria)).toEqual({ id: team.id, name: 'Youth' });
-      expect(await seen(await pinIn(h, 'booth'))).toEqual({ id: team.id, name: 'Youth' });
-      expect((await seen(ben))!.members).toEqual([{ id: ben.id, name: 'Ben T' }]);
-      expect((await seen(ruth))!.members).toHaveLength(1);
+      const known = { id: team.id, name: 'Youth', count: 2, managers: ['Ruth'] };
+      expect(await seen(maria)).toEqual(known);
+      expect(await seen(await pinIn(h, 'booth'))).toEqual(known);
+      expect((await seen(ben))!.members).toEqual(members);
 
       expect(await code(await ruth.fetch('/teams', { method: 'POST', json: { name: 'youth' } }))).toEqual([
         409,
@@ -360,7 +363,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await code(await change({ remove: [ben.id, 'nobody'] }))).toEqual([400, 'unknown_person']);
       // never a whole list: it would undo what somebody else changed meanwhile
       expect(await code(await change({ members: [maria.id] }))).toEqual([400, 'invalid']);
-      expect((await seen(ruth))!.members).toHaveLength(1);
+      expect((await seen(ruth))!.members).toEqual(members);
       expect((await change({ name: 'YOUTH' })).status).toBe(200);
 
       // what is shared with the team follows who is in it
@@ -389,6 +392,7 @@ for (const mode of ['one process', 'two processes'] as const)
         method: 'POST',
         json: { name: 'Joining', members: [ben!.id] },
       });
+      await ruth.json(`/teams/${made.id}`, { method: 'PUT', json: { remove: [ruth.id] } });
       const change = (json: unknown) =>
         ruth.json<TeamRow>(`/teams/${made.id}`, { method: 'PUT', json: json as object });
       const names = (t: TeamRow) => t.members!.map((m) => m.name);
@@ -418,6 +422,108 @@ for (const mode of ['one process', 'two processes'] as const)
         expect(names(await change({ add: [ben!.id], remove: [ben!.id] }))).toHaveLength(3);
       expect(ninas!.messages.some((m) => m.t === 'bye')).toBe(false);
       for (const ws of open) ws.close();
+    });
+
+    it('whoever has Decks makes a team and manages it, and what a manager may not do', async () => {
+      const [ada, ben, cy] = ['Ada M', 'Ben M', 'Cy M'].map((name) => addPerson(h, { name }));
+      const out = addPerson(h, { name: 'Dee M', decks: false, booth: 'run', app: 'booth' });
+      const t = await ada!.json<TeamRow>('/teams', {
+        method: 'POST',
+        json: { name: 'Easter play', members: [ben!.id] },
+      });
+      expect(t).toMatchObject({ count: 2, managers: ['Ada M'] });
+      expect(await lastLog()).toMatchObject({
+        who: 'Ada M',
+        what: 'team_made',
+        about: 'Easter play: 2 people',
+      });
+      const put = (c: Client, json: unknown) => c.fetch(`/teams/${t.id}`, { method: 'PUT', json });
+      const members = async () =>
+        (await ruth.json<TeamRow[]>('/teams'))
+          .find((x) => x.id === t.id)!
+          .members!.map((m) => `${m.name[0]}${m.manager ? '*' : ''}`);
+
+      // Not for a PIN, not without Decks, not from a phone; a name is whose it is.
+      expect(
+        (await (await pinIn(h, 'booth')).fetch('/teams', { method: 'POST', json: { name: 'P' } })).status,
+      ).toBe(403);
+      expect((await out.fetch('/teams', { method: 'POST', json: { name: 'D' } })).status).toBe(403);
+      const phone = signIn(h, ada!.id, 'decks', 'light');
+      expect((await phone.fetch('/teams', { method: 'POST', json: { name: 'L' } })).status).toBe(403);
+      const same = await cy!.fetch('/teams', { method: 'POST', json: { name: 'easter PLAY' } });
+      expect(await refusal(same)).toMatchObject({
+        code: 'team_exists',
+        message: 'There is already a team called Easter play. Ada M can add people to it.',
+      });
+
+      // In it or outside, only a manager changes it.
+      for (const c of [ben!, cy!]) {
+        expect(await code(await put(c, { add: [c.id] }))).toEqual([403, 'not_manager']);
+        expect(await code(await c.fetch(`/teams/${t.id}`, { method: 'DELETE' }))).toEqual([
+          403,
+          'not_manager',
+        ]);
+      }
+      // Somebody without Decks, or nobody: the same answer.
+      for (const id of [out.id, 'nobody'])
+        expect(await code(await put(ada!, { add: [id] }))).toEqual([400, 'unknown_person']);
+
+      // The last manager stays until there is another.
+      expect(await code(await put(ada!, { demote: [ada!.id] }))).toEqual([409, 'last_manager']);
+      expect(await code(await put(ada!, { remove: [ada!.id] }))).toEqual([409, 'last_manager']);
+      expect(await code(await ada!.fetch(`/teams/${t.id}/leave`, { method: 'POST' }))).toEqual([
+        409,
+        'last_manager',
+      ]);
+      expect(await members()).toEqual(['A*', 'B']);
+      expect((await put(ada!, { promote: [ben!.id], add: [cy!.id] })).status).toBe(200);
+      expect(await lastLog()).toMatchObject({ about: 'Easter play: 3 people; Ben M manages it now' });
+      expect(await members()).toEqual(['A*', 'B*', 'C']);
+      // Managers do not take it from each other, by either way; and named in both lists they stay what they are.
+      for (const json of [{ remove: [ada!.id] }, { demote: [ada!.id] }])
+        expect(await code(await put(ben!, json))).toEqual([403, 'forbidden']);
+      expect((await put(ben!, { remove: [ada!.id], add: [ada!.id] })).status).toBe(200);
+      expect(await members()).toEqual(['A*', 'B*', 'C']);
+      expect((await ada!.fetch(`/teams/${t.id}/leave`, { method: 'POST' })).status).toBe(204);
+      expect(await lastLog()).toMatchObject({ who: 'Ada M', what: 'team_left', about: 'Easter play' });
+      expect(await members()).toEqual(['B*', 'C']);
+
+      // Ben is suspended: nobody manages it, and an admin names somebody.
+      const row = async () => (await cy!.json<TeamRow[]>('/teams')).find((x) => x.id === t.id)!;
+      await ruth.json(`/people/${ben!.id}`, { method: 'PUT', json: { state: 'suspended' } });
+      expect(await row()).toMatchObject({ count: 2, managers: [] });
+      expect((await put(ruth, { promote: [cy!.id] })).status).toBe(200);
+      expect(await row()).toMatchObject({ managers: ['Cy M'] });
+      // An admin may take the role, and may leave a team without.
+      expect((await put(ruth, { demote: [cy!.id] })).status).toBe(200);
+      expect(await code(await cy!.fetch(`/teams/${t.id}`, { method: 'DELETE' }))).toEqual([
+        403,
+        'not_manager',
+      ]);
+      expect((await put(ruth, { promote: [cy!.id] })).status).toBe(200);
+      expect((await cy!.fetch(`/teams/${t.id}`, { method: 'DELETE' })).status).toBe(204);
+    });
+
+    it('somebody hears who put them into a team or made them its manager, until they say OK', async () => {
+      const [ada, ben] = ['Ada N', 'Ben N'].map((name) => addPerson(h, { name }));
+      const t = await ada!.json<TeamRow>('/teams', { method: 'POST', json: { name: 'News' } });
+      const mine = async (c: Client) =>
+        ((await c.json('/auth/me')) as { person: { teams: unknown[] } }).person.teams;
+      const base = { id: t.id, name: 'News' };
+      expect(await mine(ada!)).toEqual([{ ...base, manager: true }]);
+      const put = (c: Client, json: unknown) =>
+        c.json(`/teams/${t.id}`, { method: 'PUT', json: json as object });
+      await put(ada!, { add: [ben!.id] });
+      expect(await mine(ben!)).toEqual([{ ...base, news: { what: 'added', by: 'Ada N' } }]);
+      await ben!.fetch(`/teams/${t.id}/seen`, { method: 'POST' });
+      expect(await mine(ben!)).toEqual([base]);
+      await put(ada!, { promote: [ben!.id] });
+      expect(await mine(ben!)).toEqual([{ ...base, manager: true, news: { what: 'manager', by: 'Ada N' } }]);
+      // An admin on the People page says who it was too.
+      await ben!.fetch(`/teams/${t.id}/leave`, { method: 'POST' });
+      const joins = { method: 'PUT', json: { joins: [t.id] } };
+      expect((await ruth.fetch(`/people/${ben!.id}`, joins)).status).toBe(200);
+      expect(await mine(ben!)).toEqual([{ ...base, news: { what: 'added', by: 'Ruth' } }]);
     });
 
     for (const end of ['the team is deleted', 'the person is removed'] as const)
@@ -563,10 +669,10 @@ for (const mode of ['one process', 'two processes'] as const)
     it('the access log: newest first, by pages, and only for admins', async () => {
       for (let i = 0; i < 5; i++) await ruth.json('/teams', { method: 'POST', json: { name: `T${i}` } });
       const one = await ruth.json<AccessLogRow[]>('/access-log?limit=3');
-      expect(one.map((r) => r.about)).toEqual(['T4: 0 people', 'T3: 0 people', 'T2: 0 people']);
+      expect(one.map((r) => r.about)).toEqual(['T4: 1 person', 'T3: 1 person', 'T2: 1 person']);
       expect(one[0]).toMatchObject({ who: 'Ruth', ip: '127.0.0.1' });
       const two = await ruth.json<AccessLogRow[]>(`/access-log?limit=2&before=${one[2]!.id}`);
-      expect(two.map((r) => r.about)).toEqual(['T1: 0 people', 'T0: 0 people']);
+      expect(two.map((r) => r.about)).toEqual(['T1: 1 person', 'T0: 1 person']);
       expect((await ruth.fetch('/access-log?before=x')).status).toBe(400);
       expect((await ruth.fetch('/access-log?limit=100000')).status).toBe(400);
     });

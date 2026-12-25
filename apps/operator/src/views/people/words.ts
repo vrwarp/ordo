@@ -207,6 +207,10 @@ function sentence(r: AccessLogRow): string {
       return `${who} withdrew ${/^a (link|QR code)$/.test(name) ? 'an invitation with' : 'the invitation for'} ${name}.`;
     case 'team':
       return `${who} saved the team ${name}: ${rest}.`;
+    case 'team_made':
+      return `${who} made the team ${name}: ${rest}.`;
+    case 'team_left':
+      return `${who} left the team ${about}.`;
     case 'team_removed':
       return `${who} deleted the team ${about}.`;
     case 'share':

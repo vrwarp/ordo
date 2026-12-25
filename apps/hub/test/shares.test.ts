@@ -448,7 +448,8 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(t.people.map((p) => p.name)).toEqual([...t.people.map((p) => p.name)].sort());
       expect(t.people).toContainEqual({ id: ann.id, name: 'Ann', email: 'ann@example.org' });
       for (const name of ['Gone', 'Sound']) expect(t.people.some((p) => p.name === name)).toBe(false);
-      expect(t.teams).toEqual([{ id: youth, name: 'Youth' }]);
+      expect(t.teams).toEqual([{ id: youth, name: 'Youth', count: 1, managers: [] }]);
+      expect(t.admins).toContain('Ruth');
       expect((await pin.fetch('/share-targets')).status).toBe(403);
       const boothOnly = addPerson(h, { name: 'Sam', decks: false, booth: 'prepare' });
       expect((await boothOnly.fetch('/share-targets')).status).toBe(200);
@@ -456,7 +457,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect((await nothing.fetch('/share-targets')).status).toBe(403);
     });
 
-    it('“Your decks”: one’s own that Booth cannot use yet', async () => {
+    it('“Your decks”: what Booth cannot use yet, one’s own and with whom to ask what others share', async () => {
       const eve = addPerson(h, { name: 'Eve', booth: 'prepare' });
       const booth = signIn(h, eve.id, 'booth');
       const f = await makeFolder(eve);
@@ -468,13 +469,26 @@ for (const mode of ['one process', 'two processes'] as const)
       await share(eve, b.id, BOOTH, 'edit');
       const theirs = await make(maria, 'Maria’s');
       await share(maria, theirs.id, user(eve), 'edit');
+      const secret = await make(maria, 'Hers alone');
       const list = await booth.json<OwnDeckRow[]>('/decks/mine');
-      expect(list).toEqual([{ id: a.id, title: 'Not yet', updatedAt: expect.any(String) }]);
+      expect(list.filter((d) => !d.owner)).toEqual([
+        { id: a.id, title: 'Not yet', updatedAt: expect.any(String) },
+      ]);
+      expect(list).toContainEqual({
+        id: theirs.id,
+        title: 'Maria’s',
+        updatedAt: expect.any(String),
+        owner: 'Maria',
+      });
+      expect(list.some((d) => d.id === secret.id || d.id === b.id)).toBe(false);
       expect(await pin.json('/decks/mine')).toEqual([]);
       expect((await maria.fetch('/decks/mine')).status).toBe(403);
       // shared from there, it is Booth's to use at once
       await share(booth, a.id, BOOTH, 'edit');
-      expect(await booth.json('/decks/mine')).toEqual([]);
+      await share(maria, theirs.id, BOOTH, 'view');
+      const left = (await booth.json<OwnDeckRow[]>('/decks/mine')).map((d) => d.id);
+      expect(left).not.toContain(a.id);
+      expect(left).not.toContain(theirs.id);
       expect(await status(pin, a.id)).toBe(200);
     });
 

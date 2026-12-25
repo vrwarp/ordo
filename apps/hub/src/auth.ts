@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { Output } from '@ordo/domain';
-import { type BoothLevel, COOKIE_SESSION, type OrdoApp, type SessionCap } from '@ordo/protocol';
+import { type BoothLevel, COOKIE_SESSION, type MeTeam, type OrdoApp, type SessionCap } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import { HOST_ONLY } from './cookies.ts';
 import type { DB } from './db.ts';
@@ -47,7 +47,7 @@ export type Person = {
   decks: boolean;
   booth: BoothLevel;
   admin: boolean;
-  teams: { id: string; name: string }[];
+  teams: MeTeam[];
 };
 
 /** A cap below full: the ones a device may ask for at sign-in. */
@@ -555,10 +555,17 @@ export class Auth {
       });
     const teams = this.db
       .prepare(
-        `SELECT t.id AS id, t.name AS name FROM team_members m JOIN teams t ON t.id = m.team_id
+        `SELECT t.id AS id, t.name AS name, m.manager AS manager, m.news AS news, b.name AS by
+         FROM team_members m JOIN teams t ON t.id = m.team_id LEFT JOIN users b ON b.id = m.news_by
          WHERE m.user_id = ? ORDER BY t.name`,
       )
-      .all(r.user_id) as { id: string; name: string }[];
+      .all(r.user_id) as {
+      id: string;
+      name: string;
+      manager: number;
+      news: 'added' | 'manager' | null;
+      by: string | null;
+    }[];
     const cap: SessionCap = r.cap === 'full' ? 'full' : readCap(r.cap);
     return {
       id,
@@ -572,7 +579,12 @@ export class Auth {
         decks: !!r.decks || !!r.admin,
         booth,
         admin: !!r.admin,
-        teams,
+        teams: teams.map(({ id, name, manager, news, by }) => ({
+          id,
+          name,
+          ...(manager ? { manager: true as const } : {}),
+          ...(news ? { news: { what: news, ...(by ? { by } : {}) } } : {}),
+        })),
       },
       until: r.expires_at,
       keep: !!r.keep,

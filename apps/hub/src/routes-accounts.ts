@@ -64,6 +64,8 @@ import {
   People,
   type PersonChanged,
   type SigninFor,
+  type TeamActor,
+  teamWords,
   type Who,
 } from './people.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
@@ -425,7 +427,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
         'person',
         (c) => c.about,
         () => {
-          const c = people.update(id, patch);
+          const c = people.update(id, patch, me(req).id);
           if (c.reload) lib.access.notePeople([id]);
           return c;
         },
@@ -524,37 +526,60 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   const teamChanged = (reload: string[]) => {
     if (reload.length) lib.accessChanged({ reload });
   };
-  const teamWords = ({ team }: { team: TeamRow }) => {
-    const n = team.members?.length ?? 0;
-    return `${team.name}: ${n === 1 ? '1 person' : `${n} people`}`;
+  /** Teams are for Decks: somebody with Booth alone has no use for one, and changes none. */
+  const actor = (req: FastifyRequest): TeamActor => {
+    const { id, admin, decks } = me(req);
+    if (!decks) throw forbidden('Teams are for sharing in Decks, which you cannot open.');
+    return { id, admin };
   };
-  route('POST', R.teams, 'admin', 'full', 'none', async (req, reply): Promise<TeamRow> => {
-    accountsOn();
+  route('POST', R.teams, 'person', 'full', 'none', async (req, reply): Promise<TeamRow> => {
+    const by = actor(req);
     const b = validate(TeamReq, req.body);
-    const { team, reload } = change(req, 'team', teamWords, () => noted(people.makeTeam(b)));
+    const { team, reload } = change(
+      req,
+      'team_made',
+      (t) => teamWords(t.team),
+      () => noted(people.makeTeam(b, by)),
+    );
     teamChanged(reload);
     reply.code(201);
     return team;
   });
-  route('PUT', `${R.teams}/:id`, 'admin', 'full', 'none', async (req): Promise<TeamRow> => {
-    accountsOn();
+  route('PUT', `${R.teams}/:id`, 'person', 'full', 'none', async (req): Promise<TeamRow> => {
+    const by = actor(req);
     const b = validate(TeamPatch, req.body);
     const { team, reload } = change(
       req,
       'team',
-      (t) => (t.changed ? teamWords(t) : ''),
-      () => noted(people.changeTeam(params(req).id!, b)),
+      (t) => t.about,
+      () => noted(people.changeTeam(params(req).id!, b, by)),
     );
     teamChanged(reload);
     return team;
   });
-  route('DELETE', `${R.teams}/:id`, 'admin', 'full', 'none', async (req, reply) => {
-    accountsOn();
+  route('POST', `${R.teams}/:id/leave`, 'person', 'light', 'none', async (req, reply) => {
+    const { id } = me(req);
+    const { reload } = change(
+      req,
+      'team_left',
+      (t) => (t.reload.length ? t.team.name : ''),
+      () => noted(people.leaveTeam(params(req).id!, id)),
+    );
+    teamChanged(reload);
+    return reply.code(204).send();
+  });
+  // Nobody else hears of it, nor the person's other pages: they ask at their next start.
+  route('POST', `${R.teams}/:id/seen`, 'person', 'light', 'none', async (req, reply) => {
+    people.teamSeen(params(req).id!, me(req).id);
+    return reply.code(204).send();
+  });
+  route('DELETE', `${R.teams}/:id`, 'person', 'full', 'none', async (req, reply) => {
+    const by = actor(req);
     const { reload } = change(
       req,
       'team_removed',
       (t) => t.team.name,
-      () => noted(people.removeTeam(params(req).id!)),
+      () => noted(people.removeTeam(params(req).id!, by)),
     );
     // Also when nobody was in it: whoever shared something with it is told.
     lib.accessChanged({ reload });

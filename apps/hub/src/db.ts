@@ -405,6 +405,17 @@ CREATE TABLE IF NOT EXISTS access_log (
   ip TEXT);
 ${ACCESS_UNTOLD_SQL}`,
   },
+  {
+    version: 21,
+    name: 'team-managers',
+    // Who manages a team, and what somebody in it was not told yet: `news` is 'added' or 'manager', `news_by` who did it
+    // (design/34 §4.3). Columns beside the old two, which an older build goes on using as they are.
+    sql: `
+ALTER TABLE team_members ADD COLUMN manager INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE team_members ADD COLUMN news TEXT;
+ALTER TABLE team_members ADD COLUMN news_by TEXT;
+`,
+  },
 ];
 
 /**

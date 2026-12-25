@@ -171,7 +171,7 @@ describe('signin beside other databases', () => {
       MIGRATIONS.filter((m) => m.version < 20),
     );
     const cfg = { accounts, dataDir: dir, domain: 'church.example.org', port: 8080 };
-    expect(signinCommand(cfg, ['admin@example.org']).text).toContain('from before accounts');
+    expect(signinCommand(cfg, ['admin@example.org']).text).toContain('from an older version');
     expect(db.pragma('user_version', { simple: true })).toBe(19);
     migrate(db);
     const ok = signinCommand(cfg, ['admin@example.org']);

@@ -125,6 +125,8 @@ const ASKS: Record<string, Asks> = {
   'POST /teams': () => [{ json: { name: 'Another team' } }],
   'PUT /teams/:id': (_t, c) => [{ path: `/teams/${c.team}`, json: { name: 'Youth' } }],
   'DELETE /teams/:id': on((t) => `/teams/${t.folder}`),
+  'POST /teams/:id/leave': (_t, c) => [{ path: `/teams/${c.team}/leave` }],
+  'POST /teams/:id/seen': (_t, c) => [{ path: `/teams/${c.team}/seen` }],
   'GET /access-log': nothing,
   'GET /booth-computers': nothing,
   'POST /booth-computers': () => [{ json: { name: 'Booth PC' } }],
