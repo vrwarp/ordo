@@ -466,6 +466,41 @@ async function readBitmaps(): Promise<Extract<AssetToMain, { t: 'bitmapCounts' }
   return got;
 }
 
+describe('asset worker: a generated background’s still (design/32)', () => {
+  const job = { kind: 'image' as const, layer: 0, key: 'bg|hill|h', hash: 'page.png', fit: 'cover' as const };
+
+  it('is the scene of its slot: the still under it, the motion over exactly the same frame', async () => {
+    const { msg, transfer } = await run({ ...job, motion: { slot: 5, gen: 9 } });
+    expect(msg).toMatchObject({ kind: SRC_SCENE, layer: 0, videoSlot: 5, videoGen: 9, over: null });
+    expect(msg?.refresh).toBeUndefined();
+    expect((msg!.bitmap as unknown as FakeBitmap).ops).toEqual(['image:page.png']);
+    expect(transfer).toEqual([msg!.bitmap]);
+    const s = [0, 0, 0];
+    for (const [x, y] of [
+      [0.5, 0.5],
+      [W / 2, H / 2],
+      [W - 0.5, H - 0.5],
+    ] as const) {
+      planeSample(msg!.plane!, x, y, s);
+      expect(s[0]).toBeCloseTo(x / W, 5);
+      expect(s[1]).toBeCloseTo(y / H, 5);
+      expect(s[2]).toBeCloseTo(1, 3);
+    }
+    // Under another slot since: drawn again in place.
+    expect((await run({ ...job, motion: { slot: 4, gen: 10 }, refresh: true })).msg).toMatchObject({
+      refresh: true,
+      videoSlot: 4,
+      videoGen: 10,
+    });
+  });
+
+  it('is a plain picture without a slot', async () => {
+    const { msg } = await run(job);
+    expect(msg?.kind).toBe(SRC_BITMAP);
+    expect(msg).not.toHaveProperty('plane');
+  });
+});
+
 describe('asset worker: test-mode bitmap counters', () => {
   it('init without testMode leaves createImageBitmap unpatched and the counters at zero', async () => {
     expect(unpatched.create).toBeTypeOf('function');

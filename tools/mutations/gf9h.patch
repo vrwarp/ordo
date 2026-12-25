@@ -2,13 +2,13 @@ gf9h: the last drawn compositor is not compared, so a forgotten frame (drawnBy r
 Run: pnpm mutate gf9h -- npx vitest run packages/renderer/src/engine.idle.test.ts
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws the next frame after a Canvas 2D context is restored \(the browser gives it back blank\)
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index c0f4746..4bc6295 100644
+index 81efb37..bc44195 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -619,7 +619,7 @@ export class RenderEngine {
-     // GateFix14: a frame whose pending flip is not due yet shows what the canvas shows, so it is not drawn either (with
-     // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
-     // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+@@ -839,7 +839,7 @@ export class RenderEngine {
+       }
+       this.drawnBy = null;
+     }
 -    const same = c === this.drawnBy && this.showsDrawn();
 +    const same = this.showsDrawn();
      if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {

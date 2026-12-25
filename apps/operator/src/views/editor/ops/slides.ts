@@ -325,10 +325,10 @@ export function hideSlide(p: Presentation, slideId: string, hidden: boolean): Pr
 export type BackgroundScope = 'slide' | 'all';
 
 /**
- * A new background: a picture, or a video (`kind: 'video'`, 'Use video as motion background', design/27
- * §11 item 7). A `Media` record is one.
+ * A new background: a picture, a video (`kind: 'video'`, 'Use video as motion background', design/27 §11 item 7)
+ * or a generated background (design/32). A `Media` record is one.
  */
-export type BackgroundMedia = PictureSize & { kind?: Media['kind'] };
+export type BackgroundMedia = PictureSize & { kind?: Media['kind']; generated?: Media['generated'] };
 
 /** Where a slide's background picture is: a bottom `role: 'bg'` picture, its own, or the presentation's. */
 export type SlideBackground = {
@@ -398,7 +398,8 @@ function withoutBgShapes(objects: SlideObject[]): SlideObject[] {
 /**
  * One slide with background `old` (undefined: none) replaced by `media`:
  * - its `role: 'bg'` pictures of `old` re-cropped to the new picture (`replacePicture`: cover-cropped to the
- *   box, never distorted), or for a video removed, the video becoming the slide's `backgroundMediaId`;
+ *   box, never distorted), or for a video or a generated background removed, that becoming the slide's
+ *   `backgroundMediaId` (the screens move backgrounds only: as a picture object it would stay a still);
  * - its own `backgroundMediaId` of `old` replaced; with `own` (scope 'slide'), a slide that shows no
  *   background picture object takes `media` as its own `backgroundMediaId`;
  * - a slide whose drawn background becomes `media` through `backgroundMediaId` (its own, or `inherited`, the
@@ -412,7 +413,7 @@ function retarget(
   own: boolean,
   inherited: { before?: string; after?: string },
 ): Slide {
-  const video = media.kind === 'video';
+  const moves = media.kind === 'video' || !!media.generated;
   let objects = s.objects;
   let removed = false;
   if (old !== undefined) {
@@ -420,7 +421,7 @@ function retarget(
     const out: SlideObject[] = [];
     for (const o of s.objects) {
       if (!isBgPicture(o) || o.mediaId !== old) out.push(o);
-      else if (video) changed = removed = true;
+      else if (moves) changed = removed = true;
       else {
         const r = replacePicture(o, media);
         if (r !== o) changed = true;

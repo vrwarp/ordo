@@ -440,6 +440,16 @@ describe('slideBackground and the slides using it', () => {
   });
 });
 
+const MADE = {
+  v: 1,
+  field: 'haze',
+  colors: ['#000000', '#101010', '#202020'] as [string, string, string],
+  energy: 0.2,
+  sun: 0.5,
+  x: 0,
+  seed: 1,
+};
+
 describe('replaceBackground: backgroundMediaId (cover-fit, never distorted)', () => {
   /** A 16:9 deck whose slides share the presentation's background, one with its own copy of it. */
   const p = deck(
@@ -508,6 +518,11 @@ describe('replaceBackground: backgroundMediaId (cover-fit, never distorted)', ()
     const one = replaceBackground(q, 's2', { id: 'loop', kind: 'video' }, 'slide');
     expect(sl(one, 's2').backgroundMediaId).toBe('loop');
     expect(sl(one, 's1')).toBe(sl(q, 's1'));
+    // A generated background moves as a background only, so it takes the picture's place the same way (design/32).
+    const made = { id: 'made', width: 1920, height: 1080, kind: 'image' as const, generated: MADE };
+    const g = replaceBackground(q, 's2', made, 'slide');
+    expect(g).toEqual(replaceBackground(q, 's2', { ...made, kind: 'video' }, 'slide'));
+    expect(sl(g, 's2').backgroundMediaId).toBe('made');
   });
 
   it("replaceBackgroundOf: the Presentation panel's 'Replace on all slides'", () => {

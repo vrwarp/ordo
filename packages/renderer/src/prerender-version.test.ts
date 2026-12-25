@@ -29,6 +29,8 @@ import { describe, expect, it } from 'vitest';
 const root = new URL('../../../', import.meta.url).pathname;
 const src = join(root, 'packages/renderer/src');
 
+const MOTION = 'a generated background (design/32): a slide only ever draws its still, a file like any other';
+
 /**
  * Files under packages/renderer/src that no picture reads, each with its reason (checked: guards (b) and (c)). Not
  * listed, although they look like presentation, because the drawer modules the bake loads reach them by an import
@@ -53,6 +55,29 @@ const NOT_PIXELS: Record<string, string> = {
   'timing.ts': 'timing helpers',
   'cache-policy.ts': 'cache policy of the live caches',
   'bitmap-cache.ts': 'a cache of decoded bitmaps',
+  'motion/blends.ts': MOTION,
+  'motion/catalog.ts': MOTION,
+  'motion/common.ts': MOTION,
+  'motion/dusts.ts': MOTION,
+  'motion/engine.ts': MOTION,
+  'motion/fields.ts': MOTION,
+  'motion/finishes.ts': MOTION,
+  'motion/index.ts': MOTION,
+  'motion/library/dusts.ts': MOTION,
+  'motion/library/graces.ts': MOTION,
+  'motion/library/lights.ts': MOTION,
+  'motion/library/shades.ts': MOTION,
+  'motion/library/shapes.ts': MOTION,
+  'motion/library/shared.ts': MOTION,
+  'motion/library/symbols.ts': MOTION,
+  'motion/lights.ts': MOTION,
+  'motion/palettes.ts': MOTION,
+  'motion/program.ts': MOTION,
+  'motion/scenes.ts': MOTION,
+  'motion/shades.ts': MOTION,
+  'motion/shapes.ts': MOTION,
+  'motion/size.ts': MOTION,
+  'motion/spec.ts': MOTION,
   'plan.ts': 'the live planner: what a screen draws and when, not how a picture is drawn',
   'prescale.ts': 'the scale-once of a received B1 picture or stand-in to the window on a screen (O28)',
   'props.ts': 'props on a live layer',
@@ -609,7 +634,12 @@ const RECORDED = {
   // has it): both entries above together; sprite.ts `KNOWN` (each type) and domain prerender.ts `UNDRAWN` list `lock`
   // beside Decks' `alt` and `link`, and nothing else of either side's drawing changes. Recorded on
   // claude/followup-0-17-0.
-  digest: '041653ee32c37e684206fa9851172e5b09931166cb195564377f4246938cec69',
+  // Generated backgrounds (design/32, ADR 0023; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
+  // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
+  // Merge of main's generated backgrounds 0.18.0 (#79, #81, #82) into claude/followup-0-17-0 (same pixels,
+  // PRERENDER_VERSION as main has it): both sides' entries together, nothing else of either side's drawing changes.
+  // Recorded on claude/followup-0-17-0.
+  digest: '98976fe869aa29c21c0c49c021413f5042e34fbdffa56f5e094cf2af8b63ae8b',
 };
 
 /** The source without comments and layout. */

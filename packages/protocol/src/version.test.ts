@@ -186,15 +186,20 @@ import { APP_VERSION } from './index.ts';
 // 0.17.0 for Decks (design/31), on top of main's roadmap release (#76): the two entries above, whose optional fields are the
 // only change to these sources; and #76's own change to them, which main recorded at 0.16.1 without the bump it announced.
 // A tab still running 0.16.1 strips both sides' fields when it saves, so it must reload on the hub's bye version.
-// Follow-up 0.17.0 object lock (PR 77), first recorded on its branch at 0.16.1: schemas.ts adds the optional object
-// `lock` ('all', 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. Re-recorded here at the
-// UNCHANGED version 0.17.0 for the merge of main's Decks 0.17.0 (#78, #83, #84) into that branch: both sides' optional
-// fields together (`lock` beside Decks' `alt` and `link` on every object), nothing else of either side changes. A
-// 0.17.0 tab strips `lock` on a re-save (the user's locks are lost) and draws the same. The bump to 0.18.0, the last
-// commit of this pull request, covers it.
+// Generated backgrounds (design/32, ADR 0023), recorded on their branch at the UNCHANGED version 0.16.1: schemas.ts adds
+// GeneratedSpec, the optional Media.generated (`.catch(undefined)`; a 0.16.1 build strips it and shows the still, an
+// ordinary picture) and MotionSettings; plan.ts puts the recipe on a background's desc (keys unchanged). The pull
+// request's one bump, its last commit, covers it.
+// Rebased on the roadmap release (#76) and on Decks (#78, 0.17.0), digest recorded on the merged sources.
+// Follow-up object lock (PR 77), first recorded on its branch at 0.16.1, then at 0.17.0 for the merge of Decks: schemas.ts
+// adds the optional object `lock` ('all', 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn.
+// Re-recorded here at main's UNCHANGED version 0.18.0 for the merge of main's generated backgrounds (#79, #81, #82) into
+// that branch: both sides' optional fields together (`lock` beside `Media.generated` and MotionSettings), nothing else of
+// either side changes. A 0.18.0 tab strips `lock` on a re-save (the user's locks are lost) and draws the same. The bump
+// to 0.19.0, the last commit of this pull request, covers it.
 const RECORDED = {
-  version: '0.17.0',
-  digest: '370df573164308fde5071b0cd5e16f15d4065f68b15460c28682d7a1e9bf22ce',
+  version: '0.18.0',
+  digest: 'd130625234e58ff91031b44ed791f1b302fb8fba8cdb72db7ee6f9c00d04d2a9',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

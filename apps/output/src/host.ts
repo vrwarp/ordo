@@ -23,6 +23,7 @@ import type {
   ToRender,
 } from '@ordo/renderer';
 import { vframeClock } from '@ordo/renderer/frame-ring.ts';
+import { MOTION_SLOT_FIRST, MOTION_SLOTS } from '@ordo/renderer/compositor.ts';
 import { goCounterBuffer } from '@ordo/renderer/go-counter.ts';
 import { Diagnostics } from './diagnostics.ts';
 import {
@@ -44,7 +45,7 @@ type ProbeMsg = Extract<LinkToMain, { t: 'probe' }>;
 type BitmapAnswer = Extract<FromRender | AssetToMain, { t: 'bitmapCounts' }>;
 import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
-import { holdContext } from './hold-canvas.ts';
+import { HOLD_BACKUP_ON, HoldBackup, holdContext } from './hold-canvas.ts';
 import { snapshotRequest } from './snapshot-rate.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
@@ -57,10 +58,11 @@ import {
 import { linkInit } from './link-init.ts';
 import { shouldRestart } from './picture-gate.ts';
 import { onGaveUp, planWire } from './wire-plan.ts';
+import { MotionHost, type MotionWorkerLike, motionSize } from './motion-host.ts';
 import { PrepareHost, type PrepareWorkerLike } from './prepare-host.ts';
 import type { ArmHSwitches } from './switches.ts';
 
-type HoldReason = 'lost' | 'restart' | 'silent';
+type HoldReason = 'lost' | 'restart' | 'silent' | 'gpu';
 
 export type HostOptions = {
   canvas: HTMLCanvasElement;
@@ -80,6 +82,8 @@ export type HostOptions = {
   armH?: ArmHSwitches;
   /** Track H (H2): start the prepare worker (switches.ts `prepareAway`: `PREPARE_AWAY_ON`, `?prepare=` in test mode). */
   prepareAway?: boolean;
+  /** `?motion=force` (switches.ts, test mode): generated backgrounds move on a software GPU too. */
+  forceMotion?: boolean;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -113,6 +117,13 @@ export function snapshotSize(width: number, height: number): { width: number; he
 export function holdSize(width: number, height: number): { width: number; height: number } {
   return snapshotSize(width, height);
 }
+/**
+ * HOLD_BACKUP_ON: the hold canvas lost its context, so the GPU process is gone and the output canvas shows nothing
+ * either: the hold goes up at once ('gpu'), a frame or more before the render worker's own `lost` arrives (measured
+ * 60-110 ms after the crash, the hold canvas's event 15-25 ms after it; the one screen frame between was black). It
+ * comes down by itself after this long: by then the worker's `lost` holds the screen (down on its `restored`).
+ */
+const GPU_HOLD_MS = 1000;
 /** A rebuilt device must draw this long without another loss before the hold comes down. */
 const RESTORE_PROBATION_MS = 750;
 /** Media events kept for replay to a restarted link worker (unacknowledged by the current one). */
@@ -153,6 +164,8 @@ function stallTolerantClock(): SupervisorClock {
 export class OutputHost {
   /** Track H (H2): the prepare worker while the switch is on. */
   private prepare: PrepareHost | undefined;
+  /** The worker that moves generated backgrounds (design/32), started with the first one. */
+  private readonly motion: MotionHost;
   readonly diag: Diagnostics;
   readonly sup: Supervisor;
   private program: ProgramSender;
@@ -188,6 +201,10 @@ export class OutputHost {
   /** The slide cue of the frame on the hold canvas (-1 none). */
   private holdCue = -1;
   private holdCtx?: CanvasRenderingContext2D | null;
+  /** HOLD_BACKUP_ON: the hold's pixels as bytes, for a hold canvas that loses its context (a GPU process crash). */
+  private holdBackup = new HoldBackup();
+  /** The hold canvases whose `contextlost` is listened to (one listener each). */
+  private holdWatched = new WeakSet<HTMLCanvasElement>();
   private restoredAt = 0;
   /** A device rebuild finished: the hold comes down on the rebuilt compositor's first frame copy. */
   private restoredSnapPending = false;
@@ -262,6 +279,21 @@ export class OutputHost {
       });
     };
     this.slots = [mk(0, true), mk(1, true), mk(2, true), mk(3, true), mk(4, false), mk(5, false)];
+
+    this.motion = new MotionHost({
+      make: () =>
+        new Worker(new URL('./motion.worker.ts', import.meta.url), {
+          type: 'module',
+          name: 'ordo-motion',
+        }) as unknown as MotionWorkerLike,
+      ...motionSize(opts.width, opts.height),
+      force: opts.forceMotion === true,
+      toRender: (motion) => this.toRender({ t: 'ports', motion }, [motion]),
+      clear: () => {
+        for (let i = 0; i < MOTION_SLOTS; i++) this.toRender({ t: 'vclear', slot: MOTION_SLOT_FIRST + i });
+      },
+      log: (line) => this.log(line),
+    });
 
     this.sup = new Supervisor(stallTolerantClock());
     this.sup.on('restart', ({ name, generation, reason }) => {
@@ -458,6 +490,7 @@ export class OutputHost {
     // Review live-8: whether the window is hidden, for each (re)started render worker (its flip timer reads it).
     w.postMessage({ t: 'visibility', hidden: document.visibilityState === 'hidden' } satisfies ToRender);
     if (gen > 0) this.scheduleWire('render');
+    this.motion.renderStarted();
   }
 
   private startAsset(w: Worker, gen: number): void {
@@ -711,6 +744,10 @@ export class OutputHost {
         return;
       case 'clock':
         this.hubOffset = m.offset;
+        this.motion.clock(m.offset);
+        return;
+      case 'motion':
+        this.motion.set(m.on, m.slots);
         return;
       case 'title':
         document.title = m.text;
@@ -887,6 +924,7 @@ export class OutputHost {
       case 'ready':
         this.compositor = m.compositor;
         this.renderNote = m.note;
+        this.motion.compositor(m.compositor);
         this.adoptCanvas();
         this.updateSnapshotRate();
         for (const s of this.slots) s.resendFrame();
@@ -925,6 +963,7 @@ export class OutputHost {
         return;
       case 'restored':
         this.compositor = m.compositor;
+        this.motion.compositor(m.compositor);
         this.lostPending = false;
         if (m.compositor === 'webgpu') this.renderNote = undefined;
         this.adoptCanvas();
@@ -1032,6 +1071,7 @@ export class OutputHost {
 
   private checkHold(): void {
     const now = performance.now();
+    if (HOLD_BACKUP_ON) this.holdBackup.flush(now);
     const gap = now - this.lastHoldCheck;
     this.lastHoldCheck = now;
     // A renderer that stopped beating may be dead: cover the screen now rather than when the supervisor
@@ -1056,6 +1096,62 @@ export class OutputHost {
     }
   }
 
+  /** Test mode: the test pixel of the copied frame, exact (the downscaled copy blurs the renderer's 1 px marker). */
+  private paintHoldTestPixel(ctx: CanvasRenderingContext2D, cue: number): void {
+    if (!this.opts.testMode) return;
+    ctx.fillStyle = cue < 0 ? '#000' : `rgb(${cue & 255}, ${(cue >> 8) & 255}, 255)`;
+    ctx.fillRect(0, 0, 1, 1);
+  }
+
+  /** The hold canvas's context; HOLD_BACKUP_ON: a canvas that loses it is replaced (`recoverHold`). */
+  private holdContextOf(c: HTMLCanvasElement): CanvasRenderingContext2D | null {
+    if (HOLD_BACKUP_ON && !this.holdWatched.has(c)) {
+      this.holdWatched.add(c);
+      c.addEventListener('contextlost', () => this.recoverHold(c));
+    }
+    return holdContext(c);
+  }
+
+  /**
+   * HOLD_BACKUP_ON: the hold canvas lost its context, and its pixels with it (a GPU process crash loses a CPU-backed
+   * canvas too). A fresh canvas takes its place, painted from the kept bytes, and the hold goes up at once: a hold
+   * raised for that same crash shows the last frame, not a blank canvas. With no bytes kept yet (a crash within
+   * HOLD_BACKUP_SETTLE_MS of the first copy) nothing is done: the hold is the lost canvas, as before.
+   */
+  private recoverHold(lost: HTMLCanvasElement): void {
+    if (lost !== this.opts.hold || !this.holdPainted) return;
+    // A read of the lost canvas's copy still on its way answers for a GPU that is gone.
+    this.holdBackup.lost();
+    const kept = this.holdBackup.kept;
+    if (!kept) return;
+    const c = document.createElement('canvas');
+    c.className = lost.className;
+    c.id = lost.id;
+    // The kept picture's own size (the copy's; the CSS stretches it to the screen, and the next copy sizes it again).
+    c.width = kept.width;
+    c.height = kept.height;
+    c.hidden = lost.hidden;
+    const ctx = this.holdContextOf(c);
+    if (!ctx) return;
+    try {
+      ctx.putImageData(
+        new ImageData(kept.data as Uint8ClampedArray<ArrayBuffer>, kept.width, kept.height),
+        0,
+        0,
+      );
+    } catch {
+      return;
+    }
+    this.holdCue = this.holdBackup.keptCue;
+    this.paintHoldTestPixel(ctx, this.holdCue);
+    this.holdCtx = ctx;
+    lost.replaceWith(c);
+    this.opts.hold = c;
+    this.raiseHold('gpu');
+    this.lowerHold('gpu', GPU_HOLD_MS);
+    this.log('hold canvas lost its context: a fresh one painted from the kept copy');
+  }
+
   /** An opaque black hold (a device lost before any frame was copied). */
   private paintHoldBlack(): void {
     const c = this.opts.hold;
@@ -1065,7 +1161,7 @@ export class OutputHost {
       c.height = size.height;
       this.holdCtx = undefined;
     }
-    this.holdCtx ??= holdContext(c);
+    this.holdCtx ??= this.holdContextOf(c);
     if (!this.holdCtx) return;
     this.holdCtx.fillStyle = '#000';
     this.holdCtx.fillRect(0, 0, c.width, c.height);
@@ -1082,7 +1178,7 @@ export class OutputHost {
       c.height = size.height;
       this.holdCtx = undefined;
     }
-    this.holdCtx ??= holdContext(c);
+    this.holdCtx ??= this.holdContextOf(c);
     const ctx = this.holdCtx;
     if (!ctx) return;
     try {
@@ -1090,12 +1186,9 @@ export class OutputHost {
     } catch {
       return; // a detached or broken bitmap: keep the previous copy
     }
-    if (this.opts.testMode) {
-      // The test pixel of the copied frame, exact (the downscaled copy blurs the renderer's 1 px marker).
-      ctx.fillStyle = cue < 0 ? '#000' : `rgb(${cue & 255}, ${(cue >> 8) & 255}, 255)`;
-      ctx.fillRect(0, 0, 1, 1);
-    }
+    this.paintHoldTestPixel(ctx, cue);
     this.holdCue = cue;
+    if (HOLD_BACKUP_ON) this.holdBackup.keep(b, cue, performance.now());
     if (!this.holdPainted) {
       this.holdPainted = true;
       if (this.holdReasons.size) this.showHold(true);
@@ -1157,6 +1250,7 @@ export class OutputHost {
         this.reloadRefused && Date.now() - this.reloadRefused.at < RELOAD_WINDOW_MS
           ? this.reloadRefused.text
           : undefined,
+      motion: this.motion.status(),
       log: drainLog ? this.logBuffer.splice(0) : [],
     };
   }

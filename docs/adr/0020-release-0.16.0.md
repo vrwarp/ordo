@@ -193,6 +193,13 @@ never served by a build with it off, 0.15.0 included.
   1.7-2.1 s at the intermediate head, 2.1 s with the switches off, 1.8-2.2 s at 0fd83f1a. Most of it is Chromium's GPU
   process restart (the 2D context back about 0.6 s after the crash, then 1.2-1.9 s with no animation frame), and on a
   more loaded machine 0fd83f1a too took 2.9-3.8 s, past the test's 3 s, so the test can still fail on a loaded machine.
+  **After the merge (2026-12-24, docs/handoff-canvas2d-gpu-crash.md section 0):** the cause on slow runners was found
+  and fixed. A Canvas 2D window told nobody of its lost context, and the hold canvas loses its pixels in the same crash
+  (`willReadFrequently` or not). Now the loss raises the hold (`CANVAS2D_LOSS_HOLD_ON`), the hold canvas is painted
+  again from bytes kept on the CPU (`HOLD_BACKUP_ON`), and the restored context is drawn again 3 s after the browser
+  restored it, or at once for a GO: the screen shows the last frame through the crash instead of black (screencast: no
+  black frame; before, black from 0.13 s to 0.8-1.7 s). The "no animation frame" stretch above is the new GPU process's
+  cold start on SwiftShader, not the window. The known-failure entry is removed.
 - Measured on this machine (2 pinned CPUs, standard local e2e command), arm N 1080 against its 680 MB ceiling: before
   the fix 1075-1414 MB max and 73-152 MB/min; before the GO-frame change 536-583 MB.
   - From the GO-frame commits (13c17596) to the main merge (the same output code): without LibreOffice 595.7-685.3 MB

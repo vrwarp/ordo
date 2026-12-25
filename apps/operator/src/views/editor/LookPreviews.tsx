@@ -1,9 +1,15 @@
 import { lookPropsJob } from '../../lib/lookPropsJob.ts';
-import type { Look, Media, Presentation, Slide } from '@ordo/domain';
+import { type Look, type Media, type Presentation, type Slide, withoutBackdrops } from '@ordo/domain';
 import { memo, useEffect, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useMediaLookup } from '../../hooks.ts';
-import { LOOK_ROLE, lookBackgroundId, previewLooks, slideAndNext } from '../../lib/lookPreviews.ts';
+import {
+  LOOK_ROLE,
+  lookBackgroundId,
+  type OnAirBackground,
+  previewLooks,
+  slideAndNext,
+} from '../../lib/lookPreviews.ts';
 import { navigate } from '../../useRoute.ts';
 import { slideImages, stillHash, thumbs } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -39,8 +45,12 @@ export function lookPreviewJob(props: {
   transparentClear?: boolean;
   /** SO-5: the venue logo (`settings.general.logoMediaId`), drawn when the look shows it (with LOOK_PROPS_ON). */
   logoMediaId?: string;
+  /** For a slide on air: what the service runs behind it, drawn as the screens draw it (`planFrame`). */
+  onAir?: OnAirBackground;
 }): ThumbJob {
-  const { look, presentation: p, slide, next, media, width, transparentClear, logoMediaId } = props;
+  const { look, presentation: p, next, media, width, transparentClear, logoMediaId, onAir } = props;
+  const slide =
+    onAir?.override && look.layers.background.visible ? withoutBackdrops(props.slide) : props.slide;
   // 0.16.0 SO-5: the look's props at a fixed sample instant, the logo's picture with them (only with LOOK_PROPS_ON).
   const propsJob = lookPropsJob(
     look,
@@ -48,7 +58,7 @@ export function lookPreviewJob(props: {
     Intl.DateTimeFormat().resolvedOptions().timeZone,
     logoMediaId ? logoOf(logoMediaId, media) : undefined,
   );
-  const bgId = lookBackgroundId(look, p, slide);
+  const bgId = lookBackgroundId(look, p, slide, onAir);
   const nextShown = look.layers.slide.mode === 'lyricOnly' && look.layers.slide.nextSlide ? next : undefined;
   return {
     slide,

@@ -6,6 +6,7 @@ import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useMediaLookup } from '../../hooks.ts';
 import { dotTitle, outputDot } from '../../lib/health.ts';
+import { onAirBackground } from '../../lib/lookPreviews.ts';
 import { navigate } from '../../useRoute.ts';
 import { lookPreviewJob } from '../editor/LookPreviews.tsx';
 import { thumbs } from '../../services/thumbs.ts';
@@ -32,18 +33,24 @@ function PvLiveThumb({
   slide,
   next,
   media,
+  bgMediaId,
+  bgOverride,
 }: {
   look?: Look;
   presentation: Presentation;
   slide: Slide;
   next?: Slide;
   media: (id: string) => Media | undefined;
+  /** The background the service runs now, and whether it is the playlist item's own (`Cue.backgroundOverride`). */
+  bgMediaId?: string;
+  bgOverride?: boolean;
 }) {
   const [url, setUrl] = useState<string | undefined>();
   useEffect(() => {
     let alive = true;
     if (look) {
-      const job = lookPreviewJob({ look, presentation, slide, next, media, width: 480 });
+      const onAir = { mediaId: bgMediaId, override: bgOverride };
+      const job = lookPreviewJob({ look, presentation, slide, next, media, width: 480, onAir });
       void thumbs.get(job).then((u) => {
         if (alive && u) setUrl(u);
       });
@@ -51,7 +58,7 @@ function PvLiveThumb({
     return () => {
       alive = false;
     };
-  }, [look, presentation, slide, next, media]);
+  }, [look, presentation, slide, next, media, bgMediaId, bgOverride]);
 
   if (!url) return null;
   return (
@@ -106,6 +113,8 @@ export function ProgramView() {
       ? presentation.sections.flatMap((s) => s.slides).find((s) => s.id === liveCue.slideId)
       : undefined;
 
+  const onAir = onAirBackground(state);
+
   const nextCue = state.live !== undefined ? state.cues[state.live + 1] : undefined;
   const nextPresentation =
     nextCue?.presentationId && state.resolved?.presentations
@@ -155,6 +164,8 @@ export function ProgramView() {
               slide={slide}
               next={nextSlide}
               media={media}
+              bgMediaId={onAir.mediaId}
+              bgOverride={onAir.override}
             />
           ) : (
             <div className="pv-standby">
