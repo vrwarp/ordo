@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextStyle } from '@ordo/domain';
 import { LEGACY_FONT_ENV } from './fonts.ts';
-import { itemize } from './itemize.ts';
+import { itemize, NO_JOINS } from './itemize.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
 
@@ -24,6 +24,41 @@ function obj(text: string, extra: Partial<TextObject> = {}, style: Partial<TextS
     ...extra,
   });
 }
+
+describe("a run's stand-in fonts (`pptText`)", () => {
+  const fallbackFonts = ['Carlito', 'Liberation Sans', 'Noto Sans Hebrew'];
+  const of = (family: string, style: Partial<TextStyle>) =>
+    itemize(obj('ab', { runs: [{ start: 0, end: 1, fontFamily: family }] }, { fallbackFonts, ...style }))
+      .paras[0]!.runs[0]!.style.fallbacks;
+
+  it("tries the run's own font's stand-in before the other fonts' of the box", () => {
+    expect(of('Arial', { pptText: true })).toEqual(['Liberation Sans', 'Carlito', 'Noto Sans Hebrew']);
+    expect(of('Calibri Light', { pptText: true, fallbackFonts: ['Liberation Sans', 'Carlito'] })).toEqual([
+      'Carlito',
+      'Liberation Sans',
+    ]);
+    expect(of('Papyrus', { pptText: true })).toEqual(fallbackFonts);
+  });
+
+  it('keeps the order of a text without the mark', () => {
+    expect(of('Arial', {})).toEqual(fallbackFonts);
+  });
+});
+
+describe('letters stay apart in an imported text (`pptText`)', () => {
+  const spacing = (text: string, style: Partial<TextStyle>) =>
+    itemize(obj(text, {}, { lineModel: 'office', ...style })).paras[0]!.runs[0]!.style.letterSpacing;
+
+  it('has a spacing too small to see, which keeps the browser from joining "ti"', () => {
+    expect(spacing('notion', { pptText: true })).toBe(NO_JOINS);
+    expect(spacing('notion', { pptText: true, letterSpacing: 2 })).toBe(2);
+    expect(spacing('notion', {})).toBe(0);
+  });
+
+  it('leaves the scripts whose letters must join alone', () => {
+    expect(spacing('\u0633\u0644\u0627\u0645 ti', { pptText: true })).toBe(0);
+  });
+});
 
 describe('paragraphs', () => {
   it('are the newline pieces, with styles over the box defaults', () => {

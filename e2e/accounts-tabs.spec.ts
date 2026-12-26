@@ -1,6 +1,7 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test';
 import { type PretendGoogle, startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
 import { HubProcess } from './hubproc.ts';
+import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
 
 /**
@@ -17,8 +18,8 @@ const NOTE = 'Peter wants nobody to know';
 
 type World = { hub: HubProcess; google: PretendGoogle; ruth: Page; maria: Page };
 
-async function computer(browser: Browser): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+async function computer(browser: Browser, opts: BrowserContextOptions = {}): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...opts });
   await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
   return ctx.newPage();
 }
@@ -50,8 +51,12 @@ async function signIn(page: Page, google: PretendGoogle, who: typeof RUTH, at: s
 const home = (page: Page) => page.getByRole('searchbox', { name: 'Search decks' });
 const cover = (page: Page) => page.locator('[data-locked]');
 
-/** Ruth, the admin, on one computer, and Maria with Decks on another. */
-async function world(browser: Browser, run: (w: World) => Promise<void>): Promise<void> {
+/** Ruth, the admin, on one computer, and Maria with Decks on another (`opts`: hers). */
+async function world(
+  browser: Browser,
+  run: (w: World) => Promise<void>,
+  opts: BrowserContextOptions = {},
+): Promise<void> {
   const google = await startPretendGoogle(portOf('accounts-tabs', 1));
   const hub = HubProcess.fresh(PORT);
   Object.assign(hub.env, google.env, { ORDO_ADMIN_EMAILS: RUTH.email });
@@ -67,7 +72,7 @@ async function world(browser: Browser, run: (w: World) => Promise<void>): Promis
       booth: 'none',
       admin: false,
     });
-    const maria = await computer(browser);
+    const maria = await computer(browser, opts);
     await signIn(maria, google, MARIA, DECKS);
     await expect(home(maria)).toBeVisible();
     await run({ hub, google, ruth, maria });
@@ -279,6 +284,23 @@ test('a show goes on while its person signs in again in a second window, and eve
   });
 });
 
+/** Maria closes the tab and goes. The hub wakes up, and somebody else opens Decks: nobody is signed in. */
+async function nobodyIsMaria(hub: HubProcess, maria: Page): Promise<void> {
+  const next = await maria.context().newPage();
+  await maria.close();
+  hub.thaw();
+  // Awake, the hub's supervisor finds its processes stalled and starts them again: it may refuse a page for a moment.
+  await expect(() => next.goto(DECKS)).toPass({ timeout: 20_000 });
+  await expect(next.locator('[data-google]')).toBeVisible({ timeout: 20_000 });
+  await expect(next.getByText('Hospital visits')).toHaveCount(0);
+  expect(
+    await next.evaluate(async () => {
+      const r = await fetch('/api/v1/auth/me', { headers: { 'x-ordo': '1', 'x-ordo-app': 'decks' } });
+      return ((await r.json()) as { person?: unknown }).person ?? null;
+    }),
+  ).toBeNull();
+}
+
 test('"Sign out" does not wait for a hub that is silent, and nobody is Maria afterwards', async ({
   browser,
 }) => {
@@ -286,24 +308,47 @@ test('"Sign out" does not wait for a hub that is silent, and nobody is Maria aft
   await world(browser, async ({ hub, maria }) => {
     await makeDeck(maria, 'Hospital visits', [{ id: 'one', objects: [], notes: NOTE }]);
     await expect(maria.getByText('Hospital visits').first()).toBeVisible();
+    // The page after signing out comes from the service worker's store. On a first visit that may still be filling, and
+    // a hub that is silent then leaves it so: the next test.
+    await expect
+      .poll(() => maria.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 })
+      .toBe(true);
     hub.freeze();
     await signOut(maria);
     await expect(maria.getByText('Hospital visits')).toHaveCount(0, { timeout: 12_000 });
-    // Maria closes the tab and goes. The hub wakes up, and somebody else opens Decks.
-    const ctx = maria.context();
-    const next = await ctx.newPage();
-    await maria.close();
-    hub.thaw();
-    await next.goto(DECKS);
-    await expect(next.locator('[data-google]')).toBeVisible({ timeout: 20_000 });
-    await expect(next.getByText('Hospital visits')).toHaveCount(0);
-    expect(
-      await next.evaluate(async () => {
-        const r = await fetch('/api/v1/auth/me', { headers: { 'x-ordo': '1', 'x-ordo-app': 'decks' } });
-        return ((await r.json()) as { person?: unknown }).person ?? null;
-      }),
-    ).toBeNull();
+    await nobodyIsMaria(hub, maria);
   });
+});
+
+test('"Sign out" with a hub that is silent and no service worker yet: nothing of Maria\'s stays on the screen', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  await world(
+    browser,
+    async ({ hub, maria }) => {
+      await makeDeck(maria, 'Hospital visits', [{ id: 'one', objects: [], notes: NOTE }]);
+      await expect(maria.getByText('Hospital visits').first()).toBeVisible();
+      // The menu's code comes from the hub too.
+      await maria.locator('[data-account]').first().click();
+      const button = maria.getByRole('button', { name: 'Sign out', exact: true });
+      await expect(button).toBeVisible();
+      // The next page can only come from the hub, so the browser keeps the old document until it answers, hidden
+      // (state/session.ts `leavePage`). Nothing can be asked of a page in that state, so its pixels are looked at.
+      const cdp = await maria.context().newCDPSession(maria);
+      const blank = async () => {
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        const px = decodePng(Buffer.from(data, 'base64')).data;
+        return px.every((v, i) => v === px[i % 4]);
+      };
+      expect(await blank()).toBe(false);
+      hub.freeze();
+      await button.click();
+      await expect.poll(blank, { timeout: 12_000 }).toBe(true);
+      await nobodyIsMaria(hub, maria);
+    },
+    { serviceWorkers: 'block' },
+  );
 });
 
 test('the booth computer: Lock reaches the other tab at once, and signed out it still opens without the hub', async ({

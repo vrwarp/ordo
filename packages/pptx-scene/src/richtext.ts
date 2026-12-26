@@ -80,6 +80,12 @@ export interface RichOptions {
    * scale (else full size) until it is edited, as PowerPoint draws the file. Never with `lo`.
    */
   fitHold?: boolean;
+  /** `EmitOptions.pptText`: the box is marked `TextStyle.pptText`. Never with `lo`, nor in a table's cells. */
+  pptText?: boolean;
+  /** With `EmitOptions.pptText`, a table's cells too: links look like links (`linksShown`). Never with `lo`. */
+  links?: boolean;
+  /** `EmitOptions.gapOfLine`: a percentage gap is a share of the line, not of the size. Never as `pptText`. */
+  gapOfLine?: boolean;
   /**
    * The text and its box style only, without runs and paragraph styles: what `emit.ts` writes once a slide
    * has passed its JSON budget (design/27 §3.4; the slide is classed picture).
@@ -119,8 +125,23 @@ interface Newline {
   style: RunStyle;
 }
 
+/** The body with its links as PowerPoint draws them: in the theme's link colour, underlined. */
+function linksShown(body: TextBody): TextBody {
+  if (!body.paras.some((p) => p.runs.some((r) => r.style.linkFill))) return body;
+  const shown = (st: RunStyle): RunStyle => {
+    if (!st.linkFill) return st;
+    const { textFill: _t, ...rest } = st;
+    return { ...rest, fill: st.linkFill, underline: true };
+  };
+  return {
+    ...body,
+    paras: body.paras.map((p) => ({ ...p, runs: p.runs.map((r) => ({ ...r, style: shown(r.style) })) })),
+  };
+}
+
 /** The rich text of a body, or undefined when it has no visible character. */
-export function richText(body: TextBody, opts: RichOptions): RichText | undefined {
+export function richText(source: TextBody, opts: RichOptions): RichText | undefined {
+  const body = opts.links === true && opts.lo !== true ? linksShown(source) : source;
   const built = buildText(body, opts.log);
   if (!built.text.trim()) return undefined;
   const { text, pieces, paras, newlines } = built;
@@ -171,6 +192,7 @@ export function richText(body: TextBody, opts: RichOptions): RichText | undefine
     insets: ins,
   };
   const lo = opts.lo === true;
+  if (opts.pptText === true && !lo) style.pptText = true;
   const outline = runOutline(f, st, lo);
   if (outline) style.outline = outline;
   const shadow = runShadow(f, (lo ? undefined : st.shadow) ?? opts.shapeShadow);
@@ -180,7 +202,8 @@ export function richText(body: TextBody, opts: RichOptions): RichText | undefine
     style.autofit = 'shrink';
     const font = bound(body.autofit.fontScale, 0.01, 1);
     const spacing = bound(1 - body.autofit.lnSpcReduction, 0, 1);
-    if ((font < 1 || spacing < 1) && !lo) style.fitScale = { font, spacing };
+    if ((font < 1 || spacing < 1) && !lo)
+      style.fitScale = { font, spacing, ...(style.pptText ? { ptPx: ptPx(f, 1) } : {}) };
     if (opts.fitHold === true && !lo) style.fitHold = true;
   }
   style.direction = rtl ? 'rtl' : 'ltr';
@@ -252,7 +275,9 @@ export function richText(body: TextBody, opts: RichOptions): RichText | undefine
   }
 
   // Paragraph styles.
-  let out: (TextPara | null)[] = paras.map((p) => paraStyle(p, style, f, opts.log));
+  let out: (TextPara | null)[] = paras.map((p) =>
+    paraStyle(p, style, f, opts.log, opts.gapOfLine === true && !lo),
+  );
   while (out.length && out[out.length - 1] === null) out.pop();
   if (out.length > MAX_PARAS) {
     opts.log(`a text box has more than ${MAX_PARAS} paragraphs: the rest take the box style`);
@@ -601,7 +626,7 @@ function primary(lang: string | undefined): string {
 // ── Paragraphs ──────────────────────────────────────────────────────────────────────────────────────────
 
 /** The style of one ordo paragraph, or null when it takes the box defaults. */
-function paraStyle(p: OrdoPara, box: TextStyle, f: Frame, log: Log): TextPara | null {
+function paraStyle(p: OrdoPara, box: TextStyle, f: Frame, log: Log, gapOfLine: boolean): TextPara | null {
   if (p.soft) return { soft: true };
   const ir = p.ir;
   const out: TextPara = {};
@@ -613,8 +638,10 @@ function paraStyle(p: OrdoPara, box: TextStyle, f: Frame, log: Log): TextPara | 
   if (indent) out.firstLinePx = indent;
   const mainPt = mainSize(ir);
   // A percentage gap is a share of the paragraph's largest run, as LibreOffice sizes it (oox
-  // TextParagraph::insertAt takes the largest character height).
-  const gapPt = largestSize(ir);
+  // TextParagraph::insertAt takes the largest character height); of that run's line in PowerPoint (`gapOfLine`).
+  // In a box PowerPoint shrank, the line is the shrunk one (`fitScale.ptPx`: a pptText box); a gap in points stays whole.
+  const shrink = box.fitScale?.ptPx !== undefined ? box.fitScale.font : 1;
+  const gapPt = largestSize(ir) * (gapOfLine ? SINGLE_LINE * shrink : 1);
   const space = (s: Para['spaceBefore']) =>
     s === undefined ? 0 : bound('pts' in s ? ptPx(f, s.pts) : s.pct * ptPx(f, gapPt), 0, MAX_COORD);
   const before = space(ir.spaceBefore);

@@ -2,7 +2,7 @@ import { readableText, Slide, type TextObject, type TextPara } from '@ordo/domai
 import * as prev from '@ordo/domain/schemas.prev05.test-util.ts';
 import { describe, expect, it } from 'vitest';
 import { charClass, fallbackFonts, scriptClasses, substituteOf } from './fontmap.ts';
-import { emitSlides, parseDeck } from './index.ts';
+import { type EmitOptions, emitSlides, parseDeck } from './index.ts';
 import { MAX_TEXT } from './richtext.ts';
 import { body, br, buildDeck, type DeckSpec, imageRel, para, run, solid, sp, themeXml } from './test-util.ts';
 
@@ -16,8 +16,11 @@ const WHITE = { r: 255, g: 255, b: 255, a: 1 };
 const RED = { r: 255, g: 0, b: 0, a: 1 };
 
 /** The text objects of the first slide; every slide must be one `Slide.parse` returns unchanged. */
-function texts(spec: DeckSpec): { texts: TextObject[]; notes: string[]; slide: Slide } {
-  const out = emitSlides(parseDeck(buildDeck(spec)));
+function texts(
+  spec: DeckSpec,
+  opts: EmitOptions = {},
+): { texts: TextObject[]; notes: string[]; slide: Slide } {
+  const out = emitSlides(parseDeck(buildDeck(spec)), opts);
   for (const s of out.slides) expect(Slide.parse(s.slide)).toEqual(s.slide);
   const slide = out.slides[0]!.slide;
   return {
@@ -280,24 +283,26 @@ describe('paragraphs', () => {
       { align: 'justify' },
       { align: 'distribute' },
       { level: 1, indentPx: 72, firstLinePx: -36 },
-      { spaceBeforePx: 24, spaceAfterPx: 20, lineSpacing: 1.5 }, // 50 % of the 20 pt main run
+      { spaceBeforePx: 24, spaceAfterPx: 24, lineSpacing: 1.5 }, // 50 % of the 20 pt main run's line
       { lineSpacingPx: 60 },
     ]);
   });
 
-  it("sizes a percentage gap by the paragraph's largest run, as LibreOffice does", () => {
+  it("sizes a percentage gap by the paragraph's largest run: its line in PowerPoint, its size in LibreOffice", () => {
     const gap = '<a:pPr><a:spcBef><a:spcPct val="200000"/></a:spcBef></a:pPr>';
-    const t = one(
-      body(
-        para(run('Top of the box with most of the words', 'sz="2000"')) +
-          `<a:p>${gap}${run('small ', 'sz="1000"')}${run('BIG', 'sz="4000"')}</a:p>` +
-          `<a:p>${gap}${run('BIG ', 'sz="4000"')}${run('small', 'sz="1000"')}</a:p>` +
-          // An empty paragraph: its end mark.
-          `<a:p>${gap}<a:endParaRPr lang="en-US" sz="3000"/></a:p>`,
-      ),
+    const txt = body(
+      para(run('Top of the box with most of the words', 'sz="2000"')) +
+        `<a:p>${gap}${run('small ', 'sz="1000"')}${run('BIG', 'sz="4000"')}</a:p>` +
+        `<a:p>${gap}${run('BIG ', 'sz="4000"')}${run('small', 'sz="1000"')}</a:p>` +
+        // An empty paragraph: its end mark.
+        `<a:p>${gap}<a:endParaRPr lang="en-US" sz="3000"/></a:p>`,
     );
-    // 200 % of 40 pt (80 px) whichever run comes first; the empty one 200 % of its 30 pt end mark.
-    expect(t.paras!.slice(1).map((p) => p?.spaceBeforePx)).toEqual([160, 160, 120]);
+    const gaps = (t: TextObject) => t.paras!.slice(1).map((p) => p?.spaceBeforePx);
+    // 200 % of 40 pt's line (1.2 x 80 px) whichever run comes first; the empty one 200 % of its 30 pt end mark's.
+    expect(gaps(one(txt))).toEqual([192, 192, 144]);
+    expect(gaps(texts({ slides: [{ shapes: box(txt) }] }, { loCompat: true }).texts[0]!)).toEqual([
+      160, 160, 120,
+    ]);
   });
 
   it('writes the box line spacing from the main paragraph and single spacing where another differs', () => {

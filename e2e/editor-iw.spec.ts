@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { armLaunchArgs } from './chromiumargs.ts';
 import {
   canvasPoint,
   editorHub,
@@ -43,6 +44,10 @@ const PORT = portOf('editor-iw');
 const OUT = 'test-results/editor-iw';
 const white = { r: 255, g: 255, b: 255, a: 1 };
 let hub: HubProcess;
+
+// Canvas 2D only, so no SwiftShader GL switch (Q202, e2e/chromiumargs.ts): with it the timing test's slider and hover
+// frames pile up in the GPU process, which grew past what CI's runner has (1.6 GB here, and still growing as it closed).
+test.use({ launchOptions: { args: armLaunchArgs() } });
 
 test.beforeAll(async () => {
   mkdirSync(OUT, { recursive: true });

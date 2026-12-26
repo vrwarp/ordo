@@ -222,16 +222,17 @@ export function MatchSpecimen(props: {
       <div className="col" style={{ gap: 0 }}>
         <span className="prop-section-title">{own ? 'Styles from ordo' : 'Styles'}</span>
         {match.faces.map((f) => (
-          <div key={f.weight} className="studio-list-row font-row">
+          <div key={`${f.weight} ${f.style ?? ''}`} className="studio-list-row font-row">
             <div className="col grow" style={{ minWidth: 0, gap: 4 }}>
               <span
                 className="ellipsis"
-                style={{ fontFamily: match.family, fontWeight: f.weight, fontSize: 20 }}
+                style={{ fontFamily: match.family, fontWeight: f.weight, fontStyle: f.style, fontSize: 20 }}
               >
                 {text.split('\n')[0] || match.family}
               </span>
               <span className="muted small">
                 {fontWeightName(f.weight)}
+                {f.style ? ' italic' : ''}
                 {own && f.weight === f.faceWeight
                   ? ''
                   : `, drawn with ${own ? '' : `${f.family} `}${fontWeightName(f.faceWeight)}`}

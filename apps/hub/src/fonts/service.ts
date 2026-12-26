@@ -570,7 +570,7 @@ export class FontService {
           got.map((f) => ({
             family,
             weight: f.weight,
-            style: 'normal' as const,
+            style: f.style,
             file: files.get(f.buf)!,
             source: f.source,
             standIn: f.standIn,

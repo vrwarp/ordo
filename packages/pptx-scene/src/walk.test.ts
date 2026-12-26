@@ -776,7 +776,12 @@ describe('links and descriptions', () => {
     });
     expect(objects.find((o) => o.type === 'text')).toMatchObject({
       text: 'Our site',
-      runs: [{ start: 4, end: 8, link: 'https://a.org/x' }],
+      // The box takes the link's look (its theme colour, underlined), the longest run's; the words before it say theirs.
+      style: { underline: true },
+      runs: [
+        { start: 0, end: 4, underline: false },
+        { start: 4, end: 8, link: 'https://a.org/x' },
+      ],
     });
   });
 

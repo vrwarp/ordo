@@ -32,7 +32,7 @@ import {
   readAvLst,
 } from './inherit.ts';
 import type { Bullet, Fill, Line, Para, Run, RunStyle, Shadow, Spacing, TextBody } from './ir.ts';
-import { readLink } from './links.ts';
+import { readLink, readLinkFill } from './links.ts';
 import { langScript, themeFont, typefaceName } from './theme.ts';
 import { child, num, path, textOf, type XNode } from './xml.ts';
 
@@ -205,7 +205,10 @@ function alphaOf(c: { a: number }): XNode[] {
 /** A run's look, with what a click on it opens. */
 function linked(ctx: SlideCtx, c: Chain, rPr: XNode | undefined, style: RunStyle): RunStyle {
   const link = readLink(ctx, rPr, c.from);
-  return link ? { ...style, link } : style;
+  const linkFill = readLinkFill(ctx, rPr);
+  return link || linkFill
+    ? { ...style, ...(link ? { link } : {}), ...(linkFill ? { linkFill } : {}) }
+    : style;
 }
 
 function readPara(ctx: SlideCtx, c: Chain, p: XNode, fontRef: XNode | undefined): Para {

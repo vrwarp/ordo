@@ -637,6 +637,35 @@ function formatted(k: number, n: number, chars = n * 10): TextObject {
 const textsOf = (s: Slide) => s.objects.flatMap((o) => (o.type === 'text' ? [[o.id, o.text]] : []));
 
 describe('fitSlideBudget (design/27 §3.4, M9 ladder)', () => {
+  it('leaves room for what the caller writes on a simplified slide, whatever the size it is cut to', () => {
+    const rect = (i: number): SlideObject => ({
+      id: `r${i}`,
+      type: 'shape',
+      box: { x: i, y: 0, w: 10, h: 10, rotation: 0 },
+      shape: 'rect',
+      fill: { r: 1, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      radius: 0,
+    });
+    const slide: Slide = {
+      id: 's',
+      objects: Array.from({ length: 60 }, (_, i) => rect(i)),
+    };
+    const fits = (record: number) => {
+      let over = 0;
+      for (let max = 3_000; max < 3_200; max++) {
+        const f = fitSlideBudget(slide, max, { record });
+        expect(f.level).toBe('minimal');
+        expect(f.bytes).toBe(slideBytes(f.slide) + record);
+        if (slideBytes(f.slide) + 100 > max) over++;
+      }
+      return over;
+    };
+    expect(fits(100)).toBe(0);
+    // Not counted, the note would put many of them past it.
+    expect(fits(0)).toBeGreaterThan(50);
+  });
+
   it('keeps the first level that fits', () => {
     const r = rng(1);
     // Full: a typical slide is returned as it is.
