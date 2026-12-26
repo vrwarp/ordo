@@ -6,13 +6,13 @@
  *
  * Read only while charts are on (`SlideCtx.charts`: `ParseOptions.charts`, default `CHART_ON`, and the import writes
  * 'chart'); off, every chart frame stays a residual element as in 0.14.0 (LibreOffice's art, or `missing: ['chart']`
- * without LibreOffice). What is read: one chart group of `c:barChart`, `c:pieChart`, `c:doughnutChart` or
- * `c:lineChart` with its series (name, cached categories and values, solid fill or the theme's accents in order,
- * point fills, markers, data labels), the title, the legend, the category and value axes (deleted, min, max,
- * gridlines, number format) and the text sizes and colours (`c:txPr`, the theme's minor font). Anything else is not
- * read and the frame stays residual: 3-D (`c:view3D`, `c:bar3DChart`, ...), other kinds, combos, a secondary or date
- * axis, a series without a cache, an external or missing part, a part that does not parse. Manual layouts and a
- * reversed axis are not honoured (the drawer places the parts by its rules): approx, 'chart:layout', 'chart:axis'.
+ * without LibreOffice). What is read with `ParseOptions.chartPpt` (default `CHART_PPT_ON`): bars, lines, areas,
+ * pies, doughnuts, scatters, bubbles and radars, stacked or not, bars with lines or areas on one pair of axes, and
+ * bars, lines, areas and pies in three dimensions (`c:view3D`), with what the chart's style gives each part that sets
+ * nothing of its own (`styleLook`), dates on their own days (`daysOf`) and layouts given from the edges. Not read, the
+ * frame stays residual: surface, stock and pie-of-pie charts, cylinders, cones and pyramids, a secondary axis, a
+ * series without a cache, an external or missing part, a part that does not parse. With it off: one group of bars,
+ * lines, a pie or a doughnut, flat, and a manual layout or reversed axis is approx ('chart:layout', 'chart:axis').
  * A cache cut at `CHART_READ_LIMITS` (more series, points or cells than read) is approx too, 'chart:cut': what the
  * file holds past the caps is not drawn, and the import says so (review finding correct-K-readChart-silent-truncation).
  *

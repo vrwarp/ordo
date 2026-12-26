@@ -268,11 +268,9 @@ prevents loss, so a lock that fails never costs work.
 
 ### W9. PowerPoint habits, and rehearsal (J9, J10, J12)
 
-- **Reveal on import.** PowerPoint paragraph builds become progressive slides at import (the open round "B4-c1",
-  design/27 §9), each step recorded so a re-import does not double them. The slide list shows the steps as one
-  tile, and one slide lock covers them.
-- **Timed decks.** "Use slide timings" lets a `slides` deck advance by itself and stop at the end; today only a
-  loop does (`expandCues`).
+- **Reveal on import.** _Done in 0.30.0._ PowerPoint paragraph builds become progressive slides at import, each step
+  recorded so a re-import does not double them.
+- **Timed decks.** _Done in 0.30.0._ "Use slide timings" lets a `slides` deck advance by itself and stop at the end.
 - **Rehearse.** The presenter view with a timer and no audience window: total time and time per slide. Works on
   an iPad.
 - **Handouts** (three or six slides to a page), and "Download the original" for an imported file.

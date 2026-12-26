@@ -3738,6 +3738,26 @@ on a hub with it (0.947), nothing on one without (0.490, the table listed missin
   `probe/probe-a.md`.
 <!-- /r2b:vert-cells -->
 
+#### Charts as PowerPoint draws them (`CHART_PPT_ON`)
+
+`packages/renderer/src/chart/ppt.ts` (flat) and `ppt3d.ts` (solids) lay a chart out by rules fitted to PowerPoint for
+the web's pictures of public test decks, and `packages/pptx-scene/src/chart.ts` reads what they need. `chartPpt.ts`
+(`@ordo/domain`) is the switch; it has a converter version bit, so a Re-import rebuilds stored charts, and a mark in
+the picture key. An unlabelled, axis-less progress bar keeps its own layout (`pptChart`).
+
+- **Sizes** are in the chart's text size F (18 pt = 24 px at 96 dpi) and in px at 96 dpi, not in shares of the box.
+- **Value axes.** The step is the smallest of 1, 2 and 5 (and tens of them) whose whole intervals fit: at most
+  (H/F - 0.6)/1.4 up the plot before its title, W/(5.2 F) across, R/(1.1 F) in a radar, H/(2 F) on a solid's wall.
+  An end the file sets is kept. A bubble chart's ends move out by the largest bubble's radius.
+- **Style.** What the file leaves out comes from the chart's style number (`styleLook`): series colours, line widths,
+  and the grey of axes. The style number also names one of the theme's effects (`styleShadow`), whose shadow falls
+  behind bars and bubbles; areas, pies and solids have none.
+- **Lines** along an axis are drawn on PowerPoint's own 96 dpi pixels, so a 4K picture has them where PowerPoint does.
+- **Solids** are seen by a camera with the file's `rotX` and `rotY`, its distance set by `perspective`; a row is as
+  deep as a category is wide. Each is drawn from back to front as polygons, the top at 0.78 and the side at 0.68 of its
+  colour. Bars, lines, areas and pies are drawn; cylinders, cones, pyramids and surfaces stay with LibreOffice.
+- **Cost.** A solid counts four times its points, a bar or bubble with the style's shadow twice (`chartDrawCost`).
+
 ### M8: Long tail and retirement of pptx-preview (about 3 weeks)
 
 **Scope.**
