@@ -11,4 +11,5 @@ const SAVERS: Readonly<Record<string, string>> = {
 };
 
 export const savedByText = (savedBy: string | undefined): string =>
-  SAVERS[savedBy?.split('@')[0] ?? ''] ?? '';
+  // A name, a phone or a booth computer stands before the role and address.
+  /^(.+) \([^()]*@[^()]*\)$/.exec(savedBy ?? '')?.[1] ?? SAVERS[savedBy?.split('@')[0] ?? ''] ?? '';

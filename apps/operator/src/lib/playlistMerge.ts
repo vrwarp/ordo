@@ -39,11 +39,13 @@ export function mergePlaylists(
   });
 
   const serviceDate = pick(base.serviceDate, mine.serviceDate, theirs.serviceDate);
-  const { serviceDate: _d, ...rest } = theirs;
+  const serviceTime = pick(base.serviceTime, mine.serviceTime, theirs.serviceTime);
+  const { serviceDate: _d, serviceTime: _t, ...rest } = theirs;
   const merged: Playlist = {
     ...rest,
     name: pick(base.name, mine.name, theirs.name),
     ...(serviceDate === undefined ? {} : { serviceDate }),
+    ...(serviceTime === undefined ? {} : { serviceTime }),
     items: ids.flatMap((id) => item(id) ?? []),
   };
   return { merged, lost };

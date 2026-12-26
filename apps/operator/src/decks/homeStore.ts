@@ -82,7 +82,9 @@ export function landing(l: HomeLists | undefined, folderId: string | undefined):
  * how the hub is told (`?place=`); in a folder it is whose the folder is.
  */
 export const newIn = (place: Place | undefined, folderId?: string): string | undefined =>
-  folderId ? undefined : teamIn(place);
+  folderId || (place === 'booth' && looksAtBooth()) ? undefined : teamIn(place);
+/** Someone who only looks at Booth (design/28 §17.10) sees it as a place, and puts nothing there and takes nothing out. */
+export const looksAtBooth = (): boolean => useSession.getState().me?.person?.booth === 'view';
 export const placeQuery = (team: string | undefined): string =>
   team ? `place=${encodeURIComponent(team)}` : '';
 

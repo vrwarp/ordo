@@ -159,6 +159,12 @@ const ASKS: Record<string, Asks> = {
     { path: `/presentations/${t.deck}/fonts-from`, json: { from: c.song } },
     { path: `/presentations/${c.song}/fonts-from`, json: { from: t.deck } },
   ],
+  'GET /drafts': nothing,
+  'GET /presentations/:id/draft': on(deck('/draft')),
+  'PUT /presentations/:id/draft': on(deck('/draft'), {
+    json: { baseRev: 1, draftRev: 0, draft: deckOf('Mine now') },
+  }),
+  'DELETE /presentations/:id/draft': on(deck('/draft')),
   'POST /presentations/:id/editing': on(deck('/editing'), { json: { client: 'c1', name: 'x', holds: null } }),
   'GET /presentations/:id/comments': on(deck('/comments')),
   'POST /presentations/:id/comments': (t) => [
@@ -235,6 +241,10 @@ const ASKS: Record<string, Asks> = {
   'PUT /playlists/:id': (t, c) => [
     { path: `/playlists/${c.playlist}`, json: { id: c.playlist, name: 'x', rev: 1, items: [item(t.deck)] } },
   ],
+  'GET /playlists/:id/revisions': (_, c) => [{ path: `/playlists/${c.playlist}/revisions` }],
+  'GET /playlists/:id/revisions/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/revisions/1` }],
+  'POST /playlists/:id/restore/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/restore/1` }],
+  'POST /playlists/:id/copy': (_, c) => [{ path: `/playlists/${c.playlist}/copy`, json: { name: 'Next' } }],
   'DELETE /playlists/:id': on((t) => `/playlists/${t.deck}`),
   'GET /themes': nothing,
   'GET /themes/:id': on((t) => `/themes/${t.deck}`),

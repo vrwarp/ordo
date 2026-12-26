@@ -1561,12 +1561,14 @@ the user agent, so Chrome on the venue PC behaves exactly as before.
 `sinkId`, `opfs`, `webgpu`, `coarsePointer` (`pointer: coarse` and `hover: none`) and `standalone`
 (`display-mode: standalone` or `navigator.standalone`). The **profile** is `full` only where the
 device has Window Management or WebHID (both Chromium-only: the venue PC); it is `edit` otherwise
-(iPadOS Safari, a phone, Firefox, desktop Safari) or when the session role is `edit`. The Fullscreen
+(iPadOS Safari, a phone, Firefox, desktop Safari) or when the session role is `edit`. A phone
+(`phoneTouch`: `pointer: coarse` and a screen under 600 CSS px on its shorter side) is `edit` also where its
+browser has those APIs. The Fullscreen
 API is deliberately not a qualifier: iPadOS has it, and reports a fine pointer with hover as soon as a
 trackpad or mouse is attached (a Magic Keyboard), which must not turn the worship lead's iPad into an
 operator. `?profile=edit|full` or localStorage `ordo.profile` forces it for
 support and tests (never over the edit role); a forced `full` holds only where Window Management or
-WebHID exist (the forced-profile guard, design/28 §3.1 and §10 item 1): on a phone or a tablet it would
+WebHID exist and the device is no phone (the forced-profile guard, design/28 §3.1 and §10 item 1): on a phone or a tablet it would
 give a broken operator, so it is ignored there, and a forced `edit` works everywhere. The result is on
 `window.__ordo.capabilities` (with `deviceProfile`) for tests.
 

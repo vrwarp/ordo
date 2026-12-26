@@ -13,7 +13,7 @@ describe('t', () => {
     // This file imports no compact module until here (the catalog is per worker, so this order holds).
     expect(t('plans.empty')).toBe('plans.empty');
     await import('../src/i18n/compactStrings.ts');
-    expect(t('plans.empty')).toBe('No plans yet. Plans are made on a computer or iPad.');
+    expect(t('plans.empty')).toBe('No plans yet. The first one is made on a computer or iPad.');
   });
 
   it('fills parameters and leaves unknown ones as they are', () => {

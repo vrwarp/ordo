@@ -439,8 +439,9 @@ phone, open the slide, change its words, press Done.
 
 **Done when.** A wrong word is fixed from a phone in under a minute, and the slide lock is respected.
 
-**Today.** An iPad has the whole editor ([prd/03](03-editor.md) "On an iPad"). A phone lists
-and searches decks and opens none; what it will do is planned and not built (design/28 §17).
+**Today.** An iPad has the whole editor ([prd/03](03-editor.md) "On an iPad"). A phone opens
+a deck, changes its words, photos, slides and boxes, and keeps the changes as a draft until Done (design/28 §17.8). It has
+not been tried on a real phone yet.
 
 ## Songs in a deck
 

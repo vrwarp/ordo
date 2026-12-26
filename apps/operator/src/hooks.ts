@@ -7,12 +7,13 @@ import { mediaUsedIn } from './lib/mediaUse.ts';
 import { isShowPlaylist } from './lib/show.ts';
 import { useVenueLive } from './lib/venueLive.ts';
 import { useLive } from './state/live.ts';
-import { capOf, useSession } from './state/session.ts';
+import { capOf, looksOnly, useSession } from './state/session.ts';
 
 /** A phone (on either layout) or a capped session: it opens only the pages `compactRedirect` leaves it. */
 export function useRestricted(): boolean {
   const cap = useSession((s) => capOf(s.me));
-  return thisIsPhone() || cap !== 'full';
+  const looks = useSession(looksOnly);
+  return thisIsPhone() || cap !== 'full' || looks;
 }
 
 /** Re-render every `ms` and return hub time. */

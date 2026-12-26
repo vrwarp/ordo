@@ -10,7 +10,9 @@ import {
   type TextObject,
   type Theme,
 } from '@ordo/domain';
-import { CLOSED_TOLERANCE, geomPathOpen, PRESET_GEOMS, presetGeometry } from '@ordo/renderer/geom/index.ts';
+import { CLOSED_TOLERANCE, geomPathOpen } from '@ordo/renderer/geom/draw.ts';
+import { presetGeometry } from '@ordo/renderer/geom/path.ts';
+import { PRESET_GEOMS } from '@ordo/renderer/geom/presets.gen.ts';
 import { hasOpenOutline } from '../ObjectShapeFields.tsx';
 import { contrastRatio } from '../pickDeckColour.ts';
 import { insertSize, isLinePreset, nearestLegacy } from '../shapeCatalog.ts';

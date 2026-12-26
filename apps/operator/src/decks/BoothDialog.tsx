@@ -27,8 +27,8 @@ export function BoothDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="share" data-booth-window>
         <p className="muted" style={{ margin: 0 }}>
-          Everyone here can use, change and delete what is in Booth. Only admins can move something out of it
-          or delete it for good.{' '}
+          Everyone who prepares or runs services can use, change and delete what is in Booth. Only admins can
+          move something out of it or delete it for good.{' '}
           {me?.admin ? 'You choose who has Booth under People.' : 'An admin chooses who has Booth.'}
         </p>
         {failed && <div className="banner red">{failed}</div>}
@@ -44,7 +44,11 @@ export function BoothDialog({ onClose }: { onClose: () => void }) {
                     {m.id === me?.id && ' (you)'}
                   </span>
                   <span className="muted small">
-                    {m.can === 'run' ? 'Prepares and runs services' : 'Prepares services'}
+                    {m.can === 'run'
+                      ? 'Prepares and runs services'
+                      : m.can === 'prepare'
+                        ? 'Prepares services'
+                        : 'Reads plans, words and slides'}
                   </span>
                 </span>
                 {m.admin && <span className="team-role">Admin</span>}

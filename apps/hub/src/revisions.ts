@@ -124,6 +124,12 @@ type SummaryRow = {
 /** What reading one revision gave: its list entry, and whether a summary of it was made. */
 export type SummarizeResult = { info: RevisionInfo; recorded: boolean; readable: boolean };
 
+/** Who saved, as a revision keeps it: a name, if there is one, and "phone", before the session in brackets. */
+export function savedByOf(name: string, session: string, phone: boolean): string {
+  const said = phone ? (name ? `${name}, phone` : 'Phone') : name;
+  return said ? `${said} (${session})` : session;
+}
+
 /** The summary table and the reading of a revision that has none. One per Library. */
 export class RevisionSummaries {
   private db: DB;
@@ -138,6 +144,21 @@ export class RevisionSummaries {
         `INSERT OR REPLACE INTO revision_summaries (presentation_id, rev, title_json, saved_by, saved_at) VALUES (?, ?, ?, ?, ?)`,
       )
       .run(id, rev, JSON.stringify(title), savedBy, savedAt);
+  }
+
+  /** The newest revision since `since` that a phone saved (`savedByOf`). */
+  fromPhone(id: string, since: string): { at: string; name?: string } | undefined {
+    const rows = this.db
+      .prepare(
+        `SELECT saved_by, saved_at FROM revision_summaries
+         WHERE presentation_id = ? AND saved_at > ? AND saved_by LIKE '%phone (%' ORDER BY rev DESC LIMIT 20`,
+      )
+      .all(id, since) as { saved_by: string; saved_at: string }[];
+    for (const r of rows) {
+      const m = /^(?:(.+), phone|Phone) \([^()]*\)$/.exec(r.saved_by);
+      if (m) return { at: r.saved_at, ...(m[1] ? { name: m[1] } : {}) };
+    }
+    return undefined;
   }
 
   /**

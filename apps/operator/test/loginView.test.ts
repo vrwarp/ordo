@@ -55,7 +55,9 @@ describe('LoginView', () => {
     expect(html).not.toContain('Remember');
     expect(html).not.toContain('autofocus');
     expect(html).toContain('ordo at op.church.example');
-    expect(html).toContain('On a phone you can look at everything. Changes are made on a computer or iPad.');
+    expect(html).toContain(
+      'On a phone you can change songs and plans. Services are run from a computer or iPad.',
+    );
     expect(html).toContain('class="keypad"');
     expect(html).not.toContain('Phones now sign in');
   });
