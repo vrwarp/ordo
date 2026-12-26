@@ -105,11 +105,10 @@ describe('scanDeck', () => {
     });
     const out = sceneTask({ parts, pictureSizes: [], range: { from: 0, to: 3 }, options: {} });
     expect(out.extras).toEqual([
-      { index: 0, transition: { kind: 'crossfade', ms: 700 }, advanceMs: 4000 },
+      { index: 0, transition: { kind: 'crossfade', ms: 700, style: { name: 'dissolve' } }, advanceMs: 4000 },
       {
         index: 2,
-        transition: { kind: 'crossfade', ms: 700 },
-        note: 'a wipe transition is shown as a crossfade',
+        transition: { kind: 'crossfade', ms: 700, style: { name: 'wipe', dir: 'r' } },
       },
     ]);
     expect(out.scan).toBeUndefined();

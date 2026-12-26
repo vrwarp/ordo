@@ -4,15 +4,15 @@ Expect: golden:compositor > scaled-opaque$
 Baseline: expected
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
-index e1d20b8..25006eb 100644
+index 6c9445c..a84ab9f 100644
 --- a/packages/renderer/src/canvas2d.ts
 +++ b/packages/renderer/src/canvas2d.ts
-@@ -170,6 +170,6 @@ export class Canvas2DCompositor implements Compositor {
+@@ -467,7 +467,7 @@ export class Canvas2DCompositor implements Compositor {
        const top = f.layers[first]!.liveStack;
        const b = top.bitmap!;
        // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
 -      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
 +      ctx.drawImage(b, 0, 0, b.width, b.height);
+       const set = this.partsOf(top);
+       if (set) this.overlay(ctx, set, top);
        for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
-     } else {
-     } else {
