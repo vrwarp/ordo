@@ -16,6 +16,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  METAFILE_ON,
   OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
@@ -75,6 +76,8 @@ export type ConverterSwitches = {
   turnedText?: boolean;
   /** SmartArt without a saved drawing laid out by ordo (`smartart-draw.ts`). Optional; absent = off. */
   smartArtLayout?: boolean;
+  /** Metafiles drawn by ordo, and the previews a legacy drawing names (`METAFILE_ON`). Optional; absent = off. */
+  metafile?: boolean;
 };
 
 /**
@@ -124,6 +127,8 @@ export const LATER_BIT_CHART_PPT = 1;
 export const LATER_BIT_TURNED_TEXT = 2;
 /** SmartArt without a saved drawing laid out by ordo. */
 export const LATER_BIT_SMARTART_LAYOUT = 4;
+/** Metafiles drawn by ordo (`METAFILE_ON`). */
+export const LATER_BIT_METAFILE = 8;
 
 /** The first number past every sum of the bits above, and how many (a prime) up to 1,000,000 the folded sets share. */
 const LATER_FROM = 524_300;
@@ -145,7 +150,8 @@ export function converterVersion(f: ConverterSwitches): number {
   const later =
     (f.chartPpt ? LATER_BIT_CHART_PPT : 0) +
     (f.turnedText ? LATER_BIT_TURNED_TEXT : 0) +
-    (f.smartArtLayout ? LATER_BIT_SMARTART_LAYOUT : 0);
+    (f.smartArtLayout ? LATER_BIT_SMARTART_LAYOUT : 0) +
+    (f.metafile ? LATER_BIT_METAFILE : 0);
   const bits =
     3 +
     (f.wordart ? 1 : 0) +
@@ -203,6 +209,7 @@ export const CONVERTER_SWITCHES: ConverterSwitches = {
   chartPpt: CHART_PPT_ON,
   turnedText: true,
   smartArtLayout: true,
+  metafile: METAFILE_ON,
 };
 
 /**

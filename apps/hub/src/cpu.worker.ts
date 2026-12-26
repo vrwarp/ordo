@@ -14,6 +14,7 @@ import { readFontFace } from './fonts/sfnt.ts';
 import { artTask } from './pptx/art.ts';
 import { bakeTask } from './pptx/bakeTask.ts';
 import { type ClientSceneTaskInput, clientSceneTask } from './pptx/clientScene.ts';
+import { metafileTask } from './pptx/metafileTask.ts';
 import { renderCopyTask } from './pptx/renderCopyTask.ts';
 import { layoutsTask, sceneTask } from './pptx/sceneTask.ts';
 import type {
@@ -21,6 +22,7 @@ import type {
   BakeTaskInput,
   RenderCopyTaskInput,
   LayoutsTaskInput,
+  MetafileTaskInput,
   SceneTaskInput,
 } from './pptx/shared.ts';
 import {
@@ -59,6 +61,8 @@ async function handle(m: Req): Promise<unknown> {
       return artTask(m.input as unknown as ArtTaskInput);
     case 'pptx-bake':
       return bakeTask(m.input as unknown as BakeTaskInput);
+    case 'pptx-metafile':
+      return metafileTask(m.input as unknown as MetafileTaskInput);
     case 'pptx-client-scene':
       return clientSceneTask(m.input as unknown as ClientSceneTaskInput);
     case 'slide-file':

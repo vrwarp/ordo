@@ -624,7 +624,7 @@ As built in M3 (`packages/domain/src/size.ts`):
   - _As built (M6 wave 2):_ so are `a:lum` brightness and contrast, so PowerPoint's recolor presets (grayscale, sepia, washout, black and white, the accent duotones) all are. The converter reads the effects in document order with their colors resolved (in the fill's own color context, so a theme fill's `phClr` is its reference's color) and lists each distinct part and recipe once as a `pptxmedia:bake<n>` placeholder with its recipe (`@ordo/pptx-scene` `bake.ts`); the hub decodes the source with ffmpeg to RGBA at the picture's prepared size, applies the recipe in pool task `pptx-bake` with LibreOffice's arithmetic (luminance, thresholds, the color change's tolerance by format, PowerPoint's brightness and contrast) and stores the result as a ready picture, deduplicated by the source's hash and the recipe (`apps/hub/src/pptx/bakes.ts`). `alphaModFix` stays the image's `opacity`. Any other blip effect (a blur) keeps the picture approx, drawn without it; a picture that cannot be baked is drawn as it is, with a warning.
 - `a14:imgProps/a14:imgLayer`: the blip is PowerPoint's already-corrected result (verified on 20 slides of real sermon decks), so it is drawn as is. `.wdp` layers are ignored.
 - `svgBlip` uses its PNG fallback; raw SVG is never used.
-- EMF/WMF are converted to PNG by LibreOffice in the follow-up job (the slide is `pending`).
+- EMF/WMF are drawn by ordo at import ("Metafiles drawn by ordo" below); the ones it does not draw whole are converted to PNG by LibreOffice in the follow-up job (the slide is `pending`).
 - **Picture preparation** (`apps/hub/src/pptx/pictures.ts`), so no consumer decodes more than it shows:
   - The bytes are sniffed and the header is checked (PNG/JPEG/GIF/WebP; ≤ 8,192 px a side, ≤ 40 MP after preparation).
   - The display need is the widest use of the part in the deck: the box width at 3840 px ÷ the visible crop fraction, capped at 8,192 px.
@@ -683,6 +683,57 @@ As built in M3 (`packages/domain/src/size.ts`):
 - independent x/y scaling (`pptx.ts:409-412`);
 - hidden slides counted in the page index;
 - plain `{}` maps keyed by deck strings.
+
+### Metafiles drawn by ordo
+
+EMF, EMF+ and WMF pictures, and the metafile previews of embedded objects, are drawn at import by ordo
+(`METAFILE_ON`, `@ordo/domain/pptxWeb016.ts`). LibreOffice converts only those ordo does not know whole.
+
+**Where it is drawn (decision).** The importer reads the metafile once and stores an SVG made of it, or the bitmap
+itself when the file is one bitmap over its whole frame. The slide holds an ordinary image object.
+
+- Sharp: the shapes stay shapes at 4K. The stored width and height are the least of 1920, 2880 and 3840 that the slide
+  shows (`metafileSvgAt`).
+- Small: a few KB to 2 MB (`METAFILE_LIMITS.svgBytes`).
+- Safe: the file's bytes never reach a browser. The SVG is written from numbers, hex colours, escaped text and base64
+  of PNG or JPEG bitmaps, with no script, link or outside reference.
+- Compatible: an older build reads the deck as it is. No stored field is new, and crop, mask and effects work as on
+  any image.
+- The same code runs on the hub (pool task `pptx-metafile`), in the browser's import and in the fidelity harness, so
+  a hub without LibreOffice draws them too.
+
+Not chosen: a stored format of our own (a new decoder in the output, the editor and the thumbnails), text and shape
+objects (thousands of objects on a slide, and one picture falls apart), a bitmap (blurred at 4K).
+
+**The reader** (`packages/pptx-scene/src/metafile/`). `emf.ts`, `wmf.ts` and `emfplus.ts` play records into one display
+list (`display.ts`) through the device state of `gdi.ts`; `svg.ts` writes it. Covered: state and its stack, pens,
+brushes, hatches, fonts, text with the places the file gives, lines, curves, arcs, polygons, paths, regions, clips,
+world and window transforms, DIBs and embedded PNG or JPEG, EMF+ gradients. A file with both EMF+ and EMF records is
+drawn from the EMF+ ones, else, when one of those is unknown and the file says it is dual, from the EMF ones.
+
+**Never half drawn.** A record, raster operation or object the reader does not know refuses the whole file, with the
+reason in the job's log, and the picture goes to LibreOffice (or `missing: ['metafile']`) as before. Refused:
+
+- drawing that depends on what is under it (XOR and the like), but for the pairs of XOR pictures and shapes that
+  programs use to cut a picture out;
+- text that needs shaping (right-to-left, Indic, combining marks) and symbol fonts other than Webdings' disc and square;
+- EMF+ pictures inside pictures, path gradients, custom line caps, device-to-device copies;
+- compressed files (`.emz`, `.wmz`) and QuickTime pictures;
+- a file past a limit.
+
+**Words** are outlines from the library's face for the family (or its stand-in), placed by the file's own advances. A
+face that is missing, or lacks a letter, gives SVG `<text>`. An import in the browser always writes `<text>`.
+
+**Colour effects of a blip.** A bitmap is baked as any other. A picture of shapes only has its colours mapped
+(`recolorSvg`). One with both, or a tiled fill of shapes, stays with LibreOffice.
+
+**Embedded objects.** A file converted from the old format names an object's preview only in the slide's legacy drawing
+(`p:oleObj spid`, `v:shape/v:imagedata`). It is read from there, with its crop, whether metafile, PNG or JPEG.
+
+**Limits.** One file: 32 MB, 200,000 records, 400,000 points, 60,000 things drawn, 24 million pixels, clips 64 deep
+(`METAFILE_LIMITS`). One deck: 200 files, 256 MB, one minute (`METAFILE_DECK_LIMITS`). The pool task has 20 s for a file.
+What is past them is LibreOffice's. A browser's scene names the metafiles it drew (`metafiles`); a hub that draws
+others parses the deck itself.
 
 ## 5. Classification, fallback and LibreOffice
 
@@ -1034,7 +1085,7 @@ As built (M3 wave 2):
 **Two-phase save.**
 - Version 1 has native objects for every slide.
   - Hybrid slides show their non-residual elements natively. Residuals are left out until version 2.
-  - EMF/WMF pictures are left out until converted.
+  - EMF/WMF pictures ordo does not draw are left out until converted.
   - Slides that wait for LibreOffice carry `pptx.pending`; `resolvePlaylist` adds a `degraded` note for them, so goLive is never refused.
 - The heavy `pptx-lo` job is enqueued **before** any clip ingest. Jobs run FIFO per class (`jobs.ts:160`), so art no longer waits behind the deck's own video transcodes.
 - While the presentation is live-locked (ADR 0007), the job re-queues itself with backoff and never writes it.
@@ -3040,7 +3091,8 @@ LibreOffice becomes optional at run time. Every element that M3 to M6 leave resi
 - Shear: a skewed group or shape is drawn through the object's matrix instead of being residual.
 - SmartArt without a drawing cache: laid out from its own layout part, as a locked group with editable text ("SmartArt without a drawing, laid out by ordo" below; cycles and pyramids are left to LibreOffice).
 - `anchorCtr`, and vertical text (vert, vert270 by rotation, eaVert by stacked upright CJK; brought forward from M8).
-- Metafiles: a native EMF/EMF+/WMF renderer in TypeScript for pictures and OLE fallback images (records to Canvas 2D paths, bounded record count and time).
+- Metafiles: a native EMF/EMF+/WMF renderer in TypeScript for pictures and OLE fallback images (bounded record count and time).
+  - _As built:_ records to an SVG at import, not to Canvas 2D paths (§4 "Metafiles drawn by ordo").
 - Charts: bar, column, line and pie from the chart part's cached values (`c:numCache`, `c:strCache`) as a locked group of native shapes and text; other chart types draw their fallback image.
 - LibreOffice optional at run time: the hub detects `soffice`, hides options that need it, and keeps working without it; the Docker image takes a build argument to leave it out.
 

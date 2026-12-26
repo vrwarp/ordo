@@ -23,8 +23,8 @@ import { PPTX_LIMITS } from './shared.ts';
 /** Parts never read: OLE payloads, macros, custom XML, document properties and printer settings (§12). */
 export const SKIPPED_PART =
   /^(customXml\/|docProps\/|ppt\/embeddings\/|ppt\/printerSettings\/|ppt\/vbaProject\.bin$)/i;
-/** XML and relationship parts, kept in memory within the caps. */
-export const XML_PART = /\.(xml|rels)$/i;
+/** XML and relationship parts, legacy drawings (VML) included, kept in memory within the caps. */
+export const XML_PART = /\.(xml|rels|vml)$/i;
 /** Embedded fonts (M8: decoded on the pool; not read by this wave). */
 export const FONT_PART = /^ppt\/fonts\//i;
 

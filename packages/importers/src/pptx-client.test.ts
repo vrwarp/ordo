@@ -22,6 +22,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  METAFILE_ON,
   OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
@@ -107,6 +108,7 @@ describe('importPptxClient', () => {
         chartPpt: CHART_PPT_ON,
         turnedText: true,
         smartArtLayout: true,
+        metafile: METAFILE_ON,
       }),
     );
     expect(

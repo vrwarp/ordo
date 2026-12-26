@@ -39,6 +39,8 @@ import type {
   RenderCopyTaskOutput,
   LayoutsTaskInput,
   LayoutsTaskOutput,
+  MetafileTaskInput,
+  MetafileTaskOutput,
   SceneTaskInput,
   SceneTaskOutput,
 } from './pptx/shared.ts';
@@ -67,6 +69,8 @@ export type CpuTasks = {
   'pptx-art': { input: ArtTaskInput; output: ArtTaskOutput };
   /** A recoloured picture or a tiled fill, derived at import (design/27 §4, M6; `pptx/bakeTask.ts`). */
   'pptx-bake': { input: BakeTaskInput; output: BakeTaskOutput };
+  /** A metafile part as the picture ordo draws of it (design/27, `pptx/metafileTask.ts`). */
+  'pptx-metafile': { input: MetafileTaskInput; output: MetafileTaskOutput };
   /** A scene parsed in the uploading browser: read, parsed and checked off the event loop (`pptx/clientScene.ts`). */
   'pptx-client-scene': { input: ClientSceneTaskInput; output: ClientSceneTaskOutput };
   /** The check of a slide file's page or head a writer PUT (design/29 §1.3; `slidetasks.ts`). */
@@ -88,6 +92,7 @@ export const TASK_TIMEOUT_MS: Record<CpuTaskKind, number> = {
   'pptx-render-copy': 2 * 60_000,
   'pptx-art': 60_000,
   'pptx-bake': 60_000,
+  'pptx-metafile': 20_000,
   'pptx-client-scene': 60_000,
   'slide-file': 60_000,
   'prerender-keys': 60_000,

@@ -209,6 +209,24 @@ describe('p:pic', () => {
     expect(s.notes.join(' ')).toMatch(/emf image is converted by LibreOffice/);
   });
 
+  it('reads a metafile ordo draws as a picture, unless what is asked of it is baked into pixels it has none of', () => {
+    const of = (o: Partial<PicSpec>, kind: 'vector' | 'mixed' | 'raster', on = true) =>
+      parseDeck(
+        buildDeck({
+          slides: [{ shapes: p(o), rels: [imageRel('rId2', 'image1.wmf')] }],
+          media: { 'ppt/media/image1.wmf': new Uint8Array(4) },
+        }),
+        { metafile: () => kind, pictureSize: () => ({ w: 1920, h: 960, alpha: true }), metafileOn: on },
+      ).slides[0]!.elements[0]!;
+    const drawn = { kind: 'picture', picture: { metafile: 'wmf', px: { w: 1920, h: 960 } } };
+    expect(of({}, 'mixed')).toMatchObject(drawn);
+    const gray = { blip: '<a:grayscl/>' };
+    expect(of(gray, 'vector')).toMatchObject(drawn);
+    expect(of(gray, 'raster')).toMatchObject(drawn);
+    expect(of(gray, 'mixed')).toMatchObject({ kind: 'residual', what: 'metafile' });
+    expect(of({}, 'vector', false)).toMatchObject({ kind: 'residual', what: 'metafile' });
+  });
+
   it('logs a linked picture with its host only and a missing part, and draws neither', () => {
     const s = picturesOf(p() + p({ id: 3, rId: 'rId3' }), [
       { id: 'rId2', type: 'image', target: 'https://example.org/secret/path.png?q=1', external: true },
