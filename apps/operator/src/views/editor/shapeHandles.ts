@@ -1,12 +1,7 @@
 import type { ShapeGeom, ShapeObject } from '@ordo/domain';
-import {
-  BUILTIN_COUNT,
-  type CompiledGeom,
-  evalGuides,
-  HANDLE_POLAR,
-  HANDLE_STRIDE,
-  PRESET_GEOMS,
-} from '@ordo/renderer/geom/index.ts';
+import { evalGuides } from '@ordo/renderer/geom/eval.ts';
+import { BUILTIN_COUNT, type CompiledGeom, HANDLE_POLAR, HANDLE_STRIDE } from '@ordo/renderer/geom/ops.ts';
+import { PRESET_GEOMS } from '@ordo/renderer/geom/presets.gen.ts';
 
 /*
  * Track S (design-editor-tools §3.2 "Handle algorithm"): a preset shape's adjust handles, placed and dragged.

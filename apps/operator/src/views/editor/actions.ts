@@ -144,7 +144,7 @@ import {
   withLock,
 } from './ops/userLock.ts';
 import { useToasts } from '../../state/toasts.ts';
-import type { SlideRect } from './CanvasGuides.tsx';
+import type { SlideRect } from './deckArea.ts';
 import { addObject, getSlide, markOverride, updateObject, updateSlide, type ZOrder } from './ops.ts';
 import { layoutsOf, openLayout } from './ops/layouts.ts';
 import { deleteSlides, KEEP_ONE_SLIDE, pickedWith, useSlidePicks } from './slidePicks.ts';

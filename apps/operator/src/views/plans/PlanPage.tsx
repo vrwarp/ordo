@@ -1,0 +1,398 @@
+import {
+  applyPlaylistOp,
+  newId,
+  type Playlist,
+  type PlaylistItem,
+  type PlaylistOp,
+  type Presentation,
+  undoPlaylistOp,
+} from '@ordo/domain';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { confirmDialog } from '../../components/Confirm.tsx';
+import { Icon } from '../../components/Icons.tsx';
+import { DragHandle, useSortable } from '../../components/Sortable.tsx';
+import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
+import { formatDate } from '../../i18n/index.ts';
+import { planFindings } from '../../lib/planFindings.ts';
+import { beginsWithin, findingWords, LATE_MS, NEAR_MS, toCheck } from '../../lib/planWords.ts';
+import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
+import { itemCountLabel } from '../../lib/playlists.ts';
+import { routeHash } from '../../lib/route.ts';
+import { lateLines, waitingLines } from '../../lib/waitingDrafts.ts';
+import { stillHash, tileHash, useThumb } from '../../services/thumbs.ts';
+import { fileUrl } from '@ordo/client';
+import { useLibrary } from '../../state/library.ts';
+import { useLive } from '../../state/live.ts';
+import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/playlistCheck.ts';
+import {
+  discardPlaylistDraft,
+  flushPlaylist,
+  updatePlaylistDraft,
+  usePlaylistOutbox,
+} from '../../state/playlistOutbox.ts';
+import { looksOnly, useSession } from '../../state/session.ts';
+import { toast } from '../../state/toasts.ts';
+import { KeepOffline } from './KeepOffline.tsx';
+import './plans.css';
+
+const PlanSheets = lazy(() => import('./PlanSheets.tsx'));
+const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
+
+/** What is open over the plan; an item's sheets carry its id. */
+export type PlanSheet =
+  | { k: 'plan' | 'add' | 'history' | 'copy' }
+  | { k: 'item' | 'order' | 'hide' | 'background'; itemId: string };
+
+/** How long the line with Undo stays; every change is in the version history after that. */
+const UNDO_MS = 10_000;
+
+/**
+ * A plan on a phone (design/28 §2.3, §2.8): its items with what is not ready, and Edit, which shows what moves, changes and
+ * removes them. Each change is one step (`PlaylistOp`), saved at once as on a computer: state/playlistOutbox.ts puts it
+ * together with what somebody else changed meanwhile.
+ */
+export default function PlanPage({ plan: saved }: { plan: Playlist }) {
+  const { id } = saved;
+  const entry = usePlaylistOutbox((s) => s.entries[id]);
+  const plan = entry?.draft ?? saved;
+  const presentation = usePresentationLookup();
+  const media = useMediaLookup();
+  const missing = useMissingDecks(id);
+  const presentations = useLibrary((s) => s.data.presentations);
+  const fonts = useLibrary((s) => s.data.fonts);
+  const zone = useLibrary((s) => s.data.settings.general.timeZone);
+  const live = useLivePlaylistId() === id;
+  const connected = useLive((s) => s.hubConnected);
+  const reads = useSession(looksOnly);
+  const waiting = waitingLines(plan, presentations, useWaitingDrafts(saved));
+  const late = lateLines(plan, presentations, useLateChanges(id));
+  const [wants, setWants] = useState(false);
+  const [sheet, setSheet] = useState<PlanSheet>();
+  const [undo, setUndo] = useState<{ text: string; op: PlaylistOp }>();
+  const editing = wants && !live && connected && !reads;
+  const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
+  const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
+  const found = useMemo(
+    () => planFindings(plan, { presentation, media, fonts }),
+    [plan, presentation, media, fonts],
+  );
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(undefined), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [undo]);
+
+  const make = useCallback(
+    (o: PlaylistOp, text?: string) => {
+      const cur = usePlaylistOutbox.getState().entries[id]?.draft ?? saved;
+      const back = undoPlaylistOp(cur, o);
+      if (!back) return;
+      updatePlaylistDraft(saved, (p) => applyPlaylistOp(p, o));
+      setUndo(text ? { text, op: back } : undefined);
+    },
+    [id, saved],
+  );
+  const title = (it: PlaylistItem) => itemTitle(it, op);
+  const move = (from: number, to: number) => {
+    const it = plan.items[from];
+    if (!it || to < 0 || to >= plan.items.length || to === from) return;
+    const others = plan.items.filter((x) => x !== it);
+    make({ k: 'move', itemId: it.id, after: others[to - 1]?.id ?? null }, `Moved “${title(it)}”.`);
+  };
+  const sort = useSortable({ group: 'plan', axis: 'y', disabled: !editing, onMove: move });
+
+  const edit = async () => {
+    const soon = beginsWithin(plan, zone, LATE_MS);
+    if (
+      soon &&
+      !(await confirmDialog(
+        'Change this plan?',
+        `This service starts at ${plan.serviceTime}. The volunteer may already have checked these slides.`,
+        'Change it anyway',
+      ))
+    )
+      return;
+    setWants(true);
+  };
+  const add = (p: Presentation) => {
+    const item: PlaylistItem = { id: newId(), kind: 'presentation', presentationId: p.id };
+    make({ k: 'add', item, after: plan.items.at(-1)?.id ?? null }, `Added “${p.title}” at the end.`);
+    // Which of its orders is sung is asked where there is a choice.
+    setSheet(p.kind === 'song' && p.arrangements.length > 1 ? { k: 'order', itemId: item.id } : undefined);
+  };
+  const background = (it: PlaylistItem, mediaId: string | undefined) => {
+    const m = mediaId ? media(mediaId) : undefined;
+    if (m && m.state !== 'ready' && beginsWithin(plan, zone, NEAR_MS)) {
+      toast(
+        `“${m.name}” is not ready yet, and the service starts soon. Choose one that is ready.`,
+        'warn',
+        8000,
+      );
+      return;
+    }
+    make({ k: 'background', itemId: it.id, mediaId });
+  };
+
+  const checks = toCheck(found) + waiting.length;
+  const date = plan.serviceDate ? formatDate(plan.serviceDate) : 'No date';
+  return (
+    <div className="compact-body plan-page" data-compact-plan data-editing={editing || undefined}>
+      <div className="plan-top">
+        <p className="compact-note">
+          {[date, plan.serviceTime, itemCountLabel(serviceItemCount(plan.items))].filter(Boolean).join(' · ')}
+        </p>
+        {!reads && !live && connected && (
+          <>
+            <button
+              type="button"
+              className={editing ? 'primary' : ''}
+              onClick={() => (editing ? setWants(false) : void edit())}
+            >
+              {editing ? 'Done' : 'Edit'}
+            </button>
+            <button
+              type="button"
+              aria-label="Plan settings"
+              aria-haspopup="dialog"
+              onClick={() => setSheet({ k: 'plan' })}
+            >
+              <Icon name="moreHorizontal" size={20} />
+            </button>
+          </>
+        )}
+      </div>
+      {live && (
+        <p className="plan-line" role="status" data-plan-locked>
+          This plan is on now: it is locked until the service ends.
+        </p>
+      )}
+      {!connected && !reads && (
+        <p className="plan-line" role="status">
+          A plan can be changed when ordo can be reached.
+        </p>
+      )}
+      {entry?.status === 'error' && (
+        <div className="plan-line bad" role="alert" data-plan-unsaved>
+          <span>Not saved: {entry.error}</span>
+          <button type="button" onClick={() => void flushPlaylist(id)}>
+            Try again
+          </button>
+          <button type="button" onClick={() => discardPlaylistDraft(id)}>
+            Discard
+          </button>
+        </div>
+      )}
+      {plan.items.length > 0 && (
+        <section
+          className={`plan-ready ${checks ? 'check' : 'ok'}`}
+          data-plan-ready={checks}
+          aria-label="Readiness"
+        >
+          <p>
+            <span className={`dot sm ${checks ? 'amber' : 'green'}`} aria-hidden="true" />{' '}
+            <b>{checks ? `${checks} to check` : 'Ready'}</b>
+          </p>
+          {(found.length > 0 || waiting.length > 0 || late.length > 0) && (
+            <ul>
+              {found.map((f, i) => {
+                const at = plan.items.findIndex((it) => it.id === f.itemId);
+                const it = plan.items[at]!;
+                const words = findingWords(f, { media, missing });
+                return (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: an item may have several
+                  <li key={i} data-finding={f.what} className={f.level === 'note' ? 'muted' : ''}>
+                    {numbers[at]}. {f.what === 'deck_missing' ? words : `${title(it)}: ${words}`}
+                  </li>
+                );
+              })}
+              {waiting.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+              {late.map((l) => (
+                <li key={l} className="muted" data-late-change>
+                  {l}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {!plan.items.length ? (
+        <p className="compact-empty">No items yet.</p>
+      ) : (
+        <ol className="compact-list compact-items" ref={sort.ref}>
+          {plan.items.map((it, i) => (
+            <li
+              key={it.id}
+              {...sort.item(i)}
+              className={`${it.kind === 'header' ? 'compact-divider' : ''} ${sort.cls(i)}`}
+              data-plan-item={it.id}
+              data-plan-header={it.kind === 'header' || undefined}
+            >
+              <Row it={it} n={numbers[i]} planId={id} op={op} link={!editing} />
+              {editing && (
+                <span className="plan-tools">
+                  <DragHandle label="Drag to reorder" {...sort.handle(i)} />
+                  <button
+                    type="button"
+                    className="ghost"
+                    aria-label={`Move ${title(it)} up`}
+                    disabled={i === 0}
+                    onClick={() => move(i, i - 1)}
+                  >
+                    <Icon name="arrowUp" size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    aria-label={`Move ${title(it)} down`}
+                    disabled={i === plan.items.length - 1}
+                    onClick={() => move(i, i + 1)}
+                  >
+                    <Icon name="arrowDown" size={18} />
+                  </button>
+                  {(it.kind === 'presentation' || it.kind === 'media') && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-label={`Change ${title(it)}`}
+                      aria-haspopup="dialog"
+                      onClick={() => setSheet({ k: 'item', itemId: it.id })}
+                    >
+                      <Icon name="moreHorizontal" size={18} />
+                    </button>
+                  )}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {editing && (
+        <button type="button" className="plan-add" onClick={() => setSheet({ k: 'add' })}>
+          <Icon name="plus" size={18} /> Add a song or deck
+        </button>
+      )}
+      {!editing && <KeepOffline plan={saved} />}
+      {undo && !sheet && (
+        <div className="plan-undo" role="status" data-plan-undo>
+          <span dir="auto">{undo.text}</span>
+          <button type="button" onClick={() => make(undo.op)}>
+            Undo
+          </button>
+        </div>
+      )}
+      <Suspense>
+        {sheet?.k === 'history' ? (
+          <PlanHistory
+            playlist={saved}
+            blocked={entry ? 'Your last change is not saved yet.' : undefined}
+            onClose={() => setSheet(undefined)}
+          />
+        ) : (
+          sheet && (
+            <PlanSheets
+              sheet={sheet}
+              plan={plan}
+              title={title}
+              make={make}
+              onAdd={add}
+              onBackground={background}
+              onSheet={setSheet}
+            />
+          )
+        )}
+      </Suspense>
+    </div>
+  );
+}
+
+function Row({
+  it,
+  n,
+  planId,
+  op,
+  link,
+}: {
+  it: PlaylistItem;
+  n: number | undefined;
+  planId: string;
+  op: Parameters<typeof itemTitle>[1];
+  link: boolean;
+}) {
+  if (it.kind === 'header')
+    return (
+      <span className="compact-row-title" dir="auto" style={{ fontWeight: 600 }}>
+        {itemTitle(it, op)}
+      </span>
+    );
+  const p = it.kind === 'presentation' ? op.presentation(it.presentationId) : undefined;
+  const sub = [
+    p?.kind === 'song' && p.meta.key && `Key ${p.meta.key}`,
+    itemSubtitle(it, op),
+    p && p.kind !== 'song' && `${p.sections.reduce((sum, s) => sum + s.slides.length, 0)} slides`,
+    it.skipped && 'Skipped in this service',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const text = (
+    <>
+      <span className="compact-num" aria-hidden="true">
+        {n}
+      </span>
+      <Pic it={it} p={p} op={op} />
+      <span className="compact-row-text">
+        <span className="compact-row-title" dir="auto">
+          {itemTitle(it, op)}
+        </span>
+        {sub && (
+          <span className="compact-row-meta" dir="auto">
+            {sub}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return p && link ? (
+    <a className="compact-row" href={routeHash({ name: 'view', id: p.id, planId, itemId: it.id })}>
+      {text}
+    </a>
+  ) : (
+    <div className="compact-row static">{text}</div>
+  );
+}
+
+/** The first slide of a deck or song as this service draws it, or a file's still. */
+function Pic({
+  it,
+  p,
+  op,
+}: {
+  it: PlaylistItem;
+  p: Presentation | undefined;
+  op: Parameters<typeof itemTitle>[1];
+}) {
+  const slide = p?.sections.flatMap((s) => s.slides)[0];
+  const own = it.kind === 'presentation' ? it.backgroundMediaId : undefined;
+  const bg = own ?? slide?.backgroundMediaId ?? p?.backgroundMediaId;
+  const url = useThumb(
+    slide,
+    {
+      isSong: p?.kind === 'song',
+      presentationId: p?.id,
+      media: op.media,
+      bg: bg ? stillHash(op.media(bg)) : undefined,
+      width: 160,
+    },
+    true,
+  );
+  const still = it.kind === 'media' ? tileHash(op.media(it.mediaId)) : undefined;
+  const src = url ?? (still && fileUrl(still));
+  return (
+    <span
+      className="compact-tile"
+      aria-hidden="true"
+      style={src ? { backgroundImage: `url("${src}")` } : undefined}
+    />
+  );
+}

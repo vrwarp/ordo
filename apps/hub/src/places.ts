@@ -13,6 +13,7 @@ import {
   teamOf,
   teamOwner,
   type Viewer,
+  worksInBooth,
 } from './access.ts';
 import { logAccess } from './accesslog.ts';
 import { writeTx } from './db.ts';
@@ -259,7 +260,7 @@ export class Places {
     const booth = to === 'booth';
     if (!booth && (to === team || !db.prepare(`SELECT 1 FROM teams WHERE id = ?`).get(to)))
       throw new HttpError(404, 'no_folder', 'This team is not there any more. Choose another place.');
-    if (v.kind === 'person' && !v.admin && (booth ? v.booth === 'none' : !v.teams.includes(to)))
+    if (v.kind === 'person' && !v.admin && (booth ? !worksInBooth(v) : !v.teams.includes(to)))
       throw new HttpError(403, 'not_owner', 'Only somebody there can move things there.');
     const owner = booth ? null : teamOwner(to);
     writeTx(db, () => {
@@ -333,7 +334,7 @@ export function mayInPlace(v: Viewer, owner: string | null, need: 'team' | 'own'
   const team = teamOf(owner);
   if (team === undefined) {
     if (v.kind === 'pin') return need === 'team';
-    return v.kind === 'person' && v.booth !== 'none' && (need === 'team' || v.admin);
+    return v.kind === 'person' && v.booth !== 'none' && (v.admin || (need === 'team' && worksInBooth(v)));
   }
   if (v.kind !== 'person' || !v.decks || !v.teams.includes(team)) return false;
   return atLeast(v.admin || (v.manages ?? []).includes(team) ? 'own' : 'team', need);

@@ -44,6 +44,7 @@ import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 const EditorView = lazy(() =>
   import('../views/editor/EditorView.tsx').then((m) => ({ default: m.EditorView })),
 );
+const PhoneEditor = lazy(() => import('./phone/PhoneEditor.tsx'));
 const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
 const CopyrightPage = lazy(() => import('./CopyrightPage.tsx').then((m) => ({ default: m.CopyrightPage })));
 const ImportHost = lazy(() => import('./ImportHost.tsx').then((m) => ({ default: m.ImportHost })));
@@ -154,6 +155,8 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (shouldBypassBeforeUnload() || !hasAnyPendingWork()) return;
+      // On a phone a change is a draft that waits for Done: nothing is lost, and nothing goes into the deck by leaving.
+      if (phone) return journalLeaving();
       e.preventDefault();
       // By the time the browser's question is answered it is usually on the hub, and if not, on this computer.
       journalLeaving();
@@ -161,11 +164,11 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, []);
+  }, [phone]);
   useEffect(() => {
     if (!signedOut) void requestPersistentStorage();
   }, [signedOut]);
-  useUnsavedDecks(route.name === 'edit' ? route.id : undefined, signedOut);
+  useUnsavedDecks(route.name === 'edit' ? route.id : undefined, signedOut || phone);
   // Which decks the service at the church locks (GET /live/summary).
   useEffect(() => (signedOut ? undefined : watchVenueLive('edit')), [signedOut]);
   useEffect(saveForOthers, []);
@@ -212,15 +215,12 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
         <span className="muted">Loading decks…</span>
       </Centre>
     );
-  else if ((route.name === 'edit' || route.name === 'people') && phone)
+  else if (route.name === 'edit' && phone) body = <PhoneEditor key={route.id} id={route.id} />;
+  else if (route.name === 'people' && phone)
     body = (
       <Centre>
         <div className="card col" style={{ maxWidth: 380 }}>
-          <b>
-            {route.name === 'edit'
-              ? 'Editing needs a computer or a tablet'
-              : 'People and teams need a computer or a tablet'}
-          </b>
+          <b>People and teams need a computer or a tablet</b>
           <a className="btn" href="#/">
             Back to decks
           </a>

@@ -470,6 +470,69 @@ CREATE TABLE IF NOT EXISTS trash_items (
 CREATE INDEX IF NOT EXISTS trash_items_entry ON trash_items(entry);
 `,
   },
+  {
+    version: 24,
+    name: 'deck-drafts',
+    // What a person changed in a deck on a phone and has not put in yet (design/28 §17.4, ADR 0030): one draft for a
+    // person and a deck, with the version it was made from. `draft_rev` counts its saves. A draft outlives its deck
+    // and the person's access to it (they may take their own words out), and ends with the person. `draft_refs`: the
+    // content files a draft names, as `file_refs` has them for the saved versions. Times are ms since the epoch.
+    sql: `
+CREATE TABLE IF NOT EXISTS deck_drafts (
+  user_id TEXT NOT NULL,
+  presentation_id TEXT NOT NULL,
+  draft_rev INTEGER NOT NULL,
+  base_rev INTEGER NOT NULL,
+  base_json TEXT NOT NULL,
+  json TEXT NOT NULL,
+  slide_id TEXT,
+  made_at INTEGER NOT NULL,
+  saved_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, presentation_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS deck_drafts_deck ON deck_drafts(presentation_id);
+CREATE TABLE IF NOT EXISTS draft_refs (
+  hash TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  presentation_id TEXT NOT NULL,
+  PRIMARY KEY (hash, user_id, presentation_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS draft_refs_draft ON draft_refs(user_id, presentation_id);
+CREATE TRIGGER IF NOT EXISTS deck_drafts_gone AFTER DELETE ON deck_drafts BEGIN
+  DELETE FROM draft_refs WHERE user_id = OLD.user_id AND presentation_id = OLD.presentation_id;
+END;
+CREATE TRIGGER IF NOT EXISTS deck_drafts_person AFTER DELETE ON users BEGIN
+  DELETE FROM deck_drafts WHERE user_id = OLD.id;
+END;
+`,
+  },
+  {
+    version: 25,
+    name: 'playlist-revisions',
+    // What a playlist was before (design/28 §17.2 step 4): one full copy a version, a few KB each. `since`: when the
+    // person began the changes that this version holds (ms). `playlist_times`: when its service begins (HH:MM), beside
+    // the playlist and not in it, because a hub from before this refuses to save a playlist with a field it does not
+    // know, and must go on saving those it finds here.
+    sql: `
+CREATE TABLE IF NOT EXISTS playlist_revisions (
+  playlist_id TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  json TEXT NOT NULL,
+  saved_by TEXT,
+  saved_at TEXT NOT NULL,
+  since INTEGER NOT NULL,
+  PRIMARY KEY (playlist_id, rev)
+) STRICT;
+CREATE TABLE IF NOT EXISTS playlist_times (
+  playlist_id TEXT PRIMARY KEY,
+  service_time TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS playlists_gone AFTER DELETE ON playlists BEGIN
+  DELETE FROM playlist_revisions WHERE playlist_id = OLD.id;
+  DELETE FROM playlist_times WHERE playlist_id = OLD.id;
+END;
+`,
+  },
 ];
 
 /**

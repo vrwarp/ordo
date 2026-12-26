@@ -1,4 +1,4 @@
-import { newId, type Media, type Playlist, type PlaylistItem, type Presentation } from '@ordo/domain';
+import { copiedPlaylist, type Media, planReadiness, type Playlist, type Presentation } from '@ordo/domain';
 import { type MissingDeck, placeOf } from './leftOut.ts';
 import { serviceItemCount } from './playlistItems.ts';
 
@@ -40,8 +40,11 @@ export function sortPlaylistsUpcoming(
     else if (p.serviceDate >= today) upcoming.push(p);
     else past.push(p);
   }
-  upcoming.sort((a, b) => a.serviceDate!.localeCompare(b.serviceDate!) || a.name.localeCompare(b.name));
-  past.sort((a, b) => b.serviceDate!.localeCompare(a.serviceDate!) || a.name.localeCompare(b.name));
+  // Two services on one day by their time; one without a time after them.
+  const at = (p: Playlist) => `${p.serviceDate} ${p.serviceTime ?? '~'}`;
+  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  upcoming.sort((a, b) => cmp(at(a), at(b)) || a.name.localeCompare(b.name));
+  past.sort((a, b) => cmp(at(b), at(a)) || a.name.localeCompare(b.name));
   undated.sort((a, b) => a.name.localeCompare(b.name));
   return [...upcoming, ...past, ...undated];
 }
@@ -88,20 +91,11 @@ export function duplicateName(name: string, oldDate: string | undefined, newDate
  */
 export function duplicatePlaylistPayload(p: Playlist): Omit<Playlist, 'createdAt' | 'updatedAt'> {
   const serviceDate = nextSundayIso();
-  return {
-    id: newId(),
-    rev: 1,
+  return copiedPlaylist(p, {
     name: duplicateName(p.name, p.serviceDate, serviceDate),
     serviceDate,
-    items: p.items.map((it): PlaylistItem => {
-      if (it.kind === 'presentation') {
-        const { skipped: _s, hiddenSlides: _h, ...rest } = it;
-        return { ...rest, id: newId() };
-      }
-      const { skipped: _s, ...rest } = it;
-      return { ...rest, id: newId() };
-    }),
-  };
+    ...(p.serviceTime ? { serviceTime: p.serviceTime } : {}),
+  });
 }
 
 export type ReadinessIssue = { level: 'error' | 'warn'; text: string };
@@ -125,43 +119,34 @@ export function computePlaylistReadiness(
   }
   const presMap = new Map(presentations.map((p) => [p.id, p]));
   const mediaMap = new Map(media.map((m) => [m.id, m]));
-  let missingPres = 0;
   const notShared: string[] = [];
   const deleted: string[] = [];
-  let missingMedia = 0;
-  let pendingMedia = 0;
-  let failedMedia = 0;
-  let unsavedCount = 0;
-  const seenPres = new Set<string>();
-  const seenMedia = new Set<string>();
-  const checkMedia = (id?: string) => {
-    if (!id || seenMedia.has(id)) return;
-    seenMedia.add(id);
-    const m = mediaMap.get(id);
-    if (!m) missingMedia++;
-    else if (m.state === 'failed') failedMedia++;
-    else if (m.state !== 'ready') pendingMedia++;
+  let missingPres = 0;
+  const bad: Record<'media_missing' | 'media_failed' | 'media_pending', Set<string>> = {
+    media_missing: new Set(),
+    media_failed: new Set(),
+    media_pending: new Set(),
   };
-  for (const [i, it] of playlist.items.entries()) {
-    if (it.kind === 'presentation') {
-      const p = presMap.get(it.presentationId);
-      if (!p) {
-        const why = missing?.(it.presentationId)?.why;
-        if (why === 'not_shared') notShared.push(placeOf(playlist.items, i));
-        else if (why === 'gone') deleted.push(placeOf(playlist.items, i));
-        else missingPres++;
-        continue;
-      }
-      if (!seenPres.has(p.id)) {
-        seenPres.add(p.id);
-        if (unsavedItems[`pres:${p.id}`]) unsavedCount++;
-      }
-      checkMedia(it.backgroundMediaId ?? p.backgroundMediaId);
-      checkMedia(it.audioMediaId);
-    } else if (it.kind === 'media') {
-      checkMedia(it.mediaId);
-    }
+  const found = planReadiness(playlist, {
+    presentation: (id) => presMap.get(id),
+    media: (id) => mediaMap.get(id),
+  });
+  for (const f of found) {
+    if ('mediaId' in f) bad[f.what].add(f.mediaId);
+    if (f.what !== 'deck_missing') continue;
+    const i = playlist.items.findIndex((it) => it.id === f.itemId);
+    const why = missing?.(f.deck)?.why;
+    if (why === 'not_shared') notShared.push(placeOf(playlist.items, i));
+    else if (why === 'gone') deleted.push(placeOf(playlist.items, i));
+    else missingPres++;
   }
+  const missingMedia = bad.media_missing.size;
+  const failedMedia = bad.media_failed.size;
+  const pendingMedia = bad.media_pending.size;
+  const decks = new Set(
+    playlist.items.flatMap((it) => (it.kind === 'presentation' ? [it.presentationId] : [])),
+  );
+  const unsavedCount = [...decks].filter((id) => presMap.has(id) && unsavedItems[`pres:${id}`]).length;
   if (notShared.length)
     issues.push({ level: 'error', text: `Not shared with Booth: ${placesText(notShared)}` });
   if (deleted.length) issues.push({ level: 'error', text: `Deleted deck: ${placesText(deleted)}` });

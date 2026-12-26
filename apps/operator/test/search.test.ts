@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLyrics, songFromParsed, type Media, type Presentation } from '@ordo/domain';
 import { m9Slide } from '@ordo/domain/m9.test-util.ts';
-import { normalize, SearchIndex } from '../src/lib/search.ts';
+import { foundLine, normalize, SearchIndex } from '../src/lib/search.ts';
 import { budgetMs } from '@ordo/domain/timing.test-util.ts';
 
 function song(title: string, lyrics: string, extra: Partial<Presentation> = {}): Presentation {
@@ -114,3 +114,38 @@ describe('search index', () => {
     expect(idx.search('renamed').map((d) => d.id)).toEqual([list[3]!.id]);
   });
 });
+
+describe('marks and found lines', () => {
+  it('finds a word written with vowel signs without them, in any script', () => {
+    expect(normalize('בְּרֵאשִׁית')).toBe('בראשית');
+    expect(normalize('السَّلَامُ')).toBe(normalize('السلام'));
+    expect(normalize('Révélé')).toBe('revele');
+  });
+
+  it('says the line and the section where the title does not have it', () => {
+    const p = {
+      id: 'g',
+      title: 'Amazing Grace',
+      kind: 'song',
+      archived: false,
+      meta: { tags: [] },
+      sections: [
+        { id: 'a', label: 'Verse 1', short: 'V1', slides: [slideOf('Amazing grace\nHow sweet the sound')] },
+        {
+          id: 'b',
+          label: 'Verse 2',
+          short: 'V2',
+          slides: [slideOf('Twas grace that taught my heart to fear')],
+        },
+      ],
+    } as unknown as Presentation;
+    expect(foundLine(p, 'grace')).toBeUndefined();
+    expect(foundLine(p, 'heart fear')).toEqual({
+      section: 'V2',
+      line: 'Twas grace that taught my heart to fear',
+    });
+    expect(foundLine(p, 'SWEET the')).toEqual({ section: 'V1', line: 'How sweet the sound' });
+    expect(foundLine(p, '')).toBeUndefined();
+  });
+});
+const slideOf = (text: string) => ({ id: text, objects: [{ id: 'o', type: 'text', text, style: {} }] });

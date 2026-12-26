@@ -100,6 +100,19 @@ function text(
   };
 }
 
+/** An empty place for a picture (`isPictureFrame`). */
+export const pictureFrame = (look: DeckLook, at: Box): ShapeObject => ({
+  id: newId(),
+  type: 'shape',
+  shape: 'rect',
+  box: at,
+  stroke: { width: 3, color: { ...look.body, a: 0.35 } },
+  fill: { ...look.body, a: 0.08 },
+  opacity: 1,
+  radius: 12,
+  origin: { src: 'ordo', role: 'picture' },
+});
+
 /** A slide of layout `id` in `look`, with `words` where given. */
 export function layoutSlide(id: LayoutId, look: DeckLook, words: LayoutText = {}): Slide {
   const objects: Slide['objects'] = [backdrop(look.background)];
@@ -139,18 +152,7 @@ export function layoutSlide(id: LayoutId, look: DeckLook, words: LayoutText = {}
       });
       break;
     case 'picture': {
-      const frame: ShapeObject = {
-        id: newId(),
-        type: 'shape',
-        shape: 'rect',
-        box: box(260, 90, 1400, 740),
-        stroke: { width: 3, color: { ...look.body, a: 0.35 } },
-        fill: { ...look.body, a: 0.08 },
-        opacity: 1,
-        radius: 12,
-        origin: { src: 'ordo', role: 'picture' },
-      };
-      objects.push(frame);
+      objects.push(pictureFrame(look, box(260, 90, 1400, 740)));
       t('body:caption', box(260, 860, 1400, 130), words.caption ?? '', { fontSizePx: 50, align: 'center' });
       break;
     }
