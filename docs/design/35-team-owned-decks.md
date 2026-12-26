@@ -1,6 +1,6 @@
 # Design 35: Decks that belong to a team, and a trash
 
-**Status: proposed, nothing built.** If accepted it needs an ADR that amends
+**Status: the rules are agreed (§9), nothing is built.** Before step 2 of §8 it needs an ADR that amends
 [ADR 0027](../adr/0027-owners-and-shares.md) (one owner, or the church), and it changes
 [design/34 §4](34-accounts-and-access.md), [prd/12](../prd/12-teams.md) and [prd/13](../prd/13-sharing.md), which today
 exclude folders owned by a team.
@@ -44,7 +44,8 @@ into an app, and a team manager must not be able to let people run a service.
 - A team without a manager that can act has the admins, as today.
 - An admin who is not in a team manages it without seeing its private decks, as today. Restoring a deleted team (§5) is the
   one thing they do with files they do not see.
-- When somebody outside the team changes who has a deck, its managers are told, as an owner is today.
+- When somebody who is not a manager shares a team's deck outside the team, or changes who has it, its managers are told, as an
+  owner is today.
 
 ## 4. Moving
 
@@ -131,10 +132,11 @@ Each step is a release that can stay in use:
 2. **Booth owns** what has no owner, with the sidebar, cards and People of §6.
 3. **Teams own**, with Move of §4.
 
-## 9. To decide
+## 9. Decided
 
-1. **May members share a team's deck with people outside it?** Proposed: yes, as whoever can edit can today. The alternative is
-   managers only, which is safer but makes S1 of prd/13 wait for somebody.
-2. **May the PIN delete to the trash?** Proposed: yes, as it can be undone for 30 days, and the trash says "Booth computer".
-3. **Does Archive stay?** Proposed: yes. With a trash it is needed less, but removing it would leave the decks archived today
-   without a place.
+By the owner, 2026-12-26:
+
+1. **Members may share a team's deck with people outside it**, as whoever can edit can today. Managers only would be safer, but
+   makes S1 of prd/13 wait for somebody. The managers are told, as §3 says.
+2. **The PIN may delete to the trash**, as it can be undone for 30 days. The trash says "Booth computer".
+3. **Archive stays** beside the trash: removing it would leave the decks archived today without a place.
