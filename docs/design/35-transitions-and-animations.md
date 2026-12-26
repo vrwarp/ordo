@@ -1,9 +1,9 @@
 # Design 35: Slide transitions and animations
 
-Status: sketch (2026-12-26). Nothing here is built. It lists what PowerPoint and Google Slides have, how often real
+Status: plan (2026-12-26). Nothing here is built. It lists what PowerPoint and Google Slides have, how often real
 decks use it, and what ordo would need for the common part. It would change two lines of
 [prd/11](../prd/11-presenting-decks.md) "Out of scope" (other transitions; animation beyond a reveal by paragraph), so
-those need the owner's decision first (§7).
+those need the owner's decision first (§8).
 
 Two words, used as PowerPoint uses them. A **transition** is how one slide replaces another. An **animation** is
 how one thing on a slide appears, moves or leaves while the slide is up; most wait for a click.
