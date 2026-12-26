@@ -2,7 +2,6 @@ import type { Presentation, Slide } from '@ordo/domain';
 import type { ContextMenuEntry } from '../../components/ContextMenu.tsx';
 import { type FlatEntry, flatSlideMove } from '../../components/sortableMath.ts';
 import { useLibrary } from '../../state/library.ts';
-import { googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { toast } from '../../state/toasts.ts';
 import {
   addSlideLike,
@@ -33,12 +32,7 @@ async function pasteAfter(slideId: string): Promise<void> {
     getData: (type: string) => (type === 'text/html' ? sys.html : type === 'text/plain' ? sys.plain : ''),
   };
   if (tryPasteSlidesFromClipboard(readable, slideId)) return;
-  toast(
-    readable && googleLeftNothing(readable)
-      ? googleHint(readable, false)
-      : 'No copied slide on the clipboard.',
-    'warn',
-  );
+  toast('No copied slide on the clipboard.', 'warn');
 }
 
 /** A slide's menu, the same in the slide list and in the Lyric Script. On one of several picked slides it acts on all. */

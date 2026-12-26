@@ -284,7 +284,6 @@ const ASKS: Record<string, Asks> = {
     { body: file('file', 'x.pptx', () => Buffer.from('x')) },
     { body: file('file', 'x.pdf', () => Buffer.from('%PDF-1.4 x'), { folderId: t.folder }) },
   ],
-  'POST /import/google-picture': () => [{ json: { url: 'https://example.org/x' } }],
   'GET /capabilities': nothing,
   'GET /jobs': nothing,
   'GET /jobs/:id': on((t) => `/jobs/${t.job}`),

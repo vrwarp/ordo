@@ -1,5 +1,4 @@
 /// <reference lib="webworker" />
-import { googlePicture } from './google-picture.ts';
 import { handle, setScope } from './hub.ts';
 import { getDoc, putDoc } from './store.ts';
 import type { DemoApp, DemoHubMode, RelayReply, RelayRequest } from './vm-wire.ts';
@@ -134,7 +133,6 @@ async function route(request: Request, clientId: string): Promise<Response> {
   const at = url.pathname.indexOf('/api/v1/');
   const path = url.pathname.slice(at) + url.search;
   if (path.startsWith('/api/v1/__demo/mode')) return json({ mode: await currentMode() }, 200);
-  if (path === '/api/v1/import/google-picture' && request.method === 'POST') return googlePicture(request);
   if ((await currentMode()) === 'vm') return relay(request, path, clientId);
   return handle(request);
 }
