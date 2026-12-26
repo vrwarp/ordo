@@ -20,7 +20,7 @@ import {
 import { homeListsNow } from './homeStore.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
-import { startPresenting } from './PresentDialog.tsx';
+import { presentItems, startPresenting } from './present.ts';
 import { editHash } from './route.ts';
 
 /** A deck on Home: its first slide, its name, and `menu`. `about`: whose it is and who has it (accounts only). */
@@ -114,7 +114,10 @@ export const DeckCard = memo(function DeckCard(props: {
               label="More"
               icon="moreHorizontal"
               align="right"
-              items={props.menu ? props.menu(p, locked) : deckItems(p, access!, locked)}
+              items={[
+                ...presentItems(p.id),
+                ...(props.menu ? props.menu(p, locked) : deckItems(p, access!, locked)),
+              ]}
             />
           </>
         )}
