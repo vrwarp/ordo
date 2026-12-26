@@ -289,7 +289,7 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
     await tools.click();
     await page.getByRole('menuitem', { name: 'Slides from a deck or file…' }).click();
     await page.getByRole('searchbox', { name: 'Words on the slide' }).fill('big idea');
-    await page.locator('.finder button').first().click();
+    await page.locator('.slide-finder button').first().click();
     const n = (await slides()).length;
     await page.getByRole('button', { name: 'Add slide', exact: true }).click();
     await expect.poll(async () => (await slides()).length).toBe(n + 1);

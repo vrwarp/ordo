@@ -261,10 +261,45 @@ function LinesSelect(props: {
   );
 }
 
+/** What an edit of a slide that repeats in its song changes, or how one that was changed alone comes back. */
+export function SongRepeatNote({ p, slide, readOnly }: { p: Presentation; slide: Slide; readOnly: boolean }) {
+  const at = useMemo(() => songAt(p, slide.id), [p, slide.id]);
+  const edit = useEditor((s) => s.songEdit);
+  if (!at) return null;
+  const { song, part } = at;
+  const same = song.parts.filter((x) => x.code === part.code);
+  const was = part.slides[0]!.song.was;
+  const like = was ? song.parts.find((x) => x.code === was) : undefined;
+  if (edit && !edit.alone && edit.part === part.part && same.length > 1)
+    return (
+      <div className="song-note" role="status" data-song-note>
+        <span className="grow">{changingText(part.label, same.length)}</span>
+        <button type="button" className="small" disabled={readOnly} onClick={onlyThisOne}>
+          Only this one
+        </button>
+      </div>
+    );
+  if (!like) return null;
+  return (
+    <div className="song-note" role="status" data-song-note>
+      <span className="grow">
+        {part.code} differs from the other “{like.label}”.
+      </span>
+      <button
+        type="button"
+        className="small"
+        disabled={readOnly}
+        onClick={() => matchAgain(song.use, part.part)}
+      >
+        Make it match again
+      </button>
+    </div>
+  );
+}
+
 /** Above a song's slide: the song's order, lines, look and background, and what an edit of a repeat changes. */
 export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Slide; readOnly: boolean }) {
   const at = useMemo(() => songAt(p, slide.id), [p, slide.id]);
-  const edit = useEditor((s) => s.songEdit);
   const library = useLibrary((s) => s.data.presentations.find((x) => x.id === slide.song?.of));
   const current = at ? orderText(at.song) : '';
   const [typed, setTyped] = useState(current);
@@ -277,9 +312,6 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
   if (!at) return null;
   const { song, part } = at;
   const use = song.use;
-  const same = song.parts.filter((x) => x.code === part.code);
-  const was = part.slides[0]!.song.was;
-  const like = was ? song.parts.find((x) => x.code === was) : undefined;
   const codes = [...new Set([...song.parts].sort((a, b) => a.n - b.n).map((x) => x.code))];
 
   const order = () => {
@@ -382,30 +414,7 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
           </span>
         )}
       </div>
-      {edit && !edit.alone && edit.part === part.part && same.length > 1 ? (
-        <div className="song-note" role="status" data-song-note>
-          <span className="grow">{changingText(part.label, same.length)}</span>
-          <button type="button" className="small" disabled={readOnly} onClick={onlyThisOne}>
-            Only this one
-          </button>
-        </div>
-      ) : (
-        like && (
-          <div className="song-note" role="status" data-song-note>
-            <span className="grow">
-              {part.code} differs from the other “{like.label}”.
-            </span>
-            <button
-              type="button"
-              className="small"
-              disabled={readOnly}
-              onClick={() => matchAgain(use, part.part)}
-            >
-              Make it match again
-            </button>
-          </div>
-        )
-      )}
+      <SongRepeatNote p={p} slide={slide} readOnly={readOnly} />
       {picking && (
         <MediaPickerDialog
           title="Background for the whole song"

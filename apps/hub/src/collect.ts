@@ -175,8 +175,8 @@ export class RefIndex {
   /**
    * Whether anything the hub keeps names this file (design/29 data model, "what is a name"): (a) an interval that
    * reaches a kept revision of some presentation, (b) a head named by (a) that has it as a page or in its uses, or
-   * (c) a picture row (unless `pictures` is false). The current presentations' own JSON is asked by
-   * `Library.fileReferenced`.
+   * (c) a picture row (unless `pictures` is false), or (d) a person's draft, itself or by a head (design/28 §17.4).
+   * The current presentations' own JSON is asked by `Library.fileReferenced`.
    */
   referenced(hash: string, opts: { pictures?: boolean } = {}): boolean {
     const alive = `r.last_rev >= ${OLDEST_KEPT}`;
@@ -191,8 +191,35 @@ export class RefIndex {
       `SELECT 1 FROM slide_heads h WHERE h.uses LIKE ? AND EXISTS (SELECT 1 FROM file_refs r WHERE r.hash = h.hash AND ${alive}) LIMIT 1`,
     ).get(like);
     if (uses) return true;
+    if (this.inDraft(hash, like)) return true;
     if (opts.pictures === false) return false;
     return !!this.q(`SELECT 1 FROM prerenders WHERE hash = ? LIMIT 1`).get(hash);
+  }
+
+  /** Whether a draft names this file, or a head it names has it. Nothing is asked of the heads while no draft names one. */
+  private inDraft(hash: string, like: string): boolean {
+    if (!this.q(`SELECT 1 FROM draft_refs LIMIT 1`).get()) return false;
+    return !!(
+      this.q(`SELECT 1 FROM draft_refs WHERE hash = ? LIMIT 1`).get(hash) ??
+      this.q(
+        `SELECT 1 FROM slide_head_pages p JOIN draft_refs d ON d.hash = p.head WHERE p.page = ? LIMIT 1`,
+      ).get(hash) ??
+      this.q(
+        `SELECT 1 FROM draft_refs d JOIN slide_heads h ON h.hash = d.hash WHERE h.uses LIKE ? LIMIT 1`,
+      ).get(like)
+    );
+  }
+
+  /** A draft is stored: the content files it (or the version it was made from) names are named for as long as it waits. */
+  recordDraft(userId: string, presentationId: string, json: string, base: string): void {
+    this.q(`DELETE FROM draft_refs WHERE user_id = ? AND presentation_id = ?`).run(userId, presentationId);
+    const names = [...new Set([...refsIn(json), ...refsIn(base)])];
+    if (!names.length) return;
+    const list = JSON.stringify(names);
+    this.q(
+      `INSERT INTO draft_refs (hash, user_id, presentation_id) SELECT value, ?, ? FROM json_each(?)`,
+    ).run(userId, presentationId, list);
+    this.unmark(names, list);
   }
 
   /**

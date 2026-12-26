@@ -1,4 +1,4 @@
-import { PRESET_GEOMS } from '@ordo/renderer/geom/index.ts';
+import { PRESET_GEOMS } from '@ordo/renderer/geom/presets.gen.ts';
 
 /*
  * Track S (design-editor-tools §3.2): the shape gallery's catalogue. About 60 curated presets in seven rows

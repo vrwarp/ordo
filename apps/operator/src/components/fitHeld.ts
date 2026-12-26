@@ -1,5 +1,7 @@
 import type { TextStyle } from '@ordo/domain';
-import { clampTextObject, currentFontEnv, type FontEnv, storedFitHolds } from '@ordo/renderer';
+import { currentFontEnv } from '@ordo/renderer/text/fonts.ts';
+import { clampTextObject, storedFitHolds } from '@ordo/renderer/text/rich.ts';
+import type { FontEnv } from '@ordo/renderer/text/types.ts';
 import { fitSwitches } from '@ordo/renderer/text/fitSwitches.ts';
 
 /*

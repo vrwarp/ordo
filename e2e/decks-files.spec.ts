@@ -148,7 +148,7 @@ test('editor: a dropped file brings its slides in, and the dialog takes some of 
     await page
       .getByLabel('File with slides')
       .setInputFiles({ name: 'Guest.pptx', mimeType: PPTX, buffer: deck });
-    const tiles = page.locator('.finder button');
+    const tiles = page.locator('.slide-finder button');
     await expect(tiles).toHaveCount(added, { timeout: 60_000 });
     await tiles.first().click();
     await shot(page, 'finder-file');
@@ -352,63 +352,5 @@ test('editor: an imported file’s own layouts, colours and themes are there for
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-});
-
-test('editor: slides and boxes copied in Google Slides come in, and a browser that keeps them back says so', async ({
-  browser,
-}) => {
-  test.setTimeout(90_000);
-  await onHub(async (a) => {
-    const page = await maria(browser);
-    await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
-    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
-    const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Deck;
-    const before = slidesOf(await deck()).length;
-    // Made up, in the shape Google writes it (design/31 §4.6).
-    const wrap = (data: unknown) => JSON.stringify({ data: JSON.stringify(data) });
-    const box = (n: string, text: string, on: string) => [
-      [3, n, 108, [2, 0, 0, 0.5, 30000, 40000], [], on],
-      [15, n, null, 0, text],
-    ];
-    const slides = wrap({
-      unresolvedCommands: [
-        [12, 's1', 0, 0, []],
-        ...box('b1', 'Grace upon grace', 's1'),
-        [12, 's2', 1, 0, []],
-        ...box('b2', 'Peace be with you', 's2'),
-      ],
-      masterCommands: [],
-      size: [365760, 205740],
-      contentIds: ['s1', 's2'],
-    });
-    const G = 'application/x-vnd.google-docs-';
-    const EMPTY = '<b id="docs-internal-guid-1"><span> </span></b>';
-    const paste = (data: Record<string, string>) =>
-      page.evaluate((d) => {
-        const dt = new DataTransfer();
-        for (const [k, v] of Object.entries(d)) dt.setData(k, v);
-        document.body.dispatchEvent(
-          new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
-        );
-      }, data);
-
-    await paste({ 'text/html': EMPTY, 'text/plain': ' ' });
-    await expect(page.getByText(/This browser does not pass on slides copied in Google/)).toBeVisible();
-    await shot(page, 'google-hint');
-
-    await paste({ 'text/html': EMPTY, 'text/plain': ' ', [`${G}drawings-page+wrapped`]: slides });
-    await expect(page.getByText('2 slides added from Google Slides.')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => slidesOf(await deck()).length).toBe(before + 2);
-    expect(JSON.stringify(slidesOf(await deck())[1])).toContain('Grace upon grace');
-    await shot(page, 'google-slides');
-
-    await paste({ [`${G}drawings-object+wrapped`]: wrap({ resolved: box('b3', 'One more line', 'p') }) });
-    await expect(page.getByText('1 object added from Google Slides.')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => JSON.stringify(slidesOf(await deck())[1])).toContain('One more line');
-    expect(slidesOf(await deck())).toHaveLength(before + 2);
-    // The deck the hub read them through is gone.
-    expect(((await (await a.get('presentations')).json()) as Deck[]).map((d) => d.id)).toEqual([id]);
   });
 });

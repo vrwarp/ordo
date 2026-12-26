@@ -44,3 +44,11 @@ describe("a deck's songs in the editor", () => {
       expect(styles).toContain(sel);
   });
 });
+
+describe('the Decks app’s CSS', () => {
+  // It is loaded after styles.css: a rule for the same class would lay out the shared dialog anew in Decks only.
+  it('leaves the background finder and the mixer as styles.css has them', () => {
+    for (const file of ['decks', 'look'])
+      expect(read(`../src/decks/${file}.css`)).not.toMatch(/\.(finder|mixer)(?![a-z])/);
+  });
+});

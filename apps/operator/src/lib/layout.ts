@@ -1,5 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { deviceProfile, type Profile } from './capabilities.ts';
+import { deviceProfile, type Profile, type ScreenSize, smallScreen } from './capabilities.ts';
 
 /**
  * The layout class (design/28 decision 3, §3.1): `compact` when the device's capability profile is not
@@ -28,9 +28,6 @@ export function nextLayout(prev: Layout, wanted: Layout, routeName: string): Lay
   return wanted;
 }
 
-/** A screen's size in CSS px (`window.screen`); tests feed plain objects. */
-export type ScreenSize = { readonly width: number; readonly height: number };
-
 /**
  * A phone (design/28 §3.2 "How a phone gets light"): an edit-capability device whose shorter **screen** side
  * is under 600 CSS px. The screen, never the viewport: Safari's "Request Desktop Website" gives a phone a
@@ -38,11 +35,7 @@ export type ScreenSize = { readonly width: number; readonly height: number };
  * tablet. A screen that reports no size is not a phone.
  */
 export function isPhone(capabilityProfile: Profile, screen: ScreenSize | undefined | null): boolean {
-  if (capabilityProfile !== 'edit' || !screen) return false;
-  const w = Number(screen.width);
-  const h = Number(screen.height);
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return false;
-  return Math.min(w, h) < 600;
+  return capabilityProfile === 'edit' && smallScreen(screen);
 }
 
 /** This browser's screen, or undefined outside one. */
@@ -165,12 +158,13 @@ export function startLayout(
  * The layout of this page, called once at the top of App with the device's capability profile
  * (`deviceProfile('operate')`) and the route's name: it follows the viewport (matchMedia change events),
  * defers regular -> compact while the editor is open (nextLayout), and publishes the result to the store and
- * the document before paint.
+ * the document before paint. `looks`: someone who may only look at Booth (`looksOnly`) gets the phone's pages on every
+ * device, since those of the regular layout are for making changes.
  */
-export function useLayout(capabilityProfile: Profile, routeName: string): Layout {
+export function useLayout(capabilityProfile: Profile, routeName: string, looks = false): Layout {
   const compact = useSyncExternalStore(subscribeViewport, compactViewport, () => false);
   const prev = useCurrentLayout();
-  const wanted = layoutFor(capabilityProfile, compact);
+  const wanted = looks ? 'compact' : layoutFor(capabilityProfile, compact);
   // The first decision (no main.tsx start, a test) takes the wanted layout as is: deferring is for changes.
   const layout = state.decided ? nextLayout(prev, wanted, routeName) : wanted;
   useLayoutEffect(() => applyLayout(layout), [layout]);

@@ -20,6 +20,7 @@ import {
   SONG_TOOLS_ON,
   sectionSplits,
   Theme,
+  copiedPlaylist,
 } from '@ordo/domain';
 import { hasFileForm, staleStandIns } from '@ordo/domain/slidefile.ts';
 import { actionToEvent } from '@ordo/live-state';
@@ -27,6 +28,8 @@ import {
   API_PREFIX,
   APP_VERSION,
   type AuthMeRes,
+  type DeckDraftRes,
+  DRAFT_CODES,
   FontMatchesReq,
   FONTS_LIVE_MESSAGE,
   HEADER_APP,
@@ -44,6 +47,7 @@ import {
   SETTINGS_BODY,
   type Settings,
   type SettingsKey,
+  type PlaylistRestoreRes,
 } from '@ordo/protocol';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteHandlerMethod } from 'fastify';
 import JSZip from 'jszip';
@@ -102,7 +106,15 @@ import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
 import { type Maker, makerScope, pacedScope } from './reqctx.ts';
 import { Trash } from './trash.ts';
 import type { Guard } from './http.ts';
-import { makerOf, mayBooth, type OwnedKind, teamOwner, type Viewer } from './access.ts';
+import {
+  makerOf,
+  mayBooth,
+  onlyLooks,
+  type OwnedKind,
+  teamOwner,
+  type Viewer,
+  worksInBooth,
+} from './access.ts';
 import { logAccess } from './accesslog.ts';
 import {
   asBooth,
@@ -114,9 +126,10 @@ import {
   checkSharedMedia,
   checkSong,
   namedTo,
-  playlistMissing,
+  playlistCheck,
   redactor,
   savedByName,
+  itemStillThere,
 } from './enforce.ts';
 import { noteChange, noteMove } from './filenews.ts';
 import type { Store } from './store.ts';
@@ -129,7 +142,8 @@ import {
   pro7TooLarge,
 } from './imports.ts';
 import { Bible } from './bible.ts';
-import { googlePicture } from './googlePicture.ts';
+import { Drafts } from './drafts.ts';
+import { savedByOf } from './revisions.ts';
 import { Editing } from './editing.ts';
 import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
@@ -198,7 +212,17 @@ const Meta = {
   updatedAt: z.string().max(100).optional(),
 };
 const PresentationBody = Presentation.strict();
+const DraftBody = z
+  .object({
+    baseRev: z.number().int().positive(),
+    draftRev: z.number().int().nonnegative(),
+    slideId: z.string().max(200).optional(),
+    draft: z.record(z.string(), z.unknown()),
+    base: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict();
 const PlaylistBody = Playlist.strict();
+const PlaylistCopyBody = Playlist.pick({ name: true, serviceDate: true, serviceTime: true }).strict();
 const ThemeBody = Theme.extend(Meta).strict();
 const FolderBody = FolderSchema.extend(Meta).strict();
 const SongselectBody = z
@@ -630,7 +654,7 @@ function makerFor(req: FastifyRequest): Maker {
   if (typeof place !== 'string' || !place || place === 'mine') return plain;
   const v = req.viewer;
   if (place === 'booth') {
-    if (!mayBooth(v)) throw forbidden('Only somebody with Booth can make things there.');
+    if (!worksInBooth(v)) throw forbidden('Only somebody who works in Booth can make things there.');
     return { owner: null, booth: true, everyone: false };
   }
   if (v.kind !== 'person' || !v.decks || !v.teams.includes(place))
@@ -795,8 +819,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const name = p?.person
       ? plain(p.person.name)
       : [plain(q), p?.booth && 'Booth computer'].filter(Boolean).join(', ');
-    return name ? `${name} (${who})` : who;
+    return savedByOf(name, who, !!p && p.cap !== 'full');
   };
+  const drafts = new Drafts(lib);
+  drafts.prune();
   const editing = new Editing();
   const sharing = new Sharing(lib);
   const trash = new Trash(hub);
@@ -957,10 +983,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
 
   // presentations
   route('GET', '/presentations', 'decks', 'view', 'filtered', async (req) =>
-    mine(req, 'presentation', lib.presentations.list()),
+    mine(req, 'presentation', lib.presentations.list()).map((p) => lib.forReader(req.viewer, p)),
   );
   route('GET', '/presentations/:id', 'decks', 'view', { of: 'presentation', need: 'view' }, async (req) =>
-    lib.presentations.must(params(req).id!),
+    lib.forReader(req.viewer, lib.presentations.must(params(req).id!)),
   );
   route('POST', '/presentations', 'decks', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1039,6 +1065,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const auto = (req.query as Record<string, unknown>).auto === '1';
       const saved = lib.savePresentation(planned, { expectedRev: rev, by: by(req), keys, auto });
       if (lib.access.on) noteMove(lib, req, { kind: 'presentation', id }, before?.folderId, saved.folderId);
+      // Done on a phone (design/28 §17.4): the draft this save puts in goes with it, or both stay as they were.
+      const put = Number((req.query as Record<string, unknown>).draft);
+      if (put > 0 && req.viewer.kind === 'person') drafts.drop(req.viewer.id, id, put);
       return { saved, playlists: remapServiceSections(before, saved) };
     });
     lib.emit([
@@ -1048,6 +1077,59 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // Slides of a native PowerPoint import still waiting for LibreOffice get their follow-up back.
     hub.imports.pptx.followUp(saved);
     return saved;
+  });
+  // A person's changes that are not in the deck yet (design/28 §17.4, ADR 0030): theirs alone, kept while the deck is
+  // live too, since a draft never touches it.
+  const draftBy = (req: FastifyRequest): string => {
+    if (req.viewer.kind === 'person') return req.viewer.id;
+    throw new HttpError(
+      403,
+      DRAFT_CODES.nobody,
+      'Without an account, a draft stays on the device it was made on.',
+    );
+  };
+  route('GET', '/drafts', 'decks', 'view', 'filtered', async (req) => drafts.list(req.viewer));
+  route(
+    'GET',
+    '/presentations/:id/draft',
+    'decks',
+    'light',
+    { of: 'presentation', need: 'view' },
+    async (req): Promise<DeckDraftRes> => {
+      const id = params(req).id!;
+      lib.presentations.mustExist(id);
+      const draft = req.viewer.kind === 'person' ? drafts.get(req.viewer.id, id) : undefined;
+      return draft ? { draft } : {};
+    },
+  );
+  route(
+    'PUT',
+    '/presentations/:id/draft',
+    'decks',
+    'light',
+    { of: 'presentation', need: 'edit' },
+    async (req) => {
+      const id = params(req).id!;
+      const who = draftBy(req);
+      lib.presentations.mustExist(id);
+      const body = validate(DraftBody, req.body);
+      const draft = validate(PresentationBody, { ...(body.draft as object), id });
+      const sent =
+        body.base && validate(PresentationBody, { ...(body.base as object), id, rev: body.baseRev });
+      const base = drafts.base(who, id, body.baseRev) ?? (sent && JSON.stringify(sent));
+      if (!base)
+        throw new HttpError(409, DRAFT_CODES.base, 'The version this draft was made from is no longer kept.');
+      refuseFields(req, () => presentationRefusal(JSON.parse(base) as Presentation, draft));
+      checkNames(lib, req.viewer, draft, id);
+      const { baseRev, draftRev, slideId } = body;
+      return drafts.put(who, id, { baseRev, draftRev, slideId, draft }, base);
+    },
+  );
+  // Theirs to drop whatever became of the deck, so the answer is the same for one that is not there.
+  route('DELETE', '/presentations/:id/draft', 'decks', 'light', 'filtered', async (req, reply) => {
+    const rev = Number((req.query as Record<string, unknown>).rev);
+    if (req.viewer.kind === 'person') drafts.drop(req.viewer.id, params(req).id!, rev > 0 ? rev : undefined);
+    return reply.code(204).send();
   });
   // Slides of deck `from` joined this one (Decks): the faces `from`'s file brought along come with them.
   route(
@@ -1089,6 +1171,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const nameOf = (req: FastifyRequest) =>
     req.principal?.kind === 'session' ? req.principal.person?.name : undefined;
   const userOf = (req: FastifyRequest) => (req.viewer.kind === 'person' ? req.viewer.id : undefined);
+  /** The deck's comments, like its notes, are not for someone who only looks at Booth. */
+  const looks = (req: FastifyRequest) =>
+    onlyLooks(req.viewer, lib.access.grants('presentation', params(req).id!));
   // Comments (design/31 W11): beside the deck, never a save of it.
   const deckOf = (req: FastifyRequest) => {
     const id = params(req).id!;
@@ -1101,7 +1186,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'decks',
     'view',
     { of: 'presentation', need: 'view' },
-    async (req) => sharing.comments(deckOf(req), userOf(req)),
+    async (req) => (looks(req) ? [] : sharing.comments(deckOf(req), userOf(req))),
   );
   route(
     'POST',
@@ -1111,6 +1196,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'view' },
     async (req) => {
       const b = validate(CommentBody, req.body);
+      if (looks(req)) throw new HttpError(403, 'forbidden', 'You can look at this deck, not comment on it.');
       return sharing.comment(deckOf(req), { ...b, name: nameOf(req) ?? b.name }, undefined, userOf(req));
     },
   );
@@ -1446,7 +1532,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('GET', '/playlists/:id', 'edit', 'view', 'booth', async (req) => lib.playlists.must(params(req).id!));
   // The items Go live will leave out, and why: Booth is not told of a deck that is taken out of it (design/34 §4.4).
   route('GET', '/playlists/:id/check', 'edit', 'view', 'booth', async (req) =>
-    playlistMissing(lib, req.viewer, lib.playlists.must(params(req).id!)),
+    playlistCheck(lib, req.viewer, lib.playlists.must(params(req).id!), drafts),
   );
   route('POST', '/playlists', 'edit', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1454,7 +1540,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     if (lib.playlists.get(p.id)) throw conflict('This playlist already exists');
     refuseFields(req, () => playlistRefusal(undefined, p));
     checkPlaylist(lib, req.viewer, p);
-    const saved = lib.playlists.insert(p);
+    const saved = lib.playlists.insert(p, by(req));
     lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
     return reply.code(201).send(saved);
   });
@@ -1469,9 +1555,47 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return stored && stored.rev === body.rev ? playlistRefusal(stored, next) : undefined;
     });
     checkPlaylist(lib, req.viewer, next);
-    const saved = lib.playlists.update(id, next, body.rev);
+    const saved = lib.playlists.update(id, next, body.rev, by(req));
     lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
     return saved;
+  });
+  route('GET', '/playlists/:id/revisions', 'edit', 'light', 'booth', async (req) => {
+    const id = params(req).id!;
+    lib.playlists.mustExist(id);
+    return savedByName(req.viewer, lib.playlistHistory.list(id));
+  });
+  route('GET', '/playlists/:id/revisions/:rev', 'edit', 'light', 'booth', async (req) => {
+    const id = params(req).id!;
+    lib.playlists.mustExist(id);
+    return lib.playlistHistory.revision(id, Number(params(req).rev));
+  });
+  // The version goes back without the items whose deck or file is not there any more: Go live would stop at them.
+  route('POST', '/playlists/:id/restore/:rev', 'edit', 'light', 'filtered', async (req) => {
+    const id = params(req).id!;
+    assertPlaylistUnlocked(id);
+    const { saved, leftOut } = writeTx(lib.db, () => {
+      const cur = lib.playlists.must(id);
+      const old = lib.playlistHistory.revision(id, Number(params(req).rev));
+      const items = old.items.filter((it) => itemStillThere(lib, it, cur));
+      const next = { ...old, items };
+      refuseFields(req, () => playlistRefusal(cur, next));
+      checkPlaylist(lib, req.viewer, next);
+      lib.playlistHistory.close(id);
+      const saved = lib.playlists.update(id, next, cur.rev, by(req));
+      lib.playlistHistory.close(id);
+      return { saved, leftOut: old.items.length - items.length };
+    });
+    lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
+    return { playlist: saved, leftOut } satisfies PlaylistRestoreRes;
+  });
+  // The same items for another day. The hub copies them, so a phone, which may not make a timer or an action, can too.
+  route('POST', '/playlists/:id/copy', 'edit', 'light', 'filtered', async (req, reply) => {
+    const to = validate(PlaylistCopyBody, req.body ?? {});
+    const p = copiedPlaylist(lib.playlists.must(params(req).id!), to);
+    checkPlaylist(lib, req.viewer, p);
+    const saved = lib.playlists.insert(p, by(req));
+    lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
+    return reply.code(201).send(saved);
   });
   route('DELETE', '/playlists/:id', 'edit', 'full', 'booth', async (req, reply) => {
     const id = params(req).id!;
@@ -1648,7 +1772,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // A missing picture refuses goLive (design/27 §11 item 15): media that stored presentations or playlists
     // use (an item's media, background or music) is deleted only with `?force=1`, which the operator sends
     // once the user has confirmed.
+    // A draft that uses it needs it too (design/28 §17.4), whoever's it is.
     const all = presentationsUsingMedia(lib, id);
+    all.push(
+      ...drafts.usingMedia(
+        id,
+        all.map((d) => d.id),
+      ),
+    );
     const {
       decks: users,
       playlists: lists,
@@ -1998,17 +2129,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('GET', '/jobs/:id', 'decks', 'full', { of: 'job', need: 'view' }, async (req) =>
     hub.jobs.get(params(req).id!),
   );
-
-  // A picture of slides copied in Google Slides (design/31 §4.6), for the browser that pastes them.
-  route('POST', '/import/google-picture', 'decks', 'full', 'none', async (req, reply) => {
-    const { url } = validate(z.object({ url: z.string().max(4000) }).strict(), req.body);
-    const p = await googlePicture(url);
-    return reply
-      .header('content-type', p.mime)
-      .header('content-disposition', 'attachment')
-      .header('cache-control', 'no-store')
-      .send(p.bytes);
-  });
 
   // ---------------- Bible passages (design/31 W12) ----------------
   route('GET', '/bible', 'decks', 'light', 'none', async () => ({

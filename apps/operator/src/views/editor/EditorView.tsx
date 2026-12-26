@@ -29,7 +29,6 @@ import { DeckSongBar, SongDialog } from './DeckSongs.tsx';
 import { PassageRow, SplitBar } from './Verses.tsx';
 import { useVerses } from './verseTools.ts';
 import { DecksHeader } from './DecksHeader.tsx';
-import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
 import { LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
@@ -146,6 +145,7 @@ import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
 import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
 import { ClosedBar, NotYoursBar } from './ClosedBar.tsx';
+import { DraftBanner } from './DraftBanner.tsx';
 import { closedToast, closedWords } from './deckAccess.ts';
 import { copyAndOpen } from './deckCopy.ts';
 import { deckKey } from './deckKeys.ts';
@@ -684,32 +684,6 @@ export function EditorView({
   // An imported deck PowerPoint plays as a loop (`importReport` `loop`): its line on the stage.
   const loopDeck = p?.kind === 'loop' && p.source?.kind === 'pptx';
 
-  /** What was copied in Google Slides (Decks): its slides after the open one, its boxes on it. True when it was that. */
-  const pasteGoogle = useRef((_d: ClipboardReadable | null, _keys: boolean): boolean => false);
-  pasteGoogle.current = (d, keys) => {
-    const read = app.googleSlides;
-    const st = useEditor.getState();
-    if (!read || !st.draft || !st.slideId) return false;
-    if (googleLeftNothing(d)) {
-      toast(googleHint(d, keys), 'warn', 15_000);
-      return true;
-    }
-    const copy = googleCopy(d);
-    // In a text box, boxes give their words as any text does.
-    if (!copy || (copy.kind === 'boxes' && st.inlineEditingId)) return false;
-    if (copy.kind === 'slides' && layout) {
-      toast('Close the layouts first, then paste the slides.', 'warn');
-      return true;
-    }
-    if (copy.kind === 'slides') stopInlineEditing();
-    void insertSlides(
-      [{ name: 'Google Slides', read: (tell) => read(copy, tell), boxes: copy.kind === 'boxes' }],
-      st.slideId,
-      () => !readOnlyNow.current,
-    );
-    return true;
-  };
-
   const pasteClipboardPayload = useCallback(
     (
       data: ClipboardReadable | null,
@@ -1138,10 +1112,6 @@ export function EditorView({
       // Nothing is pasted onto the hidden canvas (a picture, objects or a new text box) or into its box or cell.
       if (hiddenRef.current) return;
       const plainOnly = consumePlainPaste();
-      if (!plainOnly && pasteGoogle.current(e.clipboardData, true)) {
-        e.preventDefault();
-        return;
-      }
       const items = [...(e.clipboardData?.items ?? [])];
       const imgItem = items.find((it) => it.kind === 'file' && it.type.startsWith('image/'));
       const rawFile =
@@ -1179,7 +1149,6 @@ export function EditorView({
             type === 'text/html' ? sys.html : type === 'text/plain' ? sys.plain : '',
         }
       : null;
-    if (!plainOnly && pasteGoogle.current(readable, false)) return;
     if (!pasteClipboardPayload(readable, sys?.imageFile ?? null, plainOnly) && !sys) {
       toast('Use Ctrl+V (⌘V on Mac) to paste from another app.', 'warn');
     }
@@ -1212,7 +1181,8 @@ export function EditorView({
       if (layout) toast('Close the layouts first, then drop the slides.', 'warn');
       else if (slidesFrom)
         void insertSlides(
-          slides.map((f) => ({ name: f.name, read: (tell) => slidesFrom(f, tell) })),
+          slides,
+          slidesFrom,
           onto ?? useEditor.getState().slideId,
           () => !readOnlyNow.current,
         );
@@ -1348,20 +1318,23 @@ export function EditorView({
     otherRev >= libP.rev &&
     libP.rev !== dismissedRev;
   const banners = (
-    <EditorBanners
-      readOnly={deckLocked}
-      own={
-        closed ? (
-          <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={BANNER_MARGIN} />
-        ) : !deckLocked && ed.notYours && ed.dirty && !ed.saving ? (
-          <NotYoursBar p={p} margin={BANNER_MARGIN} />
-        ) : undefined
-      }
-      remote={profile === 'edit'}
-      theirs={changedElsewhere ? libP.rev : undefined}
-      dirty={ed.dirty}
-      onKeepEditing={() => setDismissedRev(libP?.rev ?? 0)}
-    />
+    <>
+      <DraftBanner id={id} locked={locked.has(id)} closed={!!closed} margin={BANNER_MARGIN} />
+      <EditorBanners
+        readOnly={deckLocked}
+        own={
+          closed ? (
+            <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={BANNER_MARGIN} />
+          ) : !deckLocked && ed.notYours && ed.dirty && !ed.saving ? (
+            <NotYoursBar p={p} margin={BANNER_MARGIN} />
+          ) : undefined
+        }
+        remote={profile === 'edit'}
+        theirs={changedElsewhere ? libP.rev : undefined}
+        dirty={ed.dirty}
+        onKeepEditing={() => setDismissedRev(libP?.rev ?? 0)}
+      />
+    </>
   );
   const z = (zz: ZOrder) => obj && reorderSelection(zz);
   // 'Ungroup' applies while a selected object belongs to a group (a PowerPoint group, a shape with its text).

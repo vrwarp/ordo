@@ -1,4 +1,4 @@
-import type { Presentation } from '@ordo/domain';
+import type { Presentation, Slide } from '@ordo/domain';
 import { create } from 'zustand';
 import { toast } from '../../state/toasts.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
@@ -88,8 +88,8 @@ export function deleteSlides(
   return true;
 }
 
-/** Copies of `ids` after the last of them; the copies become the picked slides. */
-export function duplicateSlides(ids: readonly string[]): void {
+/** Copies of `ids` after the last of them, each as `dress` makes it; the copies become the picked slides. */
+export function duplicateSlides(ids: readonly string[], dress = (s: Slide): Slide => s): void {
   const copies: string[] = [];
   change(
     (p) => {
@@ -98,7 +98,7 @@ export function duplicateSlides(ids: readonly string[]): void {
       const made = p.sections
         .flatMap((s) => s.slides)
         .filter((s) => ids.includes(s.id))
-        .map((s) => cloneSlide(s, readings));
+        .map((s) => dress(cloneSlide(s, readings)));
       const last = ids.at(-1);
       copies.push(...made.map((s) => s.id));
       return {

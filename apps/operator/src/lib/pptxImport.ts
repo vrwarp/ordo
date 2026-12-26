@@ -16,7 +16,7 @@ import {
   type SlideObject,
 } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
-import { metricCompatible } from '@ordo/renderer';
+import { metricCompatible } from '@ordo/renderer/text/metricFamilies.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { readRasterCounts, type RasterResult, rasterTotals } from './pptxRaster.ts';
 

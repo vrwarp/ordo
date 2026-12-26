@@ -1,8 +1,6 @@
 import type { Presentation, Slide } from '@ordo/domain';
 import type { ContextMenuEntry } from '../../components/ContextMenu.tsx';
-import { type FlatEntry, flatSlideMove } from '../../components/sortableMath.ts';
-import { useLibrary } from '../../state/library.ts';
-import { googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
+import { flatSlideMove } from '../../components/sortableMath.ts';
 import { toast } from '../../state/toasts.ts';
 import {
   addSlideLike,
@@ -16,16 +14,9 @@ import { change } from './editorStore.ts';
 import { canSplitLyrics, mergePair, moveSlide, resetSlideToTheme, splitSlide, updateSlide } from './ops.ts';
 import { canSplitReveal } from './ops/song.ts';
 import { mergeSlidesAction, themeNow } from './slideActions.ts';
+import { flatSlides } from './slideList.ts';
 import { deleteSlides, duplicateSlides, pickedWith, skipSlides } from './slidePicks.ts';
 import { splitRevealAction } from './songActions.ts';
-
-/** The presentation's sections, each header followed by its slides: what a slide moves through. */
-export function flatSlides(p: Presentation): FlatEntry[] {
-  return p.sections.flatMap((sec): FlatEntry[] => [
-    { kind: 'section', id: sec.id },
-    ...sec.slides.map((s) => ({ kind: 'slide', id: s.id }) as const),
-  ]);
-}
 
 async function pasteAfter(slideId: string): Promise<void> {
   const sys = await readSystemClipboard();
@@ -33,12 +24,7 @@ async function pasteAfter(slideId: string): Promise<void> {
     getData: (type: string) => (type === 'text/html' ? sys.html : type === 'text/plain' ? sys.plain : ''),
   };
   if (tryPasteSlidesFromClipboard(readable, slideId)) return;
-  toast(
-    readable && googleLeftNothing(readable)
-      ? googleHint(readable, false)
-      : 'No copied slide on the clipboard.',
-    'warn',
-  );
+  toast('No copied slide on the clipboard.', 'warn');
 }
 
 /** A slide's menu, the same in the slide list and in the Lyric Script. On one of several picked slides it acts on all. */

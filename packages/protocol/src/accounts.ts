@@ -10,7 +10,7 @@ import { SessionCap } from './api.ts';
 export * from './account-names.ts';
 
 /** What a person may do in Booth: nothing, what the edit PIN allows, or what the operate PIN allows. */
-export const BoothLevel = z.enum(['none', 'prepare', 'run']);
+export const BoothLevel = z.enum(['none', 'view', 'prepare', 'run']);
 export type BoothLevel = z.infer<typeof BoothLevel>;
 
 /** What a share gives: look (and comment), or also change. */
@@ -244,7 +244,7 @@ export type TeamRow = {
  * too. Booth is a team that nobody makes, leaves or deletes; who has it is a right an admin gives (design/35 §2).
  */
 export type BoothPeople = {
-  members: { id: string; name: string; can: 'prepare' | 'run'; admin?: true }[];
+  members: { id: string; name: string; can: 'view' | 'prepare' | 'run'; admin?: true }[];
   pin: boolean;
 };
 
@@ -473,6 +473,10 @@ export type PlaylistCheckRes = {
     owner?: string;
     may?: true;
   }[];
+  /** Whose changes to a deck Booth has are not in it yet (design/28 §17.4), by name; `mine`: the caller's own. */
+  drafts?: { itemId: string; name: string; mine?: true }[];
+  /** Decks and songs changed from a phone in the last day, and when; `name`: by whom, with accounts. */
+  late?: { itemId: string; at: string; name?: string }[];
 };
 
 /** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */
