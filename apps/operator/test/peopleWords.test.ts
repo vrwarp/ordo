@@ -92,11 +92,11 @@ describe('the history of access', () => {
     // A row whose kind this test cannot read would go unseen: only the functions that pass a row on have none.
     const passOn = [
       /^\S+ (lib|auth)\.db, e$/,
-      /^\S+ this\.lib\.db, \{ by: by\.principal, ip: by\.ip, \.\.\.log \}$/,
+      /^\S+ (this\.)?lib\.db, \{ by: by\.principal, ip: by\.ip, \.\.\.log \}$/,
       /^\S+ \{ by: req\.principal, what, about: words, ip: req\.ip \}$/,
       /^\S+ \{ \.\.\.\(who \? \{ who \} : \{\}\), what, about, ip: req\.ip \}$/,
       // Sharing.change itself: its callers are read like the others.
-      /^shares\.ts:\d+ by: Asker, log: AccessLogEntry, /,
+      /^shares\.ts:\d+ +by: Asker, log: AccessLogEntry, /,
       // What came in is `how` (above).
       /^\S+ req, e\.person, e\.how, /,
     ];

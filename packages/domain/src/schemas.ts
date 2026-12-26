@@ -594,12 +594,16 @@ export const ObjectOrigin = z.object({
 export type ObjectOrigin = z.infer<typeof ObjectOrigin>;
 
 /**
- * Fields every slide object has. `locked`: move, resize, delete and z-order only. `alt`: what it shows, for people
- * who cannot see it. `link`: where a click on it leads in a show (`safeLink`). Neither is drawn.
+ * Fields every slide object has. `locked`: move, resize, delete and z-order only (the content mark on imported art).
+ * `lock` (0.17.0): the user's lock, 'all' (Lock) or 'position' (Lock position only); 'none' only on an imported
+ * background (`origin.role 'bg'`, locked when it has none) the user unlocked. A malformed value is dropped and the
+ * object kept. `alt`: what it shows, for people who cannot see it. `link`: where a click on it leads in a show
+ * (`safeLink`). None of these is drawn.
  */
 const common = {
   origin: ObjectOrigin.optional(),
   locked: z.boolean().optional(),
+  lock: z.enum(['all', 'position', 'none']).optional().catch(undefined),
   alt: z.string().max(2000).optional().catch(undefined),
   link: z.string().max(2000).optional().catch(undefined),
 };
@@ -1474,7 +1478,8 @@ const MotionColor = z.string().regex(/^#[0-9a-f]{6}$/i);
  * recipe's first moment, drawn by the operator's browser. A reader that does not know this field, a screen that
  * cannot draw the recipe and a venue that wants no movement all show that still.
  *
- * `v` 1 is the only version; a screen plays no other. An option left out is not in the picture.
+ * `v` is the way it is drawn: 1 as in 0.18.0, 2 with real light. A stored background keeps its own, since its still was
+ * drawn that way; a screen that does not know the number shows the still. An option left out is not in the picture.
  */
 export const GeneratedSpec = z.object({
   v: z.number().int().min(1).max(1000),
@@ -1507,6 +1512,8 @@ export const GeneratedSpec = z.object({
   y: z.number().min(-1).max(1).optional(),
   height: z.number().min(0).max(2).optional(),
   seed: z.number().int().min(0).max(1_000_000),
+  /** Where the words stand, so that no light dazzles there (from `v` 2): 'top', 'bottom', 'none'; else the middle. */
+  words: MotionOption.optional(),
 });
 export type GeneratedSpec = z.infer<typeof GeneratedSpec>;
 

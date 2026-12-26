@@ -1,9 +1,16 @@
 import type { DeckTool } from './DecksHeader.tsx';
 import { newSlideOf } from './DeckTools.tsx';
 import { keyLetter } from './editorKeys.ts';
-import { currentObject, useEditor } from './editorStore.ts';
+import { currentObject, currentObjects, useEditor } from './editorStore.ts';
+import { userLockOf } from './ops/userLock.ts';
 import { nextMistake } from './spellingMenu.ts';
 import { copyLook, paragraphOf, pasteLook, setList, stopPaint, usePaint } from './textCommands.ts';
+
+/** Whether the object Link… and Description… act on (the first selected) is a Lock. */
+const lockedFirst = () => {
+  const first = currentObjects()[0];
+  return !!first && userLockOf(first) === 'all';
+};
 
 /** Decks' own keys on a computer: the dialog one opens, 'done' for one that did its work, else nothing. */
 export function deckKey(
@@ -30,10 +37,11 @@ export function deckKey(
   }
   if (readOnly) return undefined;
   switch (code) {
+    // A Lock (follow-up 0.17.0 item 2) takes no link and no description: nothing opens.
     case 'k':
-      return o ? 'link' : undefined;
+      return o && !lockedFirst() ? 'link' : undefined;
     case 'Alt+y':
-      return o ? 'alt' : undefined;
+      return o && !lockedFirst() ? 'alt' : undefined;
     case 'Alt+v':
       pasteLook();
       return 'done';

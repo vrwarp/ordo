@@ -57,10 +57,12 @@ import {
   transformMember,
   ungroup,
 } from '../src/views/editor/ops/group.ts';
+import { lockGuard } from '../src/views/editor/ops/userLock.ts';
 import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { GROUP_ORDER } from '../src/views/editor/objectSections.ts';
 import { setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
+import { deckOf } from './ed2Fixtures.test-util.ts';
 
 // ---- a slide like an imported one ------------------------------------------------------------------------
 
@@ -384,14 +386,21 @@ describe('the group ops', () => {
 
   it('reorderObjects moves the selection as one contiguous block in its own order', () => {
     const p = deck(); // bg sh tx pic art
-    expect(ids(reorderObjects(p, 's1', ['sh', 'tx'], 'front'))).toEqual(['bg', 'pic', 'art', 'sh', 'tx']);
-    expect(ids(reorderObjects(p, 's1', ['tx', 'sh'], 'back'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
-    expect(ids(reorderObjects(p, 's1', ['sh', 'tx'], 'forward'))).toEqual(['bg', 'pic', 'sh', 'tx', 'art']);
-    expect(ids(reorderObjects(p, 's1', ['sh', 'tx'], 'backward'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
+    // OBJECT_LOCK_ON off, injected: 0.16.1's stack, the imported background moving as any object (on, it is a
+    // Lock and keeps the bottom: the lock cases below and in editorStoreLock.test.ts).
+    const off = { objectLock: false };
+    const z = (sel: string[], to: Parameters<typeof reorderObjects>[3]) =>
+      reorderObjects(p, 's1', sel, to, off);
+    expect(ids(z(['sh', 'tx'], 'front'))).toEqual(['bg', 'pic', 'art', 'sh', 'tx']);
+    expect(ids(z(['tx', 'sh'], 'back'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
+    expect(ids(z(['sh', 'tx'], 'forward'))).toEqual(['bg', 'pic', 'sh', 'tx', 'art']);
+    expect(ids(z(['sh', 'tx'], 'backward'))).toEqual(['sh', 'tx', 'bg', 'pic', 'art']);
     // A scattered selection is gathered: forward at its top member, backward at its bottom one.
-    expect(ids(reorderObjects(p, 's1', ['bg', 'pic'], 'forward'))).toEqual(['sh', 'tx', 'art', 'bg', 'pic']);
-    expect(ids(reorderObjects(p, 's1', ['sh', 'art'], 'backward'))).toEqual(['sh', 'art', 'bg', 'tx', 'pic']);
-    expect(reorderObjects(p, 's1', ['pic', 'art'], 'front')).toBe(p);
+    expect(ids(z(['bg', 'pic'], 'forward'))).toEqual(['sh', 'tx', 'art', 'bg', 'pic']);
+    expect(ids(z(['sh', 'art'], 'backward'))).toEqual(['sh', 'art', 'bg', 'tx', 'pic']);
+    expect(z(['pic', 'art'], 'front')).toBe(p);
+    // The build (OBJECT_LOCK_ON on): Send to back stops above the locked imported background.
+    expect(ids(reorderObjects(p, 's1', ['tx', 'sh'], 'back'))).toEqual(['bg', 'sh', 'tx', 'pic', 'art']);
     expect(reorderObjects(p, 's1', ['bg'], 'back')).toBe(p);
     expect(reorderObjects(p, 's1', ['art'], 'forward')).toBe(p);
     expect(reorderObjects(p, 's1', ['gone'], 'front')).toBe(p);
@@ -522,7 +531,9 @@ describe('group transform properties', () => {
         const r = duplicateObjects(p, 's1', sel);
         expect(r.ids).toHaveLength(sel.length);
         expect(objs(r.p)).toHaveLength(5 + sel.length);
-        expect(objs(deleteObjects(r.p, 's1', r.ids))).toEqual(objs(p));
+        // OBJECT_LOCK_ON off, injected: a copy of the imported background is deleted as any object (with the
+        // switch on a background's copy stays locked until follow-up 0.17.0 step 9 makes object copies unlocked).
+        expect(objs(deleteObjects(r.p, 's1', r.ids, { objectLock: false }))).toEqual(objs(p));
       }),
       { numRuns: 100 },
     );
@@ -588,7 +599,8 @@ describe('the selection actions (one undo step each)', () => {
     expect(obj(draft(), st.objectId!).type).toBe('text');
     expect(ids(draft()).slice(3, 5)).toEqual(st.objectIds);
     actions.reorderSelection('back');
-    expect(ids(draft()).slice(0, 2)).toEqual(st.objectIds);
+    // Above the locked imported background (OBJECT_LOCK_ON on; off, the bottom: reorderObjects' off case above).
+    expect(ids(draft()).slice(1, 3)).toEqual(st.objectIds);
     actions.ungroupSelection();
     expect(hasGroup(currentObjects())).toBe(false);
     undo();
@@ -864,5 +876,108 @@ describe('the Object panel on a selection', () => {
     );
     expect(live.match(/<textarea[^>]*>/)![0]).toContain('disabled');
     expect(live).toMatch(/<fieldset disabled=""/);
+  });
+});
+
+// ---- follow-up 0.17.0 item 2: the selection ops on a mixed selection (`OBJECT_LOCK_ON`, injected) --------------
+
+/**
+ * Move, resize, Align, Distribute and Delete act on the unlocked members only; a group with a user-locked member does
+ * not move or resize as a whole (its unlocked members stay too); z-order leaves Lock ('all') out and never carries a
+ * block across one (Q4: Lock position only moves). Off: 0.16.1 results, the locked ones changed with the rest.
+ */
+describe('the group ops with object locks (mixed selections)', () => {
+  const ON = { objectLock: true };
+  const OFF = { objectLock: false };
+  const r = (id: string, x: number, extra: Partial<ShapeObject> = {}): ShapeObject => ({
+    id,
+    type: 'shape',
+    box: B(x, 100, 100, 100),
+    shape: 'rect',
+    fill: { r: 1, g: 2, b: 3, a: 1 },
+    opacity: 1,
+    radius: 0,
+    ...extra,
+  });
+  const mixed = (): Presentation =>
+    deckOf([
+      r('a', 0),
+      r('L', 200, { lock: 'all' }),
+      r('P', 400, { lock: 'position' }),
+      r('b', 600),
+      r('g1', 800, { origin: { src: 'pptx', group: 5 } }),
+      r('g2', 1000, { lock: 'position', origin: { src: 'pptx', group: 5 } }),
+    ]);
+  const ids = ['a', 'L', 'P', 'b', 'g1', 'g2'];
+  const xs = (p: Presentation) => Object.fromEntries(objs(p).map((o) => [o.id, o.box.x]));
+  const order = (p: Presentation) => objs(p).map((o) => o.id);
+
+  it('moveObjects moves the unlocked members only; a group with a locked member stays whole', () => {
+    expect(xs(moveObjects(mixed(), 's1', ids, 10, 0, ON))).toEqual({
+      a: 10,
+      L: 200,
+      P: 400,
+      b: 610,
+      g1: 800,
+      g2: 1000,
+    });
+    expect(xs(moveObjects(mixed(), 's1', ['L', 'P', 'g1'], 10, 0, ON))).toEqual(xs(mixed()));
+  });
+  it('a selection of locked objects only: moveObjects returns the deck itself', () => {
+    const p = mixed();
+    expect(moveObjects(p, 's1', ['L', 'P', 'g1', 'g2'], 10, 0, ON)).toBe(p);
+  });
+  it('transformGroup scales the unlocked members only', () => {
+    const p = mixed();
+    const from = B(0, 100, 1100, 100);
+    const to = B(0, 100, 2200, 200);
+    const q = transformGroup(p, 's1', ids, from, to, {}, ON);
+    for (const id of ['L', 'P', 'g1', 'g2']) expect(obj(q, id).box).toEqual(obj(p, id).box);
+    for (const id of ['a', 'b']) expect(obj(q, id).box).not.toEqual(obj(p, id).box);
+  });
+  it('deleteObjects deletes the unlocked members only (Lock position only is not deleted either, Q5)', () => {
+    expect(order(deleteObjects(mixed(), 's1', ids, ON))).toEqual(['L', 'P', 'g2']);
+    const p = mixed();
+    expect(deleteObjects(p, 's1', ['L', 'P'], ON)).toBe(p);
+  });
+  it('reorderObjects: Lock stays where it is and nothing crosses it; Lock position only moves (Q4)', () => {
+    const p = mixed();
+    expect(order(reorderObjects(p, 's1', ['L'], 'front', ON))).toEqual(order(p));
+    expect(order(reorderObjects(p, 's1', ['P'], 'back', ON))).toEqual(['a', 'L', 'P', 'b', 'g1', 'g2']);
+    expect(order(reorderObjects(p, 's1', ['b'], 'back', ON))).toEqual(['a', 'L', 'b', 'P', 'g1', 'g2']);
+    expect(order(reorderObjects(p, 's1', ['a'], 'front', ON))).toEqual(order(p));
+    expect(order(reorderObjects(p, 's1', ['P'], 'front', ON))).toEqual(['a', 'L', 'b', 'g1', 'g2', 'P']);
+    for (const z of ['front', 'forward', 'backward', 'back'] as ZOrder[]) {
+      for (const sel of [['a'], ['P'], ['b'], ids, ['a', 'b']]) {
+        const q = reorderObjects(p, 's1', sel, z, ON);
+        expect(lockGuard(p, q, undefined, ON), `${z} ${sel}`).toBeUndefined();
+      }
+    }
+  });
+  it('an imported slide: Send to back stops just above the locked background', () => {
+    const p = deckOf([bg(), r('a', 0), r('b', 200)]);
+    expect(order(reorderObjects(p, 's1', ['b'], 'back', ON))).toEqual(['bg', 'b', 'a']);
+    expect(order(reorderObjects(p, 's1', ['b'], 'back', OFF))).toEqual(['b', 'bg', 'a']);
+  });
+  it('off: every member moves, scales, goes and reorders, as 0.16.1', () => {
+    expect(xs(moveObjects(mixed(), 's1', ids, 10, 0, OFF))).toEqual({
+      a: 10,
+      L: 210,
+      P: 410,
+      b: 610,
+      g1: 810,
+      g2: 1010,
+    });
+    expect(order(deleteObjects(mixed(), 's1', ids, OFF))).toEqual([]);
+    expect(order(reorderObjects(mixed(), 's1', ['L'], 'front', OFF))).toEqual([
+      'a',
+      'P',
+      'b',
+      'g1',
+      'g2',
+      'L',
+    ]);
+    const q = transformGroup(mixed(), 's1', ids, B(0, 100, 1100, 100), B(0, 100, 2200, 200), {}, OFF);
+    expect(obj(q, 'L').box).not.toEqual(obj(mixed(), 'L').box);
   });
 });

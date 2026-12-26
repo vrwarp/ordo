@@ -897,7 +897,7 @@ export function standInOf(full: Slide, live: readonly string[]): Slide {
 const PICTURE_FX_FIELDS = /* @__PURE__ */ new Set(['reflection', 'innerShadow']);
 
 /** Fields of an object that never change what it draws: left out of the drawn part. */
-const UNDRAWN = /* @__PURE__ */ new Set(['id', 'origin', 'locked', 'alt', 'link']);
+const UNDRAWN = /* @__PURE__ */ new Set(['id', 'origin', 'locked', 'lock', 'alt', 'link']);
 
 /** Whether a stored geometry holds `adjWide` pairs (M9), which a build with `ADJ_WIDE_ON` draws by name. */
 function hasAdjWide(g: unknown): boolean {

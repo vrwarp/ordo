@@ -154,6 +154,18 @@ export const PORT_TABLE = {
     spec: 'accounts-lists.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
+  'accounts-teams': {
+    offset: 721,
+    count: 2,
+    spec: 'accounts-teams.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
+  'accounts-sharing': {
+    offset: 723,
+    count: 2,
+    spec: 'accounts-sharing.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google',
+  },
   'decks-songs': { offset: 717, count: 1, spec: 'decks-songs.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,
@@ -192,6 +204,7 @@ export const PORT_TABLE = {
   'editor-effects-deep': { offset: 125, count: 1, spec: 'editor-effects-deep.spec.ts', what: 'hub' },
   'editor-options': { offset: 127, count: 1, spec: 'editor-options.spec.ts', what: 'hub' },
   'editor-css-parity': { offset: 131, count: 1, spec: 'editor-css-parity.spec.ts', what: 'hub' },
+  'editor-lock': { offset: 132, count: 1, spec: 'editor-lock.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
   // test that runs in each takes one port per project where they would otherwise reuse each other's hub data.
   'ipad-edit': { offset: 200, count: 4, spec: 'ipad/edit.spec.ts', what: 'one hub per test' },
@@ -455,6 +468,7 @@ export const PORT_TABLE = {
     spec: 'accounts-tabs.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
+  'touch-holds': { offset: 720, count: 1, spec: 'touch-holds.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

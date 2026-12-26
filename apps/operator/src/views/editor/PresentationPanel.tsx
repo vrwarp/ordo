@@ -316,6 +316,7 @@ export function goesBack(lib: Pick<LibraryData, 'access'>, p: Presentation, song
  */
 export function SongKindTools({ p, songs = true }: { p: Presentation; songs?: boolean }) {
   const back = useLibrary((s) => goesBack(s.data, p, songs));
+  const owned = useLibrary((s) => !!s.data.access?.presentations[p.id]?.owner);
   if (songs && p.kind === 'slides' && canConvertToSong(p))
     return (
       <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="convert">
@@ -324,6 +325,7 @@ export function SongKindTools({ p, songs = true }: { p: Presentation; songs?: bo
         </button>
         <span className="muted">
           Creates sections from labels such as Verse 1 or Chorus; slides keep their look.
+          {owned && ' Everyone with Decks can then see the song and copy it into their decks.'}
         </span>
       </div>
     );

@@ -365,12 +365,24 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(gone(heard, d.id)).toEqual(['cleo']);
     });
 
-    it('songs and what is made in Booth: Booth only, never in Decks', async () => {
-      let id = '';
-      const heard = await during(async () => {
+    it('what is made in Booth is Booth’s; a song goes to Decks too, only to look at', async () => {
+      const [booth, all] = [
+        ['ben', 'maria', 'maria in Booth', 'pin', 'pin in Decks'],
+        ['ben', 'cleo', 'maria', 'maria in Booth', 'pin', 'pin in Decks', 'ruth'],
+      ];
+      let [id, deck] = ['', ''];
+      let heard = await during(async () => {
         id = (await make(ben, 'Amazing Grace', { kind: 'song' })).id;
+        deck = (await make(ben, 'Notices')).id;
       });
-      expect(names(heard, id)).toEqual(['ben', 'maria in Booth', 'pin']);
+      expect(names(heard, id)).toEqual(all);
+      expect(names(heard, deck)).toEqual(booth);
+      const s = await cleo.json(`/presentations/${id}`);
+      expect((await cleo.fetch(`/presentations/${id}`, { method: 'PUT', json: s })).status).toBe(403);
+      heard = await during(async () => {
+        await ben.fetch(`/presentations/${id}`, { method: 'DELETE' });
+      });
+      expect(gone(heard, id)).toEqual(all);
     });
 
     it('playlists and the outputs are told to Booth only, the links of the outputs to operators only', async () => {

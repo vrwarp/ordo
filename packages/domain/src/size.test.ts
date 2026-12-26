@@ -832,6 +832,53 @@ describe('fitSlideBudget (design/27 §3.4, M9 ladder)', () => {
     ).toEqual([id('Q', 7)]);
   });
 
+  it("minimal's background colour keeps the object's user lock (0.17.0 `lock`) with `locked`", () => {
+    const navy = { r: 10, g: 20, b: 60, a: 1 };
+    for (const lock of ['all', 'position', 'none'] as const) {
+      const page = {
+        id: id('BG', 3),
+        type: 'shape',
+        box: box(0, 0, 1920, 1080),
+        shape: 'rect',
+        fill: navy,
+        opacity: 1,
+        radius: 0,
+        geom: { preset: 'rect' },
+        origin: { src: 'pptx', role: 'bg' },
+        locked: true,
+        lock,
+      } as ShapeObject;
+      const m = minimalSlide({ ...importedSlide(6), objects: [page, formatted(7, 3, 400)] });
+      expect(m.objects[0]).toEqual({
+        id: id('BG', 3),
+        type: 'shape',
+        box: box(0, 0, 1920, 1080),
+        shape: 'rect',
+        fill: navy,
+        opacity: 1,
+        radius: 0,
+        origin: { src: 'pptx', role: 'bg' },
+        locked: true,
+        lock,
+      });
+      expect(Slide.safeParse(m).success).toBe(true);
+    }
+    // Without one, none is written.
+    const bare = {
+      id: id('BG', 3),
+      type: 'shape',
+      box: box(0, 0, 1920, 1080),
+      shape: 'rect',
+      fill: navy,
+      opacity: 1,
+      radius: 0,
+      geom: { preset: 'rect' },
+      origin: { src: 'pptx', role: 'bg' },
+    } as ShapeObject;
+    const m = minimalSlide({ ...importedSlide(6), objects: [bare, formatted(7, 3, 400)] });
+    expect(m.objects[0]).not.toHaveProperty('lock');
+  });
+
   it("minimal keeps every text object's text", () => {
     const r = rng(3);
     const table: ShapeObject = {

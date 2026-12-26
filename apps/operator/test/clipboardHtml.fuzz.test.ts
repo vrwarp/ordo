@@ -4,7 +4,8 @@
  * comments, entities past Unicode, ordo payloads with broken or hostile JSON) never make `htmlToRichText`
  * or `parseObjectsFromHtml` throw, and what they return holds: runs sorted, inside the text and at most
  * 2,000; at most one paragraph style per line; the text within CLIPBOARD_LIMITS.text; every pasted object
- * passes the schema with no re-import identity.
+ * passes the schema with no re-import identity, and a `lock` (0.17.0) only when it is one of its three values (a
+ * malformed one is dropped and the object kept).
  */
 import { SlideObject } from '@ordo/domain';
 import { sanitizeObject } from '@ordo/importers/sanitize.ts';
@@ -21,6 +22,8 @@ const goodObject = {
   radius: 0,
   origin: { src: 'pptx', shapeId: 3, ph: 'body', group: 2 },
 };
+/** `goodObject` with a random `lock` (0.17.0): its three values and malformed ones. */
+const lockValues = ['all', 'position', 'none', 'yes', 'ALL', '', 3, 0, null, true, [], {}, ['all']] as const;
 const enc = (v: unknown) => JSON.stringify(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 const piece = fc.oneof(
@@ -81,6 +84,11 @@ const piece = fc.oneof(
     `<div data-ordo-rich="${enc({ v: 1, text: 'ab\ncd', paras: [null, { align: 'center' }, { align: 'right' }] })}">`,
     '<div data-ordo-rich="not json">',
   ),
+  fc
+    .constantFrom(...lockValues)
+    .map(
+      (lock) => `<div data-ordo-objects="${enc({ v: 1, objects: [{ ...goodObject, id: 'lk', lock }] })}">`,
+    ),
   fc.string({ maxLength: 12 }),
 );
 const doc = fc.array(piece, { maxLength: 60 }).map((a) => a.join(''));
@@ -110,10 +118,27 @@ describe('the clipboard HTML readers on random HTML', () => {
             expect(SlideObject.safeParse(x).success).toBe(true);
             expect(x.origin?.shapeId).toBeUndefined();
             expect(x.origin?.ph).toBeUndefined();
+            if (x.lock !== undefined) expect(['all', 'position', 'none']).toContain(x.lock);
           }
         }
       }),
       { numRuns: 3000, seed: 20261113 },
+    );
+  });
+
+  it('a random `lock` never costs the object: malformed values are dropped, the object kept', () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...lockValues), (lock) => {
+        for (const sanitize of [undefined, sanitizeObject]) {
+          const html = `<div data-ordo-objects="${enc({ v: 1, objects: [{ ...goodObject, id: 'lk', lock }] })}">`;
+          const o = parseObjectsFromHtml(html, sanitize)!;
+          expect(o.objects).toHaveLength(1);
+          const kept = o.objects[0]!;
+          if (lock === 'all' || lock === 'position' || lock === 'none') expect(kept.lock).toBe(lock);
+          else expect(kept.lock).toBeUndefined();
+        }
+      }),
+      { numRuns: 200, seed: 20261224 },
     );
   });
 });

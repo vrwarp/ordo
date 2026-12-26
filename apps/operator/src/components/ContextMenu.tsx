@@ -86,6 +86,11 @@ export function fmtShortcut(key: string, opts?: { shift?: boolean; alt?: boolean
   return `Ctrl+${opts?.alt ? 'Alt+' : ''}${opts?.shift ? 'Shift+' : ''}${key}`;
 }
 
+/** An Alt+Shift shortcut's hint, with no Ctrl or Cmd (`⌥⇧L` on Mac/iPad, `Alt+Shift+L` elsewhere). */
+export function fmtAltShiftShortcut(key: string, mac = isMac): string {
+  return mac ? `⌥⇧${key}` : `Alt+Shift+${key}`;
+}
+
 /** True when `target` is a native editable text control where browser spellcheck/paste menus should win. */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object') return false;

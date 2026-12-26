@@ -1,5 +1,6 @@
 import type { GeneratedSpec } from '@ordo/domain';
 import { PALETTE } from './palettes.ts';
+import { MOTION_RECIPE } from './size.ts';
 
 /**
  * The generated backgrounds the picker offers (design/32 "The first list"). An item keeps its own copy of the
@@ -24,7 +25,7 @@ export function canonicalMotionPresetName(name: string): string {
 }
 
 export function presetSpec(p: MotionPreset): GeneratedSpec {
-  return { v: 1, preset: p.name, ...p.spec };
+  return { v: MOTION_RECIPE, preset: p.name, ...p.spec };
 }
 
 export const MOTION_SCENES: readonly MotionPreset[] = [
@@ -705,7 +706,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
       grace: 'ember',
       colors: PALETTE.iris,
       energy: 0.2,
-      sun: 0.7,
+      sun: 0.18,
       x: 0.3,
       seed: 525,
     },
@@ -1122,7 +1123,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
       energy: 0.3,
       sun: 0.22,
       x: 0,
-      seed: 837,
+      seed: 3,
     },
   },
   {
@@ -1222,7 +1223,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
       light: 'ribbons',
       grace: 'ember',
       colors: PALETTE.amethyst,
-      energy: 0.4,
+      energy: 0.45,
       sun: 0.22,
       x: 0,
       seed: 915,

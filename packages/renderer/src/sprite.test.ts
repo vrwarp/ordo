@@ -173,6 +173,14 @@ describe('reaches', () => {
     } as SlideObject;
     expect(objectReach(ctx, s, 1)).toEqual({ x: 4, y: 14, w: 112, h: 62 });
     expect(objectReach(ctx, { ...s, future: { x: 1 } } as unknown as SlideObject, 1)).toBeNull();
+    // A user lock (0.17.0 `lock`) draws nothing: the reach is known and the same.
+    for (const lock of ['all', 'position', 'none'])
+      expect(objectReach(ctx, { ...s, lock } as unknown as SlideObject, 1)).toEqual({
+        x: 4,
+        y: 14,
+        w: 112,
+        h: 62,
+      });
   });
 
   it("bounds a PowerPoint shape (M6) by its geometry past its box, its outline's mitres and its effects", () => {

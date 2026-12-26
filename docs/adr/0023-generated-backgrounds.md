@@ -1,6 +1,6 @@
 # ADR 0023: Generated backgrounds, first version (0.18.0)
 
-Status: accepted. Date: 2026-12-24. Accepts the first step of
+Status: accepted. Date: 2026-12-24, amended 2026-12-25 (the light, at the end). Accepts the first step of
 [design/32](../design/32-motion-background-generator.md) and departs from it where this record says so. Adds one
 exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on the GPU".
 
@@ -67,3 +67,19 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
   for dark text.
 - Measured after the decision, on the booth computer (NVIDIA T600): at most 5.1 ms a scene (design/32 §0). To be
   checked by the owner before it is used in a service: ordo itself with both projectors on, and the look on them.
+
+## Amendment 2026-12-25: light that shines, as version 2 of the recipe
+
+The owner found the light the weakest part: a ceiling on the whole picture made every sun a grey disc.
+
+9. **Only the place of the words is kept dark enough for white text; elsewhere light may be bright.** The recipe names
+   that place (`words`), as the background does not know the slide. A slide whose words stand elsewhere needs the choice
+   changed in the mixer: the program does not notice it by itself.
+10. **The new light is version 2 of the recipe, and version 1 is kept as it was.** The still in the library is the
+    picture's first moment (point 4); drawn differently, every background in use would jump when it starts to move. So both
+    ways are in the shaders, a song keeps its look until somebody uses its background again from the mixer, and a released
+    version never changes its look.
+
+- The price is a longer shader file, up to 15 programs for one picture, and about a tenth more drawing time
+  (measured on a processor only).
+- An older build does not know version 2: it shows the still and does not move it.

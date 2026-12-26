@@ -4,6 +4,7 @@
  */
 import {
   BYE_ACCESS,
+  type FileNews,
   type HandOverRes,
   type LibrarySnapshot,
   type LibrarySnapshotDelta,
@@ -93,6 +94,7 @@ for (const mode of ['one process', 'two processes'] as const)
         owner: { id: maria.id, name: 'Maria' },
         can: 'own',
         may: 'share',
+        give: true,
         shares: [{ with: user(ann), name: 'Ann', can: 'view' }],
       });
       expect(log()).toEqual({ who: 'Maria', what: 'share', about: 'a deck: Ann can view' });
@@ -118,9 +120,9 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(holds(after, d.id)).toBe(false);
     });
 
-    it('only the owner shares a person’s deck, and only they read with whom', async () => {
+    it('whoever may only look at a deck does not share it, nor read with whom it is', async () => {
       const d = await make(maria, 'Secret plan');
-      await share(maria, d.id, user(ann), 'edit');
+      await share(maria, d.id, user(ann), 'view');
       await share(maria, d.id, team(youth), 'view');
       for (const c of [ann, ben]) {
         const r = await sharesOf(c, d.id);
@@ -257,12 +259,10 @@ for (const mode of ['one process', 'two processes'] as const)
       await share(boothBen, d.id, BOOTH, 'view');
       expect((await sharesOf(boothBen, d.id)).may).toBe('share');
       await share(boothBen, d.id, EVERYONE, 'edit');
-      expect(
-        await refused(ann, `/presentations/${d.id}/shares`, { with: user(maria), can: 'edit' }),
-      ).toMatchObject({
-        status: 403,
-        code: 'not_owner',
-      });
+      // whoever may edit it in Decks shares it too, and does not give it away
+      await share(ann, d.id, user(maria), 'edit');
+      expect((await sharesOf(ann, d.id)).give).toBeUndefined();
+      expect((await refused(ann, `/presentations/${d.id}/owner`, { to: ann.id })).code).toBe('not_owner');
       // an admin sees it now, and manages it
       await share(ruth, d.id, BOOTH, null);
       expect(await status(pin, d.id)).toBe(200);
@@ -345,7 +345,8 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await give(maria, d.id, ann.id)).toEqual({
         owner: { id: ann.id, name: 'Ann' },
         can: 'edit',
-        shares: [],
+        may: 'share',
+        shares: [{ with: user(maria), name: 'Maria', can: 'edit' }],
       });
       expect(log()).toEqual({ who: 'Maria', what: 'owner', about: 'a deck: from Maria to Ann' });
       // her old share went: it would come back if she gave the deck away
@@ -418,10 +419,10 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(
         (await refused(maria, `/presentations/${d.id}/move?to=${looked.id}`, undefined, 'GET')).code,
       ).toBe('view_only');
-      // only its owner moves a person's deck
+      // whoever may edit it moves it only out of a folder they may change
       await share(maria, d.id, user(ann), 'edit');
       expect((await refused(ann, `/presentations/${d.id}/move?to=${shared.id}`, undefined, 'GET')).code).toBe(
-        'not_owner',
+        'view_only',
       );
       // folders too, but not into themselves
       expect(await move(maria, mine.id, shared.id, 'folders')).toEqual({
@@ -443,12 +444,191 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await move(pin, church.id, '')).toEqual({ gains: [], loses: [] });
     });
 
+    it('whoever may edit a deck shares it, and its owner hears of it and can put it back', async () => {
+      const news = (c: Client = maria) => c.json<FileNews[]>('/decks/news');
+      const ok = (c: Client, n: FileNews) =>
+        c.fetch('/decks/news', {
+          method: 'POST',
+          json: { kind: n.kind, id: n.id, about: n.about, at: n.at },
+        });
+      for (const n of await news()) await ok(maria, n);
+      const d = await make(maria, 'Camp');
+      await share(maria, d.id, team(youth), 'edit');
+      expect(await news()).toEqual([]);
+      expect((await snap(ben)).access!.presentations[d.id]).toMatchObject({ can: 'edit', share: true });
+      const r = await share(ben, d.id, user(ann), 'view');
+      expect(r).toMatchObject({ can: 'edit', may: 'share' });
+      expect(r.give).toBeUndefined();
+      expect(log()).toEqual({ who: 'Ben', what: 'share', about: 'a deck: Ann can view' });
+      expect(await news()).toEqual([
+        {
+          kind: 'presentation',
+          id: d.id,
+          name: 'Camp',
+          about: `user:${ann.id}`,
+          by: 'Ben',
+          at: expect.any(String),
+          undo: true,
+          share: { with: user(ann), name: 'Ann', now: 'view' },
+        },
+      ]);
+      // what was before stays the first thing she knew; back there, there is nothing to tell
+      await share(ben, d.id, user(ann), 'edit');
+      expect((await news())[0]!.share).toEqual({ with: user(ann), name: 'Ann', now: 'edit' });
+      await share(ben, d.id, user(ann), null);
+      expect(await news()).toEqual([]);
+      // an owner has it whatever others do, and only she gives it away or deletes it
+      await share(ben, d.id, user(maria), 'view');
+      expect((await sharesOf(maria, d.id)).can).toBe('own');
+      expect((await refused(ben, `/presentations/${d.id}/owner`, { to: ben.id })).code).toBe('not_owner');
+      expect((await refused(ben, `/presentations/${d.id}`, undefined, 'DELETE')).code).toBe('not_owner');
+      // links are a way of sharing: they end when whoever made one may only look
+      await share(ben, d.id, BOOTH, 'edit');
+      await share(ben, d.id, user(ann), 'edit');
+      const links = `/presentations/${d.id}/links`;
+      const made = await ann.json<{ id: string }>(links, {
+        method: 'POST',
+        json: { can: 'view', notes: false, days: 1 },
+      });
+      expect(await maria.json(links)).toHaveLength(1);
+      expect((await news()).find((n) => n.about === `link:${made.id}`)).toMatchObject({
+        by: 'Ann',
+        link: { now: 'view' },
+        undo: true,
+      });
+      // one of hers that somebody ends is told and cannot be put back; one she ends herself is not
+      const hers = await maria.json<{ id: string }>(links, {
+        method: 'POST',
+        json: { can: 'comment', notes: false, days: 1 },
+      });
+      expect((await ben.fetch(`${links}/${hers.id}`, { method: 'DELETE' })).status).toBe(204);
+      const ended = (await news()).find((n) => n.about === `link:${hers.id}`)!;
+      expect(ended).toMatchObject({ by: 'Ben', link: {} });
+      expect(ended.undo).toBeUndefined();
+      await ok(maria, ended);
+      // an OK counts for what was read, not for what changed since
+      const read = (await news()).find((n) => n.about === `user:${ann.id}`)!;
+      await ok(maria, { ...read, at: '2026-01-01T00:00:00.000Z' });
+      expect(await news()).toContainEqual(read);
+      await share(ben, d.id, user(ann), 'view');
+      expect((await ann.fetch(links)).status).toBe(403);
+      expect(await maria.json(links)).toHaveLength(0);
+      // nobody else hears of it, or says OK for her
+      expect(await news(ben)).toEqual([]);
+      expect(await news(pin)).toEqual([]);
+      const told = await news();
+      expect(told.map((n) => n.about).sort()).toEqual(['booth', `user:${ann.id}`]);
+      await ok(ben, told[0]!);
+      await ok(pin, told[0]!);
+      expect(await news()).toHaveLength(2);
+      // she undoes one by her own share, and says OK to the other
+      await share(maria, d.id, BOOTH, null);
+      expect((await news()).map((n) => n.about)).toEqual([`user:${ann.id}`]);
+      await ok(maria, (await news())[0]!);
+      expect(await news()).toEqual([]);
+      // a PIN has no name; and what Booth is only lent is not Booth's to share on
+      await share(maria, d.id, team(youth), null);
+      await share(maria, d.id, BOOTH, 'edit');
+      expect((await sharesOf(signIn(h, ben.id, 'booth'), d.id)).may).toBe('unbooth');
+      expect((await refused(ben, `/presentations/${d.id}/shares`, { with: user(ann), can: null })).code).toBe(
+        'not_owner',
+      );
+      await share(pin, d.id, BOOTH, null);
+      const [gone] = await news();
+      expect(gone).toMatchObject({ about: 'booth', share: { with: BOOTH, was: 'edit' }, undo: true });
+      expect(gone!.by).toBeUndefined();
+      // it goes with the deck, and is not told to the next owner
+      await give(maria, d.id, ann.id);
+      expect(await news()).toEqual([]);
+      expect(await news(ann)).toEqual([]);
+    });
+
+    it('whoever may edit a deck and its folder takes it out of there, or into another', async () => {
+      const news = () => maria.json<FileNews[]>('/decks/news');
+      const put = (c: Client, id: string, folderId: string | undefined) =>
+        c.json<Record<string, unknown>>(`/presentations/${id}`).then(({ folderId: _f, ...p }) =>
+          c.fetch(`/presentations/${id}`, {
+            method: 'PUT',
+            json: { ...p, ...(folderId ? { folderId } : {}) },
+          }),
+        );
+      const slides = await makeFolder(ann, 'Youth slides');
+      await share(ann, slides.id, team(youth), 'edit', 'folders');
+      await share(ann, slides.id, BOOTH, 'view', 'folders');
+      await share(ann, slides.id, user(maria), 'edit', 'folders');
+      const d = await make(maria, 'Old camp', { folderId: slides.id });
+      // the folder's owner, and anybody who may change the folder
+      expect(await ann.json<MoveEffect>(`/presentations/${d.id}/move?to=`)).toEqual({
+        gains: [],
+        loses: ['Booth', 'Youth', 'Ann'],
+        playlists: 0,
+      });
+      expect((await put(ann, d.id, undefined)).status).toBe(200);
+      expect(log()).toEqual({ who: 'Ann', what: 'move', about: 'a deck of Maria: out of its folder' });
+      expect(await status(ann, d.id)).toBe(404);
+      expect(await status(maria, d.id)).toBe(200);
+      const [out] = (await news()).filter((n) => n.id === d.id);
+      expect(out).toMatchObject({
+        by: 'Ann',
+        about: 'folder',
+        undo: true,
+        move: { from: { id: slides.id, name: 'Youth slides' } },
+      });
+      // she puts it back, and the line is gone
+      expect((await put(maria, d.id, slides.id)).status).toBe(200);
+      expect((await news()).filter((n) => n.id === d.id)).toEqual([]);
+
+      // into another folder: only one that Ben may change
+      const camp = await makeFolder(ben, 'Camp');
+      const closed = await makeFolder(ann, 'To look at');
+      await share(ann, closed.id, team(youth), 'view', 'folders');
+      expect((await put(ben, d.id, closed.id)).status).toBe(403);
+      expect((await put(ben, d.id, camp.id)).status).toBe(200);
+      const [moved] = (await news()).filter((n) => n.id === d.id);
+      // a folder she may not open keeps its name to itself
+      expect(moved).toMatchObject({ by: 'Ben', move: { from: { name: 'Youth slides' }, to: {} } });
+      expect(JSON.stringify(moved)).not.toContain('Camp');
+      // while she may not change the folder it came from, there is no way back
+      await share(ann, slides.id, user(maria), 'view', 'folders');
+      expect((await news()).find((n) => n.id === d.id)!.undo).toBeUndefined();
+
+      // who has the deck and not its folder leaves it where it is; so does Booth, which only has it lent
+      const e = await make(maria, 'Hers', { folderId: (await makeFolder(maria, 'Private')).id });
+      await share(maria, e.id, user(ann), 'edit');
+      await share(maria, e.id, BOOTH, 'edit');
+      expect((await put(ann, e.id, undefined)).status).toBe(403);
+      expect((await put(pin, e.id, undefined)).status).toBe(403);
+      expect((await put(signIn(h, ben.id, 'booth'), e.id, undefined)).status).toBe(403);
+      // a folder in a folder, the same
+      // the log has the church's, and one's own, when it changes who has it
+      const church = await make(pin, 'Notices');
+      expect((await put(pin, church.id, slides.id)).status).toBe(403);
+      const open = await makeFolder(ann, 'Open');
+      const mine = await make(ann, 'Mine');
+      const before = log();
+      await put(ann, mine.id, open.id);
+      expect(log()).toEqual(before);
+      await put(ann, mine.id, slides.id);
+      expect(log()).toEqual({ who: 'Ann', what: 'move', about: 'a deck of their own: into another folder' });
+      const inner = await makeFolder(maria, 'Inner');
+      await share(maria, inner.id, team(youth), 'edit', 'folders');
+      const f = await ben.json<Record<string, unknown>>(`/folders/${inner.id}`).catch(() => undefined);
+      const row = f ?? (await ben.json<{ id: string }[]>('/folders')).find((x) => x.id === inner.id)!;
+      await ben.json(`/folders/${inner.id}`, { method: 'PUT', json: { ...row, parentId: camp.id } });
+      expect((await news()).find((n) => n.id === inner.id)).toMatchObject({
+        kind: 'folder',
+        name: 'Inner',
+        undo: true,
+      });
+    });
+
     it('the people and teams to share with, for people and never for a PIN', async () => {
       const t = await maria.json<ShareTargets>('/share-targets');
       expect(t.people.map((p) => p.name)).toEqual([...t.people.map((p) => p.name)].sort());
       expect(t.people).toContainEqual({ id: ann.id, name: 'Ann', email: 'ann@example.org' });
       for (const name of ['Gone', 'Sound']) expect(t.people.some((p) => p.name === name)).toBe(false);
-      expect(t.teams).toEqual([{ id: youth, name: 'Youth' }]);
+      expect(t.teams).toEqual([{ id: youth, name: 'Youth', count: 1, managers: [] }]);
+      expect(t.admins).toContain('Ruth');
       expect((await pin.fetch('/share-targets')).status).toBe(403);
       const boothOnly = addPerson(h, { name: 'Sam', decks: false, booth: 'prepare' });
       expect((await boothOnly.fetch('/share-targets')).status).toBe(200);
@@ -456,7 +636,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect((await nothing.fetch('/share-targets')).status).toBe(403);
     });
 
-    it('“Your decks”: one’s own that Booth cannot use yet', async () => {
+    it('“Your decks”: what Booth cannot use yet, one’s own and with whom to ask what others share', async () => {
       const eve = addPerson(h, { name: 'Eve', booth: 'prepare' });
       const booth = signIn(h, eve.id, 'booth');
       const f = await makeFolder(eve);
@@ -468,13 +648,35 @@ for (const mode of ['one process', 'two processes'] as const)
       await share(eve, b.id, BOOTH, 'edit');
       const theirs = await make(maria, 'Maria’s');
       await share(maria, theirs.id, user(eve), 'edit');
+      const looked = await make(maria, 'To look at');
+      await share(maria, looked.id, user(eve), 'view');
+      const secret = await make(maria, 'Hers alone');
       const list = await booth.json<OwnDeckRow[]>('/decks/mine');
-      expect(list).toEqual([{ id: a.id, title: 'Not yet', updatedAt: expect.any(String) }]);
+      expect(list.filter((d) => !d.owner)).toEqual([
+        { id: a.id, title: 'Not yet', updatedAt: expect.any(String) },
+      ]);
+      expect(list).toContainEqual({
+        id: theirs.id,
+        title: 'Maria’s',
+        updatedAt: expect.any(String),
+        owner: 'Maria',
+        may: true,
+      });
+      expect(list.find((d) => d.id === looked.id)).toEqual({
+        id: looked.id,
+        title: 'To look at',
+        updatedAt: expect.any(String),
+        owner: 'Maria',
+      });
+      expect(list.some((d) => d.id === secret.id || d.id === b.id)).toBe(false);
       expect(await pin.json('/decks/mine')).toEqual([]);
       expect((await maria.fetch('/decks/mine')).status).toBe(403);
       // shared from there, it is Booth's to use at once
       await share(booth, a.id, BOOTH, 'edit');
-      expect(await booth.json('/decks/mine')).toEqual([]);
+      await share(maria, theirs.id, BOOTH, 'view');
+      const left = (await booth.json<OwnDeckRow[]>('/decks/mine')).map((d) => d.id);
+      expect(left).not.toContain(a.id);
+      expect(left).not.toContain(theirs.id);
       expect(await status(pin, a.id)).toBe(200);
     });
 
@@ -618,7 +820,7 @@ for (const mode of ['one process', 'two processes'] as const)
         changes: expect.arrayContaining([
           expect.objectContaining({
             id: d.id,
-            access: { can: 'edit', owner: { id: maria.id, name: 'Maria' } },
+            access: { can: 'edit', share: true, owner: { id: maria.id, name: 'Maria' } },
           }),
         ]),
       });
@@ -634,6 +836,17 @@ for (const mode of ['one process', 'two processes'] as const)
           expect.objectContaining({ kind: 'presentation', id: d.id, deleted: true }),
         ]),
       );
+      // an owner hears of what others do with it, though it is hers as before
+      const mariaWs = await connectWs(url, { cookie: maria.cookie, ...decks });
+      await mariaWs.next(byType('welcome'));
+      await share(maria, d.id, user(ben), 'edit');
+      const heard = mariaWs.messages.filter(about(d.id)).length;
+      await share(ben, d.id, user(ann), 'view');
+      await share(ben, d.id, user(ann), 'edit');
+      await expect.poll(() => mariaWs.messages.filter(about(d.id)).length).toBe(heard + 2);
+      await share(ben, d.id, user(ann), null);
+      await share(maria, d.id, user(ben), null);
+      mariaWs.close();
       await share(pin, d.id, BOOTH, null);
       expect(await pinWs.next((m) => about(d.id)(m) && JSON.stringify(m).includes('deleted'))).toMatchObject({
         changes: [{ id: d.id, deleted: true }],
@@ -791,6 +1004,7 @@ describe('a hub without accounts', () => {
       ['PUT', `/presentations/${d.id}/owner`, { to: null }],
       ['GET', `/presentations/${d.id}/move`, undefined],
       ['GET', '/decks/mine', undefined],
+      ['GET', '/decks/news', undefined],
       ['POST', '/people/x/hand-over', { to: 'y' }],
     ] as const)
       expect(await refused(pin, path, json, method), `${method} ${path}`).toMatchObject({

@@ -181,7 +181,8 @@ export function ThemeDialog({ p, onClose }: { p: Presentation; onClose: () => vo
             onClick={() =>
               void wholeDeckOk().then((ok) => {
                 if (!ok) return;
-                change((q) => applyDeckLook(q, look), undefined, true);
+                // Follow-up 0.17.0 Q2: a deck-wide command, like Apply theme: it passes the object lock (`'deck'`).
+                change((q) => applyDeckLook(q, look), { lockExempt: 'deck', whole: true });
                 onClose();
               })
             }

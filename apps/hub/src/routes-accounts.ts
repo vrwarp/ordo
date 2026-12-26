@@ -45,7 +45,9 @@ import { cookieName, sessionNames } from './cookies.ts';
 import { forbidden, HttpError } from './errors.ts';
 import {
   appOfHost,
+  appOfState,
   appOrigin,
+  appPage,
   atAppHost,
   fitsFlow,
   FLOW_MS,
@@ -64,6 +66,8 @@ import {
   People,
   type PersonChanged,
   type SigninFor,
+  type TeamActor,
+  teamWords,
   type Who,
 } from './people.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
@@ -186,7 +190,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   const toPage = (req: FastifyRequest, reply: FastifyReply, a: OrdoApp, fragment = '') =>
     reply
       .header('Cache-Control', 'no-store')
-      .redirect(`${appOrigin(cfg, a, req.host)}/${fragment && `#/${fragment}`}`, 302);
+      .redirect(`${appPage(cfg, a, req.host)}${fragment && `#/${fragment}`}`, 302);
   const toError = (req: FastifyRequest, reply: FastifyReply, a: OrdoApp, code: SigninError, email?: string) =>
     toPage(req, reply, a, `signin-error/${code}${email ? `/${encodeURIComponent(email)}` : ''}`);
 
@@ -237,8 +241,8 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     if (!google) return toError(req, reply, a, 'accounts_off');
     const cap = SessionCap.safeParse(q.cap).data ?? 'full';
     const keep = q.keep === '1';
-    // `hub.` and the bare domain are other names for Booth. The way back is to the app's own name, and the cookie has
-    // to be there, so it starts there. Once: a proxy that hides the host name would send it round for ever.
+    // The way back is to the name it starts at, where the cookie is: the app's own, or the bare domain, where someone
+    // stays who began there. `hub.` and any other name are sent to the app's own first. Once: a proxy that hides the host name would send it round for ever.
     if (!atAppHost(cfg, a, req.host)) {
       if (q.hop !== undefined) {
         log.error(
@@ -297,7 +301,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   route('GET', R.googleCallback, 'public', 'view', 'none', async (req, reply) => {
     if (req.method === 'HEAD') return reply.code(204).send();
     let flow = readFlow(req.cookies[named(req, COOKIE_GOOGLE)]);
-    const a = flow?.app ?? appOfHost(req.host);
+    const a = flow?.app ?? appOfState(query(req).state) ?? appOfHost(req.host);
     if (!google) return toError(req, reply, a, 'accounts_off');
     // Once, whatever comes of it: the same address opened again finds no cookie. Kept when it is another sign-in's: of
     // two tabs the second one's, which is still at Google.
@@ -425,7 +429,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
         'person',
         (c) => c.about,
         () => {
-          const c = people.update(id, patch);
+          const c = people.update(id, patch, me(req).id);
           if (c.reload) lib.access.notePeople([id]);
           return c;
         },
@@ -501,7 +505,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     // To the app it opens; Decks when it opens both.
     return {
       ...made,
-      url: `${appOrigin(cfg, made.decks ? 'decks' : 'booth', req.host)}/#/join/${made.secret}`,
+      url: `${appPage(cfg, made.decks ? 'decks' : 'booth', req.host)}#/join/${made.secret}`,
     };
   });
   route('DELETE', `${R.invitations}/:id`, 'admin', 'full', 'none', async (req, reply) => {
@@ -524,37 +528,60 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   const teamChanged = (reload: string[]) => {
     if (reload.length) lib.accessChanged({ reload });
   };
-  const teamWords = ({ team }: { team: TeamRow }) => {
-    const n = team.members?.length ?? 0;
-    return `${team.name}: ${n === 1 ? '1 person' : `${n} people`}`;
+  /** Teams are for Decks: somebody with Booth alone has no use for one, and changes none. */
+  const actor = (req: FastifyRequest): TeamActor => {
+    const { id, admin, decks } = me(req);
+    if (!decks) throw forbidden('Teams are for sharing in Decks, which you cannot open.');
+    return { id, admin };
   };
-  route('POST', R.teams, 'admin', 'full', 'none', async (req, reply): Promise<TeamRow> => {
-    accountsOn();
+  route('POST', R.teams, 'person', 'full', 'none', async (req, reply): Promise<TeamRow> => {
+    const by = actor(req);
     const b = validate(TeamReq, req.body);
-    const { team, reload } = change(req, 'team', teamWords, () => noted(people.makeTeam(b)));
+    const { team, reload } = change(
+      req,
+      'team_made',
+      (t) => teamWords(t.team),
+      () => noted(people.makeTeam(b, by)),
+    );
     teamChanged(reload);
     reply.code(201);
     return team;
   });
-  route('PUT', `${R.teams}/:id`, 'admin', 'full', 'none', async (req): Promise<TeamRow> => {
-    accountsOn();
+  route('PUT', `${R.teams}/:id`, 'person', 'full', 'none', async (req): Promise<TeamRow> => {
+    const by = actor(req);
     const b = validate(TeamPatch, req.body);
     const { team, reload } = change(
       req,
       'team',
-      (t) => (t.changed ? teamWords(t) : ''),
-      () => noted(people.changeTeam(params(req).id!, b)),
+      (t) => t.about,
+      () => noted(people.changeTeam(params(req).id!, b, by)),
     );
     teamChanged(reload);
     return team;
   });
-  route('DELETE', `${R.teams}/:id`, 'admin', 'full', 'none', async (req, reply) => {
-    accountsOn();
+  route('POST', `${R.teams}/:id/leave`, 'person', 'light', 'none', async (req, reply) => {
+    const { id, admin } = me(req);
+    const { reload } = change(
+      req,
+      'team_left',
+      (t) => (t.reload.length ? t.team.name : ''),
+      () => noted(people.leaveTeam(params(req).id!, { id, admin })),
+    );
+    teamChanged(reload);
+    return reply.code(204).send();
+  });
+  // Nobody else hears of it, nor the person's other pages: they ask at their next start.
+  route('POST', `${R.teams}/:id/seen`, 'person', 'light', 'none', async (req, reply) => {
+    people.teamSeen(params(req).id!, me(req).id);
+    return reply.code(204).send();
+  });
+  route('DELETE', `${R.teams}/:id`, 'person', 'full', 'none', async (req, reply) => {
+    const by = actor(req);
     const { reload } = change(
       req,
       'team_removed',
       (t) => t.team.name,
-      () => noted(people.removeTeam(params(req).id!)),
+      () => noted(people.removeTeam(params(req).id!, by)),
     );
     // Also when nobody was in it: whoever shared something with it is told.
     lib.accessChanged({ reload });

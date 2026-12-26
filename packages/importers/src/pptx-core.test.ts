@@ -1,5 +1,6 @@
-import { type ShapeObject, slideBytes } from '@ordo/domain';
+import { type ShapeObject, type SlideObject, slideBytes } from '@ordo/domain';
 import { type ConvertOptions, convertDeck } from '@ordo/pptx-scene';
+import { digestOf } from '@ordo/pptx-scene/emit.ts';
 import { storedSlideBytes } from '@ordo/pptx-scene/emit-budget.ts';
 import { M9_FIELDS } from '@ordo/pptx-scene/emit-ctx.ts';
 import { buildDeck, denseShapes, denseTableDeck, solid, sp } from '@ordo/pptx-scene/test-util.ts';
@@ -12,7 +13,9 @@ import {
   type Converted,
   cutLine,
   type Draft,
+  digestMatches,
   ImportCore,
+  importDigest,
   provenance,
   slideList,
   toPicture,
@@ -281,5 +284,58 @@ describe('what an import still cuts is said once, in owner words (design/29 sect
         ],
       ]);
     }
+  });
+});
+
+describe('the import digest leaves out a user lock (follow-up 0.17.0 Q3: locking is not an edit)', () => {
+  const objects = [
+    {
+      id: 'bg',
+      type: 'shape',
+      box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+      shape: 'rect',
+      fill: { r: 1, g: 2, b: 3, a: 1 },
+      opacity: 1,
+      radius: 0,
+      origin: { src: 'pptx', role: 'bg' },
+      locked: true,
+    },
+    {
+      id: 't',
+      type: 'shape',
+      box: { x: 10, y: 10, w: 100, h: 100, rotation: 0 },
+      shape: 'rect',
+      fill: { r: 9, g: 9, b: 9, a: 1 },
+      opacity: 1,
+      radius: 0,
+      origin: { src: 'pptx', shapeId: 4 },
+    },
+    {
+      id: 'mine',
+      type: 'shape',
+      box: { x: 50, y: 50, w: 10, h: 10, rotation: 0 },
+      shape: 'rect',
+      fill: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      radius: 0,
+    },
+  ] as unknown as SlideObject[];
+  const withLock = (lock: string) => objects.map((o) => ({ ...o, lock }) as SlideObject);
+
+  it('importDigest is the same locked or not, and the same as before 0.17.0 for a slide with no lock', () => {
+    const d = importDigest(objects);
+    for (const lock of ['all', 'position', 'none']) expect(importDigest(withLock(lock))).toBe(d);
+    // An absent key is not stringified: the digest of an unlocked slide is the plain digest of its import's objects.
+    expect(d).toBe(digestOf(objects.filter((o) => o.origin)));
+  });
+
+  it('digestMatches holds for a locked slide in both branches (import objects, or every object)', () => {
+    for (const lock of ['all', 'position', 'none']) {
+      expect(digestMatches(withLock(lock), importDigest(objects))).toBe(true);
+      expect(digestMatches(withLock(lock), digestOf(objects))).toBe(true);
+    }
+    // An edit still reads as one.
+    const moved = objects.map((o, i) => (i === 1 ? { ...o, box: { ...o.box, x: 11 } } : o)) as SlideObject[];
+    expect(digestMatches(moved, importDigest(objects))).toBe(false);
   });
 });

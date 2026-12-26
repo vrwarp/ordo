@@ -334,6 +334,9 @@ describe('asking the hub why (GET /playlists/:id/check)', () => {
     // The church's own, and an older hub: nobody to name.
     expect(missingHint({ why: 'not_shared' })).toBe('Its owner can share it with Booth');
     expect(missingHint({ why: 'not_shared', yours: true, owner: 'Miriam Bell' })).toContain('yours');
+    expect(missingHint({ why: 'not_shared', may: true, owner: 'Omar' })).toBe(
+      'You can edit this deck of Omar: share it with Booth to use it',
+    );
   });
 
   it('what is missing is one string for one set, whatever the order', () => {

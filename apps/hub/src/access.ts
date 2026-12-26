@@ -43,7 +43,7 @@ export type Grants = {
   everyone?: ShareCan;
   users?: Record<string, ShareCan>;
   teams?: Record<string, ShareCan>;
-  /** A song: Booth's, never listed in Decks. */
+  /** A song: Booth's to change; whoever has Decks may look at it, to copy it into a deck. */
   song?: true;
   /**
    * Media that stays with the decks that name it; `for` holds what each of those decks grants. A job has a `for` too: the
@@ -61,9 +61,9 @@ const higher = <T extends ItemLevel>(a: T | undefined, b: T | undefined): T | un
 
 /**
  * What a route needs of an item. `manage`: archive it, make links to it: its owner, and for a deck of the church, which
- * nobody owns, whoever may edit it.
+ * nobody owns, whoever may edit it. `share`: say who has it, with links too: whoever may edit it in Decks (`sharesBy`).
  */
-export type Need = ItemLevel | 'manage';
+export type Need = ItemLevel | 'manage' | 'share';
 
 /** May this viewer open Booth at all? */
 export const mayBooth = (v: Viewer): boolean =>
@@ -74,16 +74,18 @@ export const mayDecks = (v: Viewer): boolean =>
 
 /**
  * What a viewer may do with an item. `app` narrows it to what that app lists: Booth only what is shared with Booth,
- * whoever is signed in (§4.4), Decks everything but songs. Without it, everything the viewer may open anywhere.
+ * whoever is signed in (§4.4), Decks a song only to look at. Without it, everything the viewer may open anywhere.
  */
 export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLevel | undefined {
   if (v.kind === 'all') return 'own';
   if (v.kind === 'none' || !g) return undefined;
-  // Songs are Booth's: whoever has no Booth opens none, also not one that lies in a folder shared with them. A person's
-  // song that Booth does not have (from before that was refused) is theirs in Decks: else no list would show it.
+  // Songs are Booth's: only there are they changed, whatever folder shared with somebody one lies in. Whoever has Decks may
+  // look at those Booth has, to copy them into a deck (design/31 §4.8). A person's song that Booth does not have (from
+  // before that was refused) is theirs in Decks, and nobody else's.
   if (g.song) {
     const mine = v.kind === 'person' && g.owner === v.id;
-    if (app === 'decks' ? !mine || !!g.booth : !mine && !mayBooth(v)) return undefined;
+    if (app === 'decks' ? !mine || !!g.booth : !mine && !mayBooth(v))
+      return app !== 'booth' && g.booth && mayDecks(v) ? 'view' : undefined;
   }
   let best: ItemLevel | undefined;
   // What Booth has: the church's own things are Booth's to manage, a person's deck is only lent to it.
@@ -102,6 +104,23 @@ export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLe
   if (!best && g.for?.some((d) => levelOf(v, d.song && mayBooth(v) ? { ...d, song: undefined } : d, app)))
     best = 'view';
   return best;
+}
+
+/**
+ * What a viewer may do about whom an item is shared with: `share` everything; `unbooth` only take it out of Booth, which
+ * whoever is in Booth may, with a PIN too (§4.4); undefined: nothing. Whoever may edit it shares it, as long as it is
+ * theirs to edit in Decks: what a person only lends to Booth is not Booth's to pass on. The church's is also an admin's
+ * and a person's with Booth, and so is a song, which is Booth's.
+ */
+export function sharesBy(v: Viewer, g: Grants | undefined): 'share' | 'unbooth' | undefined {
+  if (v.kind === 'all') return 'share';
+  const can = levelOf(v, g);
+  if (!g || !can) return undefined;
+  if (v.kind === 'person') {
+    if (g.owner ? can === 'own' : v.admin || v.booth !== 'none') return 'share';
+    if (!g.song && atLeast(levelOf(v, { ...g, booth: undefined }), 'edit')) return 'share';
+  }
+  return g.booth && mayBooth(v) ? 'unbooth' : undefined;
 }
 
 /** Who a principal is to the rule, on a hub that checks access. */
@@ -133,6 +152,7 @@ export function accessOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemA
     can,
     ...(g.owner ? { owner: { id: g.owner, name: g.ownerName ?? '' } } : {}),
     ...(mine ? { mine: true as const } : {}),
+    ...(can === 'edit' && sharesBy(v, g) === 'share' ? { share: true as const } : {}),
     ...(g.booth ? { booth: g.booth } : {}),
     ...(g.everyone ? { everyone: g.everyone } : {}),
     ...(teams.length ? { teams } : {}),
@@ -144,8 +164,9 @@ export function accessOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemA
 /** Does `now` give everyone at least what `was` gave? (Then nobody has to be told that they lost something.) */
 export function coversGrants(now: Grants, was: Grants): boolean {
   const at = (a?: ShareCan, b?: ShareCan) => !b || atLeast(a, b);
-  // Decks does not list songs: whoever had it there loses it.
+  // In Decks a song is only looked at, by everyone: whoever had more loses it, or, once it is slides again, all of it.
   if (now.song && !was.song) return false;
+  if (was.song && was.booth && !now.song && !now.everyone) return false;
   if (was.owner !== now.owner && was.owner && !now.users?.[was.owner]) return false;
   if (!at(now.booth, was.booth) || !at(now.everyone, was.everyone)) return false;
   for (const k of ['users', 'teams'] as const)
@@ -441,12 +462,30 @@ export class AccessStore {
     return v.kind === 'all' ? 'own' : levelOf(v, this.grants(kind, id), app);
   }
 
+  /**
+   * Which of the decks a running service holds this viewer is told of: those in sight, but a song only in Booth. That
+   * everyone may copy a song does not tell them what is sung.
+   */
+  toldInService(v: Viewer, decks: readonly string[]): string[] {
+    return decks.filter((id) => {
+      const g = this.grants('presentation', id);
+      return v.kind === 'all' || (!!levelOf(v, g) && (!g?.song || mayBooth(v)));
+    });
+  }
+
   private levelFor(need: Need, kind: OwnedKind, id: string): ItemLevel {
-    return need !== 'manage' ? need : this.church(kind, id) ? 'edit' : 'own';
+    return need !== 'manage' && need !== 'share' ? need : this.church(kind, id) ? 'edit' : 'own';
   }
   /** `need` as a question. */
   may(v: Viewer, kind: OwnedKind, id: string, need: Need): boolean {
+    if (need === 'share' && this.mayPass(v, kind, id)) return true;
     return atLeast(this.level(v, kind, id), this.levelFor(need, kind, id));
+  }
+
+  /** May they edit it and say who else has it (`sharesBy`)? */
+  private mayPass(v: Viewer, kind: OwnedKind, id: string): boolean {
+    const g = this.grants(kind, id);
+    return atLeast(levelOf(v, g), 'edit') && sharesBy(v, g) === 'share';
   }
 
   /** Throws unless the viewer may do this with the item: 404 when they may not see it, 403 when they may only look. */
@@ -455,7 +494,9 @@ export class AccessStore {
     const have = this.level(v, kind, id);
     if (!have) throw gone(kind === 'media' ? 'media item' : kind);
     const level = this.levelFor(need, kind, id);
-    if (atLeast(have, level)) return;
+    if (atLeast(have, level) || (need === 'share' && this.mayPass(v, kind, id))) return;
+    if (need === 'share')
+      throw new HttpError(403, 'not_owner', 'Only someone who can edit this in Decks can share it.');
     if (level === 'own')
       throw new HttpError(403, 'not_owner', 'Only the owner can do this. You can make a copy.');
     throw new HttpError(403, 'view_only', 'You can look at this but not change it. You can make a copy.');
@@ -484,9 +525,10 @@ export class AccessStore {
   }
 
   /**
-   * Throws unless the viewer may take a deck or folder from where it is into `to` (undefined: into no folder). A folder
-   * shares what is in it, so moving is the owner's; something of the church's may be moved by whoever may edit it, as
-   * before accounts, while that gives it to nobody and takes it from nobody.
+   * Throws unless the viewer may take a deck or folder from where it is into `to` (undefined: into no folder, back
+   * with its owner alone). A folder shares what is in it, so a move is a change of who has it: the owner's, and theirs who
+   * may share it and both folders. Something of the church's may be moved by whoever may edit it, as before accounts,
+   * while that gives it to nobody and takes it from nobody.
    */
   needMove(v: Viewer, kind: 'presentation' | 'folder', id: string, to: string | undefined): void {
     if (v.kind === 'all') return;
@@ -494,7 +536,21 @@ export class AccessStore {
     const was = this.grants(kind, id) ?? {};
     const then = this.grantsIn(kind, id, to);
     const same = this.church(kind, id) && !givesMore(was, then) && !givesMore(then, was);
-    this.need(v, kind, id, same ? 'edit' : 'own');
+    this.need(v, kind, id, 'edit');
+    if (same || atLeast(this.level(v, kind, id), 'own')) return;
+    if (!this.mayPass(v, kind, id))
+      throw new HttpError(403, 'not_owner', 'Only someone who can edit this in Decks can move it.');
+    const from = this.folderOf(kind, id);
+    // A folder that is gone holds nothing back.
+    for (const f of [from, to])
+      if (f !== undefined && this.rows.owner('folder', f) && !this.mayPass(v, 'folder', f))
+        throw new HttpError(
+          403,
+          'view_only',
+          f === from
+            ? 'You cannot change the folder this is in, so you cannot take it out of there.'
+            : 'You can look at this folder but not put anything into it.',
+        );
   }
 
   /** The church's item (no person owns it). */
@@ -639,18 +695,9 @@ export class AccessStore {
   }
 
   // ---- the Share window, moving, handing over ----
-  /**
-   * What a viewer may do about whom an item is shared with: `share` everything; `unbooth` only take it out of Booth, which
-   * whoever is in Booth may, with a PIN too (§4.4); undefined: nothing. A person's item is its owner's to share, the
-   * church's is an admin's or a person's with Booth.
-   */
+  /** What a viewer may do about whom an item is shared with (`sharesBy`). */
   mayShare(v: Viewer, kind: 'presentation' | 'folder', id: string): 'share' | 'unbooth' | undefined {
-    if (v.kind === 'all') return 'share';
-    const g = this.grants(kind, id);
-    const can = levelOf(v, g);
-    if (!g || !can) return undefined;
-    if (v.kind === 'person' && (g.owner ? can === 'own' : v.admin || v.booth !== 'none')) return 'share';
-    return g.booth && mayBooth(v) ? 'unbooth' : undefined;
+    return sharesBy(v, this.grants(kind, id));
   }
 
   /** Every share an item has, its own first, then what each folder above gives, a folder's owner included. */
@@ -1200,6 +1247,11 @@ export class AccessStore {
         this.becameSong(id);
         found ||= !had && this.inBooth(id);
       }
+      // 0.21.0 kept songs from Decks: what a page there has of the library is without them.
+      found ||= !!this.q(
+        `SELECT 1 FROM presentations WHERE kind = 'song' AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'songs_in_decks')`,
+      ).get();
+      this.q(`INSERT OR IGNORE INTO meta (key, value) VALUES ('songs_in_decks', '1')`).run();
       // Nobody was told: whoever asks for changes reads everything.
       if (found) this.bump();
       if (this.marked()) return;

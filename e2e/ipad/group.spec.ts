@@ -8,7 +8,8 @@ import { portOf } from '../ports.ts';
  * equivalent), 'Select the group' in the panel takes the pair back, and a finger drag moves both. Runs in
  * the webkit-ipad projects; the touches are dispatched in the page as `touch.spec.ts` does (pointer events
  * with pointerType "touch" and TouchEvents, as iPadOS sends them). Hubs on e2e/ports.ts row 'ipad-group'
- * (landscape, portrait, and chromium-tablet, which skips).
+ * (landscape, portrait, and chromium-tablet, which skips). Follow-up 0.17.0: the multi-selection panel's Select one
+ * by a tap (item 3), an imported background under a finger (item 1), and a Lock under a finger (item 2).
  */
 
 type Box = { x: number; y: number; w: number; h: number; rotation: number };
@@ -143,6 +144,18 @@ test('a tap selects a shape with its text, a long press the text alone, a drag m
     await expect(multi.getByRole('button', { name: 'Ungroup', exact: true })).toBeVisible();
     await expect(page.locator('.ed-objtools')).toBeVisible();
 
+    // Follow-up 0.17.0 item 3 (MULTI_SELECT_ONE_ON): the panel's Select one, the native picker (44 px) on a touch
+    // screen, picks the lyric alone without a long press; 'Select the group' takes the pair back.
+    const one = multi.getByLabel('Select one');
+    await expect(one).toBeVisible();
+    expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await one.tap();
+    await one.selectOption(text.id);
+    await expect.poll(async () => (await editor(page)).objectIds).toEqual([text.id]);
+    await expect(page.locator('[data-group-note]')).toContainText('Inside a group of 2');
+    await page.getByRole('button', { name: 'Select the group' }).tap();
+    await expect.poll(async () => (await editor(page)).objectIds).toEqual(['pair-shape', text.id]);
+
     // A long press: the text alone; 'Select the group' takes the pair back.
     await finger(page, c, c, 800);
     await expect.poll(async () => (await editor(page)).objectIds).toEqual([text.id]);
@@ -167,6 +180,140 @@ test('a tap selects a shape with its text, a long press the text alone, a drag m
     await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible({ timeout: 10_000 });
     const saved = await json<Pres>(api.get(`presentations/${p.id}`));
     expect(saved.sections[0]!.slides[0]!.objects.find((o) => o.id === text.id)!.box).toEqual(tx);
+  } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});
+
+/**
+ * Follow-up 0.17.0 item 1 (`BG_FIXED_ON`) under a finger: an imported background (`origin.role 'bg'`) is no hit
+ * target. A tap on it selects nothing, a long press on it selects nothing, and a one-finger drag from it is a box
+ * select (MARQUEE_ON) that takes what it covers, never the background, which stays where it was.
+ */
+test('a tap or a long press on an imported background selects nothing; a drag from it box-selects', async ({
+  page,
+}) => {
+  const { hub, api, url } = await startHub(portOf('ipad-group', tabletSlot()));
+  try {
+    const made = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
+    const p = await json<Pres>(api.get(`presentations/${made.id}`));
+    const slide = p.sections[0]!.slides[0]!;
+    const text = slide.objects.find((o) => o.type === 'text')!;
+    const bg: Obj = {
+      id: 'imported-bg',
+      type: 'shape',
+      box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+      shape: 'rect',
+      fill: { r: 255, g: 255, b: 255, a: 1 },
+      opacity: 1,
+      radius: 0,
+      origin: { src: 'pptx', role: 'bg' },
+    } as Obj;
+    slide.objects = [bg, ...slide.objects];
+    await json(api.put(`presentations/${p.id}`, { data: p }));
+
+    await signInByTapping(page, url);
+    await page.evaluate((id) => {
+      location.hash = `#/edit/${id}`;
+    }, p.id);
+    const stage = page.locator('.konvajs-content');
+    await expect(stage).toBeVisible({ timeout: 20_000 });
+    const sb = (await stage.boundingBox())!;
+    const scale = sb.width / 1920;
+    const at = (x: number, y: number) => ({ x: sb.x + x * scale, y: sb.y + y * scale });
+    const c = at(text.box.x + text.box.w / 2, text.box.y + text.box.h / 2);
+    const corner = at(12, 1068);
+
+    // The lyric first (the canvas takes taps once it drew), then a tap on the background: nothing selected.
+    await expect(async () => {
+      await stage.tap({ position: { x: c.x - sb.x, y: c.y - sb.y } });
+      expect((await editor(page)).objectIds).toEqual([text.id]);
+    }).toPass({ timeout: 15_000 });
+    await stage.tap({ position: { x: corner.x - sb.x, y: corner.y - sb.y } });
+    await expect.poll(async () => (await editor(page)).objectIds).toEqual([]);
+    // A long press on it: still nothing.
+    await finger(page, corner, corner, 800);
+    await page.waitForTimeout(300);
+    expect((await editor(page)).objectIds).toEqual([]);
+
+    // A one-finger drag from it: a box select of what lies wholly inside, never the background. It starts at the
+    // top-right corner: with OBJECT_LOCK_ON the top-left corner holds the background's padlock badge ("Unlock
+    // background"), a 44 px button on a touch screen, which a finger there presses.
+    const from = { x: 1914, y: 6 };
+    const to = { x: 6, y: 1074 };
+    const b = text.box;
+    const inside = b.x >= to.x && b.y >= from.y && b.x + b.w <= from.x && b.y + b.h <= to.y;
+    await finger(page, at(from.x, from.y), at(to.x, to.y));
+    await expect.poll(async () => (await editor(page)).objectIds).toEqual(inside ? [text.id] : []);
+    const now = (await editor(page)).draft!.sections[0]!.slides[0]!.objects;
+    expect(now.find((o) => o.id === bg.id)!.box).toEqual(bg.box);
+  } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});
+
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`) under a finger: Lock from the docked Object panel by a tap; a one-finger
+ * drag on the locked lyric leaves it where it is; its padlock badge is a 44 px touch target, and a tap on it unlocks
+ * the lyric (still selected), which a finger drag then moves.
+ */
+test('a locked lyric stays put under a finger drag; a tap on its badge unlocks it', async ({ page }) => {
+  const { hub, api, url } = await startHub(portOf('ipad-group', tabletSlot()));
+  try {
+    const made = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
+    const p = await json<Pres>(api.get(`presentations/${made.id}`));
+    const text = p.sections[0]!.slides[0]!.objects.find((o) => o.type === 'text')!;
+    const lyric = async () =>
+      (await editor(page)).draft!.sections[0]!.slides[0]!.objects.find((o) => o.id === text.id)!;
+
+    await signInByTapping(page, url);
+    await page.evaluate((id) => {
+      location.hash = `#/edit/${id}`;
+    }, p.id);
+    const stage = page.locator('.konvajs-content');
+    await expect(stage).toBeVisible({ timeout: 20_000 });
+    const sb = (await stage.boundingBox())!;
+    const scale = sb.width / 1920;
+    const c = {
+      x: sb.x + (text.box.x + text.box.w / 2) * scale,
+      y: sb.y + (text.box.y + text.box.h / 2) * scale,
+    };
+    await expect(async () => {
+      await stage.tap({ position: { x: c.x - sb.x, y: c.y - sb.y } });
+      expect((await editor(page)).objectIds).toEqual([text.id]);
+    }).toPass({ timeout: 15_000 });
+
+    // Lock is in the panel title row's Arrange menu (owner, 2026-12-25).
+    const arrange = page
+      .locator('[data-options-panel] .ed-object-title')
+      .getByRole('button', { name: 'Arrange' });
+    await expect(arrange).toBeVisible();
+    await arrange.tap();
+    const lock = page.getByRole('menuitem', { name: 'Lock', exact: true });
+    await expect(lock).toBeVisible();
+    await lock.tap();
+    await expect.poll(async () => (await lyric()).lock).toBe('all');
+
+    // A finger drag on it: nothing moves.
+    await finger(page, c, { x: c.x - 150 * scale, y: c.y - 80 * scale });
+    await page.waitForTimeout(300);
+    expect((await lyric()).box).toEqual(text.box);
+
+    // The badge: a 44 px target; a tap unlocks the lyric and keeps it selected.
+    const badge = page.locator('button[data-user-lock-badge][aria-label="Unlock"]');
+    await expect(badge).toHaveCount(1);
+    const bb = (await badge.boundingBox())!;
+    expect(Math.min(bb.width, bb.height)).toBeGreaterThanOrEqual(44);
+    await badge.tap();
+    await expect.poll(async () => (await lyric()).lock).toBeUndefined();
+    expect((await editor(page)).objectIds).toEqual([text.id]);
+    await expect(badge).toHaveCount(0);
+
+    // Unlocked, a finger drag moves it.
+    await finger(page, c, { x: c.x - 150 * scale, y: c.y - 80 * scale });
+    await expect.poll(async () => (await lyric()).box.x).not.toBe(text.box.x);
   } finally {
     await api.dispose();
     hub.kill();

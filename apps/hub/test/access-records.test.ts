@@ -64,9 +64,10 @@ for (const [mode, start] of MODES)
     const jobs = (): JobQueue => ('base' in h ? h.lib.jobs : h.jobs);
     /** Does Booth list it, or its owner in Decks? */
     const listed = async (id: string) => {
-      const has = async (c: Client) =>
-        (await c.json<LibrarySnapshot>('/library/snapshot')).presentations.some((p) => p.id === id);
-      return { booth: await has(pin), maria: await has(maria) };
+      const snap = (c: Client) => c.json<LibrarySnapshot>('/library/snapshot');
+      const has = (s: LibrarySnapshot) => s.presentations.some((p) => p.id === id);
+      const hers = await snap(maria);
+      return { booth: has(await snap(pin)), maria: has(hers) && hers.access?.presentations[id]?.can };
     };
 
     it('nobody makes a folder again that a deck still lies in, its former owner and Booth neither', async () => {
@@ -136,7 +137,7 @@ for (const [mode, start] of MODES)
         expect(await toSong(maria, d)).toMatchObject({ status: 400, code: 'booths_own' });
         await share(ruth, d.id, BOOTH, 'edit');
         expect(await toSong(maria, d)).toMatchObject({ status: 200 });
-        expect(await listed(d.id)).toEqual({ booth: true, maria: false });
+        expect(await listed(d.id)).toEqual({ booth: true, maria: 'view' });
       });
 
       it('a church song that everyone had as a deck stays in Booth', async () => {
@@ -173,7 +174,7 @@ for (const [mode, start] of MODES)
         const hers = await make(maria, { folderId: g.id });
         expect(await toSong(maria, hers)).toMatchObject({ status: 200 });
         await share(maria, g.id, BOOTH, null, 'folders');
-        expect(await listed(hers.id)).toEqual({ booth: true, maria: false });
+        expect(await listed(hers.id)).toEqual({ booth: true, maria: 'view' });
         // no more than Booth had before
         expect(
           await answer(pin, `/presentations/${hers.id}/shares`, 'PUT', { with: BOOTH, can: null }),
@@ -188,14 +189,14 @@ for (const [mode, start] of MODES)
           expect(
             await answer(c, `/presentations/${d.id}/shares`, 'PUT', { with: BOOTH, can: null }),
           ).toMatchObject(always);
-        expect(await listed(d.id)).toEqual({ booth: true, maria: false });
+        expect(await listed(d.id)).toEqual({ booth: true, maria: 'view' });
         const p = await maria.json<Presentation>(`/presentations/${d.id}`);
         expect((await answer(maria, `/presentations/${d.id}`, 'PUT', { ...p, kind: 'slides' })).status).toBe(
           200,
         );
-        expect(await listed(d.id)).toEqual({ booth: true, maria: true });
+        expect(await listed(d.id)).toEqual({ booth: true, maria: 'own' });
         await share(pin, d.id, BOOTH, null);
-        expect(await listed(d.id)).toEqual({ booth: false, maria: true });
+        expect(await listed(d.id)).toEqual({ booth: false, maria: 'own' });
       });
     });
 

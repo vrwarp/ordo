@@ -9,20 +9,19 @@ import {
   type ShareWith,
 } from '@ordo/protocol';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { confirmDialog } from '../components/Confirm.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
-import { accessTo, mayManage } from '../lib/access.ts';
+import { accessTo, mayManage, mayPass } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
 import { errorText, toast } from '../state/toasts.ts';
-import { pathOf, putShare, refused } from './actions.ts';
+import { outOfBoothAgreed, pathOf, putShare, refused } from './actions.ts';
 import { ask } from './dialogs.ts';
 import { savedDeck } from './download.ts';
 import { sharedUrl } from './route.ts';
 import {
   askWhom,
-  boothWarning,
+  boothToo,
   CAN,
   fromFolder,
   knownShares,
@@ -46,7 +45,7 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   const { what, id, name, onClose } = props;
   const accounts = useLibrary((s) => !!s.data.access);
   const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
-  const links = what === 'deck' && mayManage(access);
+  const links = what === 'deck' && (mayManage(access) || mayPass(access));
   if (!accounts)
     return (
       <Dialog title={`Share “${name}”`} onClose={onClose} width={520}>
@@ -119,12 +118,12 @@ function People({
   const put = async (w: ShareWith, can: ShareCan | null) => {
     if (w.kind === 'booth' && can === null) {
       // Asked for now: a playlist may have taken the deck in since this window opened.
-      const latest = await api<SharesRes>(`${at}/shares`).catch(() => res);
-      const warning = boothWarning(latest?.playlists, what);
-      if (warning && !(await confirmDialog('Remove from Booth?', warning, 'Remove from Booth', true))) return;
+      if (!(await outOfBoothAgreed(what, id))) return;
     }
     const r = await change(() => putShare(at, { with: w, can }));
-    if (r && !r.can) toast(`“${name}” is no longer in Booth.`, 'ok');
+    // Whoever ends their own share, or takes out of Booth what they only have there, has it no longer.
+    if (r && !r.can)
+      toast(w.kind === 'booth' ? `“${name}” is no longer in Booth.` : `You no longer have “${name}”.`, 'ok');
   };
 
   if (!res)
@@ -145,7 +144,9 @@ function People({
         onUnbooth={() => void put({ kind: 'booth' }, null)}
       />
     );
-  const { booth, everyone, others } = shareLines(res);
+  const lines = shareLines(res);
+  const { booth, everyone, others } = lines;
+  const both = boothToo(lines);
   if (giving)
     return (
       <Give
@@ -206,15 +207,27 @@ function People({
           />
         ))}
       </ul>
+      {both && (
+        <p className="small" data-booth-too>
+          {both}
+        </p>
+      )}
       <p className="muted small">
         {openTo(res, what)} Whoever administers the hub can still read it.
         {what === 'folder' && ' Decks inside keep their owners.'}
       </p>
-      <div>
-        <button type="button" className="ghost" disabled={busy} onClick={() => setGiving(true)}>
-          Give to someone else…
-        </button>
-      </div>
+      {res.owner && !res.give && (
+        <p className="muted small" data-owner-told>
+          {res.owner.name} is told what you change here, and can put it back.
+        </p>
+      )}
+      {res.give && (
+        <div>
+          <button type="button" className="ghost" disabled={busy} onClick={() => setGiving(true)}>
+            Give to someone else…
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -309,7 +322,7 @@ function ShareRow(props: {
 type Found = ShareTargetRes & { failed?: string };
 
 /** Finds people and teams by name. The names are asked for once, when the window opens. */
-function Finder(props: {
+export function Finder(props: {
   label: string;
   lines: readonly ShareLine[];
   owner?: string;
@@ -322,6 +335,25 @@ function Finder(props: {
   const [failed, setFailed] = useState<string>();
   const [typed, setTyped] = useState('');
   const [open, setOpen] = useState(false);
+  // Whether a button of the mouse, or a finger, is down. The list closes only once it is up: the window gets shorter then,
+  // and what is being pressed would move away from under it, and never be pressed.
+  const down = useRef(false);
+  useEffect(() => {
+    const on = () => void (down.current = true);
+    const off = () => void (down.current = false);
+    document.addEventListener('pointerdown', on, true);
+    document.addEventListener('pointerup', off, true);
+    document.addEventListener('pointercancel', off, true);
+    return () => {
+      document.removeEventListener('pointerdown', on, true);
+      document.removeEventListener('pointerup', off, true);
+      document.removeEventListener('pointercancel', off, true);
+    };
+  }, []);
+  const closeAfterPress = () => {
+    if (down.current) setTimeout(closeAfterPress, 50);
+    else if (!box.current?.contains(document.activeElement)) setOpen(false);
+  };
   const [at, setAt] = useState(0);
   const [can, setCan] = useState<ShareCan>('view');
   const box = useRef<HTMLDivElement>(null);
@@ -383,7 +415,7 @@ function Finder(props: {
       className="share-find"
       onKeyDown={onKey}
       onBlur={(e) => {
-        if (!box.current?.contains(e.relatedTarget)) setOpen(false);
+        if (!box.current?.contains(e.relatedTarget)) closeAfterPress();
       }}
     >
       <div className="row">
@@ -437,7 +469,7 @@ function Finder(props: {
           ))}
           {!shown.length && (
             <p className="muted" role="status">
-              {nobodyFound(typed, asked)}
+              {nobodyFound(typed, asked, all.admins)}
             </p>
           )}
           {found.length > shown.length && <p className="muted small">Type a name to see more.</p>}
@@ -465,8 +497,8 @@ function Give(props: {
       {to ? (
         <p style={{ margin: 0 }}>
           {to.id
-            ? `${to.name} will become the owner; only they can share, move, or delete it.`
-            : `The church will own it, and Booth will have access. Admins and Booth operators can share, move, or delete it.`}{' '}
+            ? `${to.name} will become the owner: only they can delete it or transfer ownership.`
+            : `The church will own it, and Booth will have access. Admins and Booth operators can delete it or transfer ownership.`}{' '}
           {mine && 'You can still edit it. '}
           {what === 'folder' && 'The decks inside keep their owners.'}
         </p>

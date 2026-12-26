@@ -28,7 +28,7 @@ const slidesOf = (p: Presentation | undefined): Slide[] => p?.sections.flatMap((
 /** `fn` applied, and the first slide it made opened; its id. */
 function openMade(fn: (p: Presentation) => Presentation): string | undefined {
   const before = new Set(slidesOf(useEditor.getState().draft).map((s) => s.id));
-  change(fn);
+  change(fn, { lockExempt: 'slide' });
   const made = slidesOf(useEditor.getState().draft).find((s) => !before.has(s.id));
   if (made) selectSlide(made.id);
   return made?.id;
@@ -132,6 +132,7 @@ export async function deleteSectionAction(sectionId: string): Promise<void> {
       .flatMap((s) => s.slides)
       .at(-1);
   const open = useEditor.getState().slideId;
-  change((q) => deleteSection(q, sectionId));
+  // Follow-up 0.17.0 item 2: a whole-slide operation passes the lock guard (`'slide'`); its locked objects go with it.
+  change((q) => deleteSection(q, sectionId), { lockExempt: 'slide' });
   if (next && (!open || sec.slides.some((s) => s.id === open))) selectSlide(next.id);
 }

@@ -16,7 +16,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 
 | Access         | Gives                                                                                                                                    |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Decks          | Decks: own files and what is shared with them. No songs, playlists or booth settings                                                     |
+| Decks          | Decks: own files, what is shared with them, and Booth's songs to copy. No playlists or booth settings                                    |
 | Booth: prepare | Songs, media, playlists, and the decks that Booth has. Cannot go live                                                                    |
 | Booth: run     | Also Go live, outputs and settings                                                                                                       |
 | Admin          | People, teams, invitations, booth computers and backups. Always has Decks. Sees no private deck, but can hand somebody's files to anyone |
@@ -24,7 +24,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 - "Keep me signed in" lasts 90 days. Without it, 12 hours, and nothing of the library stays on the computer afterward. Each
   person sees where they are signed in and can end it; an admin can end anyone's. Suspending somebody ends all of theirs at once.
 - A sign-in does not run out under a running service. An admin can end one at any time, and is asked first when a service runs that may be theirs.
-- A deck is private until its owner shares it: [prd/11](11-presenting-decks.md) "Whose deck it is".
+- A deck is private until its owner shares it, and then whoever can edit it can share it on: [prd/11](11-presenting-decks.md) "Whose deck it is".
 
 ### The booth computer
 

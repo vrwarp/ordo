@@ -15,6 +15,18 @@ The apps run on separate origins under your DDNS name, written `<venue>.synology
 | `stage.<venue>.synology.me`        | Stage display              |
 | `decks.<venue>.synology.me`        | Decks, for speakers        |
 
+**None of these names is required.** The bare `<venue>.synology.me` serves everything by path: Booth at `/`, Decks at `/decks/`,
+and the output and stage windows that Booth opens at `/output/` and `/stage/`. With only the bare name, one certificate without
+a wildcard, one reverse proxy rule (section 4), and one return address at Google (section 6) are enough. What the names add:
+
+- `op.` with `out1.`–`out6.` (one for each output you use) and `stage.`, if you have a stage display: Chrome runs each window
+  in a process of its own, so a busy or crashed Booth page does not disturb the screens. Recommended where services are run. Set
+  these up together: Booth opened at `op.` opens its windows at `out<k>.` and `stage.`.
+- `decks.`: a sign-in of its own. On the bare name, Booth and Decks share one per browser: signing in to or out of one does the
+  same to the other. On the booth computer, do not sign in to Decks there during a service. With `op.`, set up `decks.` too, as
+  Booth at `op.` links to it.
+- `hub.`: only another name for `op.`; leave it out.
+
 1. DSM → Control Panel → External Access → DDNS: confirm the name and that `op.<venue>.synology.me` resolves
    from outside the LAN.
 2. DSM → Control Panel → Security → Certificate: add a Let's Encrypt certificate for `<venue>.synology.me`
@@ -46,8 +58,9 @@ not part of a backup: it holds the state of a service in progress, which a resto
 Container Manager → Project → Create, with `deploy/compose.yaml` from this repo.
 
 The `image` tag must be one that is published on [Docker Hub](https://hub.docker.com/r/vrwarp/ordo-hub/tags),
-or the pull fails with `manifest unknown`. Each merge to `main` publishes `sha-<commit>`, which never changes
-(use one of these for a venue), and moves `edge` to the same build. `vX.Y.Z` and `latest` exist only once a
+or the pull fails with `manifest unknown`. The project uses `edge`, the newest build of `main`: each time the project is built
+again it fetches what is newest then, so do that on a weekday and not before a service. Each merge also publishes
+`sha-<commit>`, which never changes: name one of these to stay on a build or to go back to it. `vX.Y.Z` and `latest` exist only once a
 version tag has been pushed to the repository.
 
 Set:
@@ -71,8 +84,8 @@ Never set `ORDO_DEV_PIN` in production.
 
 ## 4. DSM reverse proxy rules
 
-Control Panel → Login Portal → Advanced → Reverse Proxy. Create one rule per hostname: `op`, `hub`, `decks`,
-`stage`, and `out1`–`out6`.
+Control Panel → Login Portal → Advanced → Reverse Proxy. Create one rule per hostname you use
+(section 1): the bare `<venue>.synology.me`, and `op`, `decks`, `stage`, and `out1`–`out6`.
 
 | Field                                  | Value                                                               |
 | -------------------------------------- | ------------------------------------------------------------------- |
@@ -113,7 +126,7 @@ Google account, decks can be private, and the operate PIN can be limited to the 
 
 ### First
 
-1. Accounts need ordo **0.21.0 or later**. If the hub is older, change the image tag in the project first (section 9): an older one ignores
+1. Accounts need ordo **0.21.0 or later**. If the hub is older, upgrade it first (section 9): an older one ignores
    what follows and says nothing. `https://op.<venue>.synology.me/api/v1/auth/me` answers with the `version` that runs.
 2. Make a backup (section 8), and copy `ordo-*.db` and its `media-manifest-*.json` from `backups/` to **another folder**: the hub deletes
    backups after 30 days. A version of ordo from before accounts does not know what a private deck is and would show it to everyone, so
@@ -126,12 +139,16 @@ Google account, decks can be private, and the operate PIN can be limited to the 
 2. Google Auth Platform → Branding and Audience: the name people will see, an email address for support, **External**, then **Publish
    app**. While it says Testing, only the people listed there can sign in. ordo asks only who somebody is (`openid`, `email`,
    `profile`), never for email or Drive.
-3. Clients → Create client → **Web application**. Under Authorized redirect URIs add exactly these two:
+3. Clients → Create client → **Web application**. Under Authorized redirect URIs, add those for the names
+   you use: the first two for `op.` and `decks.`, and the third for the bare name. Adding all three does no harm.
 
    ```
    https://op.<venue>.synology.me/api/v1/auth/google/callback
    https://decks.<venue>.synology.me/api/v1/auth/google/callback
+   https://<venue>.synology.me/api/v1/auth/google/callback
    ```
+
+   A sign-in ends at the name it started from. If Google says `redirect_uri_mismatch`, that name's address is missing here.
 
 4. Google shows the client secret once. Put the ID, the secret, and the admins' email addresses into the project's environment (section 3) and deploy it again.
 
@@ -167,7 +184,7 @@ the NAS (SSH):
 docker exec ordo-hub node /app/apps/hub/dist/main.js signin name@example.org
 ```
 
-It prints a link that works once, for ten minutes, for the person it names. It works for people the hub knows and for the addresses in
+It prints a link that works once, for ten minutes, for the person it names, also as it is written on the bare name. It works for people the hub knows and for the addresses in
 `ORDO_ADMIN_EMAILS`.
 
 ## 7. Booth computer hosts entries
@@ -214,8 +231,9 @@ Chrome policies, the PWA install, and the rest of the booth computer setup are i
 
 ## 9. Upgrades
 
-Change the image tag in the project and redeploy. To roll back, use the previous tag. Never upgrade on a
-Saturday evening or a Sunday. **Never start a version from before accounts on a library that has private decks**:
+Build the project again: it fetches the newest `edge`. Note first which build runs: `https://op.<venue>.synology.me/api/v1/auth/me`
+answers with its `version`, and the newest `sha-<commit>` on Docker Hub is what you are about to get. To roll back, name the earlier
+`sha-<commit>` as the image tag and build again. Never upgrade on a Saturday evening or a Sunday. **Never start a version from before accounts on a library that has private decks**:
 it does not check permissions and shows them to anyone with the edit PIN. Restore the backup from before
 accounts instead. Later versions refuse a library that is too new for them.
 

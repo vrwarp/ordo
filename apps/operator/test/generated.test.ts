@@ -115,6 +115,9 @@ describe('the scene list', () => {
     ];
     expect(ownMixes(items, '').map((m) => m.id)).toEqual(['a', 'b']);
     expect(ownMixes(items, 'NIGHT vigil').map((m) => m.id)).toEqual(['b']);
+    // Used again in the new light, a mix is listed once.
+    const twice = [media('old', { generated: { ...own, v: 1 } }), media('new', { generated: own })];
+    expect(ownMixes(twice, '').map((m) => m.id)).toEqual(['new']);
     store(items);
     const html = renderToStaticMarkup(createElement(GeneratedScenes, { q: '', onPick: () => {} }));
     expect(html.match(/<button/g)).toHaveLength(77);

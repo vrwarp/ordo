@@ -13,7 +13,8 @@
 ## Hostnames to verify first (M1 task 1)
 
 The design depends on `op`, `hub`, `out1`..`out6` and `stage` under `<venue>.synology.me`
-resolving to the NAS and on a wildcard certificate covering them.
+resolving to the NAS and on a wildcard certificate covering them. A hub also works on the bare domain alone, with the apps
+under paths and without a process for each window: `deploy/README.md`, section 1.
 
 1. In DSM, Control Panel, External Access, DDNS: confirm the synology.me hostname and that
    subdomain resolution works by resolving `op.<venue>.synology.me` from outside the LAN.
@@ -29,7 +30,8 @@ resolving to the NAS and on a wildcard certificate covering them.
 ```yaml
 services:
   ordo-hub:
-    image: vrwarp/ordo-hub:sha-78cd411 # a published tag; see deploy/README, section 3
+    image: vrwarp/ordo-hub:edge # the newest build of main; see deploy/README, section 3
+    pull_policy: always
     container_name: ordo-hub
     restart: unless-stopped
     environment:

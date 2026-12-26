@@ -235,6 +235,19 @@ describe('drawnPart (design/29 §1.2)', () => {
     }
     expect(part.picture).toBeUndefined();
   });
+
+  it("leaves out an object's user lock (0.17.0 `lock`): the part and the key are the same locked or not", () => {
+    const s = detailed();
+    const base = keyOf(s);
+    for (const lock of ['all', 'position', 'none']) {
+      const locked = detailed();
+      locked.objects = locked.objects.map((o) => ({ ...o, lock }) as SlideObject);
+      for (const o of drawnPart(locked, liveSet(locked)).objects) expect(o).not.toHaveProperty('lock');
+      expect(drawnPart(locked, liveSet(locked))).toEqual(drawnPart(s, liveSet(s)));
+      expect(keyOf(locked)).toBe(base);
+      expect(standbyOf(locked)).toBe(standbyOf(s));
+    }
+  });
 });
 
 describe('pictureUnits (design/29 §1.1)', () => {

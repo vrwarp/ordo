@@ -35,11 +35,19 @@ export type MePerson = {
   booth: BoothLevel;
   admin: boolean;
   /** The teams this person is in. */
-  teams: { id: string; name: string }[];
+  teams: MeTeam[];
   /** This session's end (ISO). */
   until: string;
   /** "Keep me signed in": the library may stay on this computer. Without it the copy goes when the session does. */
   keep: boolean;
+};
+
+/** A team of the person signed in. `news`: somebody put them into it or made them a manager, and they have not said OK. */
+export type MeTeam = {
+  id: string;
+  name: string;
+  manager?: true;
+  news?: { what: 'added' | 'manager'; by?: string };
 };
 
 /** The booth computer this browser is (`AuthMeRes.boothComputer`). */
@@ -157,7 +165,8 @@ const SignIn = z.object({ app: OrdoApp, keep: z.boolean().default(false), cap: S
 /**
  * POST /auth/google/start: the same as opening it, for whoever holds an invitation link, whose secret must be in no
  * address. `again`: with the invitation that waits for "Join as …?", to choose another Google account. Answers where to
- * go (`GoogleStartRes`); 409 `other_host` with `host` when the page is not at the app's own host name.
+ * go (`GoogleStartRes`); 409 `other_host` with `host` when the page is neither at the app's own host name
+ * nor at the bare domain.
  */
 export const GoogleStartReq = SignIn.extend({
   secret: SecretReq.shape.secret.optional(),
@@ -216,20 +225,34 @@ export type SessionRow = {
   here?: true;
 };
 
-/** GET /teams. Everyone in Decks may read names; `members` only admins and the team's own people. */
-export type TeamRow = { id: string; name: string; members?: { id: string; name: string }[] };
+export type TeamMember = { id: string; name: string; manager?: true };
+/**
+ * GET /teams. Everyone in Decks may read the names, how many are in one and who manages it; `members` only admins and the
+ * team's own people. `managers`: the names of those who can act now; empty: an admin looks after it.
+ */
+export type TeamRow = {
+  id: string;
+  name: string;
+  count: number;
+  managers: string[];
+  members?: TeamMember[];
+};
+/** POST /teams, by anyone with Decks: whoever makes a team is in it, as its first manager. */
 export const TeamReq = z.object({ name: Name, members: z.array(Id).max(1000).optional() }).strict();
 export type TeamReq = z.infer<typeof TeamReq>;
 /**
  * PUT /teams/:id: who joins and who leaves, never the whole list: the window that sends it was filled a while ago, and
  * whoever came into the team meanwhile stays in it. Someone who is in it already, or not in it, is no error; named in both,
- * they are in it.
+ * they are in it. A manager may do all of it but take the role, or the team, from another manager: only an admin does that.
  */
 export const TeamPatch = z
   .object({
     name: Name.optional(),
     add: z.array(Id).max(1000).optional(),
     remove: z.array(Id).max(1000).optional(),
+    /** Who becomes a manager (and comes into the team with it), and who is one no longer. */
+    promote: z.array(Id).max(1000).optional(),
+    demote: z.array(Id).max(1000).optional(),
   })
   .strict();
 export type TeamPatch = z.infer<typeof TeamPatch>;
@@ -271,7 +294,7 @@ export type BoothPinRules = z.infer<typeof BoothPinRules>;
 export type BoothPinRes = BoothPinRules & {
   seen: { address: string; churchNetwork: boolean };
   booths: number;
-  /** The address Google must have for each app, to copy into its console; absent without Google. */
+  /** The addresses Google must have, each app's and the bare domain's, to copy into its console; absent without Google. */
   google?: { returnAddresses: string[] };
 };
 
@@ -301,6 +324,8 @@ export type SharesRes = {
   can?: ItemLevel;
   /** What the caller may change here: everything, or only take it out of Booth; absent: nothing. */
   may?: 'share' | 'unbooth';
+  /** They may give it to another owner. */
+  give?: true;
   /** Told only to whoever may change them (`may: 'share'`). */
   shares: ShareRow[];
   /**
@@ -313,7 +338,12 @@ export type SharesRes = {
 export const OwnerReq = z.object({ to: Id.nullable() }).strict();
 export type OwnerReq = z.infer<typeof OwnerReq>;
 /** GET /share-targets: who the Share window may offer: people and teams, by name. */
-export type ShareTargets = { people: { id: string; name: string; email: string }[]; teams: TeamRow[] };
+export type ShareTargets = {
+  people: { id: string; name: string; email: string }[];
+  teams: TeamRow[];
+  /** Who can invite somebody who is not here, by name. */
+  admins: string[];
+};
 /**
  * POST /share-targets: who signs in with exactly this address, also when it is not the one others see. Nobody is told
  * someone's other addresses; whoever knows one finds them by it.
@@ -326,19 +356,54 @@ export type ShareTargetRes = { person?: ShareTargets['people'][number] };
  * GET /presentations/:id/move?to=<folder id or empty>: who gains and who loses access if the deck moves there (also
  * /folders/:id/move). Names of people and teams, "Booth", "Everyone in Decks", ready to show; whoever may not see the
  * share list gets people and teams as numbers ("2 people"). "Ben (can still view)" is among those who lose, "Ben (can now
- * edit)" among those who gain.
+ * edit)" among those who gain. `playlists`: how many use it, when Booth is among those who lose it.
  */
-export type MoveEffect = { gains: string[]; loses: string[] };
+export type MoveEffect = { gains: string[]; loses: string[]; playlists?: number };
 
-/** GET /decks/mine: a person's own decks that Booth cannot use yet ("Your decks" in the playlist's picker). */
-export type OwnDeckRow = { id: string; title: string; updatedAt: string };
+/**
+ * GET /decks/news: what others changed about who has the caller's decks and folders, the newest first, until they say OK
+ * (POST /decks/news with the item and `about`). `undo`: the caller can put it back now, by an ordinary share (`share.was`)
+ * or move (`move.from`).
+ */
+export type FileNews = {
+  kind: 'presentation' | 'folder';
+  id: string;
+  name: string;
+  about: string;
+  /** Who did it; absent: somebody with a PIN. */
+  by?: string;
+  at: string;
+  undo?: true;
+  share?: { with: ShareWith; name?: string; was?: ShareCan; now?: ShareCan };
+  /** Absent `from` or `to`: in no folder. Without a name: a folder the caller may not see. */
+  move?: { from?: { id?: string; name?: string }; to?: { id?: string; name?: string } };
+  /** A link for people without an account, its id in `about` after `link:`. Without `now`: it was ended. */
+  link?: { now?: 'view' | 'comment' };
+};
+export const FileNewsSeen = z
+  .object({
+    kind: z.enum(['presentation', 'folder']),
+    id: Id,
+    about: z.string().min(1).max(220),
+    at: z.iso.datetime(),
+  })
+  .strict();
+export type FileNewsSeen = z.infer<typeof FileNewsSeen>;
+
+/**
+ * GET /decks/mine: the decks of a person that Booth cannot use yet ("Your decks" in the playlist's picker): their own, and
+ * with `owner` those that somebody else shares with them: `may`: they can edit it, and so share it with Booth
+ * themselves; else the owner is to be asked.
+ */
+export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?: string; may?: true };
 
 /**
  * GET /playlists/:id/check: why decks a saved playlist names are not in Booth, by item, never by title. `yours`: the
- * caller's own deck, which they can share with Booth. `owner`: the name of whoever else's it is, to be asked.
+ * caller's own deck, which they can share with Booth. `owner`: the name of whoever else's it is, to be asked; `may`: the
+ * caller can share that one too.
  */
 export type PlaylistCheckRes = {
-  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string }[];
+  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true }[];
 };
 
 /** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */
@@ -361,6 +426,8 @@ export type ItemAccess = {
   owner?: { id: string; name: string };
   /** The caller's own. */
   mine?: true;
+  /** Said to someone who may edit it and whose it is not: they may share it, and move it between folders they may change. */
+  share?: true;
   booth?: ShareCan;
   everyone?: ShareCan;
   /** The caller's own teams it is shared with. */

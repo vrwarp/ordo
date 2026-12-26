@@ -2,11 +2,12 @@ import { api } from '@ordo/client';
 import type { MoveEffect, ShareReq } from '@ordo/protocol';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
+import { mayEdit } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
-import { makeFolder, patchDeck, patchFolder, pathOf, refused } from './actions.ts';
+import { makeFolder, moveTo, pathOf, refused } from './actions.ts';
 import { folderAccess, folderChoices, isInside, marksOf, type Place } from './deckList.ts';
 import { openPlace, useHomeLists } from './homeStore.ts';
-import type { Shared } from './shareRules.ts';
+import { playlistsUse, type Shared } from './shareRules.ts';
 
 /** Whom a folder made in a place is meant for: a team's list and Everyone's make one that they have too. */
 const shareOf = (place: Place | undefined): ShareReq['with'] | undefined =>
@@ -121,15 +122,15 @@ export function MoveDialog(props: { what: Shared; id: string; name: string; onCl
       rows: what === 'folder' ? s.rows.filter((r) => !isInside(lists, r.folder.id, id)) : s.rows,
     }))
     .filter((s) => s.rows.length);
+  // Said, or somebody looks for the folder in vain.
+  const closed = [...lists.folders.values()]
+    .filter((f) => !mayEdit(folderAccess(lists, f.id)) && f.id !== from)
+    .map((f) => f.name)
+    .sort((a, b) => a.localeCompare(b));
   const move = async () => {
     if (to === undefined || busy) return;
     setBusy(true);
-    const lib = useLibrary.getState().data;
-    const deck = what === 'deck' ? lib.presentations.find((p) => p.id === id) : undefined;
-    const folder = what === 'folder' ? lib.folders.find((f) => f.id === id) : undefined;
-    const ok = deck
-      ? await patchDeck(deck, { folderId: to ?? undefined })
-      : folder && (await patchFolder(folder, { parentId: to ?? undefined }));
+    const ok = await moveTo(what, id, to ?? undefined);
     setBusy(false);
     if (ok) onClose();
   };
@@ -177,6 +178,15 @@ export function MoveDialog(props: { what: Shared; id: string; name: string; onCl
         {!choices.length && (
           <span className="muted">There’s no other folder you can move it into. Create one first.</span>
         )}
+        {closed.length > 0 && (
+          <span className="muted small" data-move-closed>
+            {closed.length === 1
+              ? 'Not offered, as you can only view it'
+              : 'Not offered, as you can only view them'}
+            {': '}
+            {closed.map((n) => `“${n}”`).join(', ')}
+          </span>
+        )}
         {from !== undefined && !known && (
           <span className="muted">It’s in a folder that isn’t shared with you.</span>
         )}
@@ -201,6 +211,7 @@ export function MoveDialog(props: { what: Shared; id: string; name: string; onCl
                   <b>Who loses access:</b> {effect.loses.join(', ')}
                 </div>
               )}
+              {!!effect.playlists && <div>{playlistsUse(effect.playlists, what)}</div>}
             </>
           ) : (
             <span>Nobody gains or loses access.</span>

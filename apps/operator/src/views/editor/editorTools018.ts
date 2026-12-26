@@ -17,6 +17,11 @@
  * | `GROUP_CMD_ON`           | groupCmd          | Group (bar, right-click, More, Ctrl/Cmd+G), Ctrl/Cmd+Shift+G ungroups, reworded labels | no Group; 0.15.0 labels               |
  * | `GROUP_INSIDE_ON`        | groupInside       | click again selects a member, double-click text types, Esc goes up, dashed group outline | 0.15.0 selection                      |
  * | `GROUP_SCALE_ON`         | groupScale        | corner resize of a group scales text, strokes and shadows; no side handles | boxes only scale                      |
+ * | `BG_FIXED_ON`            | bgFixed           | a locked imported background is not a hit target on the canvas (follow-up 0.17.0 item 1) | a click on the backdrop selects it, as in 0.16.1 |
+ * | `OBJECT_LOCK_ON`         | objectLock        | Lock and Lock position only: panel, right-click, Alt+Shift+L, badge, guard (follow-up 0.17.0 item 2) | no `lock` is read or written          |
+ *
+ * `BG_FIXED_ON` and `OBJECT_LOCK_ON` (follow-up 0.17.0, docs/design/followup-0.17.0.md) sit here because they change
+ * selection; their pure helpers are `ops/userLock.ts`. With both off the editor is 0.16.1 exactly.
  *
  * The drawn part of the progress look (a chart shape's own shadow) is `PROGRESS_LOOK_ON` in `@ordo/domain`
  * (`progressLook.ts`), since it changes pixels on every host.
@@ -32,6 +37,8 @@ export const SELECT_ALL_ON = true;
 export const GROUP_CMD_ON = true;
 export const GROUP_INSIDE_ON = true;
 export const GROUP_SCALE_ON = true;
+export const BG_FIXED_ON = true;
+export const OBJECT_LOCK_ON = true;
 
 /** The 0.18 switches as fields of `EditorTools`. */
 export interface EditorTools018 {
@@ -46,6 +53,8 @@ export interface EditorTools018 {
   readonly groupCmd: boolean;
   readonly groupInside: boolean;
   readonly groupScale: boolean;
+  readonly bgFixed: boolean;
+  readonly objectLock: boolean;
 }
 
 /** The 0.18 switches a component runs with: the build's, unless a caller (a test) injects some. */
@@ -62,6 +71,8 @@ export function tools018Of(injected?: Partial<EditorTools018>): EditorTools018 {
     groupCmd: injected?.groupCmd ?? GROUP_CMD_ON,
     groupInside: injected?.groupInside ?? GROUP_INSIDE_ON,
     groupScale: injected?.groupScale ?? GROUP_SCALE_ON,
+    bgFixed: injected?.bgFixed ?? BG_FIXED_ON,
+    objectLock: injected?.objectLock ?? OBJECT_LOCK_ON,
   };
 }
 
@@ -78,4 +89,6 @@ export const TOOLS_018_OFF: EditorTools018 = {
   groupCmd: false,
   groupInside: false,
   groupScale: false,
+  bgFixed: false,
+  objectLock: false,
 };

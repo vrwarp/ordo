@@ -46,10 +46,11 @@ const go = (cueIndex: number) =>
 
 const song = (id: string) => json<{ backgroundMediaId?: string }>(api.get(`presentations/${id}`));
 
+/** The window without its "Enter full screen" prompt, which comes and goes by itself (see pptxlive.ts). */
 async function shot(p: Page): Promise<Pixels> {
   await p.bringToFront();
   await p.waitForTimeout(150);
-  return decodePng(await p.screenshot());
+  return decodePng(await p.screenshot({ style: '.fs-prompt { display: none !important; }' }));
 }
 
 /** The share of pixels whose colour differs by more than `by` in a channel; the test pixel's corner left out. */
@@ -144,7 +145,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
     isBackground: true,
     width: 1920,
     height: 1080,
-    generated: { v: 1, preset: 'Over the Waters' },
+    generated: { v: 2, preset: 'Over the Waters' },
   });
 
   // Live on an Audience screen: it moves, and the words over it do not.
@@ -211,7 +212,8 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   const list = () => json<Kept[]>(api.get('media'));
   const saved = async () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+    // In between it says "Saving…": the hub may still have the song as it was.
+    await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
     const id = (await song(songId)).backgroundMediaId;
     return (await list()).find((m) => m.id === id)!;
   };

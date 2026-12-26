@@ -4,6 +4,8 @@ import { MORE_SHADES, WING } from './library/shades.ts';
 export type ShadeOption = {
   /** How much of the shadow a strong light takes away, 0 to 1 (absent: `SHADE_FADE`). */
   fade?: number;
+  /** Cloud, smoke, rain or thin cloth: in look 2 as well some light always comes through. */
+  air?: true;
   /** It uses library/shared.ts. */
   lib?: true;
   helpers?: string;
@@ -17,6 +19,7 @@ export const SHADES: Record<string, ShadeOption> = {
   ...MORE_SHADES,
   // Drifting cloud
   cloud: {
+    air: true,
     glsl: `
   vec3 w = vn(p*1.2+7., P5, 7);
   float n = vn(p*1.7+w.xy*1.5+30., P6, 7).x*.65+vn(p*3.9+w.yz*1.8, P5, 9).y*.35;
@@ -25,6 +28,7 @@ export const SHADES: Record<string, ShadeOption> = {
   },
   // Storm front
   storm: {
+    air: true,
     glsl: `
   vec2 q = p*vec2(.8, 2.2);
   vec3 w = vn(q*1.4, P5, 7);
@@ -34,6 +38,7 @@ export const SHADES: Record<string, ShadeOption> = {
   },
   // Broken cloud
   puffs: {
+    air: true,
     glsl: `
   vec3 w = vn(p*2.6, P5, 7)-.5;
   float n = vn(p*3.2+w.xy*1.4+11., P6, 7).x*.6+vn(p*7.+w.yz, P5, 9).x*.4;
@@ -42,6 +47,7 @@ export const SHADES: Record<string, ShadeOption> = {
   },
   // Bands of mist
   mist: {
+    air: true,
     glsl: `
   float y = p.y+.10*(vn(p*vec2(.9, 2.), P5, 5).x-.5);
   float n = vn(vec2(p.x*.7, y*6.5), P6, 7).x;
@@ -50,6 +56,7 @@ export const SHADES: Record<string, ShadeOption> = {
   },
   // Rising smoke
   smoke: {
+    air: true,
     glsl: `
   vec3 w = vn(p*vec2(2.2, 1.1)+3., P5, 9)-.5;
   vec2 q = p+w.xy*.45;
@@ -59,6 +66,7 @@ export const SHADES: Record<string, ShadeOption> = {
   },
   // Falling rain
   rain: {
+    air: true,
     glsl: `
   vec2 q = rot(.14)*p;
   float t = 1.;

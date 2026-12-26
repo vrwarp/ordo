@@ -133,6 +133,27 @@ describe('an object paste from the system clipboard', () => {
     expect(got.objects[1]!.origin).toBeUndefined();
   });
 
+  it('keeps a well-formed `lock` through the schema and drops a malformed one, keeping the object (0.17.0)', () => {
+    const shapes = (['all', 'position', 'none', 'yes', 3, null, true] as unknown[]).map((lock, i) => ({
+      ...newShape('rect'),
+      id: `l${i}`,
+      lock,
+    }));
+    for (const sanitize of [undefined, sanitizeObject]) {
+      const got = parseObjectsFromHtml(payload(shapes), sanitize)!;
+      expect(got.objects.map((o) => o.id)).toEqual(['l0', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6']);
+      expect(got.objects.map((o) => o.lock)).toEqual([
+        'all',
+        'position',
+        'none',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    }
+  });
+
   it('reads its own format and the unversioned first one, and leaves a newer one alone', () => {
     const { html } = serializeObjectsToHtml([text('a')], 's1');
     expect(html).toContain(`&quot;v&quot;:${CLIPBOARD_FORMAT}`);

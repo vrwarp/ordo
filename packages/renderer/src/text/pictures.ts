@@ -456,7 +456,7 @@ type WarpPicture = { image: CanvasImageSource; bytes: number; close?(): void };
 
 /** What a plan's object draws, keyed (`WARP_PAINTER.picture`): memoised by the plan (one per layout and object). */
 const drawnKeys = new WeakMap<PaintPlan, string>();
-const NOT_DRAWN = new Set(['id', 'origin', 'locked']);
+const NOT_DRAWN = new Set(['id', 'origin', 'locked', 'lock']);
 
 function drawnKey(o: TextObject, plan: PaintPlan, env: FontEnv): string {
   const hit = drawnKeys.get(plan);

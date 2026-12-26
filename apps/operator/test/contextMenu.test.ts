@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type ContextMenuEntry,
   closeContextMenu,
+  fmtAltShiftShortcut,
   installTouchLongPress,
   isContextMenuOpen,
   isEditableTarget,
@@ -540,6 +541,114 @@ describe('Editor context menu builders', () => {
       '---',
       'Delete section…',
     ]);
+  });
+});
+
+describe('Lock in the canvas menus (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', () => {
+  const LOCK_ON = { tools018: { objectLock: true } };
+  /** The canvas args with `lock` set on the given objects of the test slide. */
+  function lockedArgs(
+    objectIds: string[],
+    locks: Record<string, 'all' | 'position' | 'none'> = {},
+    extra: Partial<CanvasContextMenuArgs> = LOCK_ON,
+  ): CanvasContextMenuArgs {
+    const base = makeCanvasArgs();
+    const slide = {
+      ...base.slide,
+      objects: base.slide.objects.map((o) => (locks[o.id] ? { ...o, lock: locks[o.id] } : o)),
+    };
+    return { ...base, slide, objectIds, primaryId: objectIds[0], ...extra };
+  }
+  const find = (entries: readonly ContextMenuEntry[], label: string) =>
+    entries.find((e) => e.kind !== 'separator' && e.kind !== 'label' && e.label === label);
+  const enabled = (entries: readonly ContextMenuEntry[], label: string) => {
+    const e = find(entries, label);
+    return !!e && e.kind !== 'separator' && e.kind !== 'label' && !e.disabled;
+  };
+  const hint = fmtAltShiftShortcut('L');
+
+  it('every per-type menu and the multi-select block has a Lock submenu: Lock (with its hint), Lock position only', () => {
+    for (const ids of [['txt-1'], ['shp-1'], ['img-1'], ['vid-1'], ['tbl-1'], ['txt-1', 'shp-1']]) {
+      const m = buildCanvasContextMenu(lockedArgs(ids));
+      const lock = find(m, 'Lock');
+      expect(lock?.kind, ids.join()).toBe('submenu');
+      if (lock?.kind !== 'submenu') continue;
+      expect(labels(lock.items), ids.join()).toEqual(['Lock', 'Lock position only']);
+      expect((lock.items[0] as { shortcut?: string }).shortcut).toBe(hint);
+      // Before the inspector entry.
+      const at = labels(m).indexOf('Lock >');
+      expect(labels(m)[at + 1], ids.join()).toMatch(/^Open /);
+      expect(enabled(m, 'Delete') || enabled(m, 'Delete table') || enabled(m, 'Delete 2 objects')).toBe(true);
+    }
+  });
+
+  it('a Lock: "Unlock" with the hint; Delete, Cut, Arrange, Align and the edit items disabled; Copy and Duplicate kept', () => {
+    for (const id of ['txt-1', 'shp-1', 'img-1', 'tbl-1']) {
+      const m = buildCanvasContextMenu(lockedArgs([id], { [id]: 'all' }));
+      expect(find(m, 'Lock'), id).toBeUndefined();
+      const un = find(m, 'Unlock');
+      expect(un && un.kind !== 'separator' && un.kind !== 'label' && !un.disabled, id).toBe(true);
+      expect((un as { shortcut?: string }).shortcut).toBe(hint);
+      for (const label of ['Delete', 'Delete table', 'Cut', 'Cut table', 'Arrange', 'Align to slide'])
+        if (find(m, label)) expect(enabled(m, label), `${id} ${label}`).toBe(false);
+      for (const label of ['Edit text', 'Crop', 'Replace picture…', 'Screen placement', 'Contrast'])
+        if (find(m, label)) expect(enabled(m, label), `${id} ${label}`).toBe(false);
+      expect(enabled(m, 'Copy') || enabled(m, 'Copy table'), id).toBe(true);
+      expect(enabled(m, 'Duplicate') || enabled(m, 'Duplicate table'), id).toBe(true);
+    }
+    expect(find(buildCanvasContextMenu(lockedArgs(['txt-1'], { 'txt-1': 'all' })), 'Edit text')).toBeTruthy();
+  });
+
+  it('Lock position only: Delete, Cut, Align, Screen placement and Flip disabled; Arrange and the content kept', () => {
+    const t = buildCanvasContextMenu(lockedArgs(['txt-1'], { 'txt-1': 'position' }));
+    for (const label of ['Delete', 'Cut', 'Align to slide', 'Screen placement'])
+      expect(enabled(t, label), label).toBe(false);
+    for (const label of ['Arrange', 'Edit text', 'Contrast', 'Copy', 'Duplicate', 'Unlock'])
+      expect(enabled(t, label), label).toBe(true);
+    const i = buildCanvasContextMenu(lockedArgs(['img-1'], { 'img-1': 'position' }));
+    expect(enabled(i, 'Flip')).toBe(false);
+    expect(enabled(i, 'Crop')).toBe(true);
+    expect(enabled(i, 'Replace picture…')).toBe(true);
+  });
+
+  it('a mixed selection keeps its actions (they act on the unlocked members) and offers Lock; all locked, Unlock', () => {
+    const mixed = buildCanvasContextMenu(lockedArgs(['txt-1', 'shp-1'], { 'txt-1': 'all' }));
+    expect(enabled(mixed, 'Delete 2 objects')).toBe(true);
+    expect(find(mixed, 'Lock')?.kind).toBe('submenu');
+    const all = buildCanvasContextMenu(
+      lockedArgs(['txt-1', 'shp-1'], { 'txt-1': 'all', 'shp-1': 'position' }),
+    );
+    expect(enabled(all, 'Unlock')).toBe(true);
+    expect(enabled(all, 'Delete 2 objects')).toBe(false);
+  });
+
+  it('read-only: the Lock entries are there, disabled', () => {
+    const m = buildCanvasContextMenu(lockedArgs(['shp-1'], {}, { ...LOCK_ON, readOnly: true }));
+    const lock = find(m, 'Lock');
+    expect(lock?.kind === 'submenu' && lock.disabled).toBe(true);
+  });
+
+  it('the empty-canvas menu has "Unlock background" when the slide has a locked imported background', () => {
+    const bgRect = { ...newShape('rect'), id: 'bg-1', origin: { src: 'pptx' as const, role: 'bg' as const } };
+    const base = makeCanvasArgs();
+    const withBg = { ...base, slide: { ...base.slide, objects: [bgRect, ...base.slide.objects] } };
+    expect(labels(buildCanvasContextMenu({ ...withBg, ...LOCK_ON }))).toContain('Unlock background');
+    // An unlocked one ('none'), no imported background, or the switch off: none.
+    const open = { ...withBg, slide: { ...withBg.slide, objects: [{ ...bgRect, lock: 'none' as const }] } };
+    expect(labels(buildCanvasContextMenu({ ...open, ...LOCK_ON }))).not.toContain('Unlock background');
+    expect(labels(buildCanvasContextMenu({ ...base, ...LOCK_ON }))).not.toContain('Unlock background');
+    expect(labels(buildCanvasContextMenu(withBg))).not.toContain('Unlock background');
+  });
+
+  it('off: no Lock, Unlock or Unlock background item, and the menus as before', () => {
+    for (const ids of [['txt-1'], ['img-1'], ['tbl-1'], ['txt-1', 'shp-1']]) {
+      const on = { tools018: { objectLock: false } };
+      const locked = buildCanvasContextMenu(lockedArgs(ids, { [ids[0]!]: 'all' }, on));
+      expect(labels(locked)).toEqual(labels(buildCanvasContextMenu(lockedArgs(ids, {}, {}))));
+      expect(labels(locked)).not.toContain('Unlock');
+      expect(labels(locked)).not.toContain('Lock >');
+      expect(enabled(locked, 'Copy') || enabled(locked, 'Copy table')).toBe(true);
+    }
   });
 });
 

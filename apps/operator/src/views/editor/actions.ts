@@ -129,7 +129,21 @@ import {
   withSlide,
 } from './ops/index.ts';
 import { groupObjects, selectAllIds } from './ops/group.ts';
-import { TABLE_TAB_ROW_ON } from './editorTools018.ts';
+import { type EditorTools018, TABLE_TAB_ROW_ON, tools018Of } from './editorTools018.ts';
+import {
+  deletableIds,
+  LOCK_REFUSAL,
+  type LockAction,
+  fillableFrame,
+  lockedBackgroundIds,
+  lockedStayed,
+  lockToggleOf,
+  placeableIds,
+  reorderableIds,
+  userLockOf,
+  withLock,
+} from './ops/userLock.ts';
+import { useToasts } from '../../state/toasts.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
 import { addObject, getSlide, markOverride, updateObject, updateSlide, type ZOrder } from './ops.ts';
 import { layoutsOf, openLayout } from './ops/layouts.ts';
@@ -1151,26 +1165,71 @@ export function handleTextPaste(
 
 // ---- B: group ops (on the store's selection, `objectIds`) -------------------------------------------
 
+/** The switch the selection actions read (follow-up 0.17.0 item 2, `OBJECT_LOCK_ON`), an injected default. */
+type LockTools = Pick<EditorTools018, 'objectLock'>;
+
 function onSelection(
   fn: (p: Presentation, slideId: string, ids: string[]) => Presentation,
   key?: string,
+  tools: LockTools = tools018Of(),
 ): void {
   const s = useEditor.getState();
   const slideId = openSlide();
   if (!slideId || !s.objectIds.length) return;
   const ids = [...s.objectIds];
-  change((p) => fn(p, slideId, ids), key);
+  change((p) => fn(p, slideId, ids), { key, tools });
 }
 
-/** Move the selection (a drag, or nudges, which coalesce). */
-export function moveSelection(dx: number, dy: number): void {
+/** The toast last said by `sayLocked`, and what it was said for (so a run of nudges says it once). */
+let lockedSaid: { id: number; what: string } | undefined;
+
+/**
+ * Follow-up 0.17.0 item 2, mixed selections: when `kept` (what of the selection `ids` the action may change) leaves
+ * some out, one toast: "N locked objects stayed", or the guard's words when nothing is left. `what` names the action
+ * and its selection: the same toast while it is still shown is not said again (a run of nudges). Nothing with
+ * OBJECT_LOCK_ON off (`kept` is `ids` then).
+ */
+function sayLocked(ids: readonly string[], kept: readonly string[], what: string): void {
+  const n = ids.length - kept.length;
+  if (n <= 0) return;
+  const text = kept.length ? lockedStayed(n) : LOCK_REFUSAL;
+  const key = `${what}\u0000${ids.join(',')}\u0000${text}`;
+  if (lockedSaid?.what === key && useToasts.getState().list.some((t) => t.id === lockedSaid?.id)) return;
+  lockedSaid = { id: toast(text, 'warn'), what: key };
+}
+
+/** `sayLocked` for the store's selection on the open slide, by `pick` (`placeableIds`, `deletableIds`, ...). */
+function sayLockedOf(
+  pick: (objects: readonly SlideObject[], ids: readonly string[], tools: LockTools) => string[],
+  what: string,
+  tools: LockTools,
+): void {
+  if (!tools.objectLock) return;
+  const slide = currentSlide();
   const ids = useEditor.getState().objectIds;
-  onSelection((p, slideId, sel) => moveObjects(p, slideId, sel, dx, dy), `nudge:${ids.join(',')}`);
+  if (!slide || !ids.length) return;
+  const on = ids.filter((id) => slide.objects.some((o) => o.id === id));
+  sayLocked(on, pick(slide.objects, on, tools), what);
+}
+
+/**
+ * Move the selection (a drag, or nudges, which coalesce). Follow-up 0.17.0 item 2: the user-locked members (and a
+ * group with one) stay, with one toast (`sayLocked`).
+ */
+export function moveSelection(dx: number, dy: number, tools: LockTools = tools018Of()): void {
+  const ids = useEditor.getState().objectIds;
+  sayLockedOf(placeableIds, 'move', tools);
+  onSelection(
+    (p, slideId, sel) => moveObjects(p, slideId, sel, dx, dy, tools),
+    `nudge:${ids.join(',')}`,
+    tools,
+  );
 }
 
 /** A drag of the selection on the canvas: one undo step per drag (nudges coalesce, drags do not). */
-export function dragSelection(dx: number, dy: number): void {
-  onSelection((p, slideId, ids) => moveObjects(p, slideId, ids, dx, dy));
+export function dragSelection(dx: number, dy: number, tools: LockTools = tools018Of()): void {
+  sayLockedOf(placeableIds, 'move', tools);
+  onSelection((p, slideId, ids) => moveObjects(p, slideId, ids, dx, dy, tools), undefined, tools);
 }
 
 /** The Transformer over the selection: its box went from `from` to `to`. */
@@ -1178,8 +1237,10 @@ export function transformSelection(
   from: Box,
   to: Box,
   opts: { scaleContent?: boolean; contentScale?: number } = {},
+  tools: LockTools = tools018Of(),
 ): void {
-  onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to, opts));
+  sayLockedOf(placeableIds, 'resize', tools);
+  onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to, opts, tools), undefined, tools);
 }
 
 /**
@@ -1193,9 +1254,10 @@ export function setSelectionBox(to: Box, opts: { scaleContent?: boolean; content
   if (from) transformSelection(from, to, opts);
 }
 
-/** Delete the selection. */
-export function deleteSelection(): void {
-  onSelection((p, slideId, ids) => deleteObjects(p, slideId, ids));
+/** Delete the selection (follow-up 0.17.0 item 2: not its user-locked members, which stay selected). */
+export function deleteSelection(tools: LockTools = tools018Of()): void {
+  sayLockedOf(deletableIds, 'delete', tools);
+  onSelection((p, slideId, ids) => deleteObjects(p, slideId, ids, tools), undefined, tools);
   const s = useEditor.getState();
   if (s.draft) selectObjects(s.objectIds);
 }
@@ -1217,9 +1279,10 @@ export function duplicateSelection(): void {
     toast(`A slide can hold at most ${MAX_OBJECTS} objects, so nothing was duplicated.`, 'warn');
 }
 
-/** Z-order the selection as one block. */
-export function reorderSelection(z: ZOrder): void {
-  onSelection((p, slideId, ids) => reorderObjects(p, slideId, ids, z));
+/** Z-order the selection as one block (follow-up 0.17.0 item 2: a Lock keeps its place, Q4). */
+export function reorderSelection(z: ZOrder, tools: LockTools = tools018Of()): void {
+  sayLockedOf(reorderableIds, 'arrange', tools);
+  onSelection((p, slideId, ids) => reorderObjects(p, slideId, ids, z, tools), undefined, tools);
 }
 
 /**
@@ -1227,10 +1290,10 @@ export function reorderSelection(z: ZOrder): void {
  * pick (`selectAllIds`: not the backdrop, not a locked object alone), the topmost the primary. Nothing selectable:
  * the selection is left as it is.
  */
-export function selectAllOnSlide(): void {
+export function selectAllOnSlide(tools: LockTools = tools018Of()): void {
   const slide = currentSlide();
   if (!slide) return;
-  const sel = selectAllIds(slideContent(slide).objects);
+  const sel = selectAllIds(slideContent(slide).objects, tools);
   if (sel) selectObjects(sel.ids, sel.primary);
 }
 
@@ -1238,10 +1301,10 @@ export function selectAllOnSlide(): void {
  * 'Group' (0.18 ES2, `GROUP_CMD_ON`): the selection becomes one group (`groupObjects`), one undo step, and stays
  * selected with its primary. Nothing happens for fewer than two units or a selection that is one group already.
  */
-export function groupSelection(): void {
+export function groupSelection(tools: LockTools = tools018Of()): void {
   const before = useEditor.getState();
   const primary = before.objectId;
-  onSelection((p, slideId, ids) => groupObjects(p, slideId, ids));
+  onSelection((p, slideId, ids) => groupObjects(p, slideId, ids, tools), undefined, tools);
   const st = useEditor.getState();
   if (st.draft === before.draft) return;
   const slide = currentSlide();
@@ -1258,21 +1321,90 @@ export function groupSelection(): void {
  * member) is no group, as `groupMembers` and the group note treat it: nothing to ungroup or take out.
  */
 export function groupCommandFor(
-  objects: readonly Pick<SlideObject, 'id' | 'origin'>[],
+  objects: readonly Pick<SlideObject, 'id' | 'lock' | 'origin'>[],
   selected: readonly string[],
+  tools: LockTools = tools018Of(),
 ): 'group' | 'ungroup' | 'takeOut' | undefined {
   const sel = objects.filter((o) => selected.includes(o.id));
   if (!sel.length) return undefined;
-  const units = new Set(
-    sel.map((o) => (o.origin?.group === undefined ? `o:${o.id}` : `g:${o.origin.group}`)),
-  );
-  if (units.size >= 2) return 'group';
+  const unitsOf = (os: readonly Pick<SlideObject, 'id' | 'origin'>[]) =>
+    new Set(os.map((o) => (o.origin?.group === undefined ? `o:${o.id}` : `g:${o.origin.group}`))).size;
+  // Follow-up 0.17.0 item 2: Group leaves user-locked objects out (`groupObjects`); fewer than two units left, none.
+  const free = tools.objectLock ? sel.filter((o) => !userLockOf(o, tools)) : sel;
+  if (unitsOf(free) >= 2) return 'group';
+  if (unitsOf(sel) >= 2) return undefined;
   const g = sel[0]!.origin?.group;
   if (g === undefined) return undefined;
   const whole = objects.filter((o) => o.origin?.group === g).length;
   if (whole < 2) return undefined;
   if (sel.length === whole) return 'ungroup';
   return sel.length === 1 ? 'takeOut' : 'ungroup';
+}
+
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): Lock, Lock position only or Unlock on `ids` of the open slide (default:
+ * the selection), `'toggle'` as Alt+Shift+L and the panel's Lock button do (`lockToggleOf`: Unlock when every one is
+ * locked, else Lock the unlocked ones). One `change()` with no coalescing key, so one undo step; it changes only
+ * `lock`, which the guard passes. The selection is kept (a locked imported background, which is fixed, leaves it).
+ * Nothing under the live lock, or with the switch off.
+ */
+export function lockSelection(
+  action: LockAction | 'toggle',
+  ids?: readonly string[],
+  tools: LockTools = tools018Of(),
+): void {
+  if (!tools.objectLock) return;
+  const slideId = openSlide();
+  const slide = currentSlide();
+  const st = useEditor.getState();
+  const want = ids ?? st.objectIds;
+  if (!slideId || !slide || !want.length) return;
+  const act = action === 'toggle' ? lockToggleOf(slide.objects, want, tools) : action;
+  if (!act) return;
+  const before = st.draft;
+  lockedWrite(() =>
+    change(
+      (p) => updateSlide(p, slideId, (s) => ({ ...s, objects: [...withLock(s.objects, want, act, tools)] })),
+      { tools },
+    ),
+  );
+  const after = useEditor.getState();
+  if (after.draft !== before) selectObjects(after.objectIds, after.objectId, { ...tools018Of(), ...tools });
+}
+
+/** The padlock badge (item 2): unlock `id` (one undo step) and select it. */
+export function unlockObject(id: string, tools: LockTools = tools018Of()): void {
+  const before = useEditor.getState().draft;
+  lockSelection('unlock', [id], tools);
+  if (useEditor.getState().draft !== before) selectObjects([id], id, { ...tools018Of(), ...tools });
+}
+
+/**
+ * "Unlock background" (item 1, with OBJECT_LOCK_ON): every locked imported background of the slide is stored
+ * `lock: 'none'` in one undo step, and the bottom one is selected. Nothing when the slide has none.
+ */
+export function unlockBackground(slideId?: string, tools: LockTools = tools018Of()): void {
+  if (!tools.objectLock) return;
+  const s = useEditor.getState();
+  const id = slideId ?? openSlide();
+  const slide = s.draft && id ? getSlide(s.draft, id) : undefined;
+  if (!id || !slide) return;
+  const bgs = lockedBackgroundIds(slide.objects, tools);
+  if (!bgs.length) return;
+  const before = s.draft;
+  lockedWrite(() =>
+    change(
+      (p) => updateSlide(p, id, (x) => ({ ...x, objects: [...withLock(x.objects, bgs, 'unlock', tools)] })),
+      { tools },
+    ),
+  );
+  if (useEditor.getState().draft !== before && id === useEditor.getState().slideId)
+    selectObjects([bgs[0]!], bgs[0], { ...tools018Of(), ...tools });
+}
+
+/** Whether the open slide has a locked imported background ("Unlock background" applies). */
+export function hasLockedBackground(slide: Slide | undefined, tools: LockTools = tools018Of()): boolean {
+  return !!slide && lockedBackgroundIds(slide.objects, tools).length > 0;
 }
 
 /** 'Ungroup' the selection. */
@@ -1286,10 +1418,18 @@ export function ungroupSelection(): void {
  * cards, and the floating bar's Align menu for a selection of several objects. A themed song's lyric box
  * marks its `box` override.
  */
-export function placeSelection(target: (from: Box, area: SlideRect) => Box): void {
+export function placeSelection(
+  target: (from: Box, area: SlideRect) => Box,
+  tools: LockTools = tools018Of(),
+): void {
   const { draft } = useEditor.getState();
   const slideId = openSlide();
-  const objects = currentObjects();
+  const all = currentObjects();
+  // Follow-up 0.17.0 item 2: the user-locked members (and a group with one) stay; the rest is placed as the block.
+  const allIds = all.map((o) => o.id);
+  const keep = placeableIds(currentSlide()?.objects ?? [], allIds, tools);
+  sayLocked(allIds, keep, 'place');
+  const objects = keep.length === all.length ? all : all.filter((o) => keep.includes(o.id));
   if (!draft || !slideId || !objects.length) return;
   const slide = getSlide(draft, slideId);
   const lyricId =
@@ -1297,7 +1437,7 @@ export function placeSelection(target: (from: Box, area: SlideRect) => Box): voi
       ? (slide?.lyricObjectId ?? slide?.objects.find((x) => x.type === 'text')?.id)
       : undefined;
   const area = placementArea(draft);
-  change((p) => placeObjects(p, slideId, objects, (from) => target(from, area), lyricId));
+  change((p) => placeObjects(p, slideId, objects, (from) => target(from, area), lyricId), { tools });
 }
 
 /** The selection aligned to an edge or the centre of the slide (the deck's area). */
@@ -1308,8 +1448,8 @@ export function alignSelection(to: AlignTo): void {
 export type ClipboardReadable = Pick<DataTransfer, 'getData'>;
 
 /** Copy the selected slide objects to the clipboard (in-memory + system `text/html`). */
-export function copySelection(clipboardData?: DataTransfer | null): boolean {
-  const objs = currentObjects();
+export function copySelection(clipboardData?: DataTransfer | null, only?: readonly string[]): boolean {
+  const objs = only ? currentObjects().filter((o) => only.includes(o.id)) : currentObjects();
   const slideId = openSlide();
   if (!objs.length || !slideId) return false;
   const { html, text } = serializeObjectsToHtml(objs, slideId);
@@ -1348,11 +1488,36 @@ export function writeLastObjectClip(clipboardData?: DataTransfer | null): boolea
   }
 }
 
-/** Cut the selected slide objects (copy + delete in one action). */
-export function cutSelection(clipboardData?: DataTransfer | null): boolean {
-  if (!copySelection(clipboardData)) return false;
+/** The selection a Cut left behind (its user-locked members) and the toast that said so: see `cutSelection`. */
+let cutLeft: { ids: string; toast: number | undefined } | undefined;
+
+/**
+ * Cut the selected slide objects (copy + delete in one action). Follow-up 0.17.0 item 2: a Cut takes what Delete
+ * takes (`deletableIds`): the user-locked members of a mixed selection are neither copied nor deleted and stay
+ * selected, with Delete's one toast, so a Paste never doubles a locked object. A selection of locked objects only
+ * cuts nothing (false, the clipboard as it was) with the guard's words; said once when it is what the Cut just left,
+ * since the browser's `cut` event follows Ctrl/Cmd+X's keydown. With OBJECT_LOCK_ON off: every member (0.16.1).
+ */
+export function cutSelection(clipboardData?: DataTransfer | null, tools: LockTools = tools018Of()): boolean {
+  let only: string[] | undefined;
+  if (tools.objectLock) {
+    const objects = currentSlide()?.objects ?? [];
+    const ids = currentObjects().map((o) => o.id);
+    const keep = deletableIds(objects, ids, tools);
+    if (keep.length < ids.length) only = keep;
+    if (ids.length && !keep.length) {
+      const said = cutLeft;
+      cutLeft = undefined;
+      const shown = useToasts.getState().list.some((t) => t.id === said?.toast);
+      if (said?.ids !== ids.join(',') || !shown) sayLocked(ids, keep, 'cut');
+      return false;
+    }
+  }
+  if (!copySelection(clipboardData, only)) return false;
   if (lastObjectClip) lastObjectClip.pasteCount = -1;
-  deleteSelection();
+  deleteSelection(tools);
+  const left = useEditor.getState().objectIds;
+  cutLeft = only && left.length ? { ids: left.join(','), toast: lockedSaid?.id } : undefined;
   return true;
 }
 
@@ -1617,7 +1782,11 @@ export function writeLastSlideClip(clipboardData?: DataTransfer | null): boolean
 }
 
 /** Cut the active slide (or `slideId`): copies it and removes it unless it is the only slide in the deck. */
-export function cutSlideSelection(clipboardData?: DataTransfer | null, slideId?: string): boolean {
+export function cutSlideSelection(
+  clipboardData?: DataTransfer | null,
+  slideId?: string,
+  tools: LockTools = tools018Of(),
+): boolean {
   const st = useEditor.getState();
   const id = slideId ?? openSlide();
   if (!st.draft || !id) return false;
@@ -1627,7 +1796,7 @@ export function cutSlideSelection(clipboardData?: DataTransfer | null, slideId?:
     return false;
   }
   if (!copySlideSelection(clipboardData, id)) return false;
-  deleteSlides(ids);
+  deleteSlides(ids, tools);
   return true;
 }
 
@@ -1795,14 +1964,18 @@ export function fillPictureFrame(
   slideId: string,
   media: PictureSize,
   fits: (o: ShapeObject) => boolean = () => true,
+  tools: LockTools = tools018Of(),
 ): boolean {
   const s = useEditor.getState();
   const slide = s.draft && getSlide(s.draft, slideId);
   if (!slide || s.liveLocked || openLayout(s.draft, slideId)) return false;
-  const free = slide.objects.filter(isPictureFrame).filter((o) => !o.locked && fits(o));
+  // A place a user lock holds (follow-up 0.17.0) takes no picture: it is added on its own.
+  const free = slide.objects.filter((o) => fillableFrame(o, tools) && fits(o));
   const frame = free.find((o) => s.objectIds.includes(o.id)) ?? free.at(-1);
   if (!frame) return false;
-  change((p) => updateObject(p, slideId, frame.id, (o) => (isPictureFrame(o) ? fillFrame(o, media) : o)));
+  // A Lock position only stays on the picture that fills the place.
+  const fill = (o: ShapeObject) => ({ ...fillFrame(o, media), ...(o.lock ? { lock: o.lock } : {}) });
+  change((p) => updateObject(p, slideId, frame.id, (o) => (isPictureFrame(o) ? fill(o) : o)));
   if (s.slideId === slideId) selectObject(frame.id);
   return true;
 }
@@ -1827,13 +2000,21 @@ export function setSlideShows(slideId: string, what: 'picture' | 'objects'): voi
 // ---- E: slide and presentation ops -------------------------------------------------------------------
 
 /** Find and replace across the presentation; how many matches were replaced. */
-export function findAndReplace(find: string, repl: string, opts: FindOptions = {}): number {
+export function findAndReplace(
+  find: string,
+  repl: string,
+  opts: FindOptions = {},
+  tools: LockTools = tools018Of(),
+): number {
   let replaced = 0;
-  change((p) => {
-    const r = findReplace(p, find, repl, opts);
-    replaced = r.replaced;
-    return r.p;
-  });
+  change(
+    (p) => {
+      const r = findReplace(p, find, repl, opts, tools);
+      replaced = r.replaced;
+      return r.p;
+    },
+    { tools },
+  );
   return replaced;
 }
 
@@ -1842,18 +2023,27 @@ export function setSlideHidden(slideId: string, hidden: boolean): void {
 }
 
 /** 'Replace background…' on a slide, on it alone or on every slide using the same picture. */
-export function replaceBackgroundWith(slideId: string, media: BackgroundMedia, scope: BackgroundScope): void {
-  change((p) => replaceBackground(p, slideId, media, scope));
+export function replaceBackgroundWith(
+  slideId: string,
+  media: BackgroundMedia,
+  scope: BackgroundScope,
+  tools: LockTools = tools018Of(),
+): void {
+  change((p) => replaceBackground(p, slideId, media, scope), { lockExempt: 'background', tools });
 }
 
 /** The slide's own background removed ('None', or 'Use the default' when the presentation has one). */
-export function removeSlideBackground(slideId: string): void {
-  change((p) => clearSlideBackground(p, slideId));
+export function removeSlideBackground(slideId: string, tools: LockTools = tools018Of()): void {
+  change((p) => clearSlideBackground(p, slideId), { lockExempt: 'background', tools });
 }
 
 /** The Presentation panel's 'Replace on all slides…': picture `old` (or no picture) replaced everywhere. */
-export function replaceDeckBackground(old: string | undefined, media: BackgroundMedia): void {
-  change((p) => replaceBackgroundOf(p, old, media));
+export function replaceDeckBackground(
+  old: string | undefined,
+  media: BackgroundMedia,
+  tools: LockTools = tools018Of(),
+): void {
+  change((p) => replaceBackgroundOf(p, old, media), { lockExempt: 'background', tools });
 }
 
 /** 'Apply to similar boxes'; how many boxes changed. */
@@ -1885,11 +2075,11 @@ export function addSlideLike(slideId: string): void {
 }
 
 /** 'Use as background' for a full-slide picture of the open slide; the picture, now gone, is deselected. */
-export function pictureToBackground(objectId: string): void {
+export function pictureToBackground(objectId: string, tools: LockTools = tools018Of()): void {
   const slideId = openSlide();
   if (!slideId) return;
   const before = useEditor.getState().draft;
-  change((p) => useAsBackground(p, slideId, objectId));
+  change((p) => useAsBackground(p, slideId, objectId), { lockExempt: 'background', tools });
   const s = useEditor.getState();
   if (s.draft !== before) selectObjects(s.objectIds.filter((id) => id !== objectId));
 }
@@ -1898,9 +2088,17 @@ export function pictureToBackground(objectId: string): void {
  * ed1 EO-5: the selection's units moved by `moves` (alignToSelection, distribute: placement.ts), one change (one
  * undo step). A themed lyric box that moves marks its `box` override, as the box fields do.
  */
-export function moveSelectionUnits(moves: ReadonlyMap<string, { dx: number; dy: number }>): void {
+export function moveSelectionUnits(
+  all: ReadonlyMap<string, { dx: number; dy: number }>,
+  tools: LockTools = tools018Of(),
+): void {
   const { draft } = useEditor.getState();
   const slideId = openSlide();
+  // Follow-up 0.17.0 item 2: the user-locked members (and a group with one) do not move.
+  const ids = [...all.keys()];
+  const keep = placeableIds(currentSlide()?.objects ?? [], ids, tools);
+  sayLocked(ids, keep, 'align');
+  const moves = keep.length === ids.length ? all : new Map(keep.map((id) => [id, all.get(id)!]));
   if (!draft || !slideId || !moves.size) return;
   const slide = getSlide(draft, slideId);
   const lyricId =
@@ -1908,18 +2106,21 @@ export function moveSelectionUnits(moves: ReadonlyMap<string, { dx: number; dy: 
       ? (slide?.lyricObjectId ?? slide?.objects.find((x) => x.type === 'text')?.id)
       : undefined;
   lockedWrite(() =>
-    change((p) => {
-      let q = updateSlide(p, slideId, (s) => ({
-        ...s,
-        objects: s.objects.map((o) => {
-          const m = moves.get(o.id);
-          return m ? movedBy(o, m.dx, m.dy) : o;
-        }),
-      }));
-      if (p.themeId && lyricId && moves.has(lyricId))
-        q = updateSlide(q, slideId, (s) => markOverride(s, 'box'));
-      return q;
-    }),
+    change(
+      (p) => {
+        let q = updateSlide(p, slideId, (s) => ({
+          ...s,
+          objects: s.objects.map((o) => {
+            const m = moves.get(o.id);
+            return m ? movedBy(o, m.dx, m.dy) : o;
+          }),
+        }));
+        if (p.themeId && lyricId && moves.has(lyricId))
+          q = updateSlide(q, slideId, (s) => markOverride(s, 'box'));
+        return q;
+      },
+      { tools },
+    ),
   );
 }
 
@@ -1927,20 +2128,27 @@ export function moveSelectionUnits(moves: ReadonlyMap<string, { dx: number; dy: 
  * ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). A locked object
  * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7).
  */
-export function setSelectionOpacity(ids: readonly string[], opacity: number, key?: string): void {
+export function setSelectionOpacity(
+  ids: readonly string[],
+  opacity: number,
+  key?: string,
+  tools: LockTools = tools018Of(),
+): void {
   const slideId = openSlide();
   if (!slideId) return;
   const v = Math.max(0, Math.min(1, opacity));
+  // Follow-up 0.17.0 item 2: a Lock keeps its own too (Lock position only is content, so it changes).
+  const free = (o: SlideObject) => o.locked !== true && userLockOf(o, tools) !== 'all';
   lockedWrite(() =>
     change(
       (p) =>
         updateSlide(p, slideId, (s) => ({
           ...s,
           objects: s.objects.map((o) =>
-            ids.includes(o.id) && o.locked !== true ? ({ ...o, opacity: v } as SlideObject) : o,
+            ids.includes(o.id) && free(o) ? ({ ...o, opacity: v } as SlideObject) : o,
           ),
         })),
-      key,
+      { key, tools },
     ),
   );
 }

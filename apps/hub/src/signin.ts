@@ -12,15 +12,15 @@ import Database from 'better-sqlite3';
 import { logAccess } from './accesslog.ts';
 import type { HubConfig } from './config.ts';
 import { type DB, refuseNewerDb } from './db.ts';
-import { appOrigin } from './google.ts';
+import { appPage } from './google.ts';
 import { BY_SETTING, People } from './people.ts';
 
 export const SIGNIN_USAGE = `  node main.js signin <address>
                                make a one-time link that signs this person in (the hub can be running)
                                add --app=decks or --app=booth for one app, --json for programs`;
 
-/** The migration that made the people's tables. */
-const PEOPLE_VERSION = 20;
+/** The newest migration of the people's tables. */
+const PEOPLE_VERSION = 21;
 
 export function signinCommand(
   cfg: Pick<HubConfig, 'accounts' | 'dataDir' | 'domain' | 'port'>,
@@ -48,7 +48,7 @@ export function signinCommand(
     db.pragma('busy_timeout = 5000');
     refuseNewerDb(db);
     if ((db.pragma('user_version', { simple: true }) as number) < PEOPLE_VERSION)
-      return no('This library is from before accounts. Start the hub once first.');
+      return no('This library is from an older version. Start the hub once first.');
     const people = new People(db, cfg.accounts);
     const { person, access, changed } = people.forLink(address, now);
     if (changed) logAccess(db, { what: 'person', about: `${person.name}: ${BY_SETTING}` });
@@ -60,7 +60,10 @@ export function signinCommand(
     const json = flags.includes('--json');
     const links = apps.slice(0, json ? 1 : 2).map((app) => {
       const { secret, expiresAt } = people.makeLink(person.id, now);
-      return { app, url: `${appOrigin(cfg, app)}/#/signin/${secret}`, secret, expiresAt };
+      const hash = `#/signin/${secret}`;
+      // A shell does not know whether the role hosts are set up: the same link, on the bare domain.
+      const bare = `${appPage(cfg, app, `${cfg.domain}:${cfg.port}`)}${hash}`;
+      return { app, url: `${appPage(cfg, app)}${hash}`, bare, secret, expiresAt };
     });
     logAccess(db, { what: 'signin_link_made', about: `for ${person.name}, on the hub's computer` });
     if (json) {
@@ -76,6 +79,9 @@ export function signinCommand(
         `Sign-in for ${person.name}. Open the link on the device to sign in.`,
         '',
         ...links.map((l) => `${l.app === 'booth' ? 'Booth' : 'Decks'}: ${l.url}`),
+        '',
+        'Without the host names op. and decks., the same links are:',
+        ...links.map((l) => `${l.app === 'booth' ? 'Booth' : 'Decks'}: ${l.bare}`),
         '',
         `${links.length > 1 ? 'Each link works' : 'It works'} once, for ten minutes. Whoever opens it is signed in as ${person.name}.`,
       ].join('\n'),

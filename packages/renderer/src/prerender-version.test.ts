@@ -626,11 +626,25 @@ const RECORDED = {
   // Decks' everyday editing (design/31 W13; same pixels, PRERENDER_VERSION unchanged): a picture's new optional `adjust`
   // (brightness and contrast) is drawn only where it is set, which no stored slide has; links and descriptions are
   // never drawn. Every slide stored before draws the same pixels.
+  // Follow-up 0.17.0 object lock (same pixels, PRERENDER_VERSION unchanged: `lock` is never drawn): units.ts `NOT_DRAWN`,
+  // sprite.ts `KNOWN` (each type) and text/pictures.ts `NOT_DRAWN` list the optional user lock `lock` beside `locked`, so a
+  // locked object keys, reaches and pictures as it does unlocked (units.key, sprite and pictures tests). Recorded on
+  // claude/followup-0-17-0.
+  // Merge of main's Decks 0.17.0 (#78, #83, #84) into claude/followup-0-17-0 (same pixels, PRERENDER_VERSION 2 as main
+  // has it): both entries above together; sprite.ts `KNOWN` (each type) and domain prerender.ts `UNDRAWN` list `lock`
+  // beside Decks' `alt` and `link`, and nothing else of either side's drawing changes. Recorded on
+  // claude/followup-0-17-0.
   // Generated backgrounds (design/32, ADR 0023; same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds
   // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
+  // Merge of main's generated backgrounds 0.18.0 (#79, #81, #82) into claude/followup-0-17-0 (same pixels,
+  // PRERENDER_VERSION as main has it): both sides' entries together, nothing else of either side's drawing changes.
+  // Recorded on claude/followup-0-17-0.
   // Bible verses in boxes (design/33; same pixels, PRERENDER_VERSION unchanged): text2d.ts's lower third takes a verse's
   // words from its box (`scriptureOf`) where the slide says so. A picture holds a slide's objects, never a lower third.
-  digest: '83e7fb5c077f7c6160b96c54045a8c1d12ef1adf76a26cfd8288fbc818c5924a',
+  // Merge of main's songs in a deck, Bible verses in boxes and accounts (#91-#98) into claude/followup-0-17-0 (same
+  // pixels, PRERENDER_VERSION as main has it): both sides' entries together, nothing else of either side's drawing changes.
+  // Recorded on claude/followup-0-17-0.
+  digest: '4aca6928d8ae5ed8755518ced75b15839312ab00c06637cd41f06a42815c86cc',
 };
 
 /** The source without comments and layout. */

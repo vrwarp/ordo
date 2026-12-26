@@ -107,22 +107,28 @@ export function ShapeIcon({ id }: { id: ShapeTileId }) {
 
 /**
  * A tile press on a touch screen: a press shorter than LONG_PRESS_MS is a tap (it picks the tile); a longer
- * one only names it in the caption (§3.2). A mouse click never calls `down`, so it is always a tap.
+ * one only names it in the caption (§3.2). A mouse click never calls `down`, so it is always a tap. The times are the
+ * events' own (`timeStamp`), not when a busy page came to handle them: a quick tap handled late is still a tap.
  */
-export function longPress(ms: number = LONG_PRESS_MS, clock: () => number = () => Date.now()) {
+export function longPress(ms: number = LONG_PRESS_MS) {
   let start: number | undefined;
+  let end: number | undefined;
   return {
-    down() {
-      start = clock();
+    down(at: number) {
+      start = at;
+      end = undefined;
+    },
+    up(at: number) {
+      end = at;
     },
     cancel() {
       start = undefined;
     },
-    /** At the click: whether it was a tap (pick) rather than a long press (name only). */
-    tap(): boolean {
+    /** At the click (made at `at`): whether it was a tap (pick) rather than a long press (name only). */
+    tap(at: number): boolean {
       const s = start;
       start = undefined;
-      return s === undefined || clock() - s < ms;
+      return s === undefined || (end ?? at) - s < ms;
     },
   };
 }
@@ -336,15 +342,16 @@ export function ShapeGallery({ mode, onPick, onPreview, current, lines, disabled
                     onPointerDown={(e) => {
                       if (e.pointerType === 'mouse') return;
                       setCaption(name);
-                      press.current.down();
+                      press.current.down(e.timeStamp);
                     }}
+                    onPointerUp={(e) => press.current.up(e.timeStamp)}
                     onPointerCancel={() => press.current.cancel()}
                     onContextMenu={(e) => {
                       // A long press on a touch screen opens the context menu: it names, never inserts.
                       if (coarse) e.preventDefault();
                     }}
-                    onClick={() => {
-                      if (press.current.tap()) pick(id);
+                    onClick={(e) => {
+                      if (press.current.tap(e.timeStamp)) pick(id);
                     }}
                   >
                     <ShapeIcon id={id} />

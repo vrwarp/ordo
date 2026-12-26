@@ -2,11 +2,15 @@ import type { SlideObject } from '@ordo/domain';
 import { useState } from 'react';
 import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
 import { fmtShortcut } from '../../components/ContextMenu.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import {
   alignSelection,
+  copySelection,
+  duplicateSelection,
   groupCommandFor,
   groupSelection,
+  lockSelection,
   pictureToBackground,
   replacePictureWith,
   ungroupSelection,
@@ -31,6 +35,7 @@ import {
   objectBarFor,
 } from './objectBars.ts';
 import { coversSlide } from './ops/slides.ts';
+import { type UserLock, userLockOf } from './ops/userLock.ts';
 import type { AlignTo } from './placement.ts';
 import { ShapeBarChangeShape } from './editorParts.tsx';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
@@ -93,6 +98,15 @@ export function FloatingContextBar({
   const selectedObjs = slide?.objects.filter((x) => objectIds.includes(x.id)) ?? [];
   const grouped = hasGroup(selectedObjs);
   const multi = objectIds.length > 1;
+  // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): the selection's lock when every selected object has one (Lock when
+  // all are Locks); a mixed selection's actions act on its unlocked members. Off: undefined.
+  const locks = (selectedObjs.length ? selectedObjs : [o]).map((x) => userLockOf(x, tools));
+  const held: UserLock | undefined = locks.every((l) => l === 'all')
+    ? 'all'
+    : locks.every((l) => l)
+      ? 'position'
+      : undefined;
+  if (held === 'all') return <LockedBar o={o} count={objectIds.length} readOnly={readOnly} />;
 
   const isSong = draft.kind === 'song';
   // A table, a chart or a picture is never the lyric box, whatever `lyricObjectId` names.
@@ -157,7 +171,20 @@ export function FloatingContextBar({
         </BarGroup>
       )}
       <BarGroup>
-        <ObjectActions readOnly={readOnly} inBar />
+        {held && (
+          <button
+            type="button"
+            className="small ghost"
+            disabled={readOnly}
+            data-action="unlock"
+            title="Unlock"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => lockSelection('unlock')}
+          >
+            Unlock
+          </button>
+        )}
+        <ObjectActions readOnly={readOnly} inBar held={held} />
       </BarGroup>
       <BarGroup>
         <button
@@ -177,6 +204,7 @@ export function FloatingContextBar({
   const base: ObjectBarContext = {
     o,
     off,
+    held,
     readOnly,
     setObj,
     tailActions,
@@ -198,8 +226,53 @@ export function FloatingContextBar({
   return <Bar {...ctx} />;
 }
 
+/**
+ * Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): a Lock (or a selection of Locks) shows only Unlock, Copy and Duplicate.
+ */
+function LockedBar({ o, count, readOnly }: { o: SlideObject; count: number; readOnly: boolean }) {
+  return (
+    <div className="ed-floating-inner" data-locked-bar>
+      <BarGroup>
+        <span className="ed-fbar-name">{count > 1 ? `${count} locked` : `${objectName(o)} (locked)`}</span>
+        <button
+          type="button"
+          className="small ghost"
+          disabled={readOnly}
+          data-action="unlock"
+          title="Unlock"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => lockSelection('unlock')}
+        >
+          Unlock
+        </button>
+        <button
+          type="button"
+          className="small ghost"
+          aria-label="Copy object"
+          title={`Copy (${fmtShortcut('C')})`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void copySelection()}
+        >
+          Copy
+        </button>
+        <button
+          type="button"
+          className="small ghost ed-fbar-icon"
+          disabled={readOnly}
+          aria-label="Duplicate object"
+          title={`Duplicate (${fmtShortcut('D')})`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => duplicateSelection()}
+        >
+          <Icon name="copy" size={14} />
+        </button>
+      </BarGroup>
+    </div>
+  );
+}
+
 /** A selection of several objects: aligned to the slide as one block (placement.ts), as the drawer's align bar does. */
-function MultiBar({ readOnly, count, tailActions }: ObjectBarContext) {
+function MultiBar({ readOnly, count, tailActions, held }: ObjectBarContext) {
   return (
     <div className="ed-floating-inner">
       <BarGroup>
@@ -207,7 +280,7 @@ function MultiBar({ readOnly, count, tailActions }: ObjectBarContext) {
         <Menu
           label="Align"
           title="Move them together to an edge or the middle of the slide"
-          disabled={readOnly}
+          disabled={readOnly || !!held}
           items={ALIGN_ITEMS.map(([to, label]) => ({
             label: (
               <>
@@ -320,7 +393,7 @@ function ShapeBar(ctx: ObjectBarContext) {
 
 /** A picture or a video: crop, replace, use as background, loop, opacity. */
 function PictureBar(ctx: ObjectBarContext) {
-  const { o, off, setObj, tailActions, draft, slotsFor } = ctx;
+  const { o, off, held, setObj, tailActions, draft, slotsFor } = ctx;
   const clipId = o.type === 'image' ? o.play?.mediaId : undefined;
   const clip = useLibrary((s) => (clipId ? s.data.media.find((m) => m.id === clipId) : undefined));
   const croppingId = useCropMode((s) => s.objectId);
@@ -357,7 +430,7 @@ function PictureBar(ctx: ObjectBarContext) {
           <button
             type="button"
             className="small ghost"
-            disabled={off}
+            disabled={off || !!held}
             onClick={() => pictureToBackground(o.id)}
             title="Move the image to the slide’s background"
           >

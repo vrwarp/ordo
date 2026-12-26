@@ -2,7 +2,8 @@ import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
 import { MOTION_SCENES, type MotionPreset, presetSpec } from '@ordo/renderer/motion/scenes.ts';
 import { type ReactNode, useMemo, useState } from 'react';
-import { type MixStart, NEW_MIX } from '../../lib/mixer.ts';
+import { findGenerated } from '../../lib/generated.ts';
+import { type MixStart, NEW_MIX, upToDate } from '../../lib/mixer.ts';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import GeneratedMixer from './GeneratedMixer.tsx';
@@ -19,11 +20,15 @@ export function scenesFor(q: string): { scene: MotionPreset; at: number }[] {
   });
 }
 
-/** The mixes made here: the library's generated backgrounds that are not a scene of the list, by name. */
+/**
+ * The mixes made here: the library's generated backgrounds that are not a scene of the list, by name. One that was
+ * also used in today's light is listed once.
+ */
 export function ownMixes(media: readonly Media[], q: string): Media[] {
   const want = wordsOf(q);
   return media
     .filter((m) => m.generated && !m.generated.preset && m.state !== 'failed')
+    .filter((m) => (findGenerated(media, upToDate(m.generated!)) ?? m) === m)
     .filter((m) => want.every((w) => m.name.toLowerCase().includes(w)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

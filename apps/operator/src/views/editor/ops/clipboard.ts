@@ -12,10 +12,12 @@ import {
   type TextStyle,
 } from '@ordo/domain';
 import { clampObject } from '@ordo/renderer';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { cloneSlide, findSlide } from '../ops.ts';
 import { withSlide } from './common.ts';
 import { settled } from './layouts.ts';
 import { MAX_OBJECTS } from './group.ts';
+import { unlockedCopy } from './userLock.ts';
 import { MAX_SECTION_SLIDES } from './slides.ts';
 import { type ParaPatch, type RunPatch, type RunStyle, RUN_FIELDS, VISUAL_RUN_FIELDS } from './text.ts';
 
@@ -1120,7 +1122,7 @@ export function serializeObjectsToHtml(
 export function pastedObject(
   raw: unknown,
   sanitize?: ObjectSanitizer,
-  marks = false,
+  opts: { keepBackground?: boolean; marks?: boolean } = {},
 ): SlideObject | undefined {
   const parsed = SlideObject.safeParse(raw);
   if (!parsed.success) return undefined;
@@ -1128,7 +1130,14 @@ export function pastedObject(
   if (o.origin) {
     const { src, group, ph, role } = o.origin;
     const { origin: _origin, ...rest } = o;
-    const kept = marks ? { ...(ph ? { ph } : {}), ...(role && role !== 'raster' ? { role } : {}) } : {};
+    // Marks (a pasted slide of a deck with layouts or themes, and a pasted layout) keep its place and role. Else a
+    // slide's background on a pasted slide (`pastedSlide`, BG_FIXED_ON) stays one: only its role, never its shapeId or
+    // ph.
+    const kept = opts.marks
+      ? { ...(ph ? { ph } : {}), ...(role && role !== 'raster' ? { role } : {}) }
+      : opts.keepBackground && role === 'bg'
+        ? { role: 'bg' }
+        : {};
     o = (
       group === undefined && !Object.keys(kept).length
         ? rest
@@ -1192,13 +1201,16 @@ function freshGroup(taken: Set<number>): number {
 }
 
 /**
- * Paste `objects` onto `slideId` of `p`, assigning fresh IDs and group numbers and offsetting by `(dx, dy)`.
+ * Paste `objects` onto `slideId` of `p`, assigning fresh IDs and group numbers and offsetting by `(dx, dy)`. Follow-up
+ * 0.17.0 item 2 (OBJECT_LOCK_ON, Q1): the copies drop the user lock (`unlockedCopy`); a slide paste
+ * (`pasteSlides`) keeps it.
  */
 export function pasteObjects(
   p: Presentation,
   slideId: string,
   objects: readonly SlideObject[],
   offset: { dx: number; dy: number } = { dx: 20, dy: 20 },
+  tools: Pick<EditorTools018, 'objectLock'> = tools018Of(),
 ): { p: Presentation; ids: string[]; full?: boolean } {
   if (!objects.length) return { p, ids: [] };
   const ids: string[] = [];
@@ -1216,7 +1228,7 @@ export function pasteObjects(
     const groups = new Map<number, number>();
 
     const copies = objects.map((o) => {
-      const c = structuredClone(o) as SlideObject;
+      const c = structuredClone(unlockedCopy(o, tools)) as SlideObject;
       c.id = newId();
       c.box = { ...c.box, x: c.box.x + dx, y: c.box.y + dy };
       const g = c.origin?.group;
@@ -1280,12 +1292,15 @@ export function serializeSlidesToHtml(
 /**
  * Validate and sanitize a single pasted slide from the system clipboard: validates the slide schema, runs
  * every object through `pastedObject` (schema + sanitizer + render clamp, dropping re-import origin IDs
- * while keeping groups), and cleans PowerPoint follow-up digest/pending metadata.
+ * while keeping groups), and cleans PowerPoint follow-up digest/pending metadata. With BG_FIXED_ON (follow-up
+ * 0.17.0 item 1) an imported background keeps `origin.role 'bg'`, so the copy's background is still fixed and changed
+ * by the Background controls; off, the role is dropped as in 0.16.1.
  */
 export function pastedSlide(
   raw: unknown,
   sanitize?: ObjectSanitizer,
   marks?: boolean,
+  tools: Pick<EditorTools018, 'bgFixed'> = tools018Of(),
 ): { slide: Slide; leftObjects: number } | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const rawRec = raw as Record<string, unknown>;
@@ -1297,7 +1312,10 @@ export function pastedSlide(
   const objects: SlideObject[] = [];
   const keptIds = new Set<string>();
   for (const o of rawObjects) {
-    const ok = pastedObject(o, sanitize, marks ?? !!(s.layout || s.theme));
+    const ok = pastedObject(o, sanitize, {
+      keepBackground: tools.bgFixed,
+      marks: marks ?? !!(s.layout || s.theme),
+    });
     if (ok) {
       objects.push(ok);
       keptIds.add(ok.id);
@@ -1338,6 +1356,7 @@ function pastedLayouts(raw: unknown, sanitize?: ObjectSanitizer): DeckLayout[] {
 export function parseSlidesFromHtml(
   html: string,
   sanitize?: ObjectSanitizer,
+  tools: Pick<EditorTools018, 'bgFixed'> = tools018Of(),
 ): (CopiedSlidesData & { left: number; leftObjects: number }) | null {
   if (typeof html !== 'string' || !html.includes('data-ordo-slides')) return null;
   const tree = parseHtmlTree(html);
@@ -1361,7 +1380,7 @@ export function parseSlidesFromHtml(
   const slides: Slide[] = [];
   let leftObjects = 0;
   for (const rawSlide of payload.slides.slice(0, CLIPBOARD_LIMITS.slides)) {
-    const ok = pastedSlide(rawSlide, sanitize);
+    const ok = pastedSlide(rawSlide, sanitize, undefined, tools);
     if (ok) {
       slides.push(ok.slide);
       leftObjects += ok.leftObjects;

@@ -77,6 +77,7 @@ describe('addresses', () => {
     expect(googleReturnAddress(cfg, 'decks')).toBe(
       'https://decks.venue.example.org/api/v1/auth/google/callback',
     );
+    expect(googleReturnAddress(cfg, 'bare')).toBe(`https://${cfg.domain}/api/v1/auth/google/callback`);
     expect(googleReturnAddress({ domain: 'localhost', port: 8080 }, 'decks')).toBe(
       'http://decks.localhost:8080/api/v1/auth/google/callback',
     );

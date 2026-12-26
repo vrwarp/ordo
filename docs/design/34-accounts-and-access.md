@@ -9,7 +9,7 @@ Packages and apps involved:
   each person.
 - `packages/protocol`, `packages/client`: who is signed in, what they may open, the new refusals.
 
-Status: **phases 1 to 4 built** (2026-12-25, 0.21.0), phase 5 not. §13 says what differs from the plan below and what has
+Status: **phases 1 to 4 built** (2026-12-25, 0.21.0), team managers since (0.22.0), sharing by whoever can edit (0.24.0, [prd/13](../prd/13-sharing.md)), phase 5 not. §13 says what differs from the plan below and what has
 not been tried. Nothing was tried against the real Google.
 
 ## 1. The shape
@@ -100,6 +100,10 @@ must also hide `code` and `state`; today it hides `token` and `pin` only.
 Decks and Booth have separate hostnames and session cookies, so each asks once. Both return addresses are registered.
 `hub.` is another name for Booth and is sent to `op.` first.
 
+Not every hub has the role hosts set up, so a sign-in that starts on the bare domain also ends there, on the page of the app
+it was for (`/` or `/decks/`), with a return address of its own. There both apps share one host name, so they share the
+session too: it opens whatever the person may open, and signing in again replaces it for both.
+
 ### 3.2 Who gets in
 
 Nobody signs themselves up. An admin invites by address, or with a single-use link or QR code, and chooses the access
@@ -140,7 +144,7 @@ Set for each person on the People page. The two are independent.
 
 | Access             | Gives                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
-| **Decks**          | Decks, own files, and what is shared with them. No songs, playlists or booth settings          |
+| **Decks**          | Decks, own files, what is shared with them, and songs to copy. No playlists or booth settings  |
 | **Booth: prepare** | Today's edit PIN: songs, media, playlists. Cannot go live                                      |
 | **Booth: run**     | Today's operate PIN: also Go live, outputs and settings                                        |
 | **Admin**          | People, teams, invitations, booth computers and backups. Does not include seeing private decks |
@@ -153,19 +157,49 @@ Set for each person on the People page. The two are independent.
   **can edit**. Booth is a fixed entry in the same Share window.
 - A folder's shares apply to everything inside it. Access is the sum of all shares; there is no "deny". Moving a deck
   says who gains and who loses access before it happens.
-- The owner decides who it is shared with. Anyone who can view a deck can make a copy, which is their own and private.
+- **Whoever can edit it can share it**, as in Google Docs: with people, teams, Booth, everyone in Decks and by link, and can
+  change or end what others gave. There is no switch for this; to keep a deck to oneself, share it as "can view". Being able
+  to edit only through Booth does not count, and a PIN shares nothing but taking out of Booth: it has no name.
+- Moving it takes "can edit" on it, on the folder it is in and on the one it goes to. Taking it out of a folder is the same
+  move, to no folder: it is then in its owner's My decks, with the shares of its own. This asks first only when somebody
+  gains or loses access.
+- Only the owner archives and deletes it and gives it away, and nobody ends the owner's own access. The owner is not asked
+  but **told**: one line at the top of Decks for each change that still stands (`file_news`), with Undo where they could
+  undo it, links included. The line goes when things are as before, or with OK. Whoever puts a deck into a shared folder leaves
+  to that folder who has it: when the folder is shared or moved, the folder's owner is told, not the owner of each deck in it.
+  The access log has every share and link, and every move that is of somebody else's thing or changes who has it.
+- Anyone who can view a deck can make a copy, which is their own and private.
 - Decks shows My decks, Shared with me, one entry for each team, and Everyone.
 
 ### 4.3 Teams
 
-A team is a name and a list of people, for sharing only: it does not give access to Decks or Booth. Admins create teams.
-A person who joins gets the team's files at once, and one who leaves loses them. Files keep a person as owner; when
+A team is a name and a list of people, for sharing only: it does not give access to Decks or Booth. **Anyone with Decks
+makes a team** and is its first **team manager**; a manager is always one of its people, and there may be several.
+
+| Who          | Can                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------- |
+| Its people   | See who is in it, share with it, leave                                                        |
+| Its managers | Also add and remove people, rename it, make somebody a manager, delete it                     |
+| Admins       | All of that in every team, take the role from a manager, and leave a team without one         |
+| All others   | See its name, how many are in it and who manages it, and share with it; not who else is in it |
+
+- A manager does not take the role, or the team, from another manager. They step down or leave themselves, but not as the
+  last one: they name somebody first, or delete the team. A team whose managers are all suspended or removed goes on working,
+  and the Teams page tells admins that it has none. Teams from before managers have none either until an admin names one.
+- A manager adds people who have Decks already. Inviting somebody to Ordo, and what they may open, stays with admins; the page
+  that finds nobody names them.
+- Managing a team gives no right over its files: that is for whoever can edit them, manager or not.
+- Whoever is put into a team, or made its manager, by somebody else reads so at the top of Decks until they say OK.
+- Making a team, each change of its people and managers, leaving and deleting are in the access log.
+
+[prd/12](../prd/12-teams.md) has the journeys. A person who joins gets the team's files at once, and one who leaves loses them. Files keep a person as owner; when
 someone leaves the church, an admin hands their files to another person.
 
 ### 4.4 Booth and private files
 
 - Booth lists only what is shared with Booth, whoever is signed in there, the owner included. Someone preparing a
-  playlist under their own account also finds "Your decks", with **Share with Booth and add**.
+  playlist under their own account also finds "Your decks", with **Share with Booth and add** for those they own or can edit
+  in Decks; for one they only view it says whom to ask.
 - The check is made by the hub twice: when a deck is added to a playlist, and at Go live
   (`/internal/golive/:playlistId`, `apps/hub/src/libproc.ts`, which today resolves whatever the playlist names).
 - Sharing is by reference, not a copy. A correction by the speaker on Saturday night reaches the booth.
@@ -237,7 +271,7 @@ to everyone who may view it and which older builds check.
 | `identities`            | Google's `sub` and address, and the person it belongs to                                                                                                      |
 | `invitations`           | Address or hash, the access and teams it carries, expiry, who used it                                                                                         |
 | `user_sessions`         | Hash, person, device name, sign-in and end dates, cap                                                                                                         |
-| `teams`, `team_members` | Name; who is in it                                                                                                                                            |
+| `teams`, `team_members` | Name; who is in it. `team_roles` beside it: who manages it, and what they were not told yet                                                                   |
 | `owners`                | Deck, folder or media item, and its owner (none: the church)                                                                                                  |
 | `shares`                | Deck, folder or media item; person, team, Booth or everyone; view or edit                                                                                     |
 | `booth_computers`       | Name, hash, who set it up, last seen, retired                                                                                                                 |
@@ -320,9 +354,10 @@ A new version of the demo starts afresh in each browser, as today, so no visitor
 2. The consent screen: External, only `openid email profile`, then "In production". Left in Testing, only 100 listed
    people can sign in. As far as Google's pages say, these three need no review; without its optional brand check the
    screen shows the address and not a name and logo.
-3. A Web client with two return addresses, exactly:
-   `https://op.<venue>.synology.me/api/v1/auth/google/callback` and
-   `https://decks.<venue>.synology.me/api/v1/auth/google/callback`.
+3. A Web client with these return addresses, exactly (the third for signing in on the bare domain):
+   `https://op.<venue>.synology.me/api/v1/auth/google/callback`,
+   `https://decks.<venue>.synology.me/api/v1/auth/google/callback` and
+   `https://<venue>.synology.me/api/v1/auth/google/callback`.
    Google requires a domain on the public suffix list; `synology.me` is on it.
 4. `ORDO_GOOGLE_CLIENT_ID`, `ORDO_GOOGLE_CLIENT_SECRET` and `ORDO_ADMIN_EMAILS` in the hub's environment on the NAS.
    Not in the database, so they are not in backups. Google shows the secret once.
@@ -340,7 +375,7 @@ Each has a default the plan assumes. None blocks phase 1.
 3. **Booth's share: edit, or only use?** _Default: edit, and the owner can choose use only._
 4. **May admins open private decks?** _Default: no. They can hand one to a new owner, which the access log records._
 5. **May people who can edit a deck also share it?** _Default: no, only the owner. They can make a copy._
-6. **Who makes teams?** _Default: admins._
+6. **Who makes teams?** Anyone with Decks, who is then its first manager (owner, 2026-12-25; it was admins only).
 7. **The PIN from the church network.** _Default: on at first, after the check of §5; off when the church is ready._
 
 ## 11. Risks
@@ -397,9 +432,9 @@ Decided while building:
 - **A picture is deleted only when nothing uses it.** When a deck that the caller cannot see uses it, the answer says how many and not
   which, and forcing it is refused.
 - **A picture or clip that stands in a playlist by itself** is not looked at again at Go live, only decks are.
-- **Songs in a deck (design/31 §4.8) are not offered with accounts on.** The hub sends no song to Decks, so "Song…" says that the
-  songs stay in Booth. A deck that has a song already keeps it, and it can be edited and presented. Who may copy songs into
-  decks is for the owner to decide.
+- **Everyone with Decks may look at Booth's songs, to copy them into a deck** (design/31 §4.8; decided by the owner, 2026-12-25). They
+  see all of a song that Booth has, find it only in the "Song" window, and change none of it. A deck that becomes a song can so be read
+  by everyone with Decks, and the button that makes it one says so. Which songs a running service holds is still told to Booth only.
 - **Songs are always Booth's**, from whichever app they are made. A deck becomes a song only after it was shared with Booth, and then keeps a
   share with Booth of its own: nobody can take a song out of Booth (409 `last_share`), it is made slides again first. Restoring an
   old version that was a song gives slides, unless Booth has the deck.

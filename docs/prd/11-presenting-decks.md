@@ -46,13 +46,13 @@ With accounts (owner, 2026-12-25; [prd/09](09-security-and-remote-prep.md), [ADR
 
 - A deck made in Decks is its maker's and private. Nobody else sees it, admins and the booth included.
 - The owner shares it with a person, a team, **Booth** or everyone in Decks, as "can view" (and comment) or "can edit". A folder's
-  shares hold for everything in it. Only the owner decides this.
+  shares hold for everything in it. Whoever can edit it can share it too, and the owner is told ([prd/13](13-sharing.md)).
 - Booth uses only what is shared with Booth. It gets the deck itself and not a copy, so a correction on Saturday night is in the
   service on Sunday. A deck that is no longer shared is left out, with a word about it, and never stops a service.
 - Whoever can view a deck can make a copy, which is their own.
-- A team is a list of people for sharing. Admins make them. Whoever joins gets the team's files, and whoever leaves loses them.
+- A team is a list of people for sharing. Anyone with Decks makes one and manages it ([prd/12](12-teams.md)). Whoever joins gets the team's files, and whoever leaves loses them.
 - When someone leaves the church, an admin hands their files to another person.
-- What Booth makes is the church's. Songs, playlists and shared media stay Booth's.
+- What Booth makes is the church's. Songs, playlists, and shared media stay Booth's. Anyone with Decks can copy a song into a deck.
 - Whoever administers the hub can read its files. The Share dialog notes this.
 
 On a hub with PINs only, everyone sees every deck.

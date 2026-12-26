@@ -1,6 +1,7 @@
 import type { GeneratedSpec } from '@ordo/domain';
 import { MOTION_CATALOG, type MotionFamilies, optionName } from '@ordo/renderer/motion/catalog.ts';
 import { PALETTE, PALETTE_GROUPS, paletteName } from '@ordo/renderer/motion/palettes.ts';
+import { MOTION_RECIPE } from '@ordo/renderer/motion/size.ts';
 import { sameRecipe } from './generated.ts';
 
 /**
@@ -46,9 +47,21 @@ export const LAYER_BLEND: Partial<Record<MixLayer, { field: BlendField; plain: s
 export const families = (layer: OptionLayer | 'symbolStyle' | 'blend'): MotionFamilies =>
   MOTION_CATALOG[layer];
 
+/** Where the words may stand on the picture (`GeneratedSpec.words`); the middle is not written. */
+export const WORD_PLACES = [
+  ['middle', 'In the middle'],
+  ['top', 'At the top'],
+  ['bottom', 'At the bottom'],
+  ['none', 'No words over it'],
+] as const;
+
+/** The recipe as a new one is drawn: the mixer shows an older background in today's light. The library keeps the old. */
+export const upToDate = (spec: GeneratedSpec): GeneratedSpec =>
+  spec.v < MOTION_RECIPE ? { ...spec, v: MOTION_RECIPE } : spec;
+
 /** Where a new mix starts: a quiet glow with a little dust, so that every layer added shows. */
 export const NEW_MIX: GeneratedSpec = {
-  v: 1,
+  v: MOTION_RECIPE,
   field: 'haze',
   light: 'behind',
   dust: 'dust',
@@ -138,6 +151,10 @@ export function freeName(name: string, taken: readonly string[]): string {
   return `${name} ${n}`;
 }
 
+/** The recipe with the words at `place`. */
+export const withWords = (spec: GeneratedSpec, place: string): GeneratedSpec =>
+  place === 'middle' ? without(spec, 'words') : { ...spec, words: place };
+
 /** What the mixer was opened with: a scene of the list, a mix of the library, or a new one. */
 export type MixStart = { from: 'scene' | 'mine' | 'new'; name: string; spec: GeneratedSpec };
 
@@ -186,7 +203,7 @@ export function surprise(random: () => number = Math.random): GeneratedSpec {
 
   const light = option('light');
   let spec: GeneratedSpec = {
-    v: 1,
+    v: MOTION_RECIPE,
     field: light === 'horizon' ? 'limb' : any(GROUNDS),
     colors: PALETTE[any(PALETTE_GROUPS.flatMap(([, ids]) => ids))],
     energy: two(0.05 + random() * 0.55),

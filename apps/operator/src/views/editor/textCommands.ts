@@ -26,13 +26,19 @@ import {
   selectionStyle,
 } from './ops/text.ts';
 import { type ListChoice, listPatch } from './ParagraphStrip.tsx';
+import { type EditorTools018, tools018Of } from './editorTools018.ts';
+import { placeableIds, userLockOf } from './ops/userLock.ts';
+
+type LockTools = Pick<EditorTools018, 'objectLock'>;
+/** Whether `o` takes no edit: `locked` (imported art) or a Lock (follow-up 0.17.0 item 2; Lock position only takes them). */
+const held = (o: SlideObject, tools: LockTools) => !!o.locked || userLockOf(o, tools) === 'all';
 
 /** What Decks' menus and shortcuts do to words: the selected ones, or all of the selected boxes. */
 
 export type Words = { o: TextObject; target: TextTarget; start: number; end: number };
 
-/** The words a command acts on. A caret alone means the whole box. */
-export function chosenWords(): Words[] {
+/** The words a command acts on. A caret alone means the whole box; a box that takes no edit is passed over. */
+export function chosenWords(tools: LockTools = tools018Of()): Words[] {
   const { inlineEditingId, textRange: r, objectIds, objectId } = useEditor.getState();
   const inline = inlineEditingId ? inlineText() : undefined;
   const some = r.start < r.end;
@@ -44,7 +50,7 @@ export function chosenWords(): Words[] {
         ...(some ? { start: r.start, end: r.end } : { start: 0, end: inline.view.text.length }),
       },
     ];
-  const texts = currentObjects().filter((o): o is TextObject => o.type === 'text' && !o.locked);
+  const texts = currentObjects().filter((o): o is TextObject => o.type === 'text' && !held(o, tools));
   return texts.map((o) => ({
     o,
     target: { objectId: o.id },
@@ -161,7 +167,7 @@ export function showWords(objectId: string, start: number, end: number): void {
 export type LinkPlace = { words?: Words; object?: SlideObject; link: string };
 
 /** What "Link" would link: the selected words, the word or link at the caret, else the selected thing. */
-export function linkPlace(): LinkPlace | undefined {
+export function linkPlace(tools: LockTools = tools018Of()): LinkPlace | undefined {
   const { inlineEditingId, textRange: r } = useEditor.getState();
   const inline = inlineEditingId ? inlineText() : undefined;
   if (inline) {
@@ -173,7 +179,7 @@ export function linkPlace(): LinkPlace | undefined {
     return { words: { o, target, start: at.start, end: at.end }, link: first?.link ?? '' };
   }
   const object = currentObjects()[0];
-  return object && !object.locked ? { object, link: object.link ?? '' } : undefined;
+  return object && !held(object, tools) ? { object, link: object.link ?? '' } : undefined;
 }
 
 export function setLink(place: LinkPlace, raw: string): boolean {
@@ -239,9 +245,9 @@ const LOOK = [
   'opacity',
 ];
 
-/** `o` in the look of `from`: the words and what is in the box stay. */
-export function painted(o: SlideObject, { from }: Paint): SlideObject {
-  if (o.locked) return o;
+/** `o` in the look of `from`: the words and what is in the box stay. A box that takes no edit is left as it is. */
+export function painted(o: SlideObject, { from }: Paint, tools: LockTools = tools018Of()): SlideObject {
+  if (held(o, tools)) return o;
   if (o.type === 'text' && from.type === 'text') {
     const like: TextObject = { ...from, style: typedStyle(from) };
     const paras = takeParas(o, like);
@@ -320,11 +326,37 @@ function blocks(objects: readonly SlideObject[]): SlideObject[][] {
 
 export const canSpread = (objects: readonly SlideObject[]): boolean => blocks(objects).length > 2;
 
-/** The same gap between the selected things, left to right (`x`) or top to bottom (`y`); the outer two stay. */
-export function spreadSelection(axis: 'x' | 'y'): void {
+/** `picked` of the slide's `objects` without what a lock keeps in place (`placeableIds`, follow-up 0.17.0 item 2). */
+function spreadOf(
+  objects: readonly SlideObject[],
+  picked: readonly SlideObject[],
+  tools: LockTools,
+): SlideObject[] {
+  const ids = new Set(
+    placeableIds(
+      objects,
+      picked.map((o) => o.id),
+      tools,
+    ),
+  );
+  return picked.filter((o) => ids.has(o.id));
+}
+
+/** Whether Space evenly has something to do: three things or more that may move. */
+export const spreadable = (
+  objects: readonly SlideObject[],
+  picked: readonly SlideObject[],
+  tools: LockTools = tools018Of(),
+): boolean => canSpread(spreadOf(objects, picked, tools));
+
+/**
+ * The same gap between the selected things, left to right (`x`) or top to bottom (`y`); the outer two stay. What a
+ * lock keeps in place stays and is not counted (a mixed selection spaces its unlocked members).
+ */
+export function spreadSelection(axis: 'x' | 'y', tools: LockTools = tools018Of()): void {
   const slide = currentSlide();
   const size = axis === 'x' ? 'w' : 'h';
-  const all = blocks(currentObjects()).flatMap((os) => {
+  const all = blocks(spreadOf(slide?.objects ?? [], currentObjects(), tools)).flatMap((os) => {
     const box = groupBox(os);
     return box ? [{ ids: os.map((o) => o.id), at: box[axis], size: box[size] }] : [];
   });

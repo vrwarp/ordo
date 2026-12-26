@@ -10,7 +10,7 @@ import { useFileDrop } from '../lib/fileDrop.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
 import { useSession } from '../state/session.ts';
 import { guardedLogout } from '../state/signOut.ts';
-import { deleteFolder, patchFolder } from './actions.ts';
+import { deleteFolder, patchFolder, takeOut } from './actions.ts';
 import { useBibleOn } from './bibleOn.ts';
 import { DeckCard } from './DeckCard.tsx';
 import {
@@ -22,12 +22,15 @@ import {
   type HomeLists,
   isInside,
   marksOf,
+  mayMove,
   opened,
   type Place,
   type Shelf,
   whereIs,
 } from './deckList.ts';
 import { ask } from './dialogs.ts';
+import { FileNewsLines } from './FileNewsLines.tsx';
+import { TeamHead, TeamNews } from './TeamParts.tsx';
 import { isPin, openPlace, useFolder } from './homeStore.ts';
 import { importFiles, SERVICE_RUNS } from './importing.ts';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
@@ -130,6 +133,8 @@ export function Shelves(props: {
             </button>
           </p>
         )}
+        <TeamNews lists={lists} />
+        <FileNewsLines />
         <Side lists={lists} shelf={shelf} row={row} searching={!!found} phone={phone} onOpen={go} />
         <section
           className="decks-main"
@@ -251,6 +256,7 @@ function Side(props: {
   onOpen: (place: Place, id?: string) => void;
 }) {
   const { lists, shelf, row, searching, phone, onOpen } = props;
+  const person = useSession((s) => !!s.me?.person);
   const archive: Shelf[] =
     lists.archive.length && !phone
       ? [{ place: 'archive', name: 'Archived', decks: lists.archive, folders: [] }]
@@ -295,6 +301,12 @@ function Side(props: {
           </div>
         );
       })}
+      {person && !phone && (
+        <button type="button" className="decks-new-team" onClick={() => ask({ do: 'new-team' })}>
+          <Icon name="plus" size={18} />
+          <span className="grow ellipsis">New team…</span>
+        </button>
+      )}
     </nav>
   );
 }
@@ -314,6 +326,7 @@ function Head(props: {
           <h1>{shelf.name}</h1>
           {placeWords(shelf) && <p className="muted">{placeWords(shelf)}</p>}
         </div>
+        {shelf.place.startsWith('team:') && <TeamHead id={shelf.place.slice(5)} />}
         {!phone && shelf.place !== 'archive' && shelf.place !== 'shared' && (
           <button type="button" onClick={() => ask({ do: 'folder', place: shelf.place })}>
             <Icon name="plus" size={16} /> New folder
@@ -393,6 +406,10 @@ export function folderItems(lists: HomeLists, shelf: Shelf, row: FolderRow): Men
         if (name && name !== folder.name) void patchFolder(folder, { name });
       },
     },
+    takeout: {
+      label: `Take out of “${lists.folders.get(folder.parentId ?? '')?.name ?? ''}”`,
+      onSelect: () => void takeOut('folder', folder.id),
+    },
     move: { label: 'Move…', onSelect: () => ask({ do: 'move', what: 'folder', id: folder.id }) },
     delete: {
       label: 'Delete…',
@@ -403,7 +420,10 @@ export function folderItems(lists: HomeLists, shelf: Shelf, row: FolderRow): Men
         ),
     },
   };
-  return folderActs(access).map((a) => one[a]);
+  return folderActs(access, {
+    moves: mayMove(lists, access, folder.parentId),
+    inFolder: !!folder.parentId && lists.folders.has(folder.parentId),
+  }).map((a) => one[a]);
 }
 
 /** What happens to what is inside a folder that is deleted: nothing but losing the folder, and what it gave. */

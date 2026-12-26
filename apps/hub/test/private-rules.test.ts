@@ -6,7 +6,7 @@ import { cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Media, newId, type Presentation } from '@ordo/domain';
 import { slideFileName } from '@ordo/domain/slidefile.ts';
-import type { Job } from '@ordo/protocol';
+import type { Job, LibrarySnapshot } from '@ordo/protocol';
 import { buildDeck, imageRel, pic, solid, sp } from '@ordo/pptx-scene/test-util.ts';
 import Database from 'better-sqlite3';
 import JSZip from 'jszip';
@@ -339,16 +339,37 @@ describe('where a deck and a folder may go', () => {
 });
 
 describe('songs and playlists', () => {
-  it('someone with Decks only makes no song and finds none', async () => {
+  it('someone with Decks only makes and changes no song, and copies one of Booth’s with its picture', async () => {
     const made = await ben.json<Presentation>('/presentations', {
       method: 'POST',
       json: song('Amazing Grace'),
     });
     expect((await answer(emil, '/presentations', 'POST', song('x'))).status).toBe(403);
-    expect((await emil.fetch(`/presentations/${made.id}`)).status).toBe(404);
-    expect(JSON.stringify(await emil.json('/presentations'))).not.toContain(made.id);
+    const seen = await emil.json<Presentation>(`/presentations/${made.id}`);
+    expect(seen.sections).toEqual(made.sections);
+    const snap = await emil.json<LibrarySnapshot>('/library/snapshot');
+    expect(snap.access?.presentations[made.id]).toMatchObject({ can: 'view' });
+    for (const [method, body] of [
+      ['PUT', { ...seen, title: 'Mine' }],
+      ['DELETE', undefined],
+    ] as const)
+      expect((await answer(emil, `/presentations/${made.id}`, method, body)).status).toBe(403);
     const d = await make(emil);
     expect((await answer(emil, `/presentations/${d.id}`, 'PUT', { ...d, kind: 'song' })).status).toBe(403);
+    // its slides go into a deck of his own
+    const copied = { ...d, sections: made.sections.map((s) => ({ ...s, id: `copy-${s.id}` })) };
+    expect((await answer(emil, `/presentations/${d.id}`, 'PUT', copied)).status).toBe(200);
+    // and the picture that came with it, though it lies with a person's song and not in the shared media
+    const his = signIn(hub, ben.id, 'decks');
+    const m = await sendMedia(his, newPicture(), 'behind.png');
+    const own = await make(his, deckOf('His song', { mediaId: m.id }));
+    expect((await answer(emil, '/presentations', 'POST', deckOf('x', { mediaId: m.id }))).status).toBe(403);
+    await share(his, own.id, { kind: 'booth' }, 'edit');
+    expect((await answer(emil, '/presentations', 'POST', deckOf('x', { mediaId: m.id }))).status).toBe(403);
+    const now = await his.json<Presentation>(`/presentations/${own.id}`);
+    expect((await answer(his, `/presentations/${own.id}`, 'PUT', { ...now, kind: 'song' })).status).toBe(200);
+    expect((await answer(emil, '/presentations', 'POST', deckOf('x', { mediaId: m.id }))).status).toBe(201);
+    expect((await emil.fetch(`/files/${m.original.hash}`)).status).toBe(200);
   });
 
   it('a song made in Decks by someone with Booth is Booth’s, and a private deck becomes none', async () => {

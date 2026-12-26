@@ -208,6 +208,10 @@ function sentence(r: AccessLogRow): string {
       return `${who} withdrew ${/^a (link|QR code)$/.test(name) ? 'an invitation with' : 'the invitation for'} ${name}.`;
     case 'team':
       return `${who} saved the team ${name}: ${rest}.`;
+    case 'team_made':
+      return `${who} made the team ${name}: ${rest}.`;
+    case 'team_left':
+      return `${who} left the team ${about}.`;
     case 'team_removed':
       return `${who} deleted the team ${about}.`;
     case 'share':
@@ -216,6 +220,8 @@ function sentence(r: AccessLogRow): string {
     case 'owner':
       // "from Maria" says nothing when it was Maria.
       return `${who} gave ${name} ${rest.startsWith(`from ${who} to `) ? rest.slice(`from ${who} `.length) : rest}.`;
+    case 'move':
+      return `${who} moved ${name}: ${rest}.`;
     case 'link':
       return `${who} made a link to a deck, for people without an account.`;
     case 'link_ended':
