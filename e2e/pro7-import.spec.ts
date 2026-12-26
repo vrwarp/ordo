@@ -751,7 +751,7 @@ test('the fonts that come with ordo on the Fonts page: Enter twice asks Google n
     await expect(page.getByText('Added BebasNeue-Book.otf as Bebas Neue Book 400.')).toBeVisible();
     await expect(
       page.getByText(
-        'Added selawk.ttf as Selawik 400, the name in the file. It is not used for Bebas Neue Book.',
+        'Added selawk.ttf as Selawik 400 (the name in the file), so it isn’t used for Bebas Neue Book.',
       ),
     ).toBeVisible();
     await expect(matched).toContainText('Matched fonts (2)');

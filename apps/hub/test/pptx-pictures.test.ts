@@ -815,9 +815,9 @@ describe('ready pictures and the media hash index', () => {
     for (const l of lines) for (const scratch of [dir, fx]) expect(l).not.toContain(scratch);
     // The hub's log has what happened, paths and all.
     expect(hubLog.map((h) => h.msg)).toEqual([
-      'pptx picture not stored',
-      'pptx picture not stored',
-      'pptx picture kept unscaled',
+      'pptx image not stored',
+      'pptx image not stored',
+      'pptx image kept unscaled',
     ]);
     expect(hubLog[0]!.err).toContain('never-spilled.png');
     expect(hubLog[1]!.err).toMatch(/ffmpeg exited with 1: Error opening input file .*opaque\.bmp/);
