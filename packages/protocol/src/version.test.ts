@@ -241,8 +241,10 @@ import { APP_VERSION } from './index.ts';
 // 0.24.1 for generated background artist controls (PR 103): schemas.ts adds optional GeneratedSpec fields (per-layer
 // amounts, speed, density, scale, accent, tone, zoneAmt, swell, plus new light/finish/symbolStyle ids). A 0.24.0 tab
 // would reject or drop the new optional fields on re-save, so it reloads on the hub's bye version.
+// 0.25.0: decks belong to a team, and Delete is the trash (design/35). None of the shared sources changed; a tab left open takes
+// `team:` owners for people and the level `team` for nothing, so it has to reload.
 const RECORDED = {
-  version: '0.24.1',
+  version: '0.25.0',
   digest: '2114ceffff292ca435b8cb22e04959b18ac7b0e8f65e583b97a05351b71b6d1d',
 };
 

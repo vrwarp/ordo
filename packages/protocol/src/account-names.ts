@@ -30,6 +30,9 @@ export const COOKIE_GOOGLE = 'ordo_google';
 /** A Google account that came back with an unused invitation link and was not asked "Join as …?" yet (ten minutes). */
 export const COOKIE_JOIN = 'ordo_join';
 
+/** What the id of a team as an owner starts with (`ItemAccess.owner`). */
+export const TEAM_OWNER = 'team:';
+
 /** The routes of accounts, beside `ROUTES`. */
 export const ACCOUNT_ROUTES = {
   googleStart: '/auth/google/start',
@@ -50,6 +53,8 @@ export const ACCOUNT_ROUTES = {
   ownDecks: '/decks/mine',
   fileNews: '/decks/news',
   accessLog: '/access-log',
+  trash: '/trash',
+  moves: '/moves',
 } as const;
 
 /** Refusals with a code of their own (the body's `error.code`). */
@@ -60,13 +65,17 @@ export const ACCOUNT_CODES = {
   notOwner: 'not_owner',
   /** A deck put into a playlist, or taken live, that is not shared with Booth. */
   notInBooth: 'not_shared_with_booth',
+  /** A save would move something into another place (design/35 §4). */
+  otherPlace: 'other_place',
+  /** Undo of a move came too late, or somebody changed it since. */
+  undoOver: 'undo_over',
   /** A save that names a picture, clip or file the caller may not open. Which one is not said. */
   notYours: 'not_yours_to_use',
   /** A PIN session asked for something only a person may do. */
   needsAccount: 'needs_account',
   /** A share that comes from a folder cannot be ended on what is inside it. */
   fromFolder: 'from_folder',
-  /** The church's things stay in Booth or with everyone, or nobody could look after them. */
+  /** What lives in Booth is not taken out of it by ending a share: an admin moves it. */
   lastShare: 'last_share',
   /** Someone who cannot open Decks (or is not here any more) cannot be given or shown a deck. */
   noTarget: 'no_target',

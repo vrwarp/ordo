@@ -18,9 +18,11 @@ export const ShareCan = z.enum(['view', 'edit']);
 export type ShareCan = z.infer<typeof ShareCan>;
 
 /**
- * What the caller may do with one deck, folder or media item: `own` is `edit` and also delete, move, share and link.
+ * What the caller may do with one deck, folder or media item. `team`: it lives in a team of theirs (or in Booth): `edit`, and
+ * also archive it, delete it into the trash, restore it, and move it inside the team. `own`: also take it out of the team,
+ * give it away and delete it for good: a person's own, and what a team they manage has (design/35 §3).
  */
-export type ItemLevel = 'view' | 'edit' | 'own';
+export type ItemLevel = 'view' | 'edit' | 'team' | 'own';
 
 const Id = z.string().min(1).max(200);
 const Name = z.string().trim().min(1).max(80);
@@ -237,6 +239,15 @@ export type TeamRow = {
   managers: string[];
   members?: TeamMember[];
 };
+/**
+ * GET /teams/booth, for whoever has Booth: who else has it, who can decide (admins), and that anyone with the booth PIN does
+ * too. Booth is a team that nobody makes, leaves or deletes; who has it is a right an admin gives (design/35 §2).
+ */
+export type BoothPeople = {
+  members: { id: string; name: string; can: 'prepare' | 'run'; admin?: true }[];
+  pin: boolean;
+};
+
 /** POST /teams, by anyone with Decks: whoever makes a team is in it, as its first manager. */
 export const TeamReq = z.object({ name: Name, members: z.array(Id).max(1000).optional() }).strict();
 export type TeamReq = z.infer<typeof TeamReq>;
@@ -334,7 +345,7 @@ export type SharesRes = {
    */
   playlists?: number;
 };
-/** PUT `…/owner`: `null` gives it to the church. */
+/** PUT `…/owner`: `null` gives it to Booth. */
 export const OwnerReq = z.object({ to: Id.nullable() }).strict();
 export type OwnerReq = z.infer<typeof OwnerReq>;
 /** GET /share-targets: who the Share window may offer: people and teams, by name. */
@@ -358,7 +369,53 @@ export type ShareTargetRes = { person?: ShareTargets['people'][number] };
  * share list gets people and teams as numbers ("2 people"). "Ben (can still view)" is among those who lose, "Ben (can now
  * edit)" among those who gain. `playlists`: how many use it, when Booth is among those who lose it.
  */
-export type MoveEffect = { gains: string[]; loses: string[]; playlists?: number };
+export type MoveEffect = {
+  gains: string[];
+  loses: string[];
+  playlists?: number;
+  /** It changes hands (design/35 §4): whose it is then, `mine`, or the name of the team ("Booth"). */
+  owner?: { mine: true } | { name: string };
+  /** The caller could not take it out of there again: they do not manage that team. */
+  final?: true;
+  /** Of a folder: how many decks and folders in it are other people's. They stay theirs, and leave the folder. */
+  others?: number;
+};
+/**
+ * POST /presentations/:id/move and /folders/:id/move: into a folder, or to the top of a place: `mine` (My decks), `booth`, or
+ * a team's id. Neither: out of its folder. GET with `?folder=&place=` tells the effect; `?to=<folder>` is an older page's.
+ */
+export const MoveReq = z.object({ folder: Id.optional(), place: Id.optional() }).strict();
+export type MoveReq = z.infer<typeof MoveReq>;
+/** `undo`: for POST /moves/:undo/undo, by whoever moved it, within `UNDO_MOVE_MS` and while nothing of it changed hands. */
+export type MoveRes = { undo: string };
+export const UNDO_MOVE_MS = 10 * 60_000;
+
+/** How long the trash keeps what was deleted (design/35 §5). */
+export const TRASH_DAYS = 30;
+/**
+ * GET /trash, the newest first: what was deleted in My decks, the caller's teams and Booth, and for admins whole teams. POST
+ * /trash/:id/restore puts it back, DELETE /trash/:id deletes it for good (`purge`: the caller may).
+ */
+export type TrashRow = {
+  id: string;
+  kind: 'presentation' | 'folder' | 'team';
+  /** The deck's, folder's or team's own id, as it was and will be. */
+  item: string;
+  name: string;
+  /** Where it lived: `mine`, `booth` or a team's id. */
+  place: string;
+  placeName: string;
+  /** Who deleted it; absent: somebody with a PIN. */
+  by?: string;
+  at: string;
+  /** When it goes for good. */
+  until: string;
+  /** How many decks are in it, itself included. */
+  decks: number;
+  purge?: true;
+};
+/** DELETE /teams/:id: `to`, a team to give what it owns to first; else all of it goes into the trash with the team. */
+export type TeamGone = { decks: number };
 
 /**
  * GET /decks/news: what others changed about who has the caller's decks and folders, the newest first, until they say OK
@@ -370,6 +427,8 @@ export type FileNews = {
   id: string;
   name: string;
   about: string;
+  /** The team (or Booth) it lives in, when it is not the caller's own: told to those who manage that. */
+  of?: string;
   /** Who did it; absent: somebody with a PIN. */
   by?: string;
   at: string;
@@ -377,6 +436,8 @@ export type FileNews = {
   share?: { with: ShareWith; name?: string; was?: ShareCan; now?: ShareCan };
   /** Absent `from` or `to`: in no folder. Without a name: a folder the caller may not see. */
   move?: { from?: { id?: string; name?: string }; to?: { id?: string; name?: string } };
+  /** The folder it was in went to a team (or Booth), and this stayed the caller's: they can move it there too. */
+  left?: { place: string; name: string };
   /** A link for people without an account, its id in `about` after `link:`. Without `now`: it was ended. */
   link?: { now?: 'view' | 'comment' };
 };
@@ -403,7 +464,15 @@ export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?:
  * caller can share that one too.
  */
 export type PlaylistCheckRes = {
-  missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true }[];
+  missing: {
+    itemId: string;
+    /** `trash`: deleted, and kept for a while. `restore`: the row of the trash, when the caller may restore it. */
+    why: 'not_shared' | 'gone' | 'trash';
+    restore?: string;
+    yours?: true;
+    owner?: string;
+    may?: true;
+  }[];
 };
 
 /** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */
@@ -422,17 +491,17 @@ export type AccessLogRow = {
  */
 export type ItemAccess = {
   can: ItemLevel;
-  /** Whose it is; absent: the church's. */
+  /** Whose it is: a person, or with an id of `team:<id>` a team; absent: Booth's. */
   owner?: { id: string; name: string };
   /** The caller's own. */
   mine?: true;
-  /** Said to someone who may edit it and whose it is not: they may share it, and move it between folders they may change. */
+  /** Said to someone who may edit it and whose it is not: they may share it, and move it as `AccessStore.planMove` allows. */
   share?: true;
   booth?: ShareCan;
   everyone?: ShareCan;
   /** The caller's own teams it is shared with. */
   teams?: string[];
-  /** Said to its owner: people or teams have it by name (the Share window lists them), so it is not private. */
+  /** Said to its owner, and to the people of the team it lives in: people or teams have it by name (the Share window lists them), so it is not private. */
   shared?: true;
   /** Media kept with its deck, not in the shared media. */
   held?: true;

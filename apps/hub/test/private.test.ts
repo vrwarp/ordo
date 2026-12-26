@@ -124,6 +124,7 @@ const ASKS: Record<string, Asks> = {
   'GET /teams': nothing,
   'POST /teams': () => [{ json: { name: 'Another team' } }],
   'PUT /teams/:id': (_t, c) => [{ path: `/teams/${c.team}`, json: { name: 'Youth' } }],
+  'GET /teams/booth': nothing,
   'DELETE /teams/:id': on((t) => `/teams/${t.folder}`),
   'POST /teams/:id/leave': (_t, c) => [{ path: `/teams/${c.team}/leave` }],
   'POST /teams/:id/seen': (_t, c) => [{ path: `/teams/${c.team}/seen` }],
@@ -204,6 +205,15 @@ const ASKS: Record<string, Asks> = {
     { path: `/presentations/${t.deck}/move?to=` },
     { path: `/presentations/${newId()}/move?to=${t.folder}` },
   ],
+  'POST /presentations/:id/move': (t) => [
+    { path: `/presentations/${t.deck}/move`, json: { place: 'booth' } },
+    { path: `/presentations/${t.deck}/move`, json: {} },
+    { path: `/presentations/${newId()}/move`, json: { folder: t.folder } },
+  ],
+  'POST /moves/:id/undo': on((t) => `/moves/${t.deck}/undo`),
+  'GET /trash': nothing,
+  'POST /trash/:id/restore': on((t) => `/trash/${t.deck}/restore`),
+  'DELETE /trash/:id': on((t) => `/trash/${t.deck}`),
   'GET /decks/mine': nothing,
   'GET /decks/news': nothing,
   'POST /decks/news': (t) => [
@@ -250,6 +260,7 @@ const ASKS: Record<string, Asks> = {
     json: { with: { kind: 'booth' }, can: 'edit' },
   }),
   'PUT /folders/:id/owner': on((t) => `/folders/${t.folder}/owner`, { json: { to: null } }),
+  'POST /folders/:id/move': on((t) => `/folders/${t.folder}/move`, { json: { place: 'booth' } }),
   'GET /folders/:id/move': on((t) => `/folders/${t.folder}/move?to=`),
   // ---- media ----
   'GET /media': nothing,
