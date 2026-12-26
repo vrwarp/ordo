@@ -24,6 +24,7 @@ import {
   type ManifestFile,
   newId,
   type Playlist,
+  type Presentation,
   type ResolvedPlaylist,
   resolvePlaylist,
   type TimerSpec,
