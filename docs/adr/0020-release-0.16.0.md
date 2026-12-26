@@ -346,6 +346,10 @@ timeout.
   over 160 against 0 of 77 a day earlier). A/B of that group then, 3 rounds: 9783f4a1 0 of 15 runs over (max 133.8
   ms), 0fd83f1a 2 of 15 (174.2, 207.5 ms); at 13c17596 against 0fd83f1a, 3 rounds: 15 of 15 pass at each
   (47-88 ms and 46-83 ms). The check and its limit are unchanged.
+  Later (26 Dec 2026): on GitHub's runners the long gaps are the asset thread waiting for the disk while it closes a
+  shared memory file, because Playwright's `--disable-dev-shm-usage` keeps those files under /tmp. The arms now leave
+  the switch out (`armIgnoredArgs`, e2e/chromiumargs.ts). Compared in turns on 12 runners: 95 windows with it, longest
+  gap 251 ms, 6 of 90 ms or more; 96 without it, longest 46 ms. Whether it also explains the gaps above was not checked.
 - **Other intermittent e2e failures on 2 pinned CPUs, all also failing at 0fd83f1a or 0.15.0 (A/B counts are fails):**
   - pptx-native "draws like the harness" @w3840 (owner 2026-12-23T02:38Z: "note it as known"; test unchanged): one 4K
     screenshot can take longer than the 15 s poll while SwiftShader takes about 1.6 CPUs. 0.15.0 failed it 4 of 4 here,
