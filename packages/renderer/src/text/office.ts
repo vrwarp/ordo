@@ -1,7 +1,7 @@
 import type { TextStyle } from '@ordo/domain';
 
 import { fitSwitches } from './fitSwitches.ts';
-import type { ParaStyle } from './types.ts';
+import type { FontEnv, ParaStyle } from './types.ts';
 
 /*
  * The LibreOffice line model and autofit (design/27 §6 steps 7 and 10), ported from
@@ -181,6 +181,28 @@ export function searchFit(
 }
 
 /**
+ * Whether an imported text nobody has edited is drawn in a font match (`FontEnv.matched`) and not in its own font's
+ * widths. A match is about as wide as the font it stands for, so PowerPoint's stored scale is taken as long as the text
+ * runs over its box by less than half a line (`autofit`'s `overPx`): PowerPoint's own text does so too. A line more, a
+ * title broken in two say, and it is fitted again from full size, as with any other stand-in (`FIT_HOLD_SUBSTITUTES_ON`).
+ */
+export function nearHold(style: TextStyle, env: FontEnv): boolean {
+  return (
+    style.pptText === true &&
+    style.fitHold === true &&
+    fitSwitches().fitHold &&
+    !fitSwitches().fitHoldSubstitutes &&
+    env.metricMatch?.(style.fontFamily, style.fallbackFonts ?? []) === false &&
+    env.matched?.(style.fontFamily) === true
+  );
+}
+
+/** How far text may run over its box at the stored scale in a font match: half a line of the box's own size. */
+export function nearHoldOver(style: TextStyle): number {
+  return 0.5 * OFFICE_SINGLE * style.fontSizePx * (style.fitScale?.font ?? 1);
+}
+
+/**
  * The autofit scales of a box (design/27 §6 step 10). `exactHeight(fit)` is the text's height laid out at
  * `fit` with measured widths; `linearHeight(fit, ref)` the same with widths scaled linearly from the layout
  * at `ref`. `spacings` are the spacing scales the search tries (the 'ordo' model has no spacing scale: 100
@@ -188,6 +210,8 @@ export function searchFit(
  * - Not 'shrink': no scaling.
  * - An imported box nobody has edited (`style.fitHold`, 0.16.0 N4): the stored scale (else full size) whether or not
  *   the text fits at it, as PowerPoint draws the file.
+ * - With `overPx` (`nearHold`: an imported text drawn in a font match): the stored scale while the text runs over its
+ *   box by no more than that, else as a box that stores none.
  * - The stored `fitScale` (else full size) while the text fits at it, its spacing drawn the PowerPoint way
  *   (`FitScale.stored`). The caller leaves out a stored scale that does not hold for the faces drawing the
  *   box (rich.ts `storedFitHolds`).
@@ -207,6 +231,7 @@ export function autofit(
   spacings: readonly number[] = FIT_SPACINGS,
   minFont = MIN_FONT_SCALE,
   spacingFree = false,
+  overPx?: number,
 ): FitScale {
   if (style.autofit !== 'shrink') return NO_FIT;
   const stored: FitScale = style.fitScale
@@ -218,8 +243,15 @@ export function autofit(
       }
     : { font: 1, spacing: 1 };
   // 0.16.0 N4: an imported box nobody has edited is drawn at the file's scale, overflowing or not, as PowerPoint draws it.
-  if (style.fitHold === true && fitSwitches().fitHold) return stored;
-  const atStored = fitFactor(exactHeight(stored), innerH);
+  if (style.fitHold === true && fitSwitches().fitHold && overPx === undefined) return stored;
+  const at = exactHeight(stored);
+  if (overPx !== undefined && at <= innerH + overPx) return stored;
+  // In a font match that runs over by more, fitted as a box that stores no scale (`rich.ts` `withoutFitScale`).
+  if (overPx !== undefined && style.fitScale) {
+    const { fitScale: _, fitHold: _h, ...bare } = style;
+    return autofit(bare, innerH, exactHeight, linearHeight, spacings, minFont, spacingFree);
+  }
+  const atStored = fitFactor(at, innerH);
   if (atStored >= 1) return stored;
   const memo = new Map<string, number>();
   const factorAt = (fontPct: number, spacingPct: number) => {

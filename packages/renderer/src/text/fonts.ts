@@ -232,6 +232,8 @@ type Active = {
   faces: FaceLike[];
   /** Every face is a stand-in (`FontFile.substitute`): the family's text is not drawn in its own widths. */
   substitute: boolean;
+  /** Every face is a font match's (`FontFile.standIn`). */
+  matched: boolean;
 };
 
 type Family = {
@@ -435,9 +437,15 @@ export class FontResolver implements FontEnv {
 
   /**
    * Announce faces registered elsewhere under `internal` (a name never resolved before): the family resolves
-   * to it from now on. `substitute`: they are another family's faces (`FontFile.substitute`).
+   * to it from now on. `substitute`: they are another family's faces (`FontFile.substitute`); `standIn`: a font match's.
    */
-  loaded(f: { family: string; internal: string; scope?: string; substitute?: boolean }): void {
+  loaded(f: {
+    family: string;
+    internal: string;
+    scope?: string;
+    substitute?: boolean;
+    standIn?: boolean;
+  }): void {
     const key = familyKey(f.scope ?? '', f.family);
     let fam = this.#families.get(key);
     if (!fam) {
@@ -454,7 +462,14 @@ export class FontResolver implements FontEnv {
       };
       this.#families.set(key, fam);
     }
-    fam.active = { name: f.internal, keys: [], files: [], faces: [], substitute: f.substitute === true };
+    fam.active = {
+      name: f.internal,
+      keys: [],
+      files: [],
+      faces: [],
+      substitute: f.substitute === true,
+      matched: f.standIn === true,
+    };
     this.#used.add(f.internal);
     this.#changed([fam.family.toLowerCase()], false);
   }
@@ -519,6 +534,8 @@ export class FontResolver implements FontEnv {
           const own = self.#active(family, scope);
           return own ? !own.substitute : self.metricMatch(family, fallbacks);
         },
+        matched: (family: string) =>
+          (self.#active(family, scope) ?? self.#active(family, ''))?.matched === true,
         // Internal names are unique across scopes: the resolver answers for the scope's faces too.
         outlines: (font: string) => self.outlines(font),
         outlinesSettled: (font: string) => self.outlinesSettled(font),
@@ -802,6 +819,11 @@ export class FontResolver implements FontEnv {
     return false;
   }
 
+  /** Whether `family` is drawn in a font match (`FontEnv.matched`). */
+  matched(family: string): boolean {
+    return this.#active(family, '')?.matched === true;
+  }
+
   #active(family: string, scope: string): Active | undefined {
     if (typeof family !== 'string' || !family) return undefined;
     return this.#families.get(familyKey(scope, family))?.active ?? undefined;
@@ -960,6 +982,7 @@ export class FontResolver implements FontEnv {
       files: loaded.map((r) => r.file),
       faces: loaded.map((r) => r.face),
       substitute: loaded.length > 0 && loaded.every((r) => r.file.substitute === true),
+      matched: loaded.length > 0 && loaded.every((r) => r.file.standIn === true),
     };
     // The old name is never used again: its faces only cost memory now.
     if (old) this.#removeFaces(old);

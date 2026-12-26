@@ -310,3 +310,38 @@ describe('N8: text in a box shorter than its insets overflows from the box’s o
     expect(span(layoutRich(m(), o(), LEGACY_FONT_ENV))).toEqual(on);
   });
 });
+
+describe("PowerPoint's stored scale in a font match (`nearHold`)", () => {
+  // Corbel drawn in a font match: other widths than its own, though near them.
+  const env = () => {
+    const e = new FontResolver();
+    e.loaded({ family: 'Corbel', internal: 'o000cccc', substitute: true, standIn: true });
+    return e;
+  };
+  const style = (extra: Partial<TextStyle> = {}) =>
+    shrink({ fontFamily: 'Corbel', fitHold: true, pptText: true, ...extra });
+  const full = layoutRich(m(), obj(LONG, style()), LEGACY_FONT_ENV).lines;
+  const height = full.reduce((h, l) => h + l.height, 0);
+  const inBox = (h: number, extra: Partial<TextStyle> = {}, family = 'Corbel') => {
+    const o = obj(LONG, style({ ...extra, fontFamily: family }));
+    return layoutRich(m(), clampTextObject({ ...o, box: { ...o.box, h } }), env());
+  };
+
+  it('holds while the text runs over its box by less than half a line', () => {
+    const l = inBox(height - 0.4 * full[0]!.height);
+    expect([l.fontScale, l.spacingScale]).toEqual([0.8, 0.9]);
+  });
+
+  it('is fitted from full size when the match breaks a line more', () => {
+    const l = inBox(height - full[0]!.height);
+    expect(l.overflow).toBe(false);
+    expect(l.lines[0]!.height).toBeLessThan(full[0]!.height + 1e-6);
+    expect(l).toEqual(inBox(height - full[0]!.height, { fitScale: undefined, fitHold: undefined }));
+  });
+
+  it('is not taken in any other stand-in, nor by a slide stored before', () => {
+    const h = height - 0.4 * full[0]!.height;
+    expect(inBox(h, {}, 'Aptos').overflow).toBe(false);
+    expect(inBox(h, { pptText: undefined }).overflow).toBe(false);
+  });
+});

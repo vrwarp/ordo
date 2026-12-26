@@ -138,6 +138,11 @@ export interface FontEnv {
    */
   metricMatch?(family: string, fallbacks: readonly string[]): boolean;
   /**
+   * Whether `family` is drawn in a font match (`FontFile.standIn`): another font, picked and sized to be about as wide.
+   * An imported text (`pptText`) may then keep PowerPoint's stored scale (`office.ts` `nearHold`). Absent: no.
+   */
+  matched?(family: string): boolean;
+  /**
    * C3 X2b (`WARP_OUTLINE_ON`): start reading the TrueType outlines of the faces a CSS font string names (fire and
    * forget; never throws). The warp painter asks once it plans a warped object; nothing waits for it on a live draw.
    */

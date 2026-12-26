@@ -14,6 +14,8 @@ import {
   autofit,
   fitFactor,
   lineProportion,
+  nearHold,
+  nearHoldOver,
   officeFontPx,
   officeLine,
   spacingReduction,
@@ -295,6 +297,7 @@ export function layoutBox(
       style.lineModel === 'office' ? FIT_SPACINGS : FIT_SPACINGS.slice(0, 1),
       minFontScale,
       spacingFree(prepared, style.lineHeight),
+      nearHold(style, env) ? nearHoldOver(style) : undefined,
     );
   const laid = flowExact(fit);
   let y0 = box.y + ins.t;
