@@ -67,13 +67,13 @@ that suit the feeling, light, place of the sun, particles). Choosing among recip
 and again, and pictures without a name. An idea may say where its shadow and shape stand and how large (`place` of the
 recipe). The rules:
 
-| Step             | What counts                                                                                                                                                                            |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Words            | The song's subjects and feelings by lists of words (`themeWords.ts`, `readSong`), and pictures it names: "river" brings a river into the first five                                    |
-| Meaning          | How near each verse is to the description of each idea (`ideaAbout.ts`), averaged over the verses, less what is usual for that idea; added to the words                                  |
-| Variety          | Five different ideas, at most three of one subject, not twice the same look, and not what the song before had on the screen at last                                                    |
-| After a "Like"   | Two of the next five are other versions of what was liked; the others lean to its subject and look                                                                                     |
-| The search box   | Nearness to the name, the whole description and its best phrase, and words that are the same. When nothing is near the finder says so and shows the nearest                             |
+| Step           | What counts                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Words          | The song's subjects and feelings by lists of words (`themeWords.ts`, `readSong`), and pictures it names: "river" brings a river into the first five         |
+| Meaning        | How near each verse is to the description of each idea (`ideaAbout.ts`), averaged over the verses, less what is usual for that idea; added to the words     |
+| Variety        | Five different ideas, at most three of one subject, not twice the same look, and not what the song before had on the screen at last                         |
+| After a "Like" | Two of the next five are other versions of what was liked; the others lean to its subject and look                                                          |
+| The search box | Nearness to the name, the whole description and its best phrase, and words that are the same. When nothing is near the finder says so and shows the nearest |
 
 **The model** is `@ternlight/base` (MIT), an embedding model of 10 MB (7 MB behind a proxy that compresses; the hub does not) that runs in a worker of the page
 (`workers/meaning.worker.ts`). No word leaves the computer. It reads English only, like the lists. It is not in the
@@ -84,10 +84,10 @@ so).
 
 Judged without knowing which way had chosen what, by AI helpers, not yet by volunteers; five pictures a song:
 
-| 179 songs of two songbooks        | Words only | Words and model | By chance |
-| --------------------------------- | ---------- | --------------- | --------- |
-| Clearly suit it, of five          | 1.3        | 1.8             | 0.5       |
-| Songs without one that clearly does | 43       | 25              | 145       |
+| 179 songs of two songbooks          | Words only | Words and model | By chance |
+| ----------------------------------- | ---------- | --------------- | --------- |
+| Clearly suit it, of five            | 1.3        | 1.8             | 0.5       |
+| Songs without one that clearly does | 43         | 25              | 145       |
 
 97 songs got better, 43 worse. What is usual for an idea was then measured on these songs too, which made the choice less
 repetitive; that version was not judged again on them. Of 80 searches in people's own words, 89% had a clearly good
