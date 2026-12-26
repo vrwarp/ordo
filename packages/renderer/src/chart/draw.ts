@@ -196,7 +196,43 @@ function setFill(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: '
 }
 
 /** `s`: device px per logical px. */
-function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>, s: number): void {
+/** PowerPoint's pixel at 96 dpi, in logical px (2 a point): the grid its thin chart lines stand on. */
+const PPT_PX = 1.5;
+
+/** The kinds PowerPoint draws without their style's shadow. */
+const FLAT: ReadonlySet<string> = new Set(['area', 'pie', 'doughnut']);
+
+/**
+ * A level or upright line on whole pixels, a whole number of them wide, as PowerPoint draws gridlines and axes; other
+ * lines as they are. `at` is the chart's corner; undefined for a turned chart.
+ */
+function strokeLine(
+  ctx: Ctx2D,
+  m: Exclude<Mark, { k: 'text' }>,
+  at: { x: number; y: number } | undefined,
+): void {
+  const [a, b] = m.k === 'path' && m.pts.length === 2 ? m.pts : [];
+  const level = a && b && Math.abs(a[1] - b[1]) < 1e-6;
+  const upright = a && b && Math.abs(a[0] - b[0]) < 1e-6;
+  if (!at || !a || !b || (m.role !== 'grid' && m.role !== 'axis') || level === upright) return ctx.stroke();
+  const wide = Math.max(1, Math.round(ctx.lineWidth / PPT_PX)) * PPT_PX;
+  const snap = (v: number, o: number) =>
+    Math.floor((v + o - wide / 2) / PPT_PX + 0.5) * PPT_PX + wide / 2 - o;
+  ctx.lineWidth = wide;
+  ctx.beginPath();
+  ctx.moveTo(upright ? snap(a[0], at.x) : a[0], level ? snap(a[1], at.y) : a[1]);
+  ctx.lineTo(upright ? snap(b[0], at.x) : b[0], level ? snap(b[1], at.y) : b[1]);
+  ctx.stroke();
+}
+
+function paint(
+  h: ChartHost,
+  ctx: Ctx2D,
+  d: ChartData,
+  m: Exclude<Mark, { k: 'text' }>,
+  s: number,
+  at?: { x: number; y: number },
+): void {
   ctx.beginPath();
   if (m.k === 'rect') ctx.rect(m.x, m.y, m.w, m.h);
   else if (m.k === 'path') {
@@ -215,7 +251,10 @@ function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'te
     }
     ctx.closePath();
   }
-  const effect = d.effect && h.ppt && (m.role === 'data' || m.role === 'key') ? d.effect : undefined;
+  const effect =
+    d.effect && h.ppt && !FLAT.has(d.groups[0]?.kind ?? '') && (m.role === 'data' || m.role === 'key')
+      ? d.effect
+      : undefined;
   if (setFill(h, ctx, d, m)) {
     if (effect) {
       // The chart style's shadow, of filled marks only (device px: a canvas shadow is not transformed).
@@ -232,7 +271,7 @@ function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'te
       ctx.shadowOffsetY = 0;
     }
   }
-  if (setLine(h, ctx, d, m.line)) ctx.stroke();
+  if (setLine(h, ctx, d, m.line)) strokeLine(ctx, m, at);
 }
 
 /**
@@ -276,7 +315,7 @@ export function drawChartWith(
   }
   for (const m of marks) {
     if (m.k !== 'text') {
-      paint(h, ctx, d, m, s);
+      paint(h, ctx, d, m, s, h.ppt?.(d) && !box.rotation ? box : undefined);
       continue;
     }
     const t = d.texts[m.style] ?? d.texts[0]!;

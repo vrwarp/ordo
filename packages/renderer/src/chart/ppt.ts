@@ -67,6 +67,8 @@ const INSET_Y = 3.6;
 /** A doughnut's radius over a pie's. */
 const DOUGHNUT = 0.866;
 const HEADROOM = 0.05;
+/** The largest bubble's radius over an eighth of the room. */
+const BUBBLE = 1.012;
 
 const fin = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clip = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s);
@@ -108,6 +110,7 @@ export function pptScale(
   let a = Math.max(-1e300, Math.min(1e300, fin(lo)));
   let b = Math.max(-1e300, Math.min(1e300, fin(hi)));
   if (a > b) [a, b] = [b, a];
+  let bare = b;
   if (o.percent) {
     b = b > 0 ? 100 : 0;
     a = a < 0 ? -100 : 0;
@@ -120,6 +123,7 @@ export function pptScale(
     if (flatDown) b += half;
     else if (b < 0) b = 0;
     const pad = (b - a) * HEADROOM;
+    bare = b;
     if (b > 0 && Number.isFinite(pad)) b = Math.min(1e300, b + pad);
     if (a < 0 && !o.zero && Number.isFinite(pad)) a = Math.max(-1e300, a - pad);
   }
@@ -142,7 +146,7 @@ export function pptScale(
       step = m;
       // What must fit is the whole steps the axis ends up with, not the values' range over the step.
       const from = fMin ?? Math.floor(a / m + 1e-9) * m;
-      const to = fMax ?? Math.ceil(b / m - 1e-9) * m;
+      const to = fMax ?? Math.ceil((o.zero ? bare : b) / m - 1e-9) * m;
       if ((to - from) / m <= room + 1e-9) break;
     }
   }
@@ -935,7 +939,8 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
     titled -
     (shown(valAx) ? VF * HALF_DIGIT : 0) -
     (shown(otherAx) ? foot(OF, 1) - my : shown(valAx) ? VF * HALF_DIGIT : 0);
-  const inside0 = (v: number) => (v < 0 && shown(otherAx) && (otherAx?.labels ?? 'nextTo') === 'nextTo' ? 1.33 : 0);
+  const inside0 = (v: number) =>
+    v < 0 && shown(otherAx) && (otherAx?.labels ?? 'nextTo') === 'nextTo' ? 1.33 : 0;
   // Below-zero values take the labels under the zero line into the plot, which is then taller.
   const upRoom = (from: number) => ((tall + inside0(from) * OF) / VF + STEP_SLACK) / STEP_UP;
   const acrossRoom = (F: number) => c.W / (F * STEP_ACROSS);
@@ -963,12 +968,11 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
       xh = 1;
     }
     const bubbles = groups.some((g) => g.kind === 'bubble');
-    maxR = bubbles ? (Math.max(0, Math.min(area0.w, c.H - 2 * OF)) / 8) * fin(groups[0]!.scale, 1) : 0;
-    // Bubbles reach past their middles: twice over, as their size in values follows from the scale.
-    let xr: [number, number] = [xl, xh];
-    let yr: [number, number] = [lo, hi];
-    for (let pass = 0; ; pass++) {
-      oScale = pptScale(xr[0], xr[1], {
+    maxR = bubbles
+      ? (Math.max(0, Math.min(area0.w, c.H - 2 * OF)) / 8) * BUBBLE * fin(groups[0]!.scale, 1)
+      : 0;
+    const across1 = (from: number, to: number) =>
+      pptScale(from, to, {
         room: acrossRoom(OF),
         min: otherAx?.min,
         max: otherAx?.max,
@@ -976,31 +980,29 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
         near: !bubbles,
         zero: bubbles,
       });
-      const ys = pptScale(yr[0], yr[1], {
-        room: upRoom(yr[0]),
+    oScale = across1(xl, xh);
+    if (bubbles && biggest > 0) {
+      // Bubbles reach past their middles: the ends move out by the largest one's radius, in the values of the axes
+      // that fit the points alone. The headroom is the points' (`reach`), so it is not added again.
+      const ys = pptScale(lo, hi, {
+        room: upRoom(lo),
         min: valAx?.min,
         max: valAx?.max,
         major: valAx?.major,
-        near: !bubbles,
-        zero: bubbles,
       });
-      if (!bubbles || pass === 2 || !(biggest > 0)) break;
-      const kx = (oScale.max - oScale.min) / Math.max(1, area0.w - c.size(vst) * GAP_X);
+      const label = shown(valAx) ? c.m(formatValue(ys.max, undefined), vst) * 1.5 + GAP_X * VF : 0;
+      const kx = (oScale.max - oScale.min) / Math.max(1, area0.w - label);
       const ky = (ys.max - ys.min) / Math.max(1, tall);
-      xr = [xl, xh];
-      yr = [lo, hi];
-      for (const g of groups)
-        for (const s of g.series)
-          for (let i = 0; i < s.values.length; i++) {
-            const x = xOf(s, i);
-            const y = s.values[i];
-            if (x === undefined || typeof y !== 'number') continue;
-            const r = maxR;
-            xr = [Math.min(xr[0], x - r * kx), Math.max(xr[1], x + r * kx)];
-            yr = [Math.min(yr[0], y - r * ky), Math.max(yr[1], y + r * ky)];
-          }
+      const reach = (from: number, to: number, r: number): [number, number] => {
+        const top = to + (to - Math.min(0, from)) * HEADROOM + r;
+        return [from - r, top / (1 + HEADROOM)];
+      };
+      const [xa, xb] = reach(xl, xh, maxR * kx);
+      oScale = across1(xa, xb + Math.min(0, xa) * (HEADROOM / (1 + HEADROOM)));
+      const [ya, yb] = reach(lo, hi, maxR * ky);
+      lo = ya;
+      hi = yb + Math.min(0, ya) * (HEADROOM / (1 + HEADROOM));
     }
-    [lo, hi] = yr;
   }
   const vScale = pptScale(lo, hi, {
     room: across ? acrossRoom(VF) : upRoom(lo),
@@ -1158,6 +1160,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
   // ── Data under the axis lines ──
   const labels: Mark[] = [];
   const over: Shape[] = [];
+  const under = c.out.length;
   /** The point of category (or x value) `u` and value `v`. */
   const P = (u: number, v: number): [number, number] => {
     const a = share(other, u);
@@ -1172,6 +1175,9 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
   for (const g of groups) if (g.kind === 'bar') bars(c, g, n, { across, other, val, plot, zero }, labels);
   for (const g of groups) if (g.kind === 'bubble') bubbles(c, g, P, biggest, maxR, plot, labels);
   for (const g of groups) if (g.kind === 'line' || g.kind === 'scatter') linesOf(c, g, n, P, over, labels);
+
+  // Bubbles go over the axes, as lines and markers do.
+  if (maxR > 0) over.push(...(c.out.splice(under) as Shape[]));
 
   // ── Axis lines, tick marks and labels ──
   const tick = TICK;

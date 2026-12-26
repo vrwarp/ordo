@@ -291,13 +291,14 @@ function ballFill(r: Read, c: Rgba | undefined): number | undefined {
     color: c,
     gradient: {
       kind: 'radial',
-      center: { x: 0.38, y: 0.34 },
+      center: { x: 0.42, y: 0.32 },
       stops: [
-        { at: 0, color: mix(255, 0.5) },
-        { at: 0.18, color: mix(255, 0.08) },
-        { at: 0.45, color: mix(0, 0.2) },
-        { at: 0.75, color: mix(0, 0.75) },
-        { at: 1, color: mix(0, 0.9) },
+        { at: 0, color: mix(255, 0.45) },
+        { at: 0.14, color: mix(255, 0.12) },
+        { at: 0.35, color: mix(0, 0.12) },
+        { at: 0.6, color: mix(0, 0.42) },
+        { at: 0.85, color: mix(0, 0.8) },
+        { at: 1, color: mix(0, 0.65) },
       ],
     },
   });
