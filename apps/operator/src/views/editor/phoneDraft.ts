@@ -63,11 +63,10 @@ export function waitsForDone(): void {
   });
   setDraftWaits({
     flush,
-    keep: async (id) => {
-      // Signing out: with an account the hub has it; else there is only the deck to put it in.
-      if (!keepsDrafts()) return done(id);
+    done,
+    safe: async (id) => {
       await flush(id);
-      return unsavedOf(id)?.draft === of(id).sent;
+      return keepsDrafts() && unsavedOf(id)?.draft === of(id).sent;
     },
     stamp: (id) => {
       const h = held.get(id);

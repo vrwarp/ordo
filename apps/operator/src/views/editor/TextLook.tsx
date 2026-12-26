@@ -10,7 +10,7 @@ import type {
 } from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { fileUrl } from '@ordo/client';
-import { drawTextObject } from '@ordo/renderer';
+import { drawTextObject } from '@ordo/renderer/text2d.ts';
 import { glyphPainterRegistered, loadGlyphPainters } from '@ordo/renderer/text/painterLoaders.ts';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';

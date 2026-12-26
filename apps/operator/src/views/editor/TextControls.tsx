@@ -27,14 +27,7 @@ import { HighlightPill, ScopePill } from './UnifiedTypography.tsx';
  * contrast and no shrink-to-fit: a cell style holds none of them (domain `cellStyleOf`).
  */
 
-/** `setStyle` for a text object through the bar's `setObj` (the undo key `style:<id>:<field>`). */
-export function textObjectStyle(
-  id: string,
-  setObj: (fn: (x: SlideObject) => SlideObject, key?: string, overridePath?: string | string[]) => void,
-): SetTextStyle {
-  return (fn, key, overridePath) =>
-    setObj((x) => (x.type === 'text' ? { ...x, style: fn(x.style) } : x), `style:${id}:${key}`, overridePath);
-}
+export { textObjectStyle } from './textFormat.ts';
 
 const ALIGN_NAME = {
   left: 'left',

@@ -303,8 +303,9 @@ function syncRegistryForSession(sess: PresentationSession | undefined, id: strin
     label: sess.draft.title || 'Untitled presentation',
     route: { name: 'edit', id },
     saving: sess.saving,
-    save: () => (waits ? waits.keep(id) : savePresentationById(id)),
-    keep: () => (waits ? waits.keep(id) : keepPresentation(id)),
+    save: () => (waits ? waits.done(id) : savePresentationById(id)),
+    keep: () => (waits ? waits.done(id) : keepPresentation(id)),
+    ...(waits ? { waits: () => waits!.safe(id) } : {}),
     discard: () => discardPresentationById(id),
   });
   journalPut(regKey, {
@@ -653,12 +654,13 @@ export function setAutoSave(a: AutoSave | undefined): void {
 
 /**
  * Decks on a phone (design/28 §17.4), set by its page: nothing saves by itself, a change waits as the person's draft
- * until Done. `flush`: hand what is new to the hub's draft now. `keep`: before signing out, true once it is safe
- * somewhere else than on this phone. `stamp`: which draft on the hub the one in the journal goes on from.
+ * until Done. `flush`: hand what is new to the hub's draft now. `done`: put it in. `safe`: hand it over, and whether the
+ * hub has all of it. `stamp`: which draft on the hub the one in the journal goes on from.
  */
 export type DraftWaits = {
   flush: (id: string) => Promise<unknown>;
-  keep: (id: string) => Promise<boolean>;
+  done: (id: string) => Promise<boolean>;
+  safe: (id: string) => Promise<boolean>;
   stamp: (id: string) => HubDraftStamp | undefined;
 };
 let waits: DraftWaits | undefined;

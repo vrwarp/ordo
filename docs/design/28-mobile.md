@@ -1953,7 +1953,8 @@ before it):
 
 Since the last revision Decks was built, a second app for speakers (design/31), and accounts, teams and sharing
 (design/34, prd/12, prd/13). The owner went through the phone's part again. This section is the plan that came of it;
-it was checked against main at `e68dbcf5` (0.24.0) by reading the code, not on a phone. Nothing in it is built.
+it was checked against main at `e68dbcf5` (0.24.0) by reading the code, not on a phone. §17.8 says what of it is built,
+and how; the tables below describe the phone before it.
 
 ### 17.1 What a phone does today
 
@@ -2070,3 +2071,29 @@ The owner asked for the computer's lyrics editor to be adapted, and most of it c
 Not planned, and none of it on the live path of a service: a phone as the clicker of a speaker's own show in Decks;
 edits suggested by a reviewer (a link that looks or comments is enough for now); a message to the booth about a late
 edit; help from an AI with placing text on a slide.
+
+### 17.8 As built
+
+The defaults of questions 17 to 21 (§12) were taken as they stand. All of it was tried in Chromium modelled as an Android
+phone; WebKit runs the same specs on CI. None of it has been on a real phone: the rehearsal gate and the device checks
+of §9 are still to be done.
+
+**Step 0, drafts on the hub** (ADR 0029): `apps/hub/src/drafts.ts`, `state/deckDrafts.ts`, `views/editor/phoneDraft.ts`.
+Computers show a waiting draft in the list, over the deck, and before Go live.
+
+**Step 1, the Decks launch**: `decks/phone/`, one chunk that a phone loads when it opens a deck.
+
+- `PhoneEditor.tsx` is the deck: a drawn slide with a place to tap over each text and photo, the same as a list, the
+  slides' strip, and Earlier, Later, Hide and Duplicate. `PhoneWords.tsx` is one text, with the common tools over the
+  keyboard; `PhoneTextTools.tsx` loads with the first tool that is a tap deeper. `PhonePhoto.tsx` is one photo.
+- **No canvas.** `test/phoneImports.test.ts` fails if a static import reaches Konva, the computer's editor or the
+  bent-text code, or if the page itself reaches the preset shapes. Several editor files were split for it (`deckArea.ts`,
+  the renderer's `text/wordRange.ts`) and import the renderer's parts by name instead of its barrel.
+- **The slide goes away** while the keyboard is up, which is told from `visualViewport`, and only while a field has the
+  focus.
+- **A photo is drawn again before it is sent** (`photoFile.ts`): upright, at most 3,840 px, and without the place and time
+  the camera wrote. A HEIC photo works where the browser can read it, else the page says what to do.
+- **A photo's frame stays where it is on the slide.** Turning a photo a quarter swaps the sides of its box about the same
+  middle, so it covers the same place, and crops it again to fill.
+- Leaving the page, or signing out, never puts a waiting change into the deck. Signing out asks only about what the hub
+  does not have.

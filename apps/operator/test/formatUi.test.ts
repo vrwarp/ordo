@@ -29,10 +29,10 @@ import {
 } from '../src/components/TextStyleEditor.tsx';
 import { DECK_SWATCHES, deckColors, STANDARD_COLORS } from '../src/components/deckSwatches.ts';
 import { useLibrary } from '../src/state/library.ts';
+import { deckArea } from '../src/views/editor/deckArea.ts';
 import {
   barsOutside,
   CanvasGuides,
-  deckArea,
   guideMarks,
   OVERFLOW_STROKE,
 } from '../src/views/editor/CanvasGuides.tsx';

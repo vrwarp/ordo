@@ -1,0 +1,266 @@
+import { type Browser, expect, type Page, test } from '@playwright/test';
+import { startPretendGoogle } from '../../apps/hub/test/pretend-google.ts';
+import { DEFAULT_LOOK, LOOK_PRESETS } from '../../apps/operator/src/views/editor/ops/deckLook.ts';
+import { layoutSlide } from '../../apps/operator/src/views/editor/ops/layouts.ts';
+import { HubProcess } from '../hubproc.ts';
+import { portOf } from '../ports.ts';
+import { touchDevice } from '../touchdevice.ts';
+import { EDIT_PIN, layoutChecks, phoneSlot } from './phonehelpers.ts';
+
+/**
+ * Decks on a phone (design/28 §17.3 to §17.5): a deck's words, photos and slides are changed there, and what is changed
+ * waits as a draft, on the hub for someone with an account, until Done.
+ */
+const SHOTS = process.env.ORDO_SHOTS;
+const LOOK = { ...DEFAULT_LOOK, ...LOOK_PRESETS.find((x) => x.name === 'Night')!.look };
+const who = (name: string) => ({ sub: `sub-${name}`, email: `${name.toLowerCase()}@example.org`, name });
+const shot = async (page: Page, name: string) => {
+  if (!SHOTS) return;
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png` });
+};
+
+type Obj = {
+  id: string;
+  type: string;
+  text?: string;
+  mediaId?: string;
+  crop?: { l: number; r: number; t: number; b: number };
+  box: { w: number; h: number; rotation?: number };
+  runs?: { start: number; end: number; fontWeight?: number }[];
+};
+type Deck = {
+  id: string;
+  title: string;
+  sections: { slides: { id: string; hidden?: boolean; objects: Obj[] }[] }[];
+};
+
+async function ask<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
+  const r = await page.evaluate(
+    async ({ method, path, data }) => {
+      const r = await fetch(`/api/v1/${path}`, {
+        method,
+        headers: {
+          'x-ordo': '1',
+          'x-ordo-app': 'decks',
+          ...(data === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        body: data === undefined ? undefined : JSON.stringify(data),
+      });
+      return { status: r.status, text: await r.text() };
+    },
+    { method, path, data },
+  );
+  expect(r.status, `${method} ${path}: ${r.text}`).toBeLessThan(300);
+  return (r.text ? JSON.parse(r.text) : undefined) as T;
+}
+const deckOf = (page: Page, id: string) => ask<Deck>(page, 'GET', `presentations/${id}`);
+const slidesOf = async (page: Page, id: string) => (await deckOf(page, id)).sections.flatMap((s) => s.slides);
+const makeDeck = (page: Page) =>
+  ask<Deck>(page, 'POST', 'presentations', {
+    title: 'Harvest',
+    kind: 'slides',
+    meta: { tags: [], look: LOOK },
+    sections: [
+      {
+        id: 's',
+        label: '',
+        short: '',
+        slides: [
+          layoutSlide('title', LOOK, { title: 'Harvest', subtitle: 'Sunday' }),
+          layoutSlide('picture', LOOK, { title: 'The field' }),
+        ],
+      },
+    ],
+    arrangements: [],
+    archived: false,
+  });
+
+async function phone(browser: Browser): Promise<Page> {
+  const ctx = await browser.newContext(test.info().project.use);
+  await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(10_000);
+  await touchDevice(page);
+  return page;
+}
+const waits = (page: Page) => page.locator('[data-draft-waits]');
+const words = (page: Page) => page.getByRole('textbox', { name: 'Text' });
+const tap = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true }).tap();
+const part = (page: Page, name: string) =>
+  page.getByRole('list', { name: 'On this slide' }).getByRole('button', { name });
+/** A photo as a phone's camera makes it: wide, with something to see. */
+const photo = (page: Page) =>
+  page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 1200;
+    c.height = 600;
+    const x = c.getContext('2d')!;
+    const g = x.createLinearGradient(0, 0, 1200, 600);
+    g.addColorStop(0, '#fbbc04');
+    g.addColorStop(1, '#146c2e');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 1200, 600);
+    x.fillStyle = '#fff';
+    x.fillRect(560, 260, 80, 80);
+    const b = await new Promise<Blob>((r) => c.toBlob((v) => r(v!), 'image/jpeg', 0.9));
+    return btoa(String.fromCharCode(...new Uint8Array(await b.arrayBuffer())));
+  });
+
+test('with an account: words wait on the hub, show on the computer, and go in with Done', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const at = phoneSlot() * 2;
+  const port = portOf('phone-decks', at);
+  const decks = `http://decks.localhost:${port}`;
+  const google = await startPretendGoogle(portOf('phone-decks', at + 1));
+  const hub = HubProcess.fresh(port);
+  Object.assign(hub.env, google.env, { ORDO_ADMIN_EMAILS: who('Ruth').email });
+  await hub.start();
+  try {
+    google.person = who('Ruth');
+    const p = await phone(browser);
+    await p.goto(decks);
+    await p.locator('[data-google]').tap();
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    const deck = await makeDeck(p);
+    await p.goto(`${decks}/#/edit/${deck.id}`);
+    await expect(p.locator('[data-phone-editor]')).toBeVisible();
+    await expect(p.getByText('Slide 1 of 2')).toBeVisible();
+    await shot(p, 'slides');
+    expect(await layoutChecks(p, 'the slides')).toEqual([]);
+
+    // Some of the words, bold; the choice stays while a sheet is open.
+    await part(p, 'Sunday').tap();
+    await words(p).fill('Sunday at ten');
+    await words(p).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 6));
+    await expect(p.getByRole('toolbar', { name: 'Text tools' })).toBeVisible();
+    await tap(p, 'Bold');
+    await expect(p.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await shot(p, 'words');
+    expect(await layoutChecks(p, 'the words', { focusFields: false })).toEqual([]);
+    await tap(p, 'More text tools');
+    await expect(p.locator('[data-scope="selection"]')).toHaveText('For “Sunday”');
+    await tap(p, 'Underline');
+    await shot(p, 'tools');
+    expect(await layoutChecks(p, 'the tools', { root: '.ph-sheet', focusFields: false })).toEqual([]);
+    await p.getByText('All text settings').tap();
+    await expect(p.getByRole('toolbar', { name: 'Typography' })).toBeVisible();
+    await expect(p.getByText('Bend')).toHaveCount(0);
+    await shot(p, 'settings');
+    await tap(p, 'Close');
+    await tap(p, 'Text color');
+    await shot(p, 'colour');
+    await tap(p, 'Close');
+    await tap(p, 'OK');
+
+    // It waits: the deck is as it was, and the draft is on the hub.
+    await expect(waits(p)).toHaveAttribute('data-draft-waits', 'hub');
+    await shot(p, 'waits');
+    expect((await slidesOf(p, deck.id))[0]!.objects.some((o) => o.text === 'Sunday')).toBe(true);
+
+    // The computer opens the deck with it, and says so.
+    const c = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    await c.goto(decks);
+    await c.locator('[data-google]').click();
+    await expect(c.locator(`[data-deck="${deck.id}"]`)).toContainText('Not in the deck yet');
+    await c.context().close();
+
+    // A page that is loaded again goes on where it was.
+    await p.reload();
+    await expect(waits(p)).toHaveAttribute('data-draft-waits', 'hub');
+    await tap(p, 'See changes');
+    await expect(p.getByRole('dialog')).toBeVisible();
+    await shot(p, 'changes');
+    await p.getByRole('dialog').getByRole('button', { name: 'Close' }).first().tap();
+    await tap(p, 'Done');
+    await expect(waits(p)).toHaveCount(0);
+    const now = (await slidesOf(p, deck.id))[0]!.objects.find((o) => o.text === 'Sunday at ten')!;
+    expect(now.runs).toEqual([
+      expect.objectContaining({ start: 0, end: 6, fontWeight: 700, underline: true }),
+    ]);
+    expect(await ask<unknown[]>(p, 'GET', 'drafts')).toEqual([]);
+  } finally {
+    hub.kill();
+    await google.close();
+  }
+});
+
+test('without accounts: photos, the order of the slides, and leaving puts nothing in the deck', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const port = portOf('phone-decks', 4 + phoneSlot() * 2);
+  const decks = `http://decks.localhost:${port}`;
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const p = await phone(browser);
+    await p.goto(decks);
+    await p.locator('input.pin').fill(EDIT_PIN);
+    await tap(p, 'OK');
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    const deck = await makeDeck(p);
+    const [first, second] = deck.sections[0]!.slides.map((s) => s.id);
+    await p.goto(`${decks}/#/edit/${deck.id}`);
+    await tap(p, 'Next slide');
+    await part(p, 'Add a photo here').tap();
+    const file = { name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await photo(p), 'base64') };
+    await p.locator('input[type="file"]').setInputFiles(file);
+    const frame = p.locator('[data-photo-frame]');
+    await expect(frame).toBeVisible();
+    await shot(p, 'photo');
+    expect(await layoutChecks(p, 'a photo', { focusFields: false })).toEqual([]);
+    await tap(p, 'Larger');
+    const b = (await frame.boundingBox())!;
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x + 30, y, { steps: 4 });
+    await p.mouse.up();
+    await tap(p, 'Turn right');
+    await shot(p, 'photo-turned');
+    await tap(p, 'OK');
+
+    await tap(p, 'Earlier');
+    await tap(p, 'Hide');
+    await expect(p.getByText('Slide 1 of 2')).toContainText('Hidden');
+    await tap(p, 'Duplicate');
+    await expect(p.locator('[data-slide-position]')).toContainText('of 3');
+    await expect(waits(p)).toContainText('Kept on this phone only.');
+
+    // To the list and back, and a page loaded again: nothing is in the deck until Done, and nothing is lost.
+    await p.getByRole('link', { name: 'Back to decks' }).tap();
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    await p.reload();
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    expect((await slidesOf(p, deck.id)).map((s) => s.id)).toEqual([first, second]);
+    await p.goto(`${decks}/#/edit/${deck.id}`);
+    await expect(waits(p)).toBeVisible();
+    await tap(p, 'Done');
+    await expect(waits(p)).toHaveCount(0);
+    const now = await slidesOf(p, deck.id);
+    expect(now).toHaveLength(3);
+    expect([now[0]!.id, now[2]!.id]).toEqual([second, first]);
+    expect(now[0]!.hidden).toBe(true);
+    const pic = now[0]!.objects.find((o) => o.type === 'image')!;
+    expect(pic.mediaId).toBeTruthy();
+    expect(pic.box.rotation).toBe(90);
+    expect(pic.crop).toBeTruthy();
+
+    // What is discarded is gone.
+    await tap(p, 'Show');
+    await expect(waits(p)).toBeVisible();
+    await waits(p).getByRole('button', { name: 'Discard' }).tap();
+    await p.getByRole('dialog').getByRole('button', { name: 'Discard' }).tap();
+    await expect(waits(p)).toHaveCount(0);
+    await expect(p.locator('[data-slide-position]')).toContainText('Hidden');
+  } finally {
+    hub.kill();
+  }
+});

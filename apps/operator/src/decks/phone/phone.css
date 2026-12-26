@@ -1,0 +1,359 @@
+/*
+ * The deck editor on a phone (design/28 §17.3). It fills what the keyboard leaves of the screen (`--ph-h`, PhoneEditor.tsx).
+ * Every control is at least 44 px each way, and every field's text 16 px, below which iOS zooms the page in.
+ */
+.ph-ed {
+  position: fixed;
+  inset: var(--ph-top, 0) 0 auto;
+  height: var(--ph-h, 100dvh);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.ph-ed :is(button, a.ph-icon, summary),
+.ph-sheet button,
+.ph-sheet summary {
+  min-height: 44px;
+  min-width: 44px;
+}
+.ph-ed :is(input, textarea, select),
+.ph-sheet :is(input, textarea, select) {
+  font-size: 16px;
+  min-height: 44px;
+}
+.ph-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ph-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  color: inherit;
+}
+.ph-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-done {
+  flex: none;
+  margin: 4px 4px 4px 2px;
+}
+.ph-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+}
+.ph-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--blue-line);
+  border-radius: 8px;
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+  font-size: 14px;
+}
+.ph-note .grow {
+  flex: 1 1 200px;
+}
+
+/* ---- the slide ---- */
+.ph-slide {
+  position: relative;
+  margin: 8px auto 0;
+  aspect-ratio: 16 / 9;
+  width: min(100%, 60dvh * 16 / 9);
+  border: 1px solid var(--line);
+  background: #000;
+  touch-action: pan-y pinch-zoom;
+}
+.ph-slide .slide-pic,
+.ph-slide .slide-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ph-slide.ph-small {
+  flex: none;
+  width: min(100% - 24px, 26dvh * 16 / 9);
+}
+.ph-spot {
+  position: absolute;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 2px;
+}
+.ph-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ph-step .tag {
+  margin-left: 8px;
+}
+.ph-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.ph-parts li {
+  border-bottom: 1px solid var(--line);
+}
+.ph-parts button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  text-align: start;
+  font-size: 16px;
+}
+.ph-parts .ellipsis {
+  flex: 1;
+  min-width: 0;
+}
+.ph-none {
+  padding: 14px 6px;
+}
+.ph-foot {
+  flex: none;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ph-acts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.ph-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 2px;
+  font-size: 12px;
+}
+.ph-strip {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+}
+.ph-strip button {
+  position: relative;
+  flex: none;
+  width: 88px;
+  height: 50px;
+  min-height: 50px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #000;
+}
+.ph-strip button[aria-current] {
+  border-color: var(--accent);
+}
+.ph-strip .hidden-slide .slide-pic {
+  opacity: 0.35;
+}
+.ph-strip .slide-pic,
+.ph-strip .slide-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ph-n {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 11px;
+}
+
+/* ---- words ---- */
+.ph-words {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+}
+.ph-words textarea {
+  flex: 1;
+  min-height: 88px;
+  width: 100%;
+  resize: none;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.ph-bar {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ph-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 44px;
+  padding: 0;
+  font-size: 17px;
+}
+.ph-tool.on,
+.ph-tools .on {
+  background: var(--on);
+  color: var(--on-fg);
+}
+.ph-a {
+  font-size: 21px;
+}
+.ph-a.small {
+  font-size: 14px;
+}
+.ph-colour {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+/* ---- sheets ---- */
+.ph-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.4);
+}
+.ph-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: min(80dvh, var(--ph-h, 100dvh));
+  border-radius: 14px 14px 0 0;
+  background: var(--bg2);
+  outline: none;
+}
+.ph-sheet-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 4px 4px 0 16px;
+}
+.ph-sheet-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+}
+.ph-sheet-body {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+.ph-scope {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.ph-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ph-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.ph-mark {
+  width: 44px;
+  padding: 0;
+}
+.ph-deep > summary {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+/* ---- photos ---- */
+.ph-stage {
+  position: relative;
+  height: 42dvh;
+  margin-top: 8px;
+  overflow: hidden;
+  background: var(--bg3);
+}
+.ph-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  overflow: hidden;
+  outline: 2px solid var(--accent);
+  /* The photo takes the finger, not the page. */
+  touch-action: none;
+}
+.ph-frame img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+.ph-hint {
+  margin: 6px 0 0;
+}
+.ph-empty {
+  display: grid;
+  place-items: center;
+  height: 30dvh;
+  margin-top: 8px;
+  border: 1px dashed var(--line-strong);
+}
+.ph-body .field {
+  margin-top: 12px;
+}
+/* The colours lie in their sheet, not over the page (the picker sets its own width and place). */
+.ph-sheet .color-popover {
+  position: static;
+  width: 100% !important;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
