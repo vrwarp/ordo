@@ -1,6 +1,7 @@
 import { type GeneratedSpec, GeneratedSpec as SpecSchema } from '@ordo/domain';
 import { MOTION_SCENES, motionScene, presetSpec } from '@ordo/renderer/motion/index.ts';
 import { PALETTE } from '@ordo/renderer/motion/palettes.ts';
+import { MOTION_RECIPE } from '@ordo/renderer/motion/size.ts';
 import { describe, expect, it } from 'vitest';
 import { sameRecipe } from '../src/lib/generated.ts';
 import {
@@ -23,6 +24,7 @@ import {
   withBlend,
   withDensity,
   withOption,
+  withPan,
   withScale,
   withSpeed,
   withSwell,
@@ -62,11 +64,11 @@ const optionLayers = MIX_LAYERS.map((l) => l.id).filter(
 describe('the light and the words', () => {
   it('shows an older background in the new light, and leaves its own recipe as it was', () => {
     const old = { ...hill, v: 1 };
-    expect(upToDate(old)).toEqual({ ...hill, v: 2 });
+    expect(upToDate(old)).toEqual({ ...hill, v: MOTION_RECIPE });
     expect(old.v).toBe(1);
     expect(upToDate(hill)).toBe(hill);
-    for (const v of [1, 2]) expect(motionScene({ ...hill, v })).toBeDefined();
-    expect(motionScene({ ...hill, v: 3 })).toBeUndefined();
+    for (const v of [1, 2, MOTION_RECIPE]) expect(motionScene({ ...hill, v })).toBeDefined();
+    expect(motionScene({ ...hill, v: MOTION_RECIPE + 1 })).toBeUndefined();
   });
 
   it('keeps where the words stand, and does not write down the middle', () => {
@@ -99,8 +101,8 @@ describe('whether a recipe is known', () => {
     for (const shadow of ['none', 'ground', 'air']) expect(both({ ...hill, shadow })).toBe(true);
     expect(both({ ...hill, shadow: 'later' })).toBe(false);
     expect(both({ ...NEW_MIX, symbolStyle: 'glow' })).toBe(false);
-    for (const v of [1, 2]) expect(both({ ...hill, v })).toBe(true);
-    expect(both({ ...hill, v: 3 })).toBe(false);
+    for (const v of [1, 2, MOTION_RECIPE]) expect(both({ ...hill, v })).toBe(true);
+    expect(both({ ...hill, v: MOTION_RECIPE + 1 })).toBe(false);
     for (const scene of MOTION_SCENES) expect(both(presetSpec(scene))).toBe(true);
     const random = numbers(11);
     for (let i = 0; i < 2000; i++) expect(both(surprise(random))).toBe(true);
@@ -236,6 +238,17 @@ describe('artist controls (strength, accent, tone, swell, speed/density, scale, 
     expect(s).not.toHaveProperty('tone');
     expect(s).not.toHaveProperty('accent');
     expect(s).not.toHaveProperty('scale');
+  });
+
+  it('lets a building or a landscape pass on and on, to either side', () => {
+    let s = withPan(withOption(NEW_MIX, 'shade', 'arcade'), 'left');
+    expect(s.pan).toBe('left');
+    good(s, 'to the left');
+    expect(withPan(s, 'right').pan).toBe('right');
+    expect(withPan(s, undefined)).not.toHaveProperty('pan');
+    s = withOption(s, 'shade', undefined);
+    expect(s).not.toHaveProperty('pan');
+    good(s, 'without a shadow');
   });
 
   it('decouples speed and particle density and clears per-layer controls when removing a layer', () => {

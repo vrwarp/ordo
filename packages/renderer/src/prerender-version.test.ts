@@ -79,6 +79,7 @@ const NOT_PIXELS: Record<string, string> = {
   'motion/shapes.ts': MOTION,
   'motion/size.ts': MOTION,
   'motion/spec.ts': MOTION,
+  'motion/sways.ts': MOTION,
   'motion/swell.ts': MOTION,
   'plan.ts': 'the live planner: what a screen draws and when, not how a picture is drawn',
   'prescale.ts': 'the scale-once of a received B1 picture or stand-in to the window on a screen (O28)',
