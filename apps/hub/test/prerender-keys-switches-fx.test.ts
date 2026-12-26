@@ -52,6 +52,7 @@ type Sw = {
   glowOutline?: boolean;
   glowBlur?: boolean;
   chartLook?: boolean;
+  chartPpt?: boolean;
 };
 const keyOf = (s: Slide, o: Sw = {}) => {
   const stored = hub?.lib.presentations
@@ -306,9 +307,26 @@ describe('N7: CHART_LOOK_ON (default on) in the sig and the keys task', () => {
   const lKeyOf = (s: Slide, o: L) => keyOf(s, o);
 
   it('sig marks: a chart with axes carries chartLook while on (the default), not while off', () => {
-    expect(sigMarks(barChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw', 'chartLook'] });
-    expect(sigMarks(barChart(), { adjWide: false, chartLook: false })).toEqual({ drawn: ['chartDraw'] });
-    expect(sigMarks(pieChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw'] });
+    const off = { adjWide: false, chartPpt: false };
+    expect(sigMarks(barChart(), off)).toEqual({ drawn: ['chartDraw', 'chartLook'] });
+    expect(sigMarks(barChart(), { ...off, chartLook: false })).toEqual({ drawn: ['chartDraw'] });
+    expect(sigMarks(pieChart(), off)).toEqual({ drawn: ['chartDraw'] });
+  });
+
+  it('CHART_PPT_ON (default on) marks every chart, and off is a key of its own', async () => {
+    expect(sigMarks(pieChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw', 'chartPpt'] });
+    const run = (o: { chartPpt?: false }) => {
+      const s = pieChart();
+      return prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o })
+        .keys[0] as { key: string };
+    };
+    expect(run({ chartPpt: false }).key).not.toBe(run({}).key);
+    hub = await startHub();
+    const p = hub.lib.savePresentation({ ...presentationOf([pieChart()]), rev: 1 }, { create: true });
+    const on = await keys(make({}), p);
+    expect(on.pc).toBe(run({}).key);
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect((await keys(make({ chartPpt: false }), p)).pc).toBe(run({ chartPpt: false }).key);
   });
 
   it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
