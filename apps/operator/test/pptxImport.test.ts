@@ -571,7 +571,7 @@ describe('pro7Problems', () => {
 
 describe('pro7Added', () => {
   const job = (result: unknown) =>
-    ({ id: 'j', kind: 'pro7-import', state: 'done', progress: 1, log: [], result }) as Job;
+    ({ id: 'j', kind: 'pro7-import', state: 'done', progress: 1, log: [], result }) as unknown as Job;
   it('says what a Configuration added, and when it added nothing', () => {
     expect(
       pro7Added(job({ configuration: { lightingPresets: ['Next'], stageLooks: ['A', 'B'], messages: [] } })),
