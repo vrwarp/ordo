@@ -51,7 +51,7 @@ import { PanelHint } from './PanelHint.tsx';
 import { insertBackground } from './shapeInsert.ts';
 import { ShadowAngleControls } from './ShadowAngle.tsx';
 import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
-import { contrastBackground, type MediaUnder, textContrast } from './textContrast.ts';
+import { contrastBackground, type MediaUnder, readableOutline, textContrast } from './textContrast.ts';
 import {
   applyLook,
   CARD_BOX,
@@ -635,12 +635,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
   const under = draft && slide ? contrastBackground(draft, slide) : undefined;
   const bg: InsertBackground = under?.bg ?? { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } };
   const samples = useBackgroundSamples(under?.media, o);
-  const verdict = textContrast(
-    s,
-    bg,
-    samples,
-    Array.isArray(o.runs) ? o.runs.map((r) => r.color) : undefined,
-  );
+  const runColors = Array.isArray(o.runs) ? o.runs.map((r) => r.color) : undefined;
+  const verdict = textContrast(s, bg, samples, runColors);
 
   const key = (c: LookControl) => lookUndoKey(o.id, c);
   const style = (fn: (st: TextStyle) => TextStyle, fields: readonly (keyof TextStyle)[], key?: string) =>
@@ -924,7 +920,10 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             title="Add an outline and a soft shadow"
             disabled={readOnly}
             onClick={() =>
-              style((st) => ({ ...st, outline: CARD_OUTLINE, shadow: CARD_SHADOW }), ['outline', 'shadow'])
+              style(
+                (st) => ({ ...st, outline: readableOutline(st, runColors), shadow: CARD_SHADOW }),
+                ['outline', 'shadow'],
+              )
             }
           >
             Fix

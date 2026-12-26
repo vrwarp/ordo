@@ -13,7 +13,7 @@
  */
 import { DEFAULT_THEME, Presentation, type Rgba, Slide as SlideSchema, type SlideObject } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
-import { contrastBackground, textContrast } from '../src/views/editor/textContrast.ts';
+import { contrastBackground, readableOutline, textContrast } from '../src/views/editor/textContrast.ts';
 
 const white: Rgba = { r: 255, g: 255, b: 255, a: 1 };
 const black: Rgba = { r: 0, g: 0, b: 0, a: 1 };
@@ -133,5 +133,25 @@ describe('contrastBackground: the slide as drawn', () => {
       fit: 'contain',
       box: { x: 100, y: 0, w: 1720, h: 1080 },
     });
+  });
+});
+
+describe('the outline of "Fix"', () => {
+  const grey = (v: number): Rgba => ({ r: v, g: v, b: v, a: 1 });
+  it('is black for light text and white for dark text', () => {
+    expect(readableOutline(style({ color: white })).color).toEqual(black);
+    expect(readableOutline(style({ color: grey(40) })).color).toEqual(white);
+    // The words' own colours count, not only the box's.
+    expect(readableOutline(style({ color: grey(40) }), [grey(20)]).color).toEqual(white);
+  });
+  it('makes text of any one colour readable, on black and on white, small or large', () => {
+    for (let v = 0; v <= 255; v += 5)
+      for (const fontSizePx of [30, 120])
+        for (const bg of [light, dark]) {
+          const s = style({ color: grey(v), fontSizePx, fontWeight: 400 });
+          expect(textContrast({ ...s, outline: readableOutline(s) }, bg).ok, `${v} at ${fontSizePx}`).toBe(
+            true,
+          );
+        }
   });
 });

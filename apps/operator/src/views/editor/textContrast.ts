@@ -7,6 +7,7 @@ import {
   type Slide,
   type TextStyle,
 } from '@ordo/domain';
+import { CARD_OUTLINE } from '../../lib/textValues.ts';
 import type { InsertBackground } from './ops/insert.ts';
 import { slideBackground } from './ops/slides.ts';
 import { contrastRatio } from './pickDeckColour.ts';
@@ -117,6 +118,22 @@ export function textContrast(
     ratio = each[Math.floor(each.length * 0.1)]!;
   } else ratio = worstOver(fg, behind);
   return { ratio, needed, ok: ratio >= needed };
+}
+
+/**
+ * The outline that "Fix" gives hard-to-read text: the black one where the text reads against it, else (dark text) a
+ * white one. Text of both kinds gets the one its worst colour reads better against.
+ */
+export function readableOutline(
+  s: TextStyle,
+  runColors: readonly (Rgba | null | undefined)[] = [],
+): NonNullable<TextStyle['outline']> {
+  const fg = inks(s, runColors);
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  const onBlack = fg.length ? worstOver(fg, [CARD_OUTLINE.color]) : Infinity;
+  return onBlack >= contrastNeeded(s) || onBlack >= worstOver(fg, [white])
+    ? CARD_OUTLINE
+    : { ...CARD_OUTLINE, color: white };
 }
 
 /** A picture under the text, as the contrast hint samples it: its media, where it is drawn and how it fits. */

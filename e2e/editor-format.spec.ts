@@ -509,47 +509,56 @@ test('canvas-first floating bar, unified PaintPopover gradients, and stage outpu
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
 });
 
-test('text that is hard to read: the panel says so in the Fill line, and moves nothing', async ({ page }) => {
-  const a = await hubApi(PORT);
-  const white = { r: 255, g: 255, b: 255, a: 1 };
-  const box = { x: 200, y: 200, w: 1200, h: 300, rotation: 0 };
-  const style = { fontFamily: 'Inter', fontSizePx: 72, color: white };
-  const paper = {
-    id: 'p',
-    type: 'shape',
-    box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
-    shape: 'rect',
-    fill: { r: 240, g: 240, b: 240, a: 1 },
-    opacity: 1,
-  };
-  const line = { id: 't', type: 'text', box, text: 'Welcome', style, opacity: 1 };
-  const p = (await (
-    await a.post('presentations', {
-      data: {
-        title: 'White on white',
-        kind: 'slides',
-        sections: [
-          {
-            id: 's',
-            label: '',
-            short: '',
-            slides: [{ id: 's1', objects: [paper, line] }],
-          },
-        ],
-      },
-    })
-  ).json()) as { id: string };
-  await openEditor(page, PORT, p.id);
-  await selectText(page, line as never);
-  await page.getByRole('button', { name: 'More object options' }).click();
-  const look = page.getByRole('button', { name: 'Look', exact: true });
-  if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
-  const hint = page.getByRole('button', { name: 'Hard to read' });
-  await hint.scrollIntoViewIfNeeded();
-  const under = page.locator('[data-look-options]');
-  const top = (await under.boundingBox())!.y;
-  await hint.click();
-  await page.getByRole('dialog', { name: 'Hard to read' }).getByRole('button', { name: 'Fix' }).click();
-  await expect(hint).toHaveCount(0);
-  expect((await under.boundingBox())!.y).toBe(top);
-});
+for (const [name, ink, ground, outline] of [
+  ['light on light', 255, 240, 0],
+  ['dark on dark', 40, 0, 255],
+] as const)
+  test(`text that is hard to read, ${name}: the panel says so in the Fill line, Fix helps, and nothing moves`, async ({
+    page,
+  }) => {
+    const a = await hubApi(PORT);
+    const grey = (v: number) => ({ r: v, g: v, b: v, a: 1 });
+    const box = { x: 200, y: 200, w: 1200, h: 300, rotation: 0 };
+    const style = { fontFamily: 'Inter', fontSizePx: 72, color: grey(ink) };
+    const paper = {
+      id: 'p',
+      type: 'shape',
+      box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+      shape: 'rect',
+      fill: grey(ground),
+      opacity: 1,
+    };
+    const line = { id: 't', type: 'text', box, text: 'Welcome', style, opacity: 1 };
+    const p = (await (
+      await a.post('presentations', {
+        data: {
+          title: name,
+          kind: 'slides',
+          sections: [
+            {
+              id: 's',
+              label: '',
+              short: '',
+              slides: [{ id: 's1', objects: [paper, line] }],
+            },
+          ],
+        },
+      })
+    ).json()) as { id: string };
+    await openEditor(page, PORT, p.id);
+    await selectText(page, line as never);
+    await page.getByRole('button', { name: 'More object options' }).click();
+    const look = page.getByRole('button', { name: 'Look', exact: true });
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    const hint = page.getByRole('button', { name: 'Hard to read' });
+    await hint.scrollIntoViewIfNeeded();
+    const under = page.locator('[data-look-options]');
+    const top = (await under.boundingBox())!.y;
+    await hint.click();
+    await page.getByRole('dialog', { name: 'Hard to read' }).getByRole('button', { name: 'Fix' }).click();
+    await expect(hint).toHaveCount(0);
+    expect((await under.boundingBox())!.y).toBe(top);
+    const saved = await saveAndReload(page, a, p.id);
+    const o = slidesOf(saved)[0]!.objects.find((x) => x.id === 't')!;
+    expect(o.style).toMatchObject({ outline: { color: grey(outline) } });
+  });
