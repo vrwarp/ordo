@@ -105,7 +105,7 @@ export function passageLabel(p: Pick<Passage, 'book' | 'marks' | 'translation'>)
   return [passageRef(p.book, p.marks), t && `(${t})`].filter(Boolean).join(' ');
 }
 
-/** `text` with the name the World English Bible had on slides made before 0.26. */
+/** `text` with the name the World English Bible had on slides made up to 0.26. */
 export const newLabels = (text: string): string => text.replace('(WEBP)', '(WEB-P)');
 
 /** The mark of a passage's words as they were added (FNV-1a), to tell later whether someone changed them. */
