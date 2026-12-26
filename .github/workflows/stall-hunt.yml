@@ -1,0 +1,58 @@
+# TEMPORARY: records why the output's asset thread stops for about 350 ms on some runners. Not for main.
+name: Stall hunt (temporary)
+on:
+  push:
+    branches: [claude/jolly-albattani-5pkzs8]
+    paths: [".github/workflows/stall-hunt.yml", ".github/stall/**"]
+permissions:
+  contents: read
+concurrency:
+  group: stall-hunt
+  cancel-in-progress: true
+jobs:
+  hunt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: The machine
+        run: |
+          echo "MACHINE $(lscpu | grep -E 'Model name|^CPU\(s\)|L3|Hypervisor|MHz' | tr -s ' ' | tr '\n' ';') $(uname -r) thp $(cat /sys/kernel/mm/transparent_hugepage/enabled) mem $(free -m | awk 'NR==2{print $2}')"
+          python3 .github/stall/hiccup.py
+      - name: System tools
+        timeout-minutes: 12
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Record
+        run: |
+          mkdir -p hunt; worst=0
+          for r in 1 2; do
+            sudo python3 .github/stall/sample.py hunt/$r.samples 150 &
+            ARMS_CHROME_TRACE=$PWD/hunt/$r timeout 170 pnpm e2e --project=chromium --grep 'arm J: ' --retries=0 --reporter=list prerender.spec.ts > hunt/$r.log 2>&1 || true
+            wait
+            grep -E 'gap warm|records around|void' hunt/$r.log | cut -c1-200 || true
+            m=$(grep -oE 'gap warm [0-9]+' hunt/$r.log | awk '{if($3>m)m=$3}END{print m+0}')
+            echo "ROUND $r worst $m"
+            if [ "$m" -lt 200 ]; then rm -f hunt/$r.*json; else worst=$m; gzip -1 hunt/$r.*json hunt/$r.samples; fi
+          done
+          echo "WORST $worst"; echo "worst=$worst" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v6
+        if: env.worst != '0' && env.worst != ''
+        with:
+          name: stall-${{ matrix.n }}
+          path: hunt
+          retention-days: 7
