@@ -199,6 +199,7 @@ export type PrerenderKeysTaskInput = {
   fitFloor?: false;
   /** N7: false keys a chart laid out as before PowerPoint's look (`CHART_LOOK_ON` off). Absent: the build's. */
   chartLook?: false;
+  chartPpt?: false;
   /** The drawing version of the keys (tests write an older build's rows). Absent: the build's `PRERENDER_VERSION`. */
   version?: number;
 };
@@ -258,6 +259,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.insetAnchor === false ? { insetAnchor: false } : {}),
         ...(input.fitFloor === false ? { fitFloor: false } : {}),
         ...(input.chartLook === false ? { chartLook: false } : {}),
+        ...(input.chartPpt === false ? { chartPpt: false } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src, input.version), standbyId: standbyId(src) });

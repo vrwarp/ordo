@@ -44,7 +44,8 @@ function read(valExtra: string, on?: boolean, catExtra = ''): ChartElement {
     ],
   });
   const deck = withPart(parts, 'ppt/charts/chart1.xml', chartPart(valExtra, catExtra), CHART_CONTENT_TYPE);
-  const opts = { charts: true, ...(on === undefined ? {} : { chartAxisRead: on }) };
+  // The switch by itself: `CHART_PPT_ON` reads more of an axis (`chart.ppt.test.ts`).
+  const opts = { charts: true, chartPpt: false, ...(on === undefined ? {} : { chartAxisRead: on }) };
   return parseDeck(deck, opts).slides[0]!.elements[0] as ChartElement;
 }
 const valAxis = (e: ChartElement) => e.data.axes!.find((a) => a.kind === 'val')!;

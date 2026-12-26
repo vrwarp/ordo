@@ -15,6 +15,7 @@
  * writer that saved without keys, a library that starts with slides lacking rows) are paced one slide at a time
  * and never run while a service is live.
  */
+import { CHART_PPT_ON } from '@ordo/domain/chartPpt.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
@@ -163,6 +164,7 @@ export type KeysOptions = {
    * with axes carries the `chartLook` mark. Injected by tests only.
    */
   chartLook?: boolean;
+  chartPpt?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
@@ -183,6 +185,7 @@ type DrawSwitches = {
   insetAnchor?: boolean;
   fitFloor?: boolean;
   chartLook?: boolean;
+  chartPpt?: boolean;
 };
 
 /**
@@ -210,6 +213,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const insetAnchor = sw.insetAnchor ?? INSET_ANCHOR_ON;
   const fitFloor = sw.fitFloor ?? FIT_LINE_FLOOR_ON;
   const chartLook = charts && (sw.chartLook ?? CHART_LOOK_ON);
+  const chartPpt = charts && (sw.chartPpt ?? CHART_PPT_ON);
   if (
     !charts &&
     !adjWide &&
@@ -243,6 +247,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     insetAnchor,
     fitFloor,
     chartLook,
+    chartPpt,
   });
   for (const o of part.objects)
     for (const k of [
@@ -460,6 +465,7 @@ export class PrerenderKeys {
       insetAnchor: off.insetAnchor ?? true,
       fitFloor: off.fitFloor ?? true,
       chartLook: off.chartLook ?? true,
+      chartPpt: off.chartPpt ?? true,
     });
     // The drawing version (owner 2026-12-24, PRERENDER_VERSION 2): a row a build of another version computed is never
     // copied at a save nor kept by the jobs, so every stored picture is stale once after the update (its stand-by id
@@ -515,6 +521,7 @@ export class PrerenderKeys {
     insetAnchor?: false;
     fitFloor?: false;
     chartLook?: false;
+    chartPpt?: false;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -536,6 +543,7 @@ export class PrerenderKeys {
       ...((this.opts.insetAnchor ?? INSET_ANCHOR_ON) ? {} : { insetAnchor: false as const }),
       ...((this.opts.fitFloor ?? FIT_LINE_FLOOR_ON) ? {} : { fitFloor: false as const }),
       ...((this.opts.chartLook ?? CHART_LOOK_ON) ? {} : { chartLook: false as const }),
+      ...((this.opts.chartPpt ?? CHART_PPT_ON) ? {} : { chartPpt: false as const }),
     };
   }
 

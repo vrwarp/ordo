@@ -183,8 +183,12 @@ export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
     if (base.points) base.points = base.points.filter(([j]) => j < g.categories.length);
     return { ...base, name: s.name, values: s.values };
   });
+  // Categories placed by their dates keep their days only while the categories are the ones imported.
+  const dated =
+    d.axes?.some((a) => a.days) && JSON.stringify(d.categories ?? []) !== JSON.stringify(g.categories);
   const out: ChartData = {
     ...d,
+    ...(dated ? { axes: d.axes!.map(({ days: _d, dayTicks: _t, ...a }) => a) } : {}),
     categories: g.categories,
     groups: [{ ...group, series }, ...d.groups.slice(1)],
   };
@@ -298,7 +302,8 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
     grid: 0,
   };
   const catAxis = { dim: 'x' as const, kind: 'cat' as const, pos: (kind === 'bar' ? 'l' : 'b') as 'b' | 'l' };
-  const { axes: _axes, plot: _plot, ...rest } = keep;
+  // Another kind is drawn flat, on its own axes.
+  const { axes: _axes, plot: _plot, view: _view, ...rest } = keep;
   switch (kind) {
     case 'pie':
       return {

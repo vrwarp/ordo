@@ -13,10 +13,10 @@ import type { Mark, Measure } from './layout.ts';
  * bounded by the points drawn (`CHART_DRAW_MAX`) and by `MAX_STEPS`.
  */
 
-type Group = ChartData['groups'][number];
+export type Group = ChartData['groups'][number];
 type Series = Group['series'][number];
 type Axis = NonNullable<ChartData['axes']>[number];
-type Rect = { x: number; y: number; w: number; h: number };
+export type Rect = { x: number; y: number; w: number; h: number };
 type Shape = Exclude<Mark, { k: 'text' }>;
 
 /** The kinds this layout draws. */
@@ -70,9 +70,12 @@ const HEADROOM = 0.05;
 /** The largest bubble's radius over an eighth of the room. */
 const BUBBLE = 1.012;
 
+/** The measures `ppt3d.ts` shares. */
+export const PPT = { STEP_ACROSS, STEP_UP, STEP_SLACK, GAP_X, GAP_Y, LINE, ASCENT, HALF_DIGIT, TICK };
+
 const fin = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clip = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s);
-const isPie = (g: Group) => g.kind === 'pie' || g.kind === 'doughnut';
+export const isPie = (g: Group) => g.kind === 'pie' || g.kind === 'doughnut';
 const round12 = (v: number) => (Number.isFinite(v) && v !== 0 ? Number(v.toPrecision(12)) : v);
 const pick = (e: { fill?: number | undefined; line?: number | undefined }) => ({
   ...(e.fill !== undefined ? { fill: e.fill } : {}),
@@ -162,7 +165,7 @@ export function pptScale(
   return { min: min === 0 ? 0 : min, max: max === 0 ? 0 : max, step };
 }
 
-function ticksOf(s: Scale): number[] {
+export function ticksOf(s: Scale): number[] {
   const out: number[] = [];
   for (let i = 0; i <= MAX_STEPS + 3; i++) {
     const t = round12(s.min + i * s.step);
@@ -279,7 +282,7 @@ function smoothed(pts: [number, number][]): [number, number][] {
 }
 
 /** The layout's shared readings of one chart. */
-interface Cx {
+export interface Cx {
   d: ChartData;
   W: number;
   H: number;
@@ -291,7 +294,7 @@ interface Cx {
   style: (i: number | undefined) => number;
 }
 
-function text(
+export function text(
   c: Cx,
   s: string,
   x: number,
@@ -305,7 +308,7 @@ function text(
     to.push({ k: 'text', text: s, x, y: y + c.size(style) * HALF_DIGIT, style, align, base: 'alphabetic' });
 }
 
-function pointFill(d: ChartData, g: Group, s: Series, si: number, i: number): number | undefined {
+export function pointFill(d: ChartData, g: Group, s: Series, si: number, i: number): number | undefined {
   const own = s.points?.find((p) => p[0] === i)?.[1].fill;
   if (own !== undefined) return own;
   if ((g.vary || isPie(g)) && g.series.length === 1 && d.fills.length) return i % d.fills.length;
@@ -317,7 +320,8 @@ const lineOf = (d: ChartData, s: Series, si: number) =>
   s.line ?? (d.lines.length && (!s.marker || s.marker.symbol === 'none') ? si % d.lines.length : undefined);
 
 /** Whether a series is drawn as a line (its legend key is a sample of it). */
-const lined = (g: Group) => g.kind === 'line' || (g.kind === 'radar' && g.style !== 'filled');
+const lined = (g: Group, solid = false) =>
+  !solid && (g.kind === 'line' || (g.kind === 'radar' && g.style !== 'filled'));
 
 type Entry = {
   text: string;
@@ -360,8 +364,8 @@ function entriesOf(c: Cx): Entry[] {
     for (const [si, s] of g.series.entries()) {
       if (s.legend === false || out.length >= 64) continue;
       const name = clip(s.name ?? `Series ${si + 1}`);
-      const marker = lined(g) || g.kind === 'scatter' ? markerOf(c, s) : undefined;
-      if (lined(g))
+      const marker = lined(g, !!d.view) || g.kind === 'scatter' ? markerOf(c, s) : undefined;
+      if (lined(g, !!d.view))
         out.push({ text: name, sample: true, line: lineOf(d, s, si), ...(marker ? { marker } : {}) });
       else if (g.kind === 'scatter')
         out.push({ text: name, sample: s.line !== undefined, line: s.line, ...(marker ? { marker } : {}) });
@@ -486,10 +490,17 @@ function stackedUp(d: ChartData): boolean {
   );
 }
 
-const catAxisOf = (d: ChartData) => d.axes?.find((a) => a.kind !== 'val' && !a.set);
+export const catAxisOf = (d: ChartData) => d.axes?.find((a) => a.kind !== 'val' && !a.set);
 
 /** The marks of `d` in a `W` x `H` box at PowerPoint's measures. The caller checks the kinds and the points. */
-export function layoutPpt(d: ChartData, W: number, H: number, measure: Measure): Mark[] {
+export function layoutPpt(
+  d: ChartData,
+  W: number,
+  H: number,
+  measure: Measure,
+  /** Plots a chart with a third dimension (`ppt3d.ts`). */
+  deep?: (c: Cx, area: Rect) => void,
+): Mark[] {
   const c: Cx = {
     d,
     W,
@@ -525,7 +536,7 @@ export function layoutPpt(d: ChartData, W: number, H: number, measure: Measure):
         base: 'alphabetic',
       });
     if (!title.overlay) {
-      titled = Math.min(H / 2, y0 + lines.length * LINE * F + Math.min(c.pt(TITLE_GAP), H / 20)) - top;
+      titled = Math.min(H / 2, y0 + lines.length * LINE * F + Math.min(c.pt(TITLE_GAP), H / 10)) - top;
       if (title.at && title.at.y > 0.3) titled = 0;
       titled = Math.max(0, titled);
       top += titled;
@@ -533,7 +544,8 @@ export function layoutPpt(d: ChartData, W: number, H: number, measure: Measure):
   }
   const area = legend(c, { x: mx, y: top, w: Math.max(0, W - 2 * mx), h: Math.max(0, H - my - top) });
   const g = d.groups[0]!;
-  if (d.groups.every(isPie)) pie(c, g, area);
+  if (d.view && deep) deep(c, area);
+  else if (d.groups.every(isPie)) pie(c, g, area);
   else if (g.kind === 'radar') radar(c, area);
   else axes(c, area, titled, my);
   return c.out;
@@ -553,12 +565,12 @@ function ownPlot(c: Cx): { rect: Rect; inner: boolean } | undefined {
 }
 
 type Labels = NonNullable<Series['labels']>;
-const labelsOf = (g: Group, s: Series): Labels | undefined => {
+export const labelsOf = (g: Group, s: Series): Labels | undefined => {
   const l = s.labels ?? g.labels;
   return l?.show.length ? l : undefined;
 };
 
-function labelText(
+export function labelText(
   c: Cx,
   l: Labels,
   v: number,
@@ -586,7 +598,7 @@ function labelText(
 const LABEL_LINES = 6;
 
 /** A data label block against (x, y): `ax` -1 left of it, 0 centred on it, 1 right of it; `ay` -1 above, 1 below. */
-function dataLabel(
+export function dataLabel(
   c: Cx,
   l: Labels,
   s: string,
@@ -819,7 +831,10 @@ function radar(c: Cx, area0: Rect): void {
 }
 
 /** A value range per category of a stacked or percent group, or of plain series. */
-function rangeOf(groups: Group[], n: number): { lo: number; hi: number; near: boolean; percent: boolean } {
+export function rangeOf(
+  groups: Group[],
+  n: number,
+): { lo: number; hi: number; near: boolean; percent: boolean } {
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
   let near = true;
@@ -860,7 +875,7 @@ function rangeOf(groups: Group[], n: number): { lo: number; hi: number; near: bo
 }
 
 /** Per category: the sum of the positive values, of the negative ones, and of all their sizes. */
-function stackSums(g: Group, n: number): [number, number, number][] {
+export function stackSums(g: Group, n: number): [number, number, number][] {
   const out: [number, number, number][] = Array.from({ length: n }, () => [0, 0, 0]);
   for (const s of g.series)
     for (let i = 0; i < n; i++) {
@@ -882,6 +897,8 @@ interface Dim {
   n: number;
   /** Categories: points at the bands' middles, else at their ends (area charts). */
   between: boolean;
+  /** A date axis: the day each category stands on, of `n` days, and the days that have a tick and a label. */
+  days?: { at: number[]; ticks: number[] };
   labels: string[];
   st: number;
   F: number;
@@ -894,8 +911,19 @@ function share(a: Dim, v: number): number {
   let f: number;
   if (a.scale)
     f = (Math.min(a.scale.max, Math.max(a.scale.min, v)) - a.scale.min) / (a.scale.max - a.scale.min);
-  else if (a.between) f = (v + 0.5) / a.n;
-  else f = a.n > 1 ? v / (a.n - 1) : 0.5;
+  else {
+    const u = a.days ? (a.days.at[v] ?? 0) : v;
+    f = a.between ? (u + 0.5) / a.n : a.n > 1 ? u / (a.n - 1) : 0.5;
+  }
+  return a.flip ? 1 - f : f;
+}
+
+/** Where label `i` of an axis stands. */
+function placeOf(a: Dim, i: number): number {
+  if (a.scale) return share(a, a.ticks[i]!);
+  if (!a.days) return share(a, i);
+  const t = a.days.ticks[i]!;
+  const f = a.between ? (t + 0.5) / a.n : a.n > 1 ? t / (a.n - 1) : 0.5;
   return a.flip ? 1 - f : f;
 }
 
@@ -932,7 +960,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
   const ost = c.style(otherAx?.text);
   const VF = c.size(vst);
   const OF = c.size(ost);
-  const foot = (F: number, lines: number) => GAP_Y * F + LINE * F * lines + Math.min(c.pt(FOOT), c.H / 20);
+  const foot = (F: number, lines: number) => GAP_Y * F + LINE * F * lines + Math.min(c.pt(FOOT), c.H / 10);
   // The height a value axis up the side has, as if untitled (PowerPoint picks its steps before the title takes room).
   const tall =
     area0.h +
@@ -1034,15 +1062,22 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
     ? false
     : groups.some((g) => g.kind === 'bar') || (valAx?.between ?? !groups.every((g) => g.kind === 'area'));
   const oTicks = oScale ? ticksOf(oScale) : [];
+  const dayAt = !xy && otherAx?.days?.length ? otherAx.days : undefined;
+  const dayTicks = dayAt ? (otherAx?.dayTicks ?? []) : [];
+  const dayText = new Map(dayTicks);
+  const slots = dayAt ? Math.max(1, ...dayAt.map((v) => v + 1)) : n;
   const other: Dim = {
     ax: otherAx,
     ...(oScale ? { scale: oScale } : {}),
     ticks: oTicks,
-    n,
+    n: slots,
     between,
+    ...(dayAt ? { days: { at: dayAt, ticks: dayTicks.map((t) => t[0]) } } : {}),
     labels: oScale
       ? oTicks.map((t) => formatValue(t, d.fmts?.[otherAx?.fmt ?? -1]))
-      : Array.from({ length: n }, (_, i) => clip(cats[i] ?? (cats.length ? '' : String(i + 1)))),
+      : dayAt
+        ? dayTicks.map((t) => clip(dayText.get(t[0]) ?? ''))
+        : Array.from({ length: n }, (_, i) => clip(cats[i] ?? (cats.length ? '' : String(i + 1)))),
     st: ost,
     F: OF,
     show: shown(otherAx),
@@ -1117,7 +1152,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
     (x1 - x0) / (bx.scale ? Math.max(1, bx.ticks.length - 1) : bx.between ? bx.n : Math.max(1, bx.n - 1));
   let lines: string[][] = bx.labels.map((t) => [t]);
   let skip = bx.ax?.skip ?? 1;
-  if (bx.show && !bx.scale) {
+  if (bx.show && !bx.scale && !bx.days) {
     const m = (t: string) => c.m(t, bx.st);
     if (bx.labels.some((t) => m(t) > bandW)) {
       lines = bx.labels.map((t) => wrapLabel(t, bandW, 4, m));
@@ -1145,6 +1180,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
   // ── Gridlines ──
   const marksOf = (a: Dim): number[] => {
     if (a.scale) return a.ticks.map((t) => share(a, t));
+    if (a.days) return a.days.ticks.map((t) => (a.between ? t / a.n : a.n > 1 ? t / (a.n - 1) : 0.5));
     const k = a.between ? a.n + 1 : a.n;
     const every = a === bx ? Math.max(1, skip) : 1;
     const out: number[] = [];
@@ -1225,7 +1261,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
       : y + (GAP_Y + ASCENT - HALF_DIGIT) * bx.F;
     for (const [i, ls] of lines.entries()) {
       if (!bx.scale && i % Math.max(1, skip)) continue;
-      const x = X(bx.scale ? share(bx, bx.ticks[i]!) : share(bx, i));
+      const x = X(placeOf(bx, i));
       for (const [k, t] of ls.entries()) text(c, t, x, first + k * LINE * bx.F, bx.st, 'center');
     }
   }
@@ -1234,14 +1270,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
     const every = sy.scale ? 1 : (sy.ax?.skip ?? Math.max(1, Math.ceil((sy.n * sy.F) / Math.max(1, plot.h))));
     for (const [i, t] of sy.labels.entries()) {
       if (i % every) continue;
-      text(
-        c,
-        t,
-        x,
-        Y(sy.scale ? share(sy, sy.ticks[i]!) : share(sy, i)),
-        sy.st,
-        sideL.far ? 'left' : 'right',
-      );
+      text(c, t, x, Y(placeOf(sy, i)), sy.st, sideL.far ? 'left' : 'right');
     }
   }
   // An axis title stands at its plot's middle.
@@ -1445,7 +1474,7 @@ function bars(
   const k = g.series.length;
   const gap = Math.min(5, Math.max(0, fin(g.gap, 150) / 100));
   const overlap = Math.min(1, Math.max(-1, fin(g.overlap, stacked ? 100 : 0) / 100));
-  const band = 1 / n;
+  const band = 1 / Math.max(1, other.n);
   const barW = band / Math.max(0.01, k - (k - 1) * overlap + gap);
   const step = barW * (1 - overlap);
   const tot = g.grouping === 'percent' ? stackSums(g, n) : undefined;
@@ -1469,7 +1498,7 @@ function bars(
       const a = share(val, from);
       const b = share(val, to);
       // The bar's place in its band, along the category axis.
-      let u = i * band + (gap * barW) / 2 + si * step;
+      let u = (other.days?.at[i] ?? i) * band + (gap * barW) / 2 + si * step;
       if (other.flip) u = 1 - u - barW;
       const r: Rect = across
         ? {

@@ -189,7 +189,7 @@ function setFill(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: '
   if (!f || !(f.color.a > 0)) return false;
   const b = f.gradient && h.gradient ? boxOf(m) : undefined;
   ctx.fillStyle =
-    b && b.every(Number.isFinite) && b[2] > 0 && b[3] > 0
+    b?.every(Number.isFinite) && b[2] > 0 && b[3] > 0
       ? h.gradient!(ctx, f.gradient!, ...b)
       : h.rgbaCss(f.color);
   return true;
@@ -214,7 +214,10 @@ function strokeLine(
   const [a, b] = m.k === 'path' && m.pts.length === 2 ? m.pts : [];
   const level = a && b && Math.abs(a[1] - b[1]) < 1e-6;
   const upright = a && b && Math.abs(a[0] - b[0]) < 1e-6;
-  if (!at || !a || !b || (m.role !== 'grid' && m.role !== 'axis') || level === upright) return ctx.stroke();
+  if (!at || !a || !b || (m.role !== 'grid' && m.role !== 'axis') || level === upright) {
+    ctx.stroke();
+    return;
+  }
   const wide = Math.max(1, Math.round(ctx.lineWidth / PPT_PX)) * PPT_PX;
   const snap = (v: number, o: number) =>
     Math.floor((v + o - wide / 2) / PPT_PX + 0.5) * PPT_PX + wide / 2 - o;
@@ -252,7 +255,11 @@ function paint(
     ctx.closePath();
   }
   const effect =
-    d.effect && h.ppt && !FLAT.has(d.groups[0]?.kind ?? '') && (m.role === 'data' || m.role === 'key')
+    d.effect &&
+    h.ppt &&
+    !d.view &&
+    !FLAT.has(d.groups[0]?.kind ?? '') &&
+    (m.role === 'data' || m.role === 'key')
       ? d.effect
       : undefined;
   if (setFill(h, ctx, d, m)) {
@@ -264,6 +271,10 @@ function paint(
       ctx.shadowOffsetY = h.num(effect.dy, -1000, 1000, 0) * s;
     }
     ctx.fill();
+    if (m.k === 'path' && m.shade !== undefined && m.shade < 1) {
+      ctx.fillStyle = `rgba(0,0,0,${1 - Math.max(0, m.shade)})`;
+      ctx.fill();
+    }
     if (effect) {
       ctx.shadowColor = 'rgba(0,0,0,0)';
       ctx.shadowBlur = 0;

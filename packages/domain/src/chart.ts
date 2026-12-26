@@ -27,6 +27,9 @@ export const CHART_LIMITS = {
   lines: 64,
   texts: 16,
   fmts: 16,
+  /** Days a date axis spans, and those with a label. */
+  days: 4_000,
+  dayTicks: 128,
   /** Per-point formatting overrides of one series (`c:dPt`, `c:dLbl`). */
   overrides: 1_024,
 } as const;
@@ -158,6 +161,8 @@ export function chartSchemas({ Rgba, length, Gradient, LineDash, TextRun, TextPa
     hole: z.number().min(0).max(90).optional(),
     firstAngle: z.number().min(0).max(360).optional(),
     vary: z.boolean().optional(),
+    /** c:gapDepth: the gap between rows of a 3-D chart, percent of a mark's depth. */
+    gapDepth: z.number().min(0).max(500).optional(),
     /** Bubbles: the largest one's size over the automatic size (c:bubbleScale / 100). */
     scale: z.number().min(0).max(3).optional(),
     /** Scatter and radar. */
@@ -209,15 +214,32 @@ export function chartSchemas({ Rgba, length, Gradient, LineDash, TextRun, TextPa
     line: ix(CHART_LIMITS.lines).optional(),
     text: ix(CHART_LIMITS.texts).optional(),
     fmt: ix(CHART_LIMITS.fmts).optional(),
+    /** A date axis with days between its categories: each category's day from the first, and the labelled days. */
+    days: z.array(z.number().int().min(0).max(CHART_LIMITS.days)).max(CHART_LIMITS.points).optional(),
+    dayTicks: z
+      .array(z.tuple([z.number().int().min(0).max(CHART_LIMITS.days), z.string().max(CHART_LIMITS.label)]))
+      .max(CHART_LIMITS.dayTicks)
+      .optional(),
     /** c:tickLblSkip */
     skip: z.number().int().min(1).max(1000).optional(),
     /** The display units' divisor. */
     units: num.optional(),
     title: ChartTitle.optional(),
   });
+  /** A c:view3D: the turn and tilt in degrees, the perspective as the file has it, right-angled axes, percents. */
+  const ChartView = z.object({
+    rotX: z.number().min(-90).max(90).catch(15),
+    rotY: z.number().min(0).max(360).catch(20),
+    persp: z.number().min(0).max(240).optional(),
+    right: z.boolean().optional(),
+    depth: z.number().min(20).max(2000).optional(),
+    height: z.number().min(5).max(500).optional(),
+  });
   const ChartData = z.object({
     /** Logical px per point at import (2 on 16:9 and 4:3 decks): converts LibreOffice's layout lengths. */
     unit: z.number().min(0.01).max(100),
+    /** Drawn in three dimensions (`chart/ppt3d.ts`). */
+    view: ChartView.optional(),
     categories: z.array(z.string().max(CHART_LIMITS.label)).max(CHART_LIMITS.points).optional(),
     /** A second category level: [first category index, label]. */
     outer: z

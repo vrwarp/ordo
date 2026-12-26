@@ -25,7 +25,8 @@ function deckOf(xml: string, rId = 'rId3') {
   });
   return withPart(parts, 'ppt/charts/chart1.xml', xml, CHART_CONTENT_TYPE);
 }
-const element = (xml: string, charts = true) => parseDeck(deckOf(xml), { charts }).slides[0]!.elements[0]!;
+const element = (xml: string, charts = true, chartPpt?: boolean) =>
+  parseDeck(deckOf(xml), { charts, ...(chartPpt === undefined ? {} : { chartPpt }) }).slides[0]!.elements[0]!;
 const chartOf = (xml: string, charts = true, m9Writes = ALL_M9_FIELDS) =>
   convertDeck(deckOf(xml), { charts, m9Writes }).slides[0]!.slide.objects.find(
     (o): o is ShapeObject => o.type === 'shape' && !!o.chart,
@@ -159,7 +160,7 @@ describe('readChart (track K)', () => {
     ).toBe('residual');
   });
 
-  it('leaves what it cannot read to the art: 3-D, scatter, combos, no cache, a missing or broken part', () => {
+  it('leaves what it cannot read to the art: no cache, a missing or broken part; and 3-D, scatter, combos with CHART_PPT_ON off', () => {
     const bar = `<c:barChart><c:barDir val="col"/>${ser({ vals: [1] })}</c:barChart>`;
     for (const xml of [
       space(`<c:bar3DChart><c:barDir val="col"/>${ser({ vals: [1] })}</c:bar3DChart>`),
@@ -169,6 +170,14 @@ describe('readChart (track K)', () => {
         '<c:barChart><c:barDir val="col"/><c:ser><c:idx val="0"/><c:val><c:numRef><c:f>S!$B$2</c:f></c:numRef></c:val></c:ser></c:barChart>',
       ),
       space(bar).replace('<c:plotArea>', '<c:view3D/><c:plotArea>'),
+      '<c:chartSpace',
+      space('<c:barChart><c:barDir val="col"/></c:barChart>'),
+    ])
+      expect(element(xml, true, false).kind, xml.slice(-160)).toBe('residual');
+    for (const xml of [
+      space(
+        '<c:barChart><c:barDir val="col"/><c:ser><c:idx val="0"/><c:val><c:numRef><c:f>S!$B$2</c:f></c:numRef></c:val></c:ser></c:barChart>',
+      ),
       '<c:chartSpace',
       space('<c:barChart><c:barDir val="col"/></c:barChart>'),
     ])

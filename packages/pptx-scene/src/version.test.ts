@@ -4,6 +4,7 @@
  * combination; all off is 3, the version 0.13.0 stores; B5's picture effects are held back while their switch is
  * off. The switches are injected, never edited.
  */
+import { CHART_PPT_ON } from '@ordo/domain/chartPpt.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PPT_TEXT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
@@ -35,6 +36,7 @@ import {
   VERSION_BIT_PPT_TEXT,
   VERSION_BIT_GAP_OF_LINE,
   VERSION_BIT_BUILDS,
+  VERSION_BIT_CHART_PPT,
   VERSION_BIT_OLE_PREVIEW,
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
@@ -110,6 +112,7 @@ describe('converterVersion', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        chartPpt: CHART_PPT_ON,
       }),
     );
   });
@@ -215,6 +218,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        chartPpt: CHART_PPT_ON,
       }),
     );
   });
@@ -439,6 +443,8 @@ describe("the converter bits of PowerPoint's baselines and paragraph gaps", () =
     expect(VERSION_BIT_OLE_PREVIEW).toBe(2 * VERSION_BIT_GAP_OF_LINE);
     expect(converterVersion({ ...off, builds: true }) - v).toBe(VERSION_BIT_BUILDS);
     expect(VERSION_BIT_BUILDS).toBe(2 * VERSION_BIT_OLE_PREVIEW);
+    expect(converterVersion({ ...off, chartPpt: true }) - v).toBe(VERSION_BIT_CHART_PPT);
+    expect(VERSION_BIT_CHART_PPT).toBe(2 * VERSION_BIT_BUILDS);
     expect(VERSION_BIT_PPT_TEXT).toBe(2 * VERSION_BIT_FIT_HOLD);
     expect(VERSION_BIT_GAP_OF_LINE).toBe(4 * VERSION_BIT_FIT_HOLD);
   });

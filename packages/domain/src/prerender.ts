@@ -1111,7 +1111,8 @@ export function drawnPart(
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     // N7: a chart laid out as PowerPoint does; off, the layout of before, so the keys differ.
     if (chartLook && o.type === 'shape' && lookedChart(o.chart)) out.chartLook = 1;
-    if (chartPpt && o.type === 'shape' && pptChart(o.chart as Parameters<typeof pptChart>[0])) out.chartPpt = 1;
+    if (chartPpt && o.type === 'shape' && pptChart(o.chart as Parameters<typeof pptChart>[0]))
+      out.chartPpt = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
       out.chartShadow = 1;
@@ -1210,6 +1211,8 @@ export type PictureInputs = {
   fitFloor?: boolean;
   /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`; `drawnPart`). Tests only. */
   chartLook?: boolean;
+  /** `CHART_PPT_ON`, injected by tests and hubs with it off. */
+  chartPpt?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1289,6 +1292,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.insetAnchor === undefined ? {} : { insetAnchor: inputs.insetAnchor }),
     ...(inputs.fitFloor === undefined ? {} : { fitFloor: inputs.fitFloor }),
     ...(inputs.chartLook === undefined ? {} : { chartLook: inputs.chartLook }),
+    ...(inputs.chartPpt === undefined ? {} : { chartPpt: inputs.chartPpt }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

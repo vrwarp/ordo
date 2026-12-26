@@ -52,6 +52,18 @@ const PPT_KINDS: Record<string, Group['kind']> = {
   'c:radarChart': 'radar',
   'c:bubbleChart': 'bubble',
 };
+/** The kinds with a third dimension read too with `SlideCtx.chartPpt`. */
+const DEEP_KINDS: Record<string, Group['kind']> = {
+  'c:bar3DChart': 'bar',
+  'c:area3DChart': 'area',
+  'c:line3DChart': 'line',
+  'c:pie3DChart': 'pie',
+};
+/** `CHART_LIMITS.days` and `dayTicks`. */
+const DATE_SPAN = 4_000;
+const DATE_TICKS = 128;
+const DAY = 86_400_000;
+const EPOCH = Date.UTC(1899, 11, 30);
 /** The markers PowerPoint gives series in turn. */
 const AUTO_SYMBOLS = ['diamond', 'square', 'triangle', 'x', 'star', 'circle', 'plus', 'dot', 'dash'] as const;
 /** Plot area children that are chart groups or axes ordo does not read: the frame stays residual. */
@@ -168,6 +180,8 @@ interface Read {
   base: Text;
   approx: Set<string>;
   date1904?: boolean;
+  /** The chart's width, logical px. */
+  width: number;
   /** A line series' width (pt) when it gives none: its chart style's (N7 d, `chartLineWidthPt`), else 2.25. */
   lineWidthPt: number;
   /** `SlideCtx.chartPpt`: the chart's style (1-48), and what it gives parts that set nothing; absent: as before. */
@@ -219,14 +233,16 @@ function styleLook(ctx: SlideCtx, space: XNode, series: number): NonNullable<Rea
   const style = styleOf(space);
   const band = Math.floor((style - 1) / 8);
   const colour = ((style - 1) % 8) + 1;
-  const grey = colorIn({ ...scheme(''), children: [tinted('tx1', 'a:tint', 75_000)] }, ctx.color);
+  // The text colour a little over half way to white: #868686 on black, as PowerPoint's pictures have it.
+  const text = readColor(scheme('tx1'), ctx.color) ?? { r: 0, g: 0, b: 0, a: 1 };
+  const lift = (v: number) => Math.round(v + (255 - v) * (134 / 255));
   return {
     style,
     ...(colour === 1 ? { fade: 0 } : colour > 2 ? { fade: colour - 2 } : {}),
     series,
     fillIdx: band === 2 || band === 3 || band === 5 ? 3 : 1,
     markerPt: [5, 7, 9, 11, 7, 9][band]!,
-    axis: ordo(grey ?? { r: 134, g: 134, b: 134, a: 1 }),
+    axis: ordo({ r: lift(text.r), g: lift(text.g), b: lift(text.b), a: 1 }),
   };
 }
 
@@ -350,6 +366,113 @@ export function dateText(v: string, code: string, date1904 = false): string | un
     const day = DAYS[t.getUTCDay()]!;
     return k > 3 ? day : k === 3 ? day.slice(0, 3) : k === 2 ? two(d) : String(d);
   });
+}
+
+/** Whether a 3-D group's marks are plain boxes (cylinders, cones and pyramids stay LibreOffice's). */
+function solidShapes(node: XNode): boolean {
+  const box = (n: XNode) => {
+    const s = val(child(n, 'c:shape'));
+    return s === undefined || s === 'box';
+  };
+  return box(node) && children(node, 'c:ser').every(box);
+}
+
+/** A 3-D chart's camera (`c:view3D`), with PowerPoint's defaults for what it leaves out. */
+function viewOf(n: XNode | undefined, kind: Group['kind']): NonNullable<ChartData['view']> {
+  const v = (k: string, lo: number, hi: number) => {
+    const f = num(val(child(n, k)));
+    return f !== undefined && Number.isFinite(f) ? clamp(f, lo, hi) : undefined;
+  };
+  const height = v('c:hPercent', 5, 500);
+  const depth = v('c:depthPercent', 20, 2000);
+  const right = on(child(n, 'c:rAngAx'));
+  return {
+    rotX: v('c:rotX', -90, 90) ?? (kind === 'pie' ? 30 : 15),
+    rotY: v('c:rotY', 0, 360) ?? (kind === 'pie' ? 0 : 20),
+    ...(right ? { right } : { persp: v('c:perspective', 0, 240) ?? 30 }),
+    ...(depth !== undefined ? { depth } : {}),
+    ...(height !== undefined ? { height } : {}),
+  };
+}
+
+/** A date axis's steps PowerPoint may take, in days, months and years: [unit, how many]. */
+const DATE_STEPS: [unit: 'd' | 'm' | 'y', n: number][] = [
+  ['d', 1],
+  ['d', 2],
+  ['d', 7],
+  ['d', 14],
+  ['m', 1],
+  ['m', 2],
+  ['m', 3],
+  ['m', 6],
+  ['y', 1],
+  ['y', 2],
+  ['y', 5],
+  ['y', 10],
+];
+
+/**
+ * Each category's day from the first, and the days with a tick and a label: every `c:majorUnit`, else the first step
+ * whose labels fit. Null when they are not days in order, or span more than ordo places.
+ */
+function daysOf(
+  r: Read,
+  ax: XNode,
+  cats: { value: string[] | undefined; raw?: string[] },
+  s: Series,
+): Pick<Axis, 'days' | 'dayTicks'> | null {
+  const raw = (cats.raw ?? []).slice(0, Math.max(1, s.values.length));
+  const at = raw.map((v) => (v.trim() ? Math.floor(Number(v)) : Number.NaN));
+  const base = val(child(ax, 'c:baseTimeUnit')) ?? 'days';
+  if (
+    !at.length ||
+    base !== 'days' ||
+    at.some((v, i) => !Number.isFinite(v) || v < 0 || (i > 0 && v < at[i - 1]!))
+  )
+    return null;
+  const first = at[0]!;
+  const span = at[at.length - 1]! - first;
+  if (span < 1 || span > DATE_SPAN || first > 2_900_000) return null;
+  const code = child(ax, 'c:numFmt')?.attrs.formatCode ?? 'm/d/yy';
+  const label = (day: number) =>
+    dateText(String(first + day), code.slice(0, 64), r.date1904) ??
+    cats.value?.[at.indexOf(first + day)] ??
+    '';
+  const stepped = (unit: 'd' | 'm' | 'y', n: number): number[] => {
+    const out: number[] = [];
+    const from = new Date(EPOCH + first * DAY);
+    for (let i = 0; out.length <= DATE_TICKS; i++) {
+      const day =
+        unit === 'd'
+          ? i * n
+          : Math.round(
+              (Date.UTC(
+                from.getUTCFullYear() + (unit === 'y' ? i * n : 0),
+                from.getUTCMonth() + (unit === 'm' ? i * n : 0),
+                from.getUTCDate(),
+              ) -
+                EPOCH) /
+                DAY,
+            ) - first;
+      if (day > span) break;
+      out.push(day);
+    }
+    return out;
+  };
+  const own = num(val(child(ax, 'c:majorUnit')));
+  const unit = val(child(ax, 'c:majorTimeUnit')) ?? 'days';
+  // The labels that fit: about half an em a letter, and an em between two.
+  const letters = Math.max(1, label(0).length);
+  const room = Math.max(1, (r.width * 0.75) / (r.base.fontSizePx * (letters * 0.5 + 1)));
+  let ticks: number[] | undefined;
+  if (own !== undefined && own >= 1 && Number.isFinite(own))
+    ticks = stepped(
+      unit === 'months' ? 'm' : unit === 'years' ? 'y' : 'd',
+      Math.min(10_000, Math.round(own)),
+    );
+  else for (const [u, n] of DATE_STEPS) if ((ticks = stepped(u, n)).length <= room) break;
+  if (!ticks || ticks.length > DATE_TICKS) return null;
+  return { days: at.map((v) => v - first), dayTicks: ticks.map((t) => [t, label(t)]) };
 }
 
 /** Whether days run evenly (or there is one): a date axis then stands as a category axis. */
@@ -494,6 +617,7 @@ function readSeries(
   cells: { n: number },
   /** Series without markers of their own have PowerPoint's (`SlideCtx.chartPpt`). */
   auto = false,
+  /** Drawn as faces, not lines: a filled radar, a 3-D chart's ribbons. */
   filled = false,
 ): Series | undefined {
   const xy = kind === 'scatter' || kind === 'bubble';
@@ -531,7 +655,7 @@ function readSeries(
     }
   }
   if (name) s.name = name.slice(0, CHART_READ_LIMITS.label);
-  const strokes = kind === 'line' || kind === 'scatter' || (kind === 'radar' && !filled);
+  const strokes = kind === 'scatter' || ((kind === 'line' || kind === 'radar') && !filled);
   if (strokes) {
     // A line series' colour is its line's (`a:ln`), else the accent; its width its own, else its chart style's (N7 d).
     const ln = spLine(r, sp, accent(r, index), r.lineWidthPt);
@@ -721,7 +845,7 @@ function readGroup(
       cats,
       cells,
       auto,
-      style === 'filled',
+      style === 'filled' || node.name === 'c:line3DChart',
     );
     if (!s) return undefined; // a series without a cache: LibreOffice draws it from its workbook
     series.push(s);
@@ -732,7 +856,7 @@ function readGroup(
   const stack = grouping === 'stacked' ? 'stacked' : grouping === 'percentStacked' ? 'percent' : undefined;
   if (kind === 'bar') {
     g.dir = val(child(node, 'c:barDir')) === 'bar' ? 'bar' : 'col';
-    g.grouping = stack ?? 'clustered';
+    g.grouping = stack ?? (r.ppt && grouping === 'standard' ? 'standard' : 'clustered');
     g.gap = clamp(fin(num(val(child(node, 'c:gapWidth'))), 150), 0, 500);
     const overlap = num(val(child(node, 'c:overlap')));
     if (overlap !== undefined && Number.isFinite(overlap)) g.overlap = clamp(overlap, -100, 100);
@@ -749,6 +873,8 @@ function readGroup(
     if (first !== undefined && Number.isFinite(first)) g.firstAngle = clamp(first, 0, 360);
     if (kind === 'doughnut') g.hole = clamp(fin(num(val(child(node, 'c:holeSize'))), 50), 10, 90);
   }
+  const deep = r.ppt ? num(val(child(node, 'c:gapDepth'))) : undefined;
+  if (deep !== undefined && Number.isFinite(deep)) g.gapDepth = clamp(deep, 0, 500);
   if (vary) g.vary = true;
   const gl = labelsOf(r, child(node, 'c:dLbls'));
   if (gl) g.labels = gl;
@@ -778,24 +904,33 @@ export function readChart(
   if (space?.name !== 'c:chartSpace') return undefined;
   const chart = child(space, 'c:chart');
   const plot = child(chart, 'c:plotArea');
-  if (!plot || child(chart, 'c:view3D')) return undefined;
+  const viewNode = child(chart, 'c:view3D');
+  if (!plot || (viewNode && ctx.chartPpt !== true)) return undefined;
   const ppt = ctx.chartPpt === true;
+  let solid = false;
+  let serLabels = false;
   const groupNodes: { node: XNode; kind: Group['kind'] }[] = [];
   const valAxes: XNode[] = [];
   const catAxes: XNode[] = [];
   for (const n of plot.children) {
-    const k = KINDS[n.name] ?? (ppt ? PPT_KINDS[n.name] : undefined);
+    const deep = ppt ? DEEP_KINDS[n.name] : undefined;
+    if (deep) solid = true;
+    const k = KINDS[n.name] ?? deep ?? (ppt ? PPT_KINDS[n.name] : undefined);
     if (k) {
       if (groupNodes.length && !ppt) return undefined; // a combo, or a second group on a secondary axis
       groupNodes.push({ node: n, kind: k });
     } else if (n.name === 'c:valAx') valAxes.push(n);
     else if (n.name === 'c:catAx' || (ppt && n.name === 'c:dateAx')) catAxes.push(n);
-    else if (OTHER_GROUPS.has(n.name)) return undefined;
+    else if (n.name === 'c:serAx' && ppt) {
+      // The depth axis: its labels are not drawn.
+      if (!on(child(n, 'c:delete')) && val(child(n, 'c:tickLblPos')) !== 'none') serLabels = true;
+    } else if (OTHER_GROUPS.has(n.name)) return undefined;
   }
   const kind = groupNodes[0]?.kind;
   const groupNode = groupNodes[0]?.node;
   if (!groupNode || !kind) return undefined;
   const xyChart = kind === 'scatter' || kind === 'bubble';
+  if (solid && (groupNodes.length > 1 || !solidShapes(groupNode))) return undefined;
   // Several groups only as bars, lines and areas on one pair of axes.
   if (groupNodes.length > 1 && (groupNodes.length > 4 || groupNodes.some((g) => !COMBINED.has(g.kind))))
     return undefined;
@@ -819,6 +954,7 @@ export function readChart(
     approx: new Set(),
     lineWidthPt: ctx.chartLineStyle ? chartLineWidthPt(space) : 2.25,
     axisRead: ctx.chartAxisRead === true,
+    width: lenPx(ctx.frame, Math.hypot(base.xf[0], base.xf[1])),
     ...(ppt
       ? {
           ppt: styleLook(
@@ -846,14 +982,20 @@ export function readChart(
     groups.push(g);
   }
   const series = groups[0]!.series;
-  // A date axis whose days do not run evenly has gaps ordo does not draw.
-  if (catAxes[0]?.name === 'c:dateAx' && !evenDays(cats.raw ?? [])) return undefined;
+  // A date axis stands as categories when its days run evenly; else each category goes on its own day.
+  const dates =
+    catAxes[0]?.name === 'c:dateAx' && !evenDays(cats.raw ?? [])
+      ? daysOf(r, catAxes[0], cats, series[0]!)
+      : undefined;
+  if (dates === null || (dates && solid)) return undefined;
+  if (serLabels) r.approx.add('chart:axis');
 
   const data: ChartData = { unit, groups, fills: [], lines: [], texts: [] };
+  if (solid) data.view = viewOf(viewNode, kind);
   if (cats.value) data.categories = cats.value;
   if (!isPie) {
     const axes: Axis[] = [];
-    if (catAxes[0]) axes.push(readAxis(r, catAxes[0], 'cat'));
+    if (catAxes[0]) axes.push({ ...readAxis(r, catAxes[0], 'cat'), ...dates });
     for (const n of valAxes) {
       const a = readAxis(r, n, 'val');
       if (xyChart && (a.pos === 'b' || a.pos === 't')) a.dim = 'x';
@@ -938,7 +1080,7 @@ export function readChart(
         ...(plotLine !== null && plotLine !== undefined ? { line: plotLine } : {}),
       },
     };
-  const effect = r.ppt ? styleShadow(ctx, r.ppt.style) : undefined;
+  const effect = r.ppt && !solid ? styleShadow(ctx, r.ppt.style) : undefined;
   if (effect) data.effect = effect;
   const blanks = val(child(chart, 'c:dispBlanksAs'));
   if (blanks === 'zero' || blanks === 'span') data.blanks = blanks;

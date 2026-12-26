@@ -90,3 +90,36 @@ describe('the picture key and CHART_LOOK_ON (N7: the chart drawn as PowerPoint d
     expect(lPart(bars, { charts: false, chartLook: true })).not.toHaveProperty('chartLook');
   });
 });
+
+describe("the picture key and CHART_PPT_ON (a chart laid out at PowerPoint's measures)", () => {
+  type P = { chartPpt?: boolean; charts?: boolean };
+  const pKey = (s: Slide, sw: P) =>
+    prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], ...sw }));
+  const pPart = (s: Slide, sw: P) => drawnPart(s, [], sw).objects[0];
+  const bars = slide(shape({ chart: data }));
+  const pie = slide(
+    shape({ chart: { ...data, groups: [{ kind: 'pie', vary: true, series: [{ values: [3, 5, 2] }] }] } }),
+  );
+  const { title: _t, legend: _l, ...plain } = data;
+  const goal = slide(
+    shape({
+      chart: {
+        ...plain,
+        groups: [{ kind: 'bar', dir: 'bar', overlap: 100, series: [{ values: [9] }, { values: [4] }] }],
+        axes: [
+          { dim: 'x', kind: 'cat', pos: 'l', hidden: true },
+          { dim: 'y', kind: 'val', pos: 'b', hidden: true, min: 0, max: 9 },
+        ],
+      },
+    }),
+  );
+
+  it('every chart keys anew with the switch on, but the progress bar, which keeps its layout', () => {
+    for (const s of [bars, pie]) {
+      expect(pKey(s, { chartPpt: true })).not.toBe(pKey(s, { chartPpt: false }));
+      expect(pPart(s, { chartPpt: true })).toMatchObject({ chartPpt: 1 });
+    }
+    expect(pKey(goal, { chartPpt: true })).toBe(pKey(goal, { chartPpt: false }));
+    expect(pPart(bars, { charts: false, chartPpt: true })).not.toHaveProperty('chartPpt');
+  });
+});
