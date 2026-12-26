@@ -29,6 +29,8 @@ export type AppMode = {
   share?: (id: string) => void;
   /** Archives or deletes a deck, whichever is chosen when asked. Absent in Booth. */
   remove?: (id: string) => void;
+  /** With accounts, where Remove is two entries. */
+  archive?: (id: string) => void;
   /** Reads a PowerPoint, PDF or deck file for its slides. Absent in Booth. */
   slidesFrom?: (file: File, tell: (frac: number) => void) => Promise<FileSlides>;
   /** Reads what was copied in Google Slides. Absent in Booth. */

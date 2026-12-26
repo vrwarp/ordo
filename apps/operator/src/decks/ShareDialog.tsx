@@ -11,7 +11,7 @@ import {
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
-import { accessTo, mayManage, mayPass } from '../lib/access.ts';
+import { accessTo, mayPass, teamOf } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -45,7 +45,7 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   const { what, id, name, onClose } = props;
   const accounts = useLibrary((s) => !!s.data.access);
   const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
-  const links = what === 'deck' && (mayManage(access) || mayPass(access));
+  const links = what === 'deck' && mayPass(access);
   if (!accounts)
     return (
       <Dialog title={`Share “${name}”`} onClose={onClose} width={520}>
@@ -150,12 +150,14 @@ function People({
   const lines = shareLines(res);
   const { booth, everyone, others } = lines;
   const both = boothToo(lines);
+  const team = teamOf(access);
   if (giving)
     return (
       <Give
         what={what}
         res={res}
         me={me?.id}
+        team={!!team}
         busy={busy}
         onBack={() => setGiving(false)}
         onGive={async (to, who) => {
@@ -177,20 +179,22 @@ function People({
       />
       <ul className="share-list" aria-label="Who has it" aria-busy={busy}>
         <Line
-          icon="user"
-          name={res.owner ? `${res.owner.name}${res.owner.id === me?.id ? ' (you)' : ''}` : 'The church'}
-          note={res.owner ? undefined : 'Admins and people with Booth look after it'}
+          icon={!res.owner ? 'monitor' : team ? 'users' : 'user'}
+          name={res.owner ? `${res.owner.name}${res.owner.id === me?.id ? ' (you)' : ''}` : 'Booth'}
+          note={team ? 'It lives here: everyone in it can edit it' : undefined}
         >
           <span className="share-fixed">Owner</span>
         </Line>
-        <ShareRow
-          icon="monitor"
-          name="Booth"
-          note="For services: it can be put into a playlist"
-          line={booth}
-          busy={busy}
-          onSet={(can) => void put({ kind: 'booth' }, can)}
-        />
+        {res.owner && (
+          <ShareRow
+            icon="monitor"
+            name="Booth"
+            note="For services: it can be put into a playlist"
+            line={booth}
+            busy={busy}
+            onSet={(can) => void put({ kind: 'booth' }, can)}
+          />
+        )}
         <ShareRow
           icon="layers"
           name="Everyone in Decks"
@@ -221,7 +225,9 @@ function People({
       </p>
       {res.owner && !res.give && (
         <p className="muted small" data-owner-told>
-          {res.owner.name} is told what you change here, and can put it back.
+          {team
+            ? `The managers of ${res.owner.name} are told what you change here, and can put it back.`
+            : `${res.owner.name} is told what you change here, and can put it back.`}
         </p>
       )}
       {res.give && (
@@ -487,6 +493,8 @@ function Give(props: {
   what: Shared;
   res: SharesRes;
   me?: string;
+  /** It is a team's, or Booth's. */
+  team: boolean;
   busy: boolean;
   onBack: () => void;
   onGive: (to: string | null, who: string) => void;
@@ -501,9 +509,10 @@ function Give(props: {
         <p style={{ margin: 0 }}>
           {to.id
             ? `${to.name} will be the owner: only they can delete it or give it away.`
-            : `The church will own it, and Booth has it. Admins and people with Booth can delete it or give it to somebody.`}{' '}
+            : 'Booth will own it. Everyone with Booth can change and delete it, and only an admin can move it out.'}{' '}
           {mine && 'You can still edit it. '}
-          {what === 'folder' && 'The decks inside keep their owners.'}
+          {what === 'folder' &&
+            (props.team ? 'The decks inside go with it.' : 'The decks inside keep their owners.')}
         </p>
       ) : (
         <>
@@ -517,8 +526,8 @@ function Give(props: {
           />
           {res.owner && (
             <div>
-              <button type="button" className="ghost" onClick={() => setTo({ id: null, name: 'the church' })}>
-                Give it to the church
+              <button type="button" className="ghost" onClick={() => setTo({ id: null, name: 'Booth' })}>
+                Give it to Booth
               </button>
             </div>
           )}
@@ -552,7 +561,7 @@ function LookOnly(props: { what: Shared; id: string; res: SharesRes; busy: boole
   return (
     <>
       <ul className="share-list" aria-label="Who has it">
-        <Line icon="user" name={a.owner?.name || 'The church'}>
+        <Line icon={a.owner ? 'user' : 'monitor'} name={a.owner ? a.owner.name || 'Someone' : 'Booth'}>
           <span className="share-fixed">Owner</span>
         </Line>
         {known.map((k) => (

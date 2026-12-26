@@ -21,7 +21,16 @@ function StarterPic({ slide }: { slide: Slide }) {
 }
 
 /** "Start a new deck": a blank one, or a starting point, as pictures of their first slides. */
-export function NewDeckStrip({ folderId, note }: { folderId?: string; note?: ReactNode }) {
+export function NewDeckStrip({
+  folderId,
+  team,
+  note,
+}: {
+  folderId?: string;
+  /** Whose a deck in no folder is (`newIn`). */
+  team?: string;
+  note?: ReactNode;
+}) {
   const tiles = useMemo(() => STARTERS.map((s) => ({ ...s, slide: starterDeck(s.id).slides[0]! })), []);
   return (
     <section className="decks-start" aria-label="Start a new deck">
@@ -36,7 +45,7 @@ export function NewDeckStrip({ folderId, note }: { folderId?: string; note?: Rea
               className="starter"
               title={s.what}
               aria-label={s.name}
-              onClick={() => void newDeck(s.id, folderId)}
+              onClick={() => void newDeck(s.id, folderId, team)}
             >
               {s.id === 'blank' ? (
                 <span className="slide-pic starter-blank">

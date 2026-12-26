@@ -10,18 +10,28 @@ import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
  * Why Booth does not have a deck, as the hub said (`GET /playlists/:id/check`); no `why`: not answered yet. `owner`: the
  * name of whose it is, absent for the church's own and from an older hub. `may`: the reader can edit it, and so share it.
  */
-export type MissingDeck = { why?: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true };
+export type MissingDeck = {
+  why?: 'not_shared' | 'gone' | 'trash';
+  /** Of a deck in the trash that the reader may restore: its row there. */
+  restore?: string;
+  yours?: true;
+  owner?: string;
+  may?: true;
+};
 
 /** What the item's row shows in place of a title. */
 export function missingTitle(m: MissingDeck | undefined): string {
   if (m?.why === 'not_shared') return 'Not shared with Booth';
   if (m?.why === 'gone') return 'Deleted deck';
+  if (m?.why === 'trash') return 'In the trash';
   return 'Missing presentation';
 }
 
 /** What to do about it: the row's second line. */
 export function missingHint(m: MissingDeck | undefined): string {
   if (m?.why === 'gone') return 'Take it out of the playlist';
+  if (m?.why === 'trash')
+    return m.restore ? 'Restore it to use it' : 'Whoever it belongs to can restore it for 30 days';
   if (m?.why === 'not_shared')
     return m.yours
       ? 'This deck is yours: share it with Booth to use it'
@@ -82,9 +92,11 @@ export function leftOutLine(l: LeftOutItem): string {
   const reason =
     why === 'gone'
       ? 'the deck was deleted'
-      : why === 'not_shared'
-        ? `not shared with Booth${yours ? ' (it is yours)' : may ? '. You can share it' : owner ? `. Ask ${owner} to share it` : ''}`
-        : 'not shared with Booth, or deleted';
+      : why === 'trash'
+        ? 'the deck is in the trash'
+        : why === 'not_shared'
+          ? `not shared with Booth${yours ? ' (it is yours)' : may ? '. You can share it' : owner ? `. Ask ${owner} to share it` : ''}`
+          : 'not shared with Booth, or deleted';
   return `${capital(l.place)}: ${reason}`;
 }
 

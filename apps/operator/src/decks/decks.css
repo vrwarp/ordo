@@ -1487,6 +1487,16 @@ footer:has(> .look-note) {
   right: auto;
   bottom: 16px;
 }
+/* Beside the places on Home, not over them: Trash is the last of them. */
+@media (min-width: 761px) {
+  .decks-look:has(.decks-side) .toasts:not(.golive) {
+    left: 280px;
+  }
+  /* Room to scroll the last cards clear of a message. */
+  .decks-look .decks-shelves {
+    padding-bottom: 110px;
+  }
+}
 .import-cards {
   display: flex;
   flex-direction: column;
@@ -1956,4 +1966,66 @@ footer:has(> .look-note) {
     min-height: 44px;
     line-height: 44px;
   }
+}
+/* Places of teams (design/35): what a team owns, and apart from it what is shared with it. */
+.decks-look .decks-side h3 {
+  margin: 14px 0 4px;
+  padding: 0 14px;
+  color: var(--fg2);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.decks-side .decks-mark {
+  flex: none;
+  display: inline-flex;
+  color: var(--fg2);
+}
+.decks-lent-link {
+  margin: 0 0 14px;
+}
+.decks-lent {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 16px;
+}
+.decks-lent h2,
+.decks-lent > p {
+  margin: 0;
+}
+.move-top {
+  font-weight: 600;
+}
+.trash-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trash-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.trash-list li > svg {
+  flex: none;
+  color: var(--fg2);
+}
+.trash-list .grow {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.toast-act {
+  flex: none;
+  margin-inline-start: 10px;
 }
