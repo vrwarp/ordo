@@ -13,8 +13,10 @@ import { GPU_UPLOAD_ON, type GpuUpload, makeGpuUpload, uploadSize } from './gpu-
 import { type GpuInit, createGpuCompositor } from './gpu.ts';
 import type { RenderTelemetry } from './health.ts';
 import { type HeldKeys, MOTION_TEST_RGB } from './messages.ts';
+import { MovingParts, type PartSet, partsMoving } from './parts.ts';
 import { LAYERS, LAYER_INDEX, LayerStack, type StackContent } from './stacks.ts';
 import { FrameClock, flipDue } from './timing.ts';
+import { validFx } from './transition-fx.ts';
 
 /**
  * The render worker's engine: two stacks per layer, the frame loop, flips against hub time, telemetry,
@@ -192,6 +194,8 @@ export class RenderEngine {
   };
   /** The two newest frames of each slot; presents one per slot into `video` before each draw. */
   readonly videoRing = new FrameRing(this.video);
+  /** What comes, goes or moves on the slides held (design/36), and where each is among its clicks. */
+  readonly moving = new MovingParts((s) => this.dropParts(s));
   readonly clock = new FrameClock(600);
   private compositor: Compositor | null = null;
   private inputs: FrameInputs;
@@ -259,6 +263,8 @@ export class RenderEngine {
   /** Owner 2026-12-23T02:38Z: each layer's flip count (`LayerStack.flips`) and the cue marker at the last drawn frame. */
   private readonly drawnFlips = new Float64Array(LAYERS.length);
   private drawnMarker = -1;
+  private drawnMoving = false;
+  private drawnParts = -1;
   private readonly drawnVideo = new Int32Array(MAX_VIDEO_SLOTS);
   private readonly drawnGen = new Int32Array(MAX_VIDEO_SLOTS);
   private readonly drawnClear = new Float32Array(4);
@@ -314,6 +320,7 @@ export class RenderEngine {
     this.offset = opts.clockOffset;
     this.inputs = {
       layers: this.layers,
+      moving: this.moving,
       video: this.video,
       now: 0,
       clear: new Float32Array(4),
@@ -537,6 +544,7 @@ export class RenderEngine {
    * allocates per content (a scene's over textures) exists before the re-upload, as after an offer.
    */
   private prepareHeld(c: Compositor): void {
+    if (this.moving.size > 0) c.prepareParts?.();
     if (!c.prepare) return;
     for (let l = 0; l < this.layers.length; l++) {
       const ls = this.layers[l]!;
@@ -692,6 +700,13 @@ export class RenderEngine {
       if (c.over) c.over.close();
       return;
     }
+    if (c.parts) {
+      this.compositor?.prepareParts?.();
+      this.moving.put(c.key, c.parts);
+      delete c.parts;
+    }
+    // A fresh copy of a slide whose parts are up takes its place at once: mixed, both copies' parts would show.
+    if (c.refreshFadeMs !== undefined && this.moving.get(c.key)) delete c.refreshFadeMs;
     this.compositor?.prepare?.(layer, c);
     ls.offer(c);
   }
@@ -709,6 +724,7 @@ export class RenderEngine {
 
   /** Close content that no layer keeps (its bitmaps). */
   close(c: StackContent<ImageBitmap>): void {
+    for (const p of c.parts ?? []) p.bitmap.close();
     c.bitmap?.close();
     c.over?.close();
   }
@@ -718,10 +734,35 @@ export class RenderEngine {
     this.layers[layer]?.flipStandIn(at);
   }
 
-  flip(layer: number, key: string, at: number, fadeMs: number, cueIndex?: number): void {
+  private dropParts(s: PartSet): void {
+    this.compositor?.dropParts?.(s);
+    for (const p of s.parts) p.bitmap.close();
+  }
+
+  /** The clicks made on a cue's slide, the last at hub ms `at` (`BuildAt`). */
+  step(cue: number, n: number, at: number): void {
+    this.moving.step(cue, n, at);
+  }
+
+  /** Whether something on the live slide, or on one still leaving, moves at `now`. */
+  private partsMove(now: number): boolean {
+    /* @hot */
+    const mv = this.moving;
+    if (mv.size === 0) return false;
+    const ls = this.layers[LAYER_INDEX.slide]!;
+    for (let i = 0; i < 2; i++) {
+      if (i !== ls.live && !ls.fading) continue;
+      const s = ls.stacks[i]!;
+      const set = s.key === '' ? null : mv.get(s.key);
+      if (set && partsMoving(set.parts, mv.at(s.cueIndex), now)) return true;
+    }
+    return false;
+  }
+
+  flip(layer: number, key: string, at: number, fadeMs: number, cueIndex?: number, fx = 0): void {
     const ls = this.layers[layer];
     if (!ls) return;
-    ls.requestFlip(key, at, fadeMs, this.hubNow());
+    ls.requestFlip(key, at, fadeMs, this.hubNow(), validFx(fx));
     if (layer === LAYER_INDEX.slide && cueIndex !== undefined) {
       this.markerPending = true;
       this.markerCue = cueIndex;
@@ -814,6 +855,7 @@ export class RenderEngine {
     const now = this.hubNow();
     const frameMs = this.clock.frameMs;
     this.inputs.now = now;
+    if (this.moving.size > 0) this.moving.sweep(this.layers[LAYER_INDEX.slide]!);
     const g = this.host.goGuard;
     // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
     if (g) g.apply();
@@ -919,7 +961,7 @@ export class RenderEngine {
       // A flip that has settled (no layer fading) is copied at once, else every snapEvery ms; never more
       // often than SNAP_MIN_MS. Rare path: an async GPU copy, not per-frame work.
       let flips = 0;
-      let fading = false;
+      let fading = this.drawnMoving;
       for (let i = 0; i < this.layers.length; i++) {
         const l = this.layers[i]!;
         flips += l.flips;
@@ -950,6 +992,9 @@ export class RenderEngine {
    */
   private showsDrawn(): boolean {
     /* @hot */
+    // One more frame after the last that moved: it has everything where it ends.
+    if (this.drawnMoving || this.drawnParts !== this.moving.version || this.partsMove(this.inputs.now))
+      return false;
     for (let i = 0; i < this.layers.length; i++) {
       const l = this.layers[i]!;
       if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
@@ -990,6 +1035,8 @@ export class RenderEngine {
       this.drawnFlips[i] = l.flips;
     }
     this.drawnMarker = this.markerLive;
+    this.drawnMoving = this.partsMove(this.inputs.now);
+    this.drawnParts = this.moving.version;
     this.drawnVideo.set(this.video.version);
     this.drawnGen.set(this.video.gen);
     this.drawnClear.set(this.inputs.clear);

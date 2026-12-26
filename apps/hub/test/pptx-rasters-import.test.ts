@@ -79,18 +79,22 @@ function continentDeck(extra = ''): Map<string, Uint8Array> {
 const rasterPictures = (s: Slide): ImageObject[] =>
   s.objects.filter((o): o is ImageObject => o.type === 'image' && o.origin?.role === 'raster');
 
-/** Processes whose command line names `dir` (the hub's data folder, where the browser's profile lives). */
-function processesUnder(dir: string): number {
-  let n = 0;
-  for (const pid of readdirSync('/proc').filter((f) => /^\d+$/.test(f))) {
-    try {
-      if (readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(dir)) n++;
-    } catch {
-      /* gone */
-    }
-  }
-  return n;
+/** The command lines that name `dir` (the hub's data folder, where the browser's profile lives). */
+function processesUnder(dir: string): string[] {
+  return readdirSync('/proc')
+    .filter((f) => /^\d+$/.test(f))
+    .flatMap((pid) => {
+      try {
+        const line = readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ');
+        return line.includes(dir) ? [line.slice(0, 300)] : [];
+      } catch {
+        return []; // gone
+      }
+    });
 }
+
+/** None is left. A process that was just told to go may take a moment on a busy machine; one that stays is named. */
+const noneLeft = (dir: string) => expect.poll(() => processesUnder(dir), { timeout: 5_000 }).toEqual([]);
 
 maybe("the native import draws pictures of many-point shapes with the hub's own Chromium", () => {
   let hub: TestHub;
@@ -145,7 +149,7 @@ maybe("the native import draws pictures of many-point shapes with the hub's own 
     expect(job.log.join('\n')).toMatch(/1 of 1 picture\(s\) of shapes stored/);
     // Nothing waits on a picture after the import: no job queued or running, and no browser process of this hub's folder.
     expect(hub.jobs.deferred()).toHaveLength(0);
-    expect(processesUnder(hub.dir)).toBe(0);
+    await noneLeft(hub.dir);
   }, 240_000);
 
   it('Re-import of the unchanged deck stores no new media (the recipe hash finds the picture)', async () => {
@@ -178,7 +182,7 @@ maybe("the native import draws pictures of many-point shapes with the hub's own 
     expect(slide!.objects.some((o) => o.type === 'text' || o.type === 'shape')).toBe(true);
     expect(slide!.objects.some((o) => o.type === 'image')).toBe(false);
     expect(JSON.stringify(slide)).not.toMatch(/pptxmedia:/);
-    expect(processesUnder(hub.dir)).toBe(0);
+    await noneLeft(hub.dir);
   }, 240_000);
 
   it('M-SR8 words arm: the words of six text-bearing shapes drawn into a picture reach artText, the cue label, the Stage and search (Q68)', async () => {

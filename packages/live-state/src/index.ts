@@ -98,6 +98,8 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
     case 'next': {
       // Before the first GO, the armed cue (which `select` may have set to a hidden one).
       // While a loop is live, Next fires the armed standby cue (custom-selected or default next item).
+      const step = stepOn(s);
+      if (step !== undefined) return { ...s, step: { n: step + 1, at: e.at } };
       let target: number | undefined;
       if (s.live === undefined) {
         target = s.armed ?? nextShownCue(s.cues, -1);
@@ -116,8 +118,13 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
     }
     case 'prev': {
       if (s.live === undefined) return s;
+      // Back a click, with nothing playing again; then to the slide before as it stood when it was left.
+      if (s.step && s.step.n > 0 && slideShown(s)) return { ...s, step: { n: s.step.n - 1, at: 0 } };
       const target = prevManualCue(s.cues, s.live);
-      return target === undefined ? s : goTo(s, target, e.at);
+      if (target === undefined) return s;
+      const back = goTo(s, target, e.at);
+      const clicks = back.live === undefined ? undefined : back.cues[back.live]?.clicks;
+      return target < s.live && clicks !== undefined ? { ...back, step: { n: clicks, at: 0 } } : back;
     }
     case 'nextItem': {
       // The first cue that is neither hidden nor skipped of the next item that has one.
@@ -263,6 +270,32 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
     case 'slide.editText':
       return applySlideEditText(s, e);
   }
+}
+
+/** Whether the live cue's slide is up, or would be but for hidden words. */
+function slideShown(s: LiveState): boolean {
+  return s.live !== undefined && (s.blankText === true || s.layers.slide.content?.cueIndex === s.live);
+}
+
+/** The clicks made on the live slide while it has more (design/36); undefined when the next step is another cue. */
+function stepOn(s: LiveState): number | undefined {
+  const clicks = s.live === undefined ? undefined : s.cues[s.live]?.clicks;
+  if (!clicks || s.black || !slideShown(s)) return undefined;
+  const n = s.step?.n ?? 0;
+  return n < clicks ? n : undefined;
+}
+
+/** Whether Next brings up the live slide's next click rather than another cue. */
+export function nextIsStep(s: LiveState): boolean {
+  return stepOn(s) !== undefined;
+}
+
+/**
+ * Whether the operator's GO (to the armed cue) should be the live slide's next click: it has one, and the armed cue
+ * is only where Next leads, not one the operator picked.
+ */
+export function goIsStep(s: LiveState): boolean {
+  return nextIsStep(s) && (s.armed === undefined || s.armed === defaultArmed(s.cues, s.live));
 }
 
 /**
@@ -639,6 +672,8 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
     black: false,
     audio: keepSlideAudio(base.audio, index, at, seq),
   };
+  if (cue.clicks !== undefined) out.step = { n: 0, at };
+  else delete out.step;
   switch (cue.kind) {
     case 'slide': {
       const layers = { ...out.layers };
@@ -1068,7 +1103,7 @@ export function reduceAll(s: LiveState, events: LiveEvent[]): LiveState {
 }
 
 /**
- * For loop presentations: when the live slide should auto-advance and to which cue: the next cue of the item
+ * For loop presentations and slides with a timing: when the live slide should auto-advance and to which cue: the next cue of the item
  * that is not hidden, wrapping within the item (a hidden slide a click showed advances too). Returns null
  * when the live cue does not auto-advance, the slide layer is not showing it, or every cue of the item is
  * hidden.
@@ -1076,9 +1111,18 @@ export function reduceAll(s: LiveState, events: LiveEvent[]): LiveState {
 export function autoAdvance(s: LiveState): { dueAt: number; target: number } | null {
   if (s.live === undefined) return null;
   const cue = s.cues[s.live];
-  if (!cue?.autoAdvanceMs) return null;
+  if (!cue?.autoAdvanceMs && !cue?.advanceMs) return null;
   const slide = s.layers.slide.content;
   if (!slide || slide.cueIndex !== s.live) return null;
+  if (!cue.autoAdvanceMs) {
+    // A slide's own timing outside a loop (design/36): on to the item's next slide, once its clicks are made and what
+    // the last one started has ended; the item's last slide stays.
+    if (stepOn(s) !== undefined) return null;
+    const target = nextShownCue(s.cues, s.live);
+    if (target === undefined || s.cues[target]!.itemIndex !== cue.itemIndex) return null;
+    const played = s.step ? s.step.at + (cue.stepMs?.[s.step.n] ?? 0) : 0;
+    return { dueAt: Math.max(s.layers.slide.at + cue.advanceMs!, played), target };
+  }
   const sameItem = s.cues.filter((c) => c.itemIndex === cue.itemIndex);
   const pos = sameItem.findIndex((c) => c.index === cue.index);
   for (let k = 1; k <= sameItem.length; k++) {
@@ -1135,6 +1179,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (!isObj(props) || typeof props.logo !== 'boolean' || !isNum(props.at) || !isNum(props.seq)) return false;
   if (!isLayer(x.audio)) return false;
   if (!isObj(x.timers) || !Array.isArray(x.messages) || typeof x.black !== 'boolean') return false;
+  if (x.step !== undefined && !(isObj(x.step) && isIndex(x.step.n) && isNum(x.step.at))) return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
   if (x.prerendered !== undefined && !Array.isArray(x.prerendered)) return false;
   if (x.drawOverride !== undefined && !Array.isArray(x.drawOverride)) return false;

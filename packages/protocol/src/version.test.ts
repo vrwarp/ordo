@@ -252,9 +252,11 @@ import { APP_VERSION } from './index.ts';
 // `team:` owners for people and the level `team` for nothing, so it has to reload.
 // 0.29.0: phones edit decks, songs and plans (design/28 §17): drafts on the hub, a playlist's service time, history and copy,
 // and Booth's view level. A 0.28.0 tab drops the time from the playlists it saves, so it reloads on the bye version.
+// 0.30.0: slide transitions and animations (design/36): `Transition.style`, `Slide.build`, `PlaylistItem.clicks`, the clicks of a cue
+// and `LiveState.step`. A 0.29.0 tab would count a click as the next slide and strip the fields it saves, so it reloads.
 const RECORDED = {
-  version: '0.29.0',
-  digest: 'd6e651d0b4a5f5f7fbf282ea9a296650def4a0b19432aeaebd6f49372ccfd204',
+  version: '0.30.0',
+  digest: '57decf88bd230ac6cb43f4fc6b4aec0083e35966df91b220616f65909fd52673',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

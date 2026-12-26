@@ -4996,3 +4996,26 @@ tr.rev-row-selected td {
   color: rgba(127, 140, 160, 0.95);
   line-height: 1.2;
 }
+
+/* The Motion panel (design/36): one row a thing, with when it plays before its name. */
+.ed-motion-row {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.ed-motion-row.open {
+  border-color: var(--accent);
+}
+.ed-motion-head {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.ed-motion-head > b {
+  font-variant-numeric: tabular-nums;
+}

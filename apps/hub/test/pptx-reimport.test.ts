@@ -270,6 +270,39 @@ describe('the plan (GET, nothing read but the presentation)', () => {
   });
 });
 
+describe('what moves on a slide, through a re-import (design/36)', () => {
+  const fade = (objectId: string) => ({
+    start: 'click' as const,
+    ms: 500,
+    effect: 'fade' as const,
+    target: { objectId },
+  });
+  const at = (id: string): Partial<TextObject> => ({ origin: { ...PPTX, id } as never });
+  it("takes the file's effects, and keeps those on what was added in ordo", () => {
+    const cur = native(0, [text('A', 'Hello', at('7')), text('mine', 'Added')], {
+      build: [fade('A'), fade('mine')],
+    });
+    cur.pptx!.digest = digestOf([cur.objects[0]!]);
+    const f = fresh([[0, [text('A2', 'Hello!', at('7'))], { build: [{ ...fade('A2'), effect: 'zoom' }] }]]);
+    const out = slidesIn(mergeReimport(presentation([[cur]]), f, {}, noTags).p)[0]!;
+    expect(out.build?.map((e) => [e.effect, e.target?.objectId])).toEqual([
+      ['zoom', out.objects.find((o) => o.type === 'text' && o.text === 'Hello!')!.id],
+      ['fade', 'mine'],
+    ]);
+  });
+  it('gives a crossfade made of an unknown transition its style, and leaves one that was changed', () => {
+    const push = { kind: 'crossfade' as const, ms: 700, style: { name: 'push' as const, dir: 'r' as const } };
+    const run = (transition: Slide['transition']) => {
+      const cur = native(0, [text('A', 'Hello', at('7'))], { transition });
+      const f = fresh([[0, [text('A2', 'Hello!', at('7'))], { transition: push }]]);
+      return slidesIn(mergeReimport(presentation([[cur]]), f, {}, noTags).p)[0]!.transition;
+    };
+    expect(run({ kind: 'crossfade', ms: 700 })).toEqual(push);
+    expect(run({ kind: 'crossfade', ms: 900 })).toEqual({ kind: 'crossfade', ms: 900 });
+    expect(run({ kind: 'cut' })).toEqual({ kind: 'cut' });
+  });
+});
+
 describe('the merge', () => {
   it('review editor-1: objects added in ordo and then grouped (origin src ordo) are kept on top, as added ones', () => {
     // 0.18 ES2 Group gives an origin-less object `{ src: 'ordo', group }`: it is still the volunteer's own.

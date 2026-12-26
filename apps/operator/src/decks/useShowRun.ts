@@ -1,4 +1,4 @@
-import type { Presentation, Slide } from '@ordo/domain';
+import { type Presentation, type Slide, slideAtStep } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { linkAreas } from '../lib/linkAreas.ts';
 import { controller } from '../services/controller.ts';
@@ -12,6 +12,11 @@ export type ShowRun = {
   slides: Slide[];
   slideId?: string;
   slide?: Slide;
+  /** The slide as the audience has it: with what its clicks brought so far (design/36). */
+  onScreen?: Slide;
+  /** The clicks within the slide, and how many are made. */
+  clicks: number;
+  made: number;
   /** Ends the show, once. */
   end: () => void;
 };
@@ -31,13 +36,16 @@ export function useShowRun(id: string, onEnd: (last: string | undefined) => void
   const slideId = live === undefined ? undefined : cues[live]?.slideId;
   const slides = useMemo(() => deck?.sections.flatMap((s) => s.slides) ?? [], [deck]);
   const slide = slides.find((s) => s.id === slideId);
+  const clicks = (live === undefined ? undefined : cues[live]?.clicks) ?? 0;
+  const made = useLive((s) => s.state.step?.n) ?? 0;
+  const onScreen = useMemo(() => slide && (clicks ? slideAtStep(slide, made) : slide), [slide, clicks, made]);
 
   const [fonts, setFonts] = useState(0);
   useEffect(() => onFontsChanged(() => setFonts((n) => n + 1)), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a font that arrives moves the words; a window opened again asks
   useEffect(() => {
-    if (running) showLinks(slide ? linkAreas(slide) : []);
-  }, [running, slide, fonts, windowClosed]);
+    if (running) showLinks(onScreen ? linkAreas(onScreen) : []);
+  }, [running, onScreen, fonts, windowClosed]);
 
   const ending = useRef(false);
   const last = useRef<string | undefined>(undefined);
@@ -89,5 +97,5 @@ export function useShowRun(id: string, onEnd: (last: string | undefined) => void
     };
   }, [running, here]);
 
-  return { running, deck, slides, slideId, slide, end: () => endRef.current() };
+  return { running, deck, slides, slideId, slide, onScreen, clicks, made, end: () => endRef.current() };
 }

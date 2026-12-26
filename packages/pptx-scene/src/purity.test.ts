@@ -54,6 +54,9 @@ const PURE_DOMAIN = [
   // Links in speaker notes: how notes keep one (read by notes.ts), and which addresses are links. Functions only.
   'noteLinks.ts',
   'links.ts',
+  // design/36: how many effects a slide has at most.
+  'build.ts',
+  'content.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

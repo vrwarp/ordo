@@ -66,6 +66,8 @@ export interface SlideCtx {
   cut?: Set<string>;
   /** The slide's `p:timing` and transition sound (`timing.ts`), read before its shape tree. */
   timing?: SlideTiming;
+  /** Ids of the shapes and groups its effects are on; absent: none. */
+  moved?: ReadonlySet<number>;
   /**
    * The font faces text is measured with when the caller has them (`ParseOptions.fontFace`, M6 tables: a
    * row grows to its text). Undefined: widths are estimated.

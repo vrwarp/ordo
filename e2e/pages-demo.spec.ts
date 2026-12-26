@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { shownSlideCue } from './helpers.ts';
 import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
@@ -520,5 +520,94 @@ test('the Pages demo has Decks: a deck is changed, commented on and presented un
   await page.keyboard.press('Escape');
   await expect(page.locator('.show-here')).toHaveCount(0);
   await expect(page.getByLabel('Presentation title')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the Pages demo: a deck with transitions and animations is edited, played and presented click by click', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem('ordo.myName', 'Maria');
+    } catch {
+      // A page with no storage of its own (the show's window before it loads).
+    }
+  });
+  await page.goto(`${BASE}?hub=legacy`);
+  await expect(page.locator('[data-demo-banner]')).toBeVisible({ timeout: 30_000 });
+  await page.goto(`${BASE}decks.html?hub=legacy`);
+  await page
+    .getByRole('link', { name: /Edit The Good Shepherd, in motion/ })
+    .first()
+    .click();
+  const cards = page.locator('[data-slide-id]');
+  await cards.nth(1).click();
+  await page.getByRole('button', { name: 'Motion', exact: true }).click();
+  await expect(page.getByText('This slide comes in with')).toBeVisible();
+  // Play shows the slide before, then this one and its clicks, and ends by itself.
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('[data-slide-play]')).toBeVisible();
+  await expect(page.locator('[data-slide-play]')).toBeHidden({ timeout: 20_000 });
+
+  await page.getByRole('button', { name: 'Where to present' }).click();
+  const opening = context.waitForEvent('page');
+  await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
+  const show = await opening;
+  const count = page.locator('[data-count]');
+  const clicks = page.locator('[data-clicks]');
+  await expect(count).toHaveText('2 / 19', { timeout: 20_000 });
+  await expect(clicks).toHaveAttribute('data-clicks', '0/4');
+  // What the audience sees: the green ground once the slide has come in, the first line only after its click.
+  const ink = async (seen: Page = show) => {
+    const png = decodePng(await seen.screenshot());
+    const { width: w, height: h, data } = png;
+    let dark = 0;
+    for (let y = Math.round(h * 0.31); y < h * 0.36; y++)
+      for (let x = Math.round(w * 0.06); x < w * 0.4; x++) {
+        const i = (y * w + x) * 4;
+        if (data[i]! < 80 && data[i + 1]! < 100 && data[i + 2]! < 80) dark++;
+      }
+    return dark;
+  };
+  await show.setViewportSize({ width: 960, height: 540 });
+  await expect
+    .poll(async () => decodePng(await show.screenshot()).data[1], { timeout: 20_000 })
+    .toBeGreaterThan(200);
+  expect(await ink()).toBe(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(clicks).toHaveAttribute('data-clicks', '1/4');
+  await expect.poll(() => ink(), { timeout: 10_000 }).toBeGreaterThan(200);
+  // Back takes it away again; four clicks and one more bring the next slide.
+  await page.keyboard.press('ArrowLeft');
+  await expect(clicks).toHaveAttribute('data-clicks', '0/4');
+  await expect.poll(() => ink(), { timeout: 10_000 }).toBe(0);
+  for (let i = 1; i <= 4; i++) {
+    await page.keyboard.press('ArrowRight');
+    await expect(clicks).toHaveAttribute('data-clicks', `${i}/4`);
+  }
+  await page.keyboard.press('ArrowRight');
+  await expect(count).toHaveText('3 / 19');
+  await page.keyboard.press('ArrowLeft');
+  await expect(count).toHaveText('2 / 19');
+  await expect(clicks).toHaveAttribute('data-clicks', '4/4');
+
+  // The same over this page: the slide comes without its lines, and a click brings the first.
+  await page.getByRole('button', { name: 'End show' }).click();
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  const shot = async () => decodePng(await page.screenshot()).data[1];
+  await expect(page.frameLocator('.show-here iframe').locator('#out')).toBeVisible();
+  await expect.poll(shot, { timeout: 20_000 }).toBeGreaterThan(200);
+  await expect.poll(() => ink(page), { timeout: 10_000 }).toBe(0);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => ink(page), { timeout: 10_000 }).toBeGreaterThan(200);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => ink(page), { timeout: 10_000 }).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.show-here')).toHaveCount(0);
+  await expect(cards.nth(1)).toBeVisible();
   expect(errors).toEqual([]);
 });
