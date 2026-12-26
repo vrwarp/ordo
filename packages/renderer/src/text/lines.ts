@@ -251,6 +251,12 @@ type Flowed = {
 type Continued = { style: ParaStyle; F: number; rtl: boolean };
 
 const EPS = 1e-6;
+/**
+ * How far past its line a word of an imported text (`pptText`) may reach before it is cut in two, as a share of the line.
+ * PowerPoint for the web keeps a word whole that is 0.9% too wide in its own font; the rest is what a substitute's word
+ * widths are off by.
+ */
+const WORD_OVER = 0.02;
 
 /**
  * Lay out prepared paragraphs in the object's box: absolute logical coordinates (§6). Autofit never goes
@@ -779,7 +785,9 @@ function flowParas(
         }
         continue;
       }
-      if (!wrap || adv + word <= room + EPS) {
+      // A word alone on its line that is only just too wide stays whole.
+      const whole = office && style.pptText && !cur.length && word <= room * (1 + WORD_OVER);
+      if (!wrap || whole || adv + word <= room + EPS) {
         for (let q = i; q <= j; q++) push(queue[q]!);
         i = j + 1;
         continue;

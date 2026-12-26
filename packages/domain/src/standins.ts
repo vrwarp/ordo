@@ -145,12 +145,13 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Vollkorn', faceWeight: 400, style: 'italic' },
     { weight: 700, family: 'Vollkorn', faceWeight: 700, style: 'italic' },
   ],
-  // 80.7 -> 80.9 over Abel, a quarter too narrow (9 slides); its letters are Funnel Sans's widths within half a percent.
+  // 80.7 -> 80.9 over Abel, a quarter too narrow (9 slides); its letters are Funnel Sans's widths within half a percent, and PowerPoint draws its
+  // bold no heavier.
   'Grandview Display': [
     { weight: 400, family: 'Funnel Sans', faceWeight: 300, scale: 0.98 },
-    { weight: 700, family: 'Funnel Sans', faceWeight: 600, scale: 0.98 },
+    { weight: 700, family: 'Funnel Sans', faceWeight: 300, scale: 0.98 },
     { weight: 400, family: 'Funnel Sans', faceWeight: 300, style: 'italic', scale: 0.98 },
-    { weight: 700, family: 'Funnel Sans', faceWeight: 600, style: 'italic', scale: 0.98 },
+    { weight: 700, family: 'Funnel Sans', faceWeight: 300, style: 'italic', scale: 0.98 },
   ],
   // 88.9 -> 91.5 (7 slides).
   'Amasis MT Pro Black': [

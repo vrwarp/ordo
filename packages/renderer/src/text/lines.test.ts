@@ -326,6 +326,23 @@ describe('soft paragraphs', () => {
   });
 });
 
+describe('a word just wider than its line in an imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  // The word is 100 px wide.
+  const lines = (w: number, pptText: boolean) => {
+    const o = obj('ab wwwwwwwwww cd', { lineModel: 'office', ...(pptText ? { pptText } : {}) }, box(w));
+    return layout(o).lines.map((l) => l.segs.map((s) => o.text.slice(s.start, s.end)).join(''));
+  };
+
+  it('stays whole up to 2% past the line, and is cut past that', () => {
+    expect(lines(98.2, true)).toEqual(['ab ', 'wwwwwwwwww ', 'cd']);
+    expect(lines(97.8, true)).toEqual(['ab ', 'wwwwwwwww', 'w cd']);
+  });
+
+  it('is cut at once in any other text', () => {
+    expect(lines(98.2, false)).toEqual(['ab ', 'wwwwwwwww', 'w cd']);
+  });
+});
+
 describe('trailing whitespace of an imported text (`pptText`, PowerPoint for the web, measured)', () => {
   it('hangs outside the alignment at the end of a paragraph and before an a:br, as at a wrap', () => {
     const style = { align: 'center', pptText: true, lineModel: 'office' } as const;
