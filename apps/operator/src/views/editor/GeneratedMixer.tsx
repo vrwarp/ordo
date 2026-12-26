@@ -1,5 +1,6 @@
 import type { GeneratedSpec, Media } from '@ordo/domain';
 import { PALETTE, PALETTE_GROUPS, paletteName } from '@ordo/renderer/motion/palettes.ts';
+import { canPanOn } from '@ordo/renderer/motion/sways.ts';
 import { SWELL_DEFAULT, SWELL_SECTIONS } from '@ordo/renderer/motion/swell.ts';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -24,6 +25,7 @@ import {
   withAmount,
   withBlend,
   withDensity,
+  withPan,
   withOption,
   withScale,
   withSpeed,
@@ -320,6 +322,20 @@ export default function GeneratedMixer(props: {
         value={spec.scale ?? 1}
         onChange={(v) => change(withScale(spec, v), 'scale')}
       />,
+    );
+  if (layer === 'shade' && canPanOn(spec.shade))
+    controls.push(
+      <label key="pan" className="row wrap small">
+        It moves
+        <select
+          value={spec.pan ?? ''}
+          onChange={(e) => change(withPan(spec, (e.target.value || undefined) as GeneratedSpec['pan']))}
+        >
+          <option value="">Back and forth</option>
+          <option value="left">On and on to the left</option>
+          <option value="right">On and on to the right</option>
+        </select>
+      </label>,
     );
   if (layer === 'dust' && spec.dust)
     controls.push(

@@ -1,6 +1,6 @@
 # Decks that belong to a team
 
-**Built in 0.27.0.** The rules are in [design/35](../design/35-team-owned-decks.md). "Today" below is what ordo did before.
+**Built in 0.28.0.** The rules are in [design/35](../design/35-team-owned-decks.md). "Today" below is what ordo did before.
 [prd/12](12-teams.md) and [prd/13](13-sharing.md) hold where the last table does not say otherwise.
 
 **The aim:** anybody can say where a deck lives, who looks after it, and what a button will do to it, without knowing how

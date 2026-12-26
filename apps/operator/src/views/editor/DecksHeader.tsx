@@ -12,7 +12,7 @@ import {
   useOpenMenu,
 } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import type { MenuItem } from '../../components/Menu.tsx';
+import { Menu, type MenuItem } from '../../components/Menu.tsx';
 import {
   alignSelection,
   copySelection,
@@ -573,10 +573,18 @@ export function DecksHeader(h: DecksHeaderProps) {
           <CommentsButton deckId={p.id} open={h.comments} onClick={h.onComments} icon />
         </span>
         {app.present && (
-          <button type="button" className="gs-present" onClick={present}>
-            <Icon name="play" size={16} />
-            Present
-          </button>
+          <span className="gs-present-split">
+            <button type="button" className="gs-present" onClick={present}>
+              <Icon name="play" size={16} />
+              Present
+            </button>
+            <Menu
+              label="Where to present"
+              icon="chevronDown"
+              align="right"
+              items={app.presentItems?.(p.id, slide?.id) ?? []}
+            />
+          </span>
         )}
         {app.share && (
           <button type="button" className="gs-share primary" onClick={() => app.share?.(p.id)}>

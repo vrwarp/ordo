@@ -1,6 +1,6 @@
 # Design 35: Decks that belong to a team, and a trash
 
-**Status: built** (0.27.0, all three steps of §8 at once). The decision record is
+**Status: built** (0.28.0, all three steps of §8 at once). The decision record is
 [ADR 0029](../adr/0029-decks-that-belong-to-a-team.md), the journeys are [prd/14](../prd/14-team-decks.md), and §10 says what differs
 from the plan below.
 
