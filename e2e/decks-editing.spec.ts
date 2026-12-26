@@ -1,10 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /** The everyday editing of Decks (design/31 W13): words, slides, layouts, pictures and links. */
 const PORT = portOf('decks-editing', 0);

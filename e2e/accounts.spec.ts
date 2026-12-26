@@ -1,7 +1,10 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * People, private decks and the booth computer (design/34), through both apps and the hub's two processes. Google is the

@@ -2,10 +2,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { layoutsDeck, textDeck } from './pptxdecks.ts';
+
+closeContextsAfterEach(test);
 
 /** Files of this computer in Decks: dropped on its home and on the editor, and uploaded for some of their slides. */
 const PORT = portOf('decks-files', 0);

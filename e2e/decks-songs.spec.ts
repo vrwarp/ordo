@@ -6,9 +6,12 @@ import {
   type Slide,
   songFromParsed,
 } from '../packages/domain/src/index.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /** Songs in a deck (design/31 W14, prd/11 J19 to J23). */
 const PORT = portOf('decks-songs', 0);

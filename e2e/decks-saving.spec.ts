@@ -1,7 +1,10 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /** Decks saves by itself: whatever the page does next, and whatever the hub does, what was typed is not lost. */
 const SHOTS = process.env.ORDO_SHOTS;

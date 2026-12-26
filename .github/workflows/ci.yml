@@ -117,8 +117,10 @@ jobs:
       # arms (re-derived 2026-12-04 with arms Q2, S7e and S7f, `--list`, three projects): 93 and 93 (103 and 103 if the
       # arms were left in). The JSON report is kept on every run; the step after this one fails the job when a test
       # of any other prerender file passed only on its retry.
+      # tools/ci-resources.mjs puts memory, disk, the renderer count and the largest processes into this log every 5 s: a
+      # runner that runs out of memory is lost without a report or an artifact, and this is what it leaves.
       - name: End-to-end tests (Chromium venue PC, WebKit iPad)
-        run: pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert '@nightly(\s|$)' --reporter=list,html,json
+        run: node tools/ci-resources.mjs -- pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert '@nightly(\s|$)' --reporter=list,html,json
         env:
           ORDO_CI: "1"
           ORDO_E2E_NO_PICTURE_ARMS: "1"

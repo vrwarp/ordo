@@ -2,8 +2,11 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
 import { DEFAULT_LOOK, LOOK_PRESETS } from '../apps/operator/src/views/editor/ops/deckLook.ts';
 import { layoutSlide } from '../apps/operator/src/views/editor/ops/layouts.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * The journeys of docs/prd/13-sharing.md, one after another: whoever may edit a deck shares and moves it, and its owner is
