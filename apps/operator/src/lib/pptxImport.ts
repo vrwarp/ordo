@@ -881,3 +881,12 @@ export function hiddenCount(p: Pick<Presentation, 'sections'>): number {
   for (const sec of p.sections) for (const sl of sec.slides) if (sl.hidden) n++;
   return n;
 }
+
+/**
+ * The warnings and errors of a ProPresenter import's log, for its card: what was lost must not wait in the log.
+ * Without the missing fonts, which the card shows on their own (`Pro7MissingFonts`).
+ */
+export function pro7Problems(job: Job | undefined): string[] {
+  if (job?.kind !== PRO7_JOB) return [];
+  return job.log.flatMap((l) => /^\[(?:warn|error)\] (?!font not available: )(.+)$/s.exec(l)?.[1] ?? []);
+}

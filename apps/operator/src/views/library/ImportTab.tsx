@@ -18,6 +18,7 @@ import {
   PPTX_NATIVE_JOB,
   type PptxImportChoice,
   picturesOffered,
+  pro7Problems,
   readImportChoice,
   readPro7Fonts,
   readPro7FontsMore,
@@ -37,6 +38,7 @@ export function JobCard({ id, title }: { id: string; title: string }) {
   const job = useJob(id);
   const pid = jobResultPresentationId(job);
   const state = job?.state ?? 'queued';
+  const problems = pro7Problems(job);
   return (
     <div className="import-row" data-import-job>
       <div className="row">
@@ -50,6 +52,14 @@ export function JobCard({ id, title }: { id: string; title: string }) {
         <div className="banner red small" role="alert">
           {job.error}
         </div>
+      )}
+      {problems.length > 0 && (
+        <details className="banner small" data-import-problems>
+          <summary>
+            {problems.length === 1 ? '1 thing' : `${problems.length} things`} to check in this import
+          </summary>
+          <div className="logbox">{problems.join('\n')}</div>
+        </details>
       )}
       <Pro7MissingFonts fonts={readPro7Fonts(job)} more={readPro7FontsMore(job)} />
       {pid && (
